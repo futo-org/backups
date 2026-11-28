@@ -33,11 +33,18 @@ public sealed partial class MachineProbe : IDisposable
         watcher.Added += async (_, info) =>
         {
             if (Identify(info.Id) is not { } ids) return;
-            var containerName = await ContainerNameAsync(info);
-            var name = containerName ?? info.Name;
+            var registered = new UsbDevice(ids.Vendor, ids.Product, info.Name);
             lock (gate)
             {
-                attached[info.Id] = new UsbDevice(ids.Vendor, ids.Product, name);
+                attached[info.Id] = registered;
+            }
+
+            Changed?.Invoke();
+            if (await ContainerNameAsync(info) is not { } containerName || containerName == info.Name) return;
+            lock (gate)
+            {
+                if (!attached.TryGetValue(info.Id, out var current) || !ReferenceEquals(current, registered)) return;
+                attached[info.Id] = registered with { Name = containerName };
             }
 
             Changed?.Invoke();

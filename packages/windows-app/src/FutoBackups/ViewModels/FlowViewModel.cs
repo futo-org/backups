@@ -353,21 +353,15 @@ public sealed partial class FlowViewModel : ModelViewModel
         sizing?.Dispose();
         var cancellation = sizing = new CancellationTokenSource();
         var excludes = Model.Config.Excludes;
-        foreach (var path in chosenFolders.Where(path => !sizes.ContainsKey(path)).ToList())
+        foreach (var path in chosenFolders.Where(path => SizeOf(path) is FolderSize.Calculating).ToList())
         {
             sizes[path] = new FolderSize.Calculating();
             _ = Task.Run(() => FolderSizer.Measure(path, excludes, cancellation.Token), cancellation.Token).ContinueWith(
                 task => dispatcher.TryEnqueue(() =>
                 {
-                    if (task.IsCompletedSuccessfully)
-                    {
-                        sizes[path] = task.Result;
-                        ShowChoices();
-                    }
-                    else
-                    {
-                        sizes.Remove(path);
-                    }
+                    if (cancellation.IsCancellationRequested) return;
+                    sizes[path] = task.IsCompletedSuccessfully ? task.Result : new FolderSize.Unavailable();
+                    ShowChoices();
                 }),
                 TaskScheduler.Default);
         }
@@ -535,11 +529,7 @@ public sealed partial class FlowViewModel : ModelViewModel
         }
 
         sizing?.Cancel();
-        if (OpenAtLogin)
-        {
-            Model.LaunchAtLogin = true;
-        }
-
+        Model.LaunchAtLogin = OpenAtLogin;
         if (UpdatesAvailable)
         {
             Model.SetAutomaticUpdateChecks(CheckForUpdates);

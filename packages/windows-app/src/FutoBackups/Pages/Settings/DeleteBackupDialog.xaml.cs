@@ -1,3 +1,4 @@
+using FutoBackups.Platform;
 using FutoBackups.ViewModels;
 
 using Microsoft.UI.Xaml.Controls;
@@ -26,7 +27,9 @@ public sealed partial class DeleteBackupDialog : ContentDialog
 
     public DeleteBackupViewModel ViewModel { get; }
 
-    private void KeepOpen(ContentDialog sender, ContentDialogButtonClickEventArgs args) => args.Cancel = true;
+    private void Primary_Click(ContentDialog sender, ContentDialogButtonClickEventArgs args) => DialogHost.ExecuteAndKeepOpen(ViewModel.PrimaryCommand, args);
+
+    private void Secondary_Click(ContentDialog sender, ContentDialogButtonClickEventArgs args) => DialogHost.ExecuteAndKeepOpen(ViewModel.SecondaryCommand, args);
 
     private void Dialog_CloseButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args) => ViewModel.Close();
 }

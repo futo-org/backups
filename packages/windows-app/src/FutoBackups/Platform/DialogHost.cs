@@ -1,3 +1,5 @@
+using System.Windows.Input;
+
 using Microsoft.UI.Xaml.Controls;
 
 namespace FutoBackups.Platform;
@@ -37,5 +39,14 @@ public static class DialogHost
             DefaultButton = ContentDialogButton.Close,
         };
         return await ShowAsync(dialog) == ContentDialogResult.Primary;
+    }
+
+    public static void ExecuteAndKeepOpen(ICommand command, ContentDialogButtonClickEventArgs args)
+    {
+        args.Cancel = true;
+        if (command.CanExecute(null))
+        {
+            command.Execute(null);
+        }
     }
 }

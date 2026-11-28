@@ -14,12 +14,12 @@ public sealed partial class ExclusionListDialog : ContentDialog
     {
         ViewModel = new ExclusionListViewModel(model);
         InitializeComponent();
+        ShowRows();
         ViewModel.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(ExclusionListViewModel.Rows))
             {
-                restoring = true;
-                DispatcherQueue.TryEnqueue(RestoreSelection);
+                ShowRows();
             }
         };
         Closed += (_, _) => ViewModel.Dispose();
@@ -27,14 +27,23 @@ public sealed partial class ExclusionListDialog : ContentDialog
 
     public ExclusionListViewModel ViewModel { get; }
 
-    private void RestoreSelection()
+    private void ShowRows()
     {
-        foreach (var row in ViewModel.Rows.Where(ViewModel.IsSelected))
+        var rows = ViewModel.Rows;
+        restoring = true;
+        try
         {
-            List.SelectedItems.Add(row);
+            List.ItemsSource = rows;
+            foreach (var row in rows.Where(ViewModel.IsSelected))
+            {
+                List.SelectedItems.Add(row);
+            }
+        }
+        finally
+        {
+            restoring = false;
         }
 
-        restoring = false;
         ViewModel.Select(List.SelectedItems.OfType<ExclusionRow>());
     }
 

@@ -9,10 +9,8 @@
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanUsePrimary, Mode=OneWay}"
     SecondaryButtonText="{x:Bind ViewModel.SecondaryText, Mode=OneWay}"
     CloseButtonText="{x:Bind ViewModel.CloseText, Mode=OneWay}"
-    PrimaryButtonCommand="{x:Bind ViewModel.PrimaryCommand}"
-    SecondaryButtonCommand="{x:Bind ViewModel.SecondaryCommand}"
-    PrimaryButtonClick="KeepOpen"
-    SecondaryButtonClick="KeepOpen"
+    PrimaryButtonClick="Primary_Click"
+    SecondaryButtonClick="Secondary_Click"
     CloseButtonClick="Dialog_CloseButtonClick">
     <StackPanel Spacing="16" Width="440">
         <StackPanel Spacing="16" Visibility="{x:Bind ViewModel.IsIntroducing, Mode=OneWay}">

@@ -27,7 +27,6 @@
             x:Name="List"
             Height="320"
             SelectionMode="Multiple"
-            ItemsSource="{x:Bind ViewModel.Rows, Mode=OneWay}"
             AutomationProperties.Name="{x:Bind s:Text.FoldersExcluded}"
             SelectionChanged="List_SelectionChanged">
             <ListView.KeyboardAccelerators>

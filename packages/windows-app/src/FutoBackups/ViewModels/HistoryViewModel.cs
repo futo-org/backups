@@ -80,6 +80,7 @@ public sealed record RunItem(string Title, string Detail, string Glyph, bool IsR
 public sealed partial class HistoryViewModel(AppModel model) : ModelViewModel(model)
 {
     private bool awaitingRestore;
+    private DateTimeOffset? activitySeenAt;
 
     [ObservableProperty]
     public partial string RestoreResultTitle { get; private set; } = string.Empty;
@@ -98,6 +99,7 @@ public sealed partial class HistoryViewModel(AppModel model) : ModelViewModel(mo
 
     protected override void OnModelChanged()
     {
+        activitySeenAt = Model.Activity is null ? null : activitySeenAt ?? DateTimeOffset.Now;
         if (!awaitingRestore || Model.Activity is not null) return;
         awaitingRestore = false;
         if (Model.Config.Runs is not [{ Kind: RunKind.Restore } run, ..]) return;
@@ -215,7 +217,7 @@ public sealed partial class HistoryViewModel(AppModel model) : ModelViewModel(mo
         {
             var finished = RunHistory.Filtered(Model.Config.Runs, RunFilters[runFilterIndex], runQuery).Select(RunItem.From);
             var running = Model.Activity is { } activity && runFilterIndex == 0
-                ? [new RunItem(App.Status.StatusTitle, string.Format(CultureInfo.CurrentCulture, Text.HistoryStarted, Format.Relative(DateTimeOffset.Now)), activity == ActivityPhase.Restoring ? Icons.Download : Icons.Upload, true)]
+                ? [new RunItem(App.Status.StatusTitle, string.Format(CultureInfo.CurrentCulture, Text.HistoryStarted, Format.Relative(Model.Config.ActiveRunStartedAt ?? activitySeenAt ?? DateTimeOffset.Now)), activity == ActivityPhase.Restoring ? Icons.Download : Icons.Upload, true)]
                 : Array.Empty<RunItem>();
             return running.Concat(finished).ToList();
         }

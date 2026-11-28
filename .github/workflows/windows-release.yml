@@ -111,13 +111,17 @@ jobs:
             fi
           fi
           if release_exists "windows-v$version"; then
-            if [ -n "$cmp" ] && [ "$cmp" -ge 0 ]; then
+            if [ -n "$cmp" ] && [ "$cmp" -gt 0 ]; then
               skip "windows-v$version is already published"
             fi
             if ! gh release view "windows-v$version" --json assets --jq '.assets[].name' | grep -qxF releases.win-x64.json; then
               skip "windows-v$version is published without an update feed"
             fi
-            echo "::notice::windows-v$version is published but the feed is behind it; republishing its feed"
+            if [ "$cmp" = 0 ]; then
+              echo "::notice::the feed already advertises v$version; checking every feed asset is complete"
+            else
+              echo "::notice::windows-v$version is published but the feed is behind it; republishing its feed"
+            fi
             printf 'mode=repair\nversion=%s\n' "$version" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -361,21 +365,50 @@ jobs:
           if ! release_exists windows-feed; then
             gh release create windows-feed --prerelease --latest=false --title "Windows update feed" --notes "Velopack update feeds for the FUTO Backups Windows app. Do not delete."
           fi
-          # Never move the feed backwards.
-          if gh release download windows-feed -p releases.win-x64.json -D "$RUNNER_TEMP/current" 2> /dev/null; then
+          upload=("${feeds[@]}")
+          live_assets=$(gh release view windows-feed --json assets --jq '.assets[].name')
+          # Never move the feed backwards: an unreadable live feed may be newer than this one.
+          if grep -qxF releases.win-x64.json <<< "$live_assets"; then
+            downloaded=
+            for attempt in 1 2 3; do
+              if gh release download windows-feed -p 'releases.win-*' -D "$RUNNER_TEMP/current" --clobber; then
+                downloaded=true
+                break
+              fi
+              if [ "$attempt" -lt 3 ]; then
+                sleep $((attempt * 15))
+              fi
+            done
+            if [ -z "$downloaded" ]; then
+              echo "::error::could not download the live feed; leaving it unchanged rather than risk replacing a newer one"
+              exit 1
+            fi
             published=$(feed_version "$RUNNER_TEMP/current/releases.win-x64.json")
             if ! cmp=$(version_cmp "$published" "$VERSION"); then
               echo "::error::the live feed advertises no readable version ('$published')"
               exit 1
             fi
-            if [ "$cmp" -ge 0 ]; then
+            if [ "$cmp" -gt 0 ]; then
               echo "::notice::the feed already advertises v$published; leaving it unchanged"
               exit 0
+            fi
+            if [ "$cmp" -eq 0 ]; then
+              upload=()
+              for asset in "${feeds[@]}"; do
+                if ! cmp -s "$RUNNER_TEMP/next/$asset" "$RUNNER_TEMP/current/$asset"; then
+                  upload+=("$asset")
+                fi
+              done
+              if [ "${#upload[@]}" -eq 0 ]; then
+                echo "::notice::the feed already advertises v$published; leaving it unchanged"
+                exit 0
+              fi
+              echo "::notice::the v$published feed is missing or differs in ${upload[*]}; republishing them from windows-v$VERSION"
             fi
           fi
           # --clobber deletes before uploading: a failed upload breaks the feed until a rerun.
           for attempt in 1 2 3; do
-            if (cd "$RUNNER_TEMP/next" && gh release upload windows-feed "${feeds[@]}" --clobber); then
+            if (cd "$RUNNER_TEMP/next" && gh release upload windows-feed "${upload[@]}" --clobber); then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then

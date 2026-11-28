@@ -10,8 +10,10 @@ reader would otherwise miss; these are rare. Re-read your diff and delete every 
 
 ## Tooling
 
-- Run everything from `packages/windows-app` through mise: `mise run win:test` and `mise run win:format`. mise pins
-  the .NET SDK and Go; building the tests builds restic.exe and restic-proxy.exe first.
+- Run everything from `packages/windows-app` through mise: `mise run win:build` builds the app for this machine,
+  `win:test` runs the unit tests, `win:check` does both, `win:mock` runs the app against simulated services,
+  `win:format` fixes formatting and `win:api` regenerates the yucca-api client. mise pins the .NET SDK and Go;
+  building the tests builds restic.exe and restic-proxy.exe first.
 - The .NET analyzers run at the Recommended level with warnings as errors, and formatting follows the .NET
   defaults in `.editorconfig`, so the build fails on either. `mise run win:format` fixes what it can. A rule is turned
   off only in `.editorconfig`, with the reason beside it.

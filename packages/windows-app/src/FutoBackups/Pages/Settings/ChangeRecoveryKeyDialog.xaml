@@ -12,10 +12,9 @@
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanUsePrimary, Mode=OneWay}"
     SecondaryButtonText="{x:Bind ViewModel.SecondaryText, Mode=OneWay}"
     CloseButtonText="{x:Bind ViewModel.CloseText, Mode=OneWay}"
-    PrimaryButtonCommand="{x:Bind ViewModel.PrimaryCommand}"
-    SecondaryButtonCommand="{x:Bind ViewModel.ViewAgainCommand}"
     PrimaryButtonClick="Primary_Click"
-    SecondaryButtonClick="KeepOpen">
+    SecondaryButtonClick="Secondary_Click"
+    Closing="Dialog_Closing">
     <Grid Width="460">
         <StackPanel Spacing="14" Visibility="{x:Bind ViewModel.IsExplaining, Mode=OneWay}">
             <TextBlock Text="{x:Bind s:Text.SettingsChangeKeyExplain}" Style="{StaticResource BodySecondaryTextStyle}" />

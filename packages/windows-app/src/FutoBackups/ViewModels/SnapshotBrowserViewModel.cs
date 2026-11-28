@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -88,6 +89,7 @@ public sealed partial class SnapshotBrowserViewModel : ObservableObject, IDispos
     {
         this.model = model;
         Snapshot = snapshot;
+        model.PropertyChanged += ModelChanged;
         _ = ShowAsync();
     }
 
@@ -142,6 +144,7 @@ public sealed partial class SnapshotBrowserViewModel : ObservableObject, IDispos
 
     public void Dispose()
     {
+        model.PropertyChanged -= ModelChanged;
         closing.Cancel();
         closing.Dispose();
         listing?.Dispose();
@@ -199,6 +202,14 @@ public sealed partial class SnapshotBrowserViewModel : ObservableObject, IDispos
     {
         trail.RemoveRange(depth, trail.Count - depth);
         _ = ShowAsync();
+    }
+
+    private void ModelChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(AppModel.CanRestore))
+        {
+            OnPropertyChanged(nameof(CanRestore));
+        }
     }
 
     private void SelectionChanged()

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 
 using FutoBackups.Core;
@@ -18,7 +19,7 @@ public static class MockServices
     {
         var directory = Path.Combine(Path.GetTempPath(), "FUTO Backups Mock");
         Directory.CreateDirectory(directory);
-        var secrets = new MockSecretStore(Path.Combine(directory, "secrets.json"));
+        var secrets = new MockSecretStore();
         var account = new MockAccount(secrets);
         var config = Path.Combine(directory, "config.json");
         var files = new LocalFiles(config, Path.Combine(directory, "Cache"));
@@ -308,21 +309,13 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
         Environment.MachineName, [], 182_340, TotalBytes, added);
 }
 
-internal sealed class MockSecretStore(string file) : ISecretStore
+internal sealed class MockSecretStore : ISecretStore
 {
-    private Dictionary<SecretKey, string> Values =>
-        File.Exists(file) ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<SecretKey, string>>(File.ReadAllText(file)) ?? [] : [];
+    private readonly ConcurrentDictionary<SecretKey, string> values = new();
 
-    public string? Get(SecretKey key) => Values.GetValueOrDefault(key);
+    public string? Get(SecretKey key) => values.GetValueOrDefault(key);
 
-    public void Set(SecretKey key, string value) => Save(new Dictionary<SecretKey, string>(Values) { [key] = value });
+    public void Set(SecretKey key, string value) => values[key] = value;
 
-    public void Delete(SecretKey key)
-    {
-        var values = Values;
-        values.Remove(key);
-        Save(values);
-    }
-
-    private void Save(Dictionary<SecretKey, string> values) => File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(values));
+    public void Delete(SecretKey key) => values.TryRemove(key, out _);
 }

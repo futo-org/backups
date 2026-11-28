@@ -253,12 +253,11 @@
                         BorderThickness="0,1,0,0"
                         Visibility="{x:Bind ViewModel.HasFolders, Mode=OneWay}">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <ItemsRepeater ItemsSource="{x:Bind ViewModel.FolderPills, Mode=OneWay}" VerticalAlignment="Center">
+                        <ItemsRepeater ItemsSource="{x:Bind ViewModel.FolderPills, Mode=OneWay}" HorizontalAlignment="Left" VerticalAlignment="Center">
                             <ItemsRepeater.Layout>
                                 <StackLayout Orientation="Horizontal" Spacing="6" />
                             </ItemsRepeater.Layout>
@@ -267,7 +266,7 @@
                                     <Border Style="{StaticResource PillStyle}" ToolTipService.ToolTip="{x:Bind Path}">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <FontIcon Glyph="{x:Bind i:Icons.Folder}" FontSize="12" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource CaptionTextBlockStyle}" />
+                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource CaptionTextBlockStyle}" MaxWidth="200" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>
@@ -279,7 +278,7 @@
                             Style="{StaticResource SecondaryTextStyle}"
                             VerticalAlignment="Center"
                             Visibility="{x:Bind ViewModel.HasExtraFolders, Mode=OneWay}" />
-                        <HyperlinkButton Grid.Column="3" Content="{x:Bind s:Text.CommonEdit}" Command="{x:Bind Status.AddFoldersCommand}" />
+                        <HyperlinkButton Grid.Column="2" Content="{x:Bind s:Text.CommonEdit}" Command="{x:Bind Status.AddFoldersCommand}" />
                     </Grid>
                 </StackPanel>
             </Border>

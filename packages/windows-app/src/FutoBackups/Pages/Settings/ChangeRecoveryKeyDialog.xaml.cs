@@ -1,3 +1,4 @@
+using FutoBackups.Platform;
 using FutoBackups.ViewModels;
 
 using Microsoft.UI.Xaml.Controls;
@@ -14,7 +15,13 @@ public sealed partial class ChangeRecoveryKeyDialog : ContentDialog
 
     public ChangeRecoveryKeyViewModel ViewModel { get; }
 
-    private void Primary_Click(ContentDialog sender, ContentDialogButtonClickEventArgs args) => args.Cancel = !ViewModel.IsFinished;
+    private void Primary_Click(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    {
+        if (ViewModel.IsFinished) return;
+        DialogHost.ExecuteAndKeepOpen(ViewModel.PrimaryCommand, args);
+    }
 
-    private void KeepOpen(ContentDialog sender, ContentDialogButtonClickEventArgs args) => args.Cancel = true;
+    private void Secondary_Click(ContentDialog sender, ContentDialogButtonClickEventArgs args) => DialogHost.ExecuteAndKeepOpen(ViewModel.ViewAgainCommand, args);
+
+    private void Dialog_Closing(ContentDialog sender, ContentDialogClosingEventArgs args) => args.Cancel = ViewModel.IsApplying;
 }

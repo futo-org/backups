@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -98,6 +99,35 @@ public class UpdateFeedSourceTests
 
         Assert.Equal(new Uri(ReleasesRoot, "windows-v1.26.0/FUTOBackups-1.26.0-win-x64-full.nupkg"), Assert.Single(transport.Requests).Url);
         Assert.Equal("pkg", await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
+        File.Delete(file);
+    }
+
+    [Fact]
+    public async Task ALargePackageLandsOnDiskIntactWhileProgressClimbsTo100()
+    {
+        var package = string.Concat(Enumerable.Range(0, 50_000).Select(index => index.ToString("D6", CultureInfo.InvariantCulture)));
+        var transport = new FakeHttp().Respond(200, package);
+        var asset = VelopackAssetFeed.FromJson(Feed).Assets.Single();
+        var file = Path.GetTempFileName();
+        var reports = new List<int>();
+
+        await Source(transport).DownloadReleaseEntry(NullVelopackLogger.Instance, asset, file, reports.Add, TestContext.Current.CancellationToken);
+
+        Assert.Equal(package, await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
+        Assert.True(reports.Count > 1);
+        Assert.Equal(reports.Order(), reports);
+        Assert.Equal(100, reports[^1]);
+        File.Delete(file);
+    }
+
+    [Fact]
+    public async Task AMissingPackageIsRefused()
+    {
+        var transport = new FakeHttp().Respond(404, "Not Found");
+        var asset = VelopackAssetFeed.FromJson(Feed).Assets.Single();
+        var file = Path.GetTempFileName();
+
+        await Assert.ThrowsAsync<UpdateFeedException>(() => Source(transport).DownloadReleaseEntry(NullVelopackLogger.Instance, asset, file, _ => { }, TestContext.Current.CancellationToken));
         File.Delete(file);
     }
 }

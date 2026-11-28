@@ -18,6 +18,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
     private static readonly int[] SupportRunChoices = [0, 1, 3, 5, 10, AppModel.MaxSupportRuns];
 
     private bool editingCustomRetention;
+    private SnapshotRetention loadedRetention;
 
     public SettingsViewModel(AppModel model)
         : base(model)
@@ -25,6 +26,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
         Watch(App.Updater);
         Name = new TextSetting(() => Model.ThisRepository?.Name ?? Model.Config.Host, Model.RenameRepositoryAsync);
         Limit = new TextSetting(() => LimitText, text => Task.FromResult(ApplyLimit(text)));
+        loadedRetention = Model.Config.SnapshotRetention;
         Retention = new RetentionEditor(() => Model.Config.SnapshotRetention, RequestRetentionAsync);
         editingCustomRetention = RetentionPresets.Matching(Model.Config.SnapshotRetention) is null;
     }
@@ -328,8 +330,9 @@ public sealed partial class SettingsViewModel : ModelViewModel
     {
         Name?.Refresh();
         Limit?.Refresh();
-        if (RetentionPresets.Matching(Model.Config.SnapshotRetention) is not null || !editingCustomRetention)
+        if (Model.Config.SnapshotRetention != loadedRetention)
         {
+            loadedRetention = Model.Config.SnapshotRetention;
             Retention?.Load();
         }
 

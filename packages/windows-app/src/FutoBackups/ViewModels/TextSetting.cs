@@ -52,11 +52,17 @@ public sealed partial class TextSetting : ObservableObject
     [RelayCommand]
     private async Task ApplyAsync()
     {
-        if (draft == committed) return;
-        var error = await write(draft);
+        var submitted = draft;
+        if (submitted == committed) return;
+        var error = await write(submitted);
+        if (error is null)
+        {
+            committed = read();
+        }
+
+        if (draft != submitted) return;
         Error = error;
         if (error is not null) return;
-        committed = read();
         SetProperty(ref draft, committed, nameof(Draft));
         IsSaved = true;
     }

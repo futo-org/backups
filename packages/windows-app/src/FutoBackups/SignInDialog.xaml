@@ -9,10 +9,8 @@
     SecondaryButtonText="{x:Bind s:Text.CommonCopyCode}"
     CloseButtonText="{x:Bind s:Text.CommonCancel}"
     DefaultButton="Primary"
-    PrimaryButtonCommand="{x:Bind OpenBrowserCommand}"
-    SecondaryButtonCommand="{x:Bind CopyCodeCommand}"
-    PrimaryButtonClick="KeepOpen"
-    SecondaryButtonClick="KeepOpen">
+    PrimaryButtonClick="OpenBrowser_Click"
+    SecondaryButtonClick="CopyCode_Click">
     <StackPanel Spacing="12" Width="400">
         <TextBlock Text="{x:Bind s:Text.FlowCheckBrowserCode}" TextWrapping="Wrap" />
         <TextBlock Text="{x:Bind Login.UserCode}" FontFamily="{StaticResource MonoFontFamily}" FontSize="28" FontWeight="SemiBold" IsTextSelectionEnabled="True" />

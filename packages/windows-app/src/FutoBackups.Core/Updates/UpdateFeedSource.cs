@@ -45,19 +45,55 @@ public sealed class UpdateFeedSource(HttpClient http, Uri feedRoot, Uri releases
     public async Task DownloadReleaseEntry(IVelopackLogger logger, VelopackAsset releaseEntry, string localFile, Action<int> progress, CancellationToken cancelToken = default)
     {
         var url = new Uri(releasesRoot, $"windows-v{releaseEntry.Version}/{Uri.EscapeDataString(releaseEntry.FileName)}");
-        var package = await DownloadAsync(url, cancelToken);
-        await File.WriteAllBytesAsync(localFile, package, cancelToken);
-        progress(100);
+        using var response = await GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancelToken);
+        var length = response.Content.Headers.ContentLength;
+        await using var body = await response.Content.ReadAsStreamAsync(cancelToken);
+        await using var file = File.Create(localFile, 81920, FileOptions.Asynchronous);
+        var buffer = new byte[81920];
+        long written = 0;
+        var reported = 0;
+        while (true)
+        {
+            var read = await body.ReadAsync(buffer, cancelToken);
+            if (read == 0)
+            {
+                break;
+            }
+
+            await file.WriteAsync(buffer.AsMemory(0, read), cancelToken);
+            written += read;
+            if (length is > 0)
+            {
+                var percent = (int)Math.Min(100, written * 100 / length.Value);
+                if (percent > reported)
+                {
+                    reported = percent;
+                    progress(percent);
+                }
+            }
+        }
+
+        if (reported < 100)
+        {
+            progress(100);
+        }
     }
 
     private async Task<byte[]> DownloadAsync(Uri url, CancellationToken cancellation)
     {
-        using var response = await http.GetAsync(url, cancellation);
+        using var response = await GetAsync(url, HttpCompletionOption.ResponseContentRead, cancellation);
+        return await response.Content.ReadAsByteArrayAsync(cancellation);
+    }
+
+    private async Task<HttpResponseMessage> GetAsync(Uri url, HttpCompletionOption completion, CancellationToken cancellation)
+    {
+        var response = await http.GetAsync(url, completion, cancellation);
         if (response.StatusCode != HttpStatusCode.OK)
         {
+            response.Dispose();
             throw new UpdateFeedException($"{url} returned HTTP {(int)response.StatusCode}");
         }
 
-        return await response.Content.ReadAsByteArrayAsync(cancellation);
+        return response;
     }
 }
