@@ -293,7 +293,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public bool CanCancelActivity => operationTask is not null && !IsCancelling && Activity?.IsCancellable() == true;
 
-    public bool CanRestore => Activity is null && operationTask is null && SignedIn && !IsMissingRecoveryKey;
+    public bool CanRestore => Activity is null && operationTask is null && SignedIn && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey;
 
     public bool CanChangeRecoveryKey => engine is not null && SignedIn && HasMasterKey && Config.RepositoryId is not null && Activity is null && operationTask is null;
 
@@ -308,7 +308,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     public string ProtectedText => Snapshots is [{ TotalBytesProcessed: { } bytes }, ..] ? Format.Bytes(bytes) : "—";
 
     public StatusSummary Status => StatusSummary.For(new StatusInput(
-        Activity, IsCancelling, Progress, Restore, Config.Folders, Config.LastRun, Config.SchedulePaused, SessionExpired, IsMissingRecoveryKey, ProtectedText, MissingOnService: MissingOnService, MissingHelper: engine is null ? missingHelperText ?? Text.ErrorMissingHelper : null, NextRun: NextRun));
+        Activity, IsCancelling, Progress, Restore, Config.Folders, Config.LastRun, Config.SchedulePaused, SessionExpired || (SessionLoaded && !HasSession), IsMissingRecoveryKey, ProtectedText, MissingOnService: MissingOnService, MissingHelper: engine is null ? missingHelperText ?? Text.ErrorMissingHelper : null, NextRun: NextRun));
 
     public IReadOnlyList<UsbDevice> AttachedUsbDevices => platform.Machine().UsbDevices;
 
@@ -474,17 +474,28 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         if (!HasSession) return;
         SessionExpired = true;
         sessionToken = null;
-        account.Secrets.Delete(SecretKey.AccessToken);
         HasSession = false;
-        OnPropertyChanged(nameof(Status));
+        try
+        {
+            account.Secrets.Delete(SecretKey.AccessToken);
+        }
+        catch (Exception)
+        {
+            LastError = Text.ErrorCouldNotRemoveSignIn;
+        }
     }
 
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.PropertyName is nameof(Activity) or nameof(Progress) or nameof(Restore) or nameof(IsCancelling) or nameof(Snapshots) or nameof(SignedIn) or nameof(HasMasterKey) or nameof(SessionExpired) or nameof(MissingOnService) or nameof(NextRun))
+        if (e.PropertyName is nameof(Activity) or nameof(Progress) or nameof(Restore) or nameof(IsCancelling) or nameof(Snapshots) or nameof(SignedIn) or nameof(HasSession) or nameof(SessionLoaded) or nameof(HasMasterKey) or nameof(SessionExpired) or nameof(MissingOnService) or nameof(NextRun))
         {
             base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(Status)));
+        }
+
+        if (e.PropertyName is nameof(IsResetting) or nameof(BackupDeletion))
+        {
+            base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(CanRestore)));
         }
     }
 

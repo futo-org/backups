@@ -54,6 +54,7 @@ public class ErrorMessageTests
     {
         Assert.Equal(ErrorMessage.SessionExpired, ErrorMessage.Text(ApiError(401), Server));
         Assert.Equal("The server returned an error (HTTP 503). Try again later.", ErrorMessage.Text(ApiError(503), Server));
+        Assert.Equal(ConnectionFailure.Unavailable.Message(Server), ErrorMessage.ResticText("Fatal: unable to open config file: unexpected HTTP response (503): 503 Service Unavailable", Server));
         Assert.Equal("The server returned an error (HTTP 404). Try again, or contact FUTO support if it keeps happening.", ErrorMessage.Text(ApiError(404), Server));
         Assert.Equal("FUTO Backups could not read the response from the server. Try again later.", ErrorMessage.Text(ApiError(200), Server));
         Assert.True(ErrorMessage.SignsOut(ApiError(401)));

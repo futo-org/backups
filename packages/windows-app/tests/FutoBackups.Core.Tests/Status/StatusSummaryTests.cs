@@ -30,6 +30,29 @@ public class StatusSummaryTests
     }
 
     [Fact]
+    public void ACompletedBackupWhoseTidyUpFailedKeepsTheMessageAndNeedsTheUser()
+    {
+        var message = "Could not delete old snapshots: repository is locked";
+
+        var summary = StatusSummary.For(Input(lastRun: Run(BackupStatus.Complete, message), paused: true));
+
+        Assert.Equal("Backed up with warnings", summary.Title);
+        Assert.Equal(message, summary.Subtitle);
+        Assert.Equal(StatusTint.Caution, summary.Tint);
+        Assert.True(summary.NeedsAttention);
+    }
+
+    [Fact]
+    public void ACompletedBackupWithoutAMessageStaysProtected()
+    {
+        var summary = StatusSummary.For(Input(lastRun: Run(BackupStatus.Complete, string.Empty)));
+
+        Assert.Equal("Your files are protected", summary.Title);
+        Assert.Equal(StatusTint.Success, summary.Tint);
+        Assert.False(summary.NeedsAttention);
+    }
+
+    [Fact]
     public void TheIconFollowsWhatIsHappening()
     {
         Assert.Equal(StatusIcon.Check, StatusSummary.For(Input(lastRun: Run(BackupStatus.Complete))).Icon);

@@ -141,7 +141,8 @@ public sealed record StatusSummary(
             failedSubtitle = $"{failedSubtitle} {FailureNotice.RetrySentence(next, DateTimeOffset.Now)}";
         }
 
-        var summary = lastRun.Status switch
+        var status = lastRun.Status == BackupStatus.Complete && !string.IsNullOrEmpty(lastRun.Message) ? BackupStatus.Warn : lastRun.Status;
+        var summary = status switch
         {
             BackupStatus.Complete => new StatusSummary(Text.StatusProtected, string.Format(CultureInfo.CurrentCulture, Text.StatusLastBackupProtected, when, input.ProtectedText), StatusIcon.Check, StatusTint.Success, StatusAction.BackUp),
             BackupStatus.Warn => new StatusSummary(Text.StatusBackedUpWithWarnings, lastRun.Message ?? Text.StatusCouldNotReadSome, StatusIcon.Warning, StatusTint.Caution, StatusAction.BackUp, NeedsAttention: true),
@@ -149,7 +150,7 @@ public sealed record StatusSummary(
             BackupStatus.Incomplete => new StatusSummary(Text.StatusBackupInterrupted, string.Format(CultureInfo.CurrentCulture, Text.StatusBackupInterruptedSubtitle, when), StatusIcon.Pause, StatusTint.Caution, StatusAction.BackUp, NeedsAttention: true),
             _ => new StatusSummary(Text.StatusBackupCancelled, string.Format(CultureInfo.CurrentCulture, Text.StatusStoppedAt, when), StatusIcon.Pause, StatusTint.Neutral, StatusAction.BackUp),
         };
-        if (input.SchedulePaused && lastRun.Status is BackupStatus.Complete or BackupStatus.Cancelled)
+        if (input.SchedulePaused && status is BackupStatus.Complete or BackupStatus.Cancelled)
         {
             return summary with { Title = Text.StatusSchedulePaused, Subtitle = string.Format(CultureInfo.CurrentCulture, Text.StatusSchedulePausedSubtitle, when), Icon = StatusIcon.Pause, Tint = StatusTint.Caution };
         }

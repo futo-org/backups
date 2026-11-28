@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.State;
@@ -24,6 +26,8 @@ public sealed class BackupDeletionTests : IDisposable
         public Queue<IReadOnlyList<RemoteRepository>> Listings { get; } = new();
 
         public Exception? DeleteConnectionError { get; init; }
+
+        public Exception? SubmitLogError { get; init; }
 
         public List<string> Calls { get; } = [];
 
@@ -53,7 +57,7 @@ public sealed class BackupDeletionTests : IDisposable
         public Task SubmitStructuredLogAsync(StructuredLog log, CancellationToken cancellation = default)
         {
             Calls.Add($"log {log.Summary}");
-            return Task.CompletedTask;
+            return SubmitLogError is { } error ? Task.FromException(error) : Task.CompletedTask;
         }
 
         public Task<RemoteRepository> UpdateRepositoryAsync(string repositoryId, string? name = null, bool? worm = null, CancellationToken cancellation = default) => throw new NotSupportedException();
@@ -185,5 +189,49 @@ public sealed class BackupDeletionTests : IDisposable
 
         Assert.Equal([LocalResetItem.CredentialManagerItems], failed);
         Assert.False(File.Exists(files.ConfigFile));
+    }
+
+    [Fact]
+    public async Task AFailedLogSubmissionStillSignsOut()
+    {
+        var files = new LocalFiles(Path.Combine(directory, "config.json"), Path.Combine(directory, "Cache"));
+        var account = new Account { SubmitLogError = new HttpRequestException("offline") };
+
+        await new PcReset(files, new InMemorySecretStore(new())).RunAsync(account, new StructuredLog("Reset", new Dictionary<string, object?>()));
+
+        Assert.Equal(["log Reset", "logout"], account.Calls);
+    }
+
+    [Fact]
+    public async Task ASettingsFolderThatCannotBeListedIsReportedAndConfigAndCacheStillGo()
+    {
+        var settings = Path.Combine(directory, "Settings");
+        Directory.CreateDirectory(directory);
+        using var junction = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", "mklink", "/J", settings, Path.Combine(directory, "missing")]) { CreateNoWindow = true, RedirectStandardOutput = true })!;
+        await junction.WaitForExitAsync(TestContext.Current.CancellationToken);
+        var files = new LocalFiles(Path.Combine(settings, "config.json"), Path.Combine(directory, "Cache"));
+        Directory.CreateDirectory(files.CacheDirectory);
+
+        var failed = await new PcReset(files, new InMemorySecretStore(new())).RunAsync();
+
+        Assert.Equal([LocalResetItem.Settings], failed);
+        Assert.False(File.Exists(files.ConfigFile));
+        Assert.False(Directory.Exists(files.CacheDirectory));
+    }
+
+    [Fact]
+    public async Task ASettingsFileThatCannotBeRemovedStillLeavesNoCorruptCopies()
+    {
+        var files = new LocalFiles(Path.Combine(directory, "config.json"), Path.Combine(directory, "Cache"));
+        Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(files.ConfigFile, "{}", TestContext.Current.CancellationToken);
+        var corrupt = files.ConfigFile + ".corrupt-2026-11-27T101530Z";
+        await File.WriteAllTextAsync(corrupt, "{", TestContext.Current.CancellationToken);
+        using var held = new FileStream(files.ConfigFile, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var failed = await new PcReset(files, new InMemorySecretStore(new())).RunAsync();
+
+        Assert.Equal([LocalResetItem.Settings], failed);
+        Assert.False(File.Exists(corrupt));
     }
 }

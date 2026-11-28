@@ -88,6 +88,64 @@ public class BackupEngineTests
     }
 
     [Fact]
+    public async Task BrowsingSnapshotsDuringABackupLeavesTheUploadLimitWithTheBackup()
+    {
+        var fixture = new EngineFixture();
+        fixture.Proxy.LaunchesSeparateHandles = true;
+        var backingUp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var limited = new Throttle(512 * 1024);
+        fixture.Restic.Handler = async (invocation, _, _) =>
+        {
+            switch (invocation.Arguments[0])
+            {
+                case "backup":
+                    backingUp.SetResult();
+                    await release.Task;
+                    return new ResticResult(0, string.Empty, string.Empty);
+                case "snapshots":
+                    return new ResticResult(0, "[]", string.Empty);
+                default:
+                    return new ResticResult(0, string.Empty, string.Empty);
+            }
+        };
+
+        var backup = fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await backingUp.Task;
+        await fixture.Engine.SnapshotsAsync(EngineFixture.Config, TestContext.Current.CancellationToken);
+        await fixture.Engine.UpdateThrottleAsync(limited);
+        release.SetResult();
+        await backup;
+
+        Assert.Equal([limited], fixture.Proxy.Launched[0].Throttles);
+        Assert.Empty(fixture.Proxy.Launched[1].Throttles);
+    }
+
+    [Fact]
+    public async Task AFailingCloudOnlyScanKeepsASuccessfulBackupComplete()
+    {
+        var fixture = new EngineFixture();
+        var engine = new BackupEngine(fixture.Engine.Environment with { CloudOnlyScanner = new FailingScanner() });
+        fixture.Restic.Handler = (invocation, onLine, _) =>
+        {
+            if (invocation.Arguments[0] == "backup")
+            {
+                onLine!(Summary);
+            }
+
+            return Result(0, invocation.Arguments[0] == "stats" ? """{"total_size":4242}""" : "");
+        };
+
+        var record = await engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await engine.FlushOutboxAsync();
+
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Equal("abc123", record.SnapshotId);
+        Assert.Null(record.CloudOnlySkipped);
+        Assert.Contains("end Complete", fixture.Api.Calls);
+    }
+
+    [Fact]
     public async Task BackupPassesCaseInsensitiveExcludesCloudFilesAndTheHost()
     {
         var fixture = new EngineFixture();
@@ -289,6 +347,36 @@ public class BackupEngineTests
         Directory.Delete(target, true);
     }
 
+    [Theory]
+    [InlineData("Documents", 1)]
+    [InlineData("Pictures", 2)]
+    public async Task CancellingAFolderRestoreReportsEveryFolderItWroteInto(string cancelledFolder, int expectedCount)
+    {
+        var fixture = new EngineFixture();
+        var target = Directory.CreateTempSubdirectory("futo-restore-").FullName;
+        var items = RestorePlan.Items([@"C:\Users\test\Documents", @"C:\Users\test\Pictures"], target);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        fixture.Restic.Handler = async (invocation, _, token) =>
+        {
+            var arguments = invocation.Arguments;
+            if (arguments[0] == "restore" && arguments[^1].EndsWith(cancelledFolder, StringComparison.Ordinal))
+            {
+                var destination = arguments[arguments.ToList().IndexOf("--target") + 1];
+                await File.WriteAllTextAsync(Path.Combine(destination, "partial.txt"), "partial", token);
+                await cancellation.CancelAsync();
+                token.ThrowIfCancellationRequested();
+            }
+
+            return new ResticResult(0, string.Empty, string.Empty);
+        };
+
+        var incomplete = await Assert.ThrowsAsync<RestoreIncompleteException>(() => fixture.Engine.RestoreAsync(EngineFixture.Config, "snap", items, _ => { }, cancellation: cancellation.Token));
+
+        Assert.True(ErrorMessage.IsCancellation(incomplete.Cause));
+        Assert.Equal(new[] { Path.Combine(target, "Documents"), Path.Combine(target, "Pictures") }.Take(expectedCount), incomplete.Restored);
+        Directory.Delete(target, true);
+    }
+
     [Fact]
     public async Task AKeyFileLeftByACrashedKeyChangeIsRemovedBeforeTheNextBackup()
     {
@@ -302,5 +390,11 @@ public class BackupEngineTests
 
         Assert.False(finished);
         Assert.False(Directory.Exists(leftover));
+    }
+
+    private sealed class FailingScanner : ICloudOnlyScanner
+    {
+        public CloudOnlySkip? Scan(IReadOnlyList<string> folders, IReadOnlyList<string> excludes, CancellationToken cancellation) =>
+            throw new IOException("The device is not ready.");
     }
 }

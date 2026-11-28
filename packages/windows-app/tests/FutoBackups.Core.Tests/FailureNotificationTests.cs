@@ -20,6 +20,13 @@ public class FailureNotificationTests
     }
 
     [Fact]
+    public void ATimedOutRequestIsAFailureButACancellationIsAStop()
+    {
+        Assert.IsType<BackupRunOutcome.Failed>(BackupRunOutcome.From(new TaskCanceledException("The request timed out.", new TimeoutException())));
+        Assert.IsType<BackupRunOutcome.Stopped>(BackupRunOutcome.From(new OperationCanceledException()));
+    }
+
+    [Fact]
     public void SignedOutAndMissingKeyAreNamedInTheNotification()
     {
         var now = DateTimeOffset.Now;

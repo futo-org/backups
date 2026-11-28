@@ -179,10 +179,12 @@ public class AppModelTests
 
         public List<(string? Name, bool? Worm)> Updates { get; } = [];
 
+        public Func<RemoteRepository, Task<RemoteRepository>> UpdateReply { get; set; } = Task.FromResult;
+
         public Task<RemoteRepository> UpdateRepositoryAsync(string repositoryId, string? name = null, bool? worm = null, CancellationToken cancellation = default)
         {
             Updates.Add((name, worm));
-            return Task.FromResult(new RemoteRepository(repositoryId, name ?? "test-pc", worm ?? false, "connection-1"));
+            return UpdateReply(new RemoteRepository(repositoryId, name ?? "test-pc", worm ?? false, "connection-1"));
         }
 
         public Task<Uri> CreateTicketAsync(string action, string repositoryId, CancellationToken cancellation = default)
@@ -195,6 +197,10 @@ public class AppModelTests
 
         public List<string> SupportBatches { get; } = [];
 
+        public Func<Task<int>> BatchReply { get; set; } = () => Task.FromResult(200);
+
+        public TaskCompletionSource FinalBatchSent { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public Task<SupportSession> CreateSupportSessionAsync(string jobId, string jobName, bool includesPaths, string clientVersion, CancellationToken cancellation = default) =>
             Task.FromResult(new SupportSession("session-1", "stream-token", "https://logs.example/batches", DateTimeOffset.Now.AddHours(1)));
 
@@ -205,7 +211,12 @@ public class AppModelTests
             using var input = new System.IO.Compression.GZipStream(new MemoryStream(gzippedLines), System.IO.Compression.CompressionMode.Decompress);
             using var reader = new StreamReader(input);
             SupportBatches.Add(reader.ReadToEnd());
-            return Task.FromResult(200);
+            if (final)
+            {
+                FinalBatchSent.TrySetResult();
+            }
+
+            return BatchReply();
         }
 
         public List<StructuredLog> Logs { get; } = [];
@@ -343,6 +354,27 @@ public class AppModelTests
     }
 
     [Fact]
+    public async Task ARestoreIsRefusedWhileTheBackupIsBeingDeleted()
+    {
+        var world = new World();
+        var restores = 0;
+        world.Engine.Restore = () =>
+        {
+            restores++;
+            return Task.FromResult<IReadOnlyList<string>>([]);
+        };
+        var model = await world.SignedInAsync();
+        world.Account.Me = () => new TaskCompletionSource<AuthInfo>().Task;
+
+        model.StartBackupDeletion();
+        model.RestoreSnapshot(Snapshot, @"C:\Users\test\Restored");
+
+        Assert.False(model.CanRestore);
+        Assert.Equal(0, restores);
+        Assert.Equal("Another operation is running", model.LastError);
+    }
+
+    [Fact]
     public async Task SigningOutDuringABackupDoesNotReportAnInterruptedBackupOnTheNextLaunch()
     {
         var world = new World();
@@ -397,6 +429,45 @@ public class AppModelTests
 
         Assert.False(model.SignedIn);
         Assert.Contains("sign out again", model.LastError);
+    }
+
+    [Fact]
+    public async Task AnExpiredSessionSignsOutEvenWhenWindowsRefusesToForgetTheSignIn()
+    {
+        var world = new World(secrets => new RefusingDeleteStore(secrets));
+        world.Account.Me = () => Task.FromException<AuthInfo>(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
+        var model = world.Model();
+
+        await model.StartAsync();
+
+        Assert.False(model.HasSession);
+        Assert.True(model.SessionExpired);
+        Assert.Equal(StatusAction.SignIn, model.Status.Action);
+        Assert.Contains("sign out again", model.LastError);
+    }
+
+    [Fact]
+    public async Task SigningOutShowsSignedOutInsteadOfTheLastBackup()
+    {
+        var world = new World();
+        var model = await world.SignedInAsync();
+        model.UpdateConfig(config => config with { LastRun = new RunRecord { StartedAt = DateTimeOffset.Now.AddHours(-1), FinishedAt = DateTimeOffset.Now.AddHours(-1), Status = BackupStatus.Complete } });
+
+        model.Logout();
+
+        Assert.Equal(StatusAction.SignIn, model.Status.Action);
+    }
+
+    [Fact]
+    public async Task StartingWithoutAStoredSignInShowsSignedOut()
+    {
+        var world = new World();
+        world.Account.Secrets.Delete(SecretKey.AccessToken);
+        var model = world.Model();
+
+        await model.StartAsync();
+
+        Assert.Equal(StatusAction.SignIn, model.Status.Action);
     }
 
     [Fact]
@@ -747,13 +818,12 @@ public class AppModelTests
         var world = new World();
         var model = world.Model("restic.exe is missing from FUTO Backups.");
         await model.StartAsync();
-        var automatic = world.Account.Logs.Count;
+        Assert.DoesNotContain(world.Account.Logs, log => log.Summary == "Bootstrap error");
 
         await model.SendStartupReportAsync();
 
         Assert.Equal(StartupReportState.Sent, model.StartupReport);
-        var sent = Assert.Single(world.Account.Logs.Skip(automatic));
-        Assert.Equal("Bootstrap error", sent.Summary);
+        var sent = Assert.Single(world.Account.Logs, log => log.Summary == "Bootstrap error");
         Assert.Equal(true, sent.Data["sentByUser"]);
     }
 
@@ -890,6 +960,24 @@ public class AppModelTests
         Assert.True(model.Config.IsWriteOnce);
     }
 
+    [Fact]
+    public async Task AWriteOnceReplyFromBeforeSwitchingServerChangesNothing()
+    {
+        var world = new World();
+        var model = await world.SignedInAsync();
+        var shown = model.ThisRepository;
+        var reply = new TaskCompletionSource<RemoteRepository>();
+        world.Account.UpdateReply = _ => reply.Task;
+
+        var enabling = model.EnableWriteOnceAsync();
+        model.SetServerUrl(new Uri("https://other.example/"));
+        reply.SetResult(new RemoteRepository(RepositoryId, "test-pc", true, "connection-1"));
+
+        Assert.Equal("Not signed in", await enabling);
+        Assert.False(model.Config.IsWriteOnce);
+        Assert.Same(shown, model.ThisRepository);
+    }
+
     private static Task FinishedAsync(AppModel model)
     {
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -927,7 +1015,7 @@ public class AppModelTests
     public async Task SupportModeSendsTheRunToFutoAndGivesASupportCodeWhenTheUserAgrees()
     {
         var world = new World();
-        world.Account.Me = () => Task.FromResult(new AuthInfo("user-1", "Sam", "sam@example.com", "connection-1", new Dictionary<string, bool> { [AuthInfo.SupportLogStreaming] = true }));
+        world.Account.Me = StreamingAccount;
         var model = await world.SignedInAsync();
         model.SetSupportMode(1, true, true);
 
@@ -965,5 +1053,68 @@ public class AppModelTests
         Assert.Contains("<path:", log);
         Assert.DoesNotContain("taxes", log);
         Assert.Equal(1, model.Config.SupportModeRunsRemaining);
+    }
+
+    private static Func<Task<AuthInfo>> StreamingAccount => () => Task.FromResult(new AuthInfo("user-1", "Sam", "sam@example.com", "connection-1", new Dictionary<string, bool> { [AuthInfo.SupportLogStreaming] = true }));
+
+    [Fact]
+    public async Task ASupportLogThatCannotBeWrittenFailsTheBackupAndLeavesTheAppReady()
+    {
+        var world = new World();
+        var model = await world.SignedInAsync();
+        model.SetSupportMode(1, false, false);
+        await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(world.ConfigFile)!, "Support Logs"), string.Empty, TestContext.Current.CancellationToken);
+
+        model.BackUpNow();
+
+        Assert.Null(model.Activity);
+        Assert.True(model.CanBackUpNow);
+        Assert.Null(model.Config.ActiveRunStartedAt);
+        Assert.Equal(BackupStatus.Failed, model.Config.LastRun?.Status);
+    }
+
+    [Fact]
+    public async Task ABackupStaysRunningUntilItsSupportLogIsSent()
+    {
+        var world = new World();
+        world.Account.Me = StreamingAccount;
+        var model = await world.SignedInAsync();
+        model.SetSupportMode(1, true, false);
+        var reply = new TaskCompletionSource<int>();
+        world.Account.BatchReply = () => reply.Task;
+
+        model.BackUpNow();
+
+        Assert.False(model.CanBackUpNow);
+        Assert.False(model.CanRestore);
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(AppModel.CanBackUpNow) && model.CanBackUpNow)
+            {
+                ready.TrySetResult();
+            }
+        };
+        reply.SetResult(200);
+        await ready.Task;
+
+        Assert.Equal("session-1", model.Config.Runs![0].SupportCode);
+    }
+
+    [Fact]
+    public async Task SigningOutDuringASupportModeBackupStillFinishesItsSupportLog()
+    {
+        var world = new World();
+        world.Account.Me = StreamingAccount;
+        var finish = new TaskCompletionSource<RunRecord>();
+        world.Engine.Backup = _ => finish.Task;
+        var model = await world.SignedInAsync();
+        model.SetSupportMode(1, true, false);
+
+        model.BackUpNow();
+        model.Logout();
+        finish.SetResult(new RunRecord { Status = BackupStatus.Cancelled });
+
+        await world.Account.FinalBatchSent.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 }

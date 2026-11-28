@@ -203,19 +203,12 @@ public sealed class PcReset(LocalFiles files, ISecretStore secrets)
     {
         if (signingOut is not null)
         {
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            try
+            if (log is not null)
             {
-                if (log is not null)
-                {
-                    await signingOut.SubmitStructuredLogAsync(log, deadline.Token);
-                }
+                await AttemptAsync(deadline => signingOut.SubmitStructuredLogAsync(log, deadline));
+            }
 
-                await signingOut.LogoutAsync(deadline.Token);
-            }
-            catch (Exception)
-            {
-            }
+            await AttemptAsync(signingOut.LogoutAsync);
         }
 
         var failed = new List<LocalResetItem>();
@@ -234,9 +227,24 @@ public sealed class PcReset(LocalFiles files, ISecretStore secrets)
             }
         }
 
+        var settingsRemoved = Remove(files.ConfigFile);
         var directory = Path.GetDirectoryName(files.ConfigFile)!;
-        var corrupt = Directory.Exists(directory) ? Directory.EnumerateFiles(directory, Path.GetFileName(files.ConfigFile) + ".corrupt-*") : [];
-        if (!new[] { files.ConfigFile }.Concat(corrupt).All(Remove))
+        try
+        {
+            if (Directory.Exists(directory))
+            {
+                foreach (var corrupt in Directory.EnumerateFiles(directory, Path.GetFileName(files.ConfigFile) + ".corrupt-*"))
+                {
+                    settingsRemoved &= Remove(corrupt);
+                }
+            }
+        }
+        catch (Exception)
+        {
+            settingsRemoved = false;
+        }
+
+        if (!settingsRemoved)
         {
             failed.Add(LocalResetItem.Settings);
         }
@@ -247,6 +255,18 @@ public sealed class PcReset(LocalFiles files, ISecretStore secrets)
         }
 
         return failed;
+    }
+
+    private static async Task AttemptAsync(Func<CancellationToken, Task> call)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        try
+        {
+            await call(deadline.Token);
+        }
+        catch (Exception)
+        {
+        }
     }
 
     private static bool Remove(string path)

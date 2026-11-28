@@ -167,7 +167,8 @@ public static class RestorePlan
         var suffix = keepsExtension ? $" {number}{extension}" : $" {number}";
         while (stem.Length > 0 && (stem + suffix).Normalize(NormalizationForm.FormD).Length > MaxNameLength)
         {
-            stem = stem[..^1];
+            Rune.DecodeLastFromUtf16(stem, out _, out var width);
+            stem = stem[..^width];
         }
 
         return stem + suffix;

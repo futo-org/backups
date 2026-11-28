@@ -7,11 +7,11 @@ public class FolderSelectionTests
 {
     private const string Home = @"C:\Users\test";
 
-    private sealed class KnownFolders : IKnownFolders
+    private sealed class KnownFolders(string? downloads = null) : IKnownFolders
     {
         public string Home => FolderSelectionTests.Home;
 
-        public string PathOf(StandardFolder folder) => $@"{Home}\{folder}";
+        public string PathOf(StandardFolder folder) => folder == StandardFolder.Downloads && downloads is not null ? downloads : $@"{Home}\{folder}";
     }
 
     private static FolderSelection Selection(FolderBundle bundle = FolderBundle.EssentialsAndMedia, params string[] missing) =>
@@ -54,6 +54,21 @@ public class FolderSelectionTests
         Assert.Equal(count + 1, selection.Choices.Count);
         Assert.True(selection.IsSelected(new FolderChoice.Standard(StandardFolder.Downloads)));
         Assert.Contains(@"D:\Projects", selection.Paths);
+    }
+
+    [Fact]
+    public void ADownloadsFolderMovedOutsideTheUserFolderIsOfferedAndSelectedWhereItIs()
+    {
+        var downloads = new FolderChoice.Standard(StandardFolder.Downloads);
+        var selection = new FolderSelection(new KnownFolders(@"D:\Downloads"), FolderBundle.Everything, path => path != $@"{Home}\Downloads");
+        var count = selection.Choices.Count;
+
+        selection.AddOthers([@"D:\downloads"]);
+
+        Assert.Equal(count, selection.Choices.Count);
+        Assert.True(selection.IsSelected(downloads));
+        Assert.Null(selection.CoveringChoice(downloads));
+        Assert.Equal([@"D:\Downloads", Home], selection.Paths);
     }
 
     [Fact]

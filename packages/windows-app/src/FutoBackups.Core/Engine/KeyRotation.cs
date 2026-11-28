@@ -7,7 +7,7 @@ using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Engine;
 
-public sealed record PendingKeyRotation(string RepositoryId, string OldKeyId, string PreviousMasterKey, string NewMasterKey);
+public sealed record PendingKeyRotation(string RepositoryId, string OldKeyId, string PreviousMasterKey, string NewMasterKey, bool Staged = false);
 
 public enum KeyRotationError
 {
@@ -50,16 +50,21 @@ public sealed partial class BackupEngine
         var api = Environment.MakeApi(server.ApiRoot, token);
         RemoveStalePasswordDirectories();
         var stage = "resume";
+        var addedKeyUnverified = false;
         try
         {
             await CompletePendingKeyRotationAsync(config, token, cancellation);
             var oldMasterKey = RequireMasterKey();
             if (oldMasterKey == newMasterKey) return KeyRotationOutcome.Complete;
             stage = "list";
-            string oldKeyId;
+            PendingKeyRotation pending;
             await using (var oldSession = await StartSessionAsync(config, repositoryId, oldMasterKey, token, cancellation))
             {
-                oldKeyId = await CurrentKeyIdAsync(oldSession.Context, cancellation);
+                var oldKeyId = await CurrentKeyIdAsync(oldSession.Context, cancellation);
+                pending = new PendingKeyRotation(repositoryId, oldKeyId, oldMasterKey, newMasterKey, Staged: true);
+                stage = "stage";
+                Save(pending);
+                addedKeyUnverified = true;
                 stage = "add";
                 await AddKeyAsync(oldSession.Context, RepositoryKeys.Password(newMasterKey, repositoryId), cancellation);
             }
@@ -70,11 +75,12 @@ public sealed partial class BackupEngine
             {
                 await VerifyOpensAsync(newSession.Context, cancellation);
                 stage = "store";
-                Commit(new PendingKeyRotation(repositoryId, oldKeyId, oldMasterKey, newMasterKey));
+                Commit(pending);
+                addedKeyUnverified = false;
                 stage = "remove";
                 try
                 {
-                    await RemoveKeyAsync(oldKeyId, newSession.Context, cancellation);
+                    await RemoveKeyAsync(pending.OldKeyId, newSession.Context, cancellation);
                     Environment.Secrets.Delete(SecretKey.PendingKeyRotation);
                 }
                 catch (Exception error)
@@ -95,6 +101,17 @@ public sealed partial class BackupEngine
         catch (Exception error)
         {
             Report(api, config, "Changed recovery key", new() { ["repositoryId"] = repositoryId, ["stage"] = stage, ["error"] = KeyRotationErrorCode(error) });
+            if (addedKeyUnverified)
+            {
+                try
+                {
+                    await CompletePendingKeyRotationAsync(config, token, cancellation);
+                }
+                catch (Exception)
+                {
+                }
+            }
+
             throw;
         }
     }
@@ -135,6 +152,30 @@ public sealed partial class BackupEngine
             return false;
         }
 
+        if (pending.Staged && stored != pending.NewMasterKey)
+        {
+            string? addedKeyId;
+            await using (var newSession = await StartSessionAsync(config, pending.RepositoryId, pending.NewMasterKey, token, cancellation))
+            {
+                var listed = await Restic.RunAsync(ResticCommand.KeyList(newSession.Context), null, cancellation);
+                if (listed.ExitCode != ResticExitCode.WrongPassword)
+                {
+                    RequireSuccess(listed);
+                }
+
+                addedKeyId = listed.ExitCode == ResticExitCode.WrongPassword ? null : ResticOutput.ParseKeys(listed.Stdout).FirstOrDefault(key => key.Current)?.Id;
+            }
+
+            if (addedKeyId is not null && addedKeyId != pending.OldKeyId)
+            {
+                await using var oldSession = await StartSessionAsync(config, pending.RepositoryId, pending.PreviousMasterKey, token, cancellation);
+                await RemoveKeyAsync(addedKeyId, oldSession.Context, cancellation);
+            }
+
+            Environment.Secrets.Delete(SecretKey.PendingKeyRotation);
+            return false;
+        }
+
         if (stored != pending.NewMasterKey)
         {
             Environment.Secrets.Set(SecretKey.MasterKey, pending.NewMasterKey);
@@ -162,16 +203,19 @@ public sealed partial class BackupEngine
         }
     }
 
-    private void Commit(PendingKeyRotation pending)
+    private void Save(PendingKeyRotation pending) => Environment.Secrets.Set(SecretKey.PendingKeyRotation, JsonSerializer.Serialize(pending));
+
+    private void Commit(PendingKeyRotation staged)
     {
-        Environment.Secrets.Set(SecretKey.PendingKeyRotation, JsonSerializer.Serialize(pending));
+        var committed = staged with { Staged = false };
+        Save(committed);
         try
         {
-            Environment.Secrets.Set(SecretKey.MasterKey, pending.NewMasterKey);
+            Environment.Secrets.Set(SecretKey.MasterKey, committed.NewMasterKey);
         }
         catch
         {
-            Environment.Secrets.Delete(SecretKey.PendingKeyRotation);
+            Save(staged);
             throw;
         }
     }

@@ -71,10 +71,17 @@ public sealed class FakeProxy : IResticProxyLaunching, IResticProxyHandle
 
     public long UploadedBytes { get; set; }
 
+    public bool LaunchesSeparateHandles { get; set; }
+
+    public List<FakeProxy> Launched { get; } = [];
+
     public Task<IResticProxyHandle> StartAsync(Uri apiRoot, Throttle throttle, CancellationToken cancellation = default)
     {
         Started++;
-        return Task.FromResult<IResticProxyHandle>(this);
+        if (!LaunchesSeparateHandles) return Task.FromResult<IResticProxyHandle>(this);
+        var handle = new FakeProxy();
+        Launched.Add(handle);
+        return Task.FromResult<IResticProxyHandle>(handle);
     }
 
     public List<Throttle> Throttles { get; } = [];

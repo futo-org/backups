@@ -14,13 +14,13 @@ public sealed partial class PathRedactor(byte[]? key = null)
 
     private readonly byte[] key = key ?? RandomNumberGenerator.GetBytes(32);
 
-    [GeneratedRegex(@"^(?:/|[A-Za-z]:\\)")]
+    [GeneratedRegex(@"^(?:/|[A-Za-z]:\\|\\\\)")]
     private static partial Regex AbsolutePath();
 
     // Quotes, apostrophes, newlines and ": " are all legal in file names, so nothing inside a name reliably ends it. An
     // embedded path is redacted through the last ": " (where Go appends the error reason) or to the end of the message,
     // at the cost of also hiding any text between the path and that point.
-    [GeneratedRegex(@"(?<=^|[\s""'(=\[])(?:/|[A-Za-z]:\\)(?:.*(?=: )|.*)", RegexOptions.Singleline)]
+    [GeneratedRegex(@"(?<=^|[\s""'(=\[])(?:/|[A-Za-z]:\\|\\\\)(?:.*(?=: )|.*)", RegexOptions.Singleline)]
     private static partial Regex EmbeddedPath();
 
     [GeneratedRegex(@"://[^/\s@]+@")]

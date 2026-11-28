@@ -16,12 +16,17 @@ public class KeyRotationTests
     private sealed class Repository
     {
         private int nextId;
+        private bool crashed;
 
         public Dictionary<string, string> Keys { get; } = [];
 
         public bool FailRemove { get; set; }
 
         public bool RejectNewKeys { get; set; }
+
+        public bool FailVerification { get; set; }
+
+        public string? CrashAfter { get; set; }
 
         public List<string> PasswordFiles { get; } = [];
 
@@ -34,7 +39,24 @@ public class KeyRotationTests
             return id;
         }
 
+        public void Restart()
+        {
+            crashed = false;
+            CrashAfter = null;
+        }
+
         public Task<ResticResult> Run(ResticInvocation invocation)
+        {
+            if (crashed) return Crash();
+            var result = Execute(invocation);
+            if (string.Join(' ', invocation.Arguments.Take(2)) != CrashAfter) return result;
+            crashed = true;
+            return Crash();
+        }
+
+        private static Task<ResticResult> Crash() => Task.FromException<ResticResult>(new InvalidOperationException("The app stopped."));
+
+        private Task<ResticResult> Execute(ResticInvocation invocation)
         {
             var password = invocation.Environment["RESTIC_PASSWORD"];
             var arguments = invocation.Arguments;
@@ -57,6 +79,8 @@ public class KeyRotationTests
                     if (FailRemove) return Result(1, stderr: "Fatal: unable to remove key");
                     Keys.Remove(arguments[^1]);
                     return Result(0);
+                case ("cat", "config") when FailVerification:
+                    return Result(1, stderr: "Fatal: unable to open config file");
                 default:
                     return Result(0);
             }
@@ -144,6 +168,78 @@ public class KeyRotationTests
 
         await Assert.ThrowsAsync<EngineException>(() => fixture.Engine.ChangeMasterKeyAsync(RepositoryKeys.GenerateMasterKey(), EngineFixture.Config, TestContext.Current.CancellationToken));
 
+        Assert.Equal(EngineFixture.MasterKey, fixture.Secrets.Get(SecretKey.MasterKey));
+        Assert.False(fixture.Engine.HasPendingKeyRotation);
+    }
+
+    [Fact]
+    public async Task TheKeyChangeIsJournalledBeforeTheNewKeyIsAdded()
+    {
+        var (fixture, repository) = Setup();
+        bool? journalledWhenAdding = null;
+        fixture.Restic.Handler = (invocation, _, _) =>
+        {
+            if (string.Join(' ', invocation.Arguments.Take(2)) == "key add")
+            {
+                journalledWhenAdding = fixture.Engine.HasPendingKeyRotation;
+            }
+
+            return repository.Run(invocation);
+        };
+
+        await fixture.Engine.ChangeMasterKeyAsync(RepositoryKeys.GenerateMasterKey(), EngineFixture.Config, TestContext.Current.CancellationToken);
+
+        Assert.True(journalledWhenAdding);
+    }
+
+    [Fact]
+    public async Task AKeyAddedJustBeforeTheAppStoppedIsRemovedBeforeTheNextBackup()
+    {
+        var (fixture, repository) = Setup();
+        repository.CrashAfter = "key add";
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Engine.ChangeMasterKeyAsync(RepositoryKeys.GenerateMasterKey(), EngineFixture.Config, TestContext.Current.CancellationToken));
+
+        Assert.Equal(2, repository.Keys.Count);
+        Assert.Equal(EngineFixture.MasterKey, fixture.Secrets.Get(SecretKey.MasterKey));
+        Assert.True(fixture.Engine.HasPendingKeyRotation);
+
+        repository.Restart();
+        var finished = await fixture.Engine.FinishPendingKeyRotationAsync(EngineFixture.Config, TestContext.Current.CancellationToken);
+
+        Assert.False(finished);
+        Assert.Equal([OldPassword], repository.Keys.Values);
+        Assert.Equal(EngineFixture.MasterKey, fixture.Secrets.Get(SecretKey.MasterKey));
+        Assert.False(fixture.Engine.HasPendingKeyRotation);
+    }
+
+    [Fact]
+    public async Task AKeyVerifiedJustBeforeTheAppStoppedIsRemovedByTheNextKeyChange()
+    {
+        var (fixture, repository) = Setup();
+        repository.CrashAfter = "cat config";
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Engine.ChangeMasterKeyAsync(RepositoryKeys.GenerateMasterKey(), EngineFixture.Config, TestContext.Current.CancellationToken));
+
+        repository.Restart();
+        var newKey = RepositoryKeys.GenerateMasterKey();
+        var outcome = await fixture.Engine.ChangeMasterKeyAsync(newKey, EngineFixture.Config, TestContext.Current.CancellationToken);
+
+        Assert.Equal(KeyRotationOutcome.Complete, outcome);
+        Assert.Equal([RepositoryKeys.Password(newKey, RepositoryId)], repository.Keys.Values);
+        Assert.Equal(newKey, fixture.Secrets.Get(SecretKey.MasterKey));
+        Assert.False(fixture.Engine.HasPendingKeyRotation);
+    }
+
+    [Fact]
+    public async Task AFailedVerificationRemovesTheAddedKey()
+    {
+        var (fixture, repository) = Setup();
+        repository.FailVerification = true;
+
+        await Assert.ThrowsAsync<EngineException>(() => fixture.Engine.ChangeMasterKeyAsync(RepositoryKeys.GenerateMasterKey(), EngineFixture.Config, TestContext.Current.CancellationToken));
+
+        Assert.Equal([OldPassword], repository.Keys.Values);
         Assert.Equal(EngineFixture.MasterKey, fixture.Secrets.Get(SecretKey.MasterKey));
         Assert.False(fixture.Engine.HasPendingKeyRotation);
     }

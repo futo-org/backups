@@ -78,5 +78,10 @@ public sealed class TimeLeftEstimate
         return Left(now);
     }
 
-    private int? Left(double now) => end is { } held ? (int)Math.Ceiling(Math.Max(held - now, 0)) : null;
+    private int? Left(double now)
+    {
+        if (end is not { } held) return null;
+        var seconds = Math.Ceiling(Math.Max(held - now, 0));
+        return seconds <= int.MaxValue ? (int)seconds : null;
+    }
 }

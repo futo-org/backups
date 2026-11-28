@@ -14,24 +14,40 @@ public interface ISupportLogSink
     void Add(string channel, string command, string message);
 }
 
-public sealed class SupportLog(string path, PathRedactor? redactor, SupportLogUploader? stream, Func<DateTimeOffset> now) : ISupportLogSink, IAsyncDisposable
+public sealed class SupportLog(string path, TextWriter file, PathRedactor? redactor, SupportLogUploader? stream, Func<DateTimeOffset> now) : ISupportLogSink, IAsyncDisposable
 {
     private static readonly JsonSerializerOptions LineOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly Lock gate = new();
-    private readonly StreamWriter file = OpenFile(path);
     private bool finished;
+
+    public SupportLog(string path, PathRedactor? redactor, SupportLogUploader? stream, Func<DateTimeOffset> now)
+        : this(path, OpenFile(path), redactor, stream, now)
+    {
+    }
 
     public string Path => path;
 
     public string? Code => stream?.SessionId;
+
+    public IOException? FileError { get; private set; }
 
     public void Add(string channel, string command, string message)
     {
         var line = JsonSerializer.Serialize(new { time = now().ToString("O"), stream = channel, command, message = redactor?.Redact(message) ?? message }, LineOptions);
         lock (gate)
         {
-            file.WriteLine(line);
+            if (FileError is null)
+            {
+                try
+                {
+                    file.WriteLine(line);
+                }
+                catch (IOException error)
+                {
+                    FileError = error;
+                }
+            }
         }
 
         stream?.Add(line);
@@ -41,7 +57,15 @@ public sealed class SupportLog(string path, PathRedactor? redactor, SupportLogUp
     {
         if (finished) return;
         finished = true;
-        await file.DisposeAsync();
+        try
+        {
+            await file.DisposeAsync();
+        }
+        catch (IOException error)
+        {
+            FileError ??= error;
+        }
+
         if (stream is not null)
         {
             await stream.FinishAsync();
@@ -56,13 +80,16 @@ public sealed class SupportLog(string path, PathRedactor? redactor, SupportLogUp
     }
 }
 
-public sealed class SupportLogUploader(IAccountApi api, SupportSession session) : IDisposable
+public sealed class SupportLogUploader(IAccountApi api, SupportSession session, TimeSpan? finishDeadline = null) : IDisposable
 {
     private const int BatchBytes = 1024 * 1024;
     private const int MaxBufferedBytes = 32 * 1024 * 1024;
 
+    private static readonly TimeSpan DefaultFinishDeadline = TimeSpan.FromSeconds(30);
+
     private readonly Lock gate = new();
     private readonly SemaphoreSlim sending = new(1, 1);
+    private readonly CancellationTokenSource stopping = new();
     private readonly List<Task> inFlight = [];
     private List<string> batch = [];
     private int batchBytes;
@@ -106,6 +133,7 @@ public sealed class SupportLogUploader(IAccountApi api, SupportSession session) 
 
     public async Task FinishAsync()
     {
+        stopping.CancelAfter(finishDeadline ?? DefaultFinishDeadline);
         List<string> last;
         Task[] pending;
         lock (gate)
@@ -119,50 +147,72 @@ public sealed class SupportLogUploader(IAccountApi api, SupportSession session) 
         await SendAsync(last, true);
     }
 
-    public void Dispose() => sending.Dispose();
+    public void Dispose()
+    {
+        sending.Dispose();
+        stopping.Dispose();
+    }
 
     private async Task SendAsync(List<string> lines, bool final)
     {
-        await sending.WaitAsync();
+        var accepted = false;
+        var droppedNow = 0;
         try
         {
-            var body = Compress(lines);
-            int droppedNow;
-            int sequenceNow;
-            lock (gate)
+            await sending.WaitAsync(stopping.Token);
+            try
             {
-                droppedNow = dropped;
-                dropped = 0;
-                sequenceNow = sequence++;
-            }
-
-            for (var attempt = 0; attempt < 3; attempt++)
-            {
-                try
+                var body = Compress(lines);
+                int sequenceNow;
+                lock (gate)
                 {
-                    var status = await api.SendSupportBatchAsync(new Uri(current.Url), current.Token, body, sequenceNow, droppedNow, final);
-                    if (status is >= 200 and < 300) break;
-                    if (status == 401)
+                    droppedNow = dropped;
+                    dropped = 0;
+                    sequenceNow = sequence++;
+                }
+
+                for (var attempt = 0; attempt < 3 && !stopping.IsCancellationRequested; attempt++)
+                {
+                    try
                     {
-                        current = await api.RefreshSupportSessionAsync(current.Id);
-                        continue;
-                    }
+                        var status = await api.SendSupportBatchAsync(new Uri(current.Url), current.Token, body, sequenceNow, droppedNow, final, stopping.Token);
+                        if (status is >= 200 and < 300)
+                        {
+                            accepted = true;
+                            break;
+                        }
 
-                    if (status is >= 400 and < 500) break;
-                }
-                catch (Exception)
-                {
+                        if (status == 401)
+                        {
+                            current = await api.RefreshSupportSessionAsync(current.Id, stopping.Token);
+                            continue;
+                        }
+
+                        if (status is >= 400 and < 500) break;
+                    }
+                    catch (Exception)
+                    {
+                    }
                 }
             }
+            finally
+            {
+                sending.Release();
+            }
+        }
+        catch (OperationCanceledException)
+        {
         }
         finally
         {
             lock (gate)
             {
                 bufferedBytes -= lines.Sum(line => line.Length);
+                if (!accepted)
+                {
+                    dropped += droppedNow + lines.Count;
+                }
             }
-
-            sending.Release();
         }
     }
 

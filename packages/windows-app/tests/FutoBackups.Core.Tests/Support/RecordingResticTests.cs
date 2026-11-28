@@ -36,6 +36,7 @@ public class RecordingResticTests
 
         Assert.Equal<string>(["backup", "--verbose=2", "--json", "--", @"C:\Data"], runner.Ran!.Arguments);
         Assert.Single(forwarded);
+        Assert.Contains(("stdout", "backup", "{\"message_type\":\"status\"}"), sink.Lines);
         Assert.Contains(("stderr", "backup", "Fatal: repository is locked"), sink.Lines);
         Assert.Equal(("meta", "backup", "exited with code 1"), sink.Lines[^1]);
     }

@@ -137,6 +137,7 @@ public sealed partial class BackupEngine : IBackupEngine
             Report(madeApi, config, "Running backup", new() { ["repositoryId"] = repositoryId });
             Measure(config, deadline => madeApi.SubmitBackupStartAsync(repositoryId, deadline));
             await using var session = await StartSessionAsync(config, repositoryId, masterKey, token, cancellation);
+            liveProxy = session.Proxy;
             await Restic.RunAsync(ResticCommand.Unlock(session.Context), null, cancellation);
             cancellation.ThrowIfCancellationRequested();
             var folders = config.Folders.ToList();
@@ -225,6 +226,10 @@ public sealed partial class BackupEngine : IBackupEngine
             failureDetail = error.ToString();
             caughtFailure = error;
         }
+        finally
+        {
+            liveProxy = null;
+        }
 
         CloudOnlySkip? cloudOnlySkipped = null;
         if (cloudOnlyScan is not null)
@@ -243,6 +248,10 @@ public sealed partial class BackupEngine : IBackupEngine
                 catch (OperationCanceledException)
                 {
                     await scanCancellation.CancelAsync();
+                }
+                catch (Exception error)
+                {
+                    Trace.TraceError(error.ToString());
                 }
             }
             else
@@ -497,9 +506,9 @@ public sealed partial class BackupEngine : IBackupEngine
         }
         catch (RestoreIncompleteException incomplete)
         {
-            data["error"] = incomplete.Cause.Message;
+            data["error"] = incomplete.Cause is OperationCanceledException ? "cancelled" : incomplete.Cause.Message;
             Report(api, config, "Finished repository snapshot restore", data);
-            throw new RestoreIncompleteException(incomplete.Cause, restored.Paths, incomplete.LeftoverStaging);
+            throw new RestoreIncompleteException(incomplete.Cause, [.. restored.Paths, .. incomplete.Restored], incomplete.LeftoverStaging);
         }
         catch (Exception error) when (restored.Paths.Count > 0)
         {
@@ -521,7 +530,15 @@ public sealed partial class BackupEngine : IBackupEngine
     private async Task<string> RestoreFolderAsync(RestoreItem item, string snapshotId, Session session, RestoreReporter reporter, IReadOnlySet<string> taken, CancellationToken cancellation)
     {
         var target = RestorePlan.ClaimTarget(item, taken, Environment.CreateRestoreDirectory);
-        await RunRestoreAsync(ResticCommand.Restore(session.Context, snapshotId, target, item.SnapshotPath), reporter, cancellation);
+        try
+        {
+            await RunRestoreAsync(ResticCommand.Restore(session.Context, snapshotId, target, item.SnapshotPath), reporter, cancellation);
+        }
+        catch (Exception error)
+        {
+            throw new RestoreIncompleteException(error, [target], null);
+        }
+
         reporter.Finished();
         return target;
     }
@@ -733,7 +750,6 @@ public sealed partial class BackupEngine : IBackupEngine
                 isFutoRestic ? 64 : null,
                 config.ReadConcurrency is { } read ? Math.Max(1, read) : null);
             var watch = Environment.WatchNetworkChanges(() => _ = proxy.NetworkChangedAsync());
-            liveProxy = proxy;
             return new Session(proxy, context, watch);
         }
         catch

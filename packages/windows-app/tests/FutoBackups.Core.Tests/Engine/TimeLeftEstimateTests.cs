@@ -82,4 +82,15 @@ public class TimeLeftEstimateTests
 
         Assert.Null(estimate.SecondsLeft(Status(0), 31));
     }
+
+    [Fact]
+    public void AStallOfManyHoursDropsTheEstimateInsteadOfOverflowing()
+    {
+        var estimate = new TimeLeftEstimate();
+        Assert.NotNull(Upload(estimate, 10_000_000, 0, 30));
+
+        var left = Upload(estimate, 0, 31, 31 + 6 * 3600, startBytes: 300_000_000);
+
+        Assert.Null(left);
+    }
 }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
@@ -76,8 +77,15 @@ public sealed class WindowsKnownFolders : IKnownFolders
         StandardFolder.Pictures => System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyPictures),
         StandardFolder.Videos => System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyVideos),
         StandardFolder.Music => System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyMusic),
-        _ => Path.Combine(Home, "Downloads"),
+        _ => SHGetKnownFolderPath(DownloadsFolderId, KnownFolderDontVerify, IntPtr.Zero, out var path) == 0 ? path : Path.Combine(Home, "Downloads"),
     };
+
+    private const uint KnownFolderDontVerify = 0x4000;
+
+    private static readonly Guid DownloadsFolderId = new("374DE290-123F-4565-9164-39C4925E467B");
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int SHGetKnownFolderPath(in Guid folderId, uint flags, IntPtr token, [MarshalAs(UnmanagedType.LPWStr)] out string path);
 }
 
 public sealed class FolderSelection

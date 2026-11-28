@@ -58,6 +58,27 @@ public class PathRedactorTests
     }
 
     [Fact]
+    public void RedactsUncAndExtendedLengthPathsInPlainText()
+    {
+        Assert.Matches(@"^open <path:[0-9a-f]{12}\.txt>: Access is denied\.$", Redactor.Redact(@"open \\server\share\private\file.txt: Access is denied."));
+        Assert.Matches(@"^open <path:[0-9a-f]{12}\.docx>: Access is denied\.$", Redactor.Redact(@"open \\?\C:\Users\me\Tax return.docx: Access is denied."));
+    }
+
+    [Fact]
+    public void RedactsUncAndExtendedLengthPathsInsideJsonMessages()
+    {
+        var redacted = Redacted(new
+        {
+            message_type = "error",
+            error = new { message = @"open \\server\share\private\a.txt: Access is denied." },
+            during = @"\\?\C:\Users\me\trip: day one\b.jpg",
+        });
+        Assert.Matches(@"^open <path:[0-9a-f]{12}\.txt>: Access is denied\.$", redacted.GetProperty("error").GetProperty("message").GetString());
+        Assert.Matches(@"^<path:[0-9a-f]{12}\.jpg>$", redacted.GetProperty("during").GetString());
+        Assert.DoesNotMatch("server|share|private|Users|day one", redacted.GetRawText());
+    }
+
+    [Fact]
     public void RedactsTheWholePathWhenANameContainsAnApostrophe()
     {
         Assert.Matches("^error: lstat <path:[0-9a-f]{12}\\.jpg>: permission denied$", Redactor.Redact("error: lstat /photos/Alice's private album/a.jpg: permission denied"));

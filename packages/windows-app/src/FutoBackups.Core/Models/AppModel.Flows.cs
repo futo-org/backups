@@ -651,31 +651,39 @@ public sealed partial class AppModel
     private async Task RunBackupAsync(IBackupEngine engine, AppConfig snapshot, int generation, bool scheduled, CancellationToken cancellation)
     {
         var started = DateTimeOffset.Now;
-        using var wakeLock = snapshot.KeepsAwake ? platform.KeepAwake() : null;
-        var supportLog = await StartSupportLogAsync(snapshot, "backup", started, cancellation);
-        if (supportLog is not null)
-        {
-            UpdateConfig(config => config with { SupportModeRunsRemaining = config.SupportModeRunsRemaining is > 1 ? config.SupportModeRunsRemaining - 1 : null });
-        }
-
+        SupportLog? supportLog = null;
+        var completed = false;
         try
         {
+            RunRecord record;
             try
             {
-                await engine.FinishPendingKeyRotationAsync(snapshot, cancellation);
+                using var wakeLock = snapshot.KeepsAwake ? platform.KeepAwake() : null;
+                supportLog = await StartSupportLogAsync(snapshot, "backup", started, cancellation);
+                if (supportLog is not null)
+                {
+                    UpdateConfig(config => config with { SupportModeRunsRemaining = config.SupportModeRunsRemaining is > 1 ? config.SupportModeRunsRemaining - 1 : null });
+                }
+
+                try
+                {
+                    await engine.FinishPendingKeyRotationAsync(snapshot, cancellation);
+                }
+                catch (Exception error) when (!ErrorMessage.IsCancellation(error))
+                {
+                }
+
+                record = await engine.BackupAsync(snapshot, activity => platform.Post(() => Show(activity, generation)), supportLog, cancellation);
             }
-            catch (Exception error) when (!ErrorMessage.IsCancellation(error))
+            finally
             {
+                if (supportLog is not null)
+                {
+                    await supportLog.DisposeAsync();
+                }
             }
 
-            var record = await engine.BackupAsync(snapshot, activity => platform.Post(() => Show(activity, generation)), supportLog, cancellation);
-            FinishOperation();
             if (generation != sessionGeneration) return;
-            if (supportLog is not null)
-            {
-                await supportLog.DisposeAsync();
-            }
-
             UpdateConfig(config => config with { LastRun = record, ActiveRunStartedAt = null, Runs = RunHistory.Adding(config.Runs, new RunEntry(RunKind.Backup, record.Status, record.StartedAt, record.FinishedAt, record.Message, supportLog?.Path, supportLog?.Code)) });
             if (record.Status is BackupStatus.Failed)
             {
@@ -688,12 +696,10 @@ public sealed partial class AppModel
             RecomputeNextRun();
             AfterBackup(BackupRunOutcome.From(record), scheduled);
             ShowCompletion(record);
-
-            await RefreshSnapshotsAsync();
+            completed = true;
         }
         catch (Exception error)
         {
-            FinishOperation();
             if (generation != sessionGeneration) return;
             if (error is EngineException { Error: EngineError.MissingMasterKey })
             {
@@ -702,11 +708,6 @@ public sealed partial class AppModel
 
             var text = Message(error);
             var status = ErrorMessage.IsCancellation(error) ? BackupStatus.Cancelled : BackupStatus.Failed;
-            if (supportLog is not null)
-            {
-                await supportLog.DisposeAsync();
-            }
-
             var finished = DateTimeOffset.Now;
             var failed = new RunRecord { StartedAt = started, FinishedAt = finished, Status = status, Message = text };
             UpdateConfig(config => config with
@@ -720,10 +721,16 @@ public sealed partial class AppModel
         }
         finally
         {
+            FinishOperation();
             if (scheduled)
             {
                 Report("Finished running schedule for 1 repositories", new() { ["lastFinished"] = DateTimeOffset.Now });
             }
+        }
+
+        if (completed)
+        {
+            await RefreshSnapshotsAsync();
         }
     }
 
@@ -786,7 +793,7 @@ public sealed partial class AppModel
     private void StartRestore(Func<IBackupEngine, AppConfig, Action<EngineActivity>, ISupportLogSink?, CancellationToken, Task<IReadOnlyList<string>>> run)
     {
         string? refusal = null;
-        if (Activity is not null || operationTask is not null)
+        if (Activity is not null || operationTask is not null || IsResetting || backupDeletion is not null)
         {
             refusal = BusyText;
         }

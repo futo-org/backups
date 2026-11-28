@@ -54,7 +54,7 @@ public abstract record BackupRunOutcome
     };
 
     public static BackupRunOutcome From(Exception error) =>
-        error is OperationCanceledException ? new Stopped() : new Failed(BackupFailureReasons.From(error));
+        ErrorMessage.IsCancellation(error) ? new Stopped() : new Failed(BackupFailureReasons.From(error));
 }
 
 public abstract record FailureNoticeStep
