@@ -151,6 +151,14 @@ public class BackupConditionsTests
     }
 
     [Fact]
+    public void NeverRunningAnywaySurvivesSavingAndLoading()
+    {
+        var saved = JsonSerializer.Serialize(new BackupConditions { Ethernet = true, RunAnywayAfterDays = null }, ConfigStore.JsonOptions);
+
+        Assert.Null(JsonSerializer.Deserialize<BackupConditions>(saved, ConfigStore.JsonOptions)!.RunAnywayAfterDays);
+    }
+
+    [Fact]
     public void AnOlderConfigKeepsThePcAwakeWithoutConditions()
     {
         var decoded = JsonSerializer.Deserialize<AppConfig>("""{"serverURL":"https://meta.futo.cloud","folders":[],"host":"test-pc"}""")!;

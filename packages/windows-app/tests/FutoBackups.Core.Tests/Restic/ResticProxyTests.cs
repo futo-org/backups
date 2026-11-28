@@ -34,11 +34,27 @@ public sealed class ResticProxyTests
     [Fact]
     public async Task ThrottleAndNetworkChangesReachARunningProxy()
     {
-        await using var handle = await new ResticProxyLauncher(Proxy()).StartAsync(ApiRoot, Throttle.Unthrottled, TestContext.Current.CancellationToken);
+        var throttled = new TaskCompletionSource();
+        var reset = new TaskCompletionSource();
+        var launcher = new ResticProxyLauncher(Proxy(), onLog: line =>
+        {
+            if (line.Contains("Throttle updated", StringComparison.Ordinal) && line.Contains("\"bytes_per_sec\":2048", StringComparison.Ordinal))
+            {
+                throttled.TrySetResult();
+            }
+
+            if (line.Contains("network change", StringComparison.Ordinal))
+            {
+                reset.TrySetResult();
+            }
+        });
+        await using var handle = await launcher.StartAsync(ApiRoot, Throttle.Unthrottled, TestContext.Current.CancellationToken);
 
         await handle.SetThrottleAsync(new Throttle(2048, "22:00-06:00"));
         await handle.NetworkChangedAsync();
 
+        await throttled.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await reset.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.Equal(0, handle.UploadedBytes);
     }
 

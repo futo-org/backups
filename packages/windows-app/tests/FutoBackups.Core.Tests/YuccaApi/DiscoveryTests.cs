@@ -120,4 +120,18 @@ public class DiscoveryTests
 
         Assert.Equal(3, http.Requests.Count);
     }
+
+    [Fact]
+    public async Task AServerStillUnreachableAfterTheRetriesFails()
+    {
+        var http = new FakeHttp()
+            .Throw(new HttpRequestException(HttpRequestError.ConnectionError))
+            .Throw(new HttpRequestException(HttpRequestError.ConnectionError))
+            .Throw(new HttpRequestException(HttpRequestError.ConnectionError));
+
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => Discovery(http).ResolveAsync(WellKnown, TestContext.Current.CancellationToken));
+
+        Assert.Equal(HttpRequestError.ConnectionError, error.HttpRequestError);
+        Assert.Equal(3, http.Requests.Count);
+    }
 }

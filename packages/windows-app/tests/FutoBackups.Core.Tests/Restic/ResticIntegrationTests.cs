@@ -90,15 +90,19 @@ public sealed class ResticIntegrationTests : IDisposable
     [Fact]
     public async Task RestoreNeverOverwritesAnExistingFile()
     {
-        var source = Source(("a.txt", "from backup"));
+        var source = Source(("a.txt", "from backup"), ("b.txt", "only in backup"));
         await Run(ResticCommand.Initialize(context));
         await Run(ResticCommand.Backup(context, [source], [], "test-pc"));
         var snapshotsResult = await Run(ResticCommand.Snapshots(context));
         var snapshot = ResticOutput.ParseSnapshots(snapshotsResult.Stdout)[0];
         var target = Directory.CreateDirectory(Path.Combine(root, "Existing")).FullName;
         File.WriteAllText(Path.Combine(target, "a.txt"), "mine");
-        await Run(ResticCommand.Restore(context, snapshot.Id, target, ResticTreePath.FromLocal(source)));
+
+        var restore = await Run(ResticCommand.Restore(context, snapshot.Id, target, ResticTreePath.FromLocal(source)));
+
+        Assert.Equal(ResticExitCode.Success, restore.ExitCode);
         Assert.Equal("mine", File.ReadAllText(Path.Combine(target, "a.txt")));
+        Assert.Equal("only in backup", File.ReadAllText(Path.Combine(target, "b.txt")));
     }
 
     [Fact]

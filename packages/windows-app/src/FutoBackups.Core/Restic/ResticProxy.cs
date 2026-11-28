@@ -35,7 +35,7 @@ public static class ResticProxyUrls
     public static string Repository(string address, string repositoryId, string accessToken) => $"rest:http://{repositoryId}:{accessToken}@{address}";
 }
 
-public sealed class ResticProxyLauncher(string executable, TimeSpan? readyTimeout = null, TimeSpan? progressInterval = null) : IResticProxyLaunching
+public sealed class ResticProxyLauncher(string executable, TimeSpan? readyTimeout = null, TimeSpan? progressInterval = null, Action<string>? onLog = null) : IResticProxyLaunching
 {
     private readonly TimeSpan readyTimeout = readyTimeout ?? TimeSpan.FromSeconds(10);
     private readonly TimeSpan progressInterval = progressInterval ?? TimeSpan.FromMilliseconds(500);
@@ -91,7 +91,7 @@ public sealed class ResticProxyLauncher(string executable, TimeSpan? readyTimeou
         await child.DisposeAsync();
         process.StandardInput.Close();
         _ = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
-        _ = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        _ = ForwardLogAsync(process.StandardError);
 
         var reader = new StreamReader(server, Encoding.UTF8, false, 4096, true);
         string? line;
@@ -105,6 +105,13 @@ public sealed class ResticProxyLauncher(string executable, TimeSpan? readyTimeou
         {
             line = null;
         }
+        catch (Exception)
+        {
+            Kill(process);
+            reader.Dispose();
+            await server.DisposeAsync();
+            throw;
+        }
 
         var address = line is null ? null : TryReadAddress(line);
         if (address is null)
@@ -115,6 +122,14 @@ public sealed class ResticProxyLauncher(string executable, TimeSpan? readyTimeou
         }
 
         return new ProxyHandle(process, server, reader, address);
+    }
+
+    private async Task ForwardLogAsync(StreamReader log)
+    {
+        while (await log.ReadLineAsync(CancellationToken.None) is { } line)
+        {
+            onLog?.Invoke(line);
+        }
     }
 
     private static string? TryReadAddress(string line)

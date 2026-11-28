@@ -38,6 +38,8 @@ checkout_pinned_source() {
 
 if [ "${1:-}" = windows ]; then
   out=${2:?usage: restic:install windows <dir>}
+  mkdir -p "$out"
+  out=$(cd "$out" && pwd)
   marker="$out/.restic-image"
   if [ -f "$out/arm64/restic.exe" ] && [ -f "$out/x64/restic.exe" ] && [ "$(cat "$marker" 2>/dev/null)" = "$image" ]; then
     touch "$out/arm64/restic.exe" "$out/x64/restic.exe"

@@ -47,14 +47,24 @@ public sealed class ResticRunnerTests
         Assert.Equal(["one ", "two"], lines);
     }
 
-    [Fact]
-    public async Task CancellingARunningCommandStopsItAndThrows()
+    [Fact(Timeout = 30_000)]
+    public async Task CancellingARunningCommandStopsItBeforeItWouldFinish()
     {
-        using var cancellation = new CancellationTokenSource();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
-        var run = Shell.RunAsync(Command("echo started & ping -n 60 127.0.0.1 > nul"), line => cancellation.Cancel(), cancellation.Token);
+        var run = Shell.RunAsync(Command("echo started & ping -n 120 127.0.0.1 > nul"), line => cancellation.Cancel(), cancellation.Token);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task ACallbackThatThrowsStopsTheCommandAndSurfacesTheError()
+    {
+        var run = Shell.RunAsync(Command("for /l %i in (1,1,1000000) do @echo line %i"), line => throw new InvalidOperationException("callback failed"), TestContext.Current.CancellationToken);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => run);
+
+        Assert.Equal("callback failed", error.Message);
     }
 
     [Fact]

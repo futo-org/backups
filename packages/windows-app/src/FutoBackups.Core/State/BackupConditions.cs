@@ -71,7 +71,9 @@ public sealed record BackupConditions
     [JsonPropertyName("ethernet")] public bool Ethernet { get; init; }
     [JsonPropertyName("externalDisplay")] public bool ExternalDisplay { get; init; }
     [JsonPropertyName("usbDevice")] public UsbDevice? UsbDevice { get; init; }
-    [JsonPropertyName("runAnywayAfterDays")] public int? RunAnywayAfterDays { get; init; } = 3;
+    [JsonPropertyName("runAnywayAfterDays")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public int? RunAnywayAfterDays { get; init; } = 3;
 
     [JsonIgnore]
     public IReadOnlyList<BackupCondition> Required

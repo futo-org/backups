@@ -19,12 +19,12 @@ public class FormatTests
     [Fact]
     public void NearbyDaysAreNamedAndLowerCasedInsideASentence()
     {
-        var noon = new DateTimeOffset(DateTime.Today.AddHours(12));
-        var time = Format.Time(noon);
+        static DateTimeOffset Noon(int days) => new(DateTime.Today.AddDays(days).AddHours(12));
+        var time = Format.Time(Noon(0));
 
-        Assert.Equal($"Today at {time}", Format.Relative(noon));
-        Assert.Equal($"tomorrow at {time}", Format.Relative(noon.AddDays(1), inSentence: true));
-        Assert.Equal($"Yesterday at {time}", Format.Relative(noon.AddDays(-1)));
+        Assert.Equal($"Today at {time}", Format.Relative(Noon(0)));
+        Assert.Equal($"tomorrow at {time}", Format.Relative(Noon(1), inSentence: true));
+        Assert.Equal($"Yesterday at {time}", Format.Relative(Noon(-1)));
     }
 
     [Fact]

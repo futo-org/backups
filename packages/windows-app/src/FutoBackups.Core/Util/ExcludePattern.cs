@@ -158,8 +158,10 @@ public sealed class ExcludePattern
         _ => false,
     };
 
-    private static bool GlobMatches(string pattern, string name)
+    private static bool GlobMatches(string glob, string text)
     {
+        var pattern = Scalars(glob);
+        var name = Scalars(text);
         var patternIndex = 0;
         var nameIndex = 0;
         int? starPattern = null;
@@ -195,7 +197,9 @@ public sealed class ExcludePattern
         return patternIndex == pattern.Length;
     }
 
-    private static int? Step(string pattern, int index, char character)
+    private static int[] Scalars(string text) => text.EnumerateRunes().Select(rune => rune.Value).ToArray();
+
+    private static int? Step(int[] pattern, int index, int character)
     {
         switch (pattern[index])
         {
@@ -212,7 +216,7 @@ public sealed class ExcludePattern
         }
     }
 
-    private static (List<(char Low, char High)> Ranges, bool Negated, int End)? ParseClass(string pattern, int start)
+    private static (List<(int Low, int High)> Ranges, bool Negated, int End)? ParseClass(int[] pattern, int start)
     {
         var index = start + 1;
         var negated = false;
@@ -222,7 +226,7 @@ public sealed class ExcludePattern
             index++;
         }
 
-        var ranges = new List<(char Low, char High)>();
+        var ranges = new List<(int Low, int High)>();
         while (true)
         {
             if (index < pattern.Length && pattern[index] == ']' && ranges.Count > 0) return (ranges, negated, index + 1);
@@ -240,14 +244,15 @@ public sealed class ExcludePattern
         }
     }
 
-    private static char? ClassCharacter(string pattern, ref int index)
+    private static int? ClassCharacter(int[] pattern, ref int index)
     {
         if (index >= pattern.Length || pattern[index] == '-' || pattern[index] == ']') return null;
         return pattern[index++];
     }
 
-    private static bool IsValidGlob(string pattern)
+    private static bool IsValidGlob(string glob)
     {
+        var pattern = Scalars(glob);
         var index = 0;
         while (index < pattern.Length)
         {

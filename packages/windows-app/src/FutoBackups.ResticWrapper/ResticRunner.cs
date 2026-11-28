@@ -67,9 +67,16 @@ public sealed class ResticRunner(string executable) : IResticExecuting
             }
         }, CancellationToken.None);
         var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        var exited = process.WaitForExitAsync(CancellationToken.None);
         await using (cancellation.Register(() => Stop(process)))
         {
-            await process.WaitForExitAsync(CancellationToken.None);
+            var first = await Task.WhenAny(reading, exited);
+            if (first == reading && reading.IsFaulted)
+            {
+                Stop(process);
+            }
+
+            await exited;
             await reading;
         }
 
