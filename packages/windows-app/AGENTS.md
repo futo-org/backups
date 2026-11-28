@@ -10,8 +10,8 @@ reader would otherwise miss; these are rare. Re-read your diff and delete every 
 
 ## Tooling
 
-- Run everything from `packages/windows-app` through mise: `mise run win:build`, `mise run win:test`,
-  `mise run win:check`, `mise run win:mock`, `mise run win:helpers`. mise pins the .NET SDK.
+- Run everything from `packages/windows-app` through mise: `mise run win:test` and `mise run win:format`. mise pins
+  the .NET SDK.
 - The .NET analyzers run at the Recommended level with warnings as errors, and formatting follows the .NET
   defaults in `.editorconfig`, so the build fails on either. `mise run win:format` fixes what it can. A rule is turned
   off only in `.editorconfig`, with the reason beside it.
