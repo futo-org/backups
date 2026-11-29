@@ -53,6 +53,12 @@ export function createDeviceFlow(
 
   let firstPoll: ReturnType<typeof setTimeout> | undefined;
   let attempt = 0;
+  let loginTab: Window | null = null;
+
+  const closeLoginTab = () => {
+    loginTab?.close();
+    loginTab = null;
+  };
 
   const poll = createQuery(
     () => ({
@@ -97,11 +103,17 @@ export function createDeviceFlow(
 
   const complete = async (result: DeviceFlowPollDto) => {
     stop();
+    const current = attempt;
 
     if (result.accessToken) {
       await handlers.createSession(result.accessToken);
     }
 
+    if (current !== attempt) {
+      return;
+    }
+
+    closeLoginTab();
     state.pending = false;
     handlers.onComplete(result);
   };
@@ -131,8 +143,10 @@ export function createDeviceFlow(
 
   const start = () => {
     stop();
+    closeLoginTab();
 
     state.userCode = undefined;
+    state.verificationUri = undefined;
     state.error = undefined;
     state.pending = true;
     state.opened = false;
@@ -171,8 +185,8 @@ export function createDeviceFlow(
       return;
     }
 
-    state.opened = true;
-    window.open(state.verificationUri, 'futo-backups-device');
+    loginTab = window.open(state.verificationUri, '_blank');
+    state.opened = loginTab !== null;
   };
 
   return {
