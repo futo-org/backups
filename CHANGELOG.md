@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.1](https://github.com/futo-org/backups/compare/v1.25.0...v1.25.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* close sign-in tabs ([#388](https://github.com/futo-org/backups/issues/388)) ([b7a226c](https://github.com/futo-org/backups/commit/b7a226c95b543283bd715034280554482fce24bf))
+
 ## [1.25.0](https://github.com/futo-org/backups/compare/v1.24.1...v1.25.0) (2026-11-26)
 
 
