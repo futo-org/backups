@@ -10,6 +10,8 @@ namespace FutoBackups.ViewModels;
 
 public sealed partial class ShellViewModel : ModelViewModel
 {
+    private bool wasActive;
+
     public ShellViewModel(AppModel model)
         : base(model)
     {
@@ -36,25 +38,30 @@ public sealed partial class ShellViewModel : ModelViewModel
 
     protected override void OnModelChanged()
     {
-        if (Model.Completion is { } completion)
-        {
-            CompletionTitle = completion.Title;
-            CompletionMessage = completion.Message;
-            CompletionSeverity = completion.Tint switch
-            {
-                StatusTint.Critical => InfoBarSeverity.Error,
-                StatusTint.Caution => InfoBarSeverity.Warning,
-                StatusTint.Success => InfoBarSeverity.Success,
-                _ => InfoBarSeverity.Informational,
-            };
-            IsCompletionOpen = true;
-            Model.Completion = null;
-        }
-
         if (Model.Activity is not null)
         {
-            IsCompletionOpen = false;
+            if (!wasActive)
+            {
+                wasActive = true;
+                IsCompletionOpen = false;
+            }
+
+            return;
         }
+
+        wasActive = false;
+        if (Model.Completion is not { } completion) return;
+        CompletionTitle = completion.Title;
+        CompletionMessage = completion.Message;
+        CompletionSeverity = completion.Tint switch
+        {
+            StatusTint.Critical => InfoBarSeverity.Error,
+            StatusTint.Caution => InfoBarSeverity.Warning,
+            StatusTint.Success => InfoBarSeverity.Success,
+            _ => InfoBarSeverity.Informational,
+        };
+        IsCompletionOpen = true;
+        Model.Completion = null;
     }
 
     [RelayCommand]
