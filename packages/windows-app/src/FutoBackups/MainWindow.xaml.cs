@@ -24,6 +24,7 @@ public sealed partial class MainWindow : Window
         ["settings"] = typeof(SettingsPage),
     };
 
+    private readonly List<Page> shownPages = [];
     private bool quitting;
     private ContentDialog? signInDialog;
 
@@ -120,6 +121,20 @@ public sealed partial class MainWindow : Window
 
     private void ForgetPages()
     {
+        foreach (var page in shownPages)
+        {
+            IDisposable? model = page switch
+            {
+                OverviewPage overview => overview.ViewModel,
+                FoldersPage folders => folders.ViewModel,
+                HistoryPage history => history.ViewModel,
+                SettingsPage settings => settings.ViewModel,
+                _ => null,
+            };
+            model?.Dispose();
+        }
+
+        shownPages.Clear();
         var cacheSize = ContentFrame.CacheSize;
         Navigation.SelectedItem = null;
         ContentFrame.Content = null;
@@ -162,6 +177,10 @@ public sealed partial class MainWindow : Window
         if (args.SelectedItem is NavigationViewItem { Tag: string tag })
         {
             ContentFrame.Navigate(Pages[tag]);
+            if (ContentFrame.Content is Page page && !shownPages.Contains(page))
+            {
+                shownPages.Add(page);
+            }
         }
     }
 }
