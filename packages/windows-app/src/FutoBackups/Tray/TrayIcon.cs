@@ -9,7 +9,6 @@ using H.NotifyIcon.Core;
 
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media.Imaging;
 
 using Windows.Graphics;
 
@@ -18,6 +17,7 @@ namespace FutoBackups.Tray;
 public sealed class TrayIcon : IDisposable
 {
     private readonly TaskbarIcon icon;
+    private readonly System.Drawing.Icon image = new(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
     private readonly TrayFlyout flyout;
     private readonly MenuFlyoutItem title = new() { IsEnabled = false };
     private readonly MenuFlyoutItem lastBackup = new() { IsEnabled = false };
@@ -77,11 +77,11 @@ public sealed class TrayIcon : IDisposable
             ContextFlyout = menu,
             LeftClickCommand = toggleCommand,
             NoLeftClickDelay = true,
-            IconSource = new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"))),
+            Icon = image,
         };
         State.PropertyChanged += (_, _) => Update();
         Update();
-        icon.ForceCreate();
+        icon.ForceCreate(false);
     }
 
     private static StatusViewModel State => App.Status;
@@ -90,6 +90,7 @@ public sealed class TrayIcon : IDisposable
     {
         flyout.Close();
         icon.Dispose();
+        image.Dispose();
     }
 
     public void ShowNotification(string title, string message) => icon.ShowNotification(title, message, NotificationIcon.Warning);
