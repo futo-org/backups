@@ -212,7 +212,7 @@ public static class FolderSizer
         if (!Directory.Exists(folder)) return new FolderSize.Unavailable();
         long total = 0;
         var partial = false;
-        var options = new EnumerationOptions { IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint };
+        var options = new EnumerationOptions { IgnoreInaccessible = false, AttributesToSkip = 0 };
         var pending = new Stack<string>([folder]);
         while (pending.Count > 0)
         {
@@ -223,6 +223,7 @@ public static class FolderSizer
             {
                 foreach (var entry in new DirectoryInfo(directory).EnumerateFileSystemInfos("*", options))
                 {
+                    if ((entry.Attributes & FileAttributes.ReparsePoint) != 0 && entry.LinkTarget is not null) continue;
                     if (entry is DirectoryInfo)
                     {
                         pending.Push(entry.FullName);
