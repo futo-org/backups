@@ -33,6 +33,22 @@ public class CloudOnlyScannerTests
         Directory.Delete(root, true);
     }
 
+    [Fact]
+    public void AFolderInsideAnotherScannedFolderCountsItsCloudOnlyFilesOnce()
+    {
+        var root = Directory.CreateTempSubdirectory("futo-cloud-only-").FullName;
+        var child = Directory.CreateDirectory(Path.Combine(root, "child")).FullName;
+        WriteCloudOnlyFile(root, "root.txt");
+        WriteCloudOnlyFile(child, "nested.txt");
+
+        var skipped = new PlaceholderScanner().Scan([root, child + Path.DirectorySeparatorChar], [], TestContext.Current.CancellationToken);
+
+        Assert.NotNull(skipped);
+        Assert.Equal(2, skipped.Count);
+        Assert.Equal(10, skipped.Bytes);
+        Directory.Delete(root, true);
+    }
+
     private static void WriteCloudOnlyFile(string directory, string name)
     {
         var path = Path.Combine(directory, name);

@@ -38,11 +38,12 @@ public sealed class PlaceholderScanner(Func<string, IEnumerable<FileSystemInfo>>
         long bytes = 0;
         var sample = new List<string>();
         var pending = new Stack<string>(folders.Where(Directory.Exists));
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         while (pending.Count > 0)
         {
             cancellation.ThrowIfCancellationRequested();
             var directory = pending.Pop();
-            if (Exclusions.IsExcluded(directory, excludes)) continue;
+            if (!visited.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory))) || Exclusions.IsExcluded(directory, excludes)) continue;
             try
             {
                 foreach (var entry in entries(directory))
