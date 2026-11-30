@@ -13,13 +13,16 @@ export type SubRemapPlan = {
 const subMappingsSchema = z
   .array(z.object({ from: z.string().min(1), to: z.string().min(1) }))
   .superRefine((mappings, context) => {
-    const subs = mappings.flatMap(({ from, to }) => [from, to]);
-    const duplicates = subs.filter((sub, index) => subs.indexOf(sub) !== index);
-    if (duplicates.length > 0) {
-      context.addIssue({
-        code: 'custom',
-        message: `subs appear more than once: ${[...new Set(duplicates)].join(', ')}`,
-      });
+    const seen = new Set<string>();
+    const duplicates = new Set<string>();
+    for (const sub of mappings.flatMap(({ from, to }) => [from, to])) {
+      if (seen.has(sub)) {
+        duplicates.add(sub);
+      }
+      seen.add(sub);
+    }
+    if (duplicates.size > 0) {
+      context.addIssue({ code: 'custom', message: `subs appear more than once: ${[...duplicates].join(', ')}` });
     }
   });
 
