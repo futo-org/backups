@@ -41,7 +41,13 @@
         </StackPanel>
 
         <ScrollViewer Visibility="{x:Bind Flow.ShowsContent, Mode=OneWay}">
-            <StackPanel MaxWidth="580" Padding="40,48" Spacing="0">
+            <Grid Padding="40,48">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="20*" MaxWidth="500" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="1" Spacing="0">
                 <controls:StartupFailureBar MaxWidth="460" Margin="0,0,0,20" />
                 <StackPanel Spacing="0" Visibility="{x:Bind Flow.IsTelemetryConsent, Mode=OneWay}">
                     <Image Source="ms-appx:///Assets/AppIcon.png" Width="96" Height="96" Margin="0,0,0,26" AutomationProperties.AccessibilityView="Raw" />
@@ -468,6 +474,7 @@
                     </StackPanel>
                 </StackPanel>
             </StackPanel>
+            </Grid>
         </ScrollViewer>
     </Grid>
 </Page>
