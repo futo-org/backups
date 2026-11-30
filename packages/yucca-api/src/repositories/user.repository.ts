@@ -84,6 +84,19 @@ export class UserRepository {
       .execute();
   }
 
+  withTransaction<T>(operation: (users: UserRepository) => Promise<T>) {
+    return inTransaction(this.db, (transaction) => operation(new UserRepository(transaction)));
+  }
+
+  async getAllSubs() {
+    const rows = await this.db.selectFrom('users').select('sub').forUpdate().execute();
+    return rows.map(({ sub }) => sub);
+  }
+
+  async updateSub(from: string, to: string) {
+    await this.db.updateTable('users').set({ sub: to }).where('sub', '=', from).execute();
+  }
+
   update(id: string, user: Updateable<UserTable>) {
     return this.db
       .updateTable('users')

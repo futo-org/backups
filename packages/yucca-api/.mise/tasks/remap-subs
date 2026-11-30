@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="yucca-api: rewrite users.sub from a JSON [{from, to}] mapping (file or stdin); dry-run unless --apply"
+#MISE depends=[":build"]
+set -e
+source "$(dirname "$0")/env"
+
+node dist/bin/remap-subs.js "$@"
