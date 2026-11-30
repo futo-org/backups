@@ -162,9 +162,10 @@ public static class RestorePlan
     {
         if (number <= 1) return name;
         var extension = Path.GetExtension(name);
-        var keepsExtension = keepingExtension && extension.Length > 1;
+        var numbering = $" {number}";
+        var keepsExtension = keepingExtension && extension.Length > 1 && (numbering + extension).Normalize(NormalizationForm.FormD).Length < MaxNameLength;
         var stem = keepsExtension ? name[..^extension.Length] : name;
-        var suffix = keepsExtension ? $" {number}{extension}" : $" {number}";
+        var suffix = keepsExtension ? numbering + extension : numbering;
         while (stem.Length > 0 && (stem + suffix).Normalize(NormalizationForm.FormD).Length > MaxNameLength)
         {
             Rune.DecodeLastFromUtf16(stem, out _, out var width);
