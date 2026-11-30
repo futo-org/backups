@@ -79,7 +79,7 @@ public partial class App : Application
         AppNotificationManager.Default.NotificationInvoked += (_, _) => dispatcher.TryEnqueue(() => Window?.ShowFromTray());
         if (AppNotificationManager.IsSupported())
         {
-            AppNotificationManager.Default.Register();
+            AppNotificationManager.Default.Register(Text.CommonAppName, new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.png")));
         }
 
         AppInstance.GetCurrent().Activated += (_, _) => dispatcher.TryEnqueue(() => Window?.ShowFromTray());
