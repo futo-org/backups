@@ -10,6 +10,7 @@ public sealed partial class TextSetting : ObservableObject
     private readonly SemaphoreSlim applying = new(1, 1);
     private string committed;
     private string draft;
+    private int pendingApplies;
 
     public TextSetting(Func<string> read, Func<string, Task<string?>> write)
     {
@@ -42,7 +43,7 @@ public sealed partial class TextSetting : ObservableObject
     public void Refresh()
     {
         var current = read();
-        if (draft == committed && Error is null)
+        if (pendingApplies == 0 && draft == committed && Error is null)
         {
             SetProperty(ref draft, current, nameof(Draft));
         }
@@ -53,6 +54,7 @@ public sealed partial class TextSetting : ObservableObject
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task ApplyAsync()
     {
+        pendingApplies++;
         await applying.WaitAsync();
         try
         {
@@ -73,6 +75,7 @@ public sealed partial class TextSetting : ObservableObject
         finally
         {
             applying.Release();
+            pendingApplies--;
         }
     }
 }
