@@ -137,6 +137,17 @@ public sealed class BackupDeletionTests : IDisposable
     }
 
     [Fact]
+    public async Task AConnectionDeletionThatTimesOutIsReportedAsUnreachable()
+    {
+        var account = new Account { DeleteConnectionError = new TaskCanceledException("timed out", new TimeoutException()) };
+        account.Listings.Enqueue([]);
+
+        var error = await Assert.ThrowsAsync<BackupDeletionException>(() => Deletion(account, []).RunAsync(RepositoryId, _ => Task.CompletedTask, TestContext.Current.CancellationToken));
+
+        Assert.Equal(BackupDeletionError.ConnectionUnreachable, error.Error);
+    }
+
+    [Fact]
     public async Task AnAccountWithoutAConnectionCannotRemoveThisPc()
     {
         var account = new Account { ConnectionId = null };

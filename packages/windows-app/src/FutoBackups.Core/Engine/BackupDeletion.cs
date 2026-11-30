@@ -127,7 +127,7 @@ public sealed class BackupDeletion(IAccountApi api, Func<Uri, Task> openBrowser,
 
             throw new BackupDeletionException(BackupDeletionError.ConnectionNotDeleted, error.Response ?? string.Empty);
         }
-        catch (Exception error) when (error is not OperationCanceledException and not YuccaApiException { StatusCode: 401 })
+        catch (Exception error) when (!ErrorMessage.IsCancellation(error) && error is not YuccaApiException { StatusCode: 401 })
         {
             if (ConnectionFailures.From(error) is { } failure) throw new BackupDeletionException(BackupDeletionError.ConnectionUnreachable, failure.Message(Text.CommonFutoCloud));
             throw new BackupDeletionException(BackupDeletionError.ConnectionNotDeleted, error.Message);
