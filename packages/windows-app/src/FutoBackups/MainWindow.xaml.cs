@@ -47,7 +47,15 @@ public sealed partial class MainWindow : Window
         {
             if (quitting) return;
             args.Cancel = true;
+            HideRecoveryKey();
             AppWindow.Hide();
+        };
+        Activated += (_, args) =>
+        {
+            if (args.WindowActivationState == WindowActivationState.Deactivated)
+            {
+                HideRecoveryKey();
+            }
         };
         Shell.PropertyChanged += (_, args) =>
         {
@@ -70,6 +78,14 @@ public sealed partial class MainWindow : Window
     public StatusViewModel Status => App.Status;
 
     public SettingsViewModel Account { get; } = new(App.Model);
+
+    private void HideRecoveryKey()
+    {
+        if (ContentFrame.Content is SettingsPage settings)
+        {
+            settings.ViewModel.HideRecoveryKey();
+        }
+    }
 
     private void ShowSignInWhenWaiting()
     {
