@@ -37,7 +37,7 @@ There are three presets:
 - **Essentials + Media**: Documents, Desktop, Pictures, Videos and Music.
 - **Everything**: your full user folder.
 
-If you already back up another PC, a Mac or the [standalone container](/getting-started/standalone), select **I Already Have a Recovery Key** at step 3. The app shows the backups on your account. Select the backup that this PC continues, or start a new one. Then type the recovery key of that backup.
+If you already back up another Windows PC, select **I Already Have a Recovery Key** at step 3. The app shows the Windows PC backups on your account. Select the backup that this PC continues, or start a new one. Then type the recovery key of that backup. You cannot currently select a Mac or [standalone container](/getting-started/standalone) backup in the Windows setup.
 
 The app does not back up caches, the Recycle Bin, files kept only in the cloud or container disk images. OneDrive, Dropbox and Google Drive files that are not on your PC are skipped until you make them available offline. To change what the app backs up or excludes, go to **Folders**.
 
