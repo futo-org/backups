@@ -95,18 +95,31 @@ jobs:
           sha=$(git rev-parse "refs/tags/$TAG^{commit}")
           previous=
           cmp=
-          feed_assets=
           if release_exists windows-feed; then
             feed_assets=$(gh release view windows-feed --json assets --jq '.assets[].name')
-          fi
-          if grep -qxF releases.win-x64.json <<< "$feed_assets"; then
-            if ! gh release download windows-feed -p releases.win-x64.json -D "$RUNNER_TEMP/feed"; then
-              echo "::error::could not download the live feed"
-              exit 1
-            fi
-            previous=$(jq -r '[.Assets[] | select(.Type == "Full") | .Version] | last // empty' "$RUNNER_TEMP/feed/releases.win-x64.json")
-            if ! cmp=$(version_cmp "$previous" "$version"); then
-              echo "::error::the live feed advertises no readable version ('$previous')"
+            live_feeds=0
+            # A failed --clobber upload can leave one architecture's feed missing: the newest survivor still bounds the version.
+            for feed in releases.win-arm64.json releases.win-x64.json; do
+              if ! grep -qxF "$feed" <<< "$feed_assets"; then
+                continue
+              fi
+              if ! gh release download windows-feed -p "$feed" -D "$RUNNER_TEMP/feed"; then
+                echo "::error::could not download the live $feed"
+                exit 1
+              fi
+              live=$(jq -r '[.Assets[] | select(.Type == "Full") | .Version] | last // empty' "$RUNNER_TEMP/feed/$feed")
+              if ! live_cmp=$(version_cmp "$live" "$version"); then
+                echo "::error::the live $feed advertises no readable version ('$live')"
+                exit 1
+              fi
+              live_feeds=$((live_feeds + 1))
+              if [ -z "$cmp" ] || [ "$live_cmp" -gt "$cmp" ]; then
+                cmp=$live_cmp
+                previous=$live
+              fi
+            done
+            if [ "$live_feeds" -eq 0 ]; then
+              echo "::error::windows-feed exists but holds no update feed, so the live version is unknown; restore its feeds from the newest windows-v* release or delete windows-feed, then rerun"
               exit 1
             fi
           fi
@@ -133,7 +146,7 @@ jobs:
               skip "a newer version (v$previous) is already published"
             fi
             if git rev-parse -q --verify "refs/tags/v$previous" > /dev/null &&
-              git diff --quiet "v$previous" "$sha" -- packages/windows-app packages/restic-proxy .mise/config.toml &&
+              git diff --quiet "v$previous" "$sha" -- packages/windows-app packages/restic-proxy .mise/config.toml .mise/tasks/restic &&
               [ "$(restic_image "v$previous")" = "$(restic_image "$sha")" ]; then
               skip "Windows app inputs unchanged since v$previous"
             fi
@@ -363,13 +376,22 @@ jobs:
               exit 1
             fi
           done
+          upload=("${feeds[@]}")
           if ! release_exists windows-feed; then
             gh release create windows-feed --prerelease --latest=false --title "Windows update feed" --notes "Velopack update feeds for the FUTO Backups Windows app. Do not delete."
-          fi
-          upload=("${feeds[@]}")
-          live_assets=$(gh release view windows-feed --json assets --jq '.assets[].name')
-          # Never move the feed backwards: an unreadable live feed may be newer than this one.
-          if grep -qxF releases.win-x64.json <<< "$live_assets"; then
+          else
+            live_assets=$(gh release view windows-feed --json assets --jq '.assets[].name')
+            live_feeds=()
+            for feed in releases.win-arm64.json releases.win-x64.json; do
+              if grep -qxF "$feed" <<< "$live_assets"; then
+                live_feeds+=("$feed")
+              fi
+            done
+            if [ "${#live_feeds[@]}" -eq 0 ]; then
+              echo "::error::windows-feed exists but holds no update feed, so the live version is unknown; restore its feeds from the newest windows-v* release or delete windows-feed, then rerun"
+              exit 1
+            fi
+            # Never move the feed backwards: an unreadable live feed may be newer than this one.
             downloaded=
             for attempt in 1 2 3; do
               if gh release download windows-feed -p 'releases.win-*' -D "$RUNNER_TEMP/current" --clobber; then
@@ -384,11 +406,18 @@ jobs:
               echo "::error::could not download the live feed; leaving it unchanged rather than risk replacing a newer one"
               exit 1
             fi
-            published=$(feed_version "$RUNNER_TEMP/current/releases.win-x64.json")
-            if ! cmp=$(version_cmp "$published" "$VERSION"); then
-              echo "::error::the live feed advertises no readable version ('$published')"
-              exit 1
-            fi
+            cmp=
+            for feed in "${live_feeds[@]}"; do
+              live=$(feed_version "$RUNNER_TEMP/current/$feed")
+              if ! live_cmp=$(version_cmp "$live" "$VERSION"); then
+                echo "::error::the live $feed advertises no readable version ('$live')"
+                exit 1
+              fi
+              if [ -z "$cmp" ] || [ "$live_cmp" -gt "$cmp" ]; then
+                cmp=$live_cmp
+                published=$live
+              fi
+            done
             if [ "$cmp" -gt 0 ]; then
               echo "::notice::the feed already advertises v$published; leaving it unchanged"
               exit 0
