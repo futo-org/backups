@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -129,5 +130,33 @@ public class UpdateFeedSourceTests
 
         await Assert.ThrowsAsync<UpdateFeedException>(() => Source(transport).DownloadReleaseEntry(NullVelopackLogger.Instance, asset, file, _ => { }, TestContext.Current.CancellationToken));
         File.Delete(file);
+    }
+
+    [Fact(Timeout = 10_000)]
+    public async Task APackageWhoseBodyStallsFailsInsteadOfWaitingForever()
+    {
+        using var transport = new StalledBodyHttp();
+        using var http = new HttpClient(transport, disposeHandler: false);
+        var source = new UpdateFeedSource(http, FeedRoot, ReleasesRoot, null, TimeSpan.FromMilliseconds(50));
+        var asset = VelopackAssetFeed.FromJson(Feed).Assets.Single();
+        var file = Path.GetTempFileName();
+
+        await Assert.ThrowsAsync<UpdateFeedException>(() => source.DownloadReleaseEntry(NullVelopackLogger.Instance, asset, file, _ => { }, TestContext.Current.CancellationToken));
+        File.Delete(file);
+    }
+
+    private sealed class StalledBodyHttp : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new StalledStream()) });
+    }
+
+    private sealed class StalledStream : MemoryStream
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
     }
 }

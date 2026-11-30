@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,8 +11,10 @@ namespace FutoBackups.Core.Updates;
 
 public sealed class UpdateFeedException(string message) : Exception(message);
 
-public sealed class UpdateFeedSource(HttpClient http, Uri feedRoot, Uri releasesRoot, string? publicKeyPem) : IUpdateSource
+public sealed class UpdateFeedSource(HttpClient http, Uri feedRoot, Uri releasesRoot, string? publicKeyPem, TimeSpan? downloadIdleTimeout = null) : IUpdateSource
 {
+    private readonly TimeSpan idleTimeout = downloadIdleTimeout ?? TimeSpan.FromMinutes(1);
+
     public static bool IsSignedBy(byte[] feed, string base64Signature, string publicKeyPem)
     {
         using var key = ECDsa.Create();
@@ -45,37 +48,47 @@ public sealed class UpdateFeedSource(HttpClient http, Uri feedRoot, Uri releases
     public async Task DownloadReleaseEntry(IVelopackLogger logger, VelopackAsset releaseEntry, string localFile, Action<int> progress, CancellationToken cancelToken = default)
     {
         var url = new Uri(releasesRoot, $"windows-v{releaseEntry.Version}/{Uri.EscapeDataString(releaseEntry.FileName)}");
-        using var response = await GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancelToken);
-        var length = response.Content.Headers.ContentLength;
-        await using var body = await response.Content.ReadAsStreamAsync(cancelToken);
-        await using var file = File.Create(localFile, 81920, FileOptions.Asynchronous);
-        var buffer = new byte[81920];
-        long written = 0;
-        var reported = 0;
-        while (true)
+        using var download = CancellationTokenSource.CreateLinkedTokenSource(cancelToken);
+        download.CancelAfter(idleTimeout);
+        try
         {
-            var read = await body.ReadAsync(buffer, cancelToken);
-            if (read == 0)
+            using var response = await GetAsync(url, HttpCompletionOption.ResponseHeadersRead, download.Token);
+            var length = response.Content.Headers.ContentLength;
+            await using var body = await response.Content.ReadAsStreamAsync(download.Token);
+            await using var file = File.Create(localFile, 81920, FileOptions.Asynchronous);
+            var buffer = new byte[81920];
+            long written = 0;
+            var reported = 0;
+            while (true)
             {
-                break;
-            }
-
-            await file.WriteAsync(buffer.AsMemory(0, read), cancelToken);
-            written += read;
-            if (length is > 0)
-            {
-                var percent = (int)Math.Min(100, written * 100 / length.Value);
-                if (percent > reported)
+                download.CancelAfter(idleTimeout);
+                var read = await body.ReadAsync(buffer, download.Token);
+                if (read == 0)
                 {
-                    reported = percent;
-                    progress(percent);
+                    break;
+                }
+
+                await file.WriteAsync(buffer.AsMemory(0, read), download.Token);
+                written += read;
+                if (length is > 0)
+                {
+                    var percent = (int)Math.Min(100, written * 100 / length.Value);
+                    if (percent > reported)
+                    {
+                        reported = percent;
+                        progress(percent);
+                    }
                 }
             }
-        }
 
-        if (reported < 100)
+            if (reported < 100)
+            {
+                progress(100);
+            }
+        }
+        catch (OperationCanceledException) when (!cancelToken.IsCancellationRequested)
         {
-            progress(100);
+            throw new UpdateFeedException($"{url} sent no data for {idleTimeout.TotalSeconds.ToString(CultureInfo.InvariantCulture)} seconds");
         }
     }
 
