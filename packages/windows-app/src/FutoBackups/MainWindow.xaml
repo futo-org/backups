@@ -121,6 +121,7 @@
                         Margin="36,20,36,0"
                         MaxWidth="1040"
                         IsOpen="{x:Bind Status.HasError, Mode=OneWay}"
+                        Visibility="{x:Bind Status.HasError, Mode=OneWay}"
                         IsClosable="True"
                         CloseButtonCommand="{x:Bind Status.DismissErrorCommand}" />
                     <InfoBar
@@ -130,6 +131,7 @@
                         Margin="36,20,36,0"
                         MaxWidth="1040"
                         IsOpen="{x:Bind Shell.IsCompletionOpen, Mode=TwoWay}"
+                        Visibility="{x:Bind Shell.IsCompletionOpen, Mode=OneWay}"
                         IsClosable="True"
                         AutomationProperties.LiveSetting="Polite" />
                 </StackPanel>

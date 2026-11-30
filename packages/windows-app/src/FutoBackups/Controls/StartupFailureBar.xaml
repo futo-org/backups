@@ -2,7 +2,8 @@
     x:Class="FutoBackups.Controls.StartupFailureBar"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:s="using:FutoBackups.Core.Strings">
+    xmlns:s="using:FutoBackups.Core.Strings"
+    Visibility="{x:Bind ViewModel.HasFailure, Mode=OneWay}">
     <InfoBar
         Severity="Error"
         Title="{x:Bind s:Text.FlowCouldNotStartTitle}"
