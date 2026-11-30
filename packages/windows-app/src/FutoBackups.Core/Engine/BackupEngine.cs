@@ -346,6 +346,10 @@ public sealed partial class BackupEngine : IBackupEngine
                 statsError = ResticCommand.FailureMessage(stats);
             }
         }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            return;
+        }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             statsError = error;

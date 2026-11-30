@@ -206,6 +206,33 @@ public class BackupEngineTests
     }
 
     [Fact]
+    public async Task CancellingWhileReadingRepositoryStatsKeepsTheSavedBackupComplete()
+    {
+        var fixture = new EngineFixture();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        fixture.Restic.Handler = async (invocation, onLine, token) =>
+        {
+            switch (invocation.Arguments[0])
+            {
+                case "backup":
+                    onLine!(Summary);
+                    break;
+                case "stats":
+                    await cancellation.CancelAsync();
+                    token.ThrowIfCancellationRequested();
+                    break;
+            }
+
+            return new ResticResult(0, string.Empty, string.Empty);
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: cancellation.Token);
+
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Equal("abc123", record.SnapshotId);
+    }
+
+    [Fact]
     public async Task KeepAllNeverRunsForget()
     {
         var fixture = new EngineFixture();
@@ -284,6 +311,12 @@ public class BackupEngineTests
         await fixture.Engine.BackupAsync(EngineFixture.Config with { TelemetryConsentedAt = null }, _ => { }, cancellation: TestContext.Current.CancellationToken);
         await fixture.Engine.FlushOutboxAsync();
         Assert.Empty(fixture.Api.Logs);
+
+        await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.FlushOutboxAsync();
+        var summaries = fixture.Api.Logs.Select(log => log.Summary).ToList();
+        Assert.Contains("Running backup", summaries);
+        Assert.Contains("Backup finished", summaries);
     }
 
     [Fact]
