@@ -328,6 +328,15 @@ public sealed partial class FlowViewModel : ModelViewModel
             ConfirmDraft = string.Empty;
             EntryDraft = string.Empty;
         }
+
+        if (IsFoldersStep && sizing is null)
+        {
+            MeasureFolders();
+        }
+        else if (!IsFoldersStep && sizing is not null)
+        {
+            StopMeasuring();
+        }
     }
 
     partial void OnOnboardingIndexChanged(int value) => NotifyChanges();
@@ -352,24 +361,33 @@ public sealed partial class FlowViewModel : ModelViewModel
             ShowsFolderError = false;
         }
 
-        sizing?.Cancel();
-        sizing?.Dispose();
-        var cancellation = sizing = new CancellationTokenSource();
-        var excludes = Model.Config.Excludes;
-        foreach (var path in chosenFolders.Where(path => SizeOf(path) is FolderSize.Calculating).ToList())
+        StopMeasuring();
+        if (IsFoldersStep)
         {
-            sizes[path] = new FolderSize.Calculating();
-            _ = Task.Run(() => FolderSizer.Measure(path, excludes, cancellation.Token), cancellation.Token).ContinueWith(
-                task => dispatcher.TryEnqueue(() =>
-                {
-                    if (cancellation.IsCancellationRequested) return;
-                    sizes[path] = task.IsCompletedSuccessfully ? task.Result : new FolderSize.Unavailable();
-                    ShowChoices();
-                }),
-                TaskScheduler.Default);
+            var cancellation = sizing = new CancellationTokenSource();
+            var excludes = Model.Config.Excludes;
+            foreach (var path in chosenFolders.Where(path => SizeOf(path) is FolderSize.Calculating).ToList())
+            {
+                sizes[path] = new FolderSize.Calculating();
+                _ = Task.Run(() => FolderSizer.Measure(path, excludes, cancellation.Token), cancellation.Token).ContinueWith(
+                    task => dispatcher.TryEnqueue(() =>
+                    {
+                        if (cancellation.IsCancellationRequested) return;
+                        sizes[path] = task.IsCompletedSuccessfully ? task.Result : new FolderSize.Unavailable();
+                        ShowChoices();
+                    }),
+                    TaskScheduler.Default);
+            }
         }
 
         ShowChoices();
+    }
+
+    private void StopMeasuring()
+    {
+        sizing?.Cancel();
+        sizing?.Dispose();
+        sizing = null;
     }
 
     [RelayCommand]
