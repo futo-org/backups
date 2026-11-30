@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 using Velopack;
+using Velopack.Exceptions;
 
 namespace FutoBackups.Platform;
 
@@ -70,7 +71,7 @@ public sealed partial class Updater : ObservableObject
 
             await OfferRestartAsync(root, update);
         }
-        catch (Exception error) when (error is HttpRequestException or UpdateFeedException or TaskCanceledException or IOException)
+        catch (Exception error) when (error is HttpRequestException or UpdateFeedException or ChecksumFailedException or TaskCanceledException or IOException)
         {
             await ShowAsync(root, Text.UpdatesFailedTitle, string.Format(CultureInfo.CurrentCulture, Text.UpdatesFailedBody, error.Message), Text.CommonDone, null);
         }
@@ -83,7 +84,7 @@ public sealed partial class Updater : ObservableObject
         {
             await DownloadAsync(manager);
         }
-        catch (Exception error) when (error is HttpRequestException or UpdateFeedException or TaskCanceledException or IOException)
+        catch (Exception error) when (error is HttpRequestException or UpdateFeedException or ChecksumFailedException or TaskCanceledException or IOException)
         {
         }
     }
