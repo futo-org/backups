@@ -80,15 +80,44 @@
                                 <ItemsControl ItemsSource="{x:Bind Snapshots}" IsTabStop="False">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:SnapshotItem">
+                                            <UserControl IsTabStop="False">
                                             <Grid
+                                                x:Name="SnapshotRow"
                                                 Padding="16,12"
                                                 ColumnSpacing="14"
                                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                                 BorderThickness="{x:Bind Divider}">
+                                                <VisualStateManager.VisualStateGroups>
+                                                    <VisualStateGroup>
+                                                        <VisualState x:Name="Wide">
+                                                            <VisualState.StateTriggers>
+                                                                <AdaptiveTrigger MinWindowWidth="1100" />
+                                                            </VisualState.StateTriggers>
+                                                        </VisualState>
+                                                        <VisualState x:Name="Narrow">
+                                                            <VisualState.StateTriggers>
+                                                                <AdaptiveTrigger MinWindowWidth="0" />
+                                                            </VisualState.StateTriggers>
+                                                            <VisualState.Setters>
+                                                                <Setter Target="SnapshotRow.RowSpacing" Value="8" />
+                                                                <Setter Target="Metadata.(Grid.Row)" Value="1" />
+                                                                <Setter Target="Metadata.(Grid.Column)" Value="1" />
+                                                                <Setter Target="Metadata.HorizontalAlignment" Value="Left" />
+                                                                <Setter Target="Actions.(Grid.Row)" Value="2" />
+                                                                <Setter Target="Actions.(Grid.Column)" Value="1" />
+                                                                <Setter Target="Actions.HorizontalAlignment" Value="Left" />
+                                                            </VisualState.Setters>
+                                                        </VisualState>
+                                                    </VisualStateGroup>
+                                                </VisualStateManager.VisualStateGroups>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="Auto" />
@@ -123,9 +152,9 @@
                                                                 Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                                                         </Border>
                                                     </StackPanel>
-                                                    <TextBlock Text="{x:Bind Summary}" Style="{StaticResource SecondaryTextStyle}" />
+                                                    <TextBlock Text="{x:Bind Summary}" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
                                                 </StackPanel>
-                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                                <StackPanel x:Name="Metadata" Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                                                     <StackPanel
                                                         Orientation="Horizontal"
                                                         Spacing="4"
@@ -156,18 +185,19 @@
                                                     FontSize="12"
                                                     Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                                     VerticalAlignment="Center" />
-                                                <Button
-                                                    Grid.Column="4"
-                                                    Content="{x:Bind s:Text.HistoryBrowseFiles}"
-                                                    CommandParameter="{x:Bind}"
-                                                    Command="{Binding ViewModel.BrowseCommand, ElementName=Root}" />
-                                                <Button
-                                                    Grid.Column="5"
-                                                    Content="{x:Bind s:Text.HistoryRestoreAll}"
-                                                    Command="{Binding ViewModel.RestoreCommand, ElementName=Root}"
-                                                    CommandParameter="{x:Bind}"
-                                                    IsEnabled="{x:Bind CanRestore}" />
+                                                <StackPanel x:Name="Actions" Grid.Column="4" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                                                    <Button
+                                                        Content="{x:Bind s:Text.HistoryBrowseFiles}"
+                                                        CommandParameter="{x:Bind}"
+                                                        Command="{Binding ViewModel.BrowseCommand, ElementName=Root}" />
+                                                    <Button
+                                                        Content="{x:Bind s:Text.HistoryRestoreAll}"
+                                                        Command="{Binding ViewModel.RestoreCommand, ElementName=Root}"
+                                                        CommandParameter="{x:Bind}"
+                                                        IsEnabled="{x:Bind CanRestore}" />
+                                                </StackPanel>
                                             </Grid>
+                                            </UserControl>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
