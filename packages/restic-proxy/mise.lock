@@ -26,3 +26,14 @@ url_api = "https://api.github.com/repos/air-verse/air/releases/assets/497980659"
 checksum = "sha256:a6eccc0afea79497d74edb2f0fc603fd518ac9825a83e487d9e419ee5786035c"
 url = "https://github.com/air-verse/air/releases/download/v1.67.4/air_1.67.4_darwin_amd64.tar.gz"
 url_api = "https://api.github.com/repos/air-verse/air/releases/assets/497980660"
+
+[tools.air."platforms.windows-arm64"]
+checksum = "sha256:112652a568f645486c6701db7a99c81cf404b4d4b066826903b02642c926e8a2"
+url = "https://github.com/air-verse/air/releases/download/v1.67.4/air_1.67.4_windows_arm64.tar.gz"
+url_api = "https://api.github.com/repos/air-verse/air/releases/assets/497980608"
+
+[tools.air."platforms.windows-x64"]
+checksum = "sha256:c35dbd568cff98055cc382d003bfda06bcdae82389568fb5e60ce5da278fa79d"
+checksum_source = "mise-versions"
+url = "https://github.com/air-verse/air/releases/download/v1.67.4/air_1.67.4_windows_amd64.tar.gz"
+url_api = "https://api.github.com/repos/air-verse/air/releases/assets/497980604"
