@@ -249,6 +249,8 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     [ObservableProperty] public partial bool RestoreStoppedEarly { get; private set; }
 
+    [ObservableProperty] public partial DateTimeOffset? RestoreStartedAt { get; private set; }
+
     [ObservableProperty] public partial BackupDeletionState BackupDeletion { get; private set; } = new BackupDeletionState.Idle();
 
     [ObservableProperty] public partial bool IsResetting { get; private set; }
@@ -293,9 +295,9 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public bool CanCancelActivity => operationTask is not null && !IsCancelling && Activity?.IsCancellable() == true;
 
-    public bool CanRestore => Activity is null && operationTask is null && SignedIn && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey;
+    public bool CanRestore => Activity is null && operationTask is null && SignedIn && HasSession && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey;
 
-    public bool CanChangeRecoveryKey => engine is not null && SignedIn && HasMasterKey && Config.RepositoryId is not null && Activity is null && operationTask is null;
+    public bool CanChangeRecoveryKey => engine is not null && SignedIn && HasMasterKey && Config.RepositoryId is not null && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning;
 
     private string BusyText => Activity switch
     {
@@ -493,7 +495,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
             base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(Status)));
         }
 
-        if (e.PropertyName is nameof(Config) or nameof(SignedIn) or nameof(HasMasterKey) or nameof(Activity) or nameof(IsResetting) or nameof(BackupDeletion))
+        if (e.PropertyName is nameof(Config) or nameof(SignedIn) or nameof(HasSession) or nameof(HasMasterKey) or nameof(Activity) or nameof(IsResetting) or nameof(BackupDeletion))
         {
             NotifyOperationChanged();
         }

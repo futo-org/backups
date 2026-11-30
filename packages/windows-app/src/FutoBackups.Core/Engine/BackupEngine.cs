@@ -633,6 +633,7 @@ public sealed partial class BackupEngine : IBackupEngine
     {
         var verified = await VerifyMasterKeyAsync(key, config, repositoryId, cancellation);
         if (!verified) return isStored ? ExistingBackupUnlock.NeedsKey : ExistingBackupUnlock.WrongKey;
+        cancellation.ThrowIfCancellationRequested();
         ImportMasterKey(key);
         return ExistingBackupUnlock.Unlocked;
     }

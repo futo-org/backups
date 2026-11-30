@@ -88,11 +88,11 @@ public class AppModelTests
 
         public TaskCompletionSource KeyChecksDone { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Func<string, Task<ExistingBackupUnlock>>? Unlock { get; set; }
+        public Func<string, CancellationToken, Task<ExistingBackupUnlock>>? Unlock { get; set; }
 
         public Task<ExistingBackupUnlock> UnlockExistingRepositoryAsync(string repositoryId, string key, bool isStored, AppConfig config, CancellationToken cancellation = default)
         {
-            if (Unlock is { } unlock) return unlock(key);
+            if (Unlock is { } unlock) return unlock(key, cancellation);
             if (KeyOpens is { } opens) return Task.FromResult(opens(repositoryId, key) ? ExistingBackupUnlock.Unlocked : ExistingBackupUnlock.WrongKey);
             return checkingKey ? throw new EngineException(EngineError.Busy) : Task.FromResult(ExistingBackupUnlock.Unlocked);
         }
@@ -174,7 +174,9 @@ public class AppModelTests
 
         public Task<AuthInfo> MeAsync(CancellationToken cancellation = default) => Me();
 
-        public Task LogoutAsync(CancellationToken cancellation = default) => Task.CompletedTask;
+        public Func<Task> Logout { get; set; } = () => Task.CompletedTask;
+
+        public Task LogoutAsync(CancellationToken cancellation = default) => Logout();
 
         public Task<IReadOnlyList<RemoteRepository>> ListRepositoriesAsync(CancellationToken cancellation = default) => Repositories();
 
@@ -375,6 +377,85 @@ public class AppModelTests
         Assert.False(model.CanRestore);
         Assert.Equal(0, restores);
         Assert.Equal("Another operation is running", model.LastError);
+    }
+
+    [Fact]
+    public async Task ARestoreIsRefusedOnceTheSessionHasExpired()
+    {
+        var world = new World();
+        var restores = 0;
+        world.Engine.Restore = () =>
+        {
+            restores++;
+            return Task.FromResult<IReadOnlyList<string>>([]);
+        };
+        world.Engine.Backup = _ => Task.FromResult(new RunRecord { Status = BackupStatus.Failed, Message = "Fatal: unexpected HTTP response (401): 401 Unauthorized" });
+        var model = await world.SignedInAsync();
+        world.Account.Me = () => Task.FromException<AuthInfo>(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
+        model.BackUpNow();
+        await Task.Yield();
+
+        model.RestoreSnapshot(Snapshot, @"C:Users	estRestored");
+
+        Assert.False(model.CanRestore);
+        Assert.Equal(0, restores);
+        Assert.Equal("Not signed in", model.LastError);
+    }
+
+    [Fact]
+    public async Task TheRecoveryKeyCannotBeChangedWhileTheBackupIsBeingDeleted()
+    {
+        var world = new World();
+        var model = await world.SignedInAsync();
+        world.Account.Me = () => new TaskCompletionSource<AuthInfo>().Task;
+
+        model.StartBackupDeletion();
+        var change = await model.ChangeRecoveryKeyAsync(RepositoryKeys.GenerateMasterKey());
+
+        Assert.False(model.CanChangeRecoveryKey);
+        Assert.IsType<KeyChange.Failed>(change);
+        Assert.Equal(0, world.Engine.KeyChanges);
+    }
+
+    [Fact]
+    public async Task TheRecoveryKeyCannotBeChangedWhileThisPcIsBeingReset()
+    {
+        var world = new World();
+        var signedOut = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Account.Logout = () => signedOut.Task;
+        var model = await world.SignedInAsync();
+
+        var resetting = model.ResetThisPcAsync();
+        var change = await model.ChangeRecoveryKeyAsync(RepositoryKeys.GenerateMasterKey());
+        signedOut.SetResult();
+        await resetting;
+
+        Assert.IsType<KeyChange.Failed>(change);
+        Assert.Equal(0, world.Engine.KeyChanges);
+    }
+
+    [Fact]
+    public async Task SigningOutWhileARecoveryKeyIsCheckedLeavesNoKeyBehind()
+    {
+        var world = new World();
+        world.Engine.StoredKey = null;
+        world.Account.Secrets.Delete(SecretKey.MasterKey);
+        var verified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Engine.Unlock = async (key, cancellation) =>
+        {
+            await verified.Task;
+            cancellation.ThrowIfCancellationRequested();
+            world.Account.Secrets.Set(SecretKey.MasterKey, key);
+            return ExistingBackupUnlock.Unlocked;
+        };
+        var model = await world.SignedInAsync();
+        var importing = model.ImportRecoveryKeyAsync(EngineFixture.MasterKey);
+
+        model.Logout();
+        verified.SetResult();
+        await importing;
+
+        Assert.Null(world.Account.Secrets.Get(SecretKey.MasterKey));
     }
 
     [Fact]
@@ -614,7 +695,7 @@ public class AppModelTests
         world.Engine.StoredKey = null;
         world.Account.Secrets.Delete(SecretKey.MasterKey);
         var verified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        world.Engine.Unlock = async key =>
+        world.Engine.Unlock = async (key, _) =>
         {
             await verified.Task;
             world.Account.Secrets.Set(SecretKey.MasterKey, key);
@@ -1088,6 +1169,31 @@ public class AppModelTests
         Assert.Equal("session-1", model.Config.Runs![0].SupportCode);
         Assert.Contains("taxes.pdf", string.Concat(world.Account.SupportBatches));
         Assert.Null(model.Config.SupportModeRunsRemaining);
+    }
+
+    [Fact]
+    public async Task ARunningRestoreShowsWhenItStartedAndRecordsThatTime()
+    {
+        var world = new World();
+        var finish = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Engine.Restore = () => finish.Task;
+        var model = await world.SignedInAsync();
+        var finished = new TaskCompletionSource();
+        model.PropertyChanged += (_, _) =>
+        {
+            if (model.RestoreStartedAt is null && model.Config.Runs is [{ Kind: RunKind.Restore }, ..])
+            {
+                finished.TrySetResult();
+            }
+        };
+
+        model.RestoreSnapshot(Snapshot, @"C:Users	estRestored");
+        var started = model.RestoreStartedAt;
+        finish.SetResult([]);
+        await finished.Task.WaitAsync(TestContext.Current.CancellationToken);
+
+        Assert.NotNull(started);
+        Assert.Equal(started, model.Config.Runs![0].StartedAt);
     }
 
     [Fact]

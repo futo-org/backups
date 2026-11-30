@@ -541,6 +541,8 @@ public sealed partial class AppModel
         sessionGeneration++;
         onboardingGeneration++;
         operation?.Cancel();
+        unlocks?.Cancel();
+        unlocks = null;
         Account = null;
         Snapshots = [];
         SnapshotsLoad = SnapshotsLoad.NotLoaded;
@@ -806,6 +808,10 @@ public sealed partial class AppModel
         {
             refusal = missingHelperText;
         }
+        else if (!HasSession)
+        {
+            refusal = Text.CommonNotSignedIn;
+        }
         else if (!SignedIn)
         {
             refusal = Text.ErrorFinishSetupFirst;
@@ -829,12 +835,13 @@ public sealed partial class AppModel
         var generation = sessionGeneration;
         Activity = ActivityPhase.Restoring;
         RestoredFolders = [];
+        RestoreStartedAt = DateTimeOffset.Now;
         StartOperation(cancellation => RunRestoreAsync(engine, snapshot, generation, run, cancellation));
     }
 
     private async Task RunRestoreAsync(IBackupEngine engine, AppConfig snapshot, int generation, Func<IBackupEngine, AppConfig, Action<EngineActivity>, ISupportLogSink?, CancellationToken, Task<IReadOnlyList<string>>> run, CancellationToken cancellation)
     {
-        var started = DateTimeOffset.Now;
+        var started = RestoreStartedAt ?? DateTimeOffset.Now;
         SupportLog? supportLog = null;
         IReadOnlyList<string> restored = [];
         var stoppedEarly = false;
@@ -876,6 +883,7 @@ public sealed partial class AppModel
             UpdateConfig(config => config with { Runs = RunHistory.Adding(config.Runs, new RunEntry(RunKind.Restore, status, started, DateTimeOffset.Now, message, supportLog?.Path, supportLog?.Code)) });
         }
 
+        RestoreStartedAt = null;
         FinishOperation();
     }
 
