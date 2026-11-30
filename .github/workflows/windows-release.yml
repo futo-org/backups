@@ -303,10 +303,11 @@ jobs:
     if: ${{ !cancelled() && (needs.gate.outputs.mode == 'repair' || (needs.gate.outputs.mode == 'build' && needs.release.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Only this job joins the group: a pending job replaces the pending one.
+    # Only this job joins the group; every pending publication waits its turn.
     concurrency:
       group: windows-feed
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
     env:
