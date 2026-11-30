@@ -19,6 +19,7 @@ export type PasswordHasher = 'bcrypt' | 'argon2id' | 'argon2i';
 export type ClerkUserInput = {
   external_id: string;
   email_address: string[];
+  email_address_identification_status: ('verified' | 'reserved')[];
   first_name?: string;
   last_name?: string;
   password_digest?: string;
@@ -137,6 +138,7 @@ const toPasswordInput = (user: ZitadelUser): ClerkPasswordInput | undefined => {
 export const toClerkUserInput = (user: ZitadelUser & { email: string }): ClerkUserInput => ({
   external_id: user.id,
   email_address: [user.email],
+  email_address_identification_status: [user.emailVerified ? 'verified' : 'reserved'],
   first_name: user.firstName,
   last_name: user.lastName,
   ...(toPasswordInput(user) ?? { skip_password_requirement: true }),

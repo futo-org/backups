@@ -119,12 +119,20 @@ describe('toClerkUserInput', () => {
     ).toEqual({
       external_id: '1',
       email_address: ['1@example.com'],
+      email_address_identification_status: ['verified'],
       first_name: 'Alice',
       last_name: undefined,
       password_digest: BCRYPT,
       password_hasher: 'bcrypt',
       skip_password_checks: true,
       totp_secret: 'JBSWY3DPEHPK3PXP',
+    });
+  });
+
+  it('keeps an email that Zitadel never verified unverified in Clerk', () => {
+    expect(toClerkUserInput(user({ id: '1', emailVerified: false }))).toMatchObject({
+      email_address: ['1@example.com'],
+      email_address_identification_status: ['reserved'],
     });
   });
 
