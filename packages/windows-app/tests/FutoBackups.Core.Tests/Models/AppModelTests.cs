@@ -262,7 +262,13 @@ public class AppModelTests
         {
         }
 
-        public Task<OwnerCheck> ConfirmOwnerAsync(string reason) => Task.FromResult(Owner);
+        public int OwnerChecks { get; private set; }
+
+        public Task<OwnerCheck> ConfirmOwnerAsync(string reason)
+        {
+            OwnerChecks++;
+            return Task.FromResult(Owner);
+        }
 
         public MachineState MachineNow { get; set; } = new(true, true, true, []);
 
@@ -400,6 +406,25 @@ public class AppModelTests
         Assert.False(model.CanRestore);
         Assert.Equal(0, restores);
         Assert.Equal("Not signed in", model.LastError);
+    }
+
+    [Fact]
+    public async Task BackingUpAndChangingTheRecoveryKeyAreUnavailableOnceTheSessionHasExpired()
+    {
+        var world = new World();
+        world.Engine.Backup = _ => Task.FromResult(new RunRecord { Status = BackupStatus.Failed, Message = "Fatal: unexpected HTTP response (401): 401 Unauthorized" });
+        var model = await world.SignedInAsync();
+        world.Account.Me = () => Task.FromException<AuthInfo>(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
+        model.BackUpNow();
+        await Task.Yield();
+
+        var change = await model.ChangeRecoveryKeyAsync(RepositoryKeys.GenerateMasterKey());
+
+        Assert.False(model.CanBackUpNow);
+        Assert.False(model.CanChangeRecoveryKey);
+        Assert.IsType<KeyChange.Failed>(change);
+        Assert.Equal(0, world.Platform.OwnerChecks);
+        Assert.Equal(0, world.Engine.KeyChanges);
     }
 
     [Fact]

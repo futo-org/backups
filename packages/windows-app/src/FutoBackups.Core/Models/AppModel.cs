@@ -291,13 +291,13 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public bool NeedsOnboarding => Core.Onboarding.OnboardingConfig.NeedsOnboarding(Config);
 
-    public bool CanBackUpNow => SignedIn && Config.Folders.Count > 0 && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && engine is not null;
+    public bool CanBackUpNow => SignedIn && HasSession && Config.Folders.Count > 0 && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && engine is not null;
 
     public bool CanCancelActivity => operationTask is not null && !IsCancelling && Activity?.IsCancellable() == true;
 
     public bool CanRestore => Activity is null && operationTask is null && SignedIn && HasSession && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey;
 
-    public bool CanChangeRecoveryKey => engine is not null && SignedIn && HasMasterKey && Config.RepositoryId is not null && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning;
+    public bool CanChangeRecoveryKey => engine is not null && SignedIn && HasSession && HasMasterKey && Config.RepositoryId is not null && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning;
 
     private string BusyText => Activity switch
     {
