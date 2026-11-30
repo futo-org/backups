@@ -23,6 +23,7 @@
       "generateDataAnnotations": false,
       "classStyle": "Poco",
       "dateTimeType": "System.DateTimeOffset",
+      "parameterDateTimeFormat": "o",
       "arrayType": "System.Collections.Generic.IReadOnlyList",
       "arrayInstanceType": "System.Collections.Generic.List",
       "dictionaryType": "System.Collections.Generic.IReadOnlyDictionary",

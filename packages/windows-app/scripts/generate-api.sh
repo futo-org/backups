@@ -9,7 +9,9 @@ node -e '
 const fs = require("fs");
 const [source, target] = process.argv.slice(1);
 const document = JSON.parse(fs.readFileSync(source, "utf8"));
-document.paths = Object.fromEntries(Object.entries(document.paths).map(([path, item]) => [path.replace(/^\/api\//, "/"), item]));
+document.paths = Object.fromEntries(Object.entries(document.paths)
+  .map(([path, item]) => [path.replace(/^\/api\//, "/"), Object.fromEntries(Object.entries(item).filter(([, operation]) => !operation.deprecated))])
+  .filter(([, item]) => Object.keys(item).length > 0));
 fs.writeFileSync(target, JSON.stringify(document, (key, value) => key === "enum" ? undefined : value));
 ' "$package/../yucca-api-client/openapi-specs.json" "$spec"
 
