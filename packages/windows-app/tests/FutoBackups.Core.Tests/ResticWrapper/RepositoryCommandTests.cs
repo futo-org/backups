@@ -44,6 +44,16 @@ public sealed class RepositoryCommandTests : ResticRepository
     }
 
     [Fact]
+    public async Task UnlockSucceedsOnARepository()
+    {
+        await InitAsync();
+
+        var result = await RunAsync(In(ResticCli.Unlock()));
+
+        Assert.Equal(ResticExitCode.Success, result.ExitCode);
+    }
+
+    [Fact]
     public async Task StatsReportTheStoredSize()
     {
         await InitAsync();
