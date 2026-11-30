@@ -31,12 +31,14 @@ public sealed partial class Updater : ObservableObject
     public Updater(AppModel model)
     {
         this.model = model;
-        var candidate = new UpdateManager(new UpdateFeedSource(new HttpClient { Timeout = TimeSpan.FromMinutes(10) }, FeedRoot, ReleasesRoot, ReleasePublicKey()));
+        var candidate = CreateManager();
         if (candidate.IsInstalled)
         {
             manager = candidate;
         }
     }
+
+    public static UpdateManager CreateManager() => new(new UpdateFeedSource(new HttpClient { Timeout = TimeSpan.FromMinutes(10) }, FeedRoot, ReleasesRoot, ReleasePublicKey()));
 
     public bool IsAvailable => manager is not null;
 

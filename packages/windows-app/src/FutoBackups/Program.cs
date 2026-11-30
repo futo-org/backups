@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
 
+using FutoBackups.Platform;
+
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
@@ -16,7 +18,7 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        VelopackApp.Build().Run();
+        VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
         WinRT.ComWrappersSupport.InitializeComWrappers();
         var instance = AppInstance.FindOrRegisterForKey("FUTO Backups");
         if (!instance.IsCurrent)
@@ -27,6 +29,13 @@ public static class Program
             _ = redirect.ContinueWith(_ => redirected.Set(), TaskScheduler.Default);
             _ = CoWaitForMultipleObjects(WaitDefault, WaitInfinite, 1, [redirected.SafeWaitHandle.DangerousGetHandle()], out _);
             redirect.GetAwaiter().GetResult();
+            return 0;
+        }
+
+        var updates = Updater.CreateManager();
+        if (updates.IsInstalled && updates.UpdatePendingRestart is { } pending)
+        {
+            updates.ApplyUpdatesAndRestart(pending);
             return 0;
         }
 
