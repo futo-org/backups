@@ -26,6 +26,7 @@ export type ClerkUserInput = {
   password_hasher?: PasswordHasher;
   skip_password_checks?: boolean;
   skip_password_requirement?: boolean;
+  skip_legal_checks: boolean;
   totp_secret?: string;
 };
 
@@ -142,6 +143,7 @@ export const toClerkUserInput = (user: ZitadelUser & { email: string }): ClerkUs
   first_name: user.firstName,
   last_name: user.lastName,
   ...(toPasswordInput(user) ?? { skip_password_requirement: true }),
+  skip_legal_checks: true,
   totp_secret: user.otpSecret,
 });
 

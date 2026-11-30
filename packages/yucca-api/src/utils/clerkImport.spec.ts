@@ -125,6 +125,7 @@ describe('toClerkUserInput', () => {
       password_digest: BCRYPT,
       password_hasher: 'bcrypt',
       skip_password_checks: true,
+      skip_legal_checks: true,
       totp_secret: 'JBSWY3DPEHPK3PXP',
     });
   });
