@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 using FutoBackups.Core.Strings;
 using FutoBackups.ViewModels;
@@ -9,6 +10,8 @@ using H.NotifyIcon.Core;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
+
+using Windows.Graphics;
 
 namespace FutoBackups.Tray;
 
@@ -48,7 +51,26 @@ public sealed class TrayIcon : IDisposable
 
         flyout = new TrayFlyout(open, quit);
         var toggleCommand = new XamlUICommand();
-        toggleCommand.ExecuteRequested += (_, _) => flyout.Toggle();
+        toggleCommand.ExecuteRequested += (_, _) =>
+        {
+            if (icon?.TrayIcon is { } tray)
+            {
+                var identifier = new NotifyIconIdentifier
+                {
+                    Size = (uint)Marshal.SizeOf<NotifyIconIdentifier>(),
+                    Window = tray.WindowHandle,
+                    Guid = tray.Id,
+                };
+                if (Shell_NotifyIconGetRect(ref identifier, out var bounds) == 0)
+                {
+                    flyout.Toggle(new PointInt32((bounds.Left + bounds.Right) / 2, (bounds.Top + bounds.Bottom) / 2));
+                    return;
+                }
+            }
+
+            _ = GetCursorPos(out var cursor);
+            flyout.Toggle(cursor);
+        };
         icon = new TaskbarIcon
         {
             ContextMenuMode = ContextMenuMode.PopupMenu,
@@ -87,4 +109,28 @@ public sealed class TrayIcon : IDisposable
             ? string.Format(CultureInfo.CurrentCulture, Text.TrayToolTipProgress, status, State.ProgressText)
             : string.Format(CultureInfo.CurrentCulture, Text.TrayToolTip, status);
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NotifyIconIdentifier
+    {
+        public uint Size;
+        public nint Window;
+        public uint Id;
+        public Guid Guid;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Bounds
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [DllImport("shell32.dll")]
+    private static extern int Shell_NotifyIconGetRect(ref NotifyIconIdentifier identifier, out Bounds bounds);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out PointInt32 point);
 }

@@ -17,6 +17,7 @@ public sealed partial class TrayFlyout : Window
 {
     private const double FlyoutWidth = 320;
     private const double EdgeMargin = 12;
+    private const int EffectiveDpi = 0;
     private static readonly TimeSpan ReopenGuard = TimeSpan.FromMilliseconds(300);
 
     private readonly Action open;
@@ -24,6 +25,7 @@ public sealed partial class TrayFlyout : Window
     public bool UpdatesAvailable => App.Updater.IsAvailable;
     private readonly Action quit;
     private DateTime hiddenAt = DateTime.MinValue;
+    private PointInt32 anchor;
 
     public TrayFlyout(Action open, Action quit)
     {
@@ -66,7 +68,7 @@ public sealed partial class TrayFlyout : Window
 
     public StatusViewModel Status => App.Status;
 
-    public void Toggle()
+    public void Toggle(PointInt32 anchor)
     {
         if (AppWindow.IsVisible)
         {
@@ -75,6 +77,7 @@ public sealed partial class TrayFlyout : Window
         }
 
         if (DateTime.UtcNow - hiddenAt < ReopenGuard) return;
+        this.anchor = anchor;
         Place();
         AppWindow.Show();
         Activate();
@@ -83,14 +86,21 @@ public sealed partial class TrayFlyout : Window
 
     private void Place()
     {
-        var scale = GetDpiForWindow(Win32Interop.GetWindowFromWindowId(AppWindow.Id)) / 96.0;
+        var display = DisplayArea.GetFromPoint(anchor, DisplayAreaFallback.Nearest);
+        var area = display.WorkArea;
+        if (DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).DisplayId.Value != display.DisplayId.Value)
+        {
+            AppWindow.Move(new PointInt32(area.X, area.Y));
+        }
+
+        var windowScale = GetDpiForWindow(Win32Interop.GetWindowFromWindowId(AppWindow.Id)) / 96.0;
+        var scale = GetDpiForMonitor(Win32Interop.GetMonitorFromDisplayId(display.DisplayId), EffectiveDpi, out var dpi, out _) == 0 ? dpi / 96.0 : windowScale;
         Root.Width = FlyoutWidth;
         Root.Measure(new Size(FlyoutWidth, double.PositiveInfinity));
         var height = Root.ActualHeight > 0 ? Root.ActualHeight : Root.DesiredSize.Height;
-        var frameWidth = AppWindow.Size.Width - AppWindow.ClientSize.Width;
-        var frameHeight = AppWindow.Size.Height - AppWindow.ClientSize.Height;
+        var frameWidth = (int)Math.Round((AppWindow.Size.Width - AppWindow.ClientSize.Width) * scale / windowScale);
+        var frameHeight = (int)Math.Round((AppWindow.Size.Height - AppWindow.ClientSize.Height) * scale / windowScale);
         AppWindow.Resize(new SizeInt32((int)Math.Ceiling(FlyoutWidth * scale) + frameWidth, (int)Math.Ceiling(height * scale) + frameHeight));
-        var area = DisplayArea.Primary.WorkArea;
         var margin = (int)Math.Round(EdgeMargin * scale);
         AppWindow.Move(new PointInt32(area.X + area.Width - AppWindow.Size.Width - margin, area.Y + area.Height - AppWindow.Size.Height - margin));
     }
@@ -141,6 +151,9 @@ public sealed partial class TrayFlyout : Window
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(nint window);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(nint monitor, int dpiType, out uint dpiX, out uint dpiY);
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(nint window);
