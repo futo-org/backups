@@ -7,6 +7,7 @@ public sealed partial class TextSetting : ObservableObject
 {
     private readonly Func<string> read;
     private readonly Func<string, Task<string?>> write;
+    private readonly SemaphoreSlim applying = new(1, 1);
     private string committed;
     private string draft;
 
@@ -49,21 +50,29 @@ public sealed partial class TextSetting : ObservableObject
         committed = current;
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task ApplyAsync()
     {
-        var submitted = draft;
-        if (submitted == committed) return;
-        var error = await write(submitted);
-        if (error is null)
+        await applying.WaitAsync();
+        try
         {
-            committed = read();
-        }
+            var submitted = draft;
+            if (submitted == committed) return;
+            var error = await write(submitted);
+            if (error is null)
+            {
+                committed = read();
+            }
 
-        if (draft != submitted) return;
-        Error = error;
-        if (error is not null) return;
-        SetProperty(ref draft, committed, nameof(Draft));
-        IsSaved = true;
+            if (draft != submitted) return;
+            Error = error;
+            if (error is not null) return;
+            SetProperty(ref draft, committed, nameof(Draft));
+            IsSaved = true;
+        }
+        finally
+        {
+            applying.Release();
+        }
     }
 }
