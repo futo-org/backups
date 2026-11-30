@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="yucca-api: import a Zitadel /admin/v1/export into Clerk (needs CLERK_SECRET_KEY); dry-run unless --apply --mapping <out.json>"
+#MISE depends=[":build"]
+set -e
+
+node dist/bin/import-clerk-users.js "$@"
