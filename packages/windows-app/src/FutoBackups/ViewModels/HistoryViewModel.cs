@@ -217,7 +217,7 @@ public sealed partial class HistoryViewModel(AppModel model) : ModelViewModel(mo
         {
             var finished = RunHistory.Filtered(Model.Config.Runs, RunFilters[runFilterIndex], runQuery).Select(RunItem.From);
             var running = Model.Activity is { } activity && runFilterIndex == 0
-                ? [new RunItem(App.Status.StatusTitle, string.Format(CultureInfo.CurrentCulture, Text.HistoryStarted, Format.Relative(Model.Config.ActiveRunStartedAt ?? activitySeenAt ?? DateTimeOffset.Now)), activity == ActivityPhase.Restoring ? Icons.Download : Icons.Upload, true)]
+                ? [new RunItem(App.Status.StatusTitle, string.Format(CultureInfo.CurrentCulture, Text.HistoryStarted, Format.Relative(Model.Config.ActiveRunStartedAt ?? Model.RestoreStartedAt ?? activitySeenAt ?? DateTimeOffset.Now)), activity == ActivityPhase.Restoring ? Icons.Download : Icons.Upload, true)]
                 : Array.Empty<RunItem>();
             return running.Concat(finished).ToList();
         }
