@@ -88,8 +88,11 @@ public class AppModelTests
 
         public TaskCompletionSource KeyChecksDone { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public Func<string, Task<ExistingBackupUnlock>>? Unlock { get; set; }
+
         public Task<ExistingBackupUnlock> UnlockExistingRepositoryAsync(string repositoryId, string key, bool isStored, AppConfig config, CancellationToken cancellation = default)
         {
+            if (Unlock is { } unlock) return unlock(key);
             if (KeyOpens is { } opens) return Task.FromResult(opens(repositoryId, key) ? ExistingBackupUnlock.Unlocked : ExistingBackupUnlock.WrongKey);
             return checkingKey ? throw new EngineException(EngineError.Busy) : Task.FromResult(ExistingBackupUnlock.Unlocked);
         }
@@ -567,7 +570,66 @@ public class AppModelTests
         var message = model.Completion?.Message ?? string.Empty;
         Assert.Contains("12 items", message);
         Assert.Contains("3 new files", message);
-        Assert.Contains("added", message);
+        Assert.Contains("5 KB", message);
+        Assert.Contains("1 KB added", message);
+    }
+
+    [Fact]
+    public async Task SigningInAndOutTellsObserversWhichActionsAreAvailable()
+    {
+        var world = new World();
+        world.Account.Secrets.Delete(SecretKey.AccessToken);
+        world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.Ready(RepositoryId));
+        var model = world.Model();
+        await model.StartAsync();
+        var raised = new List<string?>();
+        model.PropertyChanged += (_, args) => raised.Add(args.PropertyName);
+
+        await model.StartLoginAsync();
+        await Task.Yield();
+
+        Assert.True(model.SignedIn);
+        Assert.Contains(nameof(AppModel.CanBackUpNow), raised);
+        Assert.Contains(nameof(AppModel.CanRestore), raised);
+        Assert.Contains(nameof(AppModel.CanChangeRecoveryKey), raised);
+        Assert.True(model.CanBackUpNow);
+        Assert.True(model.CanRestore);
+        Assert.True(model.CanChangeRecoveryKey);
+
+        raised.Clear();
+        model.Logout();
+
+        Assert.Contains(nameof(AppModel.CanBackUpNow), raised);
+        Assert.Contains(nameof(AppModel.CanRestore), raised);
+        Assert.Contains(nameof(AppModel.CanChangeRecoveryKey), raised);
+        Assert.False(model.CanBackUpNow);
+        Assert.False(model.CanRestore);
+        Assert.False(model.CanChangeRecoveryKey);
+    }
+
+    [Fact]
+    public async Task ResettingThisPcWhileARecoveryKeyIsCheckedLeavesNoKeyBehind()
+    {
+        var world = new World();
+        world.Engine.StoredKey = null;
+        world.Account.Secrets.Delete(SecretKey.MasterKey);
+        var verified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Engine.Unlock = async key =>
+        {
+            await verified.Task;
+            world.Account.Secrets.Set(SecretKey.MasterKey, key);
+            return ExistingBackupUnlock.Unlocked;
+        };
+        var model = await world.SignedInAsync();
+        var importing = model.ImportRecoveryKeyAsync(EngineFixture.MasterKey);
+
+        var resetting = model.ResetThisPcAsync();
+        Assert.False(resetting.IsCompleted);
+        verified.SetResult();
+        await resetting;
+
+        Assert.Null(await importing);
+        Assert.Null(world.Account.Secrets.Get(SecretKey.MasterKey));
     }
 
     [Fact]

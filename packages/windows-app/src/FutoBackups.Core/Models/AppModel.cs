@@ -493,9 +493,9 @@ public sealed partial class AppModel : ObservableObject, IDisposable
             base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(Status)));
         }
 
-        if (e.PropertyName is nameof(IsResetting) or nameof(BackupDeletion))
+        if (e.PropertyName is nameof(Config) or nameof(SignedIn) or nameof(HasMasterKey) or nameof(Activity) or nameof(IsResetting) or nameof(BackupDeletion))
         {
-            base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(CanRestore)));
+            NotifyOperationChanged();
         }
     }
 

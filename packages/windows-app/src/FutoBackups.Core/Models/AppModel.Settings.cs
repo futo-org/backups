@@ -34,7 +34,6 @@ public sealed partial class AppModel
             folders.AddRange(paths.Where(path => !folders.Contains(path, StringComparer.OrdinalIgnoreCase)));
             return config with { Folders = folders, ScheduleAnchor = config.ScheduleAnchor ?? DateTimeOffset.Now };
         });
-        NotifyOperationChanged();
         ReportRepositoryChange();
     }
 
@@ -47,7 +46,6 @@ public sealed partial class AppModel
         }
 
         UpdateConfig(config => config with { Folders = config.Folders.Where(folder => folder != path).ToList() });
-        NotifyOperationChanged();
         ReportRepositoryChange();
     }
 

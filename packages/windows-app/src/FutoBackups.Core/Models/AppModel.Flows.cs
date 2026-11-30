@@ -29,6 +29,8 @@ public sealed partial class AppModel
     private Task? storedKeyCheckTask;
     private Task storedKeyChecksSettled = Task.CompletedTask;
     private CancellationTokenSource? backupDeletion;
+    private CancellationTokenSource? unlocks;
+    private Task unlocksSettled = Task.CompletedTask;
 
     private enum UnlockKind
     {
@@ -341,7 +343,10 @@ public sealed partial class AppModel
         Report("Running repository import", new() { ["repositoryId"] = repositoryId });
         try
         {
-            var unlock = await engine.UnlockExistingRepositoryAsync(repositoryId, key, isStored, Config);
+            var cancellation = unlocks ??= new CancellationTokenSource();
+            var unlocking = engine.UnlockExistingRepositoryAsync(repositoryId, key, isStored, Config, cancellation.Token);
+            unlocksSettled = Task.WhenAll(unlocksSettled, unlocking);
+            var unlock = await unlocking;
             if (generation != onboardingGeneration || !HasSession) return new UnlockAttempt(UnlockKind.Superseded);
             if (isStored)
             {
@@ -776,7 +781,7 @@ public sealed partial class AppModel
 
     public void Dispose()
     {
-        foreach (var source in new[] { operation, login, storedKeyChecks, backupDeletion })
+        foreach (var source in new[] { operation, login, storedKeyChecks, backupDeletion, unlocks })
         {
             source?.Dispose();
         }
@@ -1074,11 +1079,13 @@ public sealed partial class AppModel
     private async Task StopRunningWorkAsync()
     {
         loginGeneration++;
+        onboardingGeneration++;
         login?.Cancel();
         login = null;
-        var running = operationTask;
+        unlocks?.Cancel();
+        unlocks = null;
+        var running = Task.WhenAll(operationTask ?? Task.CompletedTask, unlocksSettled);
         operation?.Cancel();
-        if (running is null) return;
         try
         {
             await running;
