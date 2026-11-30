@@ -65,6 +65,11 @@ public sealed partial class MainWindow : Window
             }
             else if (args.PropertyName == nameof(ShellViewModel.IsInMain))
             {
+                if (!Shell.IsInMain)
+                {
+                    ForgetPages();
+                }
+
                 SelectFirstPageWhenShown();
             }
         };
@@ -110,6 +115,15 @@ public sealed partial class MainWindow : Window
         {
             Shell.CancelLoginCommand.Execute(null);
         }
+    }
+
+    private void ForgetPages()
+    {
+        var cacheSize = ContentFrame.CacheSize;
+        Navigation.SelectedItem = null;
+        ContentFrame.Content = null;
+        ContentFrame.CacheSize = 0;
+        ContentFrame.CacheSize = cacheSize;
     }
 
     private void SelectFirstPageWhenShown()

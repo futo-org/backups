@@ -7,7 +7,7 @@
     xmlns:i="using:FutoBackups"
     xmlns:controls="using:FutoBackups.Controls"
     xmlns:vm="using:FutoBackups.ViewModels"
-    NavigationCacheMode="Required">
+    NavigationCacheMode="Enabled">
     <ScrollViewer>
         <Grid>
             <Grid.ColumnDefinitions>

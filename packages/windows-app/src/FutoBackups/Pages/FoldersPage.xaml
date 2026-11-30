@@ -8,7 +8,7 @@
     xmlns:i="using:FutoBackups"
     xmlns:vm="using:FutoBackups.ViewModels"
     xmlns:controls="using:FutoBackups.Controls"
-    NavigationCacheMode="Required">
+    NavigationCacheMode="Enabled">
     <Page.Resources>
         <DataTemplate x:Key="ChipTemplate" x:DataType="vm:ExclusionItem">
             <Border Style="{StaticResource PillStyle}" Padding="10,2,3,2" ToolTipService.ToolTip="{x:Bind Pattern}">

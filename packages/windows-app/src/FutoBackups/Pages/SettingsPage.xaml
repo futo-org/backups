@@ -8,7 +8,7 @@
     xmlns:s="using:FutoBackups.Core.Strings"
     xmlns:i="using:FutoBackups"
     xmlns:vm="using:FutoBackups.ViewModels"
-    NavigationCacheMode="Required">
+    NavigationCacheMode="Enabled">
     <Page.Resources>
         <x:Double x:Key="SettingControlWidth">200</x:Double>
         <Style x:Key="InlineErrorStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
