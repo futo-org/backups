@@ -10,12 +10,20 @@
         IsOpen="{x:Bind ViewModel.HasFailure, Mode=OneWay}"
         IsClosable="False">
         <InfoBar.Content>
-            <TextBlock
-                Text="{x:Bind ViewModel.ReportText, Mode=OneWay}"
-                Margin="0,0,0,12"
-                TextWrapping="Wrap"
-                AutomationProperties.LiveSetting="Polite"
-                Visibility="{x:Bind ViewModel.HasReportText, Mode=OneWay}" />
+            <StackPanel>
+                <TextBlock
+                    Text="{x:Bind ViewModel.ReportText, Mode=OneWay}"
+                    Margin="0,0,0,12"
+                    TextWrapping="Wrap"
+                    AutomationProperties.LiveSetting="Polite"
+                    Visibility="{x:Bind ViewModel.HasReportText, Mode=OneWay}" />
+                <Button
+                    Content="{x:Bind s:Text.CommonTryAgain}"
+                    Style="{StaticResource AccentButtonStyle}"
+                    Margin="0,0,0,12"
+                    Command="{x:Bind ViewModel.RetryCommand}"
+                    Visibility="{x:Bind ViewModel.CanRetry, Mode=OneWay}" />
+            </StackPanel>
         </InfoBar.Content>
         <InfoBar.ActionButton>
             <Button Content="{x:Bind s:Text.StartupSendReport}" Command="{x:Bind ViewModel.SendCommand}" IsEnabled="{x:Bind ViewModel.CanSend, Mode=OneWay}" />

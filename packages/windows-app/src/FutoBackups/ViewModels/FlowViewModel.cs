@@ -108,7 +108,7 @@ public sealed partial class FlowViewModel : ModelViewModel
 
     public AppStage Stage => StageOf(Model);
 
-    public bool IsLaunching => Stage == AppStage.Launching;
+    public bool IsLaunching => Stage == AppStage.Launching && Model.SessionLoadFailure is null;
 
     public bool ShowsContent => !IsLaunching;
 

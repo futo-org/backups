@@ -30,6 +30,7 @@ public partial class App : Application
     private TrayIcon? tray;
     private WindowsPlatform? platform;
     private DispatcherQueueTimer? scheduler;
+    private bool quitting;
 
     public App(string[] arguments)
     {
@@ -145,14 +146,23 @@ public partial class App : Application
         return new AppModel(engine, account, ConfigStore.Standard(), LocalFiles.Standard(), platform, missing);
     }
 
-    private void QuitApp()
+    private void QuitApp() => _ = QuitAppAsync();
+
+    private async Task QuitAppAsync()
     {
+        if (quitting) return;
+        quitting = true;
         scheduler?.Stop();
         tray?.Dispose();
-        Model.Cancel();
-        Model.Dispose();
-        platform?.Dispose();
-        Window?.Quit();
-        Exit();
+        try
+        {
+            await Model.ShutDownAsync();
+        }
+        finally
+        {
+            platform?.Dispose();
+            Window?.Quit();
+            Exit();
+        }
     }
 }

@@ -21,6 +21,7 @@
   <data name="CommonCopied" xml:space="preserve"><value>Copied</value><comment>Label shown briefly after the recovery key was copied to the clipboard. Past tense.</comment></data>
   <data name="CommonCopy" xml:space="preserve"><value>Copy</value><comment>Accessible name of the icon button that copies the recovery key to the clipboard. Verb.</comment></data>
   <data name="CommonCopyCode" xml:space="preserve"><value>Copy Code</value><comment>Button in the sign-in dialog that copies the device code to the clipboard. Verb.</comment></data>
+  <data name="CommonCopyFailed" xml:space="preserve"><value>Could not copy. Try again</value><comment>Label on a copy button after another app kept the clipboard busy. Clicking the button again retries.</comment></data>
   <data name="CommonDismiss" xml:space="preserve"><value>Dismiss</value><comment>Accessible name of the button that hides a notice. Verb.</comment></data>
   <data name="CommonDone" xml:space="preserve"><value>Done</value><comment>Button that closes a dialog after the user has read it.</comment></data>
   <data name="CommonEdit" xml:space="preserve"><value>Edit</value><comment>Button on the Overview page that opens the list of folders to change. Verb.</comment></data>
@@ -65,6 +66,7 @@
   <data name="ErrorCouldNotRemoveSignIn" xml:space="preserve"><value>FUTO Backups could not remove your sign-in from this PC. Restart FUTO Backups, then sign out again.</value></data>
   <data name="ErrorCouldNotRemoveTemporaryFolder" xml:space="preserve"><value>FUTO Backups could not remove the temporary folder {0}</value><comment>{0} is a folder path.</comment></data>
   <data name="ErrorCouldNotSaveSettings" xml:space="preserve"><value>FUTO Backups could not save its settings: {0} Check that there is free space on this PC, then try again.</value><comment>{0} is the reason, a sentence ending in a full stop. It is followed by the rest of this message.</comment></data>
+  <data name="ErrorCouldNotUseCredentialManager" xml:space="preserve"><value>FUTO Backups could not use Credential Manager (error {0}).</value><comment>{0} is the error code from Windows, a number. Credential Manager is a Windows feature.</comment></data>
   <data name="ErrorDeleteConnectionNotDeleted" xml:space="preserve"><value>FUTO Cloud deleted this PC's backup, but could not remove this PC from your account. Try again.</value></data>
   <data name="ErrorDeleteConnectionUnreachable" xml:space="preserve"><value>Could not connect to FUTO Cloud. Make sure that this PC is connected to the internet.</value></data>
   <data name="ErrorDeleteNoConnection" xml:space="preserve"><value>This PC is not linked to its own connection on FUTO Cloud, so you cannot delete its backup here.</value></data>

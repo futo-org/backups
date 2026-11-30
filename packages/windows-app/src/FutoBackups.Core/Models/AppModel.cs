@@ -135,6 +135,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private string? sessionToken;
     private CancellationTokenSource? operation;
     private Task? operationTask;
+    private bool shuttingDown;
 
     public AppModel(IBackupEngine? engine, IAccountService account, ConfigStore store, LocalFiles files, IPlatform platform, string? missingHelperText)
     {
@@ -239,6 +240,8 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     [ObservableProperty] public partial string? ConfigLoadFailure { get; set; }
 
+    [ObservableProperty] public partial string? SessionLoadFailure { get; private set; }
+
     [ObservableProperty] public partial RecoveryKeyStep? RecoveryKeyStep { get; private set; }
 
     [ObservableProperty] public partial IReadOnlyDictionary<string, StoredKeyCheck> EnteredKeyChecks { get; private set; } = new Dictionary<string, StoredKeyCheck>();
@@ -273,7 +276,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public string? MissingHelperText => missingHelperText;
 
-    public string? StartupFailure => ConfigLoadFailure ?? missingHelperText;
+    public string? StartupFailure => ConfigLoadFailure ?? SessionLoadFailure ?? missingHelperText;
 
     [ObservableProperty] public partial StartupReportState StartupReport { get; private set; }
 
@@ -291,13 +294,13 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public bool NeedsOnboarding => Core.Onboarding.OnboardingConfig.NeedsOnboarding(Config);
 
-    public bool CanBackUpNow => SignedIn && HasSession && Config.Folders.Count > 0 && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && engine is not null;
+    public bool CanBackUpNow => SignedIn && HasSession && Config.Folders.Count > 0 && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && engine is not null && !shuttingDown;
 
     public bool CanCancelActivity => operationTask is not null && !IsCancelling && Activity?.IsCancellable() == true;
 
-    public bool CanRestore => Activity is null && operationTask is null && SignedIn && HasSession && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey;
+    public bool CanRestore => Activity is null && operationTask is null && SignedIn && HasSession && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && !shuttingDown;
 
-    public bool CanChangeRecoveryKey => engine is not null && SignedIn && HasSession && HasMasterKey && Config.RepositoryId is not null && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning;
+    public bool CanChangeRecoveryKey => engine is not null && SignedIn && HasSession && HasMasterKey && Config.RepositoryId is not null && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !shuttingDown;
 
     private string BusyText => Activity switch
     {
@@ -339,9 +342,24 @@ public sealed partial class AppModel : ObservableObject, IDisposable
             }
         }
 
-        sessionToken = configNeedsMovingAside || pinnedToProduction ? null : account.Secrets.Get(SecretKey.AccessToken);
+        string? storedToken;
+        bool storedMasterKey;
+        try
+        {
+            storedToken = configNeedsMovingAside || pinnedToProduction ? null : account.Secrets.Get(SecretKey.AccessToken);
+            storedMasterKey = engine?.StoredMasterKey() is not null;
+        }
+        catch (Exception error)
+        {
+            var code = error is System.ComponentModel.Win32Exception windows ? windows.NativeErrorCode : error.HResult;
+            SessionLoadFailure = string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotUseCredentialManager, code);
+            return;
+        }
+
+        SessionLoadFailure = null;
+        sessionToken = storedToken;
         HasSession = sessionToken is not null;
-        HasMasterKey = engine?.StoredMasterKey() is not null;
+        HasMasterKey = storedMasterKey;
         SignedIn = HasSession && Config.RepositoryId is not null && Config.RecoveryKeyConfirmedAt is not null;
         if (HasSession && !SignedIn)
         {
@@ -364,7 +382,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     public void Tick()
     {
         RecomputeNextRun();
-        if (engine is null || Config.RepositoryId is null || Config.Folders.Count == 0 || operationTask is not null || Config.SchedulePaused)
+        if (shuttingDown || engine is null || Config.RepositoryId is null || Config.Folders.Count == 0 || operationTask is not null || Config.SchedulePaused)
         {
             ShowWaiting([]);
             return;

@@ -609,7 +609,7 @@ public sealed partial class AppModel
 
     public void BackUpNow(bool scheduled = false)
     {
-        if (Activity is not null || operationTask is not null || IsResetting || backupDeletion is not null) return;
+        if (shuttingDown || Activity is not null || operationTask is not null || IsResetting || backupDeletion is not null) return;
         string? refusal = null;
         if (engine is null)
         {
@@ -781,6 +781,16 @@ public sealed partial class AppModel
         NotifyOperationChanged();
     }
 
+    public async Task ShutDownAsync()
+    {
+        shuttingDown = true;
+        NotifyOperationChanged();
+        backupDeletion?.Cancel();
+        storedKeyChecks?.Cancel();
+        await StopRunningWorkAsync();
+        Dispose();
+    }
+
     public void Dispose()
     {
         foreach (var source in new[] { operation, login, storedKeyChecks, backupDeletion, unlocks })
@@ -799,6 +809,7 @@ public sealed partial class AppModel
 
     private void StartRestore(Func<IBackupEngine, AppConfig, Action<EngineActivity>, ISupportLogSink?, CancellationToken, Task<IReadOnlyList<string>>> run)
     {
+        if (shuttingDown) return;
         string? refusal = null;
         if (Activity is not null || operationTask is not null || IsResetting || backupDeletion is not null)
         {
