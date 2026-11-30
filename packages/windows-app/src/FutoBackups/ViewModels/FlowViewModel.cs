@@ -73,7 +73,10 @@ public sealed record StepItem(string Title, int Index, int Current)
     public bool IsNotCurrent => !IsCurrent;
 }
 
-public sealed record ChosenFolder(string Name, string Path, string SizeText);
+public sealed record ChosenFolder(string Name, string Path, string SizeText)
+{
+    public string RemoveLabel => string.Format(CultureInfo.CurrentCulture, Text.OverviewStopBackingUp, Path);
+}
 
 public sealed partial class BundleChoice(BundleItem bundle) : ObservableObject
 {
@@ -493,6 +496,13 @@ public sealed partial class FlowViewModel : ModelViewModel
         if (path is null || chosenFolders.Contains(path, StringComparer.OrdinalIgnoreCase)) return;
         chosenFolders.Add(path);
         MeasureFolders();
+    }
+
+    [RelayCommand]
+    private void RemoveChosenFolder(ChosenFolder folder)
+    {
+        chosenFolders.RemoveAll(path => string.Equals(path, folder.Path, StringComparison.OrdinalIgnoreCase));
+        ShowChoices();
     }
 
     [RelayCommand]

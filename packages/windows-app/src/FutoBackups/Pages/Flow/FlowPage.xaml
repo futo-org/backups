@@ -343,6 +343,7 @@
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
                                                 <FontIcon Glyph="{x:Bind i:Icons.Folder}" FontSize="18" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                                 <StackPanel Grid.Column="1" Spacing="1">
@@ -350,6 +351,17 @@
                                                     <TextBlock Text="{x:Bind Path}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                                 </StackPanel>
                                                 <TextBlock Grid.Column="2" Text="{x:Bind SizeText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                                <Button
+                                                    Grid.Column="3"
+                                                    Style="{StaticResource SubtleButtonStyle}"
+                                                    Padding="8"
+                                                    VerticalAlignment="Center"
+                                                    Command="{Binding Flow.RemoveChosenFolderCommand, ElementName=Root}"
+                                                    CommandParameter="{x:Bind}"
+                                                    AutomationProperties.Name="{x:Bind RemoveLabel}"
+                                                    ToolTipService.ToolTip="{x:Bind s:Text.CommonRemove}">
+                                                    <FontIcon Glyph="{x:Bind i:Icons.Delete}" FontSize="14" />
+                                                </Button>
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
