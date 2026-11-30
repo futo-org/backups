@@ -69,7 +69,6 @@ public sealed partial class WarningsViewModel : ModelViewModel
     [RelayCommand]
     private void Copy()
     {
-        Platform.FileExplorer.Copy(warnings.ListText());
-        CopyLabel = Text.CommonCopied;
+        CopyLabel = Platform.FileExplorer.Copy(warnings.ListText()) ? Text.CommonCopied : Text.CommonCopyFailed;
     }
 }

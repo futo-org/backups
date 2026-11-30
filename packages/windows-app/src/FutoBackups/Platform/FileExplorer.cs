@@ -23,10 +23,10 @@ public static class FileExplorer
 
     public static void OpenUrl(Uri url) => Process.Start(new ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true });
 
-    public static void Copy(string text)
+    public static bool Copy(string text)
     {
         var package = new DataPackage();
         package.SetText(text);
-        Clipboard.SetContentWithOptions(package, new ClipboardContentOptions { IsAllowedInHistory = false, IsRoamable = false });
+        return Clipboard.SetContentWithOptions(package, new ClipboardContentOptions { IsAllowedInHistory = false, IsRoamable = false });
     }
 }

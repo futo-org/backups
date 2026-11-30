@@ -15,7 +15,7 @@ public sealed partial class RecoveryKeyCard : UserControl, INotifyPropertyChange
     public static readonly DependencyProperty KeyProperty =
         DependencyProperty.Register(nameof(Key), typeof(string), typeof(RecoveryKeyCard), new PropertyMetadata(string.Empty, (card, _) => ((RecoveryKeyCard)card).KeyChanged()));
 
-    private bool copied;
+    private bool? copied;
     private bool saved;
     private string? note;
 
@@ -34,9 +34,14 @@ public sealed partial class RecoveryKeyCard : UserControl, INotifyPropertyChange
 
     public string KeyLines => string.Join("\n", RepositoryKeys.DisplayLines(Key ?? string.Empty));
 
-    public string CopyGlyph => copied ? Icons.CheckMark : Icons.Copy;
+    public string CopyGlyph => copied == true ? Icons.CheckMark : Icons.Copy;
 
-    public string CopyLabel => copied ? Text.CommonCopied : Text.CommonCopy;
+    public string CopyLabel => copied switch
+    {
+        true => Text.CommonCopied,
+        false => Text.CommonCopyFailed,
+        null => Text.CommonCopy,
+    };
 
     public string SaveGlyph => saved ? Icons.CheckMark : Icons.Download;
 
@@ -51,7 +56,7 @@ public sealed partial class RecoveryKeyCard : UserControl, INotifyPropertyChange
 
     private void KeyChanged()
     {
-        copied = false;
+        copied = null;
         saved = false;
         note = null;
         Changed(nameof(KeyLines), nameof(CopyGlyph), nameof(CopyLabel), nameof(SaveGlyph), nameof(SaveLabel), nameof(Note), nameof(HasNote));
@@ -59,19 +64,19 @@ public sealed partial class RecoveryKeyCard : UserControl, INotifyPropertyChange
 
     private void Copy_Click(object sender, RoutedEventArgs e)
     {
-        FileExplorer.Copy(Key);
-        copied = true;
+        copied = FileExplorer.Copy(Key);
         Changed(nameof(CopyGlyph), nameof(CopyLabel));
-        Announce((Button)sender, Text.CommonCopied);
+        Announce((Button)sender, CopyLabel);
     }
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
+        var text = FileText;
         var path = await Pickers.PickSaveFileAsync(App.Window!, Text.KeyFileName, Text.CommonTextFile, ".txt");
         if (path is null) return;
         try
         {
-            await File.WriteAllTextAsync(path, FileText);
+            await File.WriteAllTextAsync(path, text);
         }
         catch (Exception)
         {

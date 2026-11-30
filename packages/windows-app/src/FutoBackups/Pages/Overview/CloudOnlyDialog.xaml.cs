@@ -31,8 +31,7 @@ public sealed partial class CloudOnlyDialog : ContentDialog, INotifyPropertyChan
     [RelayCommand]
     private void Copy()
     {
-        Platform.FileExplorer.Copy(Paths);
-        CopyLabel = Text.CommonCopied;
+        CopyLabel = Platform.FileExplorer.Copy(Paths) ? Text.CommonCopied : Text.CommonCopyFailed;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CopyLabel)));
     }
 }
