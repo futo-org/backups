@@ -35,6 +35,7 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
+        Platform.TaskbarIdentity.Apply(WinRT.Interop.WindowNative.GetWindowHandle(this), Text.CommonAppName);
         AppWindow.Resize(new SizeInt32(1180, 820));
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
