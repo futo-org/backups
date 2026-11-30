@@ -24,7 +24,7 @@
                 </Grid>
                 <Border Style="{StaticResource CardStyle}" Padding="12" Height="200">
                     <ScrollViewer>
-                        <TextBlock Text="{x:Bind Paths}" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" IsTextSelectionEnabled="True" />
+                        <TextBlock Text="{x:Bind Paths}" FontFamily="{StaticResource MonoFontFamily}" FontSize="11" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                     </ScrollViewer>
                 </Border>
             </StackPanel>
