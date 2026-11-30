@@ -41,21 +41,39 @@ public sealed record EngineEnvironment(
 
     public Action<string> RemoveRestoreStaging { get; init; } = RestorePlan.RemoveStaging;
 
-    private static IDisposable WatchSystemNetwork(Action changed)
+    private static IDisposable WatchSystemNetwork(Action changed) => new NetworkWatch(changed);
+}
+
+internal sealed class NetworkWatch : IDisposable
+{
+    private readonly Lock gate = new();
+    private readonly Timer debounce;
+    private bool disposed;
+
+    public NetworkWatch(Action changed)
     {
-        var debounce = new Timer(_ => changed(), null, Timeout.Infinite, Timeout.Infinite);
-        NetworkAddressChangedEventHandler handler = (_, _) => debounce.Change(TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan);
-        NetworkChange.NetworkAddressChanged += handler;
-        return new Subscription(() =>
-        {
-            NetworkChange.NetworkAddressChanged -= handler;
-            debounce.Dispose();
-        });
+        debounce = new Timer(_ => changed(), null, Timeout.Infinite, Timeout.Infinite);
+        NetworkChange.NetworkAddressChanged += OnAddressChanged;
     }
 
-    private sealed class Subscription(Action dispose) : IDisposable
+    internal void OnAddressChanged(object? sender, EventArgs e)
     {
-        public void Dispose() => dispose();
+        lock (gate)
+        {
+            if (disposed) return;
+            debounce.Change(TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    public void Dispose()
+    {
+        NetworkChange.NetworkAddressChanged -= OnAddressChanged;
+        lock (gate)
+        {
+            if (disposed) return;
+            disposed = true;
+            debounce.Dispose();
+        }
     }
 }
 
