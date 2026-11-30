@@ -111,6 +111,7 @@
                     SelectionMode="None"
                     IsItemClickEnabled="False"
                     Padding="0,4"
+                    Visibility="{x:Bind ViewModel.ShowsRows, Mode=OneWay}"
                     AutomationProperties.Name="{x:Bind s:Text.RestoreFolderContents}">
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="vm:EntryRow">

@@ -104,10 +104,12 @@ public sealed partial class SnapshotBrowserViewModel : ObservableObject, IDispos
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsEmpty))]
+    [NotifyPropertyChangedFor(nameof(ShowsRows))]
     public partial IReadOnlyList<EntryRow> Rows { get; private set; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsEmpty))]
+    [NotifyPropertyChangedFor(nameof(ShowsRows))]
     public partial bool IsLoading { get; private set; }
 
     [ObservableProperty]
@@ -119,6 +121,8 @@ public sealed partial class SnapshotBrowserViewModel : ObservableObject, IDispos
     public partial bool CanGoBack { get; private set; }
 
     public bool ShowsEmpty => !IsLoading && (Failure is not null || Rows.Count == 0);
+
+    public bool ShowsRows => !IsLoading && Rows.Count > 0;
 
     public string EmptyText => Failure ?? Text.RestoreFolderEmpty;
 
