@@ -421,7 +421,12 @@ public sealed partial class SettingsViewModel : ModelViewModel
 
     private async Task RequestRetentionAsync(SnapshotRetention retention)
     {
-        if (retention == Model.Config.SnapshotRetention) return;
+        if (retention == Model.Config.SnapshotRetention)
+        {
+            NotifyChanges();
+            return;
+        }
+
         if (retention.MayDeleteMoreThan(Model.Config.SnapshotRetention))
         {
             var confirmed = await DialogHost.ConfirmAsync(
@@ -431,6 +436,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
                 Text.CommonCancel);
             if (!confirmed)
             {
+                NotifyChanges();
                 OnPropertyChanged(nameof(RetentionIndex));
                 return;
             }
