@@ -26,9 +26,10 @@
   import { sidebarStore } from "$lib/stores/sidebar.svelte";
   import { beforeNavigate } from "$app/navigation";
   import FutoBackupsLogo from "$lib/components/FutoBackupsLogo.svelte";
-  import { ACCOUNT_URL } from "$lib/constants";
+  import { getAccountUrl } from "$lib/constants";
 
   const { data, children } = $props();
+  const accountUrl = getAccountUrl();
 
   configureYucca({ api: "customer", language: "en" });
 
@@ -65,14 +66,14 @@
         <Avatar name={data.user!.name} />
         <span class="sr-only">{data.user!.name}</span>
         <Button
-          href={ACCOUNT_URL}
+          href={accountUrl}
           variant="ghost"
           color="secondary"
           leadingIcon={mdiShieldAccountOutline}
           class="hidden sm:inline-flex">{$t`Manage account`}</Button
         >
         <IconButton
-          href={ACCOUNT_URL}
+          href={accountUrl}
           icon={mdiShieldAccountOutline}
           aria-label={$t`Manage account`}
           variant="ghost"
