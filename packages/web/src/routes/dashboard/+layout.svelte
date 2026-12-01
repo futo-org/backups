@@ -27,12 +27,35 @@
   import { beforeNavigate } from "$app/navigation";
   import FutoBackupsLogo from "$lib/components/FutoBackupsLogo.svelte";
   import { getAccountUrl, getClerkPublishableKey } from "$lib/constants";
-  import { signOutOfClerk } from "$lib/utils/clerk";
+  import { openClerkProfile, signOutOfClerk } from "$lib/utils/clerk";
 
   const { data, children } = $props();
   const accountUrl = getAccountUrl();
   const logoutUrl = defaults.baseUrl + "api/auth/logout";
   let loggingOut = $state(false);
+  let openingAccount = $state(false);
+
+  const isPlainClick = (event: MouseEvent) =>
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey;
+
+  const openAccount = async (event: MouseEvent) => {
+    const publishableKey = getClerkPublishableKey();
+    if (!publishableKey || !isPlainClick(event)) {
+      return;
+    }
+
+    event.preventDefault();
+    openingAccount = true;
+    const opened = await openClerkProfile(publishableKey);
+    openingAccount = false;
+    if (!opened) {
+      globalThis.location.assign(accountUrl);
+    }
+  };
 
   const logout = async (event: MouseEvent) => {
     const publishableKey = getClerkPublishableKey();
@@ -82,6 +105,8 @@
         <span class="sr-only">{data.user!.name}</span>
         <Button
           href={accountUrl}
+          onclick={openAccount}
+          loading={openingAccount}
           variant="ghost"
           color="secondary"
           leadingIcon={mdiShieldAccountOutline}
@@ -89,6 +114,8 @@
         >
         <IconButton
           href={accountUrl}
+          onclick={openAccount}
+          loading={openingAccount}
           icon={mdiShieldAccountOutline}
           aria-label={$t`Manage account`}
           variant="ghost"

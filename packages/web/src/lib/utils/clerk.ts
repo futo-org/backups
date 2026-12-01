@@ -1,9 +1,16 @@
 type ClerkGlobal = {
-  load: () => Promise<void>;
+  load: (options: { ui: { ClerkUI: unknown } }) => Promise<void>;
   signOut: (afterSignOut: () => Promise<void>) => Promise<void>;
+  openUserProfile: () => void;
+  user?: unknown;
 };
 
-const SIGN_OUT_TIMEOUT_MS = 5000;
+type ClerkWindow = {
+  Clerk?: ClerkGlobal;
+  __internal_ClerkUICtor?: unknown;
+};
+
+const CLERK_TIMEOUT_MS = 5000;
 
 export const getFrontendApi = (publishableKey: string) => {
   const encoded = publishableKey.split('_')[2];
@@ -19,44 +26,88 @@ export const getFrontendApi = (publishableKey: string) => {
   }
 };
 
-const loadClerk = (publishableKey: string, frontendApi: string) =>
-  new Promise<ClerkGlobal>((resolve, reject) => {
+const injectScript = (src: string, attributes: Record<string, string> = {}) =>
+  new Promise<void>((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = `https://${frontendApi}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`;
+    script.src = src;
     script.async = true;
     script.crossOrigin = 'anonymous';
-    script.dataset.clerkPublishableKey = publishableKey;
-    script.addEventListener('load', () => {
-      const clerk = (globalThis as { Clerk?: ClerkGlobal }).Clerk;
-      if (clerk) {
-        resolve(clerk);
-      } else {
-        reject(new Error('clerk-js loaded without exposing window.Clerk'));
-      }
-    });
+    Object.assign(script.dataset, attributes);
+    script.addEventListener('load', () => resolve());
     script.addEventListener('error', () =>
-      reject(new Error('Failed to load clerk-js')),
+      reject(new Error(`Failed to load ${src}`)),
     );
     document.head.append(script);
   });
 
-const signOut = async (publishableKey: string, frontendApi: string) => {
-  const clerk = await loadClerk(publishableKey, frontendApi);
-  await clerk.load();
-  await clerk.signOut(() => Promise.resolve());
+const injectClerk = async (publishableKey: string, frontendApi: string) => {
+  await Promise.all([
+    injectScript(`https://${frontendApi}/npm/@clerk/ui@1/dist/ui.browser.js`),
+    injectScript(
+      `https://${frontendApi}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`,
+      { clerkPublishableKey: publishableKey },
+    ),
+  ]);
+
+  const { Clerk: instance, __internal_ClerkUICtor: ClerkUI } =
+    globalThis as ClerkWindow;
+  if (!instance || !ClerkUI) {
+    throw new Error('Clerk scripts loaded without exposing their globals');
+  }
+
+  await instance.load({ ui: { ClerkUI } });
+  return instance;
+};
+
+let clerk: Promise<ClerkGlobal> | undefined;
+
+const loadClerk = (publishableKey: string) => {
+  const frontendApi = getFrontendApi(publishableKey);
+  if (!frontendApi) {
+    return Promise.reject(new Error('Invalid Clerk publishable key'));
+  }
+
+  clerk ??= injectClerk(publishableKey, frontendApi).catch((error: unknown) => {
+    clerk = undefined;
+    throw error;
+  });
+
+  return clerk;
+};
+
+const withinTimeout = async <T>(promise: Promise<T>) => {
+  let cancel: (() => void) | undefined;
+  const timeout = new Promise<undefined>((resolve) => {
+    const timer = setTimeout(resolve, CLERK_TIMEOUT_MS);
+    cancel = () => clearTimeout(timer);
+  });
+
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    cancel?.();
+  }
 };
 
 export const signOutOfClerk = async (publishableKey: string) => {
-  const frontendApi = getFrontendApi(publishableKey);
-  if (!frontendApi) {
-    return;
-  }
-
-  const timeout = new Promise<void>((resolve) =>
-    setTimeout(resolve, SIGN_OUT_TIMEOUT_MS),
+  await withinTimeout(
+    loadClerk(publishableKey)
+      .then((instance) => instance.signOut(() => Promise.resolve()))
+      .catch((error) => console.warn(error)),
   );
-  await Promise.race([
-    signOut(publishableKey, frontendApi).catch((error) => console.warn(error)),
-    timeout,
-  ]);
+};
+
+export const openClerkProfile = async (publishableKey: string) => {
+  try {
+    const instance = await withinTimeout(loadClerk(publishableKey));
+    if (!instance?.user) {
+      return false;
+    }
+
+    instance.openUserProfile();
+    return true;
+  } catch (error) {
+    console.warn(error);
+    return false;
+  }
 };
