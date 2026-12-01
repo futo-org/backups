@@ -32,7 +32,7 @@ const FamilyAdminSchema = z
 
 const UserFamilyResponseSchema = z
   .object({
-    family: FamilyAdminSchema.nullable().describe('Null until the user first signs in after billing accounts shipped'),
+    family: FamilyAdminSchema.nullable().describe('Null when the user has no billing account membership'),
   })
   .meta({ id: 'UserFamilyResponseDto' });
 

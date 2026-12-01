@@ -27,33 +27,26 @@ export class BillingAccountRepository {
       .executeTakeFirst();
   }
 
-  async getOrCreateMembership(userId: string, options: { forUpdate?: boolean } = {}): Promise<Membership> {
-    const existing = await this.getMembership(userId, options);
-    if (existing) {
-      return existing;
-    }
+  async lockUser(userId: string) {
+    await sql`SELECT pg_advisory_xact_lock(hashtext(${'billing-account:' + userId}))`.execute(this.db);
+  }
 
-    await this.db
-      .insertInto('billingAccounts')
-      .values({ ownerId: userId })
-      .onConflict((oc) => oc.column('ownerId').doNothing())
-      .execute();
-    const owned = await this.db
-      .selectFrom('billingAccounts')
-      .select('id')
-      .where('ownerId', '=', userId)
-      .executeTakeFirstOrThrow();
-    await this.db
-      .insertInto('billingAccountMembers')
-      .values({ userId, billingAccountId: owned.id })
-      .onConflict((oc) => oc.column('userId').doNothing())
-      .execute();
+  getOrCreateMembership(userId: string, options: { forUpdate?: boolean } = {}): Promise<Membership> {
+    return this.withTransaction(async (billingAccounts) => {
+      await billingAccounts.lockUser(userId);
+      const existing = await billingAccounts.getMembership(userId, options);
+      if (existing) {
+        return existing;
+      }
 
-    const membership = await this.getMembership(userId, options);
-    if (!membership) {
-      throw new Error(`Failed to create a billing account for user ${userId}`);
-    }
-    return membership;
+      await billingAccounts.moveMember(userId, await billingAccounts.getOrCreateOwnedAccount(userId));
+
+      const membership = await billingAccounts.getMembership(userId, options);
+      if (!membership) {
+        throw new Error(`Failed to create a billing account for user ${userId}`);
+      }
+      return membership;
+    });
   }
 
   async lockAccounts(ids: string[]) {
@@ -104,11 +97,16 @@ export class BillingAccountRepository {
       .execute();
   }
 
-  async createAccount(ownerId: string) {
-    const { id } = await this.db
+  async getOrCreateOwnedAccount(ownerId: string) {
+    await this.db
       .insertInto('billingAccounts')
       .values({ ownerId })
-      .returning('id')
+      .onConflict((oc) => oc.column('ownerId').doNothing())
+      .execute();
+    const { id } = await this.db
+      .selectFrom('billingAccounts')
+      .select('id')
+      .where('ownerId', '=', ownerId)
       .executeTakeFirstOrThrow();
     return id;
   }

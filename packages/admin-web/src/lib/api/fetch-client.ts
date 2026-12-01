@@ -121,7 +121,7 @@ export type FamilyAdminDto = {
     invites: FamilyInviteAdminDto[];
 };
 export type UserFamilyResponseDto = {
-    /** Null until the user first signs in after billing accounts shipped */
+    /** Null when the user has no billing account membership */
     family: (FamilyAdminDto) | null;
 };
 export type SupportLogSessionAdminDto = {

@@ -137,6 +137,19 @@ export const testUtils = {
       .execute();
   },
 
+  expireFamilyInvite: (id: string) => {
+    return getDb()
+      .updateTable('billingAccountInvites')
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where('id', '=', id)
+      .execute();
+  },
+
+  countOwnedBillingAccounts: async (ownerId: string) => {
+    const rows = await getDb().selectFrom('billingAccounts').select('id').where('ownerId', '=', ownerId).execute();
+    return rows.length;
+  },
+
   getFamilyInvites: (email: string) => {
     return getDb().selectFrom('billingAccountInvites').selectAll().where('email', '=', email).execute();
   },

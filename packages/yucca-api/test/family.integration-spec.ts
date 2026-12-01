@@ -3,6 +3,7 @@ import { MetricService } from '@common/server/otel';
 import { jest } from '@jest/globals';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { createHash } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { controllers, imports, providers } from '../src/app.module.js';
@@ -110,7 +111,17 @@ describe('FamilyController (e2e)', () => {
       const { token } = await invite(owner, 'someone@example.com');
 
       const [stored] = await testUtils.getFamilyInvites('someone@example.com');
-      expect(stored.tokenHash).not.toBe(token);
+      expect(stored.tokenHash).toBe(createHash('sha256').update(token).digest('hex'));
+    });
+
+    it('keeps one usable invite when the same email is invited concurrently', async () => {
+      const invites = await Promise.all([invite(owner, 'someone@example.com'), invite(owner, 'someone@example.com')]);
+
+      const previews = await Promise.all(
+        invites.map(({ token }) => request(app.getHttpServer()).get('/api/family/join').query({ token })),
+      );
+      expect(previews.map(({ status }) => status).toSorted()).toEqual([200, 404]);
+      await expect(family(owner)).resolves.toMatchObject({ invites: [expect.anything()] });
     });
 
     it('replaces a pending invite for the same email', async () => {
@@ -148,6 +159,15 @@ describe('FamilyController (e2e)', () => {
 
       const { body } = await request(app.getHttpServer()).get('/api/family/join').query({ token }).expect(200);
       expect(body).toMatchObject({ ownerName: 'Owner' });
+    });
+
+    it('rejects an expired invite everywhere', async () => {
+      const { invite: created, token } = await invite(owner, 'member@example.com');
+      await testUtils.expireFamilyInvite(created.id);
+
+      await request(app.getHttpServer()).get('/api/family/join').query({ token }).expect(404);
+      await join(member, token).expect(404);
+      await expect(family(owner)).resolves.toMatchObject({ invites: [] });
     });
 
     it('rejects an unknown token', async () => {
@@ -254,6 +274,19 @@ describe('FamilyController (e2e)', () => {
       await testUtils.deleteUserBySub('owner');
 
       await expect(family(member)).resolves.toMatchObject({ isOwner: true, members: [{ userId: member.user.id }] });
+    });
+
+    it('leaves no stray account when recovery races a join after the owner is deleted', async () => {
+      const other = await testUtils.createUser('Other', 'other@example.com', 'other');
+      await testUtils.setFeatureOverride(other.user.id, 'families', true);
+      await testUtils.deleteUserBySub('owner');
+      const { token } = await invite(other, 'member@example.com');
+
+      await Promise.all([family(member), join(member, token).expect(204), family(member)]);
+
+      expect(await testUtils.countOwnedBillingAccounts(member.user.id)).toBe(0);
+      await request(app.getHttpServer()).post('/api/family/leave').set('Cookie', as(member)).expect(204);
+      await expect(family(member)).resolves.toMatchObject({ isOwner: true });
     });
   });
 

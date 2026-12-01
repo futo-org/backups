@@ -35,7 +35,9 @@
       loading={!loaded && !failed}
       {failed}
       onRetry={load}
-      message={family ? 'Pays for their own storage only.' : 'No billing account yet; created on next sign-in.'}
+      message={family
+        ? 'Pays for their own storage only.'
+        : 'No billing account; one is created when they next sign in.'}
     />
   {:else}
     <div class="overflow-x-auto">

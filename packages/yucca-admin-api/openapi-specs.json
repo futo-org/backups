@@ -2437,7 +2437,7 @@
               }
             ],
             "nullable": true,
-            "description": "Null until the user first signs in after billing accounts shipped"
+            "description": "Null when the user has no billing account membership"
           }
         },
         "required": [

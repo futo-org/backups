@@ -44,10 +44,14 @@
   let email = $state("");
   let busy = $state(false);
   let shared = $state<{
+    id: string;
     email: string;
     url: string;
     emailSent: boolean;
   } | null>(null);
+  const pendingShare = $derived(
+    family.invites.some((pending) => pending.id === shared?.id) ? shared : null,
+  );
 
   const copy = async (text: string) => {
     try {
@@ -70,6 +74,7 @@
         email: address,
       });
       shared = {
+        id: invite.id,
         email: invite.email,
         url: inviteUrl,
         emailSent: invite.emailSent,
@@ -241,25 +246,26 @@
       </Stack>
     </form>
 
-    {#if shared}
-      <Alert color={shared.emailSent ? "success" : "info"}>
+    {#if pendingShare}
+      <Alert color={pendingShare.emailSent ? "success" : "info"}>
         <Stack gap={2}>
           <span>
-            {#if shared.emailSent}
-              {$t`Invite emailed to ${shared.email}. You can also share this link with them:`}
+            {#if pendingShare.emailSent}
+              {$t`Invite emailed to ${pendingShare.email}. You can also share this link with them:`}
             {:else}
-              {$t`Share this link with ${shared.email} to invite them:`}
+              {$t`Share this link with ${pendingShare.email} to invite them:`}
             {/if}
           </span>
           <HStack>
-            <code class="min-w-0 grow truncate text-sm">{shared.url}</code>
+            <code class="min-w-0 grow truncate text-sm">{pendingShare.url}</code
+            >
             <IconButton
               icon={mdiContentCopy}
               aria-label={$t`Copy invite link`}
               variant="ghost"
               color="secondary"
               shape="round"
-              onclick={() => copy(shared!.url)}
+              onclick={() => copy(pendingShare.url)}
             />
           </HStack>
         </Stack>

@@ -78,6 +78,7 @@ export class FamilyService {
 
     const token = this.crypto.randomHex(32);
     const invite = await this.billingAccounts.withTransaction(async (billingAccounts) => {
+      await billingAccounts.lockAccounts([membership.billingAccountId]);
       await billingAccounts.revokePendingInvites(membership.billingAccountId, { email });
       return billingAccounts.createInvite({
         billingAccountId: membership.billingAccountId,
@@ -154,11 +155,12 @@ export class FamilyService {
 
   private async detach(userId: string, billingAccountId: string) {
     await this.billingAccounts.withTransaction(async (billingAccounts) => {
+      await billingAccounts.lockUser(userId);
       const membership = await billingAccounts.getMembership(userId, { forUpdate: true });
       if (membership?.billingAccountId !== billingAccountId) {
         throw new NotFoundException(`User ${userId} is not in this family`);
       }
-      await billingAccounts.moveMember(userId, await billingAccounts.createAccount(userId));
+      await billingAccounts.moveMember(userId, await billingAccounts.getOrCreateOwnedAccount(userId));
     });
   }
 
