@@ -1,7 +1,9 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
-const AuthSchema = z.object({ sub: z.string() }).meta({ id: 'AuthDto' });
+const AuthSchema = z
+  .object({ sub: z.string(), email: z.string().optional(), name: z.string().optional() })
+  .meta({ id: 'AuthDto' });
 
 const CliTokenRequestSchema = z
   .object({

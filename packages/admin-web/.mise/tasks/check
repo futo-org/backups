@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Run Svelte checks for admin-web"
+set -e
+
+pnpm --filter admin-web check

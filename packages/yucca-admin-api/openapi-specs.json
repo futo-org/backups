@@ -174,6 +174,16 @@
               "default": 50,
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Matches email or name (substring) or sub (exact)",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1389,6 +1399,563 @@
           "Features"
         ]
       }
+    },
+    "/api/email/preview": {
+      "post": {
+        "operationId": "previewEmail",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailPreviewRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailPreviewResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Email"
+        ]
+      }
+    },
+    "/api/email/test": {
+      "post": {
+        "operationId": "sendTestEmail",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailTestRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Email"
+        ]
+      }
+    },
+    "/api/email/audience": {
+      "post": {
+        "operationId": "resolveEmailAudience",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailAudienceRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailAudienceResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Email"
+        ]
+      }
+    },
+    "/api/email/campaigns": {
+      "get": {
+        "operationId": "listEmailCampaigns",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "pattern": "^\\d+$",
+              "default": 50,
+              "type": "string"
+            }
+          },
+          {
+            "name": "stage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "scheduled",
+                "dispatched"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailCampaignListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Email"
+        ]
+      },
+      "post": {
+        "operationId": "createEmailCampaign",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailCampaignCreateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailCampaignResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Email"
+        ]
+      }
+    },
+    "/api/email/drafts": {
+      "post": {
+        "operationId": "createEmailDraft",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailDraftRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailCampaignResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Email"
+        ]
+      }
+    },
+    "/api/email/campaigns/{id}": {
+      "put": {
+        "operationId": "updateEmailDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailDraftRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailCampaignResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Email"
+        ]
+      },
+      "delete": {
+        "operationId": "deleteEmailCampaign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Email"
+        ]
+      },
+      "get": {
+        "operationId": "getEmailCampaign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailCampaignResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Email"
+        ]
+      }
+    },
+    "/api/email/campaigns/{id}/send": {
+      "post": {
+        "operationId": "sendEmailDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailCampaignSendRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailCampaignResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Email"
+        ]
+      }
+    },
+    "/api/email/campaigns/{id}/unschedule": {
+      "post": {
+        "operationId": "unscheduleEmailCampaign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailCampaignResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Email"
+        ]
+      }
+    },
+    "/api/email/campaigns/{id}/recipients": {
+      "get": {
+        "operationId": "listEmailCampaignRecipients",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "pattern": "^\\d+$",
+              "default": 50,
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "sent",
+                "failed",
+                "suppressed"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailCampaignRecipientListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Email"
+        ]
+      }
+    },
+    "/api/email/campaigns/{id}/retry": {
+      "post": {
+        "operationId": "retryEmailCampaign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailCampaignResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Email"
+        ]
+      }
+    },
+    "/api/email/suppressions": {
+      "get": {
+        "operationId": "listEmailSuppressions",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "pattern": "^\\d+$",
+              "default": 50,
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSuppressionListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Email"
+        ]
+      },
+      "post": {
+        "operationId": "addEmailSuppression",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailSuppressionCreateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSuppressionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Email"
+        ]
+      }
+    },
+    "/api/email/suppressions/{id}": {
+      "delete": {
+        "operationId": "removeEmailSuppression",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Email"
+        ]
+      }
     }
   },
   "info": {
@@ -1409,6 +1976,12 @@
         "type": "object",
         "properties": {
           "sub": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
             "type": "string"
           }
         },
@@ -1473,6 +2046,12 @@
           },
           "disabled": {
             "type": "boolean"
+          },
+          "createdAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           }
         },
         "required": [
@@ -1480,7 +2059,8 @@
           "sub",
           "name",
           "email",
-          "disabled"
+          "disabled",
+          "createdAt"
         ]
       },
       "UserListResponseDto": {
@@ -1935,7 +2515,8 @@
           "complete",
           "warn",
           "failed",
-          "cancelled"
+          "cancelled",
+          "skipped"
         ]
       },
       "RepositoryListResponseDto": {
@@ -1982,7 +2563,9 @@
             "enum": [
               "immich",
               "standalone",
-              "restic"
+              "restic",
+              "macos",
+              "windows"
             ]
           }
         },
@@ -2734,6 +3317,709 @@
         },
         "required": [
           "enabled"
+        ]
+      },
+      "EmailCategory": {
+        "type": "string",
+        "enum": [
+          "transactional",
+          "marketing"
+        ],
+        "description": "transactional: account and service notices, sent to everyone selected. marketing: news and announcements, skips unsubscribed addresses and carries an unsubscribe link and List-Unsubscribe headers"
+      },
+      "EmailPreviewRequestDto": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "markdown": {
+            "type": "string",
+            "maxLength": 100000
+          },
+          "preview": {
+            "description": "Inbox preview line; defaults to the subject",
+            "type": "string",
+            "maxLength": 200
+          },
+          "category": {
+            "default": "transactional",
+            "$ref": "#/components/schemas/EmailCategory"
+          },
+          "recipient": {
+            "type": "object",
+            "properties": {
+              "email": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "email",
+              "name"
+            ]
+          }
+        },
+        "required": [
+          "subject",
+          "markdown"
+        ]
+      },
+      "EmailPreviewResponseDto": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "html": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "html",
+          "text"
+        ]
+      },
+      "EmailTestRequestDto": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "markdown": {
+            "type": "string",
+            "maxLength": 100000
+          },
+          "preview": {
+            "description": "Inbox preview line; defaults to the subject",
+            "type": "string",
+            "maxLength": 200
+          },
+          "category": {
+            "default": "transactional",
+            "$ref": "#/components/schemas/EmailCategory"
+          },
+          "to": {
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "subject",
+          "markdown",
+          "to"
+        ]
+      },
+      "EmailAudienceDto": {
+        "type": "object",
+        "properties": {
+          "allUsers": {
+            "default": false,
+            "description": "Every account",
+            "type": "boolean"
+          },
+          "includeDisabled": {
+            "default": false,
+            "description": "Include disabled accounts in the user segments (explicit userIds are always included)",
+            "type": "boolean"
+          },
+          "userIds": {
+            "default": [],
+            "maxItems": 10000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "emails": {
+            "default": [],
+            "description": "Arbitrary addresses, with or without an account",
+            "maxItems": 10000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email",
+              "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            }
+          },
+          "featureFlags": {
+            "default": [],
+            "description": "Users whose resolved flag is on",
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "connectionTypes": {
+            "default": [],
+            "description": "Users with a connection of type",
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "immich",
+                "standalone",
+                "restic",
+                "macos",
+                "windows"
+              ]
+            }
+          },
+          "allowlistPending": {
+            "default": false,
+            "description": "Allowlist entries with an email that have not signed up",
+            "type": "boolean"
+          }
+        }
+      },
+      "EmailAudienceRequestDto": {
+        "type": "object",
+        "properties": {
+          "audience": {
+            "$ref": "#/components/schemas/EmailAudienceDto"
+          },
+          "category": {
+            "default": "transactional",
+            "$ref": "#/components/schemas/EmailCategory"
+          }
+        },
+        "required": [
+          "audience"
+        ]
+      },
+      "EmailRecipientDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string",
+            "nullable": true
+          },
+          "inviteCode": {
+            "type": "string",
+            "description": "Unused allowlist invite code for this address, if any",
+            "nullable": true
+          }
+        },
+        "required": [
+          "email",
+          "name",
+          "userId",
+          "inviteCode"
+        ]
+      },
+      "EmailAudienceResponseDto": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number",
+            "description": "Recipients after suppressions"
+          },
+          "suppressedCount": {
+            "type": "number",
+            "description": "Addresses left out because they unsubscribed, complained or bounced"
+          },
+          "withoutInviteCount": {
+            "type": "number",
+            "description": "Recipients with no unused allowlist invite; {{inviteCode}}/{{inviteUrl}} would be empty for them"
+          },
+          "sample": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailRecipientDto"
+            },
+            "description": "First recipients, sorted by email"
+          }
+        },
+        "required": [
+          "count",
+          "suppressedCount",
+          "withoutInviteCount",
+          "sample"
+        ]
+      },
+      "EmailCampaignDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "category": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmailCategory"
+              }
+            ],
+            "nullable": true
+          },
+          "subject": {
+            "type": "string"
+          },
+          "markdown": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "string",
+            "nullable": true
+          },
+          "audience": {
+            "type": "object",
+            "properties": {
+              "allUsers": {
+                "default": false,
+                "description": "Every account",
+                "type": "boolean"
+              },
+              "includeDisabled": {
+                "default": false,
+                "description": "Include disabled accounts in the user segments (explicit userIds are always included)",
+                "type": "boolean"
+              },
+              "userIds": {
+                "default": [],
+                "maxItems": 10000,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "emails": {
+                "default": [],
+                "description": "Arbitrary addresses, with or without an account",
+                "maxItems": 10000,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "email",
+                  "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                }
+              },
+              "featureFlags": {
+                "default": [],
+                "description": "Users whose resolved flag is on",
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "connectionTypes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "allowlistPending": {
+                "default": false,
+                "description": "Allowlist entries with an email that have not signed up",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "connectionTypes"
+            ]
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "recipientCount": {
+            "type": "number"
+          },
+          "pendingCount": {
+            "type": "number"
+          },
+          "sentCount": {
+            "type": "number"
+          },
+          "failedCount": {
+            "type": "number"
+          },
+          "suppressedCount": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "scheduled",
+              "sending",
+              "interrupted",
+              "sent",
+              "partial"
+            ],
+            "description": "interrupted: the process stopped mid-send; retry resumes the pending recipients"
+          },
+          "createdAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "updatedAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "scheduledAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "nullable": true
+          },
+          "startedAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "nullable": true
+          },
+          "completedAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "category",
+          "subject",
+          "markdown",
+          "preview",
+          "audience",
+          "createdBy",
+          "recipientCount",
+          "pendingCount",
+          "sentCount",
+          "failedCount",
+          "suppressedCount",
+          "status",
+          "createdAt",
+          "updatedAt",
+          "scheduledAt",
+          "startedAt",
+          "completedAt"
+        ]
+      },
+      "EmailCampaignListResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailCampaignDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "EmailCampaignCreateRequestDto": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "markdown": {
+            "type": "string",
+            "maxLength": 100000
+          },
+          "preview": {
+            "description": "Inbox preview line; defaults to the subject",
+            "type": "string",
+            "maxLength": 200
+          },
+          "category": {
+            "$ref": "#/components/schemas/EmailCategory"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/EmailAudienceDto"
+          },
+          "expectedRecipientCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Recipient count the sender confirmed; the send is refused if the audience resolved differently"
+          },
+          "scheduledAt": {
+            "description": "Send at this time instead of now; recipients are fixed when scheduling",
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "subject",
+          "markdown",
+          "category",
+          "audience",
+          "expectedRecipientCount"
+        ]
+      },
+      "EmailCampaignResponseDto": {
+        "type": "object",
+        "properties": {
+          "campaign": {
+            "$ref": "#/components/schemas/EmailCampaignDto"
+          }
+        },
+        "required": [
+          "campaign"
+        ]
+      },
+      "EmailDraftRequestDto": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "default": "",
+            "type": "string",
+            "maxLength": 200
+          },
+          "markdown": {
+            "default": "",
+            "type": "string",
+            "maxLength": 100000
+          },
+          "preview": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "category": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmailCategory"
+              }
+            ],
+            "nullable": true,
+            "default": null
+          },
+          "audience": {
+            "$ref": "#/components/schemas/EmailAudienceDto"
+          }
+        },
+        "required": [
+          "audience"
+        ]
+      },
+      "EmailCampaignSendRequestDto": {
+        "type": "object",
+        "properties": {
+          "expectedRecipientCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Recipient count the sender confirmed; the send is refused if the audience resolved differently"
+          },
+          "scheduledAt": {
+            "description": "Send at this time instead of now; recipients are fixed when scheduling",
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "expectedRecipientCount"
+        ]
+      },
+      "EmailCampaignRecipientDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "sent",
+              "failed",
+              "suppressed"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "sentAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "userId",
+          "status",
+          "error",
+          "sentAt"
+        ]
+      },
+      "EmailCampaignRecipientListResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailCampaignRecipientDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "EmailSuppressionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "unsubscribed",
+              "complained",
+              "bounced"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "reason",
+          "source",
+          "detail",
+          "createdAt"
+        ]
+      },
+      "EmailSuppressionListResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailSuppressionDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "EmailSuppressionCreateRequestDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "reason": {
+            "default": "unsubscribed",
+            "type": "string",
+            "enum": [
+              "unsubscribed",
+              "complained",
+              "bounced"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "EmailSuppressionResponseDto": {
+        "type": "object",
+        "properties": {
+          "suppression": {
+            "$ref": "#/components/schemas/EmailSuppressionDto"
+          }
+        },
+        "required": [
+          "suppression"
         ]
       }
     }

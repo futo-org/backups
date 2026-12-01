@@ -17,5 +17,6 @@ resources:
   - ./futo-backups-bot/ks.yaml
   - ./yucca-api/ks.yaml
   - ./yucca-admin-api/ks.yaml
+  - ./admin-web/ks.yaml
   - ./web/ks.yaml
   - ./meta/ks.yaml

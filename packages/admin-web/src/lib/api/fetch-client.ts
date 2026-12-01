@@ -1,0 +1,1073 @@
+/**
+ * yucca-admin
+ * 1.0.0
+ * DO NOT MODIFY - This file has been generated using oazapfts.
+ * See https://www.npmjs.com/package/oazapfts
+ */
+import * as Oazapfts from "@oazapfts/runtime";
+import * as QS from "@oazapfts/runtime/query";
+export const defaults: Oazapfts.Defaults<Oazapfts.CustomHeaders> = {
+    headers: {},
+    baseUrl: "/"
+};
+const oazapfts = Oazapfts.runtime(defaults);
+export const servers = {
+    server1: "/"
+};
+export type AuthDto = {
+    sub: string;
+    email?: string;
+    name?: string;
+};
+export type CliTokenRequestDto = {
+    /** One-time code delivered to the loopback redirect */
+    code: string;
+    /** Plaintext verifier whose S256 hash was sent as code_challenge on /auth/cli/login */
+    codeVerifier: string;
+};
+export type CliTokenResponseDto = {
+    /** ES256 session JWT for Authorization: Bearer */
+    accessToken: string;
+    /** Session expiry, ISO 8601 */
+    expiresAt: string;
+    sub: string;
+};
+export type UserDto = {
+    id: string;
+    sub: string;
+    name: string;
+    email: string;
+    disabled: boolean;
+    createdAt: string;
+};
+export type UserListResponseDto = {
+    items: UserDto[];
+    nextCursor: string | null;
+};
+export type UserDiscordLinkDto = {
+    discordUserId: string;
+    discordUsername: string;
+    createdAt: string;
+};
+export type UserGetResponseDto = {
+    user: UserDto;
+    discordLink: (UserDiscordLinkDto) | null;
+};
+export type UserUpdateRequestDto = {
+    disabled?: boolean;
+};
+export type UserUpdateResponseDto = {
+    user: UserDto;
+};
+export type UserDiscordLinkRequestDto = {
+    discordUserId: string;
+    discordUsername?: string;
+};
+export type SessionDto = {
+    id: string;
+    userId: string;
+};
+export type SessionListResponseDto = {
+    items: SessionDto[];
+};
+export type FeatureOverrideDto = {
+    flag: string;
+    value: boolean;
+    setBy: string;
+    reason: string | null;
+    updatedAt: string;
+};
+export type UserFeaturesResponseDto = {
+    /** Resolved flags: override, else registry default */
+    features: {
+        [key: string]: boolean;
+    };
+    overrides: FeatureOverrideDto[];
+};
+export type FeatureOverrideSetRequestDto = {
+    value: boolean;
+    reason?: string;
+};
+export type ConnectionAdminDto = {
+    id: string;
+    userId: string;
+    /** immich | restic */
+    "type": string;
+    name: string;
+    createdAt: string;
+    lastSeenAt: string | null;
+};
+export type ConnectionListResponseDto = {
+    connections: ConnectionAdminDto[];
+};
+export type SupportLogSessionAdminDto = {
+    /** The support code shown to the user; search VictoriaLogs for support_session:<id> */
+    id: string;
+    userId: string;
+    connectionId: string | null;
+    jobId: string;
+    jobName: string;
+    includesPaths: boolean;
+    clientVersion: string | null;
+    lineCount: number;
+    byteCount: number;
+    batchCount: number;
+    droppedLineCount: number;
+    createdAt: string;
+    lastBatchAt: string | null;
+    finishedAt: string | null;
+};
+export type SupportLogSessionListResponseDto = {
+    sessions: SupportLogSessionAdminDto[];
+};
+export type RepositoryOwnerDto = {
+    id: string;
+    name: string;
+    email: string;
+    disabled: boolean;
+};
+export type BackupStatus = "incomplete" | "complete" | "warn" | "failed" | "cancelled" | "skipped";
+export type RepositoryMetricsDto = {
+    sizeBytes: number;
+    lastStarted: string | null;
+    lastBackup: string | null;
+    lastBackupStatus: (BackupStatus) | null;
+    lastBackupDuration: number | null;
+};
+export type RepositoryAdminDto = {
+    id: string;
+    name: string;
+    worm: boolean;
+    /** Stable internal site code */
+    siteCode: string;
+    /** Stable, globally unique internal storage cluster code */
+    storageClusterCode: string;
+    connectionId: string;
+    connectionType: string;
+    user: RepositoryOwnerDto;
+    metrics: RepositoryMetricsDto;
+};
+export type RepositoryListResponseDto = {
+    items: RepositoryAdminDto[];
+    nextCursor: string | null;
+};
+export type RepositoryCreateRequestDto = {
+    name: string;
+    /** Owner; defaults to the admin service user */
+    userId?: string;
+    worm?: boolean;
+    /** Internal site code to place the repository in; defaults to the topology default site */
+    site?: string;
+    /** Connection type for the owning connection; defaults to 'restic' (manual use) */
+    connectionType?: "immich" | "standalone" | "restic" | "macos" | "windows";
+};
+export type RepositoryCreateResponseDto = {
+    repository: RepositoryAdminDto;
+};
+export type RepositoryGetResponseDto = {
+    repository: RepositoryAdminDto;
+};
+export type RepositoryUpdateRequestDto = {
+    name?: string;
+    worm?: boolean;
+};
+export type RepositoryUpdateResponseDto = {
+    repository: RepositoryAdminDto;
+};
+export type RepositoryUrlResponseDto = {
+    url: string;
+};
+export type AllowlistEntryDto = {
+    id: string;
+    email: string | null;
+    inviteCode: string;
+    invited: boolean;
+    inviteUsed: boolean;
+    inviteUsedAt: string | null;
+    inviteEmailSentAt: string | null;
+    createdAt: string;
+};
+export type AllowlistListResponseDto = {
+    items: AllowlistEntryDto[];
+    nextCursor: string | null;
+};
+export type AllowlistAddRequestDto = {
+    email: string;
+    /** Stage the entry without allowing login yet */
+    staged?: boolean;
+};
+export type AllowlistEntryResponseDto = {
+    entry: AllowlistEntryDto;
+};
+export type AllowlistInviteRequestDto = {
+    emails: string[];
+};
+export type AllowlistEntriesResponseDto = {
+    items: AllowlistEntryDto[];
+};
+export type AllowlistInviteBatchRequestDto = {
+    count: number;
+};
+export type ColumboInvestigateRequestDto = {
+    userId: string;
+    prompt: string;
+};
+export type ColumboInvestigationDto = {
+    id: string;
+    status: "running" | "done" | "failed";
+    note: string | null;
+    queries: string[];
+    error: string | null;
+    toolCalls: number;
+    promptTokens: number;
+    completionTokens: number;
+};
+export type DiscordInviteBatchDto = {
+    id: string;
+    guildId: string;
+    channelId: string;
+    messageId: string | null;
+    maxClaims: number;
+    claimed: number;
+    used: number;
+    createdByDiscordUserId: string;
+    cancelledAt: string | null;
+    createdAt: string;
+};
+export type DiscordInviteBatchListResponseDto = {
+    items: DiscordInviteBatchDto[];
+};
+export type DiscordInviteBatchCancelResponseDto = {
+    batch: DiscordInviteBatchDto;
+    /** Unredeemed claims deleted by --revoke-unused */
+    revokedClaims: number;
+};
+export type DiscordInviteClaimDto = {
+    id: string;
+    discordUserId: string;
+    discordUsername: string | null;
+    batchId: string | null;
+    inviteUsed: boolean;
+    inviteUsedAt: string | null;
+    createdAt: string;
+};
+export type DiscordInviteClaimListResponseDto = {
+    items: DiscordInviteClaimDto[];
+};
+export type InviteCodeDto = {
+    id: string;
+    name: string;
+    code: string;
+    inviteUrl: string;
+    maxUses: number | null;
+    uses: number;
+    expiresAt: string | null;
+    revokedAt: string | null;
+    createdAt: string;
+};
+export type InviteCodeListResponseDto = {
+    items: InviteCodeDto[];
+};
+export type InviteCodeCreateRequestDto = {
+    name: string;
+    /** Custom code (6–32 letters, digits or dashes); generated when omitted */
+    code?: string;
+    /** Unlimited when omitted */
+    maxUses?: number;
+    /** Never expires when omitted */
+    expiresAt?: string;
+};
+export type InviteCodeResponseDto = {
+    inviteCode: InviteCodeDto;
+};
+export type InviteCodeRedemptionDto = {
+    /** Null once the account is deleted; the use still counts */
+    userId: string | null;
+    email: string | null;
+    createdAt: string;
+};
+export type InviteCodeGetResponseDto = {
+    inviteCode: InviteCodeDto;
+    redemptions: InviteCodeRedemptionDto[];
+};
+export type SettingsValueDto = {
+    restic_pack_size_mib?: number;
+    /** Client-evaluated expression: integers, cores, min, max, + - * / */
+    connections_math?: string;
+};
+export type SettingsEntryDto = {
+    /** 'global', 'site:<code>' or 'cluster:<code>' */
+    scope: string;
+    value: SettingsValueDto;
+    updatedAt: string;
+};
+export type SettingsListResponseDto = {
+    settings: SettingsEntryDto[];
+};
+export type SettingsEntryResponseDto = {
+    entry: SettingsEntryDto;
+};
+export type FeatureFlagDefDto = {
+    key: string;
+    /** Registry default when no override exists */
+    "default": boolean;
+    /** experimental | beta | ga | retired */
+    stage: string;
+    description: string;
+    since: string;
+    /** Number of users with an override for this flag */
+    overrides: number;
+};
+export type FeatureFlagListResponseDto = {
+    flags: FeatureFlagDefDto[];
+};
+export type FeatureUserDto = {
+    userId: string;
+    email: string;
+    value: boolean;
+    setBy: string;
+    reason: string | null;
+    updatedAt: string;
+};
+export type FeatureUsersResponseDto = {
+    items: FeatureUserDto[];
+};
+export type FeatureEnableBatchRequestDto = {
+    /** Enable for this many not-yet-overridden users, oldest first */
+    count: number;
+};
+export type FeatureEnableBatchResponseDto = {
+    enabled: FeatureUserDto[];
+};
+export type EmailCategory = "transactional" | "marketing";
+export type EmailPreviewRequestDto = {
+    subject: string;
+    markdown: string;
+    /** Inbox preview line; defaults to the subject */
+    preview?: string;
+    category?: EmailCategory;
+    recipient?: {
+        email: string;
+        name: string;
+    };
+};
+export type EmailPreviewResponseDto = {
+    subject: string;
+    html: string;
+    text: string;
+};
+export type EmailTestRequestDto = {
+    subject: string;
+    markdown: string;
+    /** Inbox preview line; defaults to the subject */
+    preview?: string;
+    category?: EmailCategory;
+    to: string;
+    name?: string;
+};
+export type EmailAudienceDto = {
+    /** Every account */
+    allUsers?: boolean;
+    /** Include disabled accounts in the user segments (explicit userIds are always included) */
+    includeDisabled?: boolean;
+    userIds?: string[];
+    /** Arbitrary addresses, with or without an account */
+    emails?: string[];
+    /** Users whose resolved flag is on */
+    featureFlags?: string[];
+    /** Users with a connection of type */
+    connectionTypes?: ("immich" | "standalone" | "restic" | "macos" | "windows")[];
+    /** Allowlist entries with an email that have not signed up */
+    allowlistPending?: boolean;
+};
+export type EmailAudienceRequestDto = {
+    audience: EmailAudienceDto;
+    category?: EmailCategory;
+};
+export type EmailRecipientDto = {
+    email: string;
+    name: string;
+    userId: string | null;
+    /** Unused allowlist invite code for this address, if any */
+    inviteCode: string | null;
+};
+export type EmailAudienceResponseDto = {
+    /** Recipients after suppressions */
+    count: number;
+    /** Addresses left out because they unsubscribed, complained or bounced */
+    suppressedCount: number;
+    /** Recipients with no unused allowlist invite; {{inviteCode}}/{{inviteUrl}} would be empty for them */
+    withoutInviteCount: number;
+    /** First recipients, sorted by email */
+    sample: EmailRecipientDto[];
+};
+export type EmailCampaignDto = {
+    id: string;
+    category: (EmailCategory) | null;
+    subject: string;
+    markdown: string;
+    preview: string | null;
+    audience: {
+        /** Every account */
+        allUsers?: boolean;
+        /** Include disabled accounts in the user segments (explicit userIds are always included) */
+        includeDisabled?: boolean;
+        userIds?: string[];
+        /** Arbitrary addresses, with or without an account */
+        emails?: string[];
+        /** Users whose resolved flag is on */
+        featureFlags?: string[];
+        connectionTypes: string[];
+        /** Allowlist entries with an email that have not signed up */
+        allowlistPending?: boolean;
+    };
+    createdBy: string;
+    recipientCount: number;
+    pendingCount: number;
+    sentCount: number;
+    failedCount: number;
+    suppressedCount: number;
+    /** interrupted: the process stopped mid-send; retry resumes the pending recipients */
+    status: "draft" | "scheduled" | "sending" | "interrupted" | "sent" | "partial";
+    createdAt: string;
+    updatedAt: string;
+    scheduledAt: string | null;
+    startedAt: string | null;
+    completedAt: string | null;
+};
+export type EmailCampaignListResponseDto = {
+    items: EmailCampaignDto[];
+    nextCursor: string | null;
+};
+export type EmailCampaignCreateRequestDto = {
+    subject: string;
+    markdown: string;
+    /** Inbox preview line; defaults to the subject */
+    preview?: string;
+    category: EmailCategory;
+    audience: EmailAudienceDto;
+    /** Recipient count the sender confirmed; the send is refused if the audience resolved differently */
+    expectedRecipientCount: number;
+    /** Send at this time instead of now; recipients are fixed when scheduling */
+    scheduledAt?: string;
+};
+export type EmailCampaignResponseDto = {
+    campaign: EmailCampaignDto;
+};
+export type EmailDraftRequestDto = {
+    subject?: string;
+    markdown?: string;
+    preview?: string;
+    category?: (EmailCategory) | null;
+    audience: EmailAudienceDto;
+};
+export type EmailCampaignSendRequestDto = {
+    /** Recipient count the sender confirmed; the send is refused if the audience resolved differently */
+    expectedRecipientCount: number;
+    /** Send at this time instead of now; recipients are fixed when scheduling */
+    scheduledAt?: string;
+};
+export type EmailCampaignRecipientDto = {
+    id: string;
+    email: string;
+    name: string;
+    userId: string | null;
+    status: "pending" | "sent" | "failed" | "suppressed";
+    error: string | null;
+    sentAt: string | null;
+};
+export type EmailCampaignRecipientListResponseDto = {
+    items: EmailCampaignRecipientDto[];
+    nextCursor: string | null;
+};
+export type EmailSuppressionDto = {
+    id: string;
+    email: string;
+    reason: "unsubscribed" | "complained" | "bounced";
+    source: string;
+    detail: string | null;
+    createdAt: string;
+};
+export type EmailSuppressionListResponseDto = {
+    items: EmailSuppressionDto[];
+    nextCursor: string | null;
+};
+export type EmailSuppressionCreateRequestDto = {
+    email: string;
+    reason?: "unsubscribed" | "complained" | "bounced";
+    detail?: string;
+};
+export type EmailSuppressionResponseDto = {
+    suppression: EmailSuppressionDto;
+};
+export function getAuth(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AuthDto;
+    }>("/api/auth", {
+        ...opts
+    }));
+}
+export function logout(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/api/auth/logout", {
+        ...opts
+    }));
+}
+export function oidcAuthorize(codeChallenge: string, state: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/auth/oidc/login${QS.query(QS.explode({
+        code_challenge: codeChallenge,
+        state
+    }))}`, {
+        ...opts
+    }));
+}
+export function cliLogin(port: number, state: string, codeChallenge: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/auth/cli/login${QS.query(QS.explode({
+        port,
+        state,
+        code_challenge: codeChallenge
+    }))}`, {
+        ...opts
+    }));
+}
+export function cliToken(cliTokenRequestDto: CliTokenRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: CliTokenResponseDto;
+    }>("/api/auth/cli/token", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: cliTokenRequestDto
+    })));
+}
+export function oidcCallback(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/api/auth/oidc/callback", {
+        ...opts
+    }));
+}
+export function listUsers({ cursor, limit, q }: {
+    cursor?: string;
+    limit?: string;
+    q?: string;
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: UserListResponseDto;
+    }>(`/api/user${QS.query(QS.explode({
+        cursor,
+        limit,
+        q
+    }))}`, {
+        ...opts
+    }));
+}
+export function getUser(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: UserGetResponseDto;
+    }>(`/api/user/${encodeURIComponent(id)}`, {
+        ...opts
+    }));
+}
+export function updateUser(id: string, userUpdateRequestDto: UserUpdateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: UserUpdateResponseDto;
+    }>(`/api/user/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "PATCH",
+        body: userUpdateRequestDto
+    })));
+}
+export function deleteUser(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/user/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function linkUserDiscord(id: string, userDiscordLinkRequestDto: UserDiscordLinkRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: UserDiscordLinkDto;
+    }>(`/api/user/${encodeURIComponent(id)}/discord`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: userDiscordLinkRequestDto
+    })));
+}
+export function unlinkUserDiscord(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/user/${encodeURIComponent(id)}/discord`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function listUserSessions(userId: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: SessionListResponseDto;
+    }>(`/api/user/${encodeURIComponent(userId)}/session`, {
+        ...opts
+    }));
+}
+export function deleteUserSessions(userId: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/user/${encodeURIComponent(userId)}/session`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function getUserFeatures(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: UserFeaturesResponseDto;
+    }>(`/api/user/${encodeURIComponent(id)}/features`, {
+        ...opts
+    }));
+}
+export function setUserFeature(id: string, flag: string, featureOverrideSetRequestDto: FeatureOverrideSetRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FeatureOverrideDto;
+    }>(`/api/user/${encodeURIComponent(id)}/features/${encodeURIComponent(flag)}`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: featureOverrideSetRequestDto
+    })));
+}
+export function clearUserFeature(id: string, flag: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/user/${encodeURIComponent(id)}/features/${encodeURIComponent(flag)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function listUserConnections(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: ConnectionListResponseDto;
+    }>(`/api/user/${encodeURIComponent(id)}/connections`, {
+        ...opts
+    }));
+}
+export function listUserSupportLogSessions(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: SupportLogSessionListResponseDto;
+    }>(`/api/user/${encodeURIComponent(id)}/support-log-sessions`, {
+        ...opts
+    }));
+}
+export function deleteSession(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/session/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function listRepositories({ cursor, limit, userId }: {
+    cursor?: string;
+    limit?: string;
+    userId?: string;
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: RepositoryListResponseDto;
+    }>(`/api/repository${QS.query(QS.explode({
+        cursor,
+        limit,
+        userId
+    }))}`, {
+        ...opts
+    }));
+}
+export function createRepository(repositoryCreateRequestDto: RepositoryCreateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: RepositoryCreateResponseDto;
+    }>("/api/repository", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: repositoryCreateRequestDto
+    })));
+}
+export function getRepository(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: RepositoryGetResponseDto;
+    }>(`/api/repository/${encodeURIComponent(id)}`, {
+        ...opts
+    }));
+}
+export function updateRepository(id: string, repositoryUpdateRequestDto: RepositoryUpdateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: RepositoryUpdateResponseDto;
+    }>(`/api/repository/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "PATCH",
+        body: repositoryUpdateRequestDto
+    })));
+}
+export function deleteRepository(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/repository/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function repositoryUrl(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: RepositoryUrlResponseDto;
+    }>(`/api/repository/${encodeURIComponent(id)}/url`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+export function listAllowlist({ cursor, limit }: {
+    cursor?: string;
+    limit?: string;
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AllowlistListResponseDto;
+    }>(`/api/allowlist${QS.query(QS.explode({
+        cursor,
+        limit
+    }))}`, {
+        ...opts
+    }));
+}
+export function addAllowlistEntry(allowlistAddRequestDto: AllowlistAddRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: AllowlistEntryResponseDto;
+    }>("/api/allowlist", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: allowlistAddRequestDto
+    })));
+}
+export function removeAllowlistEntry(email: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/allowlist/${encodeURIComponent(email)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function inviteEmails(allowlistInviteRequestDto: AllowlistInviteRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: AllowlistEntriesResponseDto;
+    }>("/api/allowlist/invite", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: allowlistInviteRequestDto
+    })));
+}
+export function inviteBatch(allowlistInviteBatchRequestDto: AllowlistInviteBatchRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: AllowlistEntriesResponseDto;
+    }>("/api/allowlist/invite-batch", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: allowlistInviteBatchRequestDto
+    })));
+}
+export function startInvestigation(columboInvestigateRequestDto: ColumboInvestigateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: ColumboInvestigationDto;
+    }>("/api/columbo/investigations", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: columboInvestigateRequestDto
+    })));
+}
+export function getInvestigation(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: ColumboInvestigationDto;
+    }>(`/api/columbo/investigations/${encodeURIComponent(id)}`, {
+        ...opts
+    }));
+}
+export function listBatches(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: DiscordInviteBatchListResponseDto;
+    }>("/api/discord-invites/batches", {
+        ...opts
+    }));
+}
+export function cancelBatch(id: string, { revokeUnused }: {
+    revokeUnused?: "true" | "false";
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: DiscordInviteBatchCancelResponseDto;
+    }>(`/api/discord-invites/batches/${encodeURIComponent(id)}${QS.query(QS.explode({
+        revokeUnused
+    }))}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function listClaims(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: DiscordInviteClaimListResponseDto;
+    }>("/api/discord-invites", {
+        ...opts
+    }));
+}
+export function revokeClaim(discordUserId: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/discord-invites/${encodeURIComponent(discordUserId)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function listInviteCodes(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: InviteCodeListResponseDto;
+    }>("/api/invite-codes", {
+        ...opts
+    }));
+}
+export function createInviteCode(inviteCodeCreateRequestDto: InviteCodeCreateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: InviteCodeResponseDto;
+    }>("/api/invite-codes", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: inviteCodeCreateRequestDto
+    })));
+}
+export function getInviteCode(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: InviteCodeGetResponseDto;
+    }>(`/api/invite-codes/${encodeURIComponent(id)}`, {
+        ...opts
+    }));
+}
+export function revokeInviteCode(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: InviteCodeResponseDto;
+    }>(`/api/invite-codes/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function listSettings(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: SettingsListResponseDto;
+    }>("/api/settings", {
+        ...opts
+    }));
+}
+export function setSettings(scope: string, settingsValueDto: SettingsValueDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: SettingsEntryResponseDto;
+    }>(`/api/settings/${encodeURIComponent(scope)}`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: settingsValueDto
+    })));
+}
+export function deleteSettings(scope: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/settings/${encodeURIComponent(scope)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function listFeatures(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FeatureFlagListResponseDto;
+    }>("/api/features", {
+        ...opts
+    }));
+}
+export function listFeatureUsers(flag: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FeatureUsersResponseDto;
+    }>(`/api/features/${encodeURIComponent(flag)}/users`, {
+        ...opts
+    }));
+}
+export function enableFeatureBatch(flag: string, featureEnableBatchRequestDto: FeatureEnableBatchRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: FeatureEnableBatchResponseDto;
+    }>(`/api/features/${encodeURIComponent(flag)}/enable-batch`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: featureEnableBatchRequestDto
+    })));
+}
+export function previewEmail(emailPreviewRequestDto: EmailPreviewRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: EmailPreviewResponseDto;
+    }>("/api/email/preview", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: emailPreviewRequestDto
+    })));
+}
+export function sendTestEmail(emailTestRequestDto: EmailTestRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/api/email/test", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: emailTestRequestDto
+    })));
+}
+export function resolveEmailAudience(emailAudienceRequestDto: EmailAudienceRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: EmailAudienceResponseDto;
+    }>("/api/email/audience", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: emailAudienceRequestDto
+    })));
+}
+export function listEmailCampaigns({ cursor, limit, stage }: {
+    cursor?: string;
+    limit?: string;
+    stage?: "draft" | "scheduled" | "dispatched";
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: EmailCampaignListResponseDto;
+    }>(`/api/email/campaigns${QS.query(QS.explode({
+        cursor,
+        limit,
+        stage
+    }))}`, {
+        ...opts
+    }));
+}
+export function createEmailCampaign(emailCampaignCreateRequestDto: EmailCampaignCreateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: EmailCampaignResponseDto;
+    }>("/api/email/campaigns", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: emailCampaignCreateRequestDto
+    })));
+}
+export function createEmailDraft(emailDraftRequestDto: EmailDraftRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: EmailCampaignResponseDto;
+    }>("/api/email/drafts", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: emailDraftRequestDto
+    })));
+}
+export function updateEmailDraft(id: string, emailDraftRequestDto: EmailDraftRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: EmailCampaignResponseDto;
+    }>(`/api/email/campaigns/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: emailDraftRequestDto
+    })));
+}
+export function deleteEmailCampaign(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/email/campaigns/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function getEmailCampaign(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: EmailCampaignResponseDto;
+    }>(`/api/email/campaigns/${encodeURIComponent(id)}`, {
+        ...opts
+    }));
+}
+export function sendEmailDraft(id: string, emailCampaignSendRequestDto: EmailCampaignSendRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: EmailCampaignResponseDto;
+    }>(`/api/email/campaigns/${encodeURIComponent(id)}/send`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: emailCampaignSendRequestDto
+    })));
+}
+export function unscheduleEmailCampaign(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: EmailCampaignResponseDto;
+    }>(`/api/email/campaigns/${encodeURIComponent(id)}/unschedule`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+export function listEmailCampaignRecipients(id: string, { cursor, limit, status }: {
+    cursor?: string;
+    limit?: string;
+    status?: "pending" | "sent" | "failed" | "suppressed";
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: EmailCampaignRecipientListResponseDto;
+    }>(`/api/email/campaigns/${encodeURIComponent(id)}/recipients${QS.query(QS.explode({
+        cursor,
+        limit,
+        status
+    }))}`, {
+        ...opts
+    }));
+}
+export function retryEmailCampaign(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: EmailCampaignResponseDto;
+    }>(`/api/email/campaigns/${encodeURIComponent(id)}/retry`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+export function listEmailSuppressions({ cursor, limit, q }: {
+    cursor?: string;
+    limit?: string;
+    q?: string;
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: EmailSuppressionListResponseDto;
+    }>(`/api/email/suppressions${QS.query(QS.explode({
+        cursor,
+        limit,
+        q
+    }))}`, {
+        ...opts
+    }));
+}
+export function addEmailSuppression(emailSuppressionCreateRequestDto: EmailSuppressionCreateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: EmailSuppressionResponseDto;
+    }>("/api/email/suppressions", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: emailSuppressionCreateRequestDto
+    })));
+}
+export function removeEmailSuppression(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/email/suppressions/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}

@@ -13,6 +13,10 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "{0} no longer receives FUTO Backups news."
+msgstr "{0} no longer receives FUTO Backups news."
+
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
 msgid "{count} changed"
 msgstr "{count} changed"
@@ -908,6 +912,14 @@ msgstr "Duration: {duration}"
 #: src/lib/components/schedules/dialogs/ConfigureScheduleModal.svelte
 msgid "Edit {name}"
 msgstr "Edit {name}"
+
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "Email preferences"
+msgstr "Email preferences"
+
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "Email to {0} bounced, so FUTO Backups no longer sends anything to it. Contact support if the address works again."
+msgstr "Email to {0} bounced, so FUTO Backups no longer sends anything to it. Contact support if the address works again."
 
 #: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
 msgid "Enable"
@@ -2263,6 +2275,10 @@ msgstr "Restoring all files and folders."
 msgid "Restoring your library"
 msgstr "Restoring your library"
 
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "Resubscribe"
+msgstr "Resubscribe"
+
 #: src/lib/services/schedule.service.ts
 msgid "Resume"
 msgstr "Resume"
@@ -2516,6 +2532,10 @@ msgstr "Status"
 #~ msgid "Status across all of your backups"
 #~ msgstr "Status across all of your backups"
 
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "Stop sending FUTO Backups news and announcements to {0}?"
+msgstr "Stop sending FUTO Backups news and announcements to {0}?"
+
 #: src/lib/components/integrations/immich/settings/ImmichSettingsStorage.svelte
 msgid "Storage"
 msgstr "Storage"
@@ -2683,6 +2703,10 @@ msgstr "This schedule will be removed."
 msgid "This snapshot will be permanently removed."
 msgstr "This snapshot will be permanently removed."
 
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "This unsubscribe link is invalid. Use the link from a recent FUTO Backups email."
+msgstr "This unsubscribe link is invalid. Use the link from a recent FUTO Backups email."
+
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
 msgid "This will:"
@@ -2741,6 +2765,14 @@ msgstr "Unable to copy to clipboard"
 #: ../../web/src/routes/link/discord/+page.svelte
 msgid "Unable to link your Discord account."
 msgstr "Unable to link your Discord account."
+
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "Unable to update your email preferences."
+msgstr "Unable to update your email preferences."
+
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "Unsubscribe"
+msgstr "Unsubscribe"
 
 #: src/lib/components/settings/SettingsBandwidth.svelte
 msgid "Until"
@@ -2907,6 +2939,11 @@ msgstr "You may reset and reconfigure your backups by selecting one of the follo
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "You will need to reconfigure backups from scratch after restoring."
 msgstr "You will need to reconfigure backups from scratch after restoring."
+
+#: ../../web/src/routes/unsubscribe/+page.svelte
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "You will still receive essential emails about your account and the service."
+msgstr "You will still receive essential emails about your account and the service."
 
 #: src/lib/components/onboarding/steps/OnboardingStep3SaveRecoveryKey.svelte
 msgid "You'll need this key to restore your encrypted backups. Save it somewhere safe before continuing. FUTO cannot recover this key if it is lost."

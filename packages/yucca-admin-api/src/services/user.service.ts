@@ -22,7 +22,7 @@ export class UserService {
   ) {}
 
   list(query: UserListQueryDto): Promise<UserListResponseDto> {
-    return this.users.list({ cursor: query.cursor, limit: resolveLimit(query.limit) });
+    return this.users.list({ cursor: query.cursor, limit: resolveLimit(query.limit), q: query.q || undefined });
   }
 
   async get(id: string): Promise<UserGetResponseDto> {

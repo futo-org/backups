@@ -10,6 +10,7 @@ import { AllowlistController } from './controllers/allowlist.controller.js';
 import { AuthController } from './controllers/auth.controller.js';
 import { ColumboController } from './controllers/columbo.controller.js';
 import { DiscordInviteController } from './controllers/discordInvite.controller.js';
+import { EmailController } from './controllers/email.controller.js';
 import { FeaturesController } from './controllers/features.controller.js';
 import { InviteCodeController } from './controllers/inviteCode.controller.js';
 import { RepositoryController } from './controllers/repository.controller.js';
@@ -23,6 +24,9 @@ import { ConnectionRepository } from './repositories/connection.repository.js';
 import { DatabaseRepository } from './repositories/database.repository.js';
 import { DiscordInviteRepository } from './repositories/discordInvite.repository.js';
 import { DiscordLinkRepository } from './repositories/discordLink.repository.js';
+import { EmailAudienceRepository } from './repositories/emailAudience.repository.js';
+import { EmailCampaignRepository } from './repositories/emailCampaign.repository.js';
+import { EmailSuppressionRepository } from './repositories/emailSuppression.repository.js';
 import { FeatureFlagRepository } from './repositories/featureFlag.repository.js';
 import { FutoBackupsBotRepository } from './repositories/futoBackupsBot.repository.js';
 import { InviteCodeRepository } from './repositories/inviteCode.repository.js';
@@ -40,6 +44,7 @@ import { AuthService } from './services/auth.service.js';
 import { ColumboService } from './services/columbo.service.js';
 import { DatabaseService } from './services/database.service.js';
 import { DiscordInviteService } from './services/discordInvite.service.js';
+import { EmailService } from './services/email.service.js';
 import { FeaturesService } from './services/features.service.js';
 import { InviteCodeService } from './services/inviteCode.service.js';
 import { RepositoryService } from './services/repository.service.js';
@@ -73,6 +78,7 @@ export const controllers = [
   InviteCodeController,
   SettingsController,
   FeaturesController,
+  EmailController,
 ];
 
 export const providers: Provider[] = [
@@ -84,6 +90,9 @@ export const providers: Provider[] = [
   DiscordInviteRepository,
   InviteCodeRepository,
   DiscordLinkRepository,
+  EmailAudienceRepository,
+  EmailCampaignRepository,
+  EmailSuppressionRepository,
   FutoBackupsBotRepository,
   DatabaseService,
   OidcRepository,
@@ -108,6 +117,7 @@ export const providers: Provider[] = [
   TopologyService,
   RepositoryService,
   FeaturesService,
+  EmailService,
   { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
   { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
   { provide: APP_GUARD, useClass: AuthGuard },

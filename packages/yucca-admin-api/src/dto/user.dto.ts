@@ -10,10 +10,16 @@ const UserSchema = z
     name: z.string(),
     email: z.string(),
     disabled: z.boolean(),
+    createdAt: isoDatetimeToDate,
   })
   .meta({ id: 'UserDto' });
 
-const UserListQuerySchema = z.object(CursorPaginationSchema.shape).meta({ id: 'UserListQueryDto' });
+const UserListQuerySchema = z
+  .object({
+    ...CursorPaginationSchema.shape,
+    q: z.string().trim().max(200).optional().describe('Matches email or name (substring) or sub (exact)'),
+  })
+  .meta({ id: 'UserListQueryDto' });
 
 const UserListResponseSchema = z
   .object({

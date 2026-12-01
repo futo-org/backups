@@ -19,7 +19,8 @@
     }
   },
   "dependencies": {
-    "@better-svelte-email/server": "catalog:"
+    "@better-svelte-email/server": "catalog:",
+    "marked": "catalog:"
   },
   "devDependencies": {
     "@better-svelte-email/cli": "catalog:",

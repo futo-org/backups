@@ -57,6 +57,12 @@ secretData:
   OIDC_CLIENT_ID: "client ID"
   OIDC_CLIENT_SECRET: "client secret"
   INTERNAL_SECRET: dev-internal-secret
+  # Must equal yucca-admin-api's EMAIL_UNSUBSCRIBE_SECRET: it verifies the
+  # unsubscribe links that service signs.
+  EMAIL_UNSUBSCRIBE_SECRET: dev-unsubscribe-secret
+  # Signing secret of the Resend webhook (bounces, complaints) at
+  # /api/webhooks/resend; prod gets the one Resend issues for that endpoint.
+  RESEND_WEBHOOK_SECRET: whsec_ZGV2LXJlc2VuZC13ZWJob29rLXNlY3JldA==
 
 # OPT-IN dev signing key. The project's well-known local-dev ES256 keypair
 # (the same one committed in .mise/tasks/*/env; michael verifies with the

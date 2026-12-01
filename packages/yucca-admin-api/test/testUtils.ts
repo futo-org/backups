@@ -1,4 +1,4 @@
-import { Insertable, Kysely } from 'kysely';
+import { Insertable, Kysely, sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { DB } from 'src/schema/index.js';
 import { SupportLogSessionTable } from 'src/schema/tables/supportLogSession.table.js';
@@ -17,6 +17,8 @@ function getDb() {
 export const testUtils = {
   resetDatabase: async () => {
     const db = getDb();
+    await db.deleteFrom('emailCampaigns').execute();
+    await db.deleteFrom('emailSuppressions').execute();
     await db.deleteFrom('repositories').execute();
     await db.deleteFrom('sessions').execute();
     await db.deleteFrom('connections').execute();
@@ -81,6 +83,29 @@ export const testUtils = {
     return getDb()
       .insertInto('inviteCodeRedemptions')
       .values({ inviteCodeId, userId })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  },
+
+  makeScheduledCampaignsDue: () => {
+    return getDb()
+      .updateTable('emailCampaigns')
+      .set({ scheduledAt: sql<Date>`now() - interval '1 second'` })
+      .where('stage', '=', 'scheduled')
+      .execute();
+  },
+
+  expireCampaignLeases: () => {
+    return getDb()
+      .updateTable('emailCampaigns')
+      .set({ leaseExpiresAt: sql<Date>`now() - interval '1 second'` })
+      .execute();
+  },
+
+  setFeatureOverride: (userId: string, flag: string, value: boolean) => {
+    return getDb()
+      .insertInto('userFeatureFlagOverride')
+      .values({ userId, flag, value, setBy: 'test' })
       .returningAll()
       .executeTakeFirstOrThrow();
   },

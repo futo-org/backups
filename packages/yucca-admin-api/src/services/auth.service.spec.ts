@@ -48,7 +48,7 @@ describe(AuthService.name, () => {
       ).rejects.toThrowErrorMatchingInlineSnapshot(`"Missing user info"`);
     });
 
-    it('should return sub if user info is found', async () => {
+    it('should return the identity if user info is found', async () => {
       const userInfo = { sub: 'oidc-sub', name: 'name', email: 'email' };
       mocks.oidc.fetchUserInfo.mockResolvedValue(userInfo as never);
 
@@ -56,7 +56,7 @@ describe(AuthService.name, () => {
         sut.authenticate({
           cookie: 'yucca-admin-sub=oidc-sub; yucca-admin-access-token=my-token',
         }),
-      ).resolves.toEqual({ sub: userInfo.sub });
+      ).resolves.toEqual(userInfo);
 
       expect(mocks.oidc.fetchUserInfo).toHaveBeenCalledWith('my-token', 'oidc-sub');
       expect(mocks.wideContext.assignContext).toHaveBeenCalledWith({ userInfo });

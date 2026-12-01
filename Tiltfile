@@ -185,6 +185,31 @@ docker_build(
 )
 
 docker_build(
+    'admin-web',
+    context='.',
+    dockerfile='packages/admin-web/Dockerfile',
+    target='dev',
+    only=[
+        './pnpm-workspace.yaml',
+        './pnpm-lock.yaml',
+        './package.json',
+        './.npmrc',
+        './packages',
+    ],
+    ignore=[
+        '**/node_modules',
+        '**/dist',
+        '**/.svelte-kit',
+        'packages/michael',
+        'packages/support-logs-streamer',
+        'packages/e2e',
+    ],
+    live_update=[
+        sync('./packages/admin-web', '/app/packages/admin-web'),
+    ],
+)
+
+docker_build(
     'michael',
     context='.',
     dockerfile='packages/michael/Dockerfile',
@@ -339,13 +364,14 @@ docker_build(
 # ---------------------------------------------------------------------------
 local_resource(
     'helm-deps',
-    cmd='rm -rf charts/apps/yucca-api/charts charts/apps/yucca-admin-api/charts charts/apps/yucca-metrics-worker/charts charts/apps/futo-backups-bot/charts charts/apps/web/charts charts/apps/meta/charts charts/apps/michael/charts charts/apps/support-logs-streamer/charts charts/dev/mock-oidc/charts charts/dev/mock-resend/charts charts/dev/mailpit/charts && for d in charts/apps/yucca-api charts/apps/yucca-admin-api charts/apps/yucca-metrics-worker charts/apps/futo-backups-bot charts/apps/web charts/apps/meta charts/apps/michael charts/apps/support-logs-streamer charts/dev/mock-oidc charts/dev/mock-resend charts/dev/mailpit; do (cd $d && helm dependency build); done',
+    cmd='rm -rf charts/apps/yucca-api/charts charts/apps/yucca-admin-api/charts charts/apps/yucca-metrics-worker/charts charts/apps/futo-backups-bot/charts charts/apps/web/charts charts/apps/admin-web/charts charts/apps/meta/charts charts/apps/michael/charts charts/apps/support-logs-streamer/charts charts/dev/mock-oidc/charts charts/dev/mock-resend/charts charts/dev/mailpit/charts && for d in charts/apps/yucca-api charts/apps/yucca-admin-api charts/apps/yucca-metrics-worker charts/apps/futo-backups-bot charts/apps/web charts/apps/admin-web charts/apps/meta charts/apps/michael charts/apps/support-logs-streamer charts/dev/mock-oidc charts/dev/mock-resend charts/dev/mailpit; do (cd $d && helm dependency build); done',
     deps=[
         'charts/apps/yucca-api',
         'charts/apps/yucca-admin-api',
         'charts/apps/yucca-metrics-worker',
         'charts/apps/futo-backups-bot',
         'charts/apps/web',
+        'charts/apps/admin-web',
         'charts/apps/meta',
         'charts/apps/michael',
         'charts/apps/support-logs-streamer',
@@ -387,6 +413,9 @@ APP_WIRING = {
     'futo-backups-bot':       {'build': 'futo-backups-bot',    'deps': ['yucca-api'], 'dev_env': True},
     # Likewise: the dev server reaches yucca-api per request, not at boot.
     'yucca-web':              {'build': 'web',                'deps': []},
+    # vite proxies /api to yucca-admin-api per request, not at boot. dev_values:
+    # the chart defaults are the prod nginx shape; the overlay swaps in vite.
+    'yucca-admin-web':        {'build': 'admin-web',          'deps': [], 'dev_values': True},
     # Stock upstream nginx serving the .well-known pointer — nothing to build,
     # nothing to wait for (it's a static file, deliberately independent of the
     # API whose URL it advertises).
@@ -586,6 +615,7 @@ local_resource(
 kubectl port-forward -n yucca svc/yucca-api 3020:3020 &
 kubectl port-forward -n yucca svc/yucca-admin-api 3030:3030 &
 kubectl port-forward -n yucca svc/yucca-web 5173:5173 &
+kubectl port-forward -n yucca svc/yucca-admin-web 5174:5174 &
 kubectl port-forward -n yucca svc/yucca-meta 8081:8080 &
 kubectl port-forward -n yucca svc/yucca-michael 3010:3010 &
 kubectl port-forward -n yucca svc/support-logs-streamer 3040:3040 &
@@ -596,11 +626,12 @@ kubectl port-forward -n rook-ceph svc/rook-ceph-rgw-yucca 9000:80 &
 kubectl port-forward -n yucca svc/victoria-metrics 8428:8428 &
 kubectl port-forward -n yucca svc/victoria-logs 9428:9428 &
 wait''',
-    resource_deps=['yucca-api', 'yucca-web', 'yucca-michael', 'yucca-mock-oidc', 'yucca-meta'],
+    resource_deps=['yucca-api', 'yucca-web', 'yucca-admin-web', 'yucca-michael', 'yucca-mock-oidc', 'yucca-meta'],
     labels=['app'],
     links=[
         link('http://localhost:5173', 'web'),
         link('http://localhost:3020', 'yucca-api'),
+        link('http://localhost:5174', 'admin-web'),
         link('http://localhost:3030', 'yucca-admin-api'),
         link('http://localhost:3010', 'michael'),
         link('http://localhost:3040/readyz', 'support-logs-streamer'),

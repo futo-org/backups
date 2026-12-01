@@ -1,0 +1,69 @@
+{{- /*
+Replaces the image's baked default.conf so the /api upstream and the JSON
+access log are chart-controlled. nginx reads config only at startup, so edits
+here need a rollout. The log uses $uri, never $request/$request_uri: the OIDC
+callback carries the authorization code and state in its query string.
+*/}}
+{{- if .Values.nginx.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "yucca-common.fullname" . }}-nginx
+  labels:
+    {{- include "yucca-common.labels" . | nindent 4 }}
+data:
+  default.conf: |
+    log_format access_json escape=json '{'
+        '"time":"$time_iso8601",'
+        '"message":"$request_method $uri $server_protocol",'
+        '"remote_addr":"$remote_addr",'
+        '"x_forwarded_for":"$http_x_forwarded_for",'
+        '"method":"$request_method",'
+        '"uri":"$uri",'
+        '"status":$status,'
+        '"size":$body_bytes_sent,'
+        '"user_agent":"$http_user_agent"'
+    '}';
+
+    server {
+        listen      8080;
+        server_name _;
+
+        access_log /var/log/nginx/access.log access_json;
+        client_max_body_size 2m;
+
+        # nginx error lines quote the full request line, which here carries the OIDC code and state.
+        location /api/auth/ {
+            error_log          /dev/null;
+            proxy_pass         {{ .Values.nginx.adminApiUpstream }};
+            proxy_http_version 1.1;
+            proxy_set_header   Host              $host;
+            proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+            proxy_set_header   X-Forwarded-Proto $scheme;
+            proxy_read_timeout 120s;
+        }
+
+        location /api/ {
+            proxy_pass         {{ .Values.nginx.adminApiUpstream }};
+            proxy_http_version 1.1;
+            proxy_set_header   Host              $host;
+            proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+            proxy_set_header   X-Forwarded-Proto $scheme;
+            proxy_read_timeout 120s;
+        }
+
+        location /_app/immutable/ {
+            root       /usr/share/nginx/html;
+            add_header Cache-Control "public, max-age=31536000, immutable";
+        }
+
+        location / {
+            root       /usr/share/nginx/html;
+            try_files  $uri $uri/ /index.html;
+            add_header Cache-Control "no-cache";
+            add_header X-Frame-Options "DENY";
+            add_header X-Content-Type-Options "nosniff";
+            add_header Referrer-Policy "same-origin";
+        }
+    }
+{{- end }}

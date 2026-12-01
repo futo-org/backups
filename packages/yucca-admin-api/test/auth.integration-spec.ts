@@ -71,10 +71,14 @@ describe('AuthController (e2e)', () => {
       await request(app.getHttpServer()).get('/api/auth').expect(401);
     });
 
-    it('responds with the authenticated sub', async () => {
+    it('responds with the authenticated identity', async () => {
       const { sub, cookies } = await loginAs('admin-user');
 
-      await request(app.getHttpServer()).get('/api/auth').set('Cookie', cookies).expect(200).expect({ sub });
+      await request(app.getHttpServer())
+        .get('/api/auth')
+        .set('Cookie', cookies)
+        .expect(200)
+        .expect({ sub, email: 'admin-user@example.test', name: 'admin-user' });
     });
   });
 

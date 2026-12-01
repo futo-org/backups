@@ -1,6 +1,9 @@
 import { pixelBasedPreset, Renderer, toPlainText } from '@better-svelte-email/server';
+import { randomBytes } from 'node:crypto';
 import type { Component } from 'svelte';
 import Invite from './emails/invite.svelte';
+import MarkdownEmail from './emails/markdown.svelte';
+import { markdownToEmailHtml } from './markdown';
 import { theme } from './theme';
 
 export interface RenderedEmail {
@@ -25,3 +28,122 @@ const renderEmail = async (subject: string, component: Component<any>, props: Re
 
 export const renderInviteEmail = (props: InviteEmailProps): Promise<RenderedEmail> =>
   renderEmail("You're invited to FUTO Backups", Invite, { ...props });
+
+export const EMAIL_VARIABLES = ['name', 'email', 'inviteCode', 'inviteUrl'] as const;
+
+export interface EmailVariables {
+  name: string;
+  email: string;
+  inviteCode?: string;
+  inviteUrl?: string;
+  unsubscribeUrl?: string;
+}
+
+export interface MarkdownEmailInput {
+  subject: string;
+  markdown: string;
+  preview?: string;
+  marketing?: { postalAddress?: string };
+}
+
+export type MarkdownEmailTemplate = (variables: EmailVariables) => RenderedEmail;
+
+const VARIABLE = /\{\{\s*(name|email|inviteCode|inviteUrl)\s*(?:\|([^}]*))?\}\}/g;
+const INVITE_VARIABLE = /\{\{\s*(?:inviteCode|inviteUrl)\s*(?:\|[^}]*)?\}\}/;
+const URL_VARIABLES = new Set<SlotVariable>(['inviteUrl']);
+
+export const usesInviteVariables = ({ subject, markdown, preview }: MarkdownEmailInput): boolean =>
+  [subject, markdown, preview ?? ''].some((source) => INVITE_VARIABLE.test(source));
+
+const escapeHtml = (value: string) =>
+  value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+
+interface Slot {
+  variable: SlotVariable;
+  fallback: string;
+}
+
+const resolveSlot = (slot: Slot, variables: EmailVariables) => variables[slot.variable] || slot.fallback;
+
+type SlotVariable = (typeof EMAIL_VARIABLES)[number];
+
+export const fillEmailVariables = (template: string, variables: EmailVariables): string =>
+  template.replaceAll(VARIABLE, (_, variable: SlotVariable, fallback?: string) =>
+    resolveSlot({ variable, fallback: fallback?.trim() ?? '' }, variables),
+  );
+
+const unusedNamespace = (sources: string[]) => {
+  const haystack = sources.join('\n').toLowerCase();
+  for (;;) {
+    const namespace = `yv${randomBytes(6).toString('hex')}`;
+    if (!haystack.includes(namespace)) {
+      return namespace;
+    }
+  }
+};
+
+/**
+ * Renders once and personalises per recipient: variables become alphanumeric slot tokens
+ * (under a namespace absent from the input) that survive markdown, URL encoding, the
+ * Tailwind inliner and plain-text upper-casing, so a broadcast to thousands of users
+ * costs one Svelte render. Slots inside link and image URLs are marked separately so
+ * their values are URI-encoded rather than only HTML-escaped.
+ */
+export const compileMarkdownEmail = async ({
+  subject,
+  markdown,
+  preview,
+  marketing,
+}: MarkdownEmailInput): Promise<MarkdownEmailTemplate> => {
+  const namespace = unusedNamespace([subject, markdown, preview ?? '']);
+  const slots: Slot[] = [];
+  const toSlots = (source: string) =>
+    source.replaceAll(VARIABLE, (_, variable: SlotVariable, fallback?: string) => {
+      slots.push({ variable, fallback: fallback?.trim() ?? '' });
+      return `${namespace}t${slots.length - 1}x`;
+    });
+  const wholeSlot = new RegExp(String.raw`^${namespace}t(\d+)x$`);
+  const markUrlSlots = (href: string) => {
+    const whole = wholeSlot.exec(href);
+    if (whole && URL_VARIABLES.has(slots[Number(whole[1])]!.variable)) {
+      return `https://${namespace}r${whole[1]}x`;
+    }
+    return href.replaceAll(new RegExp(String.raw`${namespace}t(\d+)x`, 'g'), `${namespace}u$1x`);
+  };
+  const rawUrlPattern = new RegExp(String.raw`https://${namespace}r(\d+)x`, 'gi');
+  const slotPattern = new RegExp(String.raw`${namespace}(?:([tu])(\d+)|unsub)x`, 'gi');
+
+  const htmlBody = await renderer.render(MarkdownEmail, {
+    props: {
+      preview: toSlots(preview || subject),
+      html: markdownToEmailHtml(toSlots(markdown), markUrlSlots),
+      ...(marketing ? { unsubscribeUrl: `${namespace}unsubx`, postalAddress: marketing.postalAddress } : {}),
+    },
+  });
+  const textBody = toPlainText(htmlBody);
+
+  return (variables) => {
+    const fill = (source: string, encodeText: (value: string) => string) =>
+      source
+        .replaceAll(rawUrlPattern, (_, index: string) =>
+          encodeText(resolveSlot(slots[Number(index)]!, variables) || '#'),
+        )
+        .replaceAll(slotPattern, (_, context: string | undefined, index: string | undefined) => {
+          if (context === undefined) {
+            return encodeText(variables.unsubscribeUrl ?? '');
+          }
+          const value = resolveSlot(slots[Number(index)]!, variables);
+          return context.toLowerCase() === 'u' ? encodeText(encodeURIComponent(value)) : encodeText(value);
+        });
+    return {
+      subject: fillEmailVariables(subject, variables),
+      htmlBody: fill(htmlBody, escapeHtml),
+      textBody: fill(textBody, (value) => value),
+    };
+  };
+};

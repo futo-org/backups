@@ -1,0 +1,62 @@
+# Staff-only: exposed on the NetBird network (the route lives in the
+# infrastructure repo), never on a public gateway. One origin serves the SPA
+# and proxies /api to yucca-admin-api, so the admin OIDC redirect URI, the
+# post-logout URI and yuctl's admin URL must all point at this host.
+replicas: 1
+
+resources:
+  requests: { cpu: 10m, memory: 32Mi }
+  limits: { memory: 256Mi }
+
+# Stable in-cluster name, independent of the Helm release name (dev == prod).
+fullnameOverride: yucca-admin-web
+nameOverride: yucca-admin-web
+
+image:
+  repository: ghcr.io/futo-org/backups/admin-web
+  # Empty defaults to the chart appVersion, which CI sets to the image tag it ships with.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+ports:
+  - name: http
+    containerPort: 8080
+
+service:
+  type: ClusterIP
+
+# The image's user is 101 (nginx-unprivileged), not the library's 1000 default.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 101
+  runAsGroup: 101
+  seccompProfile:
+    type: RuntimeDefault
+
+nginx:
+  # false for the dev overlay, which runs the vite dev server (no nginx) instead.
+  enabled: true
+  adminApiUpstream: http://yucca-admin-api:3030
+
+volumes:
+  - name: nginx-conf
+    configMap:
+      name: yucca-admin-web-nginx
+  - name: cache
+    emptyDir: {}
+
+volumeMounts:
+  - name: nginx-conf
+    mountPath: /etc/nginx/conf.d
+    readOnly: true
+  # nginx-unprivileged still creates /var/cache/nginx on a read-only rootfs.
+  - name: cache
+    mountPath: /var/cache/nginx
+
+startupProbe:
+  httpGet: { path: /, port: http }
+  periodSeconds: 2
+  failureThreshold: 30
+readinessProbe:
+  httpGet: { path: /, port: http }
+  periodSeconds: 10

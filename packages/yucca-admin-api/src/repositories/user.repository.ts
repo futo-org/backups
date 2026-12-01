@@ -9,13 +9,17 @@ import { toCursorPage } from 'src/utils/pagination.js';
 export class UserRepository {
   constructor(@InjectKysely() private db: Kysely<DB>) {}
 
-  async list({ cursor, limit }: { cursor?: string; limit: number }) {
+  async list({ cursor, limit, q }: { cursor?: string; limit: number; q?: string }) {
+    const pattern = `%${q?.replaceAll(/[%_\\]/g, String.raw`\$&`)}%`;
     const rows = await this.db
       .selectFrom('users')
       .selectAll()
       .orderBy('id', 'asc')
       .limit(limit + 1)
       .$if(cursor !== undefined, (qb) => qb.where('id', '>', cursor!))
+      .$if(q !== undefined, (qb) =>
+        qb.where((eb) => eb.or([eb('email', 'ilike', pattern), eb('name', 'ilike', pattern), eb('sub', '=', q!)])),
+      )
       .execute();
 
     return toCursorPage(rows, limit);

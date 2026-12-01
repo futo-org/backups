@@ -2,6 +2,7 @@ monorepo_root = true
 
 [monorepo]
 config_roots = [
+  "packages/admin-web",
   "packages/common",
   "packages/docs",
   "packages/emails",
@@ -55,6 +56,7 @@ run = [
     "support-logs-streamer:dev",
     "//packages/restic-proxy:dev",
     "//packages/web:dev",
+    "//packages/admin-web:dev",
     "//packages/yucca-admin-api:dev",
     "//packages/yucca-api:dev",
     "//packages/yucca-metrics-worker:dev",
