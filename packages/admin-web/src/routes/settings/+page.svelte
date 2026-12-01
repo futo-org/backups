@@ -23,16 +23,19 @@
 
   let settings = $state<SettingsEntryDto[]>([]);
   let loaded = $state(false);
+  let failed = $state(false);
 
   const sorted = $derived(
     settings.toSorted((a, b) => scopeRank(a.scope) - scopeRank(b.scope) || a.scope.localeCompare(b.scope)),
   );
 
   const load = async () => {
+    failed = false;
     try {
       ({ settings } = await listSettings());
       loaded = true;
     } catch (error) {
+      failed = !loaded;
       handleError(error, 'Failed to load settings');
     }
   };
@@ -77,7 +80,12 @@
 </PageHeader>
 
 {#if sorted.length === 0}
-  <EmptyState loading={!loaded} message="No settings overrides; clients use the built-in defaults." />
+  <EmptyState
+    loading={!loaded && !failed}
+    {failed}
+    onRetry={load}
+    message="No settings overrides; clients use the built-in defaults."
+  />
 {:else}
   <div class="overflow-x-auto">
     <Table striped spacing="small">

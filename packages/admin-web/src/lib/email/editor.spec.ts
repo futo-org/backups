@@ -33,6 +33,12 @@ describe('applyAction', () => {
     expect(applyAction(state('intro\nhead[]ing\nrest'), 'heading2').value).toBe('intro\n## heading\nrest');
   });
 
+  it('leaves the next line alone when the selection ends just after a newline', () => {
+    const value = 'one\ntwo';
+    expect(applyAction({ value, start: 0, end: 4 }, 'heading2').value).toBe('## one\ntwo');
+    expect(applyAction({ value: 'a\nb\nc', start: 0, end: 4 }, 'bullets').value).toBe('- a\n- b\nc');
+  });
+
   it('builds a button link with the url selected', () => {
     expect(show(applyAction(state('[Open]'), 'button'))).toBe('[Open]([https://] "button")');
   });

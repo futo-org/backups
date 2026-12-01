@@ -3,7 +3,7 @@ import { featureFlagByKey } from '@common/server';
 import { EmailRepository } from '@common/server/email';
 import { LoggerRepository } from '@common/server/otel';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { setTimeout as sleep } from 'node:timers/promises';
+import { randomUUID } from 'node:crypto';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import {
   EmailAudience,
@@ -27,12 +27,13 @@ const SEND_BATCH_SIZE = 100;
 const AUDIENCE_SAMPLE_SIZE = 100;
 const PREVIEW_RECIPIENT = { name: 'Ada Lovelace', email: 'ada@example.com' };
 const BROADCAST_TAG = 'broadcast';
+const LEASE_SECONDS = 120;
 
 type CampaignRow = NonNullable<Awaited<ReturnType<EmailCampaignRepository['get']>>>;
 
 @Injectable()
 export class EmailService {
-  private readonly sending = new Set<string>();
+  private readonly leaseOwner = randomUUID();
 
   constructor(
     private readonly campaigns: EmailCampaignRepository,
@@ -80,6 +81,7 @@ export class EmailService {
       recipients,
     );
 
+    await this.campaigns.claim(id, this.leaseOwner, LEASE_SECONDS);
     this.dispatchInBackground(id);
     return { campaign: await this.getCampaignDto(id) };
   }
@@ -107,59 +109,67 @@ export class EmailService {
 
   async retryCampaign(id: string): Promise<EmailCampaignResponseDto> {
     const campaign = await this.getCampaignDto(id);
-    if (campaign.status === 'sending') {
-      throw new ConflictException('The campaign is still sending');
-    }
     if (campaign.pendingCount === 0 && campaign.failedCount === 0) {
       throw new ConflictException('Every recipient already received the campaign');
     }
+    if (campaign.status === 'sending' || !(await this.campaigns.claim(id, this.leaseOwner, LEASE_SECONDS))) {
+      throw new ConflictException('The campaign is still sending');
+    }
 
-    await this.campaigns.requeueFailed(id);
+    try {
+      await this.campaigns.requeueFailed(id);
+    } catch (error) {
+      await this.campaigns.release(id, this.leaseOwner);
+      throw error;
+    }
     this.dispatchInBackground(id);
     return { campaign: await this.getCampaignDto(id) };
   }
 
   async dispatch(id: string): Promise<void> {
-    if (this.sending.has(id)) {
+    if (!(await this.campaigns.claim(id, this.leaseOwner, LEASE_SECONDS))) {
       return;
     }
-    this.sending.add(id);
-
     try {
-      const campaign = await this.campaigns.get(id);
-      if (!campaign) {
+      await this.sendPending(id);
+    } finally {
+      await this.campaigns.release(id, this.leaseOwner);
+    }
+  }
+
+  private async sendPending(id: string) {
+    const campaign = await this.campaigns.get(id);
+    if (!campaign) {
+      return;
+    }
+    const render = await compileMarkdownEmail(toEmailInput(campaign));
+
+    for (;;) {
+      if (!(await this.campaigns.renew(id, this.leaseOwner, LEASE_SECONDS))) {
+        this.logger.warn({ campaignId: id }, 'Lost the email campaign lease; another dispatcher took over');
         return;
       }
-      const render = await compileMarkdownEmail(toEmailInput(campaign));
-
-      for (let first = true; ; first = false) {
-        const batch = await this.campaigns.nextPending(id, SEND_BATCH_SIZE);
-        if (batch.length === 0) {
-          break;
-        }
-        if (!first) {
-          // Resend's default rate limit is 2 requests/second per team.
-          await sleep(600);
-        }
-
-        const results = await this.email.sendBatch(
-          batch.map((recipient) => ({ to: recipient.email, tag: BROADCAST_TAG, ...render(recipient) })),
-        );
-
-        const sent = results.flatMap((result, i) =>
-          result.errorCode === 0 ? [{ id: batch[i]!.id, providerMessageId: result.message }] : [],
-        );
-        const failed = results.flatMap((result, i) =>
-          result.errorCode === 0 ? [] : [{ id: batch[i]!.id, error: `${result.errorCode}: ${result.message}` }],
-        );
-        await this.campaigns.markSent(sent);
-        await this.campaigns.markFailed(failed);
+      const batch = await this.campaigns.nextBatch(id, SEND_BATCH_SIZE);
+      if (!batch) {
+        break;
       }
 
-      await this.campaigns.complete(id);
-    } finally {
-      this.sending.delete(id);
+      const { recipients } = batch;
+      const results = await this.email.sendBatch(
+        recipients.map((recipient) => ({ to: recipient.email, tag: BROADCAST_TAG, ...render(recipient) })),
+        { idempotencyKey: `campaign-${id}/${batch.key}` },
+      );
+
+      const sent = results.flatMap((result, i) =>
+        result.errorCode === 0 ? [{ id: recipients[i]!.id, providerMessageId: result.message }] : [],
+      );
+      const failed = results.flatMap((result, i) =>
+        result.errorCode === 0 ? [] : [{ id: recipients[i]!.id, error: `${result.errorCode}: ${result.message}` }],
+      );
+      await this.campaigns.recordOutcomes(sent, failed);
     }
+
+    await this.campaigns.complete(id);
   }
 
   private dispatchInBackground(id: string) {
@@ -179,7 +189,7 @@ export class EmailService {
   }
 
   private statusOf(row: CampaignRow): EmailCampaignDto['status'] {
-    if (this.sending.has(row.id)) {
+    if (row.leased) {
       return 'sending';
     }
     if (row.completedAt === null) {

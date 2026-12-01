@@ -38,4 +38,10 @@ export class EmailCampaignTable {
 
   @Column({ type: 'timestamp with time zone', nullable: true })
   completedAt!: Date | null;
+
+  @Column({ nullable: true })
+  leaseOwner!: string | null;
+
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  leaseExpiresAt!: Date | null;
 }

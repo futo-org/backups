@@ -1,4 +1,4 @@
-import { Insertable, Kysely } from 'kysely';
+import { Insertable, Kysely, sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { DB } from 'src/schema/index.js';
 import { SupportLogSessionTable } from 'src/schema/tables/supportLogSession.table.js';
@@ -84,6 +84,13 @@ export const testUtils = {
       .values({ inviteCodeId, userId })
       .returningAll()
       .executeTakeFirstOrThrow();
+  },
+
+  expireCampaignLeases: () => {
+    return getDb()
+      .updateTable('emailCampaigns')
+      .set({ leaseExpiresAt: sql<Date>`now() - interval '1 second'` })
+      .execute();
   },
 
   setFeatureOverride: (userId: string, flag: string, value: boolean) => {

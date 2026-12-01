@@ -219,7 +219,12 @@
         </CardHeader>
         <CardBody>
           {#if recipients.items.length === 0}
-            <EmptyState loading={!recipients.loaded} message="No recipients match." />
+            <EmptyState
+              loading={recipients.pending}
+              failed={recipients.failed}
+              onRetry={() => recipients.reload()}
+              message="No recipients match."
+            />
           {:else}
             <div class="overflow-x-auto">
               <Table striped spacing="small">

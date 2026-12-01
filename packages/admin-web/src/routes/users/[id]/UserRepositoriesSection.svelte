@@ -41,7 +41,7 @@
 
 <UserSection title="Repositories" class={className}>
   {#if list.items.length === 0}
-    <EmptyState loading={!list.loaded} message="No repositories." />
+    <EmptyState loading={list.pending} failed={list.failed} onRetry={() => list.reload()} message="No repositories." />
   {:else}
     <div class="overflow-x-auto">
       <Table striped spacing="small">

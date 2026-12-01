@@ -27,13 +27,16 @@
 
   let inviteCodes = $state<InviteCodeDto[]>([]);
   let loaded = $state(false);
+  let failed = $state(false);
 
   const load = async () => {
+    failed = false;
     try {
       const { items } = await listInviteCodes();
       inviteCodes = items;
       loaded = true;
     } catch (error) {
+      failed = !loaded;
       handleError(error, 'Failed to load invite codes');
     }
   };
@@ -63,7 +66,7 @@
 </PageHeader>
 
 {#if inviteCodes.length === 0}
-  <EmptyState loading={!loaded} message="No invite codes yet." />
+  <EmptyState loading={!loaded && !failed} {failed} onRetry={load} message="No invite codes yet." />
 {:else}
   <div class="overflow-x-auto">
     <Table striped spacing="small">

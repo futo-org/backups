@@ -40,10 +40,19 @@ count: `POST /email/campaigns` refuses with 409 if the audience resolved differe
   HTML is escaped and only http(s)/mailto links survive; `[label](url "button")` renders a
   call-to-action button. `POST /email/preview` returns exactly what is sent, which is what the
   composer's live preview shows.
-- **Delivery**: one `emailCampaignRecipients` row per address; the service sends pending rows in
-  batches of 100 (~2 req/s for Resend's rate limit) and records each outcome. A campaign whose
-  process died mid-send reports `interrupted`; `POST /email/campaigns/:id/retry` resumes pending
-  rows and requeues failed ones, so nobody gets it twice.
+- **Delivery**: one `emailCampaignRecipients` row per address. Pending rows are grouped into
+  persisted batches of up to 100 (`batchKey`), and each batch is sent with the Resend
+  `Idempotency-Key` derived from the campaign id and `batchKey`. Resend accepts or rejects a batch as a whole. A batch
+  whose outcome was never recorded (for example, the process died after Resend accepted it) is
+  resent with the same key, so Resend drops the duplicate. That protection lasts only for Resend's
+  24-hour idempotency window. Failed rows get a fresh batch on retry.
+- **Ownership**: a dispatcher holds a database lease on the campaign (`leaseOwner`,
+  `leaseExpiresAt`, 120s, renewed per batch), so only one admin-api instance sends it. A campaign
+  with no live lease and no `completedAt` reports `interrupted`. `POST /email/campaigns/:id/retry`
+  takes the lease, requeues the failed rows, and resumes.
+- **Rate limit**: `EmailRepository` spaces every Resend request in the process at least
+  `RESEND_MIN_REQUEST_INTERVAL_MS` apart (default 500, which is Resend's 2 req/s team limit). It
+  retries `429` up to three times, honouring `Retry-After`.
 
 ## Configuration
 
@@ -52,6 +61,7 @@ count: `POST /email/campaigns` refuses with 409 if the audience resolved differe
 | `RESEND_API_KEY` | Resend API key, `sending_access` for the from-address domain (secret) | unset → log-and-skip |
 | `RESEND_API_URL` | Resend endpoint; dev points it at the mock | `https://api.resend.com` |
 | `EMAIL_FROM_ADDRESS` | `From` header | `FUTO Backups <noreply@backups.futo.cloud>` |
+| `RESEND_MIN_REQUEST_INTERVAL_MS` | Minimum spacing between Resend requests in one process | `500` |
 | `WEB_BASE_URL` | Base for links in emails (yucca-admin-api) | `http://localhost:5173` |
 
 The boundary rule from [feature-flags.md](feature-flags.md) applies: these are deployment config

@@ -66,9 +66,16 @@
 
     const poll = async () => {
       try {
-        investigation = await getInvestigation(id);
+        const result = await getInvestigation(id);
+        if (cancelled) {
+          return;
+        }
+        investigation = result;
         pollError = null;
       } catch (error) {
+        if (cancelled) {
+          return;
+        }
         const status = statusOf(error);
         pollError = fail(error, 'Failed to load the investigation');
         if (status === 404) {

@@ -23,6 +23,7 @@ const campaignRow = (overrides: object = {}) => ({
   recipientCount: 2,
   createdAt: new Date('2026-12-01'),
   completedAt: null,
+  leased: false,
   pendingCount: 2,
   sentCount: 0,
   failedCount: 0,
@@ -74,6 +75,27 @@ describe(EmailService.name, () => {
       });
 
       expect(html).toContain('&lt;b&gt;Eve&lt;/b&gt;');
+    });
+
+    it('keeps literal text that looks like a personalisation slot', async () => {
+      const literal = 'YVAR0YEND yv0t0x';
+      for (const markdown of [literal, `${literal} {{name}}`]) {
+        const { html, text } = await sut.preview({ subject: literal, markdown });
+        expect(html).toContain(literal);
+        expect(text).toContain(literal);
+      }
+    });
+
+    it('URI-encodes values placed inside link URLs but not in visible text', async () => {
+      const { html, text } = await sut.preview({
+        subject: 's',
+        markdown: '[Manage](https://example.com/u/{{name}}?n={{name}}) for {{name}}',
+        recipient: { name: 'A&B #1?', email: 'a@example.com' },
+      });
+
+      expect(html).toContain('href="https://example.com/u/A%26B%20%231%3F?n=A%26B%20%231%3F"');
+      expect(html).toContain('for A&amp;B #1?');
+      expect(text).toContain('https://example.com/u/A%26B%20%231%3F?n=A%26B%20%231%3F');
     });
   });
 
@@ -146,14 +168,17 @@ describe(EmailService.name, () => {
   });
 
   describe('dispatch', () => {
-    it('sends personalised batches and records each outcome', async () => {
+    it('sends personalised batches under an idempotency key and records each outcome', async () => {
       mocks.emailCampaign.get.mockResolvedValue(campaignRow() as never);
-      mocks.emailCampaign.nextPending
-        .mockResolvedValueOnce([
-          { id: 'r1', email: 'alice@example.com', name: 'Alice' },
-          { id: 'r2', email: 'bad@example.com', name: '' },
-        ])
-        .mockResolvedValueOnce([]);
+      mocks.emailCampaign.nextBatch
+        .mockResolvedValueOnce({
+          key: 'batch-1',
+          recipients: [
+            { id: 'r1', email: 'alice@example.com', name: 'Alice' },
+            { id: 'r2', email: 'bad@example.com', name: '' },
+          ],
+        })
+        .mockResolvedValueOnce(null);
       mocks.email.sendBatch.mockResolvedValue([
         { to: 'alice@example.com', errorCode: 0, message: 'msg-1' },
         { to: 'bad@example.com', errorCode: 422, message: 'Invalid recipient' },
@@ -161,24 +186,48 @@ describe(EmailService.name, () => {
 
       await sut.dispatch('campaign-1');
 
-      const [messages] = mocks.email.sendBatch.mock.calls[0];
+      const [messages, options] = mocks.email.sendBatch.mock.calls[0];
+      expect(options).toEqual({ idempotencyKey: 'campaign-campaign-1/batch-1' });
       expect(messages[0]).toEqual(
         expect.objectContaining({ to: 'alice@example.com', subject: 'News for Alice', tag: 'broadcast' }),
       );
       expect(messages[0].htmlBody).toContain('Alice');
       expect(messages[1].subject).toBe('News for you');
       expect(messages[1].textBody).toContain('there');
-      expect(mocks.emailCampaign.markSent).toHaveBeenCalledWith([{ id: 'r1', providerMessageId: 'msg-1' }]);
-      expect(mocks.emailCampaign.markFailed).toHaveBeenCalledWith([{ id: 'r2', error: '422: Invalid recipient' }]);
+      expect(mocks.emailCampaign.recordOutcomes).toHaveBeenCalledWith(
+        [{ id: 'r1', providerMessageId: 'msg-1' }],
+        [{ id: 'r2', error: '422: Invalid recipient' }],
+      );
       expect(mocks.emailCampaign.complete).toHaveBeenCalledWith('campaign-1');
+      expect(mocks.emailCampaign.release).toHaveBeenCalledWith('campaign-1', expect.any(String));
     });
 
-    it('leaves the campaign incomplete when sending throws, so it reports as interrupted', async () => {
+    it('does nothing when another dispatcher holds the lease', async () => {
+      mocks.emailCampaign.claim.mockResolvedValue(false);
+
+      await sut.dispatch('campaign-1');
+
+      expect(mocks.emailCampaign.nextBatch).not.toHaveBeenCalled();
+      expect(mocks.emailCampaign.release).not.toHaveBeenCalled();
+    });
+
+    it('stops without completing when the lease is lost mid-send', async () => {
       mocks.emailCampaign.get.mockResolvedValue(campaignRow() as never);
-      mocks.emailCampaign.nextPending.mockRejectedValue(new Error('db down'));
+      mocks.emailCampaign.renew.mockResolvedValue(false);
+
+      await sut.dispatch('campaign-1');
+
+      expect(mocks.email.sendBatch).not.toHaveBeenCalled();
+      expect(mocks.emailCampaign.complete).not.toHaveBeenCalled();
+    });
+
+    it('releases the lease and leaves the campaign incomplete when sending throws', async () => {
+      mocks.emailCampaign.get.mockResolvedValue(campaignRow() as never);
+      mocks.emailCampaign.nextBatch.mockRejectedValue(new Error('db down'));
 
       await expect(sut.dispatch('campaign-1')).rejects.toThrow('db down');
       expect(mocks.emailCampaign.complete).not.toHaveBeenCalled();
+      expect(mocks.emailCampaign.release).toHaveBeenCalled();
 
       const { campaign } = await sut.getCampaign('campaign-1');
       expect(campaign.status).toBe('interrupted');
@@ -186,14 +235,23 @@ describe(EmailService.name, () => {
   });
 
   describe('retryCampaign', () => {
-    it('requeues failed recipients of a finished campaign', async () => {
+    it('claims the campaign before requeueing failed recipients', async () => {
       mocks.emailCampaign.get.mockResolvedValue(
         campaignRow({ completedAt: new Date(), pendingCount: 0, sentCount: 1, failedCount: 1 }) as never,
       );
 
       await sut.retryCampaign('campaign-1');
 
+      expect(mocks.emailCampaign.claim).toHaveBeenCalledWith('campaign-1', expect.any(String), 120);
       expect(mocks.emailCampaign.requeueFailed).toHaveBeenCalledWith('campaign-1');
+    });
+
+    it('refuses while another instance holds the lease', async () => {
+      mocks.emailCampaign.get.mockResolvedValue(campaignRow({ failedCount: 1 }) as never);
+      mocks.emailCampaign.claim.mockResolvedValue(false);
+
+      await expect(sut.retryCampaign('campaign-1')).rejects.toBeInstanceOf(ConflictException);
+      expect(mocks.emailCampaign.requeueFailed).not.toHaveBeenCalled();
     });
 
     it('refuses when nothing is left to send', async () => {

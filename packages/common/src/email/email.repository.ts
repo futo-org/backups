@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { setTimeout as sleep } from 'node:timers/promises';
 import z from 'zod';
 import { LoggerRepository } from '../otel/logger.repository.js';
 import { emailEnv } from './env.js';
@@ -9,6 +10,10 @@ export interface EmailMessage {
   htmlBody: string;
   textBody: string;
   tag?: string;
+}
+
+export interface EmailSendOptions {
+  idempotencyKey?: string;
 }
 
 export interface EmailSendResult {
@@ -23,6 +28,25 @@ const batchResponseSchema = z.object({ data: z.array(sendResponseSchema) });
 // Resend accepts at most 100 emails per batch, and rejects or accepts a batch
 // as a whole: a 2xx means every email in it was queued.
 const BATCH_LIMIT = 100;
+const MAX_ATTEMPTS = 4;
+const RATE_LIMITED = 429;
+
+// Module scope, not instance: every sender in the process shares one Resend budget.
+let nextRequestAt = 0;
+
+const reserveRequestSlot = async () => {
+  const now = Date.now();
+  const slot = Math.max(now, nextRequestAt);
+  nextRequestAt = slot + emailEnv.RESEND_MIN_REQUEST_INTERVAL_MS;
+  if (slot > now) {
+    await sleep(slot - now);
+  }
+};
+
+const retryDelayMs = (response: Response, attempt: number) => {
+  const retryAfterSeconds = Number(response.headers.get('retry-after') ?? Number.NaN);
+  return Number.isFinite(retryAfterSeconds) ? retryAfterSeconds * 1000 : attempt * 1000;
+};
 
 class ResendError extends Error {
   constructor(
@@ -37,16 +61,16 @@ class ResendError extends Error {
 export class EmailRepository {
   constructor(private logger: LoggerRepository) {}
 
-  async send(message: EmailMessage): Promise<void> {
+  async send(message: EmailMessage, { idempotencyKey }: EmailSendOptions = {}): Promise<void> {
     if (!emailEnv.RESEND_API_KEY) {
       this.logSkipped([message]);
       return;
     }
 
-    sendResponseSchema.parse(await this.request('/emails', toResendMessage(message)));
+    sendResponseSchema.parse(await this.request('/emails', toResendMessage(message), idempotencyKey));
   }
 
-  async sendBatch(messages: EmailMessage[]): Promise<EmailSendResult[]> {
+  async sendBatch(messages: EmailMessage[], { idempotencyKey }: EmailSendOptions = {}): Promise<EmailSendResult[]> {
     if (messages.length === 0) {
       return [];
     }
@@ -64,6 +88,7 @@ export class EmailRepository {
           await this.request(
             '/emails/batch',
             chunk.map((message) => toResendMessage(message)),
+            idempotencyKey && `${idempotencyKey}/${offset / BATCH_LIMIT}`,
           ),
         );
         if (data.length !== chunk.length) {
@@ -88,16 +113,29 @@ export class EmailRepository {
     );
   }
 
-  private async request(path: string, body: unknown): Promise<unknown> {
-    const response = await fetch(new URL(path, emailEnv.RESEND_API_URL), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        Authorization: `Bearer ${emailEnv.RESEND_API_KEY!}`,
-      },
-      body: JSON.stringify(body),
-    });
+  private async request(path: string, body: unknown, idempotencyKey?: string): Promise<unknown> {
+    for (let attempt = 1; ; attempt++) {
+      await reserveRequestSlot();
+      const response = await fetch(new URL(path, emailEnv.RESEND_API_URL), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${emailEnv.RESEND_API_KEY!}`,
+          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+      if (response.status === RATE_LIMITED && attempt < MAX_ATTEMPTS) {
+        this.logger.warn({ path, attempt }, 'Resend rate limited the request; retrying');
+        await sleep(retryDelayMs(response, attempt));
+        continue;
+      }
+      return await this.parse(path, response);
+    }
+  }
+
+  private async parse(path: string, response: Response): Promise<unknown> {
     if (!response.ok) {
       throw new ResendError(
         response.status,

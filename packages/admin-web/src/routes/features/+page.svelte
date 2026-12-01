@@ -11,15 +11,20 @@
 
   let flags = $state<FeatureFlagDefDto[]>([]);
   let loaded = $state(false);
+  let failed = $state(false);
 
-  onMount(async () => {
+  const load = async () => {
+    failed = false;
     try {
       ({ flags } = await listFeatures());
       loaded = true;
     } catch (error) {
+      failed = !loaded;
       handleError(error, 'Failed to load feature flags');
     }
-  });
+  };
+
+  onMount(load);
 </script>
 
 <PageHeader
@@ -28,7 +33,7 @@
 />
 
 {#if flags.length === 0}
-  <EmptyState loading={!loaded} message="No feature flags are registered." />
+  <EmptyState loading={!loaded && !failed} {failed} onRetry={load} message="No feature flags are registered." />
 {:else}
   <div class="overflow-x-auto">
     <Table striped spacing="small">

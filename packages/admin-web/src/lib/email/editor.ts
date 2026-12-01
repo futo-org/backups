@@ -40,7 +40,8 @@ const wrap = ({ value, start, end }: EditorState, marker: string, placeholder: s
 
 const prefixLines = ({ value, start, end }: EditorState, prefix: (index: number) => string): EditorState => {
   const lineStart = value.lastIndexOf('\n', start - 1) + 1;
-  const nextBreak = value.indexOf('\n', end);
+  const lastSelected = end > start && value[end - 1] === '\n' ? end - 1 : end;
+  const nextBreak = value.indexOf('\n', lastSelected);
   const lineEnd = nextBreak === -1 ? value.length : nextBreak;
   const lines = value.slice(lineStart, lineEnd).split('\n');
   const allPrefixed = lines.every((line, index) => line.startsWith(prefix(index)));

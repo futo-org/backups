@@ -80,7 +80,12 @@
 </PageHeader>
 
 {#if list.items.length === 0}
-  <EmptyState loading={!list.loaded} message="The allowlist is empty." />
+  <EmptyState
+    loading={list.pending}
+    failed={list.failed}
+    onRetry={() => list.reload()}
+    message="The allowlist is empty."
+  />
 {:else}
   <div class="overflow-x-auto">
     <Table striped spacing="small">

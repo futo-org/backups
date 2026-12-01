@@ -1,8 +1,10 @@
-import { EmailMessage, EmailRepository } from '@common/server/email';
-import { MetricService } from '@common/server/otel';
+import { EmailMessage, EmailRepository, EmailSendOptions } from '@common/server/email';
+import { LoggerRepository, MetricService } from '@common/server/otel';
 import { jest } from '@jest/globals';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { EmailAudienceRepository } from 'src/repositories/emailAudience.repository.js';
+import { EmailCampaignRepository } from 'src/repositories/emailCampaign.repository.js';
 import { OidcRepository } from 'src/repositories/oidc.repository.js';
 import { EmailService } from 'src/services/email.service.js';
 import request from 'supertest';
@@ -39,17 +41,32 @@ const waitForCompletion = async (id: string) => {
   throw new Error('campaign never finished');
 };
 
+const createCampaign = async (emails: string[], extra: object = {}) => {
+  const { body } = await server()
+    .post('/api/email/campaigns')
+    .set('Cookie', authCookie)
+    .send({
+      subject: 'News',
+      markdown: 'Hi {{name|there}}',
+      audience: audience({ emails, ...extra }),
+      expectedRecipientCount: emails.length + ('allUsers' in extra ? 1 : 0),
+    })
+    .expect(201);
+  return body.campaign as { id: string };
+};
+
 describe('EmailController (e2e)', () => {
   const send = jest.fn((_message: EmailMessage) => Promise.resolve());
-  const sendBatch = jest.fn((messages: EmailMessage[]) =>
-    Promise.resolve(
+  const sendBatch = jest.fn((messages: EmailMessage[], _options?: EmailSendOptions) => {
+    const rejected = messages.some((message) => message.to.includes('reject'));
+    return Promise.resolve(
       messages.map((message) =>
-        message.to.startsWith('reject')
+        rejected
           ? { to: message.to, errorCode: 422, message: 'Invalid recipient' }
           : { to: message.to, errorCode: 0, message: `id-${message.to}` },
       ),
-    ),
-  );
+    );
+  });
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -138,78 +155,109 @@ describe('EmailController (e2e)', () => {
   });
 
   describe('campaigns', () => {
-    it('sends, records outcomes, lists recipients and retries failures', async () => {
-      await testUtils.createUser({ email: 'alice@example.com', name: 'Alice' });
-
+    it('refuses a send whose audience no longer matches the confirmed count', async () => {
       await server()
-        .post('/api/email/campaigns')
-        .set('Cookie', authCookie)
-        .send({
-          subject: 'News',
-          markdown: 'Hi {{name|there}}',
-          audience: audience({ allUsers: true, emails: ['reject@example.com'] }),
-          expectedRecipientCount: 3,
-        })
-        .expect(409);
-
-      const { body: created } = await server()
-        .post('/api/email/campaigns')
-        .set('Cookie', authCookie)
-        .send({
-          subject: 'News',
-          markdown: 'Hi {{name|there}}',
-          audience: audience({ allUsers: true, emails: ['reject@example.com'] }),
-          expectedRecipientCount: 2,
-        })
-        .expect(201);
-
-      expect(created.campaign).toEqual(
-        expect.objectContaining({ subject: 'News', createdBy: 'admin@futo.org', recipientCount: 2 }),
-      );
-
-      const campaign = await waitForCompletion(created.campaign.id);
-      expect(campaign).toEqual(expect.objectContaining({ status: 'partial', sentCount: 1, failedCount: 1 }));
-      expect(sendBatch.mock.calls[0][0].find((message) => message.to === 'alice@example.com')?.htmlBody).toContain(
-        'Hi Alice',
-      );
-
-      const { body: failed } = await server()
-        .get(`/api/email/campaigns/${campaign.id}/recipients?status=failed`)
-        .set('Cookie', authCookie)
-        .expect(200);
-      expect(failed.items).toEqual([
-        expect.objectContaining({ email: 'reject@example.com', status: 'failed', error: '422: Invalid recipient' }),
-      ]);
-
-      const { body: list } = await server().get('/api/email/campaigns').set('Cookie', authCookie).expect(200);
-      expect(list.items.map((item: { id: string }) => item.id)).toEqual([campaign.id]);
-
-      sendBatch.mockClear();
-      await server().post(`/api/email/campaigns/${campaign.id}/retry`).set('Cookie', authCookie).expect(200);
-      await waitForCompletion(campaign.id);
-      expect(sendBatch).toHaveBeenCalledTimes(1);
-      expect(sendBatch.mock.calls[0][0].map((message) => message.to)).toEqual(['reject@example.com']);
-    });
-
-    it('resumes an interrupted campaign', async () => {
-      const service = app.get(EmailService);
-      jest.spyOn(service, 'dispatch').mockResolvedValueOnce();
-
-      const { body } = await server()
         .post('/api/email/campaigns')
         .set('Cookie', authCookie)
         .send({
           subject: 's',
           markdown: 'm',
-          audience: audience({ emails: ['x@example.com'] }),
-          expectedRecipientCount: 1,
+          audience: audience({ emails: ['a@example.com'] }),
+          expectedRecipientCount: 2,
         })
-        .expect(201);
+        .expect(409);
+    });
+
+    it('sends personalised batches, records a rejected batch and retries it', async () => {
+      await testUtils.createUser({ email: 'alice@example.com', name: 'Alice' });
+
+      const created = await createCampaign(['reject@example.com'], { allUsers: true });
+      expect(created).toEqual(expect.objectContaining({ createdBy: 'admin@futo.org', recipientCount: 2 }));
+
+      const campaign = await waitForCompletion(created.id);
+      expect(campaign).toEqual(expect.objectContaining({ status: 'partial', sentCount: 0, failedCount: 2 }));
+      const [messages, options] = sendBatch.mock.calls[0];
+      expect(messages.find((message) => message.to === 'alice@example.com')?.htmlBody).toContain('Hi Alice');
+      expect(options?.idempotencyKey).toMatch(new RegExp(`^campaign-${campaign.id}/`));
+
+      const { body: failed } = await server()
+        .get(`/api/email/campaigns/${campaign.id}/recipients?status=failed`)
+        .set('Cookie', authCookie)
+        .expect(200);
+      expect(failed.items.map((item: { email: string }) => item.email)).toEqual([
+        'alice@example.com',
+        'reject@example.com',
+      ]);
+
+      sendBatch.mockClear();
+      await server().post(`/api/email/campaigns/${campaign.id}/retry`).set('Cookie', authCookie).expect(200);
+      await waitForCompletion(campaign.id);
+      expect(sendBatch.mock.calls[0][0].map((message) => message.to)).toEqual([
+        'alice@example.com',
+        'reject@example.com',
+      ]);
+      expect(sendBatch.mock.calls[0][1]?.idempotencyKey).not.toBe(options?.idempotencyKey);
+    });
+
+    it('retries only the failed batch of a multi-batch campaign', async () => {
+      const good = Array.from({ length: 100 }, (_, i) => `a${String(i).padStart(3, '0')}@example.com`);
+      const campaign = await createCampaign([...good, 'zreject@example.com']);
+
+      expect(await waitForCompletion(campaign.id)).toEqual(
+        expect.objectContaining({ status: 'partial', sentCount: 100, failedCount: 1 }),
+      );
+
+      sendBatch.mockClear();
+      await server().post(`/api/email/campaigns/${campaign.id}/retry`).set('Cookie', authCookie).expect(200);
+      await waitForCompletion(campaign.id);
+      expect(sendBatch).toHaveBeenCalledTimes(1);
+      expect(sendBatch.mock.calls[0][0].map((message) => message.to)).toEqual(['zreject@example.com']);
+
+      const { body: list } = await server().get('/api/email/campaigns').set('Cookie', authCookie).expect(200);
+      expect(list.items.map((item: { id: string }) => item.id)).toEqual([campaign.id]);
+    });
+
+    it('lets only the lease holder dispatch, across service instances', async () => {
+      const service = app.get(EmailService);
+      jest.spyOn(service, 'dispatch').mockResolvedValueOnce();
+      const campaign = await createCampaign(['x@example.com']);
+
+      const otherInstance = new EmailService(
+        app.get(EmailCampaignRepository),
+        app.get(EmailAudienceRepository),
+        app.get(EmailRepository),
+        app.get(LoggerRepository),
+      );
+      await expect(otherInstance.retryCampaign(campaign.id)).rejects.toThrow('still sending');
+      await otherInstance.dispatch(campaign.id);
+      expect(sendBatch).not.toHaveBeenCalled();
+
+      await testUtils.expireCampaignLeases();
+      const { body } = await server().get(`/api/email/campaigns/${campaign.id}`).set('Cookie', authCookie).expect(200);
       expect(body.campaign.status).toBe('interrupted');
 
-      await server().post(`/api/email/campaigns/${body.campaign.id}/retry`).set('Cookie', authCookie).expect(200);
-      const resumed = await waitForCompletion(body.campaign.id);
-      expect(resumed.status).toBe('sent');
+      await otherInstance.retryCampaign(campaign.id);
+      await waitForCompletion(campaign.id);
+      expect(sendBatch.mock.calls.map(([messages]) => messages.map((message) => message.to))).toEqual([
+        ['x@example.com'],
+      ]);
+    });
+
+    it('resends an unfinished batch with its original idempotency key', async () => {
+      const service = app.get(EmailService);
+      const campaignRepository = app.get(EmailCampaignRepository);
+      jest.spyOn(campaignRepository, 'recordOutcomes').mockRejectedValueOnce(new Error('database blip'));
+      const logger = app.get(LoggerRepository);
+      jest.spyOn(logger, 'error').mockImplementation(() => {});
+
+      const campaign = await createCampaign(['x@example.com']);
+      await waitForCompletion(campaign.id);
+      const firstKey = sendBatch.mock.calls[0][1]?.idempotencyKey;
+
+      await service.retryCampaign(campaign.id);
+      await waitForCompletion(campaign.id);
+      expect(sendBatch).toHaveBeenCalledTimes(2);
+      expect(sendBatch.mock.calls[1][1]?.idempotencyKey).toBe(firstKey);
     });
   });
 });

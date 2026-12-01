@@ -1,4 +1,5 @@
 import { pixelBasedPreset, Renderer, toPlainText } from '@better-svelte-email/server';
+import { randomBytes } from 'node:crypto';
 import type { Component } from 'svelte';
 import Invite from './emails/invite.svelte';
 import MarkdownEmail from './emails/markdown.svelte';
@@ -41,7 +42,6 @@ export interface MarkdownEmailInput {
 export type MarkdownEmailTemplate = (variables: EmailVariables) => RenderedEmail;
 
 const VARIABLE = /\{\{\s*(name|email)\s*(?:\|([^}]*))?\}\}/g;
-const SLOT = /YVAR(\d+)YEND/g;
 
 const escapeHtml = (value: string) =>
   value
@@ -63,31 +63,50 @@ export const fillEmailVariables = (template: string, variables: EmailVariables):
     resolveSlot({ variable, fallback: fallback?.trim() ?? '' }, variables),
   );
 
+const unusedNamespace = (sources: string[]) => {
+  const haystack = sources.join('\n').toLowerCase();
+  for (;;) {
+    const namespace = `yv${randomBytes(6).toString('hex')}`;
+    if (!haystack.includes(namespace)) {
+      return namespace;
+    }
+  }
+};
+
 /**
- * Renders once and personalises per recipient: variables become inert alphanumeric
- * slots that survive markdown, URL encoding and the Tailwind inliner, so a broadcast
- * to thousands of users costs one Svelte render instead of one per recipient.
+ * Renders once and personalises per recipient: variables become alphanumeric slot tokens
+ * (under a namespace absent from the input) that survive markdown, URL encoding, the
+ * Tailwind inliner and plain-text upper-casing, so a broadcast to thousands of users
+ * costs one Svelte render. Slots inside link and image URLs are marked separately so
+ * their values are URI-encoded rather than only HTML-escaped.
  */
 export const compileMarkdownEmail = async ({
   subject,
   markdown,
   preview,
 }: MarkdownEmailInput): Promise<MarkdownEmailTemplate> => {
+  const namespace = unusedNamespace([subject, markdown, preview ?? '']);
   const slots: Slot[] = [];
   const toSlots = (source: string) =>
     source.replaceAll(VARIABLE, (_, variable: keyof EmailVariables, fallback?: string) => {
       slots.push({ variable, fallback: fallback?.trim() ?? '' });
-      return `YVAR${slots.length - 1}YEND`;
+      return `${namespace}t${slots.length - 1}x`;
     });
+  const markUrlSlots = (href: string) =>
+    href.replaceAll(new RegExp(String.raw`${namespace}t(\d+)x`, 'g'), `${namespace}u$1x`);
+  const slotPattern = new RegExp(String.raw`${namespace}([tu])(\d+)x`, 'gi');
 
   const htmlBody = await renderer.render(MarkdownEmail, {
-    props: { preview: toSlots(preview || subject), html: markdownToEmailHtml(toSlots(markdown)) },
+    props: { preview: toSlots(preview || subject), html: markdownToEmailHtml(toSlots(markdown), markUrlSlots) },
   });
   const textBody = toPlainText(htmlBody);
 
   return (variables) => {
-    const fill = (source: string, encode: (value: string) => string) =>
-      source.replaceAll(SLOT, (_, index: string) => encode(resolveSlot(slots[Number(index)]!, variables)));
+    const fill = (source: string, encodeText: (value: string) => string) =>
+      source.replaceAll(slotPattern, (_, context: string, index: string) => {
+        const value = resolveSlot(slots[Number(index)]!, variables);
+        return context.toLowerCase() === 'u' ? encodeText(encodeURIComponent(value)) : encodeText(value);
+      });
     return {
       subject: fillEmailVariables(subject, variables),
       htmlBody: fill(htmlBody, escapeHtml),

@@ -85,21 +85,33 @@
 
   $effect(() => {
     const q = search.trim();
+    results = [];
+    searching = false;
     if (!q) {
-      results = [];
       return;
     }
+    let cancelled = false;
     const timer = setTimeout(async () => {
       searching = true;
       try {
-        results = (await listUsers({ q, limit: '8' })).items;
+        const page = await listUsers({ q, limit: '8' });
+        if (!cancelled) {
+          results = page.items;
+        }
       } catch (error) {
-        handleError(error, 'User search failed');
+        if (!cancelled) {
+          handleError(error, 'User search failed');
+        }
       } finally {
-        searching = false;
+        if (!cancelled) {
+          searching = false;
+        }
       }
     }, 250);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   });
 
   $effect(() => {

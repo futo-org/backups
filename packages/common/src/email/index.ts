@@ -1,1 +1,1 @@
-export { EmailRepository, type EmailMessage, type EmailSendResult } from './email.repository.js';
+export { EmailRepository, type EmailMessage, type EmailSendOptions, type EmailSendResult } from './email.repository.js';

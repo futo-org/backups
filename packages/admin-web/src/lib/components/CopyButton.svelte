@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { handleError } from '$lib/utils/handle-error';
   import { IconButton, toastManager } from '@immich/ui';
   import { mdiContentCopy } from '@mdi/js';
 
@@ -7,8 +8,12 @@
   const { value, label = 'Copy' }: Props = $props();
 
   const copy = async () => {
-    await navigator.clipboard.writeText(value);
-    toastManager.success('Copied to clipboard');
+    try {
+      await navigator.clipboard.writeText(value);
+      toastManager.success('Copied to clipboard');
+    } catch (error) {
+      handleError(error, 'Could not copy to the clipboard; check the browser permission');
+    }
   };
 </script>
 

@@ -9,15 +9,15 @@
   import { formatDateTime, formatRelative } from '$lib/utils/format';
   import { Input, Link, Table, TableBody, TableCell, TableHeader, TableHeading, TableRow } from '@immich/ui';
   import { mdiMagnify } from '@mdi/js';
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import UserStatusBadge from './UserStatusBadge.svelte';
 
   const SEARCH_DEBOUNCE_MS = 300;
 
-  const initialQuery = (page.url.searchParams.get('q') ?? '').trim();
+  const urlQuery = $derived((page.url.searchParams.get('q') ?? '').trim());
 
-  let search = $state(initialQuery);
-  let query = $state(initialQuery);
+  let search = $state(untrack(() => urlQuery));
+  let query = $state('');
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const list = new CursorList<UserDto>(
@@ -25,23 +25,32 @@
     'Failed to load users',
   );
 
-  onMount(() => list.reload());
+  $effect(() => {
+    const next = urlQuery;
+    untrack(() => {
+      if (search.trim() !== next) {
+        clearTimeout(timer);
+        search = next;
+      }
+      query = next;
+      void list.reload();
+    });
+  });
+
   onDestroy(() => clearTimeout(timer));
 
   const applySearch = async () => {
     const next = search.trim();
-    if (next === query) {
+    if (next === urlQuery) {
       return;
     }
-    query = next;
     const url = new URL(page.url);
-    if (query) {
-      url.searchParams.set('q', query);
+    if (next) {
+      url.searchParams.set('q', next);
     } else {
       url.searchParams.delete('q');
     }
     await goto(url, { replaceState: true, keepFocus: true, noScroll: true });
-    await list.reload();
   };
 
   const onSearchInput = () => {
@@ -65,7 +74,9 @@
 
 {#if list.items.length === 0}
   <EmptyState
-    loading={!list.loaded || list.loading}
+    loading={list.pending || list.loading}
+    failed={list.failed}
+    onRetry={() => list.reload()}
     message={query ? 'No users match this search.' : 'No users yet.'}
   />
 {:else}

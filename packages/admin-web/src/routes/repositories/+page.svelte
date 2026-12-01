@@ -70,7 +70,9 @@
 
 {#if list.items.length === 0}
   <EmptyState
-    loading={!list.loaded || list.loading}
+    loading={list.pending || list.loading}
+    failed={list.failed}
+    onRetry={() => list.reload()}
     message={userId ? 'This user has no repositories.' : 'No repositories yet.'}
   />
 {:else}

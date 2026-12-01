@@ -40,16 +40,25 @@
 
   const enabledCount = $derived(users.filter((user) => user.value).length);
 
+  let failed = $state(false);
+
   const load = async (key: string) => {
     loaded = false;
+    failed = false;
     try {
       const [{ flags }, { items }] = await Promise.all([listFeatures(), listFeatureUsers(key)]);
+      if (key !== flag) {
+        return;
+      }
       definition = flags.find((candidate) => candidate.key === key) ?? null;
       users = items;
-    } catch (error) {
-      handleError(error, 'Failed to load the feature flag');
-    } finally {
       loaded = true;
+    } catch (error) {
+      if (key !== flag) {
+        return;
+      }
+      failed = true;
+      handleError(error, 'Failed to load the feature flag');
     }
   };
 
@@ -122,7 +131,12 @@
 {/if}
 
 {#if users.length === 0}
-  <EmptyState loading={!loaded} message="No user has an override for this flag." />
+  <EmptyState
+    loading={!loaded && !failed}
+    {failed}
+    onRetry={() => load(flag)}
+    message="No user has an override for this flag."
+  />
 {:else}
   <div class="overflow-x-auto">
     <Table striped spacing="small">

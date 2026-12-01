@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { listEmailCampaigns, type EmailCampaignDto } from '$lib/api/fetch-client';
+  import { getEmailCampaign, listEmailCampaigns, type EmailCampaignDto } from '$lib/api/fetch-client';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import LoadMore from '$lib/components/LoadMore.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
@@ -15,13 +15,22 @@
     'Failed to load email campaigns',
   );
 
+  const refreshSending = async () => {
+    const sending = list.items.filter((campaign) => campaign.status === 'sending');
+    const updates = await Promise.allSettled(sending.map((campaign) => getEmailCampaign(campaign.id)));
+    const byId = new Map(
+      updates.flatMap((update) =>
+        update.status === 'fulfilled' ? [[update.value.campaign.id, update.value.campaign]] : [],
+      ),
+    );
+    if (byId.size > 0) {
+      list.items = list.items.map((campaign) => byId.get(campaign.id) ?? campaign);
+    }
+  };
+
   onMount(() => {
     void list.reload();
-    const timer = setInterval(() => {
-      if (list.items.some((campaign) => campaign.status === 'sending')) {
-        void list.reload();
-      }
-    }, 3000);
+    const timer = setInterval(() => void refreshSending(), 3000);
     return () => clearInterval(timer);
   });
 </script>
@@ -33,7 +42,7 @@
 </PageHeader>
 
 {#if list.items.length === 0}
-  <EmptyState loading={!list.loaded} message="No emails sent yet." />
+  <EmptyState loading={list.pending} failed={list.failed} onRetry={() => list.reload()} message="No emails sent yet." />
 {:else}
   <div class="overflow-x-auto">
     <Table striped spacing="small">

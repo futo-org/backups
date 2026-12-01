@@ -29,6 +29,9 @@ export class EmailCampaignRecipientTable {
   error!: string | null;
 
   @Column({ nullable: true })
+  batchKey!: string | null;
+
+  @Column({ nullable: true })
   providerMessageId!: string | null;
 
   @Column({ type: 'timestamp with time zone', nullable: true })

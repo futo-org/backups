@@ -73,9 +73,11 @@
     busy = true;
     try {
       const response = await updateUser(user.id, { disabled });
-      detail.user = response.user;
-      if (disabled) {
-        sessionsVersion++;
+      if (params.id === user.id && detail?.user.id === user.id) {
+        detail.user = response.user;
+        if (disabled) {
+          sessionsVersion++;
+        }
       }
       toastManager.success(disabled ? 'User disabled' : 'User enabled');
     } catch (error) {

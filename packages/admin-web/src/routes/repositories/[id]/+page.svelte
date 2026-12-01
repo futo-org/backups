@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { goto } from '$app/navigation';
-  import { deleteRepository, getRepository, repositoryUrl, type RepositoryAdminDto } from '$lib/api/fetch-client';
+  import { getRepository, repositoryUrl, type RepositoryAdminDto } from '$lib/api/fetch-client';
   import BooleanBadge from '$lib/components/BooleanBadge.svelte';
   import CopyButton from '$lib/components/CopyButton.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
@@ -88,28 +87,6 @@
       busy = false;
     }
   };
-
-  const remove = async (current: RepositoryAdminDto) => {
-    const confirmed = await modalManager.showDialog({
-      title: 'Delete repository',
-      prompt: `Permanently delete ${current.name} owned by ${current.user.email}? Its backups are lost and this cannot be undone.`,
-      confirmText: 'Delete',
-      confirmColor: 'danger',
-    });
-    if (!confirmed) {
-      return;
-    }
-    busy = true;
-    try {
-      await deleteRepository(current.id);
-      toastManager.success('Repository deleted');
-      await goto('/repositories');
-    } catch (error) {
-      handleError(error, 'Failed to delete the repository');
-    } finally {
-      busy = false;
-    }
-  };
 </script>
 
 {#if repository}
@@ -123,7 +100,11 @@
       <Button leadingIcon={mdiKeyOutline} variant="outline" disabled={busy} onclick={() => mintUrl(current)}
         >Mint restic URL</Button
       >
-      <Button leadingIcon={mdiDeleteOutline} color="danger" disabled={busy} onclick={() => remove(current)}
+      <Button
+        leadingIcon={mdiDeleteOutline}
+        color="danger"
+        disabled
+        title="Repository deletion is not implemented in yucca-admin-api yet (it must also remove the S3 data)"
         >Delete</Button
       >
     {/snippet}

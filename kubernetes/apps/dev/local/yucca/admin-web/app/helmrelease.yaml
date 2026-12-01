@@ -21,15 +21,23 @@ spec:
     remediation:
       retries: 3
   values:
-    # DEV-ONLY: Tilt runs the image's `dev` target (vite dev server as uid 1000
-    # on :5174, proxying /api itself) and live-syncs source into it, so drop
-    # the nginx config, the uid-101 context and the read-only rootfs.
+    # DEV-ONLY (applied by Tilt via dev_values): the image's `dev` target runs
+    # the vite dev server as root on :5174 with a root-owned /app, proxying /api
+    # itself, and Tilt live-syncs source into it. So drop the nginx config, the
+    # chart's uid-101 context (seccomp only, like Tilt's other dev pods) and
+    # the read-only rootfs. No image pin: Tilt injects the image it built.
     containerSecurityContext:
       allowPrivilegeEscalation: false
       readOnlyRootFilesystem: false
       capabilities:
         drop: [ALL]
-    podSecurityContext: null
+    # Helm merges maps, so the chart's uid-101 keys must be nulled, not omitted.
+    podSecurityContext:
+      runAsNonRoot: null
+      runAsUser: null
+      runAsGroup: null
+      seccompProfile:
+        type: RuntimeDefault
     nginx:
       enabled: false
     volumes: []
@@ -46,6 +54,3 @@ spec:
       periodSeconds: 5
       timeoutSeconds: 10
       failureThreshold: 60
-    image:
-      repository: ghcr.io/futo-org/backups/admin-web
-      tag: 0.0.1

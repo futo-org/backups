@@ -11,6 +11,8 @@ export async function up(db: Kysely<any>): Promise<void> {
   "recipientCount" integer NOT NULL,
   "createdAt" timestamp with time zone NOT NULL DEFAULT now(),
   "completedAt" timestamp with time zone,
+  "leaseOwner" character varying,
+  "leaseExpiresAt" timestamp with time zone,
   CONSTRAINT "emailCampaigns_pkey" PRIMARY KEY ("id")
 );`.execute(db);
   await sql`CREATE TABLE "emailCampaignRecipients" (
@@ -21,6 +23,7 @@ export async function up(db: Kysely<any>): Promise<void> {
   "name" character varying NOT NULL,
   "status" character varying NOT NULL DEFAULT 'pending',
   "error" text,
+  "batchKey" character varying,
   "providerMessageId" character varying,
   "sentAt" timestamp with time zone,
   CONSTRAINT "emailCampaignRecipients_campaignId_fkey" FOREIGN KEY ("campaignId") REFERENCES "emailCampaigns" ("id") ON UPDATE CASCADE ON DELETE CASCADE,

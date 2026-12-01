@@ -5,6 +5,7 @@ import { Mocks, newMocks } from '../../test/mocks.js';
 // The repository reads its env when imported, so set it before loading it.
 process.env.RESEND_API_URL = 'https://resend.test';
 process.env.RESEND_API_KEY = 're_test';
+process.env.RESEND_MIN_REQUEST_INTERVAL_MS = '0';
 const { EmailRepository } = await import('@common/server/email');
 
 const message = (to: string): EmailMessage => ({
@@ -58,6 +59,17 @@ describe('EmailRepository', () => {
       ]);
     });
 
+    it('retries a rate-limited request after the advertised delay', async () => {
+      fetchMock
+        .mockResolvedValueOnce(new Response('slow down', { status: 429, headers: { 'retry-after': '0' } }))
+        .mockResolvedValueOnce(json(200, { id: 'email-1' }));
+
+      await sut.send(message('user@example.com'));
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(mocks.logger.warn).toHaveBeenCalledTimes(1);
+    });
+
     it('throws when Resend rejects the email', async () => {
       fetchMock.mockResolvedValue(json(422, { statusCode: 422, name: 'validation_error', message: 'bad to' }));
 
@@ -75,6 +87,23 @@ describe('EmailRepository', () => {
       expect(results).toEqual([
         { to: 'a@example.com', errorCode: 0, message: 'email-1' },
         { to: 'b@example.com', errorCode: 0, message: 'email-2' },
+      ]);
+    });
+
+    it('sends a distinct idempotency key per chunk', async () => {
+      fetchMock.mockImplementation((_url, init) => {
+        const body = JSON.parse(init?.body as string) as unknown[];
+        return Promise.resolve(json(200, { data: body.map((_, i) => ({ id: `email-${i}` })) }));
+      });
+
+      await sut.sendBatch(
+        Array.from({ length: 101 }, (_, i) => message(`user${i}@example.com`)),
+        { idempotencyKey: 'campaign-1/batch-1' },
+      );
+
+      expect(calls().map(({ headers }) => headers['Idempotency-Key'])).toEqual([
+        'campaign-1/batch-1/0',
+        'campaign-1/batch-1/1',
       ]);
     });
 

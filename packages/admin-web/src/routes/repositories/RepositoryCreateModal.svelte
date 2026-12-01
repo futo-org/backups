@@ -33,29 +33,40 @@
   let site = $state('');
   let worm = $state(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let searchGeneration = 0;
 
-  onDestroy(() => clearTimeout(timer));
+  onDestroy(() => {
+    clearTimeout(timer);
+    searchGeneration++;
+  });
 
-  const searchUsers = async () => {
+  const searchUsers = async (generation: number) => {
     const q = search.trim();
-    if (!q) {
-      results = [];
-      return;
-    }
     try {
       const { items } = await listUsers({ q, limit: '8' });
-      results = items;
+      if (generation === searchGeneration) {
+        results = items;
+      }
     } catch (error) {
-      handleError(error, 'Failed to search users');
+      if (generation === searchGeneration) {
+        handleError(error, 'Failed to search users');
+      }
     }
   };
 
   const onSearchInput = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => void searchUsers(), SEARCH_DEBOUNCE_MS);
+    const generation = ++searchGeneration;
+    if (!search.trim()) {
+      results = [];
+      return;
+    }
+    timer = setTimeout(() => void searchUsers(generation), SEARCH_DEBOUNCE_MS);
   };
 
   const selectOwner = (user: UserDto) => {
+    clearTimeout(timer);
+    searchGeneration++;
     ownerId = user.id;
     ownerEmail = user.email;
     search = '';

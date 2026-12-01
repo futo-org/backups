@@ -46,6 +46,7 @@
   let sending = $state(false);
   let layout = $state<'split' | 'write' | 'preview'>('split');
   let showHelp = $state(false);
+  let resetGeneration = $state(0);
 
   const auth = $derived(page.data.auth);
 
@@ -63,6 +64,7 @@
         };
       } catch (error) {
         handleError(error, 'Failed to load the campaign to duplicate');
+        draft = loadDraft() ?? emptyDraft();
       }
     } else if (userIds.length > 0) {
       draft = { ...(loadDraft() ?? emptyDraft()), audience: { ...emptyAudience(), userIds } };
@@ -152,6 +154,7 @@
     if (confirmed) {
       clearDraft();
       draft = emptyDraft();
+      resetGeneration++;
       await goto('/email/compose', { replaceState: true });
     }
   };
@@ -183,7 +186,9 @@
     <Card>
       <CardHeader><CardTitle>Recipients</CardTitle></CardHeader>
       <CardBody>
-        <AudienceBuilder bind:audience={draft.audience} bind:count bind:resolving />
+        {#key resetGeneration}
+          <AudienceBuilder bind:audience={draft.audience} bind:count bind:resolving />
+        {/key}
       </CardBody>
     </Card>
 

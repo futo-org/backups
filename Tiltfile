@@ -413,8 +413,9 @@ APP_WIRING = {
     'futo-backups-bot':       {'build': 'futo-backups-bot',    'deps': ['yucca-api'], 'dev_env': True},
     # Likewise: the dev server reaches yucca-api per request, not at boot.
     'yucca-web':              {'build': 'web',                'deps': []},
-    # vite proxies /api to yucca-admin-api per request, not at boot.
-    'yucca-admin-web':        {'build': 'admin-web',          'deps': []},
+    # vite proxies /api to yucca-admin-api per request, not at boot. dev_values:
+    # the chart defaults are the prod nginx shape; the overlay swaps in vite.
+    'yucca-admin-web':        {'build': 'admin-web',          'deps': [], 'dev_values': True},
     # Stock upstream nginx serving the .well-known pointer — nothing to build,
     # nothing to wait for (it's a static file, deliberately independent of the
     # API whose URL it advertises).
