@@ -29,9 +29,15 @@ const renderEmail = async (subject: string, component: Component<any>, props: Re
 export const renderInviteEmail = (props: InviteEmailProps): Promise<RenderedEmail> =>
   renderEmail("You're invited to FUTO Backups", Invite, { ...props });
 
-export const EMAIL_VARIABLES = ['name', 'email'] as const;
+export const EMAIL_VARIABLES = ['name', 'email', 'inviteCode', 'inviteUrl'] as const;
 
-export type EmailVariables = Record<(typeof EMAIL_VARIABLES)[number], string> & { unsubscribeUrl?: string };
+export interface EmailVariables {
+  name: string;
+  email: string;
+  inviteCode?: string;
+  inviteUrl?: string;
+  unsubscribeUrl?: string;
+}
 
 export interface MarkdownEmailInput {
   subject: string;
@@ -42,7 +48,12 @@ export interface MarkdownEmailInput {
 
 export type MarkdownEmailTemplate = (variables: EmailVariables) => RenderedEmail;
 
-const VARIABLE = /\{\{\s*(name|email)\s*(?:\|([^}]*))?\}\}/g;
+const VARIABLE = /\{\{\s*(name|email|inviteCode|inviteUrl)\s*(?:\|([^}]*))?\}\}/g;
+const INVITE_VARIABLE = /\{\{\s*(?:inviteCode|inviteUrl)\s*(?:\|[^}]*)?\}\}/;
+const URL_VARIABLES = new Set<SlotVariable>(['inviteUrl']);
+
+export const usesInviteVariables = ({ subject, markdown, preview }: MarkdownEmailInput): boolean =>
+  [subject, markdown, preview ?? ''].some((source) => INVITE_VARIABLE.test(source));
 
 const escapeHtml = (value: string) =>
   value
@@ -96,8 +107,15 @@ export const compileMarkdownEmail = async ({
       slots.push({ variable, fallback: fallback?.trim() ?? '' });
       return `${namespace}t${slots.length - 1}x`;
     });
-  const markUrlSlots = (href: string) =>
-    href.replaceAll(new RegExp(String.raw`${namespace}t(\d+)x`, 'g'), `${namespace}u$1x`);
+  const wholeSlot = new RegExp(String.raw`^${namespace}t(\d+)x$`);
+  const markUrlSlots = (href: string) => {
+    const whole = wholeSlot.exec(href);
+    if (whole && URL_VARIABLES.has(slots[Number(whole[1])]!.variable)) {
+      return `https://${namespace}r${whole[1]}x`;
+    }
+    return href.replaceAll(new RegExp(String.raw`${namespace}t(\d+)x`, 'g'), `${namespace}u$1x`);
+  };
+  const rawUrlPattern = new RegExp(String.raw`https://${namespace}r(\d+)x`, 'gi');
   const slotPattern = new RegExp(String.raw`${namespace}(?:([tu])(\d+)|unsub)x`, 'gi');
 
   const htmlBody = await renderer.render(MarkdownEmail, {
@@ -111,13 +129,17 @@ export const compileMarkdownEmail = async ({
 
   return (variables) => {
     const fill = (source: string, encodeText: (value: string) => string) =>
-      source.replaceAll(slotPattern, (_, context: string | undefined, index: string | undefined) => {
-        if (context === undefined) {
-          return encodeText(variables.unsubscribeUrl ?? '');
-        }
-        const value = resolveSlot(slots[Number(index)]!, variables);
-        return context.toLowerCase() === 'u' ? encodeText(encodeURIComponent(value)) : encodeText(value);
-      });
+      source
+        .replaceAll(rawUrlPattern, (_, index: string) =>
+          encodeText(resolveSlot(slots[Number(index)]!, variables) || '#'),
+        )
+        .replaceAll(slotPattern, (_, context: string | undefined, index: string | undefined) => {
+          if (context === undefined) {
+            return encodeText(variables.unsubscribeUrl ?? '');
+          }
+          const value = resolveSlot(slots[Number(index)]!, variables);
+          return context.toLowerCase() === 'u' ? encodeText(encodeURIComponent(value)) : encodeText(value);
+        });
     return {
       subject: fillEmailVariables(subject, variables),
       htmlBody: fill(htmlBody, escapeHtml),

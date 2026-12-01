@@ -40,6 +40,12 @@ count: `POST /email/campaigns` refuses with 409 if the audience resolved differe
   HTML is escaped and only http(s)/mailto links survive; `[label](url "button")` renders a
   call-to-action button. `POST /email/preview` returns exactly what is sent, which is what the
   composer's live preview shows.
+- **Invites**: `{{inviteCode}}` and `{{inviteUrl}}` are filled from the recipient's unused allowlist
+  entry (`${WEB_BASE_URL}/login/invite?code=…`, which prefills the code), so
+  `[Join the beta]({{inviteUrl}} "button")` gives each pending person their own invite button. A
+  campaign using them is refused if any recipient has no unused invite (the composer offers them once
+  "Pending allowlist" is selected). Each delivered invite marks its allowlist entry `invited` and
+  stamps `inviteEmailSentAt`, as the invite flow does.
 - **Delivery**: one `emailCampaignRecipients` row per address. Pending rows are grouped into
   persisted batches of up to 100 (`batchKey`), and each batch is sent with the Resend
   `Idempotency-Key` derived from the campaign id and `batchKey`. Resend accepts or rejects a batch as a whole. A batch

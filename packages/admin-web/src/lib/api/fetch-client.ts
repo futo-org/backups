@@ -388,12 +388,16 @@ export type EmailRecipientDto = {
     email: string;
     name: string;
     userId: string | null;
+    /** Unused allowlist invite code for this address, if any */
+    inviteCode: string | null;
 };
 export type EmailAudienceResponseDto = {
     /** Recipients after suppressions */
     count: number;
     /** Addresses left out because they unsubscribed, complained or bounced */
     suppressedCount: number;
+    /** Recipients with no unused allowlist invite; {{inviteCode}}/{{inviteUrl}} would be empty for them */
+    withoutInviteCount: number;
     /** First recipients, sorted by email */
     sample: EmailRecipientDto[];
 };

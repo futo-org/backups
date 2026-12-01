@@ -465,4 +465,43 @@ describe('EmailController (e2e)', () => {
         .expect(400);
     });
   });
+  describe('invite buttons', () => {
+    it('sends each pending allowlist entry its own invite and marks it invited', async () => {
+      await testUtils.createAllowlistEntry({ email: 'staged@example.com', inviteCode: 'STAGED0001' });
+      await testUtils.createUser({ email: 'member@example.com', name: 'Member' });
+
+      const { body: resolved } = await server()
+        .post('/api/email/audience')
+        .set('Cookie', authCookie)
+        .send({ audience: audience({ allowlistPending: true, allUsers: true }) })
+        .expect(200);
+      expect(resolved).toEqual(expect.objectContaining({ count: 2, withoutInviteCount: 1 }));
+
+      const send = (extra: object) =>
+        server()
+          .post('/api/email/campaigns')
+          .set('Cookie', authCookie)
+          .send({
+            category: 'transactional',
+            subject: 'You are in',
+            markdown: 'Your code is {{inviteCode}}\n\n[Join the beta]({{inviteUrl}} "button")',
+            ...extra,
+          });
+
+      await send({ audience: audience({ allowlistPending: true, allUsers: true }), expectedRecipientCount: 2 }).expect(
+        400,
+      );
+      const { body } = await send({ audience: audience({ allowlistPending: true }), expectedRecipientCount: 1 }).expect(
+        201,
+      );
+      await waitForCompletion(body.campaign.id);
+
+      const [[message]] = sendBatch.mock.calls[0];
+      expect(message.to).toBe('staged@example.com');
+      expect(message.htmlBody).toContain('/login/invite?code=STAGED0001');
+      expect(await testUtils.getAllowlistEntry('staged@example.com')).toEqual(
+        expect.objectContaining({ invited: true, inviteEmailSentAt: expect.any(Date) }),
+      );
+    });
+  });
 });

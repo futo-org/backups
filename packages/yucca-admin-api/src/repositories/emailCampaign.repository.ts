@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Insertable, Kysely, sql, Transaction, Updateable } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { randomUUID } from 'node:crypto';
-import { AudienceMember } from 'src/repositories/emailAudience.repository.js';
+import { Recipient } from 'src/repositories/emailAudience.repository.js';
 import { DB } from 'src/schema/index.js';
 import { EmailCampaignStage, EmailCampaignTable } from 'src/schema/tables/emailCampaign.table.js';
 import { EmailCampaignRecipientStatus } from 'src/schema/tables/emailCampaignRecipient.table.js';
@@ -11,7 +11,7 @@ import { toCursorPage } from 'src/utils/pagination.js';
 
 const INSERT_CHUNK = 1000;
 
-const insertRecipients = async (tx: Transaction<DB>, campaignId: string, recipients: AudienceMember[]) => {
+const insertRecipients = async (tx: Transaction<DB>, campaignId: string, recipients: Recipient[]) => {
   for (let offset = 0; offset < recipients.length; offset += INSERT_CHUNK) {
     await tx
       .insertInto('emailCampaignRecipients')
@@ -24,6 +24,7 @@ export interface PendingRecipient {
   id: string;
   email: string;
   name: string;
+  inviteCode: string | null;
 }
 
 const countByStatus = (status: EmailCampaignRecipientStatus) =>
@@ -48,7 +49,7 @@ export class EmailCampaignRepository {
       .groupBy('emailCampaigns.id');
   }
 
-  create(campaign: Insertable<EmailCampaignTable>, recipients: AudienceMember[]) {
+  create(campaign: Insertable<EmailCampaignTable>, recipients: Recipient[]) {
     return this.db.transaction().execute(async (tx) => {
       const { id } = await tx.insertInto('emailCampaigns').values(campaign).returning('id').executeTakeFirstOrThrow();
       await insertRecipients(tx, id, recipients);
@@ -69,7 +70,7 @@ export class EmailCampaignRepository {
 
   finalizeDraft(
     id: string,
-    recipients: AudienceMember[],
+    recipients: Recipient[],
     next: { stage: 'scheduled' | 'dispatched'; scheduledAt: Date | null },
   ): Promise<boolean> {
     return this.db.transaction().execute(async (tx) => {
@@ -225,7 +226,7 @@ export class EmailCampaignRepository {
       const pending = () =>
         tx
           .selectFrom('emailCampaignRecipients')
-          .select(['id', 'email', 'name', 'batchKey'])
+          .select(['id', 'email', 'name', 'inviteCode', 'batchKey'])
           .where('campaignId', '=', campaignId)
           .where('status', '=', 'pending')
           .orderBy('email', 'asc');
@@ -275,8 +276,17 @@ export class EmailCampaignRepository {
   recordOutcomes(
     sent: Array<{ id: string; providerMessageId: string }>,
     failed: Array<{ id: string; error: string; keepBatch: boolean }>,
+    deliveredInviteCodes: string[] = [],
   ) {
     return this.db.transaction().execute(async (tx) => {
+      if (deliveredInviteCodes.length > 0) {
+        await tx
+          .updateTable('userAllowlist')
+          .set({ invited: true, inviteEmailSentAt: sql<Date>`coalesce("inviteEmailSentAt", now())` })
+          .where('inviteCode', 'in', deliveredInviteCodes)
+          .where('inviteUsed', '=', false)
+          .execute();
+      }
       for (const { id, providerMessageId } of sent) {
         await tx
           .updateTable('emailCampaignRecipients')

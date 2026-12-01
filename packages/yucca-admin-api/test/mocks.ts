@@ -73,6 +73,7 @@ export const newEmailAudienceRepositoryMock = (): jest.Mocked<RepositoryInterfac
     usersWithFlag: jest.fn().mockResolvedValue([]),
     usersWithConnectionTypes: jest.fn().mockResolvedValue([]),
     allowlistPending: jest.fn().mockResolvedValue([]),
+    pendingInviteCodes: jest.fn().mockResolvedValue(new Map<string, string>()),
   };
 };
 

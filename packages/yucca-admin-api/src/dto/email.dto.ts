@@ -38,6 +38,7 @@ const EmailRecipientSchema = z
     email: z.string(),
     name: z.string(),
     userId: z.string().nullable(),
+    inviteCode: z.string().nullable().describe('Unused allowlist invite code for this address, if any'),
   })
   .meta({ id: 'EmailRecipientDto' });
 
@@ -49,6 +50,9 @@ const EmailAudienceResponseSchema = z
   .object({
     count: z.number().describe('Recipients after suppressions'),
     suppressedCount: z.number().describe('Addresses left out because they unsubscribed, complained or bounced'),
+    withoutInviteCount: z
+      .number()
+      .describe('Recipients with no unused allowlist invite; {{inviteCode}}/{{inviteUrl}} would be empty for them'),
     sample: z.array(EmailRecipientSchema).describe('First recipients, sorted by email'),
   })
   .meta({ id: 'EmailAudienceResponseDto' });

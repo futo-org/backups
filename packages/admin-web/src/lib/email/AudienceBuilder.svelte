@@ -39,10 +39,17 @@
     audience: Audience;
     category: EmailCategory | null;
     count?: number | null;
+    withoutInvite?: number;
     resolving?: boolean;
   };
 
-  let { audience = $bindable(), category, count = $bindable(null), resolving = $bindable(false) }: Props = $props();
+  let {
+    audience = $bindable(),
+    category,
+    count = $bindable(null),
+    withoutInvite = $bindable(0),
+    resolving = $bindable(false),
+  }: Props = $props();
 
   let flags = $state<FeatureFlagDefDto[]>([]);
   let picked = $state<Record<string, Pick<UserDto, 'email' | 'name'>>>({});
@@ -122,6 +129,7 @@
     if (isAudienceEmpty(snapshot)) {
       resolved = null;
       count = 0;
+      withoutInvite = 0;
       resolving = false;
       return;
     }
@@ -133,6 +141,7 @@
         if (!cancelled) {
           resolved = result;
           count = result.count;
+          withoutInvite = result.withoutInviteCount;
           resolveError = null;
         }
       } catch (error) {
@@ -288,7 +297,13 @@
         {#each resolved.sample as recipient (recipient.email)}
           <li class="flex justify-between gap-2 border-b border-gray-200 py-1 last:border-0 dark:border-gray-800">
             <span class="truncate">{recipient.email}</span>
-            <span class="truncate text-muted">{recipient.userId ? recipient.name || '—' : 'no account'}</span>
+            <span class="truncate text-muted">
+              {recipient.inviteCode
+                ? `invite ${recipient.inviteCode}`
+                : recipient.userId
+                  ? recipient.name || '—'
+                  : 'no account'}
+            </span>
           </li>
         {/each}
       </ul>

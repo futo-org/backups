@@ -9,6 +9,10 @@ export interface AudienceMember {
   userId: string | null;
 }
 
+export interface Recipient extends AudienceMember {
+  inviteCode: string | null;
+}
+
 @Injectable()
 export class EmailAudienceRepository {
   constructor(@InjectKysely() private db: Kysely<DB>) {}
@@ -84,5 +88,18 @@ export class EmailAudienceRepository {
       )
       .execute()
       .then((rows) => rows.map((row) => ({ email: row.email!, name: '', userId: null })));
+  }
+
+  async pendingInviteCodes(emails: string[]): Promise<Map<string, string>> {
+    if (emails.length === 0) {
+      return new Map();
+    }
+    const rows = await this.db
+      .selectFrom('userAllowlist')
+      .select([sql<string>`lower("userAllowlist"."email")`.as('email'), 'userAllowlist.inviteCode'])
+      .where(sql<string>`lower("userAllowlist"."email")`, 'in', emails)
+      .where('userAllowlist.inviteUsed', '=', false)
+      .execute();
+    return new Map(rows.map((row) => [row.email, row.inviteCode]));
   }
 }

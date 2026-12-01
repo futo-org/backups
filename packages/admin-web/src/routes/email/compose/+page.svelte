@@ -60,6 +60,7 @@
   let ready = $state(false);
   let count = $state<number | null>(0);
   let resolving = $state(false);
+  let withoutInvite = $state(0);
   let sending = $state(false);
   let saving = $state(false);
   let layout = $state<'split' | 'write' | 'preview'>('split');
@@ -67,6 +68,9 @@
   let resetGeneration = $state(0);
 
   const auth = $derived(page.data.auth);
+  const usesInvite = $derived(
+    /\{\{\s*(?:inviteCode|inviteUrl)\b/.test(`${draft.subject} ${draft.preview} ${draft.markdown}`),
+  );
   const dirty = $derived(draftId !== null && JSON.stringify(draft) !== savedSnapshot);
 
   const fromCampaign = (campaign: EmailCampaignDto): EmailDraft => ({
@@ -134,6 +138,12 @@
       list.push('Choose recipients.');
     } else if (count === 0 && !resolving) {
       list.push('The audience has no recipients.');
+    }
+    if (usesInvite && withoutInvite > 0 && !resolving) {
+      list.push(
+        `${withoutInvite} recipient(s) have no pending invite, so their invite code or button would be empty. ` +
+          'Send invite emails to the pending allowlist only.',
+      );
     }
     return list;
   });
@@ -300,7 +310,13 @@
       <CardHeader><CardTitle>Recipients</CardTitle></CardHeader>
       <CardBody>
         {#key resetGeneration}
-          <AudienceBuilder bind:audience={draft.audience} category={draft.category} bind:count bind:resolving />
+          <AudienceBuilder
+            bind:audience={draft.audience}
+            category={draft.category}
+            bind:count
+            bind:withoutInvite
+            bind:resolving
+          />
         {/key}
       </CardBody>
     </Card>
@@ -380,6 +396,11 @@
                 <code>{'{{name}}'}</code>, <code>{'{{email}}'}</code>, and <code>{'{{name|fallback}}'}</code> for recipients
                 without a name (pasted addresses)
               </li>
+              <li>
+                With the pending allowlist selected: <code>{'{{inviteCode}}'}</code> and
+                <code>{'[Join the beta]({{inviteUrl}} "button")'}</code> give each person their own invite. Sending them marks
+                those entries invited.
+              </li>
               <li>Raw HTML is shown as text; only http(s) and mailto links are kept.</li>
             </ul>
           </Alert>
@@ -387,7 +408,7 @@
 
         <div class="grid gap-4 {layout === 'split' ? 'lg:grid-cols-2' : ''}">
           {#if layout !== 'preview'}
-            <MarkdownEditor bind:value={draft.markdown} />
+            <MarkdownEditor bind:value={draft.markdown} invites={draft.audience.allowlistPending} />
           {/if}
           {#if layout !== 'write'}
             <EmailPreview

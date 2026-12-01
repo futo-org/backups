@@ -131,10 +131,11 @@ describe(EmailService.name, () => {
       expect(result).toEqual({
         count: 3,
         suppressedCount: 0,
+        withoutInviteCount: 3,
         sample: [
-          { email: 'alice@example.com', name: 'Alice', userId: 'user-alice' },
-          { email: 'bob@example.com', name: 'Bob', userId: 'user-bob' },
-          { email: 'carol@example.com', name: '', userId: null },
+          { email: 'alice@example.com', name: 'Alice', userId: 'user-alice', inviteCode: null },
+          { email: 'bob@example.com', name: 'Bob', userId: 'user-bob', inviteCode: null },
+          { email: 'carol@example.com', name: '', userId: null, inviteCode: null },
         ],
       });
     });
@@ -193,8 +194,8 @@ describe(EmailService.name, () => {
       expect(mocks.emailCampaign.create).toHaveBeenCalledWith(
         expect.objectContaining({ subject: 'News', createdBy: 'admin@futo.org', recipientCount: 2, preview: null }),
         [
-          { email: 'a@example.com', name: '', userId: null },
-          { email: 'b@example.com', name: '', userId: null },
+          { email: 'a@example.com', name: '', userId: null, inviteCode: null },
+          { email: 'b@example.com', name: '', userId: null, inviteCode: null },
         ],
       );
     });
@@ -233,6 +234,59 @@ describe(EmailService.name, () => {
         'complained',
         'bounced',
       ]);
+    });
+  });
+
+  describe('invites', () => {
+    const inviteContent = { markdown: 'Code {{inviteCode}}\n\n[Join]({{inviteUrl}} "button")' };
+
+    it('attaches unused allowlist invite codes to recipients', async () => {
+      mocks.emailAudience.pendingInviteCodes.mockResolvedValue(new Map([['wait@example.com', 'WAIT123456']]));
+
+      const result = await sut.resolveAudience(
+        audience({ emails: ['wait@example.com', 'user@example.com'] }),
+        'transactional',
+      );
+
+      expect(result.withoutInviteCount).toBe(1);
+      expect(result.sample).toContainEqual(
+        expect.objectContaining({ email: 'wait@example.com', inviteCode: 'WAIT123456' }),
+      );
+    });
+
+    it('refuses an invite email when a recipient has no invite', async () => {
+      mocks.emailAudience.pendingInviteCodes.mockResolvedValue(new Map([['a@example.com', 'CODEA00000']]));
+
+      await expect(sut.createCampaign({ sub: 'admin' }, campaignDto({ ...inviteContent }))).rejects.toThrow(
+        '1 recipient(s) have no unused allowlist invite',
+      );
+    });
+
+    it('renders each invite button and marks delivered invites', async () => {
+      mocks.emailCampaign.get.mockResolvedValue(campaignRow(inviteContent) as never);
+      mocks.emailCampaign.nextBatch
+        .mockResolvedValueOnce({
+          key: 'batch-1',
+          recipients: [{ id: 'r1', email: 'w@example.com', name: '', inviteCode: 'WAIT123456' }],
+        })
+        .mockResolvedValueOnce(null);
+      mocks.email.sendBatch.mockResolvedValue([{ to: 'w@example.com', errorCode: 0, message: 'msg-1' }]);
+
+      await sut.dispatch('campaign-1');
+
+      const [[message]] = mocks.email.sendBatch.mock.calls[0];
+      expect(message.htmlBody).toContain('/login/invite?code=WAIT123456');
+      expect(message.htmlBody).toContain('Code WAIT123456');
+      expect(mocks.emailCampaign.recordOutcomes).toHaveBeenCalledWith(
+        [{ id: 'r1', providerMessageId: 'msg-1' }],
+        [],
+        ['WAIT123456'],
+      );
+    });
+
+    it('shows a sample invite in previews', async () => {
+      const { html } = await sut.preview({ category: 'transactional', subject: 's', ...inviteContent });
+      expect(html).toContain('/login/invite?code=SAMPLE0000');
     });
   });
 
@@ -292,7 +346,7 @@ describe(EmailService.name, () => {
 
       expect(mocks.emailCampaign.finalizeDraft).toHaveBeenCalledWith(
         'campaign-1',
-        [{ email: 'a@example.com', name: '', userId: null }],
+        [{ email: 'a@example.com', name: '', userId: null, inviteCode: null }],
         { stage: 'scheduled', scheduledAt },
       );
       expect(mocks.emailCampaign.claim).not.toHaveBeenCalled();
@@ -325,8 +379,8 @@ describe(EmailService.name, () => {
         .mockResolvedValueOnce({
           key: 'batch-1',
           recipients: [
-            { id: 'r1', email: 'alice@example.com', name: 'Alice' },
-            { id: 'r2', email: 'bad@example.com', name: '' },
+            { id: 'r1', email: 'alice@example.com', name: 'Alice', inviteCode: null },
+            { id: 'r2', email: 'bad@example.com', name: '', inviteCode: null },
           ],
         })
         .mockResolvedValueOnce(null);
@@ -348,6 +402,7 @@ describe(EmailService.name, () => {
       expect(mocks.emailCampaign.recordOutcomes).toHaveBeenCalledWith(
         [{ id: 'r1', providerMessageId: 'msg-1' }],
         [{ id: 'r2', error: '422: Invalid recipient', keepBatch: false }],
+        [],
       );
       expect(mocks.emailCampaign.complete).toHaveBeenCalledWith('campaign-1');
       expect(mocks.emailCampaign.release).toHaveBeenCalledWith('campaign-1', 'lease-1');
@@ -356,7 +411,10 @@ describe(EmailService.name, () => {
     it('keeps the batch key when the provider outcome is ambiguous', async () => {
       mocks.emailCampaign.get.mockResolvedValue(campaignRow() as never);
       mocks.emailCampaign.nextBatch
-        .mockResolvedValueOnce({ key: 'batch-1', recipients: [{ id: 'r1', email: 'a@example.com', name: '' }] })
+        .mockResolvedValueOnce({
+          key: 'batch-1',
+          recipients: [{ id: 'r1', email: 'a@example.com', name: '', inviteCode: null }],
+        })
         .mockResolvedValueOnce(null);
       mocks.email.sendBatch.mockResolvedValue([{ to: 'a@example.com', errorCode: 1, message: 'socket hang up' }]);
 
@@ -365,6 +423,7 @@ describe(EmailService.name, () => {
       expect(mocks.emailCampaign.recordOutcomes).toHaveBeenCalledWith(
         [],
         [{ id: 'r1', error: '1: socket hang up', keepBatch: true }],
+        [],
       );
     });
 

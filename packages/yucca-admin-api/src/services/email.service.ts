@@ -1,4 +1,10 @@
-import { compileMarkdownEmail, type EmailVariables, type MarkdownEmailTemplate } from '@common/emails';
+import {
+  compileMarkdownEmail,
+  type EmailVariables,
+  type MarkdownEmailInput,
+  type MarkdownEmailTemplate,
+  usesInviteVariables,
+} from '@common/emails';
 import { featureFlagByKey } from '@common/server';
 import { EmailMessage, EmailRepository, signUnsubscribeToken } from '@common/server/email';
 import { LoggerRepository } from '@common/server/otel';
@@ -34,7 +40,7 @@ import {
   EmailTestRequestDto,
 } from 'src/dto/email.dto.js';
 import { env } from 'src/env.js';
-import { AudienceMember, EmailAudienceRepository } from 'src/repositories/emailAudience.repository.js';
+import { AudienceMember, EmailAudienceRepository, Recipient } from 'src/repositories/emailAudience.repository.js';
 import { EmailCampaignRepository } from 'src/repositories/emailCampaign.repository.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
 import { EmailCampaignAudience } from 'src/schema/tables/emailCampaign.table.js';
@@ -43,7 +49,14 @@ import { resolveLimit } from 'src/utils/pagination.js';
 
 const SEND_BATCH_SIZE = 100;
 const AUDIENCE_SAMPLE_SIZE = 100;
-const PREVIEW_RECIPIENT = { name: 'Ada Lovelace', email: 'ada@example.com' };
+const SAMPLE_INVITE_CODE = 'SAMPLE0000';
+const PREVIEW_RECIPIENT = { name: 'Ada Lovelace', email: 'ada@example.com', inviteCode: SAMPLE_INVITE_CODE };
+
+interface Addressee {
+  email: string;
+  name: string;
+  inviteCode: string | null;
+}
 const LEASE_SECONDS = 120;
 const SCHEDULER_BATCH = 10;
 const MAX_SCHEDULE_AHEAD_MS = 366 * 24 * 60 * 60 * 1000;
@@ -52,6 +65,12 @@ const MAX_SCHEDULE_AHEAD_MS = 366 * 24 * 60 * 60 * 1000;
 // accepted by Resend, so the batch keeps its idempotency key and a retry cannot deliver it twice.
 const isDefinitiveRejection = (errorCode: number) =>
   errorCode >= 400 && errorCode < 500 && errorCode !== 409 && errorCode !== 429;
+
+const inviteUrl = (code: string) => {
+  const url = new URL('/login/invite', env.WEB_BASE_URL);
+  url.searchParams.set('code', code);
+  return url.href;
+};
 
 const validScheduledAt = (scheduledAt?: Date): Date | null => {
   if (!scheduledAt) {
@@ -95,26 +114,33 @@ export class EmailService implements OnApplicationBootstrap, OnApplicationShutdo
 
   async preview({ recipient, ...content }: EmailPreviewRequestDto): Promise<EmailPreviewResponseDto> {
     const render = await this.compile(content);
-    const { email, name } = recipient ?? PREVIEW_RECIPIENT;
-    const { subject, htmlBody, textBody } = render(this.variables(content.category, email, name));
+    const addressee = recipient ? { ...recipient, inviteCode: SAMPLE_INVITE_CODE } : PREVIEW_RECIPIENT;
+    const { subject, htmlBody, textBody } = render(this.variables(content.category, addressee));
     return { subject, html: htmlBody, text: textBody };
   }
 
   async sendTest({ to, name, ...content }: EmailTestRequestDto): Promise<void> {
     this.requireUnsubscribeSecret(content.category);
     const render = await this.compile(content);
-    await this.email.send(this.message(content.category, render, to, name ?? ''));
+    await this.email.send(
+      this.message(content.category, render, { email: to, name: name ?? '', inviteCode: SAMPLE_INVITE_CODE }),
+    );
   }
 
   async resolveAudience(audience: EmailAudience, category: EmailCategory): Promise<EmailAudienceResponseDto> {
     const { recipients, suppressedCount } = await this.resolveRecipients(audience, category);
-    return { count: recipients.length, suppressedCount, sample: recipients.slice(0, AUDIENCE_SAMPLE_SIZE) };
+    return {
+      count: recipients.length,
+      suppressedCount,
+      withoutInviteCount: recipients.filter((recipient) => !recipient.inviteCode).length,
+      sample: recipients.slice(0, AUDIENCE_SAMPLE_SIZE),
+    };
   }
 
   async createCampaign(auth: AuthDto, dto: EmailCampaignCreateRequestDto): Promise<EmailCampaignResponseDto> {
     this.requireUnsubscribeSecret(dto.category);
     const scheduledAt = validScheduledAt(dto.scheduledAt);
-    const recipients = await this.confirmedRecipients(dto.audience, dto.category, dto.expectedRecipientCount);
+    const recipients = await this.confirmedRecipients(dto, dto.audience, dto.category, dto.expectedRecipientCount);
 
     const id = await this.campaigns.create(
       {
@@ -174,7 +200,12 @@ export class EmailService implements OnApplicationBootstrap, OnApplicationShutdo
     }
     this.requireUnsubscribeSecret(category);
     const scheduledAt = validScheduledAt(dto.scheduledAt);
-    const recipients = await this.confirmedRecipients(draft.audience, category, dto.expectedRecipientCount);
+    const recipients = await this.confirmedRecipients(
+      { subject: draft.subject, markdown: draft.markdown, ...(draft.preview ? { preview: draft.preview } : {}) },
+      draft.audience,
+      category,
+      dto.expectedRecipientCount,
+    );
 
     const stage = scheduledAt ? 'scheduled' : 'dispatched';
     if (!(await this.campaigns.finalizeDraft(id, recipients, { stage, scheduledAt }))) {
@@ -318,10 +349,21 @@ export class EmailService implements OnApplicationBootstrap, OnApplicationShutdo
     }
   }
 
-  private async confirmedRecipients(audience: EmailCampaignAudience, category: EmailCategory, expected: number) {
+  private async confirmedRecipients(
+    content: MarkdownEmailInput,
+    audience: EmailCampaignAudience,
+    category: EmailCategory,
+    expected: number,
+  ) {
     const { recipients } = await this.resolveRecipients(audience, category);
     if (recipients.length === 0) {
       throw new BadRequestException('The audience has no recipients');
+    }
+    const withoutInvite = recipients.filter((recipient) => !recipient.inviteCode).length;
+    if (usesInviteVariables(content) && withoutInvite > 0) {
+      throw new BadRequestException(
+        `${withoutInvite} recipient(s) have no unused allowlist invite, so their invite code or button would be empty`,
+      );
     }
     if (recipients.length !== expected) {
       throw new ConflictException(
@@ -338,6 +380,7 @@ export class EmailService implements OnApplicationBootstrap, OnApplicationShutdo
       return;
     }
     const render = await this.compile({ ...campaign, category });
+    const deliversInvites = usesInviteVariables({ ...campaign, preview: campaign.preview ?? undefined });
 
     for (;;) {
       if (!(await this.campaigns.renew(id, lease, LEASE_SECONDS))) {
@@ -351,7 +394,7 @@ export class EmailService implements OnApplicationBootstrap, OnApplicationShutdo
 
       const { recipients } = batch;
       const results = await this.email.sendBatch(
-        recipients.map((recipient) => this.message(category, render, recipient.email, recipient.name)),
+        recipients.map((recipient) => this.message(category, render, recipient)),
         { idempotencyKey: `campaign-${id}/${batch.key}` },
       );
 
@@ -369,7 +412,13 @@ export class EmailService implements OnApplicationBootstrap, OnApplicationShutdo
               },
             ],
       );
-      await this.campaigns.recordOutcomes(sent, failed);
+      const sentIds = new Set(sent.map((outcome) => outcome.id));
+      const deliveredInviteCodes = deliversInvites
+        ? recipients.flatMap((recipient) =>
+            sentIds.has(recipient.id) && recipient.inviteCode ? [recipient.inviteCode] : [],
+          )
+        : [];
+      await this.campaigns.recordOutcomes(sent, failed, deliveredInviteCodes);
     }
 
     await this.campaigns.complete(id);
@@ -428,16 +477,21 @@ export class EmailService implements OnApplicationBootstrap, OnApplicationShutdo
     return url.href;
   }
 
-  private variables(category: EmailCategory, email: string, name: string): EmailVariables {
-    return category === 'marketing' && env.EMAIL_UNSUBSCRIBE_SECRET
-      ? { email, name, unsubscribeUrl: this.unsubscribeUrl(email) }
-      : { email, name };
+  private variables(category: EmailCategory, { email, name, inviteCode }: Addressee): EmailVariables {
+    return {
+      email,
+      name,
+      ...(inviteCode ? { inviteCode, inviteUrl: inviteUrl(inviteCode) } : {}),
+      ...(category === 'marketing' && env.EMAIL_UNSUBSCRIBE_SECRET
+        ? { unsubscribeUrl: this.unsubscribeUrl(email) }
+        : {}),
+    };
   }
 
-  private message(category: EmailCategory, render: MarkdownEmailTemplate, to: string, name: string): EmailMessage {
-    const variables = this.variables(category, to, name);
+  private message(category: EmailCategory, render: MarkdownEmailTemplate, addressee: Addressee): EmailMessage {
+    const variables = this.variables(category, addressee);
     return {
-      to,
+      to: addressee.email,
       tag: `broadcast-${category}`,
       ...render(variables),
       ...(variables.unsubscribeUrl
@@ -454,7 +508,7 @@ export class EmailService implements OnApplicationBootstrap, OnApplicationShutdo
   private async resolveRecipients(
     audience: EmailCampaignAudience,
     category: EmailCategory,
-  ): Promise<{ recipients: AudienceMember[]; suppressedCount: number }> {
+  ): Promise<{ recipients: Recipient[]; suppressedCount: number }> {
     const flags = audience.featureFlags.map((key) => {
       const flag = featureFlagByKey(key);
       if (!flag) {
@@ -486,10 +540,14 @@ export class EmailService implements OnApplicationBootstrap, OnApplicationShutdo
       }
     }
 
-    const suppressed = await this.suppressions.suppressedAmong([...recipients.keys()], SUPPRESSED_FOR[category]);
+    const [suppressed, inviteCodes] = await Promise.all([
+      this.suppressions.suppressedAmong([...recipients.keys()], SUPPRESSED_FOR[category]),
+      this.audience.pendingInviteCodes([...recipients.keys()]),
+    ]);
     return {
       recipients: [...recipients.values()]
         .filter((recipient) => !suppressed.has(recipient.email))
+        .map((recipient) => ({ ...recipient, inviteCode: inviteCodes.get(recipient.email) ?? null }))
         .toSorted((a, b) => a.email.localeCompare(b.email)),
       suppressedCount: suppressed.size,
     };

@@ -3518,12 +3518,18 @@
           "userId": {
             "type": "string",
             "nullable": true
+          },
+          "inviteCode": {
+            "type": "string",
+            "description": "Unused allowlist invite code for this address, if any",
+            "nullable": true
           }
         },
         "required": [
           "email",
           "name",
-          "userId"
+          "userId",
+          "inviteCode"
         ]
       },
       "EmailAudienceResponseDto": {
@@ -3537,6 +3543,10 @@
             "type": "number",
             "description": "Addresses left out because they unsubscribed, complained or bounced"
           },
+          "withoutInviteCount": {
+            "type": "number",
+            "description": "Recipients with no unused allowlist invite; {{inviteCode}}/{{inviteUrl}} would be empty for them"
+          },
           "sample": {
             "type": "array",
             "items": {
@@ -3548,6 +3558,7 @@
         "required": [
           "count",
           "suppressedCount",
+          "withoutInviteCount",
           "sample"
         ]
       },

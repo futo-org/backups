@@ -26,6 +26,7 @@ export async function up(db: Kysely<any>): Promise<void> {
   "userId" uuid,
   "email" character varying NOT NULL,
   "name" character varying NOT NULL,
+  "inviteCode" character varying,
   "status" character varying NOT NULL DEFAULT 'pending',
   "error" text,
   "batchKey" character varying,

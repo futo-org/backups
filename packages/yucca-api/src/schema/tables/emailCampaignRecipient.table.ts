@@ -22,6 +22,9 @@ export class EmailCampaignRecipientTable {
   @Column()
   name!: string;
 
+  @Column({ nullable: true })
+  inviteCode!: string | null;
+
   @Column({ type: 'character varying', default: 'pending' })
   status!: Generated<EmailCampaignRecipientStatus>;
 

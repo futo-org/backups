@@ -19,9 +19,9 @@
   } from '@mdi/js';
   import { tick } from 'svelte';
 
-  type Props = { value: string; rows?: number };
+  type Props = { value: string; rows?: number; invites?: boolean };
 
-  let { value = $bindable(), rows = 22 }: Props = $props();
+  let { value = $bindable(), rows = 22, invites = false }: Props = $props();
 
   let textarea = $state<HTMLTextAreaElement | null>(null);
 
@@ -44,11 +44,19 @@
     { action: 'rule', icon: mdiMinus, label: 'Divider' },
   ];
 
-  const variables = [
+  const INVITE_BUTTON = '\n\n[Join the beta]({{inviteUrl}} "button")\n\n';
+
+  const variables = $derived([
     { value: '{{name|there}}', label: 'Name (fallback “there”)' },
     { value: '{{name}}', label: 'Name' },
     { value: '{{email}}', label: 'Email' },
-  ];
+    ...(invites
+      ? [
+          { value: '{{inviteCode}}', label: 'Invite code' },
+          { value: INVITE_BUTTON, label: 'Invite button' },
+        ]
+      : []),
+  ]);
 
   const current = (): EditorState => ({
     value,
@@ -107,7 +115,7 @@
     <div class="ml-auto w-52">
       <Select
         size="small"
-        placeholder="Insert variable"
+        placeholder={invites ? 'Insert variable or invite' : 'Insert variable'}
         options={variables}
         bind:value={variable}
         onChange={insertVariable}

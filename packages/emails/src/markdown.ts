@@ -17,8 +17,10 @@ const headingClasses: Record<number, string> = {
 };
 
 const createMarked = (rewriteUrl: UrlRewriter) => {
-  const safeUrl = (href: string) =>
-    /^(https?:|mailto:)/i.test(href.trim()) ? escapeHtml(rewriteUrl(href.trim())) : '#';
+  const safeUrl = (href: string) => {
+    const rewritten = rewriteUrl(href.trim());
+    return /^(https?:|mailto:)/i.test(rewritten) ? escapeHtml(rewritten) : '#';
+  };
 
   return new Marked({
     gfm: true,
