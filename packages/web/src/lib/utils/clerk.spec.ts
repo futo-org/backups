@@ -11,8 +11,15 @@ type ScriptOutcome = 'load' | 'error' | 'hang';
 
 const KEY = 'pk_live_Y2xlcmsuZnV0by5jbG91ZCQ';
 
-const stubDocument = (outcome: ScriptOutcome) => {
+const CLERK_JS =
+  'https://clerk.futo.cloud/npm/@clerk/clerk-js@6/dist/clerk.browser.js';
+const CLERK_UI = 'https://clerk.futo.cloud/npm/@clerk/ui@1/dist/ui.browser.js';
+
+type ScriptOutcomes = ScriptOutcome | ((src: string) => ScriptOutcome);
+
+const stubDocument = (initialOutcome: ScriptOutcomes) => {
   const scripts: FakeScript[] = [];
+  let outcome = initialOutcome;
   vi.stubGlobal('document', {
     createElement: (): FakeScript => {
       const listeners: Record<string, () => void> = {};
@@ -27,19 +34,31 @@ const stubDocument = (outcome: ScriptOutcome) => {
     head: {
       append: (script: FakeScript) => {
         scripts.push(script);
-        if (outcome !== 'hang') {
-          queueMicrotask(() => script.listeners[outcome]?.());
+        const current =
+          typeof outcome === 'function' ? outcome(script.src ?? '') : outcome;
+        if (current !== 'hang') {
+          queueMicrotask(() => script.listeners[current]?.());
         }
       },
     },
   });
-  return scripts;
+  return {
+    scripts,
+    setOutcome: (next: ScriptOutcomes) => {
+      outcome = next;
+    },
+  };
 };
 
-const stubClerk = () => {
+const ClerkUI = class {};
+
+const SIGNED_IN_USER = { id: 'user_1' };
+
+const stubClerk = (user: unknown = SIGNED_IN_USER) => {
   const calls: string[] = [];
   const clerk = {
-    load: vi.fn(() => {
+    user,
+    load: vi.fn((_options: { ui: { ClerkUI: Promise<unknown> } }) => {
       calls.push('load');
       return Promise.resolve();
     }),
@@ -47,8 +66,12 @@ const stubClerk = () => {
       calls.push('signOut');
       return afterSignOut();
     }),
+    openUserProfile: vi.fn(() => {
+      calls.push('openUserProfile');
+    }),
   };
   vi.stubGlobal('Clerk', clerk);
+  vi.stubGlobal('__internal_ClerkUICtor', ClerkUI);
   return { clerk, calls };
 };
 
@@ -93,17 +116,26 @@ describe('signOutOfClerk', () => {
     vi.restoreAllMocks();
   });
 
-  it('loads clerk-js from the frontend API with the publishable key', async () => {
-    const scripts = stubDocument('load');
-    stubClerk();
+  it('loads clerk-js and its UI from the frontend API', async () => {
+    const { scripts } = stubDocument('load');
+    const { clerk } = stubClerk();
     const { signOutOfClerk } = await importClerk();
 
     await signOutOfClerk(KEY);
 
-    expect(scripts.map((script) => script.src)).toEqual([
-      'https://clerk.futo.cloud/npm/@clerk/clerk-js@6/dist/clerk.browser.js',
-    ]);
-    expect(scripts[0].dataset.clerkPublishableKey).toBe(KEY);
+    expect(scripts.map((script) => script.src)).toEqual([CLERK_UI, CLERK_JS]);
+    expect(scripts[1].dataset.clerkPublishableKey).toBe(KEY);
+    await expect(clerk.load.mock.calls[0][0].ui.ClerkUI).resolves.toBe(ClerkUI);
+  });
+
+  it('signs out even when the Clerk UI script fails', async () => {
+    stubDocument((src) => (src === CLERK_UI ? 'error' : 'load'));
+    const { calls } = stubClerk();
+    const { signOutOfClerk } = await importClerk();
+
+    await signOutOfClerk(KEY);
+
+    expect(calls).toEqual(['load', 'signOut']);
   });
 
   it('loads Clerk before signing out and keeps Clerk from navigating', async () => {
@@ -140,11 +172,100 @@ describe('signOutOfClerk', () => {
   });
 
   it('skips Clerk for an invalid publishable key', async () => {
-    const scripts = stubDocument('load');
+    const { scripts } = stubDocument('load');
     const { signOutOfClerk } = await importClerk();
 
     await signOutOfClerk('not-a-key');
 
     expect(scripts).toHaveLength(0);
+  });
+});
+
+describe('openClerkProfile', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('opens the profile for a signed-in user', async () => {
+    stubDocument('load');
+    const { calls } = stubClerk();
+    const { openClerkProfile } = await importClerk();
+
+    await expect(openClerkProfile(KEY)).resolves.toBe(true);
+    expect(calls).toEqual(['load', 'openUserProfile']);
+  });
+
+  it('falls back when Clerk has no signed-in user', async () => {
+    stubDocument('load');
+    const { clerk } = stubClerk(null);
+    const { openClerkProfile } = await importClerk();
+
+    await expect(openClerkProfile(KEY)).resolves.toBe(false);
+    expect(clerk.openUserProfile).not.toHaveBeenCalled();
+  });
+
+  it('falls back when Clerk fails to load', async () => {
+    stubDocument('error');
+    const { clerk } = stubClerk();
+    const { openClerkProfile } = await importClerk();
+
+    await expect(openClerkProfile(KEY)).resolves.toBe(false);
+    expect(clerk.openUserProfile).not.toHaveBeenCalled();
+  });
+
+  it('falls back when the Clerk UI script fails', async () => {
+    stubDocument((src) => (src === CLERK_UI ? 'error' : 'load'));
+    const { clerk } = stubClerk();
+    const { openClerkProfile } = await importClerk();
+
+    await expect(openClerkProfile(KEY)).resolves.toBe(false);
+    expect(clerk.openUserProfile).not.toHaveBeenCalled();
+  });
+
+  it('falls back after five seconds and never opens the profile late', async () => {
+    vi.useFakeTimers();
+    const { scripts } = stubDocument('hang');
+    const { clerk } = stubClerk();
+    const { openClerkProfile } = await importClerk();
+
+    const opening = openClerkProfile(KEY);
+    await vi.advanceTimersByTimeAsync(5000);
+    await expect(opening).resolves.toBe(false);
+
+    for (const script of scripts) {
+      script.listeners.load?.();
+    }
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(clerk.openUserProfile).not.toHaveBeenCalled();
+  });
+
+  it('loads Clerk once for concurrent calls', async () => {
+    const { scripts } = stubDocument('load');
+    const { clerk } = stubClerk();
+    const { openClerkProfile, signOutOfClerk } = await importClerk();
+
+    await Promise.all([openClerkProfile(KEY), signOutOfClerk(KEY)]);
+
+    expect(scripts).toHaveLength(2);
+    expect(clerk.load).toHaveBeenCalledOnce();
+  });
+
+  it('retries loading after a failure', async () => {
+    const { scripts, setOutcome } = stubDocument('error');
+    stubClerk();
+    const { openClerkProfile } = await importClerk();
+
+    await expect(openClerkProfile(KEY)).resolves.toBe(false);
+    setOutcome('load');
+
+    await expect(openClerkProfile(KEY)).resolves.toBe(true);
+    expect(scripts).toHaveLength(4);
   });
 });
