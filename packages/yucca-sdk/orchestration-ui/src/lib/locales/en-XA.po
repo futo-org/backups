@@ -295,6 +295,10 @@ msgstr ""
 msgid "API keys"
 msgstr ""
 
+#: src/lib/components/settings/SettingsApiKeys.svelte
+msgid "API keys are only needed when this app requires sign-in, and it currently does not."
+msgstr ""
+
 #: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
 #: src/lib/components/resticEndpoints/ResticEndpointItem.svelte
 msgid "Append-only"

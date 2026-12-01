@@ -53,6 +53,7 @@ const makeGuard = (moduleConfig: { requireSession?: boolean }) => {
     { setContext: jest.fn(), warn: jest.fn() } as never,
     apiKeyRepository as never,
     { submitStructuredLog: jest.fn() } as never,
+    { get: () => moduleConfig } as never,
   );
 
   return { guard: new SessionGuard(new Reflector(), session, apiKeys), backend, apiKeyRepository };

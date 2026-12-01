@@ -3,7 +3,10 @@
   import StackList from "$lib/components/ui/StackList.svelte";
   import StackListPlaceholder from "$lib/components/ui/StackListPlaceholder.svelte";
   import Suspense from "$lib/components/util/Suspense.svelte";
-  import { useApiKeys } from "$lib/services/apiKey.service";
+  import {
+    isApiKeysUnavailable,
+    useApiKeys,
+  } from "$lib/services/apiKey.service";
   import { Button, HStack, modalManager, Stack } from "@immich/ui";
   import { mdiKeyVariant } from "@mdi/js";
   import { t } from "svelte-i18n-lingui";
@@ -26,6 +29,11 @@
   subtitle={$t`Let scripts and other tools use this app's API, for example to create restic endpoints.`}
   icon={mdiKeyVariant}
 >
+  {#if isApiKeysUnavailable(apiKeysQuery.error)}
+    <StackListPlaceholder
+      >{$t`API keys are only needed when this app requires sign-in, and it currently does not.`}</StackListPlaceholder
+    >
+  {:else}
   <Stack gap={4} class="pt-2">
     <StackList>
       <Suspense query={apiKeysQuery}>
@@ -47,4 +55,5 @@
       >
     </HStack>
   </Stack>
+  {/if}
 </Accordion>

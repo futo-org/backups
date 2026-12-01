@@ -5,7 +5,7 @@ import { ApiKeyService } from './apiKey.service.js';
 
 type Row = { id: string; name: string; keyHash: string; prefix: string; createdAt: Date; lastUsedAt: Date | null };
 
-const makeService = () => {
+const makeService = ({ requireSession = true } = {}) => {
   const rows: Row[] = [];
   const repository = {
     create: jest.fn((values: Pick<Row, 'name' | 'keyHash' | 'prefix'>) => {
@@ -21,6 +21,7 @@ const makeService = () => {
     { setContext: jest.fn(), warn: jest.fn() } as never,
     repository as never,
     { submitStructuredLog: jest.fn() } as never,
+    { get: () => ({ requireSession }) } as never,
   );
 
   return { service, rows };
@@ -46,6 +47,14 @@ describe(ApiKeyService.name, () => {
 
     expect(keys).toEqual([expect.objectContaining({ name: 'provisioning script' })]);
     expect(JSON.stringify(keys)).not.toContain(secret);
+  });
+
+  it('is not found where the host does not require sign-in, such as in Immich', async () => {
+    const { service } = makeService({ requireSession: false });
+
+    await expect(service.getApiKeys()).rejects.toThrow(NotFoundException);
+    await expect(service.createApiKey({ name: 'provisioning script' })).rejects.toThrow(NotFoundException);
+    await expect(service.removeApiKey('key-1')).rejects.toThrow(NotFoundException);
   });
 
   it('reports a missing key on revocation', async () => {

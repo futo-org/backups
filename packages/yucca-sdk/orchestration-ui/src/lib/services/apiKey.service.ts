@@ -11,11 +11,16 @@ export const apiKeyKeys = {
   all: ['api-keys'] as const,
 };
 
+export const isApiKeysUnavailable = (error: unknown) =>
+  (error as { status?: number } | null)?.status === 404;
+
 export const useApiKeys = () =>
   createQuery(
     () => ({
       queryKey: apiKeyKeys.all,
       queryFn: () => sdk.futoBackupsGetApiKeys(),
+      retry: (failureCount: number, error: Error) =>
+        !isApiKeysUnavailable(error) && failureCount < 3,
     }),
     () => queryClient,
   );

@@ -6,7 +6,7 @@ order: 7
 
 The [standalone container](/getting-started/standalone) is run by its own API, the same one its web app uses. An **API key** lets a script call that API without signing in, for example to create a [restic endpoint](/guides/restic-endpoints) for every new machine you provision.
 
-API keys only matter once the container is connected to a FUTO Backups account. Before that, and when `YUCCA_DISABLE_AUTH=true` is set, the API needs no authentication at all.
+API keys only matter once the container is connected to a FUTO Backups account. Before that the API needs no authentication at all. With `YUCCA_DISABLE_AUTH=true` it never does, so API keys are turned off entirely.
 
 ## Create a key
 

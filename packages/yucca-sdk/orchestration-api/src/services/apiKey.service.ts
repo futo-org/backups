@@ -9,6 +9,7 @@ import {
 } from '../dto/apiKey.dto.js';
 import { ApiKeyRepository } from '../repositories/apiKey.repository.js';
 import { LoggingRepository } from '../repositories/logging.repository.js';
+import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.js';
 import { ApiKeyTable } from '../schema/tables/apiKey.table.js';
 import type { CloudConfiguration, Session } from './session.service.js';
 import { TelemetryService } from './telemetry.service.js';
@@ -33,16 +34,19 @@ export class ApiKeyService {
     private readonly logger: LoggingRepository,
     private readonly repository: ApiKeyRepository,
     private readonly telemetry: TelemetryService,
+    private readonly moduleConfig: ModuleConfigRepository,
   ) {
     this.logger.setContext(ApiKeyService.name);
   }
 
   async getApiKeys(): Promise<ApiKeyListResponseDto> {
+    this.assertAvailable();
     const keys = await this.repository.getAll();
     return { keys: keys.map((key) => toDto(key)) };
   }
 
   async createApiKey(dto: ApiKeyCreateRequestDto): Promise<ApiKeyCreateResponseDto> {
+    this.assertAvailable();
     const secret = `${API_KEY_PREFIX}${randomBytes(32).toString('base64url')}`;
     const key = await this.repository.create({
       name: dto.name,
@@ -56,11 +60,18 @@ export class ApiKeyService {
   }
 
   async removeApiKey(id: string): Promise<void> {
+    this.assertAvailable();
     if (!(await this.repository.remove(id))) {
       throw new NotFoundException('API key not found');
     }
 
     this.telemetry.submitStructuredLog('Removed API key', { apiKeyId: id });
+  }
+
+  private assertAvailable() {
+    if (this.moduleConfig.get().requireSession !== true) {
+      throw new NotFoundException('API keys are only available when this instance requires sign-in');
+    }
   }
 
   async authenticate(
