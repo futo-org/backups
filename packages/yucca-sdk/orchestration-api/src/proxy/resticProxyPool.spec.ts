@@ -73,6 +73,29 @@ describe(ResticProxyPool.name, () => {
     });
   });
 
+  describe('getEndpointsProxy', () => {
+    it('creates a proxy with the endpoints listener, separate from the pooled one', async () => {
+      ResticProxyPool.throttle = throttle;
+      const pool = new ResticProxyPool();
+
+      const pooled = await pool.getProxy(apiUrl);
+      const endpoints = await pool.getEndpointsProxy(apiUrl, '0.0.0.0:22677');
+
+      expect(endpoints).not.toBe(pooled);
+      expect(create).toHaveBeenLastCalledWith(apiUrl, throttle, '0.0.0.0:22677');
+    });
+
+    it('returns the running endpoints proxy to later callers', async () => {
+      const pool = new ResticProxyPool();
+
+      const first = await pool.getEndpointsProxy(apiUrl, '0.0.0.0:22677');
+      const second = await pool.getEndpointsProxy(apiUrl, '0.0.0.0:22677');
+
+      expect(second).toBe(first);
+      expect(create).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('onModuleConfigUpdate', () => {
     it('pushes the new throttle to every running proxy', async () => {
       const pool = new ResticProxyPool();

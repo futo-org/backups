@@ -53,7 +53,19 @@ func main() {
 		os.Exit(6)
 	}
 
-	parent, err := ipc.ReportReadyFromConfig(cfg, listener.Addr())
+	var endpointsListener net.Listener
+	var endpointsAddr net.Addr
+	if cfg.EndpointsListen != "" {
+		endpointsListener, err = net.Listen("tcp", cfg.EndpointsListen)
+		if err != nil {
+			log.Error().Err(err).Msg("failed to bind endpoints listener")
+			os.Exit(8)
+		}
+
+		endpointsAddr = endpointsListener.Addr()
+	}
+
+	parent, err := ipc.ReportReadyFromConfig(cfg, listener.Addr(), endpointsAddr)
 	if err != nil {
 		log.Error().Err(err).Msg("failed to push address to parent process")
 		os.Exit(7)
@@ -66,11 +78,19 @@ func main() {
 		os.Exit(5)
 	}
 
-	handler := hlog.NewHandler(log.Logger)(hlog.MethodHandler("method")(hlog.URLHandler("path")(hlog.RemoteAddrHandler("remote_addr")(proxy))))
+	server := newServer(proxy)
+	servers := []*http.Server{server}
 
-	server := &http.Server{
-		Handler:           handler,
-		ReadHeaderTimeout: 30 * time.Second,
+	if endpointsListener != nil {
+		endpointsServer := newServer(proxy.Endpoints())
+		servers = append(servers, endpointsServer)
+
+		go func() {
+			log.Info().Str("address", endpointsListener.Addr().String()).Msg("Listening for restic endpoint requests")
+			if err := endpointsServer.Serve(endpointsListener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Fatal().Err(err).Msg("endpoints server stopped")
+			}
+		}()
 	}
 
 	if parent != nil && cfg.ProgressIntervalMs > 0 {
@@ -88,6 +108,8 @@ func main() {
 					applyThrottle(proxy, control.Throttle)
 				case ipc.ControlNetworkChanged:
 					proxy.NetworkChanged()
+				case ipc.ControlEndpoints:
+					applyEndpoints(proxy, control.Endpoints)
 				default:
 					log.Warn().Str("type", string(control.Type)).Msg("Ignored an unknown control message")
 				}
@@ -97,7 +119,9 @@ func main() {
 
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			_ = server.Shutdown(ctx)
+			for _, server := range servers {
+				_ = server.Shutdown(ctx)
+			}
 		}()
 	}
 
@@ -107,6 +131,28 @@ func main() {
 	if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal().Err(err).Msg("server stopped")
 	}
+}
+
+func newServer(handler http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           hlog.NewHandler(log.Logger)(hlog.MethodHandler("method")(hlog.URLHandler("path")(hlog.RemoteAddrHandler("remote_addr")(handler)))),
+		ReadHeaderTimeout: 30 * time.Second,
+	}
+}
+
+func applyEndpoints(handler *proxy.Handler, control *ipc.EndpointsControl) {
+	if control == nil {
+		log.Warn().Msg("Ignored an endpoints control message without endpoints")
+		return
+	}
+
+	endpoints := make([]proxy.Endpoint, 0, len(control.Endpoints))
+	for _, endpoint := range control.Endpoints {
+		endpoints = append(endpoints, proxy.Endpoint{Name: endpoint.Name, SecretHash: endpoint.SecretHash, RepositoryId: endpoint.RepositoryId})
+	}
+
+	handler.SetEndpoints(control.SessionToken, endpoints)
+	log.Info().Int("endpoints", len(endpoints)).Msg("Endpoints updated")
 }
 
 func applyThrottle(handler *proxy.Handler, throttle *ipc.ThrottleControl) {

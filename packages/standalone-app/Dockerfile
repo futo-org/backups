@@ -71,7 +71,8 @@ ENV YUCCA_CACHE_PATH="/cache"
 ENV YUCCA_UI_PATH="/app/build"
 ENV HOST="0.0.0.0"
 ENV PORT=22676
-EXPOSE 22676
+ENV YUCCA_RESTIC_ENDPOINTS_LISTEN="0.0.0.0:22677"
+EXPOSE 22676 22677
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
     CMD wget -q --spider "http://127.0.0.1:${PORT}/" || exit 1

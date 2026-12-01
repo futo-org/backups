@@ -42,6 +42,11 @@ export type ImmichIntegration = {
   };
 };
 
+export type ResticEndpointsConfig = {
+  listen: string;
+  publicUrl?: string;
+};
+
 export type ModuleConfig = {
   dialect: Dialect;
 
@@ -59,6 +64,7 @@ export type ModuleConfig = {
   requireLock?: boolean;
   developmentMode?: boolean;
   throttle?: ResticProxyThrottle;
+  resticEndpoints?: ResticEndpointsConfig;
 
   authenticate?: AuthenticateFn;
   onInternalEvent?: (event: GatewayEvent) => void;

@@ -14,11 +14,13 @@ type ControlType string
 const (
 	ControlThrottle       ControlType = "throttle"
 	ControlNetworkChanged ControlType = "network-changed"
+	ControlEndpoints      ControlType = "endpoints"
 )
 
 type Control struct {
-	Type     ControlType      `json:"type"`
-	Throttle *ThrottleControl `json:"throttle,omitempty"`
+	Type      ControlType       `json:"type"`
+	Throttle  *ThrottleControl  `json:"throttle,omitempty"`
+	Endpoints *EndpointsControl `json:"endpoints,omitempty"`
 }
 
 type ThrottleControl struct {
@@ -26,9 +28,23 @@ type ThrottleControl struct {
 	QuietHours  string `json:"quietHours"`
 }
 
+type EndpointsControl struct {
+	SessionToken string     `json:"sessionToken"`
+	Endpoints    []Endpoint `json:"endpoints"`
+}
+
+type Endpoint struct {
+	Name         string `json:"name"`
+	SecretHash   string `json:"secretHash"`
+	RepositoryId string `json:"repositoryId"`
+}
+
 type Ready struct {
 	Address string `json:"address"`
 	Port    int    `json:"port"`
+
+	EndpointsAddress string `json:"endpointsAddress,omitempty"`
+	EndpointsPort    int    `json:"endpointsPort,omitempty"`
 }
 
 func ReportReady(fd int, ready Ready) (*os.File, error) {
@@ -49,13 +65,25 @@ func ReportReady(fd int, ready Ready) (*os.File, error) {
 	return pipe, nil
 }
 
-func ReportReadyFromConfig(cfg config.Config, addr net.Addr) (*os.File, error) {
+func ReportReadyFromConfig(cfg config.Config, addr net.Addr, endpointsAddr net.Addr) (*os.File, error) {
 	tcpAddr, ok := addr.(*net.TCPAddr)
 	if !ok {
 		return nil, fmt.Errorf("expected a TCP address, got %s", addr.Network())
 	}
 
-	return ReportReady(cfg.ReadyFd, Ready{Address: addr.String(), Port: tcpAddr.Port})
+	ready := Ready{Address: addr.String(), Port: tcpAddr.Port}
+
+	if endpointsAddr != nil {
+		endpointsTcpAddr, ok := endpointsAddr.(*net.TCPAddr)
+		if !ok {
+			return nil, fmt.Errorf("expected a TCP endpoints address, got %s", endpointsAddr.Network())
+		}
+
+		ready.EndpointsAddress = endpointsAddr.String()
+		ready.EndpointsPort = endpointsTcpAddr.Port
+	}
+
+	return ReportReady(cfg.ReadyFd, ready)
 }
 
 func ReadControl(pipe *os.File, apply func(Control)) {

@@ -78,6 +78,7 @@ export enum JobStatus {
 
 export enum InternalEvent {
   ModuleConfigUpdated = 'yucca.moduleConfig.updated',
+  CloudBackendConnected = 'yucca.cloudBackend.connected',
 }
 
 export enum DeviceFlowFailureReason {

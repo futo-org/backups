@@ -95,6 +95,12 @@ Once an account is connected, the app requires you to be signed in. If you need 
 
 To reach the app from another machine, put it behind something that provides authentication, such as a reverse proxy or a VPN, rather than publishing the port directly.
 
+Port 22677 serves [restic endpoints](/guides/restic-endpoints) and only needs publishing if you use them.
+
+## Back up other machines with restic
+
+The container can also be a restic server for other machines on your network: each **restic endpoint** gets its own credential and forwards to a repository in your FUTO account. Publish port 22677 and see [restic endpoints](/guides/restic-endpoints).
+
 ## First run
 
 Open the app and it walks you through setup. Some of the wording mentions Immich and a subscription even when you are not using either. That is a known rough edge; the steps still apply.
@@ -105,7 +111,7 @@ Open the app and it walks you through setup. Some of the wording mentions Immich
 2. **Save your recovery key.** Your backups are encrypted with it and FUTO cannot recover it for you. Read [your recovery key](/guides/recovery-key) before continuing.
 3. **Connect your FUTO account.** This is where your backups will be stored.
 
-After that you land on the dashboard, with **Backups**, **Schedules** and **Configure** in the sidebar.
+After that you land on the dashboard, with **Backups**, **Schedules**, **Restic Endpoints** and **Configure** in the sidebar.
 
 ## Updating
 

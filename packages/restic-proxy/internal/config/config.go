@@ -27,6 +27,8 @@ type Config struct {
 
 	SmartAutoRepository bool `env:"RESTIC_PROXY_SMART_AUTO_REPOSITORY" envDefault:"false"`
 
+	EndpointsListen string `env:"RESTIC_PROXY_ENDPOINTS_LISTEN"`
+
 	LogLevel  LogLevelNewType  `env:"LOG_LEVEL" envDefault:"info"`
 	LogPretty LogPrettyNewType `env:"LOG_FORMAT" envDefault:"pretty"`
 }

@@ -15,6 +15,7 @@ export { default as ImmichSnapshotsPage } from './components/integrations/immich
 export { default as OnboardingGate } from './components/onboarding/OnboardingGate.svelte';
 export { default as UpsellModal } from './components/onboarding/upsell/UpsellModal.svelte';
 export { default as UpsellPage } from './components/onboarding/upsell/UpsellPage.svelte';
+export { default as ResticEndpointList } from './components/resticEndpoints/ResticEndpointList.svelte';
 export { default as ScheduleList } from './components/schedules/ScheduleList.svelte';
 export { default as GlobalSettings } from './components/settings/GlobalSettings.svelte';
 export { default as SkipLink } from './components/ui/SkipLink.svelte';
@@ -36,6 +37,7 @@ export * from './services/job.service';
 export * from './services/metricsHistory.service';
 export * from './services/onboarding.service';
 export * from './services/repository.service';
+export * from './services/resticEndpoint.service';
 export * from './services/schedule.service';
 export * from './services/snapshot.service';
 

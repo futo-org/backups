@@ -7,11 +7,12 @@ import {
   TicketCreateRequestDto,
 } from '@futo-org/backups-api-client';
 import { BadGatewayException, BadRequestException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { hostname } from 'node:os';
 import { REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
 import { DeviceFlowIdentityPollRequestDto, DeviceFlowPollDto, DeviceFlowStartDto } from '../dto/auth.dto.js';
 import { TicketCreateResponseDto } from '../dto/ticket.dto.js';
-import { BackendType, CookieName, DeviceFlowFailureReason, DeviceFlowPollStatus } from '../enum.js';
+import { BackendType, CookieName, DeviceFlowFailureReason, DeviceFlowPollStatus, InternalEvent } from '../enum.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
 import { ConfigRepository } from '../repositories/config.repository.js';
@@ -32,6 +33,7 @@ export class AuthService {
     readonly telemetry: TelemetryService,
     readonly repository: RepositoryRepository,
     readonly session: SessionService,
+    readonly eventEmitter: EventEmitter2,
   ) {}
 
   private connectionType(): string {
@@ -97,6 +99,8 @@ export class AuthService {
       accessToken,
       userId,
     });
+
+    this.eventEmitter.emit(InternalEvent.CloudBackendConnected);
 
     await this.adoptOwnRepositories(endpoint, accessToken);
 

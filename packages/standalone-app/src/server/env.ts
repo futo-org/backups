@@ -13,6 +13,8 @@ const schema = z.object({
   YUCCA_UI_PATH: optionalString,
   YUCCA_DISABLE_AUTH: z.stringbool().default(false),
   RESTIC_WALK_CONCURRENCY: z.coerce.number().int().min(1).optional(),
+  YUCCA_RESTIC_ENDPOINTS_LISTEN: optionalString,
+  YUCCA_RESTIC_ENDPOINTS_PUBLIC_URL: z.url({ protocol: /^https?$/ }).optional(),
 });
 
 export type Env = {
@@ -24,6 +26,7 @@ export type Env = {
   uiPath?: string;
   disableAuth: boolean;
   resticWalkConcurrency?: number;
+  resticEndpoints?: { listen: string; publicUrl?: string };
 };
 
 export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
@@ -45,5 +48,8 @@ export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
     uiPath: parsed.YUCCA_UI_PATH ? resolve(parsed.YUCCA_UI_PATH) : undefined,
     disableAuth: parsed.YUCCA_DISABLE_AUTH,
     resticWalkConcurrency: parsed.RESTIC_WALK_CONCURRENCY,
+    resticEndpoints: parsed.YUCCA_RESTIC_ENDPOINTS_LISTEN
+      ? { listen: parsed.YUCCA_RESTIC_ENDPOINTS_LISTEN, publicUrl: parsed.YUCCA_RESTIC_ENDPOINTS_PUBLIC_URL }
+      : undefined,
   };
 };

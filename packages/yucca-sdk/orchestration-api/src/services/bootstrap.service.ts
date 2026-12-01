@@ -11,6 +11,7 @@ import { RESTIC_NOT_FOUND_MESSAGE } from '../utils/errors.js';
 import { ConfigService } from './config.service.js';
 import { IntegrationsService } from './integrations.service.js';
 import { JobService } from './job.service.js';
+import { ResticEndpointService } from './resticEndpoint.service.js';
 import { ScheduleService } from './schedule.service.js';
 
 @Injectable()
@@ -27,6 +28,7 @@ export class BootstrapService implements OnApplicationBootstrap {
     private readonly moduleConfig: ModuleConfigRepository,
     private readonly integrations: IntegrationsService,
     private readonly restic: ResticRepository,
+    private readonly resticEndpoints: ResticEndpointService,
   ) {
     this.logger.setContext(BootstrapService.name);
   }
@@ -58,6 +60,7 @@ export class BootstrapService implements OnApplicationBootstrap {
       await this.schedule.bootstrap();
       await this.jobService.bootstrap();
       await this.integrations.bootstrap();
+      await this.resticEndpoints.bootstrap();
 
       const { backends, repositories, activeSchedules } = await this.config.getStateSummary();
       this.logger.log('Successfully finished FUTO Backups bootstrap.');
