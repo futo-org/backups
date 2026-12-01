@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.27.0](https://github.com/futo-org/backups/compare/v1.26.0...v1.27.0) (2026-12-01)
+
+
+### Features
+
+* **admin-web:** admin UI with markdown email campaigns ([#394](https://github.com/futo-org/backups/issues/394)) ([5c58582](https://github.com/futo-org/backups/commit/5c58582086d853334412be883aebcab79e09f331))
+* **web:** read the account page URL from PUBLIC_ACCOUNT_URL ([#400](https://github.com/futo-org/backups/issues/400)) ([6aef3ab](https://github.com/futo-org/backups/commit/6aef3abb0e14aabbce1d907ea5bd45b3458c253a))
+
+
+### Bug Fixes
+
+* **yucca-api:** strip zero-width characters from imported names ([#398](https://github.com/futo-org/backups/issues/398)) ([f8f906e](https://github.com/futo-org/backups/commit/f8f906ee9d188ce4bd213d64ae4e9d4f801fd530))
+
+
+### Continuous Integration
+
+* **windows app:** align with macOS workflow ([#397](https://github.com/futo-org/backups/issues/397)) ([d677cc2](https://github.com/futo-org/backups/commit/d677cc2d2081f3fc0f359f046846378432c37a69))
+* **windows app:** fix broken workflow file ([#395](https://github.com/futo-org/backups/issues/395)) ([0fe1099](https://github.com/futo-org/backups/commit/0fe10994b2bcc78ba6004b3d5dde32cefb9f201e))
+
 ## [1.26.0](https://github.com/futo-org/backups/compare/v1.25.1...v1.26.0) (2026-12-01)
 
 
