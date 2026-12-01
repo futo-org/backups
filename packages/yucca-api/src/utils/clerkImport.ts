@@ -69,13 +69,17 @@ const INVISIBLE_CHARACTERS = /[\u200B-\u200D\u2060\uFEFF]/g;
 const optionalText = z
   .string()
   .optional()
-  .transform((value) => value?.replaceAll(INVISIBLE_CHARACTERS, '').trim() || undefined);
+  .transform((value) => value?.trim() || undefined);
+
+const optionalName = optionalText.transform((value) =>
+  value?.replaceAll(INVISIBLE_CHARACTERS, '').trim() ? value : undefined,
+);
 
 const humanUserSchema = z.object({
   userId: z.string().min(1),
   state: z.string().default('USER_STATE_UNSPECIFIED'),
   user: z.object({
-    profile: z.object({ firstName: optionalText, lastName: optionalText }).optional(),
+    profile: z.object({ firstName: optionalName, lastName: optionalName }).optional(),
     email: z.object({ email: optionalText, isEmailVerified: z.boolean().default(false) }).optional(),
     hashedPassword: z.object({ value: optionalText }).optional(),
     otpCode: optionalText,

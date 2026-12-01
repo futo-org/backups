@@ -88,6 +88,32 @@ describe('parseZitadelExport', () => {
     ]);
   });
 
+  it('keeps joiners inside real names and leaves other fields untouched', () => {
+    const [user] = parseZitadelExport({
+      orgs: [
+        {
+          orgId: 'customers',
+          humanUsers: [
+            {
+              userId: '1',
+              user: {
+                profile: { firstName: 'Ali\u200Creza', lastName: 'Rahimi' },
+                email: { email: 'a\u200Cb@example.com' },
+                otpCode: 'JBSW\u200CY3DP',
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(user).toMatchObject({
+      firstName: 'Ali\u200Creza',
+      email: 'a\u200Cb@example.com',
+      otpSecret: 'JBSW\u200CY3DP',
+    });
+  });
+
   it('keeps only the requested orgs', () => {
     expect(parseZitadelExport(exportFixture, ['staff']).map(({ id }) => id)).toEqual(['9']);
   });
