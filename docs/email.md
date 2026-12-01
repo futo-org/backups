@@ -65,7 +65,8 @@ count: `POST /email/campaigns` refuses with 409 if the audience resolved differe
 ## Backup notifications
 
 yucca-api emails a backup's result when a client reports it (`POST /metrics/submit/:id/backup/end`).
-Users configure it in the web dashboard under **Notifications** (`/notifications/backups`).
+Users configure it in the web dashboard under **Notifications** (`/dashboard/notifications`), backed by
+the `/notifications/backups` API.
 
 - **Preferences**: three switches (success, warning, failure) and a frequency. `every` emails each
   matching result; `change` emails only when a repository's result differs from its previous one, so

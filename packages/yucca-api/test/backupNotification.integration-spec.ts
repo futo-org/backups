@@ -40,12 +40,15 @@ describe('BackupNotificationController (e2e)', () => {
     ...overrides,
   });
 
-  const finishBackup = async (status: string) => {
-    await request(app.getHttpServer())
+  const reportBackupEnd = (status: string) =>
+    request(app.getHttpServer())
       .post(`/api/metrics/submit/${repository.id}/backup/end`)
       .set('Cookie', as(owner))
       .send({ status, durationMs: 90_000 })
       .expect(204);
+
+  const finishBackup = async (status: string) => {
+    await reportBackupEnd(status);
     await notifyBackupEnd.mock.results.at(-1)?.value;
   };
 
@@ -227,12 +230,31 @@ describe('BackupNotificationController (e2e)', () => {
       expect(email.send).not.toHaveBeenCalled();
     });
 
+    it('emails once when the same failure is reported concurrently', async () => {
+      await finishBackup('complete');
+
+      await Promise.all([reportBackupEnd('failed'), reportBackupEnd('failed'), reportBackupEnd('failed')]);
+      await Promise.all(notifyBackupEnd.mock.results.map(({ value }) => value));
+
+      expect(sentSubjects()).toEqual(['Backup failed: Photos']);
+    });
+
     it('still records the backup when the email fails', async () => {
       email.send.mockImplementationOnce(() => Promise.reject(new Error('Resend down')));
 
       await finishBackup('failed');
 
       expect(email.send).toHaveBeenCalledTimes(1);
+      const { body: saved } = await request(app.getHttpServer())
+        .get(`/api/repository/${repository.id}`)
+        .set('Cookie', as(owner))
+        .expect(200);
+      expect(saved.repository.metrics).toMatchObject({ lastBackupStatus: 'failed', lastBackupDuration: 90_000 });
+      const { body: history } = await request(app.getHttpServer())
+        .get(`/api/metrics/${repository.id}/history`)
+        .set('Cookie', as(owner))
+        .expect(200);
+      expect(history.items).toEqual([expect.objectContaining({ backupStatus: 'failed', backupDuration: 90_000 })]);
     });
   });
 });

@@ -16,3 +16,8 @@ export enum BackupStatus {
   Cancelled = 'cancelled',
   Skipped = 'skipped',
 }
+
+export enum BackupNotificationFrequency {
+  EveryBackup = 'every',
+  StatusChange = 'change',
+}

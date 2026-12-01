@@ -25,6 +25,11 @@ export enum BackupStatus {
   Skipped = 'skipped',
 }
 
+export enum BackupNotificationFrequency {
+  EveryBackup = 'every',
+  StatusChange = 'change',
+}
+
 // Audiences of the ES256 JWTs this service mints for the CLI login flow.
 export enum JwtAudience {
   // One-time authorization code handed to the loopback redirect (short TTL).

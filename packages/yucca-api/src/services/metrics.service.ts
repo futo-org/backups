@@ -82,7 +82,6 @@ export class MetricsService {
       return;
     }
 
-    const previousStatus = await this.history.getLastOutcome(repositoryId);
     const now = new Date();
     await this.metrics.save(repositoryId, {
       lastBackup: now,
@@ -90,7 +89,7 @@ export class MetricsService {
       lastBackupStatus: status,
     });
 
-    await this.history.create({
+    const previousStatus = await this.history.recordOutcome({
       repositoryId,
       backup: now,
       backupStatus: status,

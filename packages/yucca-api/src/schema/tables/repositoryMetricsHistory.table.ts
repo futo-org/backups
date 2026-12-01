@@ -1,9 +1,14 @@
-import { Column, ForeignKeyColumn, type Generated, Table } from '@immich/sql-tools';
+import { Column, ForeignKeyColumn, type Generated, Index, Table } from '@immich/sql-tools';
 import { BackupStatus } from 'src/enum.js';
 import { backup_status_enum } from '../enums.js';
 import { RepositoryTable } from './repository.table.js';
 
 @Table({ name: 'repositoryMetricsHistory' })
+@Index({
+  name: 'repositoryMetricsHistory_repositoryId_outcome_idx',
+  columns: ['repositoryId', 'createdAt', 'id'],
+  where: `"backupStatus" IN ('complete', 'warn', 'failed')`,
+})
 export class RepositoryMetricsHistoryTable {
   @Column({ primary: true, type: 'uuid', default: () => 'gen_random_uuid()' })
   id!: Generated<string>;
