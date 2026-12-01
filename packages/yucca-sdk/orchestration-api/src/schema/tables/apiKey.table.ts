@@ -8,6 +8,9 @@ export class ApiKeyTable {
   @Column({ type: 'text' })
   name!: string;
 
+  @Column({ type: 'text' })
+  userId!: string;
+
   @Column({ type: 'text', unique: true })
   keyHash!: string;
 

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Selectable } from 'kysely';
 import { createHash, randomBytes } from 'node:crypto';
 import {
@@ -11,7 +11,7 @@ import { ApiKeyRepository } from '../repositories/apiKey.repository.js';
 import { LoggingRepository } from '../repositories/logging.repository.js';
 import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.js';
 import { ApiKeyTable } from '../schema/tables/apiKey.table.js';
-import type { CloudConfiguration, Session } from './session.service.js';
+import { type CloudConfiguration, type Session, SessionService } from './session.service.js';
 import { TelemetryService } from './telemetry.service.js';
 
 const API_KEY_PREFIX = 'fbk_';
@@ -35,6 +35,7 @@ export class ApiKeyService {
     private readonly repository: ApiKeyRepository,
     private readonly telemetry: TelemetryService,
     private readonly moduleConfig: ModuleConfigRepository,
+    private readonly session: SessionService,
   ) {
     this.logger.setContext(ApiKeyService.name);
   }
@@ -47,9 +48,17 @@ export class ApiKeyService {
 
   async createApiKey(dto: ApiKeyCreateRequestDto): Promise<ApiKeyCreateResponseDto> {
     this.assertAvailable();
+
+    const cloud = await this.session.cloudConfiguration();
+    const userId = cloud?.userId;
+    if (!userId) {
+      throw new BadRequestException('Connect this instance to a FUTO Backups account before creating API keys');
+    }
+
     const secret = `${API_KEY_PREFIX}${randomBytes(32).toString('base64url')}`;
     const key = await this.repository.create({
       name: dto.name,
+      userId,
       keyHash: hashKey(secret),
       prefix: secret.slice(0, DISPLAYED_PREFIX_LENGTH),
     });
@@ -84,7 +93,7 @@ export class ApiKeyService {
     }
 
     const key = await this.repository.getByHash(hashKey(token));
-    if (!key) {
+    if (!key || key.userId !== configuration.userId) {
       return;
     }
 

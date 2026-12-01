@@ -14,7 +14,7 @@ import { Session, SessionService } from '../services/session.service.js';
 
 export const PublicRoute = (): MethodDecorator => SetMetadata(MetadataKey.PublicRoute, true);
 
-// API keys must not be able to mint or revoke API keys, or a leaked key could outlive its own revocation.
+// API keys must not manage API keys or the connected account; either would let a leaked key outlive its revocation.
 export const SessionOnly = (): ClassDecorator & MethodDecorator => SetMetadata(MetadataKey.SessionOnly, true);
 
 export interface SessionRequest extends Request {
@@ -59,7 +59,7 @@ export class SessionGuard implements CanActivate {
     ]);
 
     if (sessionOnly && request.session.apiKeyId) {
-      throw new ForbiddenException('Sign in to FUTO Backups to manage API keys; an API key cannot');
+      throw new ForbiddenException('Sign in to FUTO Backups to do this; an API key cannot');
     }
 
     return true;

@@ -1,14 +1,22 @@
 import { jest } from '@jest/globals';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { ApiKeyService } from './apiKey.service.js';
 
-type Row = { id: string; name: string; keyHash: string; prefix: string; createdAt: Date; lastUsedAt: Date | null };
+type Row = {
+  id: string;
+  name: string;
+  userId: string;
+  keyHash: string;
+  prefix: string;
+  createdAt: Date;
+  lastUsedAt: Date | null;
+};
 
-const makeService = ({ requireSession = true } = {}) => {
+const makeService = ({ requireSession = true, connectedUserId = 'owner' as string | null } = {}) => {
   const rows: Row[] = [];
   const repository = {
-    create: jest.fn((values: Pick<Row, 'name' | 'keyHash' | 'prefix'>) => {
+    create: jest.fn((values: Pick<Row, 'name' | 'userId' | 'keyHash' | 'prefix'>) => {
       const row = { ...values, id: `key-${rows.length + 1}`, createdAt: new Date(), lastUsedAt: null };
       rows.push(row);
       return Promise.resolve(row);
@@ -22,6 +30,7 @@ const makeService = ({ requireSession = true } = {}) => {
     repository as never,
     { submitStructuredLog: jest.fn() } as never,
     { get: () => ({ requireSession }) } as never,
+    { cloudConfiguration: () => Promise.resolve(connectedUserId ? { userId: connectedUserId } : undefined) } as never,
   );
 
   return { service, rows };
@@ -34,6 +43,7 @@ describe(ApiKeyService.name, () => {
     const { key, secret } = await service.createApiKey({ name: 'provisioning script' });
 
     expect(secret).toMatch(/^fbk_[\w-]{43}$/);
+    expect(rows[0].userId).toBe('owner');
     expect(rows[0].keyHash).toBe(createHash('sha256').update(secret).digest('hex'));
     expect(key.prefix).toBe(secret.slice(0, 12));
     expect(JSON.stringify(rows)).not.toContain(secret);
@@ -55,6 +65,13 @@ describe(ApiKeyService.name, () => {
     await expect(service.getApiKeys()).rejects.toThrow(NotFoundException);
     await expect(service.createApiKey({ name: 'provisioning script' })).rejects.toThrow(NotFoundException);
     await expect(service.removeApiKey('key-1')).rejects.toThrow(NotFoundException);
+  });
+
+  it('refuses to create a key before an account is connected', async () => {
+    const { service, rows } = makeService({ connectedUserId: null });
+
+    await expect(service.createApiKey({ name: 'provisioning script' })).rejects.toThrow(BadRequestException);
+    expect(rows).toHaveLength(0);
   });
 
   it('reports a missing key on revocation', async () => {

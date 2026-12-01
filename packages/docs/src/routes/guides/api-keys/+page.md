@@ -10,7 +10,7 @@ API keys only matter once the container is connected to a FUTO Backups account. 
 
 ## Create a key
 
-1. Open **Configure** and expand **API keys**.
+1. Connect the app to your FUTO account, then open **Configure** and expand **API keys**.
 2. Select **Create new API key** and give it a **Name** that says what will use it.
 3. Copy the key. **It is shown only once.**
 
@@ -39,7 +39,9 @@ Other useful calls:
 
 ## What a key can do
 
-A key can do anything you can do in the app: manage backups, schedules, restic endpoints and settings. The one exception is API keys themselves. Creating, listing and revoking keys needs you to be signed in to the app, so a leaked key cannot create replacements for itself.
+A key can do anything you can do in the app: manage backups, schedules, restic endpoints and settings. There are two exceptions: managing API keys, and connecting the app to a FUTO account. Both need you to be signed in, so a leaked key cannot create replacements for itself or take over the instance.
+
+A key belongs to the FUTO account the app was connected to when you created it. If you connect the app to a different account, existing keys stop working; create new ones.
 
 Treat a key like a password. If one leaks, open **Configure**, expand **API keys** and select **Revoke** on it; it stops working immediately.
 
