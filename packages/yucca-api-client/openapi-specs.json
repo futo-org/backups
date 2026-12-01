@@ -909,6 +909,126 @@
         ]
       }
     },
+    "/api/notifications/backups": {
+      "get": {
+        "operationId": "getBackupNotifications",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupNotificationSettingsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "BackupNotification"
+        ]
+      }
+    },
+    "/api/notifications/backups/defaults": {
+      "put": {
+        "operationId": "updateBackupNotificationDefaults",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupNotificationPreferencesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupNotificationSettingsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "BackupNotification"
+        ]
+      }
+    },
+    "/api/notifications/backups/connections/{connectionId}": {
+      "put": {
+        "operationId": "updateConnectionBackupNotifications",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupNotificationPreferencesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupNotificationSettingsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "BackupNotification"
+        ]
+      },
+      "delete": {
+        "operationId": "resetConnectionBackupNotifications",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupNotificationSettingsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "BackupNotification"
+        ]
+      }
+    },
     "/api/repository": {
       "post": {
         "operationId": "createRepository",
@@ -2203,6 +2323,101 @@
         "required": [
           "items",
           "nextCursor"
+        ]
+      },
+      "BackupNotificationPreferencesDto": {
+        "type": "object",
+        "properties": {
+          "onSuccess": {
+            "type": "boolean"
+          },
+          "onWarning": {
+            "type": "boolean"
+          },
+          "onFailure": {
+            "type": "boolean"
+          },
+          "frequency": {
+            "description": "`every`: email each matching result. `change`: only when a result differs from the previous one.",
+            "$ref": "#/components/schemas/BackupNotificationFrequency"
+          }
+        },
+        "required": [
+          "onSuccess",
+          "onWarning",
+          "onFailure",
+          "frequency"
+        ]
+      },
+      "BackupNotificationFrequency": {
+        "type": "string",
+        "enum": [
+          "every",
+          "change"
+        ]
+      },
+      "ConnectionBackupNotificationsDto": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string"
+          },
+          "connectionName": {
+            "type": "string"
+          },
+          "connectionType": {
+            "type": "string",
+            "enum": [
+              "immich",
+              "standalone",
+              "restic",
+              "macos",
+              "windows"
+            ]
+          },
+          "override": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackupNotificationPreferencesDto"
+              }
+            ],
+            "nullable": true,
+            "description": "Null when the connection uses the defaults."
+          }
+        },
+        "required": [
+          "connectionId",
+          "connectionName",
+          "connectionType",
+          "override"
+        ]
+      },
+      "BackupNotificationSettingsDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Where notifications are sent."
+          },
+          "emailEnabled": {
+            "type": "boolean",
+            "description": "Email delivery is configured on this deployment."
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/BackupNotificationPreferencesDto"
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionBackupNotificationsDto"
+            }
+          }
+        },
+        "required": [
+          "email",
+          "emailEnabled",
+          "defaults",
+          "connections"
         ]
       },
       "RepositoryCreateRequestDto": {

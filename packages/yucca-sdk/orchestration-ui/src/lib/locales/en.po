@@ -13,6 +13,10 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+#~ msgid "\"When the result changes\" skips repeats, such as a second failure in a row."
+#~ msgstr "\"When the result changes\" skips repeats, such as a second failure in a row."
+
 #: ../../web/src/routes/family/join/+page.svelte
 msgid "{0} invited you to their FUTO Backups family. They will pay for the storage your backups use."
 msgstr "{0} invited you to their FUTO Backups family. They will pay for the storage your backups use."
@@ -251,6 +255,10 @@ msgstr "After 60 days"
 msgid "After 90 days"
 msgstr "After 90 days"
 
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "After every backup"
+msgstr "After every backup"
+
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "Albums, people, tags, favorites and other library details. Required to restore."
 msgstr "Albums, people, tags, favorites and other library details. Required to restore."
@@ -258,6 +266,10 @@ msgstr "Albums, people, tags, favorites and other library details. Required to r
 #: src/lib/components/backups/run-history/RepositoryRunHistoryPage.svelte
 msgid "All attempts"
 msgstr "All attempts"
+
+#: ../../web/src/routes/dashboard/notifications/+page.svelte
+msgid "All connections"
+msgstr "All connections"
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "All libraries"
@@ -274,6 +286,10 @@ msgstr "An unknown error occurred"
 #: src/lib/components/backups/dialogs/CancelJobModal.svelte
 msgid "Anything already uploaded will be kept and the next backup will resume from where this one stopped. No snapshot will be made until a complete backup is finished."
 msgstr "Anything already uploaded will be kept and the next backup will resume from where this one stopped. No snapshot will be made until a complete backup is finished."
+
+#: ../../web/src/routes/dashboard/notifications/+page.svelte
+msgid "Applies to every connection that doesn't have its own settings."
+msgstr "Applies to every connection that doesn't have its own settings."
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "Approve the connection from Immich and save your recovery key. FUTO cannot recover a lost key."
@@ -502,6 +518,10 @@ msgstr "Backups will run"
 #~ msgid "Backups will run between {start} and {end}, {days}."
 #~ msgstr "Backups will run between {start} and {end}, {days}."
 
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "Backups with warnings"
+msgstr "Backups with warnings"
+
 #: src/lib/components/settings/SettingsBandwidth.svelte
 msgid "Bandwidth"
 msgstr "Bandwidth"
@@ -649,6 +669,10 @@ msgstr "Choose what Immich includes in each backup."
 #: src/lib/components/onboarding/upsell/UpsellHowItWorks.svelte
 msgid "Choose where your backups live"
 msgstr "Choose where your backups live"
+
+#: ../../web/src/routes/dashboard/notifications/+page.svelte
+msgid "Choose which backup results we email to {0}."
+msgstr "Choose which backup results we email to {0}."
 
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsList.svelte
 msgid "Clean up old backups now"
@@ -935,6 +959,10 @@ msgstr "Edit {name}"
 msgid "Email"
 msgstr "Email"
 
+#: ../../web/src/routes/dashboard/notifications/+page.svelte
+msgid "Email delivery isn't set up on this server, so no notifications will be sent."
+msgstr "Email delivery isn't set up on this server, so no notifications will be sent."
+
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "Email preferences"
 msgstr "Email preferences"
@@ -1024,6 +1052,10 @@ msgstr "Failed"
 #: src/lib/components/backups/run-history/RepositoryRunHistoryItem.svelte
 msgid "Failed {noun}"
 msgstr "Failed {noun}"
+
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "Failed backups"
+msgstr "Failed backups"
 
 #: src/lib/components/backups/run-history/RepositoryRunHistoryPage.svelte
 msgid "Failed only"
@@ -1217,6 +1249,14 @@ msgstr "Finish setting up backups"
 #: src/lib/components/onboarding/SampleOnboarding.svelte
 msgid "Finish setting up FUTO Backups"
 msgstr "Finish setting up FUTO Backups"
+
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "Finished without problems."
+msgstr "Finished without problems."
+
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "Finished, but reported problems such as skipped files."
+msgstr "Finished, but reported problems such as skipped files."
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 msgid "Found a bug? Let us know through Discord or the public GitHub issue tracker."
@@ -1945,6 +1985,12 @@ msgstr "Not needed outside Immich"
 msgid "Not restoring backup configuration"
 msgstr "Not restoring backup configuration"
 
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "Nothing new was saved."
+msgstr "Nothing new was saved."
+
+#: ../../web/src/routes/dashboard/notifications/+page.svelte
+#: ../../web/src/routes/dashboard/notifications/+page.svelte
 #: src/lib/components/settings/SettingsNotifications.svelte
 msgid "Notifications"
 msgstr "Notifications"
@@ -2006,6 +2052,10 @@ msgstr "On hardware FUTO runs itself."
 msgid "Once written, backups can't be removed."
 msgstr "Once written, backups can't be removed."
 
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "One email per matching backup."
+msgstr "One email per matching backup."
+
 #: src/lib/components/backends/BackendItem.svelte
 msgid "Online"
 msgstr "Online"
@@ -2062,6 +2112,10 @@ msgstr "Paused schedule \"{name}\""
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Pending invites"
 msgstr "Pending invites"
+
+#: ../../web/src/routes/dashboard/notifications/+page.svelte
+msgid "Per connection"
+msgstr "Per connection"
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 #: src/lib/utils/format.ts
@@ -2569,6 +2623,10 @@ msgstr "Size updated"
 msgid "Skip to content"
 msgstr "Skip to content"
 
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "Skips repeats, like a second failure in a row."
+msgstr "Skips repeats, like a second failure in a row."
+
 #: src/lib/components/settings/SettingsBandwidth.svelte
 msgid "Slow down backup uploads without affecting restores. Leave empty for no limit."
 msgstr "Slow down backup uploads without affecting restores. Leave empty for no limit."
@@ -2690,6 +2748,10 @@ msgstr "Successful"
 #: src/lib/components/backups/run-history/RepositoryRunHistoryItem.svelte
 msgid "Successful {noun}"
 msgstr "Successful {noun}"
+
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "Successful backups"
+msgstr "Successful backups"
 
 #: src/lib/components/backups/run-history/RepositoryRunHistoryPage.svelte
 msgid "Successful only"
@@ -2901,6 +2963,10 @@ msgstr "Unable to remove this member."
 msgid "Unable to revoke this invite."
 msgstr "Unable to revoke this invite."
 
+#: ../../web/src/routes/dashboard/notifications/+page.svelte
+msgid "Unable to save your notification settings."
+msgstr "Unable to save your notification settings."
+
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Unable to send the invite."
 msgstr "Unable to send the invite."
@@ -2932,6 +2998,10 @@ msgstr "Upload speed"
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "Use default"
 msgstr "Use default"
+
+#: ../../web/src/routes/dashboard/notifications/+page.svelte
+msgid "Use defaults"
+msgstr "Use defaults"
 
 #: src/lib/components/integrations/immich/ImmichDatabaseDumpAlert.svelte
 #~ msgid "Use FUTO Backups only"
@@ -3009,9 +3079,18 @@ msgstr "Weekly"
 msgid "When restoring, you will see broken previews. Use the admin panel to regenerate them."
 msgstr "When restoring, you will see broken previews. Use the admin panel to regenerate them."
 
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "When the result changes"
+msgstr "When the result changes"
+
 #: src/lib/components/integrations/immich/settings/ImmichSettingsSchedule.svelte
 #~ msgid "When the scheduled backup starts."
 #~ msgstr "When the scheduled backup starts."
+
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "When to email"
+msgstr "When to email"
 
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "When your next FUTO Backups charge will occur."

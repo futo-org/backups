@@ -1,0 +1,24 @@
+import { Column, ForeignKeyColumn, type Generated, Table } from '@immich/sql-tools';
+import { BackupNotificationFrequency } from 'src/enum.js';
+import { UserTable } from './user.table.js';
+
+@Table({ name: 'backupNotificationPreferences' })
+export class BackupNotificationPreferencesTable {
+  @ForeignKeyColumn(() => UserTable, { primary: true, onUpdate: 'CASCADE', onDelete: 'CASCADE' })
+  userId!: string;
+
+  @Column({ type: 'boolean' })
+  onSuccess!: boolean;
+
+  @Column({ type: 'boolean' })
+  onWarning!: boolean;
+
+  @Column({ type: 'boolean' })
+  onFailure!: boolean;
+
+  @Column()
+  frequency!: BackupNotificationFrequency;
+
+  @Column({ type: 'timestamp with time zone', default: () => 'now()' })
+  updatedAt!: Generated<Date>;
+}

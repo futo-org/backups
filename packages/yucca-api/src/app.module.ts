@@ -6,6 +6,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { KyselyModule } from 'nestjs-kysely';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import { AuthController } from './controllers/auth.controller.js';
+import { BackupNotificationController } from './controllers/backupNotification.controller.js';
 import { ConnectionController } from './controllers/connection.controller.js';
 import { DiscordController } from './controllers/discord.controller.js';
 import { DiscordInternalController } from './controllers/discordInternal.controller.js';
@@ -19,6 +20,7 @@ import { SupportLogController } from './controllers/supportLog.controller.js';
 import { SupportLogInternalController } from './controllers/supportLogInternal.controller.js';
 import { env } from './env.js';
 import { AuthGuard } from './middleware/auth.guard.js';
+import { BackupNotificationRepository } from './repositories/backupNotification.repository.js';
 import { BillingAccountRepository } from './repositories/billingAccount.repository.js';
 import { ConnectionRepository } from './repositories/connection.repository.js';
 import { CryptoRepository } from './repositories/crypto.repository.js';
@@ -39,6 +41,7 @@ import { TopologyRepository } from './repositories/topology.repository.js';
 import { UserRepository } from './repositories/user.repository.js';
 import { UserAllowlistRepository } from './repositories/userAllowlist.repository.js';
 import { AuthService } from './services/auth.service.js';
+import { BackupNotificationService } from './services/backupNotification.service.js';
 import { ConnectionService } from './services/connection.service.js';
 import { DatabaseService } from './services/database.service.js';
 import { DiscordService } from './services/discord.service.js';
@@ -68,6 +71,7 @@ export const controllers = [
   DiscordController,
   DiscordInternalController,
   MetricsController,
+  BackupNotificationController,
   RepositoryController,
   SupportLogController,
   SupportLogInternalController,
@@ -79,6 +83,7 @@ export const providers: Provider[] = [
   WideContextRepository,
   LoggerRepository,
   StorageRepository,
+  BackupNotificationRepository,
   BillingAccountRepository,
   EmailRepository,
   TopologyRepository,
@@ -102,6 +107,7 @@ export const providers: Provider[] = [
   MetaService,
   TopologyService,
   MetricsService,
+  BackupNotificationService,
   RepositoryService,
   AuthService,
   ConnectionService,

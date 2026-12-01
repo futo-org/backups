@@ -1,10 +1,12 @@
 import { Database } from '@immich/sql-tools';
 import { audit_action_enum, ticket_action_enum } from './enums.js';
 import { AuditLogTable } from './tables/auditLog.table.js';
+import { BackupNotificationPreferencesTable } from './tables/backupNotificationPreferences.table.js';
 import { BillingAccountTable } from './tables/billingAccount.table.js';
 import { BillingAccountInviteTable } from './tables/billingAccountInvite.table.js';
 import { BillingAccountMemberTable } from './tables/billingAccountMember.table.js';
 import { ConnectionTable } from './tables/connection.table.js';
+import { ConnectionBackupNotificationPreferencesTable } from './tables/connectionBackupNotificationPreferences.table.js';
 import { ConnectionMetricsTable } from './tables/connectionMetrics.table.js';
 import { DiscordInviteBatchTable } from './tables/discordInviteBatch.table.js';
 import { DiscordLinkTable } from './tables/discordLink.table.js';
@@ -62,6 +64,8 @@ export class ImmichDatabase {
     EmailCampaignTable,
     EmailCampaignRecipientTable,
     EmailSuppressionTable,
+    BackupNotificationPreferencesTable,
+    ConnectionBackupNotificationPreferencesTable,
   ];
 
   functions = [];
@@ -99,4 +103,6 @@ export interface DB {
   emailCampaigns: EmailCampaignTable;
   emailCampaignRecipients: EmailCampaignRecipientTable;
   emailSuppressions: EmailSuppressionTable;
+  backupNotificationPreferences: BackupNotificationPreferencesTable;
+  connectionBackupNotificationPreferences: ConnectionBackupNotificationPreferencesTable;
 }

@@ -1,6 +1,7 @@
 import { pixelBasedPreset, Renderer, toPlainText } from '@better-svelte-email/server';
 import { randomBytes } from 'node:crypto';
 import type { Component } from 'svelte';
+import BackupStatus from './emails/backup-status.svelte';
 import FamilyInvite from './emails/family-invite.svelte';
 import Invite from './emails/invite.svelte';
 import MarkdownEmail from './emails/markdown.svelte';
@@ -37,6 +38,32 @@ export interface FamilyInviteEmailProps {
 
 export const renderFamilyInviteEmail = (props: FamilyInviteEmailProps): Promise<RenderedEmail> =>
   renderEmail(`${props.ownerName} invited you to their FUTO Backups family`, FamilyInvite, { ...props });
+
+export type BackupOutcome = 'success' | 'warning' | 'failure';
+
+export interface BackupStatusEmailProps {
+  outcome: BackupOutcome;
+  recovered: boolean;
+  repositoryName: string;
+  connectionName: string;
+  finishedAt: string;
+  duration: string;
+  dashboardUrl: string;
+  settingsUrl: string;
+}
+
+const backupStatusSubject = ({ outcome, recovered, repositoryName }: BackupStatusEmailProps) => {
+  if (outcome === 'failure') {
+    return `Backup failed: ${repositoryName}`;
+  }
+  if (outcome === 'warning') {
+    return `Backup completed with warnings: ${repositoryName}`;
+  }
+  return recovered ? `Backups are working again: ${repositoryName}` : `Backup completed: ${repositoryName}`;
+};
+
+export const renderBackupStatusEmail = (props: BackupStatusEmailProps): Promise<RenderedEmail> =>
+  renderEmail(backupStatusSubject(props), BackupStatus, { ...props });
 
 export const EMAIL_VARIABLES = ['name', 'email', 'inviteCode', 'inviteUrl'] as const;
 

@@ -34,6 +34,11 @@ export enum BackupStatus {
   Skipped = 'skipped',
 }
 
+export enum BackupNotificationFrequency {
+  EveryBackup = 'every',
+  StatusChange = 'change',
+}
+
 export enum DeviceFlowEventType {
   Start = 'START',
   Success = 'SUCCESS',

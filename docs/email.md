@@ -2,7 +2,7 @@
 
 Yucca sends email through [Resend](https://resend.com/). Two senders live in yucca-admin-api: the
 invite flow and admin-composed campaigns. yucca-api sends family invites (see
-[families.md](families.md)). Anything that later needs to email a user builds on the same three
+[families.md](families.md)) and backup notifications. Anything that later needs to email a user builds on the same three
 pieces.
 
 ## Architecture
@@ -61,6 +61,26 @@ count: `POST /email/campaigns` refuses with 409 if the audience resolved differe
 - **Rate limit**: `EmailRepository` spaces every Resend request in the process at least
   `RESEND_MIN_REQUEST_INTERVAL_MS` apart (default 500, which is Resend's 2 req/s team limit). It
   retries `429` up to three times, honouring `Retry-After`.
+
+## Backup notifications
+
+yucca-api emails a backup's result when a client reports it (`POST /metrics/submit/:id/backup/end`).
+Users configure it in the web dashboard under **Notifications** (`/dashboard/notifications`), backed by
+the `/notifications/backups` API.
+
+- **Preferences**: three switches (success, warning, failure) and a frequency. `every` emails each
+  matching result; `change` emails only when a repository's result differs from its previous one, so
+  a second failure in a row is silent and a success after a failure reads "working again".
+  `cancelled` and `skipped` runs never email and do not count as a previous result.
+- **Scope**: account defaults (`backupNotificationPreferences`, one row per user) plus optional
+  per-connection overrides (`connectionBackupNotificationPreferences`) that replace the defaults
+  wholesale. Without a row the registry default applies: failures only, on change
+  (`DEFAULT_BACKUP_NOTIFICATIONS` in `backupNotification.service.ts`).
+- **Delivery**: transactional, tagged `backup-success`/`backup-warning`/`backup-failure`. Skipped for
+  disabled accounts and for addresses with a `bounced` or `complained` suppression; a marketing
+  unsubscribe does not stop them. The send is not awaited by the metrics request, so a Resend outage
+  or rate limit never fails or slows a client's report; an email lost to a process restart is not
+  retried.
 
 ## Transactional vs marketing
 
