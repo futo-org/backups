@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.29.0](https://github.com/futo-org/backups/compare/v1.28.0...v1.29.0) (2026-12-01)
+
+
+### Features
+
+* **standalone:** API keys for the orchestration API ([#423](https://github.com/futo-org/backups/issues/423)) ([97f935a](https://github.com/futo-org/backups/commit/97f935a6f6401195988d6b344359c8bc6d6dd9bb))
+* **standalone:** restic endpoints proxied to on-demand repositories ([#420](https://github.com/futo-org/backups/issues/420)) ([375b95e](https://github.com/futo-org/backups/commit/375b95ed39c6000ecc0977b7cf469eb942a79d95))
+* **yucca-api:** backup result email notifications with per-connection settings ([#421](https://github.com/futo-org/backups/issues/421)) ([92aabe8](https://github.com/futo-org/backups/commit/92aabe862723e04c1e497e55019576b7b8bb7912))
+
 ## [1.28.0](https://github.com/futo-org/backups/compare/v1.27.0...v1.28.0) (2026-12-01)
 
 
