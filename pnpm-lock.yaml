@@ -577,6 +577,9 @@ importers:
       '@better-svelte-email/server':
         specifier: 'catalog:'
         version: 2.1.3(svelte@5.57.1(@typescript-eslint/types@8.71.1))
+      marked:
+        specifier: 'catalog:'
+        version: 18.0.11
     devDependencies:
       '@better-svelte-email/cli':
         specifier: 'catalog:'

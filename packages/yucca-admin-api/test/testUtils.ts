@@ -17,6 +17,7 @@ function getDb() {
 export const testUtils = {
   resetDatabase: async () => {
     const db = getDb();
+    await db.deleteFrom('emailCampaigns').execute();
     await db.deleteFrom('repositories').execute();
     await db.deleteFrom('sessions').execute();
     await db.deleteFrom('connections').execute();
@@ -81,6 +82,14 @@ export const testUtils = {
     return getDb()
       .insertInto('inviteCodeRedemptions')
       .values({ inviteCodeId, userId })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  },
+
+  setFeatureOverride: (userId: string, flag: string, value: boolean) => {
+    return getDb()
+      .insertInto('userFeatureFlagOverride')
+      .values({ userId, flag, value, setBy: 'test' })
       .returningAll()
       .executeTakeFirstOrThrow();
   },

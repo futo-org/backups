@@ -58,6 +58,8 @@ export class AuthService {
 
     return {
       sub: userInfo.sub,
+      ...(userInfo.email ? { email: userInfo.email } : {}),
+      ...(userInfo.name ? { name: userInfo.name } : {}),
     };
   }
 

@@ -1,0 +1,37 @@
+import { Kysely, sql } from 'kysely';
+
+export async function up(db: Kysely<any>): Promise<void> {
+  await sql`CREATE TABLE "emailCampaigns" (
+  "id" uuid NOT NULL DEFAULT gen_random_uuid(),
+  "subject" character varying NOT NULL,
+  "markdown" text NOT NULL,
+  "preview" character varying,
+  "audience" jsonb NOT NULL,
+  "createdBy" character varying NOT NULL,
+  "recipientCount" integer NOT NULL,
+  "createdAt" timestamp with time zone NOT NULL DEFAULT now(),
+  "completedAt" timestamp with time zone,
+  CONSTRAINT "emailCampaigns_pkey" PRIMARY KEY ("id")
+);`.execute(db);
+  await sql`CREATE TABLE "emailCampaignRecipients" (
+  "id" uuid NOT NULL DEFAULT gen_random_uuid(),
+  "campaignId" uuid NOT NULL,
+  "userId" uuid,
+  "email" character varying NOT NULL,
+  "name" character varying NOT NULL,
+  "status" character varying NOT NULL DEFAULT 'pending',
+  "error" text,
+  "providerMessageId" character varying,
+  "sentAt" timestamp with time zone,
+  CONSTRAINT "emailCampaignRecipients_campaignId_fkey" FOREIGN KEY ("campaignId") REFERENCES "emailCampaigns" ("id") ON UPDATE CASCADE ON DELETE CASCADE,
+  CONSTRAINT "emailCampaignRecipients_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users" ("id") ON UPDATE CASCADE ON DELETE SET NULL,
+  CONSTRAINT "emailCampaignRecipients_campaignId_email_uq" UNIQUE ("campaignId", "email"),
+  CONSTRAINT "emailCampaignRecipients_pkey" PRIMARY KEY ("id")
+);`.execute(db);
+  await sql`CREATE INDEX "emailCampaignRecipients_userId_idx" ON "emailCampaignRecipients" ("userId");`.execute(db);
+}
+
+export async function down(db: Kysely<any>): Promise<void> {
+  await sql`DROP TABLE "emailCampaignRecipients";`.execute(db);
+  await sql`DROP TABLE "emailCampaigns";`.execute(db);
+}

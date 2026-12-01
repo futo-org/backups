@@ -8,6 +8,8 @@ import { DiscordLinkTable } from './tables/discordLink.table.js';
 import { DiscordLinkRequestTable } from './tables/discordLinkRequest.table.js';
 import { DiscordTicketTable } from './tables/discordTicket.table.js';
 import { DiscordTicketFeatureGrantTable } from './tables/discordTicketFeatureGrant.table.js';
+import { EmailCampaignTable } from './tables/emailCampaign.table.js';
+import { EmailCampaignRecipientTable } from './tables/emailCampaignRecipient.table.js';
 import { InviteCodeTable } from './tables/inviteCode.table.js';
 import { InviteCodeRedemptionTable } from './tables/inviteCodeRedemption.table.js';
 import { RepositoryTable } from './tables/repository.table.js';
@@ -50,6 +52,8 @@ export class ImmichDatabase {
     DiscordTicketFeatureGrantTable,
     SupportLogSessionTable,
     SupportLogSessionReportTable,
+    EmailCampaignTable,
+    EmailCampaignRecipientTable,
   ];
 
   functions = [];
@@ -81,4 +85,6 @@ export interface DB {
   discordTicketFeatureGrants: DiscordTicketFeatureGrantTable;
   supportLogSessions: SupportLogSessionTable;
   supportLogSessionReports: SupportLogSessionReportTable;
+  emailCampaigns: EmailCampaignTable;
+  emailCampaignRecipients: EmailCampaignRecipientTable;
 }
