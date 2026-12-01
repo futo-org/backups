@@ -2,6 +2,15 @@ import { OnModuleInit } from '@nestjs/common';
 import * as client from 'openid-client';
 import { env } from 'src/env.js';
 
+// The session cookie outlives the IdP access token it carries, so userinfo
+// answering 401 means "log in again", not an outage.
+const isRejectedAccessToken = (error: unknown) => {
+  if (error instanceof client.WWWAuthenticateChallengeError || error instanceof client.ResponseBodyError) {
+    return error.status === 401;
+  }
+  return error instanceof client.ClientError && error.cause instanceof Response && error.cause.status === 401;
+};
+
 export class OidcRepository implements OnModuleInit {
   private config!: client.Configuration;
 
@@ -59,7 +68,14 @@ export class OidcRepository implements OnModuleInit {
   }
 
   async fetchUserInfo(accessToken: string, sub: string): Promise<client.UserInfoResponse | undefined> {
-    return await client.fetchUserInfo(this.config, accessToken, sub);
+    try {
+      return await client.fetchUserInfo(this.config, accessToken, sub);
+    } catch (error) {
+      if (isRejectedAccessToken(error)) {
+        return undefined;
+      }
+      throw error;
+    }
   }
 
   logout(): URL | void {
