@@ -193,6 +193,10 @@ it('turns on write-once for an existing backup without a retention policy', asyn
       id: 'local',
       name: 'Photos',
       worm: false,
+      backends: {
+        primary: { id: 'yucca', type: 'yucca', online: true },
+        secondary: [],
+      },
       configuration: {
         paths: ['/photos'],
         retentionPolicy: { keepWithin: '30d' },
@@ -212,6 +216,25 @@ it('turns on write-once for an existing backup without a retention policy', asyn
     worm: true,
     retentionPolicy: null,
   });
+});
+
+it('does not offer write-once for a backup stored on a local disk', async () => {
+  await render(ConfigureRepositoryModal, {
+    repository: {
+      id: 'local',
+      name: 'Photos',
+      worm: false,
+      backends: {
+        primary: { id: 'disk', type: 'local', online: true },
+        secondary: [],
+      },
+      configuration: { paths: ['/photos'] },
+    } as never,
+    onClose: vi.fn(),
+  });
+  await expect
+    .element(page.getByRole('checkbox', { name: 'Write once (WORM)' }))
+    .not.toBeInTheDocument();
 });
 
 it('requires a path again after the last selected path is removed', async () => {

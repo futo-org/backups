@@ -45,6 +45,9 @@
   const local = $derived(
     !repository || typeof repository.configuration === "object",
   );
+  const wormEnforced = $derived(
+    !repository || !local || repository.backends?.primary.type === "yucca",
+  );
   const writeOnce = $derived(Boolean(repository?.worm) || worm);
   const createMutation = useCreateRepository();
   const updateMutation = useUpdateRepository();
@@ -116,7 +119,7 @@
       </Text>
     {/if}
 
-    {#if !repository?.worm}
+    {#if !repository?.worm && wormEnforced}
       <Field
         label={$t`Write once (WORM)`}
         description={$t`Prevent anything being deleted`}
@@ -127,7 +130,7 @@
           aria-label={$t`Write once (WORM)`}
         />
       </Field>
-    {:else}
+    {:else if repository?.worm}
       <div>
         <Text size="small" fontWeight="medium">{$t`Write once (WORM)`}</Text>
         <Text color="secondary" size="small" class="mt-1 mb-2">
