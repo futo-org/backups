@@ -91,7 +91,7 @@ With `docker run`, add `-e RESTIC_WALK_CONCURRENCY=16`. Lower values put less lo
 
 The container listens on port 22676. The examples bind it to `127.0.0.1`, so it is reachable only from the machine it runs on. That is deliberate: **the app has no password of its own until you connect a FUTO Backups account**, and anyone who can reach the port before then can configure it.
 
-Once an account is connected, the app requires you to be signed in. If you need to turn that off, set `YUCCA_DISABLE_AUTH=true`, but then do not expose the port beyond localhost.
+Once an account is connected, the app requires you to be signed in. Scripts can use an [API key](/guides/api-keys) instead. If you need to turn that off, set `YUCCA_DISABLE_AUTH=true`, but then do not expose the port beyond localhost.
 
 To reach the app from another machine, put it behind something that provides authentication, such as a reverse proxy or a VPN, rather than publishing the port directly.
 

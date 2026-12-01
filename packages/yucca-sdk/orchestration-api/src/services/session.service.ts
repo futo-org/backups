@@ -12,6 +12,7 @@ export type CloudConfiguration = BackendConfiguration & { type: BackendType.Yucc
 
 export type Session = {
   userId: string;
+  apiKeyId?: string;
 };
 
 @Injectable()

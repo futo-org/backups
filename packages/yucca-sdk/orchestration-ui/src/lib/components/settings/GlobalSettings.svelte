@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Container } from "@immich/ui";
+  import SettingsApiKeys from "./SettingsApiKeys.svelte";
   import SettingsBackends from "./SettingsBackends.svelte";
   import SettingsBandwidth from "./SettingsBandwidth.svelte";
   import SettingsSupportMode from "./SettingsSupportMode.svelte";
@@ -9,4 +10,5 @@
   <SettingsBackends />
   <SettingsBandwidth />
   <SettingsSupportMode />
+  <SettingsApiKeys />
 </Container>

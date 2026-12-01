@@ -6,6 +6,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { KyselyModule } from 'nestjs-kysely';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
+import { ApiKeyController } from './controllers/apiKey.controller.js';
 import { AuthController } from './controllers/auth.controller.js';
 import { BackendController } from './controllers/backend.controller.js';
 import { ConfigController } from './controllers/config.controller.js';
@@ -30,6 +31,7 @@ import { LegacyStateRepository } from './legacy-sqlite/legacyState.repository.js
 import { SessionGuard } from './middleware/session.guard.js';
 import { type ModuleConfig, ModuleConfigProvider } from './moduleConfig.js';
 import { ResticProxyPool } from './proxy/resticProxyPool.js';
+import { ApiKeyRepository } from './repositories/apiKey.repository.js';
 import { BackendRepository } from './repositories/backend.repository.js';
 import { BootstrapRepository } from './repositories/bootstrap.repository.js';
 import { ConfigRepository } from './repositories/config.repository.js';
@@ -47,6 +49,7 @@ import { ResticEndpointRepository } from './repositories/resticEndpoint.reposito
 import { ScheduleRepository } from './repositories/schedule.repository.js';
 import { StorageRepository } from './repositories/storage.repository.js';
 import { SupportContextRepository } from './repositories/supportContext.repository.js';
+import { ApiKeyService } from './services/apiKey.service.js';
 import { AuthService } from './services/auth.service.js';
 import { BackendService } from './services/backend.service.js';
 import { BootstrapService } from './services/bootstrap.service.js';
@@ -66,6 +69,7 @@ import { YuccaService } from './services/yucca.service.js';
 import { yuccaWellKnown } from './wellKnown.js';
 
 export const controllers = [
+  ApiKeyController,
   AuthController,
   BackendController,
   ConfigController,
@@ -81,6 +85,7 @@ export const controllers = [
 ];
 
 export const repositories = [
+  ApiKeyRepository,
   BackendRepository,
   BootstrapRepository,
   ConfigRepository,
@@ -102,6 +107,7 @@ export const repositories = [
 ];
 
 export const services = [
+  ApiKeyService,
   AuthService,
   BackendService,
   BootstrapService,

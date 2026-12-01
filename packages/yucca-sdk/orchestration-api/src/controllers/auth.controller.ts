@@ -10,7 +10,7 @@ import {
 } from '../dto/auth.dto.js';
 import { TicketCreateRequestDto, TicketCreateResponseDto } from '../dto/ticket.dto.js';
 import { CookieName } from '../enum.js';
-import { PublicRoute } from '../middleware/session.guard.js';
+import { PublicRoute, SessionOnly } from '../middleware/session.guard.js';
 import { AuthService } from '../services/auth.service.js';
 import { SessionService } from '../services/session.service.js';
 
@@ -22,6 +22,7 @@ export class AuthController {
   ) {}
 
   @Post('/oidc/device/authorize')
+  @SessionOnly()
   @ApiCreatedResponse({ type: DeviceFlowStartDto })
   @ApiOperation({
     operationId: 'futoBackupsConnectDeviceAuthorize',
@@ -33,6 +34,7 @@ export class AuthController {
   }
 
   @Post('/oidc/device/token')
+  @SessionOnly()
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: DeviceFlowPollDto })
   @ApiOperation({

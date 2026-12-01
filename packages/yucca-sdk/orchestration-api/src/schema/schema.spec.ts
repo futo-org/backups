@@ -45,7 +45,7 @@ describe('Postgres orchestration schema', () => {
 
   it('creates only prefixed application tables and enum types', async () => {
     const tables = await db.introspection.getTables();
-    expect(tables).toHaveLength(10);
+    expect(tables).toHaveLength(11);
     expect(tables.every(({ name }) => name.startsWith('futo_backups_'))).toBe(true);
 
     const { rows } = await sql<{ name: string }>`
