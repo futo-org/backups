@@ -10,4 +10,6 @@ export const CursorPaginationSchema = z
   })
   .meta({ id: 'CursorPaginationDto' });
 
+export const SortOrderSchema = z.enum(['asc', 'desc']).meta({ id: 'SortOrder' });
+
 export class CursorPaginationDto extends createZodDto(CursorPaginationSchema) {}

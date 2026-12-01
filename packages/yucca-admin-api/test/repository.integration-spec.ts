@@ -2,6 +2,7 @@ import { MetricService } from '@common/server/otel';
 import { jest } from '@jest/globals';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { BackupStatus } from 'src/enum.js';
 import { OidcRepository } from 'src/repositories/oidc.repository.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -10,6 +11,14 @@ import { newMetricServiceMock } from './mocks.js';
 import { testUtils } from './testUtils.js';
 
 const authCookie = ['yucca-admin-sub=admin', 'yucca-admin-access-token=token'];
+
+const names = async (app: INestApplication<App>, query: string) => {
+  const { body } = await request(app.getHttpServer())
+    .get(`/api/repository?${query}`)
+    .set('Cookie', authCookie)
+    .expect(200);
+  return body as { items: { name: string }[]; nextCursor: string | null };
+};
 
 describe('RepositoryController (e2e)', () => {
   let app: INestApplication<App>;
@@ -77,6 +86,62 @@ describe('RepositoryController (e2e)', () => {
 
       expect(body.items).toHaveLength(1);
       expect(body.items[0].id).toBe(repository.id);
+    });
+  });
+
+  describe('GET /repository sorting and filters', () => {
+    beforeEach(async () => {
+      const alice = await testUtils.createUser({ email: 'alice@example.test' });
+      const bob = await testUtils.createUser({ email: 'bob@example.test' });
+      const restic = await testUtils.createConnection(bob.id, { type: 'restic', name: 'cli' });
+
+      const big = await testUtils.createRepository(alice.id, { name: 'big' });
+      const small = await testUtils.createRepository(alice.id, { name: 'small', worm: true });
+      await testUtils.createRepository(bob.id, { name: 'empty', connectionId: restic.id });
+
+      await testUtils.setRepositoryMetrics(big.id, {
+        sizeBytes: 5000,
+        lastBackup: new Date('2026-11-01'),
+        lastBackupStatus: BackupStatus.Complete,
+      });
+      await testUtils.setRepositoryMetrics(small.id, {
+        sizeBytes: 10,
+        lastBackup: new Date('2026-11-20'),
+        lastBackupStatus: BackupStatus.Failed,
+      });
+    });
+
+    it('defaults to name order', async () => {
+      const { items } = await names(app, '');
+      expect(items.map((repository) => repository.name)).toEqual(['big', 'empty', 'small']);
+    });
+
+    it('sorts by size descending across cursor pages, repositories without metrics last', async () => {
+      const first = await names(app, 'sort=size&order=desc&limit=2');
+      const second = await names(app, `sort=size&order=desc&limit=2&cursor=${first.nextCursor}`);
+      expect([...first.items, ...second.items].map((repository) => repository.name)).toEqual(['big', 'small', 'empty']);
+    });
+
+    it('sorts by last backup, never backed up first when ascending', async () => {
+      const { items } = await names(app, 'sort=lastBackup&order=asc');
+      expect(items.map((repository) => repository.name)).toEqual(['empty', 'big', 'small']);
+    });
+
+    it.each([
+      ['q=ALICE', ['big', 'small']],
+      ['q=emp', ['empty']],
+      ['connectionType=restic', ['empty']],
+      ['worm=true', ['small']],
+      ['status=failed', ['small']],
+      ['status=none', ['empty']],
+      ['siteCode=elsewhere', []],
+    ])('filters with %s', async (query, expected) => {
+      const { items } = await names(app, query);
+      expect(items.map((repository) => repository.name)).toEqual(expected);
+    });
+
+    it('rejects an unknown sort field', async () => {
+      await request(app.getHttpServer()).get('/api/repository?sort=owner').set('Cookie', authCookie).expect(400);
     });
   });
 

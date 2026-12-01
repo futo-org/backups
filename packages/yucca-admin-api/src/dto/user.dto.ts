@@ -1,6 +1,6 @@
 import { isoDatetimeToDate } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
-import { CursorPaginationSchema } from 'src/dto/pagination.dto.js';
+import { CursorPaginationSchema, SortOrderSchema } from 'src/dto/pagination.dto.js';
 import { z } from 'zod';
 
 const UserSchema = z
@@ -18,6 +18,8 @@ const UserListQuerySchema = z
   .object({
     ...CursorPaginationSchema.shape,
     q: z.string().trim().max(200).optional().describe('Matches email or name (substring) or sub (exact)'),
+    sort: z.enum(['createdAt', 'email']).optional().meta({ id: 'UserSortField', default: 'createdAt' }),
+    order: SortOrderSchema.optional().meta({ default: 'desc' }),
   })
   .meta({ id: 'UserListQueryDto' });
 

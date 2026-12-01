@@ -16,6 +16,7 @@ import { InviteCodeController } from './controllers/inviteCode.controller.js';
 import { RepositoryController } from './controllers/repository.controller.js';
 import { SessionController } from './controllers/session.controller.js';
 import { SettingsController } from './controllers/settings.controller.js';
+import { StatsController } from './controllers/stats.controller.js';
 import { UserController } from './controllers/user.controller.js';
 import { env } from './env.js';
 import { AuthGuard } from './middleware/auth.guard.js';
@@ -50,6 +51,7 @@ import { InviteCodeService } from './services/inviteCode.service.js';
 import { RepositoryService } from './services/repository.service.js';
 import { SessionService } from './services/session.service.js';
 import { SettingsService } from './services/settings.service.js';
+import { StatsService } from './services/stats.service.js';
 import { TopologyService } from './services/topology.service.js';
 import { UserService } from './services/user.service.js';
 import { getKyselyConfig } from './utils/database.js';
@@ -79,6 +81,7 @@ export const controllers = [
   SettingsController,
   FeaturesController,
   EmailController,
+  StatsController,
 ];
 
 export const providers: Provider[] = [
@@ -118,6 +121,7 @@ export const providers: Provider[] = [
   RepositoryService,
   FeaturesService,
   EmailService,
+  StatsService,
   { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
   { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
   { provide: APP_GUARD, useClass: AuthGuard },

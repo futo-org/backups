@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import {
+    clearUserFeature,
     enableFeatureBatch,
     listFeatures,
     listFeatureUsers,
@@ -16,6 +17,7 @@
     Alert,
     Badge,
     Button,
+    IconButton,
     Link,
     modalManager,
     Table,
@@ -27,9 +29,15 @@
     Text,
     toastManager,
   } from '@immich/ui';
-  import { mdiAccountMultiplePlusOutline } from '@mdi/js';
+  import {
+    mdiAccountMultiplePlusOutline,
+    mdiAccountPlusOutline,
+    mdiCloseCircleOutline,
+    mdiPencilOutline,
+  } from '@mdi/js';
   import { stageColor } from '../stage';
   import FeatureEnableBatchModal from './FeatureEnableBatchModal.svelte';
+  import FeatureUserOverrideModal from './FeatureUserOverrideModal.svelte';
 
   const flag = $derived(page.params.flag ?? '');
 
@@ -89,10 +97,50 @@
       handleError(error, 'Failed to enable the feature');
     }
   };
+
+  const setForUser = async (user?: FeatureUserDto) => {
+    const override = await modalManager.show(FeatureUserOverrideModal, {
+      flag,
+      description: definition?.description,
+      user: user && { id: user.userId, email: user.email },
+      value: user?.value ?? !definition?.default,
+      reason: user?.reason ?? undefined,
+    });
+    if (override) {
+      toastManager.success(`${flag} set to ${override.value ? 'on' : 'off'} for ${override.email}`);
+      await load(flag);
+    }
+  };
+
+  const clearForUser = async (user: FeatureUserDto) => {
+    const fallback = definition?.default ?? false;
+    const confirmed = await modalManager.showDialog({
+      title: 'Clear override',
+      prompt: `Clear the ${flag} override for ${user.email}? They fall back to the default (${fallback ? 'on' : 'off'}).`,
+      confirmText: 'Clear',
+      confirmColor: 'danger',
+    });
+    if (!confirmed) {
+      return;
+    }
+    try {
+      await clearUserFeature(user.userId, flag);
+      toastManager.success('Override cleared');
+      await load(flag);
+    } catch (error) {
+      handleError(error, 'Failed to clear the override');
+    }
+  };
 </script>
 
 <PageHeader title={flag} description={definition?.description} back={{ href: '/features', label: 'Feature flags' }}>
   {#snippet actions()}
+    <Button
+      variant="outline"
+      leadingIcon={mdiAccountPlusOutline}
+      disabled={!definition || definition.stage === 'retired'}
+      onclick={() => setForUser()}>Set for a user</Button
+    >
     <Button
       leadingIcon={mdiAccountMultiplePlusOutline}
       disabled={!definition || definition.stage === 'retired'}
@@ -146,6 +194,7 @@
         <TableHeading>Set by</TableHeading>
         <TableHeading>Reason</TableHeading>
         <TableHeading>Updated</TableHeading>
+        <TableHeading class="w-24"><span class="sr-only">Actions</span></TableHeading>
       </TableHeader>
       <TableBody>
         {#each users as user (user.userId)}
@@ -155,6 +204,28 @@
             <TableCell class="break-all">{user.setBy}</TableCell>
             <TableCell>{user.reason ?? '—'}</TableCell>
             <TableCell title={formatDateTime(user.updatedAt)}>{formatRelative(user.updatedAt)}</TableCell>
+            <TableCell>
+              <div class="flex">
+                {#if definition}
+                  <IconButton
+                    icon={mdiPencilOutline}
+                    aria-label="Edit the override for {user.email}"
+                    variant="ghost"
+                    color="secondary"
+                    size="small"
+                    onclick={() => setForUser(user)}
+                  />
+                {/if}
+                <IconButton
+                  icon={mdiCloseCircleOutline}
+                  aria-label="Clear the override for {user.email}"
+                  variant="ghost"
+                  color="danger"
+                  size="small"
+                  onclick={() => clearForUser(user)}
+                />
+              </div>
+            </TableCell>
           </TableRow>
         {/each}
       </TableBody>

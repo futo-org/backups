@@ -37,7 +37,14 @@ export class RepositoryService {
     return this.repositories.list({
       cursor: query.cursor,
       limit: resolveLimit(query.limit),
+      sort: query.sort ?? 'name',
+      order: query.order ?? 'asc',
       userId: query.userId,
+      q: query.q || undefined,
+      connectionType: query.connectionType,
+      siteCode: query.siteCode || undefined,
+      worm: query.worm === undefined ? undefined : query.worm === 'true',
+      status: query.status,
     });
   }
 

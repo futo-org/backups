@@ -184,6 +184,23 @@
               "maxLength": 200,
               "type": "string"
             }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/UserSortField"
+            }
+          },
+          {
+            "name": "order",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "$ref": "#/components/schemas/SortOrder"
+            }
           }
         ],
         "responses": {
@@ -626,6 +643,87 @@
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
               "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Matches the repository name or owner email (substring)",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "name": "connectionType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "immich",
+                "standalone",
+                "restic",
+                "macos",
+                "windows"
+              ]
+            }
+          },
+          {
+            "name": "siteCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "worm",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Last backup status; 'none' matches repositories that never reported a backup",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "incomplete",
+                "complete",
+                "warn",
+                "failed",
+                "cancelled",
+                "skipped",
+                "none"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/RepositorySortField"
+            }
+          },
+          {
+            "name": "order",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "asc",
+              "$ref": "#/components/schemas/SortOrder"
             }
           }
         ],
@@ -1954,6 +2052,27 @@
         },
         "tags": [
           "Email"
+        ]
+      }
+    },
+    "/api/stats": {
+      "get": {
+        "operationId": "getStats",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Stats"
         ]
       }
     }
@@ -4020,6 +4139,116 @@
         },
         "required": [
           "suppression"
+        ]
+      },
+      "UserStatsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "disabled": {
+            "type": "number"
+          },
+          "createdLastWeek": {
+            "type": "number"
+          },
+          "createdLastMonth": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "disabled",
+          "createdLastWeek",
+          "createdLastMonth"
+        ]
+      },
+      "RepositoryStatsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "byConnectionType": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryTypeStatsDto"
+            }
+          },
+          "siteCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "sizeBytes",
+          "byConnectionType",
+          "siteCodes"
+        ]
+      },
+      "RepositoryTypeStatsDto": {
+        "type": "object",
+        "properties": {
+          "connectionType": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "sizeBytes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "connectionType",
+          "count",
+          "sizeBytes"
+        ]
+      },
+      "StatsResponseDto": {
+        "type": "object",
+        "properties": {
+          "users": {
+            "$ref": "#/components/schemas/UserStatsDto"
+          },
+          "repositories": {
+            "$ref": "#/components/schemas/RepositoryStatsDto"
+          }
+        },
+        "required": [
+          "users",
+          "repositories"
+        ]
+      },
+      "UserSortField": {
+        "default": "createdAt",
+        "type": "string",
+        "enum": [
+          "createdAt",
+          "email"
+        ]
+      },
+      "SortOrder": {
+        "type": "string",
+        "enum": [
+          "asc",
+          "desc"
+        ]
+      },
+      "RepositorySortField": {
+        "default": "name",
+        "type": "string",
+        "enum": [
+          "name",
+          "size",
+          "lastBackup"
         ]
       }
     }
