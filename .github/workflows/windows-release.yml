@@ -168,13 +168,15 @@ jobs:
     env:
       VERSION: ${{ needs.gate.outputs.version }}
       SHA: ${{ needs.gate.outputs.sha }}
-      OUT_DIR: ${{ runner.temp }}/windows-release
     steps:
       - name: Checkout release tree
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
+
+      - name: Set the output folder
+        run: echo "OUT_DIR=$RUNNER_TEMP/windows-release" >> "$GITHUB_ENV"
 
       # Without the update key the feed is published unsigned, and only apps built without a key accept it.
       - name: Check the update key
