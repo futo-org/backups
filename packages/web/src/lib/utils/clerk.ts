@@ -1,5 +1,5 @@
 type ClerkGlobal = {
-  load: (options: { ui: { ClerkUI: unknown } }) => Promise<void>;
+  load: (options: { ui: { ClerkUI: Promise<unknown> } }) => Promise<void>;
   signOut: (afterSignOut: () => Promise<void>) => Promise<void>;
   openUserProfile: () => void;
   user?: unknown;
@@ -40,26 +40,41 @@ const injectScript = (src: string, attributes: Record<string, string> = {}) =>
     document.head.append(script);
   });
 
-const injectClerk = async (publishableKey: string, frontendApi: string) => {
-  await Promise.all([
-    injectScript(`https://${frontendApi}/npm/@clerk/ui@1/dist/ui.browser.js`),
-    injectScript(
-      `https://${frontendApi}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`,
-      { clerkPublishableKey: publishableKey },
-    ),
-  ]);
+const injectClerkUi = async (frontendApi: string) => {
+  await injectScript(
+    `https://${frontendApi}/npm/@clerk/ui@1/dist/ui.browser.js`,
+  );
+  const ClerkUI = (globalThis as ClerkWindow).__internal_ClerkUICtor;
+  if (!ClerkUI) {
+    throw new Error('Clerk UI loaded without exposing its constructor');
+  }
+  return ClerkUI;
+};
 
-  const { Clerk: instance, __internal_ClerkUICtor: ClerkUI } =
-    globalThis as ClerkWindow;
-  if (!instance || !ClerkUI) {
-    throw new Error('Clerk scripts loaded without exposing their globals');
+const injectClerk = async (publishableKey: string, frontendApi: string) => {
+  const ClerkUI = injectClerkUi(frontendApi);
+  const uiReady = ClerkUI.then(
+    () => true,
+    (error: unknown) => {
+      console.warn(error);
+      return false;
+    },
+  );
+
+  await injectScript(
+    `https://${frontendApi}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`,
+    { clerkPublishableKey: publishableKey },
+  );
+  const instance = (globalThis as ClerkWindow).Clerk;
+  if (!instance) {
+    throw new Error('clerk-js loaded without exposing window.Clerk');
   }
 
   await instance.load({ ui: { ClerkUI } });
-  return instance;
+  return { instance, uiReady };
 };
 
-let clerk: Promise<ClerkGlobal> | undefined;
+let clerk: ReturnType<typeof injectClerk> | undefined;
 
 const loadClerk = (publishableKey: string) => {
   const frontendApi = getFrontendApi(publishableKey);
@@ -73,6 +88,11 @@ const loadClerk = (publishableKey: string) => {
   });
 
   return clerk;
+};
+
+const loadClerkWithUi = async (publishableKey: string) => {
+  const { instance, uiReady } = await loadClerk(publishableKey);
+  return (await uiReady) ? instance : undefined;
 };
 
 const withinTimeout = async <T>(promise: Promise<T>) => {
@@ -92,14 +112,14 @@ const withinTimeout = async <T>(promise: Promise<T>) => {
 export const signOutOfClerk = async (publishableKey: string) => {
   await withinTimeout(
     loadClerk(publishableKey)
-      .then((instance) => instance.signOut(() => Promise.resolve()))
+      .then(({ instance }) => instance.signOut(() => Promise.resolve()))
       .catch((error) => console.warn(error)),
   );
 };
 
 export const openClerkProfile = async (publishableKey: string) => {
   try {
-    const instance = await withinTimeout(loadClerk(publishableKey));
+    const instance = await withinTimeout(loadClerkWithUi(publishableKey));
     if (!instance?.user) {
       return false;
     }
