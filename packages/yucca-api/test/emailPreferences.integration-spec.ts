@@ -79,7 +79,7 @@ describe('Email preferences (e2e)', () => {
         .get('/api/email/subscription')
         .query({ token: token('a@example.com') })
         .expect(200);
-      expect(body).toEqual({ email: 'a@example.com', subscribed: false });
+      expect(body).toEqual({ email: 'a@example.com', subscribed: false, bounced: false });
     });
 
     it('resubscribes, clearing unsubscribes and complaints but never bounces', async () => {
@@ -100,6 +100,11 @@ describe('Email preferences (e2e)', () => {
         .expect(204);
 
       expect(await reasons('a@example.com')).toEqual(['bounced']);
+      const { body } = await request(app.getHttpServer())
+        .get('/api/email/subscription')
+        .query({ token: token('a@example.com') })
+        .expect(200);
+      expect(body).toEqual({ email: 'a@example.com', subscribed: false, bounced: true });
     });
 
     it('rejects a forged token', async () => {

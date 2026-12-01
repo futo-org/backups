@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { DB } from 'src/schema/index.js';
+import { chunked } from 'src/utils/chunked.js';
 
 export interface AudienceMember {
   email: string;
@@ -91,15 +92,18 @@ export class EmailAudienceRepository {
   }
 
   async pendingInviteCodes(emails: string[]): Promise<Map<string, string>> {
-    if (emails.length === 0) {
-      return new Map();
+    const codes = new Map<string, string>();
+    for (const chunk of chunked(emails)) {
+      const rows = await this.db
+        .selectFrom('userAllowlist')
+        .select([sql<string>`lower("userAllowlist"."email")`.as('email'), 'userAllowlist.inviteCode'])
+        .where(sql<string>`lower("userAllowlist"."email")`, 'in', chunk)
+        .where('userAllowlist.inviteUsed', '=', false)
+        .execute();
+      for (const row of rows) {
+        codes.set(row.email, row.inviteCode);
+      }
     }
-    const rows = await this.db
-      .selectFrom('userAllowlist')
-      .select([sql<string>`lower("userAllowlist"."email")`.as('email'), 'userAllowlist.inviteCode'])
-      .where(sql<string>`lower("userAllowlist"."email")`, 'in', emails)
-      .where('userAllowlist.inviteUsed', '=', false)
-      .execute();
-    return new Map(rows.map((row) => [row.email, row.inviteCode]));
+    return codes;
   }
 }

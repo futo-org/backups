@@ -917,6 +917,10 @@ msgstr ""
 msgid "Email preferences"
 msgstr ""
 
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "Email to {0} bounced, so FUTO Backups no longer sends anything to it. Contact support if the address works again."
+msgstr ""
+
 #: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
 msgid "Enable"
 msgstr ""

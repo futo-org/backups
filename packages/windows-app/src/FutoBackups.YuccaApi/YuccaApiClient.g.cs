@@ -2748,8 +2748,16 @@ namespace FutoBackups.YuccaApi
                         ProcessResponse(client_, response_);
 
                         var status_ = (int)response_.StatusCode;
-                        if (status_ == 200)
+                        if (status_ == 302)
                         {
+                            string responseText_ = ( response_.Content == null ) ? string.Empty : await ReadAsStringAsync(response_.Content, cancellationToken).ConfigureAwait(false);
+                            throw new YuccaApiException("Redirects to the web confirmation page; unsubscribing needs the POST", status_, responseText_, headers_, null);
+                        }
+                        else
+
+                        if (status_ == 200 || status_ == 204)
+                        {
+
                             return;
                         }
                         else
@@ -4185,6 +4193,12 @@ namespace FutoBackups.YuccaApi
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("subscribed")]
         public bool Subscribed { get; set; } = default!;
+
+        /// <summary>
+        /// Email to this address bounced, so nothing is sent to it
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("bounced")]
+        public bool Bounced { get; set; } = default!;
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 

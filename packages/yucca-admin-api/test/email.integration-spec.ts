@@ -504,4 +504,87 @@ describe('EmailController (e2e)', () => {
       );
     });
   });
+  describe('review hardening', () => {
+    it('refuses blank message bodies when creating a campaign', async () => {
+      for (const markdown of ['', '   \n  ']) {
+        await server()
+          .post('/api/email/campaigns')
+          .set('Cookie', authCookie)
+          .send({
+            category: 'transactional',
+            subject: 's',
+            markdown,
+            audience: audience({ emails: ['a@example.com'] }),
+            expectedRecipientCount: 1,
+          })
+          .expect(400);
+      }
+      expect(sendBatch).not.toHaveBeenCalled();
+    });
+
+    it('does not dispatch a campaign rescheduled into the future after it was selected', async () => {
+      const repository = app.get(EmailCampaignRepository);
+      const id = await repository.create(
+        {
+          stage: 'scheduled',
+          scheduledAt: new Date(Date.now() + 60 * 60 * 1000),
+          category: 'transactional',
+          subject: 's',
+          markdown: 'm',
+          audience: audience() as never,
+          createdBy: 'test',
+          recipientCount: 0,
+        },
+        [],
+      );
+
+      expect(await repository.markDispatched(id)).toBe(false);
+      const { body } = await server().get(`/api/email/campaigns/${id}`).set('Cookie', authCookie).expect(200);
+      expect(body.campaign.status).toBe('scheduled');
+    });
+
+    it('refuses to finalize a draft edited after it was read', async () => {
+      const repository = app.get(EmailCampaignRepository);
+      const id = await repository.create(
+        {
+          stage: 'draft',
+          category: 'transactional',
+          subject: 's',
+          markdown: 'm',
+          audience: audience() as never,
+          createdBy: 't',
+          recipientCount: 0,
+        },
+        [],
+      );
+      const read = await repository.get(id);
+      await repository.updateDraft(id, { subject: 'changed' });
+
+      const recipient = { email: 'a@example.com', name: '', userId: null, inviteCode: null };
+      expect(
+        await repository.finalizeDraft(id, [recipient], {
+          stage: 'dispatched',
+          scheduledAt: null,
+          revision: read!.revision,
+        }),
+      ).toBe(false);
+      const fresh = await repository.get(id);
+      expect(fresh).toEqual(
+        expect.objectContaining({ stage: 'draft', recipientCount: 0, revision: read!.revision + 1 }),
+      );
+    });
+
+    it('checks suppressions for audiences beyond the PostgreSQL parameter limit', async () => {
+      await server()
+        .post('/api/email/suppressions')
+        .set('Cookie', authCookie)
+        .send({ email: 'u69999@example.com' })
+        .expect(201);
+      const emails = Array.from({ length: 70_000 }, (_, i) => `u${i}@example.com`);
+
+      const suppressed = await app.get(EmailSuppressionRepository).suppressedAmong(emails, ['unsubscribed']);
+
+      expect([...suppressed]).toEqual(['u69999@example.com']);
+    });
+  });
 });

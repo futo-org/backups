@@ -1,5 +1,5 @@
 import { Controller, Get, HttpCode, HttpStatus, Post, Query, Res } from '@nestjs/common';
-import { ApiOkResponse } from '@nestjs/swagger';
+import { ApiFoundResponse, ApiOkResponse } from '@nestjs/swagger';
 import { type Response } from 'express';
 import { EmailSubscriptionDto, EmailTokenQueryDto } from 'src/dto/email.dto.js';
 import { EmailPreferencesService } from 'src/services/emailPreferences.service.js';
@@ -9,6 +9,10 @@ export class EmailPreferencesController {
   constructor(private readonly preferences: EmailPreferencesService) {}
 
   @Get('/unsubscribe')
+  @ApiFoundResponse({
+    description: 'Redirects to the web confirmation page; unsubscribing needs the POST',
+    headers: { Location: { description: '/unsubscribe?token=…', schema: { type: 'string' } } },
+  })
   openUnsubscribePage(@Query() { token }: EmailTokenQueryDto, @Res() response: Response) {
     response.redirect(HttpStatus.FOUND, `/unsubscribe?token=${encodeURIComponent(token)}`);
   }

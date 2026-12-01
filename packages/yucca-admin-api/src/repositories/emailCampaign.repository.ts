@@ -60,7 +60,7 @@ export class EmailCampaignRepository {
   async updateDraft(id: string, draft: Updateable<EmailCampaignTable>): Promise<boolean> {
     const row = await this.db
       .updateTable('emailCampaigns')
-      .set({ ...draft, updatedAt: new Date() })
+      .set((eb) => ({ ...draft, updatedAt: new Date(), revision: eb('revision', '+', 1) }))
       .where('id', '=', id)
       .where('stage', '=', 'draft')
       .returning('id')
@@ -71,7 +71,7 @@ export class EmailCampaignRepository {
   finalizeDraft(
     id: string,
     recipients: Recipient[],
-    next: { stage: 'scheduled' | 'dispatched'; scheduledAt: Date | null },
+    next: { stage: 'scheduled' | 'dispatched'; scheduledAt: Date | null; revision: number },
   ): Promise<boolean> {
     return this.db.transaction().execute(async (tx) => {
       const row = await tx
@@ -85,6 +85,7 @@ export class EmailCampaignRepository {
         })
         .where('id', '=', id)
         .where('stage', '=', 'draft')
+        .where('revision', '=', next.revision)
         .returning('id')
         .executeTakeFirst();
       if (!row) {
@@ -141,6 +142,7 @@ export class EmailCampaignRepository {
       .set({ stage: 'dispatched', startedAt: new Date(), updatedAt: new Date() })
       .where('id', '=', id)
       .where('stage', '=', 'scheduled')
+      .where('scheduledAt', '<=', sql<Date>`now()`)
       .returning('id')
       .executeTakeFirst();
     return row !== undefined;

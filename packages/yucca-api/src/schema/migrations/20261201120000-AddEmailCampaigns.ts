@@ -15,6 +15,7 @@ export async function up(db: Kysely<any>): Promise<void> {
   "scheduledAt" timestamp with time zone,
   "startedAt" timestamp with time zone,
   "updatedAt" timestamp with time zone NOT NULL DEFAULT now(),
+  "revision" integer NOT NULL DEFAULT 0,
   "completedAt" timestamp with time zone,
   "leaseOwner" character varying,
   "leaseExpiresAt" timestamp with time zone,

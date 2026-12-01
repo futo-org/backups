@@ -187,7 +187,11 @@ export class EmailService implements OnApplicationBootstrap, OnApplicationShutdo
   }
 
   async sendDraft(id: string, dto: EmailCampaignSendRequestDto): Promise<EmailCampaignResponseDto> {
-    const draft = await this.getCampaignDto(id);
+    const row = await this.campaigns.get(id);
+    if (!row) {
+      throw new NotFoundException(`Email campaign ${id} not found`);
+    }
+    const draft = this.toDto(row);
     if (draft.status !== 'draft') {
       throw new ConflictException('Only drafts can be sent');
     }
@@ -208,7 +212,7 @@ export class EmailService implements OnApplicationBootstrap, OnApplicationShutdo
     );
 
     const stage = scheduledAt ? 'scheduled' : 'dispatched';
-    if (!(await this.campaigns.finalizeDraft(id, recipients, { stage, scheduledAt }))) {
+    if (!(await this.campaigns.finalizeDraft(id, recipients, { stage, scheduledAt, revision: row.revision }))) {
       throw new ConflictException('The draft changed while it was being sent');
     }
     if (!scheduledAt) {

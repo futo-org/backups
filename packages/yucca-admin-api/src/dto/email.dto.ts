@@ -89,6 +89,10 @@ const SendShape = {
 const EmailCampaignCreateRequestSchema = z
   .object({
     ...EmailContentShape,
+    markdown: z
+      .string()
+      .max(100_000)
+      .refine((value) => value.trim().length > 0, 'The message is empty'),
     category: EmailCategorySchema,
     audience: EmailAudienceSchema,
     ...SendShape,

@@ -112,7 +112,7 @@
     return () => clearInterval(timer);
   });
 
-  const done = $derived(campaign ? campaign.sentCount + campaign.failedCount : 0);
+  const done = $derived(campaign ? campaign.sentCount + campaign.failedCount + campaign.suppressedCount : 0);
   const progress = $derived(campaign && campaign.recipientCount > 0 ? done / campaign.recipientCount : 0);
   const audienceLines = $derived(
     campaign ? describeAudience({ ...emptyAudience(), ...campaign.audience } as Audience) : [],

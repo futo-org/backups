@@ -16,7 +16,7 @@ export class EmailPreferencesService {
   async getSubscription(token: string): Promise<EmailSubscriptionDto> {
     const email = this.emailFor(token);
     const reasons = await this.suppressions.reasons(email);
-    return { email, subscribed: !reasons.some((reason) => reason === 'unsubscribed' || reason === 'complained') };
+    return { email, subscribed: reasons.length === 0, bounced: reasons.includes('bounced') };
   }
 
   async unsubscribe(token: string, source: string): Promise<void> {

@@ -25,6 +25,7 @@ const campaignRow = (overrides: object = {}) => ({
   recipientCount: 2,
   createdAt: new Date('2026-12-01'),
   updatedAt: new Date('2026-12-01'),
+  revision: 3,
   scheduledAt: null,
   startedAt: new Date('2026-12-01'),
   completedAt: null,
@@ -347,7 +348,7 @@ describe(EmailService.name, () => {
       expect(mocks.emailCampaign.finalizeDraft).toHaveBeenCalledWith(
         'campaign-1',
         [{ email: 'a@example.com', name: '', userId: null, inviteCode: null }],
-        { stage: 'scheduled', scheduledAt },
+        { stage: 'scheduled', scheduledAt, revision: 3 },
       );
       expect(mocks.emailCampaign.claim).not.toHaveBeenCalled();
     });

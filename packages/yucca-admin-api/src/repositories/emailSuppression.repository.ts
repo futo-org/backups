@@ -3,6 +3,7 @@ import { Kysely, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { DB } from 'src/schema/index.js';
 import { EmailSuppressionReason } from 'src/schema/tables/emailSuppression.table.js';
+import { chunked } from 'src/utils/chunked.js';
 import { toCursorPage } from 'src/utils/pagination.js';
 
 @Injectable()
@@ -48,16 +49,22 @@ export class EmailSuppressionRepository {
   }
 
   async suppressedAmong(emails: string[], reasons: EmailSuppressionReason[]): Promise<Set<string>> {
-    if (emails.length === 0 || reasons.length === 0) {
-      return new Set();
+    const suppressed = new Set<string>();
+    if (reasons.length === 0) {
+      return suppressed;
     }
-    const rows = await this.db
-      .selectFrom('emailSuppressions')
-      .select('email')
-      .distinct()
-      .where('email', 'in', emails)
-      .where('reason', 'in', reasons)
-      .execute();
-    return new Set(rows.map((row) => row.email));
+    for (const chunk of chunked(emails)) {
+      const rows = await this.db
+        .selectFrom('emailSuppressions')
+        .select('email')
+        .distinct()
+        .where('email', 'in', chunk)
+        .where('reason', 'in', reasons)
+        .execute();
+      for (const row of rows) {
+        suppressed.add(row.email);
+      }
+    }
+    return suppressed;
   }
 }

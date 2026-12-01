@@ -7,6 +7,7 @@ const EmailSubscriptionSchema = z
   .object({
     email: z.string(),
     subscribed: z.boolean().describe('Whether marketing email reaches this address'),
+    bounced: z.boolean().describe('Email to this address bounced, so nothing is sent to it'),
   })
   .meta({ id: 'EmailSubscriptionDto' });
 

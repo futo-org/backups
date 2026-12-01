@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { goto } from '$app/navigation';
+  import { beforeNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
   import {
     createEmailCampaign,
@@ -47,7 +47,7 @@
     mdiTestTube,
     mdiViewSplitVertical,
   } from '@mdi/js';
-  import { onMount } from 'svelte';
+  import { untrack } from 'svelte';
   import ConfirmSendModal from './ConfirmSendModal.svelte';
   import SendTestModal from './SendTestModal.svelte';
 
@@ -81,39 +81,79 @@
     audience: { ...emptyAudience(), ...campaign.audience } as EmailDraft['audience'],
   });
 
-  const openServerDraft = async (id: string) => {
-    const { campaign } = await getEmailCampaign(id);
-    if (campaign.status !== 'draft') {
-      toastManager.warning('Only drafts can be edited; unschedule a campaign first to change it.');
-      await goto(`/email/campaigns/${id}`, { replaceState: true });
-      return;
-    }
-    draft = fromCampaign(campaign);
-    draftId = id;
-    savedAt = campaign.updatedAt;
-    savedSnapshot = JSON.stringify(draft);
-  };
+  const QUERY_KEYS = ['draft', 'from', 'userIds'];
+  const keyOf = (params: URLSearchParams) => QUERY_KEYS.map((name) => `${name}=${params.get(name) ?? ''}`).join('&');
+  const queryKey = $derived(keyOf(page.url.searchParams));
+  let loadedKey: string | null = null;
+  let loadGeneration = 0;
 
-  onMount(async () => {
-    const params = page.url.searchParams;
+  const initialize = async (params: URLSearchParams) => {
+    const generation = ++loadGeneration;
     const userIds = params.get('userIds')?.split(',').filter(Boolean) ?? [];
     const from = params.get('from');
     const serverDraft = params.get('draft');
+    ready = false;
+    draftId = null;
+    savedAt = null;
+    savedSnapshot = '';
+    let next: EmailDraft;
+    let opened: EmailCampaignDto | null = null;
     try {
       if (serverDraft) {
-        await openServerDraft(serverDraft);
+        opened = (await getEmailCampaign(serverDraft)).campaign;
+        next = fromCampaign(opened);
       } else if (from) {
-        draft = fromCampaign((await getEmailCampaign(from)).campaign);
+        next = fromCampaign((await getEmailCampaign(from)).campaign);
       } else if (userIds.length > 0) {
-        draft = { ...(loadDraft() ?? emptyDraft()), audience: { ...emptyAudience(), userIds } };
+        next = { ...(loadDraft() ?? emptyDraft()), audience: { ...emptyAudience(), userIds } };
       } else {
-        draft = loadDraft() ?? emptyDraft();
+        next = loadDraft() ?? emptyDraft();
       }
     } catch (error) {
+      if (generation !== loadGeneration) {
+        return;
+      }
       handleError(error, serverDraft ? 'Failed to open the draft' : 'Failed to load the campaign to duplicate');
-      draft = loadDraft() ?? emptyDraft();
+      next = loadDraft() ?? emptyDraft();
     }
+    if (generation !== loadGeneration) {
+      return;
+    }
+    if (opened && opened.status !== 'draft') {
+      toastManager.warning('Only drafts can be edited; unschedule a campaign first to change it.');
+      await goto(`/email/campaigns/${opened.id}`, { replaceState: true });
+      return;
+    }
+    draft = next;
+    if (opened) {
+      draftId = opened.id;
+      savedAt = opened.updatedAt;
+      savedSnapshot = JSON.stringify(next);
+    }
+    resetGeneration++;
     ready = true;
+  };
+
+  $effect(() => {
+    const key = queryKey;
+    if (key === loadedKey) {
+      return;
+    }
+    loadedKey = key;
+    untrack(() => void initialize(new URLSearchParams(page.url.searchParams)));
+  });
+
+  beforeNavigate((navigation) => {
+    if (!dirty) {
+      return;
+    }
+    if (navigation.willUnload) {
+      navigation.cancel();
+      return;
+    }
+    if (!confirm('This draft has unsaved changes. Leave and discard them?')) {
+      navigation.cancel();
+    }
   });
 
   $effect(() => {
@@ -150,23 +190,29 @@
 
   const canSend = $derived(problems.length === 0 && !resolving && count !== null && count > 0 && !sending && !saving);
 
-  const draftBody = () => ({
-    category: draft.category,
-    subject: draft.subject,
-    markdown: draft.markdown,
-    audience: $state.snapshot(draft.audience),
-    ...(draft.preview.trim() ? { preview: draft.preview.trim() } : {}),
+  const bodyOf = (snapshot: EmailDraft) => ({
+    category: snapshot.category,
+    subject: snapshot.subject,
+    markdown: snapshot.markdown,
+    audience: snapshot.audience,
+    ...(snapshot.preview.trim() ? { preview: snapshot.preview.trim() } : {}),
   });
 
+  const draftBody = () => bodyOf($state.snapshot(draft));
+
   const persistDraft = async () => {
-    const { campaign } = draftId ? await updateEmailDraft(draftId, draftBody()) : await createEmailDraft(draftBody());
+    const snapshot = $state.snapshot(draft);
+    const { campaign } = draftId
+      ? await updateEmailDraft(draftId, bodyOf(snapshot))
+      : await createEmailDraft(bodyOf(snapshot));
+    savedAt = campaign.updatedAt;
+    savedSnapshot = JSON.stringify(snapshot);
     if (!draftId) {
       clearDraft();
       draftId = campaign.id;
+      loadedKey = keyOf(new URLSearchParams({ draft: campaign.id }));
       await goto(`/email/compose?draft=${campaign.id}`, { replaceState: true, keepFocus: true, noScroll: true });
     }
-    savedAt = campaign.updatedAt;
-    savedSnapshot = JSON.stringify(draft);
     return campaign.id;
   };
 
@@ -255,7 +301,9 @@
     draft = emptyDraft();
     draftId = null;
     savedAt = null;
+    savedSnapshot = '';
     resetGeneration++;
+    loadedKey = keyOf(new URLSearchParams());
     await goto('/email/compose', { replaceState: true });
   };
 

@@ -1021,8 +1021,16 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": ""
+          "302": {
+            "description": "Redirects to the web confirmation page; unsubscribing needs the POST",
+            "headers": {
+              "Location": {
+                "description": "/unsubscribe?token=…",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -2055,11 +2063,16 @@
           "subscribed": {
             "type": "boolean",
             "description": "Whether marketing email reaches this address"
+          },
+          "bounced": {
+            "type": "boolean",
+            "description": "Email to this address bounced, so nothing is sent to it"
           }
         },
         "required": [
           "email",
-          "subscribed"
+          "subscribed",
+          "bounced"
         ]
       }
     }

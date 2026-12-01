@@ -27,22 +27,21 @@
   ];
 </script>
 
-<div class="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Email category">
+<fieldset class="grid gap-3 sm:grid-cols-2">
+  <legend class="sr-only">Email category</legend>
   {#each options as option (option.value)}
-    <button
-      type="button"
-      role="radio"
-      aria-checked={value === option.value}
-      class="flex flex-col gap-1 rounded-xl border p-4 text-left transition-colors {value === option.value
+    <label
+      class="flex cursor-pointer flex-col gap-1 rounded-xl border p-4 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary {value ===
+      option.value
         ? 'border-primary bg-primary/10'
         : 'border-gray-300 hover:bg-subtle dark:border-gray-700'}"
-      onclick={() => (value = option.value)}
     >
       <span class="flex items-center gap-2">
+        <input type="radio" name="email-category" value={option.value} bind:group={value} class="accent-primary" />
         <Icon icon={option.icon} size="1.25rem" />
         <Text fontWeight="semi-bold">{option.title}</Text>
       </span>
       <Text size="small" color="muted">{option.description}</Text>
-    </button>
+    </label>
   {/each}
-</div>
+</fieldset>

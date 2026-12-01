@@ -55,6 +55,9 @@ export class EmailCampaignTable {
   @Column({ type: 'timestamp with time zone', default: () => 'now()' })
   updatedAt!: Generated<Date>;
 
+  @Column({ type: 'integer', default: () => '0' })
+  revision!: Generated<number>;
+
   @Column({ type: 'timestamp with time zone', nullable: true })
   completedAt!: Date | null;
 

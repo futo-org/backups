@@ -256,6 +256,8 @@ export type EmailSubscriptionDto = {
     email: string;
     /** Whether marketing email reaches this address */
     subscribed: boolean;
+    /** Email to this address bounced, so nothing is sent to it */
+    bounced: boolean;
 };
 export function getAuth(opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{

@@ -45,6 +45,10 @@
             <Alert color="warning"
               >{$t`This unsubscribe link is invalid. Use the link from a recent FUTO Backups email.`}</Alert
             >
+          {:else if data.subscription.bounced}
+            <Alert color="warning"
+              >{$t`Email to ${data.subscription.email} bounced, so FUTO Backups no longer sends anything to it. Contact support if the address works again.`}</Alert
+            >
           {:else if subscribed}
             <p>
               {$t`Stop sending FUTO Backups news and announcements to ${data.subscription.email}?`}
