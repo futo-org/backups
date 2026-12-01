@@ -196,10 +196,25 @@ describe(EmailService.name, () => {
       expect(messages[1].textBody).toContain('there');
       expect(mocks.emailCampaign.recordOutcomes).toHaveBeenCalledWith(
         [{ id: 'r1', providerMessageId: 'msg-1' }],
-        [{ id: 'r2', error: '422: Invalid recipient' }],
+        [{ id: 'r2', error: '422: Invalid recipient', keepBatch: false }],
       );
       expect(mocks.emailCampaign.complete).toHaveBeenCalledWith('campaign-1');
       expect(mocks.emailCampaign.release).toHaveBeenCalledWith('campaign-1', 'lease-1');
+    });
+
+    it('keeps the batch key when the provider outcome is ambiguous', async () => {
+      mocks.emailCampaign.get.mockResolvedValue(campaignRow() as never);
+      mocks.emailCampaign.nextBatch
+        .mockResolvedValueOnce({ key: 'batch-1', recipients: [{ id: 'r1', email: 'a@example.com', name: '' }] })
+        .mockResolvedValueOnce(null);
+      mocks.email.sendBatch.mockResolvedValue([{ to: 'a@example.com', errorCode: 1, message: 'socket hang up' }]);
+
+      await sut.dispatch('campaign-1');
+
+      expect(mocks.emailCampaign.recordOutcomes).toHaveBeenCalledWith(
+        [],
+        [{ id: 'r1', error: '1: socket hang up', keepBatch: true }],
+      );
     });
 
     it('does nothing when another dispatcher holds the lease', async () => {

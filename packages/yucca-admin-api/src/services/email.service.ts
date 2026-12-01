@@ -28,6 +28,11 @@ const PREVIEW_RECIPIENT = { name: 'Ada Lovelace', email: 'ada@example.com' };
 const BROADCAST_TAG = 'broadcast';
 const LEASE_SECONDS = 120;
 
+// Anything else (network errors, 5xx, 409 idempotency conflicts, unparseable replies) may have been
+// accepted by Resend, so the batch keeps its idempotency key and a retry cannot deliver it twice.
+const isDefinitiveRejection = (errorCode: number) =>
+  errorCode >= 400 && errorCode < 500 && errorCode !== 409 && errorCode !== 429;
+
 type CampaignRow = NonNullable<Awaited<ReturnType<EmailCampaignRepository['get']>>>;
 
 @Injectable()
@@ -168,7 +173,15 @@ export class EmailService {
         result.errorCode === 0 ? [{ id: recipients[i]!.id, providerMessageId: result.message }] : [],
       );
       const failed = results.flatMap((result, i) =>
-        result.errorCode === 0 ? [] : [{ id: recipients[i]!.id, error: `${result.errorCode}: ${result.message}` }],
+        result.errorCode === 0
+          ? []
+          : [
+              {
+                id: recipients[i]!.id,
+                error: `${result.errorCode}: ${result.message}`,
+                keepBatch: !isDefinitiveRejection(result.errorCode),
+              },
+            ],
       );
       await this.campaigns.recordOutcomes(sent, failed);
     }

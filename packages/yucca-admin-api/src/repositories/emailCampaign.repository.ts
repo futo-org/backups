@@ -156,7 +156,10 @@ export class EmailCampaignRepository {
     });
   }
 
-  recordOutcomes(sent: Array<{ id: string; providerMessageId: string }>, failed: Array<{ id: string; error: string }>) {
+  recordOutcomes(
+    sent: Array<{ id: string; providerMessageId: string }>,
+    failed: Array<{ id: string; error: string; keepBatch: boolean }>,
+  ) {
     return this.db.transaction().execute(async (tx) => {
       for (const { id, providerMessageId } of sent) {
         await tx
@@ -165,8 +168,12 @@ export class EmailCampaignRepository {
           .where('id', '=', id)
           .execute();
       }
-      for (const { id, error } of failed) {
-        await tx.updateTable('emailCampaignRecipients').set({ status: 'failed', error }).where('id', '=', id).execute();
+      for (const { id, error, keepBatch } of failed) {
+        await tx
+          .updateTable('emailCampaignRecipients')
+          .set({ status: 'failed', error, ...(keepBatch ? {} : { batchKey: null }) })
+          .where('id', '=', id)
+          .execute();
       }
     });
   }
@@ -175,7 +182,7 @@ export class EmailCampaignRepository {
     await this.db.transaction().execute(async (tx) => {
       await tx
         .updateTable('emailCampaignRecipients')
-        .set({ status: 'pending', batchKey: null })
+        .set({ status: 'pending' })
         .where('campaignId', '=', campaignId)
         .where('status', '=', 'failed')
         .execute();

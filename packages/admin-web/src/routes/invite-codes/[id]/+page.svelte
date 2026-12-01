@@ -163,5 +163,10 @@
   <EmptyState message="No invite code exists with ID {params.id}." />
 {:else}
   <PageHeader title="Invite code" back={{ href: '/invite-codes', label: 'Invite codes' }} />
-  <EmptyState loading={!failed} message="The invite code could not be loaded." />
+  <EmptyState
+    loading={!failed}
+    {failed}
+    onRetry={() => load(params.id)}
+    message="The invite code could not be loaded."
+  />
 {/if}

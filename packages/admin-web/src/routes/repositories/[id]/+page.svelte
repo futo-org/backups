@@ -170,5 +170,10 @@
   <EmptyState message="No repository exists with ID {params.id}. It may have been deleted." />
 {:else}
   <PageHeader title="Repository" back={{ href: '/repositories', label: 'Repositories' }} />
-  <EmptyState loading={!failed} message="The repository could not be loaded." />
+  <EmptyState
+    loading={!failed}
+    {failed}
+    onRetry={() => load(params.id)}
+    message="The repository could not be loaded."
+  />
 {/if}

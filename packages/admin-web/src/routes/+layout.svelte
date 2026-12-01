@@ -1,6 +1,6 @@
 <script lang="ts">
   import './layout.css';
-  import { beforeNavigate } from '$app/navigation';
+  import { beforeNavigate, invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
   import { navigation, isActive } from '$lib/navigation';
   import { sidebarStore } from '$lib/stores/sidebar.svelte';
@@ -17,10 +17,11 @@
     IconButton,
     NavbarGroup,
     NavbarItem,
+    Text,
     ThemeSwitcher,
     TooltipProvider,
   } from '@immich/ui';
-  import { mdiLogout, mdiMenu } from '@mdi/js';
+  import { mdiLogout, mdiMenu, mdiRefresh } from '@mdi/js';
 
   const { data, children } = $props();
 
@@ -91,5 +92,11 @@
         {@render children()}
       </main>
     </AppShell>
+  {:else if data.authError}
+    <div class="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
+      <Heading size="small" tag="h1">Couldn't reach the admin API</Heading>
+      <Text color="muted">{data.authError}</Text>
+      <Button leadingIcon={mdiRefresh} onclick={() => invalidateAll()}>Retry</Button>
+    </div>
   {/if}
 </TooltipProvider>

@@ -59,12 +59,17 @@ describe('EmailController (e2e)', () => {
   const send = jest.fn((_message: EmailMessage) => Promise.resolve());
   const sendBatch = jest.fn((messages: EmailMessage[], _options?: EmailSendOptions) => {
     const rejected = messages.some((message) => message.to.includes('reject'));
+    const unreachable = messages.some((message) => message.to.includes('timeout'));
     return Promise.resolve(
-      messages.map((message) =>
-        rejected
-          ? { to: message.to, errorCode: 422, message: 'Invalid recipient' }
-          : { to: message.to, errorCode: 0, message: `id-${message.to}` },
-      ),
+      messages.map((message) => {
+        if (rejected) {
+          return { to: message.to, errorCode: 422, message: 'Invalid recipient' };
+        }
+        if (unreachable) {
+          return { to: message.to, errorCode: 1, message: 'fetch failed' };
+        }
+        return { to: message.to, errorCode: 0, message: `id-${message.to}` };
+      }),
     );
   });
 
@@ -255,6 +260,17 @@ describe('EmailController (e2e)', () => {
 
       await waitForCompletion(campaign.id);
       expect(sendBatch).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries an ambiguously failed batch under its original idempotency key', async () => {
+      const campaign = await createCampaign(['timeout@example.com']);
+      expect(await waitForCompletion(campaign.id)).toEqual(expect.objectContaining({ failedCount: 1 }));
+      const firstKey = sendBatch.mock.calls[0][1]?.idempotencyKey;
+
+      await app.get(EmailService).retryCampaign(campaign.id);
+      await waitForCompletion(campaign.id);
+      expect(sendBatch).toHaveBeenCalledTimes(2);
+      expect(sendBatch.mock.calls[1][1]?.idempotencyKey).toBe(firstKey);
     });
 
     it('resends an unfinished batch with its original idempotency key', async () => {

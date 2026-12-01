@@ -45,7 +45,8 @@ count: `POST /email/campaigns` refuses with 409 if the audience resolved differe
   `Idempotency-Key` derived from the campaign id and `batchKey`. Resend accepts or rejects a batch as a whole. A batch
   whose outcome was never recorded (for example, the process died after Resend accepted it) is
   resent with the same key, so Resend drops the duplicate. That protection lasts only for Resend's
-  24-hour idempotency window. Failed rows get a fresh batch on retry.
+  24-hour idempotency window. On retry, rows Resend definitively rejected (a 4xx other than 409 or 429)
+  get a fresh batch. Ambiguous failures (network errors, 5xx, 409, unreadable replies) keep their batch and key.
 - **Ownership**: a dispatcher holds a database lease on the campaign (`leaseOwner`,
   `leaseExpiresAt`, 120s, renewed per batch), so only one admin-api instance sends it. A campaign
   with no live lease and no `completedAt` reports `interrupted`. `POST /email/campaigns/:id/retry`

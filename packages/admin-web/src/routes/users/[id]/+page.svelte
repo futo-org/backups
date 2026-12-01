@@ -161,5 +161,5 @@
   <EmptyState message="No user exists with ID {params.id}. It may have been deleted." />
 {:else}
   <PageHeader title="User" back={{ href: '/users', label: 'Users' }} />
-  <EmptyState loading={!failed} message="The user could not be loaded." />
+  <EmptyState loading={!failed} {failed} onRetry={() => load(params.id)} message="The user could not be loaded." />
 {/if}
