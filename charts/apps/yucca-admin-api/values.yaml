@@ -39,8 +39,10 @@ postgresClusterName: yucca-db
 
 # OIDC provider in-cluster service (must match the issuer mock-oidc advertises)
 oidcIssuer: http://yucca-mock-oidc:8092
-oidcRedirectUri: http://localhost:3030/api/auth/oidc/callback
-oidcLogoutRedirectUri: http://localhost:3030
+# Browser-facing: the admin UI (yucca-admin-web) proxies /api, so the OIDC
+# dance and the session cookies stay on its origin (the Tilt port-forward).
+oidcRedirectUri: http://localhost:5174/api/auth/oidc/callback
+oidcLogoutRedirectUri: http://localhost:5174
 
 # Static dev secrets (overridden in prod via ExternalSecret)
 secretData:

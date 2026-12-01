@@ -40,9 +40,9 @@ env:
   - name: POST_LOGOUT_REDIRECT_URI
     value: http://localhost:5173
   - name: ADMIN_REDIRECT_URI
-    value: http://localhost:3030/api/auth/oidc/callback
+    value: http://localhost:5174/api/auth/oidc/callback
   - name: ADMIN_POST_LOGOUT_REDIRECT_URI
-    value: http://localhost:3030
+    value: http://localhost:5174
 
 # Probe the discovery document — it's what every consumer (yucca-api, the e2e,
 # browsers) needs working.

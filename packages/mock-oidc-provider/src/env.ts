@@ -12,8 +12,8 @@ const schema = z.object({
   TICKET_REDIRECT_URI: z.url().default('http://localhost:36033/api/auth/ticket/callback'),
   POST_LOGOUT_REDIRECT_URI: z.url().default('http://localhost:36033'),
 
-  ADMIN_REDIRECT_URI: z.url().default('http://localhost:3030/api/auth/oidc/callback'),
-  ADMIN_POST_LOGOUT_REDIRECT_URI: z.url().default('http://localhost:3030'),
+  ADMIN_REDIRECT_URI: z.url().default('http://localhost:36035/api/auth/oidc/callback'),
+  ADMIN_POST_LOGOUT_REDIRECT_URI: z.url().default('http://localhost:36035'),
 });
 
 export const env = schema.parse(process.env);

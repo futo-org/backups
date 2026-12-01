@@ -1,0 +1,10 @@
+apiVersion: v2
+name: admin-web
+description: Yucca admin UI (static SPA + /api proxy to yucca-admin-api)
+type: application
+version: 0.1.0
+appVersion: "main"
+dependencies:
+  - name: yucca-common
+    version: 0.2.0
+    repository: "file://../../lib/yucca-common"

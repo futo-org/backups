@@ -1,0 +1,51 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: yucca-admin-web
+  namespace: yucca
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: charts/apps/admin-web
+      sourceRef:
+        kind: GitRepository
+        name: yucca
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  values:
+    # DEV-ONLY: Tilt runs the image's `dev` target (vite dev server as uid 1000
+    # on :5174, proxying /api itself) and live-syncs source into it, so drop
+    # the nginx config, the uid-101 context and the read-only rootfs.
+    containerSecurityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: false
+      capabilities:
+        drop: [ALL]
+    podSecurityContext: null
+    nginx:
+      enabled: false
+    volumes: []
+    volumeMounts: []
+    ports:
+      - name: http
+        containerPort: 5174
+    env:
+      - name: YUCCA_ADMIN_API_URL
+        value: http://yucca-admin-api:3030
+    # vite compiles on the first request; give it time.
+    startupProbe:
+      httpGet: { path: /, port: http }
+      periodSeconds: 5
+      timeoutSeconds: 10
+      failureThreshold: 60
+    image:
+      repository: ghcr.io/futo-org/backups/admin-web
+      tag: 0.0.1
