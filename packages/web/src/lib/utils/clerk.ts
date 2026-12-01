@@ -1,4 +1,7 @@
-type ClerkGlobal = { load: () => Promise<void>; signOut: () => Promise<void> };
+type ClerkGlobal = {
+  load: () => Promise<void>;
+  signOut: (afterSignOut: () => Promise<void>) => Promise<void>;
+};
 
 const SIGN_OUT_TIMEOUT_MS = 5000;
 
@@ -40,7 +43,7 @@ const loadClerk = (publishableKey: string, frontendApi: string) =>
 const signOut = async (publishableKey: string, frontendApi: string) => {
   const clerk = await loadClerk(publishableKey, frontendApi);
   await clerk.load();
-  await clerk.signOut();
+  await clerk.signOut(() => Promise.resolve());
 };
 
 export const signOutOfClerk = async (publishableKey: string) => {
