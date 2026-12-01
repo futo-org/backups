@@ -77,6 +77,7 @@ describe('FeaturesController (e2e)', () => {
         'connection-restic': true,
         'support-log-streaming': false,
         'immich-database-dump-alert': false,
+        families: false,
       });
       expect(body.overrides).toEqual([
         expect.objectContaining({ flag: 'connection-restic', value: true, setBy: 'admin', reason: 'beta cohort 1' }),
@@ -95,6 +96,7 @@ describe('FeaturesController (e2e)', () => {
         'connection-restic': false,
         'support-log-streaming': false,
         'immich-database-dump-alert': false,
+        families: false,
       });
       expect(body.overrides).toEqual([]);
     });

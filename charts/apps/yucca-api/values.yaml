@@ -63,6 +63,9 @@ secretData:
   # Signing secret of the Resend webhook (bounces, complaints) at
   # /api/webhooks/resend; prod gets the one Resend issues for that endpoint.
   RESEND_WEBHOOK_SECRET: whsec_ZGV2LXJlc2VuZC13ZWJob29rLXNlY3JldA==
+  # Sends family invite emails. Any value satisfies the mock Resend; without
+  # one in prod, invites are still created and shared by link, only unmailed.
+  RESEND_API_KEY: "dev token"
 
 # OPT-IN dev signing key. The project's well-known local-dev ES256 keypair
 # (the same one committed in .mise/tasks/*/env; michael verifies with the
@@ -123,6 +126,10 @@ env:
   # streamer's address as the client sees it (the Tilt port-forward in dev).
   - name: SUPPORT_LOGS_URL
     value: http://localhost:3040
+  # Family invite emails land in the dev mock (→ Mailpit); the prod env list
+  # omits this so the real Resend default applies.
+  - name: RESEND_API_URL
+    value: http://yucca-mock-resend:8093
 
 # Probes keep `tilt ci`/Flux honest: without them a crash-looping dev process
 # still counts as Ready (this masked two real bugs). The startupProbe budgets

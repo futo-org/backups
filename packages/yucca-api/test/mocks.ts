@@ -1,5 +1,6 @@
 import type { LoggerRepository, WideContextRepository } from '@common/server/otel';
 import { jest } from '@jest/globals';
+import type { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import type { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import type { CryptoRepository } from 'src/repositories/crypto.repository.js';
 import type { DatabaseRepository } from 'src/repositories/database.repository.js';
@@ -17,9 +18,30 @@ import type { UserAllowlistRepository } from 'src/repositories/userAllowlist.rep
 
 export type RepositoryInterface<T extends object> = Pick<T, keyof T>;
 
+export const newBillingAccountRepositoryMock = (): jest.Mocked<RepositoryInterface<BillingAccountRepository>> => {
+  return {
+    withTransaction: jest.fn(),
+    getMembership: jest.fn(),
+    getOrCreateMembership: jest.fn(),
+    lockAccounts: jest.fn(),
+    getMembers: jest.fn(),
+    countMembers: jest.fn(),
+    moveMember: jest.fn(),
+    createAccount: jest.fn(),
+    deleteAccount: jest.fn(),
+    createInvite: jest.fn(),
+    getPendingInvites: jest.fn(),
+    getPendingInviteByTokenHash: jest.fn(),
+    revokePendingInvites: jest.fn(),
+    markInviteAccepted: jest.fn(),
+    markInviteEmailSent: jest.fn(),
+  };
+};
+
 export const newCryptoRepositoryMock = (): jest.Mocked<RepositoryInterface<CryptoRepository>> => {
   return {
     randomHex: jest.fn(),
+    sha256Hex: jest.fn(),
   };
 };
 
@@ -199,6 +221,7 @@ export const newMetricServiceMock = () => ({
 
 export const newMocks = () => {
   const mocks = {
+    billingAccount: newBillingAccountRepositoryMock(),
     connection: newConnectionRepositoryMock(),
     crypto: newCryptoRepositoryMock(),
     database: newDatabaseRepositoryMock(),
@@ -225,6 +248,7 @@ export const newMocks = () => {
       inviteCode: mocks.inviteCode as never,
       connection: mocks.connection as never,
       discord: mocks.discord as never,
+      billingAccount: mocks.billingAccount as never,
     }),
   );
   return mocks;

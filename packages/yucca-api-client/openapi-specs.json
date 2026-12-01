@@ -66,6 +66,15 @@
             }
           },
           {
+            "name": "family_invite",
+            "required": false,
+            "in": "query",
+            "description": "Family invite token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "discord_invite",
             "required": false,
             "in": "query",
@@ -487,6 +496,170 @@
         },
         "tags": [
           "Connection"
+        ]
+      }
+    },
+    "/api/family": {
+      "get": {
+        "operationId": "getFamily",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Family"
+        ]
+      }
+    },
+    "/api/family/invites": {
+      "post": {
+        "operationId": "createFamilyInvite",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FamilyInviteCreateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyInviteCreateResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Family"
+        ]
+      }
+    },
+    "/api/family/invites/{id}": {
+      "delete": {
+        "operationId": "revokeFamilyInvite",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Family"
+        ]
+      }
+    },
+    "/api/family/join": {
+      "get": {
+        "operationId": "getFamilyInvitePreview",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyInvitePreviewDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Family"
+        ]
+      },
+      "post": {
+        "operationId": "joinFamily",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FamilyJoinRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Family"
+        ]
+      }
+    },
+    "/api/family/members/{userId}": {
+      "delete": {
+        "operationId": "removeFamilyMember",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Family"
+        ]
+      }
+    },
+    "/api/family/leave": {
+      "post": {
+        "operationId": "leaveFamily",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Family"
         ]
       }
     },
@@ -1707,6 +1880,177 @@
         },
         "required": [
           "repositoryIds"
+        ]
+      },
+      "FamilyMemberDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "joinedAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "isOwner": {
+            "type": "boolean"
+          },
+          "billableBytes": {
+            "type": "number",
+            "description": "Billed bytes across the member’s connections; only the owner and the member themselves see it.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "email",
+          "joinedAt",
+          "isOwner",
+          "billableBytes"
+        ]
+      },
+      "FamilyInviteDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "createdAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "expiresAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "emailSent": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "createdAt",
+          "expiresAt",
+          "emailSent"
+        ]
+      },
+      "FamilyResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "isOwner": {
+            "type": "boolean"
+          },
+          "canInvite": {
+            "type": "boolean",
+            "description": "The caller owns this family and has the families feature."
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FamilyMemberDto"
+            }
+          },
+          "invites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FamilyInviteDto"
+            },
+            "description": "Pending invites; empty unless the caller is the owner."
+          },
+          "totalBillableBytes": {
+            "type": "number",
+            "description": "Billed bytes across every member; owner only.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "isOwner",
+          "canInvite",
+          "members",
+          "invites",
+          "totalBillableBytes"
+        ]
+      },
+      "FamilyInviteCreateRequestDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 320,
+            "format": "email",
+            "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "FamilyInviteCreateResponseDto": {
+        "type": "object",
+        "properties": {
+          "invite": {
+            "$ref": "#/components/schemas/FamilyInviteDto"
+          },
+          "inviteUrl": {
+            "type": "string",
+            "description": "Single-use link to share; also emailed when email delivery is configured."
+          }
+        },
+        "required": [
+          "invite",
+          "inviteUrl"
+        ]
+      },
+      "FamilyInvitePreviewDto": {
+        "type": "object",
+        "properties": {
+          "ownerName": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "ownerName",
+          "expiresAt"
+        ]
+      },
+      "FamilyJoinRequestDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "token"
         ]
       },
       "DiscordInviteResponseDto": {

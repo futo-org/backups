@@ -59,7 +59,12 @@ describe('AuthController (e2e)', () => {
           email: user.email,
           sessionId: session.id,
           connectionId: null,
-          features: { 'connection-restic': false, 'support-log-streaming': false, 'immich-database-dump-alert': false },
+          features: {
+            'connection-restic': false,
+            'support-log-streaming': false,
+            'immich-database-dump-alert': false,
+            families: false,
+          },
         });
     });
 
@@ -75,6 +80,7 @@ describe('AuthController (e2e)', () => {
         'connection-restic': true,
         'support-log-streaming': false,
         'immich-database-dump-alert': false,
+        families: false,
       });
     });
 

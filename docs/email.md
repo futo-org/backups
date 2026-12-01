@@ -1,8 +1,9 @@
 # Email
 
 Yucca sends email through [Resend](https://resend.com/). Two senders live in yucca-admin-api: the
-invite flow and admin-composed campaigns; anything that later needs to email a user builds on the
-same three pieces.
+invite flow and admin-composed campaigns. yucca-api sends family invites (see
+[families.md](families.md)). Anything that later needs to email a user builds on the same three
+pieces.
 
 ## Architecture
 

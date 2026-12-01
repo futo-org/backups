@@ -1,4 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { UserFamilyResponseDto } from 'src/dto/family.dto.js';
 import {
   UserDiscordLinkDto,
   UserDiscordLinkRequestDto,
@@ -8,6 +9,7 @@ import {
   UserUpdateRequestDto,
   UserUpdateResponseDto,
 } from 'src/dto/user.dto.js';
+import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { DiscordLinkRepository } from 'src/repositories/discordLink.repository.js';
 import { SessionRepository } from 'src/repositories/session.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
@@ -19,6 +21,7 @@ export class UserService {
     private readonly users: UserRepository,
     private readonly sessions: SessionRepository,
     private readonly discordLinks: DiscordLinkRepository,
+    private readonly billingAccounts: BillingAccountRepository,
   ) {}
 
   list(query: UserListQueryDto): Promise<UserListResponseDto> {
@@ -28,6 +31,25 @@ export class UserService {
   async get(id: string): Promise<UserGetResponseDto> {
     const [user, link] = await Promise.all([this.users.get(id), this.discordLinks.getByUserId(id)]);
     return { user, discordLink: link ? toDiscordLinkDto(link) : null };
+  }
+
+  async getFamily(id: string): Promise<UserFamilyResponseDto> {
+    const membership = await this.billingAccounts.getMembership(id);
+    if (!membership) {
+      return { family: null };
+    }
+    const [members, invites] = await Promise.all([
+      this.billingAccounts.getMembers(membership.id),
+      this.billingAccounts.getPendingInvites(membership.id),
+    ]);
+    return {
+      family: {
+        id: membership.id,
+        ownerId: membership.ownerId,
+        members: members.map((member) => ({ ...member, isOwner: member.userId === membership.ownerId })),
+        invites,
+      },
+    };
   }
 
   async linkDiscord(id: string, dto: UserDiscordLinkRequestDto): Promise<UserDiscordLinkDto> {

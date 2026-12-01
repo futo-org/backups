@@ -164,6 +164,48 @@ export type ConnectionAdoptRequestDto = {
     /** Repositories to move from the default connection to this one */
     repositoryIds: string[];
 };
+export type FamilyMemberDto = {
+    userId: string;
+    name: string;
+    email: string;
+    joinedAt: string;
+    isOwner: boolean;
+    /** Billed bytes across the member’s connections; only the owner and the member themselves see it. */
+    billableBytes: number | null;
+};
+export type FamilyInviteDto = {
+    id: string;
+    email: string;
+    createdAt: string;
+    expiresAt: string;
+    emailSent: boolean;
+};
+export type FamilyResponseDto = {
+    id: string;
+    isOwner: boolean;
+    /** The caller owns this family and has the families feature. */
+    canInvite: boolean;
+    members: FamilyMemberDto[];
+    /** Pending invites; empty unless the caller is the owner. */
+    invites: FamilyInviteDto[];
+    /** Billed bytes across every member; owner only. */
+    totalBillableBytes: number | null;
+};
+export type FamilyInviteCreateRequestDto = {
+    email: string;
+};
+export type FamilyInviteCreateResponseDto = {
+    invite: FamilyInviteDto;
+    /** Single-use link to share; also emailed when email delivery is configured. */
+    inviteUrl: string;
+};
+export type FamilyInvitePreviewDto = {
+    ownerName: string;
+    expiresAt: string;
+};
+export type FamilyJoinRequestDto = {
+    token: string;
+};
 export type DiscordInviteResponseDto = {
     discordUsername: string;
 };
@@ -272,8 +314,9 @@ export function logout(opts?: Oazapfts.RequestOpts) {
         ...opts
     }));
 }
-export function oidcAuthorize(codeChallenge: string, state: string, { redirect, discordInvite, inviteCode }: {
+export function oidcAuthorize(codeChallenge: string, state: string, { redirect, familyInvite, discordInvite, inviteCode }: {
     redirect?: string;
+    familyInvite?: string;
     discordInvite?: string;
     inviteCode?: string;
 } = {}, opts?: Oazapfts.RequestOpts) {
@@ -281,6 +324,7 @@ export function oidcAuthorize(codeChallenge: string, state: string, { redirect, 
         code_challenge: codeChallenge,
         state,
         redirect,
+        family_invite: familyInvite,
         discord_invite: discordInvite,
         invite_code: inviteCode
     }))}`, {
@@ -417,6 +461,59 @@ export function adoptRepositories(id: string, connectionAdoptRequestDto: Connect
         method: "POST",
         body: connectionAdoptRequestDto
     })));
+}
+export function getFamily(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FamilyResponseDto;
+    }>("/api/family", {
+        ...opts
+    }));
+}
+export function createFamilyInvite(familyInviteCreateRequestDto: FamilyInviteCreateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: FamilyInviteCreateResponseDto;
+    }>("/api/family/invites", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: familyInviteCreateRequestDto
+    })));
+}
+export function revokeFamilyInvite(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/family/invites/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function getFamilyInvitePreview(token: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FamilyInvitePreviewDto;
+    }>(`/api/family/join${QS.query(QS.explode({
+        token
+    }))}`, {
+        ...opts
+    }));
+}
+export function joinFamily(familyJoinRequestDto: FamilyJoinRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/api/family/join", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: familyJoinRequestDto
+    })));
+}
+export function removeFamilyMember(userId: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/family/members/${encodeURIComponent(userId)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function leaveFamily(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/api/family/leave", {
+        ...opts,
+        method: "POST"
+    }));
 }
 export function getDiscordInvite(code: string, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{

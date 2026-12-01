@@ -1,6 +1,9 @@
 import { Database } from '@immich/sql-tools';
 import { audit_action_enum, ticket_action_enum } from './enums.js';
 import { AuditLogTable } from './tables/auditLog.table.js';
+import { BillingAccountTable } from './tables/billingAccount.table.js';
+import { BillingAccountInviteTable } from './tables/billingAccountInvite.table.js';
+import { BillingAccountMemberTable } from './tables/billingAccountMember.table.js';
 import { ConnectionTable } from './tables/connection.table.js';
 import { ConnectionMetricsTable } from './tables/connectionMetrics.table.js';
 import { DiscordInviteBatchTable } from './tables/discordInviteBatch.table.js';
@@ -32,6 +35,9 @@ export class ImmichDatabase {
   tables = [
     SessionTable,
     UserTable,
+    BillingAccountTable,
+    BillingAccountMemberTable,
+    BillingAccountInviteTable,
     ConnectionTable,
     ConnectionMetricsTable,
     RepositoryTable,
@@ -65,6 +71,9 @@ export class ImmichDatabase {
 
 export interface DB {
   users: UserTable;
+  billingAccounts: BillingAccountTable;
+  billingAccountMembers: BillingAccountMemberTable;
+  billingAccountInvites: BillingAccountInviteTable;
   sessions: SessionTable;
   connections: ConnectionTable;
   connectionMetrics: ConnectionMetricsTable;

@@ -1,6 +1,7 @@
 import type { EmailRepository } from '@common/server/email';
 import type { LoggerRepository, WideContextRepository } from '@common/server/otel';
 import { jest } from '@jest/globals';
+import type { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import type { ColumboRepository } from 'src/repositories/columbo.repository.js';
 import type { DatabaseRepository } from 'src/repositories/database.repository.js';
 import type { DiscordInviteRepository } from 'src/repositories/discordInvite.repository.js';
@@ -60,6 +61,7 @@ export const newOidcRepositoryMock = (): jest.Mocked<RepositoryInterface<OidcRep
 
 export const newEmailRepositoryMock = (): jest.Mocked<RepositoryInterface<EmailRepository>> => {
   return {
+    isEnabled: jest.fn().mockReturnValue(true),
     send: jest.fn(),
     sendBatch: jest.fn(),
   };
@@ -119,6 +121,14 @@ export const newUserAllowlistRepositoryMock = (): jest.Mocked<RepositoryInterfac
   };
 };
 
+export const newBillingAccountRepositoryMock = (): jest.Mocked<RepositoryInterface<BillingAccountRepository>> => {
+  return {
+    getMembership: jest.fn(),
+    getMembers: jest.fn(),
+    getPendingInvites: jest.fn(),
+  };
+};
+
 export const newDiscordLinkRepositoryMock = (): jest.Mocked<RepositoryInterface<DiscordLinkRepository>> => {
   return {
     getByUserId: jest.fn(),
@@ -174,6 +184,7 @@ export const newMocks = () => {
     bot: newFutoBackupsBotRepositoryMock(),
     columbo: newColumboRepositoryMock(),
     database: newDatabaseRepositoryMock(),
+    billingAccount: newBillingAccountRepositoryMock(),
     discordLink: newDiscordLinkRepositoryMock(),
     user: newUserRepositoryMock(),
     session: newSessionRepositoryMock(),

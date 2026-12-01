@@ -43,12 +43,14 @@ export class AuthController {
   @ApiQuery({ name: 'state', type: String })
   @ApiQuery({ name: 'invite_code', type: String, required: false })
   @ApiQuery({ name: 'discord_invite', type: String, required: false, description: 'Discord beta-invite token' })
+  @ApiQuery({ name: 'family_invite', type: String, required: false, description: 'Family invite token' })
   @ApiQuery({ name: 'redirect', type: String, required: false, description: 'In-app path to land on after login' })
   async oidcAuthorize(
     @Query('code_challenge') codeChallenge: string,
     @Query('state') state: string,
     @Query('invite_code') inviteCode: string | undefined,
     @Query('discord_invite') discordInvite: string | undefined,
+    @Query('family_invite') familyInvite: string | undefined,
     @Query('redirect') redirect: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ) {
@@ -67,6 +69,14 @@ export class AuthController {
 
     if (discordInvite) {
       response.cookie(CookieName.DiscordInvite, discordInvite, {
+        httpOnly: true,
+        sameSite: 'lax',
+        maxAge: Duration.fromObject({ minutes: 10 }).toMillis(),
+      });
+    }
+
+    if (familyInvite) {
+      response.cookie(CookieName.FamilyInvite, familyInvite, {
         httpOnly: true,
         sameSite: 'lax',
         maxAge: Duration.fromObject({ minutes: 10 }).toMillis(),
@@ -94,6 +104,7 @@ export class AuthController {
       response.clearCookie(CookieName.OidcCodeVerifier);
       response.clearCookie(CookieName.InviteCode);
       response.clearCookie(CookieName.DiscordInvite);
+      response.clearCookie(CookieName.FamilyInvite);
       response.clearCookie(CookieName.RedirectPath);
 
       if (error instanceof EmailNotAllowedException) {
@@ -110,6 +121,7 @@ export class AuthController {
     response.clearCookie(CookieName.OidcCodeVerifier);
     response.clearCookie(CookieName.InviteCode);
     response.clearCookie(CookieName.DiscordInvite);
+    response.clearCookie(CookieName.FamilyInvite);
     response.clearCookie(CookieName.RedirectPath);
 
     response.cookie(CookieName.AccessToken, accessToken, {

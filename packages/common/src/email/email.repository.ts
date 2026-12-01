@@ -62,6 +62,10 @@ class ResendError extends Error {
 export class EmailRepository {
   constructor(private logger: LoggerRepository) {}
 
+  isEnabled(): boolean {
+    return Boolean(emailEnv.RESEND_API_KEY);
+  }
+
   async send(message: EmailMessage, { idempotencyKey }: EmailSendOptions = {}): Promise<void> {
     if (!emailEnv.RESEND_API_KEY) {
       this.logSkipped([message]);

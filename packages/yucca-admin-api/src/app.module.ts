@@ -19,6 +19,7 @@ import { SettingsController } from './controllers/settings.controller.js';
 import { UserController } from './controllers/user.controller.js';
 import { env } from './env.js';
 import { AuthGuard } from './middleware/auth.guard.js';
+import { BillingAccountRepository } from './repositories/billingAccount.repository.js';
 import { ColumboRepository } from './repositories/columbo.repository.js';
 import { ConnectionRepository } from './repositories/connection.repository.js';
 import { DatabaseRepository } from './repositories/database.repository.js';
@@ -90,6 +91,7 @@ export const providers: Provider[] = [
   DiscordInviteRepository,
   InviteCodeRepository,
   DiscordLinkRepository,
+  BillingAccountRepository,
   EmailAudienceRepository,
   EmailCampaignRepository,
   EmailSuppressionRepository,

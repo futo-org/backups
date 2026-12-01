@@ -130,6 +130,17 @@ export const testUtils = {
       .executeTakeFirstOrThrow();
   },
 
+  setConnectionBillableBytes: (connectionId: string, billableBytes: number) => {
+    return getDb()
+      .insertInto('connectionMetrics')
+      .values({ connectionId, sizeBytes: billableBytes, objectCount: 1, billableBytes, repositoryCount: 1 })
+      .execute();
+  },
+
+  getFamilyInvites: (email: string) => {
+    return getDb().selectFrom('billingAccountInvites').selectAll().where('email', '=', email).execute();
+  },
+
   deleteUserBySub: (sub: string) => {
     return getDb().deleteFrom('users').where('sub', '=', sub).execute();
   },

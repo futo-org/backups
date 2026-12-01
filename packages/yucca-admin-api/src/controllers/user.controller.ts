@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Put,
 import { ApiOkResponse } from '@nestjs/swagger';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import { ConnectionListResponseDto } from 'src/dto/connection.dto.js';
+import { UserFamilyResponseDto } from 'src/dto/family.dto.js';
 import { FeatureOverrideDto, FeatureOverrideSetRequestDto, UserFeaturesResponseDto } from 'src/dto/features.dto.js';
 import { SessionListResponseDto } from 'src/dto/session.dto.js';
 import { SupportLogSessionListResponseDto } from 'src/dto/supportLog.dto.js';
@@ -118,6 +119,13 @@ export class UserController {
   @ApiOkResponse({ type: ConnectionListResponseDto })
   async listUserConnections(@Param('id') id: string): Promise<ConnectionListResponseDto> {
     return { connections: await this.connections.getByUser(id) };
+  }
+
+  @Get('/:id/family')
+  @AuthRoute()
+  @ApiOkResponse({ type: UserFamilyResponseDto })
+  getUserFamily(@Param('id') id: string): Promise<UserFamilyResponseDto> {
+    return this.user.getFamily(id);
   }
 
   @Get('/:id/support-log-sessions')

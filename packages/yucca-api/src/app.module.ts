@@ -1,3 +1,4 @@
+import { EmailRepository } from '@common/server/email';
 import { LoggerRepository, LoggingInterceptor, OtelModule, WideContextRepository } from '@common/server/otel';
 import { Module, Provider } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
@@ -9,6 +10,7 @@ import { ConnectionController } from './controllers/connection.controller.js';
 import { DiscordController } from './controllers/discord.controller.js';
 import { DiscordInternalController } from './controllers/discordInternal.controller.js';
 import { EmailPreferencesController } from './controllers/emailPreferences.controller.js';
+import { FamilyController } from './controllers/family.controller.js';
 import { MetaController } from './controllers/meta.controller.js';
 import { MetricsController } from './controllers/metrics.controller.js';
 import { RepositoryController } from './controllers/repository.controller.js';
@@ -17,6 +19,7 @@ import { SupportLogController } from './controllers/supportLog.controller.js';
 import { SupportLogInternalController } from './controllers/supportLogInternal.controller.js';
 import { env } from './env.js';
 import { AuthGuard } from './middleware/auth.guard.js';
+import { BillingAccountRepository } from './repositories/billingAccount.repository.js';
 import { ConnectionRepository } from './repositories/connection.repository.js';
 import { CryptoRepository } from './repositories/crypto.repository.js';
 import { DatabaseRepository } from './repositories/database.repository.js';
@@ -40,6 +43,7 @@ import { ConnectionService } from './services/connection.service.js';
 import { DatabaseService } from './services/database.service.js';
 import { DiscordService } from './services/discord.service.js';
 import { EmailPreferencesService } from './services/emailPreferences.service.js';
+import { FamilyService } from './services/family.service.js';
 import { MetaService } from './services/meta.service.js';
 import { MetricsService } from './services/metrics.service.js';
 import { RepositoryService } from './services/repository.service.js';
@@ -60,6 +64,7 @@ export const controllers = [
   AuthController,
   MetaController,
   ConnectionController,
+  FamilyController,
   DiscordController,
   DiscordInternalController,
   MetricsController,
@@ -74,6 +79,8 @@ export const providers: Provider[] = [
   WideContextRepository,
   LoggerRepository,
   StorageRepository,
+  BillingAccountRepository,
+  EmailRepository,
   TopologyRepository,
   SettingsRepository,
   ConnectionRepository,
@@ -98,6 +105,7 @@ export const providers: Provider[] = [
   RepositoryService,
   AuthService,
   ConnectionService,
+  FamilyService,
   DiscordService,
   SupportLogService,
   EmailPreferencesService,

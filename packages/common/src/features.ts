@@ -30,6 +30,13 @@ export const FeatureFlags = {
     description: 'Suggest turning off Immich nightly database backups when FUTO Backups is backing up Immich',
     since: '1.18.0',
   },
+  families: {
+    key: 'families',
+    default: false,
+    stage: 'experimental',
+    description: 'Invite family members whose storage this account pays for',
+    since: '1.28.0',
+  },
 } as const satisfies Record<string, FeatureFlagDefinition>;
 
 export type FeatureFlagKey = (typeof FeatureFlags)[keyof typeof FeatureFlags]['key'];
