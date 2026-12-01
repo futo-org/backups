@@ -16,6 +16,7 @@ import { BackendType } from '../src/enum.js';
 import { EventsGateway, GatewayEvent } from '../src/events/events.gateway.js';
 import { ModuleConfigProvider } from '../src/moduleConfig.js';
 import { controllers, jobs, repositories, services } from '../src/orchestrationApi.module.js';
+import { ResticProxyPool } from '../src/proxy/resticProxyPool.js';
 import { BackendRepository } from '../src/repositories/backend.repository.js';
 import { ConfigRepository } from '../src/repositories/config.repository.js';
 import { DatabaseRepository } from '../src/repositories/database.repository.js';
@@ -95,6 +96,7 @@ export async function createTestingModule(): Promise<TestContext> {
         },
       },
       EventsGateway,
+      ResticProxyPool,
       ...repositories,
       ...services,
       ...jobs,
