@@ -16,6 +16,7 @@
   import {
     mdiAccountGroup,
     mdiBackupRestore,
+    mdiBellOutline,
     mdiConnection,
     mdiMenu,
     mdiShieldAccountOutline,
@@ -155,6 +156,12 @@
         href="/dashboard/connections"
         icon={mdiConnection}
         active={page.url.pathname === "/dashboard/connections"}
+      />
+      <NavbarItem
+        title="Notifications"
+        href="/dashboard/notifications"
+        icon={mdiBellOutline}
+        active={page.url.pathname === "/dashboard/notifications"}
       />
       {#if data.showFamily}
         <NavbarItem

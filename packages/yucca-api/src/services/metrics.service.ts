@@ -12,6 +12,7 @@ import { BackupStatus } from 'src/enum.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { RepositoryMetricsRepository } from 'src/repositories/repositoryMetrics.repository.js';
 import { RepositoryMetricsHistoryRepository } from 'src/repositories/repositoryMetricsHistory.repository.js';
+import { BackupNotificationService } from 'src/services/backupNotification.service.js';
 import { resolveLimit } from 'src/utils/pagination.js';
 import { ensureOwned } from 'src/utils/repository.js';
 
@@ -31,6 +32,7 @@ export class MetricsService {
     private readonly repositories: RepositoryRepository,
     private readonly metrics: RepositoryMetricsRepository,
     private readonly history: RepositoryMetricsHistoryRepository,
+    private readonly notifications: BackupNotificationService,
     metricService: MetricService,
   ) {
     this.userRepositorySize = metricService.getGauge('user_repository_size', {
@@ -80,6 +82,7 @@ export class MetricsService {
       return;
     }
 
+    const previousStatus = await this.history.getLastOutcome(repositoryId);
     const now = new Date();
     await this.metrics.save(repositoryId, {
       lastBackup: now,
@@ -100,6 +103,9 @@ export class MetricsService {
     if (status === BackupStatus.Complete) {
       this.userLastSuccessfulBackup.record(toUnixSeconds(now), { user_id: auth.id, repository_id: repositoryId });
     }
+
+    // Not awaited: Resend sends are rate limited per process, and the client should not wait on them.
+    void this.notifications.notifyBackupEnd({ repositoryId, status, previousStatus, finishedAt: now, durationMs });
   }
 
   async submitRepositorySize(auth: AuthDto, repositoryId: string, dto: SubmitUpdateSizeRequestDto) {

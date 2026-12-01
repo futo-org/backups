@@ -1,0 +1,37 @@
+import { ConnectionTypes } from '@common/server';
+import { createZodDto } from 'nestjs-zod';
+import { BackupNotificationFrequency } from 'src/enum.js';
+import { z } from 'zod';
+
+const BackupNotificationPreferencesSchema = z
+  .object({
+    onSuccess: z.boolean(),
+    onWarning: z.boolean(),
+    onFailure: z.boolean(),
+    frequency: z
+      .enum(BackupNotificationFrequency)
+      .meta({ id: 'BackupNotificationFrequency' })
+      .describe('`every`: email each matching result. `change`: only when a result differs from the previous one.'),
+  })
+  .meta({ id: 'BackupNotificationPreferencesDto' });
+
+const ConnectionBackupNotificationsSchema = z
+  .object({
+    connectionId: z.string(),
+    connectionName: z.string(),
+    connectionType: z.string().meta({ enum: ConnectionTypes }),
+    override: BackupNotificationPreferencesSchema.nullable().describe('Null when the connection uses the defaults.'),
+  })
+  .meta({ id: 'ConnectionBackupNotificationsDto' });
+
+const BackupNotificationSettingsSchema = z
+  .object({
+    email: z.string().describe('Where notifications are sent.'),
+    emailEnabled: z.boolean().describe('Email delivery is configured on this deployment.'),
+    defaults: BackupNotificationPreferencesSchema,
+    connections: z.array(ConnectionBackupNotificationsSchema),
+  })
+  .meta({ id: 'BackupNotificationSettingsDto' });
+
+export class BackupNotificationPreferencesDto extends createZodDto(BackupNotificationPreferencesSchema) {}
+export class BackupNotificationSettingsDto extends createZodDto(BackupNotificationSettingsSchema) {}

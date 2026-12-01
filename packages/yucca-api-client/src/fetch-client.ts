@@ -241,6 +241,29 @@ export type RepositoryMetricsHistoryListResponseDto = {
     items: RepositoryMetricsHistoryDto[];
     nextCursor: string | null;
 };
+export type BackupNotificationFrequency = "every" | "change";
+export type BackupNotificationPreferencesDto = {
+    onSuccess: boolean;
+    onWarning: boolean;
+    onFailure: boolean;
+    /** `every`: email each matching result. `change`: only when a result differs from the previous one. */
+    frequency: BackupNotificationFrequency;
+};
+export type ConnectionBackupNotificationsDto = {
+    connectionId: string;
+    connectionName: string;
+    connectionType: "immich" | "standalone" | "restic" | "macos" | "windows";
+    /** Null when the connection uses the defaults. */
+    "override": (BackupNotificationPreferencesDto) | null;
+};
+export type BackupNotificationSettingsDto = {
+    /** Where notifications are sent. */
+    email: string;
+    /** Email delivery is configured on this deployment. */
+    emailEnabled: boolean;
+    defaults: BackupNotificationPreferencesDto;
+    connections: ConnectionBackupNotificationsDto[];
+};
 export type RepositoryCreateRequestDto = {
     name: string;
     worm: boolean;
@@ -576,6 +599,43 @@ export function listMetricsHistory(repositoryId: string, { cursor, limit }: {
         limit
     }))}`, {
         ...opts
+    }));
+}
+export function getBackupNotifications(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BackupNotificationSettingsDto;
+    }>("/api/notifications/backups", {
+        ...opts
+    }));
+}
+export function updateBackupNotificationDefaults(backupNotificationPreferencesDto: BackupNotificationPreferencesDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BackupNotificationSettingsDto;
+    }>("/api/notifications/backups/defaults", oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: backupNotificationPreferencesDto
+    })));
+}
+export function updateConnectionBackupNotifications(connectionId: string, backupNotificationPreferencesDto: BackupNotificationPreferencesDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BackupNotificationSettingsDto;
+    }>(`/api/notifications/backups/connections/${encodeURIComponent(connectionId)}`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: backupNotificationPreferencesDto
+    })));
+}
+export function resetConnectionBackupNotifications(connectionId: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BackupNotificationSettingsDto;
+    }>(`/api/notifications/backups/connections/${encodeURIComponent(connectionId)}`, {
+        ...opts,
+        method: "DELETE"
     }));
 }
 export function createRepository(repositoryCreateRequestDto: RepositoryCreateRequestDto, opts?: Oazapfts.RequestOpts) {
