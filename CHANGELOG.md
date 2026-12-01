@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.26.0](https://github.com/futo-org/backups/compare/v1.25.1...v1.26.0) (2026-12-01)
+
+
+### Features
+
+* **windows app:** foundations ([#381](https://github.com/futo-org/backups/issues/381)) ([a96e50b](https://github.com/futo-org/backups/commit/a96e50b5994f4d6a7787f069db0544e188ab3b49))
+* **windows app:** functionality ([#385](https://github.com/futo-org/backups/issues/385)) ([7dcc39f](https://github.com/futo-org/backups/commit/7dcc39f9ffa6172706e2117aea4b69aed5120436))
+* **windows app:** scaffold the project ([#383](https://github.com/futo-org/backups/issues/383)) ([1055c5f](https://github.com/futo-org/backups/commit/1055c5fe2eea0b9ae5730b9e562cad15088ec69e))
+* **windows app:** user interface ([#386](https://github.com/futo-org/backups/issues/386)) ([e7e1f8d](https://github.com/futo-org/backups/commit/e7e1f8db3814b072be59778e4ca2184e93d49ac7))
+* **yucca sdk:** add missing options to standalone app ([#373](https://github.com/futo-org/backups/issues/373)) ([a928dab](https://github.com/futo-org/backups/commit/a928dabc90c1c926af8518bb6039f76ecdfa4a67))
+* **yucca-api:** add Zitadel to Clerk migration tasks ([#391](https://github.com/futo-org/backups/issues/391)) ([eace994](https://github.com/futo-org/backups/commit/eace99429cc1a89cf157db6c4d4c0e47ff2f451d))
+
+
+### Bug Fixes
+
+* **yucca api:** import migrations by file URL so they load on Windows ([#382](https://github.com/futo-org/backups/issues/382)) ([0bd3fb0](https://github.com/futo-org/backups/commit/0bd3fb0fb7ea93ed8eafb32d6a59ee35bd799981))
+* **yucca-api:** skip Clerk legal consent check for imported users ([#393](https://github.com/futo-org/backups/issues/393)) ([9458f3e](https://github.com/futo-org/backups/commit/9458f3e0b7e967662b042fedc24baad2a9ea56e9))
+
 ## [1.25.1](https://github.com/futo-org/backups/compare/v1.25.0...v1.25.1) (2026-11-29)
 
 
