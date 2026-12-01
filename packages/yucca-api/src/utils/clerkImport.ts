@@ -64,10 +64,12 @@ export type ClerkUserStore = {
 
 const IMPORTABLE_STATES = new Set(['USER_STATE_ACTIVE', 'USER_STATE_INITIAL']);
 
+const INVISIBLE_CHARACTERS = /[\u200B-\u200D\u2060\uFEFF]/g;
+
 const optionalText = z
   .string()
   .optional()
-  .transform((value) => (value?.trim() ? value.trim() : undefined));
+  .transform((value) => value?.replaceAll(INVISIBLE_CHARACTERS, '').trim() || undefined);
 
 const humanUserSchema = z.object({
   userId: z.string().min(1),
