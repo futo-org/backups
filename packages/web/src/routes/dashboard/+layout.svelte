@@ -26,10 +26,25 @@
   import { sidebarStore } from "$lib/stores/sidebar.svelte";
   import { beforeNavigate } from "$app/navigation";
   import FutoBackupsLogo from "$lib/components/FutoBackupsLogo.svelte";
-  import { getAccountUrl } from "$lib/constants";
+  import { getAccountUrl, getClerkPublishableKey } from "$lib/constants";
+  import { signOutOfClerk } from "$lib/utils/clerk";
 
   const { data, children } = $props();
   const accountUrl = getAccountUrl();
+  const logoutUrl = defaults.baseUrl + "api/auth/logout";
+  let loggingOut = $state(false);
+
+  const logout = async (event: MouseEvent) => {
+    const publishableKey = getClerkPublishableKey();
+    if (!publishableKey) {
+      return;
+    }
+
+    event.preventDefault();
+    loggingOut = true;
+    await signOutOfClerk(publishableKey);
+    globalThis.location.assign(logoutUrl);
+  };
 
   configureYucca({ api: "customer", language: "en" });
 
@@ -81,7 +96,8 @@
           shape="round"
           class="sm:hidden"
         />
-        <Button href={defaults.baseUrl + "api/auth/logout"}>{$t`Logout`}</Button
+        <Button href={logoutUrl} onclick={logout} loading={loggingOut}
+          >{$t`Logout`}</Button
         >
       </HStack>
     </div>
