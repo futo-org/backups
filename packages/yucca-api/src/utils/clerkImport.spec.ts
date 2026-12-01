@@ -32,7 +32,7 @@ const exportFixture = {
         {
           userId: '2',
           state: 'USER_STATE_INITIAL',
-          user: { profile: { firstName: '', lastName: '' }, email: { email: 'bob@example.com' } },
+          user: { profile: { firstName: '\u200B', lastName: ' \uFEFF ' }, email: { email: 'bob@example.com' } },
         },
         { userId: '3', state: 'USER_STATE_INACTIVE', user: { email: { email: 'carol@example.com' } } },
         { userId: '4', state: 'USER_STATE_ACTIVE', user: { profile: { firstName: 'No Email' } } },
