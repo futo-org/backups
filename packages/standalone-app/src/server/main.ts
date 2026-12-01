@@ -32,6 +32,7 @@ async function bootstrap() {
         wellKnownUrl: env.wellKnownUrl,
         requireSession: !env.disableAuth,
         resticWalkConcurrency: env.resticWalkConcurrency,
+        resticEndpoints: env.resticEndpoints,
         databaseHooks,
       }),
     }),

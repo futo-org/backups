@@ -287,6 +287,11 @@ msgstr ""
 msgid "Anything already uploaded will be kept and the next backup will resume from where this one stopped. No snapshot will be made until a complete backup is finished."
 msgstr ""
 
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+#: src/lib/components/resticEndpoints/ResticEndpointItem.svelte
+msgid "Append-only"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/notifications/+page.svelte
 msgid "Applies to every connection that doesn't have its own settings."
 msgstr ""
@@ -686,6 +691,18 @@ msgstr ""
 msgid "Clear"
 msgstr ""
 
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+msgid "Clients can add snapshots but never delete or prune them, which protects backups from ransomware or a compromised machine. Turning this off later requires contacting support."
+msgstr ""
+
+#: src/lib/services/resticEndpoint.service.ts
+msgid "Clients using the current secret will stop working until they are given the new one."
+msgstr ""
+
+#: src/lib/services/resticEndpoint.service.ts
+msgid "Clients will no longer be able to reach this endpoint. Its repository and the data in it stay in your FUTO Backups account."
+msgstr ""
+
 #: src/lib/components/onboarding/dialogs/BackupsRecoveryKeyModal.svelte
 msgid "Close"
 msgstr ""
@@ -744,6 +761,10 @@ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStep1FinishSetup.svelte
 msgid "Connect FUTO account"
+msgstr ""
+
+#: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
+msgid "Connect restic to {name}"
 msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
@@ -806,6 +827,14 @@ msgstr ""
 msgid "Copy invite link"
 msgstr ""
 
+#: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
+msgid "Copy repository URL"
+msgstr ""
+
+#: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
+msgid "Copy secret"
+msgstr ""
+
 #: src/lib/services/job.service.ts
 msgid "Could not finish backing up."
 msgstr ""
@@ -822,6 +851,10 @@ msgstr ""
 msgid "Create A New Schedule"
 msgstr ""
 
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+msgid "Create A Restic Endpoint"
+msgstr ""
+
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 msgid "Create backup"
 msgstr ""
@@ -834,8 +867,16 @@ msgstr ""
 msgid "Create new backup"
 msgstr ""
 
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "Create new restic endpoint"
+msgstr ""
+
 #: src/lib/components/schedules/ScheduleList.svelte
 msgid "Create new schedule"
+msgstr ""
+
+#: src/lib/components/resticEndpoints/ResticEndpointItem.svelte
+msgid "Created"
 msgstr ""
 
 #: src/lib/components/dashboard/DashboardCurrentUsage.svelte
@@ -878,6 +919,8 @@ msgstr ""
 #~ msgid "Default"
 #~ msgstr ""
 
+#: src/lib/services/resticEndpoint.service.ts
+#: src/lib/services/resticEndpoint.service.ts
 #: src/lib/services/schedule.service.ts
 #: src/lib/services/schedule.service.ts
 #: src/lib/services/snapshot.service.ts
@@ -893,12 +936,20 @@ msgstr ""
 msgid "Delete repository"
 msgstr ""
 
+#: src/lib/services/resticEndpoint.service.ts
+msgid "Delete Restic Endpoint"
+msgstr ""
+
 #: src/lib/services/schedule.service.ts
 msgid "Delete Schedule"
 msgstr ""
 
 #: src/lib/services/snapshot.service.ts
 msgid "Delete Snapshot"
+msgstr ""
+
+#: src/lib/services/resticEndpoint.service.ts
+msgid "Deleted restic endpoint \"{name}\""
 msgstr ""
 
 #: src/lib/services/schedule.service.ts
@@ -928,6 +979,7 @@ msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
+#: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
 msgid "Done"
 msgstr ""
 
@@ -994,6 +1046,10 @@ msgstr ""
 
 #: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
 msgid "End-to-end encrypted"
+msgstr ""
+
+#: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
+msgid "Endpoint name"
 msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsStorage.svelte
@@ -1081,8 +1137,16 @@ msgstr ""
 msgid "Failed to create repository"
 msgstr ""
 
+#: src/lib/services/resticEndpoint.service.ts
+msgid "Failed to create restic endpoint"
+msgstr ""
+
 #: src/lib/services/schedule.service.ts
 msgid "Failed to create schedule"
+msgstr ""
+
+#: src/lib/services/resticEndpoint.service.ts
+msgid "Failed to delete restic endpoint"
 msgstr ""
 
 #: src/lib/services/schedule.service.ts
@@ -1156,6 +1220,10 @@ msgstr ""
 
 #: src/lib/services/schedule.service.ts
 msgid "Failed to resume schedule"
+msgstr ""
+
+#: src/lib/services/resticEndpoint.service.ts
+msgid "Failed to rotate restic endpoint secret"
 msgstr ""
 
 #: src/lib/services/integrations.service.ts
@@ -1724,6 +1792,10 @@ msgstr ""
 msgid "Logs"
 msgstr ""
 
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+msgid "Lowercase letters, digits, dashes and underscores. It becomes the username in the restic URL and the repository name in FUTO Backups."
+msgstr ""
+
 #: ../../web/src/routes/dashboard/+layout.svelte
 msgid "Main"
 msgstr ""
@@ -1815,6 +1887,7 @@ msgid "Move {name} up"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
 #: src/lib/components/schedules/dialogs/ConfigureScheduleModal.svelte
 #: src/lib/components/schedules/dialogs/CreateScheduleModal.svelte
 msgid "Name"
@@ -1954,6 +2027,10 @@ msgstr ""
 
 #: src/lib/components/schedules/RepositoryPicker.svelte
 msgid "No repositories in this schedule yet."
+msgstr ""
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "No restic endpoints yet. Create one to back up another machine with restic through this instance."
 msgstr ""
 
 #: src/lib/components/schedules/ScheduleList.svelte
@@ -2317,6 +2394,14 @@ msgstr ""
 msgid "Restart the server during rollback"
 msgstr ""
 
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "Restic Endpoints"
+msgstr ""
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "Restic endpoints are not enabled on this instance. Set YUCCA_RESTIC_ENDPOINTS_LISTEN to turn them on."
+msgstr ""
+
 #: src/lib/components/backups/run-history/RepositoryRunHistoryItem.svelte
 msgid "restore"
 msgstr ""
@@ -2447,6 +2532,22 @@ msgstr ""
 msgid "Rollback to this snapshot?"
 msgstr ""
 
+#: src/lib/services/resticEndpoint.service.ts
+msgid "Rotate"
+msgstr ""
+
+#: src/lib/services/resticEndpoint.service.ts
+msgid "Rotate secret"
+msgstr ""
+
+#: src/lib/services/resticEndpoint.service.ts
+msgid "Rotate Secret"
+msgstr ""
+
+#: src/lib/services/resticEndpoint.service.ts
+msgid "Rotated the secret of \"{name}\""
+msgstr ""
+
 #: src/lib/components/integrations/immich/settings/ImmichSettingsSchedule.svelte
 msgid "Run backups automatically"
 msgstr ""
@@ -2522,6 +2623,10 @@ msgstr ""
 
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsPage.svelte
 msgid "Search snapshots"
+msgstr ""
+
+#: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
+msgid "Secret"
 msgstr ""
 
 #: src/lib/components/ui/PathPickerModal.svelte
@@ -2811,6 +2916,14 @@ msgstr ""
 msgid "The next backups, cleanups and restores record detailed logs, which you can download from their history. Support mode turns itself off once they have run."
 msgstr ""
 
+#: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
+msgid "The repository password restic asks for is separate: it encrypts your data on the client and is never sent to this server or FUTO Backups."
+msgstr ""
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "The restic endpoint listener is not running. Connect this instance to FUTO Backups and check the server logs."
+msgstr ""
+
 #: src/lib/components/backups/dialogs/CancelJobModal.svelte
 msgid "The restore will stop and will need to be started again."
 msgstr ""
@@ -2873,6 +2986,10 @@ msgstr ""
 
 #: src/lib/services/schedule.service.ts
 msgid "This schedule will be removed."
+msgstr ""
+
+#: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
+msgid "This secret is shown only once. Copy it now; you can rotate it later if it is lost."
 msgstr ""
 
 #: src/lib/services/snapshot.service.ts
@@ -3017,6 +3134,10 @@ msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "Use the standalone container instead"
+msgstr ""
+
+#: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
+msgid "Use this as the restic repository:"
 msgstr ""
 
 #: src/lib/components/ui/PathPickerModal.svelte

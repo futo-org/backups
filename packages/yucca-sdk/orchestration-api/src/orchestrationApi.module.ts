@@ -15,6 +15,7 @@ import { IntegrationsController } from './controllers/integrations.controller.js
 import { JobController } from './controllers/job.controller.js';
 import { OnboardingController } from './controllers/onboarding.controller.js';
 import { RepositoryController } from './controllers/repository.controller.js';
+import { ResticEndpointController } from './controllers/resticEndpoint.controller.js';
 import { ScheduleController } from './controllers/schedule.controller.js';
 import { SupportModeController } from './controllers/supportMode.controller.js';
 import { EventsGateway } from './events/events.gateway.js';
@@ -42,6 +43,7 @@ import { RepositoryIntegrationImmichRepository } from './repositories/repository
 import { RepositoryLocalMetricsRepository } from './repositories/repositoryLocalMetrics.repository.js';
 import { RepositoryPathRepository } from './repositories/repositoryPath.repository.js';
 import { ResticRepository } from './repositories/restic.repository.js';
+import { ResticEndpointRepository } from './repositories/resticEndpoint.repository.js';
 import { ScheduleRepository } from './repositories/schedule.repository.js';
 import { StorageRepository } from './repositories/storage.repository.js';
 import { SupportContextRepository } from './repositories/supportContext.repository.js';
@@ -55,6 +57,7 @@ import { IntegrationsService } from './services/integrations.service.js';
 import { JobService } from './services/job.service.js';
 import { OnboardingService } from './services/onboarding.service.js';
 import { RepositoryService } from './services/repository.service.js';
+import { ResticEndpointService } from './services/resticEndpoint.service.js';
 import { ScheduleService } from './services/schedule.service.js';
 import { SessionService } from './services/session.service.js';
 import { SupportModeService } from './services/supportMode.service.js';
@@ -72,6 +75,7 @@ export const controllers = [
   JobController,
   OnboardingController,
   RepositoryController,
+  ResticEndpointController,
   ScheduleController,
   SupportModeController,
 ];
@@ -91,6 +95,7 @@ export const repositories = [
   RepositoryLocalMetricsRepository,
   RepositoryPathRepository,
   ResticRepository,
+  ResticEndpointRepository,
   ScheduleRepository,
   StorageRepository,
   SupportContextRepository,
@@ -107,6 +112,7 @@ export const services = [
   JobService,
   OnboardingService,
   RepositoryService,
+  ResticEndpointService,
   ScheduleService,
   SessionService,
   SupportModeService,

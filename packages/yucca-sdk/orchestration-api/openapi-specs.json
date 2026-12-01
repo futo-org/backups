@@ -1401,6 +1401,121 @@
         ]
       }
     },
+    "/api/futo-backups/restic-endpoint": {
+      "get": {
+        "description": "List the restic endpoints external restic clients can back up to through this instance.",
+        "operationId": "futoBackupsGetResticEndpoints",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResticEndpointListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List restic endpoints",
+        "tags": [
+          "ResticEndpoint"
+        ]
+      },
+      "post": {
+        "description": "Create a FUTO Backups repository and a credential external restic clients use to reach it.",
+        "operationId": "futoBackupsCreateResticEndpoint",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResticEndpointCreateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResticEndpointSecretResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Create a restic endpoint",
+        "tags": [
+          "ResticEndpoint"
+        ]
+      }
+    },
+    "/api/futo-backups/restic-endpoint/{id}/secret": {
+      "post": {
+        "description": "Replace the secret of a restic endpoint; the previous secret stops working immediately.",
+        "operationId": "futoBackupsRotateResticEndpointSecret",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResticEndpointSecretResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Rotate a restic endpoint secret",
+        "tags": [
+          "ResticEndpoint"
+        ]
+      }
+    },
+    "/api/futo-backups/restic-endpoint/{id}": {
+      "delete": {
+        "description": "Revoke a restic endpoint. Its repository and data are kept on FUTO Backups.",
+        "operationId": "futoBackupsRemoveResticEndpoint",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Delete a restic endpoint",
+        "tags": [
+          "ResticEndpoint"
+        ]
+      }
+    },
     "/api/futo-backups/schedule": {
       "post": {
         "description": "Create a backup schedule for one or more repositories.",
@@ -3129,6 +3244,96 @@
             }
           }
         }
+      },
+      "ResticEndpointDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "appendOnly": {
+            "type": "boolean"
+          },
+          "repositoryId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "appendOnly",
+          "repositoryId",
+          "createdAt"
+        ]
+      },
+      "ResticEndpointListResponseDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "publicUrl": {
+            "type": "string"
+          },
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResticEndpointDto"
+            }
+          }
+        },
+        "required": [
+          "enabled",
+          "endpoints"
+        ]
+      },
+      "ResticEndpointCreateRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+          },
+          "appendOnly": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ResticEndpointSecretResponseDto": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "$ref": "#/components/schemas/ResticEndpointDto"
+          },
+          "secret": {
+            "type": "string",
+            "description": "Shown once; only its hash is kept"
+          }
+        },
+        "required": [
+          "endpoint",
+          "secret"
+        ]
       },
       "ScheduleCreateRequestDto": {
         "type": "object",

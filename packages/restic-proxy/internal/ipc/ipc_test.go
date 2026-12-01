@@ -35,7 +35,7 @@ func TestReportReadyFromConfig_WritesAndKeepsThePipeOpen(t *testing.T) {
 
 	defer listener.Close()
 
-	pipe, err := ReportReadyFromConfig(config.Config{ReadyFd: int(write.Fd())}, listener.Addr())
+	pipe, err := ReportReadyFromConfig(config.Config{ReadyFd: int(write.Fd())}, listener.Addr(), nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -67,7 +67,7 @@ func TestReportReadyFromConfig_RejectsNonTcpAddresses(t *testing.T) {
 		t.Fatalf("resolve: %v", err)
 	}
 
-	if _, err := ReportReadyFromConfig(config.Config{ReadyFd: 3}, addr); err == nil {
+	if _, err := ReportReadyFromConfig(config.Config{ReadyFd: 3}, addr, nil); err == nil {
 		t.Error("expected a non-TCP address to be rejected")
 	}
 }
@@ -157,4 +157,78 @@ func TestReadControl_DecodesNetworkChangedAndUnknownTypes(t *testing.T) {
 			t.Fatalf("no %q control applied", expected)
 		}
 	}
+}
+
+func TestReportReadyFromConfig_ReportsTheEndpointsListener(t *testing.T) {
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("pipe: %v", err)
+	}
+
+	defer read.Close()
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+
+	defer listener.Close()
+
+	endpoints, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+
+	defer endpoints.Close()
+
+	pipe, err := ReportReadyFromConfig(config.Config{ReadyFd: int(write.Fd())}, listener.Addr(), endpoints.Addr())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	defer pipe.Close()
+
+	ready := Ready{}
+	if err := json.NewDecoder(read).Decode(&ready); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	if ready.EndpointsAddress != endpoints.Addr().String() {
+		t.Errorf("expected endpoints address %s, got %s", endpoints.Addr().String(), ready.EndpointsAddress)
+	}
+	if ready.EndpointsPort != endpoints.Addr().(*net.TCPAddr).Port {
+		t.Errorf("expected endpoints port %d, got %d", endpoints.Addr().(*net.TCPAddr).Port, ready.EndpointsPort)
+	}
+}
+
+func TestReadControl_DecodesEndpoints(t *testing.T) {
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("pipe: %v", err)
+	}
+
+	applied := make(chan Control, 1)
+	go ReadControl(read, func(control Control) { applied <- control })
+
+	line := `{"type":"endpoints","endpoints":{"sessionToken":"token","endpoints":[{"name":"laptop","secretHash":"ab","repositoryId":"repo"}]}}` + "\n"
+	if _, err := write.WriteString(line); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	select {
+	case control := <-applied:
+		if control.Type != ControlEndpoints || control.Endpoints == nil {
+			t.Fatalf("expected an endpoints control, got %+v", control)
+		}
+		if control.Endpoints.SessionToken != "token" || len(control.Endpoints.Endpoints) != 1 {
+			t.Fatalf("unexpected endpoints control: %+v", control.Endpoints)
+		}
+		if got := control.Endpoints.Endpoints[0]; got != (Endpoint{Name: "laptop", SecretHash: "ab", RepositoryId: "repo"}) {
+			t.Errorf("unexpected endpoint: %+v", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for the endpoints control")
+	}
+
+	write.Close()
 }

@@ -27,6 +27,7 @@ const makeService = (configuration?: typeof cloud, requireSession = true) => {
     { submitStructuredLog: jest.fn() } as never,
     { getAll: jest.fn(() => Promise.resolve([])) } as never,
     session as never,
+    { emit: jest.fn() } as never,
   );
 
   return { service, backend };

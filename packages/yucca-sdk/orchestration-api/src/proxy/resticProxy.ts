@@ -12,6 +12,13 @@ const RESTIC_PROXY_READY_TIMEOUT_MS = 10_000;
 type ResticProxyReady = {
   address: string;
   port: number;
+  endpointsPort?: number;
+};
+
+export type ResticProxyEndpoint = {
+  name: string;
+  secretHash: string;
+  repositoryId: string;
 };
 
 export type ResticProxyThrottle = {
@@ -25,6 +32,7 @@ export class ResticProxy {
   private constructor(
     readonly address: string,
     readonly port: number,
+    readonly endpointsPort: number | undefined,
     readonly process: ChildProcess,
     private readonly control: Writable,
   ) {}
@@ -42,7 +50,7 @@ export class ResticProxy {
     return false;
   }
 
-  static async create(apiUrl: string, throttle: ResticProxyThrottle): Promise<ResticProxy> {
+  static async create(apiUrl: string, throttle: ResticProxyThrottle, endpointsListen?: string): Promise<ResticProxy> {
     const child = spawn(RESTIC_PROXY_BIN, {
       env: {
         ...process.env,
@@ -51,13 +59,14 @@ export class ResticProxy {
         RESTIC_PROXY_READY_FD: String(RESTIC_PROXY_READY_FD),
         RESTIC_PROXY_THROTTLE_BYTES_PER_SEC: String(throttle.bytesPerSec),
         RESTIC_PROXY_THROTTLE_QUIET_HOURS: throttle.quietHours ?? '',
+        RESTIC_PROXY_ENDPOINTS_LISTEN: endpointsListen ?? '',
       },
       stdio: ['ignore', 'inherit', 'inherit', 'pipe'],
     });
 
     try {
-      const { address, port } = await readReady(child);
-      return new ResticProxy(address, port, child, child.stdio[RESTIC_PROXY_READY_FD] as Writable);
+      const { address, port, endpointsPort } = await readReady(child);
+      return new ResticProxy(address, port, endpointsPort, child, child.stdio[RESTIC_PROXY_READY_FD] as Writable);
     } catch (error) {
       child.kill();
       throw error;
@@ -70,6 +79,11 @@ export class ResticProxy {
 
   throttle({ bytesPerSec, quietHours }: ResticProxyThrottle) {
     const control = { type: 'throttle', throttle: { bytesPerSec, quietHours: quietHours ?? '' } };
+    this.control.write(`${JSON.stringify(control)}\n`);
+  }
+
+  endpoints(sessionToken: string, endpoints: ResticProxyEndpoint[]) {
+    const control = { type: 'endpoints', endpoints: { sessionToken, endpoints } };
     this.control.write(`${JSON.stringify(control)}\n`);
   }
 

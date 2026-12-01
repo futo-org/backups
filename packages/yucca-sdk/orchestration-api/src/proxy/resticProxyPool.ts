@@ -23,19 +23,29 @@ export class ResticProxyPool implements OnApplicationBootstrap, OnApplicationShu
   }
 
   getProxy(apiUrl: string): Promise<ResticProxy> {
-    const existing = ResticProxyPool.pool.get(apiUrl);
+    return this.spawn(apiUrl, () => ResticProxy.create(apiUrl, ResticProxyPool.throttle));
+  }
+
+  getEndpointsProxy(apiUrl: string, endpointsListen: string): Promise<ResticProxy> {
+    return this.spawn(`endpoints:${endpointsListen}`, () =>
+      ResticProxy.create(apiUrl, ResticProxyPool.throttle, endpointsListen),
+    );
+  }
+
+  private spawn(key: string, create: () => Promise<ResticProxy>): Promise<ResticProxy> {
+    const existing = ResticProxyPool.pool.get(key);
     if (existing) {
       return existing;
     }
 
-    const pending = ResticProxy.create(apiUrl, ResticProxyPool.throttle).then((proxy) => {
-      proxy.process.once('exit', () => ResticProxyPool.pool.delete(apiUrl));
+    const pending = create().then((proxy) => {
+      proxy.process.once('exit', () => ResticProxyPool.pool.delete(key));
       return proxy;
     });
 
-    pending.catch(() => ResticProxyPool.pool.delete(apiUrl));
+    pending.catch(() => ResticProxyPool.pool.delete(key));
 
-    ResticProxyPool.pool.set(apiUrl, pending);
+    ResticProxyPool.pool.set(key, pending);
     return pending;
   }
 

@@ -40,8 +40,9 @@ type Handler struct {
 	autoRepositories *hashmap.Map[string, string]
 	minting          singleflight.Group
 
-	throttle atomic.Pointer[throttle]
-	uploaded atomic.Int64
+	endpoints atomic.Pointer[endpointTable]
+	throttle  atomic.Pointer[throttle]
+	uploaded  atomic.Int64
 }
 
 func New(cl client.Client, sessionToken string, smartAutoRepository bool) *Handler {
@@ -118,6 +119,12 @@ func (handler *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Requ
 		}
 	}
 
+	handler.forward(writer, request, repositoryId, sessionToken, requested)
+}
+
+func (handler *Handler) forward(writer http.ResponseWriter, request *http.Request, repositoryId string, sessionToken string, requested string) {
+	ctx := request.Context()
+	log := zerolog.Ctx(ctx)
 	path := strings.TrimPrefix(request.URL.Path, "/")
 
 	grant, err := handler.grant(repositoryId, sessionToken)

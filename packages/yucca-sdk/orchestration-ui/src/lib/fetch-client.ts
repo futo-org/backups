@@ -388,6 +388,29 @@ export type RepositorySnapshotRestoreFromPointRequestDto = {
     yuccaConfig?: string;
     include?: string[];
 };
+export type ResticEndpointDto = {
+    id: string;
+    name: string;
+    appendOnly: boolean;
+    repositoryId: string;
+    createdAt: string;
+    sizeBytes?: number;
+};
+export type ResticEndpointListResponseDto = {
+    enabled: boolean;
+    port?: number;
+    publicUrl?: string;
+    endpoints: ResticEndpointDto[];
+};
+export type ResticEndpointCreateRequestDto = {
+    name: string;
+    appendOnly?: boolean;
+};
+export type ResticEndpointSecretResponseDto = {
+    endpoint: ResticEndpointDto;
+    /** Shown once; only its hash is kept */
+    secret: string;
+};
 export type ScheduleCreateRequestDto = {
     name: string;
     paused?: boolean;
@@ -987,6 +1010,51 @@ export function futoBackupsGetSnapshotListing(id: string, snapshot: string, { pa
         path
     }))}`, {
         ...opts
+    }));
+}
+/**
+ * List restic endpoints
+ */
+export function futoBackupsGetResticEndpoints(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: ResticEndpointListResponseDto;
+    }>("/api/futo-backups/restic-endpoint", {
+        ...opts
+    }));
+}
+/**
+ * Create a restic endpoint
+ */
+export function futoBackupsCreateResticEndpoint(resticEndpointCreateRequestDto: ResticEndpointCreateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: ResticEndpointSecretResponseDto;
+    }>("/api/futo-backups/restic-endpoint", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: resticEndpointCreateRequestDto
+    })));
+}
+/**
+ * Rotate a restic endpoint secret
+ */
+export function futoBackupsRotateResticEndpointSecret(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: ResticEndpointSecretResponseDto;
+    }>(`/api/futo-backups/restic-endpoint/${encodeURIComponent(id)}/secret`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+/**
+ * Delete a restic endpoint
+ */
+export function futoBackupsRemoveResticEndpoint(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/futo-backups/restic-endpoint/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
     }));
 }
 /**

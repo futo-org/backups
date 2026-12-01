@@ -8,6 +8,7 @@ import { RepositoryIntegrationImmichTable } from './tables/repositoryIntegration
 import { RepositoryLocalMetricsTable } from './tables/repositoryLocalMetrics.table.js';
 import { RepositoryPathTable } from './tables/repositoryPath.table.js';
 import { RepositoryScheduleTable } from './tables/repositorySchedule.table.js';
+import { ResticEndpointTable } from './tables/resticEndpoint.table.js';
 import { ScheduleTable } from './tables/schedule.table.js';
 
 @Database({ name: 'futo_backups' })
@@ -21,6 +22,7 @@ export class OrchestrationDatabase {
     RepositoryPathTable,
     RepositoryScheduleTable,
     RepositoryLocalMetricsTable,
+    ResticEndpointTable,
     ScheduleTable,
   ];
 
@@ -36,5 +38,6 @@ export type DB = {
   futo_backups_repository_path: RepositoryPathTable;
   futo_backups_repository_schedule: RepositoryScheduleTable;
   futo_backups_local_metrics: RepositoryLocalMetricsTable;
+  futo_backups_restic_endpoints: ResticEndpointTable;
   futo_backups_schedule: ScheduleTable;
 };
