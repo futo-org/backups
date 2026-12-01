@@ -53,6 +53,9 @@ secretData:
   RESEND_API_KEY: "dev token"
   # Must match the bot's dev default so eager drop closure works under Tilt.
   INTERNAL_SECRET: dev-internal-secret
+  # Signs the unsubscribe links in marketing campaigns; must equal
+  # yucca-api's, which verifies them. Marketing sends are refused while unset.
+  EMAIL_UNSUBSCRIBE_SECRET: dev-unsubscribe-secret
 
 # OPT-IN dev signing key for CLI session JWTs. The project's well-known
 # local-dev ES256 keypair (the same one committed in .mise/tasks/*/env and the
@@ -96,6 +99,9 @@ env:
   # Invite links resolve via the Tilt web port-forward.
   - name: WEB_BASE_URL
     value: http://localhost:5173
+  # CAN-SPAM wants a postal address in marketing email; prod sets FUTO's.
+  - name: EMAIL_POSTAL_ADDRESS
+    value: 123 Example Street, Dev City (placeholder postal address)
 
 # Probes keep `tilt ci`/Flux honest: without them a crash-looping dev process
 # still counts as Ready (this masked two real bugs). The startupProbe budgets

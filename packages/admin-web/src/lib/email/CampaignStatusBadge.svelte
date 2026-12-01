@@ -7,6 +7,8 @@
   const { status }: Props = $props();
 
   const styles = {
+    draft: { color: 'secondary', label: 'Draft' },
+    scheduled: { color: 'primary', label: 'Scheduled' },
     sending: { color: 'info', label: 'Sending' },
     interrupted: { color: 'warning', label: 'Interrupted' },
     sent: { color: 'success', label: 'Sent' },

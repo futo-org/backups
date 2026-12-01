@@ -53,8 +53,9 @@
     '/invite-codes': 'Shareable invite codes with use limits and expiry.',
     '/discord-invites': 'Invite batches posted by the Discord bot and their claims.',
     '/features': 'Flag registry, per-user overrides and batch rollouts.',
-    '/email/compose': 'Write a markdown email for users, segments or any address.',
-    '/email/campaigns': 'Sent campaigns and per-recipient delivery.',
+    '/email/compose': 'Write a markdown email; send it now, schedule it or save a draft.',
+    '/email/campaigns': 'Sent, scheduled and draft campaigns with per-recipient delivery.',
+    '/email/suppressions': 'Addresses that unsubscribed, complained or bounced.',
     '/columbo': 'Ask the investigation agent about one user’s telemetry.',
     '/settings': 'Client config overrides per global, site and cluster scope.',
   };
@@ -67,6 +68,8 @@
     .filter((group) => group.items.length > 0);
 
   const campaignColors: Record<EmailCampaignDto['status'], Color> = {
+    draft: 'secondary',
+    scheduled: 'primary',
     sending: 'info',
     interrupted: 'warning',
     sent: 'success',

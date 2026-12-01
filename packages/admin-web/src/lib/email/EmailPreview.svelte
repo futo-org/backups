@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { previewEmail, type EmailPreviewResponseDto } from '$lib/api/fetch-client';
+  import { previewEmail, type EmailCategory, type EmailPreviewResponseDto } from '$lib/api/fetch-client';
   import { errorMessage } from '$lib/utils/handle-error';
   import { Alert, IconButton, LoadingSpinner, Text } from '@immich/ui';
   import { mdiCellphone, mdiLanguageHtml5, mdiMonitor, mdiTextBoxOutline } from '@mdi/js';
@@ -8,11 +8,12 @@
     subject: string;
     markdown: string;
     preview?: string;
+    category?: EmailCategory | null;
     recipient?: { name: string; email: string };
     debounceMs?: number;
   };
 
-  const { subject, markdown, preview = '', recipient, debounceMs = 350 }: Props = $props();
+  const { subject, markdown, preview = '', category = null, recipient, debounceMs = 350 }: Props = $props();
 
   let rendered = $state<EmailPreviewResponseDto | null>(null);
   let error = $state<string | null>(null);
@@ -26,6 +27,7 @@
     const request = {
       subject: subject.trim() || '(no subject)',
       markdown,
+      category: category ?? 'transactional',
       ...(preview.trim() ? { preview: preview.trim() } : {}),
       ...(recipient ? { recipient } : {}),
     };

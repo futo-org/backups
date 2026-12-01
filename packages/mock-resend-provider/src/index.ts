@@ -9,6 +9,7 @@ const messageSchema = z.object({
   html: z.string().optional(),
   text: z.string().optional(),
   tags: z.array(z.object({ name: z.string(), value: z.string() })).optional(),
+  headers: z.record(z.string(), z.string()).optional(),
 });
 
 type ResendMessage = z.infer<typeof messageSchema>;
@@ -30,6 +31,7 @@ const deliverToMailpit = async (message: ResendMessage) => {
       HTML: message.html ?? '',
       Text: message.text ?? '',
       Tags: (message.tags ?? []).map((tag) => tag.value),
+      Headers: message.headers ?? {},
     }),
   });
   if (!response.ok) {

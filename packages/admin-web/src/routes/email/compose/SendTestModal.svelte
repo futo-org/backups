@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { sendTestEmail } from '$lib/api/fetch-client';
+  import { sendTestEmail, type EmailCategory } from '$lib/api/fetch-client';
   import { handleError } from '$lib/utils/handle-error';
   import { Field, FormModal, Input } from '@immich/ui';
   import { mdiTestTube } from '@mdi/js';
@@ -9,12 +9,13 @@
     subject: string;
     markdown: string;
     preview: string;
+    category: EmailCategory;
     defaultTo: string;
     defaultName: string;
     onClose: (sentTo?: string) => void;
   };
 
-  const { subject, markdown, preview, defaultTo, defaultName, onClose }: Props = $props();
+  const { subject, markdown, preview, category, defaultTo, defaultName, onClose }: Props = $props();
 
   let to = $state(untrack(() => defaultTo));
   let name = $state(untrack(() => defaultName));
@@ -22,6 +23,7 @@
   const onSubmit = async () => {
     try {
       await sendTestEmail({
+        category,
         subject,
         markdown,
         to: to.trim(),

@@ -1,9 +1,12 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import {
+    deleteEmailCampaign,
     getEmailCampaign,
     listEmailCampaignRecipients,
     retryEmailCampaign,
+    unscheduleEmailCampaign,
     type EmailCampaignDto,
     type EmailCampaignRecipientDto,
   } from '$lib/api/fetch-client';
@@ -12,6 +15,7 @@
   import PageHeader from '$lib/components/PageHeader.svelte';
   import { describeAudience, emptyAudience, type Audience } from '$lib/email/audience';
   import CampaignStatusBadge from '$lib/email/CampaignStatusBadge.svelte';
+  import CategoryBadge from '$lib/email/CategoryBadge.svelte';
   import EmailPreview from '$lib/email/EmailPreview.svelte';
   import { CursorList } from '$lib/utils/cursor-list.svelte';
   import { formatDateTime, formatNumber, formatRelative } from '$lib/utils/format';
@@ -26,6 +30,7 @@
     CardTitle,
     Link,
     LoadingSpinner,
+    modalManager,
     ProgressBar,
     Select,
     Table,
@@ -37,7 +42,7 @@
     Text,
     toastManager,
   } from '@immich/ui';
-  import { mdiContentDuplicate, mdiRefresh } from '@mdi/js';
+  import { mdiContentDuplicate, mdiDeleteOutline, mdiPencilOutline, mdiRefresh } from '@mdi/js';
   import { untrack } from 'svelte';
 
   type StatusFilter = 'all' | EmailCampaignRecipientDto['status'];
@@ -47,6 +52,7 @@
   let campaign = $state<EmailCampaignDto | null>(null);
   let notFound = $state(false);
   let retrying = $state(false);
+  let busy = $state(false);
   let filter = $state<StatusFilter>('all');
 
   const recipients = $derived(
@@ -112,8 +118,11 @@
     campaign ? describeAudience({ ...emptyAudience(), ...campaign.audience } as Audience) : [],
   );
   const canRetry = $derived(
-    campaign !== null && campaign.status !== 'sending' && (campaign.pendingCount > 0 || campaign.failedCount > 0),
+    campaign !== null &&
+      (campaign.status === 'interrupted' || campaign.status === 'partial') &&
+      (campaign.pendingCount > 0 || campaign.failedCount > 0),
   );
+  const backTab = $derived(campaign?.status === 'scheduled' ? 'scheduled' : 'dispatched');
 
   const retry = async () => {
     retrying = true;
@@ -127,7 +136,64 @@
     }
   };
 
-  const statusColor = { pending: 'secondary', sent: 'success', failed: 'danger' } as const;
+  const statusColor = { pending: 'secondary', sent: 'success', failed: 'danger', suppressed: 'warning' } as const;
+
+  $effect(() => {
+    if (campaign?.status === 'draft') {
+      void goto(`/email/compose?draft=${campaign.id}`, { replaceState: true });
+    }
+  });
+
+  $effect(() => {
+    if (campaign?.status !== 'scheduled') {
+      return;
+    }
+    const timer = setInterval(() => void load(id), 15_000);
+    return () => clearInterval(timer);
+  });
+
+  const unschedule = async () => {
+    const confirmed = await modalManager.showDialog({
+      title: 'Unschedule campaign',
+      prompt: 'Move this campaign back to drafts? Its recipients are recalculated when you send it again.',
+      confirmText: 'Unschedule',
+    });
+    if (!confirmed) {
+      return;
+    }
+    busy = true;
+    try {
+      await unscheduleEmailCampaign(id);
+      toastManager.success('Moved back to drafts');
+      await goto(`/email/compose?draft=${id}`);
+    } catch (error) {
+      handleError(error, 'Failed to unschedule the campaign');
+    } finally {
+      busy = false;
+    }
+  };
+
+  const cancel = async () => {
+    const confirmed = await modalManager.showDialog({
+      title: 'Cancel campaign',
+      prompt: 'Delete this scheduled campaign? Nothing has been sent and this cannot be undone.',
+      confirmText: 'Delete',
+      confirmColor: 'danger',
+    });
+    if (!confirmed) {
+      return;
+    }
+    busy = true;
+    try {
+      await deleteEmailCampaign(id);
+      toastManager.success('Scheduled campaign deleted');
+      await goto('/email/campaigns?stage=scheduled');
+    } catch (error) {
+      handleError(error, 'Failed to delete the campaign');
+    } finally {
+      busy = false;
+    }
+  };
 </script>
 
 {#if notFound}
@@ -139,8 +205,16 @@
 {:else if !campaign}
   <div class="flex justify-center p-12"><LoadingSpinner /></div>
 {:else}
-  <PageHeader title={campaign.subject} back={{ href: '/email/campaigns', label: 'Email campaigns' }}>
+  <PageHeader title={campaign.subject} back={{ href: `/email/campaigns?stage=${backTab}`, label: 'Email campaigns' }}>
     {#snippet actions()}
+      {#if campaign!.status === 'scheduled'}
+        <Button variant="outline" leadingIcon={mdiPencilOutline} disabled={busy} onclick={unschedule}>
+          Unschedule &amp; edit
+        </Button>
+        <Button variant="outline" color="danger" leadingIcon={mdiDeleteOutline} disabled={busy} onclick={cancel}>
+          Cancel
+        </Button>
+      {/if}
       <Button href="/email/compose?from={campaign!.id}" variant="outline" leadingIcon={mdiContentDuplicate}>
         Duplicate
       </Button>
@@ -153,6 +227,12 @@
   </PageHeader>
 
   <div class="flex flex-col gap-6">
+    {#if campaign.status === 'scheduled'}
+      <Alert color="info" title="Scheduled for {formatDateTime(campaign.scheduledAt)}">
+        Sends {formatRelative(campaign.scheduledAt)} to the {formatNumber(campaign.recipientCount)} recipients fixed when
+        it was scheduled{campaign.category === 'marketing' ? ', minus anyone who unsubscribes before then' : ''}.
+      </Alert>
+    {/if}
     {#if campaign.status === 'interrupted'}
       <Alert color="warning" title="Sending was interrupted">
         The service stopped before every email went out. Resume to send to the {formatNumber(campaign.pendingCount)} pending
@@ -166,12 +246,13 @@
           <div class="flex flex-col gap-3">
             <div class="flex flex-wrap items-center gap-3">
               <CampaignStatusBadge status={campaign.status} />
+              <CategoryBadge category={campaign.category} />
               <Text size="small" color="muted">
                 {formatNumber(done)} / {formatNumber(campaign.recipientCount)} processed
               </Text>
             </div>
             <ProgressBar {progress} />
-            <div class="grid grid-cols-3 gap-4 text-center">
+            <div class="grid grid-cols-2 gap-4 text-center sm:grid-cols-4">
               <div>
                 <Text size="giant" fontWeight="bold">{formatNumber(campaign.sentCount)}</Text>
                 <Text size="small" color="muted">Sent</Text>
@@ -186,6 +267,10 @@
                 <Text size="giant" fontWeight="bold">{formatNumber(campaign.pendingCount)}</Text>
                 <Text size="small" color="muted">Pending</Text>
               </div>
+              <div>
+                <Text size="giant" fontWeight="bold">{formatNumber(campaign.suppressedCount)}</Text>
+                <Text size="small" color="muted">Suppressed</Text>
+              </div>
             </div>
           </div>
           <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm md:min-w-64">
@@ -193,6 +278,12 @@
             <dd class="break-all">{campaign.createdBy}</dd>
             <dt class="text-muted">Created</dt>
             <dd title={formatDateTime(campaign.createdAt)}>{formatRelative(campaign.createdAt)}</dd>
+            {#if campaign.scheduledAt}
+              <dt class="text-muted">Scheduled</dt>
+              <dd title={formatRelative(campaign.scheduledAt)}>{formatDateTime(campaign.scheduledAt)}</dd>
+            {/if}
+            <dt class="text-muted">Started</dt>
+            <dd title={formatDateTime(campaign.startedAt)}>{formatRelative(campaign.startedAt)}</dd>
             <dt class="text-muted">Completed</dt>
             <dd title={formatDateTime(campaign.completedAt)}>{formatRelative(campaign.completedAt)}</dd>
             <dt class="text-muted">Audience</dt>
@@ -214,6 +305,7 @@
             subject={campaign.subject}
             markdown={campaign.markdown}
             preview={campaign.preview ?? ''}
+            category={campaign.category}
             debounceMs={0}
           />
         </CardBody>
@@ -231,6 +323,7 @@
                   { value: 'sent', label: 'Sent' },
                   { value: 'failed', label: 'Failed' },
                   { value: 'pending', label: 'Pending' },
+                  { value: 'suppressed', label: 'Suppressed' },
                 ]}
                 bind:value={filter}
               />

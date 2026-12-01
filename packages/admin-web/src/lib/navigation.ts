@@ -5,6 +5,7 @@ import {
   mdiDatabaseOutline,
   mdiEmailEditOutline,
   mdiEmailMultipleOutline,
+  mdiEmailOffOutline,
   mdiFlagOutline,
   mdiForumOutline,
   mdiMagnify,
@@ -66,6 +67,7 @@ export const navigation: NavGroup[] = [
         href: '/email/campaigns',
         icon: mdiEmailMultipleOutline,
       },
+      { title: 'Suppressions', href: '/email/suppressions', icon: mdiEmailOffOutline },
     ],
   },
   {

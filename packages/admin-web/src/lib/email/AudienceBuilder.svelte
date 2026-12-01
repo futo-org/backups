@@ -5,6 +5,7 @@
     listUsers,
     resolveEmailAudience,
     type EmailAudienceResponseDto,
+    type EmailCategory,
     type FeatureFlagDefDto,
     type UserDto,
   } from '$lib/api/fetch-client';
@@ -36,11 +37,12 @@
 
   type Props = {
     audience: Audience;
+    category: EmailCategory | null;
     count?: number | null;
     resolving?: boolean;
   };
 
-  let { audience = $bindable(), count = $bindable(null), resolving = $bindable(false) }: Props = $props();
+  let { audience = $bindable(), category, count = $bindable(null), resolving = $bindable(false) }: Props = $props();
 
   let flags = $state<FeatureFlagDefDto[]>([]);
   let picked = $state<Record<string, Pick<UserDto, 'email' | 'name'>>>({});
@@ -116,6 +118,7 @@
 
   $effect(() => {
     const snapshot = $state.snapshot(audience);
+    const resolveFor = category ?? 'transactional';
     if (isAudienceEmpty(snapshot)) {
       resolved = null;
       count = 0;
@@ -126,7 +129,7 @@
     resolving = true;
     const timer = setTimeout(async () => {
       try {
-        const result = await resolveEmailAudience({ audience: snapshot });
+        const result = await resolveEmailAudience({ audience: snapshot, category: resolveFor });
         if (!cancelled) {
           resolved = result;
           count = result.count;
@@ -262,6 +265,11 @@
           <LoadingSpinner size="small" />
         {:else if count !== null}
           <Badge color={count > 0 ? 'primary' : 'secondary'}>{formatNumber(count)}</Badge>
+          {#if resolved && resolved.suppressedCount > 0}
+            <Text size="small" color="muted">
+              {formatNumber(resolved.suppressedCount)} left out (unsubscribed, complained or bounced)
+            </Text>
+          {/if}
         {/if}
       </div>
       {#if resolved && resolved.count > 0}

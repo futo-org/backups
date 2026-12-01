@@ -13,6 +13,10 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "{0} no longer receives FUTO Backups news."
+msgstr ""
+
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
 msgid "{count} changed"
 msgstr ""
@@ -907,6 +911,10 @@ msgstr ""
 
 #: src/lib/components/schedules/dialogs/ConfigureScheduleModal.svelte
 msgid "Edit {name}"
+msgstr ""
+
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "Email preferences"
 msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
@@ -2263,6 +2271,10 @@ msgstr ""
 msgid "Restoring your library"
 msgstr ""
 
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "Resubscribe"
+msgstr ""
+
 #: src/lib/services/schedule.service.ts
 msgid "Resume"
 msgstr ""
@@ -2516,6 +2528,10 @@ msgstr ""
 #~ msgid "Status across all of your backups"
 #~ msgstr ""
 
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "Stop sending FUTO Backups news and announcements to {0}?"
+msgstr ""
+
 #: src/lib/components/integrations/immich/settings/ImmichSettingsStorage.svelte
 msgid "Storage"
 msgstr ""
@@ -2683,6 +2699,10 @@ msgstr ""
 msgid "This snapshot will be permanently removed."
 msgstr ""
 
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "This unsubscribe link is invalid. Use the link from a recent FUTO Backups email."
+msgstr ""
+
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
 msgid "This will:"
@@ -2740,6 +2760,14 @@ msgstr ""
 
 #: ../../web/src/routes/link/discord/+page.svelte
 msgid "Unable to link your Discord account."
+msgstr ""
+
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "Unable to update your email preferences."
+msgstr ""
+
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "Unsubscribe"
 msgstr ""
 
 #: src/lib/components/settings/SettingsBandwidth.svelte
@@ -2906,6 +2934,11 @@ msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "You will need to reconfigure backups from scratch after restoring."
+msgstr ""
+
+#: ../../web/src/routes/unsubscribe/+page.svelte
+#: ../../web/src/routes/unsubscribe/+page.svelte
+msgid "You will still receive essential emails about your account and the service."
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStep3SaveRecoveryKey.svelte

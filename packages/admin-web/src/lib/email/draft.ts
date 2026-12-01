@@ -1,6 +1,8 @@
+import type { EmailCategory } from '$lib/api/fetch-client';
 import { emptyAudience, type Audience } from '$lib/email/audience';
 
 export interface EmailDraft {
+  category: EmailCategory | null;
   subject: string;
   preview: string;
   markdown: string;
@@ -19,6 +21,7 @@ Write your message here. **Markdown** is supported: _emphasis_, [links](https://
 `;
 
 export const emptyDraft = (): EmailDraft => ({
+  category: null,
   subject: '',
   preview: '',
   markdown: STARTER_MARKDOWN,
