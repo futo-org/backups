@@ -3,7 +3,6 @@ import { featureFlagByKey } from '@common/server';
 import { EmailRepository } from '@common/server/email';
 import { LoggerRepository } from '@common/server/otel';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import {
   EmailAudience,
@@ -33,8 +32,6 @@ type CampaignRow = NonNullable<Awaited<ReturnType<EmailCampaignRepository['get']
 
 @Injectable()
 export class EmailService {
-  private readonly leaseOwner = randomUUID();
-
   constructor(
     private readonly campaigns: EmailCampaignRepository,
     private readonly audience: EmailAudienceRepository,
@@ -81,8 +78,10 @@ export class EmailService {
       recipients,
     );
 
-    await this.campaigns.claim(id, this.leaseOwner, LEASE_SECONDS);
-    this.dispatchInBackground(id);
+    const lease = await this.campaigns.claim(id, LEASE_SECONDS);
+    if (lease) {
+      this.runInBackground(id, lease);
+    }
     return { campaign: await this.getCampaignDto(id) };
   }
 
@@ -112,32 +111,37 @@ export class EmailService {
     if (campaign.pendingCount === 0 && campaign.failedCount === 0) {
       throw new ConflictException('Every recipient already received the campaign');
     }
-    if (campaign.status === 'sending' || !(await this.campaigns.claim(id, this.leaseOwner, LEASE_SECONDS))) {
+    const lease = campaign.status === 'sending' ? null : await this.campaigns.claim(id, LEASE_SECONDS);
+    if (!lease) {
       throw new ConflictException('The campaign is still sending');
     }
 
     try {
       await this.campaigns.requeueFailed(id);
     } catch (error) {
-      await this.campaigns.release(id, this.leaseOwner);
+      await this.campaigns.release(id, lease);
       throw error;
     }
-    this.dispatchInBackground(id);
+    this.runInBackground(id, lease);
     return { campaign: await this.getCampaignDto(id) };
   }
 
   async dispatch(id: string): Promise<void> {
-    if (!(await this.campaigns.claim(id, this.leaseOwner, LEASE_SECONDS))) {
-      return;
-    }
-    try {
-      await this.sendPending(id);
-    } finally {
-      await this.campaigns.release(id, this.leaseOwner);
+    const lease = await this.campaigns.claim(id, LEASE_SECONDS);
+    if (lease) {
+      await this.run(id, lease);
     }
   }
 
-  private async sendPending(id: string) {
+  private async run(id: string, lease: string) {
+    try {
+      await this.sendPending(id, lease);
+    } finally {
+      await this.campaigns.release(id, lease);
+    }
+  }
+
+  private async sendPending(id: string, lease: string) {
     const campaign = await this.campaigns.get(id);
     if (!campaign) {
       return;
@@ -145,7 +149,7 @@ export class EmailService {
     const render = await compileMarkdownEmail(toEmailInput(campaign));
 
     for (;;) {
-      if (!(await this.campaigns.renew(id, this.leaseOwner, LEASE_SECONDS))) {
+      if (!(await this.campaigns.renew(id, lease, LEASE_SECONDS))) {
         this.logger.warn({ campaignId: id }, 'Lost the email campaign lease; another dispatcher took over');
         return;
       }
@@ -172,8 +176,8 @@ export class EmailService {
     await this.campaigns.complete(id);
   }
 
-  private dispatchInBackground(id: string) {
-    this.dispatch(id).catch((error: unknown) => this.logger.error(error, `Email campaign ${id} stopped sending`));
+  private runInBackground(id: string, lease: string) {
+    this.run(id, lease).catch((error: unknown) => this.logger.error(error, `Email campaign ${id} stopped sending`));
   }
 
   private async getCampaignDto(id: string): Promise<EmailCampaignDto> {

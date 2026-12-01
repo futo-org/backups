@@ -33,23 +33,29 @@
 
   let batches = $state<DiscordInviteBatchDto[]>([]);
   let batchesLoaded = $state(false);
+  let batchesFailed = $state(false);
   let claims = $state<DiscordInviteClaimDto[]>([]);
   let claimsLoaded = $state(false);
+  let claimsFailed = $state(false);
 
   const loadBatches = async () => {
+    batchesFailed = false;
     try {
       batches = (await listBatches()).items;
       batchesLoaded = true;
     } catch (error) {
+      batchesFailed = !batchesLoaded;
       handleError(error, 'Failed to load invite batches');
     }
   };
 
   const loadClaims = async () => {
+    claimsFailed = false;
     try {
       claims = (await listClaims()).items;
       claimsLoaded = true;
     } catch (error) {
+      claimsFailed = !claimsLoaded;
       handleError(error, 'Failed to load invite claims');
     }
   };
@@ -103,7 +109,12 @@
 <section class="mb-10">
   <Heading size="small" tag="h2" class="mb-3">Batches</Heading>
   {#if batches.length === 0}
-    <EmptyState loading={!batchesLoaded} message="No invite batches yet." />
+    <EmptyState
+      loading={!batchesLoaded && !batchesFailed}
+      failed={batchesFailed}
+      onRetry={loadBatches}
+      message="No invite batches yet."
+    />
   {:else}
     <div class="overflow-x-auto">
       <Table striped spacing="small">
@@ -157,7 +168,12 @@
   <Heading size="small" tag="h2" class="mb-1">Claims</Heading>
   <Text color="muted" class="mb-3">Each Discord user can hold one claim; it becomes redeemed when they sign up.</Text>
   {#if claims.length === 0}
-    <EmptyState loading={!claimsLoaded} message="No invites claimed yet." />
+    <EmptyState
+      loading={!claimsLoaded && !claimsFailed}
+      failed={claimsFailed}
+      onRetry={loadClaims}
+      message="No invites claimed yet."
+    />
   {:else}
     <div class="overflow-x-auto">
       <Table striped spacing="small">

@@ -60,13 +60,20 @@ describe('EmailRepository', () => {
     });
 
     it('retries a rate-limited request after the advertised delay', async () => {
-      fetchMock
-        .mockResolvedValueOnce(new Response('slow down', { status: 429, headers: { 'retry-after': '0' } }))
-        .mockResolvedValueOnce(json(200, { id: 'email-1' }));
+      const calledAt: number[] = [];
+      fetchMock.mockImplementation(() => {
+        calledAt.push(Date.now());
+        return Promise.resolve(
+          calledAt.length === 1
+            ? new Response('slow down', { status: 429, headers: { 'retry-after': '0.2' } })
+            : json(200, { id: 'email-1' }),
+        );
+      });
 
       await sut.send(message('user@example.com'));
 
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(calledAt).toHaveLength(2);
+      expect(calledAt[1]! - calledAt[0]!).toBeGreaterThanOrEqual(190);
       expect(mocks.logger.warn).toHaveBeenCalledTimes(1);
     });
 

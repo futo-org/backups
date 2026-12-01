@@ -15,19 +15,24 @@
 
   let sessions = $state<SupportLogSessionAdminDto[] | null>(null);
 
-  onMount(async () => {
+  let failed = $state(false);
+
+  const load = async () => {
+    failed = false;
     try {
       sessions = (await listUserSupportLogSessions(userId)).sessions;
     } catch (error) {
-      sessions = [];
+      failed = true;
       handleError(error, 'Failed to load support log sessions');
     }
-  });
+  };
+
+  onMount(load);
 </script>
 
 <UserSection title="Support log sessions" class={className}>
   {#if !sessions || sessions.length === 0}
-    <EmptyState loading={!sessions} message="No support log sessions." />
+    <EmptyState loading={!sessions && !failed} {failed} onRetry={load} message="No support log sessions." />
   {:else}
     <div class="overflow-x-auto">
       <Table striped spacing="small">

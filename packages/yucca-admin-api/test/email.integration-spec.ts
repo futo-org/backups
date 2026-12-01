@@ -218,9 +218,10 @@ describe('EmailController (e2e)', () => {
     });
 
     it('lets only the lease holder dispatch, across service instances', async () => {
-      const service = app.get(EmailService);
-      jest.spyOn(service, 'dispatch').mockResolvedValueOnce();
-      const campaign = await createCampaign(['x@example.com']);
+      const campaign = await createCampaign(['reject@example.com']);
+      await waitForCompletion(campaign.id);
+      sendBatch.mockClear();
+      expect(await app.get(EmailCampaignRepository).claim(campaign.id, 120)).toEqual(expect.any(String));
 
       const otherInstance = new EmailService(
         app.get(EmailCampaignRepository),
@@ -233,14 +234,27 @@ describe('EmailController (e2e)', () => {
       expect(sendBatch).not.toHaveBeenCalled();
 
       await testUtils.expireCampaignLeases();
-      const { body } = await server().get(`/api/email/campaigns/${campaign.id}`).set('Cookie', authCookie).expect(200);
-      expect(body.campaign.status).toBe('interrupted');
-
       await otherInstance.retryCampaign(campaign.id);
       await waitForCompletion(campaign.id);
       expect(sendBatch.mock.calls.map(([messages]) => messages.map((message) => message.to))).toEqual([
-        ['x@example.com'],
+        ['reject@example.com'],
       ]);
+    });
+
+    it('admits only one of two concurrent retries on the same instance', async () => {
+      const campaign = await createCampaign(['reject@example.com']);
+      await waitForCompletion(campaign.id);
+      sendBatch.mockClear();
+
+      const service = app.get(EmailService);
+      const outcomes = await Promise.allSettled([
+        service.retryCampaign(campaign.id),
+        service.retryCampaign(campaign.id),
+      ]);
+      expect(outcomes.map((outcome) => outcome.status).toSorted()).toEqual(['fulfilled', 'rejected']);
+
+      await waitForCompletion(campaign.id);
+      expect(sendBatch).toHaveBeenCalledTimes(1);
     });
 
     it('resends an unfinished batch with its original idempotency key', async () => {

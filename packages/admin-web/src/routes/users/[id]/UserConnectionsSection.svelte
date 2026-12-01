@@ -13,19 +13,24 @@
 
   let connections = $state<ConnectionAdminDto[] | null>(null);
 
-  onMount(async () => {
+  let failed = $state(false);
+
+  const load = async () => {
+    failed = false;
     try {
       connections = (await listUserConnections(userId)).connections;
     } catch (error) {
-      connections = [];
+      failed = true;
       handleError(error, 'Failed to load connections');
     }
-  });
+  };
+
+  onMount(load);
 </script>
 
 <UserSection title="Connections">
   {#if !connections || connections.length === 0}
-    <EmptyState loading={!connections} message="No connections." />
+    <EmptyState loading={!connections && !failed} {failed} onRetry={load} message="No connections." />
   {:else}
     <div class="overflow-x-auto">
       <Table striped spacing="small">

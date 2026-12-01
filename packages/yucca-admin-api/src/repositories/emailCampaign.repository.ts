@@ -90,21 +90,16 @@ export class EmailCampaignRepository {
     return toCursorPage(rows, limit);
   }
 
-  async claim(campaignId: string, owner: string, leaseSeconds: number): Promise<boolean> {
+  async claim(campaignId: string, leaseSeconds: number): Promise<string | null> {
+    const token = randomUUID();
     const row = await this.db
       .updateTable('emailCampaigns')
-      .set({ leaseOwner: owner, leaseExpiresAt: sql<Date>`now() + make_interval(secs => ${leaseSeconds})` })
+      .set({ leaseOwner: token, leaseExpiresAt: sql<Date>`now() + make_interval(secs => ${leaseSeconds})` })
       .where('id', '=', campaignId)
-      .where((eb) =>
-        eb.or([
-          eb('leaseExpiresAt', 'is', null),
-          eb('leaseExpiresAt', '<', sql<Date>`now()`),
-          eb('leaseOwner', '=', owner),
-        ]),
-      )
+      .where((eb) => eb.or([eb('leaseExpiresAt', 'is', null), eb('leaseExpiresAt', '<', sql<Date>`now()`)]))
       .returning('id')
       .executeTakeFirst();
-    return row !== undefined;
+    return row ? token : null;
   }
 
   async renew(campaignId: string, owner: string, leaseSeconds: number): Promise<boolean> {

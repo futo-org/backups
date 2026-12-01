@@ -1,5 +1,6 @@
 <script lang="ts">
   import { inviteBatch, inviteEmails, type AllowlistEntryDto } from '$lib/api/fetch-client';
+  import { parseEmails } from '$lib/email/audience';
   import { handleError } from '$lib/utils/handle-error';
   import { Field, FormModal, NumberInput, Textarea } from '@immich/ui';
   import { mdiEmailFastOutline } from '@mdi/js';
@@ -14,12 +15,7 @@
   let raw = $state('');
   let count = $state(10);
 
-  const emails = $derived(
-    raw
-      .split(/[\s,;]+/)
-      .map((email) => email.trim())
-      .filter(Boolean),
-  );
+  const emails = $derived(parseEmails(raw));
 
   const onSubmit = async () => {
     try {

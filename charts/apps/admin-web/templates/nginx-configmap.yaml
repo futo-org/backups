@@ -1,7 +1,8 @@
 {{- /*
 Replaces the image's baked default.conf so the /api upstream and the JSON
 access log are chart-controlled. nginx reads config only at startup, so edits
-here need a rollout.
+here need a rollout. The log uses $uri, never $request/$request_uri: the OIDC
+callback carries the authorization code and state in its query string.
 */}}
 {{- if .Values.nginx.enabled }}
 apiVersion: v1
@@ -14,11 +15,11 @@ data:
   default.conf: |
     log_format access_json escape=json '{'
         '"time":"$time_iso8601",'
-        '"message":"$request",'
+        '"message":"$request_method $uri $server_protocol",'
         '"remote_addr":"$remote_addr",'
         '"x_forwarded_for":"$http_x_forwarded_for",'
         '"method":"$request_method",'
-        '"uri":"$request_uri",'
+        '"uri":"$uri",'
         '"status":$status,'
         '"size":$body_bytes_sent,'
         '"user_agent":"$http_user_agent"'

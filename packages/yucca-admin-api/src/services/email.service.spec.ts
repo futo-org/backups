@@ -199,11 +199,11 @@ describe(EmailService.name, () => {
         [{ id: 'r2', error: '422: Invalid recipient' }],
       );
       expect(mocks.emailCampaign.complete).toHaveBeenCalledWith('campaign-1');
-      expect(mocks.emailCampaign.release).toHaveBeenCalledWith('campaign-1', expect.any(String));
+      expect(mocks.emailCampaign.release).toHaveBeenCalledWith('campaign-1', 'lease-1');
     });
 
     it('does nothing when another dispatcher holds the lease', async () => {
-      mocks.emailCampaign.claim.mockResolvedValue(false);
+      mocks.emailCampaign.claim.mockResolvedValue(null);
 
       await sut.dispatch('campaign-1');
 
@@ -242,13 +242,13 @@ describe(EmailService.name, () => {
 
       await sut.retryCampaign('campaign-1');
 
-      expect(mocks.emailCampaign.claim).toHaveBeenCalledWith('campaign-1', expect.any(String), 120);
+      expect(mocks.emailCampaign.claim).toHaveBeenCalledWith('campaign-1', 120);
       expect(mocks.emailCampaign.requeueFailed).toHaveBeenCalledWith('campaign-1');
     });
 
     it('refuses while another instance holds the lease', async () => {
       mocks.emailCampaign.get.mockResolvedValue(campaignRow({ failedCount: 1 }) as never);
-      mocks.emailCampaign.claim.mockResolvedValue(false);
+      mocks.emailCampaign.claim.mockResolvedValue(null);
 
       await expect(sut.retryCampaign('campaign-1')).rejects.toBeInstanceOf(ConflictException);
       expect(mocks.emailCampaign.requeueFailed).not.toHaveBeenCalled();

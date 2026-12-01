@@ -40,13 +40,21 @@
   const { userId, class: className }: Props = $props();
 
   let rows = $state<FlagRow[] | null>(null);
+  let failed = $state(false);
 
   const load = async () => {
+    failed = false;
     try {
       const [{ features, overrides }, { flags }] = await Promise.all([getUserFeatures(userId), listFeatures()]);
       const definitions = new Map(flags.map((flag) => [flag.key, flag]));
       const overridesByFlag = new Map(overrides.map((override) => [override.flag, override]));
-      const keys = [...new Set([...flags.map((flag) => flag.key), ...Object.keys(features)])];
+      const keys = [
+        ...new Set([
+          ...flags.map((flag) => flag.key),
+          ...Object.keys(features),
+          ...overrides.map((override) => override.flag),
+        ]),
+      ];
       rows = keys.map((key) => {
         const definition = definitions.get(key);
         const override = overridesByFlag.get(key);
@@ -58,7 +66,7 @@
         };
       });
     } catch (error) {
-      rows = [];
+      failed = rows === null;
       handleError(error, 'Failed to load feature flags');
     }
   };
@@ -102,7 +110,7 @@
 
 <UserSection title="Feature flags" class={className}>
   {#if !rows || rows.length === 0}
-    <EmptyState loading={!rows} message="No feature flags are registered." />
+    <EmptyState loading={!rows && !failed} {failed} onRetry={load} message="No feature flags are registered." />
   {:else}
     <div class="overflow-x-auto">
       <Table striped spacing="small">

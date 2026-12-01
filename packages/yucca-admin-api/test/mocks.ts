@@ -81,7 +81,7 @@ export const newEmailCampaignRepositoryMock = (): jest.Mocked<RepositoryInterfac
     get: jest.fn(),
     list: jest.fn(),
     listRecipients: jest.fn(),
-    claim: jest.fn().mockResolvedValue(true),
+    claim: jest.fn().mockResolvedValue('lease-1'),
     renew: jest.fn().mockResolvedValue(true),
     release: jest.fn().mockResolvedValue(void 0),
     nextBatch: jest.fn().mockResolvedValue(null),

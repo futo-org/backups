@@ -38,6 +38,7 @@
     toastManager,
   } from '@immich/ui';
   import { mdiContentDuplicate, mdiRefresh } from '@mdi/js';
+  import { untrack } from 'svelte';
 
   type StatusFilter = 'all' | EmailCampaignRecipientDto['status'];
 
@@ -56,20 +57,36 @@
     ),
   );
 
-  const load = async () => {
+  let failed = $state(false);
+
+  const load = async (requested: string) => {
     try {
-      campaign = (await getEmailCampaign(id)).campaign;
+      const result = (await getEmailCampaign(requested)).campaign;
+      if (requested === id) {
+        campaign = result;
+        failed = false;
+      }
     } catch (error) {
+      if (requested !== id) {
+        return;
+      }
       if ((error as { status?: number }).status === 404) {
         notFound = true;
       } else {
+        failed = campaign === null;
         handleError(error, 'Failed to load the campaign');
       }
     }
   };
 
   $effect(() => {
-    void load();
+    const requested = id;
+    untrack(() => {
+      campaign = null;
+      notFound = false;
+      failed = false;
+      void load(requested);
+    });
   });
 
   $effect(() => {
@@ -81,7 +98,7 @@
       return;
     }
     const timer = setInterval(async () => {
-      await load();
+      await load(id);
       if (campaign?.status !== 'sending') {
         await recipients.reload();
       }
@@ -116,6 +133,9 @@
 {#if notFound}
   <PageHeader title="Campaign not found" back={{ href: '/email/campaigns', label: 'Email campaigns' }} />
   <EmptyState message="This campaign does not exist." />
+{:else if failed}
+  <PageHeader title="Email campaign" back={{ href: '/email/campaigns', label: 'Email campaigns' }} />
+  <EmptyState failed onRetry={() => load(id)} message="" />
 {:else if !campaign}
   <div class="flex justify-center p-12"><LoadingSpinner /></div>
 {:else}

@@ -25,14 +25,19 @@
 
   let sessions = $state<SessionDto[] | null>(null);
 
-  onMount(async () => {
+  let failed = $state(false);
+
+  const load = async () => {
+    failed = false;
     try {
       sessions = (await listUserSessions(userId)).items;
     } catch (error) {
-      sessions = [];
+      failed = true;
       handleError(error, 'Failed to load sessions');
     }
-  });
+  };
+
+  onMount(load);
 
   const revoke = async (session: SessionDto) => {
     const confirmed = await modalManager.showDialog({
@@ -82,7 +87,7 @@
     {/if}
   {/snippet}
   {#if !sessions || sessions.length === 0}
-    <EmptyState loading={!sessions} message="No active sessions." />
+    <EmptyState loading={!sessions && !failed} {failed} onRetry={load} message="No active sessions." />
   {:else}
     <div class="overflow-x-auto">
       <Table striped spacing="small">
