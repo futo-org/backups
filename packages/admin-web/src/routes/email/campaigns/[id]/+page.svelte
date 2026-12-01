@@ -103,13 +103,18 @@
     if (campaign?.status !== 'sending') {
       return;
     }
-    const timer = setInterval(async () => {
-      await load(id);
-      if (campaign?.status !== 'sending') {
-        await recipients.reload();
-      }
-    }, 2000);
+    const timer = setInterval(() => void load(id), 2000);
     return () => clearInterval(timer);
+  });
+
+  let lastStatus: EmailCampaignDto['status'] | undefined;
+  $effect(() => {
+    const status = campaign?.status;
+    const previous = lastStatus;
+    lastStatus = status;
+    if (previous !== undefined && status !== undefined && previous !== status) {
+      untrack(() => void recipients.reload());
+    }
   });
 
   const done = $derived(campaign ? campaign.sentCount + campaign.failedCount + campaign.suppressedCount : 0);

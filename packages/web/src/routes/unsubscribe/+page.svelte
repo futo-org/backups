@@ -6,13 +6,15 @@
     unsubscribeEmail,
   } from "@futo-org/backups-api-client";
   import { Alert, Button, Card, CardBody, Heading, VStack } from "@immich/ui";
-  import { untrack } from "svelte";
   import { t } from "svelte-i18n-lingui";
 
   let { data } = $props();
 
-  let subscribed = $state(
-    untrack(() => data.subscription?.subscribed ?? false),
+  let changed = $state<{ token: string; subscribed: boolean } | null>(null);
+  const subscribed = $derived(
+    changed?.token === data.token
+      ? changed.subscribed
+      : (data.subscription?.subscribed ?? false),
   );
   let busy = $state(false);
 
@@ -22,7 +24,7 @@
       await (next
         ? resubscribeEmail(data.token)
         : unsubscribeEmail(data.token));
-      subscribed = next;
+      changed = { token: data.token, subscribed: next };
     } catch (error) {
       handleError(error, $t`Unable to update your email preferences.`);
     } finally {

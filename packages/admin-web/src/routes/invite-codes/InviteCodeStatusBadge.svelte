@@ -6,11 +6,24 @@
 
   const { inviteCode }: Props = $props();
 
+  const MAX_TIMEOUT_MS = 2_147_483_647;
+
+  let now = $state(Date.now());
+
+  $effect(() => {
+    const expiresAt = inviteCode.expiresAt ? Date.parse(inviteCode.expiresAt) : null;
+    if (expiresAt === null || expiresAt <= Date.now()) {
+      return;
+    }
+    const timer = setTimeout(() => (now = Date.now()), Math.min(expiresAt - Date.now() + 50, MAX_TIMEOUT_MS));
+    return () => clearTimeout(timer);
+  });
+
   const status = $derived.by((): { label: string; color: Color } => {
     if (inviteCode.revokedAt) {
       return { label: 'Revoked', color: 'danger' };
     }
-    if (inviteCode.expiresAt && new Date(inviteCode.expiresAt).getTime() <= Date.now()) {
+    if (inviteCode.expiresAt && Date.parse(inviteCode.expiresAt) <= now) {
       return { label: 'Expired', color: 'secondary' };
     }
     if (inviteCode.maxUses !== null && inviteCode.uses >= inviteCode.maxUses) {

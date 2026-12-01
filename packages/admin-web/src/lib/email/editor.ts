@@ -39,7 +39,7 @@ const wrap = ({ value, start, end }: EditorState, marker: string, placeholder: s
 };
 
 const prefixLines = ({ value, start, end }: EditorState, prefix: (index: number) => string): EditorState => {
-  const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+  const lineStart = start === 0 ? 0 : value.lastIndexOf('\n', start - 1) + 1;
   const lastSelected = end > start && value[end - 1] === '\n' ? end - 1 : end;
   const nextBreak = value.indexOf('\n', lastSelected);
   const lineEnd = nextBreak === -1 ? value.length : nextBreak;

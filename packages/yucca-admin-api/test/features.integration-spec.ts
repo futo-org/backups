@@ -107,6 +107,22 @@ describe('FeaturesController (e2e)', () => {
         .send({ value: true })
         .expect(400);
     });
+
+    it('clears an override whose flag left the registry', async () => {
+      const user = await testUtils.createUser();
+      await testUtils.setFeatureOverride(user.id, 'retired-flag', true);
+
+      await request(app.getHttpServer())
+        .delete(`/api/user/${user.id}/features/retired-flag`)
+        .set('Cookie', authCookie)
+        .expect(204);
+
+      const { body } = await request(app.getHttpServer())
+        .get(`/api/user/${user.id}/features`)
+        .set('Cookie', authCookie)
+        .expect(200);
+      expect(body.overrides).toEqual([]);
+    });
   });
 
   describe('POST /features/:flag/enable-batch', () => {

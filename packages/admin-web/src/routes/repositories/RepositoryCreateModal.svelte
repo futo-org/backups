@@ -54,10 +54,10 @@
     }
   };
 
-  const onSearchInput = () => {
+  const onSearchInput = (event: Event) => {
     clearTimeout(timer);
     const generation = ++searchGeneration;
-    if (!search.trim()) {
+    if (!(event.currentTarget as HTMLInputElement).value.trim()) {
       results = [];
       return;
     }

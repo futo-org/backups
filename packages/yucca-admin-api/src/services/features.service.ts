@@ -51,7 +51,6 @@ export class FeaturesService {
   }
 
   async clear(auth: AuthDto, userId: string, flag: string): Promise<void> {
-    this.assertKnownFlag(flag);
     await this.featureFlags.delete(userId, flag);
     this.logger.info(`Feature '${flag}' override cleared for user ${userId} by ${auth.sub}`);
   }

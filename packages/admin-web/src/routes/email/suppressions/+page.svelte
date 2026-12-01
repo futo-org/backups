@@ -93,8 +93,8 @@
     }
     try {
       await removeEmailSuppression(suppression.id);
-      list.items = list.items.filter((item) => item.id !== suppression.id);
       toastManager.success('Suppression removed');
+      await list.reload();
     } catch (error) {
       handleError(error, 'Failed to remove the suppression');
     }

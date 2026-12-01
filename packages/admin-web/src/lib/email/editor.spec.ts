@@ -39,6 +39,10 @@ describe('applyAction', () => {
     expect(applyAction({ value: 'a\nb\nc', start: 0, end: 4 }, 'bullets').value).toBe('- a\n- b\nc');
   });
 
+  it('prefixes an empty first line when the caret is at the very start', () => {
+    expect(applyAction({ value: '\ntext', start: 0, end: 0 }, 'bullets').value).toBe('- \ntext');
+  });
+
   it('builds a button link with the url selected', () => {
     expect(show(applyAction(state('[Open]'), 'button'))).toBe('[Open]([https://] "button")');
   });
