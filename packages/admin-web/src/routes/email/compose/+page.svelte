@@ -188,7 +188,9 @@
     return list;
   });
 
-  const canSend = $derived(problems.length === 0 && !resolving && count !== null && count > 0 && !sending && !saving);
+  const canSend = $derived(
+    ready && problems.length === 0 && !resolving && count !== null && count > 0 && !sending && !saving,
+  );
 
   const bodyOf = (snapshot: EmailDraft) => ({
     category: snapshot.category,
@@ -217,6 +219,9 @@
   };
 
   const save = async () => {
+    if (!ready) {
+      return;
+    }
     saving = true;
     try {
       await persistDraft();
@@ -229,6 +234,9 @@
   };
 
   const sendTest = async () => {
+    if (!ready) {
+      return;
+    }
     const sentTo = await modalManager.show(SendTestModal, {
       subject: draft.subject.trim() || '(no subject)',
       markdown: draft.markdown,
@@ -277,6 +285,9 @@
   };
 
   const discard = async () => {
+    if (!ready) {
+      return;
+    }
     const confirmed = await modalManager.showDialog({
       title: draftId ? 'Delete draft' : 'Start over',
       prompt: draftId
@@ -320,12 +331,19 @@
       variant="ghost"
       color={draftId ? 'danger' : 'secondary'}
       leadingIcon={draftId ? mdiDeleteOutline : mdiFileDocumentEditOutline}
+      disabled={!ready}
       onclick={discard}>{draftId ? 'Delete draft' : 'Start over'}</Button
     >
-    <Button variant="outline" leadingIcon={mdiContentSaveOutline} onclick={save} loading={saving} disabled={sending}>
+    <Button
+      variant="outline"
+      leadingIcon={mdiContentSaveOutline}
+      onclick={save}
+      loading={saving}
+      disabled={!ready || sending}
+    >
       Save draft
     </Button>
-    <Button variant="outline" leadingIcon={mdiTestTube} onclick={sendTest} disabled={!draft.markdown.trim()}>
+    <Button variant="outline" leadingIcon={mdiTestTube} onclick={sendTest} disabled={!ready || !draft.markdown.trim()}>
       Send test
     </Button>
     <Button leadingIcon={mdiSend} onclick={send} disabled={!canSend} loading={sending}>

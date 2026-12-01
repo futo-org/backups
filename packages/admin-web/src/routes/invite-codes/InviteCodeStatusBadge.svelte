@@ -12,10 +12,11 @@
 
   $effect(() => {
     const expiresAt = inviteCode.expiresAt ? Date.parse(inviteCode.expiresAt) : null;
-    if (expiresAt === null || expiresAt <= Date.now()) {
+    const current = now;
+    if (expiresAt === null || expiresAt <= current) {
       return;
     }
-    const timer = setTimeout(() => (now = Date.now()), Math.min(expiresAt - Date.now() + 50, MAX_TIMEOUT_MS));
+    const timer = setTimeout(() => (now = Date.now()), Math.min(expiresAt - current + 50, MAX_TIMEOUT_MS));
     return () => clearTimeout(timer);
   });
 

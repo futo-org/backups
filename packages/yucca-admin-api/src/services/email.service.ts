@@ -296,6 +296,9 @@ export class EmailService implements OnApplicationBootstrap, OnApplicationShutdo
     if (campaign.pendingCount === 0 && campaign.failedCount === 0) {
       throw new ConflictException('Every recipient already received the campaign');
     }
+    if (campaign.category) {
+      this.requireUnsubscribeSecret(campaign.category);
+    }
     const lease = campaign.status === 'sending' ? null : await this.campaigns.claim(id, LEASE_SECONDS);
     if (!lease) {
       throw new ConflictException('The campaign is still sending');
@@ -381,6 +384,13 @@ export class EmailService implements OnApplicationBootstrap, OnApplicationShutdo
     const campaign = await this.campaigns.get(id);
     const category = campaign?.category;
     if (!campaign || campaign.stage !== 'dispatched' || !category) {
+      return;
+    }
+    if (category === 'marketing' && !env.EMAIL_UNSUBSCRIBE_SECRET) {
+      this.logger.error(
+        { campaignId: id },
+        'EMAIL_UNSUBSCRIBE_SECRET is unset; not sending a marketing campaign without unsubscribe links',
+      );
       return;
     }
     const render = await this.compile({ ...campaign, category });

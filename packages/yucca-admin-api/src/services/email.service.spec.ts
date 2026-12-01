@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import { env } from 'src/env.js';
 import { EmailService } from 'src/services/email.service.js';
 import { Mocks, newMocks } from '../../test/mocks.js';
 
@@ -216,6 +217,23 @@ describe(EmailService.name, () => {
         'List-Unsubscribe': expect.stringMatching(/^<http.*\/api\/email\/unsubscribe\?token=.+>$/),
         'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
       });
+    });
+
+    it('refuses to dispatch or retry marketing once the unsubscribe secret is gone', async () => {
+      const secret = env.EMAIL_UNSUBSCRIBE_SECRET;
+      env.EMAIL_UNSUBSCRIBE_SECRET = '';
+      try {
+        mocks.emailCampaign.get.mockResolvedValue(campaignRow({ category: 'marketing', failedCount: 1 }) as never);
+
+        await sut.dispatch('campaign-1');
+        await expect(sut.retryCampaign('campaign-1')).rejects.toThrow('EMAIL_UNSUBSCRIBE_SECRET');
+
+        expect(mocks.email.sendBatch).not.toHaveBeenCalled();
+        expect(mocks.emailCampaign.complete).not.toHaveBeenCalled();
+        expect(mocks.logger.error).toHaveBeenCalled();
+      } finally {
+        env.EMAIL_UNSUBSCRIBE_SECRET = secret;
+      }
     });
 
     it('keeps transactional email free of unsubscribe headers', async () => {
