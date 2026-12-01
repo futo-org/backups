@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="yucca-api: import a Zitadel /admin/v1/export into Clerk (needs CLERK_SECRET_KEY); dry-run unless --apply --mapping <out.json>"
+#MISE description="yucca-api: import a Zitadel /admin/v1/export into Clerk (needs CLERK_SECRET_KEY); dry-run unless --apply --mapping <out.json>; --sync-passwords-since <previous-export.json> updates changed hashes"
 #MISE depends=[":build"]
 set -e
 

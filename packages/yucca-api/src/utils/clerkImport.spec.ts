@@ -2,6 +2,7 @@ import {
   ClerkImportPlan,
   ClerkUserStore,
   getPasswordHasher,
+  getPasswordHashes,
   parseZitadelExport,
   planClerkImport,
   runClerkImport,
@@ -32,7 +33,7 @@ const exportFixture = {
         {
           userId: '2',
           state: 'USER_STATE_INITIAL',
-          user: { profile: { firstName: '', lastName: '' }, email: { email: 'bob@example.com' } },
+          user: { profile: { firstName: '\u200B', lastName: ' \uFEFF ' }, email: { email: 'bob@example.com' } },
         },
         { userId: '3', state: 'USER_STATE_INACTIVE', user: { email: { email: 'carol@example.com' } } },
         { userId: '4', state: 'USER_STATE_ACTIVE', user: { profile: { firstName: 'No Email' } } },
@@ -86,6 +87,32 @@ describe('parseZitadelExport', () => {
       expect.objectContaining({ id: '4', email: undefined }),
       expect.objectContaining({ id: '9', orgId: 'staff' }),
     ]);
+  });
+
+  it('keeps joiners inside real names and leaves other fields untouched', () => {
+    const [user] = parseZitadelExport({
+      orgs: [
+        {
+          orgId: 'customers',
+          humanUsers: [
+            {
+              userId: '1',
+              user: {
+                profile: { firstName: 'Ali\u200Creza', lastName: 'Rahimi' },
+                email: { email: 'a\u200Cb@example.com' },
+                otpCode: 'JBSW\u200CY3DP',
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(user).toMatchObject({
+      firstName: 'Ali\u200Creza',
+      email: 'a\u200Cb@example.com',
+      otpSecret: 'JBSW\u200CY3DP',
+    });
   });
 
   it('keeps only the requested orgs', () => {
@@ -156,16 +183,10 @@ describe('planClerkImport', () => {
   ];
 
   it('splits users into create, existing and skipped', () => {
-    const plan = planClerkImport(
-      users,
-      [
-        { id: 'user_c', externalId: '3' },
-        { id: 'user_x', externalId: null },
-      ],
-      {
-        syncPasswords: false,
-      },
-    );
+    const plan = planClerkImport(users, [
+      { id: 'user_c', externalId: '3' },
+      { id: 'user_x', externalId: null },
+    ]);
 
     expect(plan.create.map(({ id }) => id)).toEqual(['1', '2']);
     expect(plan.existing).toEqual([{ from: '3', to: 'user_c' }]);
@@ -177,10 +198,37 @@ describe('planClerkImport', () => {
     expect(plan).toMatchObject({ withoutPassword: 1, withOtp: 1, unverifiedEmails: 1, idpLinked: 1 });
   });
 
-  it('syncs supported passwords of users already in Clerk when asked', () => {
-    const plan = planClerkImport(users, [{ id: 'user_c', externalId: '3' }], { syncPasswords: true });
+  describe('with a previous export', () => {
+    const clerkUsers = [
+      { id: 'user_a', externalId: 'a' },
+      { id: 'user_b', externalId: 'b' },
+      { id: 'user_c', externalId: 'c' },
+      { id: 'user_d', externalId: 'd' },
+    ];
+    const current = [
+      user({ id: 'a', passwordHash: BCRYPT }),
+      user({ id: 'b', passwordHash: ARGON2ID }),
+      user({ id: 'c', passwordHash: BCRYPT }),
+      user({ id: 'd', passwordHash: PBKDF2 }),
+      user({ id: 'e', passwordHash: BCRYPT }),
+    ];
 
-    expect(plan.syncPassword).toEqual([{ clerkId: 'user_c', user: users[2] }]);
+    it('syncs only supported hashes that changed or were not in the previous export', () => {
+      const previous = getPasswordHashes([
+        user({ id: 'a', passwordHash: BCRYPT }),
+        user({ id: 'b', passwordHash: BCRYPT }),
+        user({ id: 'd', passwordHash: BCRYPT }),
+      ]);
+
+      const plan = planClerkImport(current, clerkUsers, { previousPasswordHashes: previous });
+
+      expect(plan.syncPassword.map(({ clerkId }) => clerkId)).toEqual(['user_b', 'user_c']);
+      expect(plan.create.map(({ id }) => id)).toEqual(['e']);
+    });
+
+    it('syncs nothing without a previous export', () => {
+      expect(planClerkImport(current, clerkUsers).syncPassword).toEqual([]);
+    });
   });
 });
 
@@ -206,7 +254,7 @@ describe('runClerkImport', () => {
   it('creates users, syncs passwords and returns the full mapping', async () => {
     const { store, calls } = createStore();
     const plan: ClerkImportPlan = {
-      ...planClerkImport([], [], { syncPasswords: false }),
+      ...planClerkImport([], []),
       create: [user({ id: '1' }), user({ id: '2', email: 'taken@example.com' })],
       existing: [{ from: '3', to: 'user_c' }],
       syncPassword: [{ clerkId: 'user_c', user: user({ id: '3', passwordHash: BCRYPT }) }],

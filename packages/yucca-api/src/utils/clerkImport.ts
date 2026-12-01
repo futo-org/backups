@@ -64,16 +64,22 @@ export type ClerkUserStore = {
 
 const IMPORTABLE_STATES = new Set(['USER_STATE_ACTIVE', 'USER_STATE_INITIAL']);
 
+const INVISIBLE_CHARACTERS = /[\u200B-\u200D\u2060\uFEFF]/g;
+
 const optionalText = z
   .string()
   .optional()
-  .transform((value) => (value?.trim() ? value.trim() : undefined));
+  .transform((value) => value?.trim() || undefined);
+
+const optionalName = optionalText.transform((value) =>
+  value?.replaceAll(INVISIBLE_CHARACTERS, '').trim() ? value : undefined,
+);
 
 const humanUserSchema = z.object({
   userId: z.string().min(1),
   state: z.string().default('USER_STATE_UNSPECIFIED'),
   user: z.object({
-    profile: z.object({ firstName: optionalText, lastName: optionalText }).optional(),
+    profile: z.object({ firstName: optionalName, lastName: optionalName }).optional(),
     email: z.object({ email: optionalText, isEmailVerified: z.boolean().default(false) }).optional(),
     hashedPassword: z.object({ value: optionalText }).optional(),
     otpCode: optionalText,
@@ -147,10 +153,13 @@ export const toClerkUserInput = (user: ZitadelUser & { email: string }): ClerkUs
   totp_secret: user.otpSecret,
 });
 
+export const getPasswordHashes = (users: ZitadelUser[]) =>
+  new Map(users.map(({ id, passwordHash }) => [id, passwordHash]));
+
 export const planClerkImport = (
   users: ZitadelUser[],
   clerkUsers: ClerkUserRef[],
-  { syncPasswords }: { syncPasswords: boolean },
+  { previousPasswordHashes }: { previousPasswordHashes?: Map<string, string | undefined> } = {},
 ): ClerkImportPlan => {
   const clerkIdByExternalId = new Map(
     clerkUsers.flatMap(({ id, externalId }) => (externalId ? [[externalId, id] as const] : [])),
@@ -201,7 +210,9 @@ export const planClerkImport = (
     }
 
     plan.existing.push({ from: user.id, to: clerkId });
-    if (syncPasswords && hasSupportedPassword) {
+    const passwordChanged =
+      !previousPasswordHashes?.has(user.id) || previousPasswordHashes.get(user.id) !== user.passwordHash;
+    if (previousPasswordHashes && hasSupportedPassword && passwordChanged) {
       plan.syncPassword.push({ clerkId, user });
     }
   }
