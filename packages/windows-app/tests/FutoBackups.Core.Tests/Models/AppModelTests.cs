@@ -152,6 +152,17 @@ public class AppModelTests
         public void Delete(SecretKey key) => throw new Win32Exception(5);
     }
 
+    private sealed class FailingReadStore(ISecretStore inner) : ISecretStore
+    {
+        public bool Fails { get; set; } = true;
+
+        public string? Get(SecretKey key) => Fails ? throw new Win32Exception(1312) : inner.Get(key);
+
+        public void Set(SecretKey key, string value) => inner.Set(key, value);
+
+        public void Delete(SecretKey key) => inner.Delete(key);
+    }
+
     private sealed class Account(ISecretStore secrets) : IAccountService, IAccountApi
     {
         public Func<Task<IReadOnlyList<RemoteRepository>>> Repositories { get; set; } =
@@ -1019,6 +1030,73 @@ public class AppModelTests
         await model.SendStartupReportAsync();
 
         Assert.Equal(StartupReportState.NeedsSignIn, model.StartupReport);
+    }
+
+    [Fact]
+    public async Task AStartWhereWindowsCannotReadTheSignInShowsTheFailureAndCanBeTriedAgain()
+    {
+        var world = new World(secrets => new FailingReadStore(secrets));
+        var store = (FailingReadStore)world.Account.Secrets;
+        var model = world.Model();
+
+        await model.StartAsync();
+
+        Assert.False(model.SessionLoaded);
+        Assert.Equal("FUTO Backups could not use Credential Manager (error 1312).", model.StartupFailure);
+
+        store.Fails = false;
+        await model.StartAsync();
+
+        Assert.True(model.SignedIn);
+        Assert.Null(model.StartupFailure);
+    }
+
+    [Fact]
+    public async Task QuittingDuringARecoveryKeyChangeWaitsForTheChangeToFinish()
+    {
+        var world = new World();
+        var rotation = new TaskCompletionSource<KeyRotationOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Engine.ChangeKey = () => rotation.Task;
+        var model = await world.SignedInAsync();
+        var change = model.ChangeRecoveryKeyAsync(RepositoryKeys.GenerateMasterKey());
+
+        var shutdown = model.ShutDownAsync();
+        Assert.False(shutdown.IsCompleted);
+        rotation.SetResult(KeyRotationOutcome.Complete);
+        await shutdown;
+
+        Assert.IsType<KeyChange.Changed>(await change);
+    }
+
+    [Fact]
+    public async Task QuittingDuringABackupCancelsItAndRecordsTheRunBeforeFinishing()
+    {
+        var world = new World();
+        world.Engine.Backup = async cancellation =>
+        {
+            await Task.Delay(Timeout.Infinite, cancellation);
+            return new RunRecord();
+        };
+        var model = await world.SignedInAsync();
+        model.BackUpNow();
+
+        await model.ShutDownAsync();
+
+        Assert.Equal(BackupStatus.Cancelled, model.Config.LastRun?.Status);
+        Assert.Null(new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test").ActiveRunStartedAt);
+    }
+
+    [Fact]
+    public async Task NoBackupStartsOnceQuittingHasBegun()
+    {
+        var world = new World();
+        var model = await world.SignedInAsync();
+
+        await model.ShutDownAsync();
+        model.BackUpNow();
+
+        Assert.Null(model.Activity);
+        Assert.False(model.CanBackUpNow);
     }
 
     [Fact]
