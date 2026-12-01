@@ -225,15 +225,17 @@
           >{$t`They get a link to join your family, and can create a FUTO account if they don't have one.`}</Text
         >
         <HStack class="items-end">
-          <Field label={$t`Email`} class="grow">
+          <Field label={$t`Email`} class="min-w-0 grow">
             <Input
               type="email"
               bind:value={email}
               placeholder="name@example.com"
             />
           </Field>
-          <Button type="submit" disabled={busy || !email.trim()}
-            >{$t`Send invite`}</Button
+          <Button
+            type="submit"
+            class="shrink-0"
+            disabled={busy || !email.trim()}>{$t`Send invite`}</Button
           >
         </HStack>
       </Stack>
