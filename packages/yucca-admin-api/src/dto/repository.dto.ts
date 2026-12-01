@@ -1,6 +1,7 @@
 import { ConnectionTypes, isoDatetimeToDate } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
-import { CursorPaginationSchema } from 'src/dto/pagination.dto.js';
+import { CursorPaginationSchema, SortOrderSchema } from 'src/dto/pagination.dto.js';
+import { BackupStatus } from 'src/enum.js';
 import { z } from 'zod';
 import { BackupStatusSchema } from './metrics.dto.js';
 
@@ -37,7 +38,19 @@ const RepositoryAdminSchema = z
   })
   .meta({ id: 'RepositoryAdminDto' });
 
-const RepositoryListQuerySchema = CursorPaginationSchema.extend({ userId: z.uuid().optional() }).meta({
+const RepositoryListQuerySchema = CursorPaginationSchema.extend({
+  userId: z.uuid().optional(),
+  q: z.string().trim().max(200).optional().describe('Matches the repository name or owner email (substring)'),
+  connectionType: z.enum(ConnectionTypes).optional(),
+  siteCode: z.string().trim().max(100).optional(),
+  worm: z.enum(['true', 'false']).optional(),
+  status: z
+    .enum([...Object.values(BackupStatus), 'none'])
+    .optional()
+    .describe("Last backup status; 'none' matches repositories that never reported a backup"),
+  sort: z.enum(['name', 'size', 'lastBackup']).optional().meta({ id: 'RepositorySortField', default: 'name' }),
+  order: SortOrderSchema.optional().meta({ default: 'asc' }),
+}).meta({
   id: 'RepositoryListQueryDto',
 });
 

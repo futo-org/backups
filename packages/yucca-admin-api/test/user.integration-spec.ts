@@ -11,6 +11,11 @@ import { testUtils } from './testUtils.js';
 
 const authCookie = ['yucca-admin-sub=admin', 'yucca-admin-access-token=token'];
 
+const list = async (app: INestApplication<App>, query: string) => {
+  const { body } = await request(app.getHttpServer()).get(`/api/user?${query}`).set('Cookie', authCookie).expect(200);
+  return body as { items: { name: string }[]; nextCursor: string | null };
+};
+
 describe('UserController (e2e)', () => {
   let app: INestApplication<App>;
 
@@ -79,6 +84,31 @@ describe('UserController (e2e)', () => {
 
       expect(page2.items).toHaveLength(1);
       expect(page2.nextCursor).toBeNull();
+    });
+  });
+
+  describe('GET /user sorting', () => {
+    beforeEach(async () => {
+      await testUtils.createUser({ name: 'old', email: 'c@example.test', createdAt: new Date('2026-01-01') });
+      await testUtils.createUser({ name: 'mid', email: 'a@example.test', createdAt: new Date('2026-02-01') });
+      await testUtils.createUser({ name: 'new', email: 'b@example.test', createdAt: new Date('2026-03-01') });
+    });
+
+    it('defaults to newest first', async () => {
+      const { items } = await list(app, '');
+      expect(items.map((user) => user.name)).toEqual(['new', 'mid', 'old']);
+    });
+
+    it('sorts oldest first across cursor pages', async () => {
+      const first = await list(app, 'sort=createdAt&order=asc&limit=2');
+      const second = await list(app, `sort=createdAt&order=asc&limit=2&cursor=${first.nextCursor}`);
+      expect([...first.items, ...second.items].map((user) => user.name)).toEqual(['old', 'mid', 'new']);
+      expect(second.nextCursor).toBeNull();
+    });
+
+    it('sorts by email', async () => {
+      const { items } = await list(app, 'sort=email&order=asc');
+      expect(items.map((user) => user.name)).toEqual(['mid', 'new', 'old']);
     });
   });
 

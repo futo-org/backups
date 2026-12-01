@@ -1,5 +1,6 @@
 import { Insertable, Kysely, sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
+import { BackupStatus } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
 import { SupportLogSessionTable } from 'src/schema/tables/supportLogSession.table.js';
 import { getKyselyConfig } from 'src/utils/database.js';
@@ -141,6 +142,16 @@ export const testUtils = {
       .values({ userId, name, worm, connectionId, siteCode: 'local', storageClusterCode: 'local-dev' })
       .returningAll()
       .executeTakeFirstOrThrow();
+  },
+
+  setRepositoryMetrics: (
+    id: string,
+    metrics: { sizeBytes: number; lastBackup?: Date; lastBackupStatus?: BackupStatus },
+  ) => {
+    return getDb()
+      .insertInto('repositoryMetrics')
+      .values({ id, ...metrics })
+      .execute();
   },
 
   createSupportLogSession: (userId: string, session: Partial<Insertable<SupportLogSessionTable>> = {}) => {

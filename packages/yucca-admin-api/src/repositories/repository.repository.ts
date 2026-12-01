@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ExpressionBuilder, Insertable, Kysely, Updateable } from 'kysely';
+import { ExpressionBuilder, Insertable, Kysely, RawBuilder, sql, Updateable } from 'kysely';
 import { jsonBuildObject } from 'kysely/helpers/postgres';
 import { InjectKysely } from 'nestjs-kysely';
 import { BackupStatus } from 'src/enum.js';
@@ -34,11 +34,35 @@ const metricsJson = (eb: ExpressionBuilder<DB, 'repositories' | 'repositoryMetri
     .$castTo<RepositoryMetricsJson>()
     .as('metrics');
 
+export type RepositorySortField = 'name' | 'size' | 'lastBackup';
+
+export interface RepositoryListOptions {
+  cursor?: string;
+  limit: number;
+  sort: RepositorySortField;
+  order: 'asc' | 'desc';
+  userId?: string;
+  q?: string;
+  connectionType?: string;
+  siteCode?: string;
+  worm?: boolean;
+  status?: BackupStatus | 'none';
+}
+
+// Keyset pagination compares the row tuple against the cursor row's, so a
+// NULL key would drop rows; size and last backup coalesce to their minimum.
+const sortKey: Record<RepositorySortField, (repository: string, metrics: string) => RawBuilder<unknown>> = {
+  name: (repository) => sql`${sql.ref(`${repository}.name`)}`,
+  size: (_repository, metrics) => sql`coalesce(${sql.ref(`${metrics}.sizeBytes`)}, 0)`,
+  lastBackup: (_repository, metrics) => sql`coalesce(${sql.ref(`${metrics}.lastBackup`)}, '-infinity'::timestamptz)`,
+};
+
 @Injectable()
 export class RepositoryRepository {
   constructor(@InjectKysely() private db: Kysely<DB>) {}
 
-  async list({ cursor, limit, userId }: { cursor?: string; limit: number; userId?: string }) {
+  async list({ cursor, limit, sort, order, ...filters }: RepositoryListOptions) {
+    const pattern = `%${filters.q?.replaceAll(/[%_\\]/g, String.raw`\$&`)}%`;
     const rows = await this.db
       .selectFrom('repositories')
       .innerJoin('users', 'users.id', 'repositories.userId')
@@ -55,13 +79,47 @@ export class RepositoryRepository {
       ])
       .select(ownerJson)
       .select(metricsJson)
-      .orderBy('repositories.id', 'asc')
+      .orderBy(sortKey[sort]('repositories', 'repositoryMetrics'), order)
+      .orderBy('repositories.id', order)
       .limit(limit + 1)
-      .$if(cursor !== undefined, (qb) => qb.where('repositories.id', '>', cursor!))
-      .$if(userId !== undefined, (qb) => qb.where('repositories.userId', '=', userId!))
+      .$if(cursor !== undefined, (qb) =>
+        qb.where(
+          sql<boolean>`(${sortKey[sort]('repositories', 'repositoryMetrics')}, "repositories"."id") ${sql.raw(order === 'asc' ? '>' : '<')} (select ${sortKey[sort]('cursorRepository', 'cursorMetrics')}, "cursorRepository"."id" from "repositories" as "cursorRepository" left join "repositoryMetrics" as "cursorMetrics" on "cursorMetrics"."id" = "cursorRepository"."id" where "cursorRepository"."id" = ${cursor!})`,
+        ),
+      )
+      .$if(filters.userId !== undefined, (qb) => qb.where('repositories.userId', '=', filters.userId!))
+      .$if(filters.q !== undefined, (qb) =>
+        qb.where((eb) => eb.or([eb('repositories.name', 'ilike', pattern), eb('users.email', 'ilike', pattern)])),
+      )
+      .$if(filters.connectionType !== undefined, (qb) => qb.where('connections.type', '=', filters.connectionType!))
+      .$if(filters.siteCode !== undefined, (qb) => qb.where('repositories.siteCode', '=', filters.siteCode!))
+      .$if(filters.worm !== undefined, (qb) => qb.where('repositories.worm', '=', filters.worm!))
+      .$if(filters.status === 'none', (qb) => qb.where('repositoryMetrics.lastBackupStatus', 'is', null))
+      .$if(filters.status !== undefined && filters.status !== 'none', (qb) =>
+        qb.where('repositoryMetrics.lastBackupStatus', '=', filters.status as BackupStatus),
+      )
       .execute();
 
     return toCursorPage(rows, limit);
+  }
+
+  statsByConnectionType() {
+    return this.db
+      .selectFrom('repositories')
+      .innerJoin('connections', 'connections.id', 'repositories.connectionId')
+      .leftJoin('repositoryMetrics', 'repositoryMetrics.id', 'repositories.id')
+      .select((eb) => [
+        'connections.type as connectionType',
+        eb.fn.countAll<string>().as('count'),
+        eb.fn.coalesce(eb.fn.sum<string>('repositoryMetrics.sizeBytes'), eb.val('0')).as('sizeBytes'),
+      ])
+      .groupBy('connections.type')
+      .orderBy('connections.type')
+      .execute();
+  }
+
+  siteCodes() {
+    return this.db.selectFrom('repositories').select('siteCode').distinct().orderBy('siteCode').execute();
   }
 
   get(id: string) {

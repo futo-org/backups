@@ -32,6 +32,8 @@ export type CliTokenResponseDto = {
     expiresAt: string;
     sub: string;
 };
+export type UserSortField = "createdAt" | "email";
+export type SortOrder = "asc" | "desc";
 export type UserDto = {
     id: string;
     sub: string;
@@ -120,6 +122,7 @@ export type SupportLogSessionAdminDto = {
 export type SupportLogSessionListResponseDto = {
     sessions: SupportLogSessionAdminDto[];
 };
+export type RepositorySortField = "name" | "size" | "lastBackup";
 export type RepositoryOwnerDto = {
     id: string;
     name: string;
@@ -500,6 +503,27 @@ export type EmailSuppressionCreateRequestDto = {
 export type EmailSuppressionResponseDto = {
     suppression: EmailSuppressionDto;
 };
+export type UserStatsDto = {
+    total: number;
+    disabled: number;
+    createdLastWeek: number;
+    createdLastMonth: number;
+};
+export type RepositoryTypeStatsDto = {
+    connectionType: string;
+    count: number;
+    sizeBytes: number;
+};
+export type RepositoryStatsDto = {
+    total: number;
+    sizeBytes: number;
+    byConnectionType: RepositoryTypeStatsDto[];
+    siteCodes: string[];
+};
+export type StatsResponseDto = {
+    users: UserStatsDto;
+    repositories: RepositoryStatsDto;
+};
 export function getAuth(opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
@@ -545,10 +569,12 @@ export function oidcCallback(opts?: Oazapfts.RequestOpts) {
         ...opts
     }));
 }
-export function listUsers({ cursor, limit, q }: {
+export function listUsers({ cursor, limit, q, sort, order }: {
     cursor?: string;
     limit?: string;
     q?: string;
+    sort?: UserSortField;
+    order?: SortOrder;
 } = {}, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
@@ -556,7 +582,9 @@ export function listUsers({ cursor, limit, q }: {
     }>(`/api/user${QS.query(QS.explode({
         cursor,
         limit,
-        q
+        q,
+        sort,
+        order
     }))}`, {
         ...opts
     }));
@@ -661,10 +689,17 @@ export function deleteSession(id: string, opts?: Oazapfts.RequestOpts) {
         method: "DELETE"
     }));
 }
-export function listRepositories({ cursor, limit, userId }: {
+export function listRepositories({ cursor, limit, userId, q, connectionType, siteCode, worm, status, sort, order }: {
     cursor?: string;
     limit?: string;
     userId?: string;
+    q?: string;
+    connectionType?: "immich" | "standalone" | "restic" | "macos" | "windows";
+    siteCode?: string;
+    worm?: "true" | "false";
+    status?: "incomplete" | "complete" | "warn" | "failed" | "cancelled" | "skipped" | "none";
+    sort?: RepositorySortField;
+    order?: SortOrder;
 } = {}, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
@@ -672,7 +707,14 @@ export function listRepositories({ cursor, limit, userId }: {
     }>(`/api/repository${QS.query(QS.explode({
         cursor,
         limit,
-        userId
+        userId,
+        q,
+        connectionType,
+        siteCode,
+        worm,
+        status,
+        sort,
+        order
     }))}`, {
         ...opts
     }));
@@ -1069,5 +1111,13 @@ export function removeEmailSuppression(id: string, opts?: Oazapfts.RequestOpts) 
     return oazapfts.ok(oazapfts.fetchText(`/api/email/suppressions/${encodeURIComponent(id)}`, {
         ...opts,
         method: "DELETE"
+    }));
+}
+export function getStats(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: StatsResponseDto;
+    }>("/api/stats", {
+        ...opts
     }));
 }

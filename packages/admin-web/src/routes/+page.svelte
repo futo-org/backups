@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    getStats,
     listBatches,
     listEmailCampaigns,
     listFeatures,
@@ -11,7 +12,7 @@
   } from '$lib/api/fetch-client';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import { navigation } from '$lib/navigation';
-  import { formatDateTime, formatNumber, formatRelative } from '$lib/utils/format';
+  import { formatBytes, formatDateTime, formatNumber, formatRelative } from '$lib/utils/format';
   import {
     Badge,
     Card,
@@ -92,6 +93,8 @@
     };
   });
 
+  const stats = new Widget(() => getStats());
+
   const settings = new Widget(async () => (await listSettings()).settings.length);
 
   const inviteCodes = new Widget(async () => {
@@ -110,7 +113,7 @@
   const campaigns = new Widget(async () => (await listEmailCampaigns({ limit: '5' })).items);
 
   onMount(() => {
-    for (const widget of [flags, settings, inviteCodes, batches, campaigns]) {
+    for (const widget of [stats, flags, settings, inviteCodes, batches, campaigns]) {
       void widget.load();
     }
   });
@@ -142,6 +145,51 @@
 {/snippet}
 
 <PageHeader title="Overview" description="FUTO Backups administration at a glance." />
+
+<div class="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  {#snippet usersBody()}
+    <Heading size="large" tag="p">{formatNumber(stats.data?.users.total ?? 0)}</Heading>
+    <Text size="small" color="muted"
+      >+{formatNumber(stats.data?.users.createdLastWeek ?? 0)} this week, +{formatNumber(
+        stats.data?.users.createdLastMonth ?? 0,
+      )} this month, {formatNumber(stats.data?.users.disabled ?? 0)} disabled</Text
+    >
+  {/snippet}
+  {@render stat('/users', 'Users', stats, usersBody)}
+
+  {#snippet repositoriesBody()}
+    <Heading size="large" tag="p">{formatNumber(stats.data?.repositories.total ?? 0)}</Heading>
+    <Text size="small" color="muted">{formatBytes(stats.data?.repositories.sizeBytes ?? 0)} stored</Text>
+  {/snippet}
+  {@render stat('/repositories', 'Repositories', stats, repositoriesBody)}
+
+  <Card class="sm:col-span-2">
+    <CardBody>
+      <Text color="muted" size="small">Repositories by connection type</Text>
+      <div class="mt-2 min-h-14">
+        {#if stats.data === null}
+          {@render widgetState(stats)}
+        {:else if stats.data.repositories.byConnectionType.length === 0}
+          <Text color="muted" size="small">No repositories yet.</Text>
+        {:else}
+          <ul class="grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-3">
+            {#each stats.data.repositories.byConnectionType as type (type.connectionType)}
+              <li class="flex items-baseline justify-between gap-2">
+                <Link href="/repositories?connectionType={encodeURIComponent(type.connectionType)}"
+                  >{type.connectionType}</Link
+                >
+                <span class="text-sm"
+                  ><span class="font-semibold">{formatNumber(type.count)}</span>
+                  <span class="text-gray-500 dark:text-gray-400">· {formatBytes(type.sizeBytes)}</span></span
+                >
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+    </CardBody>
+  </Card>
+</div>
 
 <div class="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
   {#snippet flagsBody()}
