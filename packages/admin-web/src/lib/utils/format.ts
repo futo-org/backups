@@ -15,19 +15,14 @@ const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ['minute', 60],
 ];
 
-const toDate = (value: string | Date) =>
-  typeof value === 'string' ? new Date(value) : value;
+const toDate = (value: string | Date) => (typeof value === 'string' ? new Date(value) : value);
 
 export const formatDateTime = (value: string | Date | null | undefined) =>
   value ? dateTime.format(toDate(value)) : '—';
 
-export const formatDate = (value: string | Date | null | undefined) =>
-  value ? date.format(toDate(value)) : '—';
+export const formatDate = (value: string | Date | null | undefined) => (value ? date.format(toDate(value)) : '—');
 
-export const formatRelative = (
-  value: string | Date | null | undefined,
-  now = Date.now(),
-) => {
+export const formatRelative = (value: string | Date | null | undefined, now = Date.now()) => {
   if (!value) {
     return '—';
   }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button } from "@immich/ui";
+  import { Button } from '@immich/ui';
 
   type Props = { hasMore: boolean; loading: boolean; onclick: () => void };
 
@@ -8,8 +8,6 @@
 
 {#if hasMore}
   <div class="mt-4 flex justify-center">
-    <Button variant="outline" color="secondary" {loading} {onclick}
-      >Load more</Button
-    >
+    <Button variant="outline" color="secondary" {loading} {onclick}>Load more</Button>
   </div>
 {/if}

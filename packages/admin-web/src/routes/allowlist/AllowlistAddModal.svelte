@@ -1,17 +1,14 @@
 <script lang="ts">
-  import {
-    addAllowlistEntry,
-    type AllowlistEntryDto,
-  } from "$lib/api/fetch-client";
-  import { handleError } from "$lib/utils/handle-error";
-  import { Field, FormModal, Input, Switch } from "@immich/ui";
-  import { mdiAccountPlusOutline } from "@mdi/js";
+  import { addAllowlistEntry, type AllowlistEntryDto } from '$lib/api/fetch-client';
+  import { handleError } from '$lib/utils/handle-error';
+  import { Field, FormModal, Input, Switch } from '@immich/ui';
+  import { mdiAccountPlusOutline } from '@mdi/js';
 
   type Props = { onClose: (entry?: AllowlistEntryDto) => void };
 
   const { onClose }: Props = $props();
 
-  let email = $state("");
+  let email = $state('');
   let staged = $state(false);
 
   const onSubmit = async () => {
@@ -22,7 +19,7 @@
       });
       onClose(entry);
     } catch (error) {
-      handleError(error, "Failed to add the allowlist entry");
+      handleError(error, 'Failed to add the allowlist entry');
     }
   };
 </script>
@@ -39,10 +36,7 @@
     <Field label="Email" required>
       <Input type="email" bind:value={email} placeholder="user@example.com" />
     </Field>
-    <Field
-      label="Staged"
-      description="Reserve a spot without allowing sign-in yet; invite later in a batch."
-    >
+    <Field label="Staged" description="Reserve a spot without allowing sign-in yet; invite later in a batch.">
       <Switch bind:checked={staged} />
     </Field>
   </div>

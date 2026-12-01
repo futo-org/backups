@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { LoadingSpinner, Text } from "@immich/ui";
+  import { LoadingSpinner, Text } from '@immich/ui';
 
   type Props = { loading?: boolean; message: string };
 

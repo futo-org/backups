@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Run admin-web in development mode"
+set -e
+export ADMIN_WEB_PORT=${ADMIN_WEB_PORT:-36035}
+
+pnpm --filter admin-web dev --host --port $ADMIN_WEB_PORT

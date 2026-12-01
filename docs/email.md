@@ -1,8 +1,8 @@
 # Email
 
-Yucca sends transactional email through [Resend](https://resend.com/). The first (and so
-far only) sender is the invite flow in yucca-admin-api; anything that later needs to email a user
-builds on the same three pieces.
+Yucca sends email through [Resend](https://resend.com/). Two senders live in yucca-admin-api: the
+invite flow and admin-composed campaigns; anything that later needs to email a user builds on the
+same three pieces.
 
 ## Architecture
 
@@ -26,6 +26,24 @@ email every affected entry whose `userAllowlist.inviteEmailSentAt` is still null
 success. Re-running an invite is therefore a safe retry that only reaches the not-yet-emailed
 entries; a rejected address stays null and is retried next time. The email carries the invite code
 and links to `${WEB_BASE_URL}/login/invite`.
+
+## Campaigns (admin composer)
+
+The admin UI (`packages/admin-web`, "Compose email") writes a Markdown message and sends it to any
+union of: all users, users with a feature flag on, users with a connection type, pending allowlist
+entries, picked users and arbitrary addresses. yucca-admin-api resolves the audience (deduped by
+lowercased email, disabled accounts excluded unless asked), and the sender must confirm the exact
+count: `POST /email/campaigns` refuses with 409 if the audience resolved differently since.
+
+- **Rendering**: `compileMarkdownEmail` (`@common/emails`) turns Markdown into the shared layout
+  once; `{{name}}`, `{{email}}` and `{{name|fallback}}` are filled per recipient afterwards. Raw
+  HTML is escaped and only http(s)/mailto links survive; `[label](url "button")` renders a
+  call-to-action button. `POST /email/preview` returns exactly what is sent, which is what the
+  composer's live preview shows.
+- **Delivery**: one `emailCampaignRecipients` row per address; the service sends pending rows in
+  batches of 100 (~2 req/s for Resend's rate limit) and records each outcome. A campaign whose
+  process died mid-send reports `interrupted`; `POST /email/campaigns/:id/retry` resumes pending
+  rows and requeues failed ones, so nobody gets it twice.
 
 ## Configuration
 

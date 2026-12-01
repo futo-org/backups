@@ -1,10 +1,10 @@
 <script lang="ts">
-  import "./layout.css";
-  import { beforeNavigate } from "$app/navigation";
-  import { page } from "$app/state";
-  import { navigation, isActive } from "$lib/navigation";
-  import { sidebarStore } from "$lib/stores/sidebar.svelte";
-  import { LOGOUT_URL } from "$lib/utils/auth";
+  import './layout.css';
+  import { beforeNavigate } from '$app/navigation';
+  import { page } from '$app/state';
+  import { navigation, isActive } from '$lib/navigation';
+  import { sidebarStore } from '$lib/stores/sidebar.svelte';
+  import { LOGOUT_URL } from '$lib/utils/auth';
   import {
     AppShell,
     AppShellHeader,
@@ -19,14 +19,12 @@
     NavbarItem,
     ThemeSwitcher,
     TooltipProvider,
-  } from "@immich/ui";
-  import { mdiLogout, mdiMenu } from "@mdi/js";
+  } from '@immich/ui';
+  import { mdiLogout, mdiMenu } from '@mdi/js';
 
   const { data, children } = $props();
 
-  const displayName = $derived(
-    data.auth?.name || data.auth?.email || data.auth?.sub || "",
-  );
+  const displayName = $derived(data.auth?.name || data.auth?.email || data.auth?.sub || '');
 
   beforeNavigate(() => sidebarStore.reset());
 </script>
@@ -68,23 +66,13 @@
               shape="round"
               class="sm:hidden"
             />
-            <Button
-              href={LOGOUT_URL}
-              variant="ghost"
-              color="secondary"
-              class="hidden sm:inline-flex">Log out</Button
-            >
+            <Button href={LOGOUT_URL} variant="ghost" color="secondary" class="hidden sm:inline-flex">Log out</Button>
           </HStack>
         </div>
       </AppShellHeader>
 
       <AppShellSidebar bind:open={sidebarStore.isOpen}>
-        <nav
-          id="admin-nav"
-          class="pt-4 pr-2"
-          aria-label="Main"
-          inert={!sidebarStore.isOpen}
-        >
+        <nav id="admin-nav" class="pt-4 pr-2" aria-label="Main" inert={!sidebarStore.isOpen}>
           {#each navigation as group (group.title)}
             <NavbarGroup title={group.title} />
             {#each group.items as item (item.href)}
@@ -99,11 +87,7 @@
         </nav>
       </AppShellSidebar>
 
-      <main
-        id="main-content"
-        tabindex="-1"
-        class="mx-auto w-full max-w-7xl p-4 outline-none md:p-6"
-      >
+      <main id="main-content" tabindex="-1" class="mx-auto w-full max-w-7xl p-4 outline-none md:p-6">
         {@render children()}
       </main>
     </AppShell>

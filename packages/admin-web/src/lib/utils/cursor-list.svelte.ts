@@ -12,9 +12,7 @@ export class CursorList<T> {
   loaded = $state(false);
 
   constructor(
-    private readonly fetchPage: (
-      cursor: string | undefined,
-    ) => Promise<CursorPage<T>>,
+    private readonly fetchPage: (cursor: string | undefined) => Promise<CursorPage<T>>,
     private readonly errorMessage = 'Failed to load',
   ) {}
 

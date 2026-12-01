@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Run admin-web unit tests"
+set -e
+
+pnpm --filter admin-web test

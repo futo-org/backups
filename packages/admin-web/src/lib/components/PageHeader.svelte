@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Heading, Link, Text } from "@immich/ui";
-  import type { Snippet } from "svelte";
+  import { Heading, Link, Text } from '@immich/ui';
+  import type { Snippet } from 'svelte';
 
   type Props = {
     title: string;
@@ -12,9 +12,7 @@
   const { title, description, back, actions }: Props = $props();
 </script>
 
-<header
-  class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
->
+<header class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
   <div class="flex min-w-0 flex-col gap-1">
     {#if back}
       <Link href={back.href} class="text-sm">← {back.label}</Link>

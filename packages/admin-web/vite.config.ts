@@ -7,9 +7,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target:
-          process.env.YUCCA_ADMIN_API_URL ??
-          `http://localhost:${process.env.YUCCA_ADMIN_API_PORT ?? 3030}`,
+        target: process.env.YUCCA_ADMIN_API_URL ?? `http://localhost:${process.env.YUCCA_ADMIN_API_PORT ?? 3030}`,
         changeOrigin: false,
       },
     },

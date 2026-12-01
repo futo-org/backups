@@ -1,15 +1,15 @@
 import {
+  mdiAccountCheckOutline,
   mdiAccountMultipleOutline,
   mdiCogOutline,
   mdiDatabaseOutline,
-  mdiMagnify,
-  mdiForumOutline,
   mdiEmailEditOutline,
   mdiEmailMultipleOutline,
   mdiFlagOutline,
+  mdiForumOutline,
+  mdiMagnify,
   mdiTicketConfirmationOutline,
   mdiViewDashboardOutline,
-  mdiAccountCheckOutline,
 } from '@mdi/js';
 
 export interface NavItem {
@@ -78,6 +78,4 @@ export const navigation: NavGroup[] = [
 ];
 
 export const isActive = (pathname: string, href: string) =>
-  href === '/'
-    ? pathname === '/'
-    : pathname === href || pathname.startsWith(`${href}/`);
+  href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
