@@ -46,6 +46,7 @@ describe('StatsController (e2e)', () => {
 
     it('counts users and repositories by connection type', async () => {
       const recent = await testUtils.createUser();
+      await testUtils.createUser({ createdAt: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000) });
       await testUtils.createUser({ disabled: true, createdAt: new Date('2020-01-01') });
       const immich = await testUtils.createConnection(recent.id);
       const restic = await testUtils.createConnection(recent.id, { type: 'restic', name: 'cli' });
@@ -58,7 +59,7 @@ describe('StatsController (e2e)', () => {
       const { body } = await request(app.getHttpServer()).get('/api/stats').set('Cookie', authCookie).expect(200);
 
       expect(body).toEqual({
-        users: { total: 2, disabled: 1, createdLastWeek: 1, createdLastMonth: 1 },
+        users: { total: 3, disabled: 1, createdLastWeek: 1, createdLastMonth: 2 },
         repositories: {
           total: 3,
           sizeBytes: 320,

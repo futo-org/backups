@@ -85,7 +85,7 @@
         <Text>{initialUser.email}</Text>
       </Field>
     {:else}
-      <Field label="User" description={user ? `Selected: ${user.email}` : 'Search by email or name.'} required>
+      <Field label="User" description={user ? `Selected: ${user.email}` : 'Search by email or name.'}>
         <Input
           type="search"
           bind:value={search}
