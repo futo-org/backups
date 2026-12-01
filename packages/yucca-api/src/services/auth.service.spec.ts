@@ -91,7 +91,12 @@ describe(AuthService.name, () => {
         }),
       ).resolves.toEqual({
         ...mockUser,
-        features: { 'connection-restic': false, 'support-log-streaming': false, 'immich-database-dump-alert': false },
+        features: {
+          'connection-restic': false,
+          'support-log-streaming': false,
+          'immich-database-dump-alert': false,
+          families: false,
+        },
       });
       expect(mocks.wideContext.addContext).toHaveBeenCalledWith('customerId', mockUser.id);
     });
@@ -107,7 +112,12 @@ describe(AuthService.name, () => {
         }),
       ).resolves.toEqual(
         expect.objectContaining({
-          features: { 'connection-restic': true, 'support-log-streaming': false, 'immich-database-dump-alert': false },
+          features: {
+            'connection-restic': true,
+            'support-log-streaming': false,
+            'immich-database-dump-alert': false,
+            families: false,
+          },
         }),
       );
     });
@@ -123,7 +133,12 @@ describe(AuthService.name, () => {
         }),
       ).resolves.toEqual(
         expect.objectContaining({
-          features: { 'connection-restic': false, 'support-log-streaming': false, 'immich-database-dump-alert': false },
+          features: {
+            'connection-restic': false,
+            'support-log-streaming': false,
+            'immich-database-dump-alert': false,
+            families: false,
+          },
         }),
       );
     });
@@ -700,6 +715,55 @@ describe(AuthService.name, () => {
       await sut.getOrCreateUser({ sub: claims.sub, name: ' ', given_name: '', email: claims.email });
 
       expect(mocks.user.create).toHaveBeenCalledWith({ sub: claims.sub, name: claims.email, email: claims.email });
+    });
+
+    describe('family invites', () => {
+      const familyInvite = {
+        id: 'family-invite',
+        billingAccountId: 'family',
+        email: 'new@example.com',
+        expiresAt: new Date(Date.now() + 60_000),
+        ownerName: 'Owner',
+      };
+
+      beforeEach(() => {
+        mocks.crypto.sha256Hex.mockImplementation((value) => `hash:${value}`);
+      });
+
+      it('lets a new user with a pending family invite past the beta gate and into the family', async () => {
+        mocks.billingAccount.getPendingInviteByTokenHash.mockResolvedValue(familyInvite);
+
+        await expect(sut.getOrCreateUser(claims, undefined, undefined, 'token')).resolves.toEqual({
+          ...mockUser,
+          joinedFamily: true,
+        });
+
+        expect(mocks.billingAccount.getPendingInviteByTokenHash).toHaveBeenCalledWith('hash:token', {
+          forUpdate: true,
+        });
+        expect(mocks.userAllowlist.getByEmail).not.toHaveBeenCalled();
+        expect(mocks.billingAccount.markInviteAccepted).toHaveBeenCalledWith(familyInvite.id, mockUser.id);
+        expect(mocks.billingAccount.moveMember).toHaveBeenCalledWith(mockUser.id, familyInvite.billingAccountId);
+      });
+
+      it('falls back to the beta gate when the family invite is no longer pending', async () => {
+        mocks.billingAccount.getPendingInviteByTokenHash.mockResolvedValue(void 0);
+
+        await expect(
+          sut.getOrCreateUser(claims, undefined, undefined, 'token'),
+        ).rejects.toThrowErrorMatchingInlineSnapshot(`"Email is not allowed during the beta"`);
+        expect(mocks.user.create).not.toHaveBeenCalled();
+        expect(mocks.billingAccount.moveMember).not.toHaveBeenCalled();
+      });
+
+      it('ignores the family invite for an existing user', async () => {
+        mocks.user.getBySub.mockResolvedValue(mockUser);
+
+        await expect(sut.getOrCreateUser(claims, undefined, undefined, 'token')).resolves.toBe(mockUser);
+
+        expect(mocks.billingAccount.getPendingInviteByTokenHash).not.toHaveBeenCalled();
+        expect(mocks.billingAccount.getOrCreateMembership).toHaveBeenCalledWith(mockUser.id);
+      });
     });
 
     describe('discord invites', () => {

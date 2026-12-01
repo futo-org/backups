@@ -14,6 +14,7 @@
     ThemeSwitcher,
   } from "@immich/ui";
   import {
+    mdiAccountGroup,
     mdiBackupRestore,
     mdiConnection,
     mdiMenu,
@@ -128,6 +129,14 @@
         icon={mdiConnection}
         active={page.url.pathname === "/dashboard/connections"}
       />
+      {#if data.showFamily}
+        <NavbarItem
+          title="Family"
+          href="/dashboard/family"
+          icon={mdiAccountGroup}
+          active={page.url.pathname === "/dashboard/family"}
+        />
+      {/if}
     </nav>
   </AppShellSidebar>
 

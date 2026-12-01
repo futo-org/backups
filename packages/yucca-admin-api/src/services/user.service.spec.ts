@@ -17,7 +17,42 @@ describe(UserService.name, () => {
 
   beforeEach(() => {
     mocks = newMocks();
-    sut = new UserService(mocks.user as never, mocks.session as never, mocks.discordLink as never);
+    sut = new UserService(
+      mocks.user as never,
+      mocks.session as never,
+      mocks.discordLink as never,
+      mocks.billingAccount as never,
+    );
+  });
+
+  describe('getFamily', () => {
+    it('returns null for a user without a billing account yet', async () => {
+      mocks.billingAccount.getMembership.mockResolvedValue(void 0);
+
+      await expect(sut.getFamily('user-1')).resolves.toEqual({ family: null });
+    });
+
+    it('marks the owner among the members', async () => {
+      const joinedAt = new Date('2026-12-01T00:00:00.000Z');
+      mocks.billingAccount.getMembership.mockResolvedValue({ id: 'family-1', ownerId: 'owner-1' });
+      mocks.billingAccount.getMembers.mockResolvedValue([
+        { userId: 'owner-1', name: 'Owner', email: 'owner@example.test', joinedAt },
+        { userId: 'user-1', name: 'Someone', email: 'someone@example.test', joinedAt },
+      ]);
+      mocks.billingAccount.getPendingInvites.mockResolvedValue([]);
+
+      await expect(sut.getFamily('user-1')).resolves.toEqual({
+        family: {
+          id: 'family-1',
+          ownerId: 'owner-1',
+          members: [
+            expect.objectContaining({ userId: 'owner-1', isOwner: true }),
+            expect.objectContaining({ userId: 'user-1', isOwner: false }),
+          ],
+          invites: [],
+        },
+      });
+    });
   });
 
   describe('get', () => {

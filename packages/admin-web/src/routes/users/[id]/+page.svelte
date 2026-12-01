@@ -10,6 +10,7 @@
   import type { PageProps } from './$types';
   import UserConnectionsSection from './UserConnectionsSection.svelte';
   import UserDiscordSection from './UserDiscordSection.svelte';
+  import UserFamilySection from './UserFamilySection.svelte';
   import UserFeaturesSection from './UserFeaturesSection.svelte';
   import UserProfileSection from './UserProfileSection.svelte';
   import UserRepositoriesSection from './UserRepositoriesSection.svelte';
@@ -151,6 +152,7 @@
         <UserSessionsSection userId={user.id} />
       {/key}
       <UserConnectionsSection userId={user.id} />
+      <UserFamilySection userId={user.id} />
       <UserFeaturesSection userId={user.id} class="lg:col-span-2" />
       <UserRepositoriesSection userId={user.id} class="lg:col-span-2" />
       <UserSupportLogsSection userId={user.id} class="lg:col-span-2" />

@@ -102,6 +102,30 @@ export type ConnectionAdminDto = {
 export type ConnectionListResponseDto = {
     connections: ConnectionAdminDto[];
 };
+export type FamilyMemberAdminDto = {
+    userId: string;
+    name: string;
+    email: string;
+    joinedAt: string;
+    isOwner: boolean;
+};
+export type FamilyInviteAdminDto = {
+    id: string;
+    email: string;
+    createdAt: string;
+    expiresAt: string;
+};
+export type FamilyAdminDto = {
+    /** Billing account id */
+    id: string;
+    ownerId: string;
+    members: FamilyMemberAdminDto[];
+    invites: FamilyInviteAdminDto[];
+};
+export type UserFamilyResponseDto = {
+    /** Null when the user has no billing account membership */
+    family: (FamilyAdminDto) | null;
+};
 export type SupportLogSessionAdminDto = {
     /** The support code shown to the user; search VictoriaLogs for support_session:<id> */
     id: string;
@@ -672,6 +696,14 @@ export function listUserConnections(id: string, opts?: Oazapfts.RequestOpts) {
         status: 200;
         data: ConnectionListResponseDto;
     }>(`/api/user/${encodeURIComponent(id)}/connections`, {
+        ...opts
+    }));
+}
+export function getUserFamily(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: UserFamilyResponseDto;
+    }>(`/api/user/${encodeURIComponent(id)}/family`, {
         ...opts
     }));
 }

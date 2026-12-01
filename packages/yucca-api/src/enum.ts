@@ -4,6 +4,7 @@ export enum CookieName {
   OidcCodeVerifier = 'yucca-oidc-code-verifier',
   InviteCode = 'yucca-invite-code',
   DiscordInvite = 'yucca-discord-invite',
+  FamilyInvite = 'yucca-family-invite',
   RedirectPath = 'yucca-redirect-path',
   TicketId = 'yucca-ticket-id',
   TicketToken = 'yucca-ticket-token',

@@ -130,6 +130,30 @@ export const testUtils = {
       .executeTakeFirstOrThrow();
   },
 
+  setConnectionBillableBytes: (connectionId: string, billableBytes: number) => {
+    return getDb()
+      .insertInto('connectionMetrics')
+      .values({ connectionId, sizeBytes: billableBytes, objectCount: 1, billableBytes, repositoryCount: 1 })
+      .execute();
+  },
+
+  expireFamilyInvite: (id: string) => {
+    return getDb()
+      .updateTable('billingAccountInvites')
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where('id', '=', id)
+      .execute();
+  },
+
+  countOwnedBillingAccounts: async (ownerId: string) => {
+    const rows = await getDb().selectFrom('billingAccounts').select('id').where('ownerId', '=', ownerId).execute();
+    return rows.length;
+  },
+
+  getFamilyInvites: (email: string) => {
+    return getDb().selectFrom('billingAccountInvites').selectAll().where('email', '=', email).execute();
+  },
+
   deleteUserBySub: (sub: string) => {
     return getDb().deleteFrom('users').where('sub', '=', sub).execute();
   },

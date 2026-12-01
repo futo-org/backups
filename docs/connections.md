@@ -5,10 +5,12 @@ account" first-class, so usage can be attributed and billed per source and so a
 user can run more than one backup client against one account.
 
 ```
-User ──1:N──> Connection ──1:N──> Repository ──1:1──> S3 bucket (via michael)
+Billing account ──1:N──> User ──1:N──> Connection ──1:N──> Repository ──1:1──> S3 bucket (via michael)
 ```
 
-- **User**, the account and **billing unit** (plan/quota live here).
+- **Billing account**, the **billing unit** (plan/quota live here). Owned by one user and
+  shared by a family; see [families.md](families.md).
+- **User**, the account; belongs to exactly one billing account.
 - **Connection**, attribution + capability + billing-rollup unit. Carries a
   `type`; device-flow sessions bind to one; usage rolls up here.
 - **Repository**, the restic repo / bucket; per-repo metering happens here

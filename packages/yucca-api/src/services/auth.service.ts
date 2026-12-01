@@ -113,6 +113,7 @@ export class AuthService {
       [CookieName.OidcCodeVerifier]: codeVerifier,
       [CookieName.InviteCode]: inviteCode,
       [CookieName.DiscordInvite]: discordInvite,
+      [CookieName.FamilyInvite]: familyInvite,
       [CookieName.RedirectPath]: redirectPath,
     } = cookies;
 
@@ -132,7 +133,7 @@ export class AuthService {
 
     this.wideContext.assignContext({ claims });
 
-    const user = await this.getOrCreateUser(claims, inviteCode, discordInvite);
+    const user = await this.getOrCreateUser(claims, inviteCode, discordInvite, familyInvite);
 
     this.wideContext.addContext('customerId', user.id);
 
@@ -143,6 +144,10 @@ export class AuthService {
       accessToken,
       kind: 'web',
     });
+
+    if (user.joinedFamily) {
+      return { redirectTo: '/dashboard/family', accessToken };
+    }
 
     return {
       redirectTo: redirectPath && isInAppPath(redirectPath) ? redirectPath : '/',
@@ -242,6 +247,7 @@ export class AuthService {
     claims: Pick<UserInfoResponse, 'sub' | 'name' | 'given_name' | 'family_name' | 'email'>,
     inviteCode?: string,
     discordInvite?: string,
+    familyInvite?: string,
   ) {
     if (typeof claims.email !== 'string') {
       throw new InternalServerErrorException('email is missing from claims');
@@ -251,7 +257,7 @@ export class AuthService {
     const name = [claims.name, fullName].find((candidate) => hasText(candidate)) ?? claims.email;
     const identity = { sub: claims.sub, name, email: claims.email };
     return this.user.withRegistration(claims.sub, (repositories) =>
-      this.registerUser(identity, repositories, inviteCode, discordInvite),
+      this.registerUser(identity, repositories, inviteCode, discordInvite, familyInvite),
     );
   }
 
@@ -260,8 +266,9 @@ export class AuthService {
     repositories: RegistrationRepositories,
     inviteCode?: string,
     discordInvite?: string,
+    familyInvite?: string,
   ) {
-    const { user: users, allowlist, inviteCode: inviteCodes, connection, discord } = repositories;
+    const { user: users, allowlist, inviteCode: inviteCodes, connection, discord, billingAccount } = repositories;
     let user = await users.getBySub(claims.sub);
 
     if (user) {
@@ -279,10 +286,18 @@ export class AuthService {
     // single-use token loses here and falls through to the allowlist gate.
     const invite = discordInvite ? await discord.consumeInviteRequest(discordInvite) : undefined;
 
+    let joinedFamily = false;
+
     if (!user) {
-      const reusableInviteCodeId = invite
-        ? undefined
-        : await this.authorizeRegistration(claims.email.toLowerCase(), allowlist, inviteCodes, inviteCode);
+      const family =
+        familyInvite === undefined
+          ? undefined
+          : await billingAccount.getPendingInviteByTokenHash(this.crypto.sha256Hex(familyInvite), { forUpdate: true });
+
+      const reusableInviteCodeId =
+        invite || family
+          ? undefined
+          : await this.authorizeRegistration(claims.email.toLowerCase(), allowlist, inviteCodes, inviteCode);
 
       user = await users.create({
         sub: claims.sub,
@@ -295,13 +310,21 @@ export class AuthService {
       if (reusableInviteCodeId) {
         await inviteCodes.recordRedemption(reusableInviteCodeId, user.id);
       }
+
+      if (family) {
+        await billingAccount.markInviteAccepted(family.id, user.id);
+        await billingAccount.moveMember(user.id, family.billingAccountId);
+        joinedFamily = true;
+      }
     }
+
+    await billingAccount.getOrCreateMembership(user.id);
 
     if (invite?.allowlistId) {
       await discord.linkDirect(user.id, invite.discordUserId, invite.discordUsername);
     }
 
-    return user;
+    return joinedFamily ? { ...user, joinedFamily } : user;
   }
 
   private async authorizeRegistration(

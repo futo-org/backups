@@ -13,8 +13,20 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
+#: ../../web/src/routes/family/join/+page.svelte
+msgid "{0} invited you to their FUTO Backups family. They will pay for the storage your backups use."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "{0} keeps their account and backups, but you stop paying for their storage."
+msgstr ""
+
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "{0} no longer receives FUTO Backups news."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "{0} pays for your storage. Your backups stay encrypted with your own key, and nobody else in the family can see them."
 msgstr ""
 
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
@@ -512,6 +524,7 @@ msgid "between {start} and {end}, {days}"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/connections/+page.svelte
+#: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "billed"
 msgstr ""
 
@@ -752,6 +765,7 @@ msgstr ""
 msgid "Continue to login"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/family/+page.svelte
 #: src/lib/utils/clipboard.ts
 msgid "Copied to clipboard"
 msgstr ""
@@ -762,6 +776,10 @@ msgstr ""
 
 #: src/lib/components/util/DeviceFlowCode.svelte
 msgid "Copy code"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Copy invite link"
 msgstr ""
 
 #: src/lib/services/job.service.ts
@@ -913,6 +931,10 @@ msgstr ""
 msgid "Edit {name}"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Email"
+msgstr ""
+
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "Email preferences"
 msgstr ""
@@ -982,6 +1004,10 @@ msgstr ""
 
 #: src/lib/components/backends/dialogs/SelectBackendModal.svelte
 msgid "Existing Local Storage"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Expires {0}"
 msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
@@ -1154,6 +1180,11 @@ msgstr ""
 msgid "Failed to update schedule"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/family/+page.svelte
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Family"
+msgstr ""
+
 #: src/lib/components/backups/dialogs/RestoreSnapshotModal.svelte
 #: src/lib/components/backups/dialogs/RestoreSnapshotModal.svelte
 msgid "Files to restore"
@@ -1304,6 +1335,10 @@ msgstr ""
 msgid "Go back"
 msgstr ""
 
+#: ../../web/src/routes/family/join/+page.svelte
+msgid "Go to your family"
+msgstr ""
+
 #: src/lib/components/ui/PathPickerModal.svelte
 msgid "Go up"
 msgstr ""
@@ -1447,6 +1482,14 @@ msgstr ""
 msgid "Invite code"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Invite emailed to {0}. You can also share this link with them:"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Invite someone"
+msgstr ""
+
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "It is highly recommended you back this up!"
 msgstr ""
@@ -1455,8 +1498,16 @@ msgstr ""
 msgid "It shows up here as soon as it starts."
 msgstr ""
 
+#: ../../web/src/routes/family/join/+page.svelte
+msgid "Join a family"
+msgstr ""
+
 #: ../../web/src/routes/login/invite/+page.svelte
 msgid "Join the beta"
+msgstr ""
+
+#: ../../web/src/routes/family/join/+page.svelte
+msgid "Join the family"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/CancelJobModal.svelte
@@ -1529,6 +1580,15 @@ msgstr ""
 
 #: src/lib/components/onboarding/upsell/UpsellProtectYourImmichLibrary.svelte
 msgid "Learn More"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Leave"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Leave family"
 msgstr ""
 
 #: src/lib/services/job.service.ts
@@ -1664,6 +1724,10 @@ msgstr ""
 
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "Manage your FUTO Backups subscription and billing."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Members"
 msgstr ""
 
 #: src/lib/services/repository.service.ts
@@ -1967,6 +2031,10 @@ msgstr ""
 msgid "Overview"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Owner"
+msgstr ""
+
 #: src/lib/components/ui/Pagination.svelte
 msgid "Page {item}"
 msgstr ""
@@ -1989,6 +2057,10 @@ msgstr ""
 
 #: src/lib/services/schedule.service.ts
 msgid "Paused schedule \"{name}\""
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Pending invites"
 msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
@@ -2130,8 +2202,13 @@ msgstr ""
 msgid "Recovery key does not match. Check you entered it exactly as saved."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/family/+page.svelte
 #: src/lib/services/backend.service.ts
 msgid "Remove"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Remove {0}"
 msgstr ""
 
 #: src/lib/components/schedules/RepositoryPicker.svelte
@@ -2141,6 +2218,10 @@ msgstr ""
 #: src/lib/components/ui/PathListField.svelte
 #: src/lib/components/ui/PathPickerModal.svelte
 msgid "Remove {path}"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Remove from family"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/RemoveDeletedRepositoryModal.svelte
@@ -2291,6 +2372,15 @@ msgstr ""
 msgid "Return you here to finish setup"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Revoke"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Revoke invite"
+msgstr ""
+
 #: src/lib/services/snapshot.service.ts
 msgid "Roll back Immich to this snapshot…"
 msgstr ""
@@ -2418,6 +2508,10 @@ msgstr ""
 msgid "Send file and folder names as they are. When off, they are replaced with placeholders before they leave this server."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Send invite"
+msgstr ""
+
 #: src/lib/components/settings/SettingsSupportMode.svelte
 msgid "Send logs to FUTO"
 msgstr ""
@@ -2448,6 +2542,14 @@ msgstr ""
 
 #: src/lib/components/dashboard/DashboardPage.svelte
 msgid "Setup on Immich"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Share this link with {0} to invite them:"
+msgstr ""
+
+#: ../../web/src/routes/family/join/+page.svelte
+msgid "Sign in to join"
 msgstr ""
 
 #: src/lib/components/backends/dialogs/SelectBackendModal.svelte
@@ -2639,6 +2741,10 @@ msgstr ""
 msgid "The backup was stopped before it finished."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "The invite link sent to {0} will stop working."
+msgstr ""
+
 #: src/lib/components/settings/SettingsSupportMode.svelte
 msgid "The next backups, cleanups and restores record detailed logs, which you can download from their history. Support mode turns itself off once they have run."
 msgstr ""
@@ -2649,6 +2755,14 @@ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 msgid "The service may be reset and your backup data may be deleted when the beta ends."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "They get a link to join your family, and can create a FUTO account if they don't have one."
+msgstr ""
+
+#: ../../web/src/routes/family/join/+page.svelte
+msgid "This family invite is invalid, expired or already used. Ask for a new one."
 msgstr ""
 
 #: src/lib/components/ui/PathPickerModal.svelte
@@ -2737,6 +2851,10 @@ msgstr ""
 msgid "Toggle navigation"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Total billed storage"
+msgstr ""
+
 #: src/lib/components/dashboard/DashboardTotalStored.svelte
 msgid "Total Stored"
 msgstr ""
@@ -2758,12 +2876,33 @@ msgstr ""
 msgid "Turn on backups in Immich"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/family/+page.svelte
 #: src/lib/utils/clipboard.ts
 msgid "Unable to copy to clipboard"
 msgstr ""
 
+#: ../../web/src/routes/family/join/+page.svelte
+msgid "Unable to join this family."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Unable to leave the family."
+msgstr ""
+
 #: ../../web/src/routes/link/discord/+page.svelte
 msgid "Unable to link your Discord account."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Unable to remove this member."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Unable to revoke this invite."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "Unable to send the invite."
 msgstr ""
 
 #: ../../web/src/routes/unsubscribe/+page.svelte
@@ -2916,6 +3055,10 @@ msgstr ""
 msgid "Write-only"
 msgstr ""
 
+#: ../../web/src/routes/family/join/+page.svelte
+msgid "You are signed in as {0}."
+msgstr ""
+
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "You can close this window and the backup will continue in the background."
 msgstr ""
@@ -2928,12 +3071,20 @@ msgstr ""
 msgid "You can close this window and the restore will continue in the background."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "You keep your account and backups, and start paying for your own storage."
+msgstr ""
+
 #: src/lib/components/util/DeviceFlowCode.svelte
 msgid "You may be asked or shown the following code:"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/ReconfigureRepositoryBackendModal.svelte
 msgid "You may reset and reconfigure your backups by selecting one of the following."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "You pay for the storage of everyone in your family. You see how much each member stores, never what: their backups stay encrypted with their own keys."
 msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
@@ -2979,6 +3130,10 @@ msgstr ""
 
 #: src/lib/components/onboarding/upsell/UpsellBackupFeaturesGrid.svelte
 msgid "Your backups stay encrypted and can only be restored with your recovery key."
+msgstr ""
+
+#: ../../web/src/routes/family/join/+page.svelte
+msgid "Your backups stay yours: they are encrypted with a key only you control, and nobody else in the family can see them."
 msgstr ""
 
 #: ../../web/src/routes/login/invite/+page.svelte

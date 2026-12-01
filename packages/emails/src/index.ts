@@ -1,6 +1,7 @@
 import { pixelBasedPreset, Renderer, toPlainText } from '@better-svelte-email/server';
 import { randomBytes } from 'node:crypto';
 import type { Component } from 'svelte';
+import FamilyInvite from './emails/family-invite.svelte';
 import Invite from './emails/invite.svelte';
 import MarkdownEmail from './emails/markdown.svelte';
 import { markdownToEmailHtml } from './markdown';
@@ -28,6 +29,14 @@ const renderEmail = async (subject: string, component: Component<any>, props: Re
 
 export const renderInviteEmail = (props: InviteEmailProps): Promise<RenderedEmail> =>
   renderEmail("You're invited to FUTO Backups", Invite, { ...props });
+
+export interface FamilyInviteEmailProps {
+  ownerName: string;
+  inviteUrl: string;
+}
+
+export const renderFamilyInviteEmail = (props: FamilyInviteEmailProps): Promise<RenderedEmail> =>
+  renderEmail(`${props.ownerName} invited you to their FUTO Backups family`, FamilyInvite, { ...props });
 
 export const EMAIL_VARIABLES = ['name', 'email', 'inviteCode', 'inviteUrl'] as const;
 

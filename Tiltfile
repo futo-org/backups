@@ -149,7 +149,9 @@ docker_build(
     live_update=[
         sync('./packages/yucca-api', '/app/packages/yucca-api'),
         sync('./packages/common', '/app/packages/common'),
+        sync('./packages/emails', '/app/packages/emails'),
         run('cd /app && pnpm --filter @common/server build', trigger=['./packages/common/src']),
+        run('cd /app && pnpm --filter @common/emails build', trigger=['./packages/emails/src']),
     ],
 )
 

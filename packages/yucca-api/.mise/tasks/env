@@ -40,3 +40,7 @@ export LEGACY_STORAGE_CLUSTER_CODE=${LEGACY_STORAGE_CLUSTER_CODE:-local-dev}
 # Resend webhook signing secret (whsec_ + base64) that the integration tests sign with.
 export EMAIL_UNSUBSCRIBE_SECRET=${EMAIL_UNSUBSCRIBE_SECRET:-dev-unsubscribe-secret}
 export RESEND_WEBHOOK_SECRET=${RESEND_WEBHOOK_SECRET:-whsec_ZGV2LXJlc2VuZC13ZWJob29rLXNlY3JldA==}
+
+# Family invite emails: the compose mock Resend (delivering into Mailpit on :8025).
+export RESEND_API_URL=${RESEND_API_URL:-http://localhost:8093}
+export RESEND_API_KEY=${RESEND_API_KEY:-dev token}

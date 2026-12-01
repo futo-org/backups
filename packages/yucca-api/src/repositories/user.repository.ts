@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Insertable, Kysely, Selectable, sql, Updateable } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import { InjectKysely } from 'nestjs-kysely';
+import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { DiscordRepository } from 'src/repositories/discord.repository.js';
 import { InviteCodeRepository } from 'src/repositories/inviteCode.repository.js';
@@ -16,9 +17,10 @@ export type RegistrationRepositories = {
   inviteCode: InviteCodeRepository;
   connection: ConnectionRepository;
   discord: DiscordRepository;
+  billingAccount: BillingAccountRepository;
 };
 
-type RegistrationUser = Pick<Selectable<UserTable>, 'id' | 'disabled'>;
+type RegistrationUser = Pick<Selectable<UserTable>, 'id' | 'disabled'> & { joinedFamily?: boolean };
 
 @Injectable()
 export class UserRepository {
@@ -35,6 +37,7 @@ export class UserRepository {
           inviteCode: new InviteCodeRepository(transaction),
           connection: new ConnectionRepository(transaction),
           discord: new DiscordRepository(transaction),
+          billingAccount: new BillingAccountRepository(transaction),
         });
       },
       { retryDeadlocks: true },
