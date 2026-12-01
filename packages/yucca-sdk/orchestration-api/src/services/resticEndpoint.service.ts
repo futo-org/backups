@@ -5,6 +5,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { Selectable } from 'kysely';
@@ -28,7 +29,8 @@ import { ResticEndpointTable } from '../schema/tables/resticEndpoint.table.js';
 import { yuccaWellKnown } from '../wellKnown.js';
 import { TelemetryService } from './telemetry.service.js';
 
-const RESPAWN_DELAY_MS = 5000;
+const RETRY_INITIAL_DELAY_MS = 5000;
+const RETRY_MAX_DELAY_MS = 5 * 60 * 1000;
 
 const hashSecret = (secret: string) => createHash('sha256').update(secret).digest('hex');
 
@@ -44,7 +46,10 @@ const toDto = (endpoint: Selectable<ResticEndpointTable>, sizeBytes?: number): R
 @Injectable()
 export class ResticEndpointService implements BeforeApplicationShutdown {
   private syncing: Promise<void> = Promise.resolve();
+  private creating: Promise<unknown> = Promise.resolve();
   private watched?: ResticProxy;
+  private retry?: NodeJS.Timeout;
+  private retryDelayMs = RETRY_INITIAL_DELAY_MS;
   private stopping = false;
 
   constructor(
@@ -69,6 +74,8 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
 
   beforeApplicationShutdown() {
     this.stopping = true;
+    clearTimeout(this.retry);
+    this.retry = undefined;
   }
 
   async getEndpoints(): Promise<ResticEndpointListResponseDto> {
@@ -84,7 +91,13 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
     };
   }
 
-  async createEndpoint(dto: ResticEndpointCreateRequestDto): Promise<ResticEndpointSecretResponseDto> {
+  createEndpoint(dto: ResticEndpointCreateRequestDto): Promise<ResticEndpointSecretResponseDto> {
+    const created = this.creating.then(() => this.create(dto));
+    this.creating = created.catch(() => {});
+    return created;
+  }
+
+  private async create(dto: ResticEndpointCreateRequestDto): Promise<ResticEndpointSecretResponseDto> {
     if (!this.moduleConfig.get().resticEndpoints) {
       throw new BadRequestException('Restic endpoints are not enabled on this instance');
     }
@@ -133,7 +146,7 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
 
     this.telemetry.submitStructuredLog('Rotated restic endpoint secret', { endpointId: id });
 
-    await this.sync();
+    await this.revoke();
 
     return { endpoint: toDto(endpoint), secret };
   }
@@ -148,15 +161,61 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
 
     this.telemetry.submitStructuredLog('Removed restic endpoint', { endpointId: id, repositoryId: endpoint.remoteId });
 
-    await this.sync();
+    await this.revoke();
   }
 
-  sync(): Promise<void> {
-    this.syncing = this.syncing
-      .then(() => this.push())
-      .catch((error: unknown) => this.logger.error('Failed to sync restic endpoints to restic-proxy', error));
+  async sync(): Promise<void> {
+    try {
+      await this.enqueuePush();
+    } catch (error) {
+      await this.failClosed(error);
+    }
+  }
 
-    return this.syncing;
+  private async revoke() {
+    try {
+      await this.enqueuePush();
+    } catch (error) {
+      await this.failClosed(error);
+      throw new ServiceUnavailableException(
+        'The change was saved, but restic endpoints are offline until the listener can be updated',
+      );
+    }
+  }
+
+  private enqueuePush(): Promise<void> {
+    const pushed = this.syncing.then(() => this.push());
+    this.syncing = pushed.catch(() => {});
+    return pushed;
+  }
+
+  private async failClosed(error: unknown) {
+    this.logger.error(
+      'Failed to sync restic endpoints to restic-proxy, stopping the listener until it succeeds',
+      error,
+    );
+    await this.stopWatched();
+    this.scheduleRetry();
+  }
+
+  private scheduleRetry() {
+    if (this.stopping || this.retry) {
+      return;
+    }
+
+    const delayMs = this.retryDelayMs;
+    this.retryDelayMs = Math.min(delayMs * 2, RETRY_MAX_DELAY_MS);
+    this.retry = setTimeout(() => {
+      this.retry = undefined;
+      void this.sync();
+    }, delayMs);
+    this.retry.unref();
+  }
+
+  private async stopWatched() {
+    const proxy = this.watched;
+    this.watched = undefined;
+    await proxy?.stop();
   }
 
   private async push() {
@@ -167,6 +226,7 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
 
     const cloud = await this.getCloud();
     if (!cloud) {
+      await this.stopWatched();
       return;
     }
 
@@ -184,6 +244,7 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
       cloud.configuration.accessToken,
       endpoints.map(({ name, secretHash, remoteId }) => ({ name, secretHash, repositoryId: remoteId })),
     );
+    this.retryDelayMs = RETRY_INITIAL_DELAY_MS;
   }
 
   private watch(proxy: ResticProxy) {
@@ -195,16 +256,13 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
     this.logger.log(`Serving restic endpoints on port ${proxy.endpointsPort}`);
 
     proxy.process.once('exit', () => {
-      if (this.watched === proxy) {
-        this.watched = undefined;
-      }
-
-      if (this.stopping) {
+      if (this.watched !== proxy || this.stopping) {
         return;
       }
 
+      this.watched = undefined;
       this.logger.warn('restic-proxy serving restic endpoints exited, restarting it');
-      setTimeout(() => void this.sync(), RESPAWN_DELAY_MS).unref();
+      this.scheduleRetry();
     });
   }
 

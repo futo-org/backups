@@ -20,7 +20,18 @@ type Row = { id: string; name: string; secretHash: string; remoteId: string; app
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
-const makeProxy = () => ({ endpointsPort: 22_677, process: new EventEmitter(), endpoints: jest.fn() });
+const makeProxy = () => {
+  const process = new EventEmitter();
+  return {
+    endpointsPort: 22_677,
+    process,
+    endpoints: jest.fn(),
+    stop: jest.fn(() => {
+      process.emit('exit');
+      return Promise.resolve();
+    }),
+  };
+};
 
 const makeService = ({ enabled = true, connected = true } = {}) => {
   const rows: Row[] = [];
@@ -131,6 +142,18 @@ describe(ResticEndpointService.name, () => {
       expect(createRepository).not.toHaveBeenCalled();
     });
 
+    it('creates one repository when the same name is submitted concurrently', async () => {
+      const { service } = makeService();
+
+      const results = await Promise.allSettled([
+        service.createEndpoint({ name: 'laptop', appendOnly: false }),
+        service.createEndpoint({ name: 'laptop', appendOnly: false }),
+      ]);
+
+      expect(createRepository).toHaveBeenCalledTimes(1);
+      expect(results.map(({ status }) => status).toSorted()).toEqual(['fulfilled', 'rejected']);
+    });
+
     it('refuses when endpoints are not enabled', async () => {
       const { service } = makeService({ enabled: false });
 
@@ -168,6 +191,29 @@ describe(ResticEndpointService.name, () => {
       expect(proxy.endpoints).toHaveBeenLastCalledWith('yucca-token', [
         expect.objectContaining({ secretHash: sha256(rotated.secret) }),
       ]);
+    });
+  });
+
+  describe('revocation', () => {
+    it('stops the listener and reports failure when a rotated secret cannot be pushed', async () => {
+      const { service, proxy, repository } = makeService();
+      const { endpoint } = await service.createEndpoint({ name: 'laptop', appendOnly: false });
+      repository.getAll.mockRejectedValueOnce(new Error('database unavailable'));
+
+      await expect(service.rotateSecret(endpoint.id)).rejects.toThrow('offline');
+
+      expect(proxy.stop).toHaveBeenCalled();
+      await expect(service.getEndpoints()).resolves.toEqual(expect.objectContaining({ port: undefined }));
+    });
+
+    it('stops the listener and reports failure when a deletion cannot be pushed', async () => {
+      const { service, proxy, repository } = makeService();
+      const { endpoint } = await service.createEndpoint({ name: 'laptop', appendOnly: false });
+      repository.getAll.mockRejectedValueOnce(new Error('database unavailable'));
+
+      await expect(service.removeEndpoint(endpoint.id)).rejects.toThrow('offline');
+
+      expect(proxy.stop).toHaveBeenCalled();
     });
   });
 
@@ -226,6 +272,40 @@ describe(ResticEndpointService.name, () => {
         await jest.runOnlyPendingTimersAsync();
 
         expect(proxyPool.getEndpointsProxy).toHaveBeenCalledTimes(2);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('retries a failed startup without waiting for a change', async () => {
+      jest.useFakeTimers();
+      try {
+        const { service, proxy, proxyPool } = makeService();
+        proxyPool.getEndpointsProxy.mockRejectedValueOnce(new Error('well-known unreachable'));
+
+        await service.bootstrap();
+        expect(proxy.endpoints).not.toHaveBeenCalled();
+
+        await jest.runOnlyPendingTimersAsync();
+
+        expect(proxyPool.getEndpointsProxy).toHaveBeenCalledTimes(2);
+        expect(proxy.endpoints).toHaveBeenCalledTimes(1);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('cancels a pending retry on shutdown', async () => {
+      jest.useFakeTimers();
+      try {
+        const { service, proxyPool } = makeService();
+        proxyPool.getEndpointsProxy.mockRejectedValueOnce(new Error('well-known unreachable'));
+        await service.bootstrap();
+
+        service.beforeApplicationShutdown();
+        await jest.runOnlyPendingTimersAsync();
+
+        expect(proxyPool.getEndpointsProxy).toHaveBeenCalledTimes(1);
       } finally {
         jest.useRealTimers();
       }

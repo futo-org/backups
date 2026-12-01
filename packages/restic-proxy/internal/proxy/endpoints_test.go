@@ -27,22 +27,45 @@ func newEndpointsProxy(t *testing.T, backendURL string, mints *atomic.Int64) (*H
 	return handler, server
 }
 
-func TestEndpoints_ForwardsToTheEndpointRepository(t *testing.T) {
+func TestEndpoints_EachCredentialReachesOnlyItsOwnRepository(t *testing.T) {
+	const otherRepository = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+
 	var seen backendRequest
 	backend := newBackend(t, http.StatusOK, &seen)
-	handler, proxy := newEndpointsProxy(t, backend.URL, nil)
-	handler.SetEndpoints(testToken, []Endpoint{{Name: testEndpoint, SecretHash: hashOf(testEndpointSecret), RepositoryId: testRepository}})
+	_, cl := newFakeAPI(t, backend.URL, map[string]string{"laptop": testRepository, "desktop": otherRepository})
+	handler := New(cl, "", false)
+	proxy := httptest.NewServer(handler.Endpoints())
+	t.Cleanup(proxy.Close)
+	handler.SetEndpoints(testToken, []Endpoint{
+		{Name: "laptop", SecretHash: hashOf("laptop-secret"), RepositoryId: testRepository},
+		{Name: "desktop", SecretHash: hashOf("desktop-secret"), RepositoryId: otherRepository},
+	})
 
-	response := do(t, proxy, "/data/abc123", testEndpoint, testEndpointSecret)
+	cases := []struct {
+		user       string
+		secret     string
+		repository string
+	}{
+		{user: "laptop", secret: "laptop-secret", repository: testRepository},
+		{user: "desktop", secret: "desktop-secret", repository: otherRepository},
+	}
 
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200, got %d", response.StatusCode)
+	for _, tc := range cases {
+		response := do(t, proxy, "/data/abc123", tc.user, tc.secret)
+
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("%s: expected 200, got %d", tc.user, response.StatusCode)
+		}
+		if seen.path != "/"+tc.repository+"/data/abc123" {
+			t.Errorf("%s: expected its own repository path, got %s", tc.user, seen.path)
+		}
+		if seen.password == tc.secret || seen.password == testToken {
+			t.Errorf("%s: expected the minted grant to be forwarded, not a client credential", tc.user)
+		}
 	}
-	if seen.path != "/"+testRepository+"/data/abc123" {
-		t.Errorf("expected the endpoint repository path, got %s", seen.path)
-	}
-	if seen.password == testEndpointSecret || seen.password == testToken {
-		t.Error("expected the minted grant to be forwarded, not a client credential")
+
+	if response := do(t, proxy, "/config", "laptop", "desktop-secret"); response.StatusCode != http.StatusUnauthorized {
+		t.Errorf("expected another endpoint's secret to be rejected, got %d", response.StatusCode)
 	}
 }
 

@@ -25,13 +25,28 @@ docker run -d --name futo-backups \
 Or with Compose:
 
 ```yaml
+# compose.yml
+name: futo-backups
+
 services:
   backups:
     image: ghcr.io/futo-org/backups/standalone:v1
     ports:
       - 127.0.0.1:22676:22676
       - 22677:22677
+    volumes:
+      - data:/data
+      - cache:/cache
+    restart: always
+
+volumes:
+  data:
+    name: futo-backups-data
+  cache:
+    name: futo-backups-cache
 ```
+
+If you already run the container with Compose, add only the `22677:22677` line to your existing `ports:`.
 
 Port 22677 accepts only endpoint credentials, so it is safe to publish beyond localhost in a way the app's own port is not. It still speaks plain HTTP; see [security](#security).
 
