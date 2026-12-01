@@ -7,6 +7,7 @@ import type { DiscordInviteRepository } from 'src/repositories/discordInvite.rep
 import type { DiscordLinkRepository } from 'src/repositories/discordLink.repository.js';
 import type { EmailAudienceRepository } from 'src/repositories/emailAudience.repository.js';
 import type { EmailCampaignRepository } from 'src/repositories/emailCampaign.repository.js';
+import type { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
 import type { FutoBackupsBotRepository } from 'src/repositories/futoBackupsBot.repository.js';
 import type { OidcRepository } from 'src/repositories/oidc.repository.js';
 import type { SessionRepository } from 'src/repositories/session.repository.js';
@@ -78,6 +79,12 @@ export const newEmailAudienceRepositoryMock = (): jest.Mocked<RepositoryInterfac
 export const newEmailCampaignRepositoryMock = (): jest.Mocked<RepositoryInterface<EmailCampaignRepository>> => {
   return {
     create: jest.fn(),
+    updateDraft: jest.fn().mockResolvedValue(true),
+    finalizeDraft: jest.fn().mockResolvedValue(true),
+    unschedule: jest.fn().mockResolvedValue(true),
+    deleteUnsent: jest.fn().mockResolvedValue(true),
+    dueScheduled: jest.fn().mockResolvedValue([]),
+    markDispatched: jest.fn().mockResolvedValue(true),
     get: jest.fn(),
     list: jest.fn(),
     listRecipients: jest.fn(),
@@ -88,6 +95,15 @@ export const newEmailCampaignRepositoryMock = (): jest.Mocked<RepositoryInterfac
     recordOutcomes: jest.fn().mockResolvedValue(void 0),
     requeueFailed: jest.fn().mockResolvedValue(void 0),
     complete: jest.fn().mockResolvedValue(void 0),
+  };
+};
+
+export const newEmailSuppressionRepositoryMock = (): jest.Mocked<RepositoryInterface<EmailSuppressionRepository>> => {
+  return {
+    list: jest.fn(),
+    add: jest.fn(),
+    delete: jest.fn().mockResolvedValue(true),
+    suppressedAmong: jest.fn().mockResolvedValue(new Set<string>()),
   };
 };
 
@@ -164,6 +180,7 @@ export const newMocks = () => {
     email: newEmailRepositoryMock(),
     emailAudience: newEmailAudienceRepositoryMock(),
     emailCampaign: newEmailCampaignRepositoryMock(),
+    emailSuppression: newEmailSuppressionRepositoryMock(),
     allowlist: newUserAllowlistRepositoryMock(),
     logger: newLoggerRepositoryMock(),
     wideContext: newWideContextRepositoryMock(),

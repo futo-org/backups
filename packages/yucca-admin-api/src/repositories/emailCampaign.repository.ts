@@ -1,14 +1,24 @@
 import { Injectable } from '@nestjs/common';
-import { Insertable, Kysely, sql } from 'kysely';
+import { Insertable, Kysely, sql, Transaction, Updateable } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { randomUUID } from 'node:crypto';
 import { AudienceMember } from 'src/repositories/emailAudience.repository.js';
 import { DB } from 'src/schema/index.js';
-import { EmailCampaignTable } from 'src/schema/tables/emailCampaign.table.js';
+import { EmailCampaignStage, EmailCampaignTable } from 'src/schema/tables/emailCampaign.table.js';
 import { EmailCampaignRecipientStatus } from 'src/schema/tables/emailCampaignRecipient.table.js';
+import { EmailSuppressionReason } from 'src/schema/tables/emailSuppression.table.js';
 import { toCursorPage } from 'src/utils/pagination.js';
 
 const INSERT_CHUNK = 1000;
+
+const insertRecipients = async (tx: Transaction<DB>, campaignId: string, recipients: AudienceMember[]) => {
+  for (let offset = 0; offset < recipients.length; offset += INSERT_CHUNK) {
+    await tx
+      .insertInto('emailCampaignRecipients')
+      .values(recipients.slice(offset, offset + INSERT_CHUNK).map((recipient) => ({ campaignId, ...recipient })))
+      .execute();
+  }
+};
 
 export interface PendingRecipient {
   id: string;
@@ -33,6 +43,7 @@ export class EmailCampaignRepository {
         countByStatus('pending').as('pendingCount'),
         countByStatus('sent').as('sentCount'),
         countByStatus('failed').as('failedCount'),
+        countByStatus('suppressed').as('suppressedCount'),
       ])
       .groupBy('emailCampaigns.id');
   }
@@ -40,24 +51,107 @@ export class EmailCampaignRepository {
   create(campaign: Insertable<EmailCampaignTable>, recipients: AudienceMember[]) {
     return this.db.transaction().execute(async (tx) => {
       const { id } = await tx.insertInto('emailCampaigns').values(campaign).returning('id').executeTakeFirstOrThrow();
-      for (let offset = 0; offset < recipients.length; offset += INSERT_CHUNK) {
-        await tx
-          .insertInto('emailCampaignRecipients')
-          .values(
-            recipients.slice(offset, offset + INSERT_CHUNK).map((recipient) => ({ campaignId: id, ...recipient })),
-          )
-          .execute();
-      }
+      await insertRecipients(tx, id, recipients);
       return id;
     });
+  }
+
+  async updateDraft(id: string, draft: Updateable<EmailCampaignTable>): Promise<boolean> {
+    const row = await this.db
+      .updateTable('emailCampaigns')
+      .set({ ...draft, updatedAt: new Date() })
+      .where('id', '=', id)
+      .where('stage', '=', 'draft')
+      .returning('id')
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
+  finalizeDraft(
+    id: string,
+    recipients: AudienceMember[],
+    next: { stage: 'scheduled' | 'dispatched'; scheduledAt: Date | null },
+  ): Promise<boolean> {
+    return this.db.transaction().execute(async (tx) => {
+      const row = await tx
+        .updateTable('emailCampaigns')
+        .set({
+          stage: next.stage,
+          scheduledAt: next.scheduledAt,
+          startedAt: next.stage === 'dispatched' ? new Date() : null,
+          recipientCount: recipients.length,
+          updatedAt: new Date(),
+        })
+        .where('id', '=', id)
+        .where('stage', '=', 'draft')
+        .returning('id')
+        .executeTakeFirst();
+      if (!row) {
+        return false;
+      }
+      await insertRecipients(tx, id, recipients);
+      return true;
+    });
+  }
+
+  unschedule(id: string): Promise<boolean> {
+    return this.db.transaction().execute(async (tx) => {
+      const row = await tx
+        .updateTable('emailCampaigns')
+        .set({ stage: 'draft', scheduledAt: null, recipientCount: 0, updatedAt: new Date() })
+        .where('id', '=', id)
+        .where('stage', '=', 'scheduled')
+        .where((eb) => eb.or([eb('leaseExpiresAt', 'is', null), eb('leaseExpiresAt', '<', sql<Date>`now()`)]))
+        .returning('id')
+        .executeTakeFirst();
+      if (!row) {
+        return false;
+      }
+      await tx.deleteFrom('emailCampaignRecipients').where('campaignId', '=', id).execute();
+      return true;
+    });
+  }
+
+  async deleteUnsent(id: string): Promise<boolean> {
+    const result = await this.db
+      .deleteFrom('emailCampaigns')
+      .where('id', '=', id)
+      .where('stage', 'in', ['draft', 'scheduled'])
+      .where((eb) => eb.or([eb('leaseExpiresAt', 'is', null), eb('leaseExpiresAt', '<', sql<Date>`now()`)]))
+      .executeTakeFirst();
+    return result.numDeletedRows > 0n;
+  }
+
+  async dueScheduled(limit: number): Promise<string[]> {
+    const rows = await this.db
+      .selectFrom('emailCampaigns')
+      .select('id')
+      .where('stage', '=', 'scheduled')
+      .where('scheduledAt', '<=', sql<Date>`now()`)
+      .orderBy('scheduledAt', 'asc')
+      .limit(limit)
+      .execute();
+    return rows.map((row) => row.id);
+  }
+
+  async markDispatched(id: string): Promise<boolean> {
+    const row = await this.db
+      .updateTable('emailCampaigns')
+      .set({ stage: 'dispatched', startedAt: new Date(), updatedAt: new Date() })
+      .where('id', '=', id)
+      .where('stage', '=', 'scheduled')
+      .returning('id')
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
   get(id: string) {
     return this.withCounts().where('emailCampaigns.id', '=', id).executeTakeFirst();
   }
 
-  async list({ cursor, limit }: { cursor?: string; limit: number }) {
+  async list({ cursor, limit, stage }: { cursor?: string; limit: number; stage?: EmailCampaignStage }) {
     const rows = await this.withCounts()
+      .$if(stage !== undefined, (qb) => qb.where('emailCampaigns.stage', '=', stage!))
       .orderBy('emailCampaigns.createdAt', 'desc')
       .orderBy('emailCampaigns.id', 'desc')
       .limit(limit + 1)
@@ -122,7 +216,11 @@ export class EmailCampaignRepository {
       .execute();
   }
 
-  nextBatch(campaignId: string, limit: number): Promise<{ key: string; recipients: PendingRecipient[] } | null> {
+  nextBatch(
+    campaignId: string,
+    limit: number,
+    suppressFor: EmailSuppressionReason[],
+  ): Promise<{ key: string; recipients: PendingRecipient[] } | null> {
     return this.db.transaction().execute(async (tx) => {
       const pending = () =>
         tx
@@ -136,6 +234,24 @@ export class EmailCampaignRepository {
       if (unfinished?.batchKey) {
         const recipients = await pending().where('batchKey', '=', unfinished.batchKey).execute();
         return { key: unfinished.batchKey, recipients };
+      }
+
+      if (suppressFor.length > 0) {
+        await tx
+          .updateTable('emailCampaignRecipients')
+          .set({ status: 'suppressed' })
+          .where('campaignId', '=', campaignId)
+          .where('status', '=', 'pending')
+          .where('batchKey', 'is', null)
+          .where(({ exists, selectFrom }) =>
+            exists(
+              selectFrom('emailSuppressions')
+                .select('emailSuppressions.id')
+                .where('emailSuppressions.email', '=', sql<string>`lower("emailCampaignRecipients"."email")`)
+                .where('emailSuppressions.reason', 'in', suppressFor),
+            ),
+          )
+          .execute();
       }
 
       const recipients = await pending().where('batchKey', 'is', null).limit(limit).execute();

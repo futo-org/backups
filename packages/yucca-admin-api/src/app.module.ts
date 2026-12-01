@@ -26,6 +26,7 @@ import { DiscordInviteRepository } from './repositories/discordInvite.repository
 import { DiscordLinkRepository } from './repositories/discordLink.repository.js';
 import { EmailAudienceRepository } from './repositories/emailAudience.repository.js';
 import { EmailCampaignRepository } from './repositories/emailCampaign.repository.js';
+import { EmailSuppressionRepository } from './repositories/emailSuppression.repository.js';
 import { FeatureFlagRepository } from './repositories/featureFlag.repository.js';
 import { FutoBackupsBotRepository } from './repositories/futoBackupsBot.repository.js';
 import { InviteCodeRepository } from './repositories/inviteCode.repository.js';
@@ -91,6 +92,7 @@ export const providers: Provider[] = [
   DiscordLinkRepository,
   EmailAudienceRepository,
   EmailCampaignRepository,
+  EmailSuppressionRepository,
   FutoBackupsBotRepository,
   DatabaseService,
   OidcRepository,

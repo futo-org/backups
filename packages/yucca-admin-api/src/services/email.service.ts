@@ -1,8 +1,16 @@
-import { compileMarkdownEmail, type MarkdownEmailInput } from '@common/emails';
+import { compileMarkdownEmail, type EmailVariables, type MarkdownEmailTemplate } from '@common/emails';
 import { featureFlagByKey } from '@common/server';
-import { EmailRepository } from '@common/server/email';
+import { EmailMessage, EmailRepository, signUnsubscribeToken } from '@common/server/email';
 import { LoggerRepository } from '@common/server/otel';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  NotImplementedException,
+  OnApplicationBootstrap,
+  OnApplicationShutdown,
+} from '@nestjs/common';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import {
   EmailAudience,
@@ -14,65 +22,106 @@ import {
   EmailCampaignRecipientListQueryDto,
   EmailCampaignRecipientListResponseDto,
   EmailCampaignResponseDto,
+  EmailCampaignSendRequestDto,
+  EmailCategory,
+  EmailDraftRequestDto,
   EmailPreviewRequestDto,
   EmailPreviewResponseDto,
+  EmailSuppressionCreateRequestDto,
+  EmailSuppressionListQueryDto,
+  EmailSuppressionListResponseDto,
+  EmailSuppressionResponseDto,
   EmailTestRequestDto,
 } from 'src/dto/email.dto.js';
+import { env } from 'src/env.js';
 import { AudienceMember, EmailAudienceRepository } from 'src/repositories/emailAudience.repository.js';
 import { EmailCampaignRepository } from 'src/repositories/emailCampaign.repository.js';
+import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
+import { EmailCampaignAudience } from 'src/schema/tables/emailCampaign.table.js';
+import { EmailSuppressionReason } from 'src/schema/tables/emailSuppression.table.js';
 import { resolveLimit } from 'src/utils/pagination.js';
 
 const SEND_BATCH_SIZE = 100;
 const AUDIENCE_SAMPLE_SIZE = 100;
 const PREVIEW_RECIPIENT = { name: 'Ada Lovelace', email: 'ada@example.com' };
-const BROADCAST_TAG = 'broadcast';
 const LEASE_SECONDS = 120;
+const SCHEDULER_BATCH = 10;
+const MAX_SCHEDULE_AHEAD_MS = 366 * 24 * 60 * 60 * 1000;
 
 // Anything else (network errors, 5xx, 409 idempotency conflicts, unparseable replies) may have been
 // accepted by Resend, so the batch keeps its idempotency key and a retry cannot deliver it twice.
 const isDefinitiveRejection = (errorCode: number) =>
   errorCode >= 400 && errorCode < 500 && errorCode !== 409 && errorCode !== 429;
 
+const validScheduledAt = (scheduledAt?: Date): Date | null => {
+  if (!scheduledAt) {
+    return null;
+  }
+  const ahead = scheduledAt.getTime() - Date.now();
+  if (ahead <= 0) {
+    throw new BadRequestException('Pick a send time in the future');
+  }
+  if (ahead > MAX_SCHEDULE_AHEAD_MS) {
+    throw new BadRequestException('Campaigns can be scheduled at most a year ahead');
+  }
+  return scheduledAt;
+};
+
 type CampaignRow = NonNullable<Awaited<ReturnType<EmailCampaignRepository['get']>>>;
 
+interface EmailContent {
+  subject: string;
+  markdown: string;
+  preview?: string | null;
+  category: EmailCategory;
+}
+
+const SUPPRESSED_FOR: Record<EmailCategory, EmailSuppressionReason[]> = {
+  marketing: ['unsubscribed', 'complained', 'bounced'],
+  transactional: ['bounced'],
+};
+
 @Injectable()
-export class EmailService {
+export class EmailService implements OnApplicationBootstrap, OnApplicationShutdown {
+  private scheduler?: NodeJS.Timeout;
+
   constructor(
     private readonly campaigns: EmailCampaignRepository,
     private readonly audience: EmailAudienceRepository,
+    private readonly suppressions: EmailSuppressionRepository,
     private readonly email: EmailRepository,
     private readonly logger: LoggerRepository,
   ) {}
 
   async preview({ recipient, ...content }: EmailPreviewRequestDto): Promise<EmailPreviewResponseDto> {
-    const render = await compileMarkdownEmail(toEmailInput(content));
-    const { subject, htmlBody, textBody } = render(recipient ?? PREVIEW_RECIPIENT);
+    const render = await this.compile(content);
+    const { email, name } = recipient ?? PREVIEW_RECIPIENT;
+    const { subject, htmlBody, textBody } = render(this.variables(content.category, email, name));
     return { subject, html: htmlBody, text: textBody };
   }
 
   async sendTest({ to, name, ...content }: EmailTestRequestDto): Promise<void> {
-    const render = await compileMarkdownEmail(toEmailInput(content));
-    await this.email.send({ to, tag: BROADCAST_TAG, ...render({ name: name ?? '', email: to }) });
+    this.requireUnsubscribeSecret(content.category);
+    const render = await this.compile(content);
+    await this.email.send(this.message(content.category, render, to, name ?? ''));
   }
 
-  async resolveAudience(audience: EmailAudience): Promise<EmailAudienceResponseDto> {
-    const recipients = await this.resolveRecipients(audience);
-    return { count: recipients.length, sample: recipients.slice(0, AUDIENCE_SAMPLE_SIZE) };
+  async resolveAudience(audience: EmailAudience, category: EmailCategory): Promise<EmailAudienceResponseDto> {
+    const { recipients, suppressedCount } = await this.resolveRecipients(audience, category);
+    return { count: recipients.length, suppressedCount, sample: recipients.slice(0, AUDIENCE_SAMPLE_SIZE) };
   }
 
   async createCampaign(auth: AuthDto, dto: EmailCampaignCreateRequestDto): Promise<EmailCampaignResponseDto> {
-    const recipients = await this.resolveRecipients(dto.audience);
-    if (recipients.length === 0) {
-      throw new BadRequestException('The audience has no recipients');
-    }
-    if (recipients.length !== dto.expectedRecipientCount) {
-      throw new ConflictException(
-        `The audience now resolves to ${recipients.length} recipients, not the ${dto.expectedRecipientCount} confirmed`,
-      );
-    }
+    this.requireUnsubscribeSecret(dto.category);
+    const scheduledAt = validScheduledAt(dto.scheduledAt);
+    const recipients = await this.confirmedRecipients(dto.audience, dto.category, dto.expectedRecipientCount);
 
     const id = await this.campaigns.create(
       {
+        stage: scheduledAt ? 'scheduled' : 'dispatched',
+        scheduledAt,
+        startedAt: scheduledAt ? null : new Date(),
+        category: dto.category,
         subject: dto.subject,
         markdown: dto.markdown,
         preview: dto.preview || null,
@@ -83,15 +132,108 @@ export class EmailService {
       recipients,
     );
 
-    const lease = await this.campaigns.claim(id, LEASE_SECONDS);
-    if (lease) {
-      this.runInBackground(id, lease);
+    if (!scheduledAt) {
+      await this.startNow(id);
     }
     return { campaign: await this.getCampaignDto(id) };
   }
 
+  async saveDraft(auth: AuthDto, dto: EmailDraftRequestDto, id?: string): Promise<EmailCampaignResponseDto> {
+    const content = {
+      subject: dto.subject,
+      markdown: dto.markdown,
+      preview: dto.preview || null,
+      category: dto.category,
+      audience: dto.audience,
+    };
+    if (id === undefined) {
+      const created = await this.campaigns.create(
+        { ...content, stage: 'draft', createdBy: auth.email ?? auth.sub, recipientCount: 0 },
+        [],
+      );
+      return { campaign: await this.getCampaignDto(created) };
+    }
+    if (!(await this.campaigns.updateDraft(id, content))) {
+      await this.getCampaignDto(id);
+      throw new ConflictException('Only drafts can be edited');
+    }
+    return { campaign: await this.getCampaignDto(id) };
+  }
+
+  async sendDraft(id: string, dto: EmailCampaignSendRequestDto): Promise<EmailCampaignResponseDto> {
+    const draft = await this.getCampaignDto(id);
+    if (draft.status !== 'draft') {
+      throw new ConflictException('Only drafts can be sent');
+    }
+    const { category } = draft;
+    if (!category) {
+      throw new BadRequestException('Choose whether this email is transactional or marketing');
+    }
+    if (!draft.subject.trim() || !draft.markdown.trim()) {
+      throw new BadRequestException('Add a subject and a message before sending');
+    }
+    this.requireUnsubscribeSecret(category);
+    const scheduledAt = validScheduledAt(dto.scheduledAt);
+    const recipients = await this.confirmedRecipients(draft.audience, category, dto.expectedRecipientCount);
+
+    const stage = scheduledAt ? 'scheduled' : 'dispatched';
+    if (!(await this.campaigns.finalizeDraft(id, recipients, { stage, scheduledAt }))) {
+      throw new ConflictException('The draft changed while it was being sent');
+    }
+    if (!scheduledAt) {
+      await this.startNow(id);
+    }
+    return { campaign: await this.getCampaignDto(id) };
+  }
+
+  async unscheduleCampaign(id: string): Promise<EmailCampaignResponseDto> {
+    if (!(await this.campaigns.unschedule(id))) {
+      await this.getCampaignDto(id);
+      throw new ConflictException('Only scheduled campaigns that have not started sending can be unscheduled');
+    }
+    return { campaign: await this.getCampaignDto(id) };
+  }
+
+  async deleteCampaign(id: string): Promise<void> {
+    if (!(await this.campaigns.deleteUnsent(id))) {
+      await this.getCampaignDto(id);
+      throw new ConflictException('Only drafts and scheduled campaigns that have not started can be deleted');
+    }
+  }
+
+  async runDueCampaigns(): Promise<void> {
+    for (const id of await this.campaigns.dueScheduled(SCHEDULER_BATCH)) {
+      const lease = await this.campaigns.claim(id, LEASE_SECONDS);
+      if (!lease) {
+        continue;
+      }
+      if (await this.campaigns.markDispatched(id)) {
+        this.runInBackground(id, lease);
+      } else {
+        await this.campaigns.release(id, lease);
+      }
+    }
+  }
+
+  onApplicationBootstrap() {
+    if (env.EMAIL_SCHEDULER_INTERVAL_MS > 0) {
+      this.scheduler = setInterval(() => {
+        this.runDueCampaigns().catch((error: unknown) => this.logger.error(error, 'Email scheduler tick failed'));
+      }, env.EMAIL_SCHEDULER_INTERVAL_MS);
+      this.scheduler.unref();
+    }
+  }
+
+  onApplicationShutdown() {
+    clearInterval(this.scheduler);
+  }
+
   async listCampaigns(query: EmailCampaignListQueryDto): Promise<EmailCampaignListResponseDto> {
-    const page = await this.campaigns.list({ cursor: query.cursor, limit: resolveLimit(query.limit) });
+    const page = await this.campaigns.list({
+      cursor: query.cursor,
+      limit: resolveLimit(query.limit),
+      stage: query.stage,
+    });
     return { items: page.items.map((row) => this.toDto(row)), nextCursor: page.nextCursor };
   }
 
@@ -113,6 +255,9 @@ export class EmailService {
 
   async retryCampaign(id: string): Promise<EmailCampaignResponseDto> {
     const campaign = await this.getCampaignDto(id);
+    if (campaign.status === 'draft' || campaign.status === 'scheduled') {
+      throw new ConflictException('Only campaigns that have started sending can be retried');
+    }
     if (campaign.pendingCount === 0 && campaign.failedCount === 0) {
       throw new ConflictException('Every recipient already received the campaign');
     }
@@ -131,6 +276,26 @@ export class EmailService {
     return { campaign: await this.getCampaignDto(id) };
   }
 
+  listSuppressions(query: EmailSuppressionListQueryDto): Promise<EmailSuppressionListResponseDto> {
+    return this.suppressions.list({ cursor: query.cursor, limit: resolveLimit(query.limit), q: query.q || undefined });
+  }
+
+  async addSuppression(auth: AuthDto, dto: EmailSuppressionCreateRequestDto): Promise<EmailSuppressionResponseDto> {
+    const suppression = await this.suppressions.add(
+      dto.email,
+      dto.reason,
+      `admin:${auth.email ?? auth.sub}`,
+      dto.detail ?? null,
+    );
+    return { suppression };
+  }
+
+  async removeSuppression(id: string): Promise<void> {
+    if (!(await this.suppressions.delete(id))) {
+      throw new NotFoundException(`Email suppression ${id} not found`);
+    }
+  }
+
   async dispatch(id: string): Promise<void> {
     const lease = await this.campaigns.claim(id, LEASE_SECONDS);
     if (lease) {
@@ -146,26 +311,47 @@ export class EmailService {
     }
   }
 
+  private async startNow(id: string) {
+    const lease = await this.campaigns.claim(id, LEASE_SECONDS);
+    if (lease) {
+      this.runInBackground(id, lease);
+    }
+  }
+
+  private async confirmedRecipients(audience: EmailCampaignAudience, category: EmailCategory, expected: number) {
+    const { recipients } = await this.resolveRecipients(audience, category);
+    if (recipients.length === 0) {
+      throw new BadRequestException('The audience has no recipients');
+    }
+    if (recipients.length !== expected) {
+      throw new ConflictException(
+        `The audience now resolves to ${recipients.length} recipients, not the ${expected} confirmed`,
+      );
+    }
+    return recipients;
+  }
+
   private async sendPending(id: string, lease: string) {
     const campaign = await this.campaigns.get(id);
-    if (!campaign) {
+    const category = campaign?.category;
+    if (!campaign || campaign.stage !== 'dispatched' || !category) {
       return;
     }
-    const render = await compileMarkdownEmail(toEmailInput(campaign));
+    const render = await this.compile({ ...campaign, category });
 
     for (;;) {
       if (!(await this.campaigns.renew(id, lease, LEASE_SECONDS))) {
         this.logger.warn({ campaignId: id }, 'Lost the email campaign lease; another dispatcher took over');
         return;
       }
-      const batch = await this.campaigns.nextBatch(id, SEND_BATCH_SIZE);
+      const batch = await this.campaigns.nextBatch(id, SEND_BATCH_SIZE, SUPPRESSED_FOR[category]);
       if (!batch) {
         break;
       }
 
       const { recipients } = batch;
       const results = await this.email.sendBatch(
-        recipients.map((recipient) => ({ to: recipient.email, tag: BROADCAST_TAG, ...render(recipient) })),
+        recipients.map((recipient) => this.message(category, render, recipient.email, recipient.name)),
         { idempotencyKey: `campaign-${id}/${batch.key}` },
       );
 
@@ -206,8 +392,14 @@ export class EmailService {
   }
 
   private statusOf(row: CampaignRow): EmailCampaignDto['status'] {
+    if (row.stage === 'draft') {
+      return 'draft';
+    }
     if (row.leased) {
       return 'sending';
+    }
+    if (row.stage === 'scheduled') {
+      return 'scheduled';
     }
     if (row.completedAt === null) {
       return 'interrupted';
@@ -215,7 +407,54 @@ export class EmailService {
     return row.failedCount > 0 ? 'partial' : 'sent';
   }
 
-  private async resolveRecipients(audience: EmailAudience): Promise<AudienceMember[]> {
+  private compile({ subject, markdown, preview, category }: EmailContent): Promise<MarkdownEmailTemplate> {
+    return compileMarkdownEmail({
+      subject,
+      markdown,
+      ...(preview ? { preview } : {}),
+      ...(category === 'marketing' ? { marketing: { postalAddress: env.EMAIL_POSTAL_ADDRESS || undefined } } : {}),
+    });
+  }
+
+  private requireUnsubscribeSecret(category: EmailCategory) {
+    if (category === 'marketing' && !env.EMAIL_UNSUBSCRIBE_SECRET) {
+      throw new NotImplementedException('Marketing email needs EMAIL_UNSUBSCRIBE_SECRET to sign unsubscribe links');
+    }
+  }
+
+  private unsubscribeUrl(email: string) {
+    const url = new URL('/api/email/unsubscribe', env.WEB_BASE_URL);
+    url.searchParams.set('token', signUnsubscribeToken(email, env.EMAIL_UNSUBSCRIBE_SECRET));
+    return url.href;
+  }
+
+  private variables(category: EmailCategory, email: string, name: string): EmailVariables {
+    return category === 'marketing' && env.EMAIL_UNSUBSCRIBE_SECRET
+      ? { email, name, unsubscribeUrl: this.unsubscribeUrl(email) }
+      : { email, name };
+  }
+
+  private message(category: EmailCategory, render: MarkdownEmailTemplate, to: string, name: string): EmailMessage {
+    const variables = this.variables(category, to, name);
+    return {
+      to,
+      tag: `broadcast-${category}`,
+      ...render(variables),
+      ...(variables.unsubscribeUrl
+        ? {
+            headers: {
+              'List-Unsubscribe': `<${variables.unsubscribeUrl}>`,
+              'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+            },
+          }
+        : {}),
+    };
+  }
+
+  private async resolveRecipients(
+    audience: EmailCampaignAudience,
+    category: EmailCategory,
+  ): Promise<{ recipients: AudienceMember[]; suppressedCount: number }> {
     const flags = audience.featureFlags.map((key) => {
       const flag = featureFlagByKey(key);
       if (!flag) {
@@ -247,12 +486,12 @@ export class EmailService {
       }
     }
 
-    return [...recipients.values()].toSorted((a, b) => a.email.localeCompare(b.email));
+    const suppressed = await this.suppressions.suppressedAmong([...recipients.keys()], SUPPRESSED_FOR[category]);
+    return {
+      recipients: [...recipients.values()]
+        .filter((recipient) => !suppressed.has(recipient.email))
+        .toSorted((a, b) => a.email.localeCompare(b.email)),
+      suppressedCount: suppressed.size,
+    };
   }
 }
-
-const toEmailInput = ({ subject, markdown, preview }: MarkdownEmailInput | CampaignRow): MarkdownEmailInput => ({
-  subject,
-  markdown,
-  ...(preview ? { preview } : {}),
-});

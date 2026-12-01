@@ -252,6 +252,11 @@ export type SupportLogSessionTokenDto = {
     url: string;
     expiresAt: string;
 };
+export type EmailSubscriptionDto = {
+    email: string;
+    /** Whether marketing email reaches this address */
+    subscribed: boolean;
+};
 export function getAuth(opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
@@ -552,5 +557,38 @@ export function refreshSupportLogSessionToken(id: string, opts?: Oazapfts.Reques
     }>(`/api/support-logs/sessions/${encodeURIComponent(id)}/token`, {
         ...opts,
         method: "POST"
+    }));
+}
+export function openUnsubscribePage(token: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/email/unsubscribe${QS.query(QS.explode({
+        token
+    }))}`, {
+        ...opts
+    }));
+}
+export function unsubscribeEmail(token: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/email/unsubscribe${QS.query(QS.explode({
+        token
+    }))}`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+export function resubscribeEmail(token: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/email/resubscribe${QS.query(QS.explode({
+        token
+    }))}`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+export function getEmailSubscription(token: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: EmailSubscriptionDto;
+    }>(`/api/email/subscription${QS.query(QS.explode({
+        token
+    }))}`, {
+        ...opts
     }));
 }

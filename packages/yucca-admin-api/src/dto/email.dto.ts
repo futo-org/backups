@@ -3,10 +3,19 @@ import { createZodDto } from 'nestjs-zod';
 import { CursorPaginationSchema } from 'src/dto/pagination.dto.js';
 import { z } from 'zod';
 
+const EmailCategorySchema = z
+  .enum(['transactional', 'marketing'])
+  .describe(
+    'transactional: account and service notices, sent to everyone selected. marketing: news and announcements, ' +
+      'skips unsubscribed addresses and carries an unsubscribe link and List-Unsubscribe headers',
+  )
+  .meta({ id: 'EmailCategory' });
+
 const EmailContentShape = {
   subject: z.string().trim().min(1).max(200),
   markdown: z.string().max(100_000),
   preview: z.string().max(200).optional().describe('Inbox preview line; defaults to the subject'),
+  category: EmailCategorySchema.default('transactional'),
 };
 
 const EmailAudienceSchema = z
@@ -32,11 +41,14 @@ const EmailRecipientSchema = z
   })
   .meta({ id: 'EmailRecipientDto' });
 
-const EmailAudienceRequestSchema = z.object({ audience: EmailAudienceSchema }).meta({ id: 'EmailAudienceRequestDto' });
+const EmailAudienceRequestSchema = z
+  .object({ audience: EmailAudienceSchema, category: EmailCategorySchema.default('transactional') })
+  .meta({ id: 'EmailAudienceRequestDto' });
 
 const EmailAudienceResponseSchema = z
   .object({
-    count: z.number(),
+    count: z.number().describe('Recipients after suppressions'),
+    suppressedCount: z.number().describe('Addresses left out because they unsubscribed, complained or bounced'),
     sample: z.array(EmailRecipientSchema).describe('First recipients, sorted by email'),
   })
   .meta({ id: 'EmailAudienceResponseDto' });
@@ -60,20 +72,41 @@ const EmailTestRequestSchema = z
   .object({ ...EmailContentShape, to: z.email(), name: z.string().max(200).optional() })
   .meta({ id: 'EmailTestRequestDto' });
 
+const SendShape = {
+  expectedRecipientCount: z
+    .int()
+    .min(1)
+    .describe('Recipient count the sender confirmed; the send is refused if the audience resolved differently'),
+  scheduledAt: isoDatetimeToDate
+    .optional()
+    .describe('Send at this time instead of now; recipients are fixed when scheduling'),
+};
+
 const EmailCampaignCreateRequestSchema = z
   .object({
     ...EmailContentShape,
+    category: EmailCategorySchema,
     audience: EmailAudienceSchema,
-    expectedRecipientCount: z
-      .int()
-      .min(1)
-      .describe('Recipient count the sender confirmed; the send is refused if the audience resolved differently'),
+    ...SendShape,
   })
   .meta({ id: 'EmailCampaignCreateRequestDto' });
+
+const EmailDraftRequestSchema = z
+  .object({
+    subject: z.string().max(200).default(''),
+    markdown: z.string().max(100_000).default(''),
+    preview: z.string().max(200).optional(),
+    category: EmailCategorySchema.nullable().default(null),
+    audience: EmailAudienceSchema,
+  })
+  .meta({ id: 'EmailDraftRequestDto' });
+
+const EmailCampaignSendRequestSchema = z.object(SendShape).meta({ id: 'EmailCampaignSendRequestDto' });
 
 const EmailCampaignSchema = z
   .object({
     id: z.string(),
+    category: EmailCategorySchema.nullable(),
     subject: z.string(),
     markdown: z.string(),
     preview: z.string().nullable(),
@@ -83,10 +116,14 @@ const EmailCampaignSchema = z
     pendingCount: z.number(),
     sentCount: z.number(),
     failedCount: z.number(),
+    suppressedCount: z.number(),
     status: z
-      .enum(['sending', 'interrupted', 'sent', 'partial'])
+      .enum(['draft', 'scheduled', 'sending', 'interrupted', 'sent', 'partial'])
       .describe('interrupted: the process stopped mid-send; retry resumes the pending recipients'),
     createdAt: isoDatetimeToDate,
+    updatedAt: isoDatetimeToDate,
+    scheduledAt: isoDatetimeToDate.nullable(),
+    startedAt: isoDatetimeToDate.nullable(),
     completedAt: isoDatetimeToDate.nullable(),
   })
   .meta({ id: 'EmailCampaignDto' });
@@ -95,13 +132,15 @@ const EmailCampaignResponseSchema = z
   .object({ campaign: EmailCampaignSchema })
   .meta({ id: 'EmailCampaignResponseDto' });
 
-const EmailCampaignListQuerySchema = z.object(CursorPaginationSchema.shape).meta({ id: 'EmailCampaignListQueryDto' });
+const EmailCampaignListQuerySchema = z
+  .object({ ...CursorPaginationSchema.shape, stage: z.enum(['draft', 'scheduled', 'dispatched']).optional() })
+  .meta({ id: 'EmailCampaignListQueryDto' });
 
 const EmailCampaignListResponseSchema = z
   .object({ items: z.array(EmailCampaignSchema), nextCursor: z.string().nullable() })
   .meta({ id: 'EmailCampaignListResponseDto' });
 
-const EmailRecipientStatusSchema = z.enum(['pending', 'sent', 'failed']);
+const EmailRecipientStatusSchema = z.enum(['pending', 'sent', 'failed', 'suppressed']);
 
 const EmailCampaignRecipientSchema = z
   .object({
@@ -123,6 +162,40 @@ const EmailCampaignRecipientListResponseSchema = z
   .object({ items: z.array(EmailCampaignRecipientSchema), nextCursor: z.string().nullable() })
   .meta({ id: 'EmailCampaignRecipientListResponseDto' });
 
+const EmailSuppressionReasonSchema = z.enum(['unsubscribed', 'complained', 'bounced']);
+
+const EmailSuppressionSchema = z
+  .object({
+    id: z.string(),
+    email: z.string(),
+    reason: EmailSuppressionReasonSchema,
+    source: z.string(),
+    detail: z.string().nullable(),
+    createdAt: isoDatetimeToDate,
+  })
+  .meta({ id: 'EmailSuppressionDto' });
+
+const EmailSuppressionListQuerySchema = z
+  .object({ ...CursorPaginationSchema.shape, q: z.string().trim().max(200).optional() })
+  .meta({ id: 'EmailSuppressionListQueryDto' });
+
+const EmailSuppressionListResponseSchema = z
+  .object({ items: z.array(EmailSuppressionSchema), nextCursor: z.string().nullable() })
+  .meta({ id: 'EmailSuppressionListResponseDto' });
+
+const EmailSuppressionCreateRequestSchema = z
+  .object({
+    email: z.email(),
+    reason: EmailSuppressionReasonSchema.default('unsubscribed'),
+    detail: z.string().max(500).optional(),
+  })
+  .meta({ id: 'EmailSuppressionCreateRequestDto' });
+
+const EmailSuppressionResponseSchema = z
+  .object({ suppression: EmailSuppressionSchema })
+  .meta({ id: 'EmailSuppressionResponseDto' });
+
+export type EmailCategory = z.infer<typeof EmailCategorySchema>;
 export type EmailAudience = z.infer<typeof EmailAudienceSchema>;
 export type EmailRecipient = z.infer<typeof EmailRecipientSchema>;
 export type EmailCampaignStatus = z.infer<typeof EmailCampaignSchema>['status'];
@@ -133,9 +206,15 @@ export class EmailPreviewRequestDto extends createZodDto(EmailPreviewRequestSche
 export class EmailPreviewResponseDto extends createZodDto(EmailPreviewResponseSchema) {}
 export class EmailTestRequestDto extends createZodDto(EmailTestRequestSchema) {}
 export class EmailCampaignCreateRequestDto extends createZodDto(EmailCampaignCreateRequestSchema) {}
+export class EmailDraftRequestDto extends createZodDto(EmailDraftRequestSchema) {}
+export class EmailCampaignSendRequestDto extends createZodDto(EmailCampaignSendRequestSchema) {}
 export class EmailCampaignDto extends createZodDto(EmailCampaignSchema) {}
 export class EmailCampaignResponseDto extends createZodDto(EmailCampaignResponseSchema) {}
 export class EmailCampaignListQueryDto extends createZodDto(EmailCampaignListQuerySchema) {}
 export class EmailCampaignListResponseDto extends createZodDto(EmailCampaignListResponseSchema) {}
 export class EmailCampaignRecipientListQueryDto extends createZodDto(EmailCampaignRecipientListQuerySchema) {}
 export class EmailCampaignRecipientListResponseDto extends createZodDto(EmailCampaignRecipientListResponseSchema) {}
+export class EmailSuppressionListQueryDto extends createZodDto(EmailSuppressionListQuerySchema) {}
+export class EmailSuppressionListResponseDto extends createZodDto(EmailSuppressionListResponseSchema) {}
+export class EmailSuppressionCreateRequestDto extends createZodDto(EmailSuppressionCreateRequestSchema) {}
+export class EmailSuppressionResponseDto extends createZodDto(EmailSuppressionResponseSchema) {}

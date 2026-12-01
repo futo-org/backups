@@ -31,12 +31,13 @@ export const renderInviteEmail = (props: InviteEmailProps): Promise<RenderedEmai
 
 export const EMAIL_VARIABLES = ['name', 'email'] as const;
 
-export type EmailVariables = Record<(typeof EMAIL_VARIABLES)[number], string>;
+export type EmailVariables = Record<(typeof EMAIL_VARIABLES)[number], string> & { unsubscribeUrl?: string };
 
 export interface MarkdownEmailInput {
   subject: string;
   markdown: string;
   preview?: string;
+  marketing?: { postalAddress?: string };
 }
 
 export type MarkdownEmailTemplate = (variables: EmailVariables) => RenderedEmail;
@@ -52,14 +53,16 @@ const escapeHtml = (value: string) =>
     .replaceAll("'", '&#39;');
 
 interface Slot {
-  variable: keyof EmailVariables;
+  variable: SlotVariable;
   fallback: string;
 }
 
 const resolveSlot = (slot: Slot, variables: EmailVariables) => variables[slot.variable] || slot.fallback;
 
+type SlotVariable = (typeof EMAIL_VARIABLES)[number];
+
 export const fillEmailVariables = (template: string, variables: EmailVariables): string =>
-  template.replaceAll(VARIABLE, (_, variable: keyof EmailVariables, fallback?: string) =>
+  template.replaceAll(VARIABLE, (_, variable: SlotVariable, fallback?: string) =>
     resolveSlot({ variable, fallback: fallback?.trim() ?? '' }, variables),
   );
 
@@ -84,26 +87,34 @@ export const compileMarkdownEmail = async ({
   subject,
   markdown,
   preview,
+  marketing,
 }: MarkdownEmailInput): Promise<MarkdownEmailTemplate> => {
   const namespace = unusedNamespace([subject, markdown, preview ?? '']);
   const slots: Slot[] = [];
   const toSlots = (source: string) =>
-    source.replaceAll(VARIABLE, (_, variable: keyof EmailVariables, fallback?: string) => {
+    source.replaceAll(VARIABLE, (_, variable: SlotVariable, fallback?: string) => {
       slots.push({ variable, fallback: fallback?.trim() ?? '' });
       return `${namespace}t${slots.length - 1}x`;
     });
   const markUrlSlots = (href: string) =>
     href.replaceAll(new RegExp(String.raw`${namespace}t(\d+)x`, 'g'), `${namespace}u$1x`);
-  const slotPattern = new RegExp(String.raw`${namespace}([tu])(\d+)x`, 'gi');
+  const slotPattern = new RegExp(String.raw`${namespace}(?:([tu])(\d+)|unsub)x`, 'gi');
 
   const htmlBody = await renderer.render(MarkdownEmail, {
-    props: { preview: toSlots(preview || subject), html: markdownToEmailHtml(toSlots(markdown), markUrlSlots) },
+    props: {
+      preview: toSlots(preview || subject),
+      html: markdownToEmailHtml(toSlots(markdown), markUrlSlots),
+      ...(marketing ? { unsubscribeUrl: `${namespace}unsubx`, postalAddress: marketing.postalAddress } : {}),
+    },
   });
   const textBody = toPlainText(htmlBody);
 
   return (variables) => {
     const fill = (source: string, encodeText: (value: string) => string) =>
-      source.replaceAll(slotPattern, (_, context: string, index: string) => {
+      source.replaceAll(slotPattern, (_, context: string | undefined, index: string | undefined) => {
+        if (context === undefined) {
+          return encodeText(variables.unsubscribeUrl ?? '');
+        }
         const value = resolveSlot(slots[Number(index)]!, variables);
         return context.toLowerCase() === 'u' ? encodeText(encodeURIComponent(value)) : encodeText(value);
       });

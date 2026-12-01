@@ -1004,6 +1004,111 @@
           "support-logs"
         ]
       }
+    },
+    "/api/email/unsubscribe": {
+      "get": {
+        "operationId": "openUnsubscribePage",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 1024,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "EmailPreferences"
+        ]
+      },
+      "post": {
+        "operationId": "unsubscribeEmail",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 1024,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "EmailPreferences"
+        ]
+      }
+    },
+    "/api/email/resubscribe": {
+      "post": {
+        "operationId": "resubscribeEmail",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 1024,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "EmailPreferences"
+        ]
+      }
+    },
+    "/api/email/subscription": {
+      "get": {
+        "operationId": "getEmailSubscription",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 1024,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSubscriptionDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "EmailPreferences"
+        ]
+      }
     }
   },
   "info": {
@@ -1939,6 +2044,22 @@
           "token",
           "url",
           "expiresAt"
+        ]
+      },
+      "EmailSubscriptionDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "subscribed": {
+            "type": "boolean",
+            "description": "Whether marketing email reaches this address"
+          }
+        },
+        "required": [
+          "email",
+          "subscribed"
         ]
       }
     }

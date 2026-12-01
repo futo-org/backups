@@ -18,6 +18,7 @@ export const testUtils = {
   resetDatabase: async () => {
     const db = getDb();
     await db.deleteFrom('emailCampaigns').execute();
+    await db.deleteFrom('emailSuppressions').execute();
     await db.deleteFrom('repositories').execute();
     await db.deleteFrom('sessions').execute();
     await db.deleteFrom('connections').execute();
@@ -84,6 +85,14 @@ export const testUtils = {
       .values({ inviteCodeId, userId })
       .returningAll()
       .executeTakeFirstOrThrow();
+  },
+
+  makeScheduledCampaignsDue: () => {
+    return getDb()
+      .updateTable('emailCampaigns')
+      .set({ scheduledAt: sql<Date>`now() - interval '1 second'` })
+      .where('stage', '=', 'scheduled')
+      .execute();
   },
 
   expireCampaignLeases: () => {

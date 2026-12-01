@@ -63,6 +63,11 @@ const schema = z.object({
   API_ROOT: z.string().default('http://localhost:3020/api'),
   LEGACY_SITE_CODE: z.string(),
   LEGACY_STORAGE_CLUSTER_CODE: z.string(),
+
+  // Shared with yucca-admin-api, which signs the unsubscribe links in marketing campaigns.
+  EMAIL_UNSUBSCRIBE_SECRET: z.string().default(''),
+  // whsec_… signing secret of the Resend webhook that reports bounces and spam complaints.
+  RESEND_WEBHOOK_SECRET: z.string().default(''),
 });
 
 export const env = schema.parse(process.env);

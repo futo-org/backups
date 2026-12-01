@@ -8,9 +8,11 @@ import { AuthController } from './controllers/auth.controller.js';
 import { ConnectionController } from './controllers/connection.controller.js';
 import { DiscordController } from './controllers/discord.controller.js';
 import { DiscordInternalController } from './controllers/discordInternal.controller.js';
+import { EmailPreferencesController } from './controllers/emailPreferences.controller.js';
 import { MetaController } from './controllers/meta.controller.js';
 import { MetricsController } from './controllers/metrics.controller.js';
 import { RepositoryController } from './controllers/repository.controller.js';
+import { ResendWebhookController } from './controllers/resendWebhook.controller.js';
 import { SupportLogController } from './controllers/supportLog.controller.js';
 import { SupportLogInternalController } from './controllers/supportLogInternal.controller.js';
 import { env } from './env.js';
@@ -19,6 +21,7 @@ import { ConnectionRepository } from './repositories/connection.repository.js';
 import { CryptoRepository } from './repositories/crypto.repository.js';
 import { DatabaseRepository } from './repositories/database.repository.js';
 import { DiscordRepository } from './repositories/discord.repository.js';
+import { EmailSuppressionRepository } from './repositories/emailSuppression.repository.js';
 import { InviteCodeRepository } from './repositories/inviteCode.repository.js';
 import { OidcRepository } from './repositories/oidc.repository.js';
 import { RepositoryRepository } from './repositories/repository.repository.js';
@@ -36,6 +39,7 @@ import { AuthService } from './services/auth.service.js';
 import { ConnectionService } from './services/connection.service.js';
 import { DatabaseService } from './services/database.service.js';
 import { DiscordService } from './services/discord.service.js';
+import { EmailPreferencesService } from './services/emailPreferences.service.js';
 import { MetaService } from './services/meta.service.js';
 import { MetricsService } from './services/metrics.service.js';
 import { RepositoryService } from './services/repository.service.js';
@@ -62,6 +66,8 @@ export const controllers = [
   RepositoryController,
   SupportLogController,
   SupportLogInternalController,
+  EmailPreferencesController,
+  ResendWebhookController,
 ];
 
 export const providers: Provider[] = [
@@ -74,6 +80,7 @@ export const providers: Provider[] = [
   DatabaseRepository,
   DiscordRepository,
   CryptoRepository,
+  EmailSuppressionRepository,
   OidcRepository,
   TicketRepository,
   UserRepository,
@@ -93,6 +100,7 @@ export const providers: Provider[] = [
   ConnectionService,
   DiscordService,
   SupportLogService,
+  EmailPreferencesService,
   { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
   { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
   { provide: APP_GUARD, useClass: AuthGuard },

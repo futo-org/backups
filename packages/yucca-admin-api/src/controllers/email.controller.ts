@@ -1,4 +1,16 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import {
@@ -10,8 +22,14 @@ import {
   EmailCampaignRecipientListQueryDto,
   EmailCampaignRecipientListResponseDto,
   EmailCampaignResponseDto,
+  EmailCampaignSendRequestDto,
+  EmailDraftRequestDto,
   EmailPreviewRequestDto,
   EmailPreviewResponseDto,
+  EmailSuppressionCreateRequestDto,
+  EmailSuppressionListQueryDto,
+  EmailSuppressionListResponseDto,
+  EmailSuppressionResponseDto,
   EmailTestRequestDto,
 } from 'src/dto/email.dto.js';
 import { Auth, AuthRoute } from 'src/middleware/auth.guard.js';
@@ -41,7 +59,7 @@ export class EmailController {
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: EmailAudienceResponseDto })
   resolveEmailAudience(@Body() dto: EmailAudienceRequestDto): Promise<EmailAudienceResponseDto> {
-    return this.email.resolveAudience(dto.audience);
+    return this.email.resolveAudience(dto.audience, dto.category);
   }
 
   @Get('/campaigns')
@@ -59,6 +77,50 @@ export class EmailController {
     @Body() dto: EmailCampaignCreateRequestDto,
   ): Promise<EmailCampaignResponseDto> {
     return this.email.createCampaign(auth, dto);
+  }
+
+  @Post('/drafts')
+  @AuthRoute()
+  @ApiCreatedResponse({ type: EmailCampaignResponseDto })
+  createEmailDraft(@Auth() auth: AuthDto, @Body() dto: EmailDraftRequestDto): Promise<EmailCampaignResponseDto> {
+    return this.email.saveDraft(auth, dto);
+  }
+
+  @Put('/campaigns/:id')
+  @AuthRoute()
+  @ApiOkResponse({ type: EmailCampaignResponseDto })
+  updateEmailDraft(
+    @Auth() auth: AuthDto,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: EmailDraftRequestDto,
+  ): Promise<EmailCampaignResponseDto> {
+    return this.email.saveDraft(auth, dto, id);
+  }
+
+  @Post('/campaigns/:id/send')
+  @AuthRoute()
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: EmailCampaignResponseDto })
+  sendEmailDraft(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: EmailCampaignSendRequestDto,
+  ): Promise<EmailCampaignResponseDto> {
+    return this.email.sendDraft(id, dto);
+  }
+
+  @Post('/campaigns/:id/unschedule')
+  @AuthRoute()
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: EmailCampaignResponseDto })
+  unscheduleEmailCampaign(@Param('id', ParseUUIDPipe) id: string): Promise<EmailCampaignResponseDto> {
+    return this.email.unscheduleCampaign(id);
+  }
+
+  @Delete('/campaigns/:id')
+  @AuthRoute()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  deleteEmailCampaign(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    return this.email.deleteCampaign(id);
   }
 
   @Get('/campaigns/:id')
@@ -84,5 +146,29 @@ export class EmailController {
   @ApiOkResponse({ type: EmailCampaignResponseDto })
   retryEmailCampaign(@Param('id', ParseUUIDPipe) id: string): Promise<EmailCampaignResponseDto> {
     return this.email.retryCampaign(id);
+  }
+
+  @Get('/suppressions')
+  @AuthRoute()
+  @ApiOkResponse({ type: EmailSuppressionListResponseDto })
+  listEmailSuppressions(@Query() query: EmailSuppressionListQueryDto): Promise<EmailSuppressionListResponseDto> {
+    return this.email.listSuppressions(query);
+  }
+
+  @Post('/suppressions')
+  @AuthRoute()
+  @ApiCreatedResponse({ type: EmailSuppressionResponseDto })
+  addEmailSuppression(
+    @Auth() auth: AuthDto,
+    @Body() dto: EmailSuppressionCreateRequestDto,
+  ): Promise<EmailSuppressionResponseDto> {
+    return this.email.addSuppression(auth, dto);
+  }
+
+  @Delete('/suppressions/:id')
+  @AuthRoute()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  removeEmailSuppression(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    return this.email.removeSuppression(id);
   }
 }

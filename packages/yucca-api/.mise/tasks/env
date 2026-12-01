@@ -35,3 +35,8 @@ export API_ROOT=${API_ROOT:-http://localhost:3020/api}
 export SUPPORT_LOGS_URL=${SUPPORT_LOGS_URL:-http://localhost:3040}
 export LEGACY_SITE_CODE=${LEGACY_SITE_CODE:-local}
 export LEGACY_STORAGE_CLUSTER_CODE=${LEGACY_STORAGE_CLUSTER_CODE:-local-dev}
+
+# Dev-only email preference secrets: the unsubscribe-link key shared with yucca-admin-api, and the
+# Resend webhook signing secret (whsec_ + base64) that the integration tests sign with.
+export EMAIL_UNSUBSCRIBE_SECRET=${EMAIL_UNSUBSCRIBE_SECRET:-dev-unsubscribe-secret}
+export RESEND_WEBHOOK_SECRET=${RESEND_WEBHOOK_SECRET:-whsec_ZGV2LXJlc2VuZC13ZWJob29rLXNlY3JldA==}

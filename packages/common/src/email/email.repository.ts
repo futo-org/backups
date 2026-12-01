@@ -10,6 +10,7 @@ export interface EmailMessage {
   htmlBody: string;
   textBody: string;
   tag?: string;
+  headers?: Record<string, string>;
 }
 
 export interface EmailSendOptions {
@@ -153,4 +154,5 @@ const toResendMessage = (message: EmailMessage) => ({
   html: message.htmlBody,
   text: message.textBody,
   ...(message.tag === undefined ? {} : { tags: [{ name: 'category', value: message.tag }] }),
+  ...(message.headers === undefined ? {} : { headers: message.headers }),
 });

@@ -2,7 +2,7 @@ import { Column, ForeignKeyColumn, type Generated, Table, Unique } from '@immich
 import { EmailCampaignTable } from './emailCampaign.table.js';
 import { UserTable } from './user.table.js';
 
-export type EmailCampaignRecipientStatus = 'pending' | 'sent' | 'failed';
+export type EmailCampaignRecipientStatus = 'pending' | 'sent' | 'failed' | 'suppressed';
 
 @Table({ name: 'emailCampaignRecipients' })
 @Unique({ columns: ['campaignId', 'email'] })

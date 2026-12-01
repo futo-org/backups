@@ -15,6 +15,8 @@ const audience = (overrides: object = {}) => ({
 
 const campaignRow = (overrides: object = {}) => ({
   id: 'campaign-1',
+  stage: 'dispatched',
+  category: 'transactional',
   subject: 'News for {{name|you}}',
   markdown: 'Hello **{{name|there}}**, this went to {{email}}.',
   preview: null,
@@ -22,15 +24,22 @@ const campaignRow = (overrides: object = {}) => ({
   createdBy: 'admin@futo.org',
   recipientCount: 2,
   createdAt: new Date('2026-12-01'),
+  updatedAt: new Date('2026-12-01'),
+  scheduledAt: null,
+  startedAt: new Date('2026-12-01'),
   completedAt: null,
   leased: false,
   pendingCount: 2,
   sentCount: 0,
   failedCount: 0,
+  suppressedCount: 0,
   ...overrides,
 });
 
+const inAnHour = () => new Date(Date.now() + 60 * 60 * 1000);
+
 const campaignDto = (overrides: object = {}) => ({
+  category: 'transactional' as const,
   subject: 'News',
   markdown: 'Hello',
   audience: audience({ emails: ['a@example.com', 'b@example.com'] }),
@@ -47,6 +56,7 @@ describe(EmailService.name, () => {
     sut = new EmailService(
       mocks.emailCampaign as never,
       mocks.emailAudience as never,
+      mocks.emailSuppression as never,
       mocks.email as never,
       mocks.logger as never,
     );
@@ -55,6 +65,7 @@ describe(EmailService.name, () => {
   describe('preview', () => {
     it('renders markdown into the email layout with sample variables', async () => {
       const { subject, html, text } = await sut.preview({
+        category: 'transactional',
         subject: 'Hi {{name}}',
         markdown: '# Update\n\nYour address: {{email}} <script>alert(1)</script>',
       });
@@ -69,6 +80,7 @@ describe(EmailService.name, () => {
 
     it('escapes variable values in the HTML body', async () => {
       const { html } = await sut.preview({
+        category: 'transactional',
         subject: 's',
         markdown: '{{name}}',
         recipient: { name: '<b>Eve</b>', email: 'eve@example.com' },
@@ -80,7 +92,7 @@ describe(EmailService.name, () => {
     it('keeps literal text that looks like a personalisation slot', async () => {
       const literal = 'YVAR0YEND yv0t0x';
       for (const markdown of [literal, `${literal} {{name}}`]) {
-        const { html, text } = await sut.preview({ subject: literal, markdown });
+        const { html, text } = await sut.preview({ category: 'transactional', subject: literal, markdown });
         expect(html).toContain(literal);
         expect(text).toContain(literal);
       }
@@ -88,6 +100,7 @@ describe(EmailService.name, () => {
 
     it('URI-encodes values placed inside link URLs but not in visible text', async () => {
       const { html, text } = await sut.preview({
+        category: 'transactional',
         subject: 's',
         markdown: '[Manage](https://example.com/u/{{name}}?n={{name}}) for {{name}}',
         recipient: { name: 'A&B #1?', email: 'a@example.com' },
@@ -111,11 +124,13 @@ describe(EmailService.name, () => {
 
       const result = await sut.resolveAudience(
         audience({ allUsers: true, emails: ['BOB@example.com', 'carol@example.com'] }),
+        'transactional',
       );
 
       expect(mocks.emailAudience.usersByEmails).toHaveBeenCalledWith(['bob@example.com', 'carol@example.com']);
       expect(result).toEqual({
         count: 3,
+        suppressedCount: 0,
         sample: [
           { email: 'alice@example.com', name: 'Alice', userId: 'user-alice' },
           { email: 'bob@example.com', name: 'Bob', userId: 'user-bob' },
@@ -125,13 +140,31 @@ describe(EmailService.name, () => {
     });
 
     it('resolves feature flags against their registry default', async () => {
-      await sut.resolveAudience(audience({ featureFlags: ['connection-restic'], includeDisabled: true }));
+      await sut.resolveAudience(
+        audience({ featureFlags: ['connection-restic'], includeDisabled: true }),
+        'transactional',
+      );
 
       expect(mocks.emailAudience.usersWithFlag).toHaveBeenCalledWith('connection-restic', false, true);
     });
 
+    it('leaves out suppressed addresses for the campaign category', async () => {
+      mocks.emailSuppression.suppressedAmong.mockResolvedValue(new Set(['gone@example.com']));
+
+      const result = await sut.resolveAudience(
+        audience({ emails: ['gone@example.com', 'ok@example.com'] }),
+        'marketing',
+      );
+
+      expect(mocks.emailSuppression.suppressedAmong).toHaveBeenCalledWith(
+        ['gone@example.com', 'ok@example.com'],
+        ['unsubscribed', 'complained', 'bounced'],
+      );
+      expect(result).toEqual(expect.objectContaining({ count: 1, suppressedCount: 1 }));
+    });
+
     it('rejects unknown feature flags', async () => {
-      await expect(sut.resolveAudience(audience({ featureFlags: ['nope'] }))).rejects.toBeInstanceOf(
+      await expect(sut.resolveAudience(audience({ featureFlags: ['nope'] }), 'transactional')).rejects.toBeInstanceOf(
         BadRequestException,
       );
     });
@@ -167,6 +200,124 @@ describe(EmailService.name, () => {
     });
   });
 
+  describe('marketing', () => {
+    it('adds the unsubscribe footer, postal address and one-click headers', async () => {
+      const { html, text } = await sut.preview({ category: 'marketing', subject: 's', markdown: 'News' });
+      expect(html).toContain('/api/email/unsubscribe?token=');
+      expect(html).toContain('placeholder postal address');
+      expect(text).toContain('Unsubscribe');
+
+      await sut.sendTest({ category: 'marketing', subject: 's', markdown: 'News', to: 'Me@futo.org' });
+      const [message] = mocks.email.send.mock.calls[0];
+      expect(message.tag).toBe('broadcast-marketing');
+      expect(message.headers).toEqual({
+        'List-Unsubscribe': expect.stringMatching(/^<http.*\/api\/email\/unsubscribe\?token=.+>$/),
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      });
+    });
+
+    it('keeps transactional email free of unsubscribe headers', async () => {
+      await sut.sendTest({ category: 'transactional', subject: 's', markdown: 'Notice', to: 'me@futo.org' });
+      const [message] = mocks.email.send.mock.calls[0];
+      expect(message.headers).toBeUndefined();
+      expect(message.htmlBody).not.toContain('unsubscribe');
+    });
+
+    it('suppresses every opt-out reason when forming marketing batches', async () => {
+      mocks.emailCampaign.get.mockResolvedValue(campaignRow({ category: 'marketing' }) as never);
+
+      await sut.dispatch('campaign-1');
+
+      expect(mocks.emailCampaign.nextBatch).toHaveBeenCalledWith('campaign-1', 100, [
+        'unsubscribed',
+        'complained',
+        'bounced',
+      ]);
+    });
+  });
+
+  describe('drafts and scheduling', () => {
+    it('schedules instead of sending when a future time is given', async () => {
+      mocks.emailCampaign.create.mockResolvedValue('campaign-1');
+      mocks.emailCampaign.get.mockResolvedValue(campaignRow({ stage: 'scheduled' }) as never);
+      const scheduledAt = inAnHour();
+
+      const { campaign } = await sut.createCampaign({ sub: 'admin' }, campaignDto({ scheduledAt }));
+
+      expect(mocks.emailCampaign.create).toHaveBeenCalledWith(
+        expect.objectContaining({ stage: 'scheduled', scheduledAt, startedAt: null }),
+        expect.any(Array),
+      );
+      expect(mocks.emailCampaign.claim).not.toHaveBeenCalled();
+      expect(campaign.status).toBe('scheduled');
+    });
+
+    it('refuses a send time in the past', async () => {
+      await expect(
+        sut.createCampaign({ sub: 'admin' }, campaignDto({ scheduledAt: new Date(Date.now() - 1000) })),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('saves drafts without recipients and reports them as drafts', async () => {
+      mocks.emailCampaign.create.mockResolvedValue('draft-1');
+      mocks.emailCampaign.get.mockResolvedValue(campaignRow({ stage: 'draft', category: null }) as never);
+
+      const { campaign } = await sut.saveDraft(
+        { sub: 'admin' },
+        { subject: '', markdown: 'wip', category: null, audience: audience() },
+      );
+
+      expect(mocks.emailCampaign.create).toHaveBeenCalledWith(
+        expect.objectContaining({ stage: 'draft', recipientCount: 0 }),
+        [],
+      );
+      expect(campaign.status).toBe('draft');
+    });
+
+    it('requires a category before a draft can be sent', async () => {
+      mocks.emailCampaign.get.mockResolvedValue(campaignRow({ stage: 'draft', category: null }) as never);
+
+      await expect(sut.sendDraft('campaign-1', { expectedRecipientCount: 1 })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+
+    it('fixes the recipients of a draft when scheduling it', async () => {
+      mocks.emailCampaign.get.mockResolvedValue(
+        campaignRow({ stage: 'draft', audience: audience({ emails: ['a@example.com'] }) }) as never,
+      );
+      const scheduledAt = inAnHour();
+
+      await sut.sendDraft('campaign-1', { expectedRecipientCount: 1, scheduledAt });
+
+      expect(mocks.emailCampaign.finalizeDraft).toHaveBeenCalledWith(
+        'campaign-1',
+        [{ email: 'a@example.com', name: '', userId: null }],
+        { stage: 'scheduled', scheduledAt },
+      );
+      expect(mocks.emailCampaign.claim).not.toHaveBeenCalled();
+    });
+
+    it('dispatches due campaigns it can claim and releases the rest', async () => {
+      mocks.emailCampaign.dueScheduled.mockResolvedValue(['due-1', 'due-2']);
+      mocks.emailCampaign.markDispatched.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+      await sut.runDueCampaigns();
+
+      expect(mocks.emailCampaign.markDispatched).toHaveBeenCalledTimes(2);
+      expect(mocks.emailCampaign.release).toHaveBeenCalledWith('due-2', 'lease-1');
+    });
+
+    it('refuses to edit anything but a draft', async () => {
+      mocks.emailCampaign.updateDraft.mockResolvedValue(false);
+      mocks.emailCampaign.get.mockResolvedValue(campaignRow() as never);
+
+      await expect(
+        sut.saveDraft({ sub: 'admin' }, { subject: 's', markdown: 'm', category: null, audience: audience() }, 'c'),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+  });
+
   describe('dispatch', () => {
     it('sends personalised batches under an idempotency key and records each outcome', async () => {
       mocks.emailCampaign.get.mockResolvedValue(campaignRow() as never);
@@ -189,7 +340,7 @@ describe(EmailService.name, () => {
       const [messages, options] = mocks.email.sendBatch.mock.calls[0];
       expect(options).toEqual({ idempotencyKey: 'campaign-campaign-1/batch-1' });
       expect(messages[0]).toEqual(
-        expect.objectContaining({ to: 'alice@example.com', subject: 'News for Alice', tag: 'broadcast' }),
+        expect.objectContaining({ to: 'alice@example.com', subject: 'News for Alice', tag: 'broadcast-transactional' }),
       );
       expect(messages[0].htmlBody).toContain('Alice');
       expect(messages[1].subject).toBe('News for you');

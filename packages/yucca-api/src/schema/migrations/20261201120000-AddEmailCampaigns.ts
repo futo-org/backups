@@ -3,6 +3,8 @@ import { Kysely, sql } from 'kysely';
 export async function up(db: Kysely<any>): Promise<void> {
   await sql`CREATE TABLE "emailCampaigns" (
   "id" uuid NOT NULL DEFAULT gen_random_uuid(),
+  "stage" character varying NOT NULL,
+  "category" character varying,
   "subject" character varying NOT NULL,
   "markdown" text NOT NULL,
   "preview" character varying,
@@ -10,6 +12,9 @@ export async function up(db: Kysely<any>): Promise<void> {
   "createdBy" character varying NOT NULL,
   "recipientCount" integer NOT NULL,
   "createdAt" timestamp with time zone NOT NULL DEFAULT now(),
+  "scheduledAt" timestamp with time zone,
+  "startedAt" timestamp with time zone,
+  "updatedAt" timestamp with time zone NOT NULL DEFAULT now(),
   "completedAt" timestamp with time zone,
   "leaseOwner" character varying,
   "leaseExpiresAt" timestamp with time zone,
@@ -32,9 +37,20 @@ export async function up(db: Kysely<any>): Promise<void> {
   CONSTRAINT "emailCampaignRecipients_pkey" PRIMARY KEY ("id")
 );`.execute(db);
   await sql`CREATE INDEX "emailCampaignRecipients_userId_idx" ON "emailCampaignRecipients" ("userId");`.execute(db);
+  await sql`CREATE TABLE "emailSuppressions" (
+  "id" uuid NOT NULL DEFAULT gen_random_uuid(),
+  "email" character varying NOT NULL,
+  "reason" character varying NOT NULL,
+  "source" character varying NOT NULL,
+  "detail" text,
+  "createdAt" timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT "emailSuppressions_email_reason_uq" UNIQUE ("email", "reason"),
+  CONSTRAINT "emailSuppressions_pkey" PRIMARY KEY ("id")
+);`.execute(db);
 }
 
 export async function down(db: Kysely<any>): Promise<void> {
+  await sql`DROP TABLE "emailSuppressions";`.execute(db);
   await sql`DROP TABLE "emailCampaignRecipients";`.execute(db);
   await sql`DROP TABLE "emailCampaigns";`.execute(db);
 }

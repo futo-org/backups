@@ -37,3 +37,7 @@ export OIDC_ADMIN_ALLOW_INSECURE=${OIDC_ALLOW_INSECURE:-true}
 # The OIDC dance goes through admin-web's dev server (:36035), which proxies /api.
 export OIDC_ADMIN_REDIRECT_URI=${OIDC_REDIRECT_URI:-http://localhost:36035/api/auth/oidc/callback}
 export OIDC_ADMIN_LOGOUT_REDIRECT_URI=${OIDC_LOGOUT_REDIRECT_URI:-http://localhost:36035}
+
+# Must match yucca-api's dev EMAIL_UNSUBSCRIBE_SECRET so unsubscribe links verify locally.
+export EMAIL_UNSUBSCRIBE_SECRET=${EMAIL_UNSUBSCRIBE_SECRET:-dev-unsubscribe-secret}
+export EMAIL_POSTAL_ADDRESS=${EMAIL_POSTAL_ADDRESS:-123 Example Street, Dev City (placeholder postal address)}

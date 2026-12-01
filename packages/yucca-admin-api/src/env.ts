@@ -36,6 +36,12 @@ const schema = z.object({
 
   WEB_BASE_URL: z.url().default('http://localhost:5173'),
 
+  // Shared with yucca-api, which verifies the unsubscribe links this service signs. Marketing
+  // campaigns are refused while it is unset.
+  EMAIL_UNSUBSCRIBE_SECRET: z.string().default(''),
+  EMAIL_POSTAL_ADDRESS: z.string().default(''),
+  EMAIL_SCHEDULER_INTERVAL_MS: z.coerce.number().int().min(0).default(30_000),
+
   FUTO_BACKUPS_BOT_URL: z.string().default(''),
   COLUMBO_URL: z.string().default(''),
   INTERNAL_SECRET: z.string().default(''),

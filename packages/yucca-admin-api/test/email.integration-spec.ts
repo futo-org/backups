@@ -5,6 +5,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { EmailAudienceRepository } from 'src/repositories/emailAudience.repository.js';
 import { EmailCampaignRepository } from 'src/repositories/emailCampaign.repository.js';
+import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
 import { OidcRepository } from 'src/repositories/oidc.repository.js';
 import { EmailService } from 'src/services/email.service.js';
 import request from 'supertest';
@@ -41,11 +42,12 @@ const waitForCompletion = async (id: string) => {
   throw new Error('campaign never finished');
 };
 
-const createCampaign = async (emails: string[], extra: object = {}) => {
+const createCampaign = async (emails: string[], extra: object = {}, category = 'transactional') => {
   const { body } = await server()
     .post('/api/email/campaigns')
     .set('Cookie', authCookie)
     .send({
+      category,
       subject: 'News',
       markdown: 'Hi {{name|there}}',
       audience: audience({ emails, ...extra }),
@@ -165,6 +167,7 @@ describe('EmailController (e2e)', () => {
         .post('/api/email/campaigns')
         .set('Cookie', authCookie)
         .send({
+          category: 'transactional',
           subject: 's',
           markdown: 'm',
           audience: audience({ emails: ['a@example.com'] }),
@@ -231,6 +234,7 @@ describe('EmailController (e2e)', () => {
       const otherInstance = new EmailService(
         app.get(EmailCampaignRepository),
         app.get(EmailAudienceRepository),
+        app.get(EmailSuppressionRepository),
         app.get(EmailRepository),
         app.get(LoggerRepository),
       );
@@ -288,6 +292,177 @@ describe('EmailController (e2e)', () => {
       await waitForCompletion(campaign.id);
       expect(sendBatch).toHaveBeenCalledTimes(2);
       expect(sendBatch.mock.calls[1][1]?.idempotencyKey).toBe(firstKey);
+    });
+  });
+  describe('marketing and suppressions', () => {
+    it('skips suppressed addresses and sends one-click unsubscribe headers', async () => {
+      await server()
+        .post('/api/email/suppressions')
+        .set('Cookie', authCookie)
+        .send({ email: 'Gone@Example.com' })
+        .expect(201);
+
+      const { body: resolved } = await server()
+        .post('/api/email/audience')
+        .set('Cookie', authCookie)
+        .send({ audience: audience({ emails: ['gone@example.com', 'ok@example.com'] }), category: 'marketing' })
+        .expect(200);
+      expect(resolved).toEqual(expect.objectContaining({ count: 1, suppressedCount: 1 }));
+
+      const campaign = await createCampaign(['ok@example.com'], {}, 'marketing');
+      await waitForCompletion(campaign.id);
+
+      const [[message]] = sendBatch.mock.calls[0];
+      expect(message.tag).toBe('broadcast-marketing');
+      expect(message.headers?.['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
+      expect(message.htmlBody).toContain('/api/email/unsubscribe?token=');
+    });
+
+    it('marks recipients who unsubscribed after scheduling as suppressed', async () => {
+      const { body } = await server()
+        .post('/api/email/campaigns')
+        .set('Cookie', authCookie)
+        .send({
+          category: 'marketing',
+          subject: 'Later',
+          markdown: 'News',
+          audience: audience({ emails: ['late@example.com', 'stays@example.com'] }),
+          expectedRecipientCount: 2,
+          scheduledAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        })
+        .expect(201);
+      await server()
+        .post('/api/email/suppressions')
+        .set('Cookie', authCookie)
+        .send({ email: 'late@example.com' })
+        .expect(201);
+
+      await testUtils.makeScheduledCampaignsDue();
+      await app.get(EmailService).runDueCampaigns();
+      const campaign = await waitForCompletion(body.campaign.id);
+
+      expect(campaign).toEqual(expect.objectContaining({ status: 'sent', sentCount: 1, suppressedCount: 1 }));
+      expect(sendBatch.mock.calls[0][0].map((message) => message.to)).toEqual(['stays@example.com']);
+    });
+
+    it('lists, filters and removes suppressions', async () => {
+      const { body: created } = await server()
+        .post('/api/email/suppressions')
+        .set('Cookie', authCookie)
+        .send({ email: 'a@example.com', reason: 'bounced', detail: 'mailbox gone' })
+        .expect(201);
+      expect(created.suppression).toEqual(
+        expect.objectContaining({ email: 'a@example.com', reason: 'bounced', source: 'admin:admin@futo.org' }),
+      );
+
+      const { body: listed } = await server()
+        .get('/api/email/suppressions?q=A@EX')
+        .set('Cookie', authCookie)
+        .expect(200);
+      expect(listed.items.map((item: { email: string }) => item.email)).toEqual(['a@example.com']);
+
+      await server().delete(`/api/email/suppressions/${created.suppression.id}`).set('Cookie', authCookie).expect(204);
+      await server().delete(`/api/email/suppressions/${created.suppression.id}`).set('Cookie', authCookie).expect(404);
+    });
+  });
+
+  describe('drafts and scheduling', () => {
+    const saveDraft = async (body: object, id?: string) => {
+      const call = id ? server().put(`/api/email/campaigns/${id}`) : server().post('/api/email/drafts');
+      const response = await call.set('Cookie', authCookie).send(body);
+      return response;
+    };
+
+    it('saves, edits, schedules, unschedules and deletes a draft', async () => {
+      const { body: created } = await saveDraft({ markdown: 'wip', audience: audience() }).then((response) => {
+        expect(response.status).toBe(201);
+        return response;
+      });
+      const id = created.campaign.id as string;
+      expect(created.campaign).toEqual(expect.objectContaining({ status: 'draft', category: null, subject: '' }));
+
+      await server()
+        .post(`/api/email/campaigns/${id}/send`)
+        .set('Cookie', authCookie)
+        .send({ expectedRecipientCount: 1 })
+        .expect(400);
+
+      const updated = await saveDraft(
+        {
+          category: 'transactional',
+          subject: 'Maintenance',
+          markdown: 'We will be down',
+          audience: audience({ emails: ['a@example.com'] }),
+        },
+        id,
+      );
+      expect(updated.status).toBe(200);
+
+      const scheduledAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      const { body: scheduled } = await server()
+        .post(`/api/email/campaigns/${id}/send`)
+        .set('Cookie', authCookie)
+        .send({ expectedRecipientCount: 1, scheduledAt })
+        .expect(200);
+      expect(scheduled.campaign).toEqual(
+        expect.objectContaining({ status: 'scheduled', recipientCount: 1, scheduledAt }),
+      );
+      expect((await saveDraft({ markdown: 'x', audience: audience() }, id)).status).toBe(409);
+
+      const { body: drafts } = await server()
+        .get('/api/email/campaigns?stage=scheduled')
+        .set('Cookie', authCookie)
+        .expect(200);
+      expect(drafts.items.map((item: { id: string }) => item.id)).toEqual([id]);
+
+      const { body: unscheduled } = await server()
+        .post(`/api/email/campaigns/${id}/unschedule`)
+        .set('Cookie', authCookie)
+        .expect(200);
+      expect(unscheduled.campaign).toEqual(expect.objectContaining({ status: 'draft', recipientCount: 0 }));
+
+      await server().delete(`/api/email/campaigns/${id}`).set('Cookie', authCookie).expect(204);
+      await server().get(`/api/email/campaigns/${id}`).set('Cookie', authCookie).expect(404);
+      expect(sendBatch).not.toHaveBeenCalled();
+    });
+
+    it('sends a scheduled draft once it is due, and refuses to delete it afterwards', async () => {
+      const { body } = await saveDraft({
+        category: 'transactional',
+        subject: 'Due',
+        markdown: 'Now',
+        audience: audience({ emails: ['a@example.com'] }),
+      });
+      const id = body.campaign.id as string;
+      await server()
+        .post(`/api/email/campaigns/${id}/send`)
+        .set('Cookie', authCookie)
+        .send({ expectedRecipientCount: 1, scheduledAt: new Date(Date.now() + 60_000).toISOString() })
+        .expect(200);
+
+      await app.get(EmailService).runDueCampaigns();
+      expect(sendBatch).not.toHaveBeenCalled();
+
+      await testUtils.makeScheduledCampaignsDue();
+      await app.get(EmailService).runDueCampaigns();
+      expect(await waitForCompletion(id)).toEqual(expect.objectContaining({ status: 'sent', sentCount: 1 }));
+
+      await server().delete(`/api/email/campaigns/${id}`).set('Cookie', authCookie).expect(409);
+    });
+
+    it('refuses a send time in the past', async () => {
+      await server()
+        .post('/api/email/campaigns')
+        .set('Cookie', authCookie)
+        .send({
+          category: 'transactional',
+          subject: 's',
+          markdown: 'm',
+          audience: audience({ emails: ['a@example.com'] }),
+          expectedRecipientCount: 1,
+          scheduledAt: new Date(Date.now() - 60_000).toISOString(),
+        })
+        .expect(400);
     });
   });
 });

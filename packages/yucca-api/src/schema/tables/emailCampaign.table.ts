@@ -1,5 +1,9 @@
 import { Column, type Generated, Table } from '@immich/sql-tools';
 
+export type EmailCampaignCategory = 'transactional' | 'marketing';
+
+export type EmailCampaignStage = 'draft' | 'scheduled' | 'dispatched';
+
 export interface EmailCampaignAudience {
   allUsers: boolean;
   includeDisabled: boolean;
@@ -14,6 +18,12 @@ export interface EmailCampaignAudience {
 export class EmailCampaignTable {
   @Column({ primary: true, type: 'uuid', default: () => 'gen_random_uuid()' })
   id!: Generated<string>;
+
+  @Column()
+  stage!: EmailCampaignStage;
+
+  @Column({ nullable: true })
+  category!: EmailCampaignCategory | null;
 
   @Column()
   subject!: string;
@@ -35,6 +45,15 @@ export class EmailCampaignTable {
 
   @Column({ type: 'timestamp with time zone', default: () => 'now()' })
   createdAt!: Generated<Date>;
+
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  scheduledAt!: Date | null;
+
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  startedAt!: Date | null;
+
+  @Column({ type: 'timestamp with time zone', default: () => 'now()' })
+  updatedAt!: Generated<Date>;
 
   @Column({ type: 'timestamp with time zone', nullable: true })
   completedAt!: Date | null;

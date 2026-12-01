@@ -339,11 +339,13 @@ export type FeatureEnableBatchRequestDto = {
 export type FeatureEnableBatchResponseDto = {
     enabled: FeatureUserDto[];
 };
+export type EmailCategory = "transactional" | "marketing";
 export type EmailPreviewRequestDto = {
     subject: string;
     markdown: string;
     /** Inbox preview line; defaults to the subject */
     preview?: string;
+    category?: EmailCategory;
     recipient?: {
         email: string;
         name: string;
@@ -359,6 +361,7 @@ export type EmailTestRequestDto = {
     markdown: string;
     /** Inbox preview line; defaults to the subject */
     preview?: string;
+    category?: EmailCategory;
     to: string;
     name?: string;
 };
@@ -379,6 +382,7 @@ export type EmailAudienceDto = {
 };
 export type EmailAudienceRequestDto = {
     audience: EmailAudienceDto;
+    category?: EmailCategory;
 };
 export type EmailRecipientDto = {
     email: string;
@@ -386,12 +390,16 @@ export type EmailRecipientDto = {
     userId: string | null;
 };
 export type EmailAudienceResponseDto = {
+    /** Recipients after suppressions */
     count: number;
+    /** Addresses left out because they unsubscribed, complained or bounced */
+    suppressedCount: number;
     /** First recipients, sorted by email */
     sample: EmailRecipientDto[];
 };
 export type EmailCampaignDto = {
     id: string;
+    category: (EmailCategory) | null;
     subject: string;
     markdown: string;
     preview: string | null;
@@ -414,9 +422,13 @@ export type EmailCampaignDto = {
     pendingCount: number;
     sentCount: number;
     failedCount: number;
+    suppressedCount: number;
     /** interrupted: the process stopped mid-send; retry resumes the pending recipients */
-    status: "sending" | "interrupted" | "sent" | "partial";
+    status: "draft" | "scheduled" | "sending" | "interrupted" | "sent" | "partial";
     createdAt: string;
+    updatedAt: string;
+    scheduledAt: string | null;
+    startedAt: string | null;
     completedAt: string | null;
 };
 export type EmailCampaignListResponseDto = {
@@ -428,25 +440,61 @@ export type EmailCampaignCreateRequestDto = {
     markdown: string;
     /** Inbox preview line; defaults to the subject */
     preview?: string;
+    category: EmailCategory;
     audience: EmailAudienceDto;
     /** Recipient count the sender confirmed; the send is refused if the audience resolved differently */
     expectedRecipientCount: number;
+    /** Send at this time instead of now; recipients are fixed when scheduling */
+    scheduledAt?: string;
 };
 export type EmailCampaignResponseDto = {
     campaign: EmailCampaignDto;
+};
+export type EmailDraftRequestDto = {
+    subject?: string;
+    markdown?: string;
+    preview?: string;
+    category?: (EmailCategory) | null;
+    audience: EmailAudienceDto;
+};
+export type EmailCampaignSendRequestDto = {
+    /** Recipient count the sender confirmed; the send is refused if the audience resolved differently */
+    expectedRecipientCount: number;
+    /** Send at this time instead of now; recipients are fixed when scheduling */
+    scheduledAt?: string;
 };
 export type EmailCampaignRecipientDto = {
     id: string;
     email: string;
     name: string;
     userId: string | null;
-    status: "pending" | "sent" | "failed";
+    status: "pending" | "sent" | "failed" | "suppressed";
     error: string | null;
     sentAt: string | null;
 };
 export type EmailCampaignRecipientListResponseDto = {
     items: EmailCampaignRecipientDto[];
     nextCursor: string | null;
+};
+export type EmailSuppressionDto = {
+    id: string;
+    email: string;
+    reason: "unsubscribed" | "complained" | "bounced";
+    source: string;
+    detail: string | null;
+    createdAt: string;
+};
+export type EmailSuppressionListResponseDto = {
+    items: EmailSuppressionDto[];
+    nextCursor: string | null;
+};
+export type EmailSuppressionCreateRequestDto = {
+    email: string;
+    reason?: "unsubscribed" | "complained" | "bounced";
+    detail?: string;
+};
+export type EmailSuppressionResponseDto = {
+    suppression: EmailSuppressionDto;
 };
 export function getAuth(opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
@@ -883,16 +931,18 @@ export function resolveEmailAudience(emailAudienceRequestDto: EmailAudienceReque
         body: emailAudienceRequestDto
     })));
 }
-export function listEmailCampaigns({ cursor, limit }: {
+export function listEmailCampaigns({ cursor, limit, stage }: {
     cursor?: string;
     limit?: string;
+    stage?: "draft" | "scheduled" | "dispatched";
 } = {}, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
         data: EmailCampaignListResponseDto;
     }>(`/api/email/campaigns${QS.query(QS.explode({
         cursor,
-        limit
+        limit,
+        stage
     }))}`, {
         ...opts
     }));
@@ -907,6 +957,32 @@ export function createEmailCampaign(emailCampaignCreateRequestDto: EmailCampaign
         body: emailCampaignCreateRequestDto
     })));
 }
+export function createEmailDraft(emailDraftRequestDto: EmailDraftRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: EmailCampaignResponseDto;
+    }>("/api/email/drafts", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: emailDraftRequestDto
+    })));
+}
+export function updateEmailDraft(id: string, emailDraftRequestDto: EmailDraftRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: EmailCampaignResponseDto;
+    }>(`/api/email/campaigns/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: emailDraftRequestDto
+    })));
+}
+export function deleteEmailCampaign(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/email/campaigns/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
 export function getEmailCampaign(id: string, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
@@ -915,10 +991,29 @@ export function getEmailCampaign(id: string, opts?: Oazapfts.RequestOpts) {
         ...opts
     }));
 }
+export function sendEmailDraft(id: string, emailCampaignSendRequestDto: EmailCampaignSendRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: EmailCampaignResponseDto;
+    }>(`/api/email/campaigns/${encodeURIComponent(id)}/send`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: emailCampaignSendRequestDto
+    })));
+}
+export function unscheduleEmailCampaign(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: EmailCampaignResponseDto;
+    }>(`/api/email/campaigns/${encodeURIComponent(id)}/unschedule`, {
+        ...opts,
+        method: "POST"
+    }));
+}
 export function listEmailCampaignRecipients(id: string, { cursor, limit, status }: {
     cursor?: string;
     limit?: string;
-    status?: "pending" | "sent" | "failed";
+    status?: "pending" | "sent" | "failed" | "suppressed";
 } = {}, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
@@ -938,5 +1033,37 @@ export function retryEmailCampaign(id: string, opts?: Oazapfts.RequestOpts) {
     }>(`/api/email/campaigns/${encodeURIComponent(id)}/retry`, {
         ...opts,
         method: "POST"
+    }));
+}
+export function listEmailSuppressions({ cursor, limit, q }: {
+    cursor?: string;
+    limit?: string;
+    q?: string;
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: EmailSuppressionListResponseDto;
+    }>(`/api/email/suppressions${QS.query(QS.explode({
+        cursor,
+        limit,
+        q
+    }))}`, {
+        ...opts
+    }));
+}
+export function addEmailSuppression(emailSuppressionCreateRequestDto: EmailSuppressionCreateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: EmailSuppressionResponseDto;
+    }>("/api/email/suppressions", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: emailSuppressionCreateRequestDto
+    })));
+}
+export function removeEmailSuppression(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/email/suppressions/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
     }));
 }
