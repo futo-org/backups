@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.28.0](https://github.com/futo-org/backups/compare/v1.27.0...v1.28.0) (2026-12-01)
+
+
+### Features
+
+* **admin-web:** overview counts, sortable users, filterable repositories and per-user flag overrides ([#415](https://github.com/futo-org/backups/issues/415)) ([150cc31](https://github.com/futo-org/backups/commit/150cc31a00babc1978e84ae2339f7f12d244108d))
+* **web:** open the Clerk account profile in-app ([#418](https://github.com/futo-org/backups/issues/418)) ([0fa7bc4](https://github.com/futo-org/backups/commit/0fa7bc465c787b051e69df31ec2b676a805e4eac))
+* **yucca-api:** family billing accounts with invites ([#414](https://github.com/futo-org/backups/issues/414)) ([89ec671](https://github.com/futo-org/backups/commit/89ec67160ae6996c65c626adfc1b4f4bfb0213ca))
+
+
+### Bug Fixes
+
+* **web:** sign out of Clerk on logout ([#416](https://github.com/futo-org/backups/issues/416)) ([771eab3](https://github.com/futo-org/backups/commit/771eab35e43cf8c59f75de1afdb3e32e39c94b7b))
+* **yucca-admin-api:** treat an IdP-rejected session token as unauthenticated ([#411](https://github.com/futo-org/backups/issues/411)) ([592b2d4](https://github.com/futo-org/backups/commit/592b2d49ee700a64d010e8a70f315a85b207d6bb))
+
 ## [1.27.0](https://github.com/futo-org/backups/compare/v1.26.0...v1.27.0) (2026-12-01)
 
 
