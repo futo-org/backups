@@ -1,5 +1,6 @@
 import { Database } from '@immich/sql-tools';
 import { configuration_key_enum, job_name_enum, job_status_enum, last_backup_status_enum } from './enums.js';
+import { ApiKeyTable } from './tables/apiKey.table.js';
 import { BackendTable } from './tables/backend.table.js';
 import { ConfigTable } from './tables/config.table.js';
 import { JobTable } from './tables/job.table.js';
@@ -14,6 +15,7 @@ import { ScheduleTable } from './tables/schedule.table.js';
 @Database({ name: 'futo_backups' })
 export class OrchestrationDatabase {
   tables = [
+    ApiKeyTable,
     BackendTable,
     ConfigTable,
     JobTable,
@@ -30,6 +32,7 @@ export class OrchestrationDatabase {
 }
 
 export type DB = {
+  futo_backups_api_keys: ApiKeyTable;
   futo_backups_backends: BackendTable;
   futo_backups_config: ConfigTable;
   futo_backups_jobs: JobTable;

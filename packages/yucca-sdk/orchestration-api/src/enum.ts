@@ -40,6 +40,7 @@ export enum ConnectionsSource {
 
 export enum MetadataKey {
   PublicRoute = 'public-route',
+  SessionOnly = 'session-only',
   JobConfig = 'job-config',
 }
 

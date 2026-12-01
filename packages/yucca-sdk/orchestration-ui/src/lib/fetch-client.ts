@@ -12,6 +12,25 @@ export const defaults: Oazapfts.Defaults<Oazapfts.CustomHeaders> = {
 };
 const oazapfts = Oazapfts.runtime(defaults);
 export const servers = {};
+export type ApiKeyDto = {
+    id: string;
+    name: string;
+    /** The first characters of the key, to tell keys apart */
+    prefix: string;
+    createdAt: string;
+    lastUsedAt?: string;
+};
+export type ApiKeyListResponseDto = {
+    keys: ApiKeyDto[];
+};
+export type ApiKeyCreateRequestDto = {
+    name: string;
+};
+export type ApiKeyCreateResponseDto = {
+    key: ApiKeyDto;
+    /** Shown once; send it as "Authorization: Bearer <secret>" */
+    secret: string;
+};
 export type DeviceFlowStartDto = {
     /** Device verification code */
     deviceCode: string;
@@ -457,6 +476,39 @@ export type SupportModeUpdateRequestDto = {
     /** Send file paths as-is instead of redacted placeholders */
     includePaths: boolean;
 };
+/**
+ * List API keys
+ */
+export function futoBackupsGetApiKeys(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: ApiKeyListResponseDto;
+    }>("/api/futo-backups/api-key", {
+        ...opts
+    }));
+}
+/**
+ * Create an API key
+ */
+export function futoBackupsCreateApiKey(apiKeyCreateRequestDto: ApiKeyCreateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: ApiKeyCreateResponseDto;
+    }>("/api/futo-backups/api-key", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: apiKeyCreateRequestDto
+    })));
+}
+/**
+ * Revoke an API key
+ */
+export function futoBackupsRemoveApiKey(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/futo-backups/api-key/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
 /**
  * Start connecting a FUTO Backups account
  */

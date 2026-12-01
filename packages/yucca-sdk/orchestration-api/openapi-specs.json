@@ -1,6 +1,87 @@
 {
   "openapi": "3.0.0",
   "paths": {
+    "/api/futo-backups/api-key": {
+      "get": {
+        "description": "List the API keys that can call this API. Requires a signed-in session, not an API key.",
+        "operationId": "futoBackupsGetApiKeys",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List API keys",
+        "tags": [
+          "ApiKey"
+        ]
+      },
+      "post": {
+        "description": "Create a key with full access to this API. Requires a signed-in session, not an API key.",
+        "operationId": "futoBackupsCreateApiKey",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiKeyCreateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyCreateResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Create an API key",
+        "tags": [
+          "ApiKey"
+        ]
+      }
+    },
+    "/api/futo-backups/api-key/{id}": {
+      "delete": {
+        "description": "Revoke an API key; it stops working immediately. Requires a signed-in session, not an API key.",
+        "operationId": "futoBackupsRemoveApiKey",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Revoke an API key",
+        "tags": [
+          "ApiKey"
+        ]
+      }
+    },
     "/api/futo-backups/auth/oidc/device/authorize": {
       "post": {
         "description": "Start a device login to connect a FUTO Backups account to this server.",
@@ -1704,6 +1785,76 @@
   "servers": [],
   "components": {
     "schemas": {
+      "ApiKeyDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "The first characters of the key, to tell keys apart"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "createdAt"
+        ]
+      },
+      "ApiKeyListResponseDto": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiKeyDto"
+            }
+          }
+        },
+        "required": [
+          "keys"
+        ]
+      },
+      "ApiKeyCreateRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ApiKeyCreateResponseDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/ApiKeyDto"
+          },
+          "secret": {
+            "type": "string",
+            "description": "Shown once; send it as \"Authorization: Bearer <secret>\""
+          }
+        },
+        "required": [
+          "key",
+          "secret"
+        ]
+      },
       "DeviceFlowStartDto": {
         "type": "object",
         "properties": {

@@ -287,6 +287,14 @@ msgstr "An unknown error occurred"
 msgid "Anything already uploaded will be kept and the next backup will resume from where this one stopped. No snapshot will be made until a complete backup is finished."
 msgstr "Anything already uploaded will be kept and the next backup will resume from where this one stopped. No snapshot will be made until a complete backup is finished."
 
+#: src/lib/services/apiKey.service.ts
+msgid "Anything using this key will stop working immediately."
+msgstr "Anything using this key will stop working immediately."
+
+#: src/lib/components/settings/SettingsApiKeys.svelte
+msgid "API keys"
+msgstr "API keys"
+
 #: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
 #: src/lib/components/resticEndpoints/ResticEndpointItem.svelte
 msgid "Append-only"
@@ -819,6 +827,10 @@ msgstr "Copied to clipboard"
 msgid "Copy"
 msgstr "Copy"
 
+#: src/lib/components/settings/apiKeys/ApiKeySecretModal.svelte
+msgid "Copy API key"
+msgstr "Copy API key"
+
 #: src/lib/components/util/DeviceFlowCode.svelte
 msgid "Copy code"
 msgstr "Copy code"
@@ -855,6 +867,10 @@ msgstr "Create A New Schedule"
 msgid "Create A Restic Endpoint"
 msgstr "Create A Restic Endpoint"
 
+#: src/lib/components/settings/apiKeys/CreateApiKeyModal.svelte
+msgid "Create An API Key"
+msgstr "Create An API Key"
+
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 msgid "Create backup"
 msgstr "Create backup"
@@ -862,6 +878,10 @@ msgstr "Create backup"
 #: src/lib/components/backends/dialogs/CreateLocalBackendModal.svelte
 msgid "Create local backend"
 msgstr "Create local backend"
+
+#: src/lib/components/settings/SettingsApiKeys.svelte
+msgid "Create new API key"
+msgstr "Create new API key"
 
 #: src/lib/components/backups/BackupsList.svelte
 msgid "Create new backup"
@@ -876,6 +896,7 @@ msgid "Create new schedule"
 msgstr "Create new schedule"
 
 #: src/lib/components/resticEndpoints/ResticEndpointItem.svelte
+#: src/lib/components/settings/apiKeys/ApiKeyItem.svelte
 msgid "Created"
 msgstr "Created"
 
@@ -980,6 +1001,7 @@ msgstr "Docs"
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
+#: src/lib/components/settings/apiKeys/ApiKeySecretModal.svelte
 msgid "Done"
 msgstr "Done"
 
@@ -1125,6 +1147,10 @@ msgstr "Failed to cancel task"
 msgid "Failed to confirm recovery key"
 msgstr "Failed to confirm recovery key"
 
+#: src/lib/services/apiKey.service.ts
+msgid "Failed to create API key"
+msgstr "Failed to create API key"
+
 #: src/lib/services/integrations.service.ts
 msgid "Failed to create backup"
 msgstr "Failed to create backup"
@@ -1221,6 +1247,10 @@ msgstr "Failed to report error"
 #: src/lib/services/schedule.service.ts
 msgid "Failed to resume schedule"
 msgstr "Failed to resume schedule"
+
+#: src/lib/services/apiKey.service.ts
+msgid "Failed to revoke API key"
+msgstr "Failed to revoke API key"
 
 #: src/lib/services/resticEndpoint.service.ts
 msgid "Failed to rotate restic endpoint secret"
@@ -1703,6 +1733,10 @@ msgstr "Leave family"
 msgid "Less than a minute remaining"
 msgstr "Less than a minute remaining"
 
+#: src/lib/components/settings/SettingsApiKeys.svelte
+msgid "Let scripts and other tools use this app's API, for example to create restic endpoints."
+msgstr "Let scripts and other tools use this app's API, for example to create restic endpoints."
+
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "Libraries stored outside of Immich. New libraries are included automatically unless you choose specific ones."
 msgstr "Libraries stored outside of Immich. New libraries are included automatically unless you choose specific ones."
@@ -1890,6 +1924,7 @@ msgstr "Move {name} up"
 #: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
 #: src/lib/components/schedules/dialogs/ConfigureScheduleModal.svelte
 #: src/lib/components/schedules/dialogs/CreateScheduleModal.svelte
+#: src/lib/components/settings/apiKeys/CreateApiKeyModal.svelte
 msgid "Name"
 msgstr "Name"
 
@@ -1921,6 +1956,10 @@ msgstr "Never run"
 msgid "Never Run"
 msgstr "Never Run"
 
+#: src/lib/components/settings/apiKeys/ApiKeyItem.svelte
+msgid "Never used"
+msgstr "Never used"
+
 #: src/lib/components/backends/BackendsList.svelte
 msgid "New local storage"
 msgstr "New local storage"
@@ -1951,6 +1990,10 @@ msgstr "Next scheduled backup: today at {0}"
 #: src/lib/components/onboarding/steps/OnboardingStep4FirstBackup.svelte
 msgid "Next scheduled backup: tomorrow at {0}"
 msgstr "Next scheduled backup: tomorrow at {0}"
+
+#: src/lib/components/settings/SettingsApiKeys.svelte
+msgid "No API keys yet."
+msgstr "No API keys yet."
 
 #: src/lib/components/backups/run-history/RepositoryRunHistoryPage.svelte
 msgid "No backups found"
@@ -2512,13 +2555,23 @@ msgid "Return you here to finish setup"
 msgstr "Return you here to finish setup"
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
+#: src/lib/services/apiKey.service.ts
+#: src/lib/services/apiKey.service.ts
 msgid "Revoke"
 msgstr "Revoke"
+
+#: src/lib/services/apiKey.service.ts
+msgid "Revoke API Key"
+msgstr "Revoke API Key"
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Revoke invite"
 msgstr "Revoke invite"
+
+#: src/lib/services/apiKey.service.ts
+msgid "Revoked API key \"{name}\""
+msgstr "Revoked API key \"{name}\""
 
 #: src/lib/services/snapshot.service.ts
 msgid "Roll back Immich to this snapshot…"
@@ -2670,6 +2723,10 @@ msgstr "Send file and folder names as they are. When off, they are replaced with
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Send invite"
 msgstr "Send invite"
+
+#: src/lib/components/settings/apiKeys/ApiKeySecretModal.svelte
+msgid "Send it as a bearer token. For example, to create a restic endpoint:"
+msgstr "Send it as a bearer token. For example, to create a restic endpoint:"
 
 #: src/lib/components/settings/SettingsSupportMode.svelte
 msgid "Send logs to FUTO"
@@ -2968,6 +3025,10 @@ msgstr "This is an early version of FUTO Backups. The service may be reset and y
 msgid "This is one key. It is split across lines only to make it easier to read."
 msgstr "This is one key. It is split across lines only to make it easier to read."
 
+#: src/lib/components/settings/apiKeys/ApiKeySecretModal.svelte
+msgid "This key is shown only once. Copy it now; if it is lost, revoke it and create another."
+msgstr "This key is shown only once. Copy it now; if it is lost, revoke it and create another."
+
 #: ../../web/src/routes/link/discord/+page.svelte
 msgid "This link is invalid or has expired. Click the support button in Discord to get a new one."
 msgstr "This link is invalid or has expired. Click the support button in Discord to get a new one."
@@ -3144,6 +3205,10 @@ msgstr "Use this as the restic repository:"
 msgid "Use this folder"
 msgstr "Use this folder"
 
+#: src/lib/components/settings/apiKeys/ApiKeyItem.svelte
+msgid "Used"
+msgstr "Used"
+
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "Uses cron syntax"
 msgstr "Uses cron syntax"
@@ -3194,6 +3259,10 @@ msgstr "Wednesday"
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "Weekly"
 msgstr "Weekly"
+
+#: src/lib/components/settings/apiKeys/CreateApiKeyModal.svelte
+msgid "What will use this key, such as a provisioning script. The key can do anything you can do in this app, except manage API keys."
+msgstr "What will use this key, such as a provisioning script. The key can do anything you can do in this app, except manage API keys."
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
@@ -3387,6 +3456,10 @@ msgstr "Your library was restored, with warnings"
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "Your media uploaded directly to Immich."
 msgstr "Your media uploaded directly to Immich."
+
+#: src/lib/components/settings/apiKeys/ApiKeySecretModal.svelte
+msgid "Your New API Key"
+msgstr "Your New API Key"
 
 #: src/lib/components/onboarding/steps/OnboardingStepTelemetry.svelte
 msgid "Your photos, files, and recovery key are never collected and never leave your device unencrypted."

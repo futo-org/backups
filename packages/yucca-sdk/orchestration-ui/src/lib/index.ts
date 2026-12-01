@@ -30,6 +30,7 @@ export * from './providers';
 
 export * as sdk from './fetch-client';
 
+export * from './services/apiKey.service';
 export * from './services/backend.service';
 export * from './services/filesystem.service';
 export * from './services/integrations.service';

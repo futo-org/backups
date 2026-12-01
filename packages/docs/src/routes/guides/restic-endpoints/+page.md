@@ -85,6 +85,10 @@ services:
 
 Every URL the app shows then starts from that base, for example `rest:https://laptop:<secret>@restic.example.com/`. A path works too, such as `https://example.com/restic/`, if your reverse proxy serves the endpoints under one.
 
+## Creating endpoints from a script
+
+To create endpoints without the web app, for example while provisioning machines, use an [API key](/guides/api-keys).
+
 ## Append-only endpoints
 
 An append-only endpoint lets clients add snapshots but never delete or prune them. If the machine using it is compromised, for example by ransomware, the attacker cannot wipe its backups.
