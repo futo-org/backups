@@ -28,7 +28,7 @@
   <Stack gap={4}>
     <Field
       label={$t`Name`}
-      description={$t`What will use this key, such as a provisioning script. The key can do anything you can do in this app, except manage API keys.`}
+      description={$t`What will use this key, such as a provisioning script. The key can do anything you can do in this app, except manage API keys or change the connected account.`}
     >
       <Input bind:value={name} placeholder="provisioning script" />
     </Field>
