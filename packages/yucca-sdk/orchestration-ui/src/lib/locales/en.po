@@ -599,8 +599,8 @@ msgstr "Can't access, is your recovery key correct?"
 #~ msgstr "Can't change your Immich image, or not using Immich?"
 
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
-msgid "Can't read repository."
-msgstr "Can't read repository."
+#~ msgid "Can't read repository."
+#~ msgstr "Can't read repository."
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "Can't update Immich to v3.4.0 yet, or not using Immich?"
@@ -2457,6 +2457,10 @@ msgstr "Repository"
 msgid "Repository is readable and accessible!"
 msgstr "Repository is readable and accessible!"
 
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+msgid "Repository key"
+msgstr "Repository key"
+
 #: src/lib/components/backups/dialogs/RemoveDeletedRepositoryModal.svelte
 msgid "Repository no longer on FUTO Backups"
 msgstr "Repository no longer on FUTO Backups"
@@ -3008,6 +3012,10 @@ msgstr "The invite link sent to {0} will stop working."
 msgid "The next backups, cleanups and restores record detailed logs, which you can download from their history. Support mode turns itself off once they have run."
 msgstr "The next backups, cleanups and restores record detailed logs, which you can download from their history. Support mode turns itself off once they have run."
 
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+msgid "The recovery key of the FUTO Backups instance that created it, or its restic password."
+msgstr "The recovery key of the FUTO Backups instance that created it, or its restic password."
+
 #: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
 msgid "The repository password restic asks for is separate: it encrypts your data on the client and is never sent to this server or FUTO Backups."
 msgstr "The repository password restic asks for is separate: it encrypts your data on the client and is never sent to this server or FUTO Backups."
@@ -3083,6 +3091,10 @@ msgstr "This repository is not append-only, so clients of the endpoint can delet
 #: src/lib/components/backups/dialogs/RemoveDeletedRepositoryModal.svelte
 msgid "This repository no longer exists on FUTO Backups. Remove it from this machine? Local settings (paths, schedules) will be removed; no backup data is affected."
 msgstr "This repository no longer exists on FUTO Backups. Remove it from this machine? Local settings (paths, schedules) will be removed; no backup data is affected."
+
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+msgid "This repository was created elsewhere, so the recovery key of this instance can't open it."
+msgstr "This repository was created elsewhere, so the recovery key of this instance can't open it."
 
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "This schedule never runs. Check the day and month."

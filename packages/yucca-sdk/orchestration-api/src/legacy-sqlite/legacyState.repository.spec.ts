@@ -141,6 +141,7 @@ describe(LegacyStateRepository.name, () => {
       retentionPolicy: { keepLast: 3, keepWithin: '1m' },
       siteCode: 'test-site',
       storageClusterCode: 'test-cluster',
+      password: null,
     });
     expect(bucket?.id).toMatch(/^[\da-f-]{36}$/);
     expect(bucket).toEqual({
@@ -151,6 +152,7 @@ describe(LegacyStateRepository.name, () => {
       retentionPolicy: null,
       siteCode: null,
       storageClusterCode: null,
+      password: null,
     });
 
     const paths = await db.selectFrom('futo_backups_repository_path').selectAll().execute();

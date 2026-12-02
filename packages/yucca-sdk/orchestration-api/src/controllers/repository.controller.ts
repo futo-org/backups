@@ -7,6 +7,7 @@ import {
   RepositoryCheckImportResponseDto,
   RepositoryCreateRequestDto,
   RepositoryCreateResponseDto,
+  RepositoryImportRequestDto,
   RepositoryInspectResponseDto,
   RepositoryListResponseDto,
   RepositoryPrimaryBackendReconfigureRequestDto,
@@ -128,10 +129,15 @@ export class RepositoryController {
   @ApiOperation({
     operationId: 'futoBackupsImportRepository',
     summary: 'Import a repository',
-    description: 'Add an existing repository on a backend to this server.',
+    description:
+      'Add an existing repository on a backend to this server. Pass the key of a repository created elsewhere, such as by another instance, Immich or a restic endpoint.',
   })
-  importRepository(@Param('id') id: string, @Query('backend') backend: string): Promise<RepositoryCreateResponseDto> {
-    return this.service.importRepository(id, backend);
+  importRepository(
+    @Param('id') id: string,
+    @Query('backend') backend: string,
+    @Body() dto: RepositoryImportRequestDto,
+  ): Promise<RepositoryCreateResponseDto> {
+    return this.service.importRepository(id, backend, dto);
   }
 
   @Put('/:id/backend')

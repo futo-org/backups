@@ -24,4 +24,7 @@ export class RepositoryTable {
 
   @Column({ type: 'text', nullable: true })
   storageClusterCode!: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  password!: string | null;
 }

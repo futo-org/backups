@@ -117,6 +117,19 @@ const RepositoryCheckImportResponseSchema = z
   .object({ readable: z.boolean() })
   .meta({ id: 'RepositoryCheckImportResponseDto' });
 
+const RepositoryImportRequestSchema = z
+  .object({
+    key: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'Key of a repository created elsewhere: the recovery key of the FUTO Backups instance that created it, or its restic password. Omit for repositories created with the recovery key of this instance.',
+      ),
+  })
+  .default({})
+  .meta({ id: 'RepositoryImportRequestDto' });
+
 const RepositorySyncDeletionResponseSchema = z
   .object({ deleted: z.boolean().describe('Whether the repository was deleted remotely and removed from this server') })
   .meta({ id: 'RepositorySyncDeletionResponseDto' });
@@ -190,6 +203,7 @@ export class RepositoryUpdateRequestDto extends createZodDto(RepositoryUpdateReq
 export class RepositoryUpdateResponseDto extends createZodDto(RepositoryUpdateResponseSchema) {}
 export class RepositoryListResponseDto extends createZodDto(RepositoryListResponseSchema) {}
 export class RepositoryCheckImportResponseDto extends createZodDto(RepositoryCheckImportResponseSchema) {}
+export class RepositoryImportRequestDto extends createZodDto(RepositoryImportRequestSchema) {}
 export class RepositorySyncDeletionResponseDto extends createZodDto(RepositorySyncDeletionResponseSchema) {}
 export class SnapshotSummaryDto extends createZodDto(SnapshotSummarySchema) {}
 export class SnapshotDto extends createZodDto(SnapshotSchema) {}

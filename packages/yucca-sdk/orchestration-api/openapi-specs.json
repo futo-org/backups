@@ -1144,7 +1144,7 @@
         ]
       },
       "post": {
-        "description": "Add an existing repository on a backend to this server.",
+        "description": "Add an existing repository on a backend to this server. Pass the key of a repository created elsewhere, such as by another instance, Immich or a restic endpoint.",
         "operationId": "futoBackupsImportRepository",
         "parameters": [
           {
@@ -1164,6 +1164,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepositoryImportRequestDto"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "",
@@ -3365,6 +3375,17 @@
         "required": [
           "readable"
         ]
+      },
+      "RepositoryImportRequestDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "description": "Key of a repository created elsewhere: the recovery key of the FUTO Backups instance that created it, or its restic password. Omit for repositories created with the recovery key of this instance.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "default": {}
       },
       "RepositoryPrimaryBackendReconfigureRequestDto": {
         "type": "object",
