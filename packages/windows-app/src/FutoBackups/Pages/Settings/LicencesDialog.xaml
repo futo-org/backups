@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="FutoBackups.Pages.Settings.LicencesDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="using:FutoBackups.Core.Strings"
+    xmlns:l="using:FutoBackups.Core.Licences"
+    Title="{x:Bind s:Text.SettingsLicences}"
+    PrimaryButtonText="{x:Bind s:Text.CommonDone}"
+    DefaultButton="Primary">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">920</x:Double>
+    </ContentDialog.Resources>
+    <Grid Width="840" Height="440" ColumnSpacing="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="280" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <ListView
+            x:Name="List"
+            ItemsSource="{x:Bind Components}"
+            SelectionMode="Single"
+            SelectedIndex="0"
+            AutomationProperties.Name="{x:Bind s:Text.SettingsLicences}">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="l:LicensedComponent">
+                    <StackPanel Padding="0,6" AutomationProperties.Name="{x:Bind Name}">
+                        <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}" />
+                        <TextBlock Text="{x:Bind Version}" Style="{StaticResource SecondaryTextStyle}" FontSize="12" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <TextBox
+            Grid.Column="1"
+            Text="{x:Bind SelectedLicence(List.SelectedItem), Mode=OneWay}"
+            IsReadOnly="True"
+            AcceptsReturn="True"
+            TextWrapping="Wrap"
+            FontFamily="{StaticResource MonoFontFamily}"
+            FontSize="12"
+            ScrollViewer.VerticalScrollBarVisibility="Auto"
+            AutomationProperties.Name="{x:Bind s:Text.SettingsLicence}" />
+    </Grid>
+</ContentDialog>

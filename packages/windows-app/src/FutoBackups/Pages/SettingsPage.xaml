@@ -289,6 +289,10 @@
                     Description="{x:Bind s:Text.SettingsDeleteBackupHint}">
                     <Button Content="{x:Bind s:Text.SettingsDeleteBackupButton}" Style="{StaticResource DestructiveButtonStyle}" Command="{x:Bind ViewModel.DeleteBackupCommand}" />
                 </controls:SettingRow>
+                <TextBlock Text="{x:Bind s:Text.SettingsAbout}" Style="{StaticResource SectionHeaderStyle}" />
+                <controls:SettingRow Glyph="{x:Bind i:Icons.Document}" Header="{x:Bind s:Text.SettingsLicences}" Description="{x:Bind s:Text.SettingsLicencesHint}">
+                    <Button Content="{x:Bind s:Text.SettingsViewLicences}" Command="{x:Bind ViewModel.ViewLicencesCommand}" />
+                </controls:SettingRow>
             </StackPanel>
         </Grid>
     </ScrollViewer>
