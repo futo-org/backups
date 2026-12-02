@@ -71,7 +71,7 @@
     Name="GenerateThirdPartyNotices"
     AfterTargets="WriteNoticeInputs"
     Condition="'$(HelperArch)' != ''"
-    Inputs="$(NoticesDirectory)inputs.tsv;$(HelpersDirectory)$(HelperArch)\restic.exe;$(HelpersDirectory)$(HelperArch)\restic-proxy.exe;$(HelpersDirectory)restic-LICENSE"
+    Inputs="$(HelpersRepositoryRoot).mise\tasks\generate-licenses;$(NoticesDirectory)inputs.tsv;$(HelpersDirectory)$(HelperArch)\restic.exe;$(HelpersDirectory)$(HelperArch)\restic-proxy.exe;$(HelpersDirectory)restic-LICENSE"
     Outputs="$(NoticesDirectory)THIRD-PARTY-NOTICES.txt">
     <Exec Command="mise run generate-licenses &quot;$(NoticesDirectory)inputs.tsv&quot; &quot;$(NoticesDirectory)THIRD-PARTY-NOTICES.txt&quot;" WorkingDirectory="$(HelpersRepositoryRoot)" />
   </Target>
