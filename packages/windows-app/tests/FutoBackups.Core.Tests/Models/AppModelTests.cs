@@ -285,7 +285,13 @@ public class AppModelTests
 
         public int AwakeHolds { get; private set; }
 
-        public MachineState Machine() => MachineNow;
+        public int Probes { get; private set; }
+
+        public MachineState Machine()
+        {
+            Probes++;
+            return MachineNow;
+        }
 
         public IDisposable KeepAwake()
         {
@@ -837,6 +843,45 @@ public class AppModelTests
         Assert.Equal(1, started);
         Assert.Null(model.Config.WaitingForConditionsSince);
         Assert.Empty(model.WaitingFor);
+    }
+
+    [Fact]
+    public async Task ChangingASettingDoesNotProbeTheMachine()
+    {
+        var world = new World();
+        var model = await world.SignedInAsync();
+        model.PropertyChanged += (_, _) => _ = model.AttachedUsbDevices;
+        var probes = world.Platform.Probes;
+
+        model.UpdateConfig(config => config with { SchedulePaused = true });
+
+        Assert.Equal(probes, world.Platform.Probes);
+    }
+
+    [Fact]
+    public async Task AMachineChangeShowsTheAttachedUsbDevices()
+    {
+        var world = new World();
+        var model = await world.SignedInAsync();
+        var dock = new UsbDevice(0x17EF, 0x3082, "Dock");
+
+        world.Platform.ChangeMachine(new MachineState(true, true, true, [dock]));
+
+        Assert.Equal([dock], model.AttachedUsbDevices);
+    }
+
+    [Fact]
+    public async Task AMachineEventThatChangesNothingRaisesNoChange()
+    {
+        var world = new World();
+        var model = await world.SignedInAsync();
+        world.Platform.ChangeMachine(new MachineState(true, true, true, [new UsbDevice(0x17EF, 0x3082, "Dock")]));
+        var changed = new List<string?>();
+        model.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+        world.Platform.ChangeMachine(new MachineState(true, true, true, [new UsbDevice(0x17EF, 0x3082, "Dock")]));
+
+        Assert.DoesNotContain(nameof(AppModel.AttachedUsbDevices), changed);
     }
 
     [Fact]
