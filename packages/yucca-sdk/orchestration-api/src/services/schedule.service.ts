@@ -12,7 +12,7 @@ import {
   ScheduleUpdateResponseDto,
 } from '../dto/schedule.dto.js';
 import { JobName } from '../enum.js';
-import { EventsGateway } from '../events/events.gateway.js';
+import { EventsGateway, GatewayEvent } from '../events/events.gateway.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
 import { ConfigRepository } from '../repositories/config.repository.js';
 import { JobRepository } from '../repositories/job.repository.js';
@@ -39,6 +39,7 @@ export class ScheduleService {
   ) {}
 
   private readonly cronJobs = new Set<string>();
+  private cronSync: Promise<void> = Promise.resolve();
 
   async bootstrap() {
     for (const id of this.cronJobs) {
@@ -50,6 +51,72 @@ export class ScheduleService {
     for (const schedule of await this.schedule.getAll()) {
       await this.createCronJob(schedule.id, schedule.cron, schedule.paused);
     }
+  }
+
+  async onEvent(event: GatewayEvent) {
+    if (event.type === 'ScheduleCreate') {
+      await this.syncCronJob(event.schedule.id);
+      return;
+    }
+
+    if (event.type === 'ScheduleDelete') {
+      await this.syncCronJob(event.scheduleId);
+      return;
+    }
+
+    if (event.type === 'ScheduleUpdate' && ('cron' in event.schedule || 'paused' in event.schedule)) {
+      await this.syncCronJob(event.scheduleId);
+    }
+  }
+
+  reconcile() {
+    return this.enqueueCronSync(async () => {
+      const schedules = await this.schedule.getAll();
+      const ids = new Set(schedules.map(({ id }) => id));
+
+      for (const id of this.cronJobs) {
+        if (!ids.has(id)) {
+          this.cronJobs.delete(id);
+          this.schedulerRegistry.deleteCronJob(id);
+        }
+      }
+
+      for (const { id, cron, paused } of schedules) {
+        await this.registerCronJob(id, cron, paused);
+      }
+    });
+  }
+
+  private syncCronJob(id: string) {
+    return this.enqueueCronSync(() => this.applyCronJob(id));
+  }
+
+  private enqueueCronSync(sync: () => Promise<void>) {
+    const synced = this.cronSync.then(sync);
+    this.cronSync = synced.catch(() => {});
+    return synced;
+  }
+
+  private async applyCronJob(id: string) {
+    const schedule = await this.schedule.get(id);
+
+    if (!schedule) {
+      if (this.cronJobs.delete(id)) {
+        this.schedulerRegistry.deleteCronJob(id);
+      }
+      return;
+    }
+
+    await this.registerCronJob(id, schedule.cron, schedule.paused);
+  }
+
+  private async registerCronJob(id: string, cron: string, paused: boolean) {
+    if (this.cronJobs.has(id)) {
+      await this.updateCronJob(id, cron, paused);
+      return;
+    }
+
+    await this.createCronJob(id, cron, paused);
   }
 
   private async resolveCron(cron: string): Promise<string> {
@@ -80,11 +147,13 @@ export class ScheduleService {
   private async updateCronJob(id: string, cron: string, paused: boolean): Promise<void> {
     const expression = await this.resolveCron(cron);
     const job = this.schedulerRegistry.getCronJob(id);
-    job.setTime(new CronTime(expression));
+    if (String(job.cronTime.source) !== expression) {
+      job.setTime(new CronTime(expression));
+    }
 
     if (paused) {
       void job.stop();
-    } else {
+    } else if (!job.isActive) {
       job.start();
     }
   }

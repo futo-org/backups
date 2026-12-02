@@ -14,7 +14,7 @@ import { OnboardingService } from '../src/services/onboarding.service.js';
 import { RepositoryService } from '../src/services/repository.service.js';
 import { RESTIC_NOT_FOUND_MESSAGE, ResticNotFoundError } from '../src/utils/errors.js';
 import { SupportSession } from '../src/utils/supportSession.js';
-import { createTestingModule, TestContext } from './testUtils.js';
+import { createTestingModule, TestContext, waitForEvent } from './testUtils.js';
 
 let ctx: TestContext;
 let repositoryId: string;
@@ -220,6 +220,67 @@ describe(JobRepository.name, () => {
 
     await expect(getJob(queuedId)).resolves.toMatchObject({ status: JobStatus.Incomplete });
     await expect(getJob(runningId)).resolves.toMatchObject({ status: JobStatus.Incomplete });
+  });
+
+  it('keeps the queue and runs it when it takes over from a leader that died mid-job', async () => {
+    const jobs = ctx.module.get(JobRepository);
+    const orphanId = await insertJob(JobStatus.Running, new Date('2026-10-13T00:00:00.000Z'));
+    const queuedId = await insertJob(JobStatus.Queued, new Date('2026-10-13T00:00:01.000Z'));
+    const waitingOnOrphan = jobs.wait(orphanId);
+    const announced = waitForEvent(
+      ctx.events,
+      'JobUpdate',
+      (event) => event.type === 'JobUpdate' && event.jobId === orphanId,
+    );
+
+    await jobs.takeOver();
+
+    await expect(announced).resolves.toMatchObject({ job: { status: JobStatus.Incomplete } });
+    await expect(waitingOnOrphan).rejects.toThrow(JobStatus.Incomplete);
+    await expect(jobs.wait(queuedId)).resolves.toMatchObject({ status: JobStatus.Complete });
+  });
+
+  it('settles a waiter when another instance reports the job interrupted', async () => {
+    const jobs = ctx.module.get(JobRepository);
+    const id = await insertJob(JobStatus.Running, new Date('2026-10-13T00:00:00.000Z'));
+    const waiting = jobs.wait(id);
+
+    await ctx.db.updateTable('futo_backups_jobs').set({ status: JobStatus.Incomplete }).where('id', '=', id).execute();
+    await jobs.onEvent({ type: 'JobUpdate', jobId: id, repositoryId, job: { status: JobStatus.Incomplete } });
+
+    await expect(waiting).rejects.toThrow(JobStatus.Incomplete);
+  });
+
+  it('stops its running job as interrupted once it is no longer the leader', async () => {
+    const jobs = ctx.module.get(JobRepository);
+    const started = blockForgetUntilAborted();
+    const id = await jobs.queue(forget('snapshot-1'));
+    const waiting = jobs.wait(id);
+    await started;
+
+    await jobs.stepDown();
+
+    await expect(waiting).rejects.toThrow('stopped being the leader');
+    await expect(getJob(id)).resolves.toMatchObject({ status: JobStatus.Incomplete });
+  });
+
+  it('keeps the verdict of a leader that took over while the job was still finishing', async () => {
+    const jobs = ctx.module.get(JobRepository);
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    ctx.resticMock.forget.mockImplementationOnce(() => {
+      started.resolve();
+      return finish.promise as never;
+    });
+    const id = await jobs.queue(forget('snapshot-1'));
+    const settled = jobs.wait(id).catch((error: unknown) => error);
+    await started.promise;
+
+    await ctx.db.updateTable('futo_backups_jobs').set({ status: JobStatus.Incomplete }).where('id', '=', id).execute();
+    finish.resolve();
+
+    await expect(settled).resolves.toBeInstanceOf(Error);
+    await expect(getJob(id)).resolves.toMatchObject({ status: JobStatus.Incomplete });
   });
 
   it('publishes a job as it is queued, started and finished', async () => {

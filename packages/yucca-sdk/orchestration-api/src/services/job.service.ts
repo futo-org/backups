@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { JobName, JobStatus } from '../enum.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
-import { JobRepository } from '../repositories/job.repository.js';
+import { Job, JobRepository } from '../repositories/job.repository.js';
 import { RepositoryRepository } from '../repositories/repository.repository.js';
 import { TelemetryService } from './telemetry.service.js';
 
@@ -15,8 +15,18 @@ export class JobService {
   ) {}
 
   async bootstrap() {
-    const interrupted = await this.jobs.start();
+    await this.reportInterrupted(await this.jobs.start(), 'reconciled at startup');
+  }
 
+  async takeOver() {
+    await this.reportInterrupted(await this.jobs.takeOver(), 'reconciled when another instance took over');
+  }
+
+  stepDown() {
+    return this.jobs.stepDown();
+  }
+
+  private async reportInterrupted(interrupted: Job[], reconciliation: string) {
     for (const job of interrupted) {
       if (job.name !== JobName.RepositoryBackup) {
         continue;
@@ -26,7 +36,7 @@ export class JobService {
         this.telemetry.submitStructuredLog('Backup finished', {
           repositoryId: job.repositoryId,
           lastBackupStatus: JobStatus.Incomplete,
-          error: 'Interrupted before it could report a result, reconciled at startup',
+          error: `Interrupted before it could report a result, ${reconciliation}`,
         });
 
         const repository = await this.repository.get(job.repositoryId);

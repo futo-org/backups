@@ -34,7 +34,9 @@
     "express": "catalog:",
     "kysely": "catalog:",
     "kysely-pglite-dialect": "catalog:",
+    "kysely-postgres-js": "catalog:",
     "nestjs-zod": "catalog:",
+    "postgres": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

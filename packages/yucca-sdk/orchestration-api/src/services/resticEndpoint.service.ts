@@ -20,6 +20,7 @@ import {
   ResticEndpointSecretResponseDto,
 } from '../dto/resticEndpoint.dto.js';
 import { BackendType, InternalEvent } from '../enum.js';
+import { EventsGateway, GatewayEvent } from '../events/events.gateway.js';
 import { ResticProxy } from '../proxy/resticProxy.js';
 import { ResticProxyPool } from '../proxy/resticProxyPool.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
@@ -63,6 +64,7 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
     private readonly moduleConfig: ModuleConfigRepository,
     private readonly proxyPool: ResticProxyPool,
     private readonly telemetry: TelemetryService,
+    private readonly events: EventsGateway,
   ) {
     this.logger.setContext(ResticEndpointService.name);
   }
@@ -74,6 +76,12 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
   @OnEvent(InternalEvent.CloudBackendConnected)
   async onCloudBackendConnected() {
     await this.sync();
+  }
+
+  async onEvent(event: GatewayEvent) {
+    if (event.type === 'ResticEndpointsUpdate' || event.type === 'BackendCreate') {
+      await this.sync();
+    }
   }
 
   beforeApplicationShutdown() {
@@ -127,6 +135,7 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
       existingRepository: dto.repositoryId !== undefined,
     });
 
+    this.events.publish({ type: 'ResticEndpointsUpdate' });
     await this.sync();
 
     return { endpoint: toDto(endpoint, repository.metrics.sizeBytes), secret };
@@ -234,6 +243,7 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
 
     this.telemetry.submitStructuredLog('Rotated restic endpoint secret', { endpointId: id });
 
+    this.events.publish({ type: 'ResticEndpointsUpdate' });
     await this.revoke();
 
     return { endpoint: toDto(endpoint), secret };
@@ -249,6 +259,7 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
 
     this.telemetry.submitStructuredLog('Removed restic endpoint', { endpointId: id, repositoryId: endpoint.remoteId });
 
+    this.events.publish({ type: 'ResticEndpointsUpdate' });
     await this.revoke();
   }
 

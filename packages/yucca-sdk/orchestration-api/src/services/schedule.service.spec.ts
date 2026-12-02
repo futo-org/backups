@@ -188,6 +188,42 @@ describe(ScheduleService.name, () => {
     expect(String(registry.getCronJob(id).cronTime.source)).toBe(defaults.daily);
   });
 
+  it('follows the schedules another instance creates, changes and deletes', async () => {
+    const published: GatewayEvent[] = [];
+    const origin = createService(db, registry, { publish: (event) => published.push(event) });
+    const otherRegistry = new SchedulerRegistry();
+    const other = createService(db, otherRegistry);
+    const forward = async () => {
+      for (const event of published.splice(0)) {
+        await other.onEvent(event);
+      }
+    };
+
+    try {
+      const { schedule } = await origin.createSchedule({
+        name: 'Shared',
+        paused: true,
+        cron: '17 4 * * 4',
+        repositories: [],
+      });
+      await forward();
+      expect(String(otherRegistry.getCronJob(schedule.id).cronTime.source)).toBe('17 4 * * 4');
+
+      await origin.updateSchedule(schedule.id, { cron: '5 1 * * *', paused: false });
+      await forward();
+      expect(String(otherRegistry.getCronJob(schedule.id).cronTime.source)).toBe('5 1 * * *');
+      expect(otherRegistry.getCronJob(schedule.id).isActive).toBe(true);
+
+      await origin.removeSchedule(schedule.id);
+      await forward();
+      expect(otherRegistry.doesExist('cron', schedule.id)).toBe(false);
+    } finally {
+      for (const id of otherRegistry.getCronJobs().keys()) {
+        otherRegistry.deleteCronJob(id);
+      }
+    }
+  });
+
   const runScheduleWithActiveBackups = async (backendRepository?: Pick<BackendRepository, 'getBackend'>) => {
     const backend = await db
       .insertInto('futo_backups_backends')

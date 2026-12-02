@@ -89,7 +89,7 @@ export class RepositoryRestoreFromPointJob implements JobHandler<RepositoryResto
           const [snapshot] = await this.restic.snapshot(endpoint, key, placement, snapshotId, ctx.signal);
           const backupFileName = getDatabaseBackupFileName(snapshot?.tags, databaseHooks.tagName);
           if (backupFileName) {
-            await databaseHooks.restore(backupFileName);
+            await this.bootstrap.withLeadershipPaused(() => databaseHooks.restore(backupFileName));
             databaseRestored = true;
             await this.jobs.persistRunning();
             await this.bootstrap.onApplicationBootstrap();

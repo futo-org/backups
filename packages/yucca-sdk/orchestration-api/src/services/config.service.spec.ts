@@ -31,13 +31,16 @@ const makeService = ({
     setConnectionsOverride: jest.fn(() => Promise.resolve()),
     getAutomaticConnections: jest.fn(automatic),
     setThrottle: jest.fn(() => Promise.resolve()),
+    getThrottle: jest.fn(() => Promise.resolve(undefined as unknown)),
   };
   const moduleConfig = { get: jest.fn(() => ({})), update: jest.fn() };
   const repository = { getAll: jest.fn(() => Promise.resolve(repositories)) };
 
-  const service = new ConfigService(config as never, moduleConfig as never, repository as never);
+  const events = { publish: jest.fn() };
 
-  return { service, config, moduleConfig };
+  const service = new ConfigService(config as never, moduleConfig as never, repository as never, events as never);
+
+  return { service, config, moduleConfig, events };
 };
 
 describe(ConfigService.name, () => {
@@ -119,5 +122,22 @@ describe(ConfigService.name, () => {
 
     expect(config.setConnectionsOverride).not.toHaveBeenCalled();
     expect(config.setThrottle).toHaveBeenCalledWith({ bytesPerSec: 1000 });
+  });
+
+  it('tells the other instances that the configuration changed', async () => {
+    const { service, events } = makeService();
+
+    await service.updateConfig({ bandwidth: { bytesPerSec: 1000 } });
+
+    expect(events.publish).toHaveBeenCalledWith({ type: 'ConfigUpdate' });
+  });
+
+  it('reloads the throttle another instance stored', async () => {
+    const { service, config, moduleConfig } = makeService();
+    config.getThrottle.mockResolvedValue({ bytesPerSec: 2000 });
+
+    await service.onEvent({ type: 'ConfigUpdate' });
+
+    expect(moduleConfig.update).toHaveBeenCalledWith({ throttle: { bytesPerSec: 2000 } });
   });
 });

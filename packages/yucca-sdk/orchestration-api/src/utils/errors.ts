@@ -30,6 +30,12 @@ export class TaskCancelledError extends Error {
   }
 }
 
+export class LeadershipLostError extends Error {
+  constructor() {
+    super('Interrupted because this instance stopped being the leader');
+  }
+}
+
 export class TaskWarningsError extends AggregateError {
   constructor(errors: Error[]) {
     super(errors, 'Task finished with warnings');
@@ -63,6 +69,10 @@ export function getJobStatus(error?: unknown): JobStatus {
 
   if (error instanceof TaskCancelledError) {
     return JobStatus.Cancelled;
+  }
+
+  if (error instanceof LeadershipLostError) {
+    return JobStatus.Incomplete;
   }
 
   if (error instanceof ResticBackupCommandCouldNotReadSourceDataError || error instanceof TaskWarningsError) {
