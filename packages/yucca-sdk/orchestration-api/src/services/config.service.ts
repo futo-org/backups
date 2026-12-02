@@ -36,7 +36,14 @@ export class ConfigService {
 
   async onEvent(event: GatewayEvent) {
     if (event.type === 'ConfigUpdate') {
-      await this.bootstrap();
+      await this.reload();
+    }
+  }
+
+  async reload() {
+    const stored = await this.config.getThrottle();
+    if (JSON.stringify(stored) !== JSON.stringify(this.moduleConfig.get().throttle)) {
+      this.moduleConfig.update({ throttle: stored });
     }
   }
 

@@ -43,7 +43,11 @@ const startInstance = async () => {
     { statePath: '/nonexistent', requireLock: true } as never,
     { emit: () => true } as never,
   );
-  const jobService = { bootstrap: jest.fn(() => Promise.resolve()) };
+  const jobService = {
+    bootstrap: jest.fn(() => Promise.resolve()),
+    takeOver: jest.fn(() => Promise.resolve()),
+    stepDown: jest.fn(() => Promise.resolve()),
+  };
   const failures: unknown[] = [];
 
   const service = new BootstrapService(
@@ -108,14 +112,15 @@ afterEach(async () => {
 });
 
 describe('leadership', () => {
-  it('takes leadership back and reconciles jobs once its lock connection drops', async () => {
+  it('stops its jobs, then takes leadership back and reconciles once its lock connection drops', async () => {
     const leader = await startInstance();
     expect(leader.moduleConfig.hasLock()).toBe(true);
     expect(leader.jobService.bootstrap).toHaveBeenCalledTimes(1);
 
     await terminateLockHolder();
 
-    await waitFor(() => leader.jobService.bootstrap.mock.calls.length === 2, 3 * LEADER_ELECTION_INTERVAL_MS);
+    await waitFor(() => leader.jobService.takeOver.mock.calls.length === 1, 3 * LEADER_ELECTION_INTERVAL_MS);
+    expect(leader.jobService.stepDown).toHaveBeenCalledTimes(1);
     expect(leader.moduleConfig.hasLock()).toBe(true);
     await expect(lockHolders()).resolves.toBe(1);
   }, 30_000);
@@ -133,7 +138,8 @@ describe('leadership', () => {
     await expect(lockHolders()).resolves.toBe(1);
 
     await delay(LEADER_ELECTION_INTERVAL_MS + 1000);
-    expect(leader.jobService.bootstrap).toHaveBeenCalledTimes(1);
+    expect(leader.jobService.stepDown).not.toHaveBeenCalled();
+    expect(leader.jobService.takeOver).not.toHaveBeenCalled();
   }, 30_000);
 
   it('leaves leadership to the instance that took it during the restore', async () => {

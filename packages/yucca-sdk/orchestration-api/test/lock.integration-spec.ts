@@ -119,12 +119,14 @@ describe('holdLock', () => {
 
   it('reports the lock lost once its connection is terminated', async () => {
     const lost = Promise.withResolvers<void>();
-    const worker = startWorker();
+    const closed = Promise.withResolvers<void>();
+    const worker = startWorker(databaseName, closed.resolve);
     await worker.holdLock(lost.resolve, 50);
 
     await terminateLockHolder(startWorker().db);
 
     await expect(lost.promise).resolves.toBeUndefined();
+    await closed.promise;
     await expect(startWorker().holdLock()).resolves.toBeInstanceOf(Function);
   });
 

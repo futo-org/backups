@@ -16,7 +16,7 @@ import { JobTable } from '../schema/tables/job.table.js';
 import { SupportModeService } from '../services/supportMode.service.js';
 import { TelemetryService } from '../services/telemetry.service.js';
 import { explainConnectivityFailure } from '../utils/connectivity.js';
-import { getJobStatus, TaskCancelledError, writeError } from '../utils/errors.js';
+import { getJobStatus, LeadershipLostError, TaskCancelledError, writeError } from '../utils/errors.js';
 import type { JobHandler, JobItem } from '../utils/types.js';
 import { DatabaseRepository } from './database.repository.js';
 import { LoggingRepository } from './logging.repository.js';
@@ -43,7 +43,13 @@ const toJobDto = ({
   outcome: outcome ?? undefined,
 });
 
-const finishedStatuses = new Set([JobStatus.Complete, JobStatus.Warn, JobStatus.Failed, JobStatus.Cancelled]);
+const finishedStatuses = new Set([
+  JobStatus.Complete,
+  JobStatus.Warn,
+  JobStatus.Failed,
+  JobStatus.Cancelled,
+  JobStatus.Incomplete,
+]);
 const activeStatuses = [JobStatus.Queued, JobStatus.Running];
 
 const toQueuedJob = ({ name, data }: JobItem) => {
@@ -121,18 +127,45 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
     }
   }
 
-  async start() {
+  start() {
+    return this.interrupt(activeStatuses);
+  }
+
+  async takeOver() {
+    const interrupted = await this.interrupt([JobStatus.Running]);
+    void this.dispatch();
+    return interrupted;
+  }
+
+  stepDown() {
+    this.running?.controller.abort(new LeadershipLostError());
+    return this.dispatching ?? Promise.resolve();
+  }
+
+  private async interrupt(statuses: JobStatus[]) {
     if (!this.moduleConfig.hasLock()) {
       return [];
     }
 
-    return this.db
+    const interrupted = await this.db
       .updateTable('futo_backups_jobs')
       .set({ status: JobStatus.Incomplete, end: new Date() })
-      .where('status', 'in', activeStatuses)
+      .where('status', 'in', statuses)
       .$if(this.running !== undefined, (qb) => qb.where('id', '!=', this.running!.job.id))
       .returningAll()
       .execute();
+
+    for (const job of interrupted) {
+      this.events.publish({
+        type: 'JobUpdate',
+        jobId: job.id,
+        repositoryId: job.repositoryId,
+        job: { status: job.status, end: job.end?.toISOString() },
+      });
+      this.settle(job);
+    }
+
+    return interrupted;
   }
 
   async getLogFilePath(id: string) {
@@ -615,15 +648,20 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
 
       const { sequence: _sequence, ...row } = job;
 
-      job = await this.db
+      // a leader that took over meanwhile has already settled this job, and its verdict stands
+      const persisted = await this.db
         .insertInto('futo_backups_jobs')
         .values({
           ...row,
           ...updateSet,
         })
-        .onConflict((oc) => oc.column('id').doUpdateSet(updateSet))
+        .onConflict((oc) =>
+          oc.column('id').doUpdateSet(updateSet).where('futo_backups_jobs.status', '=', JobStatus.Running),
+        )
         .returningAll()
-        .executeTakeFirstOrThrow();
+        .executeTakeFirst();
+
+      job = persisted ?? (await this.find(job.id)) ?? { ...job, ...updateSet };
     } finally {
       this.running = undefined;
     }

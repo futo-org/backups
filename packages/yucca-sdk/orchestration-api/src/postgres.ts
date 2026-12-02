@@ -2,6 +2,7 @@ import { createPostgres } from '@immich/sql-tools';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
+import { CLUSTER_RECONCILE_INTERVAL_MS } from './const.js';
 import type { GatewayEvent } from './events/events.gateway.js';
 import { LoggingRepository } from './repositories/logging.repository.js';
 
@@ -24,6 +25,7 @@ export class PostgresEventBus {
   private readonly logger = LoggingRepository.create(PostgresEventBus.name);
   private readonly partials = new Map<string, { chunks: string[]; received: number; expiresAt: number }>();
   private publishing: Promise<void> = Promise.resolve();
+  private reconciling?: NodeJS.Timeout;
 
   constructor(private readonly sql: Sql) {}
 
@@ -35,8 +37,13 @@ export class PostgresEventBus {
     return this.publishing;
   }
 
-  async listen(sink: ClusterEventSink) {
+  async listen(sink: ClusterEventSink, reconcileIntervalMs = CLUSTER_RECONCILE_INTERVAL_MS) {
     let subscribed = false;
+
+    // a notification that failed to publish is gone, so replicas also resync on a timer to bound how stale they get
+    clearInterval(this.reconciling);
+    this.reconciling = setInterval(() => void sink.reconcile(), reconcileIntervalMs);
+    this.reconciling.unref();
 
     await this.sql.listen(
       CHANNEL,

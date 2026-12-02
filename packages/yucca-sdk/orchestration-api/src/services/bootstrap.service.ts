@@ -19,6 +19,7 @@ import { ScheduleService } from './schedule.service.js';
 export class BootstrapService implements OnApplicationBootstrap, BeforeApplicationShutdown {
   private election?: NodeJS.Timeout;
   private electing?: Promise<boolean>;
+  private draining?: Promise<void>;
   private pauses = 0;
 
   constructor(
@@ -161,6 +162,10 @@ export class BootstrapService implements OnApplicationBootstrap, BeforeApplicati
   private onLeadershipLost() {
     this.moduleConfig.loseLock();
     this.logger.warn('Lost leadership: the database connection holding the leader lock dropped');
+
+    this.draining = this.jobService.stepDown().finally(() => {
+      this.draining = undefined;
+    });
   }
 
   private keepElecting() {
@@ -178,8 +183,9 @@ export class BootstrapService implements OnApplicationBootstrap, BeforeApplicati
     }
 
     try {
+      await this.draining;
       if (await this.elect()) {
-        await this.jobService.bootstrap();
+        await this.jobService.takeOver();
       }
     } catch (error) {
       this.logger.warn('Leader election attempt failed', error);

@@ -70,7 +70,21 @@ export class ScheduleService {
   }
 
   reconcile() {
-    return this.enqueueCronSync(() => this.bootstrap());
+    return this.enqueueCronSync(async () => {
+      const schedules = await this.schedule.getAll();
+      const ids = new Set(schedules.map(({ id }) => id));
+
+      for (const id of this.cronJobs) {
+        if (!ids.has(id)) {
+          this.cronJobs.delete(id);
+          this.schedulerRegistry.deleteCronJob(id);
+        }
+      }
+
+      for (const { id, cron, paused } of schedules) {
+        await this.registerCronJob(id, cron, paused);
+      }
+    });
   }
 
   private syncCronJob(id: string) {
@@ -93,12 +107,16 @@ export class ScheduleService {
       return;
     }
 
+    await this.registerCronJob(id, schedule.cron, schedule.paused);
+  }
+
+  private async registerCronJob(id: string, cron: string, paused: boolean) {
     if (this.cronJobs.has(id)) {
-      await this.updateCronJob(id, schedule.cron, schedule.paused);
+      await this.updateCronJob(id, cron, paused);
       return;
     }
 
-    await this.createCronJob(id, schedule.cron, schedule.paused);
+    await this.createCronJob(id, cron, paused);
   }
 
   private async resolveCron(cron: string): Promise<string> {
@@ -129,11 +147,13 @@ export class ScheduleService {
   private async updateCronJob(id: string, cron: string, paused: boolean): Promise<void> {
     const expression = await this.resolveCron(cron);
     const job = this.schedulerRegistry.getCronJob(id);
-    job.setTime(new CronTime(expression));
+    if (String(job.cronTime.source) !== expression) {
+      job.setTime(new CronTime(expression));
+    }
 
     if (paused) {
       void job.stop();
-    } else {
+    } else if (!job.isActive) {
       job.start();
     }
   }

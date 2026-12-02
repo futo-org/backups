@@ -104,7 +104,7 @@ With PostgreSQL, the database holds your settings and your encryption key, not `
 
 ### Run several copies
 
-With `YUCCA_DATABASE_URL` set, you can run more than one copy of the container against the same database, for example several replicas of a Kubernetes Deployment behind one Service. Every copy serves the web app and the API. One copy at a time runs backups and schedules. If it stops, another takes over, usually within seconds and within about half a minute if its machine goes down. A backup that was running on the stopped copy is marked incomplete and runs again at its next scheduled time.
+With `YUCCA_DATABASE_URL` set, you can run more than one copy of the container against the same database, for example several replicas of a Kubernetes Deployment behind one Service. Every copy serves the web app and the API. One copy at a time runs backups and schedules. If it stops, another takes over, usually within seconds and within about half a minute if its machine goes down. A backup that was running on the stopped copy is marked incomplete and runs again at its next scheduled time; backups still waiting their turn are kept and run on the new copy. A database failover interrupts the running backup the same way.
 
 Every copy must see the same files:
 

@@ -57,7 +57,7 @@ export class YuccaService {
     return this.settle('Failed to reconcile with the other instances', [
       this.jobs.reconcile(),
       this.schedules.reconcile(),
-      this.config.bootstrap(),
+      this.config.reload(),
       this.resticEndpoints.sync(),
     ]);
   }

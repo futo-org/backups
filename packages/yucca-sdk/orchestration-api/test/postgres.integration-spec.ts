@@ -10,20 +10,23 @@ const url = `postgres://${process.env.POSTGRES_USERNAME ?? 'postgres'}:${process
 
 const instances: Array<Kysely<DB>> = [];
 
-const startInstance = async () => {
+const startInstance = async (reconcileIntervalMs?: number) => {
   const { dialect, events } = createPostgresDatabase(url);
   const db = new Kysely<DB>({ dialect });
   instances.push(db);
 
   const received: GatewayEvent[] = [];
   let reconciled = 0;
-  await events.listen({
-    emit: (event) => received.push(event),
-    reconcile: () => {
-      reconciled++;
-      return Promise.resolve();
+  await events.listen(
+    {
+      emit: (event) => received.push(event),
+      reconcile: () => {
+        reconciled++;
+        return Promise.resolve();
+      },
     },
-  });
+    reconcileIntervalMs,
+  );
 
   return { db, events, received, reconciled: () => reconciled };
 };
@@ -75,6 +78,12 @@ describe(PostgresEventBus.name, () => {
     await waitFor(() => subscriber.received.length === events.length, 5000);
 
     expect(subscriber.received).toEqual(events);
+  });
+
+  it('reconciles periodically so a notification that never went out is caught up', async () => {
+    const subscriber = await startInstance(100);
+
+    await waitFor(() => subscriber.reconciled() >= 2, 5000);
   });
 
   it('reconciles once the listener reconnects after losing its connection', async () => {
