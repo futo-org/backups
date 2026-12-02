@@ -27,6 +27,7 @@ const otelSDK = new NodeSDK({
       temporalityPreference: metrics.AggregationTemporality.CUMULATIVE,
     }),
     exportIntervalMillis: otelEnv.OTEL_METRICS_EXPORT_INTERVAL,
+    cardinalityLimits: { default: 20_000 },
   }),
 
   // tracing
