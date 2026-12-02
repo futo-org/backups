@@ -10,6 +10,8 @@ using FutoBackups.Core.Strings;
 using FutoBackups.Core.Util;
 using FutoBackups.ResticWrapper;
 
+using Microsoft.UI.Xaml.Controls;
+
 namespace FutoBackups.ViewModels;
 
 public sealed partial class Crumb(string title, int depth, Action<int> open)
@@ -132,6 +134,8 @@ public sealed partial class SnapshotBrowserViewModel : ObservableObject, IDispos
 
     public bool CanRestore => HasSelection && model.CanRestore;
 
+    public ContentDialogButton DefaultButton => CanRestore ? ContentDialogButton.Primary : ContentDialogButton.None;
+
     public string SelectionText => selected.Count switch
     {
         0 => Text.RestoreSelectFiles,
@@ -213,6 +217,7 @@ public sealed partial class SnapshotBrowserViewModel : ObservableObject, IDispos
         if (args.PropertyName == nameof(AppModel.CanRestore))
         {
             OnPropertyChanged(nameof(CanRestore));
+            OnPropertyChanged(nameof(DefaultButton));
         }
     }
 
@@ -225,6 +230,7 @@ public sealed partial class SnapshotBrowserViewModel : ObservableObject, IDispos
 
         OnPropertyChanged(nameof(HasSelection));
         OnPropertyChanged(nameof(CanRestore));
+        OnPropertyChanged(nameof(DefaultButton));
         OnPropertyChanged(nameof(SelectionText));
         OnPropertyChanged(nameof(RestoreTitle));
     }

@@ -10,7 +10,7 @@
     PrimaryButtonText="{x:Bind ViewModel.RestoreTitle, Mode=OneWay}"
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanRestore, Mode=OneWay}"
     CloseButtonText="{x:Bind s:Text.CommonCancel}"
-    DefaultButton="Primary">
+    DefaultButton="{x:Bind ViewModel.DefaultButton, Mode=OneWay}">
     <ContentDialog.Resources>
         <x:Double x:Key="ContentDialogMaxWidth">720</x:Double>
     </ContentDialog.Resources>
