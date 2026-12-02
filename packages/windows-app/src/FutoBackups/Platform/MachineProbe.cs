@@ -1,8 +1,6 @@
-using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
 
 using FutoBackups.Core.State;
 
@@ -32,15 +30,15 @@ public sealed partial class MachineProbe : IDisposable
         watcher = DeviceInformation.CreateWatcher(UsbDeviceInterfaces, [ContainerIdProperty]);
         watcher.Added += async (_, info) =>
         {
-            if (Identify(info.Id) is not { } ids) return;
-            var registered = new UsbDevice(ids.Vendor, ids.Product, info.Name);
+            var container = info.Properties.GetValueOrDefault(ContainerIdProperty) as Guid?;
+            if (UsbDevice.FromInterface(info.Id, container, info.Name) is not { } registered) return;
             lock (gate)
             {
                 attached[info.Id] = registered;
             }
 
             Changed?.Invoke();
-            if (await ContainerNameAsync(info) is not { } containerName || containerName == info.Name) return;
+            if (await ContainerNameAsync(container) is not { } containerName || containerName == info.Name) return;
             lock (gate)
             {
                 if (!attached.TryGetValue(info.Id, out var current) || !ReferenceEquals(current, registered)) return;
@@ -98,16 +96,9 @@ public sealed partial class MachineProbe : IDisposable
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e) => Changed?.Invoke();
 
-    private static (int Vendor, int Product)? Identify(string interfaceId)
+    private static async Task<string?> ContainerNameAsync(Guid? container)
     {
-        var match = VendorAndProduct().Match(interfaceId);
-        if (!match.Success) return null;
-        return (int.Parse(match.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture), int.Parse(match.Groups[2].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture));
-    }
-
-    private static async Task<string?> ContainerNameAsync(DeviceInformation info)
-    {
-        if (!info.Properties.TryGetValue(ContainerIdProperty, out var value) || value is not Guid container) return null;
+        if (container is null) return null;
         try
         {
             var device = await DeviceInformation.CreateFromIdAsync($"{{{container}}}", [], DeviceInformationKind.DeviceContainer);
@@ -141,9 +132,6 @@ public sealed partial class MachineProbe : IDisposable
 
         return false;
     }
-
-    [GeneratedRegex("VID_([0-9A-F]{4})&PID_([0-9A-F]{4})", RegexOptions.IgnoreCase)]
-    private static partial Regex VendorAndProduct();
 
     [StructLayout(LayoutKind.Sequential)]
     private struct PowerStatus

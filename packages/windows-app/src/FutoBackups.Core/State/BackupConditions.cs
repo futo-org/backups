@@ -1,16 +1,30 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Util;
 
 namespace FutoBackups.Core.State;
 
-public sealed record UsbDevice(
+public sealed partial record UsbDevice(
     [property: JsonPropertyName("vendorId")] int VendorId,
     [property: JsonPropertyName("productId")] int ProductId,
     [property: JsonPropertyName("name")] string Name)
 {
+    private static readonly Guid BuiltIntoThisPcContainer = new("00000000-0000-0000-ffff-ffffffffffff");
+
+    public static UsbDevice? FromInterface(string interfaceId, Guid? container, string name)
+    {
+        if (container == BuiltIntoThisPcContainer) return null;
+        var match = VendorAndProduct().Match(interfaceId);
+        if (!match.Success) return null;
+        return new UsbDevice(int.Parse(match.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture), int.Parse(match.Groups[2].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture), name);
+    }
+
+    [GeneratedRegex("VID_([0-9A-F]{4})&PID_([0-9A-F]{4})", RegexOptions.IgnoreCase)]
+    private static partial Regex VendorAndProduct();
+
     [JsonIgnore] public string ModelCode => $"{VendorId:X4}:{ProductId:X4}";
 
     public bool IsSameModel(UsbDevice other) => VendorId == other.VendorId && ProductId == other.ProductId;

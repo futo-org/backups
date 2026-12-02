@@ -50,6 +50,32 @@ public class BackupConditionsTests
     }
 
     [Fact]
+    public void AnAttachedUsbDeviceKeepsItsNameAndModel()
+    {
+        var device = UsbDevice.FromInterface(@"\\?\USB#VID_2188&PID_0610#1#{a5dcbf10-6530-11d2-901f-00c04fb951ed}", new Guid("13260a10-4776-5a77-8eb5-a15e6d152309"), "CalDigit TS4");
+
+        Assert.Equal(Dock, device);
+    }
+
+    [Fact]
+    public void AUsbDeviceWithoutAContainerIsStillListed()
+    {
+        Assert.Equal(Dock, UsbDevice.FromInterface(@"\\?\usb#vid_2188&pid_0610#1#{a5dcbf10-6530-11d2-901f-00c04fb951ed}", null, "CalDigit TS4"));
+    }
+
+    [Fact]
+    public void AUsbDeviceBuiltIntoThePcIsNotListed()
+    {
+        Assert.Null(UsbDevice.FromInterface(@"\\?\USB#VID_04F2&PID_B57E#1#{a5dcbf10-6530-11d2-901f-00c04fb951ed}", new Guid("00000000-0000-0000-ffff-ffffffffffff"), "Integrated Camera"));
+    }
+
+    [Fact]
+    public void AUsbInterfaceWithoutAModelIsNotListed()
+    {
+        Assert.Null(UsbDevice.FromInterface(@"\\?\USB#ROOT_HUB30#1#{f18a0e88-c30c-11d0-8815-00a0c906bed8}", null, "USB Root Hub"));
+    }
+
+    [Fact]
     public void ModelCodeIsHexVendorAndProduct()
     {
         Assert.Equal("2188:0610", Dock.ModelCode);
