@@ -20,6 +20,31 @@ Connection→Repository is 1:N (a restic connection is reused across repositorie
 a repository belongs to exactly one connection. `POST /connections/:id/adopt`
 re-parents a repository that still sits on the user's **default** connection.
 
+### Names
+
+A connection has two names:
+
+- **`clientName`**, the instance identifier the client sent at device login
+  (`connection_name`: a hostname, or the Immich/standalone external host). Set once
+  when the row is created and never changed. Device login finds-or-creates on
+  `(userId, type, clientName)`, so this is what binds a returning client to its
+  connection. Not exposed by `GET /connections`.
+- **`name`**, the user-facing label. Starts equal to `clientName`; `PATCH
+  /connections/:id` (the web Connections page's *Rename* action) changes only this.
+  Everything that shows a connection (web, notification settings, backup-status
+  emails) reads `name`.
+
+Matching on `name` instead would make a rename look like a brand-new client:
+the next login from the macOS/Windows app or an Immich/standalone instance would
+create a fresh empty connection, bind its session there, strand the renamed
+connection's repositories (adopt only moves repositories off the *default*
+connection) and split its billing rollup, and the native apps' "delete backup"
+flow would then delete the wrong, empty connection. Clients need no changes:
+they never read connection names.
+
+A client whose identifier itself changes (hostname change, new external URL)
+still gets a new connection, as before renames existed.
+
 ## Types (a code registry)
 
 The set of connection types and their behavior is **code**, not data, only

@@ -346,7 +346,7 @@ describe(AuthService.name, () => {
     });
 
     it('binds a named immich instance for everyone (no flag needed)', async () => {
-      mocks.connection.getByUserTypeName.mockResolvedValue(void 0);
+      mocks.connection.getByUserTypeClientName.mockResolvedValue(void 0);
       mocks.connection.create.mockResolvedValue({ id: 'immich-home' } as never);
 
       await expect(sut.oidcDeviceFlow(jest.fn(), 'immich', 'home-server')).resolves.toEqual({
@@ -365,7 +365,7 @@ describe(AuthService.name, () => {
     });
 
     it('binds a standalone instance for everyone (no flag needed)', async () => {
-      mocks.connection.getByUserTypeName.mockResolvedValue(void 0);
+      mocks.connection.getByUserTypeClientName.mockResolvedValue(void 0);
       mocks.connection.create.mockResolvedValue({ id: 'standalone-nas' } as never);
 
       await expect(sut.oidcDeviceFlow(jest.fn(), 'standalone', 'nas')).resolves.toEqual({
@@ -385,7 +385,7 @@ describe(AuthService.name, () => {
 
     it('creates a restic connection instance when connection-restic is on', async () => {
       mocks.user.getFeatureOverrides.mockResolvedValue([{ flag: 'connection-restic', value: true }]);
-      mocks.connection.getByUserTypeName.mockResolvedValue(void 0);
+      mocks.connection.getByUserTypeClientName.mockResolvedValue(void 0);
       mocks.connection.create.mockResolvedValue({ id: 'restic-connection' } as never);
 
       await expect(sut.oidcDeviceFlow(jest.fn(), 'restic', 'my-laptop')).resolves.toEqual({
@@ -399,9 +399,9 @@ describe(AuthService.name, () => {
       );
     });
 
-    it('reuses an existing connection instance by (type, name)', async () => {
+    it('reuses an existing connection instance by (type, client name)', async () => {
       mocks.user.getFeatureOverrides.mockResolvedValue([{ flag: 'connection-restic', value: true }]);
-      mocks.connection.getByUserTypeName.mockResolvedValue({ id: 'existing-restic' } as never);
+      mocks.connection.getByUserTypeClientName.mockResolvedValue({ id: 'existing-restic' } as never);
 
       await expect(sut.oidcDeviceFlow(jest.fn(), 'restic', 'my-laptop')).resolves.toEqual({
         accessToken,
@@ -500,7 +500,7 @@ describe(AuthService.name, () => {
 
     it('creates a device session bound to the requested connection once approved', async () => {
       mocks.oidc.pollDeviceCode.mockResolvedValue({ status: 'complete', claims } as never);
-      mocks.connection.getByUserTypeName.mockResolvedValue(void 0);
+      mocks.connection.getByUserTypeClientName.mockResolvedValue(void 0);
       mocks.connection.create.mockResolvedValue({ id: 'immich-home' } as never);
 
       await expect(

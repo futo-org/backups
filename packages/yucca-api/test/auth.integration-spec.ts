@@ -624,7 +624,11 @@ describe('AuthController (e2e)', () => {
       await fetch(approveUrl);
     };
 
-    const poll = async (path: string, deviceCode: string, connection: { connectionType?: string } = {}) => {
+    const poll = async (
+      path: string,
+      deviceCode: string,
+      connection: { connectionType?: string; connectionName?: string } = {},
+    ) => {
       const { body } = await request(app.getHttpServer())
         .post(`/api/auth/oidc/device/${path}`)
         .send({ deviceCode, ...connection })
@@ -692,6 +696,37 @@ describe('AuthController (e2e)', () => {
       });
 
       await expect(testUtils.getSessionIds()).resolves.toEqual(sessionIds);
+    });
+
+    it('binds a renamed connection to the client that created it', async () => {
+      const login = async () => {
+        const { deviceCode, userCode } = await authorize();
+        await approve(userCode, 'device-rename-user');
+        const { accessToken } = await poll('token', deviceCode, {
+          connectionType: 'macos',
+          connectionName: 'alice-mac',
+        });
+        return testUtils.getUserByAccessToken(accessToken).then((user) => ({ accessToken, user: user! }));
+      };
+
+      const first = await login();
+      await request(app.getHttpServer())
+        .patch(`/api/connections/${first.user.connectionId}`)
+        .set('Cookie', `yucca-access-token=${first.accessToken}`)
+        .send({ name: 'Work laptop' })
+        .expect(204);
+
+      const second = await login();
+      expect(second.user.connectionId).toBe(first.user.connectionId);
+
+      const { body } = await request(app.getHttpServer())
+        .get('/api/connections')
+        .set('Cookie', `yucca-access-token=${second.accessToken}`)
+        .expect(200);
+      expect(body.connections).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: first.user.connectionId, name: 'Work laptop' })]),
+      );
+      expect(body.connections.filter((connection: { type: string }) => connection.type === 'macos')).toHaveLength(1);
     });
 
     it('fails as expired for a device code the provider does not know', async () => {

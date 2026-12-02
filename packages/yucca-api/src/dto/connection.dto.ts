@@ -28,7 +28,7 @@ const ConnectionCreateRequestSchema = z
   .meta({ id: 'ConnectionCreateRequestDto' });
 
 const ConnectionUpdateRequestSchema = z
-  .object({ name: z.string().max(120) })
+  .object({ name: z.string().trim().min(1).max(120) })
   .meta({ id: 'ConnectionUpdateRequestDto' });
 
 const ConnectionResponseSchema = z.object({ connection: ConnectionSchema }).meta({ id: 'ConnectionResponseDto' });

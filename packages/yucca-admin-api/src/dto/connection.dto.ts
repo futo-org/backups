@@ -7,7 +7,10 @@ const ConnectionAdminSchema = z
     id: z.string(),
     userId: z.string(),
     type: z.string().describe('immich | restic'),
-    name: z.string(),
+    name: z.string().describe('User-facing label; the user can rename it.'),
+    clientName: z
+      .string()
+      .describe('Instance identifier the client sent at device login (e.g. a hostname); never changes.'),
     createdAt: isoDatetimeToDate,
     lastSeenAt: isoDatetimeToDate.nullable(),
   })

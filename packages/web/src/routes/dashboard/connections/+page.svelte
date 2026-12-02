@@ -1,6 +1,10 @@
 <script lang="ts">
+  import { invalidateAll } from "$app/navigation";
   import { CONNECTION_TYPES } from "$lib/components/connections/connection-types";
+  import RenameConnectionModal from "$lib/components/connections/RenameConnectionModal.svelte";
+  import { connectionKeys } from "$lib/services/onboarding.service";
   import {
+    queryClient,
     RelativeTime,
     StackList,
     StackListItem,
@@ -9,11 +13,34 @@
     type ConnectionDto,
     type RepositoryWithMetricsDto,
   } from "@futo-org/backups-api-client";
-  import { Badge, FormatBytes, Heading, Icon, Stack, Text } from "@immich/ui";
-  import { mdiArchiveOutline } from "@mdi/js";
+  import {
+    Badge,
+    FormatBytes,
+    Heading,
+    Icon,
+    Stack,
+    Text,
+    modalManager,
+    type ActionItem,
+  } from "@immich/ui";
+  import { mdiArchiveOutline, mdiPencilOutline } from "@mdi/js";
   import { plural, t } from "svelte-i18n-lingui";
 
   const { data } = $props();
+
+  const renameAction = (connection: ConnectionDto): ActionItem => ({
+    title: $t`Rename`,
+    icon: mdiPencilOutline,
+    onAction: async () => {
+      const renamed = await modalManager.show(RenameConnectionModal, {
+        connection,
+      });
+      if (renamed) {
+        await queryClient.invalidateQueries({ queryKey: connectionKeys.all });
+        await invalidateAll();
+      }
+    },
+  });
 
   const repositoriesByConnection = $derived.by(() => {
     const map = new Map<string, RepositoryWithMetricsDto[]>();
@@ -65,7 +92,10 @@
         {#each connections as connection (connection.id)}
           {@const repositories =
             repositoriesByConnection.get(connection.id) ?? []}
-          <StackListItem title={connection.name}>
+          <StackListItem
+            title={connection.name}
+            actions={[renameAction(connection)]}
+          >
             {#snippet icon()}
               <Icon icon={meta.icon} />
             {/snippet}

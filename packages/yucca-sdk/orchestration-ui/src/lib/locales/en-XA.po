@@ -1937,6 +1937,7 @@ msgstr ""
 msgid "Move {name} up"
 msgstr ""
 
+#: ../../web/src/lib/components/connections/RenameConnectionModal.svelte
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 #: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
 #: src/lib/components/schedules/dialogs/ConfigureScheduleModal.svelte
@@ -2198,6 +2199,10 @@ msgstr ""
 msgid "Online"
 msgstr ""
 
+#: ../../web/src/lib/components/connections/RenameConnectionModal.svelte
+msgid "Only changes how this connection is shown here and in emails. The device keeps backing up to it."
+msgstr ""
+
 #: src/lib/components/ui/PageLayout.svelte
 msgid "Open"
 msgstr ""
@@ -2418,6 +2423,14 @@ msgstr ""
 
 #: src/lib/components/backups/dialogs/RemoveDeletedRepositoryModal.svelte
 msgid "Remove from this machine"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/connections/+page.svelte
+msgid "Rename"
+msgstr ""
+
+#: ../../web/src/lib/components/connections/RenameConnectionModal.svelte
+msgid "Rename connection"
 msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichManageBackupPage.svelte
@@ -3169,6 +3182,10 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Unable to remove this member."
+msgstr ""
+
+#: ../../web/src/lib/components/connections/RenameConnectionModal.svelte
+msgid "Unable to rename this connection."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte

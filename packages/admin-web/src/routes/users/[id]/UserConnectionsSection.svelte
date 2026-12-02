@@ -44,7 +44,12 @@
           {#each connections as connection (connection.id)}
             <TableRow>
               <TableCell><Badge size="small" color="info">{connection.type}</Badge></TableCell>
-              <TableCell class="break-all" title={connection.id}>{connection.name}</TableCell>
+              <TableCell class="break-all" title={connection.id}>
+                {connection.name}
+                {#if connection.clientName !== connection.name}
+                  <span class="text-gray-500 dark:text-gray-400">({connection.clientName})</span>
+                {/if}
+              </TableCell>
               <TableCell title={formatDateTime(connection.createdAt)}>{formatRelative(connection.createdAt)}</TableCell>
               <TableCell title={formatDateTime(connection.lastSeenAt)}
                 >{formatRelative(connection.lastSeenAt)}</TableCell
