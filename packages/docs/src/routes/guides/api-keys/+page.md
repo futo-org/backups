@@ -34,6 +34,7 @@ Other useful calls:
 | Call | What it does |
 | --- | --- |
 | `GET /api/futo-backups/restic-endpoint` | List restic endpoints |
+| `GET /api/futo-backups/restic-endpoint/repositories` | List existing repositories an endpoint can serve; pass one's `id` as `repositoryId` when creating an endpoint to serve it instead of creating a new repository |
 | `POST /api/futo-backups/restic-endpoint/<id>/secret` | Rotate an endpoint's secret |
 | `DELETE /api/futo-backups/restic-endpoint/<id>` | Delete an endpoint; its repository stays in your account |
 

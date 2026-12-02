@@ -11,6 +11,7 @@ export const oidcDeviceIdentity = jest.fn();
 export const oidcDeviceToken = jest.fn();
 export const getRepositories = jest.fn();
 export const getRepository = jest.fn();
+export const listConnections = jest.fn();
 export const refreshSupportLogSessionToken = jest.fn();
 export const updateRepository = jest.fn();
 export const submitMetricBackupStart = jest.fn();

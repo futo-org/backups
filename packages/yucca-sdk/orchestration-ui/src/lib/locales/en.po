@@ -863,6 +863,14 @@ msgstr "Could not reach FUTO Backups. Check your connection."
 msgid "Create A New Backup"
 msgstr "Create A New Backup"
 
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+msgid "Create a new repository"
+msgstr "Create a new repository"
+
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+msgid "Create a new repository, or serve one already in your FUTO Backups account, for example to restore from it on another machine."
+msgstr "Create a new repository, or serve one already in your FUTO Backups account, for example to restore from it on another machine."
+
 #: src/lib/components/schedules/dialogs/CreateScheduleModal.svelte
 msgid "Create A New Schedule"
 msgstr "Create A New Schedule"
@@ -1834,6 +1842,10 @@ msgstr "Logs"
 msgid "Lowercase letters, digits, dashes and underscores. It becomes the username in the restic URL and the repository name in FUTO Backups."
 msgstr "Lowercase letters, digits, dashes and underscores. It becomes the username in the restic URL and the repository name in FUTO Backups."
 
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+msgid "Lowercase letters, digits, dashes and underscores. It becomes the username in the restic URL."
+msgstr "Lowercase letters, digits, dashes and underscores. It becomes the username in the restic URL."
+
 #: ../../web/src/routes/dashboard/+layout.svelte
 msgid "Main"
 msgstr "Main"
@@ -2421,6 +2433,10 @@ msgstr "Report issues"
 #: src/lib/components/schedules/RepositoryPicker.svelte
 msgid "Repositories"
 msgstr "Repositories"
+
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+msgid "Repository"
+msgstr "Repository"
 
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
 msgid "Repository is readable and accessible!"
@@ -3036,6 +3052,18 @@ msgstr "This key is shown only once. Copy it now; if it is lost, revoke it and c
 #: ../../web/src/routes/link/discord/+page.svelte
 msgid "This link is invalid or has expired. Click the support button in Discord to get a new one."
 msgstr "This link is invalid or has expired. Click the support button in Discord to get a new one."
+
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+msgid "This repository belongs to another connection. Clients of the endpoint can delete snapshots that connection made, and pruning from the endpoint can conflict with its own retention."
+msgstr "This repository belongs to another connection. Clients of the endpoint can delete snapshots that connection made, and pruning from the endpoint can conflict with its own retention."
+
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+msgid "This repository is append-only, so the endpoint is too: clients can add snapshots but never delete or prune them."
+msgstr "This repository is append-only, so the endpoint is too: clients can add snapshots but never delete or prune them."
+
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+msgid "This repository is not append-only, so clients of the endpoint can delete and prune its snapshots."
+msgstr "This repository is not append-only, so clients of the endpoint can delete and prune its snapshots."
 
 #: src/lib/components/backups/dialogs/RemoveDeletedRepositoryModal.svelte
 msgid "This repository no longer exists on FUTO Backups. Remove it from this machine? Local settings (paths, schedules) will be removed; no backup data is affected."

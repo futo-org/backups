@@ -1505,7 +1505,7 @@
         ]
       },
       "post": {
-        "description": "Create a FUTO Backups repository and a credential external restic clients use to reach it.",
+        "description": "Create a credential external restic clients use to reach a FUTO Backups repository: a new one, or an existing one given as repositoryId.",
         "operationId": "futoBackupsCreateResticEndpoint",
         "parameters": [],
         "requestBody": {
@@ -1531,6 +1531,29 @@
           }
         },
         "summary": "Create a restic endpoint",
+        "tags": [
+          "ResticEndpoint"
+        ]
+      }
+    },
+    "/api/futo-backups/restic-endpoint/repositories": {
+      "get": {
+        "description": "List the existing repositories in the FUTO Backups account a new restic endpoint can serve, for example to restore from one. Repositories used by the backups of this instance and repositories already served by an endpoint are left out.",
+        "operationId": "futoBackupsGetResticEndpointRepositories",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResticEndpointRepositoryListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List repositories a restic endpoint can serve",
         "tags": [
           "ResticEndpoint"
         ]
@@ -3454,6 +3477,57 @@
           "endpoints"
         ]
       },
+      "ResticEndpointRepositoryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "appendOnly": {
+            "type": "boolean"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "connectionName": {
+            "type": "string"
+          },
+          "connectionType": {
+            "type": "string"
+          },
+          "thisInstance": {
+            "type": "boolean",
+            "description": "The repository belongs to the connection of this instance"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "appendOnly",
+          "sizeBytes",
+          "connectionType",
+          "thisInstance"
+        ]
+      },
+      "ResticEndpointRepositoryListResponseDto": {
+        "type": "object",
+        "properties": {
+          "repositories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResticEndpointRepositoryDto"
+            }
+          }
+        },
+        "required": [
+          "repositories"
+        ]
+      },
       "ResticEndpointCreateRequestDto": {
         "type": "object",
         "properties": {
@@ -3463,7 +3537,12 @@
           },
           "appendOnly": {
             "default": false,
+            "description": "Ignored with repositoryId: the endpoint inherits the append-only setting of that repository",
             "type": "boolean"
+          },
+          "repositoryId": {
+            "description": "An existing repository to serve instead of creating one, from futoBackupsGetResticEndpointRepositories",
+            "type": "string"
           }
         },
         "required": [

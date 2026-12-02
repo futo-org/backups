@@ -1,6 +1,7 @@
 import {
   getResticEndpointBaseUrl,
   getResticEndpointUrl,
+  toResticEndpointName,
 } from '$lib/services/resticEndpoint.service';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -40,5 +41,19 @@ describe('getResticEndpointUrl', () => {
     expect(getResticEndpointUrl('http://nas.local:22677/', 'laptop')).toBe(
       'rest:http://laptop@nas.local:22677/',
     );
+  });
+});
+
+describe('toResticEndpointName', () => {
+  it('turns a repository name into a valid endpoint name', () => {
+    expect(toResticEndpointName('Old Laptop (2024)')).toBe('old-laptop-2024');
+  });
+
+  it('keeps a name that is already valid', () => {
+    expect(toResticEndpointName('nas_backups-2')).toBe('nas_backups-2');
+  });
+
+  it('fits the 63 character limit', () => {
+    expect(toResticEndpointName('a'.repeat(80))).toHaveLength(63);
   });
 });

@@ -11,7 +11,7 @@ export class ResticEndpointTable {
   @Column({ type: 'text' })
   secretHash!: string;
 
-  @Column({ type: 'text' })
+  @Column({ type: 'text', unique: true })
   remoteId!: string;
 
   @Column({ type: 'boolean', default: false })

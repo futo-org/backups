@@ -16,6 +16,7 @@ import {
   ResticEndpointCreateRequestDto,
   ResticEndpointDto,
   ResticEndpointListResponseDto,
+  ResticEndpointRepositoryListResponseDto,
   ResticEndpointSecretResponseDto,
 } from '../dto/resticEndpoint.dto.js';
 import { BackendType, InternalEvent } from '../enum.js';
@@ -24,8 +25,10 @@ import { ResticProxyPool } from '../proxy/resticProxyPool.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
 import { LoggingRepository } from '../repositories/logging.repository.js';
 import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.js';
+import { RepositoryRepository } from '../repositories/repository.repository.js';
 import { ResticEndpointRepository } from '../repositories/resticEndpoint.repository.js';
 import { ResticEndpointTable } from '../schema/tables/resticEndpoint.table.js';
+import { isNotFoundError } from '../utils/errors.js';
 import { yuccaWellKnown } from '../wellKnown.js';
 import { TelemetryService } from './telemetry.service.js';
 
@@ -56,6 +59,7 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
     private readonly logger: LoggingRepository,
     private readonly repository: ResticEndpointRepository,
     private readonly backends: BackendRepository,
+    private readonly backupRepositories: RepositoryRepository,
     private readonly moduleConfig: ModuleConfigRepository,
     private readonly proxyPool: ResticProxyPool,
     private readonly telemetry: TelemetryService,
@@ -98,6 +102,117 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
   }
 
   private async create(dto: ResticEndpointCreateRequestDto): Promise<ResticEndpointSecretResponseDto> {
+    const cloud = await this.requireCloud();
+
+    if (await this.repository.getByName(dto.name)) {
+      throw new ConflictException(`An endpoint named "${dto.name}" already exists`);
+    }
+
+    const repository = dto.repositoryId
+      ? await this.getAttachableRepository(cloud.backend, dto.repositoryId)
+      : await this.createRepository(cloud.backend, dto);
+
+    const secret = randomBytes(32).toString('base64url');
+    const endpoint = await this.repository.create({
+      name: dto.name,
+      secretHash: hashSecret(secret),
+      remoteId: repository.id,
+      appendOnly: repository.worm,
+    });
+
+    this.telemetry.submitStructuredLog('Created restic endpoint', {
+      endpointId: endpoint.id,
+      repositoryId: repository.id,
+      appendOnly: endpoint.appendOnly,
+      existingRepository: dto.repositoryId !== undefined,
+    });
+
+    await this.sync();
+
+    return { endpoint: toDto(endpoint, repository.metrics.sizeBytes), secret };
+  }
+
+  async getAttachableRepositories(): Promise<ResticEndpointRepositoryListResponseDto> {
+    const cloud = await this.requireCloud();
+    const unavailable = await this.getUnavailableRemoteIds();
+
+    const [{ repositories }, { connections }, auth] = await Promise.all([
+      cloud.backend.getRepositories(),
+      cloud.backend.getConnections(),
+      cloud.backend.getAuth(),
+    ]).catch((error: unknown) => {
+      this.logger.error('Failed to list repositories for restic endpoints', error);
+      throw new BadGatewayException('FUTO Backups could not list your repositories');
+    });
+
+    const connectionNames = new Map(connections.map(({ id, name }) => [id, name]));
+
+    return {
+      repositories: repositories
+        .filter(({ id }) => !unavailable.has(id))
+        .map((repository) => ({
+          id: repository.id,
+          name: repository.name,
+          appendOnly: repository.worm,
+          sizeBytes: repository.metrics.sizeBytes,
+          connectionName: connectionNames.get(repository.connectionId),
+          connectionType: repository.connectionType,
+          thisInstance: repository.connectionId === auth.connectionId,
+        }))
+        .toSorted((a, b) => Number(b.thisInstance) - Number(a.thisInstance) || a.name.localeCompare(b.name)),
+    };
+  }
+
+  private async createRepository(backend: YuccaBackend, dto: ResticEndpointCreateRequestDto) {
+    const { repository } = await backend
+      .createRepository({ name: dto.name, worm: dto.appendOnly })
+      .catch((error: unknown) => {
+        this.logger.error('Failed to create the repository for a restic endpoint', error);
+        throw new BadGatewayException('FUTO Backups could not create a repository for this endpoint');
+      });
+
+    return repository;
+  }
+
+  private async getAttachableRepository(backend: YuccaBackend, id: string) {
+    const attached = await this.repository.getByRemoteId(id);
+    if (attached) {
+      throw new ConflictException(`This repository is already served by the endpoint "${attached.name}"`);
+    }
+
+    const backups = await this.getBackupRemoteIds();
+    if (backups.has(id)) {
+      throw new BadRequestException('This repository holds the backups of this instance and cannot be served');
+    }
+
+    const { repository } = await backend.getRepository(id).catch((error: unknown) => {
+      if (isNotFoundError(error)) {
+        throw new NotFoundException('Repository not found');
+      }
+
+      this.logger.error('Failed to look up the repository for a restic endpoint', error);
+      throw new BadGatewayException('FUTO Backups could not look up this repository');
+    });
+
+    return repository;
+  }
+
+  private async getUnavailableRemoteIds() {
+    const endpoints = await this.repository.getAll();
+    const backups = await this.getBackupRemoteIds();
+    return new Set([...backups, ...endpoints.map(({ remoteId }) => remoteId)]);
+  }
+
+  private async getBackupRemoteIds() {
+    const repositories = await this.backupRepositories.getAll();
+    return new Set(
+      repositories
+        .filter(({ backendId }) => backendId === REPOSITORY_DEFAULT_CLOUD_UUID)
+        .map(({ remoteId }) => remoteId),
+    );
+  }
+
+  private async requireCloud() {
     if (!this.moduleConfig.get().resticEndpoints) {
       throw new BadRequestException('Restic endpoints are not enabled on this instance');
     }
@@ -107,34 +222,7 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
       throw new BadRequestException('Connect this instance to a FUTO Backups account first');
     }
 
-    if (await this.repository.getByName(dto.name)) {
-      throw new ConflictException(`An endpoint named "${dto.name}" already exists`);
-    }
-
-    const { repository } = await cloud.backend
-      .createRepository({ name: dto.name, worm: dto.appendOnly })
-      .catch((error: unknown) => {
-        this.logger.error('Failed to create the repository for a restic endpoint', error);
-        throw new BadGatewayException('FUTO Backups could not create a repository for this endpoint');
-      });
-
-    const secret = randomBytes(32).toString('base64url');
-    const endpoint = await this.repository.create({
-      name: dto.name,
-      secretHash: hashSecret(secret),
-      remoteId: repository.id,
-      appendOnly: dto.appendOnly,
-    });
-
-    this.telemetry.submitStructuredLog('Created restic endpoint', {
-      endpointId: endpoint.id,
-      repositoryId: repository.id,
-      appendOnly: endpoint.appendOnly,
-    });
-
-    await this.sync();
-
-    return { endpoint: toDto(endpoint, repository.metrics.sizeBytes), secret };
+    return cloud;
   }
 
   async rotateSecret(id: string): Promise<ResticEndpointSecretResponseDto> {

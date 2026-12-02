@@ -58,6 +58,22 @@ Port 22677 accepts only endpoint credentials, so it is safe to publish beyond lo
 4. Select **Save**. The repository is created in your FUTO account straight away.
 5. Copy the repository URL. **Its secret is shown only once.**
 
+## Serve an existing repository
+
+An endpoint can also serve a repository that is already in your FUTO account instead of creating one, for example to restore on a new machine after the old one died, or to reach the repository of an endpoint you deleted.
+
+1. Go to **Restic Endpoints** and select **Create new restic endpoint**.
+2. Under **Repository**, pick the repository. The list leaves out the repositories this container's own backups use and the ones another endpoint already serves.
+3. Check the **Name**: it is filled in from the repository's name and becomes the username in the restic URL. The repository keeps its own name in your FUTO account.
+4. Select **Save** and copy the repository URL.
+
+Skip `restic init`, since the repository already exists, and use the same **repository password** that was used to create it.
+
+The endpoint takes its append-only setting from the repository: an append-only repository can only ever be served append-only, and a normal one cannot be made append-only from here.
+
+> [!WARNING]
+> A repository that is not append-only can be pruned through the endpoint. If it belongs to another connection, such as Immich or another machine, `restic forget` and `restic prune` from the endpoint delete snapshots that connection made and can conflict with its own retention. Use the endpoint to restore, not to manage that repository.
+
 ## Connect restic
 
 On the machine you want to back up:
@@ -102,7 +118,7 @@ Because clients cannot run `restic forget` or `restic prune` against an append-o
 Each endpoint's menu has two actions:
 
 - **Rotate secret** issues a new secret and stops the old one working immediately. Use it if a secret leaks, then give your clients the new URL.
-- **Delete** stops the endpoint's credential working immediately. Its repository and every snapshot in it stay in your FUTO account.
+- **Delete** stops the endpoint's credential working immediately. Its repository and every snapshot in it stay in your FUTO account, and a new endpoint can [serve it again](#serve-an-existing-repository).
 
 ## Security
 

@@ -863,6 +863,14 @@ msgstr ""
 msgid "Create A New Backup"
 msgstr ""
 
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+msgid "Create a new repository"
+msgstr ""
+
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+msgid "Create a new repository, or serve one already in your FUTO Backups account, for example to restore from it on another machine."
+msgstr ""
+
 #: src/lib/components/schedules/dialogs/CreateScheduleModal.svelte
 msgid "Create A New Schedule"
 msgstr ""
@@ -1834,6 +1842,10 @@ msgstr ""
 msgid "Lowercase letters, digits, dashes and underscores. It becomes the username in the restic URL and the repository name in FUTO Backups."
 msgstr ""
 
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+msgid "Lowercase letters, digits, dashes and underscores. It becomes the username in the restic URL."
+msgstr ""
+
 #: ../../web/src/routes/dashboard/+layout.svelte
 msgid "Main"
 msgstr ""
@@ -2420,6 +2432,10 @@ msgstr ""
 
 #: src/lib/components/schedules/RepositoryPicker.svelte
 msgid "Repositories"
+msgstr ""
+
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+msgid "Repository"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
@@ -3035,6 +3051,18 @@ msgstr ""
 
 #: ../../web/src/routes/link/discord/+page.svelte
 msgid "This link is invalid or has expired. Click the support button in Discord to get a new one."
+msgstr ""
+
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+msgid "This repository belongs to another connection. Clients of the endpoint can delete snapshots that connection made, and pruning from the endpoint can conflict with its own retention."
+msgstr ""
+
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+msgid "This repository is append-only, so the endpoint is too: clients can add snapshots but never delete or prune them."
+msgstr ""
+
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+msgid "This repository is not append-only, so clients of the endpoint can delete and prune its snapshots."
 msgstr ""
 
 #: src/lib/components/backups/dialogs/RemoveDeletedRepositoryModal.svelte
