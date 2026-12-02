@@ -104,6 +104,12 @@ public class StatusSummaryTests
         Assert.Equal(StatusAction.None, StatusSummary.For(Input(ActivityPhase.Pruning)).Action);
     }
 
+    [Theory]
+    [InlineData(ActivityPhase.Preparing, "Cancel Backup")]
+    [InlineData(ActivityPhase.BackingUp, "Cancel Backup")]
+    [InlineData(ActivityPhase.Restoring, "Cancel Restore")]
+    public void CancellingNamesWhatItStops(ActivityPhase phase, string label) => Assert.Equal(label, phase.CancelLabel());
+
     [Fact]
     public void ABackupMissingFromTheServiceIsNotCalledProtected()
     {

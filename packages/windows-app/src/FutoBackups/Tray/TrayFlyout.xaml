@@ -67,7 +67,7 @@
             <Button
                 x:Name="CancelButton"
                 HorizontalAlignment="Stretch"
-                Content="{x:Bind s:Text.CommonCancel}"
+                Content="{x:Bind Status.CancelActionLabel, Mode=OneWay}"
                 Visibility="{x:Bind Status.ShowsCancelAction, Mode=OneWay}"
                 Click="Cancel_Click" />
             <Rectangle Height="1" Margin="-16,0" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />

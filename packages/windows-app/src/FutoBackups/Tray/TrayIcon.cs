@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 
+using CommunityToolkit.Mvvm.Input;
+
 using FutoBackups.Core.Strings;
 using FutoBackups.ViewModels;
 
@@ -26,13 +28,10 @@ public sealed class TrayIcon : IDisposable
 
     public TrayIcon(Action open, Action quit)
     {
-        var openItem = new MenuFlyoutItem { Text = Text.TrayOpen };
-        var quitItem = new MenuFlyoutItem { Text = Text.TrayQuit };
-        var helpItem = new MenuFlyoutItem { Text = Text.CommonAppHelp };
-        helpItem.Click += (_, _) => Platform.FileExplorer.OpenUrl(Platform.FileExplorer.HelpUrl);
-        openItem.Click += (_, _) => open();
-        quitItem.Click += (_, _) => quit();
-        backUpOrCancel.Click += (_, _) =>
+        var openItem = NativeMenuItem(Text.TrayOpen, open);
+        var quitItem = NativeMenuItem(Text.TrayQuit, quit);
+        var helpItem = NativeMenuItem(Text.CommonAppHelp, () => Platform.FileExplorer.OpenUrl(Platform.FileExplorer.HelpUrl));
+        backUpOrCancel.Command = new RelayCommand(() =>
         {
             if (!State.ShowsCancelAction)
             {
@@ -42,7 +41,7 @@ public sealed class TrayIcon : IDisposable
 
             open();
             App.Status.CancelCommand.Execute(null);
-        };
+        });
         var menu = new MenuFlyout();
         foreach (var item in new MenuFlyoutItemBase[] { title, lastBackup, nextBackup, new MenuFlyoutSeparator(), backUpOrCancel, openItem, helpItem, new MenuFlyoutSeparator(), quitItem })
         {
@@ -97,6 +96,8 @@ public sealed class TrayIcon : IDisposable
 
     public void ClearNotifications() => icon.ClearNotifications();
 
+    private static MenuFlyoutItem NativeMenuItem(string text, Action run) => new() { Text = text, Command = new RelayCommand(run) };
+
     private void Update()
     {
         var status = State.CompactTitle;
@@ -104,7 +105,7 @@ public sealed class TrayIcon : IDisposable
         title.Text = hasProgress ? string.Format(CultureInfo.CurrentCulture, Text.TrayStatusProgress, status, State.ProgressText) : status;
         lastBackup.Text = string.Format(CultureInfo.CurrentCulture, Text.TrayLastBackup, State.LastBackupText);
         nextBackup.Text = string.Format(CultureInfo.CurrentCulture, Text.TrayNextBackup, State.NextBackup);
-        backUpOrCancel.Text = State.ShowsCancelAction ? Text.CommonCancel : Text.CommonBackUpNow;
+        backUpOrCancel.Text = State.ShowsCancelAction ? State.CancelActionLabel : Text.CommonBackUpNow;
         backUpOrCancel.IsEnabled = State.ShowsCancelAction || State.CanBackUp;
         icon.ToolTipText = hasProgress
             ? string.Format(CultureInfo.CurrentCulture, Text.TrayToolTipProgress, status, State.ProgressText)
