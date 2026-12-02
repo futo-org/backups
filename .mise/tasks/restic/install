@@ -41,7 +41,7 @@ if [ "${1:-}" = windows ]; then
   mkdir -p "$out"
   out=$(cd "$out" && pwd)
   marker="$out/.restic-image"
-  if [ -f "$out/arm64/restic.exe" ] && [ -f "$out/x64/restic.exe" ] && [ "$(cat "$marker" 2>/dev/null)" = "$image" ]; then
+  if [ -f "$out/arm64/restic.exe" ] && [ -f "$out/x64/restic.exe" ] && [ -f "$out/restic-LICENSE" ] && [ "$(cat "$marker" 2>/dev/null)" = "$image" ]; then
     touch "$out/arm64/restic.exe" "$out/x64/restic.exe"
     exit 0
   fi
@@ -53,6 +53,7 @@ if [ "${1:-}" = windows ]; then
     mkdir -p "$out/${pair%%:*}"
     (cd "$source" && CGO_ENABLED=0 GOOS=windows GOARCH=${pair##*:} go build -trimpath -ldflags "-s -w" -tags disable_grpc_modules -o "$out/${pair%%:*}/restic.exe" ./cmd/restic)
   done
+  cp "$source/LICENSE" "$out/restic-LICENSE"
   printf '%s\n' "$image" >"$marker"
   exit 0
 fi

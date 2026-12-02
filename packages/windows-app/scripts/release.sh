@@ -20,6 +20,7 @@ if [ "$stage" = all ] || [ "$stage" = publish ]; then
       test -f "$publish/Helpers/$helper"
     done
     test -f "$publish/LICENSE.txt"
+    grep -qx github.com/restic/restic "$publish/THIRD-PARTY-NOTICES.txt"
   done
 fi
 
@@ -40,6 +41,7 @@ if [ "$stage" = all ] || [ "$stage" = package ]; then
       --packDir "$out/FUTO-Backups-$version-windows-$arch" --mainExe FutoBackups.exe \
       --icon "$package/src/FutoBackups/Assets/AppIcon.ico" --runtime "win-$arch" --channel "win-$arch" --delta None \
       --outputDir "$out/win-$arch" "${sign[@]}" "${notes[@]}"
+    unzip -l "$out/win-$arch"/*-full.nupkg | grep -q "/THIRD-PARTY-NOTICES.txt$"
     rm -rf "$out/FUTO-Backups-$version-windows-$arch"
   done
   (cd "$out" && for dir in win-*; do (cd "$dir" && sha256sum FUTOBackups-*); done > SHA256SUMS)
