@@ -4,9 +4,11 @@ import { EventEmitter } from 'node:events';
 
 jest.unstable_mockModule('@futo-org/backups-api-client', () => import('../../test/mocks/yucca-api-client.js'));
 
-const { createRepository, getRepositories } = await import('@futo-org/backups-api-client');
+const { createRepository, getAuth, getRepositories, getRepository, listConnections } =
+  await import('@futo-org/backups-api-client');
 const { YuccaBackend } = await import('../backends/yucca.backend.js');
 const { BackendType } = await import('../enum.js');
+const { REPOSITORY_DEFAULT_CLOUD_UUID } = await import('../const.js');
 const { ResticEndpointService } = await import('./resticEndpoint.service.js');
 
 const cloudConfiguration = {
@@ -39,6 +41,7 @@ const makeService = ({ enabled = true, connected = true } = {}) => {
     getAll: jest.fn(() => Promise.resolve([...rows])),
     get: jest.fn((id: string) => Promise.resolve(rows.find((row) => row.id === id))),
     getByName: jest.fn((name: string) => Promise.resolve(rows.find((row) => row.name === name))),
+    getByRemoteId: jest.fn((remoteId: string) => Promise.resolve(rows.find((row) => row.remoteId === remoteId))),
     create: jest.fn((values: Omit<Row, 'id' | 'createdAt'>) => {
       const row = { ...values, id: `endpoint-${rows.length + 1}`, createdAt };
       rows.push(row);
@@ -70,6 +73,15 @@ const makeService = ({ enabled = true, connected = true } = {}) => {
     ),
   };
 
+  const backupRepositories = {
+    getAll: jest.fn(() =>
+      Promise.resolve([
+        { remoteId: 'backups-remote', backendId: REPOSITORY_DEFAULT_CLOUD_UUID },
+        { remoteId: 'local-disk', backendId: 'local' },
+      ]),
+    ),
+  };
+
   const moduleConfig = {
     get: jest.fn(() => ({ resticEndpoints: enabled ? { listen: '0.0.0.0:22677' } : undefined })),
   };
@@ -86,6 +98,7 @@ const makeService = ({ enabled = true, connected = true } = {}) => {
     logger as never,
     repository as never,
     backends as never,
+    backupRepositories as never,
     moduleConfig as never,
     proxyPool as never,
     { submitStructuredLog: jest.fn() } as never,
@@ -96,9 +109,11 @@ const makeService = ({ enabled = true, connected = true } = {}) => {
 
 describe(ResticEndpointService.name, () => {
   beforeEach(() => {
-    jest.mocked(createRepository).mockResolvedValue({
-      repository: { id: 'remote-1', name: 'laptop', worm: false, metrics: { sizeBytes: 0 } },
-    } as never);
+    jest
+      .mocked(createRepository)
+      .mockImplementation(({ name, worm }: { name: string; worm: boolean }) =>
+        Promise.resolve({ repository: { id: 'remote-1', name, worm, metrics: { sizeBytes: 0 } } } as never),
+      );
     jest.mocked(getRepositories).mockResolvedValue({
       repositories: [{ id: 'remote-1', metrics: { sizeBytes: 4096 } }],
     } as never);
@@ -107,6 +122,9 @@ describe(ResticEndpointService.name, () => {
   afterEach(() => {
     jest.mocked(createRepository).mockReset();
     jest.mocked(getRepositories).mockReset();
+    jest.mocked(getRepository).mockReset();
+    jest.mocked(listConnections).mockReset();
+    jest.mocked(getAuth).mockReset();
   });
 
   describe('createEndpoint', () => {
@@ -176,6 +194,144 @@ describe(ResticEndpointService.name, () => {
         'could not create a repository',
       );
       expect(rows).toHaveLength(0);
+    });
+  });
+
+  describe('createEndpoint with an existing repository', () => {
+    beforeEach(() => {
+      jest.mocked(getRepository).mockResolvedValue({
+        repository: { id: 'old-laptop', name: 'old-laptop', worm: true, metrics: { sizeBytes: 8192 } },
+      } as never);
+    });
+
+    it('serves the repository without creating one and inherits its append-only setting', async () => {
+      const { service, proxy, rows } = makeService();
+
+      const { endpoint } = await service.createEndpoint({
+        name: 'restore',
+        appendOnly: false,
+        repositoryId: 'old-laptop',
+      });
+
+      expect(createRepository).not.toHaveBeenCalled();
+      expect(endpoint).toEqual(
+        expect.objectContaining({ name: 'restore', appendOnly: true, repositoryId: 'old-laptop', sizeBytes: 8192 }),
+      );
+      expect(proxy.endpoints).toHaveBeenLastCalledWith('yucca-token', [
+        { name: 'restore', secretHash: rows[0].secretHash, repositoryId: 'old-laptop' },
+      ]);
+    });
+
+    it('refuses a repository another endpoint already serves', async () => {
+      const { service, rows } = makeService();
+      await service.createEndpoint({ name: 'laptop', appendOnly: false, repositoryId: 'old-laptop' });
+
+      await expect(
+        service.createEndpoint({ name: 'restore', appendOnly: false, repositoryId: 'old-laptop' }),
+      ).rejects.toThrow('already served by the endpoint "laptop"');
+      expect(rows).toHaveLength(1);
+    });
+
+    it('refuses a repository holding the backups of this instance', async () => {
+      const { service, rows } = makeService();
+
+      await expect(
+        service.createEndpoint({ name: 'restore', appendOnly: false, repositoryId: 'backups-remote' }),
+      ).rejects.toThrow('backups of this instance');
+      expect(getRepository).not.toHaveBeenCalled();
+      expect(rows).toHaveLength(0);
+    });
+
+    it('reports a repository that is not in the account', async () => {
+      const { service, rows } = makeService();
+      jest.mocked(getRepository).mockRejectedValue(Object.assign(new Error('Not Found'), { status: 404 }));
+
+      await expect(
+        service.createEndpoint({ name: 'restore', appendOnly: false, repositoryId: 'missing' }),
+      ).rejects.toThrow('Repository not found');
+      expect(rows).toHaveLength(0);
+    });
+  });
+
+  describe('getAttachableRepositories', () => {
+    it('leaves out the backups of this instance and served repositories, and names connections', async () => {
+      const { service } = makeService();
+      jest.mocked(getRepository).mockResolvedValue({
+        repository: { id: 'served', name: 'served', worm: false, metrics: { sizeBytes: 0 } },
+      } as never);
+      await service.createEndpoint({ name: 'served', appendOnly: false, repositoryId: 'served' });
+      jest.mocked(getRepositories).mockResolvedValue({
+        repositories: [
+          {
+            id: 'photos',
+            name: 'photos',
+            worm: false,
+            connectionId: 'immich',
+            connectionType: 'immich',
+            metrics: { sizeBytes: 3 },
+          },
+          {
+            id: 'served',
+            name: 'served',
+            worm: false,
+            connectionId: 'own',
+            connectionType: 'standalone',
+            metrics: { sizeBytes: 0 },
+          },
+          {
+            id: 'backups-remote',
+            name: 'backups',
+            worm: false,
+            connectionId: 'own',
+            connectionType: 'standalone',
+            metrics: { sizeBytes: 1 },
+          },
+          {
+            id: 'old-laptop',
+            name: 'old-laptop',
+            worm: true,
+            connectionId: 'own',
+            connectionType: 'standalone',
+            metrics: { sizeBytes: 2 },
+          },
+        ],
+      } as never);
+      jest.mocked(listConnections).mockResolvedValue({
+        connections: [
+          { id: 'immich', name: 'Home Immich' },
+          { id: 'own', name: 'nas' },
+        ],
+      } as never);
+      jest.mocked(getAuth).mockResolvedValue({ connectionId: 'own' } as never);
+
+      await expect(service.getAttachableRepositories()).resolves.toEqual({
+        repositories: [
+          {
+            id: 'old-laptop',
+            name: 'old-laptop',
+            appendOnly: true,
+            sizeBytes: 2,
+            connectionName: 'nas',
+            connectionType: 'standalone',
+            thisInstance: true,
+          },
+          {
+            id: 'photos',
+            name: 'photos',
+            appendOnly: false,
+            sizeBytes: 3,
+            connectionName: 'Home Immich',
+            connectionType: 'immich',
+            thisInstance: false,
+          },
+        ],
+      });
+    });
+
+    it('refuses before the instance is connected to FUTO Backups', async () => {
+      const { service } = makeService({ connected: false });
+
+      await expect(service.getAttachableRepositories()).rejects.toThrow('Connect');
     });
   });
 

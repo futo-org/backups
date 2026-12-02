@@ -4,6 +4,7 @@ import { UUIDParamDto } from '../dto/param.dto.js';
 import {
   ResticEndpointCreateRequestDto,
   ResticEndpointListResponseDto,
+  ResticEndpointRepositoryListResponseDto,
   ResticEndpointSecretResponseDto,
 } from '../dto/resticEndpoint.dto.js';
 import { ResticEndpointService } from '../services/resticEndpoint.service.js';
@@ -23,12 +24,25 @@ export class ResticEndpointController {
     return this.service.getEndpoints();
   }
 
+  @Get('/repositories')
+  @ApiOkResponse({ type: ResticEndpointRepositoryListResponseDto })
+  @ApiOperation({
+    operationId: 'futoBackupsGetResticEndpointRepositories',
+    summary: 'List repositories a restic endpoint can serve',
+    description:
+      'List the existing repositories in the FUTO Backups account a new restic endpoint can serve, for example to restore from one. Repositories used by the backups of this instance and repositories already served by an endpoint are left out.',
+  })
+  getResticEndpointRepositories(): Promise<ResticEndpointRepositoryListResponseDto> {
+    return this.service.getAttachableRepositories();
+  }
+
   @Post()
   @ApiCreatedResponse({ type: ResticEndpointSecretResponseDto })
   @ApiOperation({
     operationId: 'futoBackupsCreateResticEndpoint',
     summary: 'Create a restic endpoint',
-    description: 'Create a FUTO Backups repository and a credential external restic clients use to reach it.',
+    description:
+      'Create a credential external restic clients use to reach a FUTO Backups repository: a new one, or an existing one given as repositoryId.',
   })
   createResticEndpoint(@Body() dto: ResticEndpointCreateRequestDto): Promise<ResticEndpointSecretResponseDto> {
     return this.service.createEndpoint(dto);

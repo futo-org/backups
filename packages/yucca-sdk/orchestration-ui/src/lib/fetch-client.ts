@@ -423,12 +423,28 @@ export type ResticEndpointListResponseDto = {
 };
 export type ResticEndpointCreateRequestDto = {
     name: string;
+    /** Ignored with repositoryId: the endpoint inherits the append-only setting of that repository */
     appendOnly?: boolean;
+    /** An existing repository to serve instead of creating one, from futoBackupsGetResticEndpointRepositories */
+    repositoryId?: string;
 };
 export type ResticEndpointSecretResponseDto = {
     endpoint: ResticEndpointDto;
     /** Shown once; only its hash is kept */
     secret: string;
+};
+export type ResticEndpointRepositoryDto = {
+    id: string;
+    name: string;
+    appendOnly: boolean;
+    sizeBytes: number;
+    connectionName?: string;
+    connectionType: string;
+    /** The repository belongs to the connection of this instance */
+    thisInstance: boolean;
+};
+export type ResticEndpointRepositoryListResponseDto = {
+    repositories: ResticEndpointRepositoryDto[];
 };
 export type ScheduleCreateRequestDto = {
     name: string;
@@ -1087,6 +1103,17 @@ export function futoBackupsCreateResticEndpoint(resticEndpointCreateRequestDto: 
         method: "POST",
         body: resticEndpointCreateRequestDto
     })));
+}
+/**
+ * List repositories a restic endpoint can serve
+ */
+export function futoBackupsGetResticEndpointRepositories(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: ResticEndpointRepositoryListResponseDto;
+    }>("/api/futo-backups/restic-endpoint/repositories", {
+        ...opts
+    }));
 }
 /**
  * Rotate a restic endpoint secret

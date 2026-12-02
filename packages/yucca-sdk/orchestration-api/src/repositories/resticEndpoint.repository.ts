@@ -24,6 +24,14 @@ export class ResticEndpointRepository {
     return this.db.selectFrom('futo_backups_restic_endpoints').selectAll().where('name', '=', name).executeTakeFirst();
   }
 
+  getByRemoteId(remoteId: string) {
+    return this.db
+      .selectFrom('futo_backups_restic_endpoints')
+      .selectAll()
+      .where('remoteId', '=', remoteId)
+      .executeTakeFirst();
+  }
+
   getAll() {
     return this.db.selectFrom('futo_backups_restic_endpoints').selectAll().orderBy('createdAt').execute();
   }

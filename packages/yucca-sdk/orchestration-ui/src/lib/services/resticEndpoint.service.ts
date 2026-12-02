@@ -14,6 +14,7 @@ import { gt, msg } from 'svelte-i18n-lingui';
 
 export const resticEndpointKeys = {
   all: ['restic-endpoints'] as const,
+  repositories: ['restic-endpoints', 'repositories'] as const,
 };
 
 export const useResticEndpoints = () =>
@@ -24,6 +25,23 @@ export const useResticEndpoints = () =>
     }),
     () => queryClient,
   );
+
+export const useResticEndpointRepositories = () =>
+  createQuery(
+    () => ({
+      queryKey: resticEndpointKeys.repositories,
+      queryFn: () => sdk.futoBackupsGetResticEndpointRepositories(),
+    }),
+    () => queryClient,
+  );
+
+export const toResticEndpointName = (repositoryName: string) =>
+  repositoryName
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9_-]+/g, '-')
+    .replace(/^[-_]+/, '')
+    .slice(0, 63)
+    .replace(/-+$/, '');
 
 export const getResticEndpointBaseUrl = (
   {

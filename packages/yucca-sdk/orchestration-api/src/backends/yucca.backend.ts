@@ -7,6 +7,7 @@ import {
   getAuth,
   getRepositories,
   getRepository,
+  listConnections,
   refreshSupportLogSessionToken,
   RepositoryCreateRequestDto,
   RepositoryUpdateRequestDto,
@@ -85,6 +86,14 @@ export class YuccaBackend extends Backend {
   }
 
   async deleteRepository() {}
+
+  async getAuth() {
+    return await getAuth(await this.getRequestOptions());
+  }
+
+  async getConnections() {
+    return await listConnections(await this.getRequestOptions());
+  }
 
   async createTicket(dto: TicketCreateRequestDto): Promise<TicketCreateResponseDto> {
     return await createTicket(dto, await this.getRequestOptions());
