@@ -145,11 +145,8 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         this.files = files;
         this.platform = platform;
         this.missingHelperText = missingHelperText;
-        platform.MachineChanged += () => platform.Post(() =>
-        {
-            Tick();
-            OnPropertyChanged(nameof(AttachedUsbDevices));
-        });
+        Machine = platform.Machine();
+        platform.MachineChanged += () => platform.Post(Tick);
         var loaded = AppConfig.Defaults(platform.ComputerName, platform.Home);
         RunRecord? interruptedRun = null;
         try
@@ -201,6 +198,10 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     }
 
     [ObservableProperty] public partial AppConfig Config { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AttachedUsbDevices))]
+    public partial MachineState Machine { get; private set; }
 
     [ObservableProperty] public partial AuthInfo? Account { get; private set; }
 
@@ -315,7 +316,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     public StatusSummary Status => StatusSummary.For(new StatusInput(
         Activity, IsCancelling, Progress, Restore, Config.Folders, Config.LastRun, Config.SchedulePaused, SessionExpired || (SessionLoaded && !HasSession), IsMissingRecoveryKey, ProtectedText, MissingOnService: MissingOnService, MissingHelper: engine is null ? missingHelperText ?? Text.ErrorMissingHelper : null, NextRun: NextRun));
 
-    public IReadOnlyList<UsbDevice> AttachedUsbDevices => platform.Machine().UsbDevices;
+    public IReadOnlyList<UsbDevice> AttachedUsbDevices => Machine.UsbDevices;
 
     public string NextBackupText
     {
@@ -381,6 +382,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public void Tick()
     {
+        Machine = platform.Machine();
         RecomputeNextRun();
         if (shuttingDown || engine is null || Config.RepositoryId is null || Config.Folders.Count == 0 || operationTask is not null || Config.SchedulePaused)
         {
@@ -408,7 +410,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
             return;
         }
 
-        var decision = ScheduledRunDecision.For(Config, DateTimeOffset.Now, TimeZoneInfo.Local, platform.Machine);
+        var decision = ScheduledRunDecision.For(Config, DateTimeOffset.Now, TimeZoneInfo.Local, () => Machine);
         if (decision is ScheduledRunDecision.Wait wait)
         {
             RecordWaitingForConditions(true);

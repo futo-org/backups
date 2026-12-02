@@ -16,7 +16,13 @@ public sealed record UsbDevice(
     public bool IsSameModel(UsbDevice other) => VendorId == other.VendorId && ProductId == other.ProductId;
 }
 
-public sealed record MachineState(bool OnPower, bool OnEthernet, bool HasExternalDisplay, IReadOnlyList<UsbDevice> UsbDevices);
+public sealed record MachineState(bool OnPower, bool OnEthernet, bool HasExternalDisplay, IReadOnlyList<UsbDevice> UsbDevices)
+{
+    public bool Equals(MachineState? other) =>
+        other is not null && OnPower == other.OnPower && OnEthernet == other.OnEthernet && HasExternalDisplay == other.HasExternalDisplay && UsbDevices.SequenceEqual(other.UsbDevices);
+
+    public override int GetHashCode() => HashCode.Combine(OnPower, OnEthernet, HasExternalDisplay, UsbDevices.Count);
+}
 
 public abstract record BackupCondition
 {

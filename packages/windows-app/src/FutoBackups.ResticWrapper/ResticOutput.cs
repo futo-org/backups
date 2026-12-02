@@ -35,7 +35,14 @@ public sealed record Snapshot(
     IReadOnlyList<string> Tags,
     int? TotalFilesProcessed,
     long? TotalBytesProcessed,
-    long? DataAdded);
+    long? DataAdded)
+{
+    public bool Equals(Snapshot? other) =>
+        other is not null && Id == other.Id && ShortId == other.ShortId && Time == other.Time && Paths.SequenceEqual(other.Paths) && Hostname == other.Hostname
+        && Tags.SequenceEqual(other.Tags) && TotalFilesProcessed == other.TotalFilesProcessed && TotalBytesProcessed == other.TotalBytesProcessed && DataAdded == other.DataAdded;
+
+    public override int GetHashCode() => HashCode.Combine(Id, Time);
+}
 
 public sealed record ResticKey(string Id, bool Current);
 

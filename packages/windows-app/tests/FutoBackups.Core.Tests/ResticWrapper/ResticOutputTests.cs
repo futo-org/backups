@@ -53,6 +53,23 @@ public class ResticOutputTests
     }
 
     [Fact]
+    public void TheSameSnapshotListedTwiceIsEqual()
+    {
+        const string listing = """[{"id":"abc123","short_id":"abc","time":"2026-11-27T10:15:30+00:00","paths":["C:\\Data"],"hostname":"pc","tags":["futo"]}]""";
+
+        Assert.Equal(ResticOutput.ParseSnapshots(listing), ResticOutput.ParseSnapshots(listing));
+    }
+
+    [Fact]
+    public void SnapshotsOfDifferentPathsAreNotEqual()
+    {
+        var first = ResticOutput.ParseSnapshots("""[{"id":"abc123","short_id":"abc","time":"2026-11-27T10:15:30+00:00","paths":["C:\\Data"],"hostname":"pc"}]""");
+        var second = ResticOutput.ParseSnapshots("""[{"id":"abc123","short_id":"abc","time":"2026-11-27T10:15:30+00:00","paths":["C:\\Other"],"hostname":"pc"}]""");
+
+        Assert.NotEqual(first, second);
+    }
+
+    [Fact]
     public void AnUnreadableSnapshotTimeNamesTheSnapshot()
     {
         var error = Assert.Throws<UnreadableSnapshotTimeException>(() => ResticOutput.ParseSnapshots("""[{"id":"abc123","short_id":"abc","time":"yesterday","paths":[],"hostname":"pc"}]"""));
