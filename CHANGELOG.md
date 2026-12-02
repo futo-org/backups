@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.29.1](https://github.com/futo-org/backups/compare/v1.29.0...v1.29.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **otel:** export up to 20000 series per metric ([#424](https://github.com/futo-org/backups/issues/424)) ([d90d7c0](https://github.com/futo-org/backups/commit/d90d7c013955f968ead81ea5d173a1569a4c7314))
+* **windows app:** list only plugged-in USB devices by name ([#428](https://github.com/futo-org/backups/issues/428)) ([ba56faa](https://github.com/futo-org/backups/commit/ba56faa0cd81dcb3f2ab1ae6dba7c923a1b63465))
+* **windows app:** performance fixes ([#427](https://github.com/futo-org/backups/issues/427)) ([1b4fa86](https://github.com/futo-org/backups/commit/1b4fa865b7ec65b9631f52faf5638127da0d1458))
+* **windows app:** stop File Explorer flickering as it opens ([#426](https://github.com/futo-org/backups/issues/426)) ([ecbd8f1](https://github.com/futo-org/backups/commit/ecbd8f1b4c5c00b7688277bf64161cf98949e2f5))
+* **windows app:** text box focus and dialog button styling ([#429](https://github.com/futo-org/backups/issues/429)) ([9ab72f1](https://github.com/futo-org/backups/commit/9ab72f1fd88e52cda27f1d826fbd2f46cbf68923))
+
 ## [1.29.0](https://github.com/futo-org/backups/compare/v1.28.0...v1.29.0) (2026-12-01)
 
 
