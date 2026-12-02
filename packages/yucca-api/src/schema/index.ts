@@ -1,5 +1,6 @@
 import { Database } from '@immich/sql-tools';
 import { audit_action_enum, ticket_action_enum } from './enums.js';
+import { connections_default_client_name } from './functions.js';
 import { AuditLogTable } from './tables/auditLog.table.js';
 import { BackupNotificationPreferencesTable } from './tables/backupNotificationPreferences.table.js';
 import { BillingAccountTable } from './tables/billingAccount.table.js';
@@ -68,7 +69,7 @@ export class ImmichDatabase {
     ConnectionBackupNotificationPreferencesTable,
   ];
 
-  functions = [];
+  functions = [connections_default_client_name];
 
   enum = [ticket_action_enum, audit_action_enum];
 }
