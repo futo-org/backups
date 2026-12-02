@@ -21,11 +21,12 @@ if [ -n "$missing" ]; then
   exit 1
 fi
 
-if [ ! -f "$jsign" ]; then
+jsign_checksum="$jsign_sha256 *$jsign"
+if ! sha256sum -c --status - <<< "$jsign_checksum" 2> /dev/null; then
   mkdir -p "$(dirname "$jsign")"
   curl -fsSL --retry 3 "https://github.com/ebourg/jsign/releases/download/$jsign_version/jsign-$jsign_version.jar" -o "$jsign"
 fi
-echo "$jsign_sha256 *$jsign" | sha256sum -c --quiet -
+sha256sum -c --quiet - <<< "$jsign_checksum"
 
 session=$(AWS_ACCESS_KEY_ID="$WINDOWS_CODE_SIGNING__AWS_ACCESS_KEY_ID" \
   AWS_SECRET_ACCESS_KEY="$WINDOWS_CODE_SIGNING__AWS_SECRET_ACCESS_KEY" \
