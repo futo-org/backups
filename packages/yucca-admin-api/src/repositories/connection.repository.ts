@@ -29,7 +29,11 @@ export class ConnectionRepository {
 
     return (
       existing ??
-      (await this.db.insertInto('connections').values({ userId, type, name }).returningAll().executeTakeFirstOrThrow())
+      (await this.db
+        .insertInto('connections')
+        .values({ userId, type, name, clientName: name })
+        .returningAll()
+        .executeTakeFirstOrThrow())
     );
   }
 }

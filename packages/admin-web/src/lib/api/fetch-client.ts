@@ -95,7 +95,10 @@ export type ConnectionAdminDto = {
     userId: string;
     /** immich | restic */
     "type": string;
+    /** User-facing label; the user can rename it. */
     name: string;
+    /** Instance identifier the client sent at device login (e.g. a hostname); never changes. */
+    clientName: string;
     createdAt: string;
     lastSeenAt: string | null;
 };

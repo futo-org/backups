@@ -1937,6 +1937,7 @@ msgstr "Move {name} down"
 msgid "Move {name} up"
 msgstr "Move {name} up"
 
+#: ../../web/src/lib/components/connections/RenameConnectionModal.svelte
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 #: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
 #: src/lib/components/schedules/dialogs/ConfigureScheduleModal.svelte
@@ -2198,6 +2199,10 @@ msgstr "One email per matching backup."
 msgid "Online"
 msgstr "Online"
 
+#: ../../web/src/lib/components/connections/RenameConnectionModal.svelte
+msgid "Only changes how this connection is shown here and in emails. The device keeps backing up to it."
+msgstr "Only changes how this connection is shown here and in emails. The device keeps backing up to it."
+
 #: src/lib/components/ui/PageLayout.svelte
 msgid "Open"
 msgstr "Open"
@@ -2419,6 +2424,14 @@ msgstr "Remove from family"
 #: src/lib/components/backups/dialogs/RemoveDeletedRepositoryModal.svelte
 msgid "Remove from this machine"
 msgstr "Remove from this machine"
+
+#: ../../web/src/routes/dashboard/connections/+page.svelte
+msgid "Rename"
+msgstr "Rename"
+
+#: ../../web/src/lib/components/connections/RenameConnectionModal.svelte
+msgid "Rename connection"
+msgstr "Rename connection"
 
 #: src/lib/components/integrations/immich/ImmichManageBackupPage.svelte
 msgid "Report An Issue"
@@ -3170,6 +3183,10 @@ msgstr "Unable to link your Discord account."
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Unable to remove this member."
 msgstr "Unable to remove this member."
+
+#: ../../web/src/lib/components/connections/RenameConnectionModal.svelte
+msgid "Unable to rename this connection."
+msgstr "Unable to rename this connection."
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Unable to revoke this invite."

@@ -157,7 +157,7 @@ export const newConnectionRepositoryMock = (): jest.Mocked<RepositoryInterface<C
     create: jest.fn(),
     getById: jest.fn(),
     getByUser: jest.fn(),
-    getByUserTypeName: jest.fn(),
+    getByUserTypeClientName: jest.fn(),
     getOrCreateDefault: jest.fn(),
     touchLastSeen: jest.fn(),
     update: jest.fn(),

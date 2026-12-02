@@ -1,7 +1,14 @@
-import { Column, ForeignKeyColumn, type Generated, Table } from '@immich/sql-tools';
+import { Column, ForeignKeyColumn, type Generated, Table, TriggerFunction } from '@immich/sql-tools';
+import { connections_default_client_name } from '../functions.js';
 import { UserTable } from './user.table.js';
 
 @Table({ name: 'connections' })
+@TriggerFunction({
+  timing: 'before',
+  actions: ['insert'],
+  scope: 'row',
+  function: connections_default_client_name,
+})
 export class ConnectionTable {
   @Column({ primary: true, type: 'uuid', default: () => 'gen_random_uuid()' })
   id!: Generated<string>;
@@ -14,6 +21,9 @@ export class ConnectionTable {
 
   @Column()
   name!: string;
+
+  @Column()
+  clientName!: string;
 
   @Column({ type: 'timestamp with time zone', default: () => 'now()' })
   createdAt!: Generated<Date>;

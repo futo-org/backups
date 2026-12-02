@@ -119,7 +119,11 @@ export const testUtils = {
     userId: string,
     { type = 'immich', name = 'Immich' }: Partial<{ type: string; name: string }> = {},
   ) => {
-    return getDb().insertInto('connections').values({ userId, type, name }).returningAll().executeTakeFirstOrThrow();
+    return getDb()
+      .insertInto('connections')
+      .values({ userId, type, name, clientName: name })
+      .returningAll()
+      .executeTakeFirstOrThrow();
   },
 
   createRepository: async (

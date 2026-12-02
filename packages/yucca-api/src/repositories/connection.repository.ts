@@ -8,8 +8,12 @@ import { ConnectionTable } from 'src/schema/tables/connection.table.js';
 export class ConnectionRepository {
   constructor(@InjectKysely() private db: Kysely<DB>) {}
 
-  create(connection: Insertable<ConnectionTable>) {
-    return this.db.insertInto('connections').values(connection).returningAll().executeTakeFirstOrThrow();
+  create(connection: Omit<Insertable<ConnectionTable>, 'clientName'>) {
+    return this.db
+      .insertInto('connections')
+      .values({ ...connection, clientName: connection.name })
+      .returningAll()
+      .executeTakeFirstOrThrow();
   }
 
   getById(id: string) {
@@ -51,13 +55,13 @@ export class ConnectionRepository {
       .execute();
   }
 
-  getByUserTypeName(userId: string, type: string, name: string) {
+  getByUserTypeClientName(userId: string, type: string, clientName: string) {
     return this.db
       .selectFrom('connections')
       .selectAll()
       .where('userId', '=', userId)
       .where('type', '=', type)
-      .where('name', '=', name)
+      .where('clientName', '=', clientName)
       .executeTakeFirst();
   }
 

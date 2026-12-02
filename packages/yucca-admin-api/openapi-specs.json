@@ -2418,7 +2418,12 @@
             "description": "immich | restic"
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "User-facing label; the user can rename it."
+          },
+          "clientName": {
+            "type": "string",
+            "description": "Instance identifier the client sent at device login (e.g. a hostname); never changes."
           },
           "createdAt": {
             "example": "2024-01-01T00:00:00.000Z",
@@ -2439,6 +2444,7 @@
           "userId",
           "type",
           "name",
+          "clientName",
           "createdAt",
           "lastSeenAt"
         ]

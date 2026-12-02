@@ -123,15 +123,29 @@ describe('ConnectionController (e2e)', () => {
       );
     });
 
-    it.each([{}, { name: 42 }, { name: 'x'.repeat(121) }])('rejects an invalid body %j', async (dto) => {
+    it.each([{}, { name: 42 }, { name: '' }, { name: '   ' }, { name: 'x'.repeat(121) }])(
+      'rejects an invalid body %j',
+      async (dto) => {
+        await request(app.getHttpServer())
+          .patch(`/api/connections/${connection.id}`)
+          .set('Cookie', cookie())
+          .send(dto)
+          .expect(400);
+
+        const { body } = await request(app.getHttpServer()).get('/api/connections').set('Cookie', cookie()).expect(200);
+        expect(body.connections[0].name).toBe('Immich');
+      },
+    );
+
+    it('trims the new name', async () => {
       await request(app.getHttpServer())
         .patch(`/api/connections/${connection.id}`)
         .set('Cookie', cookie())
-        .send(dto)
-        .expect(400);
+        .send({ name: '  Family photos  ' })
+        .expect(204);
 
       const { body } = await request(app.getHttpServer()).get('/api/connections').set('Cookie', cookie()).expect(200);
-      expect(body.connections[0].name).toBe('Immich');
+      expect(body.connections[0].name).toBe('Family photos');
     });
 
     it('404s for a missing connection', async () => {

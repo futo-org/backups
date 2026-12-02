@@ -377,7 +377,7 @@ export class AuthService {
     }
 
     const name = connectionName?.trim() || connectionType;
-    const existing = await this.connection.getByUserTypeName(userId, connectionType, name);
+    const existing = await this.connection.getByUserTypeClientName(userId, connectionType, name);
     const connection = existing ?? (await this.connection.create({ userId, type: connectionType, name }));
     return connection.id;
   }
