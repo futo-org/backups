@@ -38,6 +38,10 @@ export class ModuleConfigRepository implements BeforeApplicationShutdown {
     await release?.();
   }
 
+  isClustered() {
+    return this.config.requireLock === true && this.config.onInternalEvent !== undefined;
+  }
+
   hasLock() {
     return this.releaseLock !== undefined || !this.config.requireLock;
   }

@@ -56,7 +56,7 @@ export class BootstrapService implements OnApplicationBootstrap, BeforeApplicati
       await this.initialiseState();
       await this.configService.bootstrap();
       await this.schedule.bootstrap();
-      await this.jobService.bootstrap();
+      await this.reconcileJobs();
       await this.integrations.bootstrap();
       await this.resticEndpoints.bootstrap();
 
@@ -76,6 +76,16 @@ export class BootstrapService implements OnApplicationBootstrap, BeforeApplicati
       this.logger.error('Failed to initialise FUTO Backups with cause:', error);
       this.bootstrap.markFailed(error);
     }
+  }
+
+  // a replica restarting while others run is no cold start: the queue they accepted is still wanted
+  private async reconcileJobs() {
+    if (this.moduleConfig.isClustered()) {
+      await this.jobService.takeOver();
+      return;
+    }
+
+    await this.jobService.bootstrap();
   }
 
   beforeApplicationShutdown() {

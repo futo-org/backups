@@ -33,14 +33,14 @@ const done = () => Promise.resolve();
 const connections: Array<Kysely<DB>> = [];
 const shutdowns: Array<() => Promise<void>> = [];
 
-const startInstance = async () => {
+const startInstance = async ({ clustered = false } = {}) => {
   const db = connect();
   connections.push(db);
 
   const database = new DatabaseRepository(db, new StorageRepository(), LoggingRepository.create());
   jest.spyOn(database, 'runMigrations').mockResolvedValue();
   const moduleConfig = new ModuleConfigRepository(
-    { statePath: '/nonexistent', requireLock: true } as never,
+    { statePath: '/nonexistent', requireLock: true, onInternalEvent: clustered ? () => {} : undefined } as never,
     { emit: () => true } as never,
   );
   const jobService = {
@@ -123,6 +123,18 @@ describe('leadership', () => {
     expect(leader.jobService.stepDown).toHaveBeenCalledTimes(1);
     expect(leader.moduleConfig.hasLock()).toBe(true);
     await expect(lockHolders()).resolves.toBe(1);
+  }, 30_000);
+
+  it('reconciles like a takeover when it starts as the leader of a cluster', async () => {
+    const standalone = await startInstance();
+    expect(standalone.jobService.bootstrap).toHaveBeenCalledTimes(1);
+    expect(standalone.jobService.takeOver).not.toHaveBeenCalled();
+    await shutdowns.pop()?.();
+
+    const clustered = await startInstance({ clustered: true });
+    expect(clustered.moduleConfig.hasLock()).toBe(true);
+    expect(clustered.jobService.takeOver).toHaveBeenCalledTimes(1);
+    expect(clustered.jobService.bootstrap).not.toHaveBeenCalled();
   }, 30_000);
 
   it('keeps leadership through a restore that drops its lock connection, without reconciling jobs', async () => {
