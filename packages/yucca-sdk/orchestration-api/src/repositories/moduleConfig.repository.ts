@@ -32,6 +32,12 @@ export class ModuleConfigRepository implements BeforeApplicationShutdown {
     this.releaseLock = undefined;
   }
 
+  async releaseHeldLock() {
+    const release = this.releaseLock;
+    this.releaseLock = undefined;
+    await release?.();
+  }
+
   hasLock() {
     return this.releaseLock !== undefined || !this.config.requireLock;
   }

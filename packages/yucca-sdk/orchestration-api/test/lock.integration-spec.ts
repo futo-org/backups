@@ -41,7 +41,7 @@ const startWorker = (name = databaseName, onClose?: () => void) => {
     db,
     database,
     async holdLock(onLost?: () => void, heartbeatMs?: number) {
-      const release = await database.holdLock(LEADER_LOCK, onLost, heartbeatMs);
+      const release = await database.holdLock(LEADER_LOCK, { onLost, heartbeatMs });
       if (release) {
         releases.push(release);
       }

@@ -5,6 +5,7 @@ import { JobRepository } from '../repositories/job.repository.js';
 import { LoggingRepository } from '../repositories/logging.repository.js';
 import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.js';
 import { getDatabaseBackupFileName } from '../utils/restic.js';
+import { BootstrapService } from './bootstrap.service.js';
 import { ConfigService } from './config.service.js';
 import { RepositoryService } from './repository.service.js';
 import { ResticEndpointService } from './resticEndpoint.service.js';
@@ -21,6 +22,7 @@ export class YuccaService {
     private readonly config: ConfigService,
     private readonly resticEndpoints: ResticEndpointService,
     private readonly logger: LoggingRepository,
+    private readonly bootstrap: BootstrapService,
   ) {
     this.logger.setContext(YuccaService.name);
   }
@@ -35,6 +37,10 @@ export class YuccaService {
 
   setImmichIntegration(immichIntegration: ImmichIntegration) {
     this.moduleConfig.update({ immichIntegration });
+  }
+
+  withLeadershipPaused<T>(work: () => Promise<T>): Promise<T> {
+    return this.bootstrap.withLeadershipPaused(work);
   }
 
   emit(event: GatewayEvent) {

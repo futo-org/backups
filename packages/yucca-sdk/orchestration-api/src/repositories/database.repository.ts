@@ -15,6 +15,12 @@ import { DB } from '../schema/index.js';
 import { LoggingRepository } from './logging.repository.js';
 import { StorageRepository } from './storage.repository.js';
 
+export type HoldLockOptions = {
+  onLost?: () => void;
+  isPaused?: () => boolean;
+  heartbeatMs?: number;
+};
+
 @Injectable()
 export class DatabaseRepository {
   constructor(
@@ -27,8 +33,7 @@ export class DatabaseRepository {
 
   holdLock(
     key: string,
-    onLost?: () => void,
-    heartbeatMs = LOCK_HEARTBEAT_MS,
+    { onLost, isPaused, heartbeatMs = LOCK_HEARTBEAT_MS }: HoldLockOptions = {},
   ): Promise<(() => Promise<void>) | undefined> {
     const acquired = Promise.withResolvers<(() => Promise<void>) | undefined>();
     const released = Promise.withResolvers<'released'>();
@@ -62,6 +67,10 @@ export class DatabaseRepository {
       });
 
       while ((await Promise.race([released.promise, delay(heartbeatMs, 'beat', { ref: false })])) === 'beat') {
+        if (isPaused?.()) {
+          continue;
+        }
+
         if ((await this.stillHolds(key, pid, started, heartbeatMs)) === false) {
           lost.resolve();
           onLost?.();

@@ -19,6 +19,7 @@ import { ScheduleService } from './schedule.service.js';
 export class BootstrapService implements OnApplicationBootstrap, BeforeApplicationShutdown {
   private election?: NodeJS.Timeout;
   private electing?: Promise<boolean>;
+  private pauses = 0;
 
   constructor(
     private readonly logger: LoggingRepository,
@@ -109,7 +110,7 @@ export class BootstrapService implements OnApplicationBootstrap, BeforeApplicati
       return false;
     }
 
-    const release = await this.database.holdLock(LEADER_LOCK, () => this.onLeadershipLost());
+    const release = await this.holdLeaderLock();
     if (!release) {
       return false;
     }
@@ -118,6 +119,43 @@ export class BootstrapService implements OnApplicationBootstrap, BeforeApplicati
     this.logger.log('Acquired leadership, this instance now runs jobs and schedules');
 
     return true;
+  }
+
+  private holdLeaderLock() {
+    return this.database.holdLock(LEADER_LOCK, {
+      onLost: () => this.onLeadershipLost(),
+      isPaused: () => this.pauses > 0,
+    });
+  }
+
+  // a database restore terminates every connection, the leader lock's included, and must not be raced by takeovers
+  async withLeadershipPaused<T>(work: () => Promise<T>): Promise<T> {
+    const wasLeader = this.moduleConfig.get().requireLock === true && this.moduleConfig.hasLock();
+    this.pauses++;
+
+    try {
+      return await work();
+    } finally {
+      this.pauses--;
+      if (wasLeader && this.pauses === 0) {
+        await this.reclaimLeadership();
+      }
+    }
+  }
+
+  private async reclaimLeadership() {
+    try {
+      await this.moduleConfig.releaseHeldLock();
+      const release = await this.holdLeaderLock();
+      if (release) {
+        this.moduleConfig.acquireLock(release);
+        return;
+      }
+
+      this.logger.warn('Another instance took leadership while this one was restoring the database');
+    } catch (error) {
+      this.logger.warn('Failed to reclaim leadership after restoring the database', error);
+    }
   }
 
   private onLeadershipLost() {
@@ -135,6 +173,10 @@ export class BootstrapService implements OnApplicationBootstrap, BeforeApplicati
   }
 
   private async takeOverIfLeaderless() {
+    if (this.pauses > 0) {
+      return;
+    }
+
     try {
       if (await this.elect()) {
         await this.jobService.bootstrap();
