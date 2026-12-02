@@ -1,5 +1,7 @@
+using FutoBackups.Controls;
 using FutoBackups.ViewModels;
 
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
@@ -23,6 +25,7 @@ public sealed partial class OverviewPage : Page
         if (e.Key == VirtualKey.Enter)
         {
             ViewModel.CronDraft = CronBox.Text;
+            TextFocus.Release(CronBox, FocusState.Keyboard);
         }
     }
 }

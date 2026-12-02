@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:s="using:FutoBackups.Core.Strings"
+    Style="{StaticResource DefaultContentDialogStyle}"
     Title="{x:Bind s:Text.FlowSignInTitle}"
     PrimaryButtonText="{x:Bind s:Text.CommonOpenBrowser}"
     SecondaryButtonText="{x:Bind s:Text.CommonCopyCode}"
