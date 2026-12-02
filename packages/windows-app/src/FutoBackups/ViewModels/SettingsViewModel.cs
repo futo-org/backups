@@ -378,6 +378,9 @@ public sealed partial class SettingsViewModel : ModelViewModel
     private static void ReportIssue() => FileExplorer.OpenUrl(FileExplorer.IssuesUrl);
 
     [RelayCommand]
+    private static Task ViewLicencesAsync() => DialogHost.ShowAsync(new LicencesDialog());
+
+    [RelayCommand]
     private static Task CheckForUpdatesAsync() => App.Window?.Content.XamlRoot is { } root ? App.Updater.CheckNowAsync(root) : Task.CompletedTask;
 
     [RelayCommand]

@@ -15,7 +15,7 @@
   <Target
     Name="BuildRestic"
     Inputs="$(HelpersRepositoryRoot)packages\standalone-app\Dockerfile;$(HelpersRepositoryRoot).mise\tasks\restic\install"
-    Outputs="$(HelpersDirectory)arm64\restic.exe;$(HelpersDirectory)x64\restic.exe">
+    Outputs="$(HelpersDirectory)arm64\restic.exe;$(HelpersDirectory)x64\restic.exe;$(HelpersDirectory)restic-LICENSE">
     <Exec Command="mise run restic:install windows &quot;$(HelpersDirectory.TrimEnd('\'))&quot;" WorkingDirectory="$(HelpersRepositoryRoot)" />
   </Target>
 

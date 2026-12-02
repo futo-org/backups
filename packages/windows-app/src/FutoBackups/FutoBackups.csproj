@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
@@ -47,6 +48,32 @@
       <HelperExecutable Include="..\..\build\helpers\$(HelperArch)\*.exe" />
       <Content Include="@(HelperExecutable)" Link="Helpers\%(HelperExecutable.Filename)%(HelperExecutable.Extension)" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
+  </Target>
+
+  <PropertyGroup>
+    <NoticesDirectory>$(MSBuildThisFileDirectory)..\..\build\notices\$(HelperArch)\</NoticesDirectory>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(HelperArch)' != ''">
+    <Content Include="$(NoticesDirectory)THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="WriteNoticeInputs" AfterTargets="ResolveReferences" Condition="'$(HelperArch)' != ''">
+    <ItemGroup>
+      <NoticeInput Include="nuget%09$(NuGetPackageRoot)%(ReferenceCopyLocalPaths.NuGetPackageId)\%(ReferenceCopyLocalPaths.NuGetPackageVersion)" Condition="'%(ReferenceCopyLocalPaths.NuGetPackageVersion)' != '' and '%(ReferenceCopyLocalPaths.ReferenceSourceTarget)' != 'ProjectReference'" />
+      <NoticeInput Include="go%09$(HelpersDirectory)$(HelperArch)\restic.exe%09$(HelpersDirectory)restic-LICENSE" />
+      <NoticeInput Include="go%09$(HelpersDirectory)$(HelperArch)\restic-proxy.exe" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(NoticesDirectory)inputs.tsv" Lines="@(NoticeInput->Distinct())" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
+  <Target
+    Name="GenerateThirdPartyNotices"
+    AfterTargets="WriteNoticeInputs"
+    Condition="'$(HelperArch)' != ''"
+    Inputs="$(HelpersRepositoryRoot).mise\tasks\generate-licenses;$(NoticesDirectory)inputs.tsv;$(HelpersDirectory)$(HelperArch)\restic.exe;$(HelpersDirectory)$(HelperArch)\restic-proxy.exe;$(HelpersDirectory)restic-LICENSE"
+    Outputs="$(NoticesDirectory)THIRD-PARTY-NOTICES.txt">
+    <Exec Command="mise run generate-licenses &quot;$(NoticesDirectory)inputs.tsv&quot; &quot;$(NoticesDirectory)THIRD-PARTY-NOTICES.txt&quot;" WorkingDirectory="$(HelpersRepositoryRoot)" />
   </Target>
 
   <ItemGroup>

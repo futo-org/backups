@@ -473,6 +473,7 @@
   <data name="ScheduleManual" xml:space="preserve"><value>Manual</value><comment>Shown under NEXT BACKUP when backups only run when the user starts them.</comment></data>
   <data name="ScheduleOnlyWhenYouStart" xml:space="preserve"><value>Only when you start a backup</value><comment>Description of a manual schedule.</comment></data>
   <data name="ScheduleWeekly" xml:space="preserve"><value>Weekly</value><comment>Option in the schedule choice. Adjective.</comment></data>
+  <data name="SettingsAbout" xml:space="preserve"><value>About</value><comment>Section heading at the bottom of Settings with information about the app itself.</comment></data>
   <data name="SettingsAdvanced" xml:space="preserve"><value>Advanced</value><comment>Section heading in Settings for settings most people never need to change.</comment></data>
   <data name="SettingsAutomatic" xml:space="preserve"><value>Automatic</value><comment>Choice in the drop-down for the number of simultaneous uploads. The server decides the number.</comment></data>
   <data name="SettingsAutomaticWith" xml:space="preserve"><value>Automatic ({0})</value><comment>Choice in the drop-down for the number of simultaneous uploads. {0} is the number the server recommends.</comment></data>
@@ -541,6 +542,9 @@
   <data name="SettingsHoursTo" xml:space="preserve"><value>to</value><comment>Lower case word between two time pickers, as in from 22:00 to 06:00.</comment></data>
   <data name="SettingsKeepAwake" xml:space="preserve"><value>Keep this PC awake</value><comment>Setting title. Stops the PC going to sleep during a backup.</comment></data>
   <data name="SettingsKeepAwakeHint" xml:space="preserve"><value>Stops this PC from going to sleep on its own during a backup. Closing the lid still puts it to sleep.</value><comment>Description under Keep this PC awake.</comment></data>
+  <data name="SettingsLicence" xml:space="preserve"><value>Licence</value><comment>Accessible name of the box that shows the licence of the software chosen in the licences list.</comment></data>
+  <data name="SettingsLicences" xml:space="preserve"><value>Licences</value><comment>Title of a Settings row and of the dialog that lists the app and the open-source software in it with their licences.</comment></data>
+  <data name="SettingsLicencesHint" xml:space="preserve"><value>The licence of FUTO Backups, and of the open-source software it includes.</value><comment>Description under Licences.</comment></data>
   <data name="SettingsManageAccount" xml:space="preserve"><value>Manage Account</value><comment>Button that opens the account page in the web browser. Verb.</comment></data>
   <data name="SettingsNotifyOnFailure" xml:space="preserve"><value>Notify me if a scheduled backup fails</value></data>
   <data name="SettingsNotifyOnFailureHint" xml:space="preserve"><value>One notification when backups stop working, and none until one succeeds again.</value></data>
@@ -619,6 +623,7 @@
   <data name="SettingsVersion" xml:space="preserve"><value>Version {0}, alpha. This version does not update itself yet.</value><comment>{0} is the version number of the app, such as 0.1.0.</comment></data>
   <data name="SettingsVersionDevelopment" xml:space="preserve"><value>Version {0}, alpha. Updates are off in development builds.</value><comment>{0} is the version number of the app, such as 0.1.0.</comment></data>
   <data name="SettingsVersionUpdating" xml:space="preserve"><value>Version {0}, alpha.</value><comment>{0} is the version number of the app, such as 0.1.0. Shown when the app updates itself.</comment></data>
+  <data name="SettingsViewLicences" xml:space="preserve"><value>View Licences</value><comment>Button that opens the licences dialog. Verb.</comment></data>
   <data name="SettingsWriteOnce" xml:space="preserve"><value>Write-once backup</value><comment>Setting title. A write-once backup can never have its snapshots removed.</comment></data>
   <data name="SettingsWriteOnceConfirmBody" xml:space="preserve"><value>Once written, backups can't be removed, not even by you. Old snapshots are kept for ever, so storage keeps growing. Turning this off later needs confirmation in your browser.</value><comment>Body of the dialog before turning on write-once.</comment></data>
   <data name="SettingsWriteOnceConfirmTitle" xml:space="preserve"><value>Turn on write-once?</value><comment>Title of the dialog before turning on write-once.</comment></data>
