@@ -19,6 +19,7 @@ if [ "$stage" = all ] || [ "$stage" = publish ]; then
     for helper in restic.exe restic-proxy.exe; do
       test -f "$publish/Helpers/$helper"
     done
+    test -f "$publish/LICENSE.txt"
   done
 fi
 
