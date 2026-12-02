@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:s="using:FutoBackups.Core.Strings"
     xmlns:vm="using:FutoBackups.ViewModels"
+    Style="{StaticResource DefaultContentDialogStyle}"
     Title="{x:Bind s:Text.FoldersExcluded}"
     PrimaryButtonText="{x:Bind s:Text.CommonDone}"
     DefaultButton="Primary">

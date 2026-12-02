@@ -6,6 +6,7 @@
     xmlns:s="using:FutoBackups.Core.Strings"
     xmlns:i="using:FutoBackups"
     xmlns:vm="using:FutoBackups.ViewModels"
+    Style="{StaticResource DefaultContentDialogStyle}"
     PrimaryButtonText="{x:Bind ViewModel.RestoreTitle, Mode=OneWay}"
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanRestore, Mode=OneWay}"
     CloseButtonText="{x:Bind s:Text.CommonCancel}"

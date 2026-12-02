@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:s="using:FutoBackups.Core.Strings"
     xmlns:controls="using:FutoBackups.Controls"
+    Style="{StaticResource DefaultContentDialogStyle}"
     Title="{x:Bind s:Text.SettingsUnlinkDialogTitle}"
     PrimaryButtonText="{x:Bind s:Text.SettingsUnlinkButton}"
     CloseButtonText="{x:Bind s:Text.CommonCancel}"
