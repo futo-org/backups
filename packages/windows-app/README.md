@@ -35,10 +35,10 @@ The app reads `releases.win-<arch>.json` from the rolling `windows-feed` release
 `windows-v<version>`, whose SHA-256 the feed pins. A downloaded update installs the next time the app starts, or
 straight away from Check Now when no backup is running.
 
-Feeds are unsigned until the update key exists. Create it once with `mise run win:update-key <path>`: commit
-`packaging/update-public-key.txt` and store the private key as `WINDOWS_UPDATE_PRIVATE_KEY` in the `windows-release`
-environment. From then on releases sign their feeds with `mise run win:sign-feeds`, and apps built with the public key
-refuse a feed whose `.sig` does not verify.
+Releases sign their feeds with `mise run win:sign-feeds`, and apps built with `packaging/update-public-key.txt` refuse
+a feed whose `.sig` does not verify. Release builds fail without that file. `mise run win:update-key <path>` created the
+key pair once; the private key is in Infisical (project yucca, environment global, folder `/ci`) as
+`WINDOWS_UPDATE_PRIVATE_KEY`.
 
 The key is a post-quantum hybrid, ML-DSA-65 (FIPS 204, via BouncyCastle, which works on every supported Windows) with
 ECDSA P-384, laid out like the IETF composite `MLDSA65-ECDSA-P384-SHA512`: both signatures must verify, so the feed

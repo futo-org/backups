@@ -178,9 +178,7 @@ jobs:
       - name: Set the output folder
         run: echo "OUT_DIR=$RUNNER_TEMP/windows-release" >> "$GITHUB_ENV"
 
-      # Without the update key the feed is published unsigned, and only apps built without a key accept it.
       - name: Check the update key
-        id: key
         env:
           WINDOWS_UPDATE_PRIVATE_KEY: ${{ secrets.WINDOWS_UPDATE_PRIVATE_KEY }}
         run: |
@@ -188,19 +186,14 @@ jobs:
           public=packages/windows-app/packaging/update-public-key.txt
           case "$WINDOWS_UPDATE_PRIVATE_KEY" in
             '' | REPLACE_ME)
-              if [ -s "$public" ]; then
-                echo "::error::$public is committed but the windows-release environment is missing WINDOWS_UPDATE_PRIVATE_KEY"
-                exit 1
-              fi
-              echo "::notice::no update key; publishing an unsigned update feed"
-              exit 0
+              echo "::error::the windows-release environment is missing WINDOWS_UPDATE_PRIVATE_KEY"
+              exit 1
               ;;
           esac
           if [ ! -s "$public" ]; then
-            echo "::error::WINDOWS_UPDATE_PRIVATE_KEY is set but $public is not committed"
+            echo "::error::$public is not committed"
             exit 1
           fi
-          echo "present=true" >> "$GITHUB_OUTPUT"
 
       - name: Setup Mise
         uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
@@ -249,7 +242,6 @@ jobs:
           RELEASE_NOTES_FILE="$RUNNER_TEMP/notes.md" mise run win:release "$VERSION" package
 
       - name: Sign the update feeds
-        if: steps.key.outputs.present == 'true'
         working-directory: packages/windows-app
         env:
           WINDOWS_UPDATE_PRIVATE_KEY: ${{ secrets.WINDOWS_UPDATE_PRIVATE_KEY }}
@@ -270,7 +262,6 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           GH_REPO: ${{ github.repository }}
-          SIGNED: ${{ steps.key.outputs.present }}
         run: |
           set -euo pipefail
           if gh release view "windows-v$VERSION" > /dev/null 2>&1; then
@@ -278,10 +269,7 @@ jobs:
             exit 1
           fi
           shopt -s nullglob
-          assets=("$OUT_DIR"/win-*/FUTOBackups-* "$OUT_DIR/SHA256SUMS" "$OUT_DIR"/win-*/releases.win-*.json)
-          if [ "$SIGNED" = true ]; then
-            assets+=("$OUT_DIR"/win-*/releases.win-*.json.sig)
-          fi
+          assets=("$OUT_DIR"/win-*/FUTOBackups-* "$OUT_DIR/SHA256SUMS" "$OUT_DIR"/win-*/releases.win-*.json "$OUT_DIR"/win-*/releases.win-*.json.sig)
           gh release create "windows-v$VERSION" "${assets[@]}" \
             --target "$SHA" \
             --title "FUTO Backups for Windows $VERSION (alpha)" \
@@ -359,11 +347,8 @@ jobs:
             echo "::error::windows-v$VERSION is still a draft; delete it and rerun the workflow"
             exit 1
           fi
-          feeds=(releases.win-arm64.json releases.win-x64.json)
+          feeds=(releases.win-arm64.json releases.win-x64.json releases.win-arm64.json.sig releases.win-x64.json.sig)
           assets=$(gh release view "windows-v$VERSION" --json assets --jq '.assets[].name')
-          if grep -qxF releases.win-x64.json.sig <<< "$assets"; then
-            feeds+=(releases.win-arm64.json.sig releases.win-x64.json.sig)
-          fi
           for asset in "${feeds[@]}"; do
             if ! grep -qxF "$asset" <<< "$assets"; then
               echo "::error::windows-v$VERSION has no $asset asset to publish the feed from"

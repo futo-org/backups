@@ -37,7 +37,7 @@ static void Generate(string publicPath, string privatePath)
 
     Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(publicPath))!);
     File.WriteAllText(publicPath, key.PublicKey + "\n");
-    Console.WriteLine($"Wrote {publicPath}. Store {privatePath} as WINDOWS_UPDATE_PRIVATE_KEY in the windows-release environment, then delete it.");
+    Console.WriteLine($"Wrote {publicPath}. Store {privatePath} as WINDOWS_UPDATE_PRIVATE_KEY in Infisical (project yucca, environment global, folder /ci), then delete it.");
 }
 
 static void Sign(string publicPath, string[] feeds)

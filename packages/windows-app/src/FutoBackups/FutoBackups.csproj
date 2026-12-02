@@ -36,6 +36,10 @@
     <EmbeddedResource Include="..\..\packaging\update-public-key.txt" LogicalName="UpdatePublicKey" />
   </ItemGroup>
 
+  <Target Name="RequireUpdatePublicKey" BeforeTargets="BeforeBuild" Condition="'$(Configuration)' == 'Release' And !Exists('..\..\packaging\update-public-key.txt')">
+    <Error Text="A release build needs packaging/update-public-key.txt" />
+  </Target>
+
   <PropertyGroup>
     <HelperArch Condition="'$(RuntimeIdentifier)' == 'win-arm64'">arm64</HelperArch>
     <HelperArch Condition="'$(RuntimeIdentifier)' == 'win-x64'">x64</HelperArch>
