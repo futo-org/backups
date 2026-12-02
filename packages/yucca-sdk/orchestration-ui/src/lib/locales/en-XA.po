@@ -1692,6 +1692,7 @@ msgstr ""
 msgid "Large libraries can take a while."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/connections/+page.svelte
 #: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
 msgid "Last backup"
 msgstr ""
@@ -1960,6 +1961,7 @@ msgstr ""
 msgid "Never (keep all backups)"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/connections/+page.svelte
 #: src/lib/components/backups/BackupItem.svelte
 msgid "Never backed up"
 msgstr ""
