@@ -105,7 +105,7 @@ public sealed class TrayIcon : IDisposable
         title.Text = hasProgress ? string.Format(CultureInfo.CurrentCulture, Text.TrayStatusProgress, status, State.ProgressText) : status;
         lastBackup.Text = string.Format(CultureInfo.CurrentCulture, Text.TrayLastBackup, State.LastBackupText);
         nextBackup.Text = string.Format(CultureInfo.CurrentCulture, Text.TrayNextBackup, State.NextBackup);
-        backUpOrCancel.Text = State.ShowsCancelAction ? Text.CommonCancel : Text.CommonBackUpNow;
+        backUpOrCancel.Text = State.ShowsCancelAction ? State.CancelActionLabel : Text.CommonBackUpNow;
         backUpOrCancel.IsEnabled = State.ShowsCancelAction || State.CanBackUp;
         icon.ToolTipText = hasProgress
             ? string.Format(CultureInfo.CurrentCulture, Text.TrayToolTipProgress, status, State.ProgressText)

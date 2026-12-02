@@ -317,10 +317,10 @@
   <data name="NotificationSignedOut" xml:space="preserve"><value>FUTO Backups signed you out. To keep backing up this PC, sign in again.</value></data>
   <data name="NotificationStopped" xml:space="preserve"><value>The backup stopped because of an error.</value><comment>First sentence of a Windows notification. A sentence about when it will try again may follow.</comment></data>
   <data name="OverviewAddFolders" xml:space="preserve"><value>Add Folders</value><comment>Accessible name of the button that opens the list of folders. Verb.</comment></data>
-  <data name="OverviewCancelBackup" xml:space="preserve"><value>Cancel Backup</value><comment>Button in a confirmation dialog that stops the running backup. Verb.</comment></data>
+  <data name="OverviewCancelBackup" xml:space="preserve"><value>Cancel Backup</value><comment>Button in a confirmation dialog and tray menu item that stops the running backup. Verb.</comment></data>
   <data name="OverviewCancelBackupBody" xml:space="preserve"><value>FUTO Backups stops safely. No snapshot is made, but what was uploaded is kept and the next backup continues from it.</value></data>
   <data name="OverviewCancelBackupTitle" xml:space="preserve"><value>Cancel the backup?</value><comment>Title of a confirmation dialog. Question.</comment></data>
-  <data name="OverviewCancelRestore" xml:space="preserve"><value>Cancel Restore</value><comment>Button in a confirmation dialog that stops the running restore. Verb.</comment></data>
+  <data name="OverviewCancelRestore" xml:space="preserve"><value>Cancel Restore</value><comment>Button in a confirmation dialog and tray menu item that stops the running restore. Verb.</comment></data>
   <data name="OverviewCancelRestoreBody" xml:space="preserve"><value>FUTO Backups stops restoring. Files it already restored stay where they are.</value></data>
   <data name="OverviewCancelRestoreTitle" xml:space="preserve"><value>Cancel the restore?</value><comment>Title of a confirmation dialog. Question.</comment></data>
   <data name="OverviewCauseChanged" xml:space="preserve"><value>The file changed or was deleted while the backup read it.</value></data>

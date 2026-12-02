@@ -183,4 +183,6 @@ public static class ActivityPhases
     };
 
     public static bool IsCancellable(this ActivityPhase phase) => phase != ActivityPhase.ChangingRecoveryKey;
+
+    public static string CancelLabel(this ActivityPhase phase) => phase == ActivityPhase.Restoring ? Text.OverviewCancelRestore : Text.OverviewCancelBackup;
 }

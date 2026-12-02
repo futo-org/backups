@@ -48,7 +48,7 @@ public sealed partial class StatusViewModel(AppModel model) : ModelViewModel(mod
         var confirmed = await Platform.DialogHost.ConfirmAsync(
             restoring ? Text.OverviewCancelRestoreTitle : Text.OverviewCancelBackupTitle,
             restoring ? Text.OverviewCancelRestoreBody : Text.OverviewCancelBackupBody,
-            restoring ? Text.OverviewCancelRestore : Text.OverviewCancelBackup,
+            CancelActionLabel,
             Text.OverviewKeepGoing);
         if (confirmed)
         {
@@ -101,6 +101,8 @@ public sealed partial class StatusViewModel(AppModel model) : ModelViewModel(mod
     public bool ShowsAddFoldersAction => Summary.Action == StatusAction.AddFolders;
 
     public bool ShowsCancelAction => Summary.Action == StatusAction.Cancel && Model.CanCancelActivity;
+
+    public string CancelActionLabel => Model.Activity?.CancelLabel() ?? string.Empty;
 
     public bool ShowsSignInAction => Summary.Action == StatusAction.SignIn;
 
