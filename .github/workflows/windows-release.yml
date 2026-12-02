@@ -2,7 +2,6 @@ name: Windows Release
 
 # Update feeds live on the rolling `windows-feed` prerelease so the app's feed URL
 # never changes; each `windows-v<version>` keeps a copy so a rerun can repair the feed.
-# Unsigned builds (no Artifact Signing account) make SmartScreen warn on first launch.
 on:
   release:
     types: [published]
@@ -195,6 +194,16 @@ jobs:
             exit 1
           fi
 
+      - name: Check code signing
+        env:
+          WINDOWS_CODE_SIGNING__AWS_REGION: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_REGION }}
+          WINDOWS_CODE_SIGNING__AWS_ACCESS_KEY_ID: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_ACCESS_KEY_ID }}
+          WINDOWS_CODE_SIGNING__AWS_SECRET_ACCESS_KEY: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_SECRET_ACCESS_KEY }}
+          WINDOWS_CODE_SIGNING__KMS_KEY_ALIAS: ${{ secrets.WINDOWS_CODE_SIGNING__KMS_KEY_ALIAS }}
+          WINDOWS_CODE_SIGNING__CERTIFICATE_CHAIN: ${{ secrets.WINDOWS_CODE_SIGNING__CERTIFICATE_CHAIN }}
+          WINDOWS_CODE_SIGNING__TIMESTAMP_URL: ${{ secrets.WINDOWS_CODE_SIGNING__TIMESTAMP_URL }}
+        run: bash packages/windows-app/scripts/sign.sh --check
+
       - name: Setup Mise
         uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
         with:
@@ -206,40 +215,35 @@ jobs:
         working-directory: packages/windows-app
         run: mise run win:release "$VERSION" publish
 
-      - name: Prepare signing
-        env:
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-          ARTIFACT_SIGNING_ENDPOINT: ${{ secrets.ARTIFACT_SIGNING_ENDPOINT }}
-          ARTIFACT_SIGNING_ACCOUNT: ${{ secrets.ARTIFACT_SIGNING_ACCOUNT }}
-          ARTIFACT_SIGNING_PROFILE: ${{ secrets.ARTIFACT_SIGNING_PROFILE }}
-        run: |
-          set -euo pipefail
-          missing=
-          for name in AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET ARTIFACT_SIGNING_ENDPOINT \
-            ARTIFACT_SIGNING_ACCOUNT ARTIFACT_SIGNING_PROFILE; do
-            case "${!name}" in '' | REPLACE_ME) missing="$missing $name" ;; esac
-          done
-          if [ -n "$missing" ]; then
-            echo "::notice::the windows-release environment is missing:${missing}; publishing unsigned packages"
-            exit 0
-          fi
-          jq -n --arg endpoint "$ARTIFACT_SIGNING_ENDPOINT" --arg account "$ARTIFACT_SIGNING_ACCOUNT" --arg profile "$ARTIFACT_SIGNING_PROFILE" \
-            '{Endpoint: $endpoint, CodeSigningAccountName: $account, CertificateProfileName: $profile}' > "$RUNNER_TEMP/signing.json"
-          {
-            echo "ARTIFACT_SIGNING_METADATA=$RUNNER_TEMP/signing.json"
-            echo "AZURE_TENANT_ID=$AZURE_TENANT_ID"
-            echo "AZURE_CLIENT_ID=$AZURE_CLIENT_ID"
-            echo "AZURE_CLIENT_SECRET=$AZURE_CLIENT_SECRET"
-          } >> "$GITHUB_ENV"
-
       - name: Package the installers and update packages
         working-directory: packages/windows-app
+        env:
+          WINDOWS_CODE_SIGNING__AWS_REGION: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_REGION }}
+          WINDOWS_CODE_SIGNING__AWS_ACCESS_KEY_ID: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_ACCESS_KEY_ID }}
+          WINDOWS_CODE_SIGNING__AWS_SECRET_ACCESS_KEY: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_SECRET_ACCESS_KEY }}
+          WINDOWS_CODE_SIGNING__KMS_KEY_ALIAS: ${{ secrets.WINDOWS_CODE_SIGNING__KMS_KEY_ALIAS }}
+          WINDOWS_CODE_SIGNING__CERTIFICATE_CHAIN: ${{ secrets.WINDOWS_CODE_SIGNING__CERTIFICATE_CHAIN }}
+          WINDOWS_CODE_SIGNING__TIMESTAMP_URL: ${{ secrets.WINDOWS_CODE_SIGNING__TIMESTAMP_URL }}
         run: |
           set -euo pipefail
           printf 'Built from v%s.\n' "$VERSION" > "$RUNNER_TEMP/notes.md"
           RELEASE_NOTES_FILE="$RUNNER_TEMP/notes.md" mise run win:release "$VERSION" package
+
+      - name: Check Windows trusts the installers
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem "$env:OUT_DIR/win-*/*-Setup.exe")
+          if ($installers.Count -ne 2) {
+            Write-Output "::error::expected 2 installers, found $($installers.Count)"
+            exit 1
+          }
+          foreach ($installer in $installers) {
+            $signature = Get-AuthenticodeSignature $installer.FullName
+            if ($signature.Status -ne 'Valid') {
+              Write-Output "::error::$($installer.Name) signature is $($signature.Status): $($signature.StatusMessage)"
+              exit 1
+            }
+          }
 
       - name: Sign the update feeds
         working-directory: packages/windows-app
@@ -275,10 +279,6 @@ jobs:
             --title "FUTO Backups for Windows $VERSION (alpha)" \
             --notes "Run FUTOBackups-win-x64-Setup.exe, or FUTOBackups-win-arm64-Setup.exe on an Arm PC. Built from v$VERSION." \
             --latest=false
-
-      - name: Remove the signing material
-        if: always()
-        run: rm -f "$RUNNER_TEMP/signing.json"
 
   feed:
     name: Publish the update feeds

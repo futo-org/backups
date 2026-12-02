@@ -46,3 +46,15 @@ stays safe while either scheme holds. The public key is the ML-DSA-65 public key
 point, the private key the 32-byte ML-DSA-65 seed followed by the P-384 scalar, and a signature the ML-DSA-65
 signature followed by the DER ECDSA signature, each base64. The feed pins every package's SHA-256, so signing the feed
 covers the packages.
+
+## Code signing
+
+`mise run win:release <version> package` always code signs, with Jsign and a key in AWS KMS. It needs `aws`, `java` and
+these values, which releases read from the `windows-release` environment:
+
+- `WINDOWS_CODE_SIGNING__AWS_REGION`
+- `WINDOWS_CODE_SIGNING__AWS_ACCESS_KEY_ID`
+- `WINDOWS_CODE_SIGNING__AWS_SECRET_ACCESS_KEY`
+- `WINDOWS_CODE_SIGNING__KMS_KEY_ALIAS`
+- `WINDOWS_CODE_SIGNING__CERTIFICATE_CHAIN`, the PEM text of the chain
+- `WINDOWS_CODE_SIGNING__TIMESTAMP_URL`

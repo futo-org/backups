@@ -25,10 +25,8 @@ if [ "$stage" = all ] || [ "$stage" = publish ]; then
 fi
 
 if [ "$stage" = all ] || [ "$stage" = package ]; then
-  sign=()
-  if [ -n "${ARTIFACT_SIGNING_METADATA:-}" ]; then
-    sign=(--azureTrustedSignFile "$ARTIFACT_SIGNING_METADATA")
-  fi
+  cd "$package"
+  bash scripts/sign.sh --check
 
   notes=()
   if [ -n "${RELEASE_NOTES_FILE:-}" ]; then
@@ -40,7 +38,7 @@ if [ "$stage" = all ] || [ "$stage" = package ]; then
     DOTNET_ROLL_FORWARD=Major vpk pack --packId FUTOBackups --packVersion "$version" --packTitle "FUTO Backups" --packAuthors FUTO \
       --packDir "$out/FUTO-Backups-$version-windows-$arch" --mainExe FutoBackups.exe \
       --icon "$package/src/FutoBackups/Assets/AppIcon.ico" --runtime "win-$arch" --channel "win-$arch" --delta None \
-      --outputDir "$out/win-$arch" "${sign[@]}" "${notes[@]}"
+      --outputDir "$out/win-$arch" --signTemplate "bash scripts/sign.sh {{file...}}" "${notes[@]}"
     unzip -l "$out/win-$arch"/*-full.nupkg | grep -q "/THIRD-PARTY-NOTICES.txt$"
     rm -rf "$out/FUTO-Backups-$version-windows-$arch"
   done
