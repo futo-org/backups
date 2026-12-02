@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.30.0](https://github.com/futo-org/backups/compare/v1.29.1...v1.30.0) (2026-12-02)
+
+
+### Features
+
+* **connections:** rename connections without rebinding device logins ([#434](https://github.com/futo-org/backups/issues/434)) ([8a47fb7](https://github.com/futo-org/backups/commit/8a47fb7f4b1918150007c9a7a443227753bdf87b))
+* **standalone:** run against external postgres with multiple replicas ([#437](https://github.com/futo-org/backups/issues/437)) ([f889eda](https://github.com/futo-org/backups/commit/f889eda0c260ac5cc966ace7ca6c8672e4581e1b))
+* **standalone:** serve existing repositories from restic endpoints ([#435](https://github.com/futo-org/backups/issues/435)) ([c05641a](https://github.com/futo-org/backups/commit/c05641a8bcb1547f20d3541997b3c97e08e86455))
+* **web:** show repositories under each connection ([#436](https://github.com/futo-org/backups/issues/436)) ([a0f49f3](https://github.com/futo-org/backups/commit/a0f49f31aea7344c5973f6ffc0b2007fd1e30976))
+* **windows app:** ship LICENSE with Windows app & display in-app ([#433](https://github.com/futo-org/backups/issues/433)) ([ba900b9](https://github.com/futo-org/backups/commit/ba900b98c7557f5f3fd659729b761892204b86da))
+
+
+### Bug Fixes
+
+* **windows app:** make tray menu items work ([#431](https://github.com/futo-org/backups/issues/431)) ([720c8d9](https://github.com/futo-org/backups/commit/720c8d9bc59204c6a87975647eb60b0aba57a300))
+
 ## [1.29.1](https://github.com/futo-org/backups/compare/v1.29.0...v1.29.1) (2026-12-02)
 
 
