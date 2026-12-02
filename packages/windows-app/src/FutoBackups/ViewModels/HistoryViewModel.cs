@@ -120,11 +120,11 @@ public sealed partial class HistoryViewModel(AppModel model) : ModelViewModel(mo
     private Task RefreshAsync() => Model.RefreshSnapshotsAsync();
 
     [RelayCommand]
-    private void RevealRestored()
+    private async Task RevealRestoredAsync()
     {
         if (Model.RestoredFolders is [{ } folder, ..])
         {
-            FileExplorer.Reveal(folder);
+            await FileExplorer.RevealAsync(folder);
         }
     }
 

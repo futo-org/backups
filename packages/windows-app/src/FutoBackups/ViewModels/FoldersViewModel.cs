@@ -116,7 +116,7 @@ public sealed partial class FoldersViewModel(AppModel model) : ModelViewModel(mo
     private void RemoveFolder(FolderItem folder) => Model.RemoveFolder(folder.Path);
 
     [RelayCommand]
-    private static void ShowInExplorer(FolderItem folder) => FileExplorer.Open(folder.Path);
+    private static Task ShowInExplorerAsync(FolderItem folder) => FileExplorer.OpenAsync(folder.Path);
 
     [RelayCommand]
     private async Task ExcludeFolderAsync()
