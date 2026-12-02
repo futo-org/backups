@@ -1,4 +1,5 @@
-import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import { BeforeApplicationShutdown, Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import { BOOTSTRAP_LOCK, LEADER_ELECTION_INTERVAL_MS, LEADER_LOCK } from '../const.js';
 import { LegacyStateRepository } from '../legacy-sqlite/legacyState.repository.js';
 import { BootstrapRepository } from '../repositories/bootstrap.repository.js';
 import { ConfigRepository } from '../repositories/config.repository.js';
@@ -15,7 +16,10 @@ import { ResticEndpointService } from './resticEndpoint.service.js';
 import { ScheduleService } from './schedule.service.js';
 
 @Injectable()
-export class BootstrapService implements OnApplicationBootstrap {
+export class BootstrapService implements OnApplicationBootstrap, BeforeApplicationShutdown {
+  private election?: NodeJS.Timeout;
+  private electing?: Promise<boolean>;
+
   constructor(
     private readonly logger: LoggingRepository,
     private readonly database: DatabaseRepository,
@@ -41,21 +45,13 @@ export class BootstrapService implements OnApplicationBootstrap {
         );
       }
 
-      if (this.moduleConfig.get().requireLock && !this.moduleConfig.hasLock()) {
-        const release = await this.database.holdLock('futo_backups_module_config');
-        if (release) {
-          this.moduleConfig.acquireLock(release);
-        }
-      }
+      await this.elect();
 
       if (this.moduleConfig.hasLock()) {
         await discardStateCacheDirectory(this.moduleConfig.get());
       }
 
-      await this.database.runMigrations();
-      await this.legacyState.importFrom(this.moduleConfig.get().statePath);
-
-      await this.config.bootstrap();
+      await this.initialiseState();
       await this.configService.bootstrap();
       await this.schedule.bootstrap();
       await this.jobService.bootstrap();
@@ -73,9 +69,78 @@ export class BootstrapService implements OnApplicationBootstrap {
       }
 
       this.bootstrap.markReady();
+      this.keepElecting();
     } catch (error) {
       this.logger.error('Failed to initialise FUTO Backups with cause:', error);
       this.bootstrap.markFailed(error);
+    }
+  }
+
+  beforeApplicationShutdown() {
+    clearInterval(this.election);
+    this.election = undefined;
+  }
+
+  private async initialiseState() {
+    if (this.moduleConfig.get().requireLock) {
+      await this.database.withSessionLock(BOOTSTRAP_LOCK, () => this.migrateAndSeedState());
+      return;
+    }
+
+    await this.migrateAndSeedState();
+  }
+
+  private async migrateAndSeedState() {
+    await this.database.runMigrations();
+    await this.legacyState.importFrom(this.moduleConfig.get().statePath);
+    await this.config.bootstrap();
+  }
+
+  private elect() {
+    this.electing ??= this.tryAcquireLeadership().finally(() => {
+      this.electing = undefined;
+    });
+
+    return this.electing;
+  }
+
+  private async tryAcquireLeadership() {
+    if (!this.moduleConfig.get().requireLock || this.moduleConfig.hasLock()) {
+      return false;
+    }
+
+    const release = await this.database.holdLock(LEADER_LOCK, () => this.onLeadershipLost());
+    if (!release) {
+      return false;
+    }
+
+    this.moduleConfig.acquireLock(release);
+    this.logger.log('Acquired leadership, this instance now runs jobs and schedules');
+
+    return true;
+  }
+
+  private onLeadershipLost() {
+    this.moduleConfig.loseLock();
+    this.logger.warn('Lost leadership: the database connection holding the leader lock dropped');
+  }
+
+  private keepElecting() {
+    if (!this.moduleConfig.get().requireLock || this.election) {
+      return;
+    }
+
+    this.election = setInterval(() => void this.takeOverIfLeaderless(), LEADER_ELECTION_INTERVAL_MS);
+    this.election.unref();
+  }
+
+  private async takeOverIfLeaderless() {
+    try {
+      if (await this.elect()) {
+        await this.jobService.bootstrap();
+      }
+    } catch (error) {
+      this.logger.warn('Leader election attempt failed', error);
     }
   }
 }

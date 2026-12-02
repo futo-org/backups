@@ -1,12 +1,29 @@
-import { LoggingRepository, OrchestrationApiModule } from '@futo-org/backups-orchestrator-api';
+import {
+  type DatabaseHooks,
+  LoggingRepository,
+  OrchestrationApiModule,
+  YuccaService,
+} from '@futo-org/backups-orchestrator-api';
 import { createPGliteDatabase } from '@futo-org/backups-orchestrator-api/pglite';
+import { createPostgresDatabase, type PostgresEventBus } from '@futo-org/backups-orchestrator-api/postgres';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import express from 'express';
+import type { Dialect } from 'kysely';
 import { ZodValidationPipe } from 'nestjs-zod';
 import { mkdir, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { readEnv } from './env.js';
+import { type Env, readEnv } from './env.js';
+
+type Database = { dialect: Dialect; databaseHooks?: DatabaseHooks; events?: PostgresEventBus };
+
+const openDatabase = async (env: Env): Promise<Database> => {
+  if (env.databaseUrl) {
+    return createPostgresDatabase(env.databaseUrl);
+  }
+
+  return createPGliteDatabase(resolve(env.statePath, 'state-pglite'), env.statePath);
+};
 
 async function bootstrap() {
   const env = readEnv();
@@ -21,7 +38,7 @@ async function bootstrap() {
     await mkdir(env.cachePath, { recursive: true });
   }
 
-  const { dialect, databaseHooks } = await createPGliteDatabase(resolve(env.statePath, 'state-pglite'), env.statePath);
+  const { dialect, databaseHooks, events } = await openDatabase(env);
 
   const app = await NestFactory.create<NestExpressApplication>(
     OrchestrationApiModule.forRootAsync({
@@ -34,6 +51,8 @@ async function bootstrap() {
         resticWalkConcurrency: env.resticWalkConcurrency,
         resticEndpoints: env.resticEndpoints,
         databaseHooks,
+        requireLock: events !== undefined,
+        onInternalEvent: events && ((event) => void events.publish(event)),
       }),
     }),
     { forceCloseConnections: true },
@@ -41,6 +60,8 @@ async function bootstrap() {
 
   const logger = await app.resolve(LoggingRepository);
   logger.setContext('Bootstrap');
+
+  await events?.listen(app.get(YuccaService));
 
   app.enableShutdownHooks();
   app.useGlobalPipes(new ZodValidationPipe());

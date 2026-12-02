@@ -27,7 +27,9 @@
     "@nestjs/swagger": "^12.0.0",
     "@nestjs/websockets": "^12.0.0",
     "kysely": "^0.29.5",
-    "kysely-pglite-dialect": "catalog:"
+    "kysely-pglite-dialect": "catalog:",
+    "kysely-postgres-js": "catalog:",
+    "postgres": "catalog:"
   },
   "peerDependenciesMeta": {
     "@electric-sql/pglite": {
@@ -37,6 +39,12 @@
       "optional": true
     },
     "kysely-pglite-dialect": {
+      "optional": true
+    },
+    "kysely-postgres-js": {
+      "optional": true
+    },
+    "postgres": {
       "optional": true
     }
   },
@@ -124,6 +132,10 @@
     "./pglite": {
       "types": "./dist/pglite.d.ts",
       "default": "./dist/pglite.js"
+    },
+    "./postgres": {
+      "types": "./dist/postgres.d.ts",
+      "default": "./dist/postgres.js"
     }
   }
 }

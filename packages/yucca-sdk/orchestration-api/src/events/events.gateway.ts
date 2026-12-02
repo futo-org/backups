@@ -62,6 +62,12 @@ export type GatewayEvent =
   | {
       type: 'JobCancel';
       jobId: string;
+    }
+  | {
+      type: 'ConfigUpdate';
+    }
+  | {
+      type: 'ResticEndpointsUpdate';
     };
 
 @WebSocketGateway({

@@ -87,7 +87,32 @@ services:
 
 With `docker run`, add `-e RESTIC_WALK_CONCURRENCY=16`. Lower values put less load on the file server but take longer; `1` checks one file at a time.
 
-## Ports and access
+## Use your own PostgreSQL
+
+By default the app keeps its database inside `/data`. To keep it in a PostgreSQL server you run instead, set `YUCCA_DATABASE_URL`:
+
+```yaml
+services:
+  backups:
+    environment:
+      YUCCA_DATABASE_URL: postgres://backups:password@db.example.internal:5432/backups
+```
+
+Add `?sslmode=require` to the URL if your server expects TLS. Point it at the primary directly, such as the `-rw` service of a CloudNativePG cluster, not at a read replica or a connection pooler in transaction mode.
+
+With PostgreSQL, the database holds your settings and your encryption key, not `/data`. Back up the database with your server's own backup tooling, because backing up the app's state folder no longer includes it.
+
+### Run several copies
+
+With `YUCCA_DATABASE_URL` set, you can run more than one copy of the container against the same database, for example several replicas of a Kubernetes Deployment behind one Service. Every copy serves the web app and the API. One copy at a time runs backups and schedules. If it stops, another takes over, usually within seconds and within about half a minute if its machine goes down. A backup that was running on the stopped copy is marked incomplete and runs again at its next scheduled time.
+
+Every copy must see the same files:
+
+- The same `/data`, on a volume they can all write to at once, such as a ReadWriteMany volume. Backup logs are written there.
+- The same folders under `/target` and `/backends`, at the same paths, because any copy may end up running a backup.
+
+`/cache` can stay separate for each copy.
+
 
 The container listens on port 22676. The examples bind it to `127.0.0.1`, so it is reachable only from the machine it runs on. That is deliberate: **the app has no password of its own until you connect a FUTO Backups account**, and anyone who can reach the port before then can configure it.
 

@@ -9,6 +9,7 @@ const schema = z.object({
   HOST: z.string().trim().min(1).default('127.0.0.1'),
   YUCCA_STATE_PATH: z.string().trim().min(1).default(resolve(homedir(), '.yucca')),
   YUCCA_CACHE_PATH: optionalString,
+  YUCCA_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }).optional(),
   YUCCA_WELL_KNOWN_URL: optionalString,
   YUCCA_UI_PATH: optionalString,
   YUCCA_DISABLE_AUTH: z.stringbool().default(false),
@@ -22,6 +23,7 @@ export type Env = {
   host: string;
   statePath: string;
   cachePath?: string;
+  databaseUrl?: string;
   wellKnownUrl?: string;
   uiPath?: string;
   disableAuth: boolean;
@@ -44,6 +46,7 @@ export const readEnv = (source: NodeJS.ProcessEnv = process.env): Env => {
     host: parsed.HOST,
     statePath: resolve(parsed.YUCCA_STATE_PATH),
     cachePath: parsed.YUCCA_CACHE_PATH ? resolve(parsed.YUCCA_CACHE_PATH) : undefined,
+    databaseUrl: parsed.YUCCA_DATABASE_URL,
     wellKnownUrl: parsed.YUCCA_WELL_KNOWN_URL,
     uiPath: parsed.YUCCA_UI_PATH ? resolve(parsed.YUCCA_UI_PATH) : undefined,
     disableAuth: parsed.YUCCA_DISABLE_AUTH,

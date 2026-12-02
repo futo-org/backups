@@ -93,6 +93,7 @@ const makeService = ({ enabled = true, connected = true } = {}) => {
   };
 
   const logger = { setContext: jest.fn(), log: jest.fn(), warn: jest.fn(), error: jest.fn() };
+  const events = { publish: jest.fn() };
 
   const service = new ResticEndpointService(
     logger as never,
@@ -102,9 +103,10 @@ const makeService = ({ enabled = true, connected = true } = {}) => {
     moduleConfig as never,
     proxyPool as never,
     { submitStructuredLog: jest.fn() } as never,
+    events as never,
   );
 
-  return { service, rows, repository, proxy, proxyPool };
+  return { service, rows, repository, proxy, proxyPool, events };
 };
 
 describe(ResticEndpointService.name, () => {
@@ -381,6 +383,42 @@ describe(ResticEndpointService.name, () => {
       await service.removeEndpoint(endpoint.id);
 
       expect(proxy.endpoints).toHaveBeenLastCalledWith('yucca-token', []);
+    });
+  });
+
+  describe('other instances', () => {
+    it.each<[string, (service: ResticEndpointService, id: string) => Promise<unknown>]>([
+      ['rotating a secret', (service, id) => service.rotateSecret(id)],
+      ['removing an endpoint', (service, id) => service.removeEndpoint(id)],
+    ])('are told to resync after %s', async (_, change) => {
+      const { service, events } = makeService();
+      const { endpoint } = await service.createEndpoint({ name: 'laptop', appendOnly: false });
+      events.publish.mockClear();
+
+      await change(service, endpoint.id);
+
+      expect(events.publish).toHaveBeenCalledWith({ type: 'ResticEndpointsUpdate' });
+    });
+
+    it('are told to resync after an endpoint is created', async () => {
+      const { service, events } = makeService();
+
+      await service.createEndpoint({ name: 'laptop', appendOnly: false });
+
+      expect(events.publish).toHaveBeenCalledWith({ type: 'ResticEndpointsUpdate' });
+    });
+
+    it('pushes the endpoint table when another instance changed it', async () => {
+      const { service, proxy, rows } = makeService();
+      await service.createEndpoint({ name: 'laptop', appendOnly: false });
+      rows.push({ ...rows[0], name: 'desktop', secretHash: 'other' });
+
+      await service.onEvent({ type: 'ResticEndpointsUpdate' });
+
+      expect(proxy.endpoints).toHaveBeenLastCalledWith('yucca-token', [
+        expect.objectContaining({ name: 'laptop' }),
+        expect.objectContaining({ name: 'desktop', secretHash: 'other' }),
+      ]);
     });
   });
 

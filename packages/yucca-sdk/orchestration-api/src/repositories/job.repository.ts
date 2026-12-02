@@ -72,6 +72,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
   };
   private stopped = false;
   private activeJobs = new Map<string, PromiseWithResolvers<Job>>();
+  private remoteProgress = new Map<string, JobProgressDto>();
 
   constructor(
     @InjectKysely('orchestrator') private db: Kysely<DB>,
@@ -231,7 +232,9 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       return;
     }
 
-    return { ...toJobDto(job), progress: this.running?.job.id === id ? this.running.ctx?.progress : undefined };
+    const progress = this.running?.job.id === id ? this.running.ctx?.progress : this.remoteProgress.get(id);
+
+    return { ...toJobDto(job), progress };
   }
 
   async persistRunning() {
@@ -368,15 +371,48 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       return;
     }
 
-    if (
-      event.type === 'JobUpdate' &&
-      event.job.status &&
-      finishedStatuses.has(event.job.status) &&
-      this.activeJobs.has(event.jobId)
-    ) {
-      const job = await this.find(event.jobId);
+    if (event.type === 'JobTick') {
+      this.remoteProgress.set(event.jobId, event.progress);
+      return;
+    }
+
+    if (event.type === 'JobUpdate' && event.job.status && finishedStatuses.has(event.job.status)) {
+      this.remoteProgress.delete(event.jobId);
+
+      if (this.activeJobs.has(event.jobId)) {
+        const job = await this.find(event.jobId);
+        if (job) {
+          this.settle(job);
+        }
+      }
+    }
+  }
+
+  async reconcile() {
+    void this.dispatch();
+
+    for (const id of this.activeJobs.keys()) {
+      const job = await this.find(id);
       if (job) {
         this.settle(job);
+      }
+    }
+
+    if (this.remoteProgress.size === 0) {
+      return;
+    }
+
+    const running = await this.db
+      .selectFrom('futo_backups_jobs')
+      .select('id')
+      .where('id', 'in', [...this.remoteProgress.keys()])
+      .where('status', '=', JobStatus.Running)
+      .execute();
+    const stillRunning = new Set(running.map(({ id }) => id));
+
+    for (const id of this.remoteProgress.keys()) {
+      if (!stillRunning.has(id)) {
+        this.remoteProgress.delete(id);
       }
     }
   }
@@ -500,7 +536,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
     this.dispatching = promise;
 
     try {
-      while (!this.stopped) {
+      while (!this.stopped && this.moduleConfig.hasLock()) {
         const job = await this.claim();
         if (!job) {
           break;

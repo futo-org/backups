@@ -28,6 +28,10 @@ export class ModuleConfigRepository implements BeforeApplicationShutdown {
     this.releaseLock = release;
   }
 
+  loseLock() {
+    this.releaseLock = undefined;
+  }
+
   hasLock() {
     return this.releaseLock !== undefined || !this.config.requireLock;
   }

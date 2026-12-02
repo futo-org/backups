@@ -8,6 +8,7 @@ import {
   MIN_CONNECTIONS,
 } from '../dto/config.dto.js';
 import { ConnectionsSource } from '../enum.js';
+import { EventsGateway, GatewayEvent } from '../events/events.gateway.js';
 import { UNTHROTTLED } from '../proxy/resticProxy.js';
 import { ConfigRepository, ResticPlacement } from '../repositories/config.repository.js';
 import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.js';
@@ -21,6 +22,7 @@ export class ConfigService {
     private readonly config: ConfigRepository,
     private readonly moduleConfig: ModuleConfigRepository,
     private readonly repository: RepositoryRepository,
+    private readonly events: EventsGateway,
   ) {}
 
   async bootstrap() {
@@ -30,6 +32,12 @@ export class ConfigService {
     }
 
     this.moduleConfig.update({ throttle: stored });
+  }
+
+  async onEvent(event: GatewayEvent) {
+    if (event.type === 'ConfigUpdate') {
+      await this.bootstrap();
+    }
   }
 
   async getConfig(): Promise<ConfigResponseDto> {
@@ -48,6 +56,8 @@ export class ConfigService {
     if (connections !== undefined) {
       await this.config.setConnectionsOverride(connections);
     }
+
+    this.events.publish({ type: 'ConfigUpdate' });
 
     return this.getConfig();
   }
