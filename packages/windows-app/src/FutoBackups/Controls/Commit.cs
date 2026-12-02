@@ -28,9 +28,14 @@ public static class Commit
         if (target is not TextBox box || args.OldValue is not null) return;
         box.KeyDown += (_, e) =>
         {
-            if (e.Key == VirtualKey.Enter)
+            if (e.Key != VirtualKey.Enter) return;
+            if (!onLostFocus)
             {
-                Run(args.Property == CommandProperty ? GetCommand(box) : GetEnterCommand(box));
+                Run(GetEnterCommand(box));
+            }
+            else if (!TextFocus.Release(box, FocusState.Keyboard))
+            {
+                Run(GetCommand(box));
             }
         };
         if (onLostFocus)

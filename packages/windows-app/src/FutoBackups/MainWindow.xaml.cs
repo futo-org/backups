@@ -1,3 +1,4 @@
+using FutoBackups.Controls;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
@@ -34,6 +35,7 @@ public sealed partial class MainWindow : Window
         Title = Text.CommonAppName;
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        TextFocus.ReleaseWhenPressedOutside(Root);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
         Platform.TaskbarIdentity.Apply(WinRT.Interop.WindowNative.GetWindowHandle(this), Text.CommonAppName);
