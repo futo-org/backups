@@ -47,7 +47,7 @@
             </InfoBar>
 
             <ProgressRing
-                IsActive="True"
+                IsActive="{x:Bind ViewModel.ShowsSnapshotsLoading, Mode=OneWay}"
                 Width="24"
                 Height="24"
                 Margin="0,60"
