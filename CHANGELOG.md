@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.31.0](https://github.com/futo-org/backups/compare/v1.30.0...v1.31.0) (2026-12-03)
+
+
+### Features
+
+* accept ML-DSA-65-ES384 hybrid JWTs alongside ES256 ([#440](https://github.com/futo-org/backups/issues/440)) ([ae81527](https://github.com/futo-org/backups/commit/ae81527bea501c51bcdd5705e0a70c6c66130233))
+
 ## [1.30.0](https://github.com/futo-org/backups/compare/v1.29.1...v1.30.0) (2026-12-02)
 
 
