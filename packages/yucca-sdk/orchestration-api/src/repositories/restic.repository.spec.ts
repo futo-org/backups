@@ -87,6 +87,7 @@ describe(ResticRepository.name, () => {
         env: {
           PATH: process.env.PATH,
           HOME: process.env.HOME,
+          TZ: 'UTC',
           RESTIC_REPOSITORY: repository,
           RESTIC_PASSWORD: Buffer.from(key).toString('hex'),
         },
