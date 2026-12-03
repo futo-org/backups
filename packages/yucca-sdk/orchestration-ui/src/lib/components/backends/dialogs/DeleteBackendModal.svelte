@@ -33,7 +33,8 @@
 
   const references = $derived(query.data);
   const blocked = $derived(
-    !references ||
+    !query.isSuccess ||
+      !references ||
       !references.removable ||
       references.immichIntegration,
   );

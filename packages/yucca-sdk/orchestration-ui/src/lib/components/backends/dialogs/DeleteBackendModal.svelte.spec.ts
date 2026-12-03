@@ -6,6 +6,7 @@ import {
 } from '$lib/fetch-client';
 import { configureYucca } from '$lib/providers';
 import { queryClient } from '$lib/query-client';
+import { backendKeys } from '$lib/services/backend.service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
@@ -148,4 +149,20 @@ it('says nothing else changes for a backend without backups', async () => {
     deleteData: false,
     detachSchedules: false,
   });
+});
+
+it('keeps removal disabled when reloading what uses the backend fails', async () => {
+  queryClient.setQueryDefaults(backendKeys.references('backend-1'), {
+    retry: false,
+  });
+  queryClient.setQueryData(backendKeys.references('backend-1'), references());
+  vi.mocked(futoBackupsGetBackendReferences).mockRejectedValue(
+    new Error('offline'),
+  );
+
+  await render(DeleteBackendModal, { backend, onClose: vi.fn() });
+
+  await expect.element(page.getByText('offline')).toBeVisible();
+  await expect.element(removeButton()).toBeDisabled();
+  expect(futoBackupsDeleteBackend).not.toHaveBeenCalled();
 });
