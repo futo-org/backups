@@ -2598,8 +2598,8 @@ msgid "Remove storage backend"
 msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
-msgid "Remove these backups from the schedules"
-msgstr ""
+#~ msgid "Remove these backups from the schedules"
+#~ msgstr ""
 
 #: src/lib/services/backend.service.ts
 msgid "Removed storage backend \"{name}\""
@@ -3119,8 +3119,8 @@ msgstr ""
 #~ msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
-msgid "Still used by the backup schedules: {schedules}."
-msgstr ""
+#~ msgid "Still used by the backup schedules: {schedules}."
+#~ msgstr ""
 
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "Stop sending FUTO Backups news and announcements to {0}?"
@@ -3271,6 +3271,10 @@ msgstr ""
 
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
 msgid "There is no backup here"
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "These backups will also be taken out of the schedules that use them: {schedules}."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte

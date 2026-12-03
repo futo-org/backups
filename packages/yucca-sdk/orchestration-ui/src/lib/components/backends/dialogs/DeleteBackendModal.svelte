@@ -27,7 +27,6 @@
   const { backend, onClose }: Props = $props();
 
   let deleteData = $state(false);
-  let detachSchedules = $state(false);
 
   const query = useBackendReferences(() => backend.id);
   const mutation = useDeleteBackend();
@@ -36,13 +35,18 @@
   const blocked = $derived(
     !references ||
       !references.removable ||
-      references.immichIntegration ||
-      (references.schedules.length > 0 && !detachSchedules),
+      references.immichIntegration,
   );
 
   const onDelete = () =>
     mutation.mutate(
-      { id: backend.id, dto: { deleteData, detachSchedules } },
+      {
+        id: backend.id,
+        dto: {
+          deleteData,
+          detachSchedules: (references?.schedules.length ?? 0) > 0,
+        },
+      },
       { onSuccess: () => onClose(true) },
     );
 
@@ -84,20 +88,13 @@
 
             {#if references.schedules.length > 0}
               <Alert color="warning">
-                <Stack gap={2}>
-                  <Text>
-                    {$t({
-                      message:
-                        "Still used by the backup schedules: {schedules}.",
-                      values: { schedules: names(references.schedules) },
-                    })}
-                  </Text>
-                  <Field
-                    label={$t`Remove these backups from the schedules`}
-                  >
-                    <Switch bind:checked={detachSchedules} />
-                  </Field>
-                </Stack>
+                <Text>
+                  {$t({
+                    message:
+                      "These backups will also be taken out of the schedules that use them: {schedules}.",
+                    values: { schedules: names(references.schedules) },
+                  })}
+                </Text>
               </Alert>
             {/if}
 

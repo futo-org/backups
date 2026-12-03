@@ -87,19 +87,18 @@ it('warns that the data is deleted when opted in', async () => {
   });
 });
 
-it('blocks removal while a schedule uses the backend until it is detached', async () => {
+it('takes the backups out of the schedules that use them', async () => {
   await open(
     references({ schedules: [{ id: 'schedule-1', name: 'Nightly' }] }),
   );
 
   await expect
-    .element(page.getByText('Still used by the backup schedules: Nightly.'))
+    .element(
+      page.getByText(
+        'These backups will also be taken out of the schedules that use them: Nightly.',
+      ),
+    )
     .toBeVisible();
-  await expect.element(removeButton()).toBeDisabled();
-
-  await page
-    .getByRole('switch', { name: 'Remove these backups from the schedules' })
-    .click();
   await removeButton().click();
 
   expect(futoBackupsDeleteBackend).toHaveBeenCalledWith('backend-1', {
