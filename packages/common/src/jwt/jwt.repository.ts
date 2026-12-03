@@ -1,12 +1,8 @@
-import { createPrivateKey, KeyObject, sign, verify } from 'node:crypto';
 import { HYBRID_ALGORITHM, HybridPrivateKey, parseHybridPrivateJwk, signHybrid, verifyHybrid } from './hybrid.js';
-
-const ES256 = 'ES256';
 
 export type JwtDuration = string | number;
 
 export interface JwtKeys {
-  es256PrivateKey?: string | undefined;
   hybridPrivateKey?: string | undefined;
   expiresIn: JwtDuration;
 }
@@ -77,23 +73,11 @@ const splitToken = (token: string) => {
   return { signingInput: `${header}.${payload}`, header, payload, signature: Buffer.from(signature, 'base64url') };
 };
 
-const loadEs256PrivateKey = (pem: string): KeyObject => {
-  const key = createPrivateKey(pem);
-  if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails?.namedCurve !== 'prime256v1') {
-    throw new JwtError('ES256 key must be an ECDSA P-256 private key');
-  }
-  return key;
-};
-
 export class JwtRepository {
-  private readonly es256?: KeyObject;
   private readonly hybrid?: HybridPrivateKey;
   private readonly expiresIn: JwtDuration;
 
-  constructor({ es256PrivateKey, hybridPrivateKey, expiresIn }: JwtKeys) {
-    if (es256PrivateKey) {
-      this.es256 = loadEs256PrivateKey(es256PrivateKey);
-    }
+  constructor({ hybridPrivateKey, expiresIn }: JwtKeys) {
     if (hybridPrivateKey) {
       this.hybrid = parseHybridPrivateJwk(hybridPrivateKey);
     }
@@ -101,7 +85,7 @@ export class JwtRepository {
   }
 
   isConfigured(): boolean {
-    return this.hybrid !== undefined || this.es256 !== undefined;
+    return this.hybrid !== undefined;
   }
 
   sign(payload: Record<string, unknown>, { audience, subject, expiresIn }: JwtSignOptions = {}): string {
@@ -114,23 +98,18 @@ export class JwtRepository {
       ...(subject && { sub: subject }),
     };
 
-    if (this.hybrid) {
-      const signingInput = `${encodeSegment({ alg: HYBRID_ALGORITHM, typ: 'JWT' })}.${encodeSegment(claims)}`;
-      return `${signingInput}.${signHybrid(signingInput, this.hybrid).toString('base64url')}`;
+    if (!this.hybrid) {
+      throw new JwtError('No JWT signing key is configured');
     }
-    if (this.es256) {
-      const signingInput = `${encodeSegment({ alg: ES256, typ: 'JWT' })}.${encodeSegment(claims)}`;
-      const signature = sign('sha256', Buffer.from(signingInput), { key: this.es256, dsaEncoding: 'ieee-p1363' });
-      return `${signingInput}.${signature.toString('base64url')}`;
-    }
-    throw new JwtError('No JWT signing key is configured');
+    const signingInput = `${encodeSegment({ alg: HYBRID_ALGORITHM, typ: 'JWT' })}.${encodeSegment(claims)}`;
+    return `${signingInput}.${signHybrid(signingInput, this.hybrid).toString('base64url')}`;
   }
 
   verify<T extends object = Record<string, unknown>>(token: string, options: JwtVerifyOptions = {}): T & JwtClaims {
     const { signingInput, header, payload, signature } = splitToken(token);
     const { alg } = decodeSegment(header);
 
-    if (!this.verifySignature(alg, signingInput, signature)) {
+    if (alg !== HYBRID_ALGORITHM || !this.hybrid || !verifyHybrid(signingInput, signature, this.hybrid)) {
       throw new JwtError('Invalid signature');
     }
 
@@ -141,16 +120,6 @@ export class JwtRepository {
 
   decode<T extends object = Record<string, unknown>>(token: string): T & JwtClaims {
     return decodeSegment(splitToken(token).payload) as T & JwtClaims;
-  }
-
-  private verifySignature(alg: unknown, signingInput: string, signature: Buffer): boolean {
-    if (alg === HYBRID_ALGORITHM && this.hybrid) {
-      return verifyHybrid(signingInput, signature, this.hybrid);
-    }
-    if (alg === ES256 && this.es256) {
-      return verify('sha256', Buffer.from(signingInput), { key: this.es256, dsaEncoding: 'ieee-p1363' }, signature);
-    }
-    return false;
   }
 
   private validateClaims(claims: Record<string, unknown>, { audience, subject }: JwtVerifyOptions) {

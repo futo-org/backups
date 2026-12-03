@@ -1,10 +1,6 @@
 package config
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/x509"
-	"encoding/pem"
 	"errors"
 	"net/url"
 	"os"
@@ -96,7 +92,7 @@ func LoadConfig() Config {
 
 	return Config{
 		Port:                port,
-		JWTKeys:             parseJWTKeys(os.Getenv("JWT_PUBLIC_KEY"), os.Getenv("JWT_HYBRID_PUBLIC_KEY")),
+		JWTKeys:             parseJWTKeys(os.Getenv("JWT_HYBRID_PUBLIC_KEY")),
 		YuccaAPIURL:         yuccaAPIURL,
 		InternalSecret:      internalSecret,
 		StatsFlushInterval:  envPositiveDurationMS("STATS_FLUSH_INTERVAL_MS", 15*time.Second),
@@ -171,43 +167,13 @@ func envDurationMS(key string, fallback time.Duration) time.Duration {
 	return time.Duration(ms) * time.Millisecond
 }
 
-func parseJWTKeys(es256, hybrid string) auth.Keys {
-	if es256 == "" && hybrid == "" {
-		log.Fatal().Msg("JWT_PUBLIC_KEY or JWT_HYBRID_PUBLIC_KEY is required")
+func parseJWTKeys(hybrid string) auth.Keys {
+	if hybrid == "" {
+		log.Fatal().Msg("JWT_HYBRID_PUBLIC_KEY is required")
 	}
-
-	var keys auth.Keys
-	if es256 != "" {
-		keys.ES256 = parseES256PublicKey(es256)
-	}
-	if hybrid != "" {
-		key, err := hybridjwt.ParsePublicJWK(hybrid)
-		if err != nil {
-			log.Fatal().Err(err).Msg("JWT_HYBRID_PUBLIC_KEY must be an " + hybridjwt.Algorithm + " AKP JWK")
-		}
-		keys.Hybrid = key
-	}
-	return keys
-}
-
-func parseES256PublicKey(key string) *ecdsa.PublicKey {
-	block, _ := pem.Decode([]byte(key))
-	if block == nil {
-		log.Fatal().Msg("JWT_PUBLIC_KEY must be a PEM-encoded ECDSA P-256 public key")
-	}
-
-	parsed, err := x509.ParsePKIXPublicKey(block.Bytes)
+	key, err := hybridjwt.ParsePublicJWK(hybrid)
 	if err != nil {
-		log.Fatal().Err(err).Msg("JWT_PUBLIC_KEY could not be parsed")
+		log.Fatal().Err(err).Msg("JWT_HYBRID_PUBLIC_KEY must be an " + hybridjwt.Algorithm + " AKP JWK")
 	}
-
-	pub, ok := parsed.(*ecdsa.PublicKey)
-	if !ok {
-		log.Fatal().Msg("JWT_PUBLIC_KEY must be an ECDSA public key")
-	}
-	if pub.Curve != elliptic.P256() {
-		log.Fatal().Msg("JWT_PUBLIC_KEY must use the P-256 curve (ES256)")
-	}
-
-	return pub
+	return auth.Keys{Hybrid: key}
 }

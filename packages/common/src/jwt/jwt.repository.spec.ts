@@ -3,8 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generateHybridJwks, HYBRID_ALGORITHM } from './hybrid.js';
 import { JwtRepository } from './jwt.repository.js';
 
-const es256PrivateKey = () =>
-  generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+const es256 = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey;
+
+const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 const header = (token: string) => JSON.parse(Buffer.from(token.split('.')[0] ?? '', 'base64url').toString());
 
@@ -14,15 +15,14 @@ const resign = (token: string, claims: object) => {
 };
 
 describe(JwtRepository.name, () => {
-  const es256 = es256PrivateKey();
   const hybrid = generateHybridJwks().privateJwk;
 
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it('should sign hybrid tokens when a hybrid key is configured', () => {
-    const sut = new JwtRepository({ es256PrivateKey: es256, hybridPrivateKey: hybrid, expiresIn: '1d' });
+  it('should sign hybrid tokens', () => {
+    const sut = new JwtRepository({ hybridPrivateKey: hybrid, expiresIn: '1d' });
     const token = sut.sign({ user: 'someone' }, { audience: 'restic', subject: 'user-id' });
 
     expect(header(token)).toEqual({ alg: HYBRID_ALGORITHM, typ: 'JWT' });
@@ -33,40 +33,24 @@ describe(JwtRepository.name, () => {
     });
   });
 
-  it('should sign ES256 tokens when only an ES256 key is configured', () => {
-    const sut = new JwtRepository({ es256PrivateKey: es256, expiresIn: '1d' });
-    const token = sut.sign({ user: 'someone' });
+  it('should reject ES256 tokens', () => {
+    const sut = new JwtRepository({ hybridPrivateKey: hybrid, expiresIn: '1d' });
+    const signingInput = `${encode({ alg: 'ES256', typ: 'JWT' })}.${encode({ user: 'someone' })}`;
+    const signature = sign('sha256', Buffer.from(signingInput), { key: es256, dsaEncoding: 'ieee-p1363' });
 
-    expect(header(token)).toEqual({ alg: 'ES256', typ: 'JWT' });
-    expect(sut.verify(token)).toMatchObject({ user: 'someone' });
-  });
-
-  it('should accept ES256 tokens alongside hybrid ones while both keys are configured', () => {
-    const legacy = new JwtRepository({ es256PrivateKey: es256, expiresIn: '1d' });
-    const sut = new JwtRepository({ es256PrivateKey: es256, hybridPrivateKey: hybrid, expiresIn: '1d' });
-
-    expect(sut.verify(legacy.sign({ user: 'someone' }))).toMatchObject({ user: 'someone' });
-  });
-
-  it('should reject algorithms it has no key for', () => {
-    const es256Only = new JwtRepository({ es256PrivateKey: es256, expiresIn: '1d' });
-    const hybridOnly = new JwtRepository({ hybridPrivateKey: hybrid, expiresIn: '1d' });
-
-    expect(() => hybridOnly.verify(es256Only.sign({}))).toThrow('Invalid signature');
-    expect(() => es256Only.verify(hybridOnly.sign({}))).toThrow('Invalid signature');
+    expect(() => sut.verify(`${signingInput}.${signature.toString('base64url')}`)).toThrow('Invalid signature');
   });
 
   it('should reject unsigned and symmetric tokens', () => {
     const sut = new JwtRepository({ hybridPrivateKey: hybrid, expiresIn: '1d' });
-    const payload = Buffer.from(JSON.stringify({ user: 'someone' })).toString('base64url');
-    const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const payload = encode({ user: 'someone' });
 
     expect(() => sut.verify(`${encode({ alg: 'none' })}.${payload}.`)).toThrow();
     expect(() => sut.verify(`${encode({ alg: 'HS256' })}.${payload}.c2lnbmF0dXJl`)).toThrow('Invalid signature');
   });
 
   it('should reject an ES256 signature under a hybrid header', () => {
-    const sut = new JwtRepository({ es256PrivateKey: es256, hybridPrivateKey: hybrid, expiresIn: '1d' });
+    const sut = new JwtRepository({ hybridPrivateKey: hybrid, expiresIn: '1d' });
     const [encodedHeader, payload] = sut.sign({}).split('.');
     const signature = sign('sha256', Buffer.from(`${encodedHeader}.${payload}`), {
       key: es256,
@@ -129,12 +113,5 @@ describe(JwtRepository.name, () => {
     const sut = new JwtRepository({ expiresIn: '1d' });
     expect(sut.isConfigured()).toBe(false);
     expect(() => sut.sign({})).toThrow('No JWT signing key is configured');
-  });
-
-  it('should reject an ES256 key on another curve', () => {
-    const p384 = generateKeyPairSync('ec', { namedCurve: 'P-384' })
-      .privateKey.export({ type: 'pkcs8', format: 'pem' })
-      .toString();
-    expect(() => new JwtRepository({ es256PrivateKey: p384, expiresIn: '1d' })).toThrow('P-256');
   });
 });

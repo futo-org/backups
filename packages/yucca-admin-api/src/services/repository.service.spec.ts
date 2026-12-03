@@ -117,7 +117,7 @@ describe(RepositoryService.name, () => {
       );
 
       await expect(sut.url(repositoryRow.id)).rejects.toThrowErrorMatchingInlineSnapshot(
-        `"RESTIC_JWT_HYBRID_PRIVATE_KEY or RESTIC_JWT_PRIVATE_KEY is not configured"`,
+        `"RESTIC_JWT_HYBRID_PRIVATE_KEY is not configured"`,
       );
     });
 

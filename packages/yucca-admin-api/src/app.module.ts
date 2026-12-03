@@ -82,7 +82,6 @@ export const providers: Provider[] = [
     provide: JwtRepository,
     useFactory: () =>
       new JwtRepository({
-        es256PrivateKey: env.JWT_PRIVATE_KEY,
         hybridPrivateKey: env.JWT_HYBRID_PRIVATE_KEY,
         expiresIn: env.JWT_EXPIRES_IN,
       }),
@@ -91,7 +90,6 @@ export const providers: Provider[] = [
     provide: ResticJwtRepository,
     useFactory: () =>
       new ResticJwtRepository({
-        es256PrivateKey: env.RESTIC_JWT_PRIVATE_KEY,
         hybridPrivateKey: env.RESTIC_JWT_HYBRID_PRIVATE_KEY,
         expiresIn: env.RESTIC_JWT_EXPIRES_IN,
       }),

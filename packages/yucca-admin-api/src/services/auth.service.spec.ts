@@ -1,16 +1,10 @@
 import { generateHybridJwks, JwtRepository } from '@common/server/jwt';
-import { createHash, generateKeyPairSync } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { env } from 'src/env.js';
 import { Mocks, newMocks } from '../../test/mocks.js';
 import { AuthService } from './auth.service.js';
 
-const es256PrivateKey = generateKeyPairSync('ec', { namedCurve: 'P-256' })
-  .privateKey.export({ type: 'pkcs8', format: 'pem' })
-  .toString();
 const hybridPrivateKey = generateHybridJwks().privateJwk;
-
-const newJwtRepository = (keys: { es256PrivateKey?: string; hybridPrivateKey?: string }) =>
-  new JwtRepository({ ...keys, expiresIn: env.JWT_EXPIRES_IN });
 
 const algorithmOf = (token: string) =>
   (JSON.parse(Buffer.from(token.split('.')[0] ?? '', 'base64url').toString()) as { alg: string }).alg;
@@ -23,7 +17,7 @@ describe(AuthService.name, () => {
     mocks = newMocks();
     sut = new AuthService(
       mocks.oidc as never,
-      newJwtRepository({ es256PrivateKey, hybridPrivateKey }),
+      new JwtRepository({ hybridPrivateKey, expiresIn: env.JWT_EXPIRES_IN }),
       mocks.wideContext,
     );
   });
@@ -174,15 +168,9 @@ describe(AuthService.name, () => {
       await expect(sut.authenticate({ authorization: `Bearer ${accessToken}` })).resolves.toEqual({ sub: 'oidc-sub' });
     });
 
-    it('should sign hybrid CLI tokens and still accept ES256 ones during the transition', async () => {
-      const code = sut.mintCliCode('oidc-sub', challenge);
-      const { accessToken } = sut.cliToken(code, verifier);
-      const legacy = new AuthService(mocks.oidc as never, newJwtRepository({ es256PrivateKey }), mocks.wideContext);
-      const { accessToken: legacyToken } = legacy.cliToken(legacy.mintCliCode('oidc-sub', challenge), verifier);
-
+    it('should sign hybrid CLI tokens', () => {
+      const { accessToken } = sut.cliToken(sut.mintCliCode('oidc-sub', challenge), verifier);
       expect(algorithmOf(accessToken)).toBe('ML-DSA-65-ES384');
-      expect(algorithmOf(legacyToken)).toBe('ES256');
-      await expect(sut.authenticate({ authorization: `Bearer ${legacyToken}` })).resolves.toEqual({ sub: 'oidc-sub' });
     });
 
     it('should reject a mismatched code verifier', () => {
