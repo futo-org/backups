@@ -3446,8 +3446,11 @@ msgid "Turn on backups in Immich"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
-#: src/lib/utils/clipboard.ts
 msgid "Unable to copy to clipboard"
+msgstr ""
+
+#: src/lib/utils/clipboard.ts
+msgid "Unable to copy to clipboard. Select the text and copy it manually."
 msgstr ""
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
