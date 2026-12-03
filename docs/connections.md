@@ -56,15 +56,32 @@ the real `photos.example.com` one once an Immich instance logged in.
 `DELETE /connections/:id` (the web Connections page's *Delete* action, and the
 native apps' "remove this Mac/PC" flow) refuses:
 
-- **400**, the connection still owns repositories;
+- **400**, the connection still owns repositories, `force` or not. A repository
+  created between that check and the delete trips the `repositories` FK
+  (`RESTRICT`) and also answers 400;
 - **409**, a device session is bound to it (`sessionCount` in `GET /connections`),
-  unless the caller *is* one of those sessions. That exception is what lets a
-  native app delete its own connection.
+  unless the caller *is* one of those sessions (that exception is what lets a
+  native app delete its own connection), or `?force=true` is passed.
+
+`force` exists because sessions never expire and every device login creates a
+new one, so a wiped, lost or reinstalled device leaves sessions nobody can sign
+out, and the connection would otherwise stay undeletable from the web forever.
+Forcing deletes the connection and its sessions cascade with it:
+
+- every bound device gets 401 on its next yucca-api call and must sign in again;
+  device login finds-or-creates on `(userId, type, clientName)`, so it comes back
+  as a **new** connection (the old name and notification preferences are gone);
+- michael JWTs already minted for non-revocable types stay valid until they
+  expire (`JWT_EXPIRES_IN`), since michael never consults sessions;
+- a device whose session sits on this connection while its repositories still
+  sit on the default connection (legacy, never adopted) passes the 400 check and
+  stops backing up until it signs in again.
+
+The web modal offers *Sign out and delete* when `sessionCount > 0` and the
+connection holds no repositories.
 
 The default is not special-cased. Deleting an empty default just makes the next
 oldest `immich` connection the default, or a new one is created on demand.
-Sessions never expire, so a connection stays undeletable from the web until its
-device signs out.
 
 ## Types (a code registry)
 

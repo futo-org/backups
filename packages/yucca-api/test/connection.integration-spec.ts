@@ -227,6 +227,43 @@ describe('ConnectionController (e2e)', () => {
       await expect(listedIds()).resolves.toContain(instance.id);
     });
 
+    it('signs out every device and deletes the connection when forced', async () => {
+      const instance = await testUtils.createConnection(user.id, 'macos', 'studio');
+      const device = await signIn(instance.id);
+      await signIn(instance.id);
+
+      await request(app.getHttpServer())
+        .delete(`/api/connections/${instance.id}?force=true`)
+        .set('Cookie', cookie())
+        .expect(204);
+
+      await expect(listedIds()).resolves.toEqual([connection.id]);
+      await request(app.getHttpServer()).get('/api/connections').set('Cookie', device).expect(401);
+    });
+
+    it('still refuses to force-delete a connection that owns repositories', async () => {
+      const instance = await testUtils.createConnection(user.id, 'macos', 'studio');
+      await testUtils.createRepositoryForConnection(user.id, instance.id);
+      await signIn(instance.id);
+
+      await request(app.getHttpServer())
+        .delete(`/api/connections/${instance.id}?force=true`)
+        .set('Cookie', cookie())
+        .expect(400);
+
+      await expect(listedIds()).resolves.toContain(instance.id);
+    });
+
+    it('treats force=false as unforced', async () => {
+      const instance = await testUtils.createConnection(user.id, 'macos', 'studio');
+      await signIn(instance.id);
+
+      await request(app.getHttpServer())
+        .delete(`/api/connections/${instance.id}?force=false`)
+        .set('Cookie', cookie())
+        .expect(409);
+    });
+
     it('lets a device delete its own connection', async () => {
       const instance = await testUtils.createConnection(user.id, 'macos', 'studio');
       const device = await signIn(instance.id);

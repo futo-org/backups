@@ -26,12 +26,12 @@
   let busy = $state(false);
 
   const ownsBackups = $derived(connection.repositoryCount > 0);
-  const signedIn = $derived(connection.sessionCount > 0);
+  const signsOutDevices = $derived(!ownsBackups && connection.sessionCount > 0);
 
   const onDelete = async () => {
     busy = true;
     try {
-      await deleteConnection(connection.id);
+      await deleteConnection(connection.id, { force: signsOutDevices });
       onClose(true);
     } catch (error) {
       handleError(error, $t`Unable to delete this connection.`);
@@ -54,12 +54,19 @@
             })}
           </Text>
         </Alert>
-      {:else if signedIn}
+      {:else if signsOutDevices}
         <Alert color="warning">
           <Text>
-            {$t`A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again.`}
+            {$plural(connection.sessionCount, {
+              one: "A device is still signed in to this connection. Deleting the connection signs it out.",
+              other:
+                "# devices are still signed in to this connection. Deleting the connection signs them all out.",
+            })}
           </Text>
         </Alert>
+        <Text>
+          {$t`A device that is still in use stops backing up until you sign in on it again. It then shows up as a new connection. No backup data is deleted.`}
+        </Text>
       {:else}
         <Text>
           {$t({
@@ -75,12 +82,8 @@
   </ModalBody>
   <ModalFooter>
     <HStack>
-      <Button
-        color="danger"
-        disabled={ownsBackups || signedIn || busy}
-        onclick={onDelete}
-      >
-        {$t`Delete connection`}
+      <Button color="danger" disabled={ownsBackups || busy} onclick={onDelete}>
+        {signsOutDevices ? $t`Sign out and delete` : $t`Delete connection`}
       </Button>
       <Button variant="ghost" onclick={() => onClose()}>{$t`Cancel`}</Button>
     </HStack>

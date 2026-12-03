@@ -165,6 +165,10 @@ msgstr "{num, plural, one {# file} other {# files}}"
 msgid "{num, plural, one {# repository} other {# repositories}}"
 msgstr "{num, plural, one {# repository} other {# repositories}}"
 
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "{num, plural, one {A device is still signed in to this connection. Deleting the connection signs it out.} other {# devices are still signed in to this connection. Deleting the connection signs them all out.}}"
+msgstr "{num, plural, one {A device is still signed in to this connection. Deleting the connection signs it out.} other {# devices are still signed in to this connection. Deleting the connection signs them all out.}}"
+
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "{num, plural, one {Completed with # warning.} other {Completed with # warnings.}}"
 msgstr "{num, plural, one {Completed with # warning.} other {Completed with # warnings.}}"
@@ -219,8 +223,12 @@ msgid "/path/to/folder"
 msgstr "/path/to/folder"
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
-msgid "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
-msgstr "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
+#~ msgid "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
+#~ msgstr "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "A device that is still in use stops backing up until you sign in on it again. It then shows up as a new connection. No backup data is deleted."
+msgstr "A device that is still in use stops backing up until you sign in on it again. It then shows up as a new connection. No backup data is deleted."
 
 #: src/lib/components/backends/BackendItem.svelte
 msgid "A folder on this computer"
@@ -3235,6 +3243,10 @@ msgstr "Share this link with {0} to invite them:"
 #: ../../web/src/routes/family/join/+page.svelte
 msgid "Sign in to join"
 msgstr "Sign in to join"
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "Sign out and delete"
+msgstr "Sign out and delete"
 
 #: src/lib/components/backends/dialogs/SelectBackendModal.svelte
 #: src/lib/components/onboarding/steps/OnboardingStepBackupServices.svelte

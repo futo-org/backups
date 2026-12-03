@@ -1,10 +1,11 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { ZodSerializerDto } from 'nestjs-zod';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import {
   ConnectionAdoptRequestDto,
   ConnectionCreateRequestDto,
+  ConnectionDeleteQueryDto,
   ConnectionListResponseDto,
   ConnectionResponseDto,
   ConnectionUpdateRequestDto,
@@ -45,8 +46,12 @@ export class ConnectionController {
   @Delete('/:id')
   @AuthRoute()
   @HttpCode(HttpStatus.NO_CONTENT)
-  deleteConnection(@Auth() auth: AuthDto, @Param('id') id: string): Promise<void> {
-    return this.connections.delete(auth, id);
+  deleteConnection(
+    @Auth() auth: AuthDto,
+    @Param('id') id: string,
+    @Query() { force }: ConnectionDeleteQueryDto,
+  ): Promise<void> {
+    return this.connections.delete(auth, id, force ?? false);
   }
 
   @Post('/:id/adopt')

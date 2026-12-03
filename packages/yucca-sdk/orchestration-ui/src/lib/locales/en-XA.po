@@ -165,6 +165,10 @@ msgstr ""
 msgid "{num, plural, one {# repository} other {# repositories}}"
 msgstr ""
 
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "{num, plural, one {A device is still signed in to this connection. Deleting the connection signs it out.} other {# devices are still signed in to this connection. Deleting the connection signs them all out.}}"
+msgstr ""
+
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "{num, plural, one {Completed with # warning.} other {Completed with # warnings.}}"
 msgstr ""
@@ -219,7 +223,11 @@ msgid "/path/to/folder"
 msgstr ""
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
-msgid "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
+#~ msgid "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
+#~ msgstr ""
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "A device that is still in use stops backing up until you sign in on it again. It then shows up as a new connection. No backup data is deleted."
 msgstr ""
 
 #: src/lib/components/backends/BackendItem.svelte
@@ -3234,6 +3242,10 @@ msgstr ""
 
 #: ../../web/src/routes/family/join/+page.svelte
 msgid "Sign in to join"
+msgstr ""
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "Sign out and delete"
 msgstr ""
 
 #: src/lib/components/backends/dialogs/SelectBackendModal.svelte

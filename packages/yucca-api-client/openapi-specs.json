@@ -454,6 +454,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "force",
+            "required": false,
+            "in": "query",
+            "description": "Sign out every device bound to this connection instead of refusing with 409",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -1901,7 +1910,7 @@
           },
           "sessionCount": {
             "type": "number",
-            "description": "Devices signed in to this connection; it cannot be deleted while any are."
+            "description": "Devices signed in to this connection; deleting it while any are requires `force`, which signs them out."
           },
           "sizeBytes": {
             "type": "number",

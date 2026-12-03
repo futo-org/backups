@@ -1168,15 +1168,17 @@ namespace FutoBackups.YuccaApi
             }
         }
 
+        /// <param name="force">Sign out every device bound to this connection instead of refusing with 409</param>
         /// <exception cref="YuccaApiException">A server side error occurred.</exception>
-        public virtual System.Threading.Tasks.Task DeleteConnectionAsync(string id)
+        public virtual System.Threading.Tasks.Task DeleteConnectionAsync(string id, bool? force)
         {
-            return DeleteConnectionAsync(id, System.Threading.CancellationToken.None);
+            return DeleteConnectionAsync(id, force, System.Threading.CancellationToken.None);
         }
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
+        /// <param name="force">Sign out every device bound to this connection instead of refusing with 409</param>
         /// <exception cref="YuccaApiException">A server side error occurred.</exception>
-        public virtual async System.Threading.Tasks.Task DeleteConnectionAsync(string id, System.Threading.CancellationToken cancellationToken)
+        public virtual async System.Threading.Tasks.Task DeleteConnectionAsync(string id, bool? force, System.Threading.CancellationToken cancellationToken)
         {
             if (id == null)
                 throw new System.ArgumentNullException("id");
@@ -1194,6 +1196,12 @@ namespace FutoBackups.YuccaApi
                     // Operation Path: "connections/{id}"
                     urlBuilder_.Append("connections/");
                     urlBuilder_.Append(System.Uri.EscapeDataString(ConvertToString(id, System.Globalization.CultureInfo.InvariantCulture)));
+                    urlBuilder_.Append('?');
+                    if (force != null)
+                    {
+                        urlBuilder_.Append(System.Uri.EscapeDataString("force")).Append('=').Append(System.Uri.EscapeDataString(ConvertToString(force, System.Globalization.CultureInfo.InvariantCulture))).Append('&');
+                    }
+                    urlBuilder_.Length--;
 
                     PrepareRequest(client_, request_, urlBuilder_);
 
@@ -4518,7 +4526,7 @@ namespace FutoBackups.YuccaApi
         public double RepositoryCount { get; set; } = default!;
 
         /// <summary>
-        /// Devices signed in to this connection; it cannot be deleted while any are.
+        /// Devices signed in to this connection; deleting it while any are requires `force`, which signs them out.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("sessionCount")]
         public double SessionCount { get; set; } = default!;

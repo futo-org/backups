@@ -17,7 +17,7 @@ import {
 } from 'src/dto/connection.dto.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
-import { FeatureNotEnabledException } from 'src/utils/exceptions.js';
+import { ConnectionOwnsRepositoriesException, FeatureNotEnabledException } from 'src/utils/exceptions.js';
 
 @Injectable({ scope: Scope.REQUEST })
 export class ConnectionService {
@@ -74,20 +74,27 @@ export class ConnectionService {
     return this.connections.update(id, { name: dto.name });
   }
 
-  async delete(auth: AuthDto, id: string) {
+  async delete(auth: AuthDto, id: string, force: boolean) {
     await this.getOwned(auth, id);
 
     const { connections } = await this.list(auth);
     const connection = connections.find((row) => row.id === id);
     if (connection && connection.repositoryCount > 0) {
-      throw new BadRequestException('Connection still owns repositories; adopt or delete them first');
+      throw new ConnectionOwnsRepositoriesException();
     }
 
-    if (connection && connection.sessionCount > 0 && id !== auth.connectionId) {
+    if (!force && connection && connection.sessionCount > 0 && id !== auth.connectionId) {
       throw new ConflictException('Connection is in use by a signed-in device; sign it out first');
     }
 
-    await this.connections.delete(id);
+    try {
+      await this.connections.delete(id);
+    } catch (error) {
+      if (isForeignKeyViolation(error)) {
+        throw new ConnectionOwnsRepositoriesException();
+      }
+      throw error;
+    }
   }
 
   async adopt(auth: AuthDto, id: string, dto: ConnectionAdoptRequestDto) {
@@ -115,3 +122,6 @@ export class ConnectionService {
     await this.repositories.reparent(dto.repositoryIds, target.id);
   }
 }
+
+const isForeignKeyViolation = (error: unknown) =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === '23503';

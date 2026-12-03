@@ -40,20 +40,30 @@ it('deletes an empty connection and says no backup data is deleted', async () =>
     .toBeVisible();
   await deleteButton().click();
 
-  expect(deleteConnection).toHaveBeenCalledWith('connection-1');
+  expect(deleteConnection).toHaveBeenCalledWith('connection-1', {
+    force: false,
+  });
   await vi.waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
 });
 
-it('blocks deleting a connection a device is signed in to', async () => {
+it('signs out the devices signed in to a connection and deletes it', async () => {
+  const onClose = vi.fn();
   await render(DeleteConnectionModal, {
-    connection: connection({ sessionCount: 1 }),
-    onClose: vi.fn(),
+    connection: connection({ sessionCount: 2 }),
+    onClose,
   });
 
   await expect
-    .element(page.getByText('A device is still signed in', { exact: false }))
+    .element(page.getByText('2 devices are still signed in', { exact: false }))
     .toBeVisible();
-  await expect.element(deleteButton()).toBeDisabled();
+  await page
+    .getByRole('button', { name: 'Sign out and delete', exact: true })
+    .click();
+
+  expect(deleteConnection).toHaveBeenCalledWith('connection-1', {
+    force: true,
+  });
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
 });
 
 it('blocks deleting a connection that still holds backups', async () => {
