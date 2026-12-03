@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"support-logs-streamer/internal/hybridjwt"
+	"hybridjwt"
 
 	"github.com/golang-jwt/jwt/v5"
 )

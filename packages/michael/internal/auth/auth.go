@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"hybridjwt"
 	"michael/internal/cluster"
 	"michael/internal/httputil"
-	"michael/internal/hybridjwt"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/golang-jwt/jwt/v5"

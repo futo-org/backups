@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Run unit tests for the shared hybridjwt Go module"
+#MISE dir="{{config_root}}/packages/hybridjwt"
+set -e
+
+go test ./... "$@"

@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strings"
 
+	"hybridjwt"
 	"support-logs-streamer/internal/httputil"
-	"support-logs-streamer/internal/hybridjwt"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"

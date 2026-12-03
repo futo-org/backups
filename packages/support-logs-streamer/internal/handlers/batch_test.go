@@ -17,8 +17,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"hybridjwt"
 	"support-logs-streamer/internal/auth"
-	"support-logs-streamer/internal/hybridjwt"
 	"support-logs-streamer/internal/otel"
 	"support-logs-streamer/internal/stats"
 

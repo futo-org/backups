@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"time"
 
+	"hybridjwt"
 	"support-logs-streamer/internal/auth"
-	"support-logs-streamer/internal/hybridjwt"
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"

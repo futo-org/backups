@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
+	"hybridjwt"
 	"michael/internal/auth"
 	"michael/internal/config"
 	"michael/internal/handlers"
-	"michael/internal/hybridjwt"
 	"michael/internal/storage"
 
 	"github.com/golang-jwt/jwt/v5"

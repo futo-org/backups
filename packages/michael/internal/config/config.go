@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"hybridjwt"
 	"michael/internal/auth"
 	"michael/internal/cluster"
-	"michael/internal/hybridjwt"
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"michael/internal/hybridjwt"
+	"hybridjwt"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/golang-jwt/jwt/v5"

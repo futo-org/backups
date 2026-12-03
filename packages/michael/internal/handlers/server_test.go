@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"hybridjwt"
 	"michael/internal/auth"
 	"michael/internal/geoip"
-	"michael/internal/hybridjwt"
 	"michael/internal/metrics"
 	"michael/internal/storage"
 

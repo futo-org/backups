@@ -216,10 +216,11 @@ docker_build(
     context='.',
     dockerfile='packages/michael/Dockerfile',
     target='dev',
-    only=['./packages/michael'],
+    only=['./packages/michael', './packages/hybridjwt'],
     live_update=[
-        sync('./packages/michael', '/src'),
-        run('cd /src && go mod download', trigger=['./packages/michael/go.sum']),
+        sync('./packages/michael', '/src/packages/michael'),
+        sync('./packages/hybridjwt', '/src/packages/hybridjwt'),
+        run('cd /src/packages/michael && go mod download', trigger=['./packages/michael/go.sum']),
     ],
 )
 
@@ -228,10 +229,11 @@ docker_build(
     context='.',
     dockerfile='packages/support-logs-streamer/Dockerfile',
     target='dev',
-    only=['./packages/support-logs-streamer'],
+    only=['./packages/support-logs-streamer', './packages/hybridjwt'],
     live_update=[
-        sync('./packages/support-logs-streamer', '/src'),
-        run('cd /src && go mod download', trigger=['./packages/support-logs-streamer/go.sum']),
+        sync('./packages/support-logs-streamer', '/src/packages/support-logs-streamer'),
+        sync('./packages/hybridjwt', '/src/packages/hybridjwt'),
+        run('cd /src/packages/support-logs-streamer && go mod download', trigger=['./packages/support-logs-streamer/go.sum']),
     ],
 )
 
