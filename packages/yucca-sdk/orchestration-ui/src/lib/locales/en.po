@@ -561,8 +561,8 @@ msgid "between {start} and {end}, {days}"
 msgstr "between {start} and {end}, {days}"
 
 #: src/lib/components/dashboard/DashboardTotalStored.svelte
-msgid "Billable storage (on FUTO servers)"
-msgstr "Billable storage (on FUTO servers)"
+msgid "Billable storage"
+msgstr "Billable storage"
 
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 #: ../../web/src/routes/dashboard/family/+page.svelte

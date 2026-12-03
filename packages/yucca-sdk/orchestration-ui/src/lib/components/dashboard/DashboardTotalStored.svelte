@@ -19,7 +19,7 @@
 <Card class="border-primary-100 shadow-none">
   <CardBody>
     <VisualisationGauge
-      title={$t`Billable storage (on FUTO servers)`}
+      title={$t`Billable storage`}
       icon={mdiHarddisk}
       content={getByteUnitString(billableStored)}
     />

@@ -18,7 +18,7 @@ The four figures across the middle are:
 | --- | --- |
 | Avg. Backup Time | The average duration of the most recent run of each backup |
 | Daily Backup Time | Those same durations added together |
-| Billable storage (on FUTO servers) | How much storage your backups are using, measured on our side |
+| Billable storage | How much storage your backups are using, measured on our side |
 | Current Usage | Free in beta. Nothing is charged during the closed beta |
 
 It counts only backups stored on FUTO Backups and updates every few minutes.
