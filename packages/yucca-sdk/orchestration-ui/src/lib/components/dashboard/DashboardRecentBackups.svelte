@@ -81,11 +81,7 @@
           ? $t`Backed up with warnings`
           : $t`Backed up`}
       <RelativeTime time={repository.metrics.lastBackup!} /> &middot;
-      {#if repository.meter}
-        <FormatBytes bytes={repository.meter.sizeBytes} />
-      {:else}
-        {$t`Local estimate`} <FormatBytes bytes={repository.metrics.sizeBytes} />
-      {/if}
+      <FormatBytes bytes={repository.meter?.sizeBytes ?? repository.metrics.sizeBytes} />
     </StackListItem>
   {/each}
 </StackList>

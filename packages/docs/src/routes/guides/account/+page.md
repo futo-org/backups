@@ -21,9 +21,7 @@ The four figures across the middle are:
 | Billable storage (on FUTO servers) | How much storage your backups are using, measured on our side |
 | Current Usage | Free in beta. Nothing is charged during the closed beta |
 
-Under it, **Local estimate (after dedup/compression)** adds up the sizes your machines reported. The two rarely match: the estimate only counts the data your current backups still use, while billable storage also includes data not yet pruned, and either can be incomplete or out of date. The measured figure updates every few minutes; a machine reports its estimate after each backup, and restic endpoints are measured hourly.
-
-Where a backup has not been measured on our side yet, its size is shown as a **Local estimate**.
+It counts only backups stored on FUTO Backups and updates every few minutes.
 
 **About your backups** at the bottom repeats the essentials: where your data is stored, that it is end-to-end encrypted with your recovery key, and what the closed beta means for your data.
 

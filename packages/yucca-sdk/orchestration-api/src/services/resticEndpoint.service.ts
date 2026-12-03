@@ -8,7 +8,6 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { Interval } from '@nestjs/schedule';
 import { Selectable } from 'kysely';
 import { createHash, randomBytes } from 'node:crypto';
 import { YuccaBackend } from '../backends/yucca.backend.js';
@@ -36,7 +35,6 @@ import { TelemetryService } from './telemetry.service.js';
 
 const RETRY_INITIAL_DELAY_MS = 5000;
 const RETRY_MAX_DELAY_MS = 5 * 60 * 1000;
-const SIZE_REPORT_INTERVAL_MS = 60 * 60 * 1000;
 
 const hashSecret = (secret: string) => createHash('sha256').update(secret).digest('hex');
 
@@ -73,39 +71,6 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
 
   async bootstrap() {
     await this.sync();
-    void this.reportSizes();
-  }
-
-  // Nothing else measures a repository written through an endpoint: its restic password never reaches this
-  // instance, so the backup jobs' `restic stats` cannot run on it. A repository whose backups another client
-  // reports (it has a last backup) keeps that client's figure.
-  @Interval(SIZE_REPORT_INTERVAL_MS)
-  async reportSizes() {
-    if (!this.moduleConfig.get().resticEndpoints || !this.moduleConfig.hasLock() || this.stopping) {
-      return;
-    }
-
-    try {
-      const cloud = await this.getCloud();
-      const endpoints = await this.repository.getAll();
-      if (!cloud || endpoints.length === 0) {
-        return;
-      }
-
-      const { repositories } = await cloud.backend.getRepositories();
-      const unreported = new Set(repositories.filter(({ metrics }) => !metrics.lastBackup).map(({ id }) => id));
-
-      for (const { remoteId } of endpoints.filter(({ remoteId }) => unreported.has(remoteId))) {
-        try {
-          const sizeBytes = await cloud.backend.getPackedDataSize(remoteId);
-          cloud.backend.submitMetricRepositorySize(remoteId, sizeBytes);
-        } catch (error) {
-          this.logger.warn(`Could not measure the size of restic endpoint repository ${remoteId}`, error);
-        }
-      }
-    } catch (error) {
-      this.logger.warn('Could not report restic endpoint repository sizes', error);
-    }
   }
 
   @OnEvent(InternalEvent.CloudBackendConnected)
@@ -173,7 +138,7 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
     this.events.publish({ type: 'ResticEndpointsUpdate' });
     await this.sync();
 
-    return { endpoint: toDto(endpoint, repository.metrics.sizeBytes), secret };
+    return { endpoint: toDto(endpoint, repository.meter?.sizeBytes), secret };
   }
 
   async getAttachableRepositories(): Promise<ResticEndpointRepositoryListResponseDto> {
@@ -198,7 +163,7 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
           id: repository.id,
           name: repository.name,
           appendOnly: repository.worm,
-          sizeBytes: repository.metrics.sizeBytes,
+          sizeBytes: repository.meter?.sizeBytes ?? 0,
           connectionName: connectionNames.get(repository.connectionId),
           connectionType: repository.connectionType,
           thisInstance: repository.connectionId === auth.connectionId,
@@ -417,7 +382,7 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
 
     try {
       const { repositories } = await cloud.backend.getRepositories();
-      return new Map(repositories.map((repository) => [repository.id, repository.metrics.sizeBytes]));
+      return new Map(repositories.flatMap(({ id, meter }) => (meter ? [[id, meter.sizeBytes]] : [])));
     } catch (error) {
       this.logger.warn('Could not fetch restic endpoint repository sizes', error);
       return new Map();

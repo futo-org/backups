@@ -57,11 +57,7 @@
     {$t(BackendNames[repository.backends.primary.type])} &middot;
   {/if}
 
-  {#if repository.meter}
-    <FormatBytes bytes={repository.meter.sizeBytes} />
-  {:else}
-    {$t`Local estimate`} <FormatBytes bytes={repository.metrics.sizeBytes} />
-  {/if}
+  <FormatBytes bytes={repository.meter?.sizeBytes ?? repository.metrics.sizeBytes} />
 
   {#if repository.worm}
     &middot; {$t`write-only`}
