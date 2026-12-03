@@ -21,6 +21,7 @@ import {
   updateRepository,
 } from '@futo-org/backups-api-client';
 import { BackendType, CookieName } from '../enum.js';
+import type { TrafficCounter } from '../proxy/resticProxy.js';
 import { ResticProxyPool } from '../proxy/resticProxyPool.js';
 import { LoggingRepository } from '../repositories/logging.repository.js';
 import { BackendConfiguration } from '../schema/tables/backend.table.js';
@@ -127,6 +128,12 @@ export class YuccaBackend extends Backend {
 
     const { url } = await createResticUrl(id, requestOptions);
     return url;
+  }
+
+  async getTrafficCounter(id: string): Promise<TrafficCounter | undefined> {
+    const { baseUrl } = await this.getRequestOptions();
+    const proxy = await this.proxyPool.findProxy(`${baseUrl}/api`);
+    return proxy && (() => proxy.getTraffic(id));
   }
 
   submitMetricBackupStart(id: string): void {

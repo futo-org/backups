@@ -22,6 +22,8 @@ export class JobContext {
   private scanFinished = false;
   private expectedBytes?: number;
   private rate?: UploadRate;
+  private transferred?: () => number | undefined;
+  private transferRate?: UploadRate;
   private shown?: ShownEstimate;
   private readonly unreadablePaths = new Set<string>();
 
@@ -32,6 +34,10 @@ export class JobContext {
 
   expectTotalBytes(bytes: number) {
     this.expectedBytes = bytes;
+  }
+
+  measureTransfer(transferred: () => number | undefined) {
+    this.transferred = transferred;
   }
 
   note(message: string) {
@@ -72,7 +78,7 @@ export class JobContext {
           percentDone,
           scanning: !this.scanFinished,
           estimatedEndAt: this.estimateEnd(bytesDone, totalBytes),
-          bytesPerSecond: this.getBytesPerSecond(),
+          bytesPerSecond: this.sampleBytesPerSecond(),
           bytesDone,
           totalBytes,
           currentFiles: status.current_files ?? [],
@@ -179,8 +185,18 @@ export class JobContext {
     return holdPublishedEnd(this.progress?.estimatedEndAt, this.shown);
   }
 
-  private getBytesPerSecond() {
-    const bytesPerMs = this.rate && getBytesPerMs(this.rate);
+  private sampleBytesPerSecond() {
+    const transferred = this.transferred?.();
+    if (transferred !== undefined) {
+      const now = Date.now();
+      this.transferRate =
+        !this.transferRate || transferred < this.transferRate.lastBytes
+          ? startUploadRate(transferred, now)
+          : sampleUploadRate(this.transferRate, transferred, now);
+    }
+
+    const rate = this.transferRate ?? this.rate;
+    const bytesPerMs = rate && getBytesPerMs(rate);
     return bytesPerMs === undefined ? undefined : Math.round(bytesPerMs * 1000);
   }
 }

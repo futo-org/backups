@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"restic-proxy/internal/ipc"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -100,5 +101,48 @@ func TestServeHTTP_CountsUploadedRequestBodies(t *testing.T) {
 	}
 	if handler.Uploaded() != int64(len(payload)) {
 		t.Errorf("expected %d uploaded bytes, got %d", len(payload), handler.Uploaded())
+	}
+}
+
+func TestServeHTTP_CountsTrafficPerRepository(t *testing.T) {
+	download := bytes.Repeat([]byte("d"), 2<<20)
+	backend := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		_, _ = io.Copy(io.Discard, request.Body)
+		if request.Method == http.MethodGet {
+			_, _ = writer.Write(download)
+		}
+	}))
+	t.Cleanup(backend.Close)
+
+	handler, proxy := newProxy(t, newAPI(t, backend.URL, http.StatusCreated, nil))
+	if err := handler.Throttle(64<<20, ""); err != nil {
+		t.Fatalf("throttle: %v", err)
+	}
+
+	upload := bytes.Repeat([]byte("u"), 3<<20)
+	request, err := http.NewRequest(http.MethodPost, proxy.URL+"/data/abc123", bytes.NewReader(upload))
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	request.SetBasicAuth(testRepository, testToken)
+	response, err := proxy.Client().Do(request)
+	if err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	response.Body.Close()
+
+	received, err := io.ReadAll(do(t, proxy, "/data/def456", testRepository, testToken).Body)
+	if err != nil {
+		t.Fatalf("download: %v", err)
+	}
+	if len(received) != len(download) {
+		t.Fatalf("expected %d downloaded bytes, got %d", len(download), len(received))
+	}
+
+	expected := map[string]ipc.Traffic{
+		testRepository: {UploadedBytes: int64(len(upload)), DownloadedBytes: int64(len(download))},
+	}
+	if traffic := handler.Traffic(); len(traffic) != 1 || traffic[testRepository] != expected[testRepository] {
+		t.Errorf("expected %v, got %v", expected, traffic)
 	}
 }

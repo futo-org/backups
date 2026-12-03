@@ -27,7 +27,10 @@ export class RepositoryRestoreJob implements JobHandler<RepositoryRestoreData> {
       snapshotId,
     });
 
-    const { endpoint, key, placement } = await this.repositoryService.getResticParameters(repositoryId);
+    const { endpoint, key, placement, traffic } = await this.repositoryService.getResticParameters(repositoryId);
+    if (traffic) {
+      ctx.measureTransfer(() => traffic()?.downloadedBytes);
+    }
 
     let summary;
     let error;
