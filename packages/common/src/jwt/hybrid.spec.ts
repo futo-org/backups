@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { generateHybridJwks, HYBRID_ALGORITHM, parseHybridPrivateJwk, signHybrid, verifyHybrid } from './hybrid.js';
 
 const draftVector = JSON.parse(
-  readFileSync(new URL('../../test/fixtures/draft-ietf-jose-pq-composite-sigs-07.json', import.meta.url), 'utf8'),
+  readFileSync(
+    new URL('../../../hybridjwt/testdata/draft-ietf-jose-pq-composite-sigs-07.json', import.meta.url),
+    'utf8',
+  ),
 ) as { jwk: { pub: string }; jws: string };
 
 const draftPublicKey = () => {
