@@ -76,14 +76,19 @@ export class RepositoryController {
     @Query('ticketId') ticketId: string,
     @Req() request: Request,
   ) {
-    const ticket = await this.auth.spendTicket(TicketAction.DeleteRepository, repositoryId, ticketId, request.headers);
+    const ticket = await this.auth.spendTicket(
+      TicketAction.DeleteRepository,
+      { repositoryId },
+      ticketId,
+      request.headers,
+    );
     return this.repository.delete(ticket, repositoryId);
   }
 
   @Delete('/:id/worm')
   @ApiQuery({ name: 'ticketId', type: String })
   async disableWorm(@Param('id') repositoryId: string, @Query('ticketId') ticketId: string, @Req() request: Request) {
-    const ticket = await this.auth.spendTicket(TicketAction.DisableWorm, repositoryId, ticketId, request.headers);
+    const ticket = await this.auth.spendTicket(TicketAction.DisableWorm, { repositoryId }, ticketId, request.headers);
     return this.repository.disableWorm(ticket, repositoryId);
   }
 }

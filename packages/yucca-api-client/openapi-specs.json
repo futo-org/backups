@@ -475,6 +475,37 @@
         ]
       }
     },
+    "/api/connections/{id}/with-backups": {
+      "delete": {
+        "operationId": "deleteConnectionWithBackups",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ticketId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Connection"
+        ]
+      }
+    },
     "/api/connections/{id}/adopt": {
       "post": {
         "operationId": "adoptRepositories",
@@ -1627,7 +1658,8 @@
         "type": "string",
         "enum": [
           "repository.delete",
-          "repository.disable-worm"
+          "repository.disable-worm",
+          "connection.delete"
         ]
       },
       "TicketCreateRequestDto": {
@@ -1637,15 +1669,20 @@
             "$ref": "#/components/schemas/TicketAction"
           },
           "repositoryId": {
+            "description": "Repository the ticket is bound to, for repository actions",
             "type": "string",
             "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "Repository the ticket is bound to"
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "connectionId": {
+            "description": "Connection the ticket is bound to, for connection actions",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           }
         },
         "required": [
-          "action",
-          "repositoryId"
+          "action"
         ]
       },
       "TicketCreateResponseDto": {
@@ -1730,6 +1767,30 @@
           "lastUpdated"
         ]
       },
+      "TicketConnectionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "repositoryCount": {
+            "type": "number"
+          },
+          "sizeBytes": {
+            "type": "number",
+            "description": "Rolled-up storage across the connection’s repositories (RGW size)."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "repositoryCount",
+          "sizeBytes"
+        ]
+      },
       "TicketDto": {
         "type": "object",
         "properties": {
@@ -1740,16 +1801,32 @@
             "$ref": "#/components/schemas/TicketAction"
           },
           "repositoryId": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "repositoryName": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "metrics": {
-            "$ref": "#/components/schemas/RepositoryMetricsDto"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryMetricsDto"
+              }
+            ],
+            "nullable": true
           },
           "meter": {
             "$ref": "#/components/schemas/RepositoryMeterDto"
+          },
+          "connection": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketConnectionDto"
+              }
+            ],
+            "nullable": true,
+            "description": "Set for connection actions"
           }
         },
         "required": [
@@ -1757,7 +1834,8 @@
           "action",
           "repositoryId",
           "repositoryName",
-          "metrics"
+          "metrics",
+          "connection"
         ]
       },
       "MetaConfigDto": {

@@ -2,6 +2,7 @@ import { MetricService } from '@common/server/otel';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
+import { TicketAction } from 'src/enum.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { controllers, imports, providers } from '../src/app.module.js';
@@ -11,7 +12,7 @@ import { testUtils } from './testUtils.js';
 describe('ConnectionController (e2e)', () => {
   let app: INestApplication<App>;
   let user: { id: string };
-  let session: { accessToken: string };
+  let session: { id: string; accessToken: string };
   let connection: { id: string };
 
   const cookie = () => `yucca-access-token=${session.accessToken}`;
@@ -289,6 +290,91 @@ describe('ConnectionController (e2e)', () => {
         .delete(`/api/connections/${other.connection.id}`)
         .set('Cookie', cookie())
         .expect(401);
+    });
+  });
+
+  describe('DELETE /connections/:id/with-backups', () => {
+    let instance: { id: string };
+
+    beforeEach(async () => {
+      instance = await testUtils.createConnection(user.id, 'macos', 'studio');
+    });
+
+    const deleteWithBackups = (ticket: { id: string; token: string }) =>
+      request(app.getHttpServer())
+        .delete(`/api/connections/${instance.id}/with-backups?ticketId=${ticket.id}`)
+        .set('Cookie', `yucca-ticket-token=${ticket.token}`);
+
+    it('deletes the connection, its repositories and its sessions, auditing each repository', async () => {
+      const first = await testUtils.createRepositoryForConnection(user.id, instance.id, 'Documents');
+      const second = await testUtils.createRepositoryForConnection(user.id, instance.id, 'Photos');
+      const kept = await testUtils.createRepository(user.id);
+      await testUtils.createSession(user.id, instance.id);
+      const ticket = await testUtils.createActiveConnectionTicket(user.id, instance.id);
+
+      await deleteWithBackups(ticket).expect(204);
+
+      await expect(testUtils.getRepository(first.id)).resolves.toBeUndefined();
+      await expect(testUtils.getRepository(second.id)).resolves.toBeUndefined();
+      await expect(testUtils.getRepository(kept.id)).resolves.toBeDefined();
+      await expect(testUtils.getSessionsByUserId(user.id)).resolves.toEqual([
+        expect.objectContaining({ id: session.id }),
+      ]);
+      const audit = await testUtils.getAuditLog();
+      expect(audit).toHaveLength(2);
+      expect(audit).toEqual(
+        expect.arrayContaining(
+          [first, second].map((repository) =>
+            expect.objectContaining({
+              action: 'repository.delete',
+              userId: user.id,
+              detail: {
+                ticket: { id: ticket.id, validAt: ticket.validAt!.toISOString() },
+                repository: expect.objectContaining({ id: repository.id, connectionId: instance.id }),
+              },
+            }),
+          ),
+        ),
+      );
+    });
+
+    it('deletes a connection that holds no repositories', async () => {
+      const ticket = await testUtils.createActiveConnectionTicket(user.id, instance.id);
+
+      await deleteWithBackups(ticket).expect(204);
+
+      await expect(testUtils.getAuditLog()).resolves.toEqual([]);
+    });
+
+    it('refuses, and deletes nothing, while a repository is write-only', async () => {
+      const repository = await testUtils.createRepositoryForConnection(user.id, instance.id, 'Vault', true);
+      const ticket = await testUtils.createActiveConnectionTicket(user.id, instance.id);
+
+      await deleteWithBackups(ticket).expect(400);
+
+      await expect(testUtils.getRepository(repository.id)).resolves.toBeDefined();
+      await expect(testUtils.getAuditLog()).resolves.toEqual([]);
+    });
+
+    it('refuses without a confirmed ticket', async () => {
+      await request(app.getHttpServer())
+        .delete(`/api/connections/${instance.id}/with-backups?ticketId=00000000-0000-0000-0000-000000000000`)
+        .set('Cookie', cookie())
+        .expect(403);
+    });
+
+    it('refuses a ticket confirmed for another connection', async () => {
+      const other = await testUtils.createConnection(user.id, 'macos', 'laptop');
+      const ticket = await testUtils.createActiveConnectionTicket(user.id, other.id);
+
+      await deleteWithBackups(ticket).expect(403);
+    });
+
+    it('refuses a repository ticket', async () => {
+      const repository = await testUtils.createRepositoryForConnection(user.id, instance.id);
+      const ticket = await testUtils.createActiveTicket(user.id, repository.id, TicketAction.DeleteRepository);
+
+      await deleteWithBackups(ticket).expect(403);
     });
   });
 

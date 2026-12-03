@@ -70,11 +70,13 @@ export type DeviceFlowEventDto = {
     userId?: string;
     reason?: DeviceFlowFailureReason;
 };
-export type TicketAction = "repository.delete" | "repository.disable-worm";
+export type TicketAction = "repository.delete" | "repository.disable-worm" | "connection.delete";
 export type TicketCreateRequestDto = {
     action: TicketAction;
-    /** Repository the ticket is bound to */
-    repositoryId: string;
+    /** Repository the ticket is bound to, for repository actions */
+    repositoryId?: string;
+    /** Connection the ticket is bound to, for connection actions */
+    connectionId?: string;
 };
 export type TicketCreateResponseDto = {
     /** IdP URL the browser must be sent to */
@@ -93,13 +95,22 @@ export type RepositoryMeterDto = {
     objectCount: number;
     lastUpdated: string | null;
 };
+export type TicketConnectionDto = {
+    id: string;
+    name: string;
+    repositoryCount: number;
+    /** Rolled-up storage across the connection’s repositories (RGW size). */
+    sizeBytes: number;
+};
 export type TicketDto = {
     id: string;
     action: TicketAction;
-    repositoryId: string;
-    repositoryName: string;
-    metrics: RepositoryMetricsDto;
+    repositoryId: string | null;
+    repositoryName: string | null;
+    metrics: (RepositoryMetricsDto) | null;
     meter?: RepositoryMeterDto;
+    /** Set for connection actions */
+    connection: (TicketConnectionDto) | null;
 };
 export type MetaConfigDto = {
     restic_pack_size_mib: number;
@@ -479,6 +490,14 @@ export function deleteConnection(id: string, { force }: {
 } = {}, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchText(`/api/connections/${encodeURIComponent(id)}${QS.query(QS.explode({
         force
+    }))}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function deleteConnectionWithBackups(id: string, ticketId: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/connections/${encodeURIComponent(id)}/with-backups${QS.query(QS.explode({
+        ticketId
     }))}`, {
         ...opts,
         method: "DELETE"

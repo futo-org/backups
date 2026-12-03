@@ -182,8 +182,12 @@ msgid "{num, plural, one {Support mode is on for the next run.} other {Support m
 msgstr "{num, plural, one {Support mode is on for the next run.} other {Support mode is on for the next # runs.}}"
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
-msgid "{num, plural, one {This connection still holds # backup. Delete it from the device that made it first.} other {This connection still holds # backups. Delete them from the device that made them first.}}"
-msgstr "{num, plural, one {This connection still holds # backup. Delete it from the device that made it first.} other {This connection still holds # backups. Delete them from the device that made them first.}}"
+msgid "{num, plural, one {This connection holds # backup. Deleting the connection permanently deletes it, and you can no longer restore from it.} other {This connection holds # backups. Deleting the connection permanently deletes them, and you can no longer restore from them.}}"
+msgstr "{num, plural, one {This connection holds # backup. Deleting the connection permanently deletes it, and you can no longer restore from it.} other {This connection holds # backups. Deleting the connection permanently deletes them, and you can no longer restore from them.}}"
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+#~ msgid "{num, plural, one {This connection still holds # backup. Delete it from the device that made it first.} other {This connection still holds # backups. Delete them from the device that made them first.}}"
+#~ msgstr "{num, plural, one {This connection still holds # backup. Delete it from the device that made it first.} other {This connection still holds # backups. Delete them from the device that made them first.}}"
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "{num, plural, one {This server will forget this storage and the # backup it holds.} other {This server will forget this storage and the # backups it holds.}}"
@@ -1128,6 +1132,10 @@ msgid "Delete \"{name}\" from your account?"
 msgstr "Delete \"{name}\" from your account?"
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "Delete backups and connection"
+msgstr "Delete backups and connection"
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 msgid "Delete connection"
 msgstr "Delete connection"
@@ -1183,6 +1191,10 @@ msgstr "Deleted snapshot"
 #: src/lib/services/snapshot.service.ts
 msgid "Deleting snapshot"
 msgstr "Deleting snapshot"
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "Devices signed in to this connection are signed out."
+msgstr "Devices signed in to this connection are signed out."
 
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 #: src/lib/components/integrations/immich/settings/ImmichSettingsStorage.svelte
@@ -3648,6 +3660,10 @@ msgstr "Thursday"
 #~ msgid "Times are in {tz}."
 #~ msgstr "Times are in {tz}."
 
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "To confirm, sign in again on the next page."
+msgstr "To confirm, sign in again on the next page."
+
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
 msgid "To get back only some files without touching the rest of Immich, use Restore files instead."
 msgstr "To get back only some files without touching the rest of Immich, use Restore files instead."
@@ -3695,6 +3711,7 @@ msgstr "Unable to copy to clipboard"
 msgid "Unable to copy to clipboard. Select the text and copy it manually."
 msgstr "Unable to copy to clipboard. Select the text and copy it manually."
 
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 msgid "Unable to delete this connection."
 msgstr "Unable to delete this connection."

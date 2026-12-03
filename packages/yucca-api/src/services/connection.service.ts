@@ -7,6 +7,7 @@ import {
   Scope,
   UnauthorizedException,
 } from '@nestjs/common';
+import { Selectable } from 'kysely';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import {
   ConnectionAdoptRequestDto,
@@ -15,9 +16,15 @@ import {
   ConnectionResponseDto,
   ConnectionUpdateRequestDto,
 } from 'src/dto/connection.dto.js';
+import { AuditAction } from 'src/enum.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
-import { ConnectionOwnsRepositoriesException, FeatureNotEnabledException } from 'src/utils/exceptions.js';
+import { TicketTable } from 'src/schema/tables/ticket.table.js';
+import {
+  ConnectionHasWriteOnceRepositoriesException,
+  ConnectionOwnsRepositoriesException,
+  FeatureNotEnabledException,
+} from 'src/utils/exceptions.js';
 
 @Injectable({ scope: Scope.REQUEST })
 export class ConnectionService {
@@ -95,6 +102,24 @@ export class ConnectionService {
       }
       throw error;
     }
+  }
+
+  async deleteWithRepositories(ticket: Selectable<TicketTable>, id: string) {
+    const connection = await this.connections.getById(id);
+    if (connection?.userId !== ticket.userId) {
+      throw new NotFoundException(`No connection with id ${id}`);
+    }
+
+    await this.connections.deleteWithRepositories(id, (repositories) => {
+      if (repositories.some(({ worm }) => worm)) {
+        throw new ConnectionHasWriteOnceRepositoriesException();
+      }
+      return repositories.map((repository) => ({
+        action: AuditAction.DeleteRepository,
+        userId: ticket.userId,
+        detail: { ticket: { id: ticket.id, validAt: ticket.validAt }, repository },
+      }));
+    });
   }
 
   async adopt(auth: AuthDto, id: string, dto: ConnectionAdoptRequestDto) {

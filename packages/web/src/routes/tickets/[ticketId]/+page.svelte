@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { useTicket, useTicketAction } from "$lib/services/ticket.service";
   import { Suspense } from "@futo-org/backups-orchestrator-ui";
@@ -22,11 +23,24 @@
   const ACTION_STRINGS = {
     "repository.delete": "You're about to irreversible delete this repository.",
     "repository.disable-worm": "You are about to make the repository writable.",
+    "connection.delete":
+      "You're about to irreversibly delete this connection and every backup it holds. Devices signed in to it are signed out.",
   };
 
   const ACTION_CONFIRM_STRINGS = {
     "repository.delete": "Permanently Delete",
     "repository.disable-worm": "Disable Write-only",
+    "connection.delete": "Permanently Delete",
+  };
+
+  const onConfirm = async () => {
+    const ticket = query.data!;
+    await action.mutateAsync(ticket);
+    if (ticket.action === "connection.delete") {
+      await goto("/dashboard/connections");
+      return;
+    }
+    window.close();
   };
 
   // TODO: complete UI once design is ready
@@ -41,19 +55,29 @@
         <Stack>
           <h1>{ACTION_STRINGS[ticket.action]}</h1>
 
-          <VStack gap={0}>
-            <strong>{ticket.repositoryName}</strong>
-            <span
-              >Size: <FormatBytes
-                bytes={ticket.meter?.sizeBytes ?? ticket.metrics.sizeBytes}
-              /></span
-            >
-            {#if ticket.metrics.lastBackupStatus}
-              <i>Last backed up [time ago]</i>
-            {:else}
-              <i>Never successfully backed up</i>
-            {/if}
-          </VStack>
+          {#if ticket.connection}
+            <VStack gap={0}>
+              <strong>{ticket.connection.name}</strong>
+              <span>Backups: {ticket.connection.repositoryCount}</span>
+              <span
+                >Size: <FormatBytes bytes={ticket.connection.sizeBytes} /></span
+              >
+            </VStack>
+          {:else if ticket.metrics}
+            <VStack gap={0}>
+              <strong>{ticket.repositoryName}</strong>
+              <span
+                >Size: <FormatBytes
+                  bytes={ticket.meter?.sizeBytes ?? ticket.metrics.sizeBytes}
+                /></span
+              >
+              {#if ticket.metrics.lastBackupStatus}
+                <i>Last backed up [time ago]</i>
+              {:else}
+                <i>Never successfully backed up</i>
+              {/if}
+            </VStack>
+          {/if}
         </Stack>
       {/snippet}
     </Suspense>
@@ -70,7 +94,7 @@
         color="danger"
         shape="round"
         disabled={!query.isSuccess || action.isPending}
-        onclick={() => action.mutateAsync(query.data!).then(window.close)}
+        onclick={onConfirm}
         >{ACTION_CONFIRM_STRINGS[query.data?.action!] ?? "Confirm"}</Button
       >
     </div>

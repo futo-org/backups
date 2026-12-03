@@ -80,6 +80,31 @@ Forcing deletes the connection and its sessions cascade with it:
 The web modal offers *Sign out and delete* when `sessionCount > 0` and the
 connection holds no repositories.
 
+### Deleting a connection together with its backups
+
+`force` never deletes backups: it needs only the session cookie, so a stolen
+session would otherwise be enough to wipe an account. Deleting backups needs a
+**ticket**, the same step-up as `DELETE /repository/:id`, scoped to the
+connection instead of one repository:
+
+1. `POST /auth/ticket` with `{ action: 'connection.delete', connectionId }`
+   (exactly one of `repositoryId`/`connectionId`, enforced by the DTO and the
+   `tickets_target_check` constraint). Refused with 400 while any of the
+   connection's repositories is write-only: disable write-only first, which is
+   its own ticketed step.
+2. The browser re-authenticates at the IdP and lands on `/tickets/:id`.
+3. `DELETE /connections/:id/with-backups?ticketId=` (ticket cookie, no session)
+   locks the connection row, re-checks write-only, writes one
+   `repository.delete` audit entry per repository, then deletes the
+   repositories and the connection in one transaction; sessions cascade.
+
+This is what lets a user clean up after a lost or wiped device, whose backups
+could otherwise only be deleted from the device that made them. Only the
+database rows go: nothing here deletes bucket data (michael's
+`DELETE /{repo}` is unimplemented), and the metrics worker stops metering the
+bucket once its row is gone. A still-running device keeps a minted michael
+token until it expires.
+
 The default is not special-cased. Deleting an empty default just makes the next
 oldest `immich` connection the default, or a new one is created on demand.
 

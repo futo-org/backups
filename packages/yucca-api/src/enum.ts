@@ -13,6 +13,7 @@ export enum CookieName {
 export enum TicketAction {
   DeleteRepository = 'repository.delete',
   DisableWorm = 'repository.disable-worm',
+  DeleteConnection = 'connection.delete',
 }
 
 export enum AuditAction {

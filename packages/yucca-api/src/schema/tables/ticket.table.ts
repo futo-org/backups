@@ -1,10 +1,12 @@
-import { Column, ForeignKeyColumn, type Generated, Table } from '@immich/sql-tools';
+import { Check, Column, ForeignKeyColumn, type Generated, Table } from '@immich/sql-tools';
 import { TicketAction } from 'src/enum.js';
 import { ticket_action_enum } from '../enums.js';
+import { ConnectionTable } from './connection.table.js';
 import { RepositoryTable } from './repository.table.js';
 import { UserTable } from './user.table.js';
 
 @Table({ name: 'tickets' })
+@Check({ name: 'tickets_target_check', expression: '("repositoryId" IS NULL) <> ("connectionId" IS NULL)' })
 export class TicketTable {
   @Column({ primary: true, type: 'uuid', default: () => 'gen_random_uuid()' })
   id!: Generated<string>;
@@ -21,8 +23,11 @@ export class TicketTable {
   @ForeignKeyColumn(() => UserTable, { onUpdate: 'CASCADE', onDelete: 'CASCADE', index: true })
   userId!: string;
 
-  @ForeignKeyColumn(() => RepositoryTable, { onUpdate: 'CASCADE', onDelete: 'CASCADE', index: true })
-  repositoryId!: string;
+  @ForeignKeyColumn(() => RepositoryTable, { onUpdate: 'CASCADE', onDelete: 'CASCADE', nullable: true, index: true })
+  repositoryId!: string | null;
+
+  @ForeignKeyColumn(() => ConnectionTable, { onUpdate: 'CASCADE', onDelete: 'CASCADE', nullable: true, index: true })
+  connectionId!: string | null;
 
   @Column({ type: 'enum', enum: ticket_action_enum })
   action!: TicketAction;

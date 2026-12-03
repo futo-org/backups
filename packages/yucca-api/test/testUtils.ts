@@ -211,6 +211,24 @@ export const testUtils = {
       .executeTakeFirstOrThrow();
   },
 
+  createActiveConnectionTicket: (userId: string, connectionId: string) => {
+    const crypto = new CryptoRepository();
+    return getDb()
+      .insertInto('tickets')
+      .values({
+        token: crypto.randomHex(32),
+        oidcState: crypto.randomHex(32),
+        oidcCodeVerifier: 'verifier',
+        userId,
+        connectionId,
+        action: TicketAction.DeleteConnection,
+        validAt: new Date(),
+        expiresAt: new Date(Date.now() + 600_000),
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  },
+
   getPendingTicket: (repositoryId: string) => {
     return getDb()
       .selectFrom('tickets')

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { handleError } from "$lib/utils/handle-error";
   import {
+    createTicket,
     deleteConnection,
     type ConnectionDto,
   } from "@futo-org/backups-api-client";
@@ -26,7 +27,8 @@
   let busy = $state(false);
 
   const ownsBackups = $derived(connection.repositoryCount > 0);
-  const signsOutDevices = $derived(!ownsBackups && connection.sessionCount > 0);
+  const signedIn = $derived(connection.sessionCount > 0);
+  const signsOutDevices = $derived(!ownsBackups && signedIn);
 
   const onDelete = async () => {
     busy = true;
@@ -39,6 +41,20 @@
       busy = false;
     }
   };
+
+  const onDeleteWithBackups = async () => {
+    busy = true;
+    try {
+      const { redirectTo } = await createTicket({
+        action: "connection.delete",
+        connectionId: connection.id,
+      });
+      globalThis.location.assign(redirectTo);
+    } catch (error) {
+      handleError(error, $t`Unable to delete this connection.`);
+      busy = false;
+    }
+  };
 </script>
 
 <Modal title={$t`Delete connection`} size="small" onClose={() => onClose()}>
@@ -48,12 +64,20 @@
         <Alert color="warning">
           <Text>
             {$plural(connection.repositoryCount, {
-              one: "This connection still holds # backup. Delete it from the device that made it first.",
+              one: "This connection holds # backup. Deleting the connection permanently deletes it, and you can no longer restore from it.",
               other:
-                "This connection still holds # backups. Delete them from the device that made them first.",
+                "This connection holds # backups. Deleting the connection permanently deletes them, and you can no longer restore from them.",
             })}
           </Text>
         </Alert>
+        {#if signedIn}
+          <Text>
+            {$t`Devices signed in to this connection are signed out.`}
+          </Text>
+        {/if}
+        <Text>
+          {$t`To confirm, sign in again on the next page.`}
+        </Text>
       {:else if signsOutDevices}
         <Alert color="warning">
           <Text>
@@ -82,9 +106,15 @@
   </ModalBody>
   <ModalFooter>
     <HStack>
-      <Button color="danger" disabled={ownsBackups || busy} onclick={onDelete}>
-        {signsOutDevices ? $t`Sign out and delete` : $t`Delete connection`}
-      </Button>
+      {#if ownsBackups}
+        <Button color="danger" disabled={busy} onclick={onDeleteWithBackups}>
+          {$t`Delete backups and connection`}
+        </Button>
+      {:else}
+        <Button color="danger" disabled={busy} onclick={onDelete}>
+          {signsOutDevices ? $t`Sign out and delete` : $t`Delete connection`}
+        </Button>
+      {/if}
       <Button variant="ghost" onclick={() => onClose()}>{$t`Cancel`}</Button>
     </HStack>
   </ModalFooter>

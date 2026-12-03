@@ -1,5 +1,5 @@
 import { jest } from '@jest/globals';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import { TicketAction } from 'src/enum.js';
 import { env } from 'src/env.js';
@@ -867,6 +867,38 @@ describe(AuthService.name, () => {
       });
       expect(mocks.oidc.authorizeTicket).toHaveBeenCalledWith('random', expect.any(String), mockAuth.email);
     });
+
+    describe('connection.delete', () => {
+      const connectionDto = { action: TicketAction.DeleteConnection, connectionId: 'connection' };
+
+      it('should refuse a connection owned by someone else', async () => {
+        mocks.connection.getById.mockResolvedValue({ id: 'connection', userId: 'someone-else' } as never);
+
+        await expect(sut.createTicket(mockAuth, connectionDto)).rejects.toThrow(NotFoundException);
+        expect(mocks.ticket.create).not.toHaveBeenCalled();
+      });
+
+      it('should refuse a connection holding write-only repositories', async () => {
+        mocks.connection.getById.mockResolvedValue({ id: 'connection', userId: mockAuth.id } as never);
+        mocks.connection.hasWriteOnceRepositories.mockResolvedValue(true);
+
+        await expect(sut.createTicket(mockAuth, connectionDto)).rejects.toThrow(BadRequestException);
+        expect(mocks.ticket.create).not.toHaveBeenCalled();
+      });
+
+      it('should store a pending ticket bound to the connection', async () => {
+        mocks.connection.getById.mockResolvedValue({ id: 'connection', userId: mockAuth.id } as never);
+        mocks.connection.hasWriteOnceRepositories.mockResolvedValue(false);
+        mocks.oidc.authorizeTicket.mockResolvedValue({ redirectTo: new URL('https://idp.example.test/authorize') });
+
+        await sut.createTicket(mockAuth, connectionDto);
+
+        expect(mocks.ticket.create).toHaveBeenCalledWith(
+          expect.objectContaining({ connectionId: 'connection', action: TicketAction.DeleteConnection }),
+        );
+        expect(mocks.repository.find).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('ticketCallback', () => {
@@ -968,12 +1000,54 @@ describe(AuthService.name, () => {
       expect(mocks.ticket.getActive).toHaveBeenCalledWith(mockTicket.id, '');
     });
 
-    it('should return the ticket matching the cookie', async () => {
-      const ticket = Symbol('Ticket');
-      mocks.ticket.getActive.mockResolvedValue(ticket as never);
+    const activeTicket = {
+      id: mockTicket.id,
+      action: TicketAction.DeleteRepository,
+      repositoryId: 'repository',
+      repositoryName: 'Laptop',
+      metrics: { sizeBytes: 5 },
+      meter: { sizeBytes: 6 },
+      connectionId: null,
+      connectionName: null,
+      connectionSizeBytes: null,
+      connectionRepositoryCount: null,
+    };
 
-      await expect(sut.getTicket(mockTicket.id, { cookie: 'yucca-ticket-token=secret' })).resolves.toBe(ticket);
+    it('should return the repository ticket matching the cookie', async () => {
+      mocks.ticket.getActive.mockResolvedValue(activeTicket as never);
+
+      await expect(sut.getTicket(mockTicket.id, { cookie: 'yucca-ticket-token=secret' })).resolves.toEqual({
+        id: mockTicket.id,
+        action: TicketAction.DeleteRepository,
+        repositoryId: 'repository',
+        repositoryName: 'Laptop',
+        metrics: { sizeBytes: 5 },
+        meter: { sizeBytes: 6 },
+        connection: null,
+      });
       expect(mocks.ticket.getActive).toHaveBeenCalledWith(mockTicket.id, 'secret');
+    });
+
+    it('should describe the connection of a connection ticket', async () => {
+      mocks.ticket.getActive.mockResolvedValue({
+        ...activeTicket,
+        action: TicketAction.DeleteConnection,
+        repositoryId: null,
+        repositoryName: null,
+        connectionId: 'connection',
+        connectionName: 'studio',
+        connectionSizeBytes: '2048',
+        connectionRepositoryCount: '2',
+      } as never);
+
+      await expect(sut.getTicket(mockTicket.id, { cookie: 'yucca-ticket-token=secret' })).resolves.toEqual({
+        id: mockTicket.id,
+        action: TicketAction.DeleteConnection,
+        repositoryId: null,
+        repositoryName: null,
+        metrics: null,
+        connection: { id: 'connection', name: 'studio', repositoryCount: 2, sizeBytes: 2048 },
+      });
     });
   });
 
@@ -982,7 +1056,7 @@ describe(AuthService.name, () => {
       mocks.ticket.spend.mockResolvedValue(void 0);
 
       await expect(
-        sut.spendTicket(TicketAction.DeleteRepository, 'repository', mockTicket.id, {}),
+        sut.spendTicket(TicketAction.DeleteRepository, { repositoryId: 'repository' }, mockTicket.id, {}),
       ).rejects.toThrowErrorMatchingInlineSnapshot(`"Action 'repository.delete' has not been confirmed"`);
     });
 
@@ -990,17 +1064,14 @@ describe(AuthService.name, () => {
       mocks.ticket.spend.mockResolvedValue(mockTicket);
 
       await expect(
-        sut.spendTicket(TicketAction.DeleteRepository, 'repository', mockTicket.id, {
+        sut.spendTicket(TicketAction.DeleteRepository, { repositoryId: 'repository' }, mockTicket.id, {
           cookie: 'yucca-ticket-token=secret',
         }),
       ).resolves.toBe(mockTicket);
 
-      expect(mocks.ticket.spend).toHaveBeenCalledWith(
-        mockTicket.id,
-        'secret',
-        TicketAction.DeleteRepository,
-        'repository',
-      );
+      expect(mocks.ticket.spend).toHaveBeenCalledWith(mockTicket.id, 'secret', TicketAction.DeleteRepository, {
+        repositoryId: 'repository',
+      });
     });
   });
 });
