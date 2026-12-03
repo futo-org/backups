@@ -51,10 +51,15 @@ export const isWithin = (path: string, root: string) => {
 const namesPathOrAncestor = (directory: string, path: string) =>
   `${resolve(path)}/`.toLowerCase().includes(`/${directory.toLowerCase()}/`);
 
-// FUTO restic keeps an item when any scope containing it keeps it, so every pattern that must apply everywhere is
-// repeated in each scope, and backup paths inside an Immich library are left to that library's scope. For the same
-// reason this instance's own state cannot be kept by a scope of its own without overriding exclusions of its parents,
-// so known directories naming it or a parent are left out instead.
+const outermost = (roots: string[]) => {
+  const unique = [...new Set(roots.map((root) => resolve(root)))];
+  return unique.filter((root) => !unique.some((other) => other !== root && isWithin(root, other)));
+};
+
+// FUTO restic keeps an item when any scope containing it keeps it, and matches patterns only up to the scope root.
+// So every pattern that must apply everywhere is repeated in each scope, a backup path inside another one or inside an
+// Immich library is left to the enclosing scope, a library root inside an excluded path is excluded by its own path,
+// and known directories naming this instance's included state or one of its parents are left out.
 export function buildExcludeScopes({
   paths,
   excludePaths,
@@ -82,10 +87,17 @@ export function buildExcludeScopes({
   const everywhere = [...configured, ...known];
 
   const libraryRoots = libraries.flatMap((library) => library.paths);
-  const outsideLibraries = paths.filter((path) => !libraryRoots.some((root) => isWithin(path, root)));
+  const outsideLibraries = outermost(paths.filter((path) => !libraryRoots.some((root) => isWithin(path, root))));
+  const excludedRoots = (roots: string[]) =>
+    roots
+      .filter((root) => excludePaths.some((excluded) => isWithin(root, excluded)))
+      .map((root) => escapeGlob(resolve(root)));
 
   return [
     ...(everywhere.length > 0 ? [{ paths: outsideLibraries, patterns: everywhere }] : []),
-    ...libraries.map((library) => ({ paths: library.paths, patterns: [...library.patterns, ...everywhere] })),
+    ...libraries.map((library) => ({
+      paths: library.paths,
+      patterns: [...library.patterns, ...everywhere, ...excludedRoots(library.paths)],
+    })),
   ];
 }

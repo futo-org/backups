@@ -33,8 +33,8 @@ it('groups the files a backup could not read behind one expandable warning', asy
     .element(page.getByText('/target/private/0', { exact: true }))
     .toBeVisible();
   await expect
-    .element(page.getByText('/target/private/0', { exact: true }))
-    .toHaveAttribute('title', 'open /target/private/0: permission denied');
+    .element(page.getByText('permission denied').first())
+    .toBeVisible();
 });
 
 it('shows a warning for unreadable files even without other errors', async () => {

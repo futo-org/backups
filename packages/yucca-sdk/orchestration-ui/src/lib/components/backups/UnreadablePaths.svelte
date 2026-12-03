@@ -12,6 +12,7 @@
   const { paths, color }: Props = $props();
 
   const segments = (path: string) => path.split(/(?<=\/)/);
+  const reason = (path: string, message: string) => message.split(`${path}: `).at(-1);
 </script>
 
 <Card {color}>
@@ -32,11 +33,11 @@
         <Scrollable class="mt-2 max-h-64">
           <ul class="flex flex-col gap-1 pe-2">
             {#each paths as { path, message } (path)}
-              <li
-                class="ps-4 -indent-4 font-mono text-xs [overflow-wrap:anywhere]"
-                title={message}
-              >
-                {#each segments(path) as segment, index (index)}{segment}<wbr />{/each}
+              <li class="flex flex-col text-xs">
+                <span class="ps-4 -indent-4 font-mono [overflow-wrap:anywhere]">
+                  {#each segments(path) as segment, index (index)}{segment}<wbr />{/each}
+                </span>
+                <span class="ps-4 opacity-80">{reason(path, message)}</span>
               </li>
             {/each}
           </ul>

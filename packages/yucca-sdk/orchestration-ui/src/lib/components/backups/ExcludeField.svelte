@@ -2,6 +2,7 @@
   import PathListField from "$lib/components/ui/PathListField.svelte";
   import StackList from "$lib/components/ui/StackList.svelte";
   import StackListItem from "$lib/components/ui/StackListItem.svelte";
+  import { FocusGroup } from "$lib/utils/focus";
   import { Button, HStack, IconButton, Input, Stack, Text } from "@immich/ui";
   import { mdiClose } from "@mdi/js";
   import type { SvelteSet } from "svelte/reactivity";
@@ -15,6 +16,15 @@
   const { paths, patterns }: Props = $props();
 
   let draft = $state("");
+
+  const id = $props.id();
+  const removeButtons = new FocusGroup(`${id}-remove-pattern`);
+  const patternInput = new FocusGroup(`${id}-pattern`);
+
+  const removePattern = (pattern: string, index: number) => {
+    patterns.delete(pattern);
+    void removeButtons.focusAt(index, patternInput);
+  };
 
   const addPattern = () => {
     const pattern = draft.trim();
@@ -48,7 +58,7 @@
 
   {#if patterns.size > 0}
     <StackList>
-      {#each [...patterns] as pattern (pattern)}
+      {#each [...patterns] as pattern, index (pattern)}
         <StackListItem>
           <Text class="grow truncate font-mono" title={pattern}>{pattern}</Text>
 
@@ -58,7 +68,8 @@
               aria-label={$t({ message: "Remove {pattern}", values: { pattern } })}
               size="tiny"
               variant="ghost"
-              onclick={() => patterns.delete(pattern)}
+              {...removeButtons.attributes()}
+              onclick={() => removePattern(pattern, index)}
             />
           {/snippet}
         </StackListItem>
@@ -70,8 +81,9 @@
     <Input
       bind:value={draft}
       class="grow"
-      placeholder="node_modules, *.tmp, **/cache/**"
+      placeholder="**/cache/**"
       aria-label={$t`Exclude pattern`}
+      {...patternInput.attributes()}
       {onkeydown}
     />
     <Button size="small" variant="ghost" disabled={!draft.trim()} onclick={addPattern}>

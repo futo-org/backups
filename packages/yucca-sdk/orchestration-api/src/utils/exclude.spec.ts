@@ -126,6 +126,32 @@ describe(buildExcludeScopes.name, () => {
     ]);
   });
 
+  it('leaves a backup path inside another one to the enclosing scope', () => {
+    expect(
+      buildExcludeScopes({
+        paths: ['/target', '/target/private/nested', '/target/'],
+        excludePaths: ['/target/private'],
+        excludePatterns: [],
+        skipKnownDirectories: false,
+      }),
+    ).toEqual([{ paths: ['/target'], patterns: ['/target/private'] }]);
+  });
+
+  it('excludes a library root inside an excluded path by its own path', () => {
+    const [, library] = buildExcludeScopes({
+      paths: ['/target', '/target/private/photos'],
+      excludePaths: ['/target/private'],
+      excludePatterns: [],
+      libraries: [{ paths: ['/target/private/photos'], patterns: [] }],
+      skipKnownDirectories: false,
+    });
+
+    expect(library).toEqual({
+      paths: ['/target/private/photos'],
+      patterns: ['/target/private', '/target/private/photos'],
+    });
+  });
+
   it('matches excluded paths literally', () => {
     const [scope] = buildExcludeScopes({
       paths: ['/target'],

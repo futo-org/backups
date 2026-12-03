@@ -450,3 +450,21 @@ it('adds a pattern on Enter without submitting the form', async () => {
     .toBeVisible();
   expect(sdk.futoBackupsCreateRepository).not.toHaveBeenCalled();
 });
+
+it('keeps keyboard focus in the patterns after removing one', async () => {
+  await render(CreateRepositoryModal, { onClose: vi.fn() });
+  for (const pattern of ['node_modules', '*.tmp']) {
+    await excludePatternInput().fill(pattern);
+    await userEvent.keyboard('{Enter}');
+  }
+
+  await page
+    .getByRole('button', { name: 'Remove node_modules', exact: true })
+    .click();
+  await expect
+    .element(page.getByRole('button', { name: 'Remove *.tmp', exact: true }))
+    .toHaveFocus();
+
+  await page.getByRole('button', { name: 'Remove *.tmp', exact: true }).click();
+  await expect.element(excludePatternInput()).toHaveFocus();
+});

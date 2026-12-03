@@ -9,7 +9,7 @@ import { PassThrough } from 'node:stream';
 import { setTimeout } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { ResticNotFoundError } from '../utils/errors.js';
-import { buildExcludeScopes } from '../utils/exclude.js';
+import { buildExcludeScopes, type ExcludeScope } from '../utils/exclude.js';
 import type { SupportLogLine } from '../utils/supportLogShipper.js';
 import { SupportSession } from '../utils/supportSession.js';
 import { ResticRepository } from './restic.repository.js';
@@ -116,6 +116,33 @@ describe(ResticRepository.name, () => {
     });
 
     await restic.backup(repository, key, placement, [source], undefined, undefined, [], undefined, false, scopes);
+  };
+
+  const backUpNested = async (libraries: ExcludeScope[] = []) => {
+    const nested = join(source, 'private', 'nested');
+    await mkdir(nested, { recursive: true });
+    await writeFile(join(nested, 'secret.txt'), 'secret');
+    const scopes = buildExcludeScopes({
+      paths: [source, nested],
+      excludePaths: [join(source, 'private')],
+      excludePatterns: [],
+      libraries: libraries.map((library) => ({ ...library, paths: [nested] })),
+      skipKnownDirectories: false,
+    });
+
+    await restic.backup(
+      repository,
+      key,
+      placement,
+      [source, nested],
+      undefined,
+      undefined,
+      [],
+      undefined,
+      false,
+      scopes,
+    );
+    return { files: await backedUpFiles(nested), secret: join(nested, 'secret.txt') };
   };
 
   const recordedLines = async (operation: () => Promise<unknown>) => {
@@ -266,6 +293,28 @@ describe(ResticRepository.name, () => {
     },
     30_000,
   );
+
+  describe('with a nested backup root under an excluded folder', () => {
+    it('leaves out a nested backup path', async () => {
+      if (!(await resticScopesExclusions())) {
+        return;
+      }
+
+      const { files, secret } = await backUpNested();
+
+      expect(files).not.toContain(secret);
+    }, 30_000);
+
+    it('leaves out a nested library', async () => {
+      if (!(await resticScopesExclusions())) {
+        return;
+      }
+
+      const { files, secret } = await backUpNested([{ paths: [], patterns: [] }]);
+
+      expect(files).not.toContain(secret);
+    }, 30_000);
+  });
 
   describe('with included state', () => {
     it('backs up its own state under a known state directory name', async () => {

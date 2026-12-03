@@ -27,7 +27,11 @@ import { IntegrationsService } from '../src/services/integrations.service.js';
 import { RepositoryService } from '../src/services/repository.service.js';
 import { TelemetryService } from '../src/services/telemetry.service.js';
 import { YuccaService } from '../src/services/yucca.service.js';
-import { ResticNotFoundError, RestoreOnlyRepositoryError, ScopedExcludesUnsupportedError } from '../src/utils/errors.js';
+import {
+  ResticNotFoundError,
+  RestoreOnlyRepositoryError,
+  ScopedExcludesUnsupportedError,
+} from '../src/utils/errors.js';
 import { newDatabaseHooksMock, newImmichHooksMock } from './mocks.js';
 import { createTestingModule, TestContext, waitFor, waitForEvent } from './testUtils.js';
 
