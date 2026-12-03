@@ -11,6 +11,7 @@ import {
   formatTransferred,
   getBackupState,
   getRunningBadgeText,
+  shouldRefetchBackupState,
 } from '$lib/utils/backup-status';
 import { describe, expect, it } from 'vitest';
 
@@ -184,6 +185,30 @@ describe('applying backup job events', () => {
     expect(applyBackupJobTick(running, 'job-3', progress())).toBe(running);
   });
 
+  it('picks up a running backup whose queued event was missed', () => {
+    expect(
+      applyBackupJobUpdate(failedYesterday, 'job-2', {
+        name: 'repository-backup',
+        status: 'running',
+        start: '2026-12-03T12:00:00.000Z',
+      }),
+    ).toEqual({
+      state: 'running',
+      jobId: 'job-2',
+      since: '2026-12-03T12:00:00.000Z',
+      last: failedYesterday.last,
+    });
+  });
+
+  it('ignores other jobs of the repository starting', () => {
+    expect(
+      applyBackupJobUpdate(failedYesterday, 'job-2', {
+        name: 'repository-prune',
+        status: 'running',
+      }),
+    ).toBe(failedYesterday);
+  });
+
   it('ignores jobs other than backups', () => {
     expect(
       applyBackupJobCreate(
@@ -231,5 +256,51 @@ describe('formatTransferred', () => {
     expect(formatTransferred(progress({ totalBytes: undefined }))).toBe(
       '430 MiB',
     );
+  });
+});
+
+describe('shouldRefetchBackupState', () => {
+  const running: RepositoryBackupStateDto = {
+    state: 'running',
+    jobId: 'job-1',
+  };
+
+  it('refetches once the followed backup finishes', () => {
+    expect(
+      shouldRefetchBackupState(running, 'job-1', { status: 'complete' }),
+    ).toBe(true);
+    expect(
+      shouldRefetchBackupState(running, 'job-1', { status: 'running' }),
+    ).toBe(false);
+  });
+
+  it('refetches for a backup it was not following', () => {
+    expect(
+      shouldRefetchBackupState(running, 'job-2', {
+        name: 'repository-backup',
+        status: 'running',
+      }),
+    ).toBe(true);
+    expect(
+      shouldRefetchBackupState({ state: 'never' }, 'job-2', {
+        name: 'repository-backup',
+        status: 'failed',
+      }),
+    ).toBe(true);
+  });
+
+  it('ignores other jobs and queued backups', () => {
+    expect(
+      shouldRefetchBackupState(running, 'job-2', {
+        name: 'repository-sync-metrics',
+        status: 'complete',
+      }),
+    ).toBe(false);
+    expect(
+      shouldRefetchBackupState(running, 'job-2', {
+        name: 'repository-backup',
+        status: 'queued',
+      }),
+    ).toBe(false);
   });
 });

@@ -161,7 +161,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
         type: 'JobUpdate',
         jobId: job.id,
         repositoryId: job.repositoryId,
-        job: { status: job.status, end: job.end?.toISOString() },
+        job: { name: job.name, status: job.status, end: job.end?.toISOString() },
       });
       this.settle(job);
     }
@@ -546,7 +546,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
         type: 'JobUpdate',
         jobId: job.id,
         repositoryId: job.repositoryId,
-        job: { status: job.status, end: job.end?.toISOString() },
+        job: { name: job.name, status: job.status, end: job.end?.toISOString() },
       });
 
       this.settle(job, new TaskCancelledError());
@@ -649,7 +649,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
         type: 'JobUpdate',
         jobId: job.id,
         repositoryId: job.repositoryId,
-        job: { status: job.status, start: job.start?.toISOString() },
+        job: { name: job.name, status: job.status, start: job.start?.toISOString() },
       });
     }
 
@@ -713,7 +713,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       type: 'JobUpdate',
       jobId: job.id,
       repositoryId: job.repositoryId,
-      job: { status: job.status, outcome: ctx.outcome, end: job.end?.toISOString() },
+      job: { name: job.name, status: job.status, outcome: ctx.outcome, end: job.end?.toISOString() },
     });
 
     this.settle(job, error);

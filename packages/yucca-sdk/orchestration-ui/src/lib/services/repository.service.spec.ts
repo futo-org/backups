@@ -1,7 +1,14 @@
 import { sdk } from '$lib';
 import { createTicket } from '@futo-org/backups-api-client';
 import RemoveDeletedRepositoryModal from '$lib/components/backups/dialogs/RemoveDeletedRepositoryModal.svelte';
-import { handleDeleteRepository } from '$lib/services/repository.service';
+import { SocketEvent } from '$lib/events';
+import type { LocalRepositoryDto, YuccaJobStatus } from '$lib/fetch-client';
+import { queryClient } from '$lib/query-client';
+import {
+  handleDeleteRepository,
+  repositoryKeys,
+  useBackupStateEventHandler,
+} from '$lib/services/repository.service';
 import { modalManager, toastManager } from '@immich/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -178,4 +185,92 @@ describe('handleDeleteRepository', () => {
       expect(toastManager.danger).toHaveBeenCalled();
     },
   );
+});
+
+const backupUpdate = (status: YuccaJobStatus, times = {}) =>
+  new SocketEvent('JobUpdate', {
+    jobId: 'job-1',
+    repositoryId: 'repository-1',
+    job: { name: 'repository-backup' as const, status, ...times },
+  });
+
+describe('useBackupStateEventHandler', () => {
+  const repository = {
+    id: 'repository-1',
+    metrics: { sizeBytes: 0 },
+    backupState: { state: 'never' },
+  } as LocalRepositoryDto;
+
+  const cachedState = () =>
+    queryClient.getQueryData<LocalRepositoryDto[]>(repositoryKeys.all)?.[0]
+      .backupState;
+
+  beforeEach(() => {
+    queryClient.setQueryData(repositoryKeys.all, [repository]);
+    vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue();
+  });
+
+  afterEach(() => {
+    queryClient.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('follows and reconciles a backup whose queued event was missed', () => {
+    const handler = useBackupStateEventHandler();
+
+    handler.onJobUpdate(
+      backupUpdate('running', { start: '2026-12-03T12:00:00.000Z' }),
+    );
+    expect(cachedState()).toMatchObject({
+      state: 'running',
+      jobId: 'job-1',
+      since: '2026-12-03T12:00:00.000Z',
+    });
+
+    handler.onJobUpdate(
+      backupUpdate('complete', { end: '2026-12-03T12:10:00.000Z' }),
+    );
+    expect(cachedState()).toMatchObject({
+      state: 'complete',
+      last: { jobId: 'job-1', status: 'complete' },
+    });
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: repositoryKeys.all,
+      exact: true,
+    });
+  });
+
+  it('refetches when a backup it never saw finishes', () => {
+    useBackupStateEventHandler().onJobUpdate(backupUpdate('incomplete'));
+
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: repositoryKeys.all,
+      exact: true,
+    });
+  });
+
+  it('does not refetch for other jobs of the repository', () => {
+    useBackupStateEventHandler().onJobUpdate(
+      new SocketEvent('JobUpdate', {
+        jobId: 'job-2',
+        repositoryId: 'repository-1',
+        job: {
+          name: 'repository-sync-metrics' as const,
+          status: 'complete' as const,
+        },
+      }),
+    );
+
+    expect(queryClient.invalidateQueries).not.toHaveBeenCalled();
+    expect(cachedState()).toEqual({ state: 'never' });
+  });
+
+  it('refetches after the socket reconnects', () => {
+    useBackupStateEventHandler().onReconnect();
+
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: repositoryKeys.all,
+      exact: true,
+    });
+  });
 });

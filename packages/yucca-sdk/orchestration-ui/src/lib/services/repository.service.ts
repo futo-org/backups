@@ -20,7 +20,6 @@ import {
 import { getProvider } from '$lib/providers';
 import { queryClient } from '$lib/query-client';
 import {
-  isJobFinished,
   type JobCreateEvent,
   type JobTickEvent,
   type JobUpdateEvent,
@@ -30,6 +29,7 @@ import {
   applyBackupJobCreate,
   applyBackupJobTick,
   applyBackupJobUpdate,
+  shouldRefetchBackupState,
 } from '$lib/utils/backup-status';
 import { handleError } from '$lib/utils/handle-error';
 import { openUrl } from '$lib/utils/url';
@@ -149,13 +149,16 @@ const updateBackupState = (
     },
   );
 
-const isTrackedBackupJob = (repositoryId: string, jobId: string) =>
+const refetchRepositories = () =>
+  void queryClient.invalidateQueries({
+    queryKey: repositoryKeys.all,
+    exact: true,
+  });
+
+const getCachedBackupState = (repositoryId: string) =>
   queryClient
     .getQueryData<LocalRepositoryDto[]>(repositoryKeys.all)
-    ?.some(
-      ({ id, backupState }) =>
-        id === repositoryId && backupState?.jobId === jobId,
-    ) ?? false;
+    ?.find(({ id }) => id === repositoryId)?.backupState;
 
 export const useBackupStateEventHandler = () => ({
   onJobCreate({ data: { job } }: JobCreateEvent) {
@@ -164,16 +167,13 @@ export const useBackupStateEventHandler = () => ({
     );
   },
   onJobUpdate({ data: { jobId, repositoryId, job } }: JobUpdateEvent) {
-    const tracked = isTrackedBackupJob(repositoryId, jobId);
+    const cached = getCachedBackupState(repositoryId);
     updateBackupState(repositoryId, (state) =>
       applyBackupJobUpdate(state, jobId, job),
     );
 
-    if (tracked && isJobFinished(job.status)) {
-      void queryClient.invalidateQueries({
-        queryKey: repositoryKeys.all,
-        exact: true,
-      });
+    if (cached && shouldRefetchBackupState(cached, jobId, job)) {
+      refetchRepositories();
     }
   },
   onJobTick({ data: { jobId, repositoryId, progress } }: JobTickEvent) {
@@ -181,6 +181,7 @@ export const useBackupStateEventHandler = () => ({
       applyBackupJobTick(state, jobId, progress),
     );
   },
+  onReconnect: refetchRepositories,
 });
 
 export const useCheckImportRepository = (id: string, backendId: string) =>

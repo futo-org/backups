@@ -79,8 +79,14 @@ export const applyBackupJobUpdate = (
   job: Partial<JobDto>,
   now = new Date(),
 ): RepositoryBackupStateDto => {
-  if (state.jobId !== jobId || !job.status || job.status === 'queued') {
+  if (!job.status || job.status === 'queued') {
     return state;
+  }
+
+  if (state.jobId !== jobId) {
+    return job.name === 'repository-backup' && job.status === 'running'
+      ? { state: 'running', jobId, since: job.start, last: state.last }
+      : state;
   }
 
   if (job.status === 'running') {
@@ -101,6 +107,22 @@ export const applyBackupJobUpdate = (
       : undefined,
   };
   return { state: job.status, last };
+};
+
+export const shouldRefetchBackupState = (
+  state: RepositoryBackupStateDto,
+  jobId: string,
+  job: Partial<JobDto>,
+) => {
+  if (!job.status || job.status === 'queued') {
+    return false;
+  }
+
+  if (state.jobId === jobId) {
+    return job.status !== 'running';
+  }
+
+  return job.name === 'repository-backup';
 };
 
 export const applyBackupJobTick = (

@@ -73,6 +73,7 @@ export const useImmichBackupStatusEventHandler = () => ({
   onScheduleUpdate: invalidateImmichBackupStatus,
   onJobCreate: invalidateImmichBackupStatus,
   onJobUpdate: invalidateImmichBackupStatus,
+  onReconnect: invalidateImmichBackupStatus,
   onJobTick({ data: { jobId, progress } }: JobTickEvent) {
     updateImmichBackupStatus((data) => {
       const backupState =
