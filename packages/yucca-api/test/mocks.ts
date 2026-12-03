@@ -247,7 +247,6 @@ export const newMocks = () => {
       user: mocks.user as never,
       allowlist: mocks.userAllowlist as never,
       inviteCode: mocks.inviteCode as never,
-      connection: mocks.connection as never,
       discord: mocks.discord as never,
       billingAccount: mocks.billingAccount as never,
     }),

@@ -27,6 +27,10 @@ export class S3Backend extends Backend {
     return false;
   }
 
+  isDeleteCapable(): boolean {
+    return false;
+  }
+
   async checkOnline(): Promise<void> {}
 
   createRepository(_dto: RepositoryCreateRequestDto): Promise<RepositoryCreateResponseDto> {

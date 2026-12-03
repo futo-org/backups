@@ -173,6 +173,14 @@ msgstr ""
 msgid "{num, plural, one {Support mode is on for the next run.} other {Support mode is on for the next # runs.}}"
 msgstr ""
 
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "{num, plural, one {This connection still holds # backup. Delete it from the device that made it first.} other {This connection still holds # backups. Delete them from the device that made them first.}}"
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "{num, plural, one {This server will forget this storage and the # backup it holds.} other {This server will forget this storage and the # backups it holds.}}"
+msgstr ""
+
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "{phase} · {percent}%"
 msgstr ""
@@ -204,6 +212,10 @@ msgstr ""
 
 #: src/lib/components/ui/PathPickerField.svelte
 msgid "/path/to/folder"
+msgstr ""
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
 msgstr ""
 
 #: src/lib/components/backends/BackendItem.svelte
@@ -303,6 +315,10 @@ msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "All libraries"
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Also delete the backup data"
 msgstr ""
 
 #: src/lib/components/backends/BackendItem.svelte
@@ -659,6 +675,8 @@ msgstr ""
 msgid "Can't update Immich to v3.4.0 yet, or not using Immich?"
 msgstr ""
 
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 #: src/lib/components/backends/dialogs/OAuthDeviceFlowModal.svelte
 #: src/lib/components/backends/dialogs/SelectBackendModal.svelte
 #: src/lib/components/backups/dialogs/RemoveDeletedRepositoryModal.svelte
@@ -1018,6 +1036,7 @@ msgstr ""
 #~ msgid "Default"
 #~ msgstr ""
 
+#: ../../web/src/routes/dashboard/connections/+page.svelte
 #: src/lib/services/resticEndpoint.service.ts
 #: src/lib/services/resticEndpoint.service.ts
 #: src/lib/services/schedule.service.ts
@@ -1025,6 +1044,15 @@ msgstr ""
 #: src/lib/services/snapshot.service.ts
 #: src/lib/services/snapshot.service.ts
 msgid "Delete"
+msgstr ""
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "Delete \"{name}\" from your account?"
+msgstr ""
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "Delete connection"
 msgstr ""
 
 #: src/lib/components/backups/RetentionPolicyField.svelte
@@ -1045,6 +1073,10 @@ msgstr ""
 
 #: src/lib/services/snapshot.service.ts
 msgid "Delete Snapshot"
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Delete storage and data"
 msgstr ""
 
 #: src/lib/services/resticEndpoint.service.ts
@@ -1335,6 +1367,10 @@ msgstr ""
 msgid "Failed to remove repository"
 msgstr ""
 
+#: src/lib/services/backend.service.ts
+msgid "Failed to remove storage backend"
+msgstr ""
+
 #: src/lib/services/onboarding.service.ts
 msgid "Failed to report error"
 msgstr ""
@@ -1524,6 +1560,10 @@ msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichResticMissingAlert.svelte
 msgid "FUTO Backups needs the restic program, and this Immich image does not include it. Switch to the official Immich image, or use the FUTO Backups standalone container."
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "FUTO Backups signs this server in, so it can't be removed here."
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStep3SaveRecoveryKey.svelte
@@ -1728,6 +1768,10 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Invite someone"
+msgstr ""
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "It holds no backups, so no backup data is deleted. If this device connects again, it shows up as a new connection."
 msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
@@ -2256,6 +2300,10 @@ msgstr ""
 msgid "Off"
 msgstr ""
 
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Off by default. Only this server's settings are removed."
+msgstr ""
+
 #: src/lib/components/backends/BackendItem.svelte
 #: src/lib/components/backups/BackupItem.svelte
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
@@ -2512,6 +2560,7 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #: src/lib/services/backend.service.ts
+#: src/lib/services/backend.service.ts
 msgid "Remove"
 msgstr ""
 
@@ -2538,6 +2587,22 @@ msgstr ""
 
 #: src/lib/components/backups/dialogs/RemoveDeletedRepositoryModal.svelte
 msgid "Remove from this machine"
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Remove storage"
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Remove storage backend"
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+#~ msgid "Remove these backups from the schedules"
+#~ msgstr ""
+
+#: src/lib/services/backend.service.ts
+msgid "Removed storage backend \"{name}\""
 msgstr ""
 
 #: ../../web/src/routes/dashboard/connections/+page.svelte
@@ -3058,6 +3123,10 @@ msgstr ""
 #~ msgid "Status across all of your backups"
 #~ msgstr ""
 
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+#~ msgid "Still used by the backup schedules: {schedules}."
+#~ msgstr ""
+
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "Stop sending FUTO Backups news and announcements to {0}?"
 msgstr ""
@@ -3161,6 +3230,14 @@ msgstr ""
 msgid "That account does not own this instance. Log in with the account it was connected with."
 msgstr ""
 
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "The backup data in {path} will be permanently deleted. This cannot be undone."
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "The backup data stays in {path}. Add this storage again to import it later."
+msgstr ""
+
 #: src/lib/services/job.service.ts
 msgid "The backup stopped before it could finish."
 msgstr ""
@@ -3199,6 +3276,10 @@ msgstr ""
 
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
 msgid "There is no backup here"
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "These backups will also be taken out of the schedules that use them: {schedules}."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
@@ -3293,6 +3374,10 @@ msgstr ""
 msgid "This secret is shown only once. Copy it now; you can rotate it later if it is lost."
 msgstr ""
 
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "This server will forget this storage. It holds no backups, so nothing else changes."
+msgstr ""
+
 #: src/lib/services/snapshot.service.ts
 msgid "This snapshot will be permanently removed."
 msgstr ""
@@ -3363,6 +3448,10 @@ msgstr ""
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #: src/lib/utils/clipboard.ts
 msgid "Unable to copy to clipboard"
+msgstr ""
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "Unable to delete this connection."
 msgstr ""
 
 #: ../../web/src/routes/family/join/+page.svelte
@@ -3689,6 +3778,10 @@ msgstr ""
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #~ msgid "Your first backup didn't finish. Open the Backups page in Immich to see why and try again."
 #~ msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Your Immich backup is stored here. Move it to another storage backend in the Immich backup settings first."
+msgstr ""
 
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
 #~ msgid "Your instance will return to how it was when this snapshot was taken."

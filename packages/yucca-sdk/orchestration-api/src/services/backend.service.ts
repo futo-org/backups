@@ -1,9 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { createBackend } from '../backends/createBackend.js';
 import { YuccaBackend } from '../backends/yucca.backend.js';
 import { REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
 import {
+  BackendDeleteRequestDto,
+  BackendReferencesResponseDto,
   BackendResponseDto,
   BackendsResponseDto,
   BackendUsageResponseDto,
@@ -12,6 +14,12 @@ import {
 import { BackendType } from '../enum.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
+import { JobRepository } from '../repositories/job.repository.js';
+import { RepositoryRepository } from '../repositories/repository.repository.js';
+import { RepositoryIntegrationImmichRepository } from '../repositories/repositoryIntegrationImmich.repository.js';
+import { ScheduleRepository } from '../repositories/schedule.repository.js';
+import { RepositoryService } from './repository.service.js';
+import { ScheduleService } from './schedule.service.js';
 import { TelemetryService } from './telemetry.service.js';
 
 @Injectable()
@@ -20,6 +28,12 @@ export class BackendService {
     private readonly repository: BackendRepository,
     private readonly events: EventsGateway,
     private readonly telemetry: TelemetryService,
+    private readonly repositories: RepositoryRepository,
+    private readonly repositoryService: RepositoryService,
+    private readonly schedules: ScheduleRepository,
+    private readonly scheduleService: ScheduleService,
+    private readonly integrationImmich: RepositoryIntegrationImmichRepository,
+    private readonly jobs: JobRepository,
   ) {}
 
   async getBackends(): Promise<BackendsResponseDto> {
@@ -94,5 +108,91 @@ export class BackendService {
     });
 
     return { backend };
+  }
+
+  async getBackendReferences(id: string): Promise<BackendReferencesResponseDto> {
+    const { references } = await this.collectReferences(id);
+    return references;
+  }
+
+  async deleteBackend(id: string, { deleteData, detachSchedules }: BackendDeleteRequestDto): Promise<void> {
+    const { backend, repositories, references } = await this.collectReferences(id);
+
+    if (!references.removable) {
+      throw new BadRequestException('The FUTO Backups backend signs this server in and cannot be removed');
+    }
+
+    if (references.immichIntegration) {
+      throw new ConflictException('The Immich integration backs up to this backend; move it to another backend first');
+    }
+
+    if (references.schedules.length > 0 && !detachSchedules) {
+      const names = references.schedules.map(({ name }) => `"${name}"`).join(', ');
+      throw new ConflictException(`Backend is used by backup schedules ${names}; detach them first`);
+    }
+
+    if (deleteData && !references.canDeleteData) {
+      throw new BadRequestException('This backend cannot delete repository data');
+    }
+
+    if (await this.jobs.isRestoringFromBackend(id)) {
+      throw new ConflictException('A restore from this backend is in progress; wait for it to finish');
+    }
+
+    const repositoryIds = new Set(repositories.map((repository) => repository.id));
+    for (const { id: scheduleId } of references.schedules) {
+      const schedule = await this.schedules.get(scheduleId);
+      if (!schedule) {
+        continue;
+      }
+      const remaining = schedule.repositories.filter((repositoryId) => !repositoryIds.has(repositoryId));
+      await this.scheduleService.applyScheduleUpdate(scheduleId, { repositories: remaining });
+    }
+
+    for (const repository of repositories) {
+      await this.jobs.cancelAll(repository.id);
+      if (deleteData) {
+        await backend.deleteRepository(repository.remoteId);
+      }
+      await this.repositoryService.deleteRepository(repository.id);
+    }
+
+    await this.repository.deleteBackend(id);
+
+    this.telemetry.submitStructuredLog('Deleted backend', {
+      backendId: id,
+      repositories: repositories.length,
+      detachedSchedules: references.schedules.length,
+      deleteData,
+    });
+
+    this.events.publish({
+      type: 'BackendDelete',
+      backendId: id,
+    });
+  }
+
+  private async collectReferences(id: string) {
+    const result = await this.repository.getBackend(id);
+    if (!result) {
+      throw new NotFoundException('Backend not found');
+    }
+
+    const repositories = await this.repositories.getByBackend(id);
+    const repositoryIds = repositories.map((repository) => repository.id);
+    const [schedules, integration] = await Promise.all([
+      this.schedules.getByRepositories(repositoryIds),
+      this.integrationImmich.get(),
+    ]);
+
+    const references: BackendReferencesResponseDto = {
+      repositories: repositories.map((repository) => ({ id: repository.id, name: repository.name ?? 'Unknown' })),
+      schedules,
+      immichIntegration: integration !== undefined && repositoryIds.includes(integration.id),
+      removable: id !== REPOSITORY_DEFAULT_CLOUD_UUID,
+      canDeleteData: result.backend.isDeleteCapable(),
+    };
+
+    return { backend: result.backend, repositories, references };
   }
 }

@@ -560,9 +560,32 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       }
     }
 
-    if (this.running?.job.repositoryId === repositoryId) {
-      await this.wait(this.running.job.id).catch(() => {});
+    const stopping = running.map(({ id }) => id);
+    if (this.running?.job.repositoryId === repositoryId && !stopping.includes(this.running.job.id)) {
+      stopping.push(this.running.job.id);
     }
+
+    await Promise.all(stopping.map((id) => this.wait(id).catch(() => {})));
+  }
+
+  async isRestoringFromBackend(backendId: string) {
+    const running = this.running?.job;
+    if (
+      running?.name === JobName.RepositoryRestoreFromPoint &&
+      (running.data as { backendId?: string }).backendId === backendId
+    ) {
+      return true;
+    }
+
+    const job = await this.db
+      .selectFrom('futo_backups_jobs')
+      .select('id')
+      .where('name', '=', JobName.RepositoryRestoreFromPoint)
+      .where('status', 'in', activeStatuses)
+      .where(sql<string>`data->>'backendId'`, '=', backendId)
+      .executeTakeFirst();
+
+    return job !== undefined;
   }
 
   private async cancelQueued(

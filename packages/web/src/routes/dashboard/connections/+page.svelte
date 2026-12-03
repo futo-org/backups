@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invalidateAll } from "$app/navigation";
   import { CONNECTION_TYPES } from "$lib/components/connections/connection-types";
+  import DeleteConnectionModal from "$lib/components/connections/DeleteConnectionModal.svelte";
   import RenameConnectionModal from "$lib/components/connections/RenameConnectionModal.svelte";
   import { connectionKeys } from "$lib/services/onboarding.service";
   import {
@@ -23,10 +24,19 @@
     modalManager,
     type ActionItem,
   } from "@immich/ui";
-  import { mdiArchiveOutline, mdiPencilOutline } from "@mdi/js";
+  import {
+    mdiArchiveOutline,
+    mdiDeleteOutline,
+    mdiPencilOutline,
+  } from "@mdi/js";
   import { plural, t } from "svelte-i18n-lingui";
 
   const { data } = $props();
+
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: connectionKeys.all });
+    await invalidateAll();
+  };
 
   const renameAction = (connection: ConnectionDto): ActionItem => ({
     title: $t`Rename`,
@@ -36,8 +46,21 @@
         connection,
       });
       if (renamed) {
-        await queryClient.invalidateQueries({ queryKey: connectionKeys.all });
-        await invalidateAll();
+        await refresh();
+      }
+    },
+  });
+
+  const deleteAction = (connection: ConnectionDto): ActionItem => ({
+    title: $t`Delete`,
+    icon: mdiDeleteOutline,
+    color: "danger",
+    onAction: async () => {
+      const deleted = await modalManager.show(DeleteConnectionModal, {
+        connection,
+      });
+      if (deleted) {
+        await refresh();
       }
     },
   });
@@ -94,7 +117,7 @@
             repositoriesByConnection.get(connection.id) ?? []}
           <StackListItem
             title={connection.name}
-            actions={[renameAction(connection)]}
+            actions={[renameAction(connection), deleteAction(connection)]}
           >
             {#snippet icon()}
               <Icon icon={meta.icon} />

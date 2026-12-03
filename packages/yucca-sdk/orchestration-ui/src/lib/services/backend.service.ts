@@ -1,10 +1,14 @@
 import CreateLocalBackend from '$lib/components/backends/dialogs/CreateLocalBackendModal.svelte';
+import DeleteBackendModal from '$lib/components/backends/dialogs/DeleteBackendModal.svelte';
 import OAuthDeviceFlow from '$lib/components/backends/dialogs/OAuthDeviceFlowModal.svelte';
 import ReconfigureRepositoryBackendModal from '$lib/components/backups/dialogs/ReconfigureRepositoryBackendModal.svelte';
 import { SocketEvent } from '$lib/events';
 import {
   futoBackupsCreateLocalBackend,
+  futoBackupsDeleteBackend,
+  futoBackupsGetBackendReferences,
   futoBackupsGetBackends,
+  type BackendDeleteRequestDto,
   type BackendDto,
   type CreateLocalBackendRequestDto,
   type LocalRepositoryDto,
@@ -12,15 +16,18 @@ import {
 } from '$lib/fetch-client';
 import { getProvider } from '$lib/providers';
 import { queryClient } from '$lib/query-client';
+import { repositoryKeys } from '$lib/services/repository.service';
+import { scheduleKeys } from '$lib/services/schedule.service';
 import { handleError } from '$lib/utils/handle-error';
-import { modalManager, type ActionItem } from '@immich/ui';
-import { mdiLogin } from '@mdi/js';
+import { modalManager, toastManager, type ActionItem } from '@immich/ui';
+import { mdiDelete, mdiLogin } from '@mdi/js';
 import { createMutation, createQuery } from '@tanstack/svelte-query';
 import { gt, msg } from 'svelte-i18n-lingui';
 
 export const backendKeys = {
   all: ['backends'] as const,
   usage: ['backends', 'usage'] as const,
+  references: (id: string) => ['backends', id, 'references'] as const,
 };
 
 export const useBackends = () =>
@@ -57,7 +64,59 @@ export const useBackendEventHandler = () => {
         },
       );
     },
+    onBackendDelete(event: SocketEvent<{ backendId: string }>) {
+      queryClient.setQueryData(
+        backendKeys.all,
+        (data: BackendDto[] | undefined) =>
+          data?.filter((entry) => entry.id !== event.data.backendId),
+      );
+    },
   };
+};
+
+export const useBackendReferences = (id: () => string) =>
+  createQuery(
+    () => ({
+      queryKey: backendKeys.references(id()),
+      queryFn: () => futoBackupsGetBackendReferences(id()),
+      staleTime: 0,
+    }),
+    () => queryClient,
+  );
+
+export const useDeleteBackend = () =>
+  createMutation(
+    () => ({
+      mutationFn: ({ id, dto }: { id: string; dto: BackendDeleteRequestDto }) =>
+        futoBackupsDeleteBackend(id, dto),
+      onSuccess: (_, { id }) => {
+        queryClient.removeQueries({ queryKey: backendKeys.references(id) });
+        return Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: backendKeys.all,
+            exact: true,
+          }),
+          queryClient.invalidateQueries({ queryKey: backendKeys.usage }),
+          queryClient.invalidateQueries({ queryKey: repositoryKeys.all }),
+          queryClient.invalidateQueries({ queryKey: scheduleKeys.all }),
+        ]);
+      },
+      onError: (error) =>
+        handleError(error, gt`Failed to remove storage backend`),
+    }),
+    () => queryClient,
+  );
+
+export const handleDeleteBackend = async (backend: BackendDto) => {
+  const deleted = await modalManager.show(DeleteBackendModal, { backend });
+  if (deleted) {
+    toastManager.info(
+      gt({
+        message: 'Removed storage backend "{name}"',
+        values: { name: backend.description },
+      }),
+    );
+  }
 };
 
 export const handleStartYuccaLogin = (
@@ -139,5 +198,13 @@ export const getBackendActions = (
         : false,
   };
 
-  return { LoginAgain, Reconfigure, Remove };
+  const Delete: ActionItem = {
+    icon: mdiDelete,
+    title: t(msg`Remove`),
+    color: 'danger',
+    onAction: () => void handleDeleteBackend(backend),
+    $if: () => !repository && backend.type !== 'yucca',
+  };
+
+  return { LoginAgain, Reconfigure, Remove, Delete };
 };

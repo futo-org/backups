@@ -181,11 +181,34 @@ describe('ConnectionController (e2e)', () => {
   });
 
   describe('DELETE /connections/:id', () => {
-    it('refuses to delete the default connection', async () => {
+    const signIn = async (connectionId: string) => {
+      const { accessToken } = await testUtils.createSession(user.id, connectionId);
+      return `yucca-access-token=${accessToken}`;
+    };
+
+    const listedIds = async () => {
+      const { body } = await request(app.getHttpServer()).get('/api/connections').set('Cookie', cookie()).expect(200);
+      return body.connections.map(({ id }: { id: string }) => id);
+    };
+
+    it('reports how many devices are signed in to each connection', async () => {
+      await signIn(connection.id);
+
+      const { body } = await request(app.getHttpServer()).get('/api/connections').set('Cookie', cookie()).expect(200);
+      expect(body.connections).toEqual([expect.objectContaining({ id: connection.id, sessionCount: 1 })]);
+    });
+
+    it('deletes the empty default when it duplicates a real Immich connection', async () => {
+      const instance = await testUtils.createConnection(user.id, 'immich', 'photos.example.com');
+      await testUtils.createRepositoryForConnection(user.id, instance.id);
+      await signIn(instance.id);
+
       await request(app.getHttpServer())
         .delete(`/api/connections/${connection.id}`)
         .set('Cookie', cookie())
-        .expect(400);
+        .expect(204);
+
+      await expect(listedIds()).resolves.toEqual([instance.id]);
     });
 
     it('refuses to delete a connection that owns repositories', async () => {
@@ -195,13 +218,31 @@ describe('ConnectionController (e2e)', () => {
       await request(app.getHttpServer()).delete(`/api/connections/${instance.id}`).set('Cookie', cookie()).expect(400);
     });
 
+    it('refuses to delete a connection a device is signed in to', async () => {
+      const instance = await testUtils.createConnection(user.id, 'macos', 'studio');
+      await signIn(instance.id);
+
+      await request(app.getHttpServer()).delete(`/api/connections/${instance.id}`).set('Cookie', cookie()).expect(409);
+
+      await expect(listedIds()).resolves.toContain(instance.id);
+    });
+
+    it('lets a device delete its own connection', async () => {
+      const instance = await testUtils.createConnection(user.id, 'macos', 'studio');
+      const device = await signIn(instance.id);
+      await signIn(instance.id);
+
+      await request(app.getHttpServer()).delete(`/api/connections/${instance.id}`).set('Cookie', device).expect(204);
+
+      await expect(listedIds()).resolves.toEqual([connection.id]);
+    });
+
     it('deletes an empty connection', async () => {
       const instance = await testUtils.createConnection(user.id, 'immich', 'laptop');
 
       await request(app.getHttpServer()).delete(`/api/connections/${instance.id}`).set('Cookie', cookie()).expect(204);
 
-      const { body } = await request(app.getHttpServer()).get('/api/connections').set('Cookie', cookie()).expect(200);
-      expect(body.connections).toHaveLength(1);
+      await expect(listedIds()).resolves.toEqual([connection.id]);
     });
 
     it("404s for other users' connections", async () => {

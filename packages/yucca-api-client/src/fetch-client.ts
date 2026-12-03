@@ -140,6 +140,8 @@ export type ConnectionDto = {
     createdAt: string;
     lastSeenAt: string | null;
     repositoryCount: number;
+    /** Devices signed in to this connection; it cannot be deleted while any are. */
+    sessionCount: number;
     /** Rolled-up storage across this connection’s repositories (RGW size). */
     sizeBytes: number;
     /** Rolled-up object count across this connection’s repositories. */

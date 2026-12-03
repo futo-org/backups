@@ -14,6 +14,10 @@ export type GatewayEvent =
       backend: BackendDto;
     }
   | {
+      type: 'BackendDelete';
+      backendId: string;
+    }
+  | {
       type: 'RepositoryCreate';
       repository: LocalRepositoryDto;
     }

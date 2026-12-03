@@ -1,5 +1,12 @@
 import { connectionTypeFlag } from '@common/server';
-import { BadRequestException, Injectable, NotFoundException, Scope, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  Scope,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import {
   ConnectionAdoptRequestDto,
@@ -25,6 +32,7 @@ export class ConnectionService {
       connections: rows.map((row) => ({
         ...row,
         repositoryCount: Number(row.repositoryCount ?? 0),
+        sessionCount: Number(row.sessionCount ?? 0),
         sizeBytes: Number(row.sizeBytes ?? 0),
         objectCount: Number(row.objectCount ?? 0),
         billableBytes: Number(row.billableBytes ?? 0),
@@ -49,7 +57,16 @@ export class ConnectionService {
       throw new FeatureNotEnabledException(flag);
     }
     const connection = await this.connections.create({ userId: auth.id, type: dto.type, name: dto.name });
-    return { connection: { ...connection, repositoryCount: 0, sizeBytes: 0, objectCount: 0, billableBytes: 0 } };
+    return {
+      connection: {
+        ...connection,
+        repositoryCount: 0,
+        sessionCount: 0,
+        sizeBytes: 0,
+        objectCount: 0,
+        billableBytes: 0,
+      },
+    };
   }
 
   async update(auth: AuthDto, id: string, dto: ConnectionUpdateRequestDto) {
@@ -58,17 +75,16 @@ export class ConnectionService {
   }
 
   async delete(auth: AuthDto, id: string) {
-    const connection = await this.getOwned(auth, id);
+    await this.getOwned(auth, id);
 
-    const defaultConnection = await this.connections.getOrCreateDefault(auth.id);
-    if (connection.id === defaultConnection.id) {
-      throw new BadRequestException('Refusing to delete the default connection');
+    const { connections } = await this.list(auth);
+    const connection = connections.find((row) => row.id === id);
+    if (connection && connection.repositoryCount > 0) {
+      throw new BadRequestException('Connection still owns repositories; adopt or delete them first');
     }
 
-    const repositories = await this.connections.getByUserWithRepositoryCounts(auth.id);
-    const withCount = repositories.find((row) => row.id === id);
-    if (Number(withCount?.repositoryCount ?? 0) > 0) {
-      throw new BadRequestException('Connection still owns repositories; adopt or delete them first');
+    if (connection && connection.sessionCount > 0 && id !== auth.connectionId) {
+      throw new ConflictException('Connection is in use by a signed-in device; sign it out first');
     }
 
     await this.connections.delete(id);

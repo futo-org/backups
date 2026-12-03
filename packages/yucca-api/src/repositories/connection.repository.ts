@@ -49,6 +49,13 @@ export class ConnectionRepository {
           .whereRef('repositories.connectionId', '=', 'connections.id')
           .as('repositoryCount'),
       )
+      .select((eb) =>
+        eb
+          .selectFrom('sessions')
+          .select((inner) => inner.fn.countAll<number>().as('count'))
+          .whereRef('sessions.connectionId', '=', 'connections.id')
+          .as('sessionCount'),
+      )
       .where('userId', '=', userId)
       .orderBy('createdAt', 'asc')
       .orderBy('id', 'asc')

@@ -16,6 +16,7 @@ export abstract class Backend {
 
   abstract isBackupCapable(): boolean;
   abstract isMetricsCapable(): boolean;
+  abstract isDeleteCapable(): boolean;
 
   abstract checkOnline(): Promise<void>;
   abstract createRepository(dto: RepositoryCreateRequestDto): Promise<RepositoryCreateResponseDto>;

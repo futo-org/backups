@@ -85,4 +85,18 @@ describe(LocalBackend.name, () => {
     );
     await expect(backend.getResticEndpoint('.')).rejects.toThrow('Invalid repository id .');
   });
+
+  it('deletes only the repository folder', async () => {
+    const { repository: deleted } = await backend.createRepository({ name: 'Old', worm: false });
+    const { repository: kept } = await backend.createRepository({ name: 'Kept', worm: false });
+
+    await backend.deleteRepository(deleted.id);
+
+    await expect(readdir(path)).resolves.toEqual([kept.id]);
+  });
+
+  it('refuses to delete outside the backend path', async () => {
+    await expect(backend.deleteRepository('.')).rejects.toThrow('Invalid repository id .');
+    await expect(backend.deleteRepository('../escaped')).rejects.toThrow('Invalid repository id ../escaped');
+  });
 });

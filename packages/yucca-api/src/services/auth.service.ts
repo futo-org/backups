@@ -268,7 +268,7 @@ export class AuthService {
     discordInvite?: string,
     familyInvite?: string,
   ) {
-    const { user: users, allowlist, inviteCode: inviteCodes, connection, discord, billingAccount } = repositories;
+    const { user: users, allowlist, inviteCode: inviteCodes, discord, billingAccount } = repositories;
     let user = await users.getBySub(claims.sub);
 
     if (user) {
@@ -304,8 +304,6 @@ export class AuthService {
         name: claims.name,
         email: claims.email,
       });
-
-      await connection.getOrCreateDefault(user.id);
 
       if (reusableInviteCodeId) {
         await inviteCodes.recordRedemption(reusableInviteCodeId, user.id);
