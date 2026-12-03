@@ -1,19 +1,11 @@
 <script lang="ts">
-  import type { LocalRepositoryDto } from "$lib/fetch-client";
+  import { useBillableBytes } from "$lib/services/backend.service";
   import { Card, CardBody, getByteUnitString } from "@immich/ui";
   import { mdiHarddisk } from "@mdi/js";
   import VisualisationGauge from "../ui/VisualisationGauge.svelte";
   import { t } from "svelte-i18n-lingui";
 
-  type Props = {
-    repositories: LocalRepositoryDto[];
-  };
-
-  const { repositories }: Props = $props();
-
-  const billableStored = $derived(
-    repositories.reduce((sum, repo) => sum + (repo.meter?.sizeBytes ?? 0), 0),
-  );
+  const billableBytes = useBillableBytes();
 </script>
 
 <Card class="border-primary-100 shadow-none">
@@ -21,7 +13,9 @@
     <VisualisationGauge
       title={$t`Billable storage`}
       icon={mdiHarddisk}
-      content={getByteUnitString(billableStored)}
+      content={billableBytes.isSuccess
+        ? getByteUnitString(billableBytes.data)
+        : "—"}
     />
   </CardBody>
 </Card>

@@ -276,6 +276,29 @@
         ]
       }
     },
+    "/api/futo-backups/backend/usage": {
+      "get": {
+        "description": "Get the storage billed across the connected FUTO Backups account.",
+        "operationId": "futoBackupsGetUsage",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackendUsageResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get billable usage",
+        "tags": [
+          "Backend"
+        ]
+      }
+    },
     "/api/futo-backups/backend/local": {
       "post": {
         "description": "Add a storage backend that writes to a local path on this server.",
@@ -2070,6 +2093,20 @@
         },
         "required": [
           "backends"
+        ]
+      },
+      "BackendUsageResponseDto": {
+        "type": "object",
+        "properties": {
+          "billableBytes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Billed bytes across every connection of the connected FUTO Backups account, 0 when none is connected"
+          }
+        },
+        "required": [
+          "billableBytes"
         ]
       },
       "CreateLocalBackendRequestDto": {

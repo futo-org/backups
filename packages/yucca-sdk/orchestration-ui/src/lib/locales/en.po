@@ -560,7 +560,7 @@ msgstr "Between {start} and {end} (default)"
 msgid "between {start} and {end}, {days}"
 msgstr "between {start} and {end}, {days}"
 
-#: src/lib/components/dashboard/DashboardTotalStored.svelte
+#: src/lib/components/dashboard/DashboardBillableStorage.svelte
 msgid "Billable storage"
 msgstr "Billable storage"
 

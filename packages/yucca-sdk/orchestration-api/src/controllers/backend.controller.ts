@@ -1,6 +1,11 @@
 import { Body, Controller, Get, Post } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse, ApiOperation } from '@nestjs/swagger';
-import { BackendResponseDto, BackendsResponseDto, CreateLocalBackendRequestDto } from '../dto/backend.dto.js';
+import {
+  BackendResponseDto,
+  BackendsResponseDto,
+  BackendUsageResponseDto,
+  CreateLocalBackendRequestDto,
+} from '../dto/backend.dto.js';
 import { BackendService } from '../services/backend.service.js';
 
 @Controller('/futo-backups/backend')
@@ -16,6 +21,17 @@ export class BackendController {
   })
   getBackends(): Promise<BackendsResponseDto> {
     return this.service.getBackends();
+  }
+
+  @Get('usage')
+  @ApiOkResponse({ type: BackendUsageResponseDto })
+  @ApiOperation({
+    operationId: 'futoBackupsGetUsage',
+    summary: 'Get billable usage',
+    description: 'Get the storage billed across the connected FUTO Backups account.',
+  })
+  getUsage(): Promise<BackendUsageResponseDto> {
+    return this.service.getUsage();
   }
 
   @Post('local')

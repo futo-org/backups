@@ -10,6 +10,7 @@ import {
   type LocalRepositoryDto,
   type RepositoryBackendDto,
 } from '$lib/fetch-client';
+import { getProvider } from '$lib/providers';
 import { queryClient } from '$lib/query-client';
 import { handleError } from '$lib/utils/handle-error';
 import { modalManager, type ActionItem } from '@immich/ui';
@@ -19,6 +20,7 @@ import { gt, msg } from 'svelte-i18n-lingui';
 
 export const backendKeys = {
   all: ['backends'] as const,
+  usage: ['backends', 'usage'] as const,
 };
 
 export const useBackends = () =>
@@ -26,6 +28,15 @@ export const useBackends = () =>
     () => ({
       queryKey: backendKeys.all,
       queryFn: () => futoBackupsGetBackends().then(({ backends }) => backends),
+    }),
+    () => queryClient,
+  );
+
+export const useBillableBytes = () =>
+  createQuery(
+    () => ({
+      queryKey: backendKeys.usage,
+      queryFn: () => getProvider().getBillableBytes(),
     }),
     () => queryClient,
   );

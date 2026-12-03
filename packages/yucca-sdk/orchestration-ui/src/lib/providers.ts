@@ -7,10 +7,13 @@ export type YuccaApi = 'orchestrator' | 'customer';
 type GetRepositories =
   () => Promise<orchestrationApiClient.RepositoryListResponseDto>;
 
+type GetBillableBytes = () => Promise<number>;
+
 export type YuccaProvider = {
   api: YuccaApi;
   baseUrl: string;
   getRepositories: GetRepositories;
+  getBillableBytes: GetBillableBytes;
 };
 
 export type YuccaOptions = {
@@ -29,6 +32,19 @@ const repositoryListers = {
   customer: () => yuccaApiClient.getRepositories(),
 };
 
+const billableBytesReaders: Record<YuccaApi, GetBillableBytes> = {
+  orchestrator: () =>
+    orchestrationApiClient
+      .futoBackupsGetUsage()
+      .then(({ billableBytes }) => billableBytes),
+  customer: () =>
+    yuccaApiClient
+      .listConnections()
+      .then(({ connections }) =>
+        connections.reduce((sum, { billableBytes }) => sum + billableBytes, 0),
+      ),
+};
+
 const KEY = '__yucca_provider__';
 
 export const configureYucca = ({
@@ -45,6 +61,7 @@ export const configureYucca = ({
     api,
     baseUrl: client.defaults.baseUrl.replace(/\/$/, ''),
     getRepositories: repositoryListers[api] as GetRepositories,
+    getBillableBytes: billableBytesReaders[api],
   };
   (globalThis as any)[KEY] = provider;
   void setYuccaLanguage(language);
