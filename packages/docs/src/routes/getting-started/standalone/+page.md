@@ -19,7 +19,8 @@ docker run -d --name futo-backups \
   -p 127.0.0.1:22676:22676 \
   -v "$HOME/.yucca:/data" \
   -v futo-backups-cache:/cache \
-  -v /my/important/data:/target/important-data:ro \
+  --tmpfs /tmp:size=1g \
+  -v /my/important/data:/source/important-data:ro \
   ghcr.io/futo-org/backups/standalone:v1
 ```
 
@@ -39,8 +40,10 @@ services:
     volumes:
       - data:/data
       - cache:/cache
-      # add additional mounts for the data you want to backup
-      - /my/important/data:/target/important-data:ro
+      # the folders you want to back up
+      - /my/important/data:/source/important-data:ro
+    tmpfs:
+      - /tmp:size=1g
     restart: always
 
 volumes:
@@ -60,11 +63,15 @@ docker compose up -d
 | Mount | Purpose |
 | --- | --- |
 | `/data` | The app's own state: its database, settings and your encryption key. Never delete this volume |
-| `/cache` | Working files that make later backups faster. Safe to delete: the app rebuilds it on the next run |
-| `/target/...` | The data you want backed up. Add one mount per folder |
-| `/backends/...` | Optional. A local disk to store backups on, such as an external drive |
+| `/cache` | Working files that make later backups faster. Safe to delete: the app rebuilds it on the next run. See [disk writes and the cache](#disk-writes-and-the-cache) |
+| `/source/...` | The **source** of your backups: the folders you want backed up. Add one mount per folder |
+| `/backends/...` | Optional. A **destination**: a local disk to store backups on, such as an external drive |
+| `/tmp` | Scratch space for data on its way to storage. The examples put it in memory; see [disk writes and the cache](#disk-writes-and-the-cache) |
 
-The app can only see what you mount into it, so add a `-v` line for every folder you want to back up. The names under `/target` are yours to choose. When you pick folders in the app you will browse to them there.
+The app can only see what you mount into it, so add a `-v` line for every folder you want to back up. The names under `/source` are yours to choose. When you pick folders in the app you will browse to them there.
+
+> [!NOTE]
+> Earlier versions of this guide mounted the folders to back up under `/target`. The name was never special to the app, so if your backups already use `/target` paths, keep the mounts where they are. Moving a mount changes the paths your backups point at: you would have to pick the folders again, and the next run reads every file again in full.
 
 > [!WARNING]
 > The example mounts your data read-only with `:ro`. That is the safe default and backups work fine, but restoring files back to their original location will fail. Drop `:ro` if you want to restore in place. You can always restore to a different folder instead.
@@ -86,11 +93,35 @@ services:
       PGID: 100
 ```
 
-With `docker run`, add `-e PUID=1001 -e PGID=100`. The container hands `/data` and `/cache` to that user when it starts, including files a previous user wrote, so you can change the values later. Starting the container with `--user` instead also works, but then `/data` and `/cache` must already be writable by that user.
+With `docker run`, add `-e PUID=1001 -e PGID=100`. Both must be numeric ids; the container refuses to start otherwise. The container hands `/data` and `/cache` to that user when it starts, including files a previous user wrote, so you can change the values later. It never changes the ownership of your mounted folders. Starting the container with `--user` instead also works, but then `/data` and `/cache` must already be writable by that user.
+
+## Time zone
+
+Schedules run in the container's time zone, which is UTC unless you set `TZ` to an [IANA time zone name](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones):
+
+```yaml
+services:
+  backups:
+    environment:
+      TZ: Europe/Berlin
+```
+
+With `docker run`, add `-e TZ=Europe/Berlin`. The app shows the time zone next to schedule times, so you can check it took effect. If the name is not recognised, the container logs a warning at startup and schedule times are shown without a time zone. Restart the container after changing `TZ`.
+
+## Disk writes and the cache
+
+Two places take most of the app's writes to local storage.
+
+**Data on its way to storage.** Before uploading, the app packs new data into chunks of roughly 16 MB and writes each one to `/tmp`, deleting it once it is sent. Every byte that gets uploaded passes through there once; unchanged files are not uploaded again, so they do not. Without a mount of its own, `/tmp` is part of the container and lives on the host's disk where Docker keeps its data, so a 1 TB first backup also writes about 1 TB to that disk. The examples above mount `/tmp` as `tmpfs`, which keeps it in memory instead. At any moment it holds about one chunk per upload connection, usually a few hundred MB, so `size=1g` leaves plenty of room. If memory is tight, drop the line and accept the writes; do not set a much smaller size, or uploads fail when it fills up.
+
+**`/cache`.** The app keeps a local copy of your backups' index and folder listings there, so that it does not have to download them on every run. It grows mostly with the number of files rather than their size: roughly 100 MB per million files, plus about 50 MB per TB of data, plus a little for every snapshot that changed something. A few GB is enough for most libraries. It is written mostly on the first backup and after that only when things change, and it is safe to delete at any time; the next run downloads what it needs again.
+
+> [!WARNING]
+> SD cards and eMMC, such as the built-in storage of a Raspberry Pi or a small NAS, wear out under sustained writes. If Docker keeps its data on one, the first backup alone writes your whole library to it unless `/tmp` is a `tmpfs`. Keep the `tmpfs` line, and put `/cache` on an SSD or hard drive, for example `-v /mnt/ssd/futo-backups-cache:/cache`.
 
 ## Folders on a network share
 
-If the folders you mount live on an NFS or SMB share, most of a backup is spent waiting on the network while the app checks each file for changes. To hide that wait, the app checks up to 64 files at once. If your file server struggles while a backup runs, set `RESTIC_WALK_CONCURRENCY` lower:
+If the folders you mount live on an NFS or SMB share, most of a backup is spent waiting on the network while the app checks each file for changes. To hide that wait, the app checks up to 64 files at once. Mount options make a large difference too, and some setups make every backup read every file again; see [known issues with SMB and NFS](/help/network-shares). If your file server struggles while a backup runs, set `RESTIC_WALK_CONCURRENCY` lower:
 
 ```yaml
 services:
@@ -123,10 +154,11 @@ With `YUCCA_DATABASE_URL` set, you can run more than one copy of the container a
 Every copy must see the same files:
 
 - The same `/data`, on a volume they can all write to at once, such as a ReadWriteMany volume. Backup logs are written there.
-- The same folders under `/target` and `/backends`, at the same paths, because any copy may end up running a backup.
+- The same folders under `/source` and `/backends`, at the same paths, because any copy may end up running a backup.
 
 `/cache` can stay separate for each copy.
 
+## Ports and access
 
 The container listens on port 22676. The examples bind it to `127.0.0.1`, so it is reachable only from the machine it runs on. That is deliberate: **the app has no password of its own until you connect a FUTO Backups account**, and anyone who can reach the port before then can configure it.
 
@@ -139,6 +171,10 @@ Port 22677 serves [restic endpoints](/guides/restic-endpoints) and only needs pu
 ## Back up other machines with restic
 
 The container can also be a restic server for other machines on your network: each **restic endpoint** gets its own credential and forwards to a repository in your FUTO account. Publish port 22677 and see [restic endpoints](/guides/restic-endpoints).
+
+## Back up databases
+
+Do not point a backup at the data folder of a running database: a copy of files that change while they are read is often not restorable. Back up a dump instead. [Backing up databases](/guides/databases) has examples for PostgreSQL and MySQL.
 
 ## First run
 

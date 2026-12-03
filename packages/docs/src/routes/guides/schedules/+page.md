@@ -37,7 +37,7 @@ Common expressions:
 The five fields are minute, hour, day of month, month and day of week.
 
 > [!NOTE]
-> Schedules in the standalone container run in **UTC**. Setting a timezone on the container does not change this today, so convert your intended local time to UTC when writing the expression.
+> Schedules in the standalone container run in the container's time zone, which is **UTC** unless you set `TZ`, for example `TZ=Europe/Berlin`. See [time zone](/getting-started/standalone#time-zone). The app shows the time zone next to schedule times.
 
 A schedule shows its expression, when it last ran, and whether it is paused. Its menu has **Pause**, **Resume**, **Configure** and **Delete**.
 

@@ -82,11 +82,11 @@ The standalone app does not have a bandwidth setting yet.
 
 ### Later backups of my large library still take a long time. Why?
 
-Every run checks every file for changes, even when very little has changed. On a library with millions of files, and especially on a network share, that check is most of the work. [Folders on a network share](/getting-started/standalone#folders-on-a-network-share) explains how to tune it.
+Every run checks every file for changes, even when very little has changed. On a library with millions of files, and especially on a network share, that check is most of the work. [Folders on a network share](/getting-started/standalone#folders-on-a-network-share) and [known issues with SMB and NFS](/help/network-shares) explain how to tune it.
 
-Some changes make the next backup read every file again in full, such as switching a share between SMB and NFS or anything else that changes the file metadata the system reports. Nothing new is uploaded, because the data is already stored, but that one run takes much longer than usual.
+Some changes make the next backup read every file again in full, such as switching a share between SMB and NFS or anything else that changes the file metadata the system reports. On SMB, a share that contains the same folder twice can make [every backup](/help/network-shares#every-backup-reads-every-file-again-smb) read every file. Nothing new is uploaded, because the data is already stored, but that one run takes much longer than usual.
 
-On SMB mounts, the `nouser_xattr` mount option can make these checks a lot faster, because it skips reading extended attributes for every file. The trade-off is that those extended attributes are then not included in your backups.
+On SMB mounts, the `nouser_xattr` and `actimeo=30` mount options can make these checks a lot faster; see [mount options for a faster scan](/help/network-shares#mount-options-for-a-faster-scan).
 
 ### Should I turn off the database backups built into Immich?
 

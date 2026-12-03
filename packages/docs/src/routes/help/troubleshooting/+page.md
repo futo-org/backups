@@ -30,7 +30,7 @@ The app failed to start properly. Check the container logs. Note that Docker may
 One backup at a time per backup job. Wait for the running one to finish. This also happens when a scheduled run starts while the previous one is still going, in which case that run is recorded as failed and the next one will be fine.
 
 **A scheduled backup did not run.**
-Schedules have no catch-up. If the machine was off or the container was not running when the schedule was due, that run is skipped rather than run late. Also check the schedule is not paused, and remember that the standalone app runs schedules in [UTC](/guides/schedules).
+Schedules have no catch-up. If the machine was off or the container was not running when the schedule was due, that run is skipped rather than run late. Also check the schedule is not paused, and that the standalone container runs schedules in its own [time zone](/getting-started/standalone#time-zone), which is UTC unless you set `TZ`.
 
 **A backup finished with warnings because files couldn't be read.**
 The app runs as user and group `1000` inside the container, and that user cannot open the files listed under **files couldn't be read**. Open the warning to see which ones. Either set [`PUID` and `PGID`](/getting-started/standalone#file-permissions) to the owner of your files, or [exclude](/guides/backups#leaving-things-out) the folders you do not need. Caches of other backup tools are skipped automatically.
@@ -43,6 +43,9 @@ That is a backup found on storage that this machine has not imported yet. Use **
 
 **"Can't access, is your recovery key correct?" or "Can't read repository."**
 The app cannot decrypt that backup, which nearly always means the recovery key on this machine is not the one that created it. Import the correct key. See [your recovery key](/guides/recovery-key).
+
+**Every backup of a network share takes as long as the first one.**
+On SMB this usually means the share contains the same folder twice, for example a cloned dataset or a followed symlink, which makes every file look new on each run. See [known issues with SMB and NFS](/help/network-shares).
 
 ## Restoring
 

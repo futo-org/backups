@@ -46,7 +46,7 @@ In the standalone app, create one yourself:
 2. Give it a **Name**. This is just a label, so use something you will recognise later, like "Documents" or "Photos".
 3. Leave **Write once (WORM)** off unless you want it. It stops anything ever being deleted from this backup, including by you, and it cannot simply be switched off again afterwards.
 4. Select create. The app immediately opens **Configure**, where you choose what to back up.
-5. Under **Backup Paths**, select **Add first path** and browse to the folders you mounted, usually under `/target`. Add as many as you want.
+5. Under **Backup Paths**, select **Add first path** and browse to the folders you mounted, usually under `/source`. Add as many as you want.
 6. Save.
 
 ## Run it
