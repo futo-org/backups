@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.33.0](https://github.com/futo-org/backups/compare/v1.32.0...v1.33.0) (2026-12-03)
+
+
+### Features
+
+* **macos-app:** red menu bar cancel button ([#462](https://github.com/futo-org/backups/issues/462)) ([daa8c05](https://github.com/futo-org/backups/commit/daa8c05329693d4456e5e94eacd40610e77e3b41))
+
+
+### Bug Fixes
+
+* **macos-app:** space performance settings from their disclosure header ([#463](https://github.com/futo-org/backups/issues/463)) ([4458b19](https://github.com/futo-org/backups/commit/4458b192022b0a2f9a5f23f3d439d220cd9be124))
+* **orchestration-ui:** put the status modal title in line with the close button ([#459](https://github.com/futo-org/backups/issues/459)) ([84196b8](https://github.com/futo-org/backups/commit/84196b80110f76d67144fdfafb17e5301d1a890f))
+* **web:** make toasts clickable while a modal is open ([#458](https://github.com/futo-org/backups/issues/458)) ([30fa086](https://github.com/futo-org/backups/commit/30fa086cbd880c063db709a8ce25f33ed5d0db5c))
+* **yucca sdk:** measure transfer speed from restic-proxy traffic ([#460](https://github.com/futo-org/backups/issues/460)) ([49cd7c4](https://github.com/futo-org/backups/commit/49cd7c445e2ad6acbcd368f833eb67269d2c5fea))
+
+
+### Documentation
+
+* cache sizing, source mount, databases, restores, encryption, time zone and SMB/NFS issues ([#456](https://github.com/futo-org/backups/issues/456)) ([c304bdb](https://github.com/futo-org/backups/commit/c304bdb2929ead72aa8f27c4a059d4374ee31f69))
+
 ## [1.32.0](https://github.com/futo-org/backups/compare/v1.31.0...v1.32.0) (2026-12-03)
 
 
