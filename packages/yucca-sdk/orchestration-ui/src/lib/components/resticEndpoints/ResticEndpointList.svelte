@@ -96,7 +96,7 @@ restic backup ~/Documents`}</Code
       {:else if linked && port === undefined}
         <Alert color="warning">
           <Text class="grow"
-            >{$t`The restic endpoint listener is not running, so clients cannot connect. Check the server logs.`}</Text
+            >{$t`The restic endpoint listener is not running, so clients cannot connect. Make sure YUCCA_RESTIC_ENDPOINTS_LISTEN is set to a free address and port (for example 0.0.0.0:22677) and that restic-proxy is installed (the Docker image includes it). Otherwise, check the server logs.`}</Text
           >
         </Alert>
       {/if}
