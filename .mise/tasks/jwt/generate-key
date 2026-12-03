@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+#MISE description="Generate an ML-DSA-65-ES384 JWT keypair: the private JWK into a new 0600 file, the public JWK to stdout"
+#MISE depends=["common:build"]
+#USAGE arg "<private_key_file>" help="Where to write the private JWK; must not exist yet"
+set -e
+
+private_key_file=$usage_private_key_file
+[[ $private_key_file = /* ]] || private_key_file=$PWD/$private_key_file
+
+cd packages/common
+node --input-type=module - "$private_key_file" <<'JS'
+import { generateHybridJwks } from '@common/server/jwt';
+import { writeFileSync } from 'node:fs';
+
+const [privateKeyFile] = process.argv.slice(2);
+const { privateJwk, publicJwk } = generateHybridJwks();
+writeFileSync(privateKeyFile, privateJwk, { flag: 'wx', mode: 0o600 });
+console.log(`JWT_HYBRID_PRIVATE_KEY written to ${privateKeyFile}`);
+console.log(`JWT_HYBRID_PUBLIC_KEY=${publicJwk}`);
+JS

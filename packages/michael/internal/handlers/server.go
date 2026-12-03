@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"crypto/ecdsa"
 	"fmt"
 	"net/http"
 	"sync/atomic"
@@ -28,7 +27,7 @@ type Server struct {
 	// DefaultCluster is the code served to tokens carrying no storageCluster
 	// claim — every token minted before multi-cluster routing existed.
 	DefaultCluster string
-	JWTPublicKey   *ecdsa.PublicKey
+	JWTKeys        auth.Keys
 	Metrics        *metrics.Metrics
 	// ResolveClient identifies the source network of a request, for the traffic
 	// metrics and the access log. Optional: nil leaves both unattributed, which
@@ -51,17 +50,17 @@ func (s *Server) BeginDrain() { s.draining.Store(true) }
 
 // NewServer builds a single-cluster server: everything is served from s under
 // the default cluster code.
-func NewServer(s storage.Storage, jwtPublicKey *ecdsa.PublicKey, m *metrics.Metrics) *Server {
-	return NewClusterServer(map[string]storage.Storage{cluster.DefaultCode: s}, cluster.DefaultCode, jwtPublicKey, m)
+func NewServer(s storage.Storage, jwtKeys auth.Keys, m *metrics.Metrics) *Server {
+	return NewClusterServer(map[string]storage.Storage{cluster.DefaultCode: s}, cluster.DefaultCode, jwtKeys, m)
 }
 
 // NewClusterServer builds a server fronting several storage clusters, routing
 // each request by its token's storageCluster claim.
-func NewClusterServer(clusters map[string]storage.Storage, defaultCluster string, jwtPublicKey *ecdsa.PublicKey, m *metrics.Metrics) *Server {
+func NewClusterServer(clusters map[string]storage.Storage, defaultCluster string, jwtKeys auth.Keys, m *metrics.Metrics) *Server {
 	return &Server{
 		Clusters:       clusters,
 		DefaultCluster: defaultCluster,
-		JWTPublicKey:   jwtPublicKey,
+		JWTKeys:        jwtKeys,
 		Metrics:        m,
 	}
 }
@@ -148,7 +147,7 @@ func (s *Server) Handler() http.Handler {
 			}
 		}
 	}
-	verifier := auth.NewVerifier(s.JWTPublicKey, onLookup)
+	verifier := auth.NewVerifier(s.JWTKeys, onLookup)
 
 	r.Route("/{path}", func(r chi.Router) {
 		r.Use(verifier.Middleware())

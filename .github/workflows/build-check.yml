@@ -54,10 +54,10 @@ jobs:
             web: *node
             admin-web: *node
             standalone-app: *node
-            michael: ['packages/michael/**', '.dockerignore']
+            michael: ['packages/michael/**', 'packages/hybridjwt/**', '.dockerignore']
             columbo: ['packages/**', 'docs/**', 'CHANGELOG.md', 'package.json', '.dockerignore']
             restic-proxy: ['packages/restic-proxy/**', '.dockerignore']
-            support-logs-streamer: ['packages/support-logs-streamer/**', '.dockerignore']
+            support-logs-streamer: ['packages/support-logs-streamer/**', 'packages/hybridjwt/**', '.dockerignore']
 
       # A Dockerfile without a filter is the silent gap this workflow exists
       # to close: its first build would happen post-merge (or at release, for

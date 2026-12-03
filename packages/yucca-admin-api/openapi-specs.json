@@ -2162,7 +2162,7 @@
         "properties": {
           "accessToken": {
             "type": "string",
-            "description": "ES256 session JWT for Authorization: Bearer"
+            "description": "Session JWT for Authorization: Bearer"
           },
           "expiresAt": {
             "type": "string",

@@ -1,6 +1,6 @@
+import { JwtRepository } from '@common/server/jwt';
 import { WideContextRepository } from '@common/server/otel';
 import { BadRequestException, Injectable, InternalServerErrorException, UnauthorizedException } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { parse } from 'cookie';
 import { Request } from 'express';
 import { createHash } from 'node:crypto';
@@ -26,14 +26,14 @@ const URL_SAFE = /^[\w-]{16,128}$/;
 export class AuthService {
   constructor(
     private readonly oidc: OidcRepository,
-    private readonly jwt: JwtService,
+    private readonly jwt: JwtRepository,
     private readonly wideContext: WideContextRepository,
   ) {}
 
   async authenticate(headers: IncomingHttpHeaders): Promise<AuthDto> {
     const bearer = headers.authorization?.match(/^Bearer (.+)$/i)?.[1];
     if (bearer) {
-      return await this.authenticateCli(bearer);
+      return this.authenticateCli(bearer);
     }
 
     const cookies = parse(headers.cookie ?? '');
@@ -111,10 +111,10 @@ export class AuthService {
     };
   }
 
-  private async authenticateCli(token: string): Promise<AuthDto> {
+  private authenticateCli(token: string): AuthDto {
     let payload: { sub: string };
     try {
-      payload = await this.jwt.verifyAsync(token, { audience: JwtAudience.Cli });
+      payload = this.jwt.verify(token, { audience: JwtAudience.Cli });
     } catch {
       throw new UnauthorizedException('Invalid CLI session token');
     }
@@ -143,14 +143,14 @@ export class AuthService {
   // short-lived JWT binding the authenticated sub to the CLI's code_challenge.
   // One-time use is enforced by PKCE semantics rather than server state — the
   // code alone is useless without the verifier, which never leaves the CLI.
-  async mintCliCode(sub: string, codeChallenge: string): Promise<string> {
-    return await this.jwt.signAsync({ sub, cnf: codeChallenge }, { audience: JwtAudience.CliCode, expiresIn: '60s' });
+  mintCliCode(sub: string, codeChallenge: string): string {
+    return this.jwt.sign({ sub, cnf: codeChallenge }, { audience: JwtAudience.CliCode, expiresIn: '60s' });
   }
 
-  async cliToken(code: string, codeVerifier: string): Promise<CliTokenResponseDto> {
+  cliToken(code: string, codeVerifier: string): CliTokenResponseDto {
     let payload: { sub: string; cnf: string };
     try {
-      payload = await this.jwt.verifyAsync(code, { audience: JwtAudience.CliCode });
+      payload = this.jwt.verify(code, { audience: JwtAudience.CliCode });
     } catch {
       throw new UnauthorizedException('Invalid or expired CLI login code');
     }
@@ -160,7 +160,7 @@ export class AuthService {
       throw new UnauthorizedException('code_verifier does not match code_challenge');
     }
 
-    const accessToken = await this.jwt.signAsync({ sub: payload.sub }, { audience: JwtAudience.Cli });
+    const accessToken = this.jwt.sign({ sub: payload.sub }, { audience: JwtAudience.Cli });
     const { exp } = this.jwt.decode<{ exp: number }>(accessToken);
 
     this.wideContext.assignContext({ cliSub: payload.sub });

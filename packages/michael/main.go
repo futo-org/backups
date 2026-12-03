@@ -109,7 +109,7 @@ func main() {
 		log.Info().Str("path", cfg.ASNDatabasePath).Msg("ASN database loaded")
 	}
 
-	srv := handlers.NewClusterServer(stores, cfg.S3DefaultCluster, cfg.JWTPublicKey, m)
+	srv := handlers.NewClusterServer(stores, cfg.S3DefaultCluster, cfg.JWTKeys, m)
 	srv.ResolveClient = func(r *http.Request) geoip.Client {
 		return asnDB.Resolve(r, cfg.ClientIPHeader)
 	}

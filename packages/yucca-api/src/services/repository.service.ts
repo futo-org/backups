@@ -1,6 +1,6 @@
+import { JwtRepository } from '@common/server/jwt';
 import { WideContextRepository } from '@common/server/otel';
 import { BadRequestException, Injectable, Scope } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { Selectable } from 'kysely';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import { RepositoryCreateRequestDto, RepositoryUpdateRequestDto } from 'src/dto/repository.dto.js';
@@ -14,7 +14,7 @@ import { ensureOwned } from 'src/utils/repository.js';
 @Injectable({ scope: Scope.REQUEST })
 export class RepositoryService {
   constructor(
-    private readonly jwt: JwtService,
+    private readonly jwt: JwtRepository,
     private readonly repositoryRepository: RepositoryRepository,
     private readonly wideContext: WideContextRepository,
     private readonly connection: ConnectionRepository,
@@ -80,7 +80,7 @@ export class RepositoryService {
 
     const site = this.topology.getSite(repository.siteCode);
 
-    const token = await this.jwt.signAsync({
+    const token = this.jwt.sign({
       user: auth.id,
       repository: repository.id,
       writeOnce: repository.worm,

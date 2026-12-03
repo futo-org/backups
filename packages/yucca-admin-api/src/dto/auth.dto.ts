@@ -17,7 +17,7 @@ const CliTokenRequestSchema = z
 
 const CliTokenResponseSchema = z
   .object({
-    accessToken: z.string().describe('ES256 session JWT for Authorization: Bearer'),
+    accessToken: z.string().describe('Session JWT for Authorization: Bearer'),
     expiresAt: z.string().describe('Session expiry, ISO 8601'),
     sub: z.string(),
   })

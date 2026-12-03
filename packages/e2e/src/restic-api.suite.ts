@@ -1,3 +1,4 @@
+import { JwtRepository } from '@common/server/jwt';
 import {
   backup,
   cache,
@@ -25,7 +26,6 @@ import {
   unlock,
 } from '@futo-org/restic-wrapper';
 import { jest } from '@jest/globals';
-import jwt from 'jsonwebtoken';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -33,17 +33,10 @@ import { join, resolve } from 'node:path';
 import { env } from 'src/env';
 
 const password = 'password';
+const jwt = new JwtRepository({ hybridPrivateKey: env.JWT_HYBRID_PRIVATE_KEY, expiresIn: '1d' });
 
 function generateRepoUrl(repository: string, writeOnce: boolean) {
-  const token = jwt.sign(
-    {
-      user: randomUUID(),
-      repository,
-      writeOnce,
-    },
-    env.JWT_PRIVATE_KEY,
-    { algorithm: 'ES256' },
-  );
+  const token = jwt.sign({ user: randomUUID(), repository, writeOnce });
 
   return {
     token,

@@ -3,9 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -18,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"hybridjwt"
+	"michael/internal/auth"
 	"michael/internal/handlers"
 	"michael/internal/metrics"
 	"michael/internal/storage"
@@ -27,7 +26,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
-var drainKey, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+var drainKey, _ = hybridjwt.GenerateKey()
 
 const (
 	drainUser = "00000000-0000-0000-0000-0000000000d1"
@@ -95,7 +94,7 @@ func (d *drainStorage) DeleteObject(context.Context, string, string) error { ret
 
 func drainAuthHeader(t *testing.T) string {
 	t.Helper()
-	token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
+	token := jwt.NewWithClaims(hybridjwt.SigningMethod, jwt.MapClaims{
 		"user":       drainUser,
 		"repository": drainRepo,
 		"writeOnce":  false,
@@ -121,7 +120,7 @@ type drainHarness struct {
 func newDrainHarness(t *testing.T) *drainHarness {
 	t.Helper()
 	store := newDrainStorage()
-	srv := handlers.NewServer(store, &drainKey.PublicKey, nil)
+	srv := handlers.NewServer(store, auth.Keys{Hybrid: drainKey.Public()}, nil)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -354,7 +353,7 @@ func TestClientDisconnectMidUploadIsBookedAsClientClosed(t *testing.T) {
 		t.Fatalf("NewMetrics: %v", err)
 	}
 	store := newDrainStorage()
-	srv := handlers.NewServer(store, &drainKey.PublicKey, m)
+	srv := handlers.NewServer(store, auth.Keys{Hybrid: drainKey.Public()}, m)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)

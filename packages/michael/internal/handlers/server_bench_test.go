@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"hybridjwt"
 	"michael/internal/geoip"
 	"michael/internal/metrics"
 	"michael/internal/storage"
@@ -52,7 +53,7 @@ func benchServer(b *testing.B, blob []byte, resolve func(*http.Request) geoip.Cl
 		},
 	}
 
-	srv := NewServer(store, testPublicKey, m)
+	srv := NewServer(store, testKeys, m)
 	srv.ResolveClient = resolve
 	return srv
 }
@@ -79,7 +80,7 @@ func benchRequest(b *testing.B) *http.Request {
 
 func makeJWTForBench(b *testing.B, claims jwt.MapClaims) string {
 	b.Helper()
-	signed, err := jwt.NewWithClaims(jwt.SigningMethodES256, claims).SignedString(testPrivateKey)
+	signed, err := jwt.NewWithClaims(hybridjwt.SigningMethod, claims).SignedString(testPrivateKey)
 	if err != nil {
 		b.Fatalf("failed to sign JWT: %v", err)
 	}

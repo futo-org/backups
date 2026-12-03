@@ -6,11 +6,12 @@ ARG ALPINE_VERSION=3.23
 ARG ALPINE_IMAGE=alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
 
 FROM golang:1.27.3-alpine${ALPINE_VERSION} AS dev
-WORKDIR /src
+WORKDIR /src/packages/michael
 # air is pinned: @latest broke the build when v1.67.2 started requiring a newer
 # Go than this base image ships (bump air and the golang tag together).
 RUN apk add --no-cache bash restic && \
     go install github.com/air-verse/air@v1.67.1
+COPY packages/hybridjwt/ /src/packages/hybridjwt/
 COPY packages/michael/go.mod packages/michael/go.sum ./
 RUN go mod download
 COPY packages/michael/ ./
@@ -18,8 +19,9 @@ EXPOSE 3010
 CMD ["air", "-c", ".air.toml"]
 
 FROM golang:1.27.3-alpine${ALPINE_VERSION} AS builder
-WORKDIR /app
+WORKDIR /app/packages/michael
 
+COPY packages/hybridjwt/ /app/packages/hybridjwt/
 COPY packages/michael/go.mod packages/michael/go.sum ./
 RUN go mod download
 

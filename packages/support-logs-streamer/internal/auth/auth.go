@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
+	"hybridjwt"
 	"support-logs-streamer/internal/httputil"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -31,6 +33,33 @@ type claims struct {
 	Connection string `json:"connection"`
 }
 
+// A nil key rejects every token signed with its algorithm.
+type Keys struct {
+	ES256  *ecdsa.PublicKey
+	Hybrid *hybridjwt.PublicKey
+}
+
+func (k Keys) algorithms() []string {
+	algs := []string{}
+	if k.ES256 != nil {
+		algs = append(algs, jwt.SigningMethodES256.Alg())
+	}
+	if k.Hybrid != nil {
+		algs = append(algs, hybridjwt.Algorithm)
+	}
+	return algs
+}
+
+func (k Keys) keyFor(t *jwt.Token) (any, error) {
+	switch t.Method {
+	case jwt.SigningMethodES256:
+		return k.ES256, nil
+	case hybridjwt.SigningMethod:
+		return k.Hybrid, nil
+	}
+	return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
+}
+
 type contextKey struct{}
 
 func NewContext(ctx context.Context, s Session) context.Context {
@@ -45,12 +74,10 @@ var errInvalidToken = errors.New("invalid token")
 
 // Verify checks a support-logs token. The audience pin is what keeps a restic
 // token, minted by yucca-api with the same key, from opening a log stream.
-func Verify(token string, publicKey *ecdsa.PublicKey) (Session, error) {
+func Verify(token string, keys Keys) (Session, error) {
 	var c claims
-	_, err := jwt.ParseWithClaims(token, &c, func(*jwt.Token) (any, error) {
-		return publicKey, nil
-	},
-		jwt.WithValidMethods([]string{jwt.SigningMethodES256.Alg()}),
+	_, err := jwt.ParseWithClaims(token, &c, keys.keyFor,
+		jwt.WithValidMethods(keys.algorithms()),
 		jwt.WithAudience(Audience),
 		jwt.WithExpirationRequired(),
 	)
@@ -74,7 +101,7 @@ func Verify(token string, publicKey *ecdsa.PublicKey) (Session, error) {
 	}, nil
 }
 
-func Middleware(publicKey *ecdsa.PublicKey) func(http.Handler) http.Handler {
+func Middleware(keys Keys) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -83,7 +110,7 @@ func Middleware(publicKey *ecdsa.PublicKey) func(http.Handler) http.Handler {
 				return
 			}
 
-			session, err := Verify(token, publicKey)
+			session, err := Verify(token, keys)
 			if err != nil {
 				httputil.WriteError(w, r, http.StatusUnauthorized, "Invalid token")
 				return

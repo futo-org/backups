@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"crypto/ecdsa"
 	"fmt"
 	"net/http"
 	"sync/atomic"
@@ -20,10 +19,10 @@ import (
 )
 
 type Server struct {
-	JWTPublicKey *ecdsa.PublicKey
-	Sink         *otel.Sink
-	Stats        *stats.Tracker
-	Metrics      *Metrics
+	JWTKeys auth.Keys
+	Sink    *otel.Sink
+	Stats   *stats.Tracker
+	Metrics *Metrics
 
 	draining atomic.Bool
 }
@@ -56,7 +55,7 @@ func (s *Server) Handler() http.Handler {
 	r.Use(chimw.Recoverer)
 
 	r.Group(func(r chi.Router) {
-		r.Use(auth.Middleware(s.JWTPublicKey))
+		r.Use(auth.Middleware(s.JWTKeys))
 		r.Use(authLogContext)
 		r.Post("/v1/batches", s.postBatch)
 	})

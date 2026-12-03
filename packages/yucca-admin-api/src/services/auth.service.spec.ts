@@ -1,18 +1,19 @@
-import { JwtService } from '@nestjs/jwt';
-import { createHash, createPublicKey } from 'node:crypto';
+import { generateHybridJwks, JwtRepository } from '@common/server/jwt';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { env } from 'src/env.js';
 import { Mocks, newMocks } from '../../test/mocks.js';
 import { AuthService } from './auth.service.js';
 
-// Real JwtService over the local-dev keypair: the CLI-flow tests exercise
-// actual ES256 mint/verify rather than mocked crypto.
-const newJwtService = () =>
-  new JwtService({
-    privateKey: env.JWT_PRIVATE_KEY,
-    publicKey: createPublicKey(env.JWT_PRIVATE_KEY).export({ type: 'spki', format: 'pem' }).toString(),
-    signOptions: { algorithm: 'ES256', expiresIn: env.JWT_EXPIRES_IN },
-    verifyOptions: { algorithms: ['ES256'] },
-  });
+const es256PrivateKey = generateKeyPairSync('ec', { namedCurve: 'P-256' })
+  .privateKey.export({ type: 'pkcs8', format: 'pem' })
+  .toString();
+const hybridPrivateKey = generateHybridJwks().privateJwk;
+
+const newJwtRepository = (keys: { es256PrivateKey?: string; hybridPrivateKey?: string }) =>
+  new JwtRepository({ ...keys, expiresIn: env.JWT_EXPIRES_IN });
+
+const algorithmOf = (token: string) =>
+  (JSON.parse(Buffer.from(token.split('.')[0] ?? '', 'base64url').toString()) as { alg: string }).alg;
 
 describe(AuthService.name, () => {
   let mocks: Mocks;
@@ -20,7 +21,11 @@ describe(AuthService.name, () => {
 
   beforeEach(() => {
     mocks = newMocks();
-    sut = new AuthService(mocks.oidc as never, newJwtService(), mocks.wideContext);
+    sut = new AuthService(
+      mocks.oidc as never,
+      newJwtRepository({ es256PrivateKey, hybridPrivateKey }),
+      mocks.wideContext,
+    );
   });
 
   it('should exist', () => {
@@ -160,8 +165,8 @@ describe(AuthService.name, () => {
     const challenge = createHash('sha256').update(verifier).digest('base64url');
 
     it('should authenticate a Bearer token minted via cliToken', async () => {
-      const code = await sut.mintCliCode('oidc-sub', challenge);
-      const { accessToken, sub, expiresAt } = await sut.cliToken(code, verifier);
+      const code = sut.mintCliCode('oidc-sub', challenge);
+      const { accessToken, sub, expiresAt } = sut.cliToken(code, verifier);
 
       expect(sub).toBe('oidc-sub');
       expect(new Date(expiresAt).getTime()).toBeGreaterThan(Date.now());
@@ -169,18 +174,29 @@ describe(AuthService.name, () => {
       await expect(sut.authenticate({ authorization: `Bearer ${accessToken}` })).resolves.toEqual({ sub: 'oidc-sub' });
     });
 
-    it('should reject a mismatched code verifier', async () => {
-      const code = await sut.mintCliCode('oidc-sub', challenge);
-      await expect(sut.cliToken(code, 'some-other-verifier')).rejects.toThrowErrorMatchingInlineSnapshot(
+    it('should sign hybrid CLI tokens and still accept ES256 ones during the transition', async () => {
+      const code = sut.mintCliCode('oidc-sub', challenge);
+      const { accessToken } = sut.cliToken(code, verifier);
+      const legacy = new AuthService(mocks.oidc as never, newJwtRepository({ es256PrivateKey }), mocks.wideContext);
+      const { accessToken: legacyToken } = legacy.cliToken(legacy.mintCliCode('oidc-sub', challenge), verifier);
+
+      expect(algorithmOf(accessToken)).toBe('ML-DSA-65-ES384');
+      expect(algorithmOf(legacyToken)).toBe('ES256');
+      await expect(sut.authenticate({ authorization: `Bearer ${legacyToken}` })).resolves.toEqual({ sub: 'oidc-sub' });
+    });
+
+    it('should reject a mismatched code verifier', () => {
+      const code = sut.mintCliCode('oidc-sub', challenge);
+      expect(() => sut.cliToken(code, 'some-other-verifier')).toThrowErrorMatchingInlineSnapshot(
         `"code_verifier does not match code_challenge"`,
       );
     });
 
     it('should reject a session token used as a code and vice versa', async () => {
-      const code = await sut.mintCliCode('oidc-sub', challenge);
-      const { accessToken } = await sut.cliToken(code, verifier);
+      const code = sut.mintCliCode('oidc-sub', challenge);
+      const { accessToken } = sut.cliToken(code, verifier);
 
-      await expect(sut.cliToken(accessToken, verifier)).rejects.toThrowErrorMatchingInlineSnapshot(
+      expect(() => sut.cliToken(accessToken, verifier)).toThrowErrorMatchingInlineSnapshot(
         `"Invalid or expired CLI login code"`,
       );
       await expect(sut.authenticate({ authorization: `Bearer ${code}` })).rejects.toThrowErrorMatchingInlineSnapshot(

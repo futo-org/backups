@@ -4,9 +4,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -19,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"hybridjwt"
+	"michael/internal/auth"
 	"michael/internal/config"
 	"michael/internal/handlers"
 	"michael/internal/storage"
@@ -26,8 +25,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-var testPrivateKey, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-var testPublicKey = &testPrivateKey.PublicKey
+var testPrivateKey, _ = hybridjwt.GenerateKey()
 
 const (
 	testUser       = "00000000-0000-0000-0000-000000000001"
@@ -37,7 +35,7 @@ const (
 func integrationConfig() config.Config {
 	return config.Config{
 		Port:              3010,
-		JWTPublicKey:      testPublicKey,
+		JWTKeys:           auth.Keys{Hybrid: testPrivateKey.Public()},
 		S3AccessKeyID:     envOrDefault("S3_ACCESS_KEY_ID", "minio"),
 		S3SecretAccessKey: envOrDefault("S3_SECRET_ACCESS_KEY", "miniominio"),
 		S3Region:          envOrDefault("S3_REGION", "minio"),
@@ -55,7 +53,7 @@ func envOrDefault(key, fallback string) string {
 
 func integrationJWT(t *testing.T, _ config.Config, repo string, writeOnce bool) string {
 	t.Helper()
-	token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
+	token := jwt.NewWithClaims(hybridjwt.SigningMethod, jwt.MapClaims{
 		"user":       testUser,
 		"repository": repo,
 		"writeOnce":  writeOnce,
@@ -75,7 +73,7 @@ func integrationAuth(token string) string {
 func TestIntegration_FullWorkflow(t *testing.T) {
 	cfg := integrationConfig()
 	store := storage.NewS3Storage(cfg)
-	srv := handlers.NewServer(store, cfg.JWTPublicKey, nil)
+	srv := handlers.NewServer(store, cfg.JWTKeys, nil)
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
 
@@ -246,7 +244,7 @@ func TestIntegration_FullWorkflow(t *testing.T) {
 func TestIntegration_WORM(t *testing.T) {
 	cfg := integrationConfig()
 	store := storage.NewS3Storage(cfg)
-	srv := handlers.NewServer(store, cfg.JWTPublicKey, nil)
+	srv := handlers.NewServer(store, cfg.JWTKeys, nil)
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
 

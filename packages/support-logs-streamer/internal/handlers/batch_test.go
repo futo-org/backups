@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -19,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"hybridjwt"
 	"support-logs-streamer/internal/auth"
 	"support-logs-streamer/internal/otel"
 	"support-logs-streamer/internal/stats"
@@ -29,7 +28,7 @@ import (
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 )
 
-var testPrivateKey, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+var testPrivateKey, _ = hybridjwt.GenerateKey()
 
 const (
 	testUser    = "00000000-0000-0000-0000-000000000001"
@@ -61,7 +60,7 @@ func (e *fakeExporter) ForceFlush(context.Context) error { return nil }
 
 func token(t *testing.T) string {
 	t.Helper()
-	signed, err := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
+	signed, err := jwt.NewWithClaims(hybridjwt.SigningMethod, jwt.MapClaims{
 		"aud":     auth.Audience,
 		"sub":     testUser,
 		"sid":     testSession,
@@ -109,9 +108,9 @@ func newHarness() *harness {
 	exporter := &fakeExporter{}
 	tracker := stats.NewTracker("http://127.0.0.1:1", "secret")
 	srv := &Server{
-		JWTPublicKey: &testPrivateKey.PublicKey,
-		Sink:         otel.NewSink(exporter, otel.Resource()),
-		Stats:        tracker,
+		JWTKeys: auth.Keys{Hybrid: testPrivateKey.Public()},
+		Sink:    otel.NewSink(exporter, otel.Resource()),
+		Stats:   tracker,
 	}
 	return &harness{exporter: exporter, tracker: tracker, handler: srv.Handler(), server: srv}
 }

@@ -64,10 +64,10 @@ func main() {
 
 	tracker := stats.NewTracker(cfg.YuccaAPIURL, cfg.InternalSecret)
 	srv := &handlers.Server{
-		JWTPublicKey: cfg.JWTPublicKey,
-		Sink:         sink,
-		Stats:        tracker,
-		Metrics:      m,
+		JWTKeys: cfg.JWTKeys,
+		Sink:    sink,
+		Stats:   tracker,
+		Metrics: m,
 	}
 
 	// No WriteTimeout: a batch is acknowledged only after its synchronous

@@ -1,14 +1,11 @@
+import { generateHybridJwks } from '@common/server/jwt';
 import { jest } from '@jest/globals';
-import { JwtService } from '@nestjs/jwt';
-import { createPublicKey } from 'node:crypto';
 import { env } from 'src/env.js';
+import { ResticJwtRepository } from 'src/repositories/resticJwt.repository.js';
 import { RepositoryService } from './repository.service.js';
 
-const newJwtService = () =>
-  new JwtService({
-    privateKey: env.JWT_PRIVATE_KEY,
-    signOptions: { algorithm: 'ES256', expiresIn: env.JWT_EXPIRES_IN },
-  });
+const newResticJwt = () =>
+  new ResticJwtRepository({ hybridPrivateKey: generateHybridJwks().privateJwk, expiresIn: env.RESTIC_JWT_EXPIRES_IN });
 
 const repositoryRow = {
   id: '00000000-0000-0000-0000-00000000000r',
@@ -36,7 +33,7 @@ describe(RepositoryService.name, () => {
   let users: { [k: string]: jest.Mock };
   let topology: { [k: string]: jest.Mock };
   let connections: { [k: string]: jest.Mock };
-  let jwt: JwtService;
+  let resticJwt: ResticJwtRepository;
   let sut: RepositoryService;
 
   beforeEach(() => {
@@ -49,8 +46,14 @@ describe(RepositoryService.name, () => {
       hasCluster: jest.fn(),
     };
     connections = { getByUser: jest.fn(), getOrCreateByType: jest.fn().mockResolvedValue({ id: 'connection-id' }) };
-    jwt = newJwtService();
-    sut = new RepositoryService(repositories as never, users as never, connections as never, jwt, topology as never);
+    resticJwt = newResticJwt();
+    sut = new RepositoryService(
+      repositories as never,
+      users as never,
+      connections as never,
+      resticJwt,
+      topology as never,
+    );
   });
 
   describe('create', () => {
@@ -104,30 +107,21 @@ describe(RepositoryService.name, () => {
   });
 
   describe('url', () => {
-    // The parsed env may carry dev RESTIC_* values (mise env); pin both
-    // states explicitly so the tests are environment-independent.
-    type ResticEnv = { RESTIC_JWT_PRIVATE_KEY?: string };
-    const restic = env as ResticEnv;
-    let saved: ResticEnv;
-
-    beforeEach(() => {
-      saved = { RESTIC_JWT_PRIVATE_KEY: restic.RESTIC_JWT_PRIVATE_KEY };
-    });
-
-    afterEach(() => {
-      restic.RESTIC_JWT_PRIVATE_KEY = saved.RESTIC_JWT_PRIVATE_KEY;
-    });
-
     it('should 501 when restic signing is not configured', async () => {
-      delete restic.RESTIC_JWT_PRIVATE_KEY;
+      sut = new RepositoryService(
+        repositories as never,
+        users as never,
+        connections as never,
+        new ResticJwtRepository({ expiresIn: env.RESTIC_JWT_EXPIRES_IN }),
+        topology as never,
+      );
 
       await expect(sut.url(repositoryRow.id)).rejects.toThrowErrorMatchingInlineSnapshot(
-        `"RESTIC_JWT_PRIVATE_KEY is not configured"`,
+        `"RESTIC_JWT_HYBRID_PRIVATE_KEY or RESTIC_JWT_PRIVATE_KEY is not configured"`,
       );
     });
 
-    it('should mint a rest: URL from the site rest_url with verifiable claims', async () => {
-      restic.RESTIC_JWT_PRIVATE_KEY = env.JWT_PRIVATE_KEY;
+    it('should mint a rest: URL from the site rest_url with verifiable hybrid claims', async () => {
       repositories.get.mockResolvedValue(repositoryRow);
 
       const { url } = await sut.url(repositoryRow.id);
@@ -138,9 +132,11 @@ describe(RepositoryService.name, () => {
       expect(parsed.pathname).toBe(`/${repositoryRow.id}`);
       expect(topology.getSite).toHaveBeenCalledWith('local');
 
-      const publicKey = createPublicKey(env.JWT_PRIVATE_KEY).export({ type: 'spki', format: 'pem' }).toString();
-      const claims = jwt.verify(decodeURIComponent(parsed.password), { publicKey, algorithms: ['ES256'] });
-      expect(claims).toMatchObject({
+      const token = decodeURIComponent(parsed.password);
+      expect(JSON.parse(Buffer.from(token.split('.')[0] ?? '', 'base64url').toString())).toMatchObject({
+        alg: 'ML-DSA-65-ES384',
+      });
+      expect(resticJwt.verify(token)).toMatchObject({
         user: repositoryRow.user.id,
         repository: repositoryRow.id,
         writeOnce: false,
@@ -150,15 +146,12 @@ describe(RepositoryService.name, () => {
     });
 
     it('should use the stamped cluster code when present', async () => {
-      restic.RESTIC_JWT_PRIVATE_KEY = env.JWT_PRIVATE_KEY;
       repositories.get.mockResolvedValue({ ...repositoryRow, storageClusterCode: 'local-spice' });
 
       const { url } = await sut.url(repositoryRow.id);
 
       const parsed = new URL(url.slice('rest:'.length));
-      const publicKey = createPublicKey(env.JWT_PRIVATE_KEY).export({ type: 'spki', format: 'pem' }).toString();
-      const claims = jwt.verify(decodeURIComponent(parsed.password), { publicKey, algorithms: ['ES256'] });
-      expect(claims).toMatchObject({ storageCluster: 'local-spice' });
+      expect(resticJwt.verify(decodeURIComponent(parsed.password))).toMatchObject({ storageCluster: 'local-spice' });
       expect(topology.getSite).toHaveBeenCalledWith('local');
     });
   });
