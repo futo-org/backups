@@ -620,9 +620,9 @@
   <data name="SettingsUsbModel" xml:space="preserve"><value>{0} ({1})</value><comment>USB device choice when two devices share a name. {0} is the device name and {1} is its model code, such as 2188:0610.</comment></data>
   <data name="SettingsUsbNotAttached" xml:space="preserve"><value>{0} (not attached)</value><comment>USB device choice for a device that is not plugged in now. {0} is the device name.</comment></data>
   <data name="SettingsUsbOff" xml:space="preserve"><value>Off</value><comment>Choice in the USB device list meaning no device is required.</comment></data>
-  <data name="SettingsVersion" xml:space="preserve"><value>Version {0}, alpha. This version does not update itself yet.</value><comment>{0} is the version number of the app, such as 0.1.0.</comment></data>
-  <data name="SettingsVersionDevelopment" xml:space="preserve"><value>Version {0}, alpha. Updates are off in development builds.</value><comment>{0} is the version number of the app, such as 0.1.0.</comment></data>
-  <data name="SettingsVersionUpdating" xml:space="preserve"><value>Version {0}, alpha.</value><comment>{0} is the version number of the app, such as 0.1.0. Shown when the app updates itself.</comment></data>
+  <data name="SettingsVersion" xml:space="preserve"><value>v{0}, alpha. This version does not update itself yet.</value><comment>{0} is the version number of the app, such as 0.1.0.</comment></data>
+  <data name="SettingsVersionDevelopment" xml:space="preserve"><value>v{0}, alpha. Updates are off in development builds.</value><comment>{0} is the version number of the app, such as 0.1.0.</comment></data>
+  <data name="SettingsVersionUpdating" xml:space="preserve"><value>v{0}, alpha.</value><comment>{0} is the version number of the app, such as 0.1.0. Shown when the app updates itself.</comment></data>
   <data name="SettingsViewLicences" xml:space="preserve"><value>View Licences</value><comment>Button that opens the licences dialog. Verb.</comment></data>
   <data name="SettingsWriteOnce" xml:space="preserve"><value>Write-once backup</value><comment>Setting title. A write-once backup can never have its snapshots removed.</comment></data>
   <data name="SettingsWriteOnceConfirmBody" xml:space="preserve"><value>Once written, backups can't be removed, not even by you. Old snapshots are kept for ever, so storage keeps growing. Turning this off later needs confirmation in your browser.</value><comment>Body of the dialog before turning on write-once.</comment></data>

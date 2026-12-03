@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { version } from '$app/environment';
   import { beforeNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { configureYucca, OnboardingGate, YuccaContext } from '@futo-org/backups-orchestrator-ui';
@@ -18,6 +17,7 @@
   import { resolve } from '$app/paths';
   import { nav } from '$lib/nav';
   import { sidebarStore } from '$lib/sidebar.svelte';
+  import { appVersion } from '$lib/version';
   import './layout.css';
 
   const { children } = $props();
@@ -52,7 +52,7 @@
             />
             <div class="flex items-baseline gap-2">
               <Text class="text-xl font-bold sm:text-2xl">FUTO Backups</Text>
-              <Text size="small" color="muted">v{version}</Text>
+              <Text size="small" color="muted">{appVersion}</Text>
             </div>
           </HStack>
           <ThemeSwitcher size="medium" color="secondary" />
