@@ -95,7 +95,9 @@ func main() {
 
 	if parent != nil && cfg.ProgressIntervalMs > 0 {
 		go func() {
-			err := ipc.ReportProgress(context.Background(), parent, time.Duration(cfg.ProgressIntervalMs)*time.Millisecond, proxy.Uploaded)
+			err := ipc.ReportProgress(context.Background(), parent, time.Duration(cfg.ProgressIntervalMs)*time.Millisecond, func() ipc.Progress {
+				return ipc.Progress{UploadedBytes: proxy.Uploaded(), Repositories: proxy.Traffic()}
+			})
 			log.Debug().Err(err).Msg("Stopped reporting upload progress")
 		}()
 	}

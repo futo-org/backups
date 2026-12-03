@@ -11,6 +11,7 @@ import {
   TicketCreateResponseDto,
 } from '@futo-org/backups-api-client';
 import { BackendType } from '../enum.js';
+import type { TrafficCounter } from '../proxy/resticProxy.js';
 import { BackendConfiguration } from '../schema/tables/backend.table.js';
 import { Backend } from './backend.js';
 
@@ -60,6 +61,10 @@ export class S3Backend extends Backend {
   async getResticEndpoint(id: string): Promise<string> {
     // TODO: requires additional auth parameters for restic
     return `s3:${this.configuration.endpoint}/${id}`;
+  }
+
+  async getTrafficCounter(): Promise<TrafficCounter | undefined> {
+    return undefined;
   }
 
   submitMetricBackupStart(): void {

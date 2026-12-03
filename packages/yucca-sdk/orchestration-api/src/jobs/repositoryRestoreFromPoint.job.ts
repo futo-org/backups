@@ -44,10 +44,13 @@ export class RepositoryRestoreFromPointJob implements JobHandler<RepositoryResto
       backendId,
     });
 
-    const { endpoint, key, placement } = await this.repositoryService.getResticParameters({
+    const { endpoint, key, placement, traffic } = await this.repositoryService.getResticParameters({
       backendId,
       remoteId: repositoryId,
     });
+    if (traffic) {
+      ctx.measureTransfer(() => traffic()?.downloadedBytes);
+    }
 
     let summary;
     let error;

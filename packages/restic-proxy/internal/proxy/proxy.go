@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"restic-proxy/internal/client"
+	"restic-proxy/internal/ipc"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -43,6 +44,12 @@ type Handler struct {
 	endpoints atomic.Pointer[endpointTable]
 	throttle  atomic.Pointer[throttle]
 	uploaded  atomic.Int64
+	traffic   *hashmap.Map[string, *traffic]
+}
+
+type traffic struct {
+	uploaded   atomic.Int64
+	downloaded atomic.Int64
 }
 
 func New(cl client.Client, sessionToken string, smartAutoRepository bool) *Handler {
@@ -60,6 +67,7 @@ func New(cl client.Client, sessionToken string, smartAutoRepository bool) *Handl
 		grants:           grants,
 		denials:          hashmap.New[string, denial](),
 		autoRepositories: hashmap.New[string, string](),
+		traffic:          hashmap.New[string, *traffic](),
 	}
 
 	return handler
@@ -77,6 +85,16 @@ func (handler *Handler) Throttle(bytesPerSec int, quietHours string) error {
 
 func (handler *Handler) Uploaded() int64 {
 	return handler.uploaded.Load()
+}
+
+func (handler *Handler) Traffic() map[string]ipc.Traffic {
+	snapshot := map[string]ipc.Traffic{}
+	handler.traffic.Range(func(repositoryId string, counters *traffic) bool {
+		snapshot[repositoryId] = ipc.Traffic{UploadedBytes: counters.uploaded.Load(), DownloadedBytes: counters.downloaded.Load()}
+		return true
+	})
+
+	return snapshot
 }
 
 func (handler *Handler) NetworkChanged() {
@@ -146,9 +164,10 @@ func (handler *Handler) forward(writer http.ResponseWriter, request *http.Reques
 	defer release()
 	retire, uploading := interruptOnClose(request, interrupt)
 	defer retire()
-	request.Body = count(pace(ctx, request.Body, &handler.throttle), &handler.uploaded)
+	counters, _ := handler.traffic.GetOrInsert(repositoryId, &traffic{})
+	request.Body = count(pace(ctx, request.Body, &handler.throttle), &handler.uploaded, &counters.uploaded)
 
-	route := routed{key: repositoryId, grant: grant, path: path, interrupt: interrupt, uploading: uploading}
+	route := routed{key: repositoryId, grant: grant, path: path, interrupt: interrupt, uploading: uploading, downloaded: &counters.downloaded}
 	handler.reverse.ServeHTTP(writer, request.WithContext(context.WithValue(ctx, contextKey{}, route)))
 }
 

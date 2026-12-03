@@ -9,14 +9,20 @@ import (
 
 const ProgressType = "progress"
 
+type Traffic struct {
+	UploadedBytes   int64 `json:"uploadedBytes"`
+	DownloadedBytes int64 `json:"downloadedBytes"`
+}
+
 type Progress struct {
-	Type          string `json:"type"`
-	UploadedBytes int64  `json:"uploadedBytes"`
+	Type          string             `json:"type"`
+	UploadedBytes int64              `json:"uploadedBytes"`
+	Repositories  map[string]Traffic `json:"repositories"`
 }
 
 // A write blocked on a parent that stopped reading holds only this goroutine; the ticker drops the ticks in
 // between, so the next line carries the latest total instead of a backlog.
-func ReportProgress(ctx context.Context, parent io.Writer, interval time.Duration, uploaded func() int64) error {
+func ReportProgress(ctx context.Context, parent io.Writer, interval time.Duration, snapshot func() Progress) error {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
@@ -26,7 +32,9 @@ func ReportProgress(ctx context.Context, parent io.Writer, interval time.Duratio
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C:
-			if err := encoder.Encode(Progress{Type: ProgressType, UploadedBytes: uploaded()}); err != nil {
+			progress := snapshot()
+			progress.Type = ProgressType
+			if err := encoder.Encode(progress); err != nil {
 				return err
 			}
 		}

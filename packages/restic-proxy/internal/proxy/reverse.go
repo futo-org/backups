@@ -7,17 +7,19 @@ import (
 	"net/http/httputil"
 	"restic-proxy/internal/client"
 	"sync"
+	"sync/atomic"
 
 	"github.com/cornelk/hashmap"
 	"github.com/rs/zerolog/log"
 )
 
 type routed struct {
-	key       string
-	grant     client.Grant
-	path      string
-	interrupt func()
-	uploading func() bool
+	key        string
+	grant      client.Grant
+	path       string
+	interrupt  func()
+	uploading  func() bool
+	downloaded *atomic.Int64
 }
 
 type contextKey struct{}
@@ -37,11 +39,12 @@ func reverseProxy(grants *hashmap.Map[string, client.Grant], transport http.Roun
 			log.Debug().Any("host", request.Out.Host).Str("path", request.Out.URL.Path).Msg("forwarded request")
 		},
 		ModifyResponse: func(response *http.Response) error {
+			route := response.Request.Context().Value(contextKey{}).(routed)
 			if response.StatusCode != http.StatusUnauthorized {
+				response.Body = count(response.Body, route.downloaded)
 				return nil
 			}
 
-			route := response.Request.Context().Value(contextKey{}).(routed)
 			grants.Del(route.key)
 
 			if err := response.Body.Close(); err != nil {

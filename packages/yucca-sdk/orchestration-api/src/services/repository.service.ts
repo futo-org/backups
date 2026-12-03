@@ -27,6 +27,7 @@ import {
 } from '../dto/repository.dto.js';
 import { BackendType, JobName, RepositoryUnreadableReason } from '../enum.js';
 import { EventsGateway } from '../events/events.gateway.js';
+import type { TrafficCounter } from '../proxy/resticProxy.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
 import { ConfigRepository, ResticKey, ResticPlacement, toResticPassword } from '../repositories/config.repository.js';
 import { JobRepository } from '../repositories/job.repository.js';
@@ -467,7 +468,7 @@ export class RepositoryService {
 
   async getResticParameters(
     repository: string | { backendId: string; remoteId: string },
-  ): Promise<{ endpoint: string; key: ResticKey; placement: ResticPlacement }> {
+  ): Promise<{ endpoint: string; key: ResticKey; placement: ResticPlacement; traffic?: TrafficCounter }> {
     let backendId: string;
     let remoteId: string;
     let localId: string | undefined;
@@ -501,8 +502,9 @@ export class RepositoryService {
     }
     const endpoint = await backend.getResticEndpoint(remoteId);
     const key = password ?? (await this.config.deriveEncryptionKey(`repository-${remoteId}`));
+    const traffic = await backend.getTrafficCounter(remoteId);
 
-    return { endpoint, key, placement: { siteCode, storageClusterCode } };
+    return { endpoint, key, placement: { siteCode, storageClusterCode }, traffic };
   }
 
   async updateLocalMetrics(

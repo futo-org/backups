@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { BackendType } from '../enum.js';
+import type { TrafficCounter } from '../proxy/resticProxy.js';
 import { BackendConfiguration } from '../schema/tables/backend.table.js';
 import { Backend } from './backend.js';
 import { LocalMetadata } from './local.metadata.js';
@@ -133,6 +134,10 @@ export class LocalBackend extends Backend {
 
   async getResticEndpoint(id: string): Promise<string> {
     return this.repositoryPath(id);
+  }
+
+  async getTrafficCounter(): Promise<TrafficCounter | undefined> {
+    return undefined;
   }
 
   submitMetricBackupStart(): void {

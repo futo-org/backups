@@ -74,4 +74,26 @@ describe(YuccaBackend.name, () => {
       expect(getProxy).not.toHaveBeenCalled();
     });
   });
+
+  describe('getTrafficCounter', () => {
+    it("reads the repository's traffic from the running proxy", async () => {
+      const traffic = { uploadedBytes: 42, downloadedBytes: 7 };
+      const getTraffic = jest.fn(() => traffic);
+      const findProxy = jest
+        .spyOn(ResticProxyPool.prototype, 'findProxy')
+        .mockResolvedValue({ getTraffic } as unknown as ResticProxy);
+
+      const counter = await newBackend().getTrafficCounter('repository-id');
+
+      expect(findProxy).toHaveBeenCalledWith('https://yucca.test/api');
+      expect(counter?.()).toBe(traffic);
+      expect(getTraffic).toHaveBeenCalledWith('repository-id');
+    });
+
+    it('has no counter when restic talks to the backend directly', async () => {
+      jest.spyOn(ResticProxyPool.prototype, 'findProxy').mockResolvedValue(undefined);
+
+      await expect(newBackend().getTrafficCounter('repository-id')).resolves.toBeUndefined();
+    });
+  });
 });

@@ -13,6 +13,10 @@ import (
 	"time"
 )
 
+func uploadedProgress(uploaded *atomic.Int64) func() Progress {
+	return func() Progress { return Progress{UploadedBytes: uploaded.Load()} }
+}
+
 func TestReportProgress_WritesTheCurrentTotalEveryInterval(t *testing.T) {
 	read, write, err := os.Pipe()
 	if err != nil {
@@ -24,7 +28,7 @@ func TestReportProgress_WritesTheCurrentTotalEveryInterval(t *testing.T) {
 	var uploaded atomic.Int64
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	go func() { _ = ReportProgress(ctx, write, 5*time.Millisecond, uploaded.Load) }()
+	go func() { _ = ReportProgress(ctx, write, 5*time.Millisecond, uploadedProgress(&uploaded)) }()
 
 	lines := bufio.NewScanner(read)
 	var last Progress
@@ -82,7 +86,7 @@ func TestReportProgress_CoalescesWhileTheParentStopsReading(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	go func() { _ = ReportProgress(ctx, parent, time.Millisecond, uploaded.Load) }()
+	go func() { _ = ReportProgress(ctx, parent, time.Millisecond, uploadedProgress(&uploaded)) }()
 
 	deadline := time.Now().Add(2 * time.Second)
 	for parent.attempts.Load() == 0 {
@@ -129,7 +133,9 @@ func TestReportProgress_StopsWhenTheParentGoesAway(t *testing.T) {
 	read.Close()
 
 	done := make(chan error, 1)
-	go func() { done <- ReportProgress(t.Context(), write, time.Millisecond, func() int64 { return 1 }) }()
+	go func() {
+		done <- ReportProgress(t.Context(), write, time.Millisecond, func() Progress { return Progress{UploadedBytes: 1} })
+	}()
 
 	select {
 	case err := <-done:
@@ -145,7 +151,7 @@ func TestReportProgress_StopsWhenCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() {
-		done <- ReportProgress(ctx, &stalledParent{release: make(chan struct{})}, time.Hour, func() int64 { return 0 })
+		done <- ReportProgress(ctx, &stalledParent{release: make(chan struct{})}, time.Hour, func() Progress { return Progress{} })
 	}()
 
 	cancel()

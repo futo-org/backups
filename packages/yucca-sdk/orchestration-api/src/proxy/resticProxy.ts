@@ -8,6 +8,7 @@ import { Readable, Writable } from 'node:stream';
 const RESTIC_PROXY_BIN = 'restic-proxy';
 const RESTIC_PROXY_READY_FD = 3;
 const RESTIC_PROXY_READY_TIMEOUT_MS = 10_000;
+const RESTIC_PROXY_PROGRESS_INTERVAL_MS = 1000;
 
 type ResticProxyReady = {
   address: string;
@@ -28,7 +29,23 @@ export type ResticProxyThrottle = {
 
 export const UNTHROTTLED: ResticProxyThrottle = { bytesPerSec: 0 };
 
+export type ResticProxyTraffic = {
+  uploadedBytes: number;
+  downloadedBytes: number;
+};
+
+export type TrafficCounter = () => ResticProxyTraffic | undefined;
+
+const NO_TRAFFIC: ResticProxyTraffic = { uploadedBytes: 0, downloadedBytes: 0 };
+
+type ResticProxyProgress = {
+  type: 'progress';
+  repositories?: Record<string, ResticProxyTraffic> | null;
+};
+
 export class ResticProxy {
+  private repositories?: Record<string, ResticProxyTraffic>;
+
   private constructor(
     readonly address: string,
     readonly port: number,
@@ -57,6 +74,7 @@ export class ResticProxy {
         RESTIC_PROXY_API_URL: apiUrl,
         RESTIC_PROXY_PORT: '0',
         RESTIC_PROXY_READY_FD: String(RESTIC_PROXY_READY_FD),
+        RESTIC_PROXY_PROGRESS_INTERVAL_MS: String(RESTIC_PROXY_PROGRESS_INTERVAL_MS),
         RESTIC_PROXY_THROTTLE_BYTES_PER_SEC: String(throttle.bytesPerSec),
         RESTIC_PROXY_THROTTLE_QUIET_HOURS: throttle.quietHours ?? '',
         RESTIC_PROXY_ENDPOINTS_LISTEN: endpointsListen ?? '',
@@ -64,12 +82,39 @@ export class ResticProxy {
       stdio: ['ignore', 'inherit', 'inherit', 'pipe'],
     });
 
+    const lines = createInterface({ input: child.stdio[RESTIC_PROXY_READY_FD] as Readable });
     try {
-      const { address, port, endpointsPort } = await readReady(child);
-      return new ResticProxy(address, port, endpointsPort, child, child.stdio[RESTIC_PROXY_READY_FD] as Writable);
+      const { address, port, endpointsPort } = await readReady(child, lines);
+      const proxy = new ResticProxy(
+        address,
+        port,
+        endpointsPort,
+        child,
+        child.stdio[RESTIC_PROXY_READY_FD] as Writable,
+      );
+      lines.on('line', (line) => proxy.onMessage(line));
+      return proxy;
     } catch (error) {
+      lines.close();
       child.kill();
       throw error;
+    }
+  }
+
+  getTraffic(repositoryId: string): ResticProxyTraffic | undefined {
+    return this.repositories && (this.repositories[repositoryId] ?? NO_TRAFFIC);
+  }
+
+  private onMessage(line: string) {
+    let message: ResticProxyProgress;
+    try {
+      message = JSON.parse(line) as ResticProxyProgress;
+    } catch {
+      return;
+    }
+
+    if (message.type === 'progress' && message.repositories) {
+      this.repositories = message.repositories;
     }
   }
 
@@ -97,9 +142,7 @@ export class ResticProxy {
   }
 }
 
-async function readReady(child: ChildProcess): Promise<ResticProxyReady> {
-  const pipe = child.stdio[RESTIC_PROXY_READY_FD] as Readable;
-  const lines = createInterface({ input: pipe });
+async function readReady(child: ChildProcess, lines: Interface): Promise<ResticProxyReady> {
   const settled = new AbortController();
   const signal = AbortSignal.any([settled.signal, AbortSignal.timeout(RESTIC_PROXY_READY_TIMEOUT_MS)]);
 
@@ -115,7 +158,6 @@ async function readReady(child: ChildProcess): Promise<ResticProxyReady> {
     throw new Error(`${RESTIC_PROXY_BIN} did not report an address`, { cause: error });
   } finally {
     settled.abort();
-    lines.close();
   }
 }
 

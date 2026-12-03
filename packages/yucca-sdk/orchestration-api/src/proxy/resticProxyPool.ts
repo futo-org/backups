@@ -26,6 +26,14 @@ export class ResticProxyPool implements OnApplicationBootstrap, OnApplicationShu
     return this.spawn(apiUrl, () => ResticProxy.create(apiUrl, ResticProxyPool.throttle));
   }
 
+  async findProxy(apiUrl: string): Promise<ResticProxy | undefined> {
+    try {
+      return await ResticProxyPool.pool.get(apiUrl);
+    } catch {
+      return undefined;
+    }
+  }
+
   getEndpointsProxy(apiUrl: string, endpointsListen: string): Promise<ResticProxy> {
     return this.spawn(`endpoints:${endpointsListen}`, () =>
       ResticProxy.create(apiUrl, ResticProxyPool.throttle, endpointsListen),

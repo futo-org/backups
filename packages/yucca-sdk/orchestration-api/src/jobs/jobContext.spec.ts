@@ -133,6 +133,34 @@ describe(JobContext.name, () => {
     expect(context.progress?.bytesPerSecond).toBe(10 * megabyte);
   });
 
+  it('reports the measured transfer speed while estimating from processed bytes', () => {
+    const context = createContext();
+    context.measureTransfer(() => (Date.now() / 1000) * 3 * megabyte);
+
+    uploadSteadily(context, 3000 * megabyte, 240);
+
+    expect(context.progress?.bytesPerSecond).toBe(3 * megabyte);
+    expect(secondsRemaining(context)).toBe(60);
+  });
+
+  it('reports no speed while nothing is transferred', () => {
+    const context = createContext();
+    context.measureTransfer(() => 0);
+
+    uploadSteadily(context, 3000 * megabyte, 240);
+
+    expect(context.progress?.bytesPerSecond).toBeUndefined();
+  });
+
+  it('falls back to the processed bytes when the transfer cannot be measured', () => {
+    const context = createContext();
+    context.measureTransfer(jest.fn<() => number | undefined>());
+
+    uploadSteadily(context, 3000 * megabyte, 240);
+
+    expect(context.progress?.bytesPerSecond).toBe(10 * megabyte);
+  });
+
   it('drops the upload speed when the backup summary arrives', () => {
     const context = createContext();
     uploadSteadily(context, 3000 * megabyte, 240);

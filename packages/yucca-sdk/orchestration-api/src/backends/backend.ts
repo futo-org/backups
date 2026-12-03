@@ -9,6 +9,7 @@ import {
   TicketCreateRequestDto,
   TicketCreateResponseDto,
 } from '@futo-org/backups-api-client';
+import type { TrafficCounter } from '../proxy/resticProxy.js';
 import { BackendConfiguration } from '../schema/tables/backend.table.js';
 
 export abstract class Backend {
@@ -27,6 +28,7 @@ export abstract class Backend {
   abstract createTicket(dto: TicketCreateRequestDto): Promise<TicketCreateResponseDto>;
 
   abstract getResticEndpoint(id: string): Promise<string>;
+  abstract getTrafficCounter(id: string): Promise<TrafficCounter | undefined>;
 
   abstract submitMetricBackupStart(id: string): void;
   abstract submitMetricBackupEnd(id: string, status: BackupStatus, durationMs: number): void;
