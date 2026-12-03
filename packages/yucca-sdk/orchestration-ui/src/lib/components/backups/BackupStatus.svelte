@@ -42,6 +42,7 @@
     unreadable?: JobUnreadablePathDto[];
     details?: Snippet;
     currentFiles?: string[];
+    resumed?: boolean;
     onRetry?: () => void;
     onCancel?: () => void;
   };
@@ -60,6 +61,7 @@
     unreadable = [],
     details,
     currentFiles = [],
+    resumed = false,
     onRetry,
     onCancel,
   }: Props = $props();
@@ -205,6 +207,10 @@
         <Text color="muted">
           {$t({ message: "Completed in {duration}", values: { duration } })}
         </Text>
+      {/if}
+
+      {#if resumed}
+        <Text color="muted">{$t`Resumed after interruption`}</Text>
       {/if}
 
       {#if backupState === "warned" && warningCount > 0}

@@ -2716,6 +2716,11 @@ msgstr ""
 msgid "Resume"
 msgstr ""
 
+#: src/lib/components/backups/BackupStatus.svelte
+#: src/lib/components/backups/run-history/RepositoryRunHistoryItem.svelte
+msgid "Resumed after interruption"
+msgstr ""
+
 #: src/lib/services/schedule.service.ts
 msgid "Resumed schedule \"{name}\""
 msgstr ""

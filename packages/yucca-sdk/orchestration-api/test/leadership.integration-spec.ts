@@ -60,7 +60,7 @@ const startInstance = async ({ clustered = false } = {}) => {
       getStateSummary: () => Promise.resolve({ backends: 0, repositories: 0, activeSchedules: 0 }),
     } as never,
     { bootstrap: done } as never,
-    { bootstrap: done } as never,
+    { bootstrap: done, resumeInterruptedBackups: done } as never,
     { markReady: () => {}, markFailed: (error: unknown) => failures.push(error) } as never,
     moduleConfig,
     { bootstrap: done } as never,

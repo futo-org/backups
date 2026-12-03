@@ -1,9 +1,13 @@
-import { TaskStatus } from '../enum.js';
+import { JobStatus, TaskStatus } from '../enum.js';
 import {
   explainMissingRestic,
+  getJobStatus,
   getTaskStatus,
+  LeadershipLostError,
   RESTIC_NOT_FOUND_MESSAGE,
   ResticNotFoundError,
+  ShutdownInterruptedError,
+  TaskCancelledError,
   TaskWarningsError,
   writeError,
 } from './errors.js';
@@ -24,6 +28,18 @@ describe('TaskWarningsError', () => {
       { message_type: 'error', error: { message: 'Error: first' } },
       { message_type: 'error', error: { message: 'Error: second' } },
     ]);
+  });
+});
+
+describe('interruptions', () => {
+  it.each([new ShutdownInterruptedError(), new LeadershipLostError()])('maps %s to incomplete', (error) => {
+    expect(getJobStatus(error)).toBe(JobStatus.Incomplete);
+    expect(getTaskStatus(error)).toBe(TaskStatus.Incomplete);
+  });
+
+  it('keeps a user cancellation cancelled', () => {
+    expect(getJobStatus(new TaskCancelledError())).toBe(JobStatus.Cancelled);
+    expect(getTaskStatus(new TaskCancelledError())).toBe(TaskStatus.Cancelled);
   });
 });
 

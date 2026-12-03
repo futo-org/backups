@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, BeforeApplicationShutdown, Injectable, NotFoundException } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { CronJob, CronTime } from 'cron';
 import { Updateable } from 'kysely';
@@ -11,7 +11,7 @@ import {
   ScheduleUpdateRequestDto,
   ScheduleUpdateResponseDto,
 } from '../dto/schedule.dto.js';
-import { JobName } from '../enum.js';
+import { JobName, JobStatus } from '../enum.js';
 import { EventsGateway, GatewayEvent } from '../events/events.gateway.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
 import { ConfigRepository } from '../repositories/config.repository.js';
@@ -21,10 +21,11 @@ import { RepositoryRepository } from '../repositories/repository.repository.js';
 import { RepositoryIntegrationImmichRepository } from '../repositories/repositoryIntegrationImmich.repository.js';
 import { ScheduleRepository } from '../repositories/schedule.repository.js';
 import { ScheduleTable } from '../schema/tables/schedule.table.js';
+import { getResumeDelay, RESUME_HISTORY_LIMIT } from '../utils/backupResume.js';
 import { TelemetryService } from './telemetry.service.js';
 
 @Injectable()
-export class ScheduleService {
+export class ScheduleService implements BeforeApplicationShutdown {
   constructor(
     private readonly events: EventsGateway,
     private readonly schedule: ScheduleRepository,
@@ -40,6 +41,85 @@ export class ScheduleService {
 
   private readonly cronJobs = new Set<string>();
   private cronSync: Promise<void> = Promise.resolve();
+  private readonly pendingResumes = new Map<string, NodeJS.Timeout>();
+
+  beforeApplicationShutdown() {
+    for (const timer of this.pendingResumes.values()) {
+      clearTimeout(timer);
+    }
+
+    this.pendingResumes.clear();
+  }
+
+  async resumeInterruptedBackups() {
+    if (!this.moduleConfig.hasLock()) {
+      return;
+    }
+
+    try {
+      for (const repositoryId of await this.jobs.getInterruptedRepositoryIds(JobName.RepositoryBackup)) {
+        if (!this.pendingResumes.has(repositoryId)) {
+          await this.scheduleResume(repositoryId);
+        }
+      }
+    } catch (error) {
+      this.telemetry.submitStructuredLog('Failed to look for interrupted backups', { error });
+    }
+  }
+
+  private async scheduleResume(repositoryId: string) {
+    const history = await this.jobs.getRecent(repositoryId, JobName.RepositoryBackup, RESUME_HISTORY_LIMIT);
+    const delay = getResumeDelay(history);
+
+    this.telemetry.submitStructuredLog('Resuming interrupted backup', { repositoryId, delay });
+
+    const timer = setTimeout(() => void this.resumeBackup(repositoryId), delay);
+    timer.unref();
+    this.pendingResumes.set(repositoryId, timer);
+  }
+
+  private async resumeBackup(repositoryId: string) {
+    this.pendingResumes.delete(repositoryId);
+
+    try {
+      const reason = await this.getResumeSkipReason(repositoryId);
+      if (reason) {
+        this.telemetry.submitStructuredLog('Not resuming interrupted backup', { repositoryId, reason });
+        return;
+      }
+
+      const jobId = await this.jobs.queue({ name: JobName.RepositoryBackup, data: { repositoryId, resumed: true } });
+      this.telemetry.submitStructuredLog('Queued resumed backup', { repositoryId, jobId });
+    } catch (error) {
+      this.telemetry.submitStructuredLog('Failed to resume interrupted backup', { repositoryId, error });
+    }
+  }
+
+  private async getResumeSkipReason(repositoryId: string) {
+    if (!this.moduleConfig.hasLock()) {
+      return 'this instance is no longer the leader';
+    }
+
+    const repository = await this.repository.get(repositoryId);
+    if (!repository) {
+      return 'the repository no longer exists';
+    }
+
+    if (repository.restoreOnly) {
+      return 'the repository is restore-only';
+    }
+
+    const latest = await this.jobs.getLatest(repositoryId, JobName.RepositoryBackup);
+    if (latest?.status !== JobStatus.Incomplete) {
+      return 'another backup was queued since';
+    }
+
+    const schedules = await this.schedule.getAll();
+    const linked = schedules.filter(({ repositories }) => repositories.includes(repositoryId));
+    if (linked.length > 0 && linked.every(({ paused }) => paused)) {
+      return 'its schedule is paused';
+    }
+  }
 
   async bootstrap() {
     for (const id of this.cronJobs) {

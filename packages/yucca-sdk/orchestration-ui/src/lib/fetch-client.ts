@@ -300,6 +300,8 @@ export type JobDto = {
     end?: string;
     progress?: JobProgressDto;
     outcome?: JobOutcomeDto;
+    /** Queued automatically to resume a backup that was interrupted by a restart or crash */
+    resumed?: boolean;
 };
 export type ImmichDatabaseDumpConfigDto = {
     enabled: boolean;
