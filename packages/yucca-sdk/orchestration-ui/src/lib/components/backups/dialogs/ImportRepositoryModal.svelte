@@ -5,7 +5,14 @@
     useCheckImportRepository,
     useImportRepository,
   } from "$lib/services/repository.service";
-  import { FormModal, modalManager, Text } from "@immich/ui";
+  import {
+    Field,
+    FormModal,
+    modalManager,
+    PasswordInput,
+    Stack,
+    Text,
+  } from "@immich/ui";
   import ConfigureRepositoryModal from "./ConfigureRepositoryModal.svelte";
   import { t } from "svelte-i18n-lingui";
 
@@ -16,6 +23,8 @@
 
   let { onClose, repository }: Props = $props();
 
+  let key = $state("");
+
   // svelte-ignore state_referenced_locally
   const check = useCheckImportRepository(
     repository.id,
@@ -24,9 +33,15 @@
 
   const mutation = useImportRepository();
 
+  const needsKey = $derived(check.data?.readable === false);
+
   const onSubmit = () =>
     mutation.mutate(
-      { id: repository.id, backendId: repository.backends!.primary.id },
+      {
+        id: repository.id,
+        backendId: repository.backends!.primary.id,
+        key: needsKey ? key : undefined,
+      },
       {
         onSuccess: ({ repository: created }) => {
           onClose();
@@ -45,7 +60,7 @@
 <FormModal
   title={$t({ message: "Import {name}", values: { name: repository.name } })}
   submitText={$t`Import`}
-  disabled={check.data?.readable !== true || mutation.isPending}
+  disabled={!check.data || (needsKey && !key) || mutation.isPending}
   {onSubmit}
   {onClose}
 >
@@ -53,7 +68,18 @@
     {#if check.data?.readable}
       <Text>{$t`Repository is readable and accessible!`}</Text>
     {:else}
-      <Text>{$t`Can't read repository.`}</Text>
+      <Stack gap={4}>
+        <Text>
+          {$t`This repository was created elsewhere, so the recovery key of this instance can't open it.`}
+        </Text>
+        <Field
+          label={$t`Repository key`}
+          description={$t`The recovery key of the FUTO Backups instance that created it, or its restic password.`}
+          required
+        >
+          <PasswordInput bind:value={key} autocomplete="off" />
+        </Field>
+      </Stack>
     {/if}
   </Suspense>
 </FormModal>

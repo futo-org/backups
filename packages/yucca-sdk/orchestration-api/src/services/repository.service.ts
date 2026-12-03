@@ -1,3 +1,4 @@
+import { ResticWrongPasswordError } from '@futo-org/restic-wrapper';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Updateable } from 'kysely';
 import { randomUUID } from 'node:crypto';
@@ -12,6 +13,7 @@ import {
   RepositoryConfigurationDto,
   RepositoryCreateRequestDto,
   RepositoryCreateResponseDto,
+  RepositoryImportRequestDto,
   RepositoryInspectResponseDto,
   RepositoryListResponseDto,
   RepositoryMetricsDto,
@@ -26,7 +28,7 @@ import {
 import { BackendType, JobName } from '../enum.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
-import { ConfigRepository, ResticPlacement } from '../repositories/config.repository.js';
+import { ConfigRepository, ResticKey, ResticPlacement, toResticPassword } from '../repositories/config.repository.js';
 import { JobRepository } from '../repositories/job.repository.js';
 import { LoggingRepository } from '../repositories/logging.repository.js';
 import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.js';
@@ -39,6 +41,8 @@ import { type BackupJobs, deriveBackupState } from '../utils/backupState.js';
 import { isNotFoundError } from '../utils/errors.js';
 import { DEFAULT_RETENTION_POLICY } from '../utils/restic.js';
 import { TelemetryService } from './telemetry.service.js';
+
+const RECOVERY_KEY_PATTERN = /^[a-f0-9]{64}$/;
 
 @Injectable()
 export class RepositoryService {
@@ -421,10 +425,11 @@ export class RepositoryService {
 
   async getResticParameters(
     repository: string | { backendId: string; remoteId: string },
-  ): Promise<{ endpoint: string; key: Uint8Array; placement: ResticPlacement }> {
+  ): Promise<{ endpoint: string; key: ResticKey; placement: ResticPlacement }> {
     let backendId: string;
     let remoteId: string;
     let localId: string | undefined;
+    let password: string | null = null;
     let siteCode: string | null = null;
     let storageClusterCode: string | null = null;
     if (typeof repository === 'string') {
@@ -438,6 +443,7 @@ export class RepositoryService {
       remoteId = localRepository.remoteId;
       siteCode = localRepository.siteCode;
       storageClusterCode = localRepository.storageClusterCode;
+      password = localRepository.password;
     } else {
       ({ backendId, remoteId } = repository);
     }
@@ -452,7 +458,7 @@ export class RepositoryService {
       }
     }
     const endpoint = await backend.getResticEndpoint(remoteId);
-    const key = await this.config.deriveEncryptionKey(`repository-${remoteId}`);
+    const key = password ?? (await this.config.deriveEncryptionKey(`repository-${remoteId}`));
 
     return { endpoint, key, placement: { siteCode, storageClusterCode } };
   }
@@ -462,7 +468,7 @@ export class RepositoryService {
     options: {
       resticParameters?: {
         endpoint: string;
-        key: Uint8Array;
+        key: ResticKey;
         placement: ResticPlacement;
       };
       additionalMetrics?: Updateable<RepositoryLocalMetricsTable>;
@@ -567,10 +573,15 @@ export class RepositoryService {
     }
   }
 
-  async importRepository(id: string, backendId: string): Promise<RepositoryCreateResponseDto> {
+  async importRepository(
+    id: string,
+    backendId: string,
+    dto: RepositoryImportRequestDto,
+  ): Promise<RepositoryCreateResponseDto> {
     this.telemetry.submitStructuredLog('Running repository import', {
       repositoryId: id,
       backendId,
+      withKey: dto.key !== undefined,
     });
 
     try {
@@ -580,8 +591,11 @@ export class RepositoryService {
 
       const endpoint = await backend.getResticEndpoint(remote.id);
       const placement = { siteCode: remote.siteCode, storageClusterCode: remote.storageClusterCode };
-      const key = await this.config.deriveEncryptionKey(`repository-${remote.id}`);
-      await this.restic.keyList(endpoint, key, placement);
+      const password = dto.key ? await this.findPassword(endpoint, placement, remote.id, dto.key) : null;
+      const key = password ?? (await this.config.deriveEncryptionKey(`repository-${remote.id}`));
+      if (!password) {
+        await this.restic.keyList(endpoint, key, placement);
+      }
 
       let paths: string[] = [];
       try {
@@ -604,6 +618,7 @@ export class RepositoryService {
         retentionPolicy: DEFAULT_RETENTION_POLICY,
         siteCode: remote.siteCode,
         storageClusterCode: remote.storageClusterCode,
+        password,
       });
 
       const repository: LocalRepositoryDto = {
@@ -642,6 +657,28 @@ export class RepositoryService {
 
       throw error;
     }
+  }
+
+  private async findPassword(endpoint: string, placement: ResticPlacement, remoteId: string, key: string) {
+    const candidates = [key];
+    const recoveryKey = key.replaceAll(/\s/g, '').toLowerCase();
+    if (RECOVERY_KEY_PATTERN.test(recoveryKey)) {
+      const derived = await this.config.deriveEncryptionKey(`repository-${remoteId}`, recoveryKey);
+      candidates.unshift(toResticPassword(derived));
+    }
+
+    for (const candidate of candidates) {
+      try {
+        await this.restic.keyList(endpoint, candidate, placement);
+        return candidate;
+      } catch (error) {
+        if (!(error instanceof ResticWrongPasswordError)) {
+          throw error;
+        }
+      }
+    }
+
+    throw new BadRequestException('This key does not open the repository');
   }
 
   async reconfigureRepositoryPrimaryBackend(
@@ -683,6 +720,7 @@ export class RepositoryService {
       backendId: dto.backendId,
       siteCode: remote.siteCode,
       storageClusterCode: remote.storageClusterCode,
+      password: null,
     });
 
     const { id: _, ...repository }: LocalRepositoryDto = {

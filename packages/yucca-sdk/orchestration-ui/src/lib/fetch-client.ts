@@ -417,6 +417,10 @@ export type RepositorySyncDeletionResponseDto = {
 export type RepositoryCheckImportResponseDto = {
     readable: boolean;
 };
+export type RepositoryImportRequestDto = {
+    /** Key of a repository created elsewhere: the recovery key of the FUTO Backups instance that created it, or its restic password. Omit for repositories created with the recovery key of this instance. */
+    key?: string;
+};
 export type RepositoryPrimaryBackendReconfigureRequestDto = {
     backendId: string;
 };
@@ -1013,16 +1017,17 @@ export function futoBackupsCheckImportRepository(id: string, backend: string, op
 /**
  * Import a repository
  */
-export function futoBackupsImportRepository(id: string, backend: string, opts?: Oazapfts.RequestOpts) {
+export function futoBackupsImportRepository(id: string, backend: string, repositoryImportRequestDto: RepositoryImportRequestDto, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 201;
         data: RepositoryCreateResponseDto;
     }>(`/api/futo-backups/repository/${encodeURIComponent(id)}/import${QS.query(QS.explode({
         backend
-    }))}`, {
+    }))}`, oazapfts.json({
         ...opts,
-        method: "POST"
-    }));
+        method: "POST",
+        body: repositoryImportRequestDto
+    })));
 }
 /**
  * Change the primary backend

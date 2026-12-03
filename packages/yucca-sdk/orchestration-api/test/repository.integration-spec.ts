@@ -8,15 +8,16 @@ import {
   submitMetricBackupStart,
   updateRepository,
 } from '@futo-org/backups-api-client';
-import { ResticBackupCommandCouldNotReadSourceDataError } from '@futo-org/restic-wrapper';
+import { ResticBackupCommandCouldNotReadSourceDataError, ResticWrongPasswordError } from '@futo-org/restic-wrapper';
 import { jest } from '@jest/globals';
-import { GoneException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, GoneException, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir } from 'node:fs/promises';
 import { LocalBackend } from '../src/backends/local.backend.js';
 import { BackendType, JobName, TaskStatus, TicketAction } from '../src/enum.js';
 import { ResticProxyPool } from '../src/proxy/resticProxyPool.js';
 import { BackendRepository } from '../src/repositories/backend.repository.js';
+import { ConfigRepository, toResticPassword } from '../src/repositories/config.repository.js';
 import { JobRepository } from '../src/repositories/job.repository.js';
 import { ModuleConfigRepository } from '../src/repositories/moduleConfig.repository.js';
 import { RepositoryRepository } from '../src/repositories/repository.repository.js';
@@ -26,6 +27,7 @@ import { IntegrationsService } from '../src/services/integrations.service.js';
 import { RepositoryService } from '../src/services/repository.service.js';
 import { TelemetryService } from '../src/services/telemetry.service.js';
 import { YuccaService } from '../src/services/yucca.service.js';
+import { ResticNotFoundError } from '../src/utils/errors.js';
 import { newDatabaseHooksMock, newImmichHooksMock } from './mocks.js';
 import { createTestingModule, TestContext, waitFor, waitForEvent } from './testUtils.js';
 
@@ -799,12 +801,119 @@ describe('Repository', () => {
       const repositoryService = ctx.module.get(RepositoryService);
       const remoteId = await createRepositoryFromPreviousInstall('Immich');
 
-      const { repository } = await repositoryService.importRepository(remoteId, ctx.backendId);
+      const { repository } = await repositoryService.importRepository(remoteId, ctx.backendId, {});
       const { repositories } = await repositoryService.getRepositories();
 
       expect(repository.name).toBe('Immich');
-      expect(await ctx.module.get(RepositoryRepository).get(repository.id)).toMatchObject({ name: 'Immich' });
+      expect(await ctx.module.get(RepositoryRepository).get(repository.id)).toMatchObject({
+        name: 'Immich',
+        password: null,
+      });
       expect(repositories.find((repo) => repo.id === repository.id)?.name).toBe('Immich');
+    });
+  });
+
+  describe('importing a repository created elsewhere', () => {
+    const otherRecoveryKey = 'ab'.repeat(32);
+
+    const createForeignRepository = async () => {
+      const { repository } = await new LocalBackend({
+        type: BackendType.Local,
+        path: ctx.backendPath,
+      }).createRepository({ name: 'Other machine', worm: false });
+      return repository.id;
+    };
+
+    const passwordsTried = () =>
+      ctx.resticMock.keyList.mock.calls.map(([, key]) =>
+        typeof key === 'string' ? key : Buffer.from(key).toString('hex'),
+      );
+
+    beforeEach(() => {
+      ctx.resticMock.keyList.mockReset();
+      ctx.resticMock.keyList.mockResolvedValue([{ id: 'key-1', current: true }]);
+    });
+
+    it('opens it with the recovery key of the instance that created it and keeps using that key', async () => {
+      const repositoryService = ctx.module.get(RepositoryService);
+      const remoteId = await createForeignRepository();
+      const expected = toResticPassword(
+        await ctx.module.get(ConfigRepository).deriveEncryptionKey(`repository-${remoteId}`, otherRecoveryKey),
+      );
+
+      const { repository } = await repositoryService.importRepository(remoteId, ctx.backendId, {
+        key: otherRecoveryKey.toUpperCase().match(/.{4}/g)!.join(' '),
+      });
+
+      expect(passwordsTried()).toEqual([expected]);
+      expect(await ctx.module.get(RepositoryRepository).get(repository.id)).toMatchObject({ password: expected });
+      await expect(repositoryService.getResticParameters(repository.id)).resolves.toMatchObject({ key: expected });
+    });
+
+    it('falls back to the key as a restic password', async () => {
+      const repositoryService = ctx.module.get(RepositoryService);
+      const remoteId = await createForeignRepository();
+      ctx.resticMock.keyList.mockRejectedValueOnce(new ResticWrongPasswordError('wrong password'));
+
+      const { repository } = await repositoryService.importRepository(remoteId, ctx.backendId, {
+        key: otherRecoveryKey,
+      });
+
+      expect(passwordsTried()).toHaveLength(2);
+      expect(passwordsTried()[1]).toBe(otherRecoveryKey);
+      await expect(repositoryService.getResticParameters(repository.id)).resolves.toMatchObject({
+        key: otherRecoveryKey,
+      });
+    });
+
+    it('uses a key that is not a recovery key as the restic password directly', async () => {
+      const repositoryService = ctx.module.get(RepositoryService);
+      const remoteId = await createForeignRepository();
+
+      const { repository } = await repositoryService.importRepository(remoteId, ctx.backendId, {
+        key: 'correct horse battery staple',
+      });
+
+      expect(passwordsTried()).toEqual(['correct horse battery staple']);
+      await expect(repositoryService.getResticParameters(repository.id)).resolves.toMatchObject({
+        key: 'correct horse battery staple',
+      });
+    });
+
+    it('rejects a key that does not open the repository without importing it', async () => {
+      const repositoryService = ctx.module.get(RepositoryService);
+      const remoteId = await createForeignRepository();
+      ctx.resticMock.keyList.mockRejectedValue(new ResticWrongPasswordError('wrong password'));
+
+      await expect(
+        repositoryService.importRepository(remoteId, ctx.backendId, { key: 'not the password' }),
+      ).rejects.toThrow(BadRequestException);
+
+      const repositories = await ctx.module.get(RepositoryRepository).getAll();
+      expect(repositories.some((repository) => repository.remoteId === remoteId)).toBe(false);
+    });
+
+    it('reports a failure other than a wrong password instead of rejecting the key', async () => {
+      const repositoryService = ctx.module.get(RepositoryService);
+      const remoteId = await createForeignRepository();
+      ctx.resticMock.keyList.mockRejectedValue(new ResticNotFoundError());
+
+      await expect(
+        repositoryService.importRepository(remoteId, ctx.backendId, { key: otherRecoveryKey }),
+      ).rejects.toThrow(ResticNotFoundError);
+      expect(passwordsTried()).toHaveLength(1);
+    });
+
+    it('forgets the key once the repository moves to a new backend', async () => {
+      const repositoryService = ctx.module.get(RepositoryService);
+      const remoteId = await createForeignRepository();
+      const { repository } = await repositoryService.importRepository(remoteId, ctx.backendId, {
+        key: 'correct horse battery staple',
+      });
+
+      await repositoryService.reconfigureRepositoryPrimaryBackend(repository.id, { backendId: ctx.backendId });
+
+      expect(await ctx.module.get(RepositoryRepository).get(repository.id)).toMatchObject({ password: null });
     });
   });
 });

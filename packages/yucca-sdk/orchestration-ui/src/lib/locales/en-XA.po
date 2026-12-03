@@ -624,8 +624,8 @@ msgstr ""
 #~ msgstr ""
 
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
-msgid "Can't read repository."
-msgstr ""
+#~ msgid "Can't read repository."
+#~ msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "Can't update Immich to v3.4.0 yet, or not using Immich?"
@@ -2487,6 +2487,10 @@ msgstr ""
 msgid "Repository is readable and accessible!"
 msgstr ""
 
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+msgid "Repository key"
+msgstr ""
+
 #: src/lib/components/backups/dialogs/RemoveDeletedRepositoryModal.svelte
 msgid "Repository no longer on FUTO Backups"
 msgstr ""
@@ -3051,6 +3055,10 @@ msgstr ""
 msgid "The next backups, cleanups and restores record detailed logs, which you can download from their history. Support mode turns itself off once they have run."
 msgstr ""
 
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+msgid "The recovery key of the FUTO Backups instance that created it, or its restic password."
+msgstr ""
+
 #: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
 msgid "The repository password restic asks for is separate: it encrypts your data on the client and is never sent to this server or FUTO Backups."
 msgstr ""
@@ -3125,6 +3133,10 @@ msgstr ""
 
 #: src/lib/components/backups/dialogs/RemoveDeletedRepositoryModal.svelte
 msgid "This repository no longer exists on FUTO Backups. Remove it from this machine? Local settings (paths, schedules) will be removed; no backup data is affected."
+msgstr ""
+
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+msgid "This repository was created elsewhere, so the recovery key of this instance can't open it."
 msgstr ""
 
 #: src/lib/components/schedules/ScheduleEditor.svelte

@@ -208,8 +208,15 @@ export const useCreateRepository = () =>
 export const useImportRepository = () =>
   createMutation(
     () => ({
-      mutationFn: ({ id, backendId }: { id: string; backendId: string }) =>
-        sdk.futoBackupsImportRepository(id, backendId),
+      mutationFn: ({
+        id,
+        backendId,
+        key,
+      }: {
+        id: string;
+        backendId: string;
+        key?: string;
+      }) => sdk.futoBackupsImportRepository(id, backendId, { key }),
       onError: (error) => handleError(error, gt`Failed to import repository`),
     }),
     () => queryClient,

@@ -3,7 +3,7 @@ import { NotFoundException } from '@nestjs/common';
 import { relative, resolve } from 'node:path';
 import { Job } from '../decorators.js';
 import { JobName, TaskStatus } from '../enum.js';
-import type { ResticPlacement } from '../repositories/config.repository.js';
+import type { ResticKey, ResticPlacement } from '../repositories/config.repository.js';
 import { JobRepository } from '../repositories/job.repository.js';
 import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.js';
 import { RepositoryRepository } from '../repositories/repository.repository.js';
@@ -196,7 +196,7 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
   private async findParentSnapshot(
     repositoryId: string,
     endpoint: string,
-    key: Uint8Array,
+    key: ResticKey,
     placement: ResticPlacement,
     signal: AbortSignal,
   ): Promise<{ id: string; totalBytes?: number } | undefined> {

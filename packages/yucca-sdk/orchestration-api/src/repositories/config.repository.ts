@@ -13,6 +13,9 @@ import { yuccaWellKnown } from '../wellKnown.js';
 import { LoggingRepository } from './logging.repository.js';
 
 export type ResticPlacement = { siteCode: string | null; storageClusterCode: string | null };
+export type ResticKey = Uint8Array | string;
+
+export const toResticPassword = (key: ResticKey) => (typeof key === 'string' ? key : Buffer.from(key).toString('hex'));
 
 export type SupportModeSettings = { remainingRuns: number; streamToFuto: boolean; includePaths: boolean };
 
@@ -158,8 +161,8 @@ export class ConfigRepository {
     return key;
   }
 
-  async deriveEncryptionKey(info: `repository-${string}`): Promise<Uint8Array> {
-    const encryptionKey = await this.getMasterEncryptionKey();
+  async deriveEncryptionKey(info: `repository-${string}`, recoveryKey?: string): Promise<Uint8Array> {
+    const encryptionKey = recoveryKey ?? (await this.getMasterEncryptionKey());
     const masterKey = Buffer.from(encryptionKey, 'hex');
 
     const key = new Uint8Array(
