@@ -181,10 +181,10 @@ msgstr "{running} in progress"
 msgid "{running} queued"
 msgstr "{running} queued"
 
-#. Upload speed, for example 120 MiB/s
+#. Upload speed in megabits per second, for example 120 Mbps
 #: src/lib/utils/backup-status.ts
-msgid "{size}/s"
-msgstr "{size}/s"
+msgid "{speed} Mbps"
+msgstr "{speed} Mbps"
 
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
 msgid "{successful} of {total} successful"

@@ -114,13 +114,20 @@ export const applyBackupJobTick = (
 
 const formatBytes = (bytes: number) => getByteUnitString(bytes, getLocale());
 
+const formatMegabits = (bytesPerSecond: number) => {
+  const megabits = (bytesPerSecond * 8) / 1_000_000;
+  return new Intl.NumberFormat(getLocale(), {
+    maximumFractionDigits: megabits < 10 ? 1 : 0,
+  }).format(megabits);
+};
+
 export const formatSpeed = (progress: JobProgressDto | undefined) =>
   progress?.bytesPerSecond === undefined || progress.scanning
     ? undefined
     : gt({
-        message: '{size}/s',
-        comment: 'Upload speed, for example 120 MiB/s',
-        values: { size: formatBytes(progress.bytesPerSecond) },
+        message: '{speed} Mbps',
+        comment: 'Upload speed in megabits per second, for example 120 Mbps',
+        values: { speed: formatMegabits(progress.bytesPerSecond) },
       });
 
 export const formatTransferred = (progress: JobProgressDto | undefined) => {

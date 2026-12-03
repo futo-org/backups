@@ -21,7 +21,7 @@ const progress = (overrides: Partial<JobProgressDto> = {}): JobProgressDto => ({
   scanning: false,
   bytesDone: 430 * MiB,
   totalBytes: 1000 * MiB,
-  bytesPerSecond: 120 * MiB,
+  bytesPerSecond: 15_000_000,
   currentFiles: [],
   ...overrides,
 });
@@ -196,7 +196,13 @@ describe('applying backup job events', () => {
 
 describe('getRunningBadgeText', () => {
   it('shows the percentage and the upload speed', () => {
-    expect(getRunningBadgeText(progress())).toBe('Running 43% · 120 MiB/s');
+    expect(getRunningBadgeText(progress())).toBe('Running 43% · 120 Mbps');
+  });
+
+  it('shows slow uploads in megabits with one decimal', () => {
+    expect(getRunningBadgeText(progress({ bytesPerSecond: 312_500 }))).toBe(
+      'Running 43% · 2.5 Mbps',
+    );
   });
 
   it('shows only the percentage until the speed is known', () => {

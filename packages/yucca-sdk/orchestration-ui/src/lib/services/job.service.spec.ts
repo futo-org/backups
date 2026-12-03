@@ -185,7 +185,7 @@ describe('describeProgress', () => {
     percentDone: 0.43,
     bytesDone: 430 * MiB,
     totalBytes: 1000 * MiB,
-    bytesPerSecond: 120 * MiB,
+    bytesPerSecond: 15_000_000,
     estimatedEndAt: endingIn(5 * 60_000),
   });
 
@@ -193,7 +193,7 @@ describe('describeProgress', () => {
     expect(describeProgress(uploading, now)).toEqual([
       '43%',
       '430 MiB of 1,000 MiB',
-      '120 MiB/s',
+      '120 Mbps',
       'About 5m remaining',
     ]);
   });
