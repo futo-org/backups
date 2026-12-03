@@ -138,4 +138,7 @@
   {:else}
     {$t(noun.done)} {#if job.end}<RelativeTime time={job.end} absolute />{/if}
   {/if}
+  {#if job.resumed}
+    &middot; {$t`Resumed after interruption`}
+  {/if}
 </StackListItem>

@@ -34,6 +34,10 @@ export class JobContext {
     this.expectedBytes = bytes;
   }
 
+  note(message: string) {
+    this.logWriter.write(JSON.stringify({ message_type: 'note', message }) + '\n');
+  }
+
   log(event: JobLogEvent) {
     this.logWriter.write(JSON.stringify(event) + '\n');
 

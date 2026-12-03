@@ -19,6 +19,7 @@ import { JobContext } from './jobContext.js';
 
 type RepositoryBackupData = {
   repositoryId: string;
+  resumed?: boolean;
 };
 
 @Job({ name: JobName.RepositoryBackup })
@@ -34,10 +35,15 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
     private readonly telemetry: TelemetryService,
   ) {}
 
-  async run({ repositoryId }: RepositoryBackupData, ctx: JobContext): Promise<void> {
+  async run({ repositoryId, resumed }: RepositoryBackupData, ctx: JobContext): Promise<void> {
     this.telemetry.submitStructuredLog('Running backup', {
       repositoryId,
+      resumed,
     });
+
+    if (resumed) {
+      ctx.note('Resumed after interruption');
+    }
 
     const repository = await this.repository.get(repositoryId);
     if (!repository) {

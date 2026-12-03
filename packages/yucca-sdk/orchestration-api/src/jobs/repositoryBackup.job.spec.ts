@@ -5,6 +5,12 @@ import { RestoreOnlyRepositoryError, ScopedExcludesUnsupportedError, TaskCancell
 import { JobContext } from './jobContext.js';
 import { RepositoryBackupJob } from './repositoryBackup.job.js';
 
+const readLog = (context: JobContext) =>
+  String((context.logWriter as PassThrough).read() ?? '')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as unknown);
+
 describe(RepositoryBackupJob.name, () => {
   const resticParameters = {
     endpoint: 'rest:https://example.com/repository',
@@ -68,6 +74,22 @@ describe(RepositoryBackupJob.name, () => {
 
     await expect(job.run({ repositoryId: 'repository-1' }, context)).rejects.toThrow(RestoreOnlyRepositoryError);
     expect(restic.backup).not.toHaveBeenCalled();
+  });
+
+  it('notes in its log that a resumed backup picks up after an interruption', async () => {
+    const { job, context } = makeJob();
+
+    await job.run({ repositoryId: 'repository-1', resumed: true }, context);
+
+    expect(readLog(context)).toContainEqual({ message_type: 'note', message: 'Resumed after interruption' });
+  });
+
+  it('notes nothing for a backup that was not resumed', async () => {
+    const { job, context } = makeJob();
+
+    await job.run({ repositoryId: 'repository-1' }, context);
+
+    expect(readLog(context)).not.toContainEqual(expect.objectContaining({ message_type: 'note' }));
   });
 
   it('passes the snapshot of the previous backup as the parent while it still exists', async () => {

@@ -68,6 +68,10 @@ export const JobSchema = z
     end: z.string().optional(),
     progress: JobProgressSchema.optional(),
     outcome: JobOutcomeSchema.optional(),
+    resumed: z
+      .boolean()
+      .optional()
+      .describe('Queued automatically to resume a backup that was interrupted by a restart or crash'),
   })
   .meta({ id: 'JobDto' });
 

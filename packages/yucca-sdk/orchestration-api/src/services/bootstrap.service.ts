@@ -57,6 +57,7 @@ export class BootstrapService implements OnApplicationBootstrap, BeforeApplicati
       await this.configService.bootstrap();
       await this.schedule.bootstrap();
       await this.reconcileJobs();
+      await this.schedule.resumeInterruptedBackups();
       await this.integrations.bootstrap();
       await this.resticEndpoints.bootstrap();
 
@@ -196,6 +197,7 @@ export class BootstrapService implements OnApplicationBootstrap, BeforeApplicati
       await this.draining;
       if (await this.elect()) {
         await this.jobService.takeOver();
+        await this.schedule.resumeInterruptedBackups();
       }
     } catch (error) {
       this.logger.warn('Leader election attempt failed', error);

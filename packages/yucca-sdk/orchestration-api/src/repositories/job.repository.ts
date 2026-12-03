@@ -28,7 +28,7 @@ import { SupportContextRepository } from './supportContext.repository.js';
 export type Job = Selectable<JobTable>;
 
 const toJobDto = ({
-  data: _data,
+  data,
   logFilePath: _logFilePath,
   sequence: _sequence,
   queuedAt,
@@ -42,6 +42,7 @@ const toJobDto = ({
   start: start?.toISOString(),
   end: end?.toISOString(),
   outcome: outcome ?? undefined,
+  resumed: 'resumed' in data && data.resumed ? true : undefined,
 });
 
 const finishedStatuses = new Set([
@@ -417,6 +418,34 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       .executeTakeFirst();
 
     return job && toJobDto(job);
+  }
+
+  async getRecent(repositoryId: string, name: JobName, limit: number) {
+    const jobs = await this.db
+      .selectFrom('futo_backups_jobs')
+      .selectAll()
+      .where('repositoryId', '=', repositoryId)
+      .where('name', '=', name)
+      .orderBy('queuedAt', 'desc')
+      .orderBy('sequence', 'desc')
+      .limit(limit)
+      .execute();
+
+    return jobs.map((job) => toJobDto(job));
+  }
+
+  async getInterruptedRepositoryIds(name: JobName) {
+    const latest = await this.db
+      .selectFrom('futo_backups_jobs')
+      .distinctOn('repositoryId')
+      .select(['repositoryId', 'status'])
+      .where('name', '=', name)
+      .orderBy('repositoryId')
+      .orderBy('queuedAt', 'desc')
+      .orderBy('sequence', 'desc')
+      .execute();
+
+    return latest.filter(({ status }) => status === JobStatus.Incomplete).map(({ repositoryId }) => repositoryId);
   }
 
   async getLastBackup(repositoryId: string): Promise<{ snapshotId: string; totalBytes?: number } | undefined> {

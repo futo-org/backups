@@ -1,8 +1,10 @@
 import type { BackupStatus } from '@futo-org/backups-api-client';
+import { jest } from '@jest/globals';
 import { Reflector } from '@nestjs/core';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
+import { randomUUID } from 'node:crypto';
 import { createPGlite } from '../bin/pglite.js';
 import { BackendType, ConfigurationKey, JobName, JobStatus } from '../enum.js';
 import type { GatewayEvent } from '../events/events.gateway.js';
@@ -16,42 +18,53 @@ import { RepositoryIntegrationImmichRepository } from '../repositories/repositor
 import { ScheduleRepository } from '../repositories/schedule.repository.js';
 import { StorageRepository } from '../repositories/storage.repository.js';
 import type { DB } from '../schema/index.js';
+import { RESUME_BASE_DELAY_MS } from '../utils/backupResume.js';
 import { ScheduleService } from './schedule.service.js';
 
 type Events = { publish: (event: GatewayEvent) => void };
 
 const noEvents: Events = { publish: () => {} };
 
+type StructuredLog = (message: string, details: Record<string, unknown>) => void;
+
+const createJobRepository = (db: Kysely<DB>, events = noEvents) =>
+  new JobRepository(
+    db,
+    {} as never,
+    new Reflector(),
+    { hasLock: () => false } as never,
+    {} as never,
+    events as never,
+    LoggingRepository.create(),
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
+
 const createService = (
   db: Kysely<DB>,
   registry: SchedulerRegistry,
   events = noEvents,
   backend: Pick<BackendRepository, 'getBackend'> = new BackendRepository(db),
+  { submitStructuredLog = () => {}, leader = true }: { submitStructuredLog?: StructuredLog; leader?: boolean } = {},
 ) =>
   new ScheduleService(
     events as never,
     new ScheduleRepository(db),
     registry,
-    { hasLock: () => true } as never,
+    { hasLock: () => leader } as never,
     new RepositoryIntegrationImmichRepository(db),
-    { submitStructuredLog: () => {} } as never,
-    new JobRepository(
-      db,
-      {} as never,
-      new Reflector(),
-      { hasLock: () => false } as never,
-      {} as never,
-      events as never,
-      LoggingRepository.create(),
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-    ),
+    { submitStructuredLog } as never,
+    createJobRepository(db, events),
     new ConfigRepository(db, { statePath: '/state' } as never, LoggingRepository.create()),
     new RepositoryRepository(db),
     backend as never,
   );
+
+const minutesToMs = (count: number) => count * 60_000;
+
+type Run = { status: JobStatus; ranFor?: number };
 
 const reportingBackend = (submitMetricBackupEnd: (remoteId: string, status: BackupStatus) => void) => {
   const { promise: lastReported, resolve } = Promise.withResolvers<void>();
@@ -320,5 +333,186 @@ describe(ScheduleService.name, () => {
     await lastReported;
 
     expect(reported).toEqual(['queued']);
+  });
+
+  const createRepository = async () => {
+    const backend = await db
+      .insertInto('futo_backups_backends')
+      .values({ configuration: { type: BackendType.Local, path: '/test-backups' } })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    const repository = await db
+      .insertInto('futo_backups_repositories')
+      .values({ backendId: backend.id, remoteId: randomUUID(), retentionPolicy: {} })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    return repository.id;
+  };
+
+  const createRepositoryWithBackups = async (...oldestFirst: Run[]) => {
+    const repositoryId = await createRepository();
+    const end = new Date(Date.UTC(2026, 11, 1));
+    await db
+      .insertInto('futo_backups_jobs')
+      .values(
+        oldestFirst.map(({ status, ranFor }) => ({
+          name: JobName.RepositoryBackup,
+          repositoryId,
+          data: { repositoryId },
+          status,
+          logFilePath: 'logs/jobs/existing.jsonl',
+          start: ranFor === undefined ? null : new Date(+end - ranFor),
+          end,
+        })),
+      )
+      .execute();
+
+    return repositoryId;
+  };
+
+  const getQueuedBackups = (repositoryId: string) =>
+    db
+      .selectFrom('futo_backups_jobs')
+      .select('data')
+      .where('repositoryId', '=', repositoryId)
+      .where('name', '=', JobName.RepositoryBackup)
+      .where('status', '=', JobStatus.Queued)
+      .execute();
+
+  describe('resuming interrupted backups', () => {
+    let delays: Map<string, number>;
+    let decisions: Map<string, PromiseWithResolvers<string>>;
+    let resumer: ScheduleService;
+
+    const decision = (repositoryId: string) => {
+      let decided = decisions.get(repositoryId);
+      if (!decided) {
+        decided = Promise.withResolvers<string>();
+        decisions.set(repositoryId, decided);
+      }
+
+      return decided.promise;
+    };
+
+    const submitStructuredLog: StructuredLog = (message, { repositoryId, delay, reason }) => {
+      if (message === 'Resuming interrupted backup') {
+        delays.set(repositoryId as string, delay as number);
+      }
+
+      if (message === 'Queued resumed backup' || message === 'Not resuming interrupted backup') {
+        void decision(repositoryId as string);
+        decisions.get(repositoryId as string)!.resolve((reason as string | undefined) ?? 'queued');
+      }
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      delays = new Map();
+      decisions = new Map();
+      resumer = createService(db, registry, noEvents, undefined, { submitStructuredLog });
+    });
+
+    afterEach(() => {
+      resumer.beforeApplicationShutdown();
+      jest.useRealTimers();
+    });
+
+    it('queues a resumed backup only for repositories whose latest backup was interrupted, after a short delay', async () => {
+      const interrupted = await createRepositoryWithBackups(
+        { status: JobStatus.Complete, ranFor: minutesToMs(30) },
+        { status: JobStatus.Incomplete, ranFor: minutesToMs(20 * 60) },
+      );
+      const recovered = await createRepositoryWithBackups(
+        { status: JobStatus.Incomplete, ranFor: minutesToMs(20 * 60) },
+        { status: JobStatus.Complete, ranFor: minutesToMs(30) },
+      );
+
+      await resumer.resumeInterruptedBackups();
+      expect([...delays]).toEqual([[interrupted, RESUME_BASE_DELAY_MS]]);
+
+      await jest.advanceTimersByTimeAsync(RESUME_BASE_DELAY_MS - 1);
+      expect(await getQueuedBackups(interrupted)).toEqual([]);
+
+      await jest.advanceTimersByTimeAsync(1);
+      expect(await decision(interrupted)).toBe('queued');
+      expect(await getQueuedBackups(interrupted)).toEqual([{ data: { repositoryId: interrupted, resumed: true } }]);
+      expect(await getQueuedBackups(recovered)).toEqual([]);
+      expect(await createJobRepository(db).getLatest(interrupted, JobName.RepositoryBackup)).toMatchObject({
+        status: JobStatus.Queued,
+        resumed: true,
+      });
+    });
+
+    it('backs off while interrupted runs keep dying before restic saved any progress', async () => {
+      const crashing = await createRepositoryWithBackups(
+        { status: JobStatus.Incomplete, ranFor: minutesToMs(20 * 60) },
+        { status: JobStatus.Incomplete, ranFor: minutesToMs(1) },
+        { status: JobStatus.Incomplete, ranFor: minutesToMs(2) },
+      );
+
+      await resumer.resumeInterruptedBackups();
+      expect(delays.get(crashing)).toBe(RESUME_BASE_DELAY_MS * 4);
+
+      await jest.advanceTimersByTimeAsync(RESUME_BASE_DELAY_MS * 4 - 1);
+      expect(await getQueuedBackups(crashing)).toEqual([]);
+
+      await jest.advanceTimersByTimeAsync(1);
+      expect(await decision(crashing)).toBe('queued');
+    });
+
+    it('also resumes a backup that was still queued when it was interrupted', async () => {
+      const neverStarted = await createRepositoryWithBackups({ status: JobStatus.Incomplete });
+
+      await resumer.resumeInterruptedBackups();
+      await jest.advanceTimersByTimeAsync(RESUME_BASE_DELAY_MS);
+
+      expect(await decision(neverStarted)).toBe('queued');
+    });
+
+    it('does not resume when another backup was queued while it waited', async () => {
+      const repositoryId = await createRepositoryWithBackups({ status: JobStatus.Incomplete, ranFor: minutesToMs(90) });
+
+      await resumer.resumeInterruptedBackups();
+      await createJobRepository(db).queue({ name: JobName.RepositoryBackup, data: { repositoryId } });
+      await jest.advanceTimersByTimeAsync(RESUME_BASE_DELAY_MS);
+
+      expect(await decision(repositoryId)).toBe('another backup was queued since');
+      expect(await getQueuedBackups(repositoryId)).toEqual([{ data: { repositoryId } }]);
+    });
+
+    it('leaves the backups of paused schedules alone', async () => {
+      const paused = await createRepositoryWithBackups({ status: JobStatus.Incomplete, ranFor: minutesToMs(90) });
+      const active = await createRepositoryWithBackups({ status: JobStatus.Incomplete, ranFor: minutesToMs(90) });
+      await resumer.createSchedule({ name: 'Paused', paused: true, cron: '@daily', repositories: [paused, active] });
+      await resumer.createSchedule({ name: 'Active', paused: false, cron: '@daily', repositories: [active] });
+
+      await resumer.resumeInterruptedBackups();
+      await jest.advanceTimersByTimeAsync(RESUME_BASE_DELAY_MS);
+
+      expect(await decision(paused)).toBe('its schedule is paused');
+      expect(await decision(active)).toBe('queued');
+    });
+
+    it('waits on one resume per repository however often leadership is reconciled', async () => {
+      const repositoryId = await createRepositoryWithBackups({ status: JobStatus.Incomplete, ranFor: minutesToMs(90) });
+
+      await resumer.resumeInterruptedBackups();
+      await resumer.resumeInterruptedBackups();
+      await jest.advanceTimersByTimeAsync(RESUME_BASE_DELAY_MS);
+
+      expect(await decision(repositoryId)).toBe('queued');
+      expect(await getQueuedBackups(repositoryId)).toHaveLength(1);
+    });
+
+    it('leaves interrupted backups to the leader', async () => {
+      await createRepositoryWithBackups({ status: JobStatus.Incomplete, ranFor: minutesToMs(90) });
+      const follower = createService(db, registry, noEvents, undefined, { submitStructuredLog, leader: false });
+
+      await follower.resumeInterruptedBackups();
+
+      expect(delays.size).toBe(0);
+      expect(jest.getTimerCount()).toBe(0);
+    });
   });
 });
