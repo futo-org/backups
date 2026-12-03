@@ -2832,8 +2832,12 @@ msgid "Restic endpoints let other computers back up to FUTO Backups through this
 msgstr ""
 
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
-msgid "Restic endpoints store their data in FUTO Backups. Log in with FUTO Backups under Configure to use them."
+msgid "Restic endpoints store their data in FUTO Backups. Log in with FUTO Backups in Settings to use them."
 msgstr ""
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+#~ msgid "Restic endpoints store their data in FUTO Backups. Log in with FUTO Backups under Configure to use them."
+#~ msgstr ""
 
 #: src/lib/components/backups/run-history/RepositoryRunHistoryItem.svelte
 msgid "restore"

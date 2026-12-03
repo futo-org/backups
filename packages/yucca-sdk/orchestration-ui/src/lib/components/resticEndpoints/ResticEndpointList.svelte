@@ -90,7 +90,7 @@ restic backup ~/Documents`}</Code
       {:else if linked === false}
         <Alert color="info">
           <Text class="grow"
-            >{$t`Restic endpoints store their data in FUTO Backups. Log in with FUTO Backups under Configure to use them.`}</Text
+            >{$t`Restic endpoints store their data in FUTO Backups. Log in with FUTO Backups in Settings to use them.`}</Text
           >
         </Alert>
       {:else if linked && port === undefined}
