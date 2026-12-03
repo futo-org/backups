@@ -34,7 +34,8 @@ const writeText = async (text: string) => {
 };
 
 export async function copyToClipboard(text: string) {
-  if (await writeText(text)) {
+  const copied = await writeText(text).catch(() => false);
+  if (copied) {
     toastManager.success(gt`Copied to clipboard`);
   } else {
     toastManager.danger(

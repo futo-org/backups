@@ -85,4 +85,21 @@ describe('copyToClipboard', () => {
       'Unable to copy to clipboard. Select the text and copy it manually.',
     );
   });
+
+  it('shows the manual-copy message when the fallback throws', async () => {
+    const fake = fakeDocument(true);
+    fake.document.execCommand.mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    vi.stubGlobal('navigator', {});
+    vi.stubGlobal('document', fake.document);
+
+    await expect(copyToClipboard('secret')).resolves.toBeUndefined();
+
+    expect(fake.textarea.remove).toHaveBeenCalled();
+    expect(toastManager.success).not.toHaveBeenCalled();
+    expect(toastManager.danger).toHaveBeenCalledWith(
+      'Unable to copy to clipboard. Select the text and copy it manually.',
+    );
+  });
 });
