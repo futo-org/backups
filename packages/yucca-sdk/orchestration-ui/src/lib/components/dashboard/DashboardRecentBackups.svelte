@@ -7,6 +7,7 @@
     type ActionItem,
   } from "@immich/ui";
   import {
+    mdiCloudAlertOutline,
     mdiCloudCheckOutline,
     mdiCloudOffOutline,
     mdiCloudUploadOutline,
@@ -79,7 +80,10 @@
   {#each recentAttempts as { repository, backupState } (repository.id)}
     {@const active = isBackupActive(backupState)}
     {@const failed = backupState.state === "failed"}
-    {@const warned = backupState.state === "warn"}
+    {@const warned =
+      backupState.state === "warn" ||
+      backupState.state === "incomplete" ||
+      backupState.state === "cancelled"}
     {@const jobId = backupState.jobId ?? backupState.last?.jobId}
 
     <StackListItem
@@ -100,7 +104,9 @@
             ? mdiCloudUploadOutline
             : failed
               ? mdiCloudOffOutline
-              : mdiCloudCheckOutline}
+              : warned && backupState.state !== "warn"
+                ? mdiCloudAlertOutline
+                : mdiCloudCheckOutline}
         />
       {/snippet}
 
@@ -114,7 +120,7 @@
       {:else}
         {#if failed}
           {$t`Failed`}
-        {:else if warned}
+        {:else if backupState.state === "warn"}
           {$t`Backed up with warnings`}
         {:else if backupState.state === "cancelled"}
           {$t`Cancelled`}
