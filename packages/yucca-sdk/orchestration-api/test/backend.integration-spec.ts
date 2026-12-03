@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -209,6 +209,27 @@ describe('Backend deletion', () => {
     await expect(deleted).resolves.toEqual({ type: 'BackendDelete', backendId: REPOSITORY_DEFAULT_CLOUD_UUID });
     await expect(ctx.module.get(BackendRepository).getBackend(REPOSITORY_DEFAULT_CLOUD_UUID)).resolves.toBeUndefined();
     await expect(ctx.module.get(RepositoryRepository).get(repository.id)).resolves.toBeUndefined();
+  });
+
+  it('refuses to unlink the FUTO Backups account with an API key', async () => {
+    await ctx.module.get(BackendRepository).updateBackend(REPOSITORY_DEFAULT_CLOUD_UUID, {
+      type: BackendType.Yucca,
+      url: 'http://127.0.0.1:1',
+      accessToken: 'token',
+    });
+
+    await expect(
+      ctx.module
+        .get(BackendService)
+        .deleteBackend(
+          REPOSITORY_DEFAULT_CLOUD_UUID,
+          { deleteData: false, detachSchedules: false },
+          { userId: 'owner', apiKeyId: 'key' },
+        ),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(ctx.module.get(BackendRepository).getBackend(REPOSITORY_DEFAULT_CLOUD_UUID)).resolves.toBeDefined();
+
+    await ctx.module.get(BackendRepository).deleteBackend(REPOSITORY_DEFAULT_CLOUD_UUID);
   });
 
   it('refuses to delete the data of the FUTO Backups backend', async () => {

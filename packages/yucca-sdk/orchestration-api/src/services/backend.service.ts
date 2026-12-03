@@ -1,4 +1,10 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { createBackend } from '../backends/createBackend.js';
 import { YuccaBackend } from '../backends/yucca.backend.js';
@@ -20,6 +26,7 @@ import { RepositoryIntegrationImmichRepository } from '../repositories/repositor
 import { ScheduleRepository } from '../repositories/schedule.repository.js';
 import { RepositoryService } from './repository.service.js';
 import { ScheduleService } from './schedule.service.js';
+import type { Session } from './session.service.js';
 import { TelemetryService } from './telemetry.service.js';
 
 @Injectable()
@@ -118,8 +125,16 @@ export class BackendService {
     return references;
   }
 
-  async deleteBackend(id: string, { deleteData, detachSchedules }: BackendDeleteRequestDto): Promise<void> {
+  async deleteBackend(
+    id: string,
+    { deleteData, detachSchedules }: BackendDeleteRequestDto,
+    session?: Session,
+  ): Promise<void> {
     const { backend, repositories, references } = await this.collectReferences(id);
+
+    if (backend instanceof YuccaBackend && session?.apiKeyId) {
+      throw new ForbiddenException('Sign in to FUTO Backups to unlink the account; an API key cannot');
+    }
 
     if (references.immichIntegration) {
       throw new ConflictException('The Immich integration backs up to this backend; move it to another backend first');
