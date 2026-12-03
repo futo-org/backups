@@ -2570,9 +2570,21 @@ msgstr "Restore from {name}"
 msgid "Restore from backup snapshots when needed"
 msgstr "Restore from backup snapshots when needed"
 
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+#: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
+msgid "Restore from this repository without ever backing up to it"
+msgstr "Restore from this repository without ever backing up to it"
+
 #: src/lib/components/onboarding/upsell/UpsellBackupFeaturesGrid.svelte
 msgid "Restore in one click"
 msgstr "Restore in one click"
+
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+#: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
+#: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
+msgid "Restore only"
+msgstr "Restore only"
 
 #: src/lib/components/onboarding/restore-point-flow/RestorePointFlow4Restore.svelte
 msgid "Restore progress"
@@ -2585,6 +2597,10 @@ msgstr "Restore the Immich database"
 #: src/lib/components/onboarding/upsell/UpsellBackupFeaturesGrid.svelte
 msgid "Restore your files from an earlier backup whenever you want to return to a previous version."
 msgstr "Restore your files from an earlier backup whenever you want to return to a previous version."
+
+#: src/lib/components/backups/BackupItem.svelte
+msgid "restore-only"
+msgstr "restore-only"
 
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
 msgid "restored"

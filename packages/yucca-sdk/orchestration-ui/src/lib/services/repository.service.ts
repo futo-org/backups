@@ -212,11 +212,14 @@ export const useImportRepository = () =>
         id,
         backendId,
         key,
+        restoreOnly,
       }: {
         id: string;
         backendId: string;
         key?: string;
-      }) => sdk.futoBackupsImportRepository(id, backendId, { key }),
+        restoreOnly?: boolean;
+      }) =>
+        sdk.futoBackupsImportRepository(id, backendId, { key, restoreOnly }),
       onError: (error) => handleError(error, gt`Failed to import repository`),
     }),
     () => queryClient,
@@ -377,12 +380,13 @@ export const getRepositoryActions = (
     repository.configuration && repository.backends?.primary.online,
   );
   const configured = Boolean(repository.configuration);
+  const restoreOnly = Boolean(repository.configuration?.restoreOnly);
 
   const BackupNow: ActionItem = {
     title: t(msg`Back up now`),
     icon: mdiPlay,
     onAction: () => void handleCreateBackup(repository.id),
-    $if: () => online,
+    $if: () => online && !restoreOnly,
   };
 
   const Snapshots: ActionItem = {

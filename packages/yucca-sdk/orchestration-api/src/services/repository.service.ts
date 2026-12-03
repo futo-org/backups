@@ -38,7 +38,7 @@ import { RepositoryPathRepository } from '../repositories/repositoryPath.reposit
 import { ResticRepository } from '../repositories/restic.repository.js';
 import { RepositoryLocalMetricsTable } from '../schema/tables/repositoryLocalMetrics.table.js';
 import { type BackupJobs, deriveBackupState } from '../utils/backupState.js';
-import { isNotFoundError } from '../utils/errors.js';
+import { assertWritable, isNotFoundError } from '../utils/errors.js';
 import { DEFAULT_RETENTION_POLICY } from '../utils/restic.js';
 import { TelemetryService } from './telemetry.service.js';
 
@@ -82,8 +82,8 @@ export class RepositoryService {
         throw new NotFoundException('Repository not found locally');
       }
 
-      const { retentionPolicy } = repository;
-      configuration = { paths, retentionPolicy };
+      const { retentionPolicy, restoreOnly } = repository;
+      configuration = { paths, retentionPolicy, restoreOnly };
     }
 
     metrics ??= await this.repositoryLocalMetrics.get(id);
@@ -132,7 +132,7 @@ export class RepositoryService {
     }
 
     const repository: LocalRepositoryDto = {
-      ...(await this.getLocalRepository(id, { paths, retentionPolicy })),
+      ...(await this.getLocalRepository(id, { paths, retentionPolicy, restoreOnly: false })),
       ...remote,
       id,
       backends: {
@@ -186,12 +186,22 @@ export class RepositoryService {
     const localMetrics = await this.repositoryLocalMetrics.getAll();
     const backupJobs = await this.jobs.getBackupJobs();
 
-    for (const { id, remoteId, name, backendId, retentionPolicy, siteCode, storageClusterCode } of localRepositories) {
+    for (const {
+      id,
+      remoteId,
+      name,
+      backendId,
+      retentionPolicy,
+      restoreOnly,
+      siteCode,
+      storageClusterCode,
+    } of localRepositories) {
       const remoteRepository = remoteRepositories[backendId][remoteId];
 
       const configuration: RepositoryConfigurationDto = {
         paths: localPaths.filter((entry) => entry.repositoryId === id).map(({ path }) => path),
         retentionPolicy,
+        restoreOnly,
       };
 
       const metrics = localMetrics.get(id);
@@ -270,7 +280,8 @@ export class RepositoryService {
       (repository) =>
         !repository.configuration &&
         repository.backends &&
-        (!backendId || repository.backends.primary.id === backendId),
+        (!backendId || repository.backends.primary.id === backendId) &&
+        this.isImportable(repository, repository.backends.primary.type),
     );
 
     const snapshots = await Promise.allSettled(
@@ -355,7 +366,11 @@ export class RepositoryService {
       }
     }
 
-    await this.repository.update(id, { name: remote.name, retentionPolicy: dto.retentionPolicy });
+    await this.repository.update(id, {
+      name: remote.name,
+      retentionPolicy: dto.retentionPolicy,
+      restoreOnly: dto.restoreOnly,
+    });
 
     const metrics = await this.repositoryLocalMetrics.get(id);
 
@@ -530,11 +545,18 @@ export class RepositoryService {
     }
   }
 
-  async createBackup(id: string): Promise<JobResponseDto> {
+  private async getWritableRepository(id: string) {
     const repository = await this.repository.get(id);
     if (!repository) {
       throw new NotFoundException('Repository not found locally');
     }
+
+    assertWritable(repository);
+    return repository;
+  }
+
+  async createBackup(id: string): Promise<JobResponseDto> {
+    await this.getWritableRepository(id);
 
     const paths = await this.repositoryPath.get(id);
     if (paths.length === 0) {
@@ -545,10 +567,7 @@ export class RepositoryService {
   }
 
   async pruneRepository(id: string): Promise<JobResponseDto> {
-    const repository = await this.repository.get(id);
-    if (!repository) {
-      throw new NotFoundException('Repository not found locally');
-    }
+    const repository = await this.getWritableRepository(id);
 
     if (!repository.retentionPolicy) {
       throw new BadRequestException('No retention policy configured for this repository');
@@ -587,6 +606,10 @@ export class RepositoryService {
     try {
       const { configuration, backend } = await this.getBackendOrThrow(backendId);
       const { repository: remote } = await backend.getRepository(id);
+      if (!this.isImportable(remote, configuration.type)) {
+        throw new BadRequestException('Immich can only import Immich backups');
+      }
+
       const localId = randomUUID();
 
       const endpoint = await backend.getResticEndpoint(remote.id);
@@ -616,13 +639,18 @@ export class RepositoryService {
         name: remote.name,
         backendId,
         retentionPolicy: DEFAULT_RETENTION_POLICY,
+        restoreOnly: dto.restoreOnly ?? false,
         siteCode: remote.siteCode,
         storageClusterCode: remote.storageClusterCode,
         password,
       });
 
       const repository: LocalRepositoryDto = {
-        ...(await this.getLocalRepository(localId, { paths, retentionPolicy: DEFAULT_RETENTION_POLICY })),
+        ...(await this.getLocalRepository(localId, {
+          paths,
+          retentionPolicy: DEFAULT_RETENTION_POLICY,
+          restoreOnly: dto.restoreOnly ?? false,
+        })),
         ...remote,
         id: localId,
         backends: {
@@ -657,6 +685,12 @@ export class RepositoryService {
 
       throw error;
     }
+  }
+
+  private isImportable({ connectionType }: { connectionType?: string }, backendType: BackendType) {
+    return (
+      !this.moduleConfig.get().immichIntegration || backendType !== BackendType.Yucca || connectionType === 'immich'
+    );
   }
 
   private async findPassword(endpoint: string, placement: ResticPlacement, remoteId: string, key: string) {
@@ -721,6 +755,7 @@ export class RepositoryService {
       siteCode: remote.siteCode,
       storageClusterCode: remote.storageClusterCode,
       password: null,
+      restoreOnly: false,
     });
 
     const { id: _, ...repository }: LocalRepositoryDto = {
@@ -771,10 +806,27 @@ export class RepositoryService {
     snapshotId: string,
     dto: RepositorySnapshotRestoreRequestDto,
   ): Promise<JobResponseDto> {
+    const repository = await this.repository.get(repositoryId);
+    if (repository?.restoreOnly && !dto.target?.trim()) {
+      throw new BadRequestException('Choose a folder to restore a restore-only repository into');
+    }
+
+    return this.queueRestore(repositoryId, snapshotId, dto);
+  }
+
+  async restoreSnapshotInPlace(repositoryId: string, snapshotId: string): Promise<JobResponseDto> {
+    return this.queueRestore(repositoryId, snapshotId, {});
+  }
+
+  private async queueRestore(
+    repositoryId: string,
+    snapshotId: string,
+    options: RepositorySnapshotRestoreRequestDto,
+  ): Promise<JobResponseDto> {
     return {
       jobId: await this.jobs.queue({
         name: JobName.RepositoryRestore,
-        data: { repositoryId, snapshotId, options: dto },
+        data: { repositoryId, snapshotId, options },
       }),
     };
   }
@@ -802,6 +854,8 @@ export class RepositoryService {
   }
 
   async forgetSnapshot(id: string, snapshotId: string): Promise<void> {
+    await this.getWritableRepository(id);
+
     const jobId = await this.jobs.queue({
       name: JobName.RepositorySnapshotForget,
       data: { repositoryId: id, snapshotId },

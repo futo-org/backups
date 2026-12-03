@@ -27,4 +27,7 @@ export class RepositoryTable {
 
   @Column({ type: 'text', nullable: true })
   password!: string | null;
+
+  @Column({ type: 'boolean', default: false })
+  restoreOnly!: Generated<boolean>;
 }

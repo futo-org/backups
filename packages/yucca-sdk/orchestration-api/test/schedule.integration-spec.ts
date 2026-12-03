@@ -117,6 +117,43 @@ describe('Schedule', () => {
     expect(ctx.resticMock.backup.mock.calls.map((call) => call[3])).toEqual([['/tmp/test1'], ['/tmp/test2']]);
   });
 
+  it('skips restore-only repositories', async () => {
+    const repositoryService = ctx.module.get(RepositoryService);
+    const scheduleService = ctx.module.get(ScheduleService);
+
+    const { repository: writable } = await repositoryService.createRepository(
+      { name: 'Writable Repo', worm: false, paths: ['/tmp/writable'] },
+      ctx.backendId,
+    );
+    const { repository: restoreOnly } = await repositoryService.createRepository(
+      { name: 'Restore-only Repo', worm: false, paths: ['/tmp/restore-only'] },
+      ctx.backendId,
+    );
+    await repositoryService.updateRepository(restoreOnly.id, { restoreOnly: true });
+
+    const { schedule } = await scheduleService.createSchedule({
+      name: 'Restore-only Schedule',
+      paused: false,
+      cron: '0 0 1 1 *',
+      repositories: [restoreOnly.id, writable.id],
+    });
+
+    const lastFinishedEvent = waitForEvent(
+      ctx.events,
+      'ScheduleUpdate',
+      (event) =>
+        event.type === 'ScheduleUpdate' &&
+        event.scheduleId === schedule.id &&
+        event.schedule.lastFinished !== undefined,
+    );
+
+    ctx.resticMock.backup.mockReset();
+    void ctx.module.get(SchedulerRegistry).getCronJob(schedule.id).fireOnTick();
+    await lastFinishedEvent;
+
+    expect(ctx.resticMock.backup.mock.calls.map((call) => call[3])).toEqual([['/tmp/writable']]);
+  });
+
   it('continues to next repository when a backup fails', async () => {
     const repositoryService = ctx.module.get(RepositoryService);
     const scheduleService = ctx.module.get(ScheduleService);

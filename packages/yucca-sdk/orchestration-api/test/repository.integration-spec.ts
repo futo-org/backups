@@ -27,7 +27,7 @@ import { IntegrationsService } from '../src/services/integrations.service.js';
 import { RepositoryService } from '../src/services/repository.service.js';
 import { TelemetryService } from '../src/services/telemetry.service.js';
 import { YuccaService } from '../src/services/yucca.service.js';
-import { ResticNotFoundError } from '../src/utils/errors.js';
+import { ResticNotFoundError, RestoreOnlyRepositoryError } from '../src/utils/errors.js';
 import { newDatabaseHooksMock, newImmichHooksMock } from './mocks.js';
 import { createTestingModule, TestContext, waitFor, waitForEvent } from './testUtils.js';
 
@@ -813,6 +813,81 @@ describe('Repository', () => {
     });
   });
 
+  describe('restore-only repositories', () => {
+    const importRestoreOnly = async () => {
+      const { repository: remote } = await new LocalBackend({
+        type: BackendType.Local,
+        path: ctx.backendPath,
+      }).createRepository({ name: 'Old server', worm: false });
+
+      const { repository } = await ctx.module
+        .get(RepositoryService)
+        .importRepository(remote.id, ctx.backendId, { restoreOnly: true });
+      await ctx.module.get(RepositoryService).updateRepository(repository.id, { paths: ['/tmp/restore-only'] });
+      return repository;
+    };
+
+    it('imports a repository as restore-only', async () => {
+      const repository = await importRestoreOnly();
+
+      expect(repository.configuration?.restoreOnly).toBe(true);
+      const { repositories } = await ctx.module.get(RepositoryService).getRepositories();
+      expect(repositories.find(({ id }) => id === repository.id)?.configuration?.restoreOnly).toBe(true);
+    });
+
+    it('refuses to back up, prune or forget snapshots', async () => {
+      const repositoryService = ctx.module.get(RepositoryService);
+      const repository = await importRestoreOnly();
+
+      await expect(repositoryService.createBackup(repository.id)).rejects.toThrow(RestoreOnlyRepositoryError);
+      await expect(repositoryService.pruneRepository(repository.id)).rejects.toThrow(RestoreOnlyRepositoryError);
+      await expect(repositoryService.forgetSnapshot(repository.id, 'snapshot')).rejects.toThrow(
+        RestoreOnlyRepositoryError,
+      );
+    });
+
+    it('restores into a chosen folder but not in place', async () => {
+      const repositoryService = ctx.module.get(RepositoryService);
+      const repository = await importRestoreOnly();
+
+      await expect(repositoryService.restoreSnapshot(repository.id, 'snapshot', {})).rejects.toThrow(
+        'Choose a folder to restore a restore-only repository into',
+      );
+      await expect(
+        repositoryService.restoreSnapshot(repository.id, 'snapshot', { target: '/tmp/restored' }),
+      ).resolves.toEqual({ jobId: expect.any(String) });
+    });
+
+    it('still lets Immich restore in place', async () => {
+      const repository = await importRestoreOnly();
+
+      await expect(
+        ctx.module.get(RepositoryService).restoreSnapshotInPlace(repository.id, 'snapshot'),
+      ).resolves.toEqual({ jobId: expect.any(String) });
+    });
+
+    it('backs up again once it is no longer restore-only', async () => {
+      const repositoryService = ctx.module.get(RepositoryService);
+      const repository = await importRestoreOnly();
+
+      const { repository: updated } = await repositoryService.updateRepository(repository.id, { restoreOnly: false });
+
+      expect(updated.configuration?.restoreOnly).toBe(false);
+      await expect(repositoryService.createBackup(repository.id)).resolves.toEqual({ jobId: expect.any(String) });
+    });
+
+    it('becomes writable once it moves to a new backend', async () => {
+      const repositoryService = ctx.module.get(RepositoryService);
+      const repository = await importRestoreOnly();
+
+      const { repository: moved } = await repositoryService.reconfigureRepositoryPrimaryBackend(repository.id, {
+        backendId: ctx.backendId,
+      });
+
+      expect(moved.configuration?.restoreOnly).toBe(false);
+    });
+  });
+
   describe('importing a repository created elsewhere', () => {
     const otherRecoveryKey = 'ab'.repeat(32);
 
@@ -918,7 +993,7 @@ describe('Repository', () => {
   });
 });
 
-const remoteRepository = (id: string, name: string) => ({
+const remoteRepository = (id: string, name: string, connectionType = 'restic') => ({
   repository: {
     id,
     name,
@@ -926,7 +1001,7 @@ const remoteRepository = (id: string, name: string) => ({
     siteCode: null,
     storageClusterCode: null,
     connectionId: '',
-    connectionType: 'restic',
+    connectionType,
     metrics: { sizeBytes: 0 },
   },
 });
@@ -1133,5 +1208,82 @@ describe('Primary backend reconfiguration', () => {
 
     await expect(readdir(ctx.backendPath)).resolves.toEqual(entriesBefore);
     expect(ctx.resticMock.init).not.toHaveBeenCalled();
+  });
+});
+
+describe('Importing inside Immich', () => {
+  let yuccaBackendId: string;
+
+  beforeEach(async () => {
+    jest.spyOn(ResticProxyPool.prototype, 'isAvailable').mockResolvedValue(false);
+    (createResticUrl as jest.Mock).mockResolvedValue({ url: 'rest:http://yucca.test/restic' });
+    ctx.module.get(ModuleConfigRepository).update({
+      immichIntegration: {
+        dataPath: '/data/immich',
+        dataFolders: ['upload'],
+        libraries: [],
+        hooks: newImmichHooksMock(),
+      },
+    });
+    yuccaBackendId = randomUUID();
+    await ctx.module.get(BackendRepository).updateBackend(yuccaBackendId, {
+      type: BackendType.Yucca,
+      url: 'http://yucca.test',
+      accessToken: 'test-token',
+    });
+  });
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    ctx.module.get(ModuleConfigRepository).update({ immichIntegration: undefined });
+    (getRepositories as jest.Mock).mockReset();
+    await ctx.db.deleteFrom('futo_backups_repositories').where('backendId', '=', yuccaBackendId).execute();
+    await ctx.db.deleteFrom('futo_backups_backends').where('id', '=', yuccaBackendId).execute();
+  });
+
+  it('refuses a FUTO Backups repository of another type', async () => {
+    const remoteId = randomUUID();
+    (getRepository as jest.Mock).mockResolvedValueOnce(remoteRepository(remoteId, 'Laptop', 'restic'));
+
+    await expect(ctx.module.get(RepositoryService).importRepository(remoteId, yuccaBackendId, {})).rejects.toThrow(
+      'Immich can only import Immich backups',
+    );
+
+    const repositories = await ctx.module.get(RepositoryRepository).getAll();
+    expect(repositories.some((repository) => repository.remoteId === remoteId)).toBe(false);
+  });
+
+  it('imports a FUTO Backups repository of Immich', async () => {
+    const remoteId = randomUUID();
+    (getRepository as jest.Mock).mockResolvedValueOnce(remoteRepository(remoteId, 'Immich', 'immich'));
+
+    const { repository } = await ctx.module.get(RepositoryService).importRepository(remoteId, yuccaBackendId, {});
+
+    expect(repository.name).toBe('Immich');
+  });
+
+  it('only offers FUTO Backups repositories of Immich for import', async () => {
+    const immichId = randomUUID();
+    (getRepositories as jest.Mock).mockResolvedValue({
+      repositories: [
+        remoteRepository(randomUUID(), 'Laptop', 'restic').repository,
+        remoteRepository(immichId, 'Immich', 'immich').repository,
+      ],
+    });
+
+    const { repositories } = await ctx.module.get(RepositoryService).inspectRepositories(yuccaBackendId);
+
+    expect(repositories.map(({ id }) => id)).toEqual([immichId]);
+  });
+
+  it('still imports from a local disk, where repositories have no type', async () => {
+    const { repository: remote } = await new LocalBackend({
+      type: BackendType.Local,
+      path: ctx.backendPath,
+    }).createRepository({ name: 'Disk', worm: false });
+
+    const { repository } = await ctx.module.get(RepositoryService).importRepository(remote.id, ctx.backendId, {});
+
+    expect(repository.name).toBe('Disk');
   });
 });

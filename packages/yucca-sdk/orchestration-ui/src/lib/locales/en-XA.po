@@ -2570,8 +2570,20 @@ msgstr ""
 msgid "Restore from backup snapshots when needed"
 msgstr ""
 
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+#: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
+msgid "Restore from this repository without ever backing up to it"
+msgstr ""
+
 #: src/lib/components/onboarding/upsell/UpsellBackupFeaturesGrid.svelte
 msgid "Restore in one click"
+msgstr ""
+
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+#: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
+#: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
+msgid "Restore only"
 msgstr ""
 
 #: src/lib/components/onboarding/restore-point-flow/RestorePointFlow4Restore.svelte
@@ -2584,6 +2596,10 @@ msgstr ""
 
 #: src/lib/components/onboarding/upsell/UpsellBackupFeaturesGrid.svelte
 msgid "Restore your files from an earlier backup whenever you want to return to a previous version."
+msgstr ""
+
+#: src/lib/components/backups/BackupItem.svelte
+msgid "restore-only"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte

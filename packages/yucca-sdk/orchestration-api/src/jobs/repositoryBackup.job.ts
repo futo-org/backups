@@ -12,7 +12,7 @@ import { RepositoryPathRepository } from '../repositories/repositoryPath.reposit
 import { ResticRepository } from '../repositories/restic.repository.js';
 import { RepositoryService } from '../services/repository.service.js';
 import { TelemetryService } from '../services/telemetry.service.js';
-import { getTaskStatus, TaskWarningsError } from '../utils/errors.js';
+import { assertWritable, getTaskStatus, TaskWarningsError } from '../utils/errors.js';
 import { getSelectedImmichLibraries } from '../utils/immich.js';
 import type { JobHandler } from '../utils/types.js';
 import { JobContext } from './jobContext.js';
@@ -43,6 +43,8 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
     if (!repository) {
       throw new NotFoundException('Repository not found locally');
     }
+
+    assertWritable(repository);
 
     const { backendId, remoteId, retentionPolicy } = repository;
     const { backend } = await this.repositoryService.getBackendOrThrow(backendId);

@@ -21,12 +21,14 @@
   type Props = {
     repository: string;
     snapshot: string;
+    restoreOnly?: boolean;
     onClose: () => void;
   };
 
-  let { repository, snapshot, onClose }: Props = $props();
+  let { repository, snapshot, restoreOnly = false, onClose }: Props = $props();
 
-  let inPlace = $state(true);
+  // svelte-ignore state_referenced_locally
+  let inPlace = $state(!restoreOnly);
   let target = $state("");
   let include = new SvelteSet<string>();
 
@@ -80,12 +82,14 @@
     <Stack gap={4}>
       <Heading tag="h3" class="px-1" size="tiny">{$t`Options`}</Heading>
 
-      <Field
-        label={$t`In-place restore`}
-        description={$t`Restore files to where they were originally.`}
-      >
-        <Switch bind:checked={inPlace} />
-      </Field>
+      {#if !restoreOnly}
+        <Field
+          label={$t`In-place restore`}
+          description={$t`Restore files to where they were originally.`}
+        >
+          <Switch bind:checked={inPlace} />
+        </Field>
+      {/if}
 
       {#if !inPlace}
         <PathPickerField

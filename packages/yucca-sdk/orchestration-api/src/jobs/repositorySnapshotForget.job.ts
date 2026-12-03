@@ -1,9 +1,12 @@
+import { NotFoundException } from '@nestjs/common';
 import { Job } from '../decorators.js';
 import { JobName } from '../enum.js';
 import { JobRepository } from '../repositories/job.repository.js';
+import { RepositoryRepository } from '../repositories/repository.repository.js';
 import { ResticRepository } from '../repositories/restic.repository.js';
 import { RepositoryService } from '../services/repository.service.js';
 import { TelemetryService } from '../services/telemetry.service.js';
+import { assertWritable } from '../utils/errors.js';
 import type { JobHandler } from '../utils/types.js';
 import { JobContext } from './jobContext.js';
 
@@ -16,6 +19,7 @@ type RepositorySnapshotForgetData = {
 export class RepositorySnapshotForgetJob implements JobHandler<RepositorySnapshotForgetData> {
   constructor(
     private readonly repositoryService: RepositoryService,
+    private readonly repository: RepositoryRepository,
     private readonly restic: ResticRepository,
     private readonly jobs: JobRepository,
     private readonly telemetry: TelemetryService,
@@ -26,6 +30,13 @@ export class RepositorySnapshotForgetJob implements JobHandler<RepositorySnapsho
       repositoryId,
       snapshotId,
     });
+
+    const repository = await this.repository.get(repositoryId);
+    if (!repository) {
+      throw new NotFoundException('Repository not found locally');
+    }
+
+    assertWritable(repository);
 
     const { endpoint, key, placement } = await this.repositoryService.getResticParameters(repositoryId);
 

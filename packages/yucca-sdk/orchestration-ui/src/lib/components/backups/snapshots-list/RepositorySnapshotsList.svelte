@@ -49,6 +49,7 @@
           repositoryId={repository.id}
           {snapshot}
           {immich}
+          restoreOnly={repository.configuration?.restoreOnly}
         />
       {/each}
 
@@ -59,7 +60,7 @@
   </Suspense>
 </StackList>
 
-{#if $advanced}
+{#if $advanced && !repository.configuration?.restoreOnly}
   <HStack>
     <Button
       size="small"

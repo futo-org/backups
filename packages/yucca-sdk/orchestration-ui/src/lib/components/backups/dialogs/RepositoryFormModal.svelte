@@ -40,6 +40,8 @@
       ? (repository.configuration?.retentionPolicy ?? null)
       : defaultRetentionPolicy,
   );
+  // svelte-ignore state_referenced_locally
+  let restoreOnly = $state(repository?.configuration?.restoreOnly ?? false);
   let submitted = $state(false);
 
   const local = $derived(
@@ -70,6 +72,7 @@
             ...(worm && { worm }),
             ...(local && {
               retentionPolicy: writeOnce ? null : retentionPolicy,
+              restoreOnly,
             }),
           },
           local,
@@ -149,7 +152,20 @@
       </div>
     {/if}
 
-    {#if local}
+    {#if repository && local}
+      <Field
+        label={$t`Restore only`}
+        description={$t`Restore from this repository without ever backing up to it`}
+      >
+        <Checkbox
+          bind:checked={restoreOnly}
+          disabled={pending}
+          aria-label={$t`Restore only`}
+        />
+      </Field>
+    {/if}
+
+    {#if local && !restoreOnly}
       <fieldset disabled={pending} class="min-w-0">
         <legend class="text-sm font-medium">{$t`Backup Paths`}</legend>
         <Text color="secondary" size="small" class="mt-1 mb-2">
