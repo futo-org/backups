@@ -4,1319 +4,1745 @@
  * DO NOT MODIFY - This file has been generated using oazapfts.
  * See https://www.npmjs.com/package/oazapfts
  */
-import * as Oazapfts from "@oazapfts/runtime";
-import * as QS from "@oazapfts/runtime/query";
+import * as Oazapfts from '@oazapfts/runtime';
+import * as QS from '@oazapfts/runtime/query';
 export const defaults: Oazapfts.Defaults<Oazapfts.CustomHeaders> = {
-    headers: {},
-    baseUrl: "/"
+  headers: {},
+  baseUrl: '/',
 };
 const oazapfts = Oazapfts.runtime(defaults);
 export const servers = {};
 export type ApiKeyDto = {
-    id: string;
-    name: string;
-    /** The first characters of the key, to tell keys apart */
-    prefix: string;
-    createdAt: string;
-    lastUsedAt?: string;
+  id: string;
+  name: string;
+  /** The first characters of the key, to tell keys apart */
+  prefix: string;
+  createdAt: string;
+  lastUsedAt?: string;
 };
 export type ApiKeyListResponseDto = {
-    keys: ApiKeyDto[];
+  keys: ApiKeyDto[];
 };
 export type ApiKeyCreateRequestDto = {
-    name: string;
+  name: string;
 };
 export type ApiKeyCreateResponseDto = {
-    key: ApiKeyDto;
-    /** Shown once; send it as "Authorization: Bearer <secret>" */
-    secret: string;
+  key: ApiKeyDto;
+  /** Shown once; send it as "Authorization: Bearer <secret>" */
+  secret: string;
 };
 export type DeviceFlowStartDto = {
-    /** Device verification code */
-    deviceCode: string;
-    /** End-user verification code */
-    userCode: string;
-    /** End-user verification URI */
-    verificationUri: string;
-    /** Verification URI including the user code */
-    verificationUriComplete?: string;
-    /** Seconds until the device code expires */
-    expiresIn: number;
-    /** Minimum seconds between polls */
-    interval?: number;
+  /** Device verification code */
+  deviceCode: string;
+  /** End-user verification code */
+  userCode: string;
+  /** End-user verification URI */
+  verificationUri: string;
+  /** Verification URI including the user code */
+  verificationUriComplete?: string;
+  /** Seconds until the device code expires */
+  expiresIn: number;
+  /** Minimum seconds between polls */
+  interval?: number;
 };
 export type DeviceFlowIdentityPollRequestDto = {
-    /** Device verification code */
-    deviceCode: string;
+  /** Device verification code */
+  deviceCode: string;
 };
-export type DeviceFlowPollStatus = "PENDING" | "SLOW_DOWN" | "SUCCESS" | "FAILURE";
-export type DeviceFlowFailureReason = "NOT_CONNECTED" | "DEVICE_FLOW_FAILED" | "WRONG_ACCOUNT" | "UNKNOWN";
+export type DeviceFlowPollStatus =
+  'PENDING' | 'SLOW_DOWN' | 'SUCCESS' | 'FAILURE';
+export type DeviceFlowFailureReason =
+  'NOT_CONNECTED' | 'DEVICE_FLOW_FAILED' | 'WRONG_ACCOUNT' | 'UNKNOWN';
 export type DeviceFlowPollDto = {
-    status: DeviceFlowPollStatus;
-    /** Device session token */
-    accessToken?: string;
-    /** Connected backend ID */
-    backendId?: string;
-    /** Authenticated user ID */
-    userId?: string;
-    /** Failure reason */
-    reason?: DeviceFlowFailureReason;
+  status: DeviceFlowPollStatus;
+  /** Device session token */
+  accessToken?: string;
+  /** Connected backend ID */
+  backendId?: string;
+  /** Authenticated user ID */
+  userId?: string;
+  /** Failure reason */
+  reason?: DeviceFlowFailureReason;
 };
 export type CreateSessionRequestDto = {
-    token: string;
+  token: string;
 };
-export type TicketAction = "repository.delete" | "repository.disable-worm";
+export type TicketAction = 'repository.delete' | 'repository.disable-worm';
 export type TicketCreateRequestDto = {
-    action: TicketAction;
-    /** Repository the ticket is bound to */
-    repositoryId: string;
+  action: TicketAction;
+  /** Repository the ticket is bound to */
+  repositoryId: string;
 };
 export type TicketCreateResponseDto = {
-    /** Identity provider URL the browser must be sent to */
-    redirectTo: string;
+  /** Identity provider URL the browser must be sent to */
+  redirectTo: string;
 };
-export type BackendType = "yucca" | "local" | "s3";
+export type BackendType = 'yucca' | 'local' | 's3';
 export type BackendDto = {
-    id: string;
-    "type": BackendType;
-    description: string;
-    isOnline: boolean;
-    error?: string;
-    /** Email of the FUTO Backups account this server is linked to */
-    email?: string;
+  id: string;
+  type: BackendType;
+  description: string;
+  isOnline: boolean;
+  error?: string;
+  /** Email of the FUTO Backups account this server is linked to */
+  email?: string;
 };
 export type BackendsResponseDto = {
-    backends: BackendDto[];
+  backends: BackendDto[];
 };
 export type BackendUsageResponseDto = {
-    /** Billed bytes across every connection of the connected FUTO Backups account, 0 when none is connected */
-    billableBytes: number;
+  /** Billed bytes across every connection of the connected FUTO Backups account, 0 when none is connected */
+  billableBytes: number;
 };
 export type CreateLocalBackendRequestDto = {
-    path: string;
+  path: string;
 };
 export type BackendResponseDto = {
-    backend: BackendDto;
+  backend: BackendDto;
 };
 export type BackendReferenceDto = {
-    id: string;
-    name: string;
+  id: string;
+  name: string;
 };
 export type BackendReferencesResponseDto = {
-    /** Repositories this server stores on the backend */
-    repositories: BackendReferenceDto[];
-    /** Backup schedules that include one of those repositories */
-    schedules: BackendReferenceDto[];
-    /** Whether the Immich integration backs up to this backend */
-    immichIntegration: boolean;
-    /** Whether this server can delete the repository data stored on the backend */
-    canDeleteData: boolean;
+  /** Repositories this server stores on the backend */
+  repositories: BackendReferenceDto[];
+  /** Backup schedules that include one of those repositories */
+  schedules: BackendReferenceDto[];
+  /** Whether the Immich integration backs up to this backend */
+  immichIntegration: boolean;
+  /** Whether this server can delete the repository data stored on the backend */
+  canDeleteData: boolean;
 };
 export type BackendDeleteRequestDto = {
-    /** Also delete the repository data on the backend; by default only this server forgets it */
-    deleteData?: boolean;
-    /** Remove the backend repositories from the backup schedules that include them */
-    detachSchedules?: boolean;
+  /** Also delete the repository data on the backend; by default only this server forgets it */
+  deleteData?: boolean;
+  /** Remove the backend repositories from the backup schedules that include them */
+  detachSchedules?: boolean;
 };
 export type BandwidthDto = {
-    bytesPerSec: number;
-    quietHours?: string;
+  bytesPerSec: number;
+  quietHours?: string;
 };
-export type ConnectionsSource = "override" | "well-known" | "cores";
+export type ConnectionsSource = 'override' | 'well-known' | 'cores';
 export type ConnectionsPlacementDto = {
-    siteCode: string | null;
-    storageClusterCode: string | null;
-    /** Connections used here when no override is set */
-    automatic: number;
-    /** Connections the next restic run here will use */
-    effective: number;
-    source: ConnectionsSource;
+  siteCode: string | null;
+  storageClusterCode: string | null;
+  /** Connections used here when no override is set */
+  automatic: number;
+  /** Connections the next restic run here will use */
+  effective: number;
+  source: ConnectionsSource;
 };
 export type ConnectionsDto = {
-    /** Stored override, null when automatic */
-    "override": number | null;
-    /** Resolution for each distinct placement of the local repositories, or the global one without any */
-    placements: ConnectionsPlacementDto[];
-    min: number;
-    max: number;
+  /** Stored override, null when automatic */
+  override: number | null;
+  /** Resolution for each distinct placement of the local repositories, or the global one without any */
+  placements: ConnectionsPlacementDto[];
+  min: number;
+  max: number;
 };
 export type ConfigResponseDto = {
-    bandwidth: BandwidthDto;
-    connections: ConnectionsDto;
+  bandwidth: BandwidthDto;
+  connections: ConnectionsDto;
 };
 export type ConfigUpdateRequestDto = {
-    bandwidth?: BandwidthDto;
-    /** Restic REST connections override, null to resolve it automatically */
-    connections?: number | null;
+  bandwidth?: BandwidthDto;
+  /** Restic REST connections override, null to resolve it automatically */
+  connections?: number | null;
 };
 export type FilesystemListingItemDto = {
-    path: string;
-    isDirectory: boolean;
+  path: string;
+  isDirectory: boolean;
 };
 export type FilesystemListingResponseDto = {
-    parent: string;
-    path: string;
-    items: FilesystemListingItemDto[];
+  parent: string;
+  path: string;
+  items: FilesystemListingItemDto[];
 };
 export type ImmichLibraryDto = {
-    id: string;
-    name: string;
-    importPaths: string[];
-    exclusionPatterns: string[];
+  id: string;
+  name: string;
+  importPaths: string[];
+  exclusionPatterns: string[];
 };
 export type ImmichStateDto = {
-    dataPath: string;
-    dataFolders: string[];
-    libraries: ImmichLibraryDto[];
+  dataPath: string;
+  dataFolders: string[];
+  libraries: ImmichLibraryDto[];
 };
 export type ImmichIntegrationConfigurationDto = {
-    dataFolders: string[];
-    backupConfiguration: boolean;
-    /** IDs of the external libraries to back up. Use ["all"] to back up every library, including ones added later. */
-    libraries: string[];
+  dataFolders: string[];
+  backupConfiguration: boolean;
+  /** IDs of the external libraries to back up. Use ["all"] to back up every library, including ones added later. */
+  libraries: string[];
 };
 export type ImmichIntegrationDto = {
-    id: string;
-    scheduleId: string;
-    configuration: ImmichIntegrationConfigurationDto;
+  id: string;
+  scheduleId: string;
+  configuration: ImmichIntegrationConfigurationDto;
 };
 export type IntegrationsResponseDto = {
-    immichState?: ImmichStateDto;
-    immichIntegration?: ImmichIntegrationDto;
+  immichState?: ImmichStateDto;
+  immichIntegration?: ImmichIntegrationDto;
 };
-export type BackupStatus = "incomplete" | "complete" | "warn" | "failed" | "cancelled";
+export type BackupStatus =
+  'incomplete' | 'complete' | 'warn' | 'failed' | 'cancelled';
 export type RepositoryMetricsDto = {
-    lastStarted?: string | null;
-    lastBackup?: string | null;
-    lastBackupStatus?: (BackupStatus) | null;
-    lastBackupDuration?: number | null;
-    sizeBytes: number;
+  lastStarted?: string | null;
+  lastBackup?: string | null;
+  lastBackupStatus?: BackupStatus | null;
+  lastBackupDuration?: number | null;
+  sizeBytes: number;
 };
 export type RepositoryMeterDto = {
-    sizeBytes: number;
-    objectCount: number;
-    lastUpdated?: string | null;
+  sizeBytes: number;
+  objectCount: number;
+  lastUpdated?: string | null;
 };
 export type RepositoryBackendDto = {
-    id: string;
-    "type": BackendType;
-    online: boolean;
+  id: string;
+  type: BackendType;
+  online: boolean;
 };
 export type RepositoryBackendsDto = {
-    primary: RepositoryBackendDto;
-    secondary: RepositoryBackendDto[];
+  primary: RepositoryBackendDto;
+  secondary: RepositoryBackendDto[];
 };
 export type RetentionPolicyDto = {
-    keepLast?: number;
-    keepWithin?: string;
-    keepWithinHourly?: string;
-    keepWithinDaily?: string;
-    keepWithinWeekly?: string;
-    keepWithinMonthly?: string;
-    keepWithinYearly?: string;
+  keepLast?: number;
+  keepWithin?: string;
+  keepWithinHourly?: string;
+  keepWithinDaily?: string;
+  keepWithinWeekly?: string;
+  keepWithinMonthly?: string;
+  keepWithinYearly?: string;
 };
 export type RepositoryConfigurationDto = {
-    paths: string[];
-    /** Files and folders left out of the backup */
-    excludePaths?: string[];
-    /** Glob patterns matched against absolute paths; a bare name matches at any depth */
-    excludePatterns?: string[];
-    retentionPolicy?: (RetentionPolicyDto) | null;
-    /** Whether this server only restores from the repository and never backs up to it */
-    restoreOnly: boolean;
+  paths: string[];
+  /** Files and folders left out of the backup */
+  excludePaths?: string[];
+  /** Glob patterns matched against absolute paths; a bare name matches at any depth */
+  excludePatterns?: string[];
+  retentionPolicy?: RetentionPolicyDto | null;
+  /** Whether this server only restores from the repository and never backs up to it */
+  restoreOnly: boolean;
 };
-export type BackupStateKind = "running" | "queued" | "incomplete" | "complete" | "warn" | "failed" | "cancelled" | "never";
+export type BackupStateKind =
+  | 'running'
+  | 'queued'
+  | 'incomplete'
+  | 'complete'
+  | 'warn'
+  | 'failed'
+  | 'cancelled'
+  | 'never';
 export type JobProgressDto = {
-    percentDone: number;
-    scanning: boolean;
-    estimatedEndAt?: string;
-    bytesDone?: number;
-    totalBytes?: number;
-    bytesPerSecond?: number;
-    currentFiles: string[];
+  percentDone: number;
+  scanning: boolean;
+  estimatedEndAt?: string;
+  bytesDone?: number;
+  totalBytes?: number;
+  bytesPerSecond?: number;
+  currentFiles: string[];
 };
 export type BackupRunDto = {
-    jobId?: string;
-    status: BackupStatus;
-    at: string;
-    duration?: number;
+  jobId?: string;
+  status: BackupStatus;
+  at: string;
+  duration?: number;
 };
 export type RepositoryBackupStateDto = {
-    state: BackupStateKind;
-    /** The queued or running backup job */
-    jobId?: string;
-    /** When the queued or running backup job was queued or started */
-    since?: string;
-    progress?: JobProgressDto;
-    /** The most recent finished backup, also while another one runs */
-    last?: BackupRunDto;
+  state: BackupStateKind;
+  /** The queued or running backup job */
+  jobId?: string;
+  /** When the queued or running backup job was queued or started */
+  since?: string;
+  progress?: JobProgressDto;
+  /** The most recent finished backup, also while another one runs */
+  last?: BackupRunDto;
 };
 export type LocalRepositoryDto = {
-    id: string;
-    worm: boolean;
-    name: string;
-    siteCode: string | null;
-    storageClusterCode: string | null;
-    /** Type of the connection that owns the repository on FUTO Backups */
-    connectionType?: string;
-    metrics: RepositoryMetricsDto;
-    meter?: RepositoryMeterDto;
-    backends?: RepositoryBackendsDto;
-    configuration?: RepositoryConfigurationDto;
-    backupState?: RepositoryBackupStateDto;
+  id: string;
+  worm: boolean;
+  name: string;
+  siteCode: string | null;
+  storageClusterCode: string | null;
+  /** Type of the connection that owns the repository on FUTO Backups */
+  connectionType?: string;
+  metrics: RepositoryMetricsDto;
+  meter?: RepositoryMeterDto;
+  backends?: RepositoryBackendsDto;
+  configuration?: RepositoryConfigurationDto;
+  backupState?: RepositoryBackupStateDto;
 };
 export type ScheduleDto = {
-    id: string;
-    name: string;
-    paused: boolean;
-    cron: string;
-    repositories: string[];
-    lastRun?: string;
-    lastFinished?: string;
+  id: string;
+  name: string;
+  paused: boolean;
+  cron: string;
+  repositories: string[];
+  lastRun?: string;
+  lastFinished?: string;
 };
-export type YuccaJobName = "repository-backup" | "repository-prune" | "repository-restore" | "repository-restore-from-point" | "repository-snapshot-forget" | "repository-sync-metrics";
-export type YuccaJobStatus = "queued" | "running" | "complete" | "warn" | "failed" | "cancelled" | "incomplete";
+export type YuccaJobName =
+  | 'repository-backup'
+  | 'repository-prune'
+  | 'repository-restore'
+  | 'repository-restore-from-point'
+  | 'repository-snapshot-forget'
+  | 'repository-sync-metrics';
+export type YuccaJobStatus =
+  | 'queued'
+  | 'running'
+  | 'complete'
+  | 'warn'
+  | 'failed'
+  | 'cancelled'
+  | 'incomplete';
 export type JobUnreadablePathDto = {
-    path: string;
-    message: string;
+  path: string;
+  message: string;
 };
-export type JobSummaryDto = {
-    "type": "backup";
-    filesNew: number;
-    filesChanged: number;
-    totalFilesProcessed: number;
-    totalBytesProcessed: number;
-    snapshotId?: string;
-} | {
-    "type": "restore";
-    filesRestored: number;
-    filesSkipped: number;
-    bytesRestored: number;
-} | {
-    "type": "prune";
-    kept: number;
-    removed: number;
-};
+export type JobSummaryDto =
+  | {
+      type: 'backup';
+      filesNew: number;
+      filesChanged: number;
+      totalFilesProcessed: number;
+      totalBytesProcessed: number;
+      snapshotId?: string;
+    }
+  | {
+      type: 'restore';
+      filesRestored: number;
+      filesSkipped: number;
+      bytesRestored: number;
+    }
+  | {
+      type: 'prune';
+      kept: number;
+      removed: number;
+    };
 export type JobSupportDto = {
-    /** Support code to share with FUTO when the logs were streamed */
-    sessionId?: string;
-    /** Log lines that could not be streamed in time */
-    droppedLines: number;
-    /** Log lines that could not be written to the local support log */
-    localDroppedLines: number;
+  /** Support code to share with FUTO when the logs were streamed */
+  sessionId?: string;
+  /** Log lines that could not be streamed in time */
+  droppedLines: number;
+  /** Log lines that could not be written to the local support log */
+  localDroppedLines: number;
 };
 export type JobOutcomeDto = {
-    errors: string[];
-    /** Files and folders a backup could not read, each listed once */
-    unreadable?: JobUnreadablePathDto[];
-    summary?: JobSummaryDto;
-    support?: JobSupportDto;
+  errors: string[];
+  /** Files and folders a backup could not read, each listed once */
+  unreadable?: JobUnreadablePathDto[];
+  summary?: JobSummaryDto;
+  support?: JobSupportDto;
 };
 export type JobDto = {
-    id: string;
-    name: YuccaJobName;
-    repositoryId: string;
-    status: YuccaJobStatus;
-    queuedAt: string;
-    start?: string;
-    end?: string;
-    progress?: JobProgressDto;
-    outcome?: JobOutcomeDto;
-    /** Queued automatically to resume a backup that was interrupted by a restart or crash */
-    resumed?: boolean;
+  id: string;
+  name: YuccaJobName;
+  repositoryId: string;
+  status: YuccaJobStatus;
+  queuedAt: string;
+  start?: string;
+  end?: string;
+  progress?: JobProgressDto;
+  outcome?: JobOutcomeDto;
+  /** Queued automatically to resume a backup that was interrupted by a restart or crash */
+  resumed?: boolean;
 };
 export type ImmichDatabaseDumpConfigDto = {
-    enabled: boolean;
-    keepLastAmount: number;
+  enabled: boolean;
+  keepLastAmount: number;
 };
 export type ImmichBackupStatusDto = {
-    integration?: ImmichIntegrationDto;
-    repository?: LocalRepositoryDto;
-    backend?: BackendDto;
-    schedule?: ScheduleDto;
-    latestBackupJob?: JobDto;
-    databaseDump?: ImmichDatabaseDumpConfigDto;
-    databaseDumpWarningIgnored?: boolean;
-    databaseDumpWarningEnabled?: boolean;
-    resticAvailable: boolean;
+  integration?: ImmichIntegrationDto;
+  repository?: LocalRepositoryDto;
+  backend?: BackendDto;
+  schedule?: ScheduleDto;
+  latestBackupJob?: JobDto;
+  databaseDump?: ImmichDatabaseDumpConfigDto;
+  databaseDumpWarningIgnored?: boolean;
+  databaseDumpWarningEnabled?: boolean;
+  resticAvailable: boolean;
 };
 export type ConfigureImmichIntegrationRequestDto = {
-    name: string;
-    worm: boolean;
-    cron: string;
-    dataFolders: string[];
-    backupConfiguration: boolean;
-    /** IDs of the external libraries to back up. Use ["all"] to back up every library, including ones added later. */
-    libraries: string[];
-    retentionPolicy?: (RetentionPolicyDto) | null;
-    paused?: boolean;
-    repositoryId?: string;
+  name: string;
+  worm: boolean;
+  cron: string;
+  dataFolders: string[];
+  backupConfiguration: boolean;
+  /** IDs of the external libraries to back up. Use ["all"] to back up every library, including ones added later. */
+  libraries: string[];
+  retentionPolicy?: RetentionPolicyDto | null;
+  paused?: boolean;
+  repositoryId?: string;
 };
 export type ConfigureImmichIntegrationResponseDto = {
-    repositoryId: string;
+  repositoryId: string;
 };
 export type ConfigureImmichDatabaseDumpRequestDto = {
-    enabled?: boolean;
-    keepLastAmount?: number;
+  enabled?: boolean;
+  keepLastAmount?: number;
 };
 export type ImmichRollbackRequestDto = {
-    repositoryId: string;
-    snapshotId: string;
-    backupFileName?: string;
+  repositoryId: string;
+  snapshotId: string;
+  backupFileName?: string;
 };
 export type JobListResponseDto = {
-    jobs: JobDto[];
+  jobs: JobDto[];
 };
-export type BootstrapStatus = "not-ready" | "ready" | "error";
-export type TelemetryLevel = "full" | "none";
+export type BootstrapStatus = 'not-ready' | 'ready' | 'error';
+export type TelemetryLevel = 'full' | 'none';
 export type OnboardingStatusResponseDto = {
-    status: BootstrapStatus;
-    error?: string;
-    hasTelemetry: TelemetryLevel;
-    requiresAuthentication: boolean;
-    isAuthenticated: boolean;
-    hasOnboardedKey: boolean;
-    hasBackend: boolean;
-    hasBackup: boolean;
-    hasSchedule: boolean;
-    hasSkippedExtraConfig: boolean;
-    restoreJobId?: string;
+  status: BootstrapStatus;
+  error?: string;
+  hasTelemetry: TelemetryLevel;
+  requiresAuthentication: boolean;
+  isAuthenticated: boolean;
+  hasOnboardedKey: boolean;
+  hasBackend: boolean;
+  hasBackup: boolean;
+  hasSchedule: boolean;
+  hasSkippedExtraConfig: boolean;
+  restoreJobId?: string;
 };
 export type CurrentRecoveryKeyResponse = {
-    recoveryKey: string;
+  recoveryKey: string;
 };
 export type ImportRecoveryKeyRequest = {
-    recoveryKey: string;
+  recoveryKey: string;
 };
 export type ContinueAfterRestoreResponse = {
-    databaseRestored: boolean;
+  databaseRestored: boolean;
 };
 export type RepositoryCreateRequestDto = {
-    name: string;
-    worm: boolean;
-    /** Internal site code from environment metadata */
-    site?: string;
-    paths?: string[];
-    /** Files and folders left out of the backup */
-    excludePaths?: string[];
-    /** Glob patterns matched against absolute paths; a bare name matches at any depth */
-    excludePatterns?: string[];
-    retentionPolicy?: (RetentionPolicyDto) | null;
+  name: string;
+  worm: boolean;
+  /** Internal site code from environment metadata */
+  site?: string;
+  paths?: string[];
+  /** Files and folders left out of the backup */
+  excludePaths?: string[];
+  /** Glob patterns matched against absolute paths; a bare name matches at any depth */
+  excludePatterns?: string[];
+  retentionPolicy?: RetentionPolicyDto | null;
 };
 export type RepositoryCreateResponseDto = {
-    repository: LocalRepositoryDto;
+  repository: LocalRepositoryDto;
 };
 export type RepositoryListResponseDto = {
-    repositories: LocalRepositoryDto[];
+  repositories: LocalRepositoryDto[];
 };
 export type SnapshotSummaryDto = {
-    filesNew: number;
-    filesChanged: number;
-    filesUnmodified: number;
-    totalFiles: number;
-    totalBytes: number;
-    dataAdded: number;
+  filesNew: number;
+  filesChanged: number;
+  filesUnmodified: number;
+  totalFiles: number;
+  totalBytes: number;
+  dataAdded: number;
 };
 export type SnapshotDto = {
-    id: string;
-    time: string;
-    paths: string[];
-    tags?: string[];
-    summary?: SnapshotSummaryDto;
+  id: string;
+  time: string;
+  paths: string[];
+  tags?: string[];
+  summary?: SnapshotSummaryDto;
 };
 export type InspectedLocalRepositoryDto = {
-    id: string;
-    worm: boolean;
-    name: string;
-    siteCode: string | null;
-    storageClusterCode: string | null;
-    /** Type of the connection that owns the repository on FUTO Backups */
-    connectionType?: string;
-    metrics: RepositoryMetricsDto;
-    meter?: RepositoryMeterDto;
-    backends?: RepositoryBackendsDto;
-    configuration?: RepositoryConfigurationDto;
-    backupState?: RepositoryBackupStateDto;
-    snapshots?: SnapshotDto[];
+  id: string;
+  worm: boolean;
+  name: string;
+  siteCode: string | null;
+  storageClusterCode: string | null;
+  /** Type of the connection that owns the repository on FUTO Backups */
+  connectionType?: string;
+  metrics: RepositoryMetricsDto;
+  meter?: RepositoryMeterDto;
+  backends?: RepositoryBackendsDto;
+  configuration?: RepositoryConfigurationDto;
+  backupState?: RepositoryBackupStateDto;
+  snapshots?: SnapshotDto[];
 };
 export type RepositoryInspectResponseDto = {
-    repositories: InspectedLocalRepositoryDto[];
+  repositories: InspectedLocalRepositoryDto[];
 };
 export type RepositoryUpdateRequestDto = {
-    name?: string;
-    worm?: boolean;
-    paths?: string[];
-    /** Files and folders left out of the backup */
-    excludePaths?: string[];
-    /** Glob patterns matched against absolute paths; a bare name matches at any depth */
-    excludePatterns?: string[];
-    retentionPolicy?: (RetentionPolicyDto) | null;
-    restoreOnly?: boolean;
+  name?: string;
+  worm?: boolean;
+  paths?: string[];
+  /** Files and folders left out of the backup */
+  excludePaths?: string[];
+  /** Glob patterns matched against absolute paths; a bare name matches at any depth */
+  excludePatterns?: string[];
+  retentionPolicy?: RetentionPolicyDto | null;
+  restoreOnly?: boolean;
 };
 export type RepositoryUpdateResponseDto = {
-    repository: LocalRepositoryDto;
+  repository: LocalRepositoryDto;
 };
 export type JobResponseDto = {
-    jobId: string;
+  jobId: string;
 };
 export type RepositorySyncDeletionResponseDto = {
-    /** Whether the repository was deleted remotely and removed from this server */
-    deleted: boolean;
+  /** Whether the repository was deleted remotely and removed from this server */
+  deleted: boolean;
 };
-export type RepositoryUnreadableReason = "wrong-key" | "not-a-repository" | "unknown";
+export type RepositoryUnreadableReason =
+  'wrong-key' | 'not-a-repository' | 'unknown';
 export type RepositoryCheckImportResponseDto = {
-    readable: boolean;
-    reason?: RepositoryUnreadableReason;
+  readable: boolean;
+  reason?: RepositoryUnreadableReason;
 };
 export type RepositoryImportRequestDto = {
-    /** Key of a repository created elsewhere: the recovery key of the FUTO Backups instance that created it, or its restic password. Omit for repositories created with the recovery key of this instance. */
-    key?: string;
-    /** Only restore from the repository, never back up to it */
-    restoreOnly?: boolean;
+  /** Key of a repository created elsewhere: the recovery key of the FUTO Backups instance that created it, or its restic password. Omit for repositories created with the recovery key of this instance. */
+  key?: string;
+  /** Only restore from the repository, never back up to it */
+  restoreOnly?: boolean;
 };
 export type RepositoryPrimaryBackendReconfigureRequestDto = {
-    backendId: string;
+  backendId: string;
 };
 export type ListSnapshotsResponseDto = {
-    snapshots: SnapshotDto[];
+  snapshots: SnapshotDto[];
 };
 export type RepositorySnapshotRestoreRequestDto = {
-    target?: string;
-    include?: string[];
+  target?: string;
+  include?: string[];
 };
 export type RepositorySnapshotRestoreFromPointRequestDto = {
-    yuccaConfig?: string;
-    include?: string[];
+  yuccaConfig?: string;
+  include?: string[];
 };
 export type ResticEndpointDto = {
-    id: string;
-    name: string;
-    appendOnly: boolean;
-    repositoryId: string;
-    createdAt: string;
-    sizeBytes?: number;
+  id: string;
+  name: string;
+  appendOnly: boolean;
+  repositoryId: string;
+  createdAt: string;
+  sizeBytes?: number;
 };
 export type ResticEndpointListResponseDto = {
-    enabled: boolean;
-    port?: number;
-    publicUrl?: string;
-    endpoints: ResticEndpointDto[];
+  enabled: boolean;
+  port?: number;
+  publicUrl?: string;
+  endpoints: ResticEndpointDto[];
 };
 export type ResticEndpointCreateRequestDto = {
-    name: string;
-    /** Ignored with repositoryId: the endpoint inherits the append-only setting of that repository */
-    appendOnly?: boolean;
-    /** An existing repository to serve instead of creating one, from futoBackupsGetResticEndpointRepositories */
-    repositoryId?: string;
+  name: string;
+  /** Ignored with repositoryId: the endpoint inherits the append-only setting of that repository */
+  appendOnly?: boolean;
+  /** An existing repository to serve instead of creating one, from futoBackupsGetResticEndpointRepositories */
+  repositoryId?: string;
 };
 export type ResticEndpointSecretResponseDto = {
-    endpoint: ResticEndpointDto;
-    /** Shown once; only its hash is kept */
-    secret: string;
+  endpoint: ResticEndpointDto;
+  /** Shown once; only its hash is kept */
+  secret: string;
 };
 export type ResticEndpointRepositoryDto = {
-    id: string;
-    name: string;
-    appendOnly: boolean;
-    sizeBytes: number;
-    connectionName?: string;
-    connectionType: string;
-    /** The repository belongs to the connection of this instance */
-    thisInstance: boolean;
+  id: string;
+  name: string;
+  appendOnly: boolean;
+  sizeBytes: number;
+  connectionName?: string;
+  connectionType: string;
+  /** The repository belongs to the connection of this instance */
+  thisInstance: boolean;
 };
 export type ResticEndpointRepositoryListResponseDto = {
-    repositories: ResticEndpointRepositoryDto[];
+  repositories: ResticEndpointRepositoryDto[];
 };
 export type ScheduleCreateRequestDto = {
-    name: string;
-    paused?: boolean;
-    cron: string;
-    repositories: string[];
+  name: string;
+  paused?: boolean;
+  cron: string;
+  repositories: string[];
 };
 export type ScheduleCreateResponseDto = {
-    schedule: ScheduleDto;
+  schedule: ScheduleDto;
 };
 export type ScheduleDefaultsDto = {
-    daily: string;
-    weekly: string;
-    monthly: string;
+  daily: string;
+  weekly: string;
+  monthly: string;
 };
 export type ScheduleListResponseDto = {
-    schedules: ScheduleDto[];
-    defaults: ScheduleDefaultsDto;
-    tz?: string;
+  schedules: ScheduleDto[];
+  defaults: ScheduleDefaultsDto;
+  tz?: string;
 };
 export type ScheduleUpdateRequestDto = {
-    name?: string;
-    paused?: boolean;
-    cron?: string;
-    repositories?: string[];
+  name?: string;
+  paused?: boolean;
+  cron?: string;
+  repositories?: string[];
 };
 export type ScheduleUpdateResponseDto = {
-    schedule: ScheduleDto;
+  schedule: ScheduleDto;
 };
 export type SupportModeResponseDto = {
-    /** How many more backup, cleanup, restore and delete runs use verbose restic logging */
-    remainingRuns: number;
-    /** Stream those runs’ logs to FUTO; requires the support-log-streaming feature */
-    streamToFuto: boolean;
-    /** Send file paths as-is instead of redacted placeholders */
-    includePaths: boolean;
-    /** Whether this account may stream support logs to FUTO */
-    streamingAvailable: boolean;
+  /** How many more backup, cleanup, restore and delete runs use verbose restic logging */
+  remainingRuns: number;
+  /** Stream those runs’ logs to FUTO; requires the support-log-streaming feature */
+  streamToFuto: boolean;
+  /** Send file paths as-is instead of redacted placeholders */
+  includePaths: boolean;
+  /** Whether this account may stream support logs to FUTO */
+  streamingAvailable: boolean;
 };
 export type SupportModeUpdateRequestDto = {
-    /** How many more backup, cleanup, restore and delete runs use verbose restic logging */
-    remainingRuns: number;
-    /** Stream those runs’ logs to FUTO; requires the support-log-streaming feature */
-    streamToFuto: boolean;
-    /** Send file paths as-is instead of redacted placeholders */
-    includePaths: boolean;
+  /** How many more backup, cleanup, restore and delete runs use verbose restic logging */
+  remainingRuns: number;
+  /** Stream those runs’ logs to FUTO; requires the support-log-streaming feature */
+  streamToFuto: boolean;
+  /** Send file paths as-is instead of redacted placeholders */
+  includePaths: boolean;
 };
 /**
  * List API keys
  */
 export function futoBackupsGetApiKeys(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: ApiKeyListResponseDto;
-    }>("/api/futo-backups/api-key", {
-        ...opts
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: ApiKeyListResponseDto;
+    }>('/api/futo-backups/api-key', {
+      ...opts,
+    }),
+  );
 }
 /**
  * Create an API key
  */
-export function futoBackupsCreateApiKey(apiKeyCreateRequestDto: ApiKeyCreateRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: ApiKeyCreateResponseDto;
-    }>("/api/futo-backups/api-key", oazapfts.json({
+export function futoBackupsCreateApiKey(
+  apiKeyCreateRequestDto: ApiKeyCreateRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 201;
+      data: ApiKeyCreateResponseDto;
+    }>(
+      '/api/futo-backups/api-key',
+      oazapfts.json({
         ...opts,
-        method: "POST",
-        body: apiKeyCreateRequestDto
-    })));
+        method: 'POST',
+        body: apiKeyCreateRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * Revoke an API key
  */
-export function futoBackupsRemoveApiKey(id: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText(`/api/futo-backups/api-key/${encodeURIComponent(id)}`, {
-        ...opts,
-        method: "DELETE"
-    }));
+export function futoBackupsRemoveApiKey(
+  id: string,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchText(`/api/futo-backups/api-key/${encodeURIComponent(id)}`, {
+      ...opts,
+      method: 'DELETE',
+    }),
+  );
 }
 /**
  * Start connecting a FUTO Backups account
  */
 export function futoBackupsConnectDeviceAuthorize(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: DeviceFlowStartDto;
-    }>("/api/futo-backups/auth/oidc/device/authorize", {
-        ...opts,
-        method: "POST"
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 201;
+      data: DeviceFlowStartDto;
+    }>('/api/futo-backups/auth/oidc/device/authorize', {
+      ...opts,
+      method: 'POST',
+    }),
+  );
 }
 /**
  * Poll a FUTO Backups account connection
  */
-export function futoBackupsConnectDeviceToken(deviceFlowIdentityPollRequestDto: DeviceFlowIdentityPollRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: DeviceFlowPollDto;
-    }>("/api/futo-backups/auth/oidc/device/token", oazapfts.json({
+export function futoBackupsConnectDeviceToken(
+  deviceFlowIdentityPollRequestDto: DeviceFlowIdentityPollRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: DeviceFlowPollDto;
+    }>(
+      '/api/futo-backups/auth/oidc/device/token',
+      oazapfts.json({
         ...opts,
-        method: "POST",
-        body: deviceFlowIdentityPollRequestDto
-    })));
+        method: 'POST',
+        body: deviceFlowIdentityPollRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * Start signing in with FUTO Backups account
  */
 export function futoBackupsSessionDeviceAuthorize(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: DeviceFlowStartDto;
-    }>("/api/futo-backups/auth/session/device/authorize", {
-        ...opts,
-        method: "POST"
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 201;
+      data: DeviceFlowStartDto;
+    }>('/api/futo-backups/auth/session/device/authorize', {
+      ...opts,
+      method: 'POST',
+    }),
+  );
 }
 /**
  * Poll a FUTO Backups account sign in
  */
-export function futoBackupsSessionDeviceToken(deviceFlowIdentityPollRequestDto: DeviceFlowIdentityPollRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: DeviceFlowPollDto;
-    }>("/api/futo-backups/auth/session/device/token", oazapfts.json({
+export function futoBackupsSessionDeviceToken(
+  deviceFlowIdentityPollRequestDto: DeviceFlowIdentityPollRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: DeviceFlowPollDto;
+    }>(
+      '/api/futo-backups/auth/session/device/token',
+      oazapfts.json({
         ...opts,
-        method: "POST",
-        body: deviceFlowIdentityPollRequestDto
-    })));
+        method: 'POST',
+        body: deviceFlowIdentityPollRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * Create session
  */
-export function futoBackupsCreateSession(createSessionRequestDto: CreateSessionRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText("/api/futo-backups/auth/session", oazapfts.json({
+export function futoBackupsCreateSession(
+  createSessionRequestDto: CreateSessionRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchText(
+      '/api/futo-backups/auth/session',
+      oazapfts.json({
         ...opts,
-        method: "POST",
-        body: createSessionRequestDto
-    })));
+        method: 'POST',
+        body: createSessionRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * Create a ticket
  */
-export function futoBackupsCreateTicket(ticketCreateRequestDto: TicketCreateRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: TicketCreateResponseDto;
-    }>("/api/futo-backups/auth/ticket", oazapfts.json({
+export function futoBackupsCreateTicket(
+  ticketCreateRequestDto: TicketCreateRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 201;
+      data: TicketCreateResponseDto;
+    }>(
+      '/api/futo-backups/auth/ticket',
+      oazapfts.json({
         ...opts,
-        method: "POST",
-        body: ticketCreateRequestDto
-    })));
+        method: 'POST',
+        body: ticketCreateRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * List backends
  */
 export function futoBackupsGetBackends(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: BackendsResponseDto;
-    }>("/api/futo-backups/backend", {
-        ...opts
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: BackendsResponseDto;
+    }>('/api/futo-backups/backend', {
+      ...opts,
+    }),
+  );
 }
 /**
  * Get billable usage
  */
 export function futoBackupsGetUsage(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: BackendUsageResponseDto;
-    }>("/api/futo-backups/backend/usage", {
-        ...opts
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: BackendUsageResponseDto;
+    }>('/api/futo-backups/backend/usage', {
+      ...opts,
+    }),
+  );
 }
 /**
  * Create a local backend
  */
-export function futoBackupsCreateLocalBackend(createLocalBackendRequestDto: CreateLocalBackendRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: BackendResponseDto;
-    }>("/api/futo-backups/backend/local", oazapfts.json({
+export function futoBackupsCreateLocalBackend(
+  createLocalBackendRequestDto: CreateLocalBackendRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 201;
+      data: BackendResponseDto;
+    }>(
+      '/api/futo-backups/backend/local',
+      oazapfts.json({
         ...opts,
-        method: "POST",
-        body: createLocalBackendRequestDto
-    })));
+        method: 'POST',
+        body: createLocalBackendRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * List what uses a backend
  */
-export function futoBackupsGetBackendReferences(id: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: BackendReferencesResponseDto;
+export function futoBackupsGetBackendReferences(
+  id: string,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: BackendReferencesResponseDto;
     }>(`/api/futo-backups/backend/${encodeURIComponent(id)}/references`, {
-        ...opts
-    }));
+      ...opts,
+    }),
+  );
 }
 /**
  * Remove a backend
  */
-export function futoBackupsDeleteBackend(id: string, backendDeleteRequestDto: BackendDeleteRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText(`/api/futo-backups/backend/${encodeURIComponent(id)}`, oazapfts.json({
+export function futoBackupsDeleteBackend(
+  id: string,
+  backendDeleteRequestDto: BackendDeleteRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchText(
+      `/api/futo-backups/backend/${encodeURIComponent(id)}`,
+      oazapfts.json({
         ...opts,
-        method: "DELETE",
-        body: backendDeleteRequestDto
-    })));
+        method: 'DELETE',
+        body: backendDeleteRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * Get backups orchestrator configuration
  */
 export function futoBackupsGetConfig(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: ConfigResponseDto;
-    }>("/api/futo-backups/config", {
-        ...opts
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: ConfigResponseDto;
+    }>('/api/futo-backups/config', {
+      ...opts,
+    }),
+  );
 }
 /**
  * Update backups orchestrator configuration
  */
-export function futoBackupsUpdateConfig(configUpdateRequestDto: ConfigUpdateRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: ConfigResponseDto;
-    }>("/api/futo-backups/config", oazapfts.json({
+export function futoBackupsUpdateConfig(
+  configUpdateRequestDto: ConfigUpdateRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: ConfigResponseDto;
+    }>(
+      '/api/futo-backups/config',
+      oazapfts.json({
         ...opts,
-        method: "PUT",
-        body: configUpdateRequestDto
-    })));
+        method: 'PUT',
+        body: configUpdateRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * Reset the backups orchestrator
  */
 export function futoBackupsResetOrchestrator(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText("/api/futo-backups/debug/reset", {
-        ...opts,
-        method: "POST"
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchText('/api/futo-backups/debug/reset', {
+      ...opts,
+      method: 'POST',
+    }),
+  );
 }
 /**
  * List files
  */
-export function futoBackupsGetFileListing({ path }: {
+export function futoBackupsGetFileListing(
+  {
+    path,
+  }: {
     path?: string;
-} = {}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: FilesystemListingResponseDto;
-    }>(`/api/futo-backups/fs${QS.query(QS.explode({
-        path
-    }))}`, {
-        ...opts
-    }));
+  } = {},
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: FilesystemListingResponseDto;
+    }>(
+      `/api/futo-backups/fs${QS.query(
+        QS.explode({
+          path,
+        }),
+      )}`,
+      {
+        ...opts,
+      },
+    ),
+  );
 }
 /**
  * Get backup integrations
  */
 export function futoBackupsGetIntegrations(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: IntegrationsResponseDto;
-    }>("/api/futo-backups/integrations", {
-        ...opts
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: IntegrationsResponseDto;
+    }>('/api/futo-backups/integrations', {
+      ...opts,
+    }),
+  );
 }
 /**
  * Get Immich backup status
  */
 export function futoBackupsGetImmichBackupStatus(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: ImmichBackupStatusDto;
-    }>("/api/futo-backups/integrations/immich/status", {
-        ...opts
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: ImmichBackupStatusDto;
+    }>('/api/futo-backups/integrations/immich/status', {
+      ...opts,
+    }),
+  );
 }
 /**
  * Configure the Immich backup integration
  */
-export function futoBackupsConfigureImmichIntegration(configureImmichIntegrationRequestDto: ConfigureImmichIntegrationRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: ConfigureImmichIntegrationResponseDto;
-    }>("/api/futo-backups/integrations/immich", oazapfts.json({
+export function futoBackupsConfigureImmichIntegration(
+  configureImmichIntegrationRequestDto: ConfigureImmichIntegrationRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 201;
+      data: ConfigureImmichIntegrationResponseDto;
+    }>(
+      '/api/futo-backups/integrations/immich',
+      oazapfts.json({
         ...opts,
-        method: "POST",
-        body: configureImmichIntegrationRequestDto
-    })));
+        method: 'POST',
+        body: configureImmichIntegrationRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * Ignore the Immich database dump warning
  */
-export function futoBackupsIgnoreImmichDatabaseDumpWarning(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText("/api/futo-backups/integrations/immich/database-dump/ignore-warning", {
+export function futoBackupsIgnoreImmichDatabaseDumpWarning(
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchText(
+      '/api/futo-backups/integrations/immich/database-dump/ignore-warning',
+      {
         ...opts,
-        method: "POST"
-    }));
+        method: 'POST',
+      },
+    ),
+  );
 }
 /**
  * Configure Immich database dumps
  */
-export function futoBackupsConfigureImmichDatabaseDump(configureImmichDatabaseDumpRequestDto: ConfigureImmichDatabaseDumpRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText("/api/futo-backups/integrations/immich/database-dump", oazapfts.json({
+export function futoBackupsConfigureImmichDatabaseDump(
+  configureImmichDatabaseDumpRequestDto: ConfigureImmichDatabaseDumpRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchText(
+      '/api/futo-backups/integrations/immich/database-dump',
+      oazapfts.json({
         ...opts,
-        method: "POST",
-        body: configureImmichDatabaseDumpRequestDto
-    })));
+        method: 'POST',
+        body: configureImmichDatabaseDumpRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * Roll Immich back to a snapshot
  */
-export function futoBackupsStartImmichRollback(immichRollbackRequestDto: ImmichRollbackRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText("/api/futo-backups/integrations/immich/rollback", oazapfts.json({
+export function futoBackupsStartImmichRollback(
+  immichRollbackRequestDto: ImmichRollbackRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchText(
+      '/api/futo-backups/integrations/immich/rollback',
+      oazapfts.json({
         ...opts,
-        method: "POST",
-        body: immichRollbackRequestDto
-    })));
+        method: 'POST',
+        body: immichRollbackRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * List jobs
  */
-export function futoBackupsGetJobs(repositoryId: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: JobListResponseDto;
-    }>(`/api/futo-backups/jobs${QS.query(QS.explode({
-        repositoryId
-    }))}`, {
-        ...opts
-    }));
+export function futoBackupsGetJobs(
+  repositoryId: string,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: JobListResponseDto;
+    }>(
+      `/api/futo-backups/jobs${QS.query(
+        QS.explode({
+          repositoryId,
+        }),
+      )}`,
+      {
+        ...opts,
+      },
+    ),
+  );
 }
 /**
  * Get a job
  */
 export function futoBackupsGetJob(id: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: JobDto;
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: JobDto;
     }>(`/api/futo-backups/jobs/${encodeURIComponent(id)}`, {
-        ...opts
-    }));
+      ...opts,
+    }),
+  );
 }
 /**
  * Cancel a job
  */
 export function futoBackupsCancelJob(id: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText(`/api/futo-backups/jobs/${encodeURIComponent(id)}`, {
-        ...opts,
-        method: "DELETE"
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchText(`/api/futo-backups/jobs/${encodeURIComponent(id)}`, {
+      ...opts,
+      method: 'DELETE',
+    }),
+  );
 }
 /**
  * Download a job log
  */
-export function futoBackupsDownloadJobLog(id: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchBlob<{
-        status: 200;
-        data: Blob;
+export function futoBackupsDownloadJobLog(
+  id: string,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchBlob<{
+      status: 200;
+      data: Blob;
     }>(`/api/futo-backups/jobs/${encodeURIComponent(id)}/download`, {
-        ...opts
-    }));
+      ...opts,
+    }),
+  );
 }
 /**
  * Download a job support log
  */
-export function futoBackupsDownloadJobSupportLog(id: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchBlob<{
-        status: 200;
-        data: Blob;
-    }>(`/api/futo-backups/jobs/${encodeURIComponent(id)}/support-log/download`, {
-        ...opts
-    }));
+export function futoBackupsDownloadJobSupportLog(
+  id: string,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchBlob<{
+      status: 200;
+      data: Blob;
+    }>(
+      `/api/futo-backups/jobs/${encodeURIComponent(id)}/support-log/download`,
+      {
+        ...opts,
+      },
+    ),
+  );
 }
 /**
  * Get backup onboarding status
  */
 export function futoBackupsOnboardingStatus(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: OnboardingStatusResponseDto;
-    }>("/api/futo-backups/onboarding", {
-        ...opts
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: OnboardingStatusResponseDto;
+    }>('/api/futo-backups/onboarding', {
+      ...opts,
+    }),
+  );
 }
 /**
  * Get the backup recovery key
  */
 export function futoBackupsCurrentRecoveryKey(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: CurrentRecoveryKeyResponse;
-    }>("/api/futo-backups/onboarding/recovery-key", {
-        ...opts
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: CurrentRecoveryKeyResponse;
+    }>('/api/futo-backups/onboarding/recovery-key', {
+      ...opts,
+    }),
+  );
 }
 /**
  * Import a backup recovery key
  */
-export function futoBackupsImportRecoveryKey(importRecoveryKeyRequest: ImportRecoveryKeyRequest, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText("/api/futo-backups/onboarding/recovery-key", oazapfts.json({
+export function futoBackupsImportRecoveryKey(
+  importRecoveryKeyRequest: ImportRecoveryKeyRequest,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchText(
+      '/api/futo-backups/onboarding/recovery-key',
+      oazapfts.json({
         ...opts,
-        method: "PUT",
-        body: importRecoveryKeyRequest
-    })));
+        method: 'PUT',
+        body: importRecoveryKeyRequest,
+      }),
+    ),
+  );
 }
 /**
  * Confirm the backup recovery key
  */
 export function futoBackupsConfirmRecoveryKey(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText("/api/futo-backups/onboarding/recovery-key", {
-        ...opts,
-        method: "POST"
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchText('/api/futo-backups/onboarding/recovery-key', {
+      ...opts,
+      method: 'POST',
+    }),
+  );
 }
 /**
  * Skip optional backup onboarding
  */
-export function futoBackupsSkipOnboardingExtraConfig(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText("/api/futo-backups/onboarding/skip", {
-        ...opts,
-        method: "POST"
-    }));
+export function futoBackupsSkipOnboardingExtraConfig(
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchText('/api/futo-backups/onboarding/skip', {
+      ...opts,
+      method: 'POST',
+    }),
+  );
 }
 /**
  * Enable FUTO Backups telemetry
  */
 export function futoBackupsEnableTelemetry(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText("/api/futo-backups/onboarding/telemetry", {
-        ...opts,
-        method: "POST"
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchText('/api/futo-backups/onboarding/telemetry', {
+      ...opts,
+      method: 'POST',
+    }),
+  );
 }
 /**
  * Continue after a restore
  */
 export function futoBackupsContinueAfterRestore(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: ContinueAfterRestoreResponse;
-    }>("/api/futo-backups/onboarding/restore/continue", {
-        ...opts,
-        method: "POST"
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 201;
+      data: ContinueAfterRestoreResponse;
+    }>('/api/futo-backups/onboarding/restore/continue', {
+      ...opts,
+      method: 'POST',
+    }),
+  );
 }
 /**
  * Report a startup error
  */
 export function futoBackupsReportError(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText("/api/futo-backups/onboarding/report-error", {
-        ...opts,
-        method: "POST"
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchText('/api/futo-backups/onboarding/report-error', {
+      ...opts,
+      method: 'POST',
+    }),
+  );
 }
 /**
  * Create a new backup
  */
-export function futoBackupsCreateRepository(repositoryCreateRequestDto: RepositoryCreateRequestDto, { backend }: {
+export function futoBackupsCreateRepository(
+  repositoryCreateRequestDto: RepositoryCreateRequestDto,
+  {
+    backend,
+  }: {
     backend?: string;
-} = {}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: RepositoryCreateResponseDto;
-    }>(`/api/futo-backups/repository${QS.query(QS.explode({
-        backend
-    }))}`, oazapfts.json({
+  } = {},
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 201;
+      data: RepositoryCreateResponseDto;
+    }>(
+      `/api/futo-backups/repository${QS.query(
+        QS.explode({
+          backend,
+        }),
+      )}`,
+      oazapfts.json({
         ...opts,
-        method: "POST",
-        body: repositoryCreateRequestDto
-    })));
+        method: 'POST',
+        body: repositoryCreateRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * List backups
  */
 export function futoBackupsGetRepositories(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: RepositoryListResponseDto;
-    }>("/api/futo-backups/repository", {
-        ...opts
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: RepositoryListResponseDto;
+    }>('/api/futo-backups/repository', {
+      ...opts,
+    }),
+  );
 }
 /**
  * List remote backups
  */
-export function futoBackupsInspectRepositories({ backend }: {
+export function futoBackupsInspectRepositories(
+  {
+    backend,
+  }: {
     backend?: string;
-} = {}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: RepositoryInspectResponseDto;
-    }>(`/api/futo-backups/repository/inspect${QS.query(QS.explode({
-        backend
-    }))}`, {
-        ...opts
-    }));
+  } = {},
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: RepositoryInspectResponseDto;
+    }>(
+      `/api/futo-backups/repository/inspect${QS.query(
+        QS.explode({
+          backend,
+        }),
+      )}`,
+      {
+        ...opts,
+      },
+    ),
+  );
 }
 /**
  * Update a backup
  */
-export function futoBackupsUpdateRepository(id: string, repositoryUpdateRequestDto: RepositoryUpdateRequestDto, { backend }: {
+export function futoBackupsUpdateRepository(
+  id: string,
+  repositoryUpdateRequestDto: RepositoryUpdateRequestDto,
+  {
+    backend,
+  }: {
     backend?: string;
-} = {}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: RepositoryUpdateResponseDto;
-    }>(`/api/futo-backups/repository/${encodeURIComponent(id)}${QS.query(QS.explode({
-        backend
-    }))}`, oazapfts.json({
+  } = {},
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: RepositoryUpdateResponseDto;
+    }>(
+      `/api/futo-backups/repository/${encodeURIComponent(id)}${QS.query(
+        QS.explode({
+          backend,
+        }),
+      )}`,
+      oazapfts.json({
         ...opts,
-        method: "PATCH",
-        body: repositoryUpdateRequestDto
-    })));
+        method: 'PATCH',
+        body: repositoryUpdateRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * Remove a backup
  */
-export function futoBackupsDeleteRepository(id: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText(`/api/futo-backups/repository/${encodeURIComponent(id)}`, {
+export function futoBackupsDeleteRepository(
+  id: string,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchText(
+      `/api/futo-backups/repository/${encodeURIComponent(id)}`,
+      {
         ...opts,
-        method: "DELETE"
-    }));
+        method: 'DELETE',
+      },
+    ),
+  );
 }
 /**
  * Start a backup
  */
-export function futoBackupsCreateBackup(id: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: JobResponseDto;
+export function futoBackupsCreateBackup(
+  id: string,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 201;
+      data: JobResponseDto;
     }>(`/api/futo-backups/repository/${encodeURIComponent(id)}`, {
-        ...opts,
-        method: "POST"
-    }));
+      ...opts,
+      method: 'POST',
+    }),
+  );
 }
 /**
  * Sync a remote deletion
  */
-export function futoBackupsSyncRepositoryDeletion(id: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: RepositorySyncDeletionResponseDto;
+export function futoBackupsSyncRepositoryDeletion(
+  id: string,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 201;
+      data: RepositorySyncDeletionResponseDto;
     }>(`/api/futo-backups/repository/${encodeURIComponent(id)}/sync-deletion`, {
-        ...opts,
-        method: "POST"
-    }));
+      ...opts,
+      method: 'POST',
+    }),
+  );
 }
 /**
  * Check a repository import
  */
-export function futoBackupsCheckImportRepository(id: string, backend: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: RepositoryCheckImportResponseDto;
-    }>(`/api/futo-backups/repository/${encodeURIComponent(id)}/import${QS.query(QS.explode({
-        backend
-    }))}`, {
-        ...opts
-    }));
+export function futoBackupsCheckImportRepository(
+  id: string,
+  backend: string,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: RepositoryCheckImportResponseDto;
+    }>(
+      `/api/futo-backups/repository/${encodeURIComponent(id)}/import${QS.query(
+        QS.explode({
+          backend,
+        }),
+      )}`,
+      {
+        ...opts,
+      },
+    ),
+  );
 }
 /**
  * Import a repository
  */
-export function futoBackupsImportRepository(id: string, backend: string, repositoryImportRequestDto: RepositoryImportRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: RepositoryCreateResponseDto;
-    }>(`/api/futo-backups/repository/${encodeURIComponent(id)}/import${QS.query(QS.explode({
-        backend
-    }))}`, oazapfts.json({
+export function futoBackupsImportRepository(
+  id: string,
+  backend: string,
+  repositoryImportRequestDto: RepositoryImportRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 201;
+      data: RepositoryCreateResponseDto;
+    }>(
+      `/api/futo-backups/repository/${encodeURIComponent(id)}/import${QS.query(
+        QS.explode({
+          backend,
+        }),
+      )}`,
+      oazapfts.json({
         ...opts,
-        method: "POST",
-        body: repositoryImportRequestDto
-    })));
+        method: 'POST',
+        body: repositoryImportRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * Change the primary backend
  */
-export function futoBackupsReconfigureRepositoryPrimaryBackend(id: string, repositoryPrimaryBackendReconfigureRequestDto: RepositoryPrimaryBackendReconfigureRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: RepositoryCreateResponseDto;
-    }>(`/api/futo-backups/repository/${encodeURIComponent(id)}/backend`, oazapfts.json({
+export function futoBackupsReconfigureRepositoryPrimaryBackend(
+  id: string,
+  repositoryPrimaryBackendReconfigureRequestDto: RepositoryPrimaryBackendReconfigureRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: RepositoryCreateResponseDto;
+    }>(
+      `/api/futo-backups/repository/${encodeURIComponent(id)}/backend`,
+      oazapfts.json({
         ...opts,
-        method: "PUT",
-        body: repositoryPrimaryBackendReconfigureRequestDto
-    })));
+        method: 'PUT',
+        body: repositoryPrimaryBackendReconfigureRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * List snapshots
  */
-export function futoBackupsGetSnapshots(id: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: ListSnapshotsResponseDto;
+export function futoBackupsGetSnapshots(
+  id: string,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: ListSnapshotsResponseDto;
     }>(`/api/futo-backups/repository/${encodeURIComponent(id)}/snapshots`, {
-        ...opts
-    }));
+      ...opts,
+    }),
+  );
 }
 /**
  * Prune a repository
  */
-export function futoBackupsPruneRepository(id: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: JobResponseDto;
-    }>(`/api/futo-backups/repository/${encodeURIComponent(id)}/snapshots/prune`, {
+export function futoBackupsPruneRepository(
+  id: string,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 201;
+      data: JobResponseDto;
+    }>(
+      `/api/futo-backups/repository/${encodeURIComponent(id)}/snapshots/prune`,
+      {
         ...opts,
-        method: "POST"
-    }));
+        method: 'POST',
+      },
+    ),
+  );
 }
 /**
  * Restore a snapshot
  */
-export function futoBackupsRestoreSnapshot(id: string, snapshot: string, repositorySnapshotRestoreRequestDto: RepositorySnapshotRestoreRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: JobResponseDto;
-    }>(`/api/futo-backups/repository/${encodeURIComponent(id)}/snapshots/${encodeURIComponent(snapshot)}`, oazapfts.json({
+export function futoBackupsRestoreSnapshot(
+  id: string,
+  snapshot: string,
+  repositorySnapshotRestoreRequestDto: RepositorySnapshotRestoreRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 201;
+      data: JobResponseDto;
+    }>(
+      `/api/futo-backups/repository/${encodeURIComponent(id)}/snapshots/${encodeURIComponent(snapshot)}`,
+      oazapfts.json({
         ...opts,
-        method: "POST",
-        body: repositorySnapshotRestoreRequestDto
-    })));
+        method: 'POST',
+        body: repositorySnapshotRestoreRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * Delete a snapshot
  */
-export function futoBackupsForgetSnapshot(id: string, snapshot: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: ListSnapshotsResponseDto;
-    }>(`/api/futo-backups/repository/${encodeURIComponent(id)}/snapshots/${encodeURIComponent(snapshot)}`, {
+export function futoBackupsForgetSnapshot(
+  id: string,
+  snapshot: string,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: ListSnapshotsResponseDto;
+    }>(
+      `/api/futo-backups/repository/${encodeURIComponent(id)}/snapshots/${encodeURIComponent(snapshot)}`,
+      {
         ...opts,
-        method: "DELETE"
-    }));
+        method: 'DELETE',
+      },
+    ),
+  );
 }
 /**
  * Restore from snapshot
  */
-export function futoBackupsRestoreFromPoint(id: string, snapshot: string, backend: string, repositorySnapshotRestoreFromPointRequestDto: RepositorySnapshotRestoreFromPointRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: JobResponseDto;
-    }>(`/api/futo-backups/repository/${encodeURIComponent(id)}/snapshots/${encodeURIComponent(snapshot)}/restore-from-point${QS.query(QS.explode({
-        backend
-    }))}`, oazapfts.json({
+export function futoBackupsRestoreFromPoint(
+  id: string,
+  snapshot: string,
+  backend: string,
+  repositorySnapshotRestoreFromPointRequestDto: RepositorySnapshotRestoreFromPointRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 201;
+      data: JobResponseDto;
+    }>(
+      `/api/futo-backups/repository/${encodeURIComponent(id)}/snapshots/${encodeURIComponent(snapshot)}/restore-from-point${QS.query(
+        QS.explode({
+          backend,
+        }),
+      )}`,
+      oazapfts.json({
         ...opts,
-        method: "POST",
-        body: repositorySnapshotRestoreFromPointRequestDto
-    })));
+        method: 'POST',
+        body: repositorySnapshotRestoreFromPointRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * List snapshot files
  */
-export function futoBackupsGetSnapshotListing(id: string, snapshot: string, { path }: {
+export function futoBackupsGetSnapshotListing(
+  id: string,
+  snapshot: string,
+  {
+    path,
+  }: {
     path?: string;
-} = {}, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: FilesystemListingResponseDto;
-    }>(`/api/futo-backups/repository/${encodeURIComponent(id)}/snapshots/${encodeURIComponent(snapshot)}/listing${QS.query(QS.explode({
-        path
-    }))}`, {
-        ...opts
-    }));
+  } = {},
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: FilesystemListingResponseDto;
+    }>(
+      `/api/futo-backups/repository/${encodeURIComponent(id)}/snapshots/${encodeURIComponent(snapshot)}/listing${QS.query(
+        QS.explode({
+          path,
+        }),
+      )}`,
+      {
+        ...opts,
+      },
+    ),
+  );
 }
 /**
  * List restic endpoints
  */
 export function futoBackupsGetResticEndpoints(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: ResticEndpointListResponseDto;
-    }>("/api/futo-backups/restic-endpoint", {
-        ...opts
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: ResticEndpointListResponseDto;
+    }>('/api/futo-backups/restic-endpoint', {
+      ...opts,
+    }),
+  );
 }
 /**
  * Create a restic endpoint
  */
-export function futoBackupsCreateResticEndpoint(resticEndpointCreateRequestDto: ResticEndpointCreateRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: ResticEndpointSecretResponseDto;
-    }>("/api/futo-backups/restic-endpoint", oazapfts.json({
+export function futoBackupsCreateResticEndpoint(
+  resticEndpointCreateRequestDto: ResticEndpointCreateRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 201;
+      data: ResticEndpointSecretResponseDto;
+    }>(
+      '/api/futo-backups/restic-endpoint',
+      oazapfts.json({
         ...opts,
-        method: "POST",
-        body: resticEndpointCreateRequestDto
-    })));
+        method: 'POST',
+        body: resticEndpointCreateRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * List repositories a restic endpoint can serve
  */
-export function futoBackupsGetResticEndpointRepositories(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: ResticEndpointRepositoryListResponseDto;
-    }>("/api/futo-backups/restic-endpoint/repositories", {
-        ...opts
-    }));
+export function futoBackupsGetResticEndpointRepositories(
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: ResticEndpointRepositoryListResponseDto;
+    }>('/api/futo-backups/restic-endpoint/repositories', {
+      ...opts,
+    }),
+  );
 }
 /**
  * Rotate a restic endpoint secret
  */
-export function futoBackupsRotateResticEndpointSecret(id: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: ResticEndpointSecretResponseDto;
+export function futoBackupsRotateResticEndpointSecret(
+  id: string,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 201;
+      data: ResticEndpointSecretResponseDto;
     }>(`/api/futo-backups/restic-endpoint/${encodeURIComponent(id)}/secret`, {
-        ...opts,
-        method: "POST"
-    }));
+      ...opts,
+      method: 'POST',
+    }),
+  );
 }
 /**
  * Delete a restic endpoint
  */
-export function futoBackupsRemoveResticEndpoint(id: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText(`/api/futo-backups/restic-endpoint/${encodeURIComponent(id)}`, {
+export function futoBackupsRemoveResticEndpoint(
+  id: string,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchText(
+      `/api/futo-backups/restic-endpoint/${encodeURIComponent(id)}`,
+      {
         ...opts,
-        method: "DELETE"
-    }));
+        method: 'DELETE',
+      },
+    ),
+  );
 }
 /**
  * Create a schedule
  */
-export function futoBackupsCreateSchedule(scheduleCreateRequestDto: ScheduleCreateRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 201;
-        data: ScheduleCreateResponseDto;
-    }>("/api/futo-backups/schedule", oazapfts.json({
+export function futoBackupsCreateSchedule(
+  scheduleCreateRequestDto: ScheduleCreateRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 201;
+      data: ScheduleCreateResponseDto;
+    }>(
+      '/api/futo-backups/schedule',
+      oazapfts.json({
         ...opts,
-        method: "POST",
-        body: scheduleCreateRequestDto
-    })));
+        method: 'POST',
+        body: scheduleCreateRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * List schedules
  */
 export function futoBackupsGetSchedules(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: ScheduleListResponseDto;
-    }>("/api/futo-backups/schedule", {
-        ...opts
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: ScheduleListResponseDto;
+    }>('/api/futo-backups/schedule', {
+      ...opts,
+    }),
+  );
 }
 /**
  * Update a schedule
  */
-export function futoBackupsUpdateSchedule(id: string, scheduleUpdateRequestDto: ScheduleUpdateRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: ScheduleUpdateResponseDto;
-    }>(`/api/futo-backups/schedule/${encodeURIComponent(id)}`, oazapfts.json({
+export function futoBackupsUpdateSchedule(
+  id: string,
+  scheduleUpdateRequestDto: ScheduleUpdateRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: ScheduleUpdateResponseDto;
+    }>(
+      `/api/futo-backups/schedule/${encodeURIComponent(id)}`,
+      oazapfts.json({
         ...opts,
-        method: "PATCH",
-        body: scheduleUpdateRequestDto
-    })));
+        method: 'PATCH',
+        body: scheduleUpdateRequestDto,
+      }),
+    ),
+  );
 }
 /**
  * Delete a schedule
  */
-export function futoBackupsRemoveSchedule(id: string, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText(`/api/futo-backups/schedule/${encodeURIComponent(id)}`, {
-        ...opts,
-        method: "DELETE"
-    }));
+export function futoBackupsRemoveSchedule(
+  id: string,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchText(`/api/futo-backups/schedule/${encodeURIComponent(id)}`, {
+      ...opts,
+      method: 'DELETE',
+    }),
+  );
 }
 /**
  * Get support mode
  */
 export function futoBackupsGetSupportMode(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: SupportModeResponseDto;
-    }>("/api/futo-backups/support-mode", {
-        ...opts
-    }));
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: SupportModeResponseDto;
+    }>('/api/futo-backups/support-mode', {
+      ...opts,
+    }),
+  );
 }
 /**
  * Update support mode
  */
-export function futoBackupsUpdateSupportMode(supportModeUpdateRequestDto: SupportModeUpdateRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: SupportModeResponseDto;
-    }>("/api/futo-backups/support-mode", oazapfts.json({
+export function futoBackupsUpdateSupportMode(
+  supportModeUpdateRequestDto: SupportModeUpdateRequestDto,
+  opts?: Oazapfts.RequestOpts,
+) {
+  return oazapfts.ok(
+    oazapfts.fetchJson<{
+      status: 200;
+      data: SupportModeResponseDto;
+    }>(
+      '/api/futo-backups/support-mode',
+      oazapfts.json({
         ...opts,
-        method: "PUT",
-        body: supportModeUpdateRequestDto
-    })));
+        method: 'PUT',
+        body: supportModeUpdateRequestDto,
+      }),
+    ),
+  );
 }

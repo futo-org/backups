@@ -54,8 +54,8 @@
   const onRepositoryChange = (value: string) => {
     repositoryId = value;
     const selected = repositories.find((repository) => repository.id === value);
-    if (selected && !nameEdited) {
-      name = toResticEndpointName(selected.name);
+    if (!nameEdited) {
+      name = selected ? toResticEndpointName(selected.name) : "";
     }
   };
 
@@ -93,6 +93,7 @@
 
     <Field
       label={$t`Name`}
+      invalid={name !== "" && !namePattern.test(name)}
       description={existing
         ? $t`Lowercase letters, digits, dashes and underscores. It becomes the username in the restic URL.`
         : $t`Lowercase letters, digits, dashes and underscores. It becomes the username in the restic URL and the repository name in FUTO Backups.`}

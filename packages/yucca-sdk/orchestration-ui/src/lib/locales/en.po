@@ -2511,6 +2511,10 @@ msgstr "Open the Backups page on your Immich server to enable FUTO Backups."
 msgid "Options"
 msgstr "Options"
 
+#: src/lib/components/ui/StackListItem.svelte
+msgid "Options for {title}"
+msgstr "Options for {title}"
+
 #: src/lib/components/dashboard/DashboardPage.svelte
 msgid "Overview"
 msgstr "Overview"

@@ -85,7 +85,9 @@
     {#if hasActions(actions)}
       <ContextMenuButton
         icon={mdiDotsVertical}
-        aria-label={$t`Options`}
+        aria-label={title
+          ? $t({ message: "Options for {title}", values: { title } })
+          : $t`Options`}
         items={actions}
         variant="ghost"
         color="secondary"

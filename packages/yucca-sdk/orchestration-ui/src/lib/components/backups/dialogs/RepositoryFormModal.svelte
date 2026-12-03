@@ -109,7 +109,7 @@
 
 <FormModal icon={modalIcon()}
   title={repository
-    ? $t({ message: "Configure {name}", values: { name } })
+    ? $t({ message: "Configure {name}", values: { name: repository.name } })
     : $t`Create backup`}
   size="large"
   disabled={pending}

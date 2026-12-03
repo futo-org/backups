@@ -261,8 +261,8 @@ export const useReconfigureRepositoryPrimaryBackend = () =>
 
 export const handleCreateBackup = async (id: string) => {
   try {
-    toastManager.info(gt`Started backup`);
     const response = await sdk.futoBackupsCreateBackup(id);
+    toastManager.info(gt`Started backup`);
     void modalManager.open(ViewStatusModal, {
       jobId: response.jobId,
       onRetry: () => void handleCreateBackup(id),
@@ -276,8 +276,8 @@ export const handleCreateBackup = async (id: string) => {
 
 export const handlePruneRepository = async (id: string) => {
   try {
-    toastManager.info(gt`Cleaning up old backups`);
     const response = await sdk.futoBackupsPruneRepository(id);
+    toastManager.info(gt`Cleaning up old backups`);
     void modalManager.open(ViewStatusModal, {
       jobId: response.jobId,
       onRetry: () => void handlePruneRepository(id),
