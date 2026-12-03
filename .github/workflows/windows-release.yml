@@ -161,6 +161,7 @@ jobs:
     environment: windows-release
     permissions:
       contents: write
+      id-token: write
     defaults:
       run:
         shell: bash
@@ -194,11 +195,36 @@ jobs:
             exit 1
           fi
 
+      - name: Check the signing role
+        env:
+          WINDOWS_CODE_SIGNING__AWS_GITHUB_ROLE_ARN: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_GITHUB_ROLE_ARN }}
+          WINDOWS_CODE_SIGNING__AWS_REGION: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_REGION }}
+        run: |
+          set -euo pipefail
+          for name in WINDOWS_CODE_SIGNING__AWS_GITHUB_ROLE_ARN WINDOWS_CODE_SIGNING__AWS_REGION; do
+            case "${!name}" in
+              '' | REPLACE_ME)
+                echo "::error::the windows-release environment is missing $name"
+                exit 1
+                ;;
+            esac
+          done
+
+      - name: Assume the signing role
+        id: signing-role
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_GITHUB_ROLE_ARN }}
+          aws-region: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_REGION }}
+          output-credentials: true
+          output-env-credentials: false
+
       - name: Check code signing
         env:
           WINDOWS_CODE_SIGNING__AWS_REGION: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_REGION }}
-          WINDOWS_CODE_SIGNING__AWS_ACCESS_KEY_ID: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_ACCESS_KEY_ID }}
-          WINDOWS_CODE_SIGNING__AWS_SECRET_ACCESS_KEY: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_SECRET_ACCESS_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ steps.signing-role.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.signing-role.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.signing-role.outputs.aws-session-token }}
           WINDOWS_CODE_SIGNING__KMS_KEY_ALIAS: ${{ secrets.WINDOWS_CODE_SIGNING__KMS_KEY_ALIAS }}
           WINDOWS_CODE_SIGNING__CERTIFICATE_CHAIN: ${{ secrets.WINDOWS_CODE_SIGNING__CERTIFICATE_CHAIN }}
           WINDOWS_CODE_SIGNING__TIMESTAMP_URL: ${{ secrets.WINDOWS_CODE_SIGNING__TIMESTAMP_URL }}
@@ -219,8 +245,9 @@ jobs:
         working-directory: packages/windows-app
         env:
           WINDOWS_CODE_SIGNING__AWS_REGION: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_REGION }}
-          WINDOWS_CODE_SIGNING__AWS_ACCESS_KEY_ID: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_ACCESS_KEY_ID }}
-          WINDOWS_CODE_SIGNING__AWS_SECRET_ACCESS_KEY: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_SECRET_ACCESS_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ steps.signing-role.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.signing-role.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.signing-role.outputs.aws-session-token }}
           WINDOWS_CODE_SIGNING__KMS_KEY_ALIAS: ${{ secrets.WINDOWS_CODE_SIGNING__KMS_KEY_ALIAS }}
           WINDOWS_CODE_SIGNING__CERTIFICATE_CHAIN: ${{ secrets.WINDOWS_CODE_SIGNING__CERTIFICATE_CHAIN }}
           WINDOWS_CODE_SIGNING__TIMESTAMP_URL: ${{ secrets.WINDOWS_CODE_SIGNING__TIMESTAMP_URL }}

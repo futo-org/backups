@@ -53,8 +53,9 @@ covers the packages.
 these values, which releases read from the `windows-release` environment:
 
 - `WINDOWS_CODE_SIGNING__AWS_REGION`
-- `WINDOWS_CODE_SIGNING__AWS_ACCESS_KEY_ID`
-- `WINDOWS_CODE_SIGNING__AWS_SECRET_ACCESS_KEY`
 - `WINDOWS_CODE_SIGNING__KMS_KEY_ALIAS`
 - `WINDOWS_CODE_SIGNING__CERTIFICATE_CHAIN`, the PEM text of the chain
 - `WINDOWS_CODE_SIGNING__TIMESTAMP_URL`
+
+It also needs an AWS session in `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`. Releases get one
+by assuming `WINDOWS_CODE_SIGNING__AWS_GITHUB_ROLE_ARN` through GitHub OIDC.

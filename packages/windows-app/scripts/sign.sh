@@ -12,8 +12,8 @@ package=$(cd "$(dirname "$0")/.." && pwd)
 jsign="$package/build/jsign/jsign-$jsign_version.jar"
 
 missing=
-for name in AWS_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY KMS_KEY_ALIAS CERTIFICATE_CHAIN TIMESTAMP_URL; do
-  name=WINDOWS_CODE_SIGNING__$name
+for name in WINDOWS_CODE_SIGNING__AWS_REGION WINDOWS_CODE_SIGNING__KMS_KEY_ALIAS WINDOWS_CODE_SIGNING__CERTIFICATE_CHAIN \
+  WINDOWS_CODE_SIGNING__TIMESTAMP_URL AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN; do
   case "${!name:-}" in '' | REPLACE_ME) missing="$missing $name" ;; esac
 done
 if [ -n "$missing" ]; then
@@ -28,12 +28,8 @@ if ! sha256sum -c --status - <<< "$jsign_checksum" 2> /dev/null; then
 fi
 sha256sum -c --quiet - <<< "$jsign_checksum"
 
-session=$(AWS_ACCESS_KEY_ID="$WINDOWS_CODE_SIGNING__AWS_ACCESS_KEY_ID" \
-  AWS_SECRET_ACCESS_KEY="$WINDOWS_CODE_SIGNING__AWS_SECRET_ACCESS_KEY" \
-  aws sts get-session-token --duration-seconds 900 --region "$WINDOWS_CODE_SIGNING__AWS_REGION" \
-  --query 'join(`|`, Credentials.[AccessKeyId, SecretAccessKey, SessionToken])' --output text)
-
 if [ "$1" = --check ]; then
+  aws sts get-caller-identity --region "$WINDOWS_CODE_SIGNING__AWS_REGION" > /dev/null
   exit 0
 fi
 
@@ -41,7 +37,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 printf '%s\n' "$WINDOWS_CODE_SIGNING__CERTIFICATE_CHAIN" > "$work/fullchain.pem"
 
-JSIGN_STOREPASS=${session%$'\r'} AWS_USE_FIPS_ENDPOINT=true java -jar "$jsign" \
+JSIGN_STOREPASS="$AWS_ACCESS_KEY_ID|$AWS_SECRET_ACCESS_KEY|$AWS_SESSION_TOKEN" AWS_USE_FIPS_ENDPOINT=true java -jar "$jsign" \
   --storetype AWS \
   --keystore "$WINDOWS_CODE_SIGNING__AWS_REGION" \
   --storepass env:JSIGN_STOREPASS \
