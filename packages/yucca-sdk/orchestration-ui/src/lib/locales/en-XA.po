@@ -1145,6 +1145,10 @@ msgid "Delete old backups"
 msgstr ""
 
 #: src/lib/services/repository.service.ts
+msgid "Delete on FUTO Backups"
+msgstr ""
+
+#: src/lib/services/repository.service.ts
 msgid "Delete repository"
 msgstr ""
 
@@ -1466,6 +1470,10 @@ msgstr ""
 
 #: src/lib/services/session.service.ts
 msgid "Failed to log in"
+msgstr ""
+
+#: src/lib/services/repository.service.ts
+msgid "Failed to open FUTO Backups"
 msgstr ""
 
 #: src/lib/services/schedule.service.ts

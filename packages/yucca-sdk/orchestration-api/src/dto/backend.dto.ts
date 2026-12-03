@@ -12,6 +12,10 @@ export const BackendSchema = z
     isOnline: z.boolean(),
     error: z.string().optional(),
     email: z.string().optional().describe('Email of the FUTO Backups account this server is linked to'),
+    webUrl: z
+      .string()
+      .optional()
+      .describe('FUTO Backups web app where the linked account is managed, for backups not held by this server'),
   })
   .meta({ id: 'BackendDto' });
 

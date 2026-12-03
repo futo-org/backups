@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { Backend } from '../backends/backend.js';
 import { createBackend } from '../backends/createBackend.js';
 import { YuccaBackend } from '../backends/yucca.backend.js';
 import { REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
@@ -46,9 +47,9 @@ export class BackendService {
   async getBackends(): Promise<BackendsResponseDto> {
     const backends = await this.repository.getBackends();
 
+    const instances = backends.map((backend) => createBackend(backend.configuration));
     const statuses = await Promise.all(
-      backends.map((backend) => {
-        const instance = createBackend(backend.configuration);
+      instances.map((instance) => {
         const check =
           instance instanceof YuccaBackend
             ? instance.getAuth().then(({ email }) => ({ email, error: undefined }))
@@ -56,6 +57,7 @@ export class BackendService {
         return check.catch((error) => ({ email: undefined, error }));
       }),
     );
+    const webUrls = await Promise.all(instances.map((instance) => this.getWebUrl(instance)));
 
     return {
       backends: backends.map((backend, idx) => ({
@@ -70,8 +72,21 @@ export class BackendService {
         isOnline: statuses[idx].error === undefined,
         error: statuses[idx].error,
         email: statuses[idx].email,
+        webUrl: webUrls[idx],
       })),
     };
+  }
+
+  private async getWebUrl(instance: Backend) {
+    if (!(instance instanceof YuccaBackend)) {
+      return;
+    }
+
+    try {
+      return await instance.getBaseUrl();
+    } catch {
+      return;
+    }
   }
 
   async isCloudFeatureEnabled(feature: string): Promise<boolean> {

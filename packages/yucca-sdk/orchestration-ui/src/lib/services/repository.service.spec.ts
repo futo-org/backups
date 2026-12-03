@@ -5,7 +5,9 @@ import { SocketEvent } from '$lib/events';
 import type { LocalRepositoryDto, YuccaJobStatus } from '$lib/fetch-client';
 import { queryClient } from '$lib/query-client';
 import {
+  getRepositoryActions,
   handleDeleteRepository,
+  handleOpenWebApp,
   repositoryKeys,
   useBackupStateEventHandler,
 } from '$lib/services/repository.service';
@@ -15,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$lib', () => ({
   sdk: {
     futoBackupsCreateTicket: vi.fn(),
+    futoBackupsGetBackends: vi.fn(),
     futoBackupsDeleteRepository: vi.fn(),
     futoBackupsSyncRepositoryDeletion: vi.fn(),
   },
@@ -193,6 +196,105 @@ const backupUpdate = (status: YuccaJobStatus, times = {}) =>
     repositoryId: 'repository-1',
     job: { name: 'repository-backup' as const, status, ...times },
   });
+
+const onFutoBackups = (configured: boolean) =>
+  ({
+    id: 'repository',
+    name: 'Photos',
+    backends: {
+      primary: { id: 'cloud', type: 'yucca', online: true },
+      secondary: [],
+    },
+    configuration: configured ? { paths: [] } : undefined,
+  }) as never as LocalRepositoryDto;
+
+describe('getRepositoryActions', () => {
+  const t = ((descriptor: { message?: string }) =>
+    descriptor.message ?? '') as never;
+
+  it('deletes a backup this server holds', () => {
+    const { Delete, DeleteOnWebApp } = getRepositoryActions(
+      onFutoBackups(true),
+      t,
+      true,
+    );
+
+    expect(Delete.$if?.()).toBe(true);
+    expect(DeleteOnWebApp.$if?.()).toBe(false);
+  });
+
+  it('sends a backup this server does not hold to the web app instead of deleting it', () => {
+    const { Delete, DeleteOnWebApp } = getRepositoryActions(
+      onFutoBackups(false),
+      t,
+      true,
+    );
+
+    expect(Delete.$if?.()).toBe(false);
+    expect(DeleteOnWebApp.$if?.()).toBe(true);
+  });
+
+  it('deletes from the web app, where backups have no local backends', () => {
+    const { Delete, DeleteOnWebApp } = getRepositoryActions(
+      { id: 'repository', name: 'Photos' } as never as LocalRepositoryDto,
+      t,
+      false,
+    );
+
+    expect(Delete.$if?.()).toBe(true);
+    expect(DeleteOnWebApp.$if?.()).toBe(false);
+  });
+});
+
+describe('handleOpenWebApp', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal('window', { open: vi.fn() });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("opens the backups page of the backend's web app", async () => {
+    vi.mocked(sdk.futoBackupsGetBackends).mockResolvedValue({
+      backends: [
+        {
+          id: 'cloud',
+          type: 'yucca',
+          description: 'FUTO Backups',
+          isOnline: true,
+          webUrl: 'https://backups.futo.cloud',
+        },
+      ],
+    });
+
+    await handleOpenWebApp('cloud');
+
+    expect(window.open).toHaveBeenCalledWith(
+      'https://backups.futo.cloud/dashboard/backups',
+      '_blank',
+    );
+  });
+
+  it('reports a backend without a known web app', async () => {
+    vi.mocked(sdk.futoBackupsGetBackends).mockResolvedValue({
+      backends: [
+        {
+          id: 'cloud',
+          type: 'yucca',
+          description: 'FUTO Backups',
+          isOnline: false,
+        },
+      ],
+    });
+
+    await handleOpenWebApp('cloud');
+
+    expect(window.open).not.toHaveBeenCalled();
+    expect(toastManager.danger).toHaveBeenCalled();
+  });
+});
 
 describe('useBackupStateEventHandler', () => {
   const repository = {

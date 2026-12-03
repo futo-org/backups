@@ -41,6 +41,7 @@ describe(BackendService.name, () => {
           isOnline: true,
           error: undefined,
           email: 'user@example.com',
+          webUrl: 'https://backups.test',
         },
       ]);
     });
@@ -53,7 +54,12 @@ describe(BackendService.name, () => {
         { id: 'cloud', configuration: cloudConfiguration },
       ]).getBackends();
 
-      expect(backends[0]).toMatchObject({ isOnline: false, error, email: undefined });
+      expect(backends[0]).toMatchObject({
+        isOnline: false,
+        error,
+        email: undefined,
+        webUrl: 'https://backups.test',
+      });
     });
   });
 

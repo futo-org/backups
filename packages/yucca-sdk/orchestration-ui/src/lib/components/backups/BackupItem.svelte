@@ -38,6 +38,7 @@
     Import,
     MetricsHistory,
     Delete,
+    DeleteOnWebApp,
   } = $derived(getRepositoryActions(repository, $t, local));
 
   const ViewProgress: ActionItem = $derived({
@@ -61,6 +62,7 @@
     Import,
     MetricsHistory,
     Delete,
+    DeleteOnWebApp,
   ]}
 >
   {#snippet icon()}

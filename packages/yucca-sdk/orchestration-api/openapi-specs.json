@@ -2149,6 +2149,10 @@
           "email": {
             "description": "Email of the FUTO Backups account this server is linked to",
             "type": "string"
+          },
+          "webUrl": {
+            "description": "FUTO Backups web app where the linked account is managed, for backups not held by this server",
+            "type": "string"
           }
         },
         "required": [

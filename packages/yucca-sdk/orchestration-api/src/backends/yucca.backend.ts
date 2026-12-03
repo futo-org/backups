@@ -35,9 +35,13 @@ export class YuccaBackend extends Backend {
     super(configuration);
   }
 
+  async getBaseUrl() {
+    return this.configuration.url ?? (await yuccaWellKnown.getBaseUrl());
+  }
+
   private async getRequestOptions() {
     return {
-      baseUrl: this.configuration.url ?? (await yuccaWellKnown.getBaseUrl()),
+      baseUrl: await this.getBaseUrl(),
       headers: {
         cookie: `${CookieName.YuccaAccessToken}=${this.configuration.accessToken}`,
       },
