@@ -17,7 +17,13 @@ import { SupportModeService } from '../services/supportMode.service.js';
 import { TelemetryService } from '../services/telemetry.service.js';
 import type { BackupJobs } from '../utils/backupState.js';
 import { explainConnectivityFailure } from '../utils/connectivity.js';
-import { getJobStatus, LeadershipLostError, TaskCancelledError, writeError } from '../utils/errors.js';
+import {
+  getJobStatus,
+  LeadershipLostError,
+  ShutdownInterruptedError,
+  TaskCancelledError,
+  writeError,
+} from '../utils/errors.js';
 import type { JobHandler, JobItem } from '../utils/types.js';
 import { DatabaseRepository } from './database.repository.js';
 import { LoggingRepository } from './logging.repository.js';
@@ -628,7 +634,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
 
   async beforeApplicationShutdown() {
     this.stopped = true;
-    this.running?.controller.abort(new TaskCancelledError());
+    this.running?.controller.abort(new ShutdownInterruptedError());
     await this.dispatching;
   }
 

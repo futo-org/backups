@@ -60,12 +60,14 @@ processed:
 
 **Resume promptly and rely on restic's own deduplication.** Never write extra snapshots.
 
-On startup, and whenever an instance takes over leadership, every repository whose latest backup is `incomplete` gets
-a backup re-queued after a delay. The delay starts at 1 minute and doubles for each consecutive interrupted run that
+A backup stopped by a graceful shutdown (`docker stop`, Nest shutdown hooks) is persisted as `incomplete`, like one
+cut off by a crash or a lost leadership; only an explicit user cancel stays `cancelled`. On startup, and whenever an
+instance takes over leadership, every repository whose latest backup is `incomplete` gets a backup re-queued after a
+delay. The delay starts at 1 minute and doubles for each consecutive interrupted run that
 lasted under 10 minutes (one that saved no index, which points at a crash loop rather than a restart). It is capped at
 1 hour. The resumed job is flagged (`JobDto.resumed`), notes `Resumed after interruption` in its log, and shows it in
-the UI. Nothing is resumed if another backup was queued meanwhile, if the repository is gone, or if every schedule
-containing it is paused.
+the UI. Nothing is resumed if another backup was queued meanwhile, if the repository is gone or restore-only, or if every
+schedule containing it is paused.
 
 Rejected: **checkpoint snapshots**. restic has no checkpoint mode. Emulating one means the orchestrator backs up
 growing subsets (with excludes or path subsets) as interim snapshots, each used as the parent of the next, so a resume

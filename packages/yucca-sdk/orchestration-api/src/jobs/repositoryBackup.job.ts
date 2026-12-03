@@ -190,7 +190,7 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
         },
       });
 
-      if (lastBackupStatus !== TaskStatus.Cancelled && !pruneQueued) {
+      if (lastBackupStatus !== TaskStatus.Cancelled && lastBackupStatus !== TaskStatus.Incomplete && !pruneQueued) {
         await this.jobs.queue({ name: JobName.RepositorySyncMetrics, data: { repositoryId } });
       }
 

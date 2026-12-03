@@ -494,6 +494,21 @@ describe(ScheduleService.name, () => {
       expect(await decision(active)).toBe('queued');
     });
 
+    it('leaves restore-only repositories alone', async () => {
+      const repositoryId = await createRepositoryWithBackups({ status: JobStatus.Incomplete, ranFor: minutesToMs(90) });
+      await db
+        .updateTable('futo_backups_repositories')
+        .set({ restoreOnly: true })
+        .where('id', '=', repositoryId)
+        .execute();
+
+      await resumer.resumeInterruptedBackups();
+      await jest.advanceTimersByTimeAsync(RESUME_BASE_DELAY_MS);
+
+      expect(await decision(repositoryId)).toBe('the repository is restore-only');
+      expect(await getQueuedBackups(repositoryId)).toEqual([]);
+    });
+
     it('waits on one resume per repository however often leadership is reconciled', async () => {
       const repositoryId = await createRepositoryWithBackups({ status: JobStatus.Incomplete, ranFor: minutesToMs(90) });
 

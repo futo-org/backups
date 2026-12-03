@@ -56,6 +56,15 @@ export class LeadershipLostError extends Error {
   }
 }
 
+export class ShutdownInterruptedError extends Error {
+  constructor() {
+    super('Interrupted because the server shut down');
+  }
+}
+
+const isInterruption = (error: unknown) =>
+  error instanceof LeadershipLostError || error instanceof ShutdownInterruptedError;
+
 export class TaskWarningsError extends AggregateError {
   constructor(errors: Error[]) {
     super(errors, 'Task finished with warnings');
@@ -75,6 +84,10 @@ export function getTaskStatus(error?: unknown): TaskStatus {
     return TaskStatus.Cancelled;
   }
 
+  if (isInterruption(error)) {
+    return TaskStatus.Incomplete;
+  }
+
   if (error instanceof ResticBackupCommandCouldNotReadSourceDataError || error instanceof TaskWarningsError) {
     return TaskStatus.Warn;
   }
@@ -91,7 +104,7 @@ export function getJobStatus(error?: unknown): JobStatus {
     return JobStatus.Cancelled;
   }
 
-  if (error instanceof LeadershipLostError) {
+  if (isInterruption(error)) {
     return JobStatus.Incomplete;
   }
 
