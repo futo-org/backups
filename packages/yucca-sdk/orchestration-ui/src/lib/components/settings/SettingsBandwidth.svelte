@@ -11,7 +11,9 @@
     useConfig,
     useUpdateConfig,
   } from "$lib/services/config.service";
+  import { getReadableErrorMessage } from "$lib/utils/handle-error";
   import {
+    Alert,
     Button,
     Field,
     HStack,
@@ -82,6 +84,10 @@
   <Stack gap={4} class="pt-2">
     {#if config.isLoading}
       <LoadingSpinner />
+    {:else if config.isError}
+      <Alert color="danger"
+        >{getReadableErrorMessage(config.error)}</Alert
+      >
     {:else}
       <Field
         label={$t`Upload speed`}
