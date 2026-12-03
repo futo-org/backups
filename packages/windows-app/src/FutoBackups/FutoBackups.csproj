@@ -32,8 +32,8 @@
     <ProjectReference Include="..\FutoBackups.Core\FutoBackups.Core.csproj" />
   </ItemGroup>
 
-  <ItemGroup Condition="Exists('..\..\packaging\update-public-key.pem')">
-    <EmbeddedResource Include="..\..\packaging\update-public-key.pem" LogicalName="UpdatePublicKey" />
+  <ItemGroup Condition="Exists('..\..\packaging\update-public-key.txt')">
+    <EmbeddedResource Include="..\..\packaging\update-public-key.txt" LogicalName="UpdatePublicKey" />
   </ItemGroup>
 
   <PropertyGroup>

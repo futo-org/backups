@@ -185,7 +185,7 @@ jobs:
           WINDOWS_UPDATE_PRIVATE_KEY: ${{ secrets.WINDOWS_UPDATE_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          public=packages/windows-app/packaging/update-public-key.pem
+          public=packages/windows-app/packaging/update-public-key.txt
           case "$WINDOWS_UPDATE_PRIVATE_KEY" in
             '' | REPLACE_ME)
               if [ -s "$public" ]; then
@@ -250,19 +250,10 @@ jobs:
 
       - name: Sign the update feeds
         if: steps.key.outputs.present == 'true'
+        working-directory: packages/windows-app
         env:
           WINDOWS_UPDATE_PRIVATE_KEY: ${{ secrets.WINDOWS_UPDATE_PRIVATE_KEY }}
-        run: |
-          set -euo pipefail
-          umask 077
-          printf '%s\n' "$WINDOWS_UPDATE_PRIVATE_KEY" > "$RUNNER_TEMP/update.key"
-          public=packages/windows-app/packaging/update-public-key.pem
-          for feed in "$OUT_DIR"/win-*/releases.win-*.json; do
-            openssl dgst -sha256 -sign "$RUNNER_TEMP/update.key" "$feed" | openssl base64 -A > "$feed.sig"
-            openssl base64 -d -A -in "$feed.sig" > "$RUNNER_TEMP/feed.der"
-            openssl dgst -sha256 -verify "$public" -signature "$RUNNER_TEMP/feed.der" "$feed"
-          done
-          rm -f "$RUNNER_TEMP/update.key" "$RUNNER_TEMP/feed.der"
+        run: mise run win:sign-feeds "$OUT_DIR"/win-*/releases.win-*.json
 
       # Only the release bot may create tags under the repository's tag ruleset,
       # and tagging a commit that changes workflow files needs workflows access.
@@ -299,7 +290,7 @@ jobs:
 
       - name: Remove the signing material
         if: always()
-        run: rm -f "$RUNNER_TEMP/update.key" "$RUNNER_TEMP/feed.der" "$RUNNER_TEMP/signing.json"
+        run: rm -f "$RUNNER_TEMP/signing.json"
 
   feed:
     name: Publish the update feeds
