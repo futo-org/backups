@@ -25,7 +25,7 @@
   configureYucca({ api: 'orchestrator', host: 'standalone', language: 'en' });
 
   toastManager.setOptions({
-    class: 'fixed top-0 right-0 flex flex-col items-end justify-end gap-2 p-4',
+    class: 'pointer-events-auto fixed top-0 right-0 flex flex-col items-end justify-end gap-2 p-4',
   });
 
   beforeNavigate(() => sidebarStore.reset());
