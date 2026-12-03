@@ -581,6 +581,10 @@ msgstr "Between {start} and {end} (default)"
 msgid "between {start} and {end}, {days}"
 msgstr "between {start} and {end}, {days}"
 
+#: src/lib/components/dashboard/DashboardBillableStorage.svelte
+msgid "Billable storage"
+msgstr "Billable storage"
+
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "billed"
@@ -1131,12 +1135,12 @@ msgstr "Enter your recovery key to confirm you saved it correctly."
 #: src/lib/components/backups/BackupItem.svelte
 #: src/lib/components/dashboard/DashboardRecentBackups.svelte
 #: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
-msgid "Estimated"
-msgstr "Estimated"
+#~ msgid "Estimated"
+#~ msgstr "Estimated"
 
 #: src/lib/components/dashboard/DashboardTotalStored.svelte
-msgid "Estimated {size}"
-msgstr "Estimated {size}"
+#~ msgid "Estimated {size}"
+#~ msgstr "Estimated {size}"
 
 #: src/lib/components/backups/metrics-history/MetricsHistoryModal.svelte
 msgid "Event"
@@ -3182,8 +3186,8 @@ msgid "Total billed storage"
 msgstr "Total billed storage"
 
 #: src/lib/components/dashboard/DashboardTotalStored.svelte
-msgid "Total Stored"
-msgstr "Total Stored"
+#~ msgid "Total Stored"
+#~ msgstr "Total Stored"
 
 #: src/lib/components/backups/BackupStatus.svelte
 #: src/lib/components/util/DeviceFlowAction.svelte

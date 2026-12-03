@@ -21,10 +21,10 @@
   import OnEvents from "../util/OnEvents.svelte";
   import DashboardAvgBackupTime from "./DashboardAvgBackupTime.svelte";
   import DashboardBackupHealth from "./DashboardBackupHealth.svelte";
+  import DashboardBillableStorage from "./DashboardBillableStorage.svelte";
   import DashboardCurrentUsage from "./DashboardCurrentUsage.svelte";
   import DashboardDailyBackupTime from "./DashboardDailyBackupTime.svelte";
   import DashboardRecentBackups from "./DashboardRecentBackups.svelte";
-  import DashboardTotalStored from "./DashboardTotalStored.svelte";
   import Section from "../ui/Section.svelte";
   import type { Snippet } from "svelte";
 
@@ -90,7 +90,7 @@
         {/snippet}
 
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <DashboardTotalStored repositories={query.data} />
+          <DashboardBillableStorage />
           <DashboardCurrentUsage />
           <DashboardAvgBackupTime repositories={query.data} />
           <DashboardDailyBackupTime repositories={query.data} />

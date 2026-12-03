@@ -130,11 +130,9 @@
           {$t`Backed up`}
         {/if}
         <RelativeTime time={backupState.last!.at} /> &middot;
-        {#if repository.meter}
-          <FormatBytes bytes={repository.meter.sizeBytes} />
-        {:else}
-          {$t`Estimated`} <FormatBytes bytes={repository.metrics.sizeBytes} />
-        {/if}
+        <FormatBytes
+          bytes={repository.meter?.sizeBytes ?? repository.metrics.sizeBytes}
+        />
       {/if}
     </StackListItem>
   {/each}

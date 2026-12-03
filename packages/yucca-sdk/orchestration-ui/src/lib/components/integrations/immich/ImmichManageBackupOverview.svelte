@@ -71,11 +71,7 @@
       <Icon icon={mdiArchiveOutline} />
     {/snippet}
 
-    {#if repository.meter}
-      <FormatBytes bytes={repository.meter.sizeBytes} />
-    {:else}
-      {$t`Estimated`} <FormatBytes bytes={repository.metrics.sizeBytes} />
-    {/if} &middot;
+    <FormatBytes bytes={repository.meter?.sizeBytes ?? repository.metrics.sizeBytes} /> &middot;
     {#if status.kind === "paused"}
       {$t`Backups paused`}
     {:else if schedules.data}

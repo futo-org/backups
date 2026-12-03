@@ -117,7 +117,7 @@ describe(ResticEndpointService.name, () => {
         Promise.resolve({ repository: { id: 'remote-1', name, worm, metrics: { sizeBytes: 0 } } } as never),
       );
     jest.mocked(getRepositories).mockResolvedValue({
-      repositories: [{ id: 'remote-1', metrics: { sizeBytes: 4096 } }],
+      repositories: [{ id: 'remote-1', metrics: { sizeBytes: 0 }, meter: { sizeBytes: 4096, objectCount: 2 } }],
     } as never);
   });
 
@@ -202,7 +202,13 @@ describe(ResticEndpointService.name, () => {
   describe('createEndpoint with an existing repository', () => {
     beforeEach(() => {
       jest.mocked(getRepository).mockResolvedValue({
-        repository: { id: 'old-laptop', name: 'old-laptop', worm: true, metrics: { sizeBytes: 8192 } },
+        repository: {
+          id: 'old-laptop',
+          name: 'old-laptop',
+          worm: true,
+          metrics: { sizeBytes: 0 },
+          meter: { sizeBytes: 8192, objectCount: 2 },
+        },
       } as never);
     });
 
@@ -270,7 +276,8 @@ describe(ResticEndpointService.name, () => {
             worm: false,
             connectionId: 'immich',
             connectionType: 'immich',
-            metrics: { sizeBytes: 3 },
+            metrics: { sizeBytes: 9 },
+            meter: { sizeBytes: 3, objectCount: 1 },
           },
           {
             id: 'served',
@@ -294,7 +301,8 @@ describe(ResticEndpointService.name, () => {
             worm: true,
             connectionId: 'own',
             connectionType: 'standalone',
-            metrics: { sizeBytes: 2 },
+            metrics: { sizeBytes: 0 },
+            meter: { sizeBytes: 2, objectCount: 1 },
           },
         ],
       } as never);
@@ -423,6 +431,18 @@ describe(ResticEndpointService.name, () => {
   });
 
   describe('getEndpoints', () => {
+    it('leaves the size out until the repository has been metered', async () => {
+      const { service } = makeService();
+      await service.createEndpoint({ name: 'laptop', appendOnly: false });
+      jest.mocked(getRepositories).mockResolvedValue({
+        repositories: [{ id: 'remote-1', metrics: { sizeBytes: 4096 } }],
+      } as never);
+
+      const { endpoints } = await service.getEndpoints();
+
+      expect(endpoints[0].sizeBytes).toBeUndefined();
+    });
+
     it('reports the listener port and repository sizes', async () => {
       const { service } = makeService();
       await service.createEndpoint({ name: 'laptop', appendOnly: false });

@@ -138,7 +138,7 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
     this.events.publish({ type: 'ResticEndpointsUpdate' });
     await this.sync();
 
-    return { endpoint: toDto(endpoint, repository.metrics.sizeBytes), secret };
+    return { endpoint: toDto(endpoint, repository.meter?.sizeBytes), secret };
   }
 
   async getAttachableRepositories(): Promise<ResticEndpointRepositoryListResponseDto> {
@@ -163,7 +163,7 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
           id: repository.id,
           name: repository.name,
           appendOnly: repository.worm,
-          sizeBytes: repository.metrics.sizeBytes,
+          sizeBytes: repository.meter?.sizeBytes ?? 0,
           connectionName: connectionNames.get(repository.connectionId),
           connectionType: repository.connectionType,
           thisInstance: repository.connectionId === auth.connectionId,
@@ -382,7 +382,7 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
 
     try {
       const { repositories } = await cloud.backend.getRepositories();
-      return new Map(repositories.map((repository) => [repository.id, repository.metrics.sizeBytes]));
+      return new Map(repositories.flatMap(({ id, meter }) => (meter ? [[id, meter.sizeBytes]] : [])));
     } catch (error) {
       this.logger.warn('Could not fetch restic endpoint repository sizes', error);
       return new Map();

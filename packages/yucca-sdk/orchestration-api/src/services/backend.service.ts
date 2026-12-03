@@ -3,7 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { createBackend } from '../backends/createBackend.js';
 import { YuccaBackend } from '../backends/yucca.backend.js';
 import { REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
-import { BackendResponseDto, BackendsResponseDto, CreateLocalBackendRequestDto } from '../dto/backend.dto.js';
+import {
+  BackendResponseDto,
+  BackendsResponseDto,
+  BackendUsageResponseDto,
+  CreateLocalBackendRequestDto,
+} from '../dto/backend.dto.js';
 import { BackendType } from '../enum.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
@@ -53,6 +58,16 @@ export class BackendService {
 
     const features = await cloud.backend.getFeatures();
     return features[feature] === true;
+  }
+
+  async getUsage(): Promise<BackendUsageResponseDto> {
+    const cloud = await this.repository.getBackend(REPOSITORY_DEFAULT_CLOUD_UUID);
+    if (!(cloud?.backend instanceof YuccaBackend)) {
+      return { billableBytes: 0 };
+    }
+
+    const { connections } = await cloud.backend.getConnections();
+    return { billableBytes: connections.reduce((sum, { billableBytes }) => sum + billableBytes, 0) };
   }
 
   async createLocalBackend(dto: CreateLocalBackendRequestDto): Promise<BackendResponseDto> {

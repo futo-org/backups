@@ -18,10 +18,10 @@ The four figures across the middle are:
 | --- | --- |
 | Avg. Backup Time | The average duration of the most recent run of each backup |
 | Daily Backup Time | Those same durations added together |
-| Total Stored | How much storage your backups are using, measured on our side |
+| Billable storage | How much storage you are billed for, measured on our side |
 | Current Usage | Free in beta. Nothing is charged during the closed beta |
 
-Where a backup has not been measured on our side yet, its size is shown as **Estimated**, taken from what your machine reported. The measured figure updates every few minutes.
+Billable storage covers every backup stored on FUTO Backups, across all your connections, and updates every few minutes. It can be higher than the sizes listed for each backup, because small files are counted at a minimum size (see below).
 
 **About your backups** at the bottom repeats the essentials: where your data is stored, that it is end-to-end encrypted with your recovery key, and what the closed beta means for your data.
 

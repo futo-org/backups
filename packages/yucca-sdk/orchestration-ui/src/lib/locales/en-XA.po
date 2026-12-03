@@ -581,6 +581,10 @@ msgstr ""
 msgid "between {start} and {end}, {days}"
 msgstr ""
 
+#: src/lib/components/dashboard/DashboardBillableStorage.svelte
+msgid "Billable storage"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "billed"
@@ -1131,12 +1135,12 @@ msgstr ""
 #: src/lib/components/backups/BackupItem.svelte
 #: src/lib/components/dashboard/DashboardRecentBackups.svelte
 #: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
-msgid "Estimated"
-msgstr ""
+#~ msgid "Estimated"
+#~ msgstr ""
 
 #: src/lib/components/dashboard/DashboardTotalStored.svelte
-msgid "Estimated {size}"
-msgstr ""
+#~ msgid "Estimated {size}"
+#~ msgstr ""
 
 #: src/lib/components/backups/metrics-history/MetricsHistoryModal.svelte
 msgid "Event"
@@ -3182,8 +3186,8 @@ msgid "Total billed storage"
 msgstr ""
 
 #: src/lib/components/dashboard/DashboardTotalStored.svelte
-msgid "Total Stored"
-msgstr ""
+#~ msgid "Total Stored"
+#~ msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
 #: src/lib/components/util/DeviceFlowAction.svelte
