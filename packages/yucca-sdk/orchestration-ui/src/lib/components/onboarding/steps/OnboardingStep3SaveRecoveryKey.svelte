@@ -22,7 +22,7 @@
     {
       label: $t`Continue`,
       onClick: onContinue,
-      disabled: !saved,
+      disabled: !saved || !code,
       loading,
     },
     {

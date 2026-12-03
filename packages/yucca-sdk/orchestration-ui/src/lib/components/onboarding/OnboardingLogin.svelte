@@ -9,6 +9,7 @@
     Modal,
     ModalBody,
     ModalFooter,
+    ModalHeader,
     Stack,
     Text,
   } from "@immich/ui";
@@ -31,7 +32,12 @@
   onDestroy(flow.stop);
 </script>
 
-<Modal title={$t`Log in to FUTO Backups`} icon={false} onClose={() => {}}>
+<Modal icon={false} closeOnEsc={false}>
+  <ModalHeader>
+    <Text class="text-dark/90 text-lg font-semibold"
+      >{$t`Log in to FUTO Backups`}</Text
+    >
+  </ModalHeader>
   <ModalBody>
     {#if flow.state.userCode}
       <DeviceFlowCode {flow} />
@@ -58,7 +64,7 @@
           shape="round"
           fullWidth
           loading={flow.state.pending}
-          onclick={flow.start}>{$t`Log in with FUTO`}</Button
+          onclick={flow.start}>{$t`Log in with FUTO Backups`}</Button
         >
       {/if}
     </HStack>

@@ -1998,10 +1998,11 @@ msgid "Log in to link your Discord account."
 msgstr ""
 
 #: src/lib/components/onboarding/OnboardingLogin.svelte
-msgid "Log in with FUTO"
-msgstr ""
+#~ msgid "Log in with FUTO"
+#~ msgstr ""
 
 #: src/lib/components/backends/BackendsList.svelte
+#: src/lib/components/onboarding/OnboardingLogin.svelte
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
 msgid "Log in with FUTO Backups"
 msgstr ""
@@ -3541,6 +3542,7 @@ msgstr ""
 #~ msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
+#: src/lib/components/onboarding/OnboardingGate.svelte
 #: src/lib/components/util/DeviceFlowAction.svelte
 msgid "Try again"
 msgstr ""

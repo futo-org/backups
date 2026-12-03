@@ -1998,10 +1998,11 @@ msgid "Log in to link your Discord account."
 msgstr "Log in to link your Discord account."
 
 #: src/lib/components/onboarding/OnboardingLogin.svelte
-msgid "Log in with FUTO"
-msgstr "Log in with FUTO"
+#~ msgid "Log in with FUTO"
+#~ msgstr "Log in with FUTO"
 
 #: src/lib/components/backends/BackendsList.svelte
+#: src/lib/components/onboarding/OnboardingLogin.svelte
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
 msgid "Log in with FUTO Backups"
 msgstr "Log in with FUTO Backups"
@@ -3541,6 +3542,7 @@ msgstr "Total billed storage"
 #~ msgstr "Total Stored"
 
 #: src/lib/components/backups/BackupStatus.svelte
+#: src/lib/components/onboarding/OnboardingGate.svelte
 #: src/lib/components/util/DeviceFlowAction.svelte
 msgid "Try again"
 msgstr "Try again"
