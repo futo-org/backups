@@ -10,7 +10,7 @@ There are three ways to get data back, depending on how much you lost.
 
 Open the backup, find the snapshot you want in **Snapshots**, and choose **Restore files…** from its menu.
 
-In the **Restore Backup** window:
+In the **Restore files** window:
 
 - **Files to restore.** Leave it empty to restore everything in the snapshot, or select **Select files instead** and pick individual files and folders by browsing inside the snapshot.
 - **In-place restore** is on by default and puts files back exactly where they came from. Turn it off to choose a **Target** folder instead.
@@ -28,7 +28,7 @@ If you mounted your data read-only with `:ro`, an in-place restore cannot write 
 
 ## Rolling an Immich server back
 
-Immich can go back to how it was at a chosen snapshot. On the snapshot, choose **Roll back Immich to this snapshot…**.
+Immich can go back to how it was at a chosen snapshot. On the snapshot, choose **Roll back all of Immich to this snapshot…** (shown in red), then tick the acknowledgement and select **Roll back Immich**.
 
 This restores your files **and** the Immich database, and restarts the server as part of the process. Immich goes into maintenance mode while it runs. Anything added after that snapshot was taken is gone once it completes, so treat it as a last resort rather than a way to undo one deletion.
 

@@ -1,5 +1,6 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
+import { RepositoryUnreadableReason } from '../enum.js';
 import { BackendTypeSchema } from './backend.dto.js';
 import { JobProgressSchema } from './job.dto.js';
 
@@ -151,7 +152,10 @@ const RepositoryListResponseSchema = z
   .meta({ id: 'RepositoryListResponseDto' });
 
 const RepositoryCheckImportResponseSchema = z
-  .object({ readable: z.boolean() })
+  .object({
+    readable: z.boolean(),
+    reason: z.enum(RepositoryUnreadableReason).meta({ id: 'RepositoryUnreadableReason' }).optional(),
+  })
   .meta({ id: 'RepositoryCheckImportResponseDto' });
 
 const RepositoryImportRequestSchema = z

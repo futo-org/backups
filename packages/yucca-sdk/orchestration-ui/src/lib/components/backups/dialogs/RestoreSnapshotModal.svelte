@@ -13,6 +13,7 @@
     modalManager,
     Stack,
     Switch,
+    Text,
   } from "@immich/ui";
   import { SvelteSet } from "svelte/reactivity";
   import ViewStatusModal from "./ViewStatusModal.svelte";
@@ -59,15 +60,20 @@
 </script>
 
 <FormModal
-  title={$t`Restore Backup`}
+  title={$t`Restore files`}
   submitText={$t`Restore`}
   disabled={(!inPlace && !target.trim()) || mutation.isPending}
   {onSubmit}
   {onClose}
 >
   <Stack gap={5}>
+    <Text color="secondary">
+      {$t`Copy files back out of this snapshot. Anything you don't restore is left as it is.`}
+    </Text>
+
     <PathListField
       paths={include}
+      allowEmpty
       addLabel={$t`Add more files`}
       manageLabel={$t`Select files instead`}
       pickerTitle={$t`Files to restore`}

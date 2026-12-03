@@ -82,6 +82,12 @@ export enum InternalEvent {
   CloudBackendConnected = 'yucca.cloudBackend.connected',
 }
 
+export enum RepositoryUnreadableReason {
+  WrongKey = 'wrong-key',
+  NotARepository = 'not-a-repository',
+  Unknown = 'unknown',
+}
+
 export enum DeviceFlowFailureReason {
   NotConnected = 'NOT_CONNECTED',
   DeviceFlowFailed = 'DEVICE_FLOW_FAILED',

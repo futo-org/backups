@@ -8,7 +8,11 @@ import {
   submitMetricBackupStart,
   updateRepository,
 } from '@futo-org/backups-api-client';
-import { ResticBackupCommandCouldNotReadSourceDataError, ResticWrongPasswordError } from '@futo-org/restic-wrapper';
+import {
+  ResticBackupCommandCouldNotReadSourceDataError,
+  ResticRepositoryDoesNotExistError,
+  ResticWrongPasswordError,
+} from '@futo-org/restic-wrapper';
 import { jest } from '@jest/globals';
 import { BadRequestException, GoneException, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -1006,6 +1010,21 @@ describe('Repository', () => {
         repositoryService.importRepository(remoteId, ctx.backendId, { key: otherRecoveryKey }),
       ).rejects.toThrow(ResticNotFoundError);
       expect(passwordsTried()).toHaveLength(1);
+    });
+
+    it.each([
+      ['wrong-key', new ResticWrongPasswordError('wrong password')],
+      ['not-a-repository', new ResticRepositoryDoesNotExistError('repository does not exist')],
+      ['unknown', new ResticNotFoundError()],
+    ])('reports why the import check cannot read it as %s', async (reason, error) => {
+      const repositoryService = ctx.module.get(RepositoryService);
+      const remoteId = await createForeignRepository();
+      ctx.resticMock.snapshots.mockRejectedValueOnce(error);
+
+      await expect(repositoryService.checkImportRepository(remoteId, ctx.backendId)).resolves.toEqual({
+        readable: false,
+        reason,
+      });
     });
 
     it('forgets the key once the repository moves to a new backend', async () => {

@@ -1,4 +1,4 @@
-import { ResticWrongPasswordError } from '@futo-org/restic-wrapper';
+import { ResticRepositoryDoesNotExistError, ResticWrongPasswordError } from '@futo-org/restic-wrapper';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Updateable } from 'kysely';
 import { randomUUID } from 'node:crypto';
@@ -25,7 +25,7 @@ import {
   RepositoryUpdateResponseDto,
   RepositoryWithMetricsDto,
 } from '../dto/repository.dto.js';
-import { BackendType, JobName } from '../enum.js';
+import { BackendType, JobName, RepositoryUnreadableReason } from '../enum.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
 import { ConfigRepository, ResticKey, ResticPlacement, toResticPassword } from '../repositories/config.repository.js';
@@ -612,10 +612,17 @@ export class RepositoryService {
       return {
         readable: true,
       };
-    } catch {
-      return {
-        readable: false,
-      };
+    } catch (error) {
+      if (error instanceof ResticWrongPasswordError) {
+        return { readable: false, reason: RepositoryUnreadableReason.WrongKey };
+      }
+
+      if (error instanceof ResticRepositoryDoesNotExistError) {
+        return { readable: false, reason: RepositoryUnreadableReason.NotARepository };
+      }
+
+      this.logger.warn(`Import check could not read repository ${id}`, error);
+      return { readable: false, reason: RepositoryUnreadableReason.Unknown };
     }
   }
 

@@ -3554,11 +3554,22 @@
           "jobId"
         ]
       },
+      "RepositoryUnreadableReason": {
+        "type": "string",
+        "enum": [
+          "wrong-key",
+          "not-a-repository",
+          "unknown"
+        ]
+      },
       "RepositoryCheckImportResponseDto": {
         "type": "object",
         "properties": {
           "readable": {
             "type": "boolean"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/RepositoryUnreadableReason"
           }
         },
         "required": [

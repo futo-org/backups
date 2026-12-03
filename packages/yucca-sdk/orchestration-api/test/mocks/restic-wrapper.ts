@@ -18,3 +18,4 @@ export class TryParseError extends Error {
 
 export class ResticBackupCommandCouldNotReadSourceDataError extends TryParseError {}
 export class ResticWrongPasswordError extends TryParseError {}
+export class ResticRepositoryDoesNotExistError extends TryParseError {}

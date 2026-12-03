@@ -6,6 +6,8 @@
     useImportRepository,
   } from "$lib/services/repository.service";
   import {
+    Alert,
+    Button,
     Checkbox,
     Field,
     FormModal,
@@ -35,7 +37,14 @@
 
   const mutation = useImportRepository();
 
-  const needsKey = $derived(check.data?.readable === false);
+  const unreadable = $derived(check.data?.readable === false);
+  const storageOffline = $derived(
+    unreadable && repository.backends?.primary.online === false,
+  );
+  const notARepository = $derived(
+    unreadable && check.data?.reason === "not-a-repository",
+  );
+  const needsKey = $derived(unreadable && !storageOffline && !notARepository);
 
   const onSubmit = () =>
     mutation.mutate(
@@ -67,7 +76,11 @@
 <FormModal
   title={$t({ message: "Import {name}", values: { name: repository.name } })}
   submitText={$t`Import`}
-  disabled={!check.data || (needsKey && !key) || mutation.isPending}
+  disabled={!check.data ||
+    storageOffline ||
+    notARepository ||
+    (needsKey && !key) ||
+    mutation.isPending}
   {onSubmit}
   {onClose}
 >
@@ -75,10 +88,48 @@
     <Stack gap={4}>
       {#if check.data?.readable}
         <Text>{$t`Repository is readable and accessible!`}</Text>
+      {:else if storageOffline}
+        <Alert
+          color="danger"
+          title={$t`Can't reach where this backup is stored`}
+        >
+          <Text size="small">
+            {$t`Check that the storage is online and reachable from this machine, then try again.`}
+          </Text>
+        </Alert>
+      {:else if notARepository}
+        <Alert color="danger" title={$t`There is no backup here`}>
+          <Text size="small">
+            {$t`This folder in your storage isn't a FUTO Backups or restic backup, so there is nothing to import. No key will open it.`}
+          </Text>
+        </Alert>
       {:else}
-        <Text>
-          {$t`This repository was created elsewhere, so the recovery key of this instance can't open it.`}
-        </Text>
+        {#if check.data?.reason === "wrong-key"}
+          <Alert
+            color="warning"
+            title={$t`This backup uses a different recovery key`}
+          >
+            <Text size="small">
+              {$t`It was most likely made on another machine, or before this machine was set up again with a new recovery key. Enter the key it was made with to import it.`}
+            </Text>
+          </Alert>
+        {:else}
+          <Alert color="warning" title={$t`Can't open this backup`}>
+            <Text size="small">
+              {$t`It may have been made with a different recovery key, or the storage may be unavailable right now. If it was made on another machine, enter the key it was made with. Otherwise check the storage and try again.`}
+            </Text>
+          </Alert>
+        {/if}
+        <Button
+          class="w-fit"
+          href="https://docs.futo.cloud/guides/recovery-key"
+          target="_blank"
+          size="small"
+          shape="round"
+          variant="outline"
+        >
+          {$t`About recovery keys`}
+        </Button>
         <Field
           label={$t`Repository key`}
           description={$t`The recovery key of the FUTO Backups instance that created it, or its restic password.`}
@@ -87,12 +138,14 @@
           <PasswordInput bind:value={key} autocomplete="off" />
         </Field>
       {/if}
-      <Field
-        label={$t`Restore only`}
-        description={$t`Restore from this repository without ever backing up to it`}
-      >
-        <Checkbox bind:checked={restoreOnly} aria-label={$t`Restore only`} />
-      </Field>
+      {#if !storageOffline && !notARepository}
+        <Field
+          label={$t`Restore only`}
+          description={$t`Restore from this repository without ever backing up to it`}
+        >
+          <Checkbox bind:checked={restoreOnly} aria-label={$t`Restore only`} />
+        </Field>
+      {/if}
     </Stack>
   </Suspense>
 </FormModal>

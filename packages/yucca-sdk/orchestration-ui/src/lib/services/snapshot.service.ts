@@ -165,12 +165,14 @@ export const getSnapshotActions = (
   };
 
   const Rollback: ActionItem = {
-    title: t(msg`Roll back Immich to this snapshot…`),
+    title: t(msg`Roll back all of Immich to this snapshot…`),
     icon: mdiHistory,
+    color: 'danger',
     onAction: () =>
       void modalManager.open(RollbackSnapshotModal, {
         repository: repositoryId,
         snapshot: snapshot.id,
+        time: snapshot.time,
       }),
     $if: () => immich === true,
   };
