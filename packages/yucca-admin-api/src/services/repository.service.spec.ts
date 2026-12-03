@@ -1,10 +1,11 @@
+import { generateHybridJwks } from '@common/server/jwt';
 import { jest } from '@jest/globals';
 import { env } from 'src/env.js';
 import { ResticJwtRepository } from 'src/repositories/resticJwt.repository.js';
 import { RepositoryService } from './repository.service.js';
 
 const newResticJwt = () =>
-  new ResticJwtRepository({ hybridPrivateKey: env.JWT_HYBRID_PRIVATE_KEY, expiresIn: env.RESTIC_JWT_EXPIRES_IN });
+  new ResticJwtRepository({ hybridPrivateKey: generateHybridJwks().privateJwk, expiresIn: env.RESTIC_JWT_EXPIRES_IN });
 
 const repositoryRow = {
   id: '00000000-0000-0000-0000-00000000000r',
@@ -116,7 +117,7 @@ describe(RepositoryService.name, () => {
       );
 
       await expect(sut.url(repositoryRow.id)).rejects.toThrowErrorMatchingInlineSnapshot(
-        `"RESTIC_JWT_HYBRID_PRIVATE_KEY is not configured"`,
+        `"RESTIC_JWT_HYBRID_PRIVATE_KEY or RESTIC_JWT_PRIVATE_KEY is not configured"`,
       );
     });
 

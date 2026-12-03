@@ -1,10 +1,15 @@
-import { JwtRepository } from '@common/server/jwt';
-import { createHash } from 'node:crypto';
+import { generateHybridJwks, JwtRepository } from '@common/server/jwt';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { env } from 'src/env.js';
 import { Mocks, newMocks } from '../../test/mocks.js';
 import { AuthService } from './auth.service.js';
 
-const newJwtRepository = (keys: { es256PrivateKey?: string | undefined; hybridPrivateKey?: string | undefined }) =>
+const es256PrivateKey = generateKeyPairSync('ec', { namedCurve: 'P-256' })
+  .privateKey.export({ type: 'pkcs8', format: 'pem' })
+  .toString();
+const hybridPrivateKey = generateHybridJwks().privateJwk;
+
+const newJwtRepository = (keys: { es256PrivateKey?: string; hybridPrivateKey?: string }) =>
   new JwtRepository({ ...keys, expiresIn: env.JWT_EXPIRES_IN });
 
 const algorithmOf = (token: string) =>
@@ -18,7 +23,7 @@ describe(AuthService.name, () => {
     mocks = newMocks();
     sut = new AuthService(
       mocks.oidc as never,
-      newJwtRepository({ es256PrivateKey: env.JWT_PRIVATE_KEY, hybridPrivateKey: env.JWT_HYBRID_PRIVATE_KEY }),
+      newJwtRepository({ es256PrivateKey, hybridPrivateKey }),
       mocks.wideContext,
     );
   });
@@ -172,11 +177,7 @@ describe(AuthService.name, () => {
     it('should sign hybrid CLI tokens and still accept ES256 ones during the transition', async () => {
       const code = sut.mintCliCode('oidc-sub', challenge);
       const { accessToken } = sut.cliToken(code, verifier);
-      const legacy = new AuthService(
-        mocks.oidc as never,
-        newJwtRepository({ es256PrivateKey: env.JWT_PRIVATE_KEY }),
-        mocks.wideContext,
-      );
+      const legacy = new AuthService(mocks.oidc as never, newJwtRepository({ es256PrivateKey }), mocks.wideContext);
       const { accessToken: legacyToken } = legacy.cliToken(legacy.mintCliCode('oidc-sub', challenge), verifier);
 
       expect(algorithmOf(accessToken)).toBe('ML-DSA-65-ES384');

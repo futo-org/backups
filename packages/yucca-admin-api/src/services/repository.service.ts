@@ -80,7 +80,7 @@ export class RepositoryService {
 
   async url(id: string): Promise<RepositoryUrlResponseDto> {
     if (!this.resticJwt.isConfigured()) {
-      throw new NotImplementedException('RESTIC_JWT_HYBRID_PRIVATE_KEY is not configured');
+      throw new NotImplementedException('RESTIC_JWT_HYBRID_PRIVATE_KEY or RESTIC_JWT_PRIVATE_KEY is not configured');
     }
     const repository = await this.repositories.get(id);
     const site = this.topology.getSite(repository.siteCode);
