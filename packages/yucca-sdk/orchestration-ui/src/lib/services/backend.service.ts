@@ -37,6 +37,7 @@ export const useBillableBytes = () =>
     () => ({
       queryKey: backendKeys.usage,
       queryFn: () => getProvider().getBillableBytes(),
+      refetchInterval: 60_000,
     }),
     () => queryClient,
   );
