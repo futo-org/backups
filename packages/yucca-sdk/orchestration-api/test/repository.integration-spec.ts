@@ -8,7 +8,7 @@ import {
   submitMetricBackupStart,
   updateRepository,
 } from '@futo-org/backups-api-client';
-import { ResticBackupCommandCouldNotReadSourceDataError } from '@futo-org/restic-wrapper';
+import { ResticBackupCommandCouldNotReadSourceDataError, ResticWrongPasswordError } from '@futo-org/restic-wrapper';
 import { jest } from '@jest/globals';
 import { BadRequestException, GoneException, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -27,6 +27,7 @@ import { IntegrationsService } from '../src/services/integrations.service.js';
 import { RepositoryService } from '../src/services/repository.service.js';
 import { TelemetryService } from '../src/services/telemetry.service.js';
 import { YuccaService } from '../src/services/yucca.service.js';
+import { ResticNotFoundError } from '../src/utils/errors.js';
 import { newDatabaseHooksMock, newImmichHooksMock } from './mocks.js';
 import { createTestingModule, TestContext, waitFor, waitForEvent } from './testUtils.js';
 
@@ -804,7 +805,7 @@ describe('Repository', () => {
     it('falls back to the key as a restic password', async () => {
       const repositoryService = ctx.module.get(RepositoryService);
       const remoteId = await createForeignRepository();
-      ctx.resticMock.keyList.mockRejectedValueOnce(new Error('wrong password'));
+      ctx.resticMock.keyList.mockRejectedValueOnce(new ResticWrongPasswordError('wrong password'));
 
       const { repository } = await repositoryService.importRepository(remoteId, ctx.backendId, {
         key: otherRecoveryKey,
@@ -834,7 +835,7 @@ describe('Repository', () => {
     it('rejects a key that does not open the repository without importing it', async () => {
       const repositoryService = ctx.module.get(RepositoryService);
       const remoteId = await createForeignRepository();
-      ctx.resticMock.keyList.mockRejectedValue(new Error('wrong password'));
+      ctx.resticMock.keyList.mockRejectedValue(new ResticWrongPasswordError('wrong password'));
 
       await expect(
         repositoryService.importRepository(remoteId, ctx.backendId, { key: 'not the password' }),
@@ -842,6 +843,17 @@ describe('Repository', () => {
 
       const repositories = await ctx.module.get(RepositoryRepository).getAll();
       expect(repositories.some((repository) => repository.remoteId === remoteId)).toBe(false);
+    });
+
+    it('reports a failure other than a wrong password instead of rejecting the key', async () => {
+      const repositoryService = ctx.module.get(RepositoryService);
+      const remoteId = await createForeignRepository();
+      ctx.resticMock.keyList.mockRejectedValue(new ResticNotFoundError());
+
+      await expect(
+        repositoryService.importRepository(remoteId, ctx.backendId, { key: otherRecoveryKey }),
+      ).rejects.toThrow(ResticNotFoundError);
+      expect(passwordsTried()).toHaveLength(1);
     });
 
     it('forgets the key once the repository moves to a new backend', async () => {

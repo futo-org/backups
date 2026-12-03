@@ -1,3 +1,4 @@
+import { ResticWrongPasswordError } from '@futo-org/restic-wrapper';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Updateable } from 'kysely';
 import { randomUUID } from 'node:crypto';
@@ -663,7 +664,9 @@ export class RepositoryService {
         await this.restic.keyList(endpoint, candidate, placement);
         return candidate;
       } catch (error) {
-        this.logger.debug(`Key candidate does not open repository ${remoteId}`, error);
+        if (!(error instanceof ResticWrongPasswordError)) {
+          throw error;
+        }
       }
     }
 
