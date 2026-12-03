@@ -27,7 +27,7 @@ import { IntegrationsService } from '../src/services/integrations.service.js';
 import { RepositoryService } from '../src/services/repository.service.js';
 import { TelemetryService } from '../src/services/telemetry.service.js';
 import { YuccaService } from '../src/services/yucca.service.js';
-import { ResticNotFoundError } from '../src/utils/errors.js';
+import { ResticNotFoundError, RestoreOnlyRepositoryError } from '../src/utils/errors.js';
 import { newDatabaseHooksMock, newImmichHooksMock } from './mocks.js';
 import { createTestingModule, TestContext, waitFor, waitForEvent } from './testUtils.js';
 
@@ -810,6 +810,61 @@ describe('Repository', () => {
         password: null,
       });
       expect(repositories.find((repo) => repo.id === repository.id)?.name).toBe('Immich');
+    });
+  });
+
+  describe('restore-only repositories', () => {
+    const importRestoreOnly = async () => {
+      const { repository: remote } = await new LocalBackend({
+        type: BackendType.Local,
+        path: ctx.backendPath,
+      }).createRepository({ name: 'Old server', worm: false });
+
+      const { repository } = await ctx.module
+        .get(RepositoryService)
+        .importRepository(remote.id, ctx.backendId, { restoreOnly: true });
+      await ctx.module.get(RepositoryService).updateRepository(repository.id, { paths: ['/tmp/restore-only'] });
+      return repository;
+    };
+
+    it('imports a repository as restore-only', async () => {
+      const repository = await importRestoreOnly();
+
+      expect(repository.configuration?.restoreOnly).toBe(true);
+      const { repositories } = await ctx.module.get(RepositoryService).getRepositories();
+      expect(repositories.find(({ id }) => id === repository.id)?.configuration?.restoreOnly).toBe(true);
+    });
+
+    it('refuses to back up, prune or forget snapshots', async () => {
+      const repositoryService = ctx.module.get(RepositoryService);
+      const repository = await importRestoreOnly();
+
+      await expect(repositoryService.createBackup(repository.id)).rejects.toThrow(RestoreOnlyRepositoryError);
+      await expect(repositoryService.pruneRepository(repository.id)).rejects.toThrow(RestoreOnlyRepositoryError);
+      await expect(repositoryService.forgetSnapshot(repository.id, 'snapshot')).rejects.toThrow(
+        RestoreOnlyRepositoryError,
+      );
+    });
+
+    it('backs up again once it is no longer restore-only', async () => {
+      const repositoryService = ctx.module.get(RepositoryService);
+      const repository = await importRestoreOnly();
+
+      const { repository: updated } = await repositoryService.updateRepository(repository.id, { restoreOnly: false });
+
+      expect(updated.configuration?.restoreOnly).toBe(false);
+      await expect(repositoryService.createBackup(repository.id)).resolves.toEqual({ jobId: expect.any(String) });
+    });
+
+    it('becomes writable once it moves to a new backend', async () => {
+      const repositoryService = ctx.module.get(RepositoryService);
+      const repository = await importRestoreOnly();
+
+      const { repository: moved } = await repositoryService.reconfigureRepositoryPrimaryBackend(repository.id, {
+        backendId: ctx.backendId,
+      });
+
+      expect(moved.configuration?.restoreOnly).toBe(false);
     });
   });
 

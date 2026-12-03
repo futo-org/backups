@@ -2579,10 +2579,15 @@
               }
             ],
             "nullable": true
+          },
+          "restoreOnly": {
+            "type": "boolean",
+            "description": "Whether this server only restores from the repository and never backs up to it"
           }
         },
         "required": [
-          "paths"
+          "paths",
+          "restoreOnly"
         ]
       },
       "RetentionPolicyDto": {
@@ -3437,6 +3442,9 @@
               }
             ],
             "nullable": true
+          },
+          "restoreOnly": {
+            "type": "boolean"
           }
         }
       },
@@ -3492,6 +3500,10 @@
             "description": "Key of a repository created elsewhere: the recovery key of the FUTO Backups instance that created it, or its restic password. Omit for repositories created with the recovery key of this instance.",
             "type": "string",
             "minLength": 1
+          },
+          "restoreOnly": {
+            "description": "Only restore from the repository, never back up to it",
+            "type": "boolean"
           }
         },
         "default": {}

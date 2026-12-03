@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 import { PassThrough } from 'node:stream';
 import { newResticRepositoryMock } from '../../test/mocks.js';
-import { TaskCancelledError } from '../utils/errors.js';
+import { RestoreOnlyRepositoryError, TaskCancelledError } from '../utils/errors.js';
 import { JobContext } from './jobContext.js';
 import { RepositoryBackupJob } from './repositoryBackup.job.js';
 
@@ -54,10 +54,19 @@ describe(RepositoryBackupJob.name, () => {
       ),
       restic,
       context,
+      repositories,
       immichIntegration,
       moduleConfig,
     };
   };
+
+  it('refuses to back up a restore-only repository that was queued before it became one', async () => {
+    const { job, restic, context, repositories } = makeJob();
+    repositories.get.mockResolvedValue({ id: 'repository-1', restoreOnly: true });
+
+    await expect(job.run({ repositoryId: 'repository-1' }, context)).rejects.toThrow(RestoreOnlyRepositoryError);
+    expect(restic.backup).not.toHaveBeenCalled();
+  });
 
   it('passes the snapshot of the previous backup as the parent while it still exists', async () => {
     const { job, restic, context } = makeJob('snapshot-1');

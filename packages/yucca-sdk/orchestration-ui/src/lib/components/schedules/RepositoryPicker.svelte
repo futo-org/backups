@@ -28,7 +28,8 @@
 
   const available = $derived(
     (repositoryQuery.data ?? []).filter(
-      (repo) => !repositories.includes(repo.id),
+      (repo) =>
+        !repositories.includes(repo.id) && !repo.configuration?.restoreOnly,
     ),
   );
 

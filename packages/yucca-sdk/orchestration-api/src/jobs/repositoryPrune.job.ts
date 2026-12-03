@@ -6,6 +6,7 @@ import { RepositoryRepository } from '../repositories/repository.repository.js';
 import { ResticRepository } from '../repositories/restic.repository.js';
 import { RepositoryService } from '../services/repository.service.js';
 import { TelemetryService } from '../services/telemetry.service.js';
+import { assertWritable } from '../utils/errors.js';
 import type { JobHandler } from '../utils/types.js';
 import { JobContext } from './jobContext.js';
 
@@ -28,6 +29,8 @@ export class RepositoryPruneJob implements JobHandler<RepositoryPruneData> {
     if (!repository) {
       throw new NotFoundException('Repository not found locally');
     }
+
+    assertWritable(repository);
 
     const { retentionPolicy } = repository;
     if (!retentionPolicy) {

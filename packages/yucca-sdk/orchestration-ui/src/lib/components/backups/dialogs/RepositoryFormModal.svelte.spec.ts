@@ -215,6 +215,7 @@ it('turns on write-once for an existing backup without a retention policy', asyn
     paths: ['/photos'],
     worm: true,
     retentionPolicy: null,
+    restoreOnly: false,
   });
 });
 
@@ -322,10 +323,47 @@ it.each([{ paths: ['/photos'] }, { paths: [] }])(
       name: 'Pictures',
       paths,
       retentionPolicy: { keepWithin: '30d' },
+      restoreOnly: false,
     });
     expect(sdk.futoBackupsCreateRepository).not.toHaveBeenCalled();
   },
 );
+
+it('makes a configured backup restore-only and hides what only backing up uses', async () => {
+  const onClose = vi.fn();
+  vi.mocked(sdk.futoBackupsUpdateRepository).mockResolvedValue({
+    repository: { id: 'local' },
+  } as never);
+  await render(ConfigureRepositoryModal, {
+    repository: {
+      id: 'local',
+      name: 'Photos',
+      configuration: {
+        paths: ['/photos'],
+        retentionPolicy: { keepWithin: '30d' },
+        restoreOnly: false,
+      },
+    } as never,
+    onClose,
+  });
+  await page.getByRole('checkbox', { name: 'Restore only' }).click();
+  await expect
+    .element(page.getByRole('button', { name: 'Delete old backups' }))
+    .not.toBeInTheDocument();
+  await saveButton().click();
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  expect(sdk.futoBackupsUpdateRepository).toHaveBeenCalledWith(
+    'local',
+    expect.objectContaining({ restoreOnly: true, paths: ['/photos'] }),
+  );
+});
+
+it('does not offer restore-only when creating a backup', async () => {
+  await render(CreateRepositoryModal, { onClose: vi.fn() });
+  await expect
+    .element(page.getByRole('checkbox', { name: 'Restore only' }))
+    .not.toBeInTheDocument();
+});
 
 it('allows keyboard access to the backup options and path picker', async () => {
   await render(CreateRepositoryModal, { onClose: vi.fn() });

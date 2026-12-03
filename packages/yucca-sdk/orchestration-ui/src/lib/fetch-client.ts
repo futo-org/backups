@@ -196,6 +196,8 @@ export type RetentionPolicyDto = {
 export type RepositoryConfigurationDto = {
     paths: string[];
     retentionPolicy?: (RetentionPolicyDto) | null;
+    /** Whether this server only restores from the repository and never backs up to it */
+    restoreOnly: boolean;
 };
 export type BackupStateKind = "running" | "queued" | "incomplete" | "complete" | "warn" | "failed" | "cancelled" | "never";
 export type JobProgressDto = {
@@ -403,6 +405,7 @@ export type RepositoryUpdateRequestDto = {
     worm?: boolean;
     paths?: string[];
     retentionPolicy?: (RetentionPolicyDto) | null;
+    restoreOnly?: boolean;
 };
 export type RepositoryUpdateResponseDto = {
     repository: LocalRepositoryDto;
@@ -420,6 +423,8 @@ export type RepositoryCheckImportResponseDto = {
 export type RepositoryImportRequestDto = {
     /** Key of a repository created elsewhere: the recovery key of the FUTO Backups instance that created it, or its restic password. Omit for repositories created with the recovery key of this instance. */
     key?: string;
+    /** Only restore from the repository, never back up to it */
+    restoreOnly?: boolean;
 };
 export type RepositoryPrimaryBackendReconfigureRequestDto = {
     backendId: string;

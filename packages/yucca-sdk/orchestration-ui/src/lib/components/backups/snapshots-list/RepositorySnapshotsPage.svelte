@@ -103,6 +103,7 @@
           repositoryId={repository.id}
           {snapshot}
           {immich}
+          restoreOnly={repository.configuration?.restoreOnly}
         />
       {/each}
 

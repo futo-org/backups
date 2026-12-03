@@ -190,9 +190,13 @@ export class ScheduleService {
       return;
     }
 
+    const localRepositories = await this.repository.getAll();
+    const restoreOnly = new Set(localRepositories.filter((repository) => repository.restoreOnly).map(({ id }) => id));
+    const writable = repositories.filter((repositoryId) => !restoreOnly.has(repositoryId));
+
     const active = await this.jobs.getActiveRepositoryIds(JobName.RepositoryBackup);
-    const skipped = repositories.filter((repositoryId) => active.includes(repositoryId));
-    const toQueue = repositories.filter((repositoryId) => !active.includes(repositoryId));
+    const skipped = writable.filter((repositoryId) => active.includes(repositoryId));
+    const toQueue = writable.filter((repositoryId) => !active.includes(repositoryId));
 
     const jobIds = await this.jobs.queueAll(
       toQueue.map((repositoryId) => ({ name: JobName.RepositoryBackup, data: { repositoryId } })),

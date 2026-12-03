@@ -149,6 +149,7 @@ export const getSnapshotActions = (
   snapshot: SnapshotDto,
   t: typeof gt,
   immich?: boolean,
+  restoreOnly?: boolean,
 ) => {
   const removeSnapshot = useRemoveSnapshot(repositoryId);
 
@@ -191,6 +192,7 @@ export const getSnapshotActions = (
       await handleForgetSnapshot(repositoryId, snapshot.id);
       removeSnapshot(snapshot.id);
     },
+    $if: () => !restoreOnly,
   };
 
   return { Restore, Rollback, Delete };

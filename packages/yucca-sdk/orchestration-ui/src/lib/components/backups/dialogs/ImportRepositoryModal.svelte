@@ -6,6 +6,7 @@
     useImportRepository,
   } from "$lib/services/repository.service";
   import {
+    Checkbox,
     Field,
     FormModal,
     modalManager,
@@ -24,6 +25,7 @@
   let { onClose, repository }: Props = $props();
 
   let key = $state("");
+  let restoreOnly = $state(false);
 
   // svelte-ignore state_referenced_locally
   const check = useCheckImportRepository(
@@ -41,10 +43,15 @@
         id: repository.id,
         backendId: repository.backends!.primary.id,
         key: needsKey ? key : undefined,
+        restoreOnly,
       },
       {
         onSuccess: ({ repository: created }) => {
           onClose();
+
+          if (restoreOnly) {
+            return;
+          }
 
           modalManager.open(ConfigureRepositoryModal, {
             repository: {
@@ -65,10 +72,10 @@
   {onClose}
 >
   <Suspense query={check}>
-    {#if check.data?.readable}
-      <Text>{$t`Repository is readable and accessible!`}</Text>
-    {:else}
-      <Stack gap={4}>
+    <Stack gap={4}>
+      {#if check.data?.readable}
+        <Text>{$t`Repository is readable and accessible!`}</Text>
+      {:else}
         <Text>
           {$t`This repository was created elsewhere, so the recovery key of this instance can't open it.`}
         </Text>
@@ -79,7 +86,13 @@
         >
           <PasswordInput bind:value={key} autocomplete="off" />
         </Field>
-      </Stack>
-    {/if}
+      {/if}
+      <Field
+        label={$t`Restore only`}
+        description={$t`Restore from this repository without ever backing up to it`}
+      >
+        <Checkbox bind:checked={restoreOnly} aria-label={$t`Restore only`} />
+      </Field>
+    </Stack>
   </Suspense>
 </FormModal>

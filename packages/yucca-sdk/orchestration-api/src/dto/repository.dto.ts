@@ -92,6 +92,7 @@ const RepositoryConfigurationSchema = z
   .object({
     paths: z.array(z.string()),
     retentionPolicy: RetentionPolicySchema.nullable().optional(),
+    restoreOnly: z.boolean().describe('Whether this server only restores from the repository and never backs up to it'),
   })
   .meta({ id: 'RepositoryConfigurationDto' });
 
@@ -125,6 +126,7 @@ const RepositoryUpdateRequestSchema = z
     worm: z.boolean().optional(),
     paths: z.array(z.string()).optional(),
     retentionPolicy: RetentionPolicySchema.nullable().optional(),
+    restoreOnly: z.boolean().optional(),
   })
   .meta({ id: 'RepositoryUpdateRequestDto' });
 
@@ -149,6 +151,7 @@ const RepositoryImportRequestSchema = z
       .describe(
         'Key of a repository created elsewhere: the recovery key of the FUTO Backups instance that created it, or its restic password. Omit for repositories created with the recovery key of this instance.',
       ),
+    restoreOnly: z.boolean().optional().describe('Only restore from the repository, never back up to it'),
   })
   .default({})
   .meta({ id: 'RepositoryImportRequestDto' });

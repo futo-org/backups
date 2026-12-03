@@ -3,7 +3,7 @@ import {
   ResticBackupCommandCouldNotReadSourceDataError,
   TryParseError,
 } from '@futo-org/restic-wrapper';
-import { ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { JobStatus, TaskStatus } from '../enum.js';
 
 export const RESTIC_NOT_FOUND_MESSAGE =
@@ -22,6 +22,18 @@ export function explainMissingRestic(error: unknown): never {
   }
 
   throw error;
+}
+
+export class RestoreOnlyRepositoryError extends BadRequestException {
+  constructor() {
+    super('This repository is restore-only');
+  }
+}
+
+export function assertWritable(repository: { restoreOnly: boolean }) {
+  if (repository.restoreOnly) {
+    throw new RestoreOnlyRepositoryError();
+  }
 }
 
 export class TaskCancelledError extends Error {

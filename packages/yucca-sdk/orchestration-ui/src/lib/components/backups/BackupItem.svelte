@@ -77,6 +77,10 @@
     &middot; {$t`write-only`}
   {/if}
 
+  {#if repository.configuration?.restoreOnly}
+    &middot; {$t`restore-only`}
+  {/if}
+
   {#if activeJobId}
     &middot;
     <BackupProgressLine

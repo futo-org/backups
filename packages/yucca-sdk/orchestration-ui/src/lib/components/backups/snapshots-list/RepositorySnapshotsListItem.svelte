@@ -12,11 +12,17 @@
     repositoryId: string;
     snapshot: SnapshotDto;
     immich?: boolean;
+    restoreOnly?: boolean;
   };
 
-  const { repositoryId, snapshot, immich = false }: Props = $props();
+  const {
+    repositoryId,
+    snapshot,
+    immich = false,
+    restoreOnly = false,
+  }: Props = $props();
   const { Restore, Rollback, Delete } = $derived(
-    getSnapshotActions(repositoryId, snapshot, $t, immich),
+    getSnapshotActions(repositoryId, snapshot, $t, immich, restoreOnly),
   );
 
   const title = $derived(
