@@ -65,6 +65,10 @@
                 {$t`Your Immich backup is stored here. Move it to another storage backend in the Immich backup settings first.`}
               </Text>
             </Alert>
+          {:else if references.repositories.length === 0}
+            <Text>
+              {$t`This server will forget this storage. It holds no backups, so nothing else changes.`}
+            </Text>
           {:else}
             <Text>
               {$plural(references.repositories.length, {
@@ -74,11 +78,9 @@
               })}
             </Text>
 
-            {#if references.repositories.length > 0}
-              <Text size="small" color="muted">
-                {names(references.repositories)}
-              </Text>
-            {/if}
+            <Text size="small" color="muted">
+              {names(references.repositories)}
+            </Text>
 
             {#if references.schedules.length > 0}
               <Alert color="warning">
@@ -99,7 +101,7 @@
               </Alert>
             {/if}
 
-            {#if references.canDeleteData && references.repositories.length > 0}
+            {#if references.canDeleteData}
               <Field
                 label={$t`Also delete the backup data`}
                 description={$t`Off by default. Only this server's settings are removed.`}

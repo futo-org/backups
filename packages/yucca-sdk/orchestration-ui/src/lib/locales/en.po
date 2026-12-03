@@ -3365,6 +3365,10 @@ msgstr "This schedule will be removed."
 msgid "This secret is shown only once. Copy it now; you can rotate it later if it is lost."
 msgstr "This secret is shown only once. Copy it now; you can rotate it later if it is lost."
 
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "This server will forget this storage. It holds no backups, so nothing else changes."
+msgstr "This server will forget this storage. It holds no backups, so nothing else changes."
+
 #: src/lib/services/snapshot.service.ts
 msgid "This snapshot will be permanently removed."
 msgstr "This snapshot will be permanently removed."

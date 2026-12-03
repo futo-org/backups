@@ -89,12 +89,18 @@ export const useDeleteBackend = () =>
     () => ({
       mutationFn: ({ id, dto }: { id: string; dto: BackendDeleteRequestDto }) =>
         futoBackupsDeleteBackend(id, dto),
-      onSuccess: () =>
-        Promise.all([
-          queryClient.invalidateQueries({ queryKey: backendKeys.all }),
+      onSuccess: (_, { id }) => {
+        queryClient.removeQueries({ queryKey: backendKeys.references(id) });
+        return Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: backendKeys.all,
+            exact: true,
+          }),
+          queryClient.invalidateQueries({ queryKey: backendKeys.usage }),
           queryClient.invalidateQueries({ queryKey: repositoryKeys.all }),
           queryClient.invalidateQueries({ queryKey: scheduleKeys.all }),
-        ]),
+        ]);
+      },
       onError: (error) =>
         handleError(error, gt`Failed to remove storage backend`),
     }),

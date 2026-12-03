@@ -133,3 +133,20 @@ it('refuses while the Immich integration backs up to the backend', async () => {
     .toBeVisible();
   await expect.element(removeButton()).toBeDisabled();
 });
+
+it('says nothing else changes for a backend without backups', async () => {
+  await open(references({ repositories: [] }));
+
+  await expect
+    .element(page.getByText('It holds no backups', { exact: false }))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole('switch', { name: 'Also delete the backup data' }))
+    .not.toBeInTheDocument();
+  await removeButton().click();
+
+  expect(futoBackupsDeleteBackend).toHaveBeenCalledWith('backend-1', {
+    deleteData: false,
+    detachSchedules: false,
+  });
+});
