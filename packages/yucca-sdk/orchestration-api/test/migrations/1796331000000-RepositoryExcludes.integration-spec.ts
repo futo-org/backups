@@ -1,13 +1,14 @@
+import type { Generated } from 'kysely';
 import { MigrationHarness, openBefore } from './harness.js';
 
 type Db = {
-  futo_backups_backends: { id: string; configuration: unknown };
+  futo_backups_backends: { id: Generated<string>; configuration: string };
   futo_backups_repositories: {
-    id: string;
+    id: Generated<string>;
     backendId: string;
     remoteId: string;
-    excludePaths: string[];
-    excludePatterns: string[];
+    excludePaths: Generated<string[]>;
+    excludePatterns: Generated<string[]>;
   };
 };
 
@@ -22,7 +23,7 @@ afterEach(() => harness.close());
 it('excludes nothing from existing repositories and stores exclusions afterwards', async () => {
   const backend = await harness.db
     .insertInto('futo_backups_backends')
-    .values({ configuration: { type: 'local', path: '/backups' } })
+    .values({ configuration: JSON.stringify({ type: 'local', path: '/backups' }) })
     .returning('id')
     .executeTakeFirstOrThrow();
   const repository = await harness.db
