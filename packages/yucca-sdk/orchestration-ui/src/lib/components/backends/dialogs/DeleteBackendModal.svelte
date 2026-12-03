@@ -178,9 +178,17 @@
     </Suspense>
   </ModalBody>
   <ModalFooter>
-    <HStack>
+    <HStack fullWidth>
       <Button
+        shape="round"
+        color="secondary"
+        fullWidth
+        onclick={() => onClose()}>{$t`Cancel`}</Button
+      >
+      <Button
+        shape="round"
         color="danger"
+        fullWidth
         disabled={blocked || mutation.isPending}
         onclick={onDelete}
       >
@@ -192,7 +200,6 @@
           {$t`Remove storage`}
         {/if}
       </Button>
-      <Button variant="ghost" onclick={() => onClose()}>{$t`Cancel`}</Button>
     </HStack>
   </ModalFooter>
 </Modal>

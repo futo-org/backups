@@ -36,14 +36,20 @@
     </Stack>
   </ModalBody>
   <ModalFooter>
-    <HStack>
+    <HStack fullWidth>
       <Button
-        color="danger"
-        onclick={onReportAndQuit}
-        loading={mutation.isPending}>{$t`Report error and quit`}</Button
+        shape="round"
+        color="secondary"
+        fullWidth
+        onclick={onQuit}
+        disabled={mutation.isPending}>{$t`Try again`}</Button
       >
-      <Button variant="ghost" onclick={onQuit} disabled={mutation.isPending}
-        >{$t`Go back`}</Button
+      <Button
+        shape="round"
+        color="danger"
+        fullWidth
+        onclick={onReportAndQuit}
+        loading={mutation.isPending}>{$t`Report error and try again`}</Button
       >
     </HStack>
   </ModalFooter>

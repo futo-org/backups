@@ -48,12 +48,22 @@
     <Text>{$t(prompts[type])}</Text>
   </ModalBody>
   <ModalFooter>
-    <HStack>
-      <Button color="danger" onclick={() => onClose(true)}>
-        {$t(confirmLabels[type])}
-      </Button>
-      <Button variant="ghost" onclick={() => onClose(false)}>
+    <HStack fullWidth>
+      <Button
+        shape="round"
+        color="secondary"
+        fullWidth
+        onclick={() => onClose(false)}
+      >
         {$t(dismissLabels[type])}
+      </Button>
+      <Button
+        shape="round"
+        color="danger"
+        fullWidth
+        onclick={() => onClose(true)}
+      >
+        {$t(confirmLabels[type])}
       </Button>
     </HStack>
   </ModalFooter>

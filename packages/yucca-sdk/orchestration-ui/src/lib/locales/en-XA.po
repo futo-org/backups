@@ -1698,8 +1698,8 @@ msgid "Give this schedule a name"
 msgstr ""
 
 #: src/lib/components/onboarding/OnboardingBootstrapError.svelte
-msgid "Go back"
-msgstr ""
+#~ msgid "Go back"
+#~ msgstr ""
 
 #: ../../web/src/routes/family/join/+page.svelte
 msgid "Go to your family"
@@ -2765,7 +2765,11 @@ msgid "Report An Issue"
 msgstr ""
 
 #: src/lib/components/onboarding/OnboardingBootstrapError.svelte
-msgid "Report error and quit"
+#~ msgid "Report error and quit"
+#~ msgstr ""
+
+#: src/lib/components/onboarding/OnboardingBootstrapError.svelte
+msgid "Report error and try again"
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
@@ -3645,6 +3649,7 @@ msgstr ""
 #~ msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
+#: src/lib/components/onboarding/OnboardingBootstrapError.svelte
 #: src/lib/components/onboarding/OnboardingGate.svelte
 #: src/lib/components/util/DeviceFlowAction.svelte
 msgid "Try again"
