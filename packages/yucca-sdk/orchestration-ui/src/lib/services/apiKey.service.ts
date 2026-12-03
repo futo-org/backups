@@ -65,7 +65,7 @@ export const getApiKeyActions = (apiKey: ApiKeyDto, t: typeof gt) => {
       const confirm = await modalManager.showDialog({
         icon: modalIcon(),
         confirmText: t(msg`Revoke`),
-        title: t(msg`Revoke API Key`),
+        title: t(msg`Revoke API key`),
         prompt: t(msg`Anything using this key will stop working immediately.`),
       });
 

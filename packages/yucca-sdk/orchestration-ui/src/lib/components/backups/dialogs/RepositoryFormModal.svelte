@@ -110,7 +110,7 @@
 <FormModal icon={modalIcon()}
   title={repository
     ? $t({ message: "Configure {name}", values: { name } })
-    : $t`Create A New Backup`}
+    : $t`Create backup`}
   size="large"
   disabled={pending}
   {onSubmit}
@@ -181,7 +181,7 @@
 
     {#if local && !restoreOnly}
       <fieldset disabled={pending} class="min-w-0">
-        <legend class="text-sm font-medium">{$t`Backup Paths`}</legend>
+        <legend class="text-sm font-medium">{$t`Backup paths`}</legend>
         <Text color="secondary" size="small" class="mt-1 mb-2">
           {$t`Select files and folders to include in this backup.`}
         </Text>
@@ -189,7 +189,7 @@
           {paths}
           addLabel={$t`Add path`}
           manageLabel={$t`Add first path`}
-          pickerTitle={$t`Backup Paths`}
+          pickerTitle={$t`Backup paths`}
           pickerDescription={$t`Select files and folders to include in this backup.`}
         />
       </fieldset>

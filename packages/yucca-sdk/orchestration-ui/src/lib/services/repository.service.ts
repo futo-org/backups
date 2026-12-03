@@ -397,7 +397,7 @@ export const getRepositoryActions = (
   };
 
   const History: ActionItem = {
-    title: t(msg`Logs`),
+    title: t(msg`Run history`),
     icon: mdiListStatus,
     onAction: () => void modalManager.open(RunHistoryModal, { repository }),
     $if: () => configured,
@@ -431,6 +431,7 @@ export const getRepositoryActions = (
   const Delete: ActionItem = {
     title: t(msg`Delete repository`),
     icon: mdiTrashCan,
+    color: 'danger',
     onAction: () => void handleDeleteRepository(repository.id, local),
     $if: () =>
       !repository.backends || repository.backends.primary.type === 'yucca',

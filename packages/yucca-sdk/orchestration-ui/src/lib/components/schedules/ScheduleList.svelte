@@ -52,7 +52,7 @@
 
   <HStack>
     <Button shape="round" size="tiny" variant="outline" onclick={onCreate}
-      >{$t`Create new schedule`}</Button
+      >{$t`Create schedule`}</Button
     >
   </HStack>
 </Stack>

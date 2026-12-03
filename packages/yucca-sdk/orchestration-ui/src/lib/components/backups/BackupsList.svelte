@@ -67,7 +67,7 @@
           shape="round"
           size="tiny"
           variant="outline"
-          onclick={createNewBackup}>{$t`Create new backup`}</Button
+          onclick={createNewBackup}>{$t`Create backup`}</Button
         >
       </HStack>
     </Stack>

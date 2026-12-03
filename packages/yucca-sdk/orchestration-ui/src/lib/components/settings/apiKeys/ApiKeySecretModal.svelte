@@ -28,7 +28,7 @@
   );
 </script>
 
-<Modal icon={modalIcon()} title={$t`Your New API Key`} size="large" {onClose}>
+<Modal icon={modalIcon()} title={$t`Your new API key`} size="large" {onClose}>
   <ModalBody>
     <Stack gap={4}>
       <Alert color="warning">

@@ -25,7 +25,7 @@ test('user can log in', async ({ page }) => {
   );
   await page.getByRole('button', { name: 'Next' }).click();
   await page
-    .getByRole('textbox', { name: 'Recovery Key' })
+    .getByRole('textbox', { name: 'Recovery key' })
     .fill(
       '0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000',
     );
@@ -40,7 +40,7 @@ test('user can log in', async ({ page }) => {
 test('user can create backup', async ({ page }) => {
   await page.goto('http://localhost:36066/');
   await page.getByRole('button', { name: 'Backups', exact: true }).click();
-  await page.getByRole('button', { name: 'Create new backup' }).click();
+  await page.getByRole('button', { name: 'Create backup' }).click();
   await page.getByRole('textbox', { name: 'Name' }).fill('My Backup');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
   await expect(page.getByText('Configure My Backup')).toBeVisible();

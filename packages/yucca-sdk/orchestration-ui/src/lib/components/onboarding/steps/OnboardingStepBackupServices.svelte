@@ -39,7 +39,7 @@
       {$t`Simple, hosted backups.`}
     </StackListOption>
     <StackListOption
-      title={$t`Local Storage`}
+      title={$t`Local storage`}
       onclick={() => handleSetupLocalStorage(onNext)}
     >
       {#snippet icon()}

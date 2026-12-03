@@ -36,7 +36,7 @@
 </script>
 
 <OnboardingStepLayout {actions} badge={false}>
-  <Field label={$t`Recovery Key`}>
+  <Field label={$t`Recovery key`}>
     <Input bind:value />
   </Field>
 </OnboardingStepLayout>

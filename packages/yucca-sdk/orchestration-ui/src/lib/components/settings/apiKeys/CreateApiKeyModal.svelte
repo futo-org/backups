@@ -20,7 +20,7 @@
 </script>
 
 <FormModal icon={modalIcon()}
-  title={$t`Create An API Key`}
+  title={$t`Create API key`}
   size="large"
   disabled={name.trim().length === 0 || mutation.isPending}
   {onSubmit}

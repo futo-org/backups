@@ -32,7 +32,7 @@
   {#if flow.state.opened}
     <HStack class="mt-4">
       <LoadingSpinner />
-      <Text>{$t`Waiting for you to confirm login...`}</Text>
+      <Text>{$t`Waiting for you to confirm the login…`}</Text>
     </HStack>
   {/if}
 </div>

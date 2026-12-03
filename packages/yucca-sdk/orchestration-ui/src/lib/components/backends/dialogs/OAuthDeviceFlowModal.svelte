@@ -51,7 +51,7 @@
 
 <OnEvents {onBackendCreate} />
 
-<Modal title={$t`Logging into FUTO Backups`} icon={false} {onClose}>
+<Modal title={$t`Log in to FUTO Backups`} icon={false} {onClose}>
   <ModalBody>
     {#if flow.state.userCode}
       <DeviceFlowCode {flow} />

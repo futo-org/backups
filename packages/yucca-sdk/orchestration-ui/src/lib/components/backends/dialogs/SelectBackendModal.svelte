@@ -75,7 +75,7 @@
         </StackListOption>
         <StackListOption
           {disabled}
-          title={$t`Local Storage`}
+          title={$t`Local storage`}
           onclick={onLocalBackups}
         >
           {#snippet icon()}
@@ -91,7 +91,7 @@
               {#if backend.type === "local"}
                 <StackListOption
                   {disabled}
-                  title={$t`Existing Local Storage`}
+                  title={$t`Existing local storage`}
                   onclick={() => {
                     onSelect(backend.id);
                   }}

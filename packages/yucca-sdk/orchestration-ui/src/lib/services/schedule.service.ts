@@ -181,7 +181,7 @@ export const getScheduleActions = (schedule: ScheduleDto, t: typeof gt) => {
       const confirm = await modalManager.showDialog({
         icon: modalIcon(),
         confirmText: t(msg`Delete`),
-        title: t(msg`Delete Schedule`),
+        title: t(msg`Delete schedule`),
         prompt: t(msg`This schedule will be removed.`),
       });
 

@@ -51,7 +51,7 @@
 
     <HStack>
       <Button shape="round" size="tiny" variant="outline" onclick={onCreate}
-        >{$t`Create new API key`}</Button
+        >{$t`Create API key`}</Button
       >
     </HStack>
   </Stack>

@@ -14,7 +14,7 @@
 </script>
 
 <Modal icon={modalIcon()} title={$t({
-    message: "Run History for {name}",
+    message: "Run history for {name}",
     values: { name: repository.name },
   })} size="giant" {onClose}>
   <ModalBody>

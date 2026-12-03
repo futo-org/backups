@@ -21,8 +21,8 @@
 
   const BackendNames = {
     yucca: msg`FUTO Backups`,
-    local: msg`Local Storage`,
-    s3: msg`S3 Server`,
+    local: msg`Local storage`,
+    s3: msg`S3 server`,
   };
 
   const backupState = $derived(getBackupState(repository));

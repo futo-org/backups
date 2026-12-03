@@ -27,6 +27,7 @@ import {
   type ToastShow,
 } from '@immich/ui';
 import { createQuery } from '@tanstack/svelte-query';
+import { mdiDownload, mdiInformationOutline, mdiLifebuoy } from '@mdi/js';
 import { gt, msg } from 'svelte-i18n-lingui';
 
 export type JobCreateEvent = SocketEvent<{ job: JobDto }>;
@@ -275,13 +276,15 @@ export const handleCancelJob = async (
 
 export const getJobActions = (job: JobDto, t: typeof gt) => {
   const ViewLog: ActionItem = {
-    title: t(msg`View Log`),
+    title: t(msg`View details`),
+    icon: mdiInformationOutline,
     onAction: () => handleViewJob(job.id),
     $if: () => job.name !== 'repository-sync-metrics',
   };
 
   const DownloadLog: ActionItem = {
-    title: t(msg`Download Full Log`),
+    title: t(msg`Download full log`),
+    icon: mdiDownload,
     onAction: () =>
       window.open(
         `${getProvider().baseUrl}/api/futo-backups/jobs/${job.id}/download`,
@@ -290,7 +293,8 @@ export const getJobActions = (job: JobDto, t: typeof gt) => {
   };
 
   const DownloadSupportLog: ActionItem = {
-    title: t(msg`Download Support Log`),
+    title: t(msg`Download support log`),
+    icon: mdiLifebuoy,
     onAction: () =>
       window.open(
         `${getProvider().baseUrl}/api/futo-backups/jobs/${job.id}/support-log/download`,

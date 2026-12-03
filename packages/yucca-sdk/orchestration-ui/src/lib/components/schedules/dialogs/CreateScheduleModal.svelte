@@ -27,7 +27,7 @@
 </script>
 
 <FormModal icon={modalIcon()}
-  title={$t`Create A New Schedule`}
+  title={$t`Create schedule`}
   size="large"
   disabled={name.length === 0 ||
     !isValidCron(cron) ||

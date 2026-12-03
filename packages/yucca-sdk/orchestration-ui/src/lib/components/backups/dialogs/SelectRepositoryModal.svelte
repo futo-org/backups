@@ -49,7 +49,7 @@
   const sortedRepositories = $derived(sortRestoreCandidates(query.data ?? []));
 </script>
 
-<Modal icon={modalIcon()} title={title ?? $t`Select Backup`} size="small" onClose={onCancel}>
+<Modal icon={modalIcon()} title={title ?? $t`Select backup`} size="small" onClose={onCancel}>
   <ModalBody>
     <Stack>
       {@render leadingContent?.()}

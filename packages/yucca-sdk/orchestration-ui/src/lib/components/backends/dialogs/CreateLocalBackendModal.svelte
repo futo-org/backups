@@ -30,7 +30,7 @@
 
 <FormModal icon={modalIcon()}
   size="small"
-  title={$t`Create local backend`}
+  title={$t`Add local storage`}
   disabled={path.length === 0 || mutation.isPending}
   {onSubmit}
   {onClose}
@@ -38,7 +38,7 @@
   <Stack gap={4}>
     <PathPickerField
       bind:value={path}
-      pickerTitle={$t`Choose backend folder`}
+      pickerTitle={$t`Choose storage folder`}
       pickerDescription={$t`Pick the local directory where backups will be stored.`}
     >
       {#snippet title()}{$t`Path`}{/snippet}
