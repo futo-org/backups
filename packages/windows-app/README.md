@@ -36,6 +36,13 @@ The app reads `releases.win-<arch>.json` from the rolling `windows-feed` release
 straight away from Check Now when no backup is running.
 
 Feeds are unsigned until the update key exists. Create it once with `mise run win:update-key <path>`: commit
-`packaging/update-public-key.pem` and store the private key as `WINDOWS_UPDATE_PRIVATE_KEY` in the `windows-release`
-environment. From then on releases sign their feeds (ECDSA P-256), and apps built with the public key refuse a feed
-whose `.sig` does not verify.
+`packaging/update-public-key.txt` and store the private key as `WINDOWS_UPDATE_PRIVATE_KEY` in the `windows-release`
+environment. From then on releases sign their feeds with `mise run win:sign-feeds`, and apps built with the public key
+refuse a feed whose `.sig` does not verify.
+
+The key is a post-quantum hybrid, ML-DSA-65 (FIPS 204, via BouncyCastle, which works on every supported Windows) with
+ECDSA P-384, laid out like the IETF composite `MLDSA65-ECDSA-P384-SHA512`: both signatures must verify, so the feed
+stays safe while either scheme holds. The public key is the ML-DSA-65 public key followed by the uncompressed P-384
+point, the private key the 32-byte ML-DSA-65 seed followed by the P-384 scalar, and a signature the ML-DSA-65
+signature followed by the DER ECDSA signature, each base64. The feed pins every package's SHA-256, so signing the feed
+covers the packages.

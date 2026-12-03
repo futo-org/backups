@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Net;
-using System.Security.Cryptography;
 using System.Text;
+
+using FutoBackups.UpdateSigning;
 
 using Velopack;
 using Velopack.Logging;
@@ -11,32 +12,18 @@ namespace FutoBackups.Core.Updates;
 
 public sealed class UpdateFeedException(string message) : Exception(message);
 
-public sealed class UpdateFeedSource(HttpClient http, Uri feedRoot, Uri releasesRoot, string? publicKeyPem, TimeSpan? downloadIdleTimeout = null) : IUpdateSource
+public sealed class UpdateFeedSource(HttpClient http, Uri feedRoot, Uri releasesRoot, string? publicKey, TimeSpan? downloadIdleTimeout = null) : IUpdateSource
 {
     private readonly TimeSpan idleTimeout = downloadIdleTimeout ?? TimeSpan.FromMinutes(1);
-
-    public static bool IsSignedBy(byte[] feed, string base64Signature, string publicKeyPem)
-    {
-        using var key = ECDsa.Create();
-        try
-        {
-            key.ImportFromPem(publicKeyPem);
-            return key.VerifyData(feed, Convert.FromBase64String(base64Signature), HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
-        }
-        catch (Exception error) when (error is ArgumentException or FormatException or CryptographicException)
-        {
-            return false;
-        }
-    }
 
     public async Task<VelopackAssetFeed> GetReleaseFeed(IVelopackLogger logger, string? appId, string channel, Guid? stagingId = null, VelopackAsset? latestLocalRelease = null)
     {
         var name = $"releases.{channel}.json";
         var feed = await DownloadAsync(new Uri(feedRoot, name), CancellationToken.None);
-        if (publicKeyPem is not null)
+        if (publicKey is not null)
         {
             var signature = await DownloadAsync(new Uri(feedRoot, name + ".sig"), CancellationToken.None);
-            if (!IsSignedBy(feed, Encoding.ASCII.GetString(signature).Trim(), publicKeyPem))
+            if (!UpdateSignature.IsValid(feed, Encoding.ASCII.GetString(signature).Trim(), publicKey))
             {
                 throw new UpdateFeedException($"{name} is not signed by the FUTO Backups release key");
             }
