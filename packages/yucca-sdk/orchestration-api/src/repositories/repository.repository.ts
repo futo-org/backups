@@ -24,6 +24,10 @@ export class RepositoryRepository {
     return this.db.selectFrom('futo_backups_repositories').selectAll().execute();
   }
 
+  getByBackend(backendId: string) {
+    return this.db.selectFrom('futo_backups_repositories').selectAll().where('backendId', '=', backendId).execute();
+  }
+
   async delete(id: string) {
     await this.db.transaction().execute(async (tx) => {
       await tx.deleteFrom('futo_backups_jobs').where('repositoryId', '=', id).execute();

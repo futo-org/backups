@@ -3,7 +3,6 @@ import { Insertable, Kysely, Selectable, sql, Updateable } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import { InjectKysely } from 'nestjs-kysely';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
-import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { DiscordRepository } from 'src/repositories/discord.repository.js';
 import { InviteCodeRepository } from 'src/repositories/inviteCode.repository.js';
 import { inTransaction } from 'src/repositories/transaction.js';
@@ -15,7 +14,6 @@ export type RegistrationRepositories = {
   user: UserRepository;
   allowlist: UserAllowlistRepository;
   inviteCode: InviteCodeRepository;
-  connection: ConnectionRepository;
   discord: DiscordRepository;
   billingAccount: BillingAccountRepository;
 };
@@ -35,7 +33,6 @@ export class UserRepository {
           user: new UserRepository(transaction),
           allowlist: new UserAllowlistRepository(transaction),
           inviteCode: new InviteCodeRepository(transaction),
-          connection: new ConnectionRepository(transaction),
           discord: new DiscordRepository(transaction),
           billingAccount: new BillingAccountRepository(transaction),
         });

@@ -45,6 +45,27 @@ they never read connection names.
 A client whose identifier itself changes (hostname change, new external URL)
 still gets a new connection, as before renames existed.
 
+### Default connection and deletion
+
+The **default** connection is the user's oldest `immich` connection. Repositories
+created without a device session, and legacy device logins that send no
+`connection_type`, land there. It is created lazily by the first of those, not at
+signup. Creating it at signup used to leave an empty "Immich" connection next to
+the real `photos.example.com` one once an Immich instance logged in.
+
+`DELETE /connections/:id` (the web Connections page's *Delete* action, and the
+native apps' "remove this Mac/PC" flow) refuses:
+
+- **400**, the connection still owns repositories;
+- **409**, a device session is bound to it (`sessionCount` in `GET /connections`),
+  unless the caller *is* one of those sessions. That exception is what lets a
+  native app delete its own connection.
+
+The default is not special-cased. Deleting an empty default just makes the next
+oldest `immich` connection the default, or a new one is created on demand.
+Sessions never expire, so a connection stays undeletable from the web until its
+device signs out.
+
 ## Types (a code registry)
 
 The set of connection types and their behavior is **code**, not data, only

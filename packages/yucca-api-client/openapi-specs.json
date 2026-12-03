@@ -1899,6 +1899,10 @@
           "repositoryCount": {
             "type": "number"
           },
+          "sessionCount": {
+            "type": "number",
+            "description": "Devices signed in to this connection; it cannot be deleted while any are."
+          },
           "sizeBytes": {
             "type": "number",
             "description": "Rolled-up storage across this connection’s repositories (RGW size)."
@@ -1919,6 +1923,7 @@
           "createdAt",
           "lastSeenAt",
           "repositoryCount",
+          "sessionCount",
           "sizeBytes",
           "objectCount",
           "billableBytes"

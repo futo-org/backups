@@ -111,6 +111,15 @@ export const testUtils = {
     return new ConnectionRepository(db).create({ userId, type, name });
   },
 
+  createSession: (userId: string, connectionId: string) => {
+    return new SessionRepository(getDb()).create({
+      userId,
+      connectionId,
+      accessToken: new CryptoRepository().randomHex(16),
+      kind: 'device',
+    });
+  },
+
   createRepositoryForConnection: (
     userId: string,
     connectionId: string,

@@ -32,4 +32,8 @@ export class BackendRepository {
 
     return backend && { ...backend, backend: createBackend(backend.configuration) };
   }
+
+  async deleteBackend(id: string) {
+    await this.db.deleteFrom('futo_backups_backends').where('id', '=', id).execute();
+  }
 }

@@ -12,7 +12,7 @@ import {
   TicketCreateResponseDto,
 } from '@futo-org/backups-api-client';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, stat } from 'node:fs/promises';
+import { mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { BackendType } from '../enum.js';
 import { BackendConfiguration } from '../schema/tables/backend.table.js';
@@ -32,6 +32,10 @@ export class LocalBackend extends Backend {
 
   isMetricsCapable(): boolean {
     return false;
+  }
+
+  isDeleteCapable(): boolean {
+    return true;
   }
 
   async checkOnline(): Promise<void> {}
@@ -119,8 +123,8 @@ export class LocalBackend extends Backend {
     };
   }
 
-  async deleteRepository(_id: string): Promise<void> {
-    throw new Error('Method not implemented.');
+  async deleteRepository(id: string): Promise<void> {
+    await rm(this.repositoryPath(id), { recursive: true, force: true });
   }
 
   async createTicket(_dto: TicketCreateRequestDto): Promise<TicketCreateResponseDto> {

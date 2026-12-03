@@ -28,8 +28,35 @@ const BackendUsageResponseSchema = z
 
 const CreateLocalBackendRequestSchema = z.object({ path: z.string() }).meta({ id: 'CreateLocalBackendRequestDto' });
 
+const BackendReferenceSchema = z.object({ id: z.string(), name: z.string() }).meta({ id: 'BackendReferenceDto' });
+
+const BackendReferencesResponseSchema = z
+  .object({
+    repositories: z.array(BackendReferenceSchema).describe('Repositories this server stores on the backend'),
+    schedules: z.array(BackendReferenceSchema).describe('Backup schedules that include one of those repositories'),
+    immichIntegration: z.boolean().describe('Whether the Immich integration backs up to this backend'),
+    removable: z.boolean().describe('Whether this backend can be removed from this server'),
+    canDeleteData: z.boolean().describe('Whether this server can delete the repository data stored on the backend'),
+  })
+  .meta({ id: 'BackendReferencesResponseDto' });
+
+const BackendDeleteRequestSchema = z
+  .object({
+    deleteData: z
+      .boolean()
+      .default(false)
+      .describe('Also delete the repository data on the backend; by default only this server forgets it'),
+    detachSchedules: z
+      .boolean()
+      .default(false)
+      .describe('Remove the backend repositories from the backup schedules that include them'),
+  })
+  .meta({ id: 'BackendDeleteRequestDto' });
+
 export class BackendDto extends createZodDto(BackendSchema) {}
 export class BackendsResponseDto extends createZodDto(BackendsResponseSchema) {}
 export class BackendResponseDto extends createZodDto(BackendResponseSchema) {}
 export class BackendUsageResponseDto extends createZodDto(BackendUsageResponseSchema) {}
 export class CreateLocalBackendRequestDto extends createZodDto(CreateLocalBackendRequestSchema) {}
+export class BackendReferencesResponseDto extends createZodDto(BackendReferencesResponseSchema) {}
+export class BackendDeleteRequestDto extends createZodDto(BackendDeleteRequestSchema) {}

@@ -51,6 +51,27 @@ export class ScheduleRepository {
       );
   }
 
+  async getByRepositories(repositoryIds: string[]) {
+    if (repositoryIds.length === 0) {
+      return [];
+    }
+
+    return this.db
+      .selectFrom('futo_backups_schedule')
+      .select(['id', 'name'])
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('futo_backups_repository_schedule')
+            .select('repositoryId')
+            .whereRef('scheduleId', '=', 'futo_backups_schedule.id')
+            .where('repositoryId', 'in', repositoryIds),
+        ),
+      )
+      .orderBy('name')
+      .execute();
+  }
+
   async getRepositoryIds(id: string) {
     const repositorySchedules = await this.db
       .selectFrom('futo_backups_repository_schedule')

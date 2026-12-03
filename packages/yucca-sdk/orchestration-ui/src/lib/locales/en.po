@@ -173,6 +173,14 @@ msgstr "{num, plural, one {Completed with # warning.} other {Completed with # wa
 msgid "{num, plural, one {Support mode is on for the next run.} other {Support mode is on for the next # runs.}}"
 msgstr "{num, plural, one {Support mode is on for the next run.} other {Support mode is on for the next # runs.}}"
 
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "{num, plural, one {This connection still holds # backup. Delete it from the device that made it first.} other {This connection still holds # backups. Delete them from the device that made them first.}}"
+msgstr "{num, plural, one {This connection still holds # backup. Delete it from the device that made it first.} other {This connection still holds # backups. Delete them from the device that made them first.}}"
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "{num, plural, one {This server will forget this storage and the # backup it holds.} other {This server will forget this storage and the # backups it holds.}}"
+msgstr "{num, plural, one {This server will forget this storage and the # backup it holds.} other {This server will forget this storage and the # backups it holds.}}"
+
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "{phase} · {percent}%"
 msgstr "{phase} · {percent}%"
@@ -205,6 +213,10 @@ msgstr "@{0}, you're invited to the FUTO Backups beta. Sign in to join."
 #: src/lib/components/ui/PathPickerField.svelte
 msgid "/path/to/folder"
 msgstr "/path/to/folder"
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
+msgstr "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
 
 #: src/lib/components/backends/BackendItem.svelte
 msgid "A folder on this computer"
@@ -304,6 +316,10 @@ msgstr "All connections"
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "All libraries"
 msgstr "All libraries"
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Also delete the backup data"
+msgstr "Also delete the backup data"
 
 #: src/lib/components/backends/BackendItem.svelte
 msgid "An S3-compatible server"
@@ -659,6 +675,8 @@ msgstr "Can't reach where this backup is stored"
 msgid "Can't update Immich to v3.4.0 yet, or not using Immich?"
 msgstr "Can't update Immich to v3.4.0 yet, or not using Immich?"
 
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 #: src/lib/components/backends/dialogs/OAuthDeviceFlowModal.svelte
 #: src/lib/components/backends/dialogs/SelectBackendModal.svelte
 #: src/lib/components/backups/dialogs/RemoveDeletedRepositoryModal.svelte
@@ -1018,6 +1036,7 @@ msgstr "Days 29, 30 and 31 only run in months that have that day."
 #~ msgid "Default"
 #~ msgstr "Default"
 
+#: ../../web/src/routes/dashboard/connections/+page.svelte
 #: src/lib/services/resticEndpoint.service.ts
 #: src/lib/services/resticEndpoint.service.ts
 #: src/lib/services/schedule.service.ts
@@ -1026,6 +1045,15 @@ msgstr "Days 29, 30 and 31 only run in months that have that day."
 #: src/lib/services/snapshot.service.ts
 msgid "Delete"
 msgstr "Delete"
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "Delete \"{name}\" from your account?"
+msgstr "Delete \"{name}\" from your account?"
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "Delete connection"
+msgstr "Delete connection"
 
 #: src/lib/components/backups/RetentionPolicyField.svelte
 msgid "Delete old backups"
@@ -1046,6 +1074,10 @@ msgstr "Delete Schedule"
 #: src/lib/services/snapshot.service.ts
 msgid "Delete Snapshot"
 msgstr "Delete Snapshot"
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Delete storage and data"
+msgstr "Delete storage and data"
 
 #: src/lib/services/resticEndpoint.service.ts
 msgid "Deleted restic endpoint \"{name}\""
@@ -1335,6 +1367,10 @@ msgstr "Failed to reconfigure backend"
 msgid "Failed to remove repository"
 msgstr "Failed to remove repository"
 
+#: src/lib/services/backend.service.ts
+msgid "Failed to remove storage backend"
+msgstr "Failed to remove storage backend"
+
 #: src/lib/services/onboarding.service.ts
 msgid "Failed to report error"
 msgstr "Failed to report error"
@@ -1525,6 +1561,10 @@ msgstr "FUTO Backups makes a fresh database backup before every run, in the same
 #: src/lib/components/integrations/immich/ImmichResticMissingAlert.svelte
 msgid "FUTO Backups needs the restic program, and this Immich image does not include it. Switch to the official Immich image, or use the FUTO Backups standalone container."
 msgstr "FUTO Backups needs the restic program, and this Immich image does not include it. Switch to the official Immich image, or use the FUTO Backups standalone container."
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "FUTO Backups signs this server in, so it can't be removed here."
+msgstr "FUTO Backups signs this server in, so it can't be removed here."
 
 #: src/lib/components/onboarding/steps/OnboardingStep3SaveRecoveryKey.svelte
 msgid "FUTO cannot restore your backups without this key."
@@ -1729,6 +1769,10 @@ msgstr "Invite emailed to {0}. You can also share this link with them:"
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Invite someone"
 msgstr "Invite someone"
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "It holds no backups, so no backup data is deleted. If this device connects again, it shows up as a new connection."
+msgstr "It holds no backups, so no backup data is deleted. If this device connects again, it shows up as a new connection."
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "It is highly recommended you back this up!"
@@ -2256,6 +2300,10 @@ msgstr "Notify me when FUTO Backups billing needs attention."
 msgid "Off"
 msgstr "Off"
 
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Off by default. Only this server's settings are removed."
+msgstr "Off by default. Only this server's settings are removed."
+
 #: src/lib/components/backends/BackendItem.svelte
 #: src/lib/components/backups/BackupItem.svelte
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
@@ -2512,6 +2560,7 @@ msgstr "Recovery key does not match. Check you entered it exactly as saved."
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #: src/lib/services/backend.service.ts
+#: src/lib/services/backend.service.ts
 msgid "Remove"
 msgstr "Remove"
 
@@ -2539,6 +2588,22 @@ msgstr "Remove from family"
 #: src/lib/components/backups/dialogs/RemoveDeletedRepositoryModal.svelte
 msgid "Remove from this machine"
 msgstr "Remove from this machine"
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Remove storage"
+msgstr "Remove storage"
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Remove storage backend"
+msgstr "Remove storage backend"
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Remove these backups from the schedules"
+msgstr "Remove these backups from the schedules"
+
+#: src/lib/services/backend.service.ts
+msgid "Removed storage backend \"{name}\""
+msgstr "Removed storage backend \"{name}\""
 
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 msgid "Rename"
@@ -3053,6 +3118,10 @@ msgstr "Status"
 #~ msgid "Status across all of your backups"
 #~ msgstr "Status across all of your backups"
 
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Still used by the backup schedules: {schedules}."
+msgstr "Still used by the backup schedules: {schedules}."
+
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "Stop sending FUTO Backups news and announcements to {0}?"
 msgstr "Stop sending FUTO Backups news and announcements to {0}?"
@@ -3155,6 +3224,14 @@ msgstr "Temporary beta access"
 #: src/lib/services/deviceFlow.service.svelte.ts
 msgid "That account does not own this instance. Log in with the account it was connected with."
 msgstr "That account does not own this instance. Log in with the account it was connected with."
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "The backup data in {path} will be permanently deleted. This cannot be undone."
+msgstr "The backup data in {path} will be permanently deleted. This cannot be undone."
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "The backup data stays in {path}. Add this storage again to import it later."
+msgstr "The backup data stays in {path}. Add this storage again to import it later."
 
 #: src/lib/services/job.service.ts
 msgid "The backup stopped before it could finish."
@@ -3359,6 +3436,10 @@ msgstr "Turn on backups in Immich"
 #: src/lib/utils/clipboard.ts
 msgid "Unable to copy to clipboard"
 msgstr "Unable to copy to clipboard"
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "Unable to delete this connection."
+msgstr "Unable to delete this connection."
 
 #: ../../web/src/routes/family/join/+page.svelte
 msgid "Unable to join this family."
@@ -3684,6 +3765,10 @@ msgstr "Your first backup"
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #~ msgid "Your first backup didn't finish. Open the Backups page in Immich to see why and try again."
 #~ msgstr "Your first backup didn't finish. Open the Backups page in Immich to see why and try again."
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Your Immich backup is stored here. Move it to another storage backend in the Immich backup settings first."
+msgstr "Your Immich backup is stored here. Move it to another storage backend in the Immich backup settings first."
 
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
 #~ msgid "Your instance will return to how it was when this snapshot was taken."

@@ -53,14 +53,14 @@
     backend.isOnline && (!repositoryBackend || repositoryBackend.online),
   );
 
-  const { LoginAgain, Reconfigure } = $derived(
+  const { LoginAgain, Reconfigure, Delete } = $derived(
     getBackendActions(repository, backend, $t, repositoryBackend, () =>
       handleStartYuccaLogin(),
     ),
   );
 </script>
 
-<StackListItem {title} actions={[LoginAgain, Reconfigure]}>
+<StackListItem {title} actions={[LoginAgain, Reconfigure, Delete]}>
   {#snippet icon()}
     <Icon icon={BackendIcons[backend.type]} />
   {/snippet}

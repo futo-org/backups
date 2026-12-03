@@ -332,6 +332,77 @@
         ]
       }
     },
+    "/api/futo-backups/backend/{id}/references": {
+      "get": {
+        "description": "List the repositories and backup schedules that would be affected by removing a backend.",
+        "operationId": "futoBackupsGetBackendReferences",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackendReferencesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List what uses a backend",
+        "tags": [
+          "Backend"
+        ]
+      }
+    },
+    "/api/futo-backups/backend/{id}": {
+      "delete": {
+        "description": "Remove a storage backend and the repositories this server stores on it. Repository data on the backend is kept unless deleteData is set. Fails with 409 while a backup schedule still includes one of its repositories, unless detachSchedules is set.",
+        "operationId": "futoBackupsDeleteBackend",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackendDeleteRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Remove a backend",
+        "tags": [
+          "Backend"
+        ]
+      }
+    },
     "/api/futo-backups/config": {
       "get": {
         "description": "Retrieve the current backups orchestrator configuration.",
@@ -2140,6 +2211,74 @@
         "required": [
           "backend"
         ]
+      },
+      "BackendReferenceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "BackendReferencesResponseDto": {
+        "type": "object",
+        "properties": {
+          "repositories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackendReferenceDto"
+            },
+            "description": "Repositories this server stores on the backend"
+          },
+          "schedules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackendReferenceDto"
+            },
+            "description": "Backup schedules that include one of those repositories"
+          },
+          "immichIntegration": {
+            "type": "boolean",
+            "description": "Whether the Immich integration backs up to this backend"
+          },
+          "removable": {
+            "type": "boolean",
+            "description": "Whether this backend can be removed from this server"
+          },
+          "canDeleteData": {
+            "type": "boolean",
+            "description": "Whether this server can delete the repository data stored on the backend"
+          }
+        },
+        "required": [
+          "repositories",
+          "schedules",
+          "immichIntegration",
+          "removable",
+          "canDeleteData"
+        ]
+      },
+      "BackendDeleteRequestDto": {
+        "type": "object",
+        "properties": {
+          "deleteData": {
+            "default": false,
+            "description": "Also delete the repository data on the backend; by default only this server forgets it",
+            "type": "boolean"
+          },
+          "detachSchedules": {
+            "default": false,
+            "description": "Remove the backend repositories from the backup schedules that include them",
+            "type": "boolean"
+          }
+        }
       },
       "BandwidthDto": {
         "type": "object",

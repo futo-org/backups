@@ -300,14 +300,13 @@ describe('Discord invite reservations (integration)', () => {
       );
       expect(await fixtures.getClaim('customer-1')).toMatchObject({ inviteUsed: true });
       expect(await discord.getRequestByCode(reservation.request.code)).toBeUndefined();
-      expect(await new ConnectionRepository(db).getByUser(user.id)).toHaveLength(1);
       if (mode === 'discord token') {
         expect(await discord.getLinkByDiscordUserId('customer-1')).toMatchObject({ userId: user.id });
       }
     },
   );
 
-  it('rolls back the user, default connection and invite when Discord linking fails', async () => {
+  it('rolls back the user and invite when Discord linking fails', async () => {
     const batch = await createBatch();
     const reservation = await claim('customer-1', batch.id);
     await fixtures.rejectLinks();
@@ -333,10 +332,9 @@ describe('Discord invite reservations (integration)', () => {
       reservation.request.code,
     );
     expect(await discord.getLinkByDiscordUserId('customer-1')).toMatchObject({ userId: user.id });
-    expect(await new ConnectionRepository(db).getByUser(user.id)).toHaveLength(1);
   });
 
-  it('serializes concurrent callbacks for the same account and creates one default connection', async () => {
+  it('serializes concurrent callbacks for the same account', async () => {
     const batch = await createBatch();
     const reservation = await claim('customer-1', batch.id);
     const identity = { sub: 'new-customer', name: 'Customer', email: 'new@example.test' };
@@ -347,7 +345,6 @@ describe('Discord invite reservations (integration)', () => {
     ]);
 
     expect(users[0].id).toBe(users[1].id);
-    expect(await new ConnectionRepository(db).getByUser(users[0].id)).toHaveLength(1);
     expect(await discord.getLinkByDiscordUserId('customer-1')).toMatchObject({ userId: users[0].id });
   });
 

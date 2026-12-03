@@ -4518,6 +4518,12 @@ namespace FutoBackups.YuccaApi
         public double RepositoryCount { get; set; } = default!;
 
         /// <summary>
+        /// Devices signed in to this connection; it cannot be deleted while any are.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("sessionCount")]
+        public double SessionCount { get; set; } = default!;
+
+        /// <summary>
         /// Rolled-up storage across this connection’s repositories (RGW size).
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("sizeBytes")]

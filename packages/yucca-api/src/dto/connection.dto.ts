@@ -10,6 +10,7 @@ const ConnectionSchema = z
     createdAt: isoDatetimeToDate,
     lastSeenAt: isoDatetimeToDate.nullable(),
     repositoryCount: z.number(),
+    sessionCount: z.number().describe('Devices signed in to this connection; it cannot be deleted while any are.'),
     sizeBytes: z.number().describe('Rolled-up storage across this connection’s repositories (RGW size).'),
     objectCount: z.number().describe('Rolled-up object count across this connection’s repositories.'),
     billableBytes: z.number().describe('Billed bytes: per-object min-size floor applied (immich exempt).'),

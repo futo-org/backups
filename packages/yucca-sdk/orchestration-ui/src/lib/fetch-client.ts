@@ -96,6 +96,28 @@ export type CreateLocalBackendRequestDto = {
 export type BackendResponseDto = {
     backend: BackendDto;
 };
+export type BackendReferenceDto = {
+    id: string;
+    name: string;
+};
+export type BackendReferencesResponseDto = {
+    /** Repositories this server stores on the backend */
+    repositories: BackendReferenceDto[];
+    /** Backup schedules that include one of those repositories */
+    schedules: BackendReferenceDto[];
+    /** Whether the Immich integration backs up to this backend */
+    immichIntegration: boolean;
+    /** Whether this backend can be removed from this server */
+    removable: boolean;
+    /** Whether this server can delete the repository data stored on the backend */
+    canDeleteData: boolean;
+};
+export type BackendDeleteRequestDto = {
+    /** Also delete the repository data on the backend; by default only this server forgets it */
+    deleteData?: boolean;
+    /** Remove the backend repositories from the backup schedules that include them */
+    detachSchedules?: boolean;
+};
 export type BandwidthDto = {
     bytesPerSec: number;
     quietHours?: string;
@@ -688,6 +710,27 @@ export function futoBackupsCreateLocalBackend(createLocalBackendRequestDto: Crea
         ...opts,
         method: "POST",
         body: createLocalBackendRequestDto
+    })));
+}
+/**
+ * List what uses a backend
+ */
+export function futoBackupsGetBackendReferences(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BackendReferencesResponseDto;
+    }>(`/api/futo-backups/backend/${encodeURIComponent(id)}/references`, {
+        ...opts
+    }));
+}
+/**
+ * Remove a backend
+ */
+export function futoBackupsDeleteBackend(id: string, backendDeleteRequestDto: BackendDeleteRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/futo-backups/backend/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "DELETE",
+        body: backendDeleteRequestDto
     })));
 }
 /**

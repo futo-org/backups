@@ -12,6 +12,7 @@ const connection = (overrides: Partial<ConnectionDto> = {}): ConnectionDto => ({
   createdAt: '2026-10-01T10:00:00.000Z',
   lastSeenAt: null,
   repositoryCount: 0,
+  sessionCount: 0,
   sizeBytes: 0,
   objectCount: 0,
   billableBytes: 0,

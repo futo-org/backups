@@ -590,6 +590,15 @@ describe(AuthService.name, () => {
       expect(mocks.user.create).toHaveBeenCalledWith({ sub: claims.sub, name: claims.name, email: claims.email });
     });
 
+    it('should not create a connection until a device signs in', async () => {
+      env.ALLOWED_EMAIL_DOMAINS = ['example.com'];
+
+      await sut.getOrCreateUser(claims);
+
+      expect(mocks.connection.getOrCreateDefault).not.toHaveBeenCalled();
+      expect(mocks.connection.create).not.toHaveBeenCalled();
+    });
+
     it('should allow a new user with an invited allowlist entry and mark it used', async () => {
       mocks.userAllowlist.getByEmail.mockResolvedValue(entry);
       mocks.userAllowlist.markUsed.mockResolvedValue({ id: entry.id });

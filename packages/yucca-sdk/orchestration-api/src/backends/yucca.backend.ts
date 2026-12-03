@@ -52,6 +52,10 @@ export class YuccaBackend extends Backend {
     return true;
   }
 
+  isDeleteCapable(): boolean {
+    return false;
+  }
+
   async checkOnline() {
     await getAuth(await this.getRequestOptions());
   }

@@ -23,7 +23,7 @@
 
   const { advanced } = options;
   const query = useBackends();
-  const { onBackendCreate } = useBackendEventHandler();
+  const { onBackendCreate, onBackendDelete } = useBackendEventHandler();
 
   const repositoryBackends = $derived(
     repository?.backends
@@ -38,7 +38,7 @@
   );
 </script>
 
-<OnEvents {onBackendCreate} />
+<OnEvents {onBackendCreate} {onBackendDelete} />
 
 {#snippet heading()}
   {$t`Where your backup is stored`}
