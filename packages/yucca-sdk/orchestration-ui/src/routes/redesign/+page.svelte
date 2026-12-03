@@ -2,6 +2,7 @@
   import BackupStatus, {
     type BackupStatusState,
   } from "$lib/components/backups/BackupStatus.svelte";
+  import BackupStatusHeader from "$lib/components/backups/BackupStatusHeader.svelte";
   import ImmichBackupsAdminNavButton from "$lib/components/integrations/immich/ImmichBackupsAdminNavButton.svelte";
   import ImmichSettingsBackupContents from "$lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte";
   import ImmichSettingsSchedule from "$lib/components/integrations/immich/settings/ImmichSettingsSchedule.svelte";
@@ -27,7 +28,6 @@
     Button,
     Card,
     CardBody,
-    CloseButton,
     Container,
     Heading,
     HStack,
@@ -566,15 +566,14 @@
   <div class="h-96">
     <FakeModal size="medium" bodyClass="px-8 pt-2 pb-8">
       {#snippet header()}
-        <HStack fullWidth class="justify-end">
-          <CloseButton onclick={() => void 0} />
-        </HStack>
+        <BackupStatusHeader
+          title={demoState === "complete" ? "Backup complete" : "Backing up"}
+          state={demoState}
+          onClose={() => void 0}
+        />
       {/snippet}
 
       <BackupStatus
-        title={demoState === "complete"
-          ? "Backup complete"
-          : "Backing up your library"}
         remaining="About 8 minutes remaining"
         onCancel={() => void 0}
         type="backup"
@@ -597,13 +596,14 @@
   <Heading>Backup status - complete</Heading>
   <FakeModal size="medium" bodyClass="px-8 pt-2 pb-8">
     {#snippet header()}
-      <HStack fullWidth class="justify-end">
-        <CloseButton onclick={() => void 0} />
-      </HStack>
+      <BackupStatusHeader
+        title="Backup complete"
+        state="complete"
+        onClose={() => void 0}
+      />
     {/snippet}
 
     <BackupStatus
-      title="Backup complete"
       type="backup"
       state="complete"
       progress={1}
@@ -620,13 +620,14 @@
   <Heading>Backup status - failed</Heading>
   <FakeModal size="medium" bodyClass="px-8 pt-2 pb-8">
     {#snippet header()}
-      <HStack fullWidth class="justify-end">
-        <CloseButton onclick={() => void 0} />
-      </HStack>
+      <BackupStatusHeader
+        title="Backup failed"
+        state="failed"
+        onClose={() => void 0}
+      />
     {/snippet}
 
     <BackupStatus
-      title="Backup failed"
       type="backup"
       state="failed"
       progress={0.61}
