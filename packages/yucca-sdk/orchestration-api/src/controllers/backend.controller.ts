@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Req } from '@nestjs/common';
 import { ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiParam } from '@nestjs/swagger';
 import {
   BackendDeleteRequestDto,
@@ -9,6 +9,7 @@ import {
   CreateLocalBackendRequestDto,
 } from '../dto/backend.dto.js';
 import { UUIDParamDto } from '../dto/param.dto.js';
+import { type SessionRequest } from '../middleware/session.guard.js';
 import { BackendService } from '../services/backend.service.js';
 
 @Controller('/futo-backups/backend')
@@ -70,7 +71,11 @@ export class BackendController {
     description:
       'Remove a storage backend and the repositories this server stores on it. Repository data on the backend is kept unless deleteData is set. Fails with 409 while a backup schedule still includes one of its repositories, unless detachSchedules is set.',
   })
-  deleteBackend(@Param() { id }: UUIDParamDto, @Body() dto: BackendDeleteRequestDto): Promise<void> {
-    return this.service.deleteBackend(id, dto);
+  deleteBackend(
+    @Param() { id }: UUIDParamDto,
+    @Body() dto: BackendDeleteRequestDto,
+    @Req() request: SessionRequest,
+  ): Promise<void> {
+    return this.service.deleteBackend(id, dto, request.session);
   }
 }

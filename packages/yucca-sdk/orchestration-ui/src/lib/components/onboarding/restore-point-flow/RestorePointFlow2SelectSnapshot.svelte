@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import StackList from "$lib/components/ui/StackList.svelte";
   import RelativeTime from "$lib/components/util/RelativeTime.svelte";
   import type {
@@ -42,7 +43,7 @@
     snapshot={selectedSnapshot}
   />
 {:else}
-  <Modal focusOnOpen
+  <Modal icon={modalIcon()} focusOnOpen
     title={$t({
       message: "Restore from {name}",
       values: { name: repository.name },

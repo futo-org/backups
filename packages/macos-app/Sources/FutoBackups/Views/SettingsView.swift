@@ -246,7 +246,7 @@ struct SettingsView: View {
   private var versionText: String {
     let shortVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
     let buildVersion = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
-    return "Version \(shortVersion) (\(buildVersion)), alpha"
+    return "v\(shortVersion) (\(buildVersion)), alpha"
   }
 
   private func reloadRevealedRecoveryKey() {

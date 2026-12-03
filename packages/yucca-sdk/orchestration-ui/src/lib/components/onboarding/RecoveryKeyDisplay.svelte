@@ -1,6 +1,14 @@
 <script lang="ts">
   import { copyToClipboard } from "$lib/utils/clipboard";
-  import { Button, Card, CardBody, HStack, Text, VStack } from "@immich/ui";
+  import {
+    Button,
+    Card,
+    CardBody,
+    HStack,
+    LoadingSpinner,
+    Text,
+    VStack,
+  } from "@immich/ui";
   import {
     mdiAsterisk,
     mdiCheck,
@@ -17,9 +25,7 @@
   const { code: actualCode }: Props = $props();
 
   const code = $derived(
-    actualCode
-      .toUpperCase()
-      .match(/.{1,16}/g)!
+    (actualCode.toUpperCase().match(/.{1,16}/g) ?? [])
       .map((line) => line.match(/.{1,4}/g)!.join(" "))
       .join("\n"),
   );
@@ -79,9 +85,13 @@
 
 <Card color="primary" class="shadow-none border-none">
   <CardBody class="flex justify-center py-8">
-    <Text size="large" fontWeight="semi-bold" class="tracking-wider"
-      ><pre><code>{code}</code></pre></Text
-    >
+    {#if code}
+      <Text size="large" fontWeight="semi-bold" class="tracking-wider"
+        ><pre><code>{code}</code></pre></Text
+      >
+    {:else}
+      <LoadingSpinner />
+    {/if}
   </CardBody>
 </Card>
 
@@ -95,6 +105,7 @@
     variant="outline"
     leadingIcon={downloaded ? mdiCheck : mdiDownloadOutline}
     class={downloaded ? "bg-primary/10" : undefined}
+    disabled={!code}
     onclick={saveFile}
   >
     {downloaded ? $t`Downloaded` : $t`Download recovery key`}
@@ -105,6 +116,7 @@
       leadingIcon={mdiContentCopy}
       variant="ghost"
       shape="round"
+      disabled={!code}
       onclick={copyCode}
     >
       {$t`Copy`}

@@ -2,12 +2,14 @@
   import type { LocalRepositoryDto } from "$lib/fetch-client";
   import { options } from "$lib/options";
   import {
+    handleDeleteBackend,
     handleSetupLocalStorage,
     handleStartYuccaLogin,
     useBackendEventHandler,
     useBackends,
   } from "$lib/services/backend.service";
   import { Button, HStack } from "@immich/ui";
+  import { mdiLinkOff } from "@mdi/js";
   import StackList from "../ui/StackList.svelte";
   import OnEvents from "../util/OnEvents.svelte";
   import Suspense from "../util/Suspense.svelte";
@@ -24,6 +26,10 @@
   const { advanced } = options;
   const query = useBackends();
   const { onBackendCreate, onBackendDelete } = useBackendEventHandler();
+
+  const linked = $derived(
+    query.data?.find((backend) => backend.type === "yucca"),
+  );
 
   const repositoryBackends = $derived(
     repository?.backends
@@ -61,16 +67,31 @@
 </StackList>
 
 {#if actions || $advanced}
-  <HStack>
+  <HStack wrap>
+    {#if !linked}
+      <Button
+        shape="round"
+        size="tiny"
+        variant="outline"
+        onclick={() => handleStartYuccaLogin()}
+        >{$t`Log in with FUTO Backups`}</Button
+      >
+    {:else if !repository}
+      <Button
+        shape="round"
+        size="tiny"
+        variant="outline"
+        color="danger"
+        leadingIcon={mdiLinkOff}
+        onclick={() => handleDeleteBackend(linked)}
+        >{$t`Unlink FUTO Backups account`}</Button
+      >
+    {/if}
     <Button
-      size="small"
+      shape="round"
+      size="tiny"
       variant="outline"
-      onclick={() => handleStartYuccaLogin()}>{$t`Login with FUTO Backups`}</Button
-    >
-    <Button
-      size="small"
-      variant="outline"
-      onclick={() => handleSetupLocalStorage()}>{$t`New local storage`}</Button
+      onclick={() => handleSetupLocalStorage()}>{$t`Add local storage`}</Button
     >
   </HStack>
 {/if}

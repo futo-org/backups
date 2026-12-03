@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import type { LocalRepositoryDto } from "$lib/fetch-client";
   import { useMetricsHistory } from "$lib/services/metricsHistory.service";
   import { formatDuration } from "$lib/utils/format";
@@ -144,7 +145,7 @@
   });
 </script>
 
-<Modal
+<Modal icon={modalIcon()}
   title={$t({
     message: "Metrics history for {name}",
     values: { name: repository.name },

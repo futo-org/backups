@@ -2145,6 +2145,10 @@
           },
           "error": {
             "type": "string"
+          },
+          "email": {
+            "description": "Email of the FUTO Backups account this server is linked to",
+            "type": "string"
           }
         },
         "required": [
@@ -2248,10 +2252,6 @@
             "type": "boolean",
             "description": "Whether the Immich integration backs up to this backend"
           },
-          "removable": {
-            "type": "boolean",
-            "description": "Whether this backend can be removed from this server"
-          },
           "canDeleteData": {
             "type": "boolean",
             "description": "Whether this server can delete the repository data stored on the backend"
@@ -2261,7 +2261,6 @@
           "repositories",
           "schedules",
           "immichIntegration",
-          "removable",
           "canDeleteData"
         ]
       },

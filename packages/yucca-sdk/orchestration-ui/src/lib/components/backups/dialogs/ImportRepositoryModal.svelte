@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import Suspense from "$lib/components/util/Suspense.svelte";
   import { type LocalRepositoryDto } from "$lib/fetch-client";
   import {
@@ -73,7 +74,7 @@
     );
 </script>
 
-<FormModal
+<FormModal icon={modalIcon()}
   title={$t({ message: "Import {name}", values: { name: repository.name } })}
   submitText={$t`Import`}
   disabled={!check.data ||

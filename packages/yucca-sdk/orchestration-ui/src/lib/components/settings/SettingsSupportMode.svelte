@@ -7,7 +7,9 @@
     useSupportMode,
     useUpdateSupportMode,
   } from "$lib/services/supportMode.service";
+  import { getReadableErrorMessage } from "$lib/utils/handle-error";
   import {
+    Alert,
     Button,
     Field,
     HStack,
@@ -88,6 +90,10 @@
   <Stack gap={4} class="pt-2">
     {#if supportMode.isLoading}
       <LoadingSpinner />
+    {:else if supportMode.isError}
+      <Alert color="danger"
+        >{getReadableErrorMessage(supportMode.error)}</Alert
+      >
     {:else}
       <div aria-live="polite">
         <Text size="small" color="muted">

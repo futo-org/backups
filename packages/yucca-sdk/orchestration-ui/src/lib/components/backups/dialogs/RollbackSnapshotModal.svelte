@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import { useRollbackSnapshot } from "$lib/services/snapshot.service";
   import {
     Alert,
@@ -38,7 +39,7 @@
     );
 </script>
 
-<Modal title={$t`Roll back all of Immich?`} size="small" {onClose}>
+<Modal icon={modalIcon()} title={$t`Roll back all of Immich?`} size="small" {onClose}>
   <ModalBody>
     <Stack gap={4}>
       <Alert

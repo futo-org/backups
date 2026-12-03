@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import type { ResticEndpointSecretResponseDto } from "$lib/fetch-client";
   import {
     toResticEndpointName,
@@ -19,7 +20,9 @@
   import { t } from "svelte-i18n-lingui";
 
   type Props = {
-    onClose: (created?: ResticEndpointSecretResponseDto) => void;
+    onClose: (
+      created?: ResticEndpointSecretResponseDto & { newRepository: boolean },
+    ) => void;
   };
 
   const { onClose }: Props = $props();
@@ -51,8 +54,8 @@
   const onRepositoryChange = (value: string) => {
     repositoryId = value;
     const selected = repositories.find((repository) => repository.id === value);
-    if (selected && !nameEdited) {
-      name = toResticEndpointName(selected.name);
+    if (!nameEdited) {
+      name = selected ? toResticEndpointName(selected.name) : "";
     }
   };
 
@@ -61,12 +64,15 @@
       existing
         ? { name, repositoryId: existing.id }
         : { name, appendOnly },
-      { onSuccess: (created) => onClose(created) },
+      {
+        onSuccess: (created) =>
+          onClose({ ...created, newRepository: !existing }),
+      },
     );
 </script>
 
-<FormModal
-  title={$t`Create A Restic Endpoint`}
+<FormModal icon={modalIcon()}
+  title={$t`Create restic endpoint`}
   size="large"
   disabled={!namePattern.test(name) || mutation.isPending}
   {onSubmit}
@@ -87,6 +93,7 @@
 
     <Field
       label={$t`Name`}
+      invalid={name !== "" && !namePattern.test(name)}
       description={existing
         ? $t`Lowercase letters, digits, dashes and underscores. It becomes the username in the restic URL.`
         : $t`Lowercase letters, digits, dashes and underscores. It becomes the username in the restic URL and the repository name in FUTO Backups.`}

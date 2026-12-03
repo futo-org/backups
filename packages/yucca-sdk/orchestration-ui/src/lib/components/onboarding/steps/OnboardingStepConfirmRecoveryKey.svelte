@@ -43,7 +43,7 @@
       confirm();
     }}
   >
-    <Field label={$t`Recovery Key`} invalid={mismatch}>
+    <Field label={$t`Recovery key`} invalid={mismatch}>
       <Input
         bind:value
         autocomplete="off"

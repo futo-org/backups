@@ -16,11 +16,12 @@ import {
 } from '$lib/fetch-client';
 import { getProvider } from '$lib/providers';
 import { queryClient } from '$lib/query-client';
+import { onboardingKeys } from '$lib/services/onboarding.service';
 import { repositoryKeys } from '$lib/services/repository.service';
 import { scheduleKeys } from '$lib/services/schedule.service';
 import { handleError } from '$lib/utils/handle-error';
 import { modalManager, toastManager, type ActionItem } from '@immich/ui';
-import { mdiDelete, mdiLogin } from '@mdi/js';
+import { mdiDelete, mdiLogin, mdiSwapHorizontal } from '@mdi/js';
 import { createMutation, createQuery } from '@tanstack/svelte-query';
 import { gt, msg } from 'svelte-i18n-lingui';
 
@@ -109,14 +110,22 @@ export const useDeleteBackend = () =>
 
 export const handleDeleteBackend = async (backend: BackendDto) => {
   const deleted = await modalManager.show(DeleteBackendModal, { backend });
-  if (deleted) {
-    toastManager.info(
-      gt({
-        message: 'Removed storage backend "{name}"',
-        values: { name: backend.description },
-      }),
-    );
+  if (!deleted) {
+    return;
   }
+
+  if (backend.type === 'yucca') {
+    toastManager.info(gt`Unlinked the FUTO Backups account`);
+    await queryClient.invalidateQueries({ queryKey: onboardingKeys.status });
+    return;
+  }
+
+  toastManager.info(
+    gt({
+      message: 'Removed storage "{name}"',
+      values: { name: backend.description },
+    }),
+  );
 };
 
 export const handleStartYuccaLogin = (
@@ -152,13 +161,6 @@ export const handleReconfigureRepositoryBackend = async (
   });
 };
 
-export const handleRemoveRepositoryBackend = (
-  _backend: BackendDto,
-  _repositoryBackend: RepositoryBackendDto,
-) => {
-  alert('TODO: implement me when multi-repository-backend support is added');
-};
-
 export const getBackendActions = (
   repository: LocalRepositoryDto | undefined,
   backend: BackendDto,
@@ -168,13 +170,13 @@ export const getBackendActions = (
 ) => {
   const LoginAgain: ActionItem = {
     icon: mdiLogin,
-    title: t(msg`Login again`),
+    title: t(msg`Log in again`),
     onAction: () => onLogin?.(),
     $if: () => backend.type === 'yucca' && !backend.isOnline,
   };
 
   const Reconfigure: ActionItem = {
-    icon: mdiLogin,
+    icon: mdiSwapHorizontal,
     title: t(msg`Reconfigure`),
     onAction: () => void handleReconfigureRepositoryBackend(repository!),
     $if: () =>
@@ -185,26 +187,13 @@ export const getBackendActions = (
         : false,
   };
 
-  const Remove: ActionItem = {
-    icon: mdiLogin,
-    title: t(msg`Remove`),
-    onAction: () =>
-      void handleRemoveRepositoryBackend(backend, repositoryBackend!),
-    $if: () =>
-      repositoryBackend
-        ? backend.isOnline &&
-          !repositoryBackend.online &&
-          repositoryBackend.primary === false
-        : false,
-  };
-
   const Delete: ActionItem = {
     icon: mdiDelete,
-    title: t(msg`Remove`),
+    title: t(msg`Remove storage`),
     color: 'danger',
     onAction: () => void handleDeleteBackend(backend),
     $if: () => !repository && backend.type !== 'yucca',
   };
 
-  return { LoginAgain, Reconfigure, Remove, Delete };
+  return { LoginAgain, Reconfigure, Delete };
 };

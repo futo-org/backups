@@ -95,6 +95,15 @@ export class YuccaBackend extends Backend {
     return await getAuth(await this.getRequestOptions());
   }
 
+  async logout() {
+    const { baseUrl, headers } = await this.getRequestOptions();
+    // The endpoint ends the session and then redirects the browser to the identity provider; that redirect is meaningless here.
+    const response = await fetch(`${baseUrl}/api/auth/logout`, { headers, redirect: 'manual' });
+    if (response.status >= 400) {
+      throw new Error(`Logout failed with status ${response.status}`);
+    }
+  }
+
   async getConnections() {
     return await listConnections(await this.getRequestOptions());
   }

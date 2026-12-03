@@ -37,7 +37,7 @@
     <HStack>
       <Icon icon={mdiEyeOff} class="shrink-0 place-self-start mt-1" />
       <Text>
-        {$t`Your photos, files, and recovery key are never collected and never leave your device unencrypted.`}</Text
+        {$t`Your files and recovery key are never collected and never leave your device unencrypted.`}</Text
       >
     </HStack>
   </Stack>

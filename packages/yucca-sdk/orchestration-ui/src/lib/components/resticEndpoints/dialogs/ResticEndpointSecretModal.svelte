@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import type { ResticEndpointDto } from "$lib/fetch-client";
   import { getResticEndpointUrl } from "$lib/services/resticEndpoint.service";
   import { copyToClipboard } from "$lib/utils/clipboard";
@@ -33,7 +34,7 @@
   );
 </script>
 
-<Modal
+<Modal icon={modalIcon()}
   title={$t({
     message: "Connect restic to {name}",
     values: { name: endpoint.name },

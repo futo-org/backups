@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import StackList from "$lib/components/ui/StackList.svelte";
   import type { FilesystemListingResponseDto } from "$lib/fetch-client";
   import { handleGetFileListing } from "$lib/services/filesystem.service";
@@ -116,7 +117,7 @@
   };
 </script>
 
-<FormModal
+<FormModal icon={modalIcon()}
   {title}
   size="large"
   submitText={$t`Save`}

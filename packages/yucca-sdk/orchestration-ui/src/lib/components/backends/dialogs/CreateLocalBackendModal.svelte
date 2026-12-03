@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import PathPickerField from "$lib/components/ui/PathPickerField.svelte";
   import { useCreateLocalBackend } from "$lib/services/backend.service";
   import { FormModal, Stack } from "@immich/ui";
@@ -27,9 +28,9 @@
     );
 </script>
 
-<FormModal
+<FormModal icon={modalIcon()}
   size="small"
-  title={$t`Create local backend`}
+  title={$t`Add local storage`}
   disabled={path.length === 0 || mutation.isPending}
   {onSubmit}
   {onClose}
@@ -37,7 +38,7 @@
   <Stack gap={4}>
     <PathPickerField
       bind:value={path}
-      pickerTitle={$t`Choose backend folder`}
+      pickerTitle={$t`Choose storage folder`}
       pickerDescription={$t`Pick the local directory where backups will be stored.`}
     >
       {#snippet title()}{$t`Path`}{/snippet}

@@ -1,3 +1,4 @@
+import { modalIcon } from '$lib/host';
 import { sdk } from '$lib';
 import RestoreSnapshotModal from '$lib/components/backups/dialogs/RestoreSnapshotModal.svelte';
 import RollbackSnapshotModal from '$lib/components/backups/dialogs/RollbackSnapshotModal.svelte';
@@ -183,8 +184,9 @@ export const getSnapshotActions = (
     color: 'danger',
     onAction: async () => {
       const confirm = await modalManager.showDialog({
+        icon: modalIcon(),
         confirmText: t(msg`Delete`),
-        title: t(msg`Delete Snapshot`),
+        title: t(msg`Delete snapshot`),
         prompt: t(msg`This snapshot will be permanently removed.`),
       });
 

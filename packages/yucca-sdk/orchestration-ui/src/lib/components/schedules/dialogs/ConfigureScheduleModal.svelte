@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import type { ScheduleDto } from "$lib/fetch-client";
   import { useUpdateSchedule } from "$lib/services/schedule.service";
   import { isValidCron } from "$lib/utils/cron";
@@ -30,7 +31,7 @@
     );
 </script>
 
-<FormModal
+<FormModal icon={modalIcon()}
   title={$t({ message: "Edit {name}", values: { name: schedule.name } })}
   size="large"
   disabled={name.length === 0 ||

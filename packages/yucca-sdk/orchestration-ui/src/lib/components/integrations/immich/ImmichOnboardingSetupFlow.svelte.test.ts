@@ -59,7 +59,7 @@ const startSetup = async (status: Partial<OnboardingStatusResponseDto>) => {
 const openBetaDisclaimer = async () => {
   await startSetup({});
   await button('Confirm').click();
-  await button('Connect account').click();
+  await button('Log in with FUTO Backups').click();
   await expect
     .element(page.getByText('FUTO Backups is in closed beta'))
     .toBeVisible();
@@ -110,10 +110,10 @@ describe('Immich onboarding', () => {
     await startSetup({ hasTelemetry: 'none', hasOnboardedKey: false });
     await button('Continue').click();
     await button('Confirm').click();
-    await button('Connect account').click();
+    await button('Log in with FUTO Backups').click();
     await tick('I saved my recovery key somewhere safe.');
     await button('Continue').click();
-    await page.getByRole('textbox', { name: 'Recovery Key' }).fill(recoveryKey);
+    await page.getByRole('textbox', { name: 'Recovery key' }).fill(recoveryKey);
     await button('Confirm').click();
     await expect
       .element(page.getByText('FUTO Backups is in closed beta'))

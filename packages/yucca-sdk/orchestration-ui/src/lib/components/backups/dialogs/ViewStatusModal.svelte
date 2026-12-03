@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import BackupStatus, {
     type BackupStatusState,
     type BackupStatusType,
@@ -88,8 +89,8 @@
   );
 
   const titles: Record<BackupStatusType, Record<"running" | "done", string>> = {
-    backup: { running: msg`Backing up your library`, done: msg`Backup` },
-    restore: { running: msg`Restoring your library`, done: msg`Restore` },
+    backup: { running: msg`Backing up`, done: msg`Backup` },
+    restore: { running: msg`Restoring`, done: msg`Restore` },
     forget: { running: msg`Pruning old backups`, done: msg`Prune` },
   };
 
@@ -143,7 +144,7 @@
 
 <OnEvents {onJobUpdate} {onJobTick} />
 
-<Modal
+<Modal icon={modalIcon()}
   size="medium"
   {onClose}
   // this is a bit of a hack to remove the frames from base modal...

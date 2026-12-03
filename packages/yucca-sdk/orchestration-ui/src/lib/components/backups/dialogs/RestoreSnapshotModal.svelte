@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import PathListField from "$lib/components/ui/PathListField.svelte";
   import PathPickerField from "$lib/components/ui/PathPickerField.svelte";
   import type { RepositorySnapshotRestoreRequestDto } from "$lib/fetch-client";
@@ -59,7 +60,7 @@
   };
 </script>
 
-<FormModal
+<FormModal icon={modalIcon()}
   title={$t`Restore files`}
   submitText={$t`Restore`}
   disabled={(!inPlace && !target.trim()) || mutation.isPending}

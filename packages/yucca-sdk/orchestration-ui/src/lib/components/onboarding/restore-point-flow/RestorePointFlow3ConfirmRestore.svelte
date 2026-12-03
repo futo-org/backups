@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import type {
     InspectedLocalRepositoryDto,
     SnapshotDto,
@@ -78,7 +79,7 @@
   }
 </script>
 
-<Modal focusOnOpen title={$t`Confirm restore from snapshot`} size="small" onClose={onBack}>
+<Modal icon={modalIcon()} focusOnOpen title={$t`Confirm restore from snapshot`} size="small" onClose={onBack}>
   <ModalBody>
     <Stack>
       <Field label={$t`Restore configuration`}>

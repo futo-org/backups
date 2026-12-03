@@ -79,7 +79,7 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
   }
 
   async onEvent(event: GatewayEvent) {
-    if (event.type === 'ResticEndpointsUpdate' || event.type === 'BackendCreate') {
+    if (event.type === 'ResticEndpointsUpdate' || event.type === 'BackendCreate' || event.type === 'BackendDelete') {
       await this.sync();
     }
   }

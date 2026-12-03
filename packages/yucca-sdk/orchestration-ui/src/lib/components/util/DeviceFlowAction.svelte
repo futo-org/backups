@@ -17,6 +17,6 @@
     shape="round"
     fullWidth
     disabled={!flow.state.verificationUri}
-    onclick={flow.open}>{$t`Continue to login`}</Button
+    onclick={flow.open}>{$t`Continue to log in`}</Button
   >
 {/if}

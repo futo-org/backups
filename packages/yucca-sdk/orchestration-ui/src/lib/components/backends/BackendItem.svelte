@@ -30,8 +30,8 @@
 
   const BackendNames: Record<BackendType, string> = {
     yucca: msg`FUTO Backups`,
-    local: msg`Local Storage`,
-    s3: msg`S3 Server`,
+    local: msg`Local storage`,
+    s3: msg`S3 server`,
   };
 
   const BackendDescriptions: Record<BackendType, string> = {
@@ -65,7 +65,11 @@
     <Icon icon={BackendIcons[backend.type]} />
   {/snippet}
 
-  {backend.description ?? $t(BackendDescriptions[backend.type])}
+  {#if backend.email}
+    {$t({ message: "Linked as {email}", values: { email: backend.email } })}
+  {:else}
+    {backend.description ?? $t(BackendDescriptions[backend.type])}
+  {/if}
 
   {#snippet trailing()}
     <Badge color={online ? "success" : "danger"} size="small">

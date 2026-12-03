@@ -27,6 +27,7 @@ export { default as OnEvents } from './components/util/OnEvents.svelte';
 export { default as RelativeTime } from './components/util/RelativeTime.svelte';
 export { default as YuccaContext } from './components/util/YuccaContext.svelte';
 export * from './providers';
+export type { YuccaHost } from './host';
 
 export * as sdk from './fetch-client';
 

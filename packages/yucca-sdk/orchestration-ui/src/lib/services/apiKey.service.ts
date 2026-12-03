@@ -1,3 +1,4 @@
+import { modalIcon } from '$lib/host';
 import { sdk } from '$lib';
 import type { ApiKeyCreateRequestDto, ApiKeyDto } from '$lib/fetch-client';
 import { queryClient } from '$lib/query-client';
@@ -62,8 +63,9 @@ export const getApiKeyActions = (apiKey: ApiKeyDto, t: typeof gt) => {
     color: 'danger',
     onAction: async () => {
       const confirm = await modalManager.showDialog({
+        icon: modalIcon(),
         confirmText: t(msg`Revoke`),
-        title: t(msg`Revoke API Key`),
+        title: t(msg`Revoke API key`),
         prompt: t(msg`Anything using this key will stop working immediately.`),
       });
 

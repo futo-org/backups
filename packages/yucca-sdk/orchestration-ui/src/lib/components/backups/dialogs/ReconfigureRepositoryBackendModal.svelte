@@ -29,10 +29,6 @@
   onCancel={onClose}
 >
   {#snippet leadingContent()}
-    {#if repository.backends?.secondary.length}
-      TODO: UI for promoting a secondary
-    {/if}
-
     <Text
       >{$t`You may reset and reconfigure your backups by selecting one of the following.`}</Text
     >

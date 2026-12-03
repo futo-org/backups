@@ -11,6 +11,7 @@
   import Suspense from "../util/Suspense.svelte";
   import CreateScheduleModal from "./dialogs/CreateScheduleModal.svelte";
   import ScheduleItem from "./ScheduleItem.svelte";
+  import { describeSchedule } from "$lib/utils/cron";
   import { t } from "svelte-i18n-lingui";
 
   const schedulesQuery = useSchedules();
@@ -38,9 +39,13 @@
     {#snippet title()}{$t`Schedules`}{/snippet}
 
     <Suspense query={schedulesQuery}>
-      {#snippet children({ schedules })}
+      {#snippet children({ schedules, defaults, tz })}
         {#each schedules as schedule (schedule.id)}
-          <ScheduleItem {schedule} {repositoryNames} />
+          <ScheduleItem
+            {schedule}
+            {repositoryNames}
+            when={describeSchedule(schedule.cron, defaults, tz)}
+          />
         {/each}
 
         {#if schedules.length === 0}
@@ -52,7 +57,7 @@
 
   <HStack>
     <Button shape="round" size="tiny" variant="outline" onclick={onCreate}
-      >{$t`Create new schedule`}</Button
+      >{$t`Create schedule`}</Button
     >
   </HStack>
 </Stack>

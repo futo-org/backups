@@ -10,9 +10,10 @@
   type Props = {
     schedule: ScheduleDto;
     repositoryNames: Record<string, string>;
+    when?: string;
   };
 
-  const { schedule, repositoryNames }: Props = $props();
+  const { schedule, repositoryNames, when }: Props = $props();
 
   const { Resume, Pause, Configure, Delete } = $derived(
     getScheduleActions(schedule, $t),
@@ -37,7 +38,9 @@
   {/if}
 
   {#snippet trailing()}
-    <Badge size="tiny" color="info">{schedule.cron}</Badge>
+    <Badge size="tiny" color="info" title={schedule.cron}
+      >{when ?? schedule.cron}</Badge
+    >
 
     {#if schedule.paused}
       <Badge size="tiny" color="warning">{$t`Paused`}</Badge>

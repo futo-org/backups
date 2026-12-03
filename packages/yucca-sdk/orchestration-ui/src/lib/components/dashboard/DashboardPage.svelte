@@ -86,7 +86,7 @@
 
       <Section>
         {#snippet title()}
-          {$t`Storage & Usage`}
+          {$t`Storage and usage`}
         {/snippet}
 
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

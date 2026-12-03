@@ -1,4 +1,10 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { createBackend } from '../backends/createBackend.js';
 import { YuccaBackend } from '../backends/yucca.backend.js';
@@ -20,6 +26,7 @@ import { RepositoryIntegrationImmichRepository } from '../repositories/repositor
 import { ScheduleRepository } from '../repositories/schedule.repository.js';
 import { RepositoryService } from './repository.service.js';
 import { ScheduleService } from './schedule.service.js';
+import type { Session } from './session.service.js';
 import { TelemetryService } from './telemetry.service.js';
 
 @Injectable()
@@ -39,13 +46,15 @@ export class BackendService {
   async getBackends(): Promise<BackendsResponseDto> {
     const backends = await this.repository.getBackends();
 
-    const error = await Promise.all(
-      backends.map((backend) =>
-        createBackend(backend.configuration)
-          .checkOnline()
-          .then(() => void 0)
-          .catch((error) => error),
-      ),
+    const statuses = await Promise.all(
+      backends.map((backend) => {
+        const instance = createBackend(backend.configuration);
+        const check =
+          instance instanceof YuccaBackend
+            ? instance.getAuth().then(({ email }) => ({ email, error: undefined }))
+            : instance.checkOnline().then(() => ({ email: undefined, error: undefined }));
+        return check.catch((error) => ({ email: undefined, error }));
+      }),
     );
 
     return {
@@ -58,8 +67,9 @@ export class BackendService {
             : backend.configuration.type === BackendType.Local
               ? backend.configuration.path
               : backend.configuration.endpoint,
-        isOnline: error[idx] === undefined,
-        error: error[idx],
+        isOnline: statuses[idx].error === undefined,
+        error: statuses[idx].error,
+        email: statuses[idx].email,
       })),
     };
   }
@@ -115,11 +125,15 @@ export class BackendService {
     return references;
   }
 
-  async deleteBackend(id: string, { deleteData, detachSchedules }: BackendDeleteRequestDto): Promise<void> {
+  async deleteBackend(
+    id: string,
+    { deleteData, detachSchedules }: BackendDeleteRequestDto,
+    session?: Session,
+  ): Promise<void> {
     const { backend, repositories, references } = await this.collectReferences(id);
 
-    if (!references.removable) {
-      throw new BadRequestException('The FUTO Backups backend signs this server in and cannot be removed');
+    if (backend instanceof YuccaBackend && session?.apiKeyId) {
+      throw new ForbiddenException('Sign in to FUTO Backups to unlink the account; an API key cannot');
     }
 
     if (references.immichIntegration) {
@@ -159,6 +173,10 @@ export class BackendService {
 
     await this.repository.deleteBackend(id);
 
+    if (backend instanceof YuccaBackend) {
+      await backend.logout().catch((error) => this.telemetry.submitStructuredLog('Unlink logout failed', { error }));
+    }
+
     this.telemetry.submitStructuredLog('Deleted backend', {
       backendId: id,
       repositories: repositories.length,
@@ -189,7 +207,6 @@ export class BackendService {
       repositories: repositories.map((repository) => ({ id: repository.id, name: repository.name ?? 'Unknown' })),
       schedules,
       immichIntegration: integration !== undefined && repositoryIds.includes(integration.id),
-      removable: id !== REPOSITORY_DEFAULT_CLOUD_UUID,
       canDeleteData: result.backend.isDeleteCapable(),
     };
 

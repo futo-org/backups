@@ -8,7 +8,7 @@
 <Card class="border-primary-100 shadow-none">
   <CardBody>
     <VisualisationGauge
-      title={$t`Current Usage`}
+      title={$t`Current usage`}
       content={$t`Free in beta`}
       icon={mdiChartBar}
     />

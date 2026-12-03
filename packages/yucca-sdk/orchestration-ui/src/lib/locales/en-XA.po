@@ -169,6 +169,10 @@ msgstr ""
 msgid "{num, plural, one {Completed with # warning.} other {Completed with # warnings.}}"
 msgstr ""
 
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "{num, plural, one {It will forget the # backup stored in the account. The backup stays in FUTO Backups; link the account again to import it.} other {It will forget the # backups stored in the account. The backups stay in FUTO Backups; link the account again to import them.}}"
+msgstr ""
+
 #: src/lib/components/settings/SettingsSupportMode.svelte
 msgid "{num, plural, one {Support mode is on for the next run.} other {Support mode is on for the next # runs.}}"
 msgstr ""
@@ -265,6 +269,11 @@ msgstr ""
 msgid "Add first path"
 msgstr ""
 
+#: src/lib/components/backends/BackendsList.svelte
+#: src/lib/components/backends/dialogs/CreateLocalBackendModal.svelte
+msgid "Add local storage"
+msgstr ""
+
 #: src/lib/components/backups/dialogs/RestoreSnapshotModal.svelte
 msgid "Add more files"
 msgstr ""
@@ -311,6 +320,10 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/notifications/+page.svelte
 msgid "All connections"
+msgstr ""
+
+#: src/lib/services/job.service.ts
+msgid "All files were backed up."
 msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
@@ -383,8 +396,12 @@ msgid "Available"
 msgstr ""
 
 #: src/lib/components/dashboard/DashboardAvgBackupTime.svelte
-msgid "Avg. Backup Time"
+msgid "Average backup time"
 msgstr ""
+
+#: src/lib/components/dashboard/DashboardAvgBackupTime.svelte
+#~ msgid "Avg. Backup Time"
+#~ msgstr ""
 
 #: src/lib/components/onboarding/restore-point-flow/RestorePointFlow2SelectSnapshot.svelte
 #: src/lib/components/onboarding/restore-point-flow/RestorePointFlow3ConfirmRestore.svelte
@@ -414,6 +431,7 @@ msgid "Backed up with warnings"
 msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
+#: src/lib/components/backups/dialogs/ViewStatusModal.svelte
 #: src/lib/components/dashboard/DashboardRecentBackups.svelte
 msgid "Backing up"
 msgstr ""
@@ -427,8 +445,8 @@ msgid "Backing up now"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
-msgid "Backing up your library"
-msgstr ""
+#~ msgid "Backing up your library"
+#~ msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "Backing up, started"
@@ -529,8 +547,13 @@ msgstr ""
 
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
-msgid "Backup Paths"
+msgid "Backup paths"
 msgstr ""
+
+#: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
+#: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
+#~ msgid "Backup Paths"
+#~ msgstr ""
 
 #: src/lib/components/dashboard/DashboardRecentBackups.svelte
 #: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
@@ -717,6 +740,7 @@ msgid "Cancel this restore?"
 msgstr ""
 
 #: src/lib/components/backups/BackupStateBadge.svelte
+#: src/lib/components/dashboard/DashboardBackupHealth.svelte
 #: src/lib/components/dashboard/DashboardRecentBackups.svelte
 msgid "Cancelled"
 msgstr ""
@@ -734,8 +758,8 @@ msgid "Checking backup status"
 msgstr ""
 
 #: src/lib/components/backends/dialogs/CreateLocalBackendModal.svelte
-msgid "Choose backend folder"
-msgstr ""
+#~ msgid "Choose backend folder"
+#~ msgstr ""
 
 #: src/lib/components/ui/PathPickerField.svelte
 #: src/lib/components/ui/PathPickerField.svelte
@@ -754,12 +778,21 @@ msgstr ""
 msgid "Choose paths to exclude"
 msgstr ""
 
+#: src/lib/components/backends/dialogs/CreateLocalBackendModal.svelte
+msgid "Choose storage folder"
+msgstr ""
+
 #: src/lib/components/backups/dialogs/RestoreSnapshotModal.svelte
 msgid "Choose target folder"
 msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "Choose what Immich includes in each backup."
+msgstr ""
+
+#: src/lib/components/onboarding/SampleOnboarding.svelte
+#: src/lib/components/onboarding/SampleOnboarding.svelte
+msgid "Choose where backups are stored"
 msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichOnboardingSetupFlow.svelte
@@ -848,8 +881,8 @@ msgid "Confirm your recovery key"
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
-msgid "Connect account"
-msgstr ""
+#~ msgid "Connect account"
+#~ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStep1FinishSetup.svelte
 msgid "Connect FUTO account"
@@ -861,13 +894,12 @@ msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #: src/lib/components/integrations/immich/ImmichOnboardingSetupFlow.svelte
-#: src/lib/components/onboarding/SampleOnboarding.svelte
 msgid "Connect your FUTO account"
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
-msgid "Connect your FUTO account to use FUTO Cloud for backup storage."
-msgstr ""
+#~ msgid "Connect your FUTO account to use FUTO Cloud for backup storage."
+#~ msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "Connected"
@@ -899,8 +931,12 @@ msgid "Continue"
 msgstr ""
 
 #: src/lib/components/util/DeviceFlowAction.svelte
-msgid "Continue to login"
+msgid "Continue to log in"
 msgstr ""
+
+#: src/lib/components/util/DeviceFlowAction.svelte
+#~ msgid "Continue to login"
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #: src/lib/utils/clipboard.ts
@@ -935,6 +971,10 @@ msgstr ""
 msgid "Copy secret"
 msgstr ""
 
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "Copy the repository URL it shows. It already contains the endpoint name and secret."
+msgstr ""
+
 #: src/lib/services/job.service.ts
 msgid "Could not finish backing up."
 msgstr ""
@@ -944,8 +984,8 @@ msgid "Could not reach FUTO Backups. Check your connection."
 msgstr ""
 
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
-msgid "Create A New Backup"
-msgstr ""
+#~ msgid "Create A New Backup"
+#~ msgstr ""
 
 #: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
 msgid "Create a new repository"
@@ -956,39 +996,64 @@ msgid "Create a new repository, or serve one already in your FUTO Backups accoun
 msgstr ""
 
 #: src/lib/components/schedules/dialogs/CreateScheduleModal.svelte
-msgid "Create A New Schedule"
-msgstr ""
+#~ msgid "Create A New Schedule"
+#~ msgstr ""
 
 #: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
-msgid "Create A Restic Endpoint"
+#~ msgid "Create A Restic Endpoint"
+#~ msgstr ""
+
+#: src/lib/components/settings/apiKeys/CreateApiKeyModal.svelte
+#~ msgid "Create An API Key"
+#~ msgstr ""
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "Create an endpoint below. It gets its own repository in your FUTO Backups account and a secret that is shown once."
 msgstr ""
 
 #: src/lib/components/settings/apiKeys/CreateApiKeyModal.svelte
-msgid "Create An API Key"
+#: src/lib/components/settings/SettingsApiKeys.svelte
+msgid "Create API key"
 msgstr ""
 
+#: src/lib/components/backups/BackupsList.svelte
+#: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 msgid "Create backup"
 msgstr ""
 
 #: src/lib/components/backends/dialogs/CreateLocalBackendModal.svelte
-msgid "Create local backend"
-msgstr ""
+#~ msgid "Create local backend"
+#~ msgstr ""
 
 #: src/lib/components/settings/SettingsApiKeys.svelte
-msgid "Create new API key"
-msgstr ""
+#~ msgid "Create new API key"
+#~ msgstr ""
 
 #: src/lib/components/backups/BackupsList.svelte
-msgid "Create new backup"
-msgstr ""
+#~ msgid "Create new backup"
+#~ msgstr ""
 
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
-msgid "Create new restic endpoint"
-msgstr ""
+#~ msgid "Create new restic endpoint"
+#~ msgstr ""
 
 #: src/lib/components/schedules/ScheduleList.svelte
-msgid "Create new schedule"
+#~ msgid "Create new schedule"
+#~ msgstr ""
+
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "Create restic endpoint"
+msgstr ""
+
+#: src/lib/components/schedules/dialogs/CreateScheduleModal.svelte
+#: src/lib/components/schedules/ScheduleList.svelte
+msgid "Create schedule"
+msgstr ""
+
+#: src/lib/components/onboarding/SampleOnboarding.svelte
+msgid "Create the recovery key that encrypts your backups, then choose where they are stored."
 msgstr ""
 
 #: src/lib/components/resticEndpoints/ResticEndpointItem.svelte
@@ -997,8 +1062,12 @@ msgid "Created"
 msgstr ""
 
 #: src/lib/components/dashboard/DashboardCurrentUsage.svelte
-msgid "Current Usage"
+msgid "Current usage"
 msgstr ""
+
+#: src/lib/components/dashboard/DashboardCurrentUsage.svelte
+#~ msgid "Current Usage"
+#~ msgstr ""
 
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "Custom"
@@ -1009,8 +1078,8 @@ msgid "Daily"
 msgstr ""
 
 #: src/lib/components/dashboard/DashboardDailyBackupTime.svelte
-msgid "Daily Backup Time"
-msgstr ""
+#~ msgid "Daily Backup Time"
+#~ msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "Database and metadata"
@@ -1064,16 +1133,28 @@ msgid "Delete repository"
 msgstr ""
 
 #: src/lib/services/resticEndpoint.service.ts
-msgid "Delete Restic Endpoint"
+msgid "Delete restic endpoint"
+msgstr ""
+
+#: src/lib/services/resticEndpoint.service.ts
+#~ msgid "Delete Restic Endpoint"
+#~ msgstr ""
+
+#: src/lib/services/schedule.service.ts
+msgid "Delete schedule"
 msgstr ""
 
 #: src/lib/services/schedule.service.ts
-msgid "Delete Schedule"
+#~ msgid "Delete Schedule"
+#~ msgstr ""
+
+#: src/lib/services/snapshot.service.ts
+msgid "Delete snapshot"
 msgstr ""
 
 #: src/lib/services/snapshot.service.ts
-msgid "Delete Snapshot"
-msgstr ""
+#~ msgid "Delete Snapshot"
+#~ msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "Delete storage and data"
@@ -1116,16 +1197,24 @@ msgid "Done"
 msgstr ""
 
 #: src/lib/services/job.service.ts
-msgid "Download Full Log"
+msgid "Download full log"
 msgstr ""
+
+#: src/lib/services/job.service.ts
+#~ msgid "Download Full Log"
+#~ msgstr ""
 
 #: src/lib/components/onboarding/RecoveryKeyDisplay.svelte
 msgid "Download recovery key"
 msgstr ""
 
 #: src/lib/services/job.service.ts
-msgid "Download Support Log"
+msgid "Download support log"
 msgstr ""
+
+#: src/lib/services/job.service.ts
+#~ msgid "Download Support Log"
+#~ msgstr ""
 
 #: src/lib/components/onboarding/RecoveryKeyDisplay.svelte
 msgid "Downloaded"
@@ -1236,8 +1325,12 @@ msgid "Exclude pattern"
 msgstr ""
 
 #: src/lib/components/backends/dialogs/SelectBackendModal.svelte
-msgid "Existing Local Storage"
+msgid "Existing local storage"
 msgstr ""
+
+#: src/lib/components/backends/dialogs/SelectBackendModal.svelte
+#~ msgid "Existing Local Storage"
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Expires {0}"
@@ -1563,8 +1656,8 @@ msgid "FUTO Backups needs the restic program, and this Immich image does not inc
 msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
-msgid "FUTO Backups signs this server in, so it can't be removed here."
-msgstr ""
+#~ msgid "FUTO Backups signs this server in, so it can't be removed here."
+#~ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStep3SaveRecoveryKey.svelte
 msgid "FUTO cannot restore your backups without this key."
@@ -1605,8 +1698,8 @@ msgid "Give this schedule a name"
 msgstr ""
 
 #: src/lib/components/onboarding/OnboardingBootstrapError.svelte
-msgid "Go back"
-msgstr ""
+#~ msgid "Go back"
+#~ msgstr ""
 
 #: ../../web/src/routes/family/join/+page.svelte
 msgid "Go to your family"
@@ -1863,6 +1956,10 @@ msgstr ""
 msgid "Last backup: {date}"
 msgstr ""
 
+#: src/lib/components/dashboard/DashboardDailyBackupTime.svelte
+msgid "Last runs combined"
+msgstr ""
+
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
 msgid "Latest status across all of your backups."
 msgstr ""
@@ -1901,8 +1998,8 @@ msgid "Libraries stored outside of Immich. New libraries are included automatica
 msgstr ""
 
 #: src/lib/services/job.service.ts
-msgid "Library successfully backed up."
-msgstr ""
+#~ msgid "Library successfully backed up."
+#~ msgstr ""
 
 #: src/lib/components/settings/SettingsBandwidth.svelte
 msgid "Lift the limit while you are asleep."
@@ -1925,7 +2022,15 @@ msgstr ""
 #~ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
-msgid "Link this server to your FUTO account"
+#~ msgid "Link this server to your FUTO account"
+#~ msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
+msgid "Link this server to your FUTO Backups account"
+msgstr ""
+
+#: src/lib/components/backends/BackendItem.svelte
+msgid "Linked as {email}"
 msgstr ""
 
 #: src/lib/components/backups/metrics-history/MetricsHistoryModal.svelte
@@ -1940,9 +2045,21 @@ msgstr ""
 #: src/lib/components/backends/dialogs/SelectBackendModal.svelte
 #: src/lib/components/backups/BackupItem.svelte
 #: src/lib/components/onboarding/steps/OnboardingStepBackupServices.svelte
-msgid "Local Storage"
+msgid "Local storage"
 msgstr ""
 
+#: src/lib/components/backends/BackendItem.svelte
+#: src/lib/components/backends/dialogs/SelectBackendModal.svelte
+#: src/lib/components/backups/BackupItem.svelte
+#: src/lib/components/onboarding/steps/OnboardingStepBackupServices.svelte
+#~ msgid "Local Storage"
+#~ msgstr ""
+
+#: src/lib/services/backend.service.ts
+msgid "Log in again"
+msgstr ""
+
+#: src/lib/components/backends/dialogs/OAuthDeviceFlowModal.svelte
 #: src/lib/components/onboarding/OnboardingLogin.svelte
 msgid "Log in to FUTO Backups"
 msgstr ""
@@ -1952,12 +2069,22 @@ msgid "Log in to link your Discord account."
 msgstr ""
 
 #: src/lib/components/onboarding/OnboardingLogin.svelte
-msgid "Log in with FUTO"
+#~ msgid "Log in with FUTO"
+#~ msgstr ""
+
+#: src/lib/components/backends/BackendsList.svelte
+#: src/lib/components/onboarding/OnboardingLogin.svelte
+#: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
+msgid "Log in with FUTO Backups"
+msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
+msgid "Log in with your FUTO Backups account to store backups in the cloud, or keep them in a folder on this server."
 msgstr ""
 
 #: src/lib/components/backends/dialogs/OAuthDeviceFlowModal.svelte
-msgid "Logging into FUTO Backups"
-msgstr ""
+#~ msgid "Logging into FUTO Backups"
+#~ msgstr ""
 
 #: ../../web/src/routes/+page.svelte
 #: ../../web/src/routes/+page.svelte
@@ -1966,24 +2093,24 @@ msgid "Login"
 msgstr ""
 
 #: src/lib/services/backend.service.ts
-msgid "Login again"
-msgstr ""
+#~ msgid "Login again"
+#~ msgstr ""
 
 #: src/lib/services/deviceFlow.service.svelte.ts
 msgid "Login was cancelled or timed out."
 msgstr ""
 
 #: src/lib/components/backends/BackendsList.svelte
-msgid "Login with FUTO Backups"
-msgstr ""
+#~ msgid "Login with FUTO Backups"
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/+layout.svelte
 msgid "Logout"
 msgstr ""
 
 #: src/lib/services/repository.service.ts
-msgid "Logs"
-msgstr ""
+#~ msgid "Logs"
+#~ msgstr ""
 
 #: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
 msgid "Lowercase letters, digits, dashes and underscores. It becomes the username in the restic URL and the repository name in FUTO Backups."
@@ -2113,21 +2240,22 @@ msgstr ""
 msgid "Never backed up"
 msgstr ""
 
+#: src/lib/components/dashboard/DashboardBackupHealth.svelte
 #: src/lib/components/schedules/ScheduleItem.svelte
 msgid "Never run"
 msgstr ""
 
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
-msgid "Never Run"
-msgstr ""
+#~ msgid "Never Run"
+#~ msgstr ""
 
 #: src/lib/components/settings/apiKeys/ApiKeyItem.svelte
 msgid "Never used"
 msgstr ""
 
 #: src/lib/components/backends/BackendsList.svelte
-msgid "New local storage"
-msgstr ""
+#~ msgid "New local storage"
+#~ msgstr ""
 
 #: src/lib/components/backups/run-history/RepositoryRunHistoryPage.svelte
 #: src/lib/components/backups/run-history/RepositoryRunHistoryPage.svelte
@@ -2182,6 +2310,7 @@ msgstr ""
 
 #: src/lib/components/backups/dialogs/SelectRepositoryModal.svelte
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsList.svelte
+#: src/lib/components/dashboard/DashboardBackupHealth.svelte
 msgid "No backups yet"
 msgstr ""
 
@@ -2238,8 +2367,12 @@ msgid "No repositories in this schedule yet."
 msgstr ""
 
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
-msgid "No restic endpoints yet. Create one to back up another machine with restic through this instance."
+msgid "No restic endpoints yet."
 msgstr ""
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+#~ msgid "No restic endpoints yet. Create one to back up another machine with restic through this instance."
+#~ msgstr ""
 
 #: src/lib/components/schedules/ScheduleList.svelte
 msgid "No schedules yet."
@@ -2341,6 +2474,10 @@ msgstr ""
 msgid "On hardware FUTO runs itself."
 msgstr ""
 
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "On the other computer, set RESTIC_REPOSITORY to that URL and use restic as usual:"
+msgstr ""
+
 #: src/lib/components/integrations/immich/settings/ImmichSettingsStorage.svelte
 msgid "Once written, backups can't be removed."
 msgstr ""
@@ -2372,6 +2509,10 @@ msgstr ""
 #: src/lib/components/backups/dialogs/RestoreSnapshotModal.svelte
 #: src/lib/components/ui/StackListItem.svelte
 msgid "Options"
+msgstr ""
+
+#: src/lib/components/ui/StackListItem.svelte
+msgid "Options for {title}"
 msgstr ""
 
 #: src/lib/components/dashboard/DashboardPage.svelte
@@ -2546,21 +2687,21 @@ msgid "Record detailed logs to help FUTO support look into a problem."
 msgstr ""
 
 #: src/lib/components/onboarding/dialogs/BackupsRecoveryKeyModal.svelte
+#: src/lib/components/onboarding/steps/OnboardingStepConfirmRecoveryKey.svelte
+#: src/lib/components/onboarding/steps/OnboardingStepImportRecoveryKey.svelte
 msgid "Recovery key"
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepConfirmRecoveryKey.svelte
 #: src/lib/components/onboarding/steps/OnboardingStepImportRecoveryKey.svelte
-msgid "Recovery Key"
-msgstr ""
+#~ msgid "Recovery Key"
+#~ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepConfirmRecoveryKey.svelte
 msgid "Recovery key does not match. Check you entered it exactly as saved."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
-#: src/lib/services/backend.service.ts
-#: src/lib/services/backend.service.ts
 msgid "Remove"
 msgstr ""
 
@@ -2590,20 +2731,26 @@ msgid "Remove from this machine"
 msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+#: src/lib/services/backend.service.ts
 msgid "Remove storage"
 msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
-msgid "Remove storage backend"
-msgstr ""
+#~ msgid "Remove storage backend"
+#~ msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 #~ msgid "Remove these backups from the schedules"
 #~ msgstr ""
 
 #: src/lib/services/backend.service.ts
-msgid "Removed storage backend \"{name}\""
+msgid "Removed storage \"{name}\""
 msgstr ""
+
+#: src/lib/services/backend.service.ts
+#~ msgid "Removed storage backend \"{name}\""
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 msgid "Rename"
@@ -2618,7 +2765,11 @@ msgid "Report An Issue"
 msgstr ""
 
 #: src/lib/components/onboarding/OnboardingBootstrapError.svelte
-msgid "Report error and quit"
+#~ msgid "Report error and quit"
+#~ msgstr ""
+
+#: src/lib/components/onboarding/OnboardingBootstrapError.svelte
+msgid "Report error and try again"
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
@@ -2657,12 +2808,36 @@ msgid "Restart the server during rollback"
 msgstr ""
 
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
-msgid "Restic Endpoints"
+msgid "restic asks for a repository password. It encrypts the data on that computer and is never sent to this server or FUTO Backups, so keep it safe: nobody can recover it. Run restic init only once, for a new repository."
 msgstr ""
 
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
-msgid "Restic endpoints are not enabled on this instance. Set YUCCA_RESTIC_ENDPOINTS_LISTEN to turn them on."
+#~ msgid "Restic endpoints"
+#~ msgstr ""
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+#~ msgid "Restic Endpoints"
+#~ msgstr ""
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+#~ msgid "Restic endpoints are not enabled on this instance. Set YUCCA_RESTIC_ENDPOINTS_LISTEN to turn them on."
+#~ msgstr ""
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "Restic endpoints are turned off on this server. Set YUCCA_RESTIC_ENDPOINTS_LISTEN (for example 0.0.0.0:22677), publish that port and restart to turn them on."
 msgstr ""
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "Restic endpoints let other computers back up to FUTO Backups through this server with the standard restic command-line tool, without installing FUTO Backups on them. Use one per computer or per backup."
+msgstr ""
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "Restic endpoints store their data in FUTO Backups. Log in with FUTO Backups in Settings to use them."
+msgstr ""
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+#~ msgid "Restic endpoints store their data in FUTO Backups. Log in with FUTO Backups under Configure to use them."
+#~ msgstr ""
 
 #: src/lib/components/backups/run-history/RepositoryRunHistoryItem.svelte
 msgid "restore"
@@ -2761,6 +2936,7 @@ msgid "Restored"
 msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
+#: src/lib/components/backups/dialogs/ViewStatusModal.svelte
 #: src/lib/components/onboarding/restore-point-flow/RestorePointFlow4Restore.svelte
 msgid "Restoring"
 msgstr ""
@@ -2770,8 +2946,8 @@ msgid "Restoring all files and folders."
 msgstr ""
 
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
-msgid "Restoring your library"
-msgstr ""
+#~ msgid "Restoring your library"
+#~ msgstr ""
 
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "Resubscribe"
@@ -2801,8 +2977,12 @@ msgid "Revoke"
 msgstr ""
 
 #: src/lib/services/apiKey.service.ts
-msgid "Revoke API Key"
+msgid "Revoke API key"
 msgstr ""
+
+#: src/lib/services/apiKey.service.ts
+#~ msgid "Revoke API Key"
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #: ../../web/src/routes/dashboard/family/+page.svelte
@@ -2842,12 +3022,13 @@ msgid "Rotate"
 msgstr ""
 
 #: src/lib/services/resticEndpoint.service.ts
+#: src/lib/services/resticEndpoint.service.ts
 msgid "Rotate secret"
 msgstr ""
 
 #: src/lib/services/resticEndpoint.service.ts
-msgid "Rotate Secret"
-msgstr ""
+#~ msgid "Rotate Secret"
+#~ msgstr ""
 
 #: src/lib/services/resticEndpoint.service.ts
 msgid "Rotated the secret of \"{name}\""
@@ -2857,9 +3038,17 @@ msgstr ""
 msgid "Run backups automatically"
 msgstr ""
 
-#: src/lib/components/backups/run-history/RunHistoryModal.svelte
-msgid "Run History for {name}"
+#: src/lib/services/repository.service.ts
+msgid "Run history"
 msgstr ""
+
+#: src/lib/components/backups/run-history/RunHistoryModal.svelte
+msgid "Run history for {name}"
+msgstr ""
+
+#: src/lib/components/backups/run-history/RunHistoryModal.svelte
+#~ msgid "Run History for {name}"
+#~ msgstr ""
 
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "Run times can't be shown because this browser doesn't recognise the {tz} time zone."
@@ -2887,8 +3076,13 @@ msgstr ""
 
 #: src/lib/components/backends/BackendItem.svelte
 #: src/lib/components/backups/BackupItem.svelte
-msgid "S3 Server"
+msgid "S3 server"
 msgstr ""
+
+#: src/lib/components/backends/BackendItem.svelte
+#: src/lib/components/backups/BackupItem.svelte
+#~ msgid "S3 Server"
+#~ msgstr ""
 
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "Saturday"
@@ -2910,6 +3104,7 @@ msgid "Save to password manager"
 msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichOnboardingSetupFlow.svelte
+#: src/lib/components/onboarding/SampleOnboarding.svelte
 #: src/lib/components/onboarding/SampleOnboarding.svelte
 #: src/lib/components/onboarding/steps/OnboardingStep1FinishSetup.svelte
 #: src/lib/components/onboarding/upsell/UpsellHowItWorks.svelte
@@ -2956,8 +3151,12 @@ msgid "Select at least one backup path"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/SelectRepositoryModal.svelte
-msgid "Select Backup"
+msgid "Select backup"
 msgstr ""
+
+#: src/lib/components/backups/dialogs/SelectRepositoryModal.svelte
+#~ msgid "Select Backup"
+#~ msgstr ""
 
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
@@ -3014,8 +3213,8 @@ msgid "Set up Backups"
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
-msgid "Set up FUTO Cloud as your backup storage"
-msgstr ""
+#~ msgid "Set up FUTO Cloud as your backup storage"
+#~ msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichResticMissingAlert.svelte
 msgid "Set up the standalone container"
@@ -3136,7 +3335,11 @@ msgid "Storage"
 msgstr ""
 
 #: src/lib/components/dashboard/DashboardPage.svelte
-msgid "Storage & Usage"
+#~ msgid "Storage & Usage"
+#~ msgstr ""
+
+#: src/lib/components/dashboard/DashboardPage.svelte
+msgid "Storage and usage"
 msgstr ""
 
 #: src/lib/components/settings/SettingsBackends.svelte
@@ -3161,6 +3364,10 @@ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
 msgid "Store backups on storage you manage."
+msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
+msgid "Store your backups in FUTO Backups"
 msgstr ""
 
 #: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
@@ -3263,8 +3470,16 @@ msgid "The repository password restic asks for is separate: it encrypts your dat
 msgstr ""
 
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
-msgid "The restic endpoint listener is not running. Connect this instance to FUTO Backups and check the server logs."
+#~ msgid "The restic endpoint listener is not running, so clients cannot connect. Check the server logs."
+#~ msgstr ""
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "The restic endpoint listener is not running, so clients cannot connect. Make sure YUCCA_RESTIC_ENDPOINTS_LISTEN is set to a free address and port (for example 0.0.0.0:22677) and that restic-proxy is installed (the Docker image includes it). Otherwise, check the server logs."
 msgstr ""
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+#~ msgid "The restic endpoint listener is not running. Connect this instance to FUTO Backups and check the server logs."
+#~ msgstr ""
 
 #: src/lib/components/backups/dialogs/CancelJobModal.svelte
 msgid "The restore will stop and will need to be started again."
@@ -3278,6 +3493,7 @@ msgstr ""
 msgid "There is no backup here"
 msgstr ""
 
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "These backups will also be taken out of the schedules that use them: {schedules}."
 msgstr ""
@@ -3375,7 +3591,19 @@ msgid "This secret is shown only once. Copy it now; you can rotate it later if i
 msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "This server asks for a FUTO Backups login. After unlinking, anyone who can reach it can open it until you link an account again."
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "This server will forget this storage. It holds no backups, so nothing else changes."
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "This server will stop using its FUTO Backups account."
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "This server will stop using the FUTO Backups account {email}."
 msgstr ""
 
 #: src/lib/services/snapshot.service.ts
@@ -3429,6 +3657,8 @@ msgstr ""
 #~ msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
+#: src/lib/components/onboarding/OnboardingBootstrapError.svelte
+#: src/lib/components/onboarding/OnboardingGate.svelte
 #: src/lib/components/util/DeviceFlowAction.svelte
 msgid "Try again"
 msgstr ""
@@ -3446,8 +3676,11 @@ msgid "Turn on backups in Immich"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
-#: src/lib/utils/clipboard.ts
 msgid "Unable to copy to clipboard"
+msgstr ""
+
+#: src/lib/utils/clipboard.ts
+msgid "Unable to copy to clipboard. Select the text and copy it manually."
 msgstr ""
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
@@ -3488,6 +3721,19 @@ msgstr ""
 
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "Unable to update your email preferences."
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Unlink account"
+msgstr ""
+
+#: src/lib/components/backends/BackendsList.svelte
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Unlink FUTO Backups account"
+msgstr ""
+
+#: src/lib/services/backend.service.ts
+msgid "Unlinked the FUTO Backups account"
 msgstr ""
 
 #: ../../web/src/routes/unsubscribe/+page.svelte
@@ -3565,6 +3811,7 @@ msgid "View backup progress"
 msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
+#: src/lib/services/job.service.ts
 msgid "View details"
 msgstr ""
 
@@ -3573,8 +3820,8 @@ msgid "View history"
 msgstr ""
 
 #: src/lib/services/job.service.ts
-msgid "View Log"
-msgstr ""
+#~ msgid "View Log"
+#~ msgstr ""
 
 #: src/lib/components/backups/BackupItem.svelte
 #: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
@@ -3591,7 +3838,11 @@ msgid "Waiting for other tasks to finish"
 msgstr ""
 
 #: src/lib/components/util/DeviceFlowCode.svelte
-msgid "Waiting for you to confirm login..."
+#~ msgid "Waiting for you to confirm login..."
+#~ msgstr ""
+
+#: src/lib/components/util/DeviceFlowCode.svelte
+msgid "Waiting for you to confirm the login…"
 msgstr ""
 
 #: src/lib/components/backups/BackupProgressLine.svelte
@@ -3735,6 +3986,18 @@ msgstr ""
 msgid "Your backup data may be deleted"
 msgstr ""
 
+#: src/lib/components/backups/BackupStatus.svelte
+msgid "Your backup failed"
+msgstr ""
+
+#: src/lib/components/backups/BackupStatus.svelte
+msgid "Your backup finished successfully"
+msgstr ""
+
+#: src/lib/components/backups/BackupStatus.svelte
+msgid "Your backup finished with warnings"
+msgstr ""
+
 #: src/lib/components/onboarding/upsell/UpsellHowItWorks.svelte
 msgid "Your backup is encrypted and requires your recovery key to restore."
 msgstr ""
@@ -3771,6 +4034,14 @@ msgstr ""
 msgid "Your email isn't part of the beta yet."
 msgstr ""
 
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "Your endpoints"
+msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStepTelemetry.svelte
+msgid "Your files and recovery key are never collected and never leave your device unencrypted."
+msgstr ""
+
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "Your first backup"
 msgstr ""
@@ -3792,43 +4063,59 @@ msgid "Your library backup"
 msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
-msgid "Your library could not be backed up"
-msgstr ""
+#~ msgid "Your library could not be backed up"
+#~ msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
-msgid "Your library could not be restored"
-msgstr ""
+#~ msgid "Your library could not be restored"
+#~ msgstr ""
 
 #: src/lib/components/onboarding/upsell/UpsellBackupFeaturesGrid.svelte
 msgid "Your library is backed up in the background without managing a separate backup tool."
 msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
-msgid "Your library was backed up successfully"
-msgstr ""
+#~ msgid "Your library was backed up successfully"
+#~ msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
-msgid "Your library was backed up, with warnings"
-msgstr ""
+#~ msgid "Your library was backed up, with warnings"
+#~ msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
-msgid "Your library was restored successfully"
-msgstr ""
+#~ msgid "Your library was restored successfully"
+#~ msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
-msgid "Your library was restored, with warnings"
-msgstr ""
+#~ msgid "Your library was restored, with warnings"
+#~ msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "Your media uploaded directly to Immich."
 msgstr ""
 
 #: src/lib/components/settings/apiKeys/ApiKeySecretModal.svelte
-msgid "Your New API Key"
+msgid "Your new API key"
 msgstr ""
 
+#: src/lib/components/settings/apiKeys/ApiKeySecretModal.svelte
+#~ msgid "Your New API Key"
+#~ msgstr ""
+
 #: src/lib/components/onboarding/steps/OnboardingStepTelemetry.svelte
-msgid "Your photos, files, and recovery key are never collected and never leave your device unencrypted."
+#~ msgid "Your photos, files, and recovery key are never collected and never leave your device unencrypted."
+#~ msgstr ""
+
+#: src/lib/components/backups/BackupStatus.svelte
+msgid "Your restore failed"
+msgstr ""
+
+#: src/lib/components/backups/BackupStatus.svelte
+msgid "Your restore finished successfully"
+msgstr ""
+
+#: src/lib/components/backups/BackupStatus.svelte
+msgid "Your restore finished with warnings"
 msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte

@@ -7,17 +7,26 @@
   import { t } from "svelte-i18n-lingui";
 
   type Props = {
+    description?: string;
+    steps?: string[];
     onContinue: () => void;
     onImportKey?: () => void;
   };
 
-  const { onContinue, onImportKey }: Props = $props();
+  const {
+    description,
+    steps: customSteps,
+    onContinue,
+    onImportKey,
+  }: Props = $props();
 
-  const steps = $derived([
-    $t`Connect FUTO account`,
-    $t`Save your recovery key`,
-    $t`Start your first backup`,
-  ]);
+  const steps = $derived(
+    customSteps ?? [
+      $t`Connect FUTO account`,
+      $t`Save your recovery key`,
+      $t`Start your first backup`,
+    ],
+  );
 
   const actions = $derived<OnboardingStepAction[]>([
     { label: $t`Continue`, onClick: () => onContinue() },
@@ -30,7 +39,8 @@
 </script>
 
 <OnboardingStepLayout
-  description={$t`Your subscription is active. Finish setup to create your recovery key and start backing up your library.`}
+  description={description ??
+    $t`Your subscription is active. Finish setup to create your recovery key and start backing up your library.`}
   {actions}
 >
   <Stack gap={3}>

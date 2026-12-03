@@ -1,6 +1,8 @@
 import {
   futoBackupsDeleteBackend,
   futoBackupsGetBackendReferences,
+  futoBackupsOnboardingStatus,
+  type OnboardingStatusResponseDto,
   type BackendDto,
   type BackendReferencesResponseDto,
 } from '$lib/fetch-client';
@@ -27,7 +29,6 @@ const references = (
   repositories: [{ id: 'repository-1', name: 'Photos' }],
   schedules: [],
   immichIntegration: false,
-  removable: true,
   canDeleteData: true,
   ...overrides,
 });
@@ -35,18 +36,35 @@ const references = (
 const removeButton = () =>
   page.getByRole('button', { name: 'Remove storage', exact: true });
 
-const open = async (response: BackendReferencesResponseDto) => {
+const open = async (
+  response: BackendReferencesResponseDto,
+  target: BackendDto = backend,
+) => {
   vi.mocked(futoBackupsGetBackendReferences).mockResolvedValue(response);
   const onClose = vi.fn();
-  await render(DeleteBackendModal, { backend, onClose });
+  await render(DeleteBackendModal, { backend: target, onClose });
   return onClose;
 };
+
+const account: BackendDto = {
+  id: 'cloud',
+  type: 'yucca',
+  description: 'FUTO Backups',
+  isOnline: true,
+  email: 'user@example.com',
+};
+
+const onboardingStatus = (requiresAuthentication: boolean) =>
+  ({ requiresAuthentication }) as OnboardingStatusResponseDto;
 
 beforeEach(() => {
   vi.clearAllMocks();
   queryClient.clear();
   configureYucca({ api: 'orchestrator', language: 'en' });
   vi.mocked(futoBackupsDeleteBackend).mockResolvedValue(undefined as never);
+  vi.mocked(futoBackupsOnboardingStatus).mockResolvedValue(
+    onboardingStatus(false),
+  );
 });
 
 it('keeps the backup data by default', async () => {
@@ -165,4 +183,53 @@ it('keeps removal disabled when reloading what uses the backend fails', async ()
   await expect.element(page.getByText('offline')).toBeVisible();
   await expect.element(removeButton()).toBeDisabled();
   expect(futoBackupsDeleteBackend).not.toHaveBeenCalled();
+});
+
+it('unlinks the FUTO Backups account and keeps its backups in the cloud', async () => {
+  const onClose = await open(
+    references({
+      canDeleteData: false,
+      repositories: [{ id: 'r', name: 'Laptop' }],
+    }),
+    account,
+  );
+
+  await expect
+    .element(
+      page.getByText('stop using the FUTO Backups account user@example.com', {
+        exact: false,
+      }),
+    )
+    .toBeVisible();
+  await expect
+    .element(
+      page.getByText('The backup stays in FUTO Backups', { exact: false }),
+    )
+    .toBeVisible();
+  await expect
+    .element(page.getByRole('switch', { name: 'Also delete the backup data' }))
+    .not.toBeInTheDocument();
+  await page
+    .getByRole('button', { name: 'Unlink account', exact: true })
+    .click();
+
+  expect(futoBackupsDeleteBackend).toHaveBeenCalledWith('cloud', {
+    deleteData: false,
+    detachSchedules: false,
+  });
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
+});
+
+it('warns that unlinking turns off the login when the server requires one', async () => {
+  vi.mocked(futoBackupsOnboardingStatus).mockResolvedValue(
+    onboardingStatus(true),
+  );
+
+  await open(references({ canDeleteData: false, repositories: [] }), account);
+
+  await expect
+    .element(
+      page.getByText('anyone who can reach it can open it', { exact: false }),
+    )
+    .toBeVisible();
 });
