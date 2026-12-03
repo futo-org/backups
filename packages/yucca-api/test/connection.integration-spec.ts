@@ -17,6 +17,11 @@ describe('ConnectionController (e2e)', () => {
 
   const cookie = () => `yucca-access-token=${session.accessToken}`;
 
+  const listedIds = async () => {
+    const { body } = await request(app.getHttpServer()).get('/api/connections').set('Cookie', cookie()).expect(200);
+    return body.connections.map(({ id }: { id: string }) => id);
+  };
+
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports,
@@ -187,11 +192,6 @@ describe('ConnectionController (e2e)', () => {
       return `yucca-access-token=${accessToken}`;
     };
 
-    const listedIds = async () => {
-      const { body } = await request(app.getHttpServer()).get('/api/connections').set('Cookie', cookie()).expect(200);
-      return body.connections.map(({ id }: { id: string }) => id);
-    };
-
     it('reports how many devices are signed in to each connection', async () => {
       await signIn(connection.id);
 
@@ -343,7 +343,22 @@ describe('ConnectionController (e2e)', () => {
 
       await deleteWithBackups(ticket).expect(204);
 
+      await expect(listedIds()).resolves.not.toContain(instance.id);
       await expect(testUtils.getAuditLog()).resolves.toEqual([]);
+    });
+
+    it('refuses when a repository becomes write-only while the deletion runs', async () => {
+      const repository = await testUtils.createRepositoryForConnection(user.id, instance.id, 'Vault');
+      const ticket = await testUtils.createActiveConnectionTicket(user.id, instance.id);
+      const commitWriteOnce = await testUtils.enableWriteOnceUncommitted(repository.id);
+
+      const deletion = deleteWithBackups(ticket).then((response) => response);
+      await testUtils.waitForLockWaiter();
+      await commitWriteOnce();
+
+      expect((await deletion).status).toBe(400);
+      await expect(testUtils.getRepository(repository.id)).resolves.toEqual(expect.objectContaining({ worm: true }));
+      await expect(listedIds()).resolves.toContain(instance.id);
     });
 
     it('refuses, and deletes nothing, while a repository is write-only', async () => {

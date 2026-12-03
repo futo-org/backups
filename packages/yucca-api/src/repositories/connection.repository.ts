@@ -120,7 +120,12 @@ export class ConnectionRepository {
   ) {
     await this.db.transaction().execute(async (trx) => {
       await trx.selectFrom('connections').select('id').where('id', '=', id).forUpdate().execute();
-      const repositories = await trx.selectFrom('repositories').selectAll().where('connectionId', '=', id).execute();
+      const repositories = await trx
+        .selectFrom('repositories')
+        .selectAll()
+        .where('connectionId', '=', id)
+        .forUpdate()
+        .execute();
       const entries = audit(repositories);
       if (entries.length > 0) {
         await trx.insertInto('auditLog').values(entries).execute();

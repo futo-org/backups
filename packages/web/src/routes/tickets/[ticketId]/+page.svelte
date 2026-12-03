@@ -33,14 +33,17 @@
     "connection.delete": "Permanently Delete",
   };
 
-  const onConfirm = async () => {
-    const ticket = query.data!;
-    await action.mutateAsync(ticket);
-    if (ticket.action === "connection.delete") {
+  const leave = async () => {
+    if (query.data?.action === "connection.delete") {
       await goto("/dashboard/connections");
       return;
     }
     window.close();
+  };
+
+  const onConfirm = async () => {
+    await action.mutateAsync(query.data!);
+    await leave();
   };
 
   // TODO: complete UI once design is ready
@@ -87,7 +90,7 @@
       <Button
         color="secondary"
         shape="round"
-        onclick={window.close}
+        onclick={leave}
         disabled={action.isPending}>Cancel</Button
       >
       <Button

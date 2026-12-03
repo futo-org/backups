@@ -1,4 +1,5 @@
-import { Kysely } from 'kysely';
+import { Kysely, sql } from 'kysely';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { TicketAction } from 'src/enum.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { CryptoRepository } from 'src/repositories/crypto.repository.js';
@@ -227,6 +228,39 @@ export const testUtils = {
       })
       .returningAll()
       .executeTakeFirstOrThrow();
+  },
+
+  enableWriteOnceUncommitted: async (repositoryId: string) => {
+    let commit = () => {};
+    const committed = new Promise<void>((resolve) => (commit = resolve));
+    let markUpdated = () => {};
+    const updated = new Promise<void>((resolve) => (markUpdated = resolve));
+    const transaction = getDb()
+      .transaction()
+      .execute(async (trx) => {
+        await trx.updateTable('repositories').set({ worm: true }).where('id', '=', repositoryId).execute();
+        markUpdated();
+        await committed;
+      });
+    await updated;
+    return async () => {
+      commit();
+      await transaction;
+    };
+  },
+
+  waitForLockWaiter: async () => {
+    for (let attempt = 0; attempt < 500; attempt++) {
+      const { rows } = await sql<{ waiting: number }>`
+        SELECT count(*)::int AS waiting FROM pg_stat_activity
+        WHERE wait_event_type = 'Lock' AND datname = current_database()
+      `.execute(getDb());
+      if (rows[0].waiting > 0) {
+        return;
+      }
+      await sleep(10);
+    }
+    throw new Error('no query is waiting on a lock');
   },
 
   getPendingTicket: (repositoryId: string) => {
