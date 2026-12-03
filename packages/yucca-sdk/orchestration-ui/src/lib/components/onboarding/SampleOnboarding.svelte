@@ -73,6 +73,11 @@
 {#if stage === "intro"}
   <StepModal title={$t`Finish setting up FUTO Backups`} onClose={onCancel}>
     <StepFinishSetup
+      description={$t`Create the recovery key that encrypts your backups, then choose where they are stored.`}
+      steps={[
+        $t`Save your recovery key`,
+        $t`Choose where backups are stored`,
+      ]}
       onContinue={() =>
         (stage = status.hasTelemetry === "none" ? "telemetry" : "key")}
       onImportKey={() => (stage = "key-import")}
@@ -105,7 +110,7 @@
     />
   </StepModal>
 {:else if stage === "connect"}
-  <StepModal title={$t`Connect your FUTO account`} onClose={onCancel}>
+  <StepModal title={$t`Choose where backups are stored`} onClose={onCancel}>
     <StepConnectAccount
       onConnect={() => handleStartYuccaLogin(onFinish)}
       onLocalStorage={() => handleSetupLocalStorage(onFinish)}

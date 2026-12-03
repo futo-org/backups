@@ -1,3 +1,4 @@
+import { modalIcon } from '$lib/host';
 import { sdk } from '$lib';
 import ResticEndpointSecretModal from '$lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte';
 import type {
@@ -136,6 +137,7 @@ export const getResticEndpointActions = (
     icon: mdiKeyChange,
     onAction: async () => {
       const confirm = await modalManager.showDialog({
+        icon: modalIcon(),
         confirmText: t(msg`Rotate`),
         title: t(msg`Rotate Secret`),
         prompt: t(
@@ -162,6 +164,7 @@ export const getResticEndpointActions = (
     color: 'danger',
     onAction: async () => {
       const confirm = await modalManager.showDialog({
+        icon: modalIcon(),
         confirmText: t(msg`Delete`),
         title: t(msg`Delete Restic Endpoint`),
         prompt: t(

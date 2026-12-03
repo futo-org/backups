@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import {
     CloseButton,
     HStack,
@@ -19,7 +20,7 @@
   const { onGetStarted, onLearnMore, onClose }: Props = $props();
 </script>
 
-<Modal size="giant" {onClose}>
+<Modal icon={modalIcon()} size="giant" {onClose}>
   <ModalHeader>
     <HStack fullWidth class="justify-between">
       <Logo variant="icon" size="tiny" />

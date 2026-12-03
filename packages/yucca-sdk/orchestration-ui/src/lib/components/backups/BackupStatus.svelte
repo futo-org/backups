@@ -73,20 +73,20 @@
   };
 
   const succeeded: Record<BackupStatusType, string> = {
-    backup: msg`Your library was backed up successfully`,
-    restore: msg`Your library was restored successfully`,
+    backup: msg`Your backup finished successfully`,
+    restore: msg`Your restore finished successfully`,
     forget: msg`Old backups were pruned successfully`,
   };
 
   const warned: Record<BackupStatusType, string> = {
-    backup: msg`Your library was backed up, with warnings`,
-    restore: msg`Your library was restored, with warnings`,
+    backup: msg`Your backup finished with warnings`,
+    restore: msg`Your restore finished with warnings`,
     forget: msg`Old backups were pruned, with warnings`,
   };
 
   const failed: Record<BackupStatusType, string> = {
-    backup: msg`Your library could not be backed up`,
-    restore: msg`Your library could not be restored`,
+    backup: msg`Your backup failed`,
+    restore: msg`Your restore failed`,
     forget: msg`Old backups could not be pruned`,
   };
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import type { LocalRepositoryDto } from "$lib/fetch-client";
   import { Modal, ModalBody } from "@immich/ui";
   import RepositoryRunHistoryPage from "./RepositoryRunHistoryPage.svelte";
@@ -12,7 +13,7 @@
   let { repository, onClose }: Props = $props();
 </script>
 
-<Modal title={$t({
+<Modal icon={modalIcon()} title={$t({
     message: "Run History for {name}",
     values: { name: repository.name },
   })} size="giant" {onClose}>

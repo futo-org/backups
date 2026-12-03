@@ -1,3 +1,4 @@
+import { modalIcon } from '$lib/host';
 import { sdk } from '$lib';
 import ConfigureScheduleModal from '$lib/components/schedules/dialogs/ConfigureScheduleModal.svelte';
 import {
@@ -178,6 +179,7 @@ export const getScheduleActions = (schedule: ScheduleDto, t: typeof gt) => {
     color: 'danger',
     onAction: async () => {
       const confirm = await modalManager.showDialog({
+        icon: modalIcon(),
         confirmText: t(msg`Delete`),
         title: t(msg`Delete Schedule`),
         prompt: t(msg`This schedule will be removed.`),

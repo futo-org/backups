@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import {
     Button,
     HStack,
@@ -16,7 +17,7 @@
   const { onClose }: Props = $props();
 </script>
 
-<Modal
+<Modal icon={modalIcon()}
   title={$t`Repository no longer on FUTO Backups`}
   size="small"
   onClose={() => onClose(false)}

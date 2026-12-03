@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import { useCreateSchedule } from "$lib/services/schedule.service";
   import { isValidCron } from "$lib/utils/cron";
   import { Field, FormModal, Input, Stack } from "@immich/ui";
@@ -25,7 +26,7 @@
     );
 </script>
 
-<FormModal
+<FormModal icon={modalIcon()}
   title={$t`Create A New Schedule`}
   size="large"
   disabled={name.length === 0 ||

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import type { ApiKeyCreateResponseDto } from "$lib/fetch-client";
   import { useCreateApiKey } from "$lib/services/apiKey.service";
   import { Field, FormModal, Input, Stack } from "@immich/ui";
@@ -18,7 +19,7 @@
     mutation.mutate({ name }, { onSuccess: (created) => onClose(created) });
 </script>
 
-<FormModal
+<FormModal icon={modalIcon()}
   title={$t`Create An API Key`}
   size="large"
   disabled={name.trim().length === 0 || mutation.isPending}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import BackendsList from "$lib/components/backends/BackendsList.svelte";
   import ExcludeField from "$lib/components/backups/ExcludeField.svelte";
   import RetentionPolicyField, {
@@ -106,7 +107,7 @@
   };
 </script>
 
-<FormModal
+<FormModal icon={modalIcon()}
   title={repository
     ? $t({ message: "Configure {name}", values: { name } })
     : $t`Create A New Backup`}

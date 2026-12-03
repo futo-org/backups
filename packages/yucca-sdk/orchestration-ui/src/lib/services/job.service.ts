@@ -227,7 +227,7 @@ export const useBackupJobMonitor = () => {
         complete: {
           color: 'success',
           title: gt`Backup complete`,
-          description: gt`Library successfully backed up.`,
+          description: gt`All files were backed up.`,
         },
         warn: {
           color: 'warning',

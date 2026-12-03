@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import PathPickerField from "$lib/components/ui/PathPickerField.svelte";
   import { useCreateLocalBackend } from "$lib/services/backend.service";
   import { FormModal, Stack } from "@immich/ui";
@@ -27,7 +28,7 @@
     );
 </script>
 
-<FormModal
+<FormModal icon={modalIcon()}
   size="small"
   title={$t`Create local backend`}
   disabled={path.length === 0 || mutation.isPending}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import StackList from "$lib/components/ui/StackList.svelte";
   import StackListOption from "$lib/components/ui/StackListOption.svelte";
   import StackListPlaceholder from "$lib/components/ui/StackListPlaceholder.svelte";
@@ -48,7 +49,7 @@
   const sortedRepositories = $derived(sortRestoreCandidates(query.data ?? []));
 </script>
 
-<Modal title={title ?? $t`Select Backup`} size="small" onClose={onCancel}>
+<Modal icon={modalIcon()} title={title ?? $t`Select Backup`} size="small" onClose={onCancel}>
   <ModalBody>
     <Stack>
       {@render leadingContent?.()}

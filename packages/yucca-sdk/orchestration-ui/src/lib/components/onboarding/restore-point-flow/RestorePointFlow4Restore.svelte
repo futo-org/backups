@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import OnEvents from "$lib/components/util/OnEvents.svelte";
   import {
     getJobProgress,
@@ -50,7 +51,7 @@
 
 <OnEvents {onJobUpdate} onJobTick={jobEventHandler.onJobTick} />
 
-<Modal focusOnOpen
+<Modal icon={modalIcon()} focusOnOpen
   title={job?.status === "cancelled"
     ? $t`Restore cancelled`
     : errors.length > 0 || job?.status === "failed"

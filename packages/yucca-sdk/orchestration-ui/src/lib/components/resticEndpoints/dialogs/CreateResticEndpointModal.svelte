@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import type { ResticEndpointSecretResponseDto } from "$lib/fetch-client";
   import {
     toResticEndpointName,
@@ -65,7 +66,7 @@
     );
 </script>
 
-<FormModal
+<FormModal icon={modalIcon()}
   title={$t`Create A Restic Endpoint`}
   size="large"
   disabled={!namePattern.test(name) || mutation.isPending}

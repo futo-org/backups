@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import type { BackupStatusType } from "$lib/components/backups/BackupStatus.svelte";
   import {
     Button,
@@ -42,7 +43,7 @@
   };
 </script>
 
-<Modal title={$t(titles[type])} size="small" onClose={() => onClose(false)}>
+<Modal icon={modalIcon()} title={$t(titles[type])} size="small" onClose={() => onClose(false)}>
   <ModalBody>
     <Text>{$t(prompts[type])}</Text>
   </ModalBody>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import Suspense from "$lib/components/util/Suspense.svelte";
   import type { BackendDto } from "$lib/fetch-client";
   import {
@@ -55,7 +56,7 @@
     items.map(({ name }) => name).join(", ");
 </script>
 
-<Modal
+<Modal icon={modalIcon()}
   title={isAccount ? $t`Unlink FUTO Backups account` : $t`Remove storage`}
   size="small"
   onClose={() => onClose()}

@@ -321,6 +321,10 @@ msgstr "All attempts"
 msgid "All connections"
 msgstr "All connections"
 
+#: src/lib/services/job.service.ts
+msgid "All files were backed up."
+msgstr "All files were backed up."
+
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "All libraries"
 msgstr "All libraries"
@@ -422,6 +426,7 @@ msgid "Backed up with warnings"
 msgstr "Backed up with warnings"
 
 #: src/lib/components/backups/BackupStatus.svelte
+#: src/lib/components/backups/dialogs/ViewStatusModal.svelte
 #: src/lib/components/dashboard/DashboardRecentBackups.svelte
 msgid "Backing up"
 msgstr "Backing up"
@@ -435,8 +440,8 @@ msgid "Backing up now"
 msgstr "Backing up now"
 
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
-msgid "Backing up your library"
-msgstr "Backing up your library"
+#~ msgid "Backing up your library"
+#~ msgstr "Backing up your library"
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "Backing up, started"
@@ -770,6 +775,11 @@ msgstr "Choose target folder"
 msgid "Choose what Immich includes in each backup."
 msgstr "Choose what Immich includes in each backup."
 
+#: src/lib/components/onboarding/SampleOnboarding.svelte
+#: src/lib/components/onboarding/SampleOnboarding.svelte
+msgid "Choose where backups are stored"
+msgstr "Choose where backups are stored"
+
 #: src/lib/components/integrations/immich/ImmichOnboardingSetupFlow.svelte
 #: src/lib/components/onboarding/upsell/UpsellHowItWorks.svelte
 msgid "Choose where your backups live"
@@ -856,8 +866,8 @@ msgid "Confirm your recovery key"
 msgstr "Confirm your recovery key"
 
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
-msgid "Connect account"
-msgstr "Connect account"
+#~ msgid "Connect account"
+#~ msgstr "Connect account"
 
 #: src/lib/components/onboarding/steps/OnboardingStep1FinishSetup.svelte
 msgid "Connect FUTO account"
@@ -869,13 +879,12 @@ msgstr "Connect restic to {name}"
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #: src/lib/components/integrations/immich/ImmichOnboardingSetupFlow.svelte
-#: src/lib/components/onboarding/SampleOnboarding.svelte
 msgid "Connect your FUTO account"
 msgstr "Connect your FUTO account"
 
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
-msgid "Connect your FUTO account to use FUTO Cloud for backup storage."
-msgstr "Connect your FUTO account to use FUTO Cloud for backup storage."
+#~ msgid "Connect your FUTO account to use FUTO Cloud for backup storage."
+#~ msgstr "Connect your FUTO account to use FUTO Cloud for backup storage."
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "Connected"
@@ -998,6 +1007,10 @@ msgstr "Create new restic endpoint"
 #: src/lib/components/schedules/ScheduleList.svelte
 msgid "Create new schedule"
 msgstr "Create new schedule"
+
+#: src/lib/components/onboarding/SampleOnboarding.svelte
+msgid "Create the recovery key that encrypts your backups, then choose where they are stored."
+msgstr "Create the recovery key that encrypts your backups, then choose where they are stored."
 
 #: src/lib/components/resticEndpoints/ResticEndpointItem.svelte
 #: src/lib/components/settings/apiKeys/ApiKeyItem.svelte
@@ -1909,8 +1922,8 @@ msgid "Libraries stored outside of Immich. New libraries are included automatica
 msgstr "Libraries stored outside of Immich. New libraries are included automatically unless you choose specific ones."
 
 #: src/lib/services/job.service.ts
-msgid "Library successfully backed up."
-msgstr "Library successfully backed up."
+#~ msgid "Library successfully backed up."
+#~ msgstr "Library successfully backed up."
 
 #: src/lib/components/settings/SettingsBandwidth.svelte
 msgid "Lift the limit while you are asleep."
@@ -1933,8 +1946,12 @@ msgstr "Link Discord account @{0} to {1}?"
 #~ msgstr "Link this Immich server to your FUTO account"
 
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
-msgid "Link this server to your FUTO account"
-msgstr "Link this server to your FUTO account"
+#~ msgid "Link this server to your FUTO account"
+#~ msgstr "Link this server to your FUTO account"
+
+#: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
+msgid "Link this server to your FUTO Backups account"
+msgstr "Link this server to your FUTO Backups account"
 
 #: src/lib/components/backends/BackendItem.svelte
 msgid "Linked as {email}"
@@ -1968,8 +1985,13 @@ msgid "Log in with FUTO"
 msgstr "Log in with FUTO"
 
 #: src/lib/components/backends/BackendsList.svelte
+#: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
 msgid "Log in with FUTO Backups"
 msgstr "Log in with FUTO Backups"
+
+#: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
+msgid "Log in with your FUTO Backups account to store backups in the cloud, or keep them in a folder on this server."
+msgstr "Log in with your FUTO Backups account to store backups in the cloud, or keep them in a folder on this server."
 
 #: src/lib/components/backends/dialogs/OAuthDeviceFlowModal.svelte
 msgid "Logging into FUTO Backups"
@@ -2782,6 +2804,7 @@ msgid "Restored"
 msgstr "Restored"
 
 #: src/lib/components/backups/BackupStatus.svelte
+#: src/lib/components/backups/dialogs/ViewStatusModal.svelte
 #: src/lib/components/onboarding/restore-point-flow/RestorePointFlow4Restore.svelte
 msgid "Restoring"
 msgstr "Restoring"
@@ -2791,8 +2814,8 @@ msgid "Restoring all files and folders."
 msgstr "Restoring all files and folders."
 
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
-msgid "Restoring your library"
-msgstr "Restoring your library"
+#~ msgid "Restoring your library"
+#~ msgstr "Restoring your library"
 
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "Resubscribe"
@@ -2932,6 +2955,7 @@ msgstr "Save to password manager"
 
 #: src/lib/components/integrations/immich/ImmichOnboardingSetupFlow.svelte
 #: src/lib/components/onboarding/SampleOnboarding.svelte
+#: src/lib/components/onboarding/SampleOnboarding.svelte
 #: src/lib/components/onboarding/steps/OnboardingStep1FinishSetup.svelte
 #: src/lib/components/onboarding/upsell/UpsellHowItWorks.svelte
 msgid "Save your recovery key"
@@ -3035,8 +3059,8 @@ msgid "Set up Backups"
 msgstr "Set up Backups"
 
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
-msgid "Set up FUTO Cloud as your backup storage"
-msgstr "Set up FUTO Cloud as your backup storage"
+#~ msgid "Set up FUTO Cloud as your backup storage"
+#~ msgstr "Set up FUTO Cloud as your backup storage"
 
 #: src/lib/components/integrations/immich/ImmichResticMissingAlert.svelte
 msgid "Set up the standalone container"
@@ -3183,6 +3207,10 @@ msgstr "Store backups on storage shared by someone you trust."
 #: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
 msgid "Store backups on storage you manage."
 msgstr "Store backups on storage you manage."
+
+#: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
+msgid "Store your backups in FUTO Backups"
+msgstr "Store your backups in FUTO Backups"
 
 #: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
 msgid "Stored in the EU"
@@ -3785,6 +3813,18 @@ msgstr "You'll need this key to restore your encrypted backups. Save it somewher
 msgid "Your backup data may be deleted"
 msgstr "Your backup data may be deleted"
 
+#: src/lib/components/backups/BackupStatus.svelte
+msgid "Your backup failed"
+msgstr "Your backup failed"
+
+#: src/lib/components/backups/BackupStatus.svelte
+msgid "Your backup finished successfully"
+msgstr "Your backup finished successfully"
+
+#: src/lib/components/backups/BackupStatus.svelte
+msgid "Your backup finished with warnings"
+msgstr "Your backup finished with warnings"
+
 #: src/lib/components/onboarding/upsell/UpsellHowItWorks.svelte
 msgid "Your backup is encrypted and requires your recovery key to restore."
 msgstr "Your backup is encrypted and requires your recovery key to restore."
@@ -3821,6 +3861,10 @@ msgstr "Your backups stay yours: they are encrypted with a key only you control,
 msgid "Your email isn't part of the beta yet."
 msgstr "Your email isn't part of the beta yet."
 
+#: src/lib/components/onboarding/steps/OnboardingStepTelemetry.svelte
+msgid "Your files and recovery key are never collected and never leave your device unencrypted."
+msgstr "Your files and recovery key are never collected and never leave your device unencrypted."
+
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "Your first backup"
 msgstr "Your first backup"
@@ -3842,32 +3886,32 @@ msgid "Your library backup"
 msgstr "Your library backup"
 
 #: src/lib/components/backups/BackupStatus.svelte
-msgid "Your library could not be backed up"
-msgstr "Your library could not be backed up"
+#~ msgid "Your library could not be backed up"
+#~ msgstr "Your library could not be backed up"
 
 #: src/lib/components/backups/BackupStatus.svelte
-msgid "Your library could not be restored"
-msgstr "Your library could not be restored"
+#~ msgid "Your library could not be restored"
+#~ msgstr "Your library could not be restored"
 
 #: src/lib/components/onboarding/upsell/UpsellBackupFeaturesGrid.svelte
 msgid "Your library is backed up in the background without managing a separate backup tool."
 msgstr "Your library is backed up in the background without managing a separate backup tool."
 
 #: src/lib/components/backups/BackupStatus.svelte
-msgid "Your library was backed up successfully"
-msgstr "Your library was backed up successfully"
+#~ msgid "Your library was backed up successfully"
+#~ msgstr "Your library was backed up successfully"
 
 #: src/lib/components/backups/BackupStatus.svelte
-msgid "Your library was backed up, with warnings"
-msgstr "Your library was backed up, with warnings"
+#~ msgid "Your library was backed up, with warnings"
+#~ msgstr "Your library was backed up, with warnings"
 
 #: src/lib/components/backups/BackupStatus.svelte
-msgid "Your library was restored successfully"
-msgstr "Your library was restored successfully"
+#~ msgid "Your library was restored successfully"
+#~ msgstr "Your library was restored successfully"
 
 #: src/lib/components/backups/BackupStatus.svelte
-msgid "Your library was restored, with warnings"
-msgstr "Your library was restored, with warnings"
+#~ msgid "Your library was restored, with warnings"
+#~ msgstr "Your library was restored, with warnings"
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "Your media uploaded directly to Immich."
@@ -3878,8 +3922,20 @@ msgid "Your New API Key"
 msgstr "Your New API Key"
 
 #: src/lib/components/onboarding/steps/OnboardingStepTelemetry.svelte
-msgid "Your photos, files, and recovery key are never collected and never leave your device unencrypted."
-msgstr "Your photos, files, and recovery key are never collected and never leave your device unencrypted."
+#~ msgid "Your photos, files, and recovery key are never collected and never leave your device unencrypted."
+#~ msgstr "Your photos, files, and recovery key are never collected and never leave your device unencrypted."
+
+#: src/lib/components/backups/BackupStatus.svelte
+msgid "Your restore failed"
+msgstr "Your restore failed"
+
+#: src/lib/components/backups/BackupStatus.svelte
+msgid "Your restore finished successfully"
+msgstr "Your restore finished successfully"
+
+#: src/lib/components/backups/BackupStatus.svelte
+msgid "Your restore finished with warnings"
+msgstr "Your restore finished with warnings"
 
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "Your restore was cancelled"

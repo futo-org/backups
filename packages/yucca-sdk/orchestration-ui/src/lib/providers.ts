@@ -1,5 +1,6 @@
 import * as yuccaApiClient from '@futo-org/backups-api-client';
 import * as orchestrationApiClient from './fetch-client';
+import { setHost, type YuccaHost } from './host';
 import { setYuccaLanguage } from './i18n';
 
 export type YuccaApi = 'orchestrator' | 'customer';
@@ -11,6 +12,7 @@ type GetBillableBytes = () => Promise<number>;
 
 export type YuccaProvider = {
   api: YuccaApi;
+  host: YuccaHost;
   baseUrl: string;
   getRepositories: GetRepositories;
   getBillableBytes: GetBillableBytes;
@@ -18,6 +20,7 @@ export type YuccaProvider = {
 
 export type YuccaOptions = {
   api: YuccaApi;
+  host?: YuccaHost;
   baseUrl?: string;
   language: string;
 };
@@ -49,6 +52,7 @@ const KEY = '__yucca_provider__';
 
 export const configureYucca = ({
   api,
+  host = 'immich',
   baseUrl,
   language,
 }: YuccaOptions): YuccaProvider => {
@@ -59,11 +63,13 @@ export const configureYucca = ({
 
   const provider: YuccaProvider = {
     api,
+    host,
     baseUrl: client.defaults.baseUrl.replace(/\/$/, ''),
     getRepositories: repositoryListers[api] as GetRepositories,
     getBillableBytes: billableBytesReaders[api],
   };
   (globalThis as any)[KEY] = provider;
+  setHost(host);
   void setYuccaLanguage(language);
   return provider;
 };

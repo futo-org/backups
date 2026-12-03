@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modalIcon } from "$lib/host";
   import { copyToClipboard } from "$lib/utils/clipboard";
   import {
     Alert,
@@ -27,7 +28,7 @@
   );
 </script>
 
-<Modal title={$t`Your New API Key`} size="large" {onClose}>
+<Modal icon={modalIcon()} title={$t`Your New API Key`} size="large" {onClose}>
   <ModalBody>
     <Stack gap={4}>
       <Alert color="warning">
