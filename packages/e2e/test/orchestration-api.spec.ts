@@ -823,7 +823,7 @@ describe('Reset & Restore', () => {
     );
   });
 
-  it('reports a repository absent from a backend as unreadable', async () => {
+  it('reports a repository absent from a backend as not a repository', async () => {
     const { repositories } = await sdk.futoBackupsGetRepositories();
     const [unimported] = repositories;
     const path = await mkdtemp(join(tmpdir(), 'empty-backend-'));
@@ -831,6 +831,7 @@ describe('Reset & Restore', () => {
 
     await expect(sdk.futoBackupsCheckImportRepository(unimported.id, backend.id)).resolves.toEqual({
       readable: false,
+      reason: 'not-a-repository',
     });
   });
 
