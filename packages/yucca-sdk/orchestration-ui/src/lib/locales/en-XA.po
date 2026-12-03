@@ -2812,8 +2812,8 @@ msgid "restic asks for a repository password. It encrypts the data on that compu
 msgstr ""
 
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
-msgid "Restic endpoints"
-msgstr ""
+#~ msgid "Restic endpoints"
+#~ msgstr ""
 
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
 #~ msgid "Restic Endpoints"
@@ -4024,6 +4024,10 @@ msgstr ""
 
 #: ../../web/src/routes/login/invite/+page.svelte
 msgid "Your email isn't part of the beta yet."
+msgstr ""
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "Your endpoints"
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepTelemetry.svelte

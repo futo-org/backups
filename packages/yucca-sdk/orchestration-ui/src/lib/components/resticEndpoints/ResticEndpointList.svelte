@@ -68,7 +68,7 @@
       {/each}
     </Stack>
 
-    <Code class="block whitespace-pre-wrap break-all"
+    <Code class="block rounded-lg p-3 whitespace-pre-wrap break-all"
       >{`export RESTIC_REPOSITORY='<repository URL>'
 restic init
 restic backup ~/Documents`}</Code
@@ -102,7 +102,7 @@ restic backup ~/Documents`}</Code
       {/if}
 
       <StackList>
-        {#snippet title()}{$t`Restic endpoints`}{/snippet}
+        {#snippet title()}{$t`Your endpoints`}{/snippet}
 
         {#each endpoints as endpoint (endpoint.id)}
           <ResticEndpointItem {endpoint} {baseUrl} />
