@@ -19,7 +19,7 @@ Only paths you mounted into the container are visible. If a folder you want is n
 Under **Exclude** in **Configure** you can leave parts of your backup paths out:
 
 - **Choose paths to exclude** picks files and folders the same way as backup paths. Everything inside an excluded folder is left out too.
-- **Exclude pattern** takes a name or a glob pattern. A plain name such as `node_modules` or `*.tmp` matches at any depth. A pattern starting with `/` matches from the root, for example `/target/photos/**/thumbnails`. `*` and `?` also match across folders, and patterns ignore upper and lower case.
+- **Exclude pattern** takes a name or a glob pattern. A plain name such as `node_modules` or `*.tmp` matches at any depth. A pattern starting with `/` matches from the root, for example `/source/photos/**/thumbnails`. `*` and `?` also match across folders, and patterns ignore upper and lower case.
 
 Folders marked with a `CACHEDIR.TAG` file are always skipped.
 

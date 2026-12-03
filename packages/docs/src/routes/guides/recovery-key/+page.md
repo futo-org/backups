@@ -22,6 +22,17 @@ B27A 5F63 CD09 4E12
 
 Every backup on the machine gets its own encryption key, worked out from this one key. That is why a single recovery key is enough to unlock all of them, and why losing it loses all of them at once. It also means the recovery key is not itself a password you can hand to the `restic` command line; only the app can turn it back into the per-backup keys.
 
+## How the encryption works
+
+Your backups are [restic](https://restic.net/) repositories, encrypted with restic's own scheme before anything leaves your machine:
+
+- File contents, folder listings and snapshots are encrypted with **AES-256 in CTR mode** and authenticated with **Poly1305-AES**, so any change to stored data is detected rather than silently restored.
+- Each repository has its own randomly generated encryption keys. They are stored in the repository, encrypted with a key derived from the repository's password using **scrypt**.
+
+FUTO Backups supplies that password. Your recovery key is **32 random bytes**, generated on your machine the first time the app starts. For each backup, the app derives a separate password from it with **HKDF-SHA256**, using that backup's ID as input, and hands it to restic.
+
+The recovery key and the per-backup passwords never leave your machine, except inside your backups, which they encrypt. FUTO's servers only ever receive data that is already encrypted, so they cannot read your files, file names or folder structure.
+
 ## Saving it
 
 When the app shows you the key during setup, it gives you three ways to keep it, and will not let you continue until you tick **I saved my recovery key somewhere safe**:

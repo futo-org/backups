@@ -19,6 +19,7 @@ docker run -d --name futo-backups \
   -p 22677:22677 \
   -v "$HOME/.yucca:/data" \
   -v futo-backups-cache:/cache \
+  --tmpfs /tmp:size=1g \
   ghcr.io/futo-org/backups/standalone:v1
 ```
 
@@ -37,6 +38,8 @@ services:
     volumes:
       - data:/data
       - cache:/cache
+    tmpfs:
+      - /tmp:size=1g
     restart: always
 
 volumes:

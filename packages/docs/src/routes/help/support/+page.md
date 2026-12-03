@@ -1,7 +1,7 @@
 ---
 title: Getting help
 description: How to reach the FUTO Backups team during the beta, and what to include when you report a problem
-order: 3
+order: 4
 ---
 
 Support for the beta runs through Discord, in the **FUTO Backups** channels on the [Immich Discord](https://discord.immich.app).

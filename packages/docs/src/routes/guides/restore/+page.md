@@ -20,7 +20,15 @@ Select **Restore** and a progress window opens, the same as for a backup.
 > [!WARNING]
 > An in-place restore overwrites the current version of those files. If you are not certain, restore to a different folder and compare before replacing anything.
 
-When you restore to a target folder, the original directory structure is recreated underneath it. A file backed up from `/target/photos/holiday.jpg` restored into `/target/scratch` lands at `/target/scratch/target/photos/holiday.jpg`.
+When you restore to a target folder, the original directory structure is recreated underneath it. A file backed up from `/source/photos/holiday.jpg` restored into `/source/scratch` lands at `/source/scratch/source/photos/holiday.jpg`.
+
+### What a restore downloads
+
+A restore downloads only what you selected, not the whole snapshot. Picking one folder out of a 2 TB snapshot downloads roughly the size of that folder, plus a little surrounding data that is stored alongside it and the folder listings needed to find it, most of which the app already keeps in [`/cache`](/getting-started/standalone#disk-writes-and-the-cache).
+
+Leaving **Files to restore** empty selects everything, so the whole snapshot is downloaded.
+
+With an in-place restore, files that already match the snapshot are left alone and not downloaded again. Restoring to an empty folder downloads everything you selected.
 
 ### If restore fails with a permissions error
 
@@ -30,7 +38,7 @@ If you mounted your data read-only with `:ro`, an in-place restore cannot write 
 
 Immich can go back to how it was at a chosen snapshot. On the snapshot, choose **Roll back all of Immich to this snapshot…** (shown in red), then tick the acknowledgement and select **Roll back Immich**.
 
-This restores your files **and** the Immich database, and restarts the server as part of the process. Immich goes into maintenance mode while it runs. Anything added after that snapshot was taken is gone once it completes, so treat it as a last resort rather than a way to undo one deletion.
+This restores your files **and** the Immich database, and restarts the server as part of the process. Files that still match the snapshot are not downloaded again. Immich goes into maintenance mode while it runs. Anything added after that snapshot was taken is gone once it completes, so treat it as a last resort rather than a way to undo one deletion.
 
 ## Rebuilding a machine
 
@@ -57,7 +65,7 @@ If the machine is gone, the backups are not. They are on your account, encrypted
 4. Your existing backups appear. If one shows "Can't access, is your recovery key correct?", the imported key is not the one that made it.
 5. Pick the backup, then the snapshot you want, and confirm.
 
-The confirmation screen lists what the snapshot contains and lets you untick parts of it. It also offers to restore the **backup configuration** itself, which brings back the backup definitions and schedules that machine had, so you do not have to set them up again. Files are restored to their original paths.
+The confirmation screen lists what the snapshot contains and lets you untick parts of it. Everything left ticked is downloaded, so on a new machine that is the whole snapshot unless you untick something. It also offers to restore the **backup configuration** itself, which brings back the backup definitions and schedules that machine had, so you do not have to set them up again. Files are restored to their original paths.
 
 ## Things restore does not do yet
 
