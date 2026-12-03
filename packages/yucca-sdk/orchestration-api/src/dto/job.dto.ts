@@ -26,13 +26,14 @@ const JobSummarySchema = z
   ])
   .meta({ id: 'JobSummaryDto' });
 
-const JobProgressSchema = z
+export const JobProgressSchema = z
   .object({
     percentDone: z.number().meta({ format: 'double' }),
     scanning: z.boolean(),
     estimatedEndAt: z.string().optional(),
     bytesDone: z.int().optional(),
     totalBytes: z.int().optional(),
+    bytesPerSecond: z.number().optional().meta({ format: 'double' }),
     currentFiles: z.array(z.string()),
   })
   .meta({ id: 'JobProgressDto' });

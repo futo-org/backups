@@ -197,6 +197,32 @@ export type RepositoryConfigurationDto = {
     paths: string[];
     retentionPolicy?: (RetentionPolicyDto) | null;
 };
+export type BackupStateKind = "running" | "queued" | "incomplete" | "complete" | "warn" | "failed" | "cancelled" | "never";
+export type JobProgressDto = {
+    percentDone: number;
+    scanning: boolean;
+    estimatedEndAt?: string;
+    bytesDone?: number;
+    totalBytes?: number;
+    bytesPerSecond?: number;
+    currentFiles: string[];
+};
+export type BackupRunDto = {
+    jobId?: string;
+    status: BackupStatus;
+    at: string;
+    duration?: number;
+};
+export type RepositoryBackupStateDto = {
+    state: BackupStateKind;
+    /** The queued or running backup job */
+    jobId?: string;
+    /** When the queued or running backup job was queued or started */
+    since?: string;
+    progress?: JobProgressDto;
+    /** The most recent finished backup, also while another one runs */
+    last?: BackupRunDto;
+};
 export type LocalRepositoryDto = {
     id: string;
     worm: boolean;
@@ -207,6 +233,7 @@ export type LocalRepositoryDto = {
     meter?: RepositoryMeterDto;
     backends?: RepositoryBackendsDto;
     configuration?: RepositoryConfigurationDto;
+    backupState?: RepositoryBackupStateDto;
 };
 export type ScheduleDto = {
     id: string;
@@ -219,14 +246,6 @@ export type ScheduleDto = {
 };
 export type YuccaJobName = "repository-backup" | "repository-prune" | "repository-restore" | "repository-restore-from-point" | "repository-snapshot-forget" | "repository-sync-metrics";
 export type YuccaJobStatus = "queued" | "running" | "complete" | "warn" | "failed" | "cancelled" | "incomplete";
-export type JobProgressDto = {
-    percentDone: number;
-    scanning: boolean;
-    estimatedEndAt?: string;
-    bytesDone?: number;
-    totalBytes?: number;
-    currentFiles: string[];
-};
 export type JobSummaryDto = {
     "type": "backup";
     filesNew: number;
@@ -373,6 +392,7 @@ export type InspectedLocalRepositoryDto = {
     meter?: RepositoryMeterDto;
     backends?: RepositoryBackendsDto;
     configuration?: RepositoryConfigurationDto;
+    backupState?: RepositoryBackupStateDto;
     snapshots?: SnapshotDto[];
 };
 export type RepositoryInspectResponseDto = {

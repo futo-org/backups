@@ -1,11 +1,11 @@
 <script lang="ts">
-  import JobProgressLabel from "$lib/components/jobs/JobProgressLabel.svelte";
+  import BackupProgressLine from "$lib/components/backups/BackupProgressLine.svelte";
   import StackList from "$lib/components/ui/StackList.svelte";
   import StackListItem from "$lib/components/ui/StackListItem.svelte";
   import RelativeTime from "$lib/components/util/RelativeTime.svelte";
   import type { LocalRepositoryDto, ScheduleDto } from "$lib/fetch-client";
   import type { ImmichBackupStatus } from "$lib/services/immich.integration.service";
-  import { handleCancelJob } from "$lib/services/job.service";
+  import { handleCancelJob, handleViewJob } from "$lib/services/job.service";
   import { handleCreateBackup } from "$lib/services/repository.service";
   import {
     handleResumeSchedule,
@@ -34,6 +34,8 @@
   const { repository, schedule, status, resticMissing = false }: Props = $props();
 
   const schedules = useSchedules();
+
+  const viewJobId = $derived("jobId" in status ? status.jobId : undefined);
 
   const appearance = $derived.by(() => {
     switch (status.kind) {
@@ -102,10 +104,11 @@
       {:else if status.kind === "missing"}
         {$t`Backup is missing on the service.`}
       {:else if status.kind === "running"}
-        {$t`Backup in progress`}
-        {#key status.jobId}
-          <JobProgressLabel jobId={status.jobId} />
-        {/key}
+        <span class="flex-1">
+          {status.queued ? $t`Backup queued` : $t`Backup in progress`}
+          &middot;
+          <BackupProgressLine progress={status.progress} queued={status.queued} />
+        </span>
       {:else if status.kind === "failed"}
         {$t`Last backup failed`} <RelativeTime time={status.lastBackup} />
       {:else if status.kind === "warn"}
@@ -129,6 +132,16 @@
         </span>
       {:else}
         {$t`Backup is yet to run.`}
+      {/if}
+
+      {#if viewJobId}
+        <button
+          type="button"
+          class="ms-auto cursor-pointer font-medium whitespace-nowrap underline"
+          onclick={() => handleViewJob(viewJobId)}
+        >
+          {status.kind === "running" ? $t`View progress` : $t`View details`}
+        </button>
       {/if}
     {/snippet}
   </StackListItem>

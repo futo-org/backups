@@ -529,6 +529,54 @@ describe('Repository', () => {
     expect(names).not.toContain(JobName.RepositorySyncMetrics);
   });
 
+  it('lists a repository as never backed up, then running, then finished with its result', async () => {
+    const repositoryService = ctx.module.get(RepositoryService);
+    const jobs = ctx.module.get(JobRepository);
+
+    const { repository } = await repositoryService.createRepository(
+      { name: 'Live State Repo', worm: false, paths: ['/tmp/live-state'] },
+      ctx.backendId,
+    );
+    const listed = async () =>
+      (await repositoryService.getRepositories()).repositories.find(({ id }) => id === repository.id)?.backupState;
+
+    await expect(listed()).resolves.toEqual({ state: 'never', last: undefined });
+
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    ctx.resticMock.backup.mockImplementationOnce(() => {
+      started.resolve();
+      return release.promise as never;
+    });
+
+    const first = await repositoryService.createBackup(repository.id);
+    await started.promise;
+
+    await expect(listed()).resolves.toMatchObject({
+      state: 'running',
+      jobId: first.jobId,
+      since: expect.any(String),
+      last: undefined,
+    });
+
+    release.resolve();
+    await jobs.wait(first.jobId);
+
+    await expect(listed()).resolves.toMatchObject({
+      state: 'complete',
+      last: { jobId: first.jobId, status: 'complete' },
+    });
+
+    ctx.resticMock.backup.mockRejectedValueOnce(new Error('Simulated backup failure'));
+    const second = await repositoryService.createBackup(repository.id);
+    await jobs.wait(second.jobId).catch(() => {});
+
+    await expect(listed()).resolves.toMatchObject({
+      state: 'failed',
+      last: { jobId: second.jobId, status: 'failed' },
+    });
+  });
+
   it('reports the start and end of a backup to a metrics-capable backend', async () => {
     const repositoryService = ctx.module.get(RepositoryService);
     const jobs = ctx.module.get(JobRepository);

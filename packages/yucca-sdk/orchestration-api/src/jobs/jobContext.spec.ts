@@ -103,6 +103,44 @@ describe(JobContext.name, () => {
     expect(secondsRemaining(context)).toBe(60);
   });
 
+  it('reports the average upload speed once uploads have warmed up', () => {
+    const context = createContext();
+
+    uploadSteadily(context, 3000 * megabyte, 5);
+    expect(context.progress?.bytesPerSecond).toBeUndefined();
+
+    uploadSteadily(context, 3000 * megabyte, 240);
+    expect(context.progress?.bytesPerSecond).toBe(10 * megabyte);
+  });
+
+  it('keeps reporting the upload speed once the backup outgrows the previous one', () => {
+    const context = createContext();
+    context.expectTotalBytes(100 * megabyte);
+
+    for (let second = 0; second <= 60; second++) {
+      context.log(unscannedStatus(second, second * 10 * megabyte));
+    }
+
+    expect(context.progress?.totalBytes).toBeUndefined();
+    expect(context.progress?.bytesPerSecond).toBe(10 * megabyte);
+  });
+
+  it('drops the upload speed when the backup summary arrives', () => {
+    const context = createContext();
+    uploadSteadily(context, 3000 * megabyte, 240);
+
+    context.log({
+      message_type: 'summary',
+      files_new: 1,
+      files_changed: 0,
+      total_files_processed: 1,
+      total_bytes_processed: 3000 * megabyte,
+      snapshot_id: 'abc',
+    } as JobLogEvent);
+
+    expect(context.progress?.bytesPerSecond).toBeUndefined();
+  });
+
   it('reports nothing left once files grew past the scanned total', () => {
     const context = createContext();
 

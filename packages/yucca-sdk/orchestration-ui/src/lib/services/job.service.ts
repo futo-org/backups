@@ -13,6 +13,11 @@ import {
 } from '$lib/fetch-client';
 import { getProvider } from '$lib/providers';
 import { queryClient } from '$lib/query-client';
+import {
+  formatPercent,
+  formatSpeed,
+  formatTransferred,
+} from '$lib/utils/backup-status';
 import { formatDuration } from '$lib/utils/format';
 import { handleError } from '$lib/utils/handle-error';
 import {
@@ -101,6 +106,34 @@ export const getRemainingText = (
     },
   });
 };
+
+export const describeProgress = (
+  progress: JobProgressDto | undefined,
+  now: number,
+  compact = false,
+) => {
+  if (!progress) {
+    return [gt`Preparing…`];
+  }
+
+  if (progress.scanning) {
+    return [gt`Scanning files…`];
+  }
+
+  const parts = compact
+    ? [formatTransferred(progress), getRemainingText(progress, now)]
+    : [
+        formatPercent(progress),
+        formatTransferred(progress),
+        formatSpeed(progress),
+        getRemainingText(progress, now),
+      ];
+
+  return parts.filter(Boolean);
+};
+
+export const handleViewJob = (jobId: string) =>
+  void modalManager.open(ViewStatusModal, { jobId });
 
 export const useJobs = (
   repositoryId: () => string | undefined,
@@ -243,7 +276,7 @@ export const handleCancelJob = async (
 export const getJobActions = (job: JobDto, t: typeof gt) => {
   const ViewLog: ActionItem = {
     title: t(msg`View Log`),
-    onAction: () => void modalManager.open(ViewStatusModal, { jobId: job.id }),
+    onAction: () => handleViewJob(job.id),
     $if: () => job.name !== 'repository-sync-metrics',
   };
 

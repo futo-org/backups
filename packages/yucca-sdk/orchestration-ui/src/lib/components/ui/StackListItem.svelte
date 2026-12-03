@@ -23,6 +23,7 @@
     footerColor?: TileColor;
     actions?: ActionItem[];
     stackOnMobile?: boolean;
+    onclick?: () => void;
   };
 
   const {
@@ -36,6 +37,7 @@
     footerColor = "primary",
     actions = [],
     stackOnMobile = false,
+    onclick,
   }: Props = $props();
 </script>
 
@@ -48,7 +50,18 @@
       <IconTile {color}>{@render icon()}</IconTile>
     {/if}
 
-    {#if title}
+    {#if title && onclick}
+      <button
+        type="button"
+        class="flex min-w-0 flex-1 cursor-pointer text-start"
+        {onclick}
+      >
+        <Stack gap={0} class="flex-1 min-w-0">
+          <Text class="truncate">{title}</Text>
+          <Text size="small" color="muted">{@render children()}</Text>
+        </Stack>
+      </button>
+    {:else if title}
       <Stack gap={0} class="flex-1 min-w-0">
         <Text class={stackOnMobile ? "sm:truncate" : "truncate"}>{title}</Text>
         <Text size="small" color="muted">{@render children()}</Text>
@@ -63,7 +76,7 @@
       </HStack>
     {/if}
 
-    {#if stackOnMobile && trailing}
+    {#if stackOnMobile && trailing && !onclick}
       <div class="hidden sm:block">{@render trailing()}</div>
     {:else}
       {@render trailing?.()}

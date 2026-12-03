@@ -5,6 +5,7 @@
     useImmichBackupStatus,
     useImmichBackupStatusEventHandler,
   } from "$lib/services/immich.integration.service";
+  import { formatPercent } from "$lib/utils/backup-status";
   import { HStack, Icon, LoadingSpinner, Text } from "@immich/ui";
   import {
     mdiAlertCircleOutline,
@@ -102,7 +103,18 @@
     {:else if status.kind === "missing"}
       {$t`Backup missing on service`}
     {:else if status.kind === "running"}
-      {$t`Backing up now`}
+      {#if status.queued}
+        {$t`Backup queued`}
+      {:else if status.progress && !status.progress.scanning}
+        <span class="tabular-nums">
+          {$t({
+            message: "Backing up · {percent}",
+            values: { percent: formatPercent(status.progress) },
+          })}
+        </span>
+      {:else}
+        {$t`Backing up now`}
+      {/if}
     {:else if status.kind === "failed"}
       {$t`Backup failed`}
     {:else if status.kind === "warn"}

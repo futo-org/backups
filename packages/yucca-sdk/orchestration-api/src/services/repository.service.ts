@@ -35,6 +35,7 @@ import { RepositoryLocalMetricsRepository } from '../repositories/repositoryLoca
 import { RepositoryPathRepository } from '../repositories/repositoryPath.repository.js';
 import { ResticRepository } from '../repositories/restic.repository.js';
 import { RepositoryLocalMetricsTable } from '../schema/tables/repositoryLocalMetrics.table.js';
+import { type BackupJobs, deriveBackupState } from '../utils/backupState.js';
 import { isNotFoundError } from '../utils/errors.js';
 import { DEFAULT_RETENTION_POLICY } from '../utils/restic.js';
 import { TelemetryService } from './telemetry.service.js';
@@ -69,7 +70,8 @@ export class RepositoryService {
     id: string,
     configuration?: RepositoryConfigurationDto,
     metrics?: RepositoryMetricsDto,
-  ): Promise<Pick<LocalRepositoryDto, 'configuration' | 'metrics'>> {
+    backupJobs?: BackupJobs,
+  ): Promise<Pick<LocalRepositoryDto, 'configuration' | 'metrics' | 'backupState'>> {
     if (!configuration) {
       const [paths, repository] = await Promise.all([this.repositoryPath.get(id), this.repository.get(id)]);
       if (!repository) {
@@ -81,10 +83,15 @@ export class RepositoryService {
     }
 
     metrics ??= await this.repositoryLocalMetrics.get(id);
+    if (!backupJobs) {
+      const jobs = await this.jobs.getBackupJobs(id);
+      backupJobs = jobs.get(id) ?? {};
+    }
 
     return {
       metrics,
       configuration,
+      backupState: deriveBackupState(backupJobs, metrics),
     };
   }
 
@@ -173,6 +180,7 @@ export class RepositoryService {
     const localRepositories = await this.repository.getAll();
     const localPaths = await this.repositoryPath.getAll();
     const localMetrics = await this.repositoryLocalMetrics.getAll();
+    const backupJobs = await this.jobs.getBackupJobs();
 
     for (const { id, remoteId, name, backendId, retentionPolicy, siteCode, storageClusterCode } of localRepositories) {
       const remoteRepository = remoteRepositories[backendId][remoteId];
@@ -199,7 +207,7 @@ export class RepositoryService {
         repositories.push({
           ...remoteRepository,
           id,
-          ...(await this.getLocalRepository(id, configuration, metrics)),
+          ...(await this.getLocalRepository(id, configuration, metrics, backupJobs.get(id) ?? {})),
           backends: {
             primary: {
               id: backendId,
@@ -218,7 +226,7 @@ export class RepositoryService {
           worm: false,
           siteCode,
           storageClusterCode,
-          ...(await this.getLocalRepository(id, configuration, metrics)),
+          ...(await this.getLocalRepository(id, configuration, metrics, backupJobs.get(id) ?? {})),
           backends: {
             primary: {
               id: backendId,

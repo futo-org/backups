@@ -35,6 +35,7 @@
     start?: string;
     duration?: string;
     remaining?: string;
+    transfer?: string;
     errors?: string[];
     details?: Snippet;
     currentFiles?: string[];
@@ -51,6 +52,7 @@
     start,
     duration,
     remaining,
+    transfer,
     errors = [],
     details,
     currentFiles = [],
@@ -186,6 +188,9 @@
 
       {#if backupState === "running" && remaining}
         <Text>{remaining}</Text>
+        {#if transfer}
+          <Text color="muted" class="tabular-nums">{transfer}</Text>
+        {/if}
       {:else if backupState === "running" && start}
         <Text color="muted">{$t`Started`} <RelativeTime time={start} /></Text>
       {:else if backupState === "failed"}
