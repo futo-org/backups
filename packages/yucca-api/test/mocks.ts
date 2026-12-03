@@ -210,9 +210,9 @@ export const newWideContextRepositoryMock = (): jest.Mocked<RepositoryInterface<
   setErrorCause: jest.fn(),
 });
 
-export const newJwtServiceMock = () => ({
-  signAsync: jest.fn(),
-  verifyAsync: jest.fn(),
+export const newJwtRepositoryMock = () => ({
+  sign: jest.fn(),
+  verify: jest.fn(),
 });
 
 export const newMetricServiceMock = () => ({
@@ -239,7 +239,7 @@ export const newMocks = () => {
     topology: newTopologyRepositoryMock(),
     logger: newLoggerRepositoryMock(),
     wideContext: newWideContextRepositoryMock(),
-    jwt: newJwtServiceMock(),
+    jwt: newJwtRepositoryMock(),
     metrics: newMetricServiceMock(),
   };
   mocks.user.withRegistration.mockImplementation((_sub, operation) =>

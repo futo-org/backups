@@ -12,6 +12,7 @@ import (
 
 	"michael/internal/cluster"
 	"michael/internal/httputil"
+	"michael/internal/hybridjwt"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/golang-jwt/jwt/v5"
@@ -27,6 +28,33 @@ type Auth struct {
 	StorageCluster string `json:"storageCluster"`
 	Jti            string `json:"jti"`
 	Connection     string `json:"connection"`
+}
+
+// A nil key rejects every token signed with its algorithm.
+type Keys struct {
+	ES256  *ecdsa.PublicKey
+	Hybrid *hybridjwt.PublicKey
+}
+
+func (k Keys) algorithms() []string {
+	algs := []string{}
+	if k.ES256 != nil {
+		algs = append(algs, jwt.SigningMethodES256.Alg())
+	}
+	if k.Hybrid != nil {
+		algs = append(algs, hybridjwt.Algorithm)
+	}
+	return algs
+}
+
+func (k Keys) keyFor(t *jwt.Token) (any, error) {
+	switch t.Method {
+	case jwt.SigningMethodES256:
+		return k.ES256, nil
+	case hybridjwt.SigningMethod:
+		return k.Hybrid, nil
+	}
+	return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
 }
 
 type contextKey string
@@ -54,22 +82,22 @@ const (
 )
 
 // Verifier authenticates requests, caching verified tokens so the hot path is
-// a map lookup instead of an ECDSA verify per request (restic reuses one token
+// a map lookup instead of a signature verify per request (restic reuses one token
 // for a whole session). Only signature-valid tokens enter the cache, and
 // entries expire with the token's exp claim.
 type Verifier struct {
-	publicKey *ecdsa.PublicKey
-	cache     *tokenCache
-	onLookup  func(hit bool)
+	keys     Keys
+	cache    *tokenCache
+	onLookup func(hit bool)
 }
 
 // NewVerifier builds a Verifier. onLookup, if non-nil, is called with the
 // cache outcome of every authenticated request.
-func NewVerifier(publicKey *ecdsa.PublicKey, onLookup func(hit bool)) *Verifier {
+func NewVerifier(keys Keys, onLookup func(hit bool)) *Verifier {
 	return &Verifier{
-		publicKey: publicKey,
-		cache:     newTokenCache(cacheSize),
-		onLookup:  onLookup,
+		keys:     keys,
+		cache:    newTokenCache(cacheSize),
+		onLookup: onLookup,
 	}
 }
 
@@ -86,7 +114,7 @@ func (v *Verifier) authenticate(r *http.Request) (Auth, *authError) {
 	}
 	v.lookup(false)
 
-	a, exp, err := extractAuth(r, v.publicKey)
+	a, exp, err := extractAuth(r, v.keys)
 	if err != nil {
 		return Auth{}, err
 	}
@@ -125,8 +153,8 @@ func (v *Verifier) Middleware() func(http.Handler) http.Handler {
 	}
 }
 
-func Middleware(publicKey *ecdsa.PublicKey) func(http.Handler) http.Handler {
-	return NewVerifier(publicKey, nil).Middleware()
+func Middleware(keys Keys) func(http.Handler) http.Handler {
+	return NewVerifier(keys, nil).Middleware()
 }
 
 type authError struct {
@@ -140,7 +168,7 @@ func (e *authError) Error() string {
 
 // extractAuth verifies the request's token and returns the Auth plus the
 // token's exp claim (zero if absent).
-func extractAuth(r *http.Request, publicKey *ecdsa.PublicKey) (Auth, time.Time, *authError) {
+func extractAuth(r *http.Request, keys Keys) (Auth, time.Time, *authError) {
 	header := r.Header.Get("Authorization")
 	if header == "" {
 		return Auth{}, time.Time{}, &authError{http.StatusUnauthorized, "Missing Authorization header"}
@@ -167,12 +195,7 @@ func extractAuth(r *http.Request, publicKey *ecdsa.PublicKey) (Auth, time.Time, 
 
 	token := parts[1]
 
-	parsed, err := jwt.Parse(token, func(t *jwt.Token) (any, error) {
-		if _, ok := t.Method.(*jwt.SigningMethodECDSA); !ok {
-			return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
-		}
-		return publicKey, nil
-	})
+	parsed, err := jwt.Parse(token, keys.keyFor, jwt.WithValidMethods(keys.algorithms()))
 	if err != nil {
 		return Auth{}, time.Time{}, &authError{http.StatusUnauthorized, "Invalid JWT Token"}
 	}

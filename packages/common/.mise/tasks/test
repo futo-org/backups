@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Run unit tests for the common library"
+set -e
+
+pnpm --filter @common/server test "$@"

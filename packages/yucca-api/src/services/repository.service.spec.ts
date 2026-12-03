@@ -102,12 +102,12 @@ describe(RepositoryService.name, () => {
         connectionType: 'immich',
       } as never);
       mocks.topology.getSite.mockReturnValue(site);
-      mocks.jwt.signAsync.mockResolvedValue('signed-token');
+      mocks.jwt.sign.mockReturnValue('signed-token');
 
       const { url } = await sut.createUrl(auth, repoId);
 
       expect(mocks.topology.getSite).toHaveBeenCalledWith('father');
-      expect(mocks.jwt.signAsync).toHaveBeenCalledWith({
+      expect(mocks.jwt.sign).toHaveBeenCalledWith({
         user: auth.id,
         repository: repoId,
         writeOnce: true,
@@ -121,14 +121,14 @@ describe(RepositoryService.name, () => {
       mocks.repository.find.mockResolvedValue(undefined);
 
       await expect(sut.createUrl(auth, repoId)).rejects.toThrow(NotFoundException);
-      expect(mocks.jwt.signAsync).not.toHaveBeenCalled();
+      expect(mocks.jwt.sign).not.toHaveBeenCalled();
     });
 
     it('rejects a repository owned by someone else as not found', async () => {
       mocks.repository.find.mockResolvedValue({ ...repository, userId: 'someone-else' } as never);
 
       await expect(sut.createUrl(auth, repoId)).rejects.toThrow(NotFoundException);
-      expect(mocks.jwt.signAsync).not.toHaveBeenCalled();
+      expect(mocks.jwt.sign).not.toHaveBeenCalled();
     });
   });
 

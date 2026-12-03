@@ -1,6 +1,6 @@
+import { JwtRepository } from '@common/server/jwt';
 import { WideContextRepository } from '@common/server/otel';
 import { Injectable, NotFoundException, Scope, ServiceUnavailableException } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { Selectable } from 'kysely';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import {
@@ -19,7 +19,7 @@ const TOKEN_TTL_SECONDS = 6 * 60 * 60;
 export class SupportLogService {
   constructor(
     private readonly sessions: SupportLogSessionRepository,
-    private readonly jwt: JwtService,
+    private readonly jwt: JwtRepository,
     private readonly wideContext: WideContextRepository,
   ) {}
 
@@ -57,13 +57,10 @@ export class SupportLogService {
     }
   }
 
-  private async issueToken(
-    session: Selectable<SupportLogSessionTable>,
-    url: string,
-  ): Promise<SupportLogSessionTokenDto> {
+  private issueToken(session: Selectable<SupportLogSessionTable>, url: string): SupportLogSessionTokenDto {
     this.wideContext.addContext('supportLogSessionId', session.id);
 
-    const token = await this.jwt.signAsync(
+    const token = this.jwt.sign(
       {
         sid: session.id,
         job: session.jobId,

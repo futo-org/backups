@@ -1,11 +1,10 @@
 import { EmailRepository } from '@common/server/email';
+import { JwtRepository } from '@common/server/jwt';
 import { LoggerRepository, LoggingInterceptor, OtelModule, WideContextRepository } from '@common/server/otel';
 import { Module, Provider } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
-import { JwtModule } from '@nestjs/jwt';
 import { KyselyModule } from 'nestjs-kysely';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
-import { createPublicKey } from 'node:crypto';
 import { AllowlistController } from './controllers/allowlist.controller.js';
 import { AuthController } from './controllers/auth.controller.js';
 import { ColumboController } from './controllers/columbo.controller.js';
@@ -34,6 +33,7 @@ import { FutoBackupsBotRepository } from './repositories/futoBackupsBot.reposito
 import { InviteCodeRepository } from './repositories/inviteCode.repository.js';
 import { OidcRepository } from './repositories/oidc.repository.js';
 import { RepositoryRepository } from './repositories/repository.repository.js';
+import { ResticJwtRepository } from './repositories/resticJwt.repository.js';
 import { SessionRepository } from './repositories/session.repository.js';
 import { SettingsRepository } from './repositories/settings.repository.js';
 import { StorageRepository } from './repositories/storage.repository.js';
@@ -57,18 +57,7 @@ import { TopologyService } from './services/topology.service.js';
 import { UserService } from './services/user.service.js';
 import { getKyselyConfig } from './utils/database.js';
 
-export const imports = [
-  JwtModule.register({
-    global: true,
-    privateKey: env.JWT_PRIVATE_KEY,
-    // Verification key derived from the signing key: CLI session JWTs are
-    // minted and validated by this same service.
-    publicKey: createPublicKey(env.JWT_PRIVATE_KEY).export({ type: 'spki', format: 'pem' }).toString(),
-    signOptions: { algorithm: 'ES256', expiresIn: env.JWT_EXPIRES_IN },
-    verifyOptions: { algorithms: ['ES256'] },
-  }),
-  KyselyModule.forRoot(getKyselyConfig()),
-];
+export const imports = [KyselyModule.forRoot(getKyselyConfig())];
 
 export const controllers = [
   AuthController,
@@ -89,6 +78,24 @@ export const providers: Provider[] = [
   WideContextRepository,
   LoggerRepository,
   EmailRepository,
+  {
+    provide: JwtRepository,
+    useFactory: () =>
+      new JwtRepository({
+        es256PrivateKey: env.JWT_PRIVATE_KEY,
+        hybridPrivateKey: env.JWT_HYBRID_PRIVATE_KEY,
+        expiresIn: env.JWT_EXPIRES_IN,
+      }),
+  },
+  {
+    provide: ResticJwtRepository,
+    useFactory: () =>
+      new ResticJwtRepository({
+        es256PrivateKey: env.RESTIC_JWT_PRIVATE_KEY,
+        hybridPrivateKey: env.RESTIC_JWT_HYBRID_PRIVATE_KEY,
+        expiresIn: env.RESTIC_JWT_EXPIRES_IN,
+      }),
+  },
   ColumboRepository,
   DatabaseRepository,
   DiscordInviteRepository,

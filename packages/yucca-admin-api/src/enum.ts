@@ -30,7 +30,7 @@ export enum BackupNotificationFrequency {
   StatusChange = 'change',
 }
 
-// Audiences of the ES256 JWTs this service mints for the CLI login flow.
+// Audiences of the JWTs this service mints for the CLI login flow.
 export enum JwtAudience {
   // One-time authorization code handed to the loopback redirect (short TTL).
   CliCode = 'yucca-admin-cli-code',

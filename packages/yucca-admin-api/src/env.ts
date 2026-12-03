@@ -13,7 +13,8 @@ const schema = z.object({
   POSTGRES_DATABASE: z.string(),
   POSTGRES_SSL: z.union([z.enum(['require', 'allow', 'prefer', 'verify-full']), z.boolean()]).default(false),
 
-  JWT_PRIVATE_KEY: z.string(),
+  JWT_PRIVATE_KEY: z.string().optional(),
+  JWT_HYBRID_PRIVATE_KEY: z.string().optional(),
   JWT_EXPIRES_IN: z
     .string()
     .regex(/^\d+\s*(ms|s|m|h|d|w|y)$/i, 'Expected a duration like "1d", "30m", "3600s"')
@@ -24,6 +25,7 @@ const schema = z.object({
   // yucca-api's key so michael accepts them. Optional — the endpoint returns
   // 501 until configured.
   RESTIC_JWT_PRIVATE_KEY: z.string().optional(),
+  RESTIC_JWT_HYBRID_PRIVATE_KEY: z.string().optional(),
   RESTIC_JWT_EXPIRES_IN: z
     .string()
     .regex(/^\d+\s*(ms|s|m|h|d|w|y)$/i, 'Expected a duration like "1d", "30m", "3600s"')
@@ -56,4 +58,9 @@ const schema = z.object({
   OIDC_ADMIN_SCOPE: z.string().default('openid profile email'),
 });
 
-export const env = schema.parse(process.env);
+export const env = schema
+  .refine((value) => value.JWT_PRIVATE_KEY || value.JWT_HYBRID_PRIVATE_KEY, {
+    message: 'JWT_PRIVATE_KEY or JWT_HYBRID_PRIVATE_KEY is required',
+    path: ['JWT_HYBRID_PRIVATE_KEY'],
+  })
+  .parse(process.env);

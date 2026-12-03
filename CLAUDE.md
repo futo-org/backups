@@ -89,7 +89,7 @@ Zod-validated `env.ts`, JWT auth guards via `@AuthRoute()`, OTel from `@common/s
 
 | Service | Lang | Role |
 |---|---|---|
-| `yucca-api` | NestJS | User-facing API. Owns auth (OIDC code + device flow, ES256 JWTs), repositories, **DB schema + migrations**. |
+| `yucca-api` | NestJS | User-facing API. Owns auth (OIDC code + device flow, ML-DSA-65-ES384 hybrid JWTs), repositories, **DB schema + migrations**. |
 | `yucca-admin-api` | NestJS | Admin API (user/session/repository management, email campaigns). Same DB + JWT validation. |
 | `admin-web` | SvelteKit | Staff admin UI (static SPA; nginx serves it and proxies `/api` to yucca-admin-api). NetBird-only. |
 | `michael` | Go | **Production** restic REST backend — S3 proxy with JWT verification, WORM enforcement, backend pooling. |

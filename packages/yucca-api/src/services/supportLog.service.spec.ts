@@ -37,7 +37,7 @@ describe(SupportLogService.name, () => {
     env.SUPPORT_LOGS_URL = 'https://support-logs.example/';
     mocks = newMocks();
     sut = new SupportLogService(mocks.supportLogSession as never, mocks.jwt as never, mocks.wideContext as never);
-    mocks.jwt.signAsync.mockResolvedValue('signed-token' as never);
+    mocks.jwt.sign.mockReturnValue('signed-token' as never);
   });
 
   describe('createSession', () => {
@@ -81,7 +81,7 @@ describe(SupportLogService.name, () => {
 
       await sut.createSession(auth, { jobId: 'job-1', jobName: 'RepositoryBackup', includesPaths: false });
 
-      expect(mocks.jwt.signAsync).toHaveBeenCalledWith(
+      expect(mocks.jwt.sign).toHaveBeenCalledWith(
         { sid: session.id, job: 'job-1', jobName: 'RepositoryBackup', connection: auth.connectionId },
         { subject: auth.id, audience: 'support-logs', expiresIn: 6 * 60 * 60 },
       );
@@ -92,7 +92,7 @@ describe(SupportLogService.name, () => {
 
       await sut.createSession({ ...auth, connectionId: null }, { jobId: 'job-1', jobName: 'x', includesPaths: true });
 
-      expect(mocks.jwt.signAsync).toHaveBeenCalledWith(
+      expect(mocks.jwt.sign).toHaveBeenCalledWith(
         { sid: session.id, job: 'job-1', jobName: 'RepositoryBackup' },
         expect.anything(),
       );
@@ -114,7 +114,7 @@ describe(SupportLogService.name, () => {
       mocks.supportLogSession.getById.mockResolvedValue(found);
 
       await expect(sut.refreshToken(auth, session.id)).rejects.toBeInstanceOf(NotFoundException);
-      expect(mocks.jwt.signAsync).not.toHaveBeenCalled();
+      expect(mocks.jwt.sign).not.toHaveBeenCalled();
     });
   });
 

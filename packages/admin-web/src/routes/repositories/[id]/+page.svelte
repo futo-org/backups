@@ -79,7 +79,9 @@
       await modalManager.show(RepositoryUrlModal, { url, worm: current.worm });
     } catch (error) {
       if (error instanceof HttpError && error.status === 501) {
-        toastManager.warning('Minting restic URLs is not configured on this deployment (RESTIC_JWT_PRIVATE_KEY).');
+        toastManager.warning(
+          'Minting restic URLs is not configured on this deployment (RESTIC_JWT_HYBRID_PRIVATE_KEY).',
+        );
       } else {
         handleError(error, 'Failed to mint a restic URL');
       }

@@ -8,15 +8,18 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+
+	"michael/internal/hybridjwt"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-var testPrivateKey, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-var testPublicKey = &testPrivateKey.PublicKey
+var testPrivateKey, _ = hybridjwt.GenerateKey()
+var testKeys = Keys{Hybrid: testPrivateKey.Public()}
 
 const (
 	testUser       = "00000000-0000-0000-0000-000000000001"
@@ -25,7 +28,7 @@ const (
 
 func makeJWT(t *testing.T, claims jwt.MapClaims) string {
 	t.Helper()
-	token := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
+	token := jwt.NewWithClaims(hybridjwt.SigningMethod, claims)
 	signed, err := token.SignedString(testPrivateKey)
 	if err != nil {
 		t.Fatalf("failed to sign JWT: %v", err)
@@ -48,7 +51,7 @@ func validClaims() jwt.MapClaims {
 
 func TestAuthMissingHeader(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/"+testRepository+"/config", nil)
-	_, _, err := extractAuth(req, testPublicKey)
+	_, _, err := extractAuth(req, testKeys)
 	if err == nil {
 		t.Fatal("expected error for missing auth header")
 	}
@@ -60,7 +63,7 @@ func TestAuthMissingHeader(t *testing.T) {
 func TestAuthInvalidAuthType(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/"+testRepository+"/config", nil)
 	req.Header.Set("Authorization", "Bearer some-token")
-	_, _, err := extractAuth(req, testPublicKey)
+	_, _, err := extractAuth(req, testKeys)
 	if err == nil {
 		t.Fatal("expected error for non-Basic auth")
 	}
@@ -73,7 +76,7 @@ func TestAuthMissingToken(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/"+testRepository+"/config", nil)
 	// Basic auth with no password (just username, no colon)
 	req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte("restic")))
-	_, _, err := extractAuth(req, testPublicKey)
+	_, _, err := extractAuth(req, testKeys)
 	if err == nil {
 		t.Fatal("expected error for missing token")
 	}
@@ -85,7 +88,7 @@ func TestAuthMissingToken(t *testing.T) {
 func TestAuthInvalidJWT(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/"+testRepository+"/config", nil)
 	req.Header.Set("Authorization", makeBasicAuth("not-a-valid-jwt"))
-	_, _, err := extractAuth(req, testPublicKey)
+	_, _, err := extractAuth(req, testKeys)
 	if err == nil {
 		t.Fatal("expected error for invalid JWT")
 	}
@@ -103,7 +106,7 @@ func TestAuthInvalidPayloadNonUUID(t *testing.T) {
 	})
 	req := httptest.NewRequest(http.MethodGet, "/"+testRepository+"/config", nil)
 	req.Header.Set("Authorization", makeBasicAuth(token))
-	_, _, err := extractAuth(req, testPublicKey)
+	_, _, err := extractAuth(req, testKeys)
 	if err == nil {
 		t.Fatal("expected error for non-UUID user")
 	}
@@ -120,7 +123,7 @@ func TestAuthInvalidPayloadMissingWriteOnce(t *testing.T) {
 	})
 	req := httptest.NewRequest(http.MethodGet, "/"+testRepository+"/config", nil)
 	req.Header.Set("Authorization", makeBasicAuth(token))
-	_, _, err := extractAuth(req, testPublicKey)
+	_, _, err := extractAuth(req, testKeys)
 	if err == nil {
 		t.Fatal("expected error for missing writeOnce")
 	}
@@ -134,7 +137,7 @@ func TestAuthSuccess(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/"+testRepository+"/config", nil)
 	req.Header.Set("Authorization", makeBasicAuth(token))
 
-	a, _, err := extractAuth(req, testPublicKey)
+	a, _, err := extractAuth(req, testKeys)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -175,7 +178,7 @@ func TestAuthOptionalClaims(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/"+testRepository+"/config", nil)
 			req.Header.Set("Authorization", makeBasicAuth(token))
 
-			a, _, err := extractAuth(req, testPublicKey)
+			a, _, err := extractAuth(req, testKeys)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -195,7 +198,7 @@ func TestAuthMiddlewareRepoMismatch(t *testing.T) {
 	// Create a chi router to test the middleware with path params
 	r := chi.NewRouter()
 	r.Route("/{path}", func(r chi.Router) {
-		r.Use(Middleware(testPublicKey))
+		r.Use(Middleware(testKeys))
 		r.Get("/config", func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
 		})
@@ -218,7 +221,7 @@ func TestAuthMiddlewareSuccess(t *testing.T) {
 	var gotAuth Auth
 	r := chi.NewRouter()
 	r.Route("/{path}", func(r chi.Router) {
-		r.Use(Middleware(testPublicKey))
+		r.Use(Middleware(testKeys))
 		r.Get("/config", func(w http.ResponseWriter, r *http.Request) {
 			gotAuth = FromContext(r.Context())
 			w.WriteHeader(http.StatusOK)
@@ -242,7 +245,7 @@ func TestVerifierCachesVerifiedTokens(t *testing.T) {
 	token := makeJWT(t, validClaims())
 
 	var lookups []bool
-	v := NewVerifier(testPublicKey, func(hit bool) { lookups = append(lookups, hit) })
+	v := NewVerifier(testKeys, func(hit bool) { lookups = append(lookups, hit) })
 
 	for range 3 {
 		req := httptest.NewRequest(http.MethodGet, "/"+testRepository+"/config", nil)
@@ -269,7 +272,7 @@ func TestVerifierCachesVerifiedTokens(t *testing.T) {
 
 func TestVerifierCacheHonorsExpiry(t *testing.T) {
 	token := makeJWT(t, validClaims())
-	v := NewVerifier(testPublicKey, nil)
+	v := NewVerifier(testKeys, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/"+testRepository+"/config", nil)
 	req.Header.Set("Authorization", makeBasicAuth(token))
@@ -289,9 +292,9 @@ func TestVerifierCacheHonorsExpiry(t *testing.T) {
 }
 
 func TestVerifierDoesNotCacheInvalidTokens(t *testing.T) {
-	otherKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	otherKey, _ := hybridjwt.GenerateKey()
 	badToken := func() string {
-		tok := jwt.NewWithClaims(jwt.SigningMethodES256, validClaims())
+		tok := jwt.NewWithClaims(hybridjwt.SigningMethod, validClaims())
 		signed, err := tok.SignedString(otherKey)
 		if err != nil {
 			t.Fatalf("sign: %v", err)
@@ -299,7 +302,7 @@ func TestVerifierDoesNotCacheInvalidTokens(t *testing.T) {
 		return signed
 	}()
 
-	v := NewVerifier(testPublicKey, nil)
+	v := NewVerifier(testKeys, nil)
 	req := httptest.NewRequest(http.MethodGet, "/"+testRepository+"/config", nil)
 	req.Header.Set("Authorization", makeBasicAuth(badToken))
 	if _, err := v.authenticate(req); err == nil {
@@ -308,5 +311,72 @@ func TestVerifierDoesNotCacheInvalidTokens(t *testing.T) {
 	key := sha256.Sum256([]byte(makeBasicAuth(badToken)))
 	if _, ok := v.cache.get(key, time.Now()); ok {
 		t.Fatal("invalid token must not be cached")
+	}
+}
+
+func signWith(t *testing.T, method jwt.SigningMethod, key any) string {
+	t.Helper()
+	signed, err := jwt.NewWithClaims(method, validClaims()).SignedString(key)
+	if err != nil {
+		t.Fatalf("sign: %v", err)
+	}
+	return signed
+}
+
+func authenticateToken(keys Keys, token string) *authError {
+	req := httptest.NewRequest(http.MethodGet, "/"+testRepository+"/config", nil)
+	req.Header.Set("Authorization", makeBasicAuth(token))
+	_, _, err := extractAuth(req, keys)
+	return err
+}
+
+func TestAuthAcceptsES256AlongsideHybrid(t *testing.T) {
+	es256Key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	keys := Keys{ES256: &es256Key.PublicKey, Hybrid: testPrivateKey.Public()}
+
+	if err := authenticateToken(keys, signWith(t, jwt.SigningMethodES256, es256Key)); err != nil {
+		t.Fatalf("ES256 token: %v", err)
+	}
+	if err := authenticateToken(keys, makeJWT(t, validClaims())); err != nil {
+		t.Fatalf("hybrid token: %v", err)
+	}
+}
+
+func TestAuthRejectsAlgorithmsWithoutAKey(t *testing.T) {
+	es256Key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	es256Token := signWith(t, jwt.SigningMethodES256, es256Key)
+	hybridToken := makeJWT(t, validClaims())
+
+	if err := authenticateToken(Keys{Hybrid: testPrivateKey.Public()}, es256Token); err == nil || err.code != http.StatusUnauthorized {
+		t.Fatalf("ES256 token without an ES256 key: %v", err)
+	}
+	if err := authenticateToken(Keys{ES256: &es256Key.PublicKey}, hybridToken); err == nil || err.code != http.StatusUnauthorized {
+		t.Fatalf("hybrid token without a hybrid key: %v", err)
+	}
+	if err := authenticateToken(Keys{}, hybridToken); err == nil || err.code != http.StatusUnauthorized {
+		t.Fatalf("token with no keys configured: %v", err)
+	}
+}
+
+func TestAuthRejectsUnsignedAndSymmetricTokens(t *testing.T) {
+	unsigned := signWith(t, jwt.SigningMethodNone, jwt.UnsafeAllowNoneSignatureType)
+	hmac := signWith(t, jwt.SigningMethodHS256, []byte(testPrivateKey.Public().JWK()))
+
+	for name, token := range map[string]string{"none": unsigned, "HS256": hmac} {
+		if err := authenticateToken(testKeys, token); err == nil || err.code != http.StatusUnauthorized {
+			t.Fatalf("%s token: %v", name, err)
+		}
+	}
+}
+
+func TestAuthRejectsES256SignatureUnderHybridHeader(t *testing.T) {
+	es256Key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	es256Token := signWith(t, jwt.SigningMethodES256, es256Key)
+	hybridToken := makeJWT(t, validClaims())
+	forged := hybridToken[:strings.LastIndex(hybridToken, ".")] + es256Token[strings.LastIndex(es256Token, "."):]
+
+	keys := Keys{ES256: &es256Key.PublicKey, Hybrid: testPrivateKey.Public()}
+	if err := authenticateToken(keys, forged); err == nil || err.code != http.StatusUnauthorized {
+		t.Fatalf("ES256 signature under an %s header: %v", hybridjwt.Algorithm, err)
 	}
 }

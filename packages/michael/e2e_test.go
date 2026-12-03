@@ -25,9 +25,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -43,8 +40,10 @@ import (
 	"testing"
 	"time"
 
+	"michael/internal/auth"
 	"michael/internal/config"
 	"michael/internal/handlers"
+	"michael/internal/hybridjwt"
 	"michael/internal/storage"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -56,8 +55,7 @@ import (
 )
 
 var (
-	e2ePrivateKey, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	e2ePublicKey     = &e2ePrivateKey.PublicKey
+	e2ePrivateKey, _ = hybridjwt.GenerateKey()
 )
 
 const e2eUser = "00000000-0000-0000-0000-0000000000e2"
@@ -73,7 +71,7 @@ func e2eEnv(t *testing.T, key string) string {
 
 func e2eConfig(t *testing.T) config.Config {
 	return config.Config{
-		JWTPublicKey:      e2ePublicKey,
+		JWTKeys:           auth.Keys{Hybrid: e2ePrivateKey.Public()},
 		S3AccessKeyID:     e2eEnv(t, "S3_ACCESS_KEY_ID"),
 		S3SecretAccessKey: e2eEnv(t, "S3_SECRET_ACCESS_KEY"),
 		S3Region:          envOrE2E("S3_REGION", "us-east-1"),
@@ -108,7 +106,7 @@ func e2eJWTForCluster(t *testing.T, repo string, writeOnce bool, storageCluster 
 	if storageCluster != "" {
 		claims["storageCluster"] = storageCluster
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
+	token := jwt.NewWithClaims(hybridjwt.SigningMethod, claims)
 	signed, err := token.SignedString(e2ePrivateKey)
 	if err != nil {
 		t.Fatalf("sign jwt: %v", err)
@@ -347,7 +345,7 @@ func TestE2E_PoolAgainstRealRGW(t *testing.T) {
 	}
 	t.Logf("pool up: 2 backends healthy against real RGW (%s)", cfg.S3Endpoint)
 
-	srv := httptest.NewServer(handlers.NewServer(pool, cfg.JWTPublicKey, nil).Handler())
+	srv := httptest.NewServer(handlers.NewServer(pool, cfg.JWTKeys, nil).Handler())
 	defer srv.Close()
 	client := srv.Client()
 	auth := e2eJWT(t, repo, false)
@@ -524,7 +522,7 @@ func TestE2E_ClusterRoutingAgainstRealRGW(t *testing.T) {
 	srv := httptest.NewServer(handlers.NewClusterServer(map[string]storage.Storage{
 		"default": defaultPool,
 		"spice":   spicePool,
-	}, "default", cfg.JWTPublicKey, nil).Handler())
+	}, "default", cfg.JWTKeys, nil).Handler())
 	defer srv.Close()
 	client := srv.Client()
 

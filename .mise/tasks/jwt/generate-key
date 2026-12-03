@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Generate an ML-DSA-65-ES384 JWT keypair: the private JWK for signers, the public JWK for verifiers"
+#MISE depends=["common:build"]
+set -e
+
+cd packages/common
+node --input-type=module -e "
+import { generateHybridJwks } from '@common/server/jwt';
+const { privateJwk, publicJwk } = generateHybridJwks();
+console.log('JWT_HYBRID_PRIVATE_KEY=' + privateJwk);
+console.log('JWT_HYBRID_PUBLIC_KEY=' + publicJwk);
+"

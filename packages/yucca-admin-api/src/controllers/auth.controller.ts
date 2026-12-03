@@ -74,8 +74,8 @@ export class AuthController {
 
   @Post('/cli/token')
   @ApiCreatedResponse({ type: CliTokenResponseDto })
-  async cliToken(@Body() body: CliTokenRequestDto): Promise<CliTokenResponseDto> {
-    return await this.auth.cliToken(body.code, body.codeVerifier);
+  cliToken(@Body() body: CliTokenRequestDto): CliTokenResponseDto {
+    return this.auth.cliToken(body.code, body.codeVerifier);
   }
 
   @Get('/oidc/callback')
@@ -113,7 +113,7 @@ export class AuthController {
         raw.state,
         raw.codeChallenge,
       );
-      const code = await this.auth.mintCliCode(sub, codeChallenge);
+      const code = this.auth.mintCliCode(sub, codeChallenge);
 
       response.clearCookie(CookieName.CliLogin);
       response.redirect(`http://127.0.0.1:${port}/callback?code=${encodeURIComponent(code)}&state=${state}`);

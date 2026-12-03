@@ -1,5 +1,4 @@
 import { Injectable, InternalServerErrorException, NotImplementedException } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import {
   RepositoryCreateRequestDto,
   RepositoryCreateResponseDto,
@@ -10,9 +9,9 @@ import {
   RepositoryUpdateResponseDto,
   RepositoryUrlResponseDto,
 } from 'src/dto/repository.dto.js';
-import { env } from 'src/env.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
+import { ResticJwtRepository } from 'src/repositories/resticJwt.repository.js';
 import { TopologyRepository } from 'src/repositories/topology.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { resolveLimit } from 'src/utils/pagination.js';
@@ -29,7 +28,7 @@ export class RepositoryService {
     private readonly repositories: RepositoryRepository,
     private readonly users: UserRepository,
     private readonly connections: ConnectionRepository,
-    private readonly jwt: JwtService,
+    private readonly resticJwt: ResticJwtRepository,
     private readonly topology: TopologyRepository,
   ) {}
 
@@ -80,21 +79,18 @@ export class RepositoryService {
   }
 
   async url(id: string): Promise<RepositoryUrlResponseDto> {
-    if (!env.RESTIC_JWT_PRIVATE_KEY) {
-      throw new NotImplementedException('RESTIC_JWT_PRIVATE_KEY is not configured');
+    if (!this.resticJwt.isConfigured()) {
+      throw new NotImplementedException('RESTIC_JWT_HYBRID_PRIVATE_KEY is not configured');
     }
     const repository = await this.repositories.get(id);
     const site = this.topology.getSite(repository.siteCode);
-    const token = await this.jwt.signAsync(
-      {
-        user: repository.user.id,
-        repository: repository.id,
-        writeOnce: repository.worm,
-        storageCluster: repository.storageClusterCode,
-        connection: repository.connectionType,
-      },
-      { privateKey: env.RESTIC_JWT_PRIVATE_KEY, algorithm: 'ES256', expiresIn: env.RESTIC_JWT_EXPIRES_IN },
-    );
+    const token = this.resticJwt.sign({
+      user: repository.user.id,
+      repository: repository.id,
+      writeOnce: repository.worm,
+      storageCluster: repository.storageClusterCode,
+      connection: repository.connectionType,
+    });
 
     const url = new URL(site.rest_url);
     url.username = 'restic';

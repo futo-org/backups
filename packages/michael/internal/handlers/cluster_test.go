@@ -45,7 +45,7 @@ func twoClusterServer() (*Server, *recordingStorage, *recordingStorage) {
 	srv := NewClusterServer(map[string]storage.Storage{
 		cluster.DefaultCode: def,
 		"spice":             spice,
-	}, cluster.DefaultCode, testPublicKey, nil)
+	}, cluster.DefaultCode, testKeys, nil)
 	return srv, def, spice
 }
 
@@ -170,7 +170,7 @@ func TestClusterRoutingUnknownClusterCounted(t *testing.T) {
 		t.Fatalf("NewMetrics: %v", err)
 	}
 	srv := NewClusterServer(map[string]storage.Storage{cluster.DefaultCode: &mockStorage{}},
-		cluster.DefaultCode, testPublicKey, m)
+		cluster.DefaultCode, testKeys, m)
 
 	for range 2 {
 		rec := doRequest(t, srv, http.MethodHead, "/"+testRepository+"/config", nil, clusterAuth("sietch"), nil)

@@ -28,7 +28,7 @@ func newMeteredServer(t *testing.T, store *mockStorage) (*Server, *metric.Manual
 	if err != nil {
 		t.Fatalf("NewMetrics: %v", err)
 	}
-	return NewServer(store, testPublicKey, m), reader
+	return NewServer(store, testKeys, m), reader
 }
 
 func cancelledContext() context.Context {

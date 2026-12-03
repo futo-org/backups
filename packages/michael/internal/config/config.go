@@ -14,7 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"michael/internal/auth"
 	"michael/internal/cluster"
+	"michael/internal/hybridjwt"
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
@@ -22,7 +24,7 @@ import (
 
 type Config struct {
 	Port              int
-	JWTPublicKey      *ecdsa.PublicKey
+	JWTKeys           auth.Keys
 	S3AccessKeyID     string
 	S3SecretAccessKey string
 	S3Region          string
@@ -149,7 +151,7 @@ func LoadConfig() Config {
 		log.Fatal().Msg("RESTIC_API_PORT must be a number >= 1000")
 	}
 
-	jwtPublicKey := parseES256PublicKey(os.Getenv("JWT_PUBLIC_KEY"))
+	jwtKeys := parseJWTKeys(os.Getenv("JWT_PUBLIC_KEY"), os.Getenv("JWT_HYBRID_PUBLIC_KEY"))
 
 	s3AccessKeyID := os.Getenv("S3_ACCESS_KEY_ID")
 	if s3AccessKeyID == "" {
@@ -289,7 +291,7 @@ func LoadConfig() Config {
 
 	cfg := Config{
 		Port:                port,
-		JWTPublicKey:        jwtPublicKey,
+		JWTKeys:             jwtKeys,
 		S3AccessKeyID:       s3AccessKeyID,
 		S3SecretAccessKey:   s3SecretAccessKey,
 		S3Region:            s3Region,
@@ -666,11 +668,26 @@ func schemeAndPort(endpoint string) (scheme, port string) {
 	return scheme, port
 }
 
-func parseES256PublicKey(key string) *ecdsa.PublicKey {
-	if key == "" {
-		log.Fatal().Msg("JWT_PUBLIC_KEY is required")
+func parseJWTKeys(es256, hybrid string) auth.Keys {
+	if es256 == "" && hybrid == "" {
+		log.Fatal().Msg("JWT_PUBLIC_KEY or JWT_HYBRID_PUBLIC_KEY is required")
 	}
 
+	var keys auth.Keys
+	if es256 != "" {
+		keys.ES256 = parseES256PublicKey(es256)
+	}
+	if hybrid != "" {
+		key, err := hybridjwt.ParsePublicJWK(hybrid)
+		if err != nil {
+			log.Fatal().Err(err).Msg("JWT_HYBRID_PUBLIC_KEY must be an " + hybridjwt.Algorithm + " AKP JWK")
+		}
+		keys.Hybrid = key
+	}
+	return keys
+}
+
+func parseES256PublicKey(key string) *ecdsa.PublicKey {
 	block, _ := pem.Decode([]byte(key))
 	if block == nil {
 		log.Fatal().Msg("JWT_PUBLIC_KEY must be a PEM-encoded ECDSA P-256 public key")

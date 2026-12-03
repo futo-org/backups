@@ -26,7 +26,7 @@ export type CliTokenRequestDto = {
     codeVerifier: string;
 };
 export type CliTokenResponseDto = {
-    /** ES256 session JWT for Authorization: Bearer */
+    /** Session JWT for Authorization: Bearer */
     accessToken: string;
     /** Session expiry, ISO 8601 */
     expiresAt: string;

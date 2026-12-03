@@ -1,8 +1,8 @@
 import { EmailRepository } from '@common/server/email';
+import { JwtRepository } from '@common/server/jwt';
 import { LoggerRepository, LoggingInterceptor, OtelModule, WideContextRepository } from '@common/server/otel';
 import { Module, Provider } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
-import { JwtModule } from '@nestjs/jwt';
 import { KyselyModule } from 'nestjs-kysely';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import { AuthController } from './controllers/auth.controller.js';
@@ -54,14 +54,7 @@ import { SupportLogService } from './services/supportLog.service.js';
 import { TopologyService } from './services/topology.service.js';
 import { getKyselyConfig } from './utils/database.js';
 
-export const imports = [
-  JwtModule.register({
-    global: true,
-    privateKey: env.JWT_PRIVATE_KEY,
-    signOptions: { algorithm: 'ES256', expiresIn: env.JWT_EXPIRES_IN },
-  }),
-  KyselyModule.forRoot(getKyselyConfig()),
-];
+export const imports = [KyselyModule.forRoot(getKyselyConfig())];
 
 export const controllers = [
   AuthController,
@@ -86,6 +79,15 @@ export const providers: Provider[] = [
   BackupNotificationRepository,
   BillingAccountRepository,
   EmailRepository,
+  {
+    provide: JwtRepository,
+    useFactory: () =>
+      new JwtRepository({
+        es256PrivateKey: env.JWT_PRIVATE_KEY,
+        hybridPrivateKey: env.JWT_HYBRID_PRIVATE_KEY,
+        expiresIn: env.JWT_EXPIRES_IN,
+      }),
+  },
   TopologyRepository,
   SettingsRepository,
   ConnectionRepository,

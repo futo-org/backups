@@ -3,9 +3,6 @@ package handlers
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -18,6 +15,7 @@ import (
 
 	"michael/internal/auth"
 	"michael/internal/geoip"
+	"michael/internal/hybridjwt"
 	"michael/internal/metrics"
 	"michael/internal/storage"
 
@@ -27,8 +25,8 @@ import (
 	"go.opentelemetry.io/otel/metric/noop"
 )
 
-var testPrivateKey, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-var testPublicKey = &testPrivateKey.PublicKey
+var testPrivateKey, _ = hybridjwt.GenerateKey()
+var testKeys = auth.Keys{Hybrid: testPrivateKey.Public()}
 
 const (
 	testUser       = "00000000-0000-0000-0000-000000000001"
@@ -37,7 +35,7 @@ const (
 
 func makeJWT(t *testing.T, claims jwt.MapClaims) string {
 	t.Helper()
-	token := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
+	token := jwt.NewWithClaims(hybridjwt.SigningMethod, claims)
 	signed, err := token.SignedString(testPrivateKey)
 	if err != nil {
 		t.Fatalf("failed to sign JWT: %v", err)
@@ -129,7 +127,7 @@ func (m *mockStorage) DeleteObject(ctx context.Context, bucket, key string) erro
 
 // newTestServer creates a single-cluster Server with mock storage.
 func newTestServer(store *mockStorage) *Server {
-	return NewServer(store, testPublicKey, nil)
+	return NewServer(store, testKeys, nil)
 }
 
 // doRequest creates and executes a request against the test server with a real JWT auth header.
@@ -370,7 +368,7 @@ func TestUploadBodySurvivesTrafficAccounting(t *testing.T) {
 		},
 	}
 
-	srv := NewServer(store, testPublicKey, m)
+	srv := NewServer(store, testKeys, m)
 	srv.ResolveClient = func(*http.Request) geoip.Client {
 		return geoip.Client{IP: "203.0.113.7", ASN: "AS64496", Org: "Example Transit"}
 	}
