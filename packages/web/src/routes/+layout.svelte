@@ -6,8 +6,11 @@
     setYuccaLanguage,
     YuccaContext,
   } from "@futo-org/backups-orchestrator-ui";
+  import { toastManager } from "@immich/ui";
 
   void setYuccaLanguage("en");
+
+  toastManager.setOptions({ class: "pointer-events-auto" });
 
   const { children } = $props();
 </script>
