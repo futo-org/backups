@@ -58,7 +58,7 @@ In **Immich**, do this from a fresh install before creating an admin account: se
 
 With the right key imported, your existing backups become readable and you can restore from them. See [restoring files](/guides/restore) for the full walkthrough.
 
-If you import the wrong key, nothing is deleted, but the app cannot read those backups. You will see "Can't access, is your recovery key correct?" next to them, or "Can't read repository" when importing. Import the correct key and they become readable again.
+If you import the wrong key, nothing is deleted, but the app cannot read those backups. You will see "Can't access, is your recovery key correct?" next to them, or "This backup uses a different recovery key" when importing. Import the correct key and they become readable again.
 
 > [!WARNING]
 > Importing a key replaces the one the machine is already using, with no confirmation and no undo. On a machine that has been backing up for a while, that makes its own existing backups unreadable until you import the original key back. Only import on a fresh setup, or when you are deliberately reconnecting to older backups.

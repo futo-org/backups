@@ -33,6 +33,7 @@
     initial?: string[];
     foldersOnly?: boolean;
     single?: boolean;
+    allowEmpty?: boolean;
     handleGetListing?: (path?: string) => Promise<FilesystemListingResponseDto>;
     onSubmit: (paths: string[]) => void | Promise<void>;
     onClose: () => void;
@@ -44,6 +45,7 @@
     initial = [],
     foldersOnly = false,
     single = false,
+    allowEmpty = false,
     handleGetListing,
     onSubmit,
     onClose,
@@ -85,6 +87,8 @@
 
   let submitting = $state(false);
 
+  const nothingAdded = $derived(!single && !allowEmpty && selected.size === 0);
+
   const handleSubmit = async () => {
     if (submitting) return;
     submitting = true;
@@ -116,7 +120,7 @@
   {title}
   size="large"
   submitText={$t`Save`}
-  disabled={submitting}
+  disabled={submitting || nothingAdded}
   onSubmit={handleSubmit}
   {onClose}
 >
@@ -148,9 +152,9 @@
       {:else}
         <Stack gap={2}>
           <Heading tag="h3" class="px-1" size="tiny">{$t`Selected paths`}</Heading>
-          <Text color="muted" class="text-center py-6"
-            >{$t`No paths selected`}</Text
-          >
+          <Text color="muted" class="text-center py-6" role="status">
+            {$t`Nothing added yet. Press + next to a folder to add it.`}
+          </Text>
         </Stack>
       {/if}
     {/if}
@@ -168,24 +172,39 @@
           {$t`Browse`}
         {/snippet}
 
+        {@const currentSelected = selected.has(listing.path)}
         <HStack
           gap={2}
-          class="items-center px-4 py-3 {selected.has(listing.path)
+          class="items-center px-4 py-2 {currentSelected
             ? 'bg-primary/10'
             : 'bg-subtle'}"
         >
-          <Icon icon={mdiFolderOutline} color="primary" />
-          <Text class="grow truncate" title={listing.path}>
+          <Icon icon={mdiFolderOutline} color="primary" class="shrink-0" />
+          <Text class="min-w-0 grow truncate" title={listing.path}>
             {listing.path}
           </Text>
           {#if listing.parent && listing.parent !== listing.path}
             <IconButton
               icon={mdiArrowUp}
               aria-label={$t`Go up`}
-              size="tiny"
               variant="ghost"
+              color="secondary"
+              class="shrink-0"
               {...browseRows.attributes()}
               onclick={() => browse(listing!.parent)}
+            />
+          {/if}
+          {#if !single}
+            <IconButton
+              icon={currentSelected ? mdiCheck : mdiPlus}
+              aria-label={currentSelected
+                ? $t`This folder is added`
+                : $t`Add this folder`}
+              variant="ghost"
+              color={currentSelected ? "primary" : "secondary"}
+              class="shrink-0"
+              disabled={currentSelected}
+              onclick={() => add(listing!.path)}
             />
           {/if}
         </HStack>
@@ -194,26 +213,26 @@
           {#if item.isDirectory || !foldersOnly}
             {@const isSelected = selected.has(item.path)}
             {@const name = item.path.split(/[\\/]/).pop()}
-            <HStack
-              gap={2}
-              class="items-center px-2 py-1 {isSelected
+            <div
+              class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-2 py-1 {isSelected
                 ? 'bg-primary/10'
                 : ''}"
             >
               {#if item.isDirectory}
                 <ListButton
                   leadingIcon={mdiFolderOutline}
+                  selectedIcon={false}
                   {...browseRows.attributes()}
                   onclick={() => browse(item.path)}
-                  class="flex-1 justify-start"
+                  class="min-w-0 justify-start [&>*:first-child]:shrink-0"
                 >
-                  {name}
+                  <span class="min-w-0 truncate" title={item.path}>{name}</span>
                 </ListButton>
               {:else}
-                <HStack gap={2} class="items-center grow px-2 py-2">
-                  <Icon icon={mdiFileOutline} color="secondary" />
+                <HStack gap={2} class="min-w-0 items-center px-2 py-2">
+                  <Icon icon={mdiFileOutline} color="secondary" class="shrink-0" />
                   <Text
-                    class="grow truncate"
+                    class="min-w-0 grow truncate"
                     color="secondary"
                     title={item.path}
                   >
@@ -228,13 +247,12 @@
                   : single
                     ? $t({ message: "Select {name}", values: { name } })
                     : $t({ message: "Add {name}", values: { name } })}
-                size="tiny"
                 variant="ghost"
-                color={isSelected ? "primary" : undefined}
+                color={isSelected ? "primary" : "secondary"}
                 disabled={!single && isSelected}
                 onclick={() => add(item.path)}
               />
-            </HStack>
+            </div>
           {/if}
         {/each}
 

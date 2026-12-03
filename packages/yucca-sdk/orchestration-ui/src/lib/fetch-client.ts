@@ -439,8 +439,10 @@ export type RepositorySyncDeletionResponseDto = {
     /** Whether the repository was deleted remotely and removed from this server */
     deleted: boolean;
 };
+export type RepositoryUnreadableReason = "wrong-key" | "not-a-repository" | "unknown";
 export type RepositoryCheckImportResponseDto = {
     readable: boolean;
+    reason?: RepositoryUnreadableReason;
 };
 export type RepositoryImportRequestDto = {
     /** Key of a repository created elsewhere: the recovery key of the FUTO Backups instance that created it, or its restic password. Omit for repositories created with the recovery key of this instance. */

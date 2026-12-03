@@ -27,6 +27,7 @@
     pickerTitle?: string;
     pickerDescription?: string;
     foldersOnly?: boolean;
+    allowEmpty?: boolean;
     handleGetListing?: (path?: string) => Promise<FilesystemListingResponseDto>;
   };
 
@@ -39,6 +40,7 @@
     pickerTitle = $t`Choose paths`,
     pickerDescription,
     foldersOnly = false,
+    allowEmpty = false,
     handleGetListing,
   }: Props = $props();
 
@@ -56,6 +58,7 @@
       title: pickerTitle,
       description: pickerDescription,
       foldersOnly,
+      allowEmpty,
       initial: [...paths],
       handleGetListing,
       onSubmit: (next) => {

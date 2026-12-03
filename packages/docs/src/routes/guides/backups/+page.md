@@ -57,7 +57,14 @@ Turning it off later is deliberately awkward: the app sends you to [backups.futo
 
 If a backup already exists on your storage but not on this machine, it appears under **Backups found elsewhere**. This happens after a rebuild, or when you point a second machine at the same account.
 
-Select **Import** on it. The app checks it can read the backup first and shows either "Repository is readable and accessible!" or "Can't read repository." If it cannot be read, the machine almost certainly has the wrong [recovery key](/guides/recovery-key). After importing, the Configure dialog opens so you can check the name and paths.
+Select **Import** on it. The app checks it can read the backup first and shows "Repository is readable and accessible!" when it can. Otherwise it tells you why:
+
+- **This backup uses a different recovery key.** It was made on another machine, or before this one was set up again with a new [recovery key](/guides/recovery-key). Enter the key it was made with in **Repository key** to import it.
+- **Can't open this backup.** The app could not tell why. A different recovery key is the usual cause, so enter the key the backup was made with if you have it; otherwise check the storage and try again.
+- **Can't reach where this backup is stored.** The storage is offline or unreachable from this machine. No key will help until it is back.
+- **There is no backup here.** The folder on your storage is not a backup at all, so there is nothing to import.
+
+After importing, the Configure dialog opens so you can check the name and paths.
 
 Backups stored on a local folder show as **Unknown** until they are imported, because the name is only stored inside the app.
 

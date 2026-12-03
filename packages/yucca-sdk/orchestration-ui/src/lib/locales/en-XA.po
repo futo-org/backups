@@ -227,6 +227,10 @@ msgstr ""
 msgid "About {duration} remaining"
 msgstr ""
 
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+msgid "About recovery keys"
+msgstr ""
+
 #: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
 msgid "About your backups"
 msgstr ""
@@ -259,6 +263,10 @@ msgstr ""
 
 #: src/lib/components/backups/ExcludeField.svelte
 msgid "Add pattern"
+msgstr ""
+
+#: src/lib/components/ui/PathPickerModal.svelte
+msgid "Add this folder"
 msgstr ""
 
 #: src/lib/components/backups/RetentionPolicyField.svelte
@@ -636,6 +644,14 @@ msgstr ""
 #~ msgstr ""
 
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+msgid "Can't open this backup"
+msgstr ""
+
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+msgid "Can't reach where this backup is stored"
+msgstr ""
+
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
 #~ msgid "Can't read repository."
 #~ msgstr ""
 
@@ -689,6 +705,10 @@ msgstr ""
 
 #: src/lib/components/backups/run-history/RepositoryRunHistoryItem.svelte
 msgid "Cancelled {noun}"
+msgstr ""
+
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+msgid "Check that the storage is online and reachable from this machine, then try again."
 msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
@@ -802,8 +822,8 @@ msgid "Confirm restore from snapshot"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
-msgid "Confirm rollback"
-msgstr ""
+#~ msgid "Confirm rollback"
+#~ msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichOnboardingSetupFlow.svelte
 msgid "Confirm your recovery key"
@@ -879,6 +899,10 @@ msgstr ""
 
 #: src/lib/components/util/DeviceFlowCode.svelte
 msgid "Copy code"
+msgstr ""
+
+#: src/lib/components/backups/dialogs/RestoreSnapshotModal.svelte
+msgid "Copy files back out of this snapshot. Anything you don't restore is left as it is."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
@@ -1160,6 +1184,10 @@ msgstr ""
 
 #: src/lib/components/backups/metrics-history/MetricsHistoryModal.svelte
 msgid "Event"
+msgstr ""
+
+#: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
+msgid "Everything added or changed since {date} will be lost."
 msgstr ""
 
 #: src/lib/components/backups/ExcludeField.svelte
@@ -1588,6 +1616,10 @@ msgstr ""
 msgid "I understand my beta backups may be deleted."
 msgstr ""
 
+#: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
+msgid "I understand that changes made after this snapshot will be lost."
+msgstr ""
+
 #: src/lib/components/backups/dialogs/SelectRepositoryModal.svelte
 msgid "ID {id}"
 msgstr ""
@@ -1702,8 +1734,16 @@ msgstr ""
 msgid "It is highly recommended you back this up!"
 msgstr ""
 
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+msgid "It may have been made with a different recovery key, or the storage may be unavailable right now. If it was made on another machine, enter the key it was made with. Otherwise check the storage and try again."
+msgstr ""
+
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "It shows up here as soon as it starts."
+msgstr ""
+
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+msgid "It was most likely made on another machine, or before this machine was set up again with a new recovery key. Enter the key it was made with to import it."
 msgstr ""
 
 #: ../../web/src/routes/family/join/+page.svelte
@@ -2142,8 +2182,8 @@ msgstr ""
 #~ msgstr ""
 
 #: src/lib/components/ui/PathPickerModal.svelte
-msgid "No paths selected"
-msgstr ""
+#~ msgid "No paths selected"
+#~ msgstr ""
 
 #: src/lib/components/backups/run-history/RepositoryRunHistory.svelte
 msgid "No recent backups"
@@ -2184,6 +2224,10 @@ msgstr ""
 
 #: src/lib/components/onboarding/restore-point-flow/RestorePointFlow3ConfirmRestore.svelte
 msgid "Not restoring backup configuration"
+msgstr ""
+
+#: src/lib/components/ui/PathPickerModal.svelte
+msgid "Nothing added yet. Press + next to a folder to add it."
 msgstr ""
 
 #: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
@@ -2327,6 +2371,10 @@ msgstr ""
 #: src/lib/utils/format.ts
 #: src/lib/utils/format.ts
 msgid "Photos and videos"
+msgstr ""
+
+#: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
+msgid "Photos, albums, users and settings go back to how they were when this snapshot was taken. This cannot be undone."
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStep4FirstBackup.svelte
@@ -2564,8 +2612,8 @@ msgid "Restore"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/RestoreSnapshotModal.svelte
-msgid "Restore Backup"
-msgstr ""
+#~ msgid "Restore Backup"
+#~ msgstr ""
 
 #: src/lib/components/onboarding/restore-point-flow/RestorePointFlow4Restore.svelte
 msgid "Restore cancelled"
@@ -2583,9 +2631,9 @@ msgstr ""
 msgid "Restore failed"
 msgstr ""
 
-#: src/lib/services/snapshot.service.ts
-#~ msgid "Restore files"
-#~ msgstr ""
+#: src/lib/components/backups/dialogs/RestoreSnapshotModal.svelte
+msgid "Restore files"
+msgstr ""
 
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
 msgid "Restore files from the snapshot"
@@ -2696,16 +2744,28 @@ msgid "Revoked API key \"{name}\""
 msgstr ""
 
 #: src/lib/services/snapshot.service.ts
-msgid "Roll back Immich to this snapshot…"
+msgid "Roll back all of Immich to this snapshot…"
 msgstr ""
+
+#: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
+msgid "Roll back all of Immich?"
+msgstr ""
+
+#: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
+msgid "Roll back Immich"
+msgstr ""
+
+#: src/lib/services/snapshot.service.ts
+#~ msgid "Roll back Immich to this snapshot…"
+#~ msgstr ""
 
 #: src/lib/services/snapshot.service.ts
 #~ msgid "Rollback snapshot"
 #~ msgstr ""
 
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
-msgid "Rollback to this snapshot?"
-msgstr ""
+#~ msgid "Rollback to this snapshot?"
+#~ msgstr ""
 
 #: src/lib/services/resticEndpoint.service.ts
 msgid "Rotate"
@@ -3132,12 +3192,28 @@ msgstr ""
 msgid "The service may be reset and your backup data may be deleted when the beta ends."
 msgstr ""
 
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+msgid "There is no backup here"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "They get a link to join your family, and can create a FUTO account if they don't have one."
 msgstr ""
 
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+msgid "This backup uses a different recovery key"
+msgstr ""
+
 #: ../../web/src/routes/family/join/+page.svelte
 msgid "This family invite is invalid, expired or already used. Ask for a new one."
+msgstr ""
+
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+msgid "This folder in your storage isn't a FUTO Backups or restic backup, so there is nothing to import. No key will open it."
+msgstr ""
+
+#: src/lib/components/ui/PathPickerModal.svelte
+msgid "This folder is added"
 msgstr ""
 
 #: src/lib/components/ui/PathPickerModal.svelte
@@ -3193,8 +3269,8 @@ msgid "This repository no longer exists on FUTO Backups. Remove it from this mac
 msgstr ""
 
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
-msgid "This repository was created elsewhere, so the recovery key of this instance can't open it."
-msgstr ""
+#~ msgid "This repository was created elsewhere, so the recovery key of this instance can't open it."
+#~ msgstr ""
 
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "This schedule never runs. Check the day and month."
@@ -3241,6 +3317,10 @@ msgstr ""
 #: src/lib/components/schedules/ScheduleEditor.svelte
 #~ msgid "Times are in {tz}."
 #~ msgstr ""
+
+#: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
+msgid "To get back only some files without touching the rest of Immich, use Restore files instead."
+msgstr ""
 
 #: ../../web/src/routes/dashboard/+layout.svelte
 msgid "Toggle dark theme"
@@ -3606,8 +3686,8 @@ msgstr ""
 #~ msgstr ""
 
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
-msgid "Your instance will return to how it was when this snapshot was taken."
-msgstr ""
+#~ msgid "Your instance will return to how it was when this snapshot was taken."
+#~ msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
 msgid "Your library backup"
