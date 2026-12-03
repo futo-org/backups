@@ -231,6 +231,8 @@ export type LocalRepositoryDto = {
     name: string;
     siteCode: string | null;
     storageClusterCode: string | null;
+    /** Type of the connection that owns the repository on FUTO Backups */
+    connectionType?: string;
     metrics: RepositoryMetricsDto;
     meter?: RepositoryMeterDto;
     backends?: RepositoryBackendsDto;
@@ -390,6 +392,8 @@ export type InspectedLocalRepositoryDto = {
     name: string;
     siteCode: string | null;
     storageClusterCode: string | null;
+    /** Type of the connection that owns the repository on FUTO Backups */
+    connectionType?: string;
     metrics: RepositoryMetricsDto;
     meter?: RepositoryMeterDto;
     backends?: RepositoryBackendsDto;

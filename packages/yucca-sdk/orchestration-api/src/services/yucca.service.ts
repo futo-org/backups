@@ -75,7 +75,7 @@ export class YuccaService {
     const { databaseHooks } = this.moduleConfig.get();
     const immichBackupFileName = databaseHooks && getDatabaseBackupFileName(snapshot.tags, databaseHooks.tagName);
 
-    const { jobId } = await this.repositoryService.restoreSnapshot(repositoryId, snapshotId, {});
+    const { jobId } = await this.repositoryService.restoreSnapshotInPlace(repositoryId, snapshotId);
 
     return {
       jobId,

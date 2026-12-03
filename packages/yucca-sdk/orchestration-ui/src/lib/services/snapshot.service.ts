@@ -160,6 +160,7 @@ export const getSnapshotActions = (
       void modalManager.open(RestoreSnapshotModal, {
         repository: repositoryId,
         snapshot: snapshot.id,
+        restoreOnly,
       }),
   };
 

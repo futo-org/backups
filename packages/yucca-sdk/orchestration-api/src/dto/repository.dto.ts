@@ -26,6 +26,7 @@ const RepositorySchema = z
     name: z.string(),
     siteCode: z.string().nullable(),
     storageClusterCode: z.string().nullable(),
+    connectionType: z.string().optional().describe('Type of the connection that owns the repository on FUTO Backups'),
   })
   .meta({ id: 'RepositoryDto' });
 

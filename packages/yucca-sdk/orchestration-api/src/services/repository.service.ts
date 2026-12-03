@@ -280,7 +280,8 @@ export class RepositoryService {
       (repository) =>
         !repository.configuration &&
         repository.backends &&
-        (!backendId || repository.backends.primary.id === backendId),
+        (!backendId || repository.backends.primary.id === backendId) &&
+        this.isImportable(repository, repository.backends.primary.type),
     );
 
     const snapshots = await Promise.allSettled(
@@ -605,6 +606,10 @@ export class RepositoryService {
     try {
       const { configuration, backend } = await this.getBackendOrThrow(backendId);
       const { repository: remote } = await backend.getRepository(id);
+      if (!this.isImportable(remote, configuration.type)) {
+        throw new BadRequestException('Immich can only import Immich backups');
+      }
+
       const localId = randomUUID();
 
       const endpoint = await backend.getResticEndpoint(remote.id);
@@ -680,6 +685,12 @@ export class RepositoryService {
 
       throw error;
     }
+  }
+
+  private isImportable({ connectionType }: { connectionType?: string }, backendType: BackendType) {
+    return (
+      !this.moduleConfig.get().immichIntegration || backendType !== BackendType.Yucca || connectionType === 'immich'
+    );
   }
 
   private async findPassword(endpoint: string, placement: ResticPlacement, remoteId: string, key: string) {
@@ -795,10 +806,27 @@ export class RepositoryService {
     snapshotId: string,
     dto: RepositorySnapshotRestoreRequestDto,
   ): Promise<JobResponseDto> {
+    const repository = await this.repository.get(repositoryId);
+    if (repository?.restoreOnly && !dto.target?.trim()) {
+      throw new BadRequestException('Choose a folder to restore a restore-only repository into');
+    }
+
+    return this.queueRestore(repositoryId, snapshotId, dto);
+  }
+
+  async restoreSnapshotInPlace(repositoryId: string, snapshotId: string): Promise<JobResponseDto> {
+    return this.queueRestore(repositoryId, snapshotId, {});
+  }
+
+  private async queueRestore(
+    repositoryId: string,
+    snapshotId: string,
+    options: RepositorySnapshotRestoreRequestDto,
+  ): Promise<JobResponseDto> {
     return {
       jobId: await this.jobs.queue({
         name: JobName.RepositoryRestore,
-        data: { repositoryId, snapshotId, options: dto },
+        data: { repositoryId, snapshotId, options },
       }),
     };
   }

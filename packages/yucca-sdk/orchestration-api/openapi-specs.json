@@ -2433,6 +2433,10 @@
             "type": "string",
             "nullable": true
           },
+          "connectionType": {
+            "description": "Type of the connection that owns the repository on FUTO Backups",
+            "type": "string"
+          },
           "metrics": {
             "$ref": "#/components/schemas/RepositoryMetricsDto"
           },
@@ -3300,6 +3304,10 @@
           "storageClusterCode": {
             "type": "string",
             "nullable": true
+          },
+          "connectionType": {
+            "description": "Type of the connection that owns the repository on FUTO Backups",
+            "type": "string"
           },
           "metrics": {
             "$ref": "#/components/schemas/RepositoryMetricsDto"
