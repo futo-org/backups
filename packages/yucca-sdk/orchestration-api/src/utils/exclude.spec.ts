@@ -1,4 +1,4 @@
-import { buildExcludeScopes, escapeGlob, toExcludePattern } from './exclude.js';
+import { buildExcludeScopes, escapeGlob, isWithin, toExcludePattern } from './exclude.js';
 
 const knownDirectories = [
   '**/restic-cache',
@@ -40,7 +40,7 @@ describe(buildExcludeScopes.name, () => {
     expect(scope.patterns).toEqual(expect.arrayContaining([...knownDirectories, '/cache']));
   });
 
-  it('skips nothing it was not asked to when restic cannot scope exclusions', () => {
+  it('sends no scope for the backup paths when there is nothing to exclude', () => {
     expect(
       buildExcludeScopes({
         paths: ['/target'],
@@ -49,7 +49,7 @@ describe(buildExcludeScopes.name, () => {
         cachePath: '/cache',
         skipKnownDirectories: false,
       }),
-    ).toEqual([{ paths: ['/target'], patterns: [] }]);
+    ).toEqual([]);
   });
 
   it('adds the configured exclusions to each Immich library and leaves library paths to their own scope', () => {
@@ -72,21 +72,58 @@ describe(buildExcludeScopes.name, () => {
   });
 
   it("keeps this instance's own state when the backup includes it, minus the caches inside it", () => {
-    const scopes = buildExcludeScopes({
+    const [scope, ...rest] = buildExcludeScopes({
       paths: ['/home/me'],
-      excludePaths: ['/home/me/tmp'],
+      excludePaths: [],
       excludePatterns: [],
       cachePath: '/home/me/.cache/futo',
       includedStatePath: '/home/me/.yucca',
       skipKnownDirectories: true,
     });
 
-    expect(scopes[0].patterns).toContain('**/.yucca');
-    expect(scopes[1].paths).toEqual(['/home/me/.yucca']);
-    expect(scopes[1].patterns).toEqual(
-      expect.arrayContaining(['/home/me/tmp', '**/restic-cache', '/home/me/.cache/futo']),
-    );
-    expect(scopes[1].patterns).not.toContain('**/.yucca');
+    expect(rest).toEqual([]);
+    expect(scope.patterns).toEqual(expect.arrayContaining(['**/restic-cache', '/home/me/.cache/futo']));
+    expect(scope.patterns).not.toContain('**/.yucca');
+  });
+
+  it('keeps state inside a known directory name by leaving that name out', () => {
+    const [scope] = buildExcludeScopes({
+      paths: ['/srv'],
+      excludePaths: [],
+      excludePatterns: [],
+      includedStatePath: '/srv/futo-backups-data/_data',
+      skipKnownDirectories: true,
+    });
+
+    expect(scope.patterns).not.toContain('**/futo-backups-data');
+    expect(scope.patterns).toContain('**/.yucca');
+  });
+
+  it('still excludes included state whose parent the backup excludes', () => {
+    expect(
+      buildExcludeScopes({
+        paths: ['/target'],
+        excludePaths: ['/target/private'],
+        excludePatterns: [],
+        includedStatePath: '/target/private/.yucca',
+        skipKnownDirectories: true,
+      }),
+    ).toEqual([{ paths: ['/target'], patterns: expect.arrayContaining(['/target/private']) }]);
+  });
+
+  it('treats a folder whose name starts with two dots as inside its library', () => {
+    expect(
+      buildExcludeScopes({
+        paths: ['/photos/..raw'],
+        excludePaths: [],
+        excludePatterns: ['*.tmp'],
+        libraries: [{ paths: ['/photos'], patterns: ['**/@eaDir/**'] }],
+        skipKnownDirectories: false,
+      }),
+    ).toEqual([
+      { paths: [], patterns: ['**/*.tmp'] },
+      { paths: ['/photos'], patterns: ['**/@eaDir/**', '**/*.tmp'] },
+    ]);
   });
 
   it('matches excluded paths literally', () => {
@@ -119,5 +156,18 @@ describe(toExcludePattern.name, () => {
 describe(escapeGlob.name, () => {
   it('escapes every globset metacharacter', () => {
     expect(escapeGlob(String.raw`a\b*c?d[e]f{g,h}`)).toBe(String.raw`a\\b\*c\?d\[e\]f\{g\,h\}`);
+  });
+});
+
+describe(isWithin.name, () => {
+  it.each([
+    ['/photos', '/photos', true],
+    ['/photos/a', '/photos', true],
+    ['/photos/..raw', '/photos', true],
+    ['/photos/..', '/photos', false],
+    ['/photo', '/photos', false],
+    ['/', '/photos', false],
+  ])('%s within %s is %s', (path, root, within) => {
+    expect(isWithin(path, root)).toBe(within);
   });
 });

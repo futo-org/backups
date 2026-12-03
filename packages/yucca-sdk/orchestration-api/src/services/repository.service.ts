@@ -38,7 +38,8 @@ import { RepositoryPathRepository } from '../repositories/repositoryPath.reposit
 import { ResticRepository } from '../repositories/restic.repository.js';
 import { RepositoryLocalMetricsTable } from '../schema/tables/repositoryLocalMetrics.table.js';
 import { type BackupJobs, deriveBackupState } from '../utils/backupState.js';
-import { assertWritable, isNotFoundError } from '../utils/errors.js';
+import { assertWritable, isNotFoundError, ScopedExcludesUnsupportedError } from '../utils/errors.js';
+import { hasExclusions } from '../utils/exclude.js';
 import { DEFAULT_RETENTION_POLICY } from '../utils/restic.js';
 import { TelemetryService } from './telemetry.service.js';
 
@@ -68,6 +69,12 @@ export class RepositoryService {
       throw new NotFoundException('Backend not found locally');
     }
     return result;
+  }
+
+  private async assertExclusionsSupported(dto: RepositoryUpdateRequestDto) {
+    if (hasExclusions(dto) && !(await this.restic.supportsScopedExcludes())) {
+      throw new ScopedExcludesUnsupportedError();
+    }
   }
 
   private async getLocalRepository(
@@ -100,6 +107,8 @@ export class RepositoryService {
   }
 
   async createRepository(dto: RepositoryCreateRequestDto, backendId?: string): Promise<RepositoryCreateResponseDto> {
+    await this.assertExclusionsSupported(dto);
+
     if (!backendId) {
       const backends = await this.backend.getBackends();
       backendId = backends[0].id;
@@ -341,6 +350,8 @@ export class RepositoryService {
     dto: RepositoryUpdateRequestDto,
     backendId?: string,
   ): Promise<RepositoryUpdateResponseDto> {
+    await this.assertExclusionsSupported(dto);
+
     let remoteId: string;
     if (backendId) {
       remoteId = id;

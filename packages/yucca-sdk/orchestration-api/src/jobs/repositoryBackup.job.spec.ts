@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 import { PassThrough } from 'node:stream';
 import { newResticRepositoryMock } from '../../test/mocks.js';
-import { RestoreOnlyRepositoryError, TaskCancelledError } from '../utils/errors.js';
+import { RestoreOnlyRepositoryError, ScopedExcludesUnsupportedError, TaskCancelledError } from '../utils/errors.js';
 import { JobContext } from './jobContext.js';
 import { RepositoryBackupJob } from './repositoryBackup.job.js';
 
@@ -203,11 +203,10 @@ describe(RepositoryBackupJob.name, () => {
 
     await job.run({ repositoryId: 'repository-1' }, context);
 
-    expect(restic.backup.mock.calls[0][9]).toEqual([{ paths: ['/data'], patterns: [] }]);
+    expect(restic.backup.mock.calls[0][9]).toEqual([]);
   });
 
-  it('excludes the paths and patterns configured on the backup', async () => {
-    const { job, restic, context, repositories } = makeJob();
+  const withExclusions = (repositories: ReturnType<typeof makeJob>['repositories']) =>
     repositories.get.mockResolvedValue({
       id: 'repository-1',
       backendId: 'backend-1',
@@ -216,11 +215,26 @@ describe(RepositoryBackupJob.name, () => {
       excludePaths: ['/data/tmp'],
       excludePatterns: ['node_modules'],
     });
-    restic.supportsScopedExcludes.mockResolvedValue(false);
+
+  it('excludes the paths and patterns configured on the backup', async () => {
+    const { job, restic, context, repositories } = makeJob();
+    withExclusions(repositories);
 
     await job.run({ repositoryId: 'repository-1' }, context);
 
-    expect(restic.backup.mock.calls[0][9]).toEqual([{ paths: ['/data'], patterns: ['/data/tmp', '**/node_modules'] }]);
+    expect(restic.backup.mock.calls[0][9]).toEqual([
+      { paths: ['/data'], patterns: expect.arrayContaining(['/data/tmp', '**/node_modules']) },
+    ]);
+  });
+
+  it('fails without running restic when it cannot apply the configured exclusions', async () => {
+    const { job, restic, context, repositories } = makeJob();
+    withExclusions(repositories);
+    restic.supportsScopedExcludes.mockResolvedValue(false);
+
+    await expect(job.run({ repositoryId: 'repository-1' }, context)).rejects.toThrow(ScopedExcludesUnsupportedError);
+
+    expect(restic.backup).not.toHaveBeenCalled();
   });
 
   it('skips the caches of other backups and its own when restic can scope exclusions', async () => {
@@ -240,9 +254,8 @@ describe(RepositoryBackupJob.name, () => {
 
     await job.run({ repositoryId: 'repository-1' }, context);
 
-    expect(restic.backup.mock.calls[0][9]).toContainEqual({
-      paths: ['/data/.yucca'],
-      patterns: expect.not.arrayContaining(['**/.yucca']),
-    });
+    expect(restic.backup.mock.calls[0][9]).toEqual([
+      { paths: ['/data'], patterns: expect.not.arrayContaining(['**/.yucca']) },
+    ]);
   });
 });

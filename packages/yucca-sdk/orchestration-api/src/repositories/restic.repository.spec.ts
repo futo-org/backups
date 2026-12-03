@@ -98,10 +98,24 @@ describe(ResticRepository.name, () => {
     return snapshots.toSorted((a, b) => +new Date(b.time) - +new Date(a.time))[0];
   };
 
-  const backedUpFiles = async () => {
+  const backedUpFiles = async (directory = source) => {
     const snapshot = await latestSnapshot();
-    const entries = await restic.ls(repository, key, placement, snapshot.id, source);
-    return entries.map(({ path }) => path);
+    const entries = await restic.ls(repository, key, placement, snapshot.id, directory);
+    return entries.flatMap(({ path }) => (path ? [path] : []));
+  };
+
+  const backUpWithState = async (statePath: string, excludePaths: string[]) => {
+    await mkdir(statePath, { recursive: true });
+    await writeFile(join(statePath, 'db'), 'state');
+    const scopes = buildExcludeScopes({
+      paths: [source],
+      excludePaths,
+      excludePatterns: [],
+      includedStatePath: statePath,
+      skipKnownDirectories: true,
+    });
+
+    await restic.backup(repository, key, placement, [source], undefined, undefined, [], undefined, false, scopes);
   };
 
   const recordedLines = async (operation: () => Promise<unknown>) => {
@@ -252,6 +266,30 @@ describe(ResticRepository.name, () => {
     },
     30_000,
   );
+
+  describe('with included state', () => {
+    it('backs up its own state under a known state directory name', async () => {
+      if (!(await resticScopesExclusions())) {
+        return;
+      }
+
+      await backUpWithState(join(source, '.yucca'), []);
+
+      await expect(backedUpFiles(join(source, '.yucca'))).resolves.toContain(join(source, '.yucca', 'db'));
+    }, 30_000);
+
+    it('leaves out its own state when the backup excludes a parent of it', async () => {
+      if (!(await resticScopesExclusions())) {
+        return;
+      }
+
+      await backUpWithState(join(source, 'private', '.yucca'), [join(source, 'private')]);
+
+      const files = await backedUpFiles();
+      expect(files).toContain(join(source, 'a.txt'));
+      expect(files).not.toContain(join(source, 'private'));
+    }, 30_000);
+  });
 
   describe('with unreadable folders', () => {
     const unreadable: string[] = [];
