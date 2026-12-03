@@ -29,6 +29,14 @@ const unscannedStatus = (seconds: number, bytesDone: number) => {
   return { message_type: 'status', percent_done: 0, bytes_done: bytesDone } as JobLogEvent;
 };
 
+const unreadable = (item: string, during: string) =>
+  ({
+    message_type: 'error',
+    error: { message: `open ${item}: permission denied` },
+    during,
+    item,
+  }) as JobLogEvent;
+
 const secondsRemaining = (context: JobContext) =>
   context.progress?.estimatedEndAt && (Date.parse(context.progress.estimatedEndAt) - Date.now()) / 1000;
 
@@ -307,5 +315,44 @@ describe(JobContext.name, () => {
     context.log(status(0, 100 * megabyte, 4000 * megabyte));
 
     expect(context.progress).toMatchObject({ percentDone: 0.025, totalBytes: 4000 * megabyte });
+  });
+
+  describe('unreadable files', () => {
+    it('lists each path the backup could not read once, apart from the other errors', () => {
+      const context = createContext();
+
+      context.log(unreadable('/target/a', 'scan'));
+      context.log(unreadable('/target/a', 'archival'));
+      context.log(unreadable('/target/b', 'archival'));
+      context.log({ message_type: 'error', error: { message: 'Database dump failed' } } as JobLogEvent);
+
+      expect(context.outcome.unreadable).toEqual([
+        { path: '/target/a', message: 'open /target/a: permission denied' },
+        { path: '/target/b', message: 'open /target/b: permission denied' },
+      ]);
+      expect(context.outcome.errors).toEqual(['Database dump failed']);
+    });
+
+    it("drops restic's generic warning once the unreadable paths are listed", () => {
+      const context = createContext();
+
+      context.log(unreadable('/target/a', 'archival'));
+      context.log({
+        message_type: 'exit_error',
+        code: 3,
+        message: 'Warning: at least one source file could not be read',
+      } as JobLogEvent);
+
+      expect(context.outcome.errors).toEqual([]);
+    });
+
+    it('keeps errors about items outside of reading the source', () => {
+      const context = createContext();
+
+      context.log(unreadable('/restore/a', 'restore'));
+
+      expect(context.outcome.unreadable).toBeUndefined();
+      expect(context.outcome.errors).toEqual(['/restore/a: open /restore/a: permission denied']);
+    });
   });
 });

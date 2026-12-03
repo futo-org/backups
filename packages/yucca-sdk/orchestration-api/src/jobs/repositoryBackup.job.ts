@@ -1,6 +1,5 @@
 import { ResticBackupCommandCouldNotReadSourceDataError } from '@futo-org/restic-wrapper';
 import { NotFoundException } from '@nestjs/common';
-import { relative, resolve } from 'node:path';
 import { Job } from '../decorators.js';
 import { JobName, TaskStatus } from '../enum.js';
 import type { ResticKey, ResticPlacement } from '../repositories/config.repository.js';
@@ -12,7 +11,8 @@ import { RepositoryPathRepository } from '../repositories/repositoryPath.reposit
 import { ResticRepository } from '../repositories/restic.repository.js';
 import { RepositoryService } from '../services/repository.service.js';
 import { TelemetryService } from '../services/telemetry.service.js';
-import { assertWritable, getTaskStatus, TaskWarningsError } from '../utils/errors.js';
+import { assertWritable, getTaskStatus, ScopedExcludesUnsupportedError, TaskWarningsError } from '../utils/errors.js';
+import { buildExcludeScopes, hasExclusions, isWithin } from '../utils/exclude.js';
 import { getSelectedImmichLibraries } from '../utils/immich.js';
 import type { JobHandler } from '../utils/types.js';
 import { JobContext } from './jobContext.js';
@@ -46,7 +46,7 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
 
     assertWritable(repository);
 
-    const { backendId, remoteId, retentionPolicy } = repository;
+    const { backendId, remoteId, retentionPolicy, excludePaths, excludePatterns } = repository;
     const { backend } = await this.repositoryService.getBackendOrThrow(backendId);
     const { endpoint, key, placement } = await this.repositoryService.getResticParameters(repositoryId);
 
@@ -67,16 +67,30 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
       const warnings: Error[] = [];
       const tags = [];
 
-      const { databaseHooks, statePath, immichIntegration: immichState } = this.moduleConfig.get();
+      const { databaseHooks, statePath, cachePath, immichIntegration: immichState } = this.moduleConfig.get();
       const immichIntegration = await this.repositoryIntegrationImmich.get();
-      const pathsIncludeState = paths.some((path) => !relative(resolve(path), resolve(statePath)).startsWith('..'));
+      const pathsIncludeState = paths.some((path) => isWithin(statePath, path));
       const dumpDatabase = repositoryId === immichIntegration?.id || pathsIncludeState;
-      const excludeScopes =
+      const libraries =
         repositoryId === immichIntegration?.id && immichState
           ? getSelectedImmichLibraries(immichIntegration.configuration.libraries, immichState.libraries).map(
               ({ importPaths, exclusionPatterns }) => ({ paths: importPaths, patterns: exclusionPatterns }),
             )
           : [];
+      const scopedExcludes = await this.restic.supportsScopedExcludes();
+      if (!scopedExcludes && hasExclusions({ excludePaths, excludePatterns })) {
+        throw new ScopedExcludesUnsupportedError();
+      }
+
+      const excludeScopes = buildExcludeScopes({
+        paths,
+        excludePaths,
+        excludePatterns,
+        libraries,
+        cachePath,
+        includedStatePath: pathsIncludeState ? statePath : undefined,
+        skipKnownDirectories: scopedExcludes,
+      });
       if (databaseHooks && dumpDatabase) {
         this.telemetry.submitStructuredLog('Creating database backup', {
           repositoryId,

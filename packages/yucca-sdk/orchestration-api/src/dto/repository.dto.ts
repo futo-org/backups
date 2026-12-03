@@ -89,9 +89,18 @@ const RepositoryBackendsSchema = z
   })
   .meta({ id: 'RepositoryBackendsDto' });
 
+const RepositoryExcludeFields = {
+  excludePaths: z.array(z.string()).optional().describe('Files and folders left out of the backup'),
+  excludePatterns: z
+    .array(z.string())
+    .optional()
+    .describe('Glob patterns matched against absolute paths; a bare name matches at any depth'),
+};
+
 const RepositoryConfigurationSchema = z
   .object({
     paths: z.array(z.string()),
+    ...RepositoryExcludeFields,
     retentionPolicy: RetentionPolicySchema.nullable().optional(),
     restoreOnly: z.boolean().describe('Whether this server only restores from the repository and never backs up to it'),
   })
@@ -109,6 +118,7 @@ const RepositoryCreateRequestSchema = z
     worm: z.boolean(),
     site: z.string().optional().describe('Internal site code from environment metadata'),
     paths: z.array(z.string()).optional(),
+    ...RepositoryExcludeFields,
     retentionPolicy: RetentionPolicySchema.nullable().optional(),
   })
   .meta({ id: 'RepositoryCreateRequestDto' });
@@ -126,6 +136,7 @@ const RepositoryUpdateRequestSchema = z
     name: z.string().optional(),
     worm: z.boolean().optional(),
     paths: z.array(z.string()).optional(),
+    ...RepositoryExcludeFields,
     retentionPolicy: RetentionPolicySchema.nullable().optional(),
     restoreOnly: z.boolean().optional(),
   })

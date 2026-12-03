@@ -195,6 +195,10 @@ export type RetentionPolicyDto = {
 };
 export type RepositoryConfigurationDto = {
     paths: string[];
+    /** Files and folders left out of the backup */
+    excludePaths?: string[];
+    /** Glob patterns matched against absolute paths; a bare name matches at any depth */
+    excludePatterns?: string[];
     retentionPolicy?: (RetentionPolicyDto) | null;
     /** Whether this server only restores from the repository and never backs up to it */
     restoreOnly: boolean;
@@ -250,6 +254,10 @@ export type ScheduleDto = {
 };
 export type YuccaJobName = "repository-backup" | "repository-prune" | "repository-restore" | "repository-restore-from-point" | "repository-snapshot-forget" | "repository-sync-metrics";
 export type YuccaJobStatus = "queued" | "running" | "complete" | "warn" | "failed" | "cancelled" | "incomplete";
+export type JobUnreadablePathDto = {
+    path: string;
+    message: string;
+};
 export type JobSummaryDto = {
     "type": "backup";
     filesNew: number;
@@ -277,6 +285,8 @@ export type JobSupportDto = {
 };
 export type JobOutcomeDto = {
     errors: string[];
+    /** Files and folders a backup could not read, each listed once */
+    unreadable?: JobUnreadablePathDto[];
     summary?: JobSummaryDto;
     support?: JobSupportDto;
 };
@@ -363,6 +373,10 @@ export type RepositoryCreateRequestDto = {
     /** Internal site code from environment metadata */
     site?: string;
     paths?: string[];
+    /** Files and folders left out of the backup */
+    excludePaths?: string[];
+    /** Glob patterns matched against absolute paths; a bare name matches at any depth */
+    excludePatterns?: string[];
     retentionPolicy?: (RetentionPolicyDto) | null;
 };
 export type RepositoryCreateResponseDto = {
@@ -408,6 +422,10 @@ export type RepositoryUpdateRequestDto = {
     name?: string;
     worm?: boolean;
     paths?: string[];
+    /** Files and folders left out of the backup */
+    excludePaths?: string[];
+    /** Glob patterns matched against absolute paths; a bare name matches at any depth */
+    excludePatterns?: string[];
     retentionPolicy?: (RetentionPolicyDto) | null;
     restoreOnly?: boolean;
 };

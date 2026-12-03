@@ -12,7 +12,9 @@
 </script>
 
 <script lang="ts">
+  import UnreadablePaths from "$lib/components/backups/UnreadablePaths.svelte";
   import RelativeTime from "$lib/components/util/RelativeTime.svelte";
+  import type { JobUnreadablePathDto } from "$lib/fetch-client";
   import {
     Alert,
     Button,
@@ -37,6 +39,7 @@
     remaining?: string;
     transfer?: string;
     errors?: string[];
+    unreadable?: JobUnreadablePathDto[];
     details?: Snippet;
     currentFiles?: string[];
     onRetry?: () => void;
@@ -54,6 +57,7 @@
     remaining,
     transfer,
     errors = [],
+    unreadable = [],
     details,
     currentFiles = [],
     onRetry,
@@ -169,6 +173,8 @@
           : "primary",
   );
 
+  const warningCount = $derived(errors.length + (unreadable.length > 0 ? 1 : 0));
+
   const terminal = $derived(
     backupState === "complete" ||
       backupState === "warned" ||
@@ -201,9 +207,9 @@
         </Text>
       {/if}
 
-      {#if backupState === "warned" && errors.length > 0}
+      {#if backupState === "warned" && warningCount > 0}
         <Text color="warning">
-          {$plural(errors.length, {
+          {$plural(warningCount, {
             one: "Completed with # warning.",
             other: "Completed with # warnings.",
           })}
@@ -223,12 +229,19 @@
     />
   {/if}
 
-  {#if terminal && (errors.length > 0 || (backupState === "failed" && onRetry))}
+  {#if terminal && (warningCount > 0 || (backupState === "failed" && onRetry))}
     <Stack gap={4}>
       {#if backupState === "failed" && onRetry}
         <HStack gap={4} class="items-center">
           <Button shape="round" onclick={onRetry}>{$t`Try again`}</Button>
         </HStack>
+      {/if}
+
+      {#if unreadable.length > 0}
+        <UnreadablePaths
+          paths={unreadable}
+          color={backupState === "failed" ? "danger" : "warning"}
+        />
       {/if}
 
       {#if errors.length > 0}

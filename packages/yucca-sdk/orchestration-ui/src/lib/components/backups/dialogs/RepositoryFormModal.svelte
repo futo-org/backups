@@ -1,5 +1,6 @@
 <script lang="ts">
   import BackendsList from "$lib/components/backends/BackendsList.svelte";
+  import ExcludeField from "$lib/components/backups/ExcludeField.svelte";
   import RetentionPolicyField, {
     defaultRetentionPolicy,
   } from "$lib/components/backups/RetentionPolicyField.svelte";
@@ -34,6 +35,14 @@
   let worm = $state(false);
   // svelte-ignore state_referenced_locally
   const paths = new SvelteSet(repository?.configuration?.paths ?? []);
+  // svelte-ignore state_referenced_locally
+  const excludePaths = new SvelteSet(
+    repository?.configuration?.excludePaths ?? [],
+  );
+  // svelte-ignore state_referenced_locally
+  const excludePatterns = new SvelteSet(
+    repository?.configuration?.excludePatterns ?? [],
+  );
   // svelte-ignore state_referenced_locally
   let retentionPolicy = $state<RetentionPolicyDto | null>(
     repository
@@ -71,6 +80,8 @@
             paths: [...paths],
             ...(worm && { worm }),
             ...(local && {
+              excludePaths: [...excludePaths],
+              excludePatterns: [...excludePatterns],
               retentionPolicy: writeOnce ? null : retentionPolicy,
               restoreOnly,
             }),
@@ -85,6 +96,8 @@
           name,
           worm,
           paths: [...paths],
+          excludePaths: [...excludePaths],
+          excludePatterns: [...excludePatterns],
           retentionPolicy: worm ? null : retentionPolicy,
         },
         { onSuccess: onClose },
@@ -184,6 +197,10 @@
           {$t`Select at least one backup path`}
         </Text>
       {/if}
+
+      <fieldset disabled={pending} class="min-w-0">
+        <ExcludeField paths={excludePaths} patterns={excludePatterns} />
+      </fieldset>
 
       <fieldset disabled={pending} class="min-w-0">
         <RetentionPolicyField

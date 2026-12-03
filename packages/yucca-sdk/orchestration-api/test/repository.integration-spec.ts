@@ -27,7 +27,11 @@ import { IntegrationsService } from '../src/services/integrations.service.js';
 import { RepositoryService } from '../src/services/repository.service.js';
 import { TelemetryService } from '../src/services/telemetry.service.js';
 import { YuccaService } from '../src/services/yucca.service.js';
-import { ResticNotFoundError, RestoreOnlyRepositoryError } from '../src/utils/errors.js';
+import {
+  ResticNotFoundError,
+  RestoreOnlyRepositoryError,
+  ScopedExcludesUnsupportedError,
+} from '../src/utils/errors.js';
 import { newDatabaseHooksMock, newImmichHooksMock } from './mocks.js';
 import { createTestingModule, TestContext, waitFor, waitForEvent } from './testUtils.js';
 
@@ -176,6 +180,31 @@ describe('Repository', () => {
     );
   });
 
+  it('refuses to save exclusions that restic cannot apply', async () => {
+    const repositoryService = ctx.module.get(RepositoryService);
+    ctx.resticMock.supportsScopedExcludes.mockResolvedValue(false);
+
+    try {
+      await expect(
+        repositoryService.createRepository(
+          { name: 'Excluding Repo', worm: false, paths: ['/tmp/excluding'], excludePatterns: ['node_modules'] },
+          ctx.backendId,
+        ),
+      ).rejects.toThrow(ScopedExcludesUnsupportedError);
+
+      const { repository } = await repositoryService.createRepository(
+        { name: 'Plain Repo', worm: false, paths: ['/tmp/plain'] },
+        ctx.backendId,
+      );
+      await expect(
+        repositoryService.updateRepository(repository.id, { excludePaths: ['/tmp/plain/cache'] }),
+      ).rejects.toThrow(ScopedExcludesUnsupportedError);
+      await expect(repositoryService.updateRepository(repository.id, { name: 'Plain Repo' })).resolves.toBeDefined();
+    } finally {
+      ctx.resticMock.supportsScopedExcludes.mockResolvedValue(true);
+    }
+  });
+
   it('rejects backup when no paths are configured', async () => {
     const repositoryService = ctx.module.get(RepositoryService);
 
@@ -282,7 +311,7 @@ describe('Repository', () => {
         ['yucca.v1.immichBackupFileName=dump.sql.gz'],
         undefined,
         false,
-        [],
+        expect.any(Array),
       );
     });
 
@@ -338,7 +367,7 @@ describe('Repository', () => {
         [],
         undefined,
         false,
-        [],
+        expect.any(Array),
       );
     });
 

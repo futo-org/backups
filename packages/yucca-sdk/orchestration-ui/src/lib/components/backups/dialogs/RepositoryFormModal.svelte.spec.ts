@@ -119,6 +119,8 @@ it('creates with the selected paths and WORM in one request without opening conf
     name: 'Photos',
     worm: true,
     paths: ['/photos'],
+    excludePaths: [],
+    excludePatterns: [],
     retentionPolicy: null,
   });
   expect(sdk.futoBackupsUpdateRepository).not.toHaveBeenCalled();
@@ -214,6 +216,8 @@ it('turns on write-once for an existing backup without a retention policy', asyn
     name: 'Photos',
     paths: ['/photos'],
     worm: true,
+    excludePaths: [],
+    excludePatterns: [],
     retentionPolicy: null,
     restoreOnly: false,
   });
@@ -302,7 +306,7 @@ it('edits remote repositories without requiring local paths', async () => {
 });
 
 it.each([{ paths: ['/photos'] }, { paths: [] }])(
-  'preserves local paths $paths and retention when renaming a configured backup',
+  'preserves local paths $paths, exclusions and retention when renaming a configured backup',
   async ({ paths }) => {
     const onClose = vi.fn();
     vi.mocked(sdk.futoBackupsUpdateRepository).mockResolvedValue({
@@ -312,7 +316,12 @@ it.each([{ paths: ['/photos'] }, { paths: [] }])(
       repository: {
         id: 'local',
         name: 'Photos',
-        configuration: { paths, retentionPolicy: { keepWithin: '30d' } },
+        configuration: {
+          paths,
+          excludePaths: ['/photos/cache'],
+          excludePatterns: ['*.tmp'],
+          retentionPolicy: { keepWithin: '30d' },
+        },
       } as never,
       onClose,
     });
@@ -322,6 +331,8 @@ it.each([{ paths: ['/photos'] }, { paths: [] }])(
     expect(sdk.futoBackupsUpdateRepository).toHaveBeenCalledWith('local', {
       name: 'Pictures',
       paths,
+      excludePaths: ['/photos/cache'],
+      excludePatterns: ['*.tmp'],
       retentionPolicy: { keepWithin: '30d' },
       restoreOnly: false,
     });
@@ -389,4 +400,71 @@ it('keeps creation unsubmitted when the path picker is cancelled', async () => {
     .toHaveTextContent('Select at least one backup path');
   await expect.element(nameInput()).toHaveValue('Photos');
   expect(sdk.futoBackupsCreateRepository).not.toHaveBeenCalled();
+});
+
+const excludePatternInput = () =>
+  page.getByRole('textbox', { name: 'Exclude pattern', exact: true });
+
+it('creates with the excluded paths and patterns', async () => {
+  await render(CreateRepositoryModal, { onClose: vi.fn() });
+  await nameInput().fill('Home');
+  await pickPaths(['/home']);
+  vi.mocked(modalManager.show).mockImplementation((...args) => {
+    const props = args[1] as unknown as { onSubmit: (next: string[]) => void };
+    props.onSubmit(['/home/Downloads']);
+    return Promise.resolve(undefined as never);
+  });
+  await page.getByRole('button', { name: 'Choose paths to exclude' }).click();
+  await excludePatternInput().fill('node_modules');
+  await userEvent.keyboard('{Enter}');
+  await excludePatternInput().fill('*.tmp');
+  await page.getByRole('button', { name: 'Add pattern', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Remove node_modules', exact: true })
+    .click();
+  await excludePatternInput().fill('.cache');
+  await page.getByRole('button', { name: 'Add pattern', exact: true }).click();
+  await saveButton().click();
+  await vi.waitFor(() =>
+    expect(sdk.futoBackupsCreateRepository).toHaveBeenCalledWith(
+      expect.objectContaining({
+        paths: ['/home'],
+        excludePaths: ['/home/Downloads'],
+        excludePatterns: ['*.tmp', '.cache'],
+      }),
+    ),
+  );
+});
+
+it('adds a pattern on Enter without submitting the form', async () => {
+  await render(CreateRepositoryModal, { onClose: vi.fn() });
+  await nameInput().fill('Home');
+  await pickPaths(['/home']);
+  await excludePatternInput().fill('node_modules');
+  await userEvent.keyboard('{Enter}');
+  await expect.element(excludePatternInput()).toHaveValue('');
+  await expect
+    .element(
+      page.getByRole('button', { name: 'Remove node_modules', exact: true }),
+    )
+    .toBeVisible();
+  expect(sdk.futoBackupsCreateRepository).not.toHaveBeenCalled();
+});
+
+it('keeps keyboard focus in the patterns after removing one', async () => {
+  await render(CreateRepositoryModal, { onClose: vi.fn() });
+  for (const pattern of ['node_modules', '*.tmp']) {
+    await excludePatternInput().fill(pattern);
+    await userEvent.keyboard('{Enter}');
+  }
+
+  await page
+    .getByRole('button', { name: 'Remove node_modules', exact: true })
+    .click();
+  await expect
+    .element(page.getByRole('button', { name: 'Remove *.tmp', exact: true }))
+    .toHaveFocus();
+
+  await page.getByRole('button', { name: 'Remove *.tmp', exact: true }).click();
+  await expect.element(excludePatternInput()).toHaveFocus();
 });

@@ -38,7 +38,8 @@ import { RepositoryPathRepository } from '../repositories/repositoryPath.reposit
 import { ResticRepository } from '../repositories/restic.repository.js';
 import { RepositoryLocalMetricsTable } from '../schema/tables/repositoryLocalMetrics.table.js';
 import { type BackupJobs, deriveBackupState } from '../utils/backupState.js';
-import { assertWritable, isNotFoundError } from '../utils/errors.js';
+import { assertWritable, isNotFoundError, ScopedExcludesUnsupportedError } from '../utils/errors.js';
+import { hasExclusions } from '../utils/exclude.js';
 import { DEFAULT_RETENTION_POLICY } from '../utils/restic.js';
 import { TelemetryService } from './telemetry.service.js';
 
@@ -70,6 +71,12 @@ export class RepositoryService {
     return result;
   }
 
+  private async assertExclusionsSupported(dto: RepositoryUpdateRequestDto) {
+    if (hasExclusions(dto) && !(await this.restic.supportsScopedExcludes())) {
+      throw new ScopedExcludesUnsupportedError();
+    }
+  }
+
   private async getLocalRepository(
     id: string,
     configuration?: RepositoryConfigurationDto,
@@ -82,8 +89,8 @@ export class RepositoryService {
         throw new NotFoundException('Repository not found locally');
       }
 
-      const { retentionPolicy, restoreOnly } = repository;
-      configuration = { paths, retentionPolicy, restoreOnly };
+      const { retentionPolicy, restoreOnly, excludePaths, excludePatterns } = repository;
+      configuration = { paths, excludePaths, excludePatterns, retentionPolicy, restoreOnly };
     }
 
     metrics ??= await this.repositoryLocalMetrics.get(id);
@@ -100,6 +107,8 @@ export class RepositoryService {
   }
 
   async createRepository(dto: RepositoryCreateRequestDto, backendId?: string): Promise<RepositoryCreateResponseDto> {
+    await this.assertExclusionsSupported(dto);
+
     if (!backendId) {
       const backends = await this.backend.getBackends();
       backendId = backends[0].id;
@@ -115,6 +124,8 @@ export class RepositoryService {
     await this.restic.init(endpoint, key, placement);
 
     const retentionPolicy = dto.retentionPolicy === undefined ? DEFAULT_RETENTION_POLICY : dto.retentionPolicy;
+    const excludePaths = dto.excludePaths ?? [];
+    const excludePatterns = dto.excludePatterns ?? [];
 
     await this.repository.create({
       id,
@@ -122,6 +133,8 @@ export class RepositoryService {
       name: remote.name,
       backendId,
       retentionPolicy,
+      excludePaths,
+      excludePatterns,
       siteCode: remote.siteCode,
       storageClusterCode: remote.storageClusterCode,
     });
@@ -132,7 +145,13 @@ export class RepositoryService {
     }
 
     const repository: LocalRepositoryDto = {
-      ...(await this.getLocalRepository(id, { paths, retentionPolicy, restoreOnly: false })),
+      ...(await this.getLocalRepository(id, {
+        paths,
+        excludePaths,
+        excludePatterns,
+        retentionPolicy,
+        restoreOnly: false,
+      })),
       ...remote,
       id,
       backends: {
@@ -193,6 +212,8 @@ export class RepositoryService {
       backendId,
       retentionPolicy,
       restoreOnly,
+      excludePaths,
+      excludePatterns,
       siteCode,
       storageClusterCode,
     } of localRepositories) {
@@ -200,6 +221,8 @@ export class RepositoryService {
 
       const configuration: RepositoryConfigurationDto = {
         paths: localPaths.filter((entry) => entry.repositoryId === id).map(({ path }) => path),
+        excludePaths,
+        excludePatterns,
         retentionPolicy,
         restoreOnly,
       };
@@ -327,6 +350,8 @@ export class RepositoryService {
     dto: RepositoryUpdateRequestDto,
     backendId?: string,
   ): Promise<RepositoryUpdateResponseDto> {
+    await this.assertExclusionsSupported(dto);
+
     let remoteId: string;
     if (backendId) {
       remoteId = id;
@@ -370,6 +395,8 @@ export class RepositoryService {
       name: remote.name,
       retentionPolicy: dto.retentionPolicy,
       restoreOnly: dto.restoreOnly,
+      excludePaths: dto.excludePaths,
+      excludePatterns: dto.excludePatterns,
     });
 
     const metrics = await this.repositoryLocalMetrics.get(id);
@@ -648,6 +675,8 @@ export class RepositoryService {
       const repository: LocalRepositoryDto = {
         ...(await this.getLocalRepository(localId, {
           paths,
+          excludePaths: [],
+          excludePatterns: [],
           retentionPolicy: DEFAULT_RETENTION_POLICY,
           restoreOnly: dto.restoreOnly ?? false,
         })),

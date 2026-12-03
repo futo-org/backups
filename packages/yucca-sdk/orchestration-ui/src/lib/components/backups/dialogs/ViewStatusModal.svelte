@@ -172,6 +172,7 @@
         .filter(Boolean)
         .join(" · ")}
       errors={job?.outcome?.errors}
+      unreadable={job?.outcome?.unreadable}
       currentFiles={job?.progress?.currentFiles}
       onRetry={retry}
       onCancel={job ? () => void handleCancelJob(job.id, type) : undefined}

@@ -9,6 +9,9 @@ export type JobLogEvent = BackupMessage | RestoreMessage | ErrorMessage | Forget
 
 const MAX_ESTIMATED_PERCENT_DONE = 0.99;
 
+const SOURCE_READ_PHASES = new Set(['scan', 'archival']);
+const UNREADABLE_SOURCE_EXIT_CODE = 3;
+
 type StatusMessage<T> = Extract<T, { message_type: 'status' }>;
 type ResticStatus = StatusMessage<BackupMessage> & Partial<StatusMessage<RestoreMessage>>;
 
@@ -20,6 +23,7 @@ export class JobContext {
   private expectedBytes?: number;
   private rate?: UploadRate;
   private shown?: ShownEstimate;
+  private readonly unreadablePaths = new Set<string>();
 
   constructor(
     readonly signal: AbortSignal,
@@ -110,10 +114,18 @@ export class JobContext {
       }
       case 'error': {
         const message = event.error?.message ?? event.message ?? 'Unknown error';
-        this.outcome.errors.push(event.item ? `${event.item}: ${message}` : message);
+        if (event.item && SOURCE_READ_PHASES.has(event.during ?? '')) {
+          this.recordUnreadable(event.item, message);
+        } else {
+          this.outcome.errors.push(event.item ? `${event.item}: ${message}` : message);
+        }
         break;
       }
       case 'exit_error': {
+        if (event.code === UNREADABLE_SOURCE_EXIT_CODE && this.unreadablePaths.size > 0) {
+          break;
+        }
+
         this.outcome.errors.push(`restic exited with code ${event.code}: ${event.message}`);
         break;
       }
@@ -122,6 +134,16 @@ export class JobContext {
         break;
       }
     }
+  }
+
+  private recordUnreadable(path: string, message: string) {
+    if (this.unreadablePaths.has(path)) {
+      return;
+    }
+
+    this.unreadablePaths.add(path);
+    this.outcome.unreadable ??= [];
+    this.outcome.unreadable.push({ path, message });
   }
 
   private estimateEnd(bytesDone: number | undefined, totalBytes: number | undefined) {

@@ -74,6 +74,20 @@ If you would rather keep the app's state in a named volume than a folder in your
 > [!CAUTION]
 > Deleting the `/data` volume does not just reset your settings. Your encryption key lives there, and without it your existing backups can never be read again, wherever they are stored. Save your [recovery key](/guides/recovery-key) somewhere outside the container as soon as setup gives it to you.
 
+## File permissions
+
+The app runs as user and group `1000`. If the folders you mount belong to someone else and are not readable by everyone, backups finish with warnings that files couldn't be read. Set `PUID` and `PGID` to the user and group that own your files, which `id` shows on the host:
+
+```yaml
+services:
+  backups:
+    environment:
+      PUID: 1001
+      PGID: 100
+```
+
+With `docker run`, add `-e PUID=1001 -e PGID=100`. The container hands `/data` and `/cache` to that user when it starts, including files a previous user wrote, so you can change the values later. Starting the container with `--user` instead also works, but then `/data` and `/cache` must already be writable by that user.
+
 ## Folders on a network share
 
 If the folders you mount live on an NFS or SMB share, most of a backup is spent waiting on the network while the app checks each file for changes. To hide that wait, the app checks up to 64 files at once. If your file server struggles while a backup runs, set `RESTIC_WALK_CONCURRENCY` lower:

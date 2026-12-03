@@ -14,7 +14,16 @@ Open the backup's menu and select **Configure**. You can rename it, and under **
 
 Only paths you mounted into the container are visible. If a folder you want is not there, add another `-v` mount and restart the container. See [setting up the standalone container](/getting-started/standalone#what-to-mount).
 
-There is no exclude or ignore list yet, so a backup covers everything under the paths you pick.
+### Leaving things out
+
+Under **Exclude** in **Configure** you can leave parts of your backup paths out:
+
+- **Choose paths to exclude** picks files and folders the same way as backup paths. Everything inside an excluded folder is left out too.
+- **Exclude pattern** takes a name or a glob pattern. A plain name such as `node_modules` or `*.tmp` matches at any depth. A pattern starting with `/` matches from the root, for example `/target/photos/**/thumbnails`. `*` and `?` also match across folders, and patterns ignore upper and lower case.
+
+Folders marked with a `CACHEDIR.TAG` file are always skipped.
+
+The standalone container also skips the caches and state of other backup tools it recognises, even when it cannot read them: restic caches (`restic-cache`, `.cache/restic`), FUTO Backups' own `/cache`, and the state of other FUTO Backups installs (`.yucca`, `futo-backups-data`, `futo-backups-cache`). The state of the install doing the backup is still included when you back it up on purpose. This, and the exclude list itself, needs the FUTO build of restic that the container ships; with any other restic, saving an exclusion fails with an error saying so.
 
 In Immich you choose categories rather than paths, under **Backup Contents**. See [setting up in Immich](/getting-started/immich#4-choose-what-gets-backed-up).
 

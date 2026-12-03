@@ -41,6 +41,10 @@ export const JobProgressSchema = z
 const JobOutcomeSchema = z
   .object({
     errors: z.array(z.string()),
+    unreadable: z
+      .array(z.object({ path: z.string(), message: z.string() }).meta({ id: 'JobUnreadablePathDto' }))
+      .optional()
+      .describe('Files and folders a backup could not read, each listed once'),
     summary: JobSummarySchema.optional(),
     support: z
       .object({

@@ -36,6 +36,14 @@ export function assertWritable(repository: { restoreOnly: boolean }) {
   }
 }
 
+export class ScopedExcludesUnsupportedError extends BadRequestException {
+  constructor() {
+    super(
+      'Excluding files and folders needs the FUTO build of restic, which this installation does not have. Remove the exclusions or use the FUTO Backups standalone container.',
+    );
+  }
+}
+
 export class TaskCancelledError extends Error {
   constructor() {
     super('Cancelled by user action');

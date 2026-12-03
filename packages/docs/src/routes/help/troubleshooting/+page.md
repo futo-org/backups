@@ -32,6 +32,9 @@ One backup at a time per backup job. Wait for the running one to finish. This al
 **A scheduled backup did not run.**
 Schedules have no catch-up. If the machine was off or the container was not running when the schedule was due, that run is skipped rather than run late. Also check the schedule is not paused, and remember that the standalone app runs schedules in [UTC](/guides/schedules).
 
+**A backup finished with warnings because files couldn't be read.**
+The app runs as user and group `1000` inside the container, and that user cannot open the files listed under **files couldn't be read**. Open the warning to see which ones. Either set [`PUID` and `PGID`](/getting-started/standalone#file-permissions) to the owner of your files, or [exclude](/guides/backups#leaving-things-out) the folders you do not need. Caches of other backup tools are skipped automatically.
+
 **The folder I want is not in the file picker.**
 The app can only see paths mounted into the container. Add another `-v` mount and restart it. See [what to mount](/getting-started/standalone#what-to-mount).
 
