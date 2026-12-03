@@ -21,6 +21,10 @@ function createSocket() {
     autoConnect: false,
   });
 
+  socket.io.on('reconnect', () =>
+    events.dispatchEvent(new SocketEvent('Reconnect', {})),
+  );
+
   socket.onAny((msg) => {
     const payload = JSON.parse(msg);
     const event = new SocketEvent(payload.type, payload);

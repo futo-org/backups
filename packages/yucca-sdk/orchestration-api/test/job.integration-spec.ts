@@ -300,8 +300,18 @@ describe(JobRepository.name, () => {
         ),
       ).toEqual([
         { type: 'JobCreate', job: expect.objectContaining({ id, status: JobStatus.Queued, repositoryId }) },
-        { type: 'JobUpdate', jobId: id, repositoryId, job: expect.objectContaining({ status: JobStatus.Running }) },
-        { type: 'JobUpdate', jobId: id, repositoryId, job: expect.objectContaining({ status: JobStatus.Complete }) },
+        {
+          type: 'JobUpdate',
+          jobId: id,
+          repositoryId,
+          job: expect.objectContaining({ name: JobName.RepositorySnapshotForget, status: JobStatus.Running }),
+        },
+        {
+          type: 'JobUpdate',
+          jobId: id,
+          repositoryId,
+          job: expect.objectContaining({ name: JobName.RepositorySnapshotForget, status: JobStatus.Complete }),
+        },
       ]);
     } finally {
       ctx.events.off(record);
@@ -430,6 +440,124 @@ describe(JobRepository.name, () => {
         inserted.map(({ id }) => id),
       )
       .execute();
+  });
+
+  describe('getBackupJobs', () => {
+    const insertBackupJobs = (
+      rows: Array<{
+        repositoryId: string;
+        status: JobStatus;
+        name?: JobName;
+        start?: string;
+        end?: string;
+      }>,
+    ) =>
+      ctx.db
+        .insertInto('futo_backups_jobs')
+        .values(
+          rows.map(({ repositoryId, status, name = JobName.RepositoryBackup, start, end }) => ({
+            name,
+            repositoryId,
+            data: { repositoryId },
+            status,
+            logFilePath: `logs/jobs/${randomUUID()}.jsonl`,
+            queuedAt: new Date(start ?? end ?? '2100-01-01T00:00:00.000Z'),
+            start: start ? new Date(start) : null,
+            end: end ? new Date(end) : null,
+          })),
+        )
+        .returning(['id', 'status'])
+        .execute();
+
+    const withoutDispatch = async (test: () => Promise<void>) => {
+      const moduleConfig = ctx.module.get(ModuleConfigRepository);
+      moduleConfig.update({ requireLock: true });
+      try {
+        await test();
+      } finally {
+        moduleConfig.update({ requireLock: false });
+        await ctx.db.deleteFrom('futo_backups_jobs').where('repositoryId', 'like', 'backup-state-%').execute();
+      }
+    };
+
+    it('reports the running backup over a queued one and the newest finished run that started', () =>
+      withoutDispatch(async () => {
+        const [, running, , failed] = await insertBackupJobs([
+          { repositoryId: 'backup-state-1', status: JobStatus.Queued },
+          { repositoryId: 'backup-state-1', status: JobStatus.Running, start: '2100-01-05T00:00:00.000Z' },
+          {
+            repositoryId: 'backup-state-1',
+            status: JobStatus.Complete,
+            start: '2100-01-01T00:00:00.000Z',
+            end: '2100-01-01T01:00:00.000Z',
+          },
+          {
+            repositoryId: 'backup-state-1',
+            status: JobStatus.Failed,
+            start: '2100-01-02T00:00:00.000Z',
+            end: '2100-01-02T01:00:00.000Z',
+          },
+          { repositoryId: 'backup-state-1', status: JobStatus.Cancelled, end: '2100-01-03T00:00:00.000Z' },
+          {
+            repositoryId: 'backup-state-1',
+            name: JobName.RepositoryPrune,
+            status: JobStatus.Complete,
+            start: '2100-01-04T00:00:00.000Z',
+            end: '2100-01-04T01:00:00.000Z',
+          },
+        ]);
+
+        const backupJobs = await ctx.module.get(JobRepository).getBackupJobs('backup-state-1');
+
+        expect(backupJobs.get('backup-state-1')).toEqual({
+          active: expect.objectContaining({ id: running.id, status: JobStatus.Running }),
+          lastFinished: expect.objectContaining({ id: failed.id, status: JobStatus.Failed }),
+        });
+      }));
+
+    it('reports a queued backup when none is running', () =>
+      withoutDispatch(async () => {
+        const [queued] = await insertBackupJobs([{ repositoryId: 'backup-state-1', status: JobStatus.Queued }]);
+
+        const backupJobs = await ctx.module.get(JobRepository).getBackupJobs('backup-state-1');
+
+        expect(backupJobs.get('backup-state-1')).toEqual({
+          active: expect.objectContaining({ id: queued.id, status: JobStatus.Queued }),
+        });
+      }));
+
+    it('reports every repository at once, each with its own latest run', () =>
+      withoutDispatch(async () => {
+        const [first, second] = await insertBackupJobs([
+          {
+            repositoryId: 'backup-state-1',
+            status: JobStatus.Incomplete,
+            start: '2100-01-01T00:00:00.000Z',
+            end: '2100-01-01T01:00:00.000Z',
+          },
+          {
+            repositoryId: 'backup-state-2',
+            status: JobStatus.Complete,
+            start: '2100-01-02T00:00:00.000Z',
+            end: '2100-01-02T01:00:00.000Z',
+          },
+          {
+            repositoryId: 'backup-state-2',
+            status: JobStatus.Warn,
+            start: '2099-01-01T00:00:00.000Z',
+            end: '2099-01-01T01:00:00.000Z',
+          },
+        ]);
+
+        const backupJobs = await ctx.module.get(JobRepository).getBackupJobs();
+
+        expect(backupJobs.get('backup-state-1')).toEqual({
+          lastFinished: expect.objectContaining({ id: first.id, status: JobStatus.Incomplete }),
+        });
+        expect(backupJobs.get('backup-state-2')).toEqual({
+          lastFinished: expect.objectContaining({ id: second.id, status: JobStatus.Complete }),
+        });
+      }));
   });
 
   it('lists the jobs of a repository newest first, without their data', async () => {

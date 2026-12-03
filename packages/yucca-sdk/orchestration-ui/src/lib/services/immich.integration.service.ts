@@ -6,13 +6,19 @@ import {
   type ConfigureImmichDatabaseDumpRequestDto,
   futoBackupsGetImmichBackupStatus,
   futoBackupsIgnoreImmichDatabaseDumpWarning,
+  type BackupStateKind,
   type ImmichBackupStatusDto,
+  type JobProgressDto,
 } from '$lib/fetch-client';
 import { queryClient } from '$lib/query-client';
 import { handleError } from '$lib/utils/handle-error';
-import { getBackupOutcome } from '$lib/utils/backup-status';
+import {
+  applyBackupJobTick,
+  getBackupState,
+  isBackupActive,
+} from '$lib/utils/backup-status';
 import { createMutation, createQuery } from '@tanstack/svelte-query';
-import { isJobFinished } from './job.service';
+import { isJobFinished, type JobTickEvent } from './job.service';
 import { handleCreateBackup } from './repository.service';
 import { gt, msg } from 'svelte-i18n-lingui';
 
@@ -67,18 +73,58 @@ export const useImmichBackupStatusEventHandler = () => ({
   onScheduleUpdate: invalidateImmichBackupStatus,
   onJobCreate: invalidateImmichBackupStatus,
   onJobUpdate: invalidateImmichBackupStatus,
+  onReconnect: invalidateImmichBackupStatus,
+  onJobTick({ data: { jobId, progress } }: JobTickEvent) {
+    updateImmichBackupStatus((data) => {
+      const backupState =
+        data.repository?.backupState &&
+        applyBackupJobTick(data.repository.backupState, jobId, progress);
+      return backupState && backupState !== data.repository?.backupState
+        ? { ...data, repository: { ...data.repository!, backupState } }
+        : data;
+    });
+  },
 });
+
+type FinishedBackupKind = Exclude<BackupStateKind, 'running' | 'queued'>;
 
 export type ImmichBackupStatus =
   | {
       kind:
         'loading' | 'offline' | 'missing' | 'paused' | 'unconfigured' | 'never';
     }
-  | { kind: 'running'; jobId: string }
   | {
-      kind: 'complete' | 'warn' | 'incomplete' | 'failed' | 'cancelled';
+      kind: 'running';
+      jobId: string;
+      queued: boolean;
+      progress?: JobProgressDto;
+    }
+  | {
+      kind: Exclude<FinishedBackupKind, 'never'>;
       lastBackup: string;
+      jobId?: string;
     };
+
+const getActiveBackup = (
+  data: ImmichBackupStatusDto,
+): ImmichBackupStatus | undefined => {
+  const backupState = data.repository?.backupState;
+  if (backupState) {
+    return isBackupActive(backupState) && backupState.jobId
+      ? {
+          kind: 'running',
+          jobId: backupState.jobId,
+          queued: backupState.state === 'queued',
+          progress: backupState.progress,
+        }
+      : undefined;
+  }
+
+  const job = data.latestBackupJob;
+  return job && !isJobFinished(job.status)
+    ? { kind: 'running', jobId: job.id, queued: job.status === 'queued' }
+    : undefined;
+};
 
 export const toImmichBackupStatus = (
   data: ImmichBackupStatusDto | undefined,
@@ -96,23 +142,26 @@ export const toImmichBackupStatus = (
     return { kind: 'missing' };
   }
 
-  if (data.latestBackupJob && !isJobFinished(data.latestBackupJob.status)) {
-    return { kind: 'running', jobId: data.latestBackupJob.id };
+  const active = getActiveBackup(data);
+  if (active) {
+    return active;
   }
 
-  const outcome = getBackupOutcome(data.repository?.metrics);
-  const lastBackup = data.repository?.metrics.lastBackup;
+  const { state, last } = data.repository
+    ? getBackupState(data.repository)
+    : { state: 'never' as const, last: undefined };
+  const kind = state as FinishedBackupKind;
 
-  if (lastBackup && (outcome === 'failed' || outcome === 'warn')) {
-    return { kind: outcome, lastBackup };
+  if (last && (kind === 'failed' || kind === 'warn')) {
+    return { kind, lastBackup: last.at, jobId: last.jobId };
   }
 
   if (data.schedule?.paused) {
     return { kind: 'paused' };
   }
 
-  if (lastBackup && outcome !== 'never') {
-    return { kind: outcome, lastBackup };
+  if (last && kind !== 'never') {
+    return { kind, lastBackup: last.at, jobId: last.jobId };
   }
 
   return { kind: data.repository ? 'never' : 'unconfigured' };

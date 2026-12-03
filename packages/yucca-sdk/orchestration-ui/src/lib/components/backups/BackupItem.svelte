@@ -2,11 +2,13 @@
   import type { LocalRepositoryDto } from "$lib/fetch-client";
   import { getProvider } from "$lib/providers";
   import { getRepositoryActions } from "$lib/services/repository.service";
-  import { getBackupOutcome } from "$lib/utils/backup-status";
-  import { Badge, FormatBytes, Icon } from "@immich/ui";
-  import { mdiArchiveOutline } from "@mdi/js";
+  import { handleViewJob } from "$lib/services/job.service";
+  import { getBackupState, isBackupActive } from "$lib/utils/backup-status";
+  import { Badge, FormatBytes, Icon, type ActionItem } from "@immich/ui";
+  import { mdiArchiveOutline, mdiProgressUpload } from "@mdi/js";
   import StackListItem from "../ui/StackListItem.svelte";
-  import RelativeTime from "../util/RelativeTime.svelte";
+  import BackupProgressLine from "./BackupProgressLine.svelte";
+  import BackupStateBadge from "./BackupStateBadge.svelte";
   import { t, msg } from "svelte-i18n-lingui";
 
   type Props = {
@@ -23,7 +25,10 @@
     s3: msg`S3 Server`,
   };
 
-  const outcome = $derived(getBackupOutcome(repository.metrics));
+  const backupState = $derived(getBackupState(repository));
+  const activeJobId = $derived(
+    isBackupActive(backupState) ? backupState.jobId : undefined,
+  );
 
   const {
     BackupNow,
@@ -34,12 +39,21 @@
     MetricsHistory,
     Delete,
   } = $derived(getRepositoryActions(repository, $t, local));
+
+  const ViewProgress: ActionItem = $derived({
+    title: $t`View progress`,
+    icon: mdiProgressUpload,
+    onAction: () => handleViewJob(activeJobId!),
+    $if: () => activeJobId !== undefined,
+  });
 </script>
 
 <StackListItem
   title={repository.name}
-  color={outcome === "failed" ? "danger" : "primary"}
+  color={backupState.state === "failed" ? "danger" : "primary"}
+  onclick={activeJobId ? () => handleViewJob(activeJobId) : undefined}
   actions={[
+    ViewProgress,
     BackupNow,
     Snapshots,
     History,
@@ -67,36 +81,20 @@
     &middot; {$t`write-only`}
   {/if}
 
+  {#if activeJobId}
+    &middot;
+    <BackupProgressLine
+      progress={backupState.progress}
+      queued={backupState.state === "queued"}
+      compact
+    />
+  {/if}
+
   {#snippet trailing()}
     {#if repository.backends && !repository.backends.primary.online}
       <Badge size="tiny" color="danger">{$t`Offline`}</Badge>
     {/if}
 
-    {#if outcome === "failed"}
-      <Badge size="tiny" color="danger">
-        {$t`Failed`} <RelativeTime time={repository.metrics.lastBackup!} />
-      </Badge>
-    {:else if outcome === "warn"}
-      <Badge size="tiny" color="warning">
-        {$t`Warnings`} <RelativeTime time={repository.metrics.lastBackup!} />
-      </Badge>
-    {:else if outcome === "cancelled"}
-      <Badge size="tiny" color="warning">
-        {$t`Cancelled`} <RelativeTime time={repository.metrics.lastBackup!} />
-      </Badge>
-    {:else if outcome === "incomplete"}
-      <Badge size="tiny" color="warning">
-        {$t`Interrupted`}
-        {#if repository.metrics.lastBackup}
-          <RelativeTime time={repository.metrics.lastBackup} />
-        {/if}
-      </Badge>
-    {:else if outcome === "complete"}
-      <Badge size="tiny" color="success">
-        {$t`Successful`} <RelativeTime time={repository.metrics.lastBackup!} />
-      </Badge>
-    {:else}
-      <Badge size="tiny" color="warning">{$t`Never backed up`}</Badge>
-    {/if}
+    <BackupStateBadge {backupState} />
   {/snippet}
 </StackListItem>

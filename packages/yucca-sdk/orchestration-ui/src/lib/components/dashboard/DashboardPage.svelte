@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { RepositoryListResponseDto } from "$lib/fetch-client";
   import {
+    useBackupStateEventHandler,
     useRepositories,
     useRepositoryEventHandler,
   } from "$lib/services/repository.service";
@@ -54,6 +55,7 @@
 </script>
 
 <OnEvents {onRepositoryCreate} {onRepositoryUpdate} />
+<OnEvents {...useBackupStateEventHandler()} />
 <BackupTaskMonitor />
 
 <Stack gap={6}>

@@ -2397,6 +2397,9 @@
           },
           "configuration": {
             "$ref": "#/components/schemas/RepositoryConfigurationDto"
+          },
+          "backupState": {
+            "$ref": "#/components/schemas/RepositoryBackupStateDto"
           }
         },
         "required": [
@@ -2563,6 +2566,108 @@
           }
         }
       },
+      "RepositoryBackupStateDto": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/BackupStateKind"
+          },
+          "jobId": {
+            "description": "The queued or running backup job",
+            "type": "string"
+          },
+          "since": {
+            "description": "When the queued or running backup job was queued or started",
+            "type": "string"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/JobProgressDto"
+          },
+          "last": {
+            "description": "The most recent finished backup, also while another one runs",
+            "$ref": "#/components/schemas/BackupRunDto"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "BackupStateKind": {
+        "type": "string",
+        "enum": [
+          "running",
+          "queued",
+          "incomplete",
+          "complete",
+          "warn",
+          "failed",
+          "cancelled",
+          "never"
+        ]
+      },
+      "JobProgressDto": {
+        "type": "object",
+        "properties": {
+          "percentDone": {
+            "type": "number",
+            "format": "double"
+          },
+          "scanning": {
+            "type": "boolean"
+          },
+          "estimatedEndAt": {
+            "type": "string"
+          },
+          "bytesDone": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "totalBytes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "bytesPerSecond": {
+            "format": "double",
+            "type": "number"
+          },
+          "currentFiles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "percentDone",
+          "scanning",
+          "currentFiles"
+        ]
+      },
+      "BackupRunDto": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BackupStatus"
+          },
+          "at": {
+            "type": "string"
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "status",
+          "at"
+        ]
+      },
       "ScheduleDto": {
         "type": "object",
         "properties": {
@@ -2659,42 +2764,6 @@
           "failed",
           "cancelled",
           "incomplete"
-        ]
-      },
-      "JobProgressDto": {
-        "type": "object",
-        "properties": {
-          "percentDone": {
-            "type": "number",
-            "format": "double"
-          },
-          "scanning": {
-            "type": "boolean"
-          },
-          "estimatedEndAt": {
-            "type": "string"
-          },
-          "bytesDone": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "totalBytes": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "currentFiles": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "percentDone",
-          "scanning",
-          "currentFiles"
         ]
       },
       "JobOutcomeDto": {
@@ -3191,6 +3260,9 @@
           },
           "configuration": {
             "$ref": "#/components/schemas/RepositoryConfigurationDto"
+          },
+          "backupState": {
+            "$ref": "#/components/schemas/RepositoryBackupStateDto"
           },
           "snapshots": {
             "type": "array",

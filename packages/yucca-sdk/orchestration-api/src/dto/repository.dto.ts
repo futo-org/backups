@@ -1,6 +1,7 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { BackendTypeSchema } from './backend.dto.js';
+import { JobProgressSchema } from './job.dto.js';
 
 const BackupStatusSchema = z
   .enum(['incomplete', 'complete', 'warn', 'failed', 'cancelled'])
@@ -51,6 +52,27 @@ const RepositoryWithMetricsSchema = RepositorySchema.extend({
   meter: RepositoryMeterSchema.optional(),
 }).meta({ id: 'RepositoryWithMetricsDto' });
 
+const BackupRunSchema = z
+  .object({
+    jobId: z.string().optional(),
+    status: BackupStatusSchema,
+    at: z.string(),
+    duration: z.int().optional(),
+  })
+  .meta({ id: 'BackupRunDto' });
+
+const RepositoryBackupStateSchema = z
+  .object({
+    state: z
+      .enum(['running', 'queued', 'incomplete', 'complete', 'warn', 'failed', 'cancelled', 'never'])
+      .meta({ id: 'BackupStateKind' }),
+    jobId: z.string().optional().describe('The queued or running backup job'),
+    since: z.string().optional().describe('When the queued or running backup job was queued or started'),
+    progress: JobProgressSchema.optional(),
+    last: BackupRunSchema.optional().describe('The most recent finished backup, also while another one runs'),
+  })
+  .meta({ id: 'RepositoryBackupStateDto' });
+
 const RepositoryBackendSchema = z
   .object({
     id: z.string(),
@@ -76,6 +98,7 @@ const RepositoryConfigurationSchema = z
 export const LocalRepositorySchema = RepositoryWithMetricsSchema.extend({
   backends: RepositoryBackendsSchema.optional(),
   configuration: RepositoryConfigurationSchema.optional(),
+  backupState: RepositoryBackupStateSchema.optional(),
 }).meta({ id: 'LocalRepositoryDto' });
 
 const RepositoryCreateRequestSchema = z
@@ -177,6 +200,8 @@ export class RepositoryDto extends createZodDto(RepositorySchema) {}
 export class RepositoryMetricsDto extends createZodDto(RepositoryMetricsSchema) {}
 export class RepositoryMeterDto extends createZodDto(RepositoryMeterSchema) {}
 export class RepositoryWithMetricsDto extends createZodDto(RepositoryWithMetricsSchema) {}
+export class BackupRunDto extends createZodDto(BackupRunSchema) {}
+export class RepositoryBackupStateDto extends createZodDto(RepositoryBackupStateSchema) {}
 export class RepositoryBackendDto extends createZodDto(RepositoryBackendSchema) {}
 export class RepositoryBackendsDto extends createZodDto(RepositoryBackendsSchema) {}
 export class RepositoryConfigurationDto extends createZodDto(RepositoryConfigurationSchema) {}

@@ -15,6 +15,7 @@ import { DB } from '../schema/index.js';
 import { JobTable } from '../schema/tables/job.table.js';
 import { SupportModeService } from '../services/supportMode.service.js';
 import { TelemetryService } from '../services/telemetry.service.js';
+import type { BackupJobs } from '../utils/backupState.js';
 import { explainConnectivityFailure } from '../utils/connectivity.js';
 import { getJobStatus, LeadershipLostError, TaskCancelledError, writeError } from '../utils/errors.js';
 import type { JobHandler, JobItem } from '../utils/types.js';
@@ -160,7 +161,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
         type: 'JobUpdate',
         jobId: job.id,
         repositoryId: job.repositoryId,
-        job: { status: job.status, end: job.end?.toISOString() },
+        job: { name: job.name, status: job.status, end: job.end?.toISOString() },
       });
       this.settle(job);
     }
@@ -265,9 +266,51 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       return;
     }
 
-    const progress = this.running?.job.id === id ? this.running.ctx?.progress : this.remoteProgress.get(id);
+    return { ...toJobDto(job), progress: this.getProgress(id) };
+  }
 
-    return { ...toJobDto(job), progress };
+  private getProgress(id: string) {
+    return this.running?.job.id === id ? this.running.ctx?.progress : this.remoteProgress.get(id);
+  }
+
+  async getBackupJobs(repositoryId?: string) {
+    const [active, finished] = await Promise.all([
+      this.db
+        .selectFrom('futo_backups_jobs')
+        .selectAll()
+        .where('name', '=', JobName.RepositoryBackup)
+        .where('status', 'in', activeStatuses)
+        .$if(repositoryId !== undefined, (qb) => qb.where('repositoryId', '=', repositoryId!))
+        .orderBy('sequence')
+        .execute(),
+      this.db
+        .selectFrom('futo_backups_jobs')
+        .distinctOn('repositoryId')
+        .selectAll()
+        .where('name', '=', JobName.RepositoryBackup)
+        .where('status', 'in', [...finishedStatuses])
+        .where('start', 'is not', null)
+        .$if(repositoryId !== undefined, (qb) => qb.where('repositoryId', '=', repositoryId!))
+        .orderBy('repositoryId')
+        .orderBy('end', 'desc')
+        .orderBy('sequence', 'desc')
+        .execute(),
+    ]);
+
+    const jobs = new Map<string, BackupJobs>();
+    for (const job of finished) {
+      jobs.set(job.repositoryId, { lastFinished: toJobDto(job) });
+    }
+
+    for (const job of active) {
+      const entry = jobs.get(job.repositoryId) ?? {};
+      if (!entry.active || (entry.active.status === JobStatus.Queued && job.status === JobStatus.Running)) {
+        entry.active = { ...toJobDto(job), progress: this.getProgress(job.id) };
+      }
+      jobs.set(job.repositoryId, entry);
+    }
+
+    return jobs;
   }
 
   async persistRunning() {
@@ -503,7 +546,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
         type: 'JobUpdate',
         jobId: job.id,
         repositoryId: job.repositoryId,
-        job: { status: job.status, end: job.end?.toISOString() },
+        job: { name: job.name, status: job.status, end: job.end?.toISOString() },
       });
 
       this.settle(job, new TaskCancelledError());
@@ -606,7 +649,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
         type: 'JobUpdate',
         jobId: job.id,
         repositoryId: job.repositoryId,
-        job: { status: job.status, start: job.start?.toISOString() },
+        job: { name: job.name, status: job.status, start: job.start?.toISOString() },
       });
     }
 
@@ -670,7 +713,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       type: 'JobUpdate',
       jobId: job.id,
       repositoryId: job.repositoryId,
-      job: { status: job.status, outcome: ctx.outcome, end: job.end?.toISOString() },
+      job: { name: job.name, status: job.status, outcome: ctx.outcome, end: job.end?.toISOString() },
     });
 
     this.settle(job, error);

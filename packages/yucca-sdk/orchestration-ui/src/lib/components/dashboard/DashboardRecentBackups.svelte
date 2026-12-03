@@ -7,12 +7,16 @@
     type ActionItem,
   } from "@immich/ui";
   import {
+    mdiCloudAlertOutline,
     mdiCloudCheckOutline,
     mdiCloudOffOutline,
+    mdiCloudUploadOutline,
     mdiHistory,
   } from "@mdi/js";
   import { getProvider } from "$lib/providers";
-  import { getBackupOutcome } from "$lib/utils/backup-status";
+  import { handleViewJob } from "$lib/services/job.service";
+  import { getBackupState, isBackupActive } from "$lib/utils/backup-status";
+  import BackupProgressLine from "../backups/BackupProgressLine.svelte";
   import MetricsHistoryModal from "../backups/metrics-history/MetricsHistoryModal.svelte";
   import StackList from "../ui/StackList.svelte";
   import StackListPlaceholder from "../ui/StackListPlaceholder.svelte";
@@ -28,15 +32,26 @@
 
   const local = getProvider().api === "orchestrator";
 
-  const recentAttempts = $derived(
-    repositories
-      .filter((repo) => repo.metrics.lastBackup)
+  const withState = $derived(
+    repositories.map((repository) => ({
+      repository,
+      backupState: getBackupState(repository),
+    })),
+  );
+
+  const recentAttempts = $derived([
+    ...withState.filter(({ backupState }) => isBackupActive(backupState)),
+    ...withState
+      .filter(
+        ({ backupState }) => !isBackupActive(backupState) && backupState.last,
+      )
       .toSorted(
         (a, b) =>
-          +new Date(b.metrics.lastBackup!) - +new Date(a.metrics.lastBackup!),
+          Date.parse(b.backupState.last!.at) -
+          Date.parse(a.backupState.last!.at),
       )
       .slice(0, 5),
-  );
+  ]);
 
   const getActions = (repository: LocalRepositoryDto): ActionItem[] =>
     local
@@ -62,29 +77,64 @@
     </StackListPlaceholder>
   {/if}
 
-  {#each recentAttempts as repository (repository.id)}
-    {@const outcome = getBackupOutcome(repository.metrics)}
-    {@const failed = outcome === "failed"}
+  {#each recentAttempts as { repository, backupState } (repository.id)}
+    {@const active = isBackupActive(backupState)}
+    {@const failed = backupState.state === "failed"}
+    {@const warned =
+      backupState.state === "warn" ||
+      backupState.state === "incomplete" ||
+      backupState.state === "cancelled"}
+    {@const jobId = backupState.jobId ?? backupState.last?.jobId}
 
     <StackListItem
       title={repository.name}
-      color={failed ? "danger" : outcome === "warn" ? "warning" : "success"}
+      color={active
+        ? "primary"
+        : failed
+          ? "danger"
+          : warned
+            ? "warning"
+            : "success"}
       actions={getActions(repository)}
+      onclick={jobId ? () => handleViewJob(jobId) : undefined}
     >
       {#snippet icon()}
-        <Icon icon={failed ? mdiCloudOffOutline : mdiCloudCheckOutline} />
+        <Icon
+          icon={active
+            ? mdiCloudUploadOutline
+            : failed
+              ? mdiCloudOffOutline
+              : warned && backupState.state !== "warn"
+                ? mdiCloudAlertOutline
+                : mdiCloudCheckOutline}
+        />
       {/snippet}
 
-      {failed
-        ? $t`Failed`
-        : outcome === "warn"
-          ? $t`Backed up with warnings`
-          : $t`Backed up`}
-      <RelativeTime time={repository.metrics.lastBackup!} /> &middot;
-      {#if repository.meter}
-        <FormatBytes bytes={repository.meter.sizeBytes} />
+      {#if active}
+        {backupState.state === "queued" ? $t`Backup queued` : $t`Backing up`}
+        &middot;
+        <BackupProgressLine
+          progress={backupState.progress}
+          queued={backupState.state === "queued"}
+        />
       {:else}
-        {$t`Estimated`} <FormatBytes bytes={repository.metrics.sizeBytes} />
+        {#if failed}
+          {$t`Failed`}
+        {:else if backupState.state === "warn"}
+          {$t`Backed up with warnings`}
+        {:else if backupState.state === "cancelled"}
+          {$t`Cancelled`}
+        {:else if backupState.state === "incomplete"}
+          {$t`Interrupted`}
+        {:else}
+          {$t`Backed up`}
+        {/if}
+        <RelativeTime time={backupState.last!.at} /> &middot;
+        {#if repository.meter}
+          <FormatBytes bytes={repository.meter.sizeBytes} />
+        {:else}
+          {$t`Estimated`} <FormatBytes bytes={repository.metrics.sizeBytes} />
+        {/if}
       {/if}
     </StackListItem>
   {/each}
