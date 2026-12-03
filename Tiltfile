@@ -218,8 +218,8 @@ docker_build(
     target='dev',
     only=['./packages/michael', './packages/hybridjwt'],
     live_update=[
+        fall_back_on(['./packages/hybridjwt']),
         sync('./packages/michael', '/src/packages/michael'),
-        sync('./packages/hybridjwt', '/src/packages/hybridjwt'),
         run('cd /src/packages/michael && go mod download', trigger=['./packages/michael/go.sum']),
     ],
 )
@@ -231,8 +231,8 @@ docker_build(
     target='dev',
     only=['./packages/support-logs-streamer', './packages/hybridjwt'],
     live_update=[
+        fall_back_on(['./packages/hybridjwt']),
         sync('./packages/support-logs-streamer', '/src/packages/support-logs-streamer'),
-        sync('./packages/hybridjwt', '/src/packages/hybridjwt'),
         run('cd /src/packages/support-logs-streamer && go mod download', trigger=['./packages/support-logs-streamer/go.sum']),
     ],
 )
