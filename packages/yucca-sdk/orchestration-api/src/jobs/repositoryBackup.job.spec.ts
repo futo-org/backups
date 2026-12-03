@@ -59,7 +59,6 @@ describe(RepositoryBackupJob.name, () => {
       repositories,
       immichIntegration,
       moduleConfig,
-      repositories,
     };
   };
 

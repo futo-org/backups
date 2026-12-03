@@ -101,7 +101,7 @@ describe(ResticRepository.name, () => {
   const backedUpFiles = async (directory = source) => {
     const snapshot = await latestSnapshot();
     const entries = await restic.ls(repository, key, placement, snapshot.id, directory);
-    return entries.flatMap(({ path }) => (path ? [path] : []));
+    return entries.flatMap((entry) => ('path' in entry ? [entry.path] : []));
   };
 
   const backUpWithState = async (statePath: string, excludePaths: string[]) => {
