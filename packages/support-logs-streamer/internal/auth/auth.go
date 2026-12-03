@@ -2,9 +2,7 @@ package auth
 
 import (
 	"context"
-	"crypto/ecdsa"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -33,31 +31,15 @@ type claims struct {
 	Connection string `json:"connection"`
 }
 
-// A nil key rejects every token signed with its algorithm.
 type Keys struct {
-	ES256  *ecdsa.PublicKey
 	Hybrid *hybridjwt.PublicKey
 }
 
-func (k Keys) algorithms() []string {
-	algs := []string{}
-	if k.ES256 != nil {
-		algs = append(algs, jwt.SigningMethodES256.Alg())
+func (k Keys) keyFor(*jwt.Token) (any, error) {
+	if k.Hybrid == nil {
+		return nil, errNoVerificationKey
 	}
-	if k.Hybrid != nil {
-		algs = append(algs, hybridjwt.Algorithm)
-	}
-	return algs
-}
-
-func (k Keys) keyFor(t *jwt.Token) (any, error) {
-	switch t.Method {
-	case jwt.SigningMethodES256:
-		return k.ES256, nil
-	case hybridjwt.SigningMethod:
-		return k.Hybrid, nil
-	}
-	return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
+	return k.Hybrid, nil
 }
 
 type contextKey struct{}
@@ -70,14 +52,17 @@ func FromContext(ctx context.Context) Session {
 	return ctx.Value(contextKey{}).(Session)
 }
 
-var errInvalidToken = errors.New("invalid token")
+var (
+	errInvalidToken      = errors.New("invalid token")
+	errNoVerificationKey = errors.New("no verification key configured")
+)
 
 // Verify checks a support-logs token. The audience pin is what keeps a restic
 // token, minted by yucca-api with the same key, from opening a log stream.
 func Verify(token string, keys Keys) (Session, error) {
 	var c claims
 	_, err := jwt.ParseWithClaims(token, &c, keys.keyFor,
-		jwt.WithValidMethods(keys.algorithms()),
+		jwt.WithValidMethods([]string{hybridjwt.Algorithm}),
 		jwt.WithAudience(Audience),
 		jwt.WithExpirationRequired(),
 	)

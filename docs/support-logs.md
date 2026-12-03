@@ -26,15 +26,13 @@ actually does on their machine, and optionally stream it to FUTO.
 
 - `POST /api/support-logs/sessions` (`@RequireFeature('support-log-streaming')`) records a
   `supportLogSessions` row and returns `{ id, token, url, expiresAt }`. The token is an
-  ML-DSA-65-ES384 JWT signed with `JWT_HYBRID_PRIVATE_KEY` (ES256 with `JWT_PRIVATE_KEY` when
-  only that is set), `aud: support-logs`, `sub` the user, `sid` the
+  ML-DSA-65-ES384 JWT signed with `JWT_HYBRID_PRIVATE_KEY`, `aud: support-logs`, `sub` the user, `sid` the
   session, valid 6 h; clients refresh it through `POST /api/support-logs/sessions/:id/token`,
   which re-checks the flag, so clearing the flag stops a stream within one refresh.
   `url` comes from `SUPPORT_LOGS_URL`; unset, sessions are refused with 503.
 - The URL is handed out here rather than through the well-known documents because shipped
   SDKs parse those with `.strict()` and reject any new key.
-- `support-logs-streamer` verifies the token offline with `JWT_HYBRID_PUBLIC_KEY` (and
-  `JWT_PUBLIC_KEY` for ES256 tokens, while set), exports each
+- `support-logs-streamer` verifies the token offline with `JWT_HYBRID_PUBLIC_KEY`, exports each
   batch to VictoriaLogs over OTLP before acknowledging it (503 tells the client to retry),
   and reports per-session increments to `POST /api/internal/support-logs/sessions/:id/stats`
   (`X-Internal-Secret`). Each report has a `reportId` that it keeps across retries, and

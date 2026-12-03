@@ -135,24 +135,16 @@ func TestMiddleware(t *testing.T) {
 	}
 }
 
-func TestVerifyAcceptsES256AlongsideHybrid(t *testing.T) {
+func TestVerifyRejectsES256Tokens(t *testing.T) {
 	es256Key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodES256, validClaims()).SignedString(es256Key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys := Keys{ES256: &es256Key.PublicKey, Hybrid: testPrivateKey.Public()}
-
-	if _, err := Verify(signed, keys); err != nil {
-		t.Fatalf("ES256 token: %v", err)
-	}
-	if _, err := Verify(makeJWT(t, testPrivateKey, validClaims()), keys); err != nil {
-		t.Fatalf("hybrid token: %v", err)
-	}
 	if _, err := Verify(signed, testKeys); err == nil {
-		t.Fatal("ES256 token must be rejected without an ES256 key")
+		t.Fatal("ES256 token must be rejected")
 	}
-	if _, err := Verify(makeJWT(t, testPrivateKey, validClaims()), Keys{ES256: &es256Key.PublicKey}); err == nil {
-		t.Fatal("hybrid token must be rejected without a hybrid key")
+	if _, err := Verify(makeJWT(t, testPrivateKey, validClaims()), Keys{}); err == nil {
+		t.Fatal("token must be rejected without a key")
 	}
 }

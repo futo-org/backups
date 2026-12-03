@@ -330,31 +330,16 @@ func authenticateToken(keys Keys, token string) *authError {
 	return err
 }
 
-func TestAuthAcceptsES256AlongsideHybrid(t *testing.T) {
+func TestAuthRejectsES256Tokens(t *testing.T) {
 	es256Key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	keys := Keys{ES256: &es256Key.PublicKey, Hybrid: testPrivateKey.Public()}
-
-	if err := authenticateToken(keys, signWith(t, jwt.SigningMethodES256, es256Key)); err != nil {
+	if err := authenticateToken(testKeys, signWith(t, jwt.SigningMethodES256, es256Key)); err == nil || err.code != http.StatusUnauthorized {
 		t.Fatalf("ES256 token: %v", err)
-	}
-	if err := authenticateToken(keys, makeJWT(t, validClaims())); err != nil {
-		t.Fatalf("hybrid token: %v", err)
 	}
 }
 
-func TestAuthRejectsAlgorithmsWithoutAKey(t *testing.T) {
-	es256Key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	es256Token := signWith(t, jwt.SigningMethodES256, es256Key)
-	hybridToken := makeJWT(t, validClaims())
-
-	if err := authenticateToken(Keys{Hybrid: testPrivateKey.Public()}, es256Token); err == nil || err.code != http.StatusUnauthorized {
-		t.Fatalf("ES256 token without an ES256 key: %v", err)
-	}
-	if err := authenticateToken(Keys{ES256: &es256Key.PublicKey}, hybridToken); err == nil || err.code != http.StatusUnauthorized {
-		t.Fatalf("hybrid token without a hybrid key: %v", err)
-	}
-	if err := authenticateToken(Keys{}, hybridToken); err == nil || err.code != http.StatusUnauthorized {
-		t.Fatalf("token with no keys configured: %v", err)
+func TestAuthRejectsEverythingWithoutAKey(t *testing.T) {
+	if err := authenticateToken(Keys{}, makeJWT(t, validClaims())); err == nil || err.code != http.StatusUnauthorized {
+		t.Fatalf("token with no key configured: %v", err)
 	}
 }
 
@@ -375,8 +360,7 @@ func TestAuthRejectsES256SignatureUnderHybridHeader(t *testing.T) {
 	hybridToken := makeJWT(t, validClaims())
 	forged := hybridToken[:strings.LastIndex(hybridToken, ".")] + es256Token[strings.LastIndex(es256Token, "."):]
 
-	keys := Keys{ES256: &es256Key.PublicKey, Hybrid: testPrivateKey.Public()}
-	if err := authenticateToken(keys, forged); err == nil || err.code != http.StatusUnauthorized {
+	if err := authenticateToken(testKeys, forged); err == nil || err.code != http.StatusUnauthorized {
 		t.Fatalf("ES256 signature under an %s header: %v", hybridjwt.Algorithm, err)
 	}
 }

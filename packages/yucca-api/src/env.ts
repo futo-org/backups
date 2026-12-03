@@ -7,8 +7,7 @@ const schema = z.object({
 
   YUCCA_API_PORT: z.coerce.number().min(1000),
 
-  JWT_PRIVATE_KEY: z.string().optional(),
-  JWT_HYBRID_PRIVATE_KEY: z.string().optional(),
+  JWT_HYBRID_PRIVATE_KEY: z.string().min(1),
   JWT_EXPIRES_IN: z
     .string()
     .regex(/^\d+\s*(ms|s|m|h|d|w|y)$/i, 'Expected a duration like "1d", "30m", "3600s"')
@@ -71,9 +70,4 @@ const schema = z.object({
   RESEND_WEBHOOK_SECRET: z.string().default(''),
 });
 
-export const env = schema
-  .refine((value) => value.JWT_PRIVATE_KEY || value.JWT_HYBRID_PRIVATE_KEY, {
-    message: 'JWT_PRIVATE_KEY or JWT_HYBRID_PRIVATE_KEY is required',
-    path: ['JWT_HYBRID_PRIVATE_KEY'],
-  })
-  .parse(process.env);
+export const env = schema.parse(process.env);

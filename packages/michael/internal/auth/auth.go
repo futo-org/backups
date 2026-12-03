@@ -2,10 +2,9 @@ package auth
 
 import (
 	"context"
-	"crypto/ecdsa"
 	"crypto/sha256"
 	"encoding/base64"
-	"fmt"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -30,32 +29,18 @@ type Auth struct {
 	Connection     string `json:"connection"`
 }
 
-// A nil key rejects every token signed with its algorithm.
 type Keys struct {
-	ES256  *ecdsa.PublicKey
 	Hybrid *hybridjwt.PublicKey
 }
 
-func (k Keys) algorithms() []string {
-	algs := []string{}
-	if k.ES256 != nil {
-		algs = append(algs, jwt.SigningMethodES256.Alg())
+func (k Keys) keyFor(*jwt.Token) (any, error) {
+	if k.Hybrid == nil {
+		return nil, errNoVerificationKey
 	}
-	if k.Hybrid != nil {
-		algs = append(algs, hybridjwt.Algorithm)
-	}
-	return algs
+	return k.Hybrid, nil
 }
 
-func (k Keys) keyFor(t *jwt.Token) (any, error) {
-	switch t.Method {
-	case jwt.SigningMethodES256:
-		return k.ES256, nil
-	case hybridjwt.SigningMethod:
-		return k.Hybrid, nil
-	}
-	return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
-}
+var errNoVerificationKey = errors.New("no verification key configured")
 
 type contextKey string
 
@@ -195,7 +180,7 @@ func extractAuth(r *http.Request, keys Keys) (Auth, time.Time, *authError) {
 
 	token := parts[1]
 
-	parsed, err := jwt.Parse(token, keys.keyFor, jwt.WithValidMethods(keys.algorithms()))
+	parsed, err := jwt.Parse(token, keys.keyFor, jwt.WithValidMethods([]string{hybridjwt.Algorithm}))
 	if err != nil {
 		return Auth{}, time.Time{}, &authError{http.StatusUnauthorized, "Invalid JWT Token"}
 	}
