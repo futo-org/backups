@@ -169,6 +169,10 @@ msgstr "{num, plural, one {# repository} other {# repositories}}"
 msgid "{num, plural, one {Completed with # warning.} other {Completed with # warnings.}}"
 msgstr "{num, plural, one {Completed with # warning.} other {Completed with # warnings.}}"
 
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "{num, plural, one {It will forget the # backup stored in the account. The backup stays in FUTO Backups; link the account again to import it.} other {It will forget the # backups stored in the account. The backups stay in FUTO Backups; link the account again to import them.}}"
+msgstr "{num, plural, one {It will forget the # backup stored in the account. The backup stays in FUTO Backups; link the account again to import it.} other {It will forget the # backups stored in the account. The backups stay in FUTO Backups; link the account again to import them.}}"
+
 #: src/lib/components/settings/SettingsSupportMode.svelte
 msgid "{num, plural, one {Support mode is on for the next run.} other {Support mode is on for the next # runs.}}"
 msgstr "{num, plural, one {Support mode is on for the next run.} other {Support mode is on for the next # runs.}}"
@@ -264,6 +268,10 @@ msgstr "Add {name}"
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 msgid "Add first path"
 msgstr "Add first path"
+
+#: src/lib/components/backends/BackendsList.svelte
+msgid "Add local storage"
+msgstr "Add local storage"
 
 #: src/lib/components/backups/dialogs/RestoreSnapshotModal.svelte
 msgid "Add more files"
@@ -1563,8 +1571,8 @@ msgid "FUTO Backups needs the restic program, and this Immich image does not inc
 msgstr "FUTO Backups needs the restic program, and this Immich image does not include it. Switch to the official Immich image, or use the FUTO Backups standalone container."
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
-msgid "FUTO Backups signs this server in, so it can't be removed here."
-msgstr "FUTO Backups signs this server in, so it can't be removed here."
+#~ msgid "FUTO Backups signs this server in, so it can't be removed here."
+#~ msgstr "FUTO Backups signs this server in, so it can't be removed here."
 
 #: src/lib/components/onboarding/steps/OnboardingStep3SaveRecoveryKey.svelte
 msgid "FUTO cannot restore your backups without this key."
@@ -1928,6 +1936,10 @@ msgstr "Link Discord account @{0} to {1}?"
 msgid "Link this server to your FUTO account"
 msgstr "Link this server to your FUTO account"
 
+#: src/lib/components/backends/BackendItem.svelte
+msgid "Linked as {email}"
+msgstr "Linked as {email}"
+
 #: src/lib/components/backups/metrics-history/MetricsHistoryModal.svelte
 msgid "Load more"
 msgstr "Load more"
@@ -1955,6 +1967,10 @@ msgstr "Log in to link your Discord account."
 msgid "Log in with FUTO"
 msgstr "Log in with FUTO"
 
+#: src/lib/components/backends/BackendsList.svelte
+msgid "Log in with FUTO Backups"
+msgstr "Log in with FUTO Backups"
+
 #: src/lib/components/backends/dialogs/OAuthDeviceFlowModal.svelte
 msgid "Logging into FUTO Backups"
 msgstr "Logging into FUTO Backups"
@@ -1974,8 +1990,8 @@ msgid "Login was cancelled or timed out."
 msgstr "Login was cancelled or timed out."
 
 #: src/lib/components/backends/BackendsList.svelte
-msgid "Login with FUTO Backups"
-msgstr "Login with FUTO Backups"
+#~ msgid "Login with FUTO Backups"
+#~ msgstr "Login with FUTO Backups"
 
 #: ../../web/src/routes/dashboard/+layout.svelte
 msgid "Logout"
@@ -2126,8 +2142,8 @@ msgid "Never used"
 msgstr "Never used"
 
 #: src/lib/components/backends/BackendsList.svelte
-msgid "New local storage"
-msgstr "New local storage"
+#~ msgid "New local storage"
+#~ msgstr "New local storage"
 
 #: src/lib/components/backups/run-history/RepositoryRunHistoryPage.svelte
 #: src/lib/components/backups/run-history/RepositoryRunHistoryPage.svelte
@@ -2590,20 +2606,25 @@ msgid "Remove from this machine"
 msgstr "Remove from this machine"
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "Remove storage"
 msgstr "Remove storage"
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
-msgid "Remove storage backend"
-msgstr "Remove storage backend"
+#~ msgid "Remove storage backend"
+#~ msgstr "Remove storage backend"
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 #~ msgid "Remove these backups from the schedules"
 #~ msgstr "Remove these backups from the schedules"
 
 #: src/lib/services/backend.service.ts
-msgid "Removed storage backend \"{name}\""
-msgstr "Removed storage backend \"{name}\""
+msgid "Removed storage \"{name}\""
+msgstr "Removed storage \"{name}\""
+
+#: src/lib/services/backend.service.ts
+#~ msgid "Removed storage backend \"{name}\""
+#~ msgstr "Removed storage backend \"{name}\""
 
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 msgid "Rename"
@@ -3279,6 +3300,7 @@ msgid "There is no backup here"
 msgstr "There is no backup here"
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "These backups will also be taken out of the schedules that use them: {schedules}."
 msgstr "These backups will also be taken out of the schedules that use them: {schedules}."
 
@@ -3375,8 +3397,20 @@ msgid "This secret is shown only once. Copy it now; you can rotate it later if i
 msgstr "This secret is shown only once. Copy it now; you can rotate it later if it is lost."
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "This server asks for a FUTO Backups login. After unlinking, anyone who can reach it can open it until you link an account again."
+msgstr "This server asks for a FUTO Backups login. After unlinking, anyone who can reach it can open it until you link an account again."
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "This server will forget this storage. It holds no backups, so nothing else changes."
 msgstr "This server will forget this storage. It holds no backups, so nothing else changes."
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "This server will stop using its FUTO Backups account."
+msgstr "This server will stop using its FUTO Backups account."
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "This server will stop using the FUTO Backups account {email}."
+msgstr "This server will stop using the FUTO Backups account {email}."
 
 #: src/lib/services/snapshot.service.ts
 msgid "This snapshot will be permanently removed."
@@ -3492,6 +3526,19 @@ msgstr "Unable to send the invite."
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "Unable to update your email preferences."
 msgstr "Unable to update your email preferences."
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Unlink account"
+msgstr "Unlink account"
+
+#: src/lib/components/backends/BackendsList.svelte
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Unlink FUTO Backups account"
+msgstr "Unlink FUTO Backups account"
+
+#: src/lib/services/backend.service.ts
+msgid "Unlinked the FUTO Backups account"
+msgstr "Unlinked the FUTO Backups account"
 
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "Unsubscribe"

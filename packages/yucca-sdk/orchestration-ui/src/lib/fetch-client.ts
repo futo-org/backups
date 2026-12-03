@@ -82,6 +82,8 @@ export type BackendDto = {
     description: string;
     isOnline: boolean;
     error?: string;
+    /** Email of the FUTO Backups account this server is linked to */
+    email?: string;
 };
 export type BackendsResponseDto = {
     backends: BackendDto[];
@@ -107,8 +109,6 @@ export type BackendReferencesResponseDto = {
     schedules: BackendReferenceDto[];
     /** Whether the Immich integration backs up to this backend */
     immichIntegration: boolean;
-    /** Whether this backend can be removed from this server */
-    removable: boolean;
     /** Whether this server can delete the repository data stored on the backend */
     canDeleteData: boolean;
 };

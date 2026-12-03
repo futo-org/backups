@@ -18,6 +18,19 @@ export const useRecoveryKey = () =>
     () => queryClient,
   );
 
+export const onboardingKeys = {
+  status: ['onboarding', 'status'] as const,
+};
+
+export const useOnboardingStatus = () =>
+  createQuery(
+    () => ({
+      queryKey: onboardingKeys.status,
+      queryFn: () => sdk.futoBackupsOnboardingStatus(),
+    }),
+    () => queryClient,
+  );
+
 export const handleOnboardingStatus = async () => {
   try {
     return await sdk.futoBackupsOnboardingStatus();

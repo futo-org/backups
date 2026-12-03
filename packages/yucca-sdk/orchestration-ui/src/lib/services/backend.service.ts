@@ -16,6 +16,7 @@ import {
 } from '$lib/fetch-client';
 import { getProvider } from '$lib/providers';
 import { queryClient } from '$lib/query-client';
+import { onboardingKeys } from '$lib/services/onboarding.service';
 import { repositoryKeys } from '$lib/services/repository.service';
 import { scheduleKeys } from '$lib/services/schedule.service';
 import { handleError } from '$lib/utils/handle-error';
@@ -109,14 +110,22 @@ export const useDeleteBackend = () =>
 
 export const handleDeleteBackend = async (backend: BackendDto) => {
   const deleted = await modalManager.show(DeleteBackendModal, { backend });
-  if (deleted) {
-    toastManager.info(
-      gt({
-        message: 'Removed storage backend "{name}"',
-        values: { name: backend.description },
-      }),
-    );
+  if (!deleted) {
+    return;
   }
+
+  if (backend.type === 'yucca') {
+    toastManager.info(gt`Unlinked the FUTO Backups account`);
+    await queryClient.invalidateQueries({ queryKey: onboardingKeys.status });
+    return;
+  }
+
+  toastManager.info(
+    gt({
+      message: 'Removed storage "{name}"',
+      values: { name: backend.description },
+    }),
+  );
 };
 
 export const handleStartYuccaLogin = (

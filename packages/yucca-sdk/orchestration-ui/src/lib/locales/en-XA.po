@@ -169,6 +169,10 @@ msgstr ""
 msgid "{num, plural, one {Completed with # warning.} other {Completed with # warnings.}}"
 msgstr ""
 
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "{num, plural, one {It will forget the # backup stored in the account. The backup stays in FUTO Backups; link the account again to import it.} other {It will forget the # backups stored in the account. The backups stay in FUTO Backups; link the account again to import them.}}"
+msgstr ""
+
 #: src/lib/components/settings/SettingsSupportMode.svelte
 msgid "{num, plural, one {Support mode is on for the next run.} other {Support mode is on for the next # runs.}}"
 msgstr ""
@@ -263,6 +267,10 @@ msgstr ""
 
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 msgid "Add first path"
+msgstr ""
+
+#: src/lib/components/backends/BackendsList.svelte
+msgid "Add local storage"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/RestoreSnapshotModal.svelte
@@ -1563,8 +1571,8 @@ msgid "FUTO Backups needs the restic program, and this Immich image does not inc
 msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
-msgid "FUTO Backups signs this server in, so it can't be removed here."
-msgstr ""
+#~ msgid "FUTO Backups signs this server in, so it can't be removed here."
+#~ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStep3SaveRecoveryKey.svelte
 msgid "FUTO cannot restore your backups without this key."
@@ -1928,6 +1936,10 @@ msgstr ""
 msgid "Link this server to your FUTO account"
 msgstr ""
 
+#: src/lib/components/backends/BackendItem.svelte
+msgid "Linked as {email}"
+msgstr ""
+
 #: src/lib/components/backups/metrics-history/MetricsHistoryModal.svelte
 msgid "Load more"
 msgstr ""
@@ -1955,6 +1967,10 @@ msgstr ""
 msgid "Log in with FUTO"
 msgstr ""
 
+#: src/lib/components/backends/BackendsList.svelte
+msgid "Log in with FUTO Backups"
+msgstr ""
+
 #: src/lib/components/backends/dialogs/OAuthDeviceFlowModal.svelte
 msgid "Logging into FUTO Backups"
 msgstr ""
@@ -1974,8 +1990,8 @@ msgid "Login was cancelled or timed out."
 msgstr ""
 
 #: src/lib/components/backends/BackendsList.svelte
-msgid "Login with FUTO Backups"
-msgstr ""
+#~ msgid "Login with FUTO Backups"
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/+layout.svelte
 msgid "Logout"
@@ -2126,8 +2142,8 @@ msgid "Never used"
 msgstr ""
 
 #: src/lib/components/backends/BackendsList.svelte
-msgid "New local storage"
-msgstr ""
+#~ msgid "New local storage"
+#~ msgstr ""
 
 #: src/lib/components/backups/run-history/RepositoryRunHistoryPage.svelte
 #: src/lib/components/backups/run-history/RepositoryRunHistoryPage.svelte
@@ -2590,20 +2606,25 @@ msgid "Remove from this machine"
 msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "Remove storage"
 msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
-msgid "Remove storage backend"
-msgstr ""
+#~ msgid "Remove storage backend"
+#~ msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 #~ msgid "Remove these backups from the schedules"
 #~ msgstr ""
 
 #: src/lib/services/backend.service.ts
-msgid "Removed storage backend \"{name}\""
+msgid "Removed storage \"{name}\""
 msgstr ""
+
+#: src/lib/services/backend.service.ts
+#~ msgid "Removed storage backend \"{name}\""
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 msgid "Rename"
@@ -3279,6 +3300,7 @@ msgid "There is no backup here"
 msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "These backups will also be taken out of the schedules that use them: {schedules}."
 msgstr ""
 
@@ -3375,7 +3397,19 @@ msgid "This secret is shown only once. Copy it now; you can rotate it later if i
 msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "This server asks for a FUTO Backups login. After unlinking, anyone who can reach it can open it until you link an account again."
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "This server will forget this storage. It holds no backups, so nothing else changes."
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "This server will stop using its FUTO Backups account."
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "This server will stop using the FUTO Backups account {email}."
 msgstr ""
 
 #: src/lib/services/snapshot.service.ts
@@ -3491,6 +3525,19 @@ msgstr ""
 
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "Unable to update your email preferences."
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Unlink account"
+msgstr ""
+
+#: src/lib/components/backends/BackendsList.svelte
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Unlink FUTO Backups account"
+msgstr ""
+
+#: src/lib/services/backend.service.ts
+msgid "Unlinked the FUTO Backups account"
 msgstr ""
 
 #: ../../web/src/routes/unsubscribe/+page.svelte

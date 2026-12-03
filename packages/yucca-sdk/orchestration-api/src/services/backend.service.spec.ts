@@ -2,16 +2,19 @@ import { jest } from '@jest/globals';
 
 jest.unstable_mockModule('@futo-org/backups-api-client', () => import('../../test/mocks/yucca-api-client.js'));
 
-const { listConnections } = await import('@futo-org/backups-api-client');
+const { getAuth, listConnections } = await import('@futo-org/backups-api-client');
 const { YuccaBackend } = await import('../backends/yucca.backend.js');
 const { BackendType } = await import('../enum.js');
 const { BackendService } = await import('./backend.service.js');
 
 const cloudConfiguration = { type: BackendType.Yucca, url: 'https://backups.test', accessToken: 'token' } as const;
 
-const makeService = (backend?: unknown) =>
+const makeService = (backend?: unknown, rows: unknown[] = []) =>
   new BackendService(
-    { getBackend: jest.fn(() => Promise.resolve(backend && { id: 'cloud', backend })) } as never,
+    {
+      getBackend: jest.fn(() => Promise.resolve(backend && { id: 'cloud', backend })),
+      getBackends: jest.fn(() => Promise.resolve(rows)),
+    } as never,
     { publish: jest.fn() } as never,
     { submitStructuredLog: jest.fn() } as never,
   );
@@ -19,6 +22,39 @@ const makeService = (backend?: unknown) =>
 describe(BackendService.name, () => {
   afterEach(() => {
     jest.mocked(listConnections).mockReset();
+    jest.mocked(getAuth).mockReset();
+  });
+
+  describe('getBackends', () => {
+    it('reports the email of the linked FUTO Backups account', async () => {
+      jest.mocked(getAuth).mockResolvedValue({ email: 'user@example.com' } as never);
+
+      const { backends } = await makeService(undefined, [
+        { id: 'cloud', configuration: cloudConfiguration },
+      ]).getBackends();
+
+      expect(backends).toEqual([
+        {
+          id: 'cloud',
+          type: BackendType.Yucca,
+          description: 'https://backups.test',
+          isOnline: true,
+          error: undefined,
+          email: 'user@example.com',
+        },
+      ]);
+    });
+
+    it('reports the FUTO Backups account offline without an email when its token is rejected', async () => {
+      const error = new Error('Unauthorized');
+      jest.mocked(getAuth).mockRejectedValue(error);
+
+      const { backends } = await makeService(undefined, [
+        { id: 'cloud', configuration: cloudConfiguration },
+      ]).getBackends();
+
+      expect(backends[0]).toMatchObject({ isOnline: false, error, email: undefined });
+    });
   });
 
   describe('getUsage', () => {

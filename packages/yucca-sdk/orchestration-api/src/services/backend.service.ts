@@ -39,13 +39,15 @@ export class BackendService {
   async getBackends(): Promise<BackendsResponseDto> {
     const backends = await this.repository.getBackends();
 
-    const error = await Promise.all(
-      backends.map((backend) =>
-        createBackend(backend.configuration)
-          .checkOnline()
-          .then(() => void 0)
-          .catch((error) => error),
-      ),
+    const statuses = await Promise.all(
+      backends.map((backend) => {
+        const instance = createBackend(backend.configuration);
+        const check =
+          instance instanceof YuccaBackend
+            ? instance.getAuth().then(({ email }) => ({ email, error: undefined }))
+            : instance.checkOnline().then(() => ({ email: undefined, error: undefined }));
+        return check.catch((error) => ({ email: undefined, error }));
+      }),
     );
 
     return {
@@ -58,8 +60,9 @@ export class BackendService {
             : backend.configuration.type === BackendType.Local
               ? backend.configuration.path
               : backend.configuration.endpoint,
-        isOnline: error[idx] === undefined,
-        error: error[idx],
+        isOnline: statuses[idx].error === undefined,
+        error: statuses[idx].error,
+        email: statuses[idx].email,
       })),
     };
   }
@@ -118,10 +121,6 @@ export class BackendService {
   async deleteBackend(id: string, { deleteData, detachSchedules }: BackendDeleteRequestDto): Promise<void> {
     const { backend, repositories, references } = await this.collectReferences(id);
 
-    if (!references.removable) {
-      throw new BadRequestException('The FUTO Backups backend signs this server in and cannot be removed');
-    }
-
     if (references.immichIntegration) {
       throw new ConflictException('The Immich integration backs up to this backend; move it to another backend first');
     }
@@ -159,6 +158,10 @@ export class BackendService {
 
     await this.repository.deleteBackend(id);
 
+    if (backend instanceof YuccaBackend) {
+      await backend.logout().catch((error) => this.telemetry.submitStructuredLog('Unlink logout failed', { error }));
+    }
+
     this.telemetry.submitStructuredLog('Deleted backend', {
       backendId: id,
       repositories: repositories.length,
@@ -189,7 +192,6 @@ export class BackendService {
       repositories: repositories.map((repository) => ({ id: repository.id, name: repository.name ?? 'Unknown' })),
       schedules,
       immichIntegration: integration !== undefined && repositoryIds.includes(integration.id),
-      removable: id !== REPOSITORY_DEFAULT_CLOUD_UUID,
       canDeleteData: result.backend.isDeleteCapable(),
     };
 

@@ -65,7 +65,11 @@
     <Icon icon={BackendIcons[backend.type]} />
   {/snippet}
 
-  {backend.description ?? $t(BackendDescriptions[backend.type])}
+  {#if backend.email}
+    {$t({ message: "Linked as {email}", values: { email: backend.email } })}
+  {:else}
+    {backend.description ?? $t(BackendDescriptions[backend.type])}
+  {/if}
 
   {#snippet trailing()}
     <Badge color={online ? "success" : "danger"} size="small">

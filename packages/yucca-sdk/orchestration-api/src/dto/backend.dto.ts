@@ -11,6 +11,7 @@ export const BackendSchema = z
     description: z.string(),
     isOnline: z.boolean(),
     error: z.string().optional(),
+    email: z.string().optional().describe('Email of the FUTO Backups account this server is linked to'),
   })
   .meta({ id: 'BackendDto' });
 
@@ -35,7 +36,6 @@ const BackendReferencesResponseSchema = z
     repositories: z.array(BackendReferenceSchema).describe('Repositories this server stores on the backend'),
     schedules: z.array(BackendReferenceSchema).describe('Backup schedules that include one of those repositories'),
     immichIntegration: z.boolean().describe('Whether the Immich integration backs up to this backend'),
-    removable: z.boolean().describe('Whether this backend can be removed from this server'),
     canDeleteData: z.boolean().describe('Whether this server can delete the repository data stored on the backend'),
   })
   .meta({ id: 'BackendReferencesResponseDto' });
