@@ -38,8 +38,11 @@ The app can only see paths mounted into the container. Add another `-v` mount an
 **A backup is listed as "Unknown".**
 That is a backup found on storage that this machine has not imported yet. Use **Import** on it. See [backups made by another machine](/guides/backups#backups-made-by-another-machine).
 
-**The size says "Estimated".**
+**The size says "Local estimate".**
 The size your machine calculated, shown because we have not measured it on our side yet. Measured sizes update every few minutes, and only for backups stored on FUTO Backups.
+
+**Billable storage and the local estimate do not match.**
+The local estimate counts the data your current backups use after dedup and compression. Billable storage is measured on our servers and also includes data a prune has not removed yet. Either can lag behind your latest backup, so expect them to differ.
 
 **"Can't access, is your recovery key correct?" or "Can't read repository."**
 The app cannot decrypt that backup, which nearly always means the recovery key on this machine is not the one that created it. Import the correct key. See [your recovery key](/guides/recovery-key).

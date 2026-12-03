@@ -60,4 +60,4 @@ Deleting is only offered for backups stored on FUTO Backups.
 
 ## Sizes
 
-Backups stored on FUTO Backups report a measured size. Backups on a local folder show an **Estimated** size worked out on the machine instead, because local storage does not report usage back.
+Backups stored on FUTO Backups report a measured size. Backups on a local folder show a **Local estimate** worked out on the machine instead, because local storage does not report usage back.

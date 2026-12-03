@@ -60,7 +60,7 @@
   {#if repository.meter}
     <FormatBytes bytes={repository.meter.sizeBytes} />
   {:else}
-    {$t`Estimated`} <FormatBytes bytes={repository.metrics.sizeBytes} />
+    {$t`Local estimate`} <FormatBytes bytes={repository.metrics.sizeBytes} />
   {/if}
 
   {#if repository.worm}

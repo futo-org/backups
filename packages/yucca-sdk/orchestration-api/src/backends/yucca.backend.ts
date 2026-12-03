@@ -27,6 +27,8 @@ import { BackendConfiguration } from '../schema/tables/backend.table.js';
 import { yuccaWellKnown } from '../wellKnown.js';
 import { Backend } from './backend.js';
 
+const RESTIC_REST_V2 = 'application/vnd.x.restic.rest.v2';
+
 export class YuccaBackend extends Backend {
   private readonly logger = LoggingRepository.create(YuccaBackend.name);
   private readonly proxyPool = new ResticProxyPool();
@@ -114,6 +116,30 @@ export class YuccaBackend extends Backend {
 
     const { url } = await createResticUrl(id, requestOptions);
     return url;
+  }
+
+  // Packs are listed with their sizes in plaintext, so this needs no repository password: it is how
+  // repositories encrypted by someone else's restic (restic endpoints) still get a size estimate.
+  async getPackedDataSize(id: string) {
+    const endpoint = await this.getResticEndpoint(id);
+    const url = new URL(endpoint.replace(/^rest:/, ''));
+    const credentials = `${decodeURIComponent(url.username)}:${decodeURIComponent(url.password)}`;
+    url.username = '';
+    url.password = '';
+    url.pathname = `${url.pathname.replace(/\/$/, '')}/data/`;
+
+    const response = await fetch(url, {
+      headers: {
+        accept: RESTIC_REST_V2,
+        authorization: `Basic ${Buffer.from(credentials).toString('base64')}`,
+      },
+    });
+    if (!response.ok) {
+      throw new Error(`Listing the packs of repository ${id} failed with HTTP ${response.status}`);
+    }
+
+    const packs = (await response.json()) as { size: number }[];
+    return packs.reduce((sum, { size }) => sum + size, 0);
   }
 
   submitMetricBackupStart(id: string): void {

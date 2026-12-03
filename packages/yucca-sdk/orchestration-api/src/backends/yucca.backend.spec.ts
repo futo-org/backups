@@ -74,4 +74,46 @@ describe(YuccaBackend.name, () => {
       expect(getProxy).not.toHaveBeenCalled();
     });
   });
+
+  describe('getPackedDataSize', () => {
+    it('sums the pack sizes of the restic v2 listing, authenticating with the URL credentials', async () => {
+      const backend = newBackend();
+      jest.spyOn(backend, 'getResticEndpoint').mockResolvedValue('rest:https://restic:a%2Bb@direct.test/repository-id');
+      const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+        Response.json([
+          { name: 'aa', size: 1000 },
+          { name: 'bb', size: 24 },
+        ]),
+      );
+
+      await expect(backend.getPackedDataSize('repository-id')).resolves.toBe(1024);
+
+      const [url, init] = fetch.mock.calls[0];
+      expect(String(url)).toBe('https://direct.test/repository-id/data/');
+      expect(init?.headers).toEqual({
+        accept: 'application/vnd.x.restic.rest.v2',
+        authorization: `Basic ${Buffer.from('restic:a+b').toString('base64')}`,
+      });
+    });
+
+    it('lists the root of a proxy URL', async () => {
+      const backend = newBackend();
+      jest
+        .spyOn(backend, 'getResticEndpoint')
+        .mockResolvedValue('rest:http://repository-id:access-token@127.0.0.1:4000');
+      const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json([]));
+
+      await expect(backend.getPackedDataSize('repository-id')).resolves.toBe(0);
+
+      expect(String(fetch.mock.calls[0][0])).toBe('http://127.0.0.1:4000/data/');
+    });
+
+    it('throws on an unsuccessful listing', async () => {
+      const backend = newBackend();
+      jest.spyOn(backend, 'getResticEndpoint').mockResolvedValue('rest:https://restic:token@direct.test/repository-id');
+      jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 403 }));
+
+      await expect(backend.getPackedDataSize('repository-id')).rejects.toThrow('HTTP 403');
+    });
+  });
 });

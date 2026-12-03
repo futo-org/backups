@@ -560,6 +560,10 @@ msgstr "Between {start} and {end} (default)"
 msgid "between {start} and {end}, {days}"
 msgstr "between {start} and {end}, {days}"
 
+#: src/lib/components/dashboard/DashboardTotalStored.svelte
+msgid "Billable storage (on FUTO servers)"
+msgstr "Billable storage (on FUTO servers)"
+
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "billed"
@@ -1109,12 +1113,12 @@ msgstr "Enter your recovery key to confirm you saved it correctly."
 #: src/lib/components/backups/BackupItem.svelte
 #: src/lib/components/dashboard/DashboardRecentBackups.svelte
 #: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
-msgid "Estimated"
-msgstr "Estimated"
+#~ msgid "Estimated"
+#~ msgstr "Estimated"
 
 #: src/lib/components/dashboard/DashboardTotalStored.svelte
-msgid "Estimated {size}"
-msgstr "Estimated {size}"
+#~ msgid "Estimated {size}"
+#~ msgstr "Estimated {size}"
 
 #: src/lib/components/backups/metrics-history/MetricsHistoryModal.svelte
 msgid "Event"
@@ -1789,6 +1793,16 @@ msgstr "Load more"
 #: src/lib/components/backends/dialogs/CreateLocalBackendModal.svelte
 msgid "Local directory to store backups."
 msgstr "Local directory to store backups."
+
+#: src/lib/components/backups/BackupItem.svelte
+#: src/lib/components/dashboard/DashboardRecentBackups.svelte
+#: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
+msgid "Local estimate"
+msgstr "Local estimate"
+
+#: src/lib/components/dashboard/DashboardTotalStored.svelte
+msgid "Local estimate (after dedup/compression): {size}"
+msgstr "Local estimate (after dedup/compression): {size}"
 
 #: src/lib/components/backends/BackendItem.svelte
 #: src/lib/components/backends/dialogs/SelectBackendModal.svelte
@@ -3004,6 +3018,10 @@ msgstr "The backup was stopped before it finished."
 msgid "The invite link sent to {0} will stop working."
 msgstr "The invite link sent to {0} will stop working."
 
+#: src/lib/components/dashboard/DashboardTotalStored.svelte
+msgid "The local estimate counts your backups after dedup and compression; billable storage also includes data not yet pruned, and either figure can be incomplete or out of date."
+msgstr "The local estimate counts your backups after dedup and compression; billable storage also includes data not yet pruned, and either figure can be incomplete or out of date."
+
 #: src/lib/components/settings/SettingsSupportMode.svelte
 msgid "The next backups, cleanups and restores record detailed logs, which you can download from their history. Support mode turns itself off once they have run."
 msgstr "The next backups, cleanups and restores record detailed logs, which you can download from their history. Support mode turns itself off once they have run."
@@ -3143,8 +3161,8 @@ msgid "Total billed storage"
 msgstr "Total billed storage"
 
 #: src/lib/components/dashboard/DashboardTotalStored.svelte
-msgid "Total Stored"
-msgstr "Total Stored"
+#~ msgid "Total Stored"
+#~ msgstr "Total Stored"
 
 #: src/lib/components/backups/BackupStatus.svelte
 #: src/lib/components/util/DeviceFlowAction.svelte

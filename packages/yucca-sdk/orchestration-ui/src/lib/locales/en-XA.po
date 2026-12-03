@@ -560,6 +560,10 @@ msgstr ""
 msgid "between {start} and {end}, {days}"
 msgstr ""
 
+#: src/lib/components/dashboard/DashboardTotalStored.svelte
+msgid "Billable storage (on FUTO servers)"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "billed"
@@ -1109,12 +1113,12 @@ msgstr ""
 #: src/lib/components/backups/BackupItem.svelte
 #: src/lib/components/dashboard/DashboardRecentBackups.svelte
 #: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
-msgid "Estimated"
-msgstr ""
+#~ msgid "Estimated"
+#~ msgstr ""
 
 #: src/lib/components/dashboard/DashboardTotalStored.svelte
-msgid "Estimated {size}"
-msgstr ""
+#~ msgid "Estimated {size}"
+#~ msgstr ""
 
 #: src/lib/components/backups/metrics-history/MetricsHistoryModal.svelte
 msgid "Event"
@@ -1788,6 +1792,16 @@ msgstr ""
 
 #: src/lib/components/backends/dialogs/CreateLocalBackendModal.svelte
 msgid "Local directory to store backups."
+msgstr ""
+
+#: src/lib/components/backups/BackupItem.svelte
+#: src/lib/components/dashboard/DashboardRecentBackups.svelte
+#: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
+msgid "Local estimate"
+msgstr ""
+
+#: src/lib/components/dashboard/DashboardTotalStored.svelte
+msgid "Local estimate (after dedup/compression): {size}"
 msgstr ""
 
 #: src/lib/components/backends/BackendItem.svelte
@@ -3004,6 +3018,10 @@ msgstr ""
 msgid "The invite link sent to {0} will stop working."
 msgstr ""
 
+#: src/lib/components/dashboard/DashboardTotalStored.svelte
+msgid "The local estimate counts your backups after dedup and compression; billable storage also includes data not yet pruned, and either figure can be incomplete or out of date."
+msgstr ""
+
 #: src/lib/components/settings/SettingsSupportMode.svelte
 msgid "The next backups, cleanups and restores record detailed logs, which you can download from their history. Support mode turns itself off once they have run."
 msgstr ""
@@ -3143,8 +3161,8 @@ msgid "Total billed storage"
 msgstr ""
 
 #: src/lib/components/dashboard/DashboardTotalStored.svelte
-msgid "Total Stored"
-msgstr ""
+#~ msgid "Total Stored"
+#~ msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
 #: src/lib/components/util/DeviceFlowAction.svelte
