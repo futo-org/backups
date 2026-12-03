@@ -3,7 +3,7 @@
   import { Badge, Button, Card, Icon } from "@immich/ui";
   import { mdiProgressCheck } from "@mdi/js";
   import { getProvider } from "$lib/providers";
-  import { getBackupOutcome } from "$lib/utils/backup-status";
+  import { getBackupState } from "$lib/utils/backup-status";
   import Section from "../ui/Section.svelte";
   import StackListItem from "../ui/StackListItem.svelte";
   import VisualisationSegmentedBar from "../ui/VisualisationSegmentedBar.svelte";
@@ -28,7 +28,12 @@
           return tally;
         }
 
-        switch (getBackupOutcome(repo.metrics)) {
+        switch (getBackupState(repo).state) {
+          case "running":
+          case "queued": {
+            tally.inProgress++;
+            break;
+          }
           case "never": {
             tally.neverRun++;
             break;
@@ -53,7 +58,15 @@
 
         return tally;
       },
-      { success: 0, offline: 0, warned: 0, failed: 0, incomplete: 0, neverRun: 0 },
+      {
+        success: 0,
+        inProgress: 0,
+        offline: 0,
+        warned: 0,
+        failed: 0,
+        incomplete: 0,
+        neverRun: 0,
+      },
     ),
   );
 </script>
@@ -98,8 +111,13 @@
             color: "var(--immich-ui-success-500)",
           },
           {
+            value: status.inProgress,
+            label: $t`In progress`,
+            color: "var(--immich-ui-primary-400)",
+          },
+          {
             value: status.incomplete,
-            label: $t`In-progress or incomplete`,
+            label: local ? $t`Interrupted` : $t`In-progress or incomplete`,
             color: "var(--immich-ui-info-400)",
           },
           {

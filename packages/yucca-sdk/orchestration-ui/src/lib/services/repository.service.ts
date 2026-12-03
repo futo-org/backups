@@ -13,12 +13,24 @@ import {
   futoBackupsUpdateRepository,
   type InspectedLocalRepositoryDto,
   type LocalRepositoryDto,
+  type RepositoryBackupStateDto,
   type RepositoryCreateRequestDto,
   type RepositoryUpdateRequestDto,
 } from '$lib/fetch-client';
 import { getProvider } from '$lib/providers';
 import { queryClient } from '$lib/query-client';
+import {
+  isJobFinished,
+  type JobCreateEvent,
+  type JobTickEvent,
+  type JobUpdateEvent,
+} from '$lib/services/job.service';
 import { snapshotKeys } from '$lib/services/snapshot.service';
+import {
+  applyBackupJobCreate,
+  applyBackupJobTick,
+  applyBackupJobUpdate,
+} from '$lib/utils/backup-status';
 import { handleError } from '$lib/utils/handle-error';
 import { openUrl } from '$lib/utils/url';
 import { createTicket } from '@futo-org/backups-api-client';
@@ -117,6 +129,59 @@ export const useRepositoryEventHandler = () => {
     },
   };
 };
+
+const updateBackupState = (
+  repositoryId: string,
+  update: (state: RepositoryBackupStateDto) => RepositoryBackupStateDto,
+) =>
+  queryClient.setQueryData(
+    repositoryKeys.all,
+    (data: LocalRepositoryDto[] | undefined) => {
+      const entry = data?.find(({ id }) => id === repositoryId);
+      const backupState = entry?.backupState && update(entry.backupState);
+      if (!data || !backupState || backupState === entry.backupState) {
+        return data;
+      }
+
+      return data.map((repository) =>
+        repository === entry ? { ...repository, backupState } : repository,
+      );
+    },
+  );
+
+const isTrackedBackupJob = (repositoryId: string, jobId: string) =>
+  queryClient
+    .getQueryData<LocalRepositoryDto[]>(repositoryKeys.all)
+    ?.some(
+      ({ id, backupState }) =>
+        id === repositoryId && backupState?.jobId === jobId,
+    ) ?? false;
+
+export const useBackupStateEventHandler = () => ({
+  onJobCreate({ data: { job } }: JobCreateEvent) {
+    updateBackupState(job.repositoryId, (state) =>
+      applyBackupJobCreate(state, job),
+    );
+  },
+  onJobUpdate({ data: { jobId, repositoryId, job } }: JobUpdateEvent) {
+    const tracked = isTrackedBackupJob(repositoryId, jobId);
+    updateBackupState(repositoryId, (state) =>
+      applyBackupJobUpdate(state, jobId, job),
+    );
+
+    if (tracked && isJobFinished(job.status)) {
+      void queryClient.invalidateQueries({
+        queryKey: repositoryKeys.all,
+        exact: true,
+      });
+    }
+  },
+  onJobTick({ data: { jobId, repositoryId, progress } }: JobTickEvent) {
+    updateBackupState(repositoryId, (state) =>
+      applyBackupJobTick(state, jobId, progress),
+    );
+  },
+});
 
 export const useCheckImportRepository = (id: string, backendId: string) =>
   createQuery(

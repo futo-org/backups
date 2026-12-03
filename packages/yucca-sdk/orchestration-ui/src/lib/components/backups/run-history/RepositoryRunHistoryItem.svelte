@@ -2,7 +2,11 @@
   import StackListItem from "$lib/components/ui/StackListItem.svelte";
   import RelativeTime from "$lib/components/util/RelativeTime.svelte";
   import type { JobDto } from "$lib/fetch-client";
-  import { getJobActions, jobKinds } from "$lib/services/job.service";
+  import {
+    getJobActions,
+    handleViewJob,
+    jobKinds,
+  } from "$lib/services/job.service";
   import { Icon } from "@immich/ui";
   import {
     mdiCloudCheckOutline,
@@ -113,7 +117,14 @@
   });
 </script>
 
-<StackListItem title={status.title} color={status.color} actions={[ViewLog, DownloadLog, DownloadSupportLog]}>
+<StackListItem
+  title={status.title}
+  color={status.color}
+  actions={[ViewLog, DownloadLog, DownloadSupportLog]}
+  onclick={job.name === "repository-sync-metrics"
+    ? undefined
+    : () => handleViewJob(job.id)}
+>
   {#snippet icon()}
     <Icon icon={status.icon} />
   {/snippet}

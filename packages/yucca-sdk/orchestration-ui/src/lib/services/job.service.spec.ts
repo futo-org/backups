@@ -6,6 +6,7 @@ import type {
   YuccaJobStatus,
 } from '$lib/fetch-client';
 import {
+  describeProgress,
   getJobProgress,
   getRemainingText,
   useBackupJobMonitor,
@@ -175,5 +176,42 @@ describe('getRemainingText', () => {
         now,
       ),
     ).toBe('About 4M, 1d, 21h remaining');
+  });
+});
+
+describe('describeProgress', () => {
+  const MiB = 1024 * 1024;
+  const uploading = progress({
+    percentDone: 0.43,
+    bytesDone: 430 * MiB,
+    totalBytes: 1000 * MiB,
+    bytesPerSecond: 120 * MiB,
+    estimatedEndAt: endingIn(5 * 60_000),
+  });
+
+  it('describes an upload with its size, speed and time left', () => {
+    expect(describeProgress(uploading, now)).toEqual([
+      '43%',
+      '430 MiB of 1,000 MiB',
+      '120 MiB/s',
+      'About 5m remaining',
+    ]);
+  });
+
+  it('leaves out the percentage and speed when compact', () => {
+    expect(describeProgress(uploading, now, true)).toEqual([
+      '430 MiB of 1,000 MiB',
+      'About 5m remaining',
+    ]);
+  });
+
+  it('says files are being scanned before the upload starts', () => {
+    expect(describeProgress(progress({ scanning: true }), now)).toEqual([
+      'Scanning files…',
+    ]);
+  });
+
+  it('says the backup is preparing before any progress arrives', () => {
+    expect(describeProgress(undefined, now)).toEqual(['Preparing…']);
   });
 });

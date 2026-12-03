@@ -1,4 +1,12 @@
-import type { RepositoryMetricsDto } from '$lib/fetch-client';
+import type {
+  JobDto,
+  JobProgressDto,
+  LocalRepositoryDto,
+  RepositoryBackupStateDto,
+  RepositoryMetricsDto,
+} from '$lib/fetch-client';
+import { getByteUnitString, getLocale } from '@immich/ui';
+import { gt } from 'svelte-i18n-lingui';
 
 export type BackupOutcome =
   'never' | 'complete' | 'warn' | 'incomplete' | 'failed' | 'cancelled';
@@ -28,4 +36,130 @@ export const getBackupOutcome = (
       return 'complete';
     }
   }
+};
+
+export const getBackupState = ({
+  metrics,
+  backupState,
+}: Pick<
+  LocalRepositoryDto,
+  'metrics' | 'backupState'
+>): RepositoryBackupStateDto => {
+  if (backupState) {
+    return backupState;
+  }
+
+  const { lastBackup, lastBackupStatus, lastBackupDuration } = metrics;
+  return {
+    state: getBackupOutcome(metrics),
+    last: lastBackup
+      ? {
+          status: lastBackupStatus ?? 'complete',
+          at: lastBackup,
+          duration: lastBackupDuration ?? undefined,
+        }
+      : undefined,
+  };
+};
+
+export const isBackupActive = (state: RepositoryBackupStateDto) =>
+  state.state === 'running' || state.state === 'queued';
+
+export const applyBackupJobCreate = (
+  state: RepositoryBackupStateDto,
+  job: JobDto,
+): RepositoryBackupStateDto =>
+  job.name === 'repository-backup' && !isBackupActive(state)
+    ? { state: 'queued', jobId: job.id, since: job.queuedAt, last: state.last }
+    : state;
+
+export const applyBackupJobUpdate = (
+  state: RepositoryBackupStateDto,
+  jobId: string,
+  job: Partial<JobDto>,
+  now = new Date(),
+): RepositoryBackupStateDto => {
+  if (state.jobId !== jobId || !job.status || job.status === 'queued') {
+    return state;
+  }
+
+  if (job.status === 'running') {
+    return { ...state, state: 'running', since: job.start ?? state.since };
+  }
+
+  if (state.state !== 'running') {
+    return { state: state.last?.status ?? 'never', last: state.last };
+  }
+
+  const at = job.end ?? now.toISOString();
+  const last = {
+    jobId,
+    status: job.status,
+    at,
+    duration: state.since
+      ? Date.parse(at) - Date.parse(state.since)
+      : undefined,
+  };
+  return { state: job.status, last };
+};
+
+export const applyBackupJobTick = (
+  state: RepositoryBackupStateDto,
+  jobId: string,
+  progress: JobProgressDto,
+): RepositoryBackupStateDto =>
+  state.jobId === jobId && state.state === 'running'
+    ? { ...state, progress }
+    : state;
+
+const formatBytes = (bytes: number) => getByteUnitString(bytes, getLocale());
+
+export const formatSpeed = (progress: JobProgressDto | undefined) =>
+  progress?.bytesPerSecond === undefined || progress.scanning
+    ? undefined
+    : gt({
+        message: '{size}/s',
+        comment: 'Upload speed, for example 120 MiB/s',
+        values: { size: formatBytes(progress.bytesPerSecond) },
+      });
+
+export const formatTransferred = (progress: JobProgressDto | undefined) => {
+  if (progress?.bytesDone === undefined || progress.scanning) {
+    return;
+  }
+
+  if (progress.totalBytes === undefined) {
+    return formatBytes(progress.bytesDone);
+  }
+
+  return gt({
+    message: '{done} of {total}',
+    comment: 'Bytes uploaded out of the total, for example 1.2 GiB of 4.8 GiB',
+    values: {
+      done: formatBytes(progress.bytesDone),
+      total: formatBytes(progress.totalBytes),
+    },
+  });
+};
+
+export const formatPercent = (progress: JobProgressDto | undefined) =>
+  progress && !progress.scanning
+    ? `${Math.round(progress.percentDone * 100)}%`
+    : undefined;
+
+export const getRunningBadgeText = (progress: JobProgressDto | undefined) => {
+  if (!progress) {
+    return gt`Running`;
+  }
+
+  if (progress.scanning) {
+    return gt`Running · Scanning files`;
+  }
+
+  const running = gt({
+    message: 'Running {percent}',
+    values: { percent: formatPercent(progress) },
+  });
+  const speed = formatSpeed(progress);
+  return speed ? `${running} · ${speed}` : running;
 };

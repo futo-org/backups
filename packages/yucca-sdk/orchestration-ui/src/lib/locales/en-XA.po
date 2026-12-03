@@ -100,6 +100,11 @@ msgstr ""
 msgid "{day} (at default time)"
 msgstr ""
 
+#. Bytes uploaded out of the total, for example 1.2 GiB of 4.8 GiB
+#: src/lib/utils/backup-status.ts
+msgid "{done} of {total}"
+msgstr ""
+
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "{done} of {total} done"
 msgstr ""
@@ -174,6 +179,11 @@ msgstr ""
 
 #: src/lib/components/backups/run-history/RepositoryRunHistoryItem.svelte
 msgid "{running} queued"
+msgstr ""
+
+#. Upload speed, for example 120 MiB/s
+#: src/lib/utils/backup-status.ts
+msgid "{size}/s"
 msgstr ""
 
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
@@ -368,7 +378,12 @@ msgid "Backed up with warnings"
 msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
+#: src/lib/components/dashboard/DashboardRecentBackups.svelte
 msgid "Backing up"
+msgstr ""
+
+#: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
+msgid "Backing up · {percent}"
 msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
@@ -479,6 +494,12 @@ msgstr ""
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 msgid "Backup Paths"
+msgstr ""
+
+#: src/lib/components/dashboard/DashboardRecentBackups.svelte
+#: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
+#: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
+msgid "Backup queued"
 msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
@@ -645,7 +666,8 @@ msgstr ""
 msgid "Cancel this restore?"
 msgstr ""
 
-#: src/lib/components/backups/BackupItem.svelte
+#: src/lib/components/backups/BackupStateBadge.svelte
+#: src/lib/components/dashboard/DashboardRecentBackups.svelte
 msgid "Cancelled"
 msgstr ""
 
@@ -1133,7 +1155,7 @@ msgstr ""
 msgid "External libraries"
 msgstr ""
 
-#: src/lib/components/backups/BackupItem.svelte
+#: src/lib/components/backups/BackupStateBadge.svelte
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
 #: src/lib/components/dashboard/DashboardRecentBackups.svelte
 msgid "Failed"
@@ -1583,6 +1605,7 @@ msgid "Import recovery key"
 msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
+#: src/lib/components/dashboard/DashboardBackupHealth.svelte
 msgid "In progress"
 msgstr ""
 
@@ -1618,7 +1641,9 @@ msgstr ""
 msgid "Included: {names}"
 msgstr ""
 
-#: src/lib/components/backups/BackupItem.svelte
+#: src/lib/components/backups/BackupStateBadge.svelte
+#: src/lib/components/dashboard/DashboardBackupHealth.svelte
+#: src/lib/components/dashboard/DashboardRecentBackups.svelte
 msgid "Interrupted"
 msgstr ""
 
@@ -1963,7 +1988,7 @@ msgid "Never (keep all backups)"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/connections/+page.svelte
-#: src/lib/components/backups/BackupItem.svelte
+#: src/lib/components/backups/BackupStateBadge.svelte
 msgid "Never backed up"
 msgstr ""
 
@@ -2296,7 +2321,7 @@ msgstr ""
 msgid "Preparing restore"
 msgstr ""
 
-#: src/lib/components/jobs/JobProgressLabel.svelte
+#: src/lib/services/job.service.ts
 msgid "Preparing…"
 msgstr ""
 
@@ -2358,6 +2383,7 @@ msgstr ""
 msgid "Pruning will stop and will need to be started again."
 msgstr ""
 
+#: src/lib/components/backups/BackupStateBadge.svelte
 #: src/lib/components/backups/run-history/RepositoryRunHistoryItem.svelte
 msgid "Queued"
 msgstr ""
@@ -2648,6 +2674,18 @@ msgstr ""
 msgid "Run times can't be shown because this browser doesn't recognise the {tz} time zone."
 msgstr ""
 
+#: src/lib/utils/backup-status.ts
+msgid "Running"
+msgstr ""
+
+#: src/lib/utils/backup-status.ts
+msgid "Running · Scanning files"
+msgstr ""
+
+#: src/lib/utils/backup-status.ts
+msgid "Running {percent}"
+msgstr ""
+
 #: src/lib/components/settings/SettingsSupportMode.svelte
 msgid "Runs in support mode"
 msgstr ""
@@ -2687,6 +2725,7 @@ msgstr ""
 msgid "Save your recovery key"
 msgstr ""
 
+#: src/lib/services/job.service.ts
 #: src/lib/services/job.service.ts
 msgid "Scanning files…"
 msgstr ""
@@ -2937,7 +2976,7 @@ msgstr ""
 msgid "Subscription"
 msgstr ""
 
-#: src/lib/components/backups/BackupItem.svelte
+#: src/lib/components/backups/BackupStateBadge.svelte
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
 msgid "Successful"
 msgstr ""
@@ -3270,6 +3309,18 @@ msgstr ""
 msgid "View all"
 msgstr ""
 
+#: src/lib/components/backups/BackupStateBadge.svelte
+msgid "View backup log"
+msgstr ""
+
+#: src/lib/components/backups/BackupStateBadge.svelte
+msgid "View backup progress"
+msgstr ""
+
+#: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
+msgid "View details"
+msgstr ""
+
 #: src/lib/components/dashboard/DashboardRecentBackups.svelte
 msgid "View history"
 msgstr ""
@@ -3278,20 +3329,29 @@ msgstr ""
 msgid "View Log"
 msgstr ""
 
+#: src/lib/components/backups/BackupItem.svelte
+#: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
+msgid "View progress"
+msgstr ""
+
 #: src/lib/components/onboarding/steps/OnboardingStepConfirmRecoveryKey.svelte
 #: src/lib/services/immich.integration.service.ts
 msgid "View recovery key"
+msgstr ""
+
+#: src/lib/components/backups/dialogs/ViewStatusModal.svelte
+msgid "Waiting for other tasks to finish"
 msgstr ""
 
 #: src/lib/components/util/DeviceFlowCode.svelte
 msgid "Waiting for you to confirm login..."
 msgstr ""
 
-#: src/lib/components/jobs/JobProgressLabel.svelte
+#: src/lib/components/backups/BackupProgressLine.svelte
 msgid "Waiting to start"
 msgstr ""
 
-#: src/lib/components/backups/BackupItem.svelte
+#: src/lib/components/backups/BackupStateBadge.svelte
 msgid "Warnings"
 msgstr ""
 

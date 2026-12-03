@@ -62,9 +62,72 @@ describe('toImmichBackupStatus', () => {
       expect(toImmichBackupStatus(running, false)).toEqual({
         kind: 'running',
         jobId: 'job-1',
+        queued: jobStatus === 'queued',
       });
     },
   );
+
+  it('reports a first-ever backup as running with its progress, not as never run', () => {
+    const progress = {
+      percentDone: 0.43,
+      scanning: false,
+      bytesPerSecond: 120,
+      currentFiles: [],
+    };
+    const running = {
+      repository: {
+        metrics: { sizeBytes: 0 },
+        backupState: { state: 'running', jobId: 'job-1', progress },
+      },
+      schedule: { paused: false },
+    } as unknown as ImmichBackupStatusDto;
+
+    expect(toImmichBackupStatus(running, false)).toEqual({
+      kind: 'running',
+      jobId: 'job-1',
+      queued: false,
+      progress,
+    });
+  });
+
+  it('follows the backup state over a stale finished job', () => {
+    const running = {
+      ...backedUp,
+      repository: {
+        ...backedUp.repository,
+        backupState: { state: 'running', jobId: 'job-2' },
+      },
+      latestBackupJob: { id: 'job-1', status: 'complete' },
+    } as ImmichBackupStatusDto;
+
+    expect(toImmichBackupStatus(running, false)).toMatchObject({
+      kind: 'running',
+      jobId: 'job-2',
+    });
+  });
+
+  it('reports an interrupted backup even though the metrics still hold an older success', () => {
+    const interrupted = {
+      ...backedUp,
+      repository: {
+        ...backedUp.repository,
+        backupState: {
+          state: 'incomplete',
+          last: {
+            jobId: 'job-2',
+            status: 'incomplete',
+            at: '2026-10-01T12:00:00.000Z',
+          },
+        },
+      },
+    } as ImmichBackupStatusDto;
+
+    expect(toImmichBackupStatus(interrupted, false)).toEqual({
+      kind: 'incomplete',
+      lastBackup: '2026-10-01T12:00:00.000Z',
+      jobId: 'job-2',
+    });
+  });
 
   it('reports the last backup once its job has finished', () => {
     const finished = {

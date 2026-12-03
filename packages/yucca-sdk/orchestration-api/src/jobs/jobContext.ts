@@ -64,6 +64,7 @@ export class JobContext {
           percentDone,
           scanning: !this.scanFinished,
           estimatedEndAt: this.estimateEnd(bytesDone, totalBytes),
+          bytesPerSecond: this.getBytesPerSecond(),
           bytesDone,
           totalBytes,
           currentFiles: status.current_files ?? [],
@@ -85,6 +86,7 @@ export class JobContext {
           percentDone: 1,
           scanning: false,
           estimatedEndAt: undefined,
+          bytesPerSecond: undefined,
           currentFiles: [],
         };
 
@@ -124,7 +126,7 @@ export class JobContext {
 
   private estimateEnd(bytesDone: number | undefined, totalBytes: number | undefined) {
     const now = Date.now();
-    if (bytesDone === undefined || totalBytes === undefined || !this.scanFinished) {
+    if (bytesDone === undefined || !this.scanFinished) {
       this.rate = undefined;
       this.shown = undefined;
       return;
@@ -137,6 +139,11 @@ export class JobContext {
     }
 
     this.rate = sampleUploadRate(this.rate, bytesDone, now);
+    if (totalBytes === undefined) {
+      this.shown = undefined;
+      return;
+    }
+
     const bytesPerMs = getBytesPerMs(this.rate);
     if (bytesPerMs === undefined) {
       return this.progress?.estimatedEndAt;
@@ -144,5 +151,10 @@ export class JobContext {
 
     this.shown = easeRemaining(this.shown, Math.max(totalBytes - bytesDone, 0) / bytesPerMs, now);
     return holdPublishedEnd(this.progress?.estimatedEndAt, this.shown);
+  }
+
+  private getBytesPerSecond() {
+    const bytesPerMs = this.rate && getBytesPerMs(this.rate);
+    return bytesPerMs === undefined ? undefined : Math.round(bytesPerMs * 1000);
   }
 }

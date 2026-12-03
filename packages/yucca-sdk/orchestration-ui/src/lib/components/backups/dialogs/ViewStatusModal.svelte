@@ -11,6 +11,7 @@
     useJob,
     useJobEventHandler,
   } from "$lib/services/job.service";
+  import { formatSpeed, formatTransferred } from "$lib/utils/backup-status";
   import { formatDuration } from "$lib/utils/format";
   import { now } from "$lib/utils/now";
   import {
@@ -164,7 +165,12 @@
       scanning={job?.progress?.scanning}
       start={job?.start}
       {duration}
-      remaining={getRemainingText(job?.progress, $now)}
+      remaining={job?.status === "queued"
+        ? $t`Waiting for other tasks to finish`
+        : getRemainingText(job?.progress, $now)}
+      transfer={[formatTransferred(job?.progress), formatSpeed(job?.progress)]
+        .filter(Boolean)
+        .join(" · ")}
       errors={job?.outcome?.errors}
       currentFiles={job?.progress?.currentFiles}
       onRetry={retry}
