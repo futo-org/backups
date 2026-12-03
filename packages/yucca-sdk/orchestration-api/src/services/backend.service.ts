@@ -135,11 +135,18 @@ export class BackendService {
       throw new BadRequestException('This backend cannot delete repository data');
     }
 
+    if (await this.jobs.isRestoringFromBackend(id)) {
+      throw new ConflictException('A restore from this backend is in progress; wait for it to finish');
+    }
+
     const repositoryIds = new Set(repositories.map((repository) => repository.id));
-    for (const schedule of references.schedules) {
-      const linked = await this.schedules.getRepositoryIds(schedule.id);
-      const remaining = linked.filter((repositoryId) => !repositoryIds.has(repositoryId));
-      await this.scheduleService.applyScheduleUpdate(schedule.id, { repositories: remaining });
+    for (const { id: scheduleId } of references.schedules) {
+      const schedule = await this.schedules.get(scheduleId);
+      if (!schedule) {
+        continue;
+      }
+      const remaining = schedule.repositories.filter((repositoryId) => !repositoryIds.has(repositoryId));
+      await this.scheduleService.applyScheduleUpdate(scheduleId, { repositories: remaining });
     }
 
     for (const repository of repositories) {

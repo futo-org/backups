@@ -251,6 +251,47 @@ describe(JobRepository.name, () => {
     await expect(waiting).rejects.toThrow(JobStatus.Incomplete);
   });
 
+  it('waits for a job running on another instance to stop when cancelling a repository', async () => {
+    const jobs = ctx.module.get(JobRepository);
+    const remoteRepositoryId = randomUUID();
+    const { id } = await ctx.db
+      .insertInto('futo_backups_jobs')
+      .values({
+        name: JobName.RepositorySnapshotForget,
+        repositoryId: remoteRepositoryId,
+        data: { repositoryId: remoteRepositoryId, snapshotId: 'snapshot-1' },
+        status: JobStatus.Running,
+        logFilePath: `logs/jobs/${randomUUID()}.jsonl`,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const cancelRequested = waitForEvent(
+      ctx.events,
+      'JobCancel',
+      (event) => event.type === 'JobCancel' && event.jobId === id,
+    );
+    let returned = false;
+
+    const cancelling = jobs.cancelAll(remoteRepositoryId).then(() => {
+      returned = true;
+    });
+    await cancelRequested;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(returned).toBe(false);
+
+    await ctx.db.updateTable('futo_backups_jobs').set({ status: JobStatus.Cancelled }).where('id', '=', id).execute();
+    await jobs.onEvent({
+      type: 'JobUpdate',
+      jobId: id,
+      repositoryId: remoteRepositoryId,
+      job: { status: JobStatus.Cancelled },
+    });
+    await cancelling;
+
+    expect(returned).toBe(true);
+  });
+
   it('stops its running job as interrupted once it is no longer the leader', async () => {
     const jobs = ctx.module.get(JobRepository);
     const started = blockForgetUntilAborted();

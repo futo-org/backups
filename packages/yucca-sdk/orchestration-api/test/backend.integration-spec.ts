@@ -4,7 +4,7 @@ import { mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { REPOSITORY_DEFAULT_CLOUD_UUID } from '../src/const.js';
-import { BackendType } from '../src/enum.js';
+import { BackendType, JobName, JobStatus } from '../src/enum.js';
 import { BackendRepository } from '../src/repositories/backend.repository.js';
 import { RepositoryRepository } from '../src/repositories/repository.repository.js';
 import { RepositoryIntegrationImmichRepository } from '../src/repositories/repositoryIntegrationImmich.repository.js';
@@ -123,6 +123,45 @@ describe('Backend deletion', () => {
     await expect(ctx.module.get(RepositoryRepository).get(repository.id)).resolves.toBeUndefined();
     await expect(ctx.module.get(ScheduleRepository).getRepositoryIds(schedule.id)).resolves.toEqual([other.id]);
     await expect(readdir(backend.path)).resolves.toEqual(stored);
+  });
+
+  it('keeps the order of the backups left in a schedule it detaches from', async () => {
+    const backend = await createLocalBackend();
+    const first = await createRepository(ctx.backendId, 'First');
+    const detached = await createRepository(backend.id, 'Detached in order');
+    const second = await createRepository(ctx.backendId, 'Second');
+    const schedule = await createSchedule('Ordered', [first.id, detached.id]);
+    await ctx.module
+      .get(ScheduleService)
+      .applyScheduleUpdate(schedule.id, { repositories: [detached.id, second.id, first.id] });
+
+    await ctx.module.get(BackendService).deleteBackend(backend.id, { deleteData: false, detachSchedules: true });
+
+    await expect(ctx.module.get(ScheduleRepository).get(schedule.id)).resolves.toEqual(
+      expect.objectContaining({ repositories: [second.id, first.id] }),
+    );
+  });
+
+  it('refuses to delete a backend while a restore from it is in progress', async () => {
+    const backend = await createLocalBackend();
+    const { id: jobId } = await ctx.db
+      .insertInto('futo_backups_jobs')
+      .values({
+        name: JobName.RepositoryRestoreFromPoint,
+        repositoryId: randomUUID(),
+        data: { repositoryId: randomUUID(), snapshotId: 'snapshot-1', backendId: backend.id, options: {} } as never,
+        status: JobStatus.Running,
+        logFilePath: `logs/jobs/${randomUUID()}.jsonl`,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+
+    await expect(
+      ctx.module.get(BackendService).deleteBackend(backend.id, { deleteData: true, detachSchedules: false }),
+    ).rejects.toThrow(new ConflictException('A restore from this backend is in progress; wait for it to finish'));
+    await expect(ctx.module.get(BackendRepository).getBackend(backend.id)).resolves.toBeDefined();
+
+    await ctx.db.updateTable('futo_backups_jobs').set({ status: JobStatus.Complete }).where('id', '=', jobId).execute();
   });
 
   it('deletes the repository data on the backend when asked', async () => {
