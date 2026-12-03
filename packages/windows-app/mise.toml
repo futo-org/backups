@@ -28,7 +28,7 @@ description = "Build the Velopack installers and update packages of the Windows 
 run = "bash scripts/release.sh"
 
 [tasks."win:update-key"]
-description = "Create the ML-DSA-65 + ECDSA P-256 update signing key pair: mise run win:update-key <private key path>"
+description = "Create the ML-DSA-65 + ECDSA P-384 update signing key pair: mise run win:update-key <private key path>"
 run = "dotnet run scripts/update-key.cs -- generate packaging/update-public-key.txt"
 
 [tasks."win:sign-feeds"]

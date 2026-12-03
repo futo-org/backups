@@ -41,8 +41,8 @@ environment. From then on releases sign their feeds with `mise run win:sign-feed
 refuse a feed whose `.sig` does not verify.
 
 The key is a post-quantum hybrid, ML-DSA-65 (FIPS 204, via BouncyCastle, which works on every supported Windows) with
-ECDSA P-256, laid out like the IETF composite `MLDSA65-ECDSA-P256-SHA512`: both signatures must verify, so the feed
-stays safe while either scheme holds. The public key is the ML-DSA-65 public key followed by the uncompressed P-256
-point, the private key the 32-byte ML-DSA-65 seed followed by the P-256 scalar, and a signature the ML-DSA-65
+ECDSA P-384, laid out like the IETF composite `MLDSA65-ECDSA-P384-SHA512`: both signatures must verify, so the feed
+stays safe while either scheme holds. The public key is the ML-DSA-65 public key followed by the uncompressed P-384
+point, the private key the 32-byte ML-DSA-65 seed followed by the P-384 scalar, and a signature the ML-DSA-65
 signature followed by the DER ECDSA signature, each base64. The feed pins every package's SHA-256, so signing the feed
 covers the packages.

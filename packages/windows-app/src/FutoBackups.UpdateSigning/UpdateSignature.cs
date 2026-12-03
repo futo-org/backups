@@ -11,14 +11,14 @@ public sealed record UpdateKeyPair(string PrivateKey, string PublicKey);
 public static class UpdateSignature
 {
     private const int SeedLength = 32;
-    private const int ScalarLength = 32;
+    private const int ScalarLength = 48;
     private const int MLDsaPublicKeyLength = 1952;
     private const int MLDsaSignatureLength = 3309;
-    private const int EcPointLength = 65;
+    private const int EcPointLength = 97;
 
     private static readonly MLDsaParameters MLDsa65 = MLDsaParameters.ml_dsa_65;
     private static readonly byte[] Prefix = "CompositeAlgorithmSignatures2025"u8.ToArray();
-    private static readonly byte[] Label = "COMPSIG-MLDSA65-ECDSA-P256-SHA512"u8.ToArray();
+    private static readonly byte[] Label = "COMPSIG-MLDSA65-ECDSA-P384-SHA512"u8.ToArray();
 
     public static UpdateKeyPair Generate()
     {
@@ -45,7 +45,7 @@ public static class UpdateSignature
             var signer = MLDsaSigner(forSigning: true, mldsa);
             signer.BlockUpdate(representative, 0, representative.Length);
             var mldsaSignature = signer.GenerateSignature();
-            var ecdsaSignature = ecdsa.SignData(representative, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+            var ecdsaSignature = ecdsa.SignData(representative, HashAlgorithmName.SHA384, DSASignatureFormat.Rfc3279DerSequence);
             return Convert.ToBase64String([.. mldsaSignature, .. ecdsaSignature]);
         }
     }
@@ -72,10 +72,10 @@ public static class UpdateSignature
             var point = keyBytes.AsSpan(MLDsaPublicKeyLength + 1);
             using var ecdsa = ECDsa.Create(new ECParameters
             {
-                Curve = ECCurve.NamedCurves.nistP256,
+                Curve = ECCurve.NamedCurves.nistP384,
                 Q = new ECPoint { X = point[..ScalarLength].ToArray(), Y = point[ScalarLength..].ToArray() },
             });
-            return ecdsa.VerifyData(representative, signatureBytes.AsSpan(MLDsaSignatureLength), HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+            return ecdsa.VerifyData(representative, signatureBytes.AsSpan(MLDsaSignatureLength), HashAlgorithmName.SHA384, DSASignatureFormat.Rfc3279DerSequence);
         }
         catch (Exception error) when (error is ArgumentException or FormatException or CryptographicException or InvalidOperationException)
         {
@@ -97,16 +97,16 @@ public static class UpdateSignature
         var bytes = Convert.FromBase64String(privateKey.Trim());
         if (bytes.Length != SeedLength + ScalarLength)
         {
-            throw new FormatException("an update private key is a base64 ML-DSA-65 seed followed by a P-256 scalar");
+            throw new FormatException("an update private key is a base64 ML-DSA-65 seed followed by a P-384 scalar");
         }
 
-        var ecdsa = ECDsa.Create(new ECParameters { Curve = ECCurve.NamedCurves.nistP256, D = bytes[SeedLength..] });
+        var ecdsa = ECDsa.Create(new ECParameters { Curve = ECCurve.NamedCurves.nistP384, D = bytes[SeedLength..] });
         return (MLDsaPrivateKeyParameters.FromSeed(MLDsa65, bytes[..SeedLength]), ecdsa);
     }
 
     private static byte[] NewEcScalar()
     {
-        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         return ecdsa.ExportParameters(true).D!;
     }
 }
