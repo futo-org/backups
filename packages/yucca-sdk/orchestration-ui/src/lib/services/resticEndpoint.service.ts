@@ -139,7 +139,7 @@ export const getResticEndpointActions = (
       const confirm = await modalManager.showDialog({
         icon: modalIcon(),
         confirmText: t(msg`Rotate`),
-        title: t(msg`Rotate Secret`),
+        title: t(msg`Rotate secret`),
         prompt: t(
           msg`Clients using the current secret will stop working until they are given the new one.`,
         ),
@@ -166,7 +166,7 @@ export const getResticEndpointActions = (
       const confirm = await modalManager.showDialog({
         icon: modalIcon(),
         confirmText: t(msg`Delete`),
-        title: t(msg`Delete Restic Endpoint`),
+        title: t(msg`Delete restic endpoint`),
         prompt: t(
           msg`Clients will no longer be able to reach this endpoint. Its repository and the data in it stay in your FUTO Backups account.`,
         ),

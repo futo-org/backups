@@ -952,6 +952,10 @@ msgstr "Copy repository URL"
 msgid "Copy secret"
 msgstr "Copy secret"
 
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "Copy the repository URL it shows. It already contains the endpoint name and secret."
+msgstr "Copy the repository URL it shows. It already contains the endpoint name and secret."
+
 #: src/lib/services/job.service.ts
 msgid "Could not finish backing up."
 msgstr "Could not finish backing up."
@@ -977,12 +981,16 @@ msgid "Create A New Schedule"
 msgstr "Create A New Schedule"
 
 #: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
-msgid "Create A Restic Endpoint"
-msgstr "Create A Restic Endpoint"
+#~ msgid "Create A Restic Endpoint"
+#~ msgstr "Create A Restic Endpoint"
 
 #: src/lib/components/settings/apiKeys/CreateApiKeyModal.svelte
 msgid "Create An API Key"
 msgstr "Create An API Key"
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "Create an endpoint below. It gets its own repository in your FUTO Backups account and a secret that is shown once."
+msgstr "Create an endpoint below. It gets its own repository in your FUTO Backups account and a secret that is shown once."
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 msgid "Create backup"
@@ -1001,12 +1009,17 @@ msgid "Create new backup"
 msgstr "Create new backup"
 
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
-msgid "Create new restic endpoint"
-msgstr "Create new restic endpoint"
+#~ msgid "Create new restic endpoint"
+#~ msgstr "Create new restic endpoint"
 
 #: src/lib/components/schedules/ScheduleList.svelte
 msgid "Create new schedule"
 msgstr "Create new schedule"
+
+#: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "Create restic endpoint"
+msgstr "Create restic endpoint"
 
 #: src/lib/components/onboarding/SampleOnboarding.svelte
 msgid "Create the recovery key that encrypts your backups, then choose where they are stored."
@@ -1085,8 +1098,12 @@ msgid "Delete repository"
 msgstr "Delete repository"
 
 #: src/lib/services/resticEndpoint.service.ts
-msgid "Delete Restic Endpoint"
-msgstr "Delete Restic Endpoint"
+msgid "Delete restic endpoint"
+msgstr "Delete restic endpoint"
+
+#: src/lib/services/resticEndpoint.service.ts
+#~ msgid "Delete Restic Endpoint"
+#~ msgstr "Delete Restic Endpoint"
 
 #: src/lib/services/schedule.service.ts
 msgid "Delete Schedule"
@@ -2276,8 +2293,12 @@ msgid "No repositories in this schedule yet."
 msgstr "No repositories in this schedule yet."
 
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
-msgid "No restic endpoints yet. Create one to back up another machine with restic through this instance."
-msgstr "No restic endpoints yet. Create one to back up another machine with restic through this instance."
+msgid "No restic endpoints yet."
+msgstr "No restic endpoints yet."
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+#~ msgid "No restic endpoints yet. Create one to back up another machine with restic through this instance."
+#~ msgstr "No restic endpoints yet. Create one to back up another machine with restic through this instance."
 
 #: src/lib/components/schedules/ScheduleList.svelte
 msgid "No schedules yet."
@@ -2378,6 +2399,10 @@ msgstr "on hardware FUTO runs itself."
 #: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
 msgid "On hardware FUTO runs itself."
 msgstr "On hardware FUTO runs itself."
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "On the other computer, set RESTIC_REPOSITORY to that URL and use restic as usual:"
+msgstr "On the other computer, set RESTIC_REPOSITORY to that URL and use restic as usual:"
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsStorage.svelte
 msgid "Once written, backups can't be removed."
@@ -2700,12 +2725,32 @@ msgid "Restart the server during rollback"
 msgstr "Restart the server during rollback"
 
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
-msgid "Restic Endpoints"
-msgstr "Restic Endpoints"
+msgid "restic asks for a repository password. It encrypts the data on that computer and is never sent to this server or FUTO Backups, so keep it safe: nobody can recover it. Run restic init only once, for a new repository."
+msgstr "restic asks for a repository password. It encrypts the data on that computer and is never sent to this server or FUTO Backups, so keep it safe: nobody can recover it. Run restic init only once, for a new repository."
 
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
-msgid "Restic endpoints are not enabled on this instance. Set YUCCA_RESTIC_ENDPOINTS_LISTEN to turn them on."
-msgstr "Restic endpoints are not enabled on this instance. Set YUCCA_RESTIC_ENDPOINTS_LISTEN to turn them on."
+msgid "Restic endpoints"
+msgstr "Restic endpoints"
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+#~ msgid "Restic Endpoints"
+#~ msgstr "Restic Endpoints"
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+#~ msgid "Restic endpoints are not enabled on this instance. Set YUCCA_RESTIC_ENDPOINTS_LISTEN to turn them on."
+#~ msgstr "Restic endpoints are not enabled on this instance. Set YUCCA_RESTIC_ENDPOINTS_LISTEN to turn them on."
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "Restic endpoints are turned off on this server. Set YUCCA_RESTIC_ENDPOINTS_LISTEN (for example 0.0.0.0:22677), publish that port and restart to turn them on."
+msgstr "Restic endpoints are turned off on this server. Set YUCCA_RESTIC_ENDPOINTS_LISTEN (for example 0.0.0.0:22677), publish that port and restart to turn them on."
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "Restic endpoints let other computers back up to FUTO Backups through this server with the standard restic command-line tool, without installing FUTO Backups on them. Use one per computer or per backup."
+msgstr "Restic endpoints let other computers back up to FUTO Backups through this server with the standard restic command-line tool, without installing FUTO Backups on them. Use one per computer or per backup."
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+msgid "Restic endpoints store their data in FUTO Backups. Log in with FUTO Backups under Configure to use them."
+msgstr "Restic endpoints store their data in FUTO Backups. Log in with FUTO Backups under Configure to use them."
 
 #: src/lib/components/backups/run-history/RepositoryRunHistoryItem.svelte
 msgid "restore"
@@ -2886,12 +2931,13 @@ msgid "Rotate"
 msgstr "Rotate"
 
 #: src/lib/services/resticEndpoint.service.ts
+#: src/lib/services/resticEndpoint.service.ts
 msgid "Rotate secret"
 msgstr "Rotate secret"
 
 #: src/lib/services/resticEndpoint.service.ts
-msgid "Rotate Secret"
-msgstr "Rotate Secret"
+#~ msgid "Rotate Secret"
+#~ msgstr "Rotate Secret"
 
 #: src/lib/services/resticEndpoint.service.ts
 msgid "Rotated the secret of \"{name}\""
@@ -3312,8 +3358,12 @@ msgid "The repository password restic asks for is separate: it encrypts your dat
 msgstr "The repository password restic asks for is separate: it encrypts your data on the client and is never sent to this server or FUTO Backups."
 
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
-msgid "The restic endpoint listener is not running. Connect this instance to FUTO Backups and check the server logs."
-msgstr "The restic endpoint listener is not running. Connect this instance to FUTO Backups and check the server logs."
+msgid "The restic endpoint listener is not running, so clients cannot connect. Check the server logs."
+msgstr "The restic endpoint listener is not running, so clients cannot connect. Check the server logs."
+
+#: src/lib/components/resticEndpoints/ResticEndpointList.svelte
+#~ msgid "The restic endpoint listener is not running. Connect this instance to FUTO Backups and check the server logs."
+#~ msgstr "The restic endpoint listener is not running. Connect this instance to FUTO Backups and check the server logs."
 
 #: src/lib/components/backups/dialogs/CancelJobModal.svelte
 msgid "The restore will stop and will need to be started again."

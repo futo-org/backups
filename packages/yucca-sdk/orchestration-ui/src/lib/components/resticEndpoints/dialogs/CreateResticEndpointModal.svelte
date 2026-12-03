@@ -20,7 +20,9 @@
   import { t } from "svelte-i18n-lingui";
 
   type Props = {
-    onClose: (created?: ResticEndpointSecretResponseDto) => void;
+    onClose: (
+      created?: ResticEndpointSecretResponseDto & { newRepository: boolean },
+    ) => void;
   };
 
   const { onClose }: Props = $props();
@@ -62,12 +64,15 @@
       existing
         ? { name, repositoryId: existing.id }
         : { name, appendOnly },
-      { onSuccess: (created) => onClose(created) },
+      {
+        onSuccess: (created) =>
+          onClose({ ...created, newRepository: !existing }),
+      },
     );
 </script>
 
 <FormModal icon={modalIcon()}
-  title={$t`Create A Restic Endpoint`}
+  title={$t`Create restic endpoint`}
   size="large"
   disabled={!namePattern.test(name) || mutation.isPending}
   {onSubmit}
