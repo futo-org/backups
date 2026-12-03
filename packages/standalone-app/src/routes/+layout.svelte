@@ -1,18 +1,23 @@
 <script lang="ts">
   import { version } from '$app/environment';
+  import { beforeNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { configureYucca, OnboardingGate, YuccaContext } from '@futo-org/backups-orchestrator-ui';
   import {
     AppShell,
     AppShellHeader,
     AppShellSidebar,
+    HStack,
+    IconButton,
     NavbarItem,
     Text,
     ThemeSwitcher,
     toastManager,
   } from '@immich/ui';
+  import { mdiMenu } from '@mdi/js';
   import { resolve } from '$app/paths';
   import { nav } from '$lib/nav';
+  import { sidebarStore } from '$lib/sidebar.svelte';
   import './layout.css';
 
   const { children } = $props();
@@ -23,7 +28,7 @@
     class: 'fixed top-0 right-0 flex flex-col items-end justify-end gap-2 p-4',
   });
 
-  let sidebarOpen = $state(true);
+  beforeNavigate(() => sidebarStore.reset());
 </script>
 
 <svelte:head><title>FUTO Backups</title></svelte:head>
@@ -33,16 +38,29 @@
     <AppShell>
       <AppShellHeader>
         <div class="flex w-full items-center justify-between px-4 py-2">
-          <div class="flex items-baseline gap-2">
-            <Text class="text-2xl font-bold">FUTO Backups</Text>
-            <Text size="small" color="muted">v{version}</Text>
-          </div>
+          <HStack gap={2}>
+            <IconButton
+              icon={mdiMenu}
+              aria-label="Toggle navigation"
+              aria-expanded={sidebarStore.isOpen}
+              aria-controls="standalone-nav"
+              variant="ghost"
+              color="secondary"
+              shape="round"
+              class="md:hidden"
+              onclick={() => sidebarStore.toggle()}
+            />
+            <div class="flex items-baseline gap-2">
+              <Text class="text-xl font-bold sm:text-2xl">FUTO Backups</Text>
+              <Text size="small" color="muted">v{version}</Text>
+            </div>
+          </HStack>
           <ThemeSwitcher size="medium" color="secondary" />
         </div>
       </AppShellHeader>
 
-      <AppShellSidebar bind:open={sidebarOpen}>
-        <div class="pt-4 pr-2">
+      <AppShellSidebar bind:open={sidebarStore.isOpen}>
+        <nav id="standalone-nav" class="pt-4 pr-2" aria-label="Main" inert={!sidebarStore.isOpen}>
           {#each nav as item (item.id)}
             <NavbarItem
               href={resolve(item.id)}
@@ -51,14 +69,24 @@
               active={page.route.id === item.id}
             />
           {/each}
-        </div>
+        </nav>
       </AppShellSidebar>
 
-      <div class="m-auto flex max-w-6xl flex-col gap-2 p-4">
+      {#if sidebarStore.isOpen}
+        <button
+          type="button"
+          aria-label="Close navigation"
+          tabindex="-1"
+          class="fixed inset-0 z-20 bg-black/40 md:hidden"
+          onclick={() => sidebarStore.toggle()}
+        ></button>
+      {/if}
+
+      <main class="m-auto flex max-w-6xl flex-col gap-2 p-4">
         <OnboardingGate onExit={() => location.reload()}>
           {@render children()}
         </OnboardingGate>
-      </div>
+      </main>
     </AppShell>
   </YuccaContext>
 </div>
