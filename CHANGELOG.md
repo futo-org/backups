@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.32.0](https://github.com/futo-org/backups/compare/v1.31.0...v1.32.0) (2026-12-03)
+
+
+### Features
+
+* delete storage backends and connections ([#448](https://github.com/futo-org/backups/issues/448)) ([b88237e](https://github.com/futo-org/backups/commit/b88237ea48354def4156b9fe1d03dd3aafde2565))
+* **standalone:** bind repositories as restore-only ([#443](https://github.com/futo-org/backups/issues/443)) ([3690201](https://github.com/futo-org/backups/commit/369020178b5e41f2a7346254b05972b8a5acda1b))
+* **standalone:** import repositories created elsewhere with their key ([#438](https://github.com/futo-org/backups/issues/438)) ([73731b2](https://github.com/futo-org/backups/commit/73731b2416ee082dca81b0370303056cc15e73a8))
+* **standalone:** per-backup excludes, PUID/PGID and grouped unreadable-path warnings ([#450](https://github.com/futo-org/backups/issues/450)) ([8a40416](https://github.com/futo-org/backups/commit/8a40416149e42a7dc6389de67423290ddc8dfb16))
+* **standalone:** resume interrupted backups after restarts ([#452](https://github.com/futo-org/backups/issues/452)) ([76318b6](https://github.com/futo-org/backups/commit/76318b60056a35d52e1e5acb75c906d757102834))
+* **standalone:** show live backup state with progress, speed and ETA ([#447](https://github.com/futo-org/backups/issues/447)) ([edb2904](https://github.com/futo-org/backups/commit/edb2904f6fd0e0e96f4b2fc53ce01c71c7cb7914))
+* **standalone:** UI polish pass ([#455](https://github.com/futo-org/backups/issues/455)) ([71a8b74](https://github.com/futo-org/backups/commit/71a8b74e29594a648db7933c8cbbeaecc6893eed))
+
+
+### Bug Fixes
+
+* drop the storage estimate and size restic endpoints from the meter ([#446](https://github.com/futo-org/backups/issues/446)) ([75ad647](https://github.com/futo-org/backups/commit/75ad64753c26fe92b7d34125b257e00395edbd5c))
+* **orchestration-ui:** path picker save guard, restore browser layout, rollback confirm, import unreadable reasons ([#445](https://github.com/futo-org/backups/issues/445)) ([b669beb](https://github.com/futo-org/backups/commit/b669beb709e359d33fb781bba4a36b796a52e529))
+
+
+### Tests
+
+* **yucca sdk:** drop duplicate makeJob key and fix spec types from [#450](https://github.com/futo-org/backups/issues/450) ([#453](https://github.com/futo-org/backups/issues/453)) ([aa4068a](https://github.com/futo-org/backups/commit/aa4068a96812c0cb44bfd22e0f48fdbb2f958b2c))
+* **yucca sdk:** run backupFromHost restic in UTC so --time matches ([#454](https://github.com/futo-org/backups/issues/454)) ([1d4668d](https://github.com/futo-org/backups/commit/1d4668db6a2261ffba7a5714787ee738841a8b6d))
+
 ## [1.31.0](https://github.com/futo-org/backups/compare/v1.30.0...v1.31.0) (2026-12-03)
 
 
