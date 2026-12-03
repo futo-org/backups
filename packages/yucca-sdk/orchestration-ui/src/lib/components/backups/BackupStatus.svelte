@@ -29,7 +29,6 @@
   import { msg, plural, t } from "svelte-i18n-lingui";
 
   type Props = {
-    title: string;
     type: BackupStatusType;
     state: BackupStatusState;
     progress?: number;
@@ -48,7 +47,6 @@
   };
 
   const {
-    title,
     type,
     state: backupState,
     progress = 0,
@@ -163,18 +161,6 @@
 
   const announcement = $derived(backupState === "running" ? phase : headline);
 
-  const titleColor = $derived(
-    backupState === "complete"
-      ? "success"
-      : backupState === "warned" ||
-        backupState === "cancelled" ||
-        backupState === "interrupted"
-        ? "warning"
-        : backupState === "failed"
-          ? "danger"
-          : "primary",
-  );
-
   const warningCount = $derived(errors.length + (unreadable.length > 0 ? 1 : 0));
 
   const terminal = $derived(
@@ -187,41 +173,37 @@
 </script>
 
 <Stack gap={4}>
-  <Stack gap={2}>
-    <Heading tag="h2" size="medium" color={titleColor} fontWeight="bold">{title}</Heading>
+  <Stack gap={1}>
+    <Heading tag="h3" size="small">{headline}</Heading>
+    <p role="status" class="sr-only">{announcement}</p>
 
-    <Stack gap={1}>
-      <Heading tag="h3" size="small">{headline}</Heading>
-      <p role="status" class="sr-only">{announcement}</p>
-
-      {#if backupState === "running" && remaining}
-        <Text>{remaining}</Text>
-        {#if transfer}
-          <Text color="muted" class="tabular-nums">{transfer}</Text>
-        {/if}
-      {:else if backupState === "running" && start}
-        <Text color="muted">{$t`Started`} <RelativeTime time={start} /></Text>
-      {:else if backupState === "failed"}
-        <Text color="muted">{$t(reassurance[type])}</Text>
-      {:else if duration}
-        <Text color="muted">
-          {$t({ message: "Completed in {duration}", values: { duration } })}
-        </Text>
+    {#if backupState === "running" && remaining}
+      <Text>{remaining}</Text>
+      {#if transfer}
+        <Text color="muted" class="tabular-nums">{transfer}</Text>
       {/if}
+    {:else if backupState === "running" && start}
+      <Text color="muted">{$t`Started`} <RelativeTime time={start} /></Text>
+    {:else if backupState === "failed"}
+      <Text color="muted">{$t(reassurance[type])}</Text>
+    {:else if duration}
+      <Text color="muted">
+        {$t({ message: "Completed in {duration}", values: { duration } })}
+      </Text>
+    {/if}
 
-      {#if resumed}
-        <Text color="muted">{$t`Resumed after interruption`}</Text>
-      {/if}
+    {#if resumed}
+      <Text color="muted">{$t`Resumed after interruption`}</Text>
+    {/if}
 
-      {#if backupState === "warned" && warningCount > 0}
-        <Text color="warning">
-          {$plural(warningCount, {
-            one: "Completed with # warning.",
-            other: "Completed with # warnings.",
-          })}
-        </Text>
-      {/if}
-    </Stack>
+    {#if backupState === "warned" && warningCount > 0}
+      <Text color="warning">
+        {$plural(warningCount, {
+          one: "Completed with # warning.",
+          other: "Completed with # warnings.",
+        })}
+      </Text>
+    {/if}
   </Stack>
 
   {#if !terminal}

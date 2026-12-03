@@ -4,6 +4,7 @@
     type BackupStatusState,
     type BackupStatusType,
   } from "$lib/components/backups/BackupStatus.svelte";
+  import BackupStatusHeader from "$lib/components/backups/BackupStatusHeader.svelte";
   import OnEvents from "$lib/components/util/OnEvents.svelte";
   import {
     getRemainingText,
@@ -16,15 +17,10 @@
   import { formatDuration } from "$lib/utils/format";
   import { now } from "$lib/utils/now";
   import {
-    CloseButton,
     FormatBytes,
-    Heading,
-    HStack,
     Modal,
     ModalBody,
     ModalHeader,
-    Scrollable,
-    Stack,
     Text,
   } from "@immich/ui";
   import { DateTime } from "luxon";
@@ -152,14 +148,11 @@
   class="[&>div>div:first-child]:border-b-0 [&>div>div:first-child]:px-8 [&>div>div:first-child]:pb-0"
 >
   <ModalHeader>
-    <HStack fullWidth class="justify-end">
-      <CloseButton onclick={onClose} />
-    </HStack>
+    <BackupStatusHeader {title} state={backupState} {onClose} />
   </ModalHeader>
 
   <ModalBody class="px-8 pt-2 pb-8">
     <BackupStatus
-      {title}
       {type}
       state={backupState}
       progress={job?.progress?.percentDone ?? (summary ? 1 : 0)}

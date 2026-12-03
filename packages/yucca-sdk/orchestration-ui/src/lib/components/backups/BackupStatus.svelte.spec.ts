@@ -10,7 +10,6 @@ const unreadable = Array.from({ length: 2928 }, (_, index) => ({
 
 it('groups the files a backup could not read behind one expandable warning', async () => {
   await render(BackupStatus, {
-    title: 'Backup completed with warnings',
     type: 'backup',
     state: 'warned',
     errors: ['Database dump failed'],
@@ -39,7 +38,6 @@ it('groups the files a backup could not read behind one expandable warning', asy
 
 it('shows a warning for unreadable files even without other errors', async () => {
   await render(BackupStatus, {
-    title: 'Backup completed with warnings',
     type: 'backup',
     state: 'warned',
     unreadable: unreadable.slice(0, 1),
