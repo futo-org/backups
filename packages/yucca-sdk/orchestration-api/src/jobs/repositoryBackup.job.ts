@@ -13,6 +13,7 @@ import { ResticRepository } from '../repositories/restic.repository.js';
 import { RepositoryService } from '../services/repository.service.js';
 import { TelemetryService } from '../services/telemetry.service.js';
 import { assertWritable, getTaskStatus, TaskWarningsError } from '../utils/errors.js';
+import { buildExcludeScopes } from '../utils/exclude.js';
 import { getSelectedImmichLibraries } from '../utils/immich.js';
 import type { JobHandler } from '../utils/types.js';
 import { JobContext } from './jobContext.js';
@@ -46,7 +47,7 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
 
     assertWritable(repository);
 
-    const { backendId, remoteId, retentionPolicy } = repository;
+    const { backendId, remoteId, retentionPolicy, excludePaths, excludePatterns } = repository;
     const { backend } = await this.repositoryService.getBackendOrThrow(backendId);
     const { endpoint, key, placement } = await this.repositoryService.getResticParameters(repositoryId);
 
@@ -67,16 +68,25 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
       const warnings: Error[] = [];
       const tags = [];
 
-      const { databaseHooks, statePath, immichIntegration: immichState } = this.moduleConfig.get();
+      const { databaseHooks, statePath, cachePath, immichIntegration: immichState } = this.moduleConfig.get();
       const immichIntegration = await this.repositoryIntegrationImmich.get();
       const pathsIncludeState = paths.some((path) => !relative(resolve(path), resolve(statePath)).startsWith('..'));
       const dumpDatabase = repositoryId === immichIntegration?.id || pathsIncludeState;
-      const excludeScopes =
+      const libraries =
         repositoryId === immichIntegration?.id && immichState
           ? getSelectedImmichLibraries(immichIntegration.configuration.libraries, immichState.libraries).map(
               ({ importPaths, exclusionPatterns }) => ({ paths: importPaths, patterns: exclusionPatterns }),
             )
           : [];
+      const excludeScopes = buildExcludeScopes({
+        paths,
+        excludePaths,
+        excludePatterns,
+        libraries,
+        cachePath,
+        includedStatePath: pathsIncludeState ? statePath : undefined,
+        skipKnownDirectories: await this.restic.supportsScopedExcludes(),
+      });
       if (databaseHooks && dumpDatabase) {
         this.telemetry.submitStructuredLog('Creating database backup', {
           repositoryId,

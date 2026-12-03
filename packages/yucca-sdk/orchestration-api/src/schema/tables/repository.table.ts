@@ -30,4 +30,10 @@ export class RepositoryTable {
 
   @Column({ type: 'boolean', default: false })
   restoreOnly!: Generated<boolean>;
+
+  @Column({ type: 'text', array: true, default: () => "'{}'::text[]" })
+  excludePaths!: Generated<string[]>;
+
+  @Column({ type: 'text', array: true, default: () => "'{}'::text[]" })
+  excludePatterns!: Generated<string[]>;
 }

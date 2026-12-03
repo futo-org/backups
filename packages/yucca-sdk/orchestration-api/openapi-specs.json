@@ -2576,6 +2576,20 @@
               "type": "string"
             }
           },
+          "excludePaths": {
+            "description": "Files and folders left out of the backup",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludePatterns": {
+            "description": "Glob patterns matched against absolute paths; a bare name matches at any depth",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "retentionPolicy": {
             "allOf": [
               {
@@ -2831,6 +2845,13 @@
               "type": "string"
             }
           },
+          "unreadable": {
+            "description": "Files and folders a backup could not read, each listed once",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobUnreadablePathDto"
+            }
+          },
           "summary": {
             "$ref": "#/components/schemas/JobSummaryDto"
           },
@@ -2840,6 +2861,21 @@
         },
         "required": [
           "errors"
+        ]
+      },
+      "JobUnreadablePathDto": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "message"
         ]
       },
       "JobSummaryDto": {
@@ -3246,6 +3282,20 @@
               "type": "string"
             }
           },
+          "excludePaths": {
+            "description": "Files and folders left out of the backup",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludePatterns": {
+            "description": "Glob patterns matched against absolute paths; a bare name matches at any depth",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "retentionPolicy": {
             "allOf": [
               {
@@ -3438,6 +3488,20 @@
             "type": "boolean"
           },
           "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludePaths": {
+            "description": "Files and folders left out of the backup",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludePatterns": {
+            "description": "Glob patterns matched against absolute paths; a bare name matches at any depth",
             "type": "array",
             "items": {
               "type": "string"

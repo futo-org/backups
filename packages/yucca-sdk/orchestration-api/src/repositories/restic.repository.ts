@@ -1,6 +1,7 @@
 import {
   backup,
   type BackupMessage,
+  features,
   forget,
   init,
   keyList,
@@ -17,6 +18,7 @@ import { Injectable } from '@nestjs/common';
 import type { ChildProcess } from 'node:child_process';
 import { RepositorySnapshotRestoreRequestDto } from '../dto/repository.dto.js';
 import { explainMissingRestic, ResticNotFoundError } from '../utils/errors.js';
+import type { ExcludeScope } from '../utils/exclude.js';
 import { createSampledLogWriter, RetentionPolicy } from '../utils/restic.js';
 import { ConfigRepository, ResticKey, ResticPlacement, toResticPassword } from './config.repository.js';
 import { ModuleConfigRepository } from './moduleConfig.repository.js';
@@ -74,7 +76,7 @@ export class ResticRepository {
     tags: string[] = [],
     parent?: string,
     totalKnown = false,
-    excludeScopes: { paths: string[]; patterns: string[] }[] = [],
+    excludeScopes: ExcludeScope[] = [],
   ) {
     const write = createSampledLogWriter(log);
     const { connections, packSizeMib } = await this.config.getResticOptions(placement);
@@ -116,6 +118,13 @@ export class ResticRepository {
       () => false,
     );
     return futoBuild ? DEFAULT_WALK_CONCURRENCY : undefined;
+  }
+
+  async supportsScopedExcludes() {
+    return await this.version().then(
+      (info) => features(info).iexcludeScopedGlob,
+      () => false,
+    );
   }
 
   async isAvailable() {

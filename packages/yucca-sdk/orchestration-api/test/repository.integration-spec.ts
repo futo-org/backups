@@ -282,7 +282,7 @@ describe('Repository', () => {
         ['yucca.v1.immichBackupFileName=dump.sql.gz'],
         undefined,
         false,
-        [],
+        expect.any(Array),
       );
     });
 
@@ -338,7 +338,7 @@ describe('Repository', () => {
         [],
         undefined,
         false,
-        [],
+        expect.any(Array),
       );
     });
 

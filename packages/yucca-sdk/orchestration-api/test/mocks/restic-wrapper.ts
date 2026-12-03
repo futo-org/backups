@@ -10,6 +10,7 @@ export const keyList = jest.fn();
 export const prune = jest.fn();
 export const unlock = jest.fn();
 export const version = Promise.resolve({ version: '0.0.0' });
+export const features = jest.fn(() => ({ walkConcurrency: false, iexcludeScopedGlob: false }));
 
 export class TryParseError extends Error {
   error: unknown[] | string = [];

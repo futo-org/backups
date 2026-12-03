@@ -153,6 +153,10 @@ msgstr "{num, plural, one {# backup removed} other {# backups removed}}"
 msgid "{num, plural, one {# backup} other {# backups}}"
 msgstr "{num, plural, one {# backup} other {# backups}}"
 
+#: src/lib/components/backups/UnreadablePaths.svelte
+msgid "{num, plural, one {# file couldn't be read} other {# files couldn't be read}}"
+msgstr "{num, plural, one {# file couldn't be read} other {# files couldn't be read}}"
+
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
 msgid "{num, plural, one {# file} other {# files}}"
 msgstr "{num, plural, one {# file} other {# files}}"
@@ -215,6 +219,10 @@ msgstr "A folder on this computer."
 msgid "A memorable name for this backup"
 msgstr "A memorable name for this backup"
 
+#: src/lib/components/backups/ExcludeField.svelte
+msgid "A name like node_modules matches at any depth. Patterns starting with / match from the root."
+msgstr "A name like node_modules matches at any depth. Patterns starting with / match from the root."
+
 #: src/lib/services/job.service.ts
 msgid "About {duration} remaining"
 msgstr "About {duration} remaining"
@@ -248,6 +256,10 @@ msgstr "Add more files"
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 msgid "Add path"
 msgstr "Add path"
+
+#: src/lib/components/backups/ExcludeField.svelte
+msgid "Add pattern"
+msgstr "Add pattern"
 
 #: src/lib/components/backups/RetentionPolicyField.svelte
 msgid "After 15 days"
@@ -700,6 +712,10 @@ msgstr "Choose libraries"
 msgid "Choose paths"
 msgstr "Choose paths"
 
+#: src/lib/components/backups/ExcludeField.svelte
+msgid "Choose paths to exclude"
+msgstr "Choose paths to exclude"
+
 #: src/lib/components/backups/dialogs/RestoreSnapshotModal.svelte
 msgid "Choose target folder"
 msgstr "Choose target folder"
@@ -1145,6 +1161,19 @@ msgstr "Enter your recovery key to confirm you saved it correctly."
 #: src/lib/components/backups/metrics-history/MetricsHistoryModal.svelte
 msgid "Event"
 msgstr "Event"
+
+#: src/lib/components/backups/ExcludeField.svelte
+#: src/lib/components/backups/ExcludeField.svelte
+msgid "Exclude"
+msgstr "Exclude"
+
+#: src/lib/components/backups/ExcludeField.svelte
+msgid "Exclude more paths"
+msgstr "Exclude more paths"
+
+#: src/lib/components/backups/ExcludeField.svelte
+msgid "Exclude pattern"
+msgstr "Exclude pattern"
 
 #: src/lib/components/backends/dialogs/SelectBackendModal.svelte
 msgid "Existing Local Storage"
@@ -1770,6 +1799,10 @@ msgstr "Leave"
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Leave family"
 msgstr "Leave family"
+
+#: src/lib/components/backups/ExcludeField.svelte
+msgid "Leave out files and folders inside your backup paths, or anything matching a pattern."
+msgstr "Leave out files and folders inside your backup paths, or anything matching a pattern."
 
 #: src/lib/services/job.service.ts
 msgid "Less than a minute remaining"
@@ -2447,6 +2480,10 @@ msgstr "Remove {name}"
 msgid "Remove {path}"
 msgstr "Remove {path}"
 
+#: src/lib/components/backups/ExcludeField.svelte
+msgid "Remove {pattern}"
+msgstr "Remove {pattern}"
+
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Remove from family"
 msgstr "Remove from family"
@@ -2796,6 +2833,10 @@ msgstr "Select Backup"
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 msgid "Select files and folders to include in this backup."
 msgstr "Select files and folders to include in this backup."
+
+#: src/lib/components/backups/ExcludeField.svelte
+msgid "Select files and folders to leave out of this backup."
+msgstr "Select files and folders to leave out of this backup."
 
 #: src/lib/components/backups/dialogs/RestoreSnapshotModal.svelte
 msgid "Select files instead"

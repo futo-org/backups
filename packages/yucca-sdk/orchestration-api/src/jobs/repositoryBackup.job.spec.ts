@@ -26,6 +26,8 @@ describe(RepositoryBackupJob.name, () => {
         backendId: 'backend-1',
         remoteId: 'remote-1',
         retentionPolicy: null,
+        excludePaths: [],
+        excludePatterns: [],
       }),
     };
     const repositoryPaths = { get: jest.fn<() => Promise<string[]>>().mockResolvedValue(['/data']) };
@@ -57,6 +59,7 @@ describe(RepositoryBackupJob.name, () => {
       repositories,
       immichIntegration,
       moduleConfig,
+      repositories,
     };
   };
 
@@ -184,16 +187,62 @@ describe(RepositoryBackupJob.name, () => {
 
     await job.run({ repositoryId: 'repository-1' }, context);
 
-    expect(restic.backup.mock.calls[0][9]).toEqual([{ paths: ['/photos'], patterns: ['**/@eaDir/**'] }]);
+    expect(restic.backup.mock.calls[0][9]).toEqual(
+      expect.arrayContaining([{ paths: ['/photos'], patterns: expect.arrayContaining(['**/@eaDir/**']) }]),
+    );
+    expect(restic.backup.mock.calls[0][9]).not.toContainEqual(
+      expect.objectContaining({ patterns: expect.arrayContaining(['**/*.pdf']) }),
+    );
   });
 
-  it('excludes nothing from repositories outside the Immich integration', async () => {
+  it('applies no Immich library exclusions to repositories outside the Immich integration', async () => {
     const { job, restic, context, immichIntegration, moduleConfig } = makeJob();
     immichIntegration.get.mockResolvedValue({ id: 'repository-2', configuration: { libraries: ['all'] } });
     moduleConfig.get.mockReturnValue(immichLibraries);
+    restic.supportsScopedExcludes.mockResolvedValue(false);
 
     await job.run({ repositoryId: 'repository-1' }, context);
 
-    expect(restic.backup.mock.calls[0][9]).toEqual([]);
+    expect(restic.backup.mock.calls[0][9]).toEqual([{ paths: ['/data'], patterns: [] }]);
+  });
+
+  it('excludes the paths and patterns configured on the backup', async () => {
+    const { job, restic, context, repositories } = makeJob();
+    repositories.get.mockResolvedValue({
+      id: 'repository-1',
+      backendId: 'backend-1',
+      remoteId: 'remote-1',
+      retentionPolicy: null,
+      excludePaths: ['/data/tmp'],
+      excludePatterns: ['node_modules'],
+    });
+    restic.supportsScopedExcludes.mockResolvedValue(false);
+
+    await job.run({ repositoryId: 'repository-1' }, context);
+
+    expect(restic.backup.mock.calls[0][9]).toEqual([{ paths: ['/data'], patterns: ['/data/tmp', '**/node_modules'] }]);
+  });
+
+  it('skips the caches of other backups and its own when restic can scope exclusions', async () => {
+    const { job, restic, context, moduleConfig } = makeJob();
+    moduleConfig.get.mockReturnValue({ statePath: '/state', cachePath: '/cache' });
+
+    await job.run({ repositoryId: 'repository-1' }, context);
+
+    expect(restic.backup.mock.calls[0][9]).toEqual([
+      { paths: ['/data'], patterns: expect.arrayContaining(['**/restic-cache', '**/.yucca', '/cache']) },
+    ]);
+  });
+
+  it('keeps its own state when the backup includes it', async () => {
+    const { job, restic, context, moduleConfig } = makeJob();
+    moduleConfig.get.mockReturnValue({ statePath: '/data/.yucca' });
+
+    await job.run({ repositoryId: 'repository-1' }, context);
+
+    expect(restic.backup.mock.calls[0][9]).toContainEqual({
+      paths: ['/data/.yucca'],
+      patterns: expect.not.arrayContaining(['**/.yucca']),
+    });
   });
 });

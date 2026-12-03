@@ -1,13 +1,15 @@
+import { ResticBackupCommandCouldNotReadSourceDataError } from '@futo-org/restic-wrapper';
 import { jest } from '@jest/globals';
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { setTimeout } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { ResticNotFoundError } from '../utils/errors.js';
+import { buildExcludeScopes } from '../utils/exclude.js';
 import type { SupportLogLine } from '../utils/supportLogShipper.js';
 import { SupportSession } from '../utils/supportSession.js';
 import { ResticRepository } from './restic.repository.js';
@@ -44,6 +46,11 @@ const withoutRestic = async <T>(run: () => Promise<T>) => {
     process.env.PATH = path;
     await rm(bin, { recursive: true, force: true });
   }
+};
+
+const resticScopesExclusions = async () => {
+  const { stdout } = await promisify(execFile)('restic', ['backup', '--help']);
+  return stdout.includes('--iexclude-scoped-glob');
 };
 
 describe(ResticRepository.name, () => {
@@ -89,6 +96,12 @@ describe(ResticRepository.name, () => {
   const latestSnapshot = async () => {
     const snapshots = await restic.snapshots(repository, key, placement);
     return snapshots.toSorted((a, b) => +new Date(b.time) - +new Date(a.time))[0];
+  };
+
+  const backedUpFiles = async () => {
+    const snapshot = await latestSnapshot();
+    const entries = await restic.ls(repository, key, placement, snapshot.id, source);
+    return entries.map(({ path }) => path);
   };
 
   const recordedLines = async (operation: () => Promise<unknown>) => {
@@ -212,6 +225,97 @@ describe(ResticRepository.name, () => {
 
     expect(emittedScopes.map((scope) => JSON.parse(scope))).toEqual(scopes);
   }, 30_000);
+
+  it('passes the configured exclusions and the known cache directories to restic', async () => {
+    const scopes = buildExcludeScopes({
+      paths: [source],
+      excludePaths: [join(source, 'b.txt')],
+      excludePatterns: ['*.log'],
+      skipKnownDirectories: true,
+    });
+    const args = await backupCommandLine(undefined, false, scopes);
+    const emittedScopes = args.flatMap((arg, index) => (arg === '--iexclude-scoped-glob' ? [args[index + 1]] : []));
+
+    expect(emittedScopes.map((scope) => JSON.parse(scope))).toEqual(scopes);
+    expect(scopes[0].patterns).toEqual(expect.arrayContaining([join(source, 'b.txt'), '**/*.log', '**/restic-cache']));
+  }, 30_000);
+
+  it.each([
+    ['0.19.1+futo.3', true],
+    ['0.19.1+futo.2', true],
+    ['0.19.1+futo.1', false],
+    ['0.19.1', false],
+  ])(
+    'knows whether restic %s can scope exclusions',
+    async (resticVersion, supported) => {
+      await expect(withRestic(resticVersion, () => restic.supportsScopedExcludes())).resolves.toBe(supported);
+    },
+    30_000,
+  );
+
+  describe('with unreadable folders', () => {
+    const unreadable: string[] = [];
+
+    afterEach(async () => {
+      await Promise.all(unreadable.splice(0).map((path) => chmod(path, 0o755)));
+    });
+
+    const lockedFolder = async (...segments: string[]) => {
+      const path = join(source, ...segments);
+      await mkdir(path, { recursive: true });
+      await writeFile(join(path, 'secret'), 'secret');
+      await chmod(path, 0o000);
+      unreadable.push(path);
+      return path;
+    };
+
+    it('skips the caches and state of other backups and what the backup excludes, even when unreadable', async () => {
+      if (process.getuid?.() === 0 || !(await resticScopesExclusions())) {
+        return;
+      }
+
+      await lockedFolder('restic-cache');
+      await lockedFolder('home', '.cache', 'restic');
+      await lockedFolder('appdata', '.yucca');
+      await lockedFolder('downloads');
+      await writeFile(join(source, 'debug.log'), 'log');
+      const scopes = buildExcludeScopes({
+        paths: [source],
+        excludePaths: [join(source, 'downloads')],
+        excludePatterns: ['*.log'],
+        skipKnownDirectories: true,
+      });
+
+      await restic.backup(repository, key, placement, [source], undefined, undefined, [], undefined, false, scopes);
+
+      const files = await backedUpFiles();
+      expect(files).toEqual(expect.arrayContaining([join(source, 'a.txt'), join(source, 'b.txt')]));
+      expect(files.filter((path) => /restic-cache|restic$|\.yucca|downloads|debug\.log/.test(path))).toEqual([]);
+    }, 30_000);
+
+    it('still warns about unreadable folders that are not known caches', async () => {
+      if (process.getuid?.() === 0) {
+        return;
+      }
+
+      const locked = await lockedFolder('private');
+      const scopes = buildExcludeScopes({
+        paths: [source],
+        excludePaths: [],
+        excludePatterns: [],
+        skipKnownDirectories: await resticScopesExclusions(),
+      });
+
+      const error = await restic
+        .backup(repository, key, placement, [source], undefined, undefined, [], undefined, false, scopes)
+        .catch((error_: unknown) => error_);
+
+      expect(error).toBeInstanceOf(ResticBackupCommandCouldNotReadSourceDataError);
+      expect((error as ResticBackupCommandCouldNotReadSourceDataError).error).toEqual(
+        expect.arrayContaining([expect.objectContaining({ during: 'archival', item: locked })]),
+      );
+    }, 30_000);
+  });
 
   it("walks 64 entries at a time with FUTO's restic", async () => {
     const args = await withRestic('0.19.1+futo.test', () => backupCommandLine());
