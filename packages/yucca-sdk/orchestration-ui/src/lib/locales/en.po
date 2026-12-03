@@ -395,8 +395,12 @@ msgid "Available"
 msgstr "Available"
 
 #: src/lib/components/dashboard/DashboardAvgBackupTime.svelte
-msgid "Avg. Backup Time"
-msgstr "Avg. Backup Time"
+msgid "Average backup time"
+msgstr "Average backup time"
+
+#: src/lib/components/dashboard/DashboardAvgBackupTime.svelte
+#~ msgid "Avg. Backup Time"
+#~ msgstr "Avg. Backup Time"
 
 #: src/lib/components/onboarding/restore-point-flow/RestorePointFlow2SelectSnapshot.svelte
 #: src/lib/components/onboarding/restore-point-flow/RestorePointFlow3ConfirmRestore.svelte
@@ -730,6 +734,7 @@ msgid "Cancel this restore?"
 msgstr "Cancel this restore?"
 
 #: src/lib/components/backups/BackupStateBadge.svelte
+#: src/lib/components/dashboard/DashboardBackupHealth.svelte
 #: src/lib/components/dashboard/DashboardRecentBackups.svelte
 msgid "Cancelled"
 msgstr "Cancelled"
@@ -1031,8 +1036,12 @@ msgid "Created"
 msgstr "Created"
 
 #: src/lib/components/dashboard/DashboardCurrentUsage.svelte
-msgid "Current Usage"
-msgstr "Current Usage"
+msgid "Current usage"
+msgstr "Current usage"
+
+#: src/lib/components/dashboard/DashboardCurrentUsage.svelte
+#~ msgid "Current Usage"
+#~ msgstr "Current Usage"
 
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "Custom"
@@ -1043,8 +1052,8 @@ msgid "Daily"
 msgstr "Daily"
 
 #: src/lib/components/dashboard/DashboardDailyBackupTime.svelte
-msgid "Daily Backup Time"
-msgstr "Daily Backup Time"
+#~ msgid "Daily Backup Time"
+#~ msgstr "Daily Backup Time"
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "Database and metadata"
@@ -1901,6 +1910,10 @@ msgstr "Last backup was cancelled"
 msgid "Last backup: {date}"
 msgstr "Last backup: {date}"
 
+#: src/lib/components/dashboard/DashboardDailyBackupTime.svelte
+msgid "Last runs combined"
+msgstr "Last runs combined"
+
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
 msgid "Latest status across all of your backups."
 msgstr "Latest status across all of your backups."
@@ -2169,13 +2182,14 @@ msgstr "Never (keep all backups)"
 msgid "Never backed up"
 msgstr "Never backed up"
 
+#: src/lib/components/dashboard/DashboardBackupHealth.svelte
 #: src/lib/components/schedules/ScheduleItem.svelte
 msgid "Never run"
 msgstr "Never run"
 
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
-msgid "Never Run"
-msgstr "Never Run"
+#~ msgid "Never Run"
+#~ msgstr "Never Run"
 
 #: src/lib/components/settings/apiKeys/ApiKeyItem.svelte
 msgid "Never used"
@@ -2238,6 +2252,7 @@ msgstr "No backups were removed."
 
 #: src/lib/components/backups/dialogs/SelectRepositoryModal.svelte
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsList.svelte
+#: src/lib/components/dashboard/DashboardBackupHealth.svelte
 msgid "No backups yet"
 msgstr "No backups yet"
 
@@ -3228,8 +3243,12 @@ msgid "Storage"
 msgstr "Storage"
 
 #: src/lib/components/dashboard/DashboardPage.svelte
-msgid "Storage & Usage"
-msgstr "Storage & Usage"
+#~ msgid "Storage & Usage"
+#~ msgstr "Storage & Usage"
+
+#: src/lib/components/dashboard/DashboardPage.svelte
+msgid "Storage and usage"
+msgstr "Storage and usage"
 
 #: src/lib/components/settings/SettingsBackends.svelte
 msgid "Storage backends"

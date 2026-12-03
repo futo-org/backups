@@ -50,6 +50,10 @@
             tally.incomplete++;
             break;
           }
+          case "cancelled": {
+            tally.cancelled++;
+            break;
+          }
           default: {
             tally.success++;
             break;
@@ -65,9 +69,20 @@
         warned: 0,
         failed: 0,
         incomplete: 0,
+        cancelled: 0,
         neverRun: 0,
       },
     ),
+  );
+
+  const badgeColor = $derived(
+    total === 0
+      ? "secondary"
+      : status.failed > 0
+        ? "danger"
+        : status.warned + status.offline + status.incomplete > 0
+          ? "warning"
+          : "success",
   );
 </script>
 
@@ -85,7 +100,7 @@
   {/snippet}
 
   <Card class="border-primary-100 shadow-none">
-    <StackListItem title={$t`Backup health`}>
+    <StackListItem title={$t`Backup health`} stackOnMobile>
       {#snippet icon()}
         <Icon icon={mdiProgressCheck} />
       {/snippet}
@@ -93,11 +108,13 @@
       {$t`Latest status across all of your backups.`}
 
       {#snippet trailing()}
-        <Badge size="small" color="success">
-          {$t({
-            message: "{successful} of {total} successful",
-            values: { successful: status.success, total },
-          })}
+        <Badge size="small" color={badgeColor}>
+          {total === 0
+            ? $t`No backups yet`
+            : $t({
+                message: "{successful} of {total} successful",
+                values: { successful: status.success, total },
+              })}
         </Badge>
       {/snippet}
     </StackListItem>
@@ -136,8 +153,13 @@
             color: "var(--immich-ui-danger-500)",
           },
           {
+            value: status.cancelled,
+            label: $t`Cancelled`,
+            color: "var(--immich-ui-light-500)",
+          },
+          {
             value: status.neverRun,
-            label: $t`Never Run`,
+            label: $t`Never run`,
             color: "var(--immich-ui-light-400)",
           },
         ]}

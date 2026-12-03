@@ -26,7 +26,7 @@
 <Card class="border-primary-100 shadow-none">
   <CardBody>
     <VisualisationGauge
-      title={$t`Daily Backup Time`}
+      title={$t`Last runs combined`}
       icon={mdiCalendarClock}
       content={dailyBackupTime != null ? formatDuration(dailyBackupTime) : "—"}
     />
