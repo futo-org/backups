@@ -11,9 +11,10 @@
   type Props = {
     paths: SvelteSet<string>;
     patterns: SvelteSet<string>;
+    initialPath?: string;
   };
 
-  const { paths, patterns }: Props = $props();
+  const { paths, patterns, initialPath }: Props = $props();
 
   let draft = $state("");
 
@@ -54,6 +55,7 @@
     manageLabel={$t`Choose paths to exclude`}
     pickerTitle={$t`Exclude`}
     pickerDescription={$t`Select files and folders to leave out of this backup.`}
+    {initialPath}
   />
 
   {#if patterns.size > 0}

@@ -2,7 +2,7 @@
   import { modalIcon } from "$lib/host";
   import StackList from "$lib/components/ui/StackList.svelte";
   import type { FilesystemListingResponseDto } from "$lib/fetch-client";
-  import { handleGetFileListing } from "$lib/services/filesystem.service";
+  import { getFileListing, handleGetFileListing } from "$lib/services/filesystem.service";
   import { FocusGroup } from "$lib/utils/focus";
   import {
     Button,
@@ -32,6 +32,7 @@
     title: string;
     description?: string;
     initial?: string[];
+    initialPath?: string;
     foldersOnly?: boolean;
     single?: boolean;
     allowEmpty?: boolean;
@@ -44,6 +45,7 @@
     title,
     description,
     initial = [],
+    initialPath,
     foldersOnly = false,
     single = false,
     allowEmpty = false,
@@ -64,7 +66,19 @@
     listing = await (handleGetListing ?? handleGetFileListing)(path);
   };
 
-  onMount(() => void load());
+  const loadInitial = async () => {
+    if (initialPath) {
+      try {
+        listing = await (handleGetListing ?? getFileListing)(initialPath);
+        return;
+      } catch {
+        // A file or a since-removed folder can't be listed; start from the root instead.
+      }
+    }
+    await load();
+  };
+
+  onMount(() => void loadInitial());
 
   const browse = async (path: string) => {
     await load(path);
