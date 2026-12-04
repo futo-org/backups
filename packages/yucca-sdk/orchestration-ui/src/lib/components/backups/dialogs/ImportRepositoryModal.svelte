@@ -85,7 +85,10 @@
   {onSubmit}
   {onClose}
 >
-  <Suspense query={check}>
+  <Suspense
+    query={check}
+    errorMessage={$t`Couldn't check this backup. Try again later.`}
+  >
     <Stack gap={4}>
       {#if check.data?.readable}
         <Text>{$t`Repository is readable and accessible!`}</Text>

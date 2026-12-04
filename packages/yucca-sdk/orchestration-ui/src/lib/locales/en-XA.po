@@ -998,6 +998,15 @@ msgstr ""
 msgid "Could not reach FUTO Backups. Check your connection."
 msgstr ""
 
+#: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
+msgid "Couldn't check this backup. Try again later."
+msgstr ""
+
+#: src/lib/components/backups/BackupsList.svelte
+#: src/lib/components/backups/BackupsList.svelte
+msgid "Couldn't load your backups"
+msgstr ""
+
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 #~ msgid "Create A New Backup"
 #~ msgstr ""
@@ -1148,8 +1157,8 @@ msgid "Delete old backups"
 msgstr ""
 
 #: src/lib/services/repository.service.ts
-msgid "Delete on FUTO Backups"
-msgstr ""
+#~ msgid "Delete on FUTO Backups"
+#~ msgstr ""
 
 #: src/lib/services/repository.service.ts
 msgid "Delete repository"
@@ -1476,8 +1485,8 @@ msgid "Failed to log in"
 msgstr ""
 
 #: src/lib/services/repository.service.ts
-msgid "Failed to open FUTO Backups"
-msgstr ""
+#~ msgid "Failed to open FUTO Backups"
+#~ msgstr ""
 
 #: src/lib/services/schedule.service.ts
 msgid "Failed to pause schedule"
@@ -2184,6 +2193,10 @@ msgstr ""
 
 #: src/lib/components/settings/SettingsBandwidth.svelte
 msgid "Manage how fast backups upload."
+msgstr ""
+
+#: src/lib/services/repository.service.ts
+msgid "Manage on {host}"
 msgstr ""
 
 #: src/lib/components/ui/PathListField.svelte
@@ -3611,6 +3624,10 @@ msgstr ""
 
 #: src/lib/components/onboarding/RecoveryKeyDisplay.svelte
 msgid "This is one key. It is split across lines only to make it easier to read."
+msgstr ""
+
+#: src/lib/services/repository.service.ts
+msgid "This key doesn't open this backup"
 msgstr ""
 
 #: src/lib/components/settings/apiKeys/ApiKeySecretModal.svelte

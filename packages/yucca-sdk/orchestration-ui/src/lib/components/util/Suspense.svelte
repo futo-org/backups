@@ -6,10 +6,11 @@
 
   type Props = {
     query: CreateQueryResult<T>;
+    errorMessage?: string;
     children: Snippet<[T]>;
   };
 
-  const { query, children }: Props = $props();
+  const { query, errorMessage, children }: Props = $props();
 </script>
 
 {#if query.isLoading}
@@ -18,7 +19,9 @@
   </HStack>
 {:else if query.isError}
   <div class="p-4">
-    <Alert color="danger">{getReadableErrorMessage(query.error)}</Alert>
+    <Alert color="danger">
+      {errorMessage ?? getReadableErrorMessage(query.error)}
+    </Alert>
   </div>
 {:else if query.isSuccess}
   {@render children(query.data)}

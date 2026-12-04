@@ -5,13 +5,17 @@ import type {
 } from '$lib/fetch-client';
 import { configureYucca } from '$lib/providers';
 import { queryClient } from '$lib/query-client';
+import { toastManager } from '@immich/ui';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import ImportRepositoryModal from './ImportRepositoryModal.svelte';
 
 vi.mock('$lib', () => ({
-  sdk: { futoBackupsCheckImportRepository: vi.fn() },
+  sdk: {
+    futoBackupsCheckImportRepository: vi.fn(),
+    futoBackupsImportRepository: vi.fn(),
+  },
 }));
 
 const repository = (online: boolean) =>
@@ -33,8 +37,15 @@ const open = async (check: RepositoryCheckImportResponseDto, online = true) => {
   });
 };
 
+const serverError = (status: number) =>
+  Object.assign(new Error(`Error: ${status}`), {
+    status,
+    data: { message: 'Raw server message' },
+  });
+
 beforeEach(() => {
   queryClient.clear();
+  vi.spyOn(toastManager, 'danger');
   configureYucca({ api: 'orchestrator', language: 'en' });
 });
 
@@ -89,4 +100,41 @@ it('allows importing a readable backup without a key', async () => {
     .toBeVisible();
   await expect.element(keyField()).not.toBeInTheDocument();
   await expect.element(importButton()).toBeEnabled();
+});
+
+it('reports a rejected key in its own words instead of the server message', async () => {
+  vi.mocked(sdk.futoBackupsImportRepository).mockRejectedValue(
+    serverError(400),
+  );
+  await open({ readable: false, reason: 'wrong-key' });
+
+  await keyField().fill('wrong key');
+  await importButton().click();
+
+  await vi.waitFor(() =>
+    expect(toastManager.danger).toHaveBeenCalledWith(
+      "This key doesn't open this backup",
+    ),
+  );
+  expect(toastManager.danger).not.toHaveBeenCalledWith(
+    expect.stringContaining('Raw server message'),
+  );
+});
+
+it('reports any other import failure in its own words instead of the server message', async () => {
+  vi.mocked(sdk.futoBackupsImportRepository).mockRejectedValue(
+    serverError(500),
+  );
+  await open({ readable: true });
+
+  await importButton().click();
+
+  await vi.waitFor(() =>
+    expect(toastManager.danger).toHaveBeenCalledWith(
+      'Failed to import repository',
+    ),
+  );
+  expect(toastManager.danger).not.toHaveBeenCalledWith(
+    expect.stringContaining('Raw server message'),
+  );
 });

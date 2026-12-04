@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { LocalRepositoryDto } from "$lib/fetch-client";
   import { getProvider } from "$lib/providers";
+  import { useBackends } from "$lib/services/backend.service";
   import { getRepositoryActions } from "$lib/services/repository.service";
   import { handleViewJob } from "$lib/services/job.service";
   import { getBackupState, isBackupActive } from "$lib/utils/backup-status";
@@ -18,6 +19,12 @@
   const { repository }: Props = $props();
 
   const local = getProvider().api === "orchestrator";
+
+  const backends = local ? useBackends() : undefined;
+  const webUrl = $derived(
+    backends?.data?.find(({ id }) => id === repository.backends?.primary.id)
+      ?.webUrl,
+  );
 
   const BackendNames = {
     yucca: msg`FUTO Backups`,
@@ -38,8 +45,8 @@
     Import,
     MetricsHistory,
     Delete,
-    DeleteOnWebApp,
-  } = $derived(getRepositoryActions(repository, $t, local));
+    ManageOnWebApp,
+  } = $derived(getRepositoryActions(repository, $t, local, webUrl));
 
   const ViewProgress: ActionItem = $derived({
     title: $t`View progress`,
@@ -62,7 +69,7 @@
     Import,
     MetricsHistory,
     Delete,
-    DeleteOnWebApp,
+    ManageOnWebApp,
   ]}
 >
   {#snippet icon()}

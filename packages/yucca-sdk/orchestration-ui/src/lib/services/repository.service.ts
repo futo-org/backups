@@ -221,7 +221,14 @@ export const useImportRepository = () =>
         restoreOnly?: boolean;
       }) =>
         sdk.futoBackupsImportRepository(id, backendId, { key, restoreOnly }),
-      onError: (error) => handleError(error, gt`Failed to import repository`),
+      onError: (error, { key }) =>
+        handleError(
+          error,
+          key && (error as { status?: number }).status === 400
+            ? gt`This key doesn't open this backup`
+            : gt`Failed to import repository`,
+          { showServerMessage: false },
+        ),
     }),
     () => queryClient,
   );
@@ -352,21 +359,6 @@ export const handleDeleteRepository = async (
   }
 };
 
-export const handleOpenWebApp = async (backendId: string) => {
-  try {
-    const { backends } = await sdk.futoBackupsGetBackends();
-    const webUrl = backends.find(({ id }) => id === backendId)?.webUrl;
-    if (!webUrl) {
-      throw new Error(
-        `No FUTO Backups web app is known for backend ${backendId}`,
-      );
-    }
-    openUrl(new URL('/dashboard/backups', webUrl).href, '_blank');
-  } catch (error) {
-    handleError(error, gt`Failed to open FUTO Backups`);
-  }
-};
-
 export const handleDisableWormRepository = async (
   repositoryId: string,
   local?: boolean,
@@ -390,6 +382,7 @@ export const getRepositoryActions = (
   repository: LocalRepositoryDto,
   t: typeof gt,
   local?: boolean,
+  webUrl?: string,
 ) => {
   const online = Boolean(
     repository.configuration && repository.backends?.primary.online,
@@ -443,11 +436,6 @@ export const getRepositoryActions = (
     $if: () => !repository.backends,
   };
 
-  const remoteOnlyBackend =
-    repository.backends?.primary.type === 'yucca' && !configured
-      ? repository.backends.primary
-      : undefined;
-
   const Delete: ActionItem = {
     title: t(msg`Delete repository`),
     icon: mdiTrashCan,
@@ -458,15 +446,21 @@ export const getRepositoryActions = (
       (repository.backends.primary.type === 'yucca' && configured),
   };
 
-  const DeleteOnWebApp: ActionItem = {
-    title: t(msg`Delete on FUTO Backups`),
+  const manageUrl =
+    repository.backends?.primary.type === 'yucca' && !configured && webUrl
+      ? new URL('/dashboard/backups', webUrl)
+      : undefined;
+
+  const ManageOnWebApp: ActionItem = {
+    title: t(
+      msg({
+        message: 'Manage on {host}',
+        values: { host: manageUrl?.host },
+      }),
+    ),
     icon: mdiOpenInNew,
-    onAction: () => {
-      if (remoteOnlyBackend) {
-        void handleOpenWebApp(remoteOnlyBackend.id);
-      }
-    },
-    $if: () => remoteOnlyBackend !== undefined,
+    onAction: () => manageUrl && openUrl(manageUrl.href, '_blank'),
+    $if: () => manageUrl !== undefined,
   };
 
   return {
@@ -477,6 +471,6 @@ export const getRepositoryActions = (
     Import,
     MetricsHistory,
     Delete,
-    DeleteOnWebApp,
+    ManageOnWebApp,
   };
 };

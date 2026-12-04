@@ -49,7 +49,7 @@
       <StackList>
         {#snippet title()}{$t`Backups on this machine`}{/snippet}
 
-        <Suspense {query}>
+        <Suspense {query} errorMessage={$t`Couldn't load your backups`}>
           {#each localRepositories as repository (repository.id)}
             <BackupItem {repository} />
           {/each}
@@ -78,7 +78,7 @@
       {local ? $t`Backups found elsewhere` : $t`Your Backups`}
     {/snippet}
 
-    <Suspense {query}>
+    <Suspense {query} errorMessage={$t`Couldn't load your backups`}>
       {#each remoteRepositories as repository (repository.id)}
         <BackupItem {repository} />
       {/each}
