@@ -8,6 +8,7 @@
   import {
     Alert,
     Button,
+    Checkbox,
     HStack,
     Modal,
     ModalBody,
@@ -25,15 +26,20 @@
   const { connection, onClose }: Props = $props();
 
   let busy = $state(false);
+  let confirmedInUse = $state(false);
 
   const ownsBackups = $derived(connection.repositoryCount > 0);
   const signedIn = $derived(connection.sessionCount > 0);
   const signsOutDevices = $derived(!ownsBackups && signedIn);
+  const signsOutRunningInstance = $derived(signsOutDevices && connection.inUse);
 
   const onDelete = async () => {
     busy = true;
     try {
-      await deleteConnection(connection.id, { force: signsOutDevices });
+      await deleteConnection(connection.id, {
+        force: signsOutDevices,
+        confirmInUse: signsOutRunningInstance || undefined,
+      });
       onClose(true);
     } catch (error) {
       handleError(error, $t`Unable to delete this connection.`);
@@ -78,6 +84,21 @@
         <Text>
           {$t`To confirm, sign in again on the next page.`}
         </Text>
+      {:else if signsOutRunningInstance}
+        <Alert color="danger">
+          <Text>
+            {$t`This connection is in use by a running instance; deleting it will sign it out.`}
+          </Text>
+        </Alert>
+        <Text>
+          {$t`The instance stops backing up until you sign in on it again. No backup data is deleted.`}
+        </Text>
+        <label class="flex select-none items-center gap-3">
+          <Checkbox bind:checked={confirmedInUse} />
+          <Text size="small">
+            {$t`Sign out the running instance and delete this connection`}
+          </Text>
+        </label>
       {:else if signsOutDevices}
         <Alert color="warning">
           <Text>
@@ -111,7 +132,11 @@
           {$t`Delete backups and connection`}
         </Button>
       {:else}
-        <Button color="danger" disabled={busy} onclick={onDelete}>
+        <Button
+          color="danger"
+          disabled={busy || (signsOutRunningInstance && !confirmedInUse)}
+          onclick={onDelete}
+        >
           {signsOutDevices ? $t`Sign out and delete` : $t`Delete connection`}
         </Button>
       {/if}

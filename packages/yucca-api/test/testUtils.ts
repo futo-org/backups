@@ -1,6 +1,6 @@
 import { Kysely, sql } from 'kysely';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { TicketAction } from 'src/enum.js';
+import { BackupNotificationFrequency, TicketAction } from 'src/enum.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { CryptoRepository } from 'src/repositories/crypto.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
@@ -187,6 +187,36 @@ export const testUtils = {
 
   getSessionsByUserId: (userId: string) => {
     return getDb().selectFrom('sessions').selectAll().where('userId', '=', userId).execute();
+  },
+
+  getConnectionsByUserId: (userId: string) => {
+    return getDb().selectFrom('connections').selectAll().where('userId', '=', userId).execute();
+  },
+
+  setConnectionNotificationPreferences: async (connectionId: string, onSuccess: boolean, updatedAt = new Date()) => {
+    await getDb()
+      .insertInto('connectionBackupNotificationPreferences')
+      .values({
+        connectionId,
+        onSuccess,
+        onWarning: true,
+        onFailure: true,
+        frequency: BackupNotificationFrequency.StatusChange,
+        updatedAt,
+      })
+      .execute();
+  },
+
+  getConnectionNotificationPreferences: (connectionId: string) => {
+    return getDb()
+      .selectFrom('connectionBackupNotificationPreferences')
+      .selectAll()
+      .where('connectionId', '=', connectionId)
+      .executeTakeFirst();
+  },
+
+  setConnectionLastSeen: async (connectionId: string, lastSeenAt: Date) => {
+    await getDb().updateTable('connections').set({ lastSeenAt }).where('id', '=', connectionId).execute();
   },
 
   getSessionIds: async () => {

@@ -14,10 +14,11 @@
     ModalBody,
     ModalFooter,
     Text,
+    toastManager,
   } from "@immich/ui";
   import { onDestroy } from "svelte";
   import OnEvents from "../../util/OnEvents.svelte";
-  import { t } from "svelte-i18n-lingui";
+  import { plural, t } from "svelte-i18n-lingui";
 
   type Props = {
     onCreate?: (backendId: string) => void;
@@ -35,6 +36,15 @@
     onComplete: (event) => {
       if (event.backendId) {
         onCreate?.(event.backendId);
+      }
+
+      if (event.strandedRepositoryCount) {
+        toastManager.warning(
+          $plural(event.strandedRepositoryCount, {
+            one: "# backup is still on another connection",
+            other: "# backups are still on another connection",
+          }),
+        );
       }
 
       onClose();

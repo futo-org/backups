@@ -21,6 +21,7 @@ import {
 import { BackendType } from '../enum.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
+import { ConfigRepository } from '../repositories/config.repository.js';
 import { JobRepository } from '../repositories/job.repository.js';
 import { RepositoryRepository } from '../repositories/repository.repository.js';
 import { RepositoryIntegrationImmichRepository } from '../repositories/repositoryIntegrationImmich.repository.js';
@@ -42,6 +43,7 @@ export class BackendService {
     private readonly scheduleService: ScheduleService,
     private readonly integrationImmich: RepositoryIntegrationImmichRepository,
     private readonly jobs: JobRepository,
+    private readonly config: ConfigRepository,
   ) {}
 
   async getBackends(): Promise<BackendsResponseDto> {
@@ -58,6 +60,7 @@ export class BackendService {
       }),
     );
     const webUrls = await Promise.all(instances.map((instance) => this.getWebUrl(instance)));
+    const strandedRepositoryCount = await this.config.getStrandedRepositoryCount();
 
     return {
       backends: backends.map((backend, idx) => ({
@@ -72,6 +75,8 @@ export class BackendService {
         isOnline: statuses[idx].error === undefined,
         signedOut: instances[idx].isSignedOut(),
         error: statuses[idx].error,
+        strandedRepositoryCount:
+          instances[idx] instanceof YuccaBackend && strandedRepositoryCount > 0 ? strandedRepositoryCount : undefined,
         email: statuses[idx].email,
         webUrl: webUrls[idx],
       })),

@@ -152,6 +152,20 @@ export class ConfigRepository {
     return id;
   }
 
+  async getStrandedRepositoryCount(): Promise<number> {
+    const value = await this.getOptional(ConfigurationKey.StrandedRepositories);
+    return value?.count ?? 0;
+  }
+
+  async setStrandedRepositoryCount(count: number) {
+    if (count > 0) {
+      await this.set(ConfigurationKey.StrandedRepositories, { count });
+      return;
+    }
+
+    await this.db.deleteFrom('futo_backups_config').where('key', '=', ConfigurationKey.StrandedRepositories).execute();
+  }
+
   async hasEncryptionKey() {
     return this.has(ConfigurationKey.EncryptionKey);
   }
