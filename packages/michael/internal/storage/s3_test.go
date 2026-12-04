@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"michael/internal/config"
 
@@ -421,6 +422,18 @@ func TestNewS3StorageWithOptions_TLSSkipVerify(t *testing.T) {
 	})
 	if err := skip.Probe(context.Background(), "probe-bucket"); err != nil {
 		t.Errorf("Probe with skip-verify against self-signed gateway: %v", err)
+	}
+}
+
+func TestBuildHTTPClient_RetiresIdleConnsBeforeGateway(t *testing.T) {
+	const rgwBeastRequestTimeout = 65 * time.Second
+	var transport *http.Transport
+	buildHTTPClient(S3Options{Wrap: func(rt http.RoundTripper) http.RoundTripper {
+		transport = rt.(*http.Transport)
+		return rt
+	}})
+	if got := transport.IdleConnTimeout; got <= 0 || got >= rgwBeastRequestTimeout {
+		t.Errorf("IdleConnTimeout = %v, want positive and below the gateway's %v keep-alive timeout", got, rgwBeastRequestTimeout)
 	}
 }
 

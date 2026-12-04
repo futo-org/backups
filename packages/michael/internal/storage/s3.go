@@ -120,6 +120,12 @@ func NewS3StorageForCluster(cc config.ClusterConfig, opts S3Options) *S3Storage 
 	return &S3Storage{client: s3.New(s3opts)}
 }
 
+// RGW's beast frontend drops a keep-alive connection after request_timeout_ms
+// (65s by default) without a byte from us. A pooled connection must be retired
+// before that: one the gateway closes just as a PUT picks it up fails the
+// upload, since the client's streamed body cannot be replayed on a new one.
+const idleConnTimeout = 50 * time.Second
+
 // buildHTTPClient builds the HTTP client for one backend. Always custom (never
 // the SDK default), so connection pooling behaves identically across
 // dev/staging/prod regardless of pin-host or TLS settings.
@@ -132,7 +138,7 @@ func buildHTTPClient(opts S3Options) *http.Client {
 	// pack transfers (defaults are 4KB).
 	transport.MaxIdleConns = 0
 	transport.MaxIdleConnsPerHost = 128
-	transport.IdleConnTimeout = 120 * time.Second
+	transport.IdleConnTimeout = idleConnTimeout
 	transport.WriteBufferSize = 64 << 10
 	transport.ReadBufferSize = 64 << 10
 
