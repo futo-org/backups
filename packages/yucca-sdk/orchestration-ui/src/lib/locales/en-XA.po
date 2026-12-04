@@ -408,7 +408,11 @@ msgid "Available"
 msgstr ""
 
 #: src/lib/components/dashboard/DashboardAvgBackupTime.svelte
-msgid "Average backup time"
+#~ msgid "Average backup time"
+#~ msgstr ""
+
+#: src/lib/components/dashboard/DashboardAvgBackupTime.svelte
+msgid "Average of each backup's last run"
 msgstr ""
 
 #: src/lib/components/dashboard/DashboardAvgBackupTime.svelte

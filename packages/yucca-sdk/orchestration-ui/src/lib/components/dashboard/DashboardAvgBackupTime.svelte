@@ -29,7 +29,7 @@
 <Card class="border-primary-100 shadow-none">
   <CardBody>
     <VisualisationGauge
-      title={$t`Average backup time`}
+      title={$t`Average of each backup's last run`}
       icon={mdiHistory}
       content={avgBackupTime != null ? formatDuration(avgBackupTime) : "—"}
     />

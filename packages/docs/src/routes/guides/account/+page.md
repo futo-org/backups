@@ -16,8 +16,8 @@ The four figures across the middle are:
 
 | Figure | What it means |
 | --- | --- |
-| Avg. Backup Time | The average duration of the most recent run of each backup |
-| Daily Backup Time | Those same durations added together |
+| Average of each backup's last run | The average duration of the most recent run of each backup |
+| Last runs combined | Those same durations added together |
 | Billable storage | How much storage you are billed for, measured on our side |
 | Current Usage | Free in beta. Nothing is charged during the beta |
 
