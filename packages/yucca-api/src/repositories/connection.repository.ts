@@ -176,6 +176,28 @@ export class ConnectionRepository {
         .set({ connectionId: targetId })
         .where('connectionId', 'in', emptiedIds)
         .execute();
+      await trx
+        .insertInto('connectionBackupNotificationPreferences')
+        .columns(['connectionId', 'onSuccess', 'onWarning', 'onFailure', 'frequency', 'updatedAt'])
+        .expression((eb) =>
+          eb
+            .selectFrom('connectionBackupNotificationPreferences as preferences')
+            .innerJoin('connections', 'connections.id', 'preferences.connectionId')
+            .select([
+              eb.val(targetId).as('connectionId'),
+              'preferences.onSuccess',
+              'preferences.onWarning',
+              'preferences.onFailure',
+              'preferences.frequency',
+              'preferences.updatedAt',
+            ])
+            .where('preferences.connectionId', 'in', emptiedIds)
+            .orderBy('preferences.updatedAt', 'desc')
+            .orderBy('connections.createdAt', 'asc')
+            .limit(1),
+        )
+        .onConflict((oc) => oc.column('connectionId').doNothing())
+        .execute();
       await trx.deleteFrom('connections').where('id', 'in', emptiedIds).execute();
       return emptiedIds;
     });

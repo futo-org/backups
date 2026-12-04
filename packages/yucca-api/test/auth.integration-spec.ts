@@ -850,6 +850,41 @@ describe('AuthController (e2e)', () => {
         expect(sessions.every(({ connectionId }) => connectionId === original.connectionId)).toBe(true);
       });
 
+      it('keeps the notification settings of a merged duplicate when the kept connection has none', async () => {
+        const original = await signIn({ connectionName: '7ead4b32354b' });
+        const repository = await testUtils.createRepositoryForConnection(original.userId, original.connectionId);
+        const forked = await signIn({ connectionName: 'standalone-7c9e6679' });
+        await testUtils.setConnectionNotificationPreferences(forked.connectionId, true);
+
+        await signIn({
+          connectionName: 'standalone-7c9e6679',
+          connectionId: forked.connectionId,
+          repositoryIds: [repository.id],
+        });
+
+        await expect(testUtils.getConnectionNotificationPreferences(original.connectionId)).resolves.toMatchObject({
+          onSuccess: true,
+        });
+      });
+
+      it('keeps the notification settings of the kept connection over those of a merged duplicate', async () => {
+        const original = await signIn({ connectionName: '7ead4b32354b' });
+        const repository = await testUtils.createRepositoryForConnection(original.userId, original.connectionId);
+        await testUtils.setConnectionNotificationPreferences(original.connectionId, false);
+        const forked = await signIn({ connectionName: 'standalone-7c9e6679' });
+        await testUtils.setConnectionNotificationPreferences(forked.connectionId, true);
+
+        await signIn({
+          connectionName: 'standalone-7c9e6679',
+          connectionId: forked.connectionId,
+          repositoryIds: [repository.id],
+        });
+
+        await expect(testUtils.getConnectionNotificationPreferences(original.connectionId)).resolves.toMatchObject({
+          onSuccess: false,
+        });
+      });
+
       it('leaves a duplicate that still holds other repositories alone', async () => {
         const original = await signIn({ connectionName: '7ead4b32354b' });
         const first = await testUtils.createRepositoryForConnection(original.userId, original.connectionId, 'First');

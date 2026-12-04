@@ -9,13 +9,20 @@ import {
 import { BadGatewayException, BadRequestException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { YuccaBackend } from '../backends/yucca.backend.js';
-import { MAX_SIGN_IN_REPOSITORY_IDS, REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
+import {
+  MAX_SIGN_IN_REPOSITORY_IDS,
+  REPLACED_SESSION_IDLE_POLL_MS,
+  REPLACED_SESSION_IDLE_WAIT_MS,
+  REPLACED_SESSION_LOGOUT_TIMEOUT_MS,
+  REPOSITORY_DEFAULT_CLOUD_UUID,
+} from '../const.js';
 import { DeviceFlowIdentityPollRequestDto, DeviceFlowPollDto, DeviceFlowStartDto } from '../dto/auth.dto.js';
 import { TicketCreateRequestDto, TicketCreateResponseDto } from '../dto/ticket.dto.js';
 import { BackendType, CookieName, DeviceFlowFailureReason, DeviceFlowPollStatus, InternalEvent } from '../enum.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
 import { ConfigRepository } from '../repositories/config.repository.js';
+import { JobRepository } from '../repositories/job.repository.js';
 import { LoggingRepository } from '../repositories/logging.repository.js';
 import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.js';
 import { RepositoryRepository } from '../repositories/repository.repository.js';
@@ -29,6 +36,8 @@ type PreviousSignIn = {
   connectionId?: string;
   repositoryIds: string[];
 };
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const requestOptionsFor = (endpoint: string, accessToken: string) => ({
   baseUrl: endpoint,
@@ -49,6 +58,7 @@ export class AuthService {
     readonly repository: RepositoryRepository,
     readonly session: SessionService,
     readonly eventEmitter: EventEmitter2,
+    readonly jobs: JobRepository,
   ) {}
 
   private connectionType(): string {
@@ -95,7 +105,15 @@ export class AuthService {
 
   private async revokeReplacedSession(previous: CloudConfiguration) {
     try {
-      await new YuccaBackend(previous).logout();
+      for (let waited = 0; await this.jobs.hasRunning(); waited += REPLACED_SESSION_IDLE_POLL_MS) {
+        if (waited >= REPLACED_SESSION_IDLE_WAIT_MS) {
+          this.logger.warn('Left the replaced FUTO Backups session signed in; a job kept using it');
+          return;
+        }
+        await delay(REPLACED_SESSION_IDLE_POLL_MS);
+      }
+
+      await new YuccaBackend(previous).logout(AbortSignal.timeout(REPLACED_SESSION_LOGOUT_TIMEOUT_MS));
     } catch (error) {
       this.logger.warn('Could not revoke the replaced FUTO Backups session', error);
     }
@@ -225,7 +243,7 @@ export class AuthService {
       this.previousSignIn = undefined;
       const strandedRepositoryCount = await this.connectBackend(endpoint, pollResult.accessToken, pollResult.userId);
       if (previous.cloud && previous.cloud.accessToken !== pollResult.accessToken) {
-        await this.revokeReplacedSession(previous.cloud);
+        void this.revokeReplacedSession(previous.cloud);
       }
 
       const configuration = await this.session.cloudConfiguration();

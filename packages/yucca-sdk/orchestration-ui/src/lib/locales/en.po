@@ -1906,6 +1906,10 @@ msgstr "Included"
 msgid "Included: {names}"
 msgstr "Included: {names}"
 
+#: ../../web/src/routes/dashboard/connections/+page.svelte
+msgid "Install guide"
+msgstr "Install guide"
+
 #: src/lib/components/backups/BackupStateBadge.svelte
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
 #: src/lib/components/dashboard/DashboardRecentBackups.svelte

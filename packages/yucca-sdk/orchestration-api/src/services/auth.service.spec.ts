@@ -32,6 +32,7 @@ const makeService = (
     setStrandedRepositoryCount: jest.fn(() => Promise.resolve()),
   };
   const events = { publish: jest.fn() };
+  const jobs = { hasRunning: jest.fn(() => Promise.resolve(false)) };
   const moduleConfig = { get: jest.fn(() => instance) };
   const session = {
     cloudConfiguration: jest.fn(() => Promise.resolve(configuration)),
@@ -48,12 +49,19 @@ const makeService = (
     { getAll: jest.fn(() => Promise.resolve(repositories)) } as never,
     session as never,
     { emit: jest.fn() } as never,
+    jobs as never,
   );
 
-  return { service, backend, config, events };
+  return { service, backend, config, events, jobs };
 };
 
 const sessionOf = (options: unknown) => (options as { headers: { cookie: string } }).headers.cookie;
+
+const settle = async () => {
+  for (let tick = 0; tick < 20; tick++) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+};
 
 const approveRelink = () =>
   jest
@@ -168,11 +176,46 @@ describe(AuthService.name, () => {
       const { service } = makeService(cloud, true, immichInstance, cloudRepositories);
 
       await service.connectDeviceToken({ deviceCode: 'device-code' });
+      await settle();
 
       expect(fetch).toHaveBeenCalledWith(`${requestOptions.baseUrl}/api/auth/logout`, {
         headers: { cookie: 'yucca-access-token=yucca-token' },
         redirect: 'manual',
+        signal: expect.any(AbortSignal),
       });
+    });
+
+    it('reports success without waiting for a stalled revocation', async () => {
+      approveRelink();
+      jest.mocked(fetch).mockReturnValue(new Promise(() => {}));
+      jest.mocked(adoptRepositories).mockResolvedValue({ adopted: ['repo-a', 'repo-b'], skipped: [] } as never);
+      const { service } = makeService(cloud, true, immichInstance, cloudRepositories);
+
+      await expect(service.connectDeviceToken({ deviceCode: 'device-code' })).resolves.toMatchObject({
+        status: 'SUCCESS',
+      });
+      await settle();
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for running jobs to finish before revoking the replaced session', async () => {
+      jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+      try {
+        approveRelink();
+        jest.mocked(adoptRepositories).mockResolvedValue({ adopted: ['repo-a', 'repo-b'], skipped: [] } as never);
+        const { service, jobs } = makeService(cloud, true, immichInstance, cloudRepositories);
+        jobs.hasRunning.mockResolvedValueOnce(true);
+
+        await service.connectDeviceToken({ deviceCode: 'device-code' });
+        await settle();
+        expect(fetch).not.toHaveBeenCalled();
+
+        await jest.advanceTimersByTimeAsync(30_000);
+        await settle();
+        expect(fetch).toHaveBeenCalledTimes(1);
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('clears the warning once every backup is on the connection', async () => {

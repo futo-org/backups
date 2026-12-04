@@ -515,6 +515,17 @@ describe('ConnectionController (e2e)', () => {
       await expect(testUtils.getRepository(foreignType.id)).resolves.toMatchObject({ connectionId: restic.id });
     });
 
+    it('adopts a repository requested with an uppercase id', async () => {
+      const previous = await testUtils.createConnection(user.id, 'standalone', '7ead4b32354b');
+      const current = await testUtils.createConnection(user.id, 'standalone', 'standalone-7c9e6679');
+      const repository = await testUtils.createRepositoryForConnection(user.id, previous.id);
+
+      const { body } = await adopt(current.id, [repository.id.toUpperCase()]);
+
+      expect(body).toEqual({ adopted: [repository.id], skipped: [] });
+      await expect(testUtils.getRepository(repository.id)).resolves.toMatchObject({ connectionId: current.id });
+    });
+
     it('does not create an Immich connection for a user without one', async () => {
       await request(app.getHttpServer())
         .delete(`/api/connections/${connection.id}`)

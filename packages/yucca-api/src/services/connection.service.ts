@@ -143,14 +143,15 @@ export class ConnectionService {
       ...owned.filter(({ type }) => type === target.type).map((connection) => connection.id),
     ]);
 
-    const found = await this.repositories.getByIds(dto.repositoryIds);
+    const requestedIds = new Set(dto.repositoryIds.map((repositoryId) => repositoryId.toLowerCase()));
+    const found = await this.repositories.getByIds([...requestedIds]);
     const repositories = new Map(
       found.filter(({ userId }) => userId === auth.id).map((repository) => [repository.id, repository]),
     );
 
     const response: ConnectionAdoptResponseDto = { adopted: [], skipped: [] };
     const moved: string[] = [];
-    for (const repositoryId of new Set(dto.repositoryIds)) {
+    for (const repositoryId of requestedIds) {
       const repository = repositories.get(repositoryId);
       if (!repository) {
         response.skipped.push({ id: repositoryId, reason: ConnectionAdoptSkipReason.NotFound });
