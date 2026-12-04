@@ -50,7 +50,11 @@ export function getReadableErrorMessage(error: unknown): string {
   );
 }
 
-export function handleError(error: unknown, localizedMessage: string) {
+export function handleError(
+  error: unknown,
+  localizedMessage: string,
+  { showServerMessage = true } = {},
+) {
   const standardizedError = standardizeError(error);
   if (standardizedError.name === 'AbortError') {
     return;
@@ -67,9 +71,10 @@ export function handleError(error: unknown, localizedMessage: string) {
   }
 
   try {
-    let serverMessage = isServerError(error)
-      ? getServerErrorMessage(error as never)
-      : undefined;
+    let serverMessage =
+      showServerMessage && isServerError(error)
+        ? getServerErrorMessage(error as never)
+        : undefined;
     if (serverMessage) {
       serverMessage = `${String(serverMessage).slice(0, 75)}\n(Yucca Server Error)`;
     }

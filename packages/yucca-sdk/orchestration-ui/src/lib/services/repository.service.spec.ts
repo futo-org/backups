@@ -7,7 +7,6 @@ import { queryClient } from '$lib/query-client';
 import {
   getRepositoryActions,
   handleDeleteRepository,
-  handleOpenWebApp,
   repositoryKeys,
   useBackupStateEventHandler,
 } from '$lib/services/repository.service';
@@ -17,7 +16,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$lib', () => ({
   sdk: {
     futoBackupsCreateTicket: vi.fn(),
-    futoBackupsGetBackends: vi.fn(),
     futoBackupsDeleteRepository: vi.fn(),
     futoBackupsSyncRepositoryDeletion: vi.fn(),
   },
@@ -209,46 +207,13 @@ const onFutoBackups = (configured: boolean) =>
   }) as never as LocalRepositoryDto;
 
 describe('getRepositoryActions', () => {
-  const t = ((descriptor: { message?: string }) =>
-    descriptor.message ?? '') as never;
+  const t = ((descriptor: { message?: string; values?: { host?: string } }) =>
+    descriptor.message?.replace('{host}', descriptor.values?.host ?? '') ??
+    '') as never;
 
-  it('deletes a backup this server holds', () => {
-    const { Delete, DeleteOnWebApp } = getRepositoryActions(
-      onFutoBackups(true),
-      t,
-      true,
-    );
+  const webUrl = 'https://backups.futo.cloud';
 
-    expect(Delete.$if?.()).toBe(true);
-    expect(DeleteOnWebApp.$if?.()).toBe(false);
-  });
-
-  it('sends a backup this server does not hold to the web app instead of deleting it', () => {
-    const { Delete, DeleteOnWebApp } = getRepositoryActions(
-      onFutoBackups(false),
-      t,
-      true,
-    );
-
-    expect(Delete.$if?.()).toBe(false);
-    expect(DeleteOnWebApp.$if?.()).toBe(true);
-  });
-
-  it('deletes from the web app, where backups have no local backends', () => {
-    const { Delete, DeleteOnWebApp } = getRepositoryActions(
-      { id: 'repository', name: 'Photos' } as never as LocalRepositoryDto,
-      t,
-      false,
-    );
-
-    expect(Delete.$if?.()).toBe(true);
-    expect(DeleteOnWebApp.$if?.()).toBe(false);
-  });
-});
-
-describe('handleOpenWebApp', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     vi.stubGlobal('window', { open: vi.fn() });
   });
 
@@ -256,20 +221,34 @@ describe('handleOpenWebApp', () => {
     vi.unstubAllGlobals();
   });
 
-  it("opens the backups page of the backend's web app", async () => {
-    vi.mocked(sdk.futoBackupsGetBackends).mockResolvedValue({
-      backends: [
-        {
-          id: 'cloud',
-          type: 'yucca',
-          description: 'FUTO Backups',
-          isOnline: true,
-          webUrl: 'https://backups.futo.cloud',
-        },
-      ],
-    });
+  it('deletes a backup this server holds', () => {
+    const { Delete, ManageOnWebApp } = getRepositoryActions(
+      onFutoBackups(true),
+      t,
+      true,
+      webUrl,
+    );
 
-    await handleOpenWebApp('cloud');
+    expect(Delete.$if?.()).toBe(true);
+    expect(ManageOnWebApp.$if?.()).toBe(false);
+  });
+
+  it('links a backup this server does not hold to the web app instead of deleting it', () => {
+    const { Delete, ManageOnWebApp } = getRepositoryActions(
+      onFutoBackups(false),
+      t,
+      true,
+      webUrl,
+    );
+
+    expect(Delete.$if?.()).toBe(false);
+    expect(ManageOnWebApp.$if?.()).toBe(true);
+    expect(ManageOnWebApp.title).toBe('Manage on backups.futo.cloud');
+
+    void ManageOnWebApp.onAction({
+      action: ManageOnWebApp,
+      event: new Event('click'),
+    });
 
     expect(window.open).toHaveBeenCalledWith(
       'https://backups.futo.cloud/dashboard/backups',
@@ -277,22 +256,27 @@ describe('handleOpenWebApp', () => {
     );
   });
 
-  it('reports a backend without a known web app', async () => {
-    vi.mocked(sdk.futoBackupsGetBackends).mockResolvedValue({
-      backends: [
-        {
-          id: 'cloud',
-          type: 'yucca',
-          description: 'FUTO Backups',
-          isOnline: false,
-        },
-      ],
-    });
+  it('offers neither delete nor a link for a backup this server does not hold before its web app is known', () => {
+    const { Delete, ManageOnWebApp } = getRepositoryActions(
+      onFutoBackups(false),
+      t,
+      true,
+    );
 
-    await handleOpenWebApp('cloud');
+    expect(Delete.$if?.()).toBe(false);
+    expect(ManageOnWebApp.$if?.()).toBe(false);
+  });
 
-    expect(window.open).not.toHaveBeenCalled();
-    expect(toastManager.danger).toHaveBeenCalled();
+  it('deletes from the web app, where backups have no local backends', () => {
+    const { Delete, ManageOnWebApp } = getRepositoryActions(
+      { id: 'repository', name: 'Photos' } as never as LocalRepositoryDto,
+      t,
+      false,
+      webUrl,
+    );
+
+    expect(Delete.$if?.()).toBe(true);
+    expect(ManageOnWebApp.$if?.()).toBe(false);
   });
 });
 
