@@ -72,6 +72,14 @@ Open **Storage** to set **Delete old backups**. The default keeps 60 days. You c
 
 Old backups are removed automatically after each run. If you turned on write-once protection for the backup, nothing can be deleted and this setting is fixed to never.
 
+## Frequently asked questions
+
+### Do I still need Immich's own database backups?
+
+No. You can turn off Immich's scheduled database backup job. FUTO Backups makes a database dump before every backup, using the same database backup settings from Immich, including how many dumps to keep. Both write to the `backups` folder inside your Immich upload location, so keeping Immich's job on as well just doubles the dumps there.
+
+If you also back up that folder with a second backup tool, it would otherwise copy every dump twice. While Immich's job is still on, the backups page offers to **Turn off Immich's nightly backups** for you.
+
 ## Next
 
 - [Your recovery key](/guides/recovery-key), which is the one thing you must not lose.
