@@ -25,7 +25,7 @@ The app installs its own updates. To stop this, or to look for an update now, go
 
 Open the app. It shows the setup steps in this order:
 
-1. Telemetry. To continue during the closed beta, select **Continue** to share diagnostic data with FUTO. This data does not include your files or your recovery key.
+1. Telemetry. To continue during the beta, select **Continue** to share diagnostic data with FUTO. This data does not include your files or your recovery key.
 2. Sign in. Select **Sign In**. Your browser opens the FUTO sign-in page with a code. Make sure that this code is the same as the code in the app, then approve. The app then continues.
 3. Save your recovery key. Select **Save to File**, **Copy** or **Print**. Then select "I saved my recovery key somewhere safe" and type the key again. This makes sure that your copy is correct. Read [your recovery key](/guides/recovery-key) before you continue.
 4. Choose what to back up. Select a preset or choose the folders yourself. The app shows the total size of the folders that you select.

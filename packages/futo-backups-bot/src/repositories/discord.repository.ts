@@ -114,7 +114,7 @@ export class DiscordRepository {
         .toJSON(),
       new SlashCommandBuilder()
         .setName('beta-invite')
-        .setDescription('Invite a user to the closed beta or post a claim button (staff only)')
+        .setDescription('Invite a user to the beta or post a claim button (staff only)')
         .addUserOption((option) => option.setName('user').setDescription('DM a personal invite to this user'))
         .addChannelOption((option) =>
           option

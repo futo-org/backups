@@ -180,7 +180,6 @@ describe('Discord invite reservations (integration)', () => {
   let fixtures: InviteFixtureRepository;
   let app: INestApplication<App>;
   let auth: AuthService;
-  const allowedEmailDomains = env.ALLOWED_EMAIL_DOMAINS;
 
   const createAuth = (users = new UserRepository(db)) => {
     const mocks = newMocks();
@@ -255,13 +254,11 @@ describe('Discord invite reservations (integration)', () => {
 
   beforeEach(async () => {
     env.DISCORD_INVITE_RECYCLING_ENABLED = true;
-    env.ALLOWED_EMAIL_DOMAINS = [];
     await fixtures.reset();
   });
 
   afterAll(async () => {
     env.DISCORD_INVITE_RECYCLING_ENABLED = recyclingEnabled;
-    env.ALLOWED_EMAIL_DOMAINS = allowedEmailDomains;
     await app?.close();
     await db?.destroy();
     await sql`DROP SCHEMA ${sql.id(schema)} CASCADE`.execute(adminDb);

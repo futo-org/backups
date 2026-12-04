@@ -27,8 +27,8 @@
     },
     {
       icon: toIconPath(percentDiscountSvg),
-      title: $t`Free during closed beta`,
-      value: $t`FUTO Backups is free during the closed beta. You won't be charged for any usage.`,
+      title: $t`Free during the beta`,
+      value: $t`FUTO Backups is free during the beta. You won't be charged for any usage.`,
     },
     {
       icon: toIconPath(warningSvg),

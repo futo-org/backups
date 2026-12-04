@@ -150,7 +150,7 @@ struct SettingsView: View {
       Section("Diagnostics") {
         SettingLabel(
           systemName: "stethoscope", tint: Brand.blue, title: "Usage and diagnostic data",
-          detail: "Shared with FUTO to find problems. Required during the closed beta."
+          detail: "Shared with FUTO to find problems. Required during the beta."
         )
         .padding(.vertical, 4)
       }
@@ -247,7 +247,7 @@ struct SettingsView: View {
   private var versionText: String {
     let shortVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
     let buildVersion = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
-    return "v\(shortVersion) (\(buildVersion)), alpha"
+    return "v\(shortVersion) (\(buildVersion)), beta"
   }
 
   private func reloadRevealedRecoveryKey() {

@@ -84,7 +84,7 @@
     {/snippet}
   </StackListItem>
 
-  <StackListItem stackOnMobile title={$t`Closed beta`} color="warning">
+  <StackListItem stackOnMobile title={$t`Open beta`} color="warning">
     {#snippet icon()}
       <Icon icon={mdiFlaskOutline} />
     {/snippet}

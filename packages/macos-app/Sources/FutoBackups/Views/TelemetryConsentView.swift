@@ -11,7 +11,7 @@ struct TelemetryConsentView: View {
         Spacer(minLength: 24)
         AppGlyph(size: 96)
           .padding(.bottom, 26)
-        Text("Telemetry required for closed beta")
+        Text("Telemetry required during the beta")
           .font(.system(size: 22, weight: .bold, design: .rounded))
           .multilineTextAlignment(.center)
           .padding(.bottom, 22)

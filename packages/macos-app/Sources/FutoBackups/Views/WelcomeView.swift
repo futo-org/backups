@@ -21,8 +21,8 @@ struct WelcomeView: View {
           .frame(maxWidth: 380)
           .padding(.top, 8)
         HStack(spacing: 8) {
-          AlphaBadge()
-          Text("This Mac app is in alpha. Keep another copy of anything you cannot lose.")
+          BetaBadge()
+          Text("This Mac app is in beta. Keep another copy of anything you cannot lose.")
             .font(.system(size: 12))
             .foregroundStyle(.secondary)
         }

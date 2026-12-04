@@ -243,16 +243,16 @@ struct StatusRing: View {
   private var lineWidth: CGFloat { max(4, size * 0.075) }
 }
 
-struct AlphaBadge: View {
+struct BetaBadge: View {
   var body: some View {
-    Text("ALPHA")
+    Text("BETA")
       .font(.system(size: 10, weight: .bold, design: .rounded))
       .tracking(0.6)
       .foregroundStyle(.primary)
       .padding(.horizontal, 7)
       .padding(.vertical, 2)
       .background(Capsule().fill(Color.orange.opacity(0.15)))
-      .help("This Mac app is in alpha")
+      .help("This Mac app is in beta")
   }
 }
 

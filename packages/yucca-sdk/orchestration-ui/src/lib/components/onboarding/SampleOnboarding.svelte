@@ -85,7 +85,7 @@
   </StepModal>
 {:else if stage === "telemetry"}
   <StepModal
-    title={$t`Telemetry required for closed beta`}
+    title={$t`Telemetry required during the beta`}
     onClose={onCancel}
   >
     <StepTelemetry onContinue={onTelemetryConfirmed} {onCancel} />

@@ -73,7 +73,7 @@
   <OnboardingBootstrapError error={status.error} onQuit={onExit} />
 {:else if stage === "telemetry"}
   <OnboardingStepModal
-    title={$t`Telemetry required for closed beta`}
+    title={$t`Telemetry required during the beta`}
     onClose={onExit}
   >
     <OnboardingStepTelemetry

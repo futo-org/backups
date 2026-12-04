@@ -30,7 +30,7 @@ cask "futo-backups" do
   ]
 
   caveats <<~EOS
-    #{token} is alpha software.
+    #{token} is beta software.
 
     Uninstalling, even with --zap, leaves its sign-in and recovery key in the login
     keychain under "org.futo.backups.mac". To remove them, use Settings > Unlink This Mac

@@ -8,9 +8,9 @@
 <Layout preview="You're invited to the FUTO Backups beta">
   <Text>Hello,</Text>
   <Text>
-    You previously consented to receive emails when we were ready to invite you to the FUTO Backups private beta. Well,
-    the time is now. You're officially invited to come test out FUTO Backups with us for the next few weeks, and it's
-    free! There is no storage cap during the beta, and we don't collect any billing details.
+    You previously consented to receive emails when we were ready to invite you to the FUTO Backups beta. Well, the time
+    is now. The beta is open, and you're invited to come test out FUTO Backups with us. It's free during the beta! There
+    is no storage cap, and we don't collect any billing details.
   </Text>
   <Text>
     During the beta, all support requests must go to Immich's Discord
@@ -39,7 +39,7 @@
     We're excited to have you join and test this out with us,<br />
     - The FUTO Backups team
   </Text>
-  <Text>Use this invite code to sign up:</Text>
+  <Text>Your invite code:</Text>
   <Section class="my-6 rounded-xl bg-neutral-100 px-4 py-5 text-center font-mono text-2xl tracking-widest text-dark">
     {inviteCode}
   </Section>
@@ -49,6 +49,6 @@
     </Button>
   </Section>
   <Text class="text-sm text-subtle">
-    If the button doesn't work, open <Link href={inviteUrl}>{inviteUrl}</Link> and enter the code above.
+    If the button doesn't work, open <Link href={inviteUrl}>{inviteUrl}</Link> and sign in.
   </Text>
 </Layout>

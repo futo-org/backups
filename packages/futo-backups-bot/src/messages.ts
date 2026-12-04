@@ -85,7 +85,7 @@ export const Messages = {
   inviteStaffOnly: 'Only staff can send beta invites.',
   invitePickOne: 'Pick either a user to DM or a channel to post in.',
   inviteLimitRequired: 'Set a limit when posting invites to a channel.',
-  inviteDm: `You're invited to the FUTO Backups closed beta! This personal link is valid for 10 minutes.\n\n${betaDetails}`,
+  inviteDm: `You're invited to the FUTO Backups beta! This personal link is valid for 10 minutes.\n\n${betaDetails}`,
   inviteLinkButton: 'Join the beta',
   inviteSent: (userId: string) => `Invite sent to <@${userId}>.`,
   inviteDmsClosed: (userId: string, url: string) =>
@@ -93,9 +93,9 @@ export const Messages = {
   inviteAlreadyLinked: (userId: string) => `<@${userId}> already has a FUTO Backups account, no invite needed.`,
   inviteUsed: (userId: string) => `<@${userId}> already used their beta invite.`,
   inviteDrop: (limit: number, mention: string | null, creatorId: string, remaining = limit) =>
-    `${mention ? `${mention}, ` : ''}<@${creatorId}> has opened up ${limit} spot${limit === 1 ? '' : 's'} in the FUTO Backups closed beta, first come, first served.\n**${remaining} invite${remaining === 1 ? '' : 's'} remaining.**\n\n${betaDetails}\n\nDon't click this button if you already have an invite.`,
+    `${mention ? `${mention}, ` : ''}<@${creatorId}> has opened up ${limit} spot${limit === 1 ? '' : 's'} in the FUTO Backups beta, first come, first served.\n**${remaining} invite${remaining === 1 ? '' : 's'} remaining.**\n\n${betaDetails}\n\nDon't click this button if you already have an invite.`,
   inviteDropEnded: (limit: number, creatorId: string) =>
-    `<@${creatorId}> opened up ${limit} spot${limit === 1 ? '' : 's'} in the FUTO Backups closed beta.\nThis invite drop has ended.`,
+    `<@${creatorId}> opened up ${limit} spot${limit === 1 ? '' : 's'} in the FUTO Backups beta.\nThis invite drop has ended.`,
   inviteDropButton: 'Claim your invite',
   inviteDropClaimedButton: 'All invites claimed',
   inviteDropPosted: (limit: number, channelId: string) => `Posted ${limit} invites in <#${channelId}>.`,

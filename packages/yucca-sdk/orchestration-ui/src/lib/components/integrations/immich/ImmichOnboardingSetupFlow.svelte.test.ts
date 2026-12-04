@@ -60,9 +60,7 @@ const openBetaDisclaimer = async () => {
   await startSetup({});
   await button('Confirm').click();
   await button('Log in with FUTO Backups').click();
-  await expect
-    .element(page.getByText('FUTO Backups is in closed beta'))
-    .toBeVisible();
+  await expect.element(page.getByText('FUTO Backups is in beta')).toBeVisible();
 };
 
 const createBackup = async () => {
@@ -116,7 +114,7 @@ describe('Immich onboarding', () => {
     await page.getByRole('textbox', { name: 'Recovery key' }).fill(recoveryKey);
     await button('Confirm').click();
     await expect
-      .element(page.getByText('FUTO Backups is in closed beta'))
+      .element(page.getByText('FUTO Backups is in beta'))
       .toBeVisible();
     await createBackup();
     await button('Start backup').click();

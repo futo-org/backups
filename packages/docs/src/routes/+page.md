@@ -18,7 +18,7 @@ You can use any mix of them against the same account.
 
 ## What to expect from the beta
 
-FUTO Backups is in a closed, invite-only beta, and it is free while it is.
+FUTO Backups is in an open beta. Anyone can join, and it is free while it is in beta.
 
 Backups and restores work, and are the parts we most want tested. Around them you will find unfinished corners: placeholder figures on the dashboard, wording that mentions Immich when it should not, and settings that are not connected yet. [Troubleshooting](/help/troubleshooting) lists the ones we know about.
 

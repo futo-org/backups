@@ -19,11 +19,11 @@ The four figures across the middle are:
 | Avg. Backup Time | The average duration of the most recent run of each backup |
 | Daily Backup Time | Those same durations added together |
 | Billable storage | How much storage you are billed for, measured on our side |
-| Current Usage | Free in beta. Nothing is charged during the closed beta |
+| Current Usage | Free in beta. Nothing is charged during the beta |
 
 Billable storage covers every backup stored on FUTO Backups, across all your connections, and updates every few minutes. It can be higher than the sizes listed for each backup, because small files are counted at a minimum size (see below).
 
-**About your backups** at the bottom repeats the essentials: where your data is stored, that it is end-to-end encrypted with your recovery key, and what the closed beta means for your data.
+**About your backups** at the bottom repeats the essentials: where your data is stored, that it is end-to-end encrypted with your recovery key, and what the beta means for your data.
 
 ## Backups
 
@@ -39,7 +39,7 @@ Connections appear on their own when you connect a machine, named after that mac
 
 ## What it costs
 
-FUTO Backups is free while it is in the closed beta. There is no plan, no quota and no charge, and nothing in the app will ask you for payment.
+FUTO Backups is free while it is in beta. There is no plan, no quota and no charge, and nothing in the app will ask you for payment.
 
 The dashboard still shows what your usage would be billed as, so the figures mean something later. One detail worth knowing: for the standalone app, each stored object counts as at least 1 MiB. Immich backups are counted at their real size. Very small files therefore look larger in the billed figure than they are on disk.
 

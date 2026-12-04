@@ -845,8 +845,8 @@ msgid "Close"
 msgstr ""
 
 #: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
-msgid "Closed beta"
-msgstr ""
+#~ msgid "Closed beta"
+#~ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
 msgid "Coming soon"
@@ -934,7 +934,6 @@ msgstr ""
 msgid "Connections are the sources of data that back up to us. Right now, that's mostly Immich."
 msgstr ""
 
-#: ../../web/src/routes/login/invite/+page.svelte
 #: src/lib/components/onboarding/restore-point-flow/RestorePointFlow4Restore.svelte
 #: src/lib/components/onboarding/steps/OnboardingStep1FinishSetup.svelte
 #: src/lib/components/onboarding/steps/OnboardingStep3SaveRecoveryKey.svelte
@@ -1310,8 +1309,8 @@ msgid "Enter a valid cron expression, for example 0 3 * * *"
 msgstr ""
 
 #: ../../web/src/routes/login/invite/+page.svelte
-msgid "Enter an invite code to continue."
-msgstr ""
+#~ msgid "Enter an invite code to continue."
+#~ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepConfirmRecoveryKey.svelte
 msgid "Enter your recovery key to confirm you saved it correctly."
@@ -1617,7 +1616,11 @@ msgid "Free during beta. Backup data may be deleted when the beta ends, so keep 
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
-msgid "Free during closed beta"
+#~ msgid "Free during closed beta"
+#~ msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
+msgid "Free during the beta"
 msgstr ""
 
 #: src/lib/components/dashboard/DashboardCurrentUsage.svelte
@@ -1667,13 +1670,22 @@ msgstr ""
 #~ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
-msgid "FUTO Backups is free during the closed beta. You won't be charged for any usage."
+msgid "FUTO Backups is free during the beta. You won't be charged for any usage."
+msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
+#~ msgid "FUTO Backups is free during the closed beta. You won't be charged for any usage."
+#~ msgstr ""
+
+#: src/lib/components/integrations/immich/ImmichManageBackupPage.svelte
+#: src/lib/components/integrations/immich/ImmichOnboardingSetupFlow.svelte
+msgid "FUTO Backups is in beta"
 msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichManageBackupPage.svelte
 #: src/lib/components/integrations/immich/ImmichOnboardingSetupFlow.svelte
-msgid "FUTO Backups is in closed beta"
-msgstr ""
+#~ msgid "FUTO Backups is in closed beta"
+#~ msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichDatabaseDumpAlert.svelte
 msgid "FUTO Backups makes a fresh database backup before every run, in the same folder as Immich's own nightly ones. Turning off Immich's nightly backups avoids doing the work twice. Your database backups still land in that folder, so any other backup you run of it keeps working."
@@ -1880,8 +1892,8 @@ msgstr ""
 #: ../../web/src/routes/login/invite/+page.svelte
 #: ../../web/src/routes/login/invite/+page.svelte
 #: ../../web/src/routes/login/invite/+page.svelte
-msgid "Invite code"
-msgstr ""
+#~ msgid "Invite code"
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Invite emailed to {0}. You can also share this link with them:"
@@ -1915,6 +1927,7 @@ msgstr ""
 msgid "Join a family"
 msgstr ""
 
+#: ../../web/src/routes/login/invite/+page.svelte
 #: ../../web/src/routes/login/invite/+page.svelte
 msgid "Join the beta"
 msgstr ""
@@ -2524,6 +2537,10 @@ msgstr ""
 
 #: src/lib/components/ui/PageLayout.svelte
 msgid "Open"
+msgstr ""
+
+#: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
+msgid "Open beta"
 msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
@@ -3458,8 +3475,14 @@ msgstr ""
 #: src/lib/components/integrations/immich/ImmichOnboardingRestoreFlow.svelte
 #: src/lib/components/integrations/immich/ImmichOnboardingSetupFlow.svelte
 #: src/lib/components/onboarding/SampleOnboarding.svelte
-msgid "Telemetry required for closed beta"
+msgid "Telemetry required during the beta"
 msgstr ""
+
+#: src/lib/components/integrations/immich/ImmichOnboardingRestoreFlow.svelte
+#: src/lib/components/integrations/immich/ImmichOnboardingSetupFlow.svelte
+#: src/lib/components/onboarding/SampleOnboarding.svelte
+#~ msgid "Telemetry required for closed beta"
+#~ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 msgid "Temporary beta access"
@@ -3483,6 +3506,10 @@ msgstr ""
 
 #: src/lib/services/job.service.ts
 msgid "The backup was stopped before it finished."
+msgstr ""
+
+#: ../../web/src/routes/login/invite/+page.svelte
+msgid "The FUTO Backups beta is open to everyone. Sign in to join."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
@@ -3563,7 +3590,11 @@ msgid "This instance is not connected to a FUTO Backups account yet."
 msgstr ""
 
 #: ../../web/src/routes/login/invite/+page.svelte
-msgid "This invite link has expired. Go back to Discord and claim it again to get a fresh one."
+#~ msgid "This invite link has expired. Go back to Discord and claim it again to get a fresh one."
+#~ msgstr ""
+
+#: ../../web/src/routes/login/invite/+page.svelte
+msgid "This invite link has expired. You can still sign in to join the beta."
 msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
@@ -4068,8 +4099,8 @@ msgid "Your backups stay yours: they are encrypted with a key only you control, 
 msgstr ""
 
 #: ../../web/src/routes/login/invite/+page.svelte
-msgid "Your email isn't part of the beta yet."
-msgstr ""
+#~ msgid "Your email isn't part of the beta yet."
+#~ msgstr ""
 
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
 msgid "Your endpoints"

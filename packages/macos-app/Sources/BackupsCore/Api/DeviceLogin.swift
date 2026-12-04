@@ -10,8 +10,6 @@ public enum DeviceLoginError: Error, Equatable, Sendable {
       return "The sign-in code expired. Try again."
     case .failed(reason: "ACCESS_DENIED"):
       return "You declined the sign-in in your browser."
-    case .failed(reason: "EMAIL_NOT_ALLOWED"):
-      return "This account cannot use FUTO Backups yet."
     case .failed(reason: "FEATURE_NOT_ENABLED"):
       return "Mac backups are not enabled for this account."
     case .failed(reason: "UNSUPPORTED_CONNECTION_TYPE"):
