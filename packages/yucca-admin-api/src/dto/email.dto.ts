@@ -1,4 +1,4 @@
-import { ConnectionTypes, isoDatetimeToDate } from '@common/server';
+import { ConnectionTypes, isoDatetimeToDate, singleLineText } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
 import { CursorPaginationSchema } from 'src/dto/pagination.dto.js';
 import { z } from 'zod';
@@ -12,9 +12,9 @@ const EmailCategorySchema = z
   .meta({ id: 'EmailCategory' });
 
 const EmailContentShape = {
-  subject: z.string().trim().min(1).max(200),
+  subject: singleLineText.min(1).max(200),
   markdown: z.string().max(100_000),
-  preview: z.string().max(200).optional().describe('Inbox preview line; defaults to the subject'),
+  preview: singleLineText.max(200).optional().describe('Inbox preview line; defaults to the subject'),
   category: EmailCategorySchema.default('transactional'),
 };
 
@@ -73,7 +73,7 @@ const EmailPreviewResponseSchema = z
   .meta({ id: 'EmailPreviewResponseDto' });
 
 const EmailTestRequestSchema = z
-  .object({ ...EmailContentShape, to: z.email(), name: z.string().max(200).optional() })
+  .object({ ...EmailContentShape, to: z.email(), name: singleLineText.max(200).optional() })
   .meta({ id: 'EmailTestRequestDto' });
 
 const SendShape = {
@@ -101,9 +101,9 @@ const EmailCampaignCreateRequestSchema = z
 
 const EmailDraftRequestSchema = z
   .object({
-    subject: z.string().max(200).default(''),
+    subject: singleLineText.max(200).default(''),
     markdown: z.string().max(100_000).default(''),
-    preview: z.string().max(200).optional(),
+    preview: singleLineText.max(200).optional(),
     category: EmailCategorySchema.nullable().default(null),
     audience: EmailAudienceSchema,
   })
@@ -184,7 +184,7 @@ const EmailSuppressionSchema = z
   .meta({ id: 'EmailSuppressionDto' });
 
 const EmailSuppressionListQuerySchema = z
-  .object({ ...CursorPaginationSchema.shape, q: z.string().trim().max(200).optional() })
+  .object({ ...CursorPaginationSchema.shape, q: singleLineText.max(200).optional() })
   .meta({ id: 'EmailSuppressionListQueryDto' });
 
 const EmailSuppressionListResponseSchema = z
@@ -195,7 +195,7 @@ const EmailSuppressionCreateRequestSchema = z
   .object({
     email: z.email(),
     reason: EmailSuppressionReasonSchema.default('unsubscribed'),
-    detail: z.string().max(500).optional(),
+    detail: singleLineText.max(500).optional(),
   })
   .meta({ id: 'EmailSuppressionCreateRequestDto' });
 

@@ -2,9 +2,11 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, Req, R
 import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { type Request, type Response } from 'express';
 import { Duration } from 'luxon';
+import { ZodValidationPipe } from 'nestjs-zod';
 import { type Observable } from 'rxjs';
 import {
   AuthDto,
+  DeviceConnectionNameSchema,
   DeviceFlowEventDto,
   DeviceFlowIdentityPollRequestDto,
   DeviceFlowPollDto,
@@ -165,7 +167,7 @@ export class AuthController {
   @ApiQuery({ name: 'connection_name', type: String, required: false, description: 'Instance name, e.g. a hostname' })
   oidcDeviceFlow(
     @Query('connection_type') connectionType?: string,
-    @Query('connection_name') connectionName?: string,
+    @Query('connection_name', new ZodValidationPipe(DeviceConnectionNameSchema.optional())) connectionName?: string,
   ): Observable<MessageEvent> {
     return this.auth.oidcDeviceFlowObservable(connectionType, connectionName);
   }

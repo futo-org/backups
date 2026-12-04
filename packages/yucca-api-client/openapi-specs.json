@@ -1554,7 +1554,8 @@
           },
           "connectionName": {
             "description": "Instance name, e.g. a hostname",
-            "type": "string"
+            "type": "string",
+            "maxLength": 255
           }
         },
         "required": [
@@ -2044,6 +2045,7 @@
           },
           "name": {
             "type": "string",
+            "minLength": 1,
             "maxLength": 120
           }
         },
@@ -2516,7 +2518,8 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 255
           },
           "worm": {
             "type": "boolean"
@@ -2617,7 +2620,8 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 255
           },
           "worm": {
             "type": "boolean"

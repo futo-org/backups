@@ -1,7 +1,9 @@
-import { isoDatetimeToDate } from '@common/server';
+import { isoDatetimeToDate, singleLineText } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { BackupStatusSchema } from './metrics.dto.js';
+
+const RepositoryNameSchema = singleLineText.max(255);
 
 const RepositorySchema = z
   .object({
@@ -43,7 +45,7 @@ const RepositoryWithMetricsSchema = RepositorySchema.extend({
 
 const RepositoryCreateRequestSchema = z
   .object({
-    name: z.string(),
+    name: RepositoryNameSchema,
     worm: z.boolean(),
     site: z.string().optional().describe('Internal site code from /meta; defaults to default_site'),
   })
@@ -51,7 +53,7 @@ const RepositoryCreateRequestSchema = z
 
 const RepositoryUpdateRequestSchema = z
   .object({
-    name: z.string().optional(),
+    name: RepositoryNameSchema.optional(),
     worm: z.boolean().optional(),
   })
   .meta({ id: 'RepositoryUpdateRequestDto' });

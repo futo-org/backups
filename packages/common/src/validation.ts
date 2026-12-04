@@ -6,3 +6,10 @@ export const isoDatetimeToDate = z
     encode: (date) => date.toISOString(),
   })
   .meta({ example: '2024-01-01T00:00:00.000Z' });
+
+const controlCharacter = /\p{Cc}/u;
+
+export const singleLineText = z
+  .string()
+  .trim()
+  .refine((value) => !controlCharacter.test(value), 'Must not contain control characters');

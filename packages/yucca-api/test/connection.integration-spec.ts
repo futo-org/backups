@@ -129,7 +129,7 @@ describe('ConnectionController (e2e)', () => {
       );
     });
 
-    it.each([{}, { name: 42 }, { name: '' }, { name: '   ' }, { name: 'x'.repeat(121) }])(
+    it.each([{}, { name: 42 }, { name: '' }, { name: '   ' }, { name: 'x'.repeat(121) }, { name: 'a\u0000b' }])(
       'rejects an invalid body %j',
       async (dto) => {
         await request(app.getHttpServer())
