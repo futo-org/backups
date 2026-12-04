@@ -149,6 +149,8 @@ export const newRepositoryRepositoryMock = (): jest.Mocked<RepositoryInterface<R
     update: jest.fn(),
     disableWorm: jest.fn(),
     delete: jest.fn(),
+    getByIds: jest.fn(),
+    reparent: jest.fn(),
   };
 };
 

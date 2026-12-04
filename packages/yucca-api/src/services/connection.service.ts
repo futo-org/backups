@@ -125,6 +125,11 @@ export class ConnectionService {
   async adopt(auth: AuthDto, id: string, dto: ConnectionAdoptRequestDto) {
     const target = await this.getOwned(auth, id);
     const defaultConnection = await this.connections.getOrCreateDefault(auth.id);
+    const owned = await this.connections.getByUser(auth.id);
+    const adoptableFrom = new Set([
+      defaultConnection.id,
+      ...owned.filter(({ type }) => type === target.type).map((connection) => connection.id),
+    ]);
 
     const repositories = await this.repositories.getByIds(dto.repositoryIds);
     if (repositories.length !== dto.repositoryIds.length) {
@@ -137,9 +142,9 @@ export class ConnectionService {
       if (repository.connectionId === target.id) {
         continue;
       }
-      if (repository.connectionId !== defaultConnection.id) {
+      if (!adoptableFrom.has(repository.connectionId)) {
         throw new BadRequestException(
-          `Repository ${repository.id} belongs to another connection; only default-connection repositories can be adopted`,
+          `Repository ${repository.id} belongs to a connection of another type; only repositories on the default connection or on a ${target.type} connection can be adopted`,
         );
       }
     }

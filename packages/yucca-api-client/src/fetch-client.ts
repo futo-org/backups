@@ -174,7 +174,7 @@ export type ConnectionUpdateRequestDto = {
     name: string;
 };
 export type ConnectionAdoptRequestDto = {
-    /** Repositories to move from the default connection to this one */
+    /** Repositories to move to this one, from the default connection or a connection of the same type */
     repositoryIds: string[];
 };
 export type FamilyMemberDto = {
