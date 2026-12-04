@@ -75,7 +75,7 @@ export class SupportModeService {
     try {
       const backend = await this.getCloudBackend();
       if (!backend) {
-        this.logger.warn(`Support logs for job ${job.id} stay local: no FUTO account is connected`);
+        this.logger.warn(`Support logs for job ${job.id} stay local: no FUTO account is signed in`);
         return;
       }
 
@@ -121,6 +121,6 @@ export class SupportModeService {
 
   private async getCloudBackend() {
     const result = await this.backends.getBackend(REPOSITORY_DEFAULT_CLOUD_UUID);
-    return result?.backend instanceof YuccaBackend ? result.backend : undefined;
+    return result?.backend instanceof YuccaBackend && !result.backend.isSignedOut() ? result.backend : undefined;
   }
 }

@@ -2143,6 +2143,10 @@
           "isOnline": {
             "type": "boolean"
           },
+          "signedOut": {
+            "description": "Whether FUTO Backups rejected the stored session, so the account must log in again",
+            "type": "boolean"
+          },
           "error": {
             "type": "string"
           },

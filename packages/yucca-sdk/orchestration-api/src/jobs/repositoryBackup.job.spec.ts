@@ -1,7 +1,12 @@
 import { jest } from '@jest/globals';
 import { PassThrough } from 'node:stream';
 import { newResticRepositoryMock } from '../../test/mocks.js';
-import { RestoreOnlyRepositoryError, ScopedExcludesUnsupportedError, TaskCancelledError } from '../utils/errors.js';
+import {
+  CloudSignedOutError,
+  RestoreOnlyRepositoryError,
+  ScopedExcludesUnsupportedError,
+  TaskCancelledError,
+} from '../utils/errors.js';
 import { JobContext } from './jobContext.js';
 import { RepositoryBackupJob } from './repositoryBackup.job.js';
 
@@ -19,10 +24,12 @@ describe(RepositoryBackupJob.name, () => {
   };
 
   const makeJob = (lastSnapshotId?: string, signal = new AbortController().signal, lastTotalBytes?: number) => {
+    const backend = {
+      isMetricsCapable: () => false,
+      verifySession: jest.fn<() => Promise<void>>().mockResolvedValue(),
+    };
     const repositoryService = {
-      getBackendOrThrow: jest.fn<() => Promise<object>>().mockResolvedValue({
-        backend: { isMetricsCapable: () => false },
-      }),
+      getBackendOrThrow: jest.fn<() => Promise<object>>().mockResolvedValue({ backend }),
       getResticParameters: jest.fn<() => Promise<typeof resticParameters>>().mockResolvedValue(resticParameters),
       updateLocalMetrics: jest.fn<() => Promise<void>>().mockResolvedValue(),
     };
@@ -65,8 +72,20 @@ describe(RepositoryBackupJob.name, () => {
       repositories,
       immichIntegration,
       moduleConfig,
+      backend,
+      repositoryService,
     };
   };
+
+  it('refuses to start a backup once FUTO Backups has signed this server out', async () => {
+    const { job, restic, context, backend, repositoryService } = makeJob();
+    backend.verifySession.mockRejectedValue(new CloudSignedOutError());
+
+    await expect(job.run({ repositoryId: 'repository-1' }, context)).rejects.toThrow(CloudSignedOutError);
+
+    expect(repositoryService.getResticParameters).not.toHaveBeenCalled();
+    expect(restic.backup).not.toHaveBeenCalled();
+  });
 
   it('refuses to back up a restore-only repository that was queued before it became one', async () => {
     const { job, restic, context, repositories } = makeJob();

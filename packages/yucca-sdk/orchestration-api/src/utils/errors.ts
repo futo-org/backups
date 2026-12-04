@@ -3,7 +3,7 @@ import {
   ResticBackupCommandCouldNotReadSourceDataError,
   TryParseError,
 } from '@futo-org/restic-wrapper';
-import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { JobStatus, TaskStatus } from '../enum.js';
 
 export const RESTIC_NOT_FOUND_MESSAGE =
@@ -73,6 +73,16 @@ export class TaskWarningsError extends AggregateError {
 
 export function isNotFoundError(error: unknown) {
   return (error as { status?: number } | undefined)?.status === 404;
+}
+
+export function isUnauthorizedError(error: unknown) {
+  return (error as { status?: number } | undefined)?.status === 401;
+}
+
+export class CloudSignedOutError extends ConflictException {
+  constructor() {
+    super('Signed out of FUTO Backups; log in again to resume backups');
+  }
 }
 
 export function getTaskStatus(error?: unknown): TaskStatus {

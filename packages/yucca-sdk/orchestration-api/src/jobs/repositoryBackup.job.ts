@@ -54,6 +54,7 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
 
     const { backendId, remoteId, retentionPolicy, excludePaths, excludePatterns } = repository;
     const { backend } = await this.repositoryService.getBackendOrThrow(backendId);
+    await backend.verifySession();
     const { endpoint, key, placement, traffic } = await this.repositoryService.getResticParameters(repositoryId);
     if (traffic) {
       ctx.measureTransfer(() => traffic()?.uploadedBytes);
