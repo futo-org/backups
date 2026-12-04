@@ -81,6 +81,8 @@ export type BackendDto = {
     "type": BackendType;
     description: string;
     isOnline: boolean;
+    /** Whether FUTO Backups rejected the stored session, so the account must log in again */
+    signedOut?: boolean;
     error?: string;
     /** Email of the FUTO Backups account this server is linked to */
     email?: string;

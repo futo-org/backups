@@ -73,7 +73,9 @@
 
   {#snippet trailing()}
     <Badge color={online ? "success" : "danger"} size="small">
-      {#if !backend.isOnline}
+      {#if backend.signedOut}
+        {$t`Signed out`}
+      {:else if !backend.isOnline}
         {$t`Offline`}
       {:else if repositoryBackend}
         {repositoryBackend.online ? $t`Active` : $t`Missing on service`}

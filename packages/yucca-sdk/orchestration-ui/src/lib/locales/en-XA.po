@@ -2114,6 +2114,7 @@ msgstr ""
 #~ msgid "Local Storage"
 #~ msgstr ""
 
+#: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
 #: src/lib/services/backend.service.ts
 msgid "Log in again"
 msgstr ""
@@ -3305,6 +3306,18 @@ msgstr ""
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 msgid "Sign out and delete"
+msgstr ""
+
+#: src/lib/components/backends/BackendItem.svelte
+msgid "Signed out"
+msgstr ""
+
+#: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
+msgid "Signed out of FUTO Backups"
+msgstr ""
+
+#: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
+msgid "Signed out of FUTO Backups, so new backups cannot start. # to resume them."
 msgstr ""
 
 #: src/lib/components/backends/dialogs/SelectBackendModal.svelte

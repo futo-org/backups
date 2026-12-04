@@ -44,6 +44,7 @@
       case "running": {
         return { color: "primary", icon: mdiCloudUploadOutline } as const;
       }
+      case "signed-out":
       case "offline":
       case "missing":
       case "failed": {
@@ -98,6 +99,8 @@
       {$t`Needs attention`}
     {:else if status.kind === "loading"}
       {$t`Checking backup status`}
+    {:else if status.kind === "signed-out"}
+      {$t`Signed out of FUTO Backups`}
     {:else if status.kind === "offline"}
       {$t`Backup service is offline`}
     {:else if status.kind === "missing"}

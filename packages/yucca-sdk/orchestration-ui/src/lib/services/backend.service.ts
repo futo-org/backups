@@ -64,6 +64,8 @@ export const useBackendEventHandler = () => {
             : void 0;
         },
       );
+      void queryClient.invalidateQueries({ queryKey: backendKeys.usage });
+      void queryClient.invalidateQueries({ queryKey: repositoryKeys.all });
     },
     onBackendDelete(event: SocketEvent<{ backendId: string }>) {
       queryClient.setQueryData(
