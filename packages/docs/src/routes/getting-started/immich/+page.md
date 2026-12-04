@@ -76,9 +76,9 @@ Old backups are removed automatically after each run. If you turned on write-onc
 
 ### Do I still need Immich's own database backups?
 
-No. You can turn off Immich's scheduled database backup job. FUTO Backups makes a database dump before every backup, using the same database backup settings from Immich, including how many dumps to keep. Both write to the `backups` folder inside your Immich upload location, so keeping Immich's job on as well just doubles the dumps there.
+No. You can turn off Immich's scheduled database backup job. FUTO Backups makes a database dump before every backup, using the same database backup settings from Immich, including how many dumps to keep. Both write to the `backups` folder inside your Immich upload location, so keeping Immich's job on as well just adds a second set of dumps there, on Immich's own schedule.
 
-If you also back up that folder with a second backup tool, it would otherwise copy every dump twice. While Immich's job is still on, the backups page offers to **Turn off Immich's nightly backups** for you.
+If you also back up that folder with a second backup tool, it would otherwise copy both sets of dumps. While Immich's job is still on, the backups page offers to **Turn off Immich's nightly backups** for you.
 
 ## Next
 
