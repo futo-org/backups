@@ -180,11 +180,14 @@
               count: summary.totalFilesProcessed.toLocaleString(),
             },
           })} &middot;
-          {$t({
-            message: "{count} new items",
-            values: { count: summary.filesNew.toLocaleString() },
+          {$plural(summary.filesNew + summary.filesChanged, {
+            one: "+# file",
+            other: "+# files",
           })}
           &middot;
+          {#if summary.dataAdded != null}
+            <FormatBytes bytes={summary.dataAdded} /> {$t`uploaded`} &middot;
+          {/if}
           <FormatBytes bytes={summary.totalBytesProcessed} /> {$t`processed`}
         {:else if summary?.type === "restore"}
           {$t({

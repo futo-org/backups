@@ -10,6 +10,7 @@ const JobSummarySchema = z
       filesChanged: z.int(),
       totalFilesProcessed: z.int(),
       totalBytesProcessed: z.int(),
+      dataAdded: z.int().optional(),
       snapshotId: z.string().optional(),
     }),
     z.object({
