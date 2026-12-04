@@ -98,3 +98,28 @@ it.each([
   );
   expect(add.getBoundingClientRect().width).toBeGreaterThanOrEqual(32);
 });
+
+const openAt = (initialPath: string) =>
+  render(PathPickerModal, {
+    title: 'Exclude',
+    initialPath,
+    handleGetListing: (path = '/') =>
+      listings[path]
+        ? Promise.resolve(listings[path])
+        : Promise.reject(new Error(`ENOTDIR: ${path}`)),
+    onSubmit: vi.fn(),
+    onClose: vi.fn(),
+  });
+
+it('starts browsing at the initial path', async () => {
+  await openAt('/photos');
+
+  await expect.element(button('2024')).toBeVisible();
+  await expect.element(button('Go up')).toBeVisible();
+});
+
+it('starts at the root when the initial path cannot be listed', async () => {
+  await openAt(`/${longFile}`);
+
+  await expect.element(button('photos')).toBeVisible();
+});

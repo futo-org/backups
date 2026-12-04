@@ -12,6 +12,7 @@
     useCreateRepository,
     useUpdateRepository,
   } from "$lib/services/repository.service";
+  import { commonParent } from "$lib/utils/path";
   import {
     Button,
     Checkbox,
@@ -200,7 +201,11 @@
       {/if}
 
       <fieldset disabled={pending} class="min-w-0">
-        <ExcludeField paths={excludePaths} patterns={excludePatterns} />
+        <ExcludeField
+          paths={excludePaths}
+          patterns={excludePatterns}
+          initialPath={commonParent([...paths])}
+        />
       </fieldset>
 
       <fieldset disabled={pending} class="min-w-0">

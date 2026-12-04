@@ -26,6 +26,7 @@
     manageLabel?: string;
     pickerTitle?: string;
     pickerDescription?: string;
+    initialPath?: string;
     foldersOnly?: boolean;
     allowEmpty?: boolean;
     handleGetListing?: (path?: string) => Promise<FilesystemListingResponseDto>;
@@ -39,6 +40,7 @@
     manageLabel = $t`Manage paths`,
     pickerTitle = $t`Choose paths`,
     pickerDescription,
+    initialPath,
     foldersOnly = false,
     allowEmpty = false,
     handleGetListing,
@@ -60,6 +62,7 @@
       foldersOnly,
       allowEmpty,
       initial: [...paths],
+      initialPath,
       handleGetListing,
       onSubmit: (next) => {
         paths.clear();
