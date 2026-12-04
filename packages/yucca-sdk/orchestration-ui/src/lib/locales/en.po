@@ -3360,8 +3360,8 @@ msgid "Started {date}"
 msgstr "Started {date}"
 
 #: src/lib/services/repository.service.ts
-msgid "Started backup"
-msgstr "Started backup"
+#~ msgid "Started backup"
+#~ msgstr "Started backup"
 
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "Status"

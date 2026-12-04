@@ -263,7 +263,6 @@ export const useReconfigureRepositoryPrimaryBackend = () =>
 export const handleCreateBackup = async (id: string) => {
   try {
     const response = await sdk.futoBackupsCreateBackup(id);
-    toastManager.info(gt`Started backup`);
     void modalManager.open(ViewStatusModal, {
       jobId: response.jobId,
       onRetry: () => void handleCreateBackup(id),
