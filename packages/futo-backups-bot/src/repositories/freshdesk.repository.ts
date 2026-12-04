@@ -8,6 +8,7 @@ export const TICKET_STATUS_OPEN = 2;
 export const TICKET_STATUS_RESOLVED = 4;
 
 const MAX_ATTACHMENT_BYTES = 18 * 1024 * 1024;
+const REFUSED_STATUSES = [403, 404];
 const ATTACHMENT_DOWNLOAD_TIMEOUT_MS = 30_000;
 
 const ticketCreatedSchema = z.object({
@@ -38,6 +39,18 @@ const updatedTicketsSchema = z.array(z.object({ id: z.number() }));
 export type FreshdeskConversation = z.infer<typeof conversationSchema>;
 export type OutboundAttachment = { name: string; url: string };
 
+export class FreshdeskTicketRefusedError extends Error {
+  override name = FreshdeskTicketRefusedError.name;
+
+  constructor(
+    readonly ticketId: string,
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 @Injectable()
 export class FreshdeskRepository {
   private agentNames = new Map<number, string>();
@@ -64,16 +77,16 @@ export class FreshdeskRepository {
   }
 
   async getTicketStatus(ticketId: string): Promise<number> {
-    const response = await this.request('GET', `/api/v2/tickets/${encodeURIComponent(ticketId)}`);
+    const response = await this.ticketRequest(ticketId, 'GET', '');
     return ticketSchema.parse(await response.json()).status;
   }
 
   async resolveTicket(ticketId: string): Promise<void> {
-    await this.request('PUT', `/api/v2/tickets/${encodeURIComponent(ticketId)}`, { status: TICKET_STATUS_RESOLVED });
+    await this.ticketRequest(ticketId, 'PUT', '', { status: TICKET_STATUS_RESOLVED });
   }
 
   async setRequester(ticketId: string, email: string, name: string): Promise<void> {
-    await this.request('PUT', `/api/v2/tickets/${encodeURIComponent(ticketId)}`, { email, name });
+    await this.ticketRequest(ticketId, 'PUT', '', { email, name });
   }
 
   async createNote(
@@ -82,24 +95,21 @@ export class FreshdeskRepository {
     options: { private: boolean; incoming?: boolean },
     attachments: OutboundAttachment[] = [],
   ): Promise<void> {
-    await this.createConversation(`/api/v2/tickets/${encodeURIComponent(ticketId)}/notes`, body, attachments, {
+    await this.createConversation(ticketId, '/notes', body, attachments, {
       private: options.private,
       incoming: options.incoming ?? false,
     });
   }
 
   async createReply(ticketId: string, body: string, attachments: OutboundAttachment[] = []): Promise<void> {
-    await this.createConversation(`/api/v2/tickets/${encodeURIComponent(ticketId)}/reply`, body, attachments, {});
+    await this.createConversation(ticketId, '/reply', body, attachments, {});
   }
 
   async listConversationsAfter(ticketId: string, afterId: string | null): Promise<FreshdeskConversation[]> {
     const since = afterId === null ? null : Number(afterId);
     const all: FreshdeskConversation[] = [];
     for (let page = 1; page <= 20; page++) {
-      const response = await this.request(
-        'GET',
-        `/api/v2/tickets/${encodeURIComponent(ticketId)}/conversations?per_page=100&page=${page}`,
-      );
+      const response = await this.ticketRequest(ticketId, 'GET', `/conversations?per_page=100&page=${page}`);
       const batch = z.array(conversationSchema).parse(await response.json());
       all.push(...batch.filter((conversation) => since === null || conversation.id > since));
       if (batch.length < 100) {
@@ -156,6 +166,7 @@ export class FreshdeskRepository {
   }
 
   private async createConversation(
+    ticketId: string,
     path: string,
     body: string,
     attachments: OutboundAttachment[],
@@ -168,7 +179,7 @@ export class FreshdeskRepository {
         .join('<br>') || 'Attachments';
 
     if (files.length === 0) {
-      await this.request('POST', path, { body: fullBody, ...fields });
+      await this.ticketRequest(ticketId, 'POST', path, { body: fullBody, ...fields });
       return;
     }
 
@@ -180,7 +191,7 @@ export class FreshdeskRepository {
     for (const file of files) {
       form.append('attachments[]', file.blob, file.name);
     }
-    await this.request('POST', path, form);
+    await this.ticketRequest(ticketId, 'POST', path, form);
   }
 
   private async download(
@@ -238,6 +249,21 @@ export class FreshdeskRepository {
       }
     }
     return { files, omitted };
+  }
+
+  // 403/404 on a ticket the bot itself created means the key's agent cannot see
+  // it (out of its group scope) or it is gone; retrying cannot change that.
+  private async ticketRequest(ticketId: string, method: string, path: string, body?: unknown): Promise<Response> {
+    const fullPath = `/api/v2/tickets/${encodeURIComponent(ticketId)}${path}`;
+    const response = await this.request(method, fullPath, body, REFUSED_STATUSES);
+    if (REFUSED_STATUSES.includes(response.status)) {
+      throw new FreshdeskTicketRefusedError(
+        ticketId,
+        response.status,
+        `freshdesk ${method} ${fullPath} refused: ${response.status} — ${await response.text()}`,
+      );
+    }
+    return response;
   }
 
   private async request(

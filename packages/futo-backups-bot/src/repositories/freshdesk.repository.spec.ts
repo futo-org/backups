@@ -1,5 +1,5 @@
 import { jest } from '@jest/globals';
-import { FreshdeskRepository } from 'src/repositories/freshdesk.repository.js';
+import { FreshdeskRepository, FreshdeskTicketRefusedError } from 'src/repositories/freshdesk.repository.js';
 
 const attachmentLimit = 18 * 1024 * 1024;
 const imageStub = { name: 'screenshot.png', url: 'https://cdn.discord.test/screenshot.png' };
@@ -224,6 +224,21 @@ describe(FreshdeskRepository.name, () => {
 
       expect(mocks.fetch).toHaveBeenCalledTimes(2);
     });
+
+    it('flags a ticket the agent is not allowed to write to as refused', async () => {
+      mocks.fetch.mockResolvedValueOnce(
+        Response.json(
+          { code: 'access_denied', message: 'You are not authorized to perform this action.' },
+          { status: 403 },
+        ),
+      );
+
+      const error = await sut.createNote('42', 'Account details', { private: true }).catch((error: unknown) => error);
+
+      expect(error).toBeInstanceOf(FreshdeskTicketRefusedError);
+      expect(error).toMatchObject({ ticketId: '42', status: 403 });
+      expect(String(error)).toContain('freshdesk POST /api/v2/tickets/42/notes refused: 403');
+    });
   });
 
   describe('createReply', () => {
@@ -242,6 +257,27 @@ describe(FreshdeskRepository.name, () => {
       expect(ctx.form.has('private')).toBe(false);
       expect(ctx.form.has('incoming')).toBe(false);
       expect(ctx.form.getAll('attachments[]')).toHaveLength(1);
+    });
+  });
+
+  describe('listConversationsAfter', () => {
+    it('flags a deleted ticket as refused', async () => {
+      mocks.fetch.mockResolvedValueOnce(new Response('', { status: 404 }));
+
+      await expect(sut.listConversationsAfter('42', null)).rejects.toMatchObject({
+        name: FreshdeskTicketRefusedError.name,
+        ticketId: '42',
+        status: 404,
+      });
+    });
+
+    it('keeps server errors retryable', async () => {
+      mocks.fetch.mockResolvedValueOnce(new Response('Unavailable', { status: 503 }));
+
+      const error = await sut.listConversationsAfter('42', null).catch((error: unknown) => error);
+
+      expect(error).not.toBeInstanceOf(FreshdeskTicketRefusedError);
+      expect(String(error)).toContain('failed: 503');
     });
   });
 });
