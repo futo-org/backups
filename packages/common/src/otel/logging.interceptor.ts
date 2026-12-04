@@ -8,6 +8,28 @@ import { otelEnv } from './env.js';
 import { LoggerRepository } from './logger.repository.js';
 import { WideContextRepository } from './wideContext.repository.js';
 
+export const interceptedRequests = new WeakSet<object>();
+
+export const getRequestCounter = (metricService: MetricService) =>
+  metricService.getCounter('api_request_count', {
+    description: 'API requests by handler, status, and customer',
+  });
+
+// Counts every request (log lines are sampled, the counter is not). The
+// handler label is Controller.method (the route pattern for requests rejected
+// before the interceptor) — bounded, unlike the raw path which embeds resource ids. customerId/repositoryId come from the wide context
+// when the request authenticated.
+export const recordRequest = (counter: Counter, handler: string, method: string, event: Record<string, unknown>) => {
+  const attributes: Attributes = { handler, method, status: event.status_code as number };
+  if (typeof event.customerId === 'string') {
+    attributes.customerId = event.customerId;
+  }
+  if (typeof event.repositoryId === 'string') {
+    attributes.repositoryId = event.repositoryId;
+  }
+  counter.add(1, attributes);
+};
+
 @Injectable({ scope: Scope.REQUEST })
 export class LoggingInterceptor implements NestInterceptor {
   private readonly requestCount: Counter;
@@ -17,24 +39,7 @@ export class LoggingInterceptor implements NestInterceptor {
     private readonly wideContext: WideContextRepository,
     metricService: MetricService,
   ) {
-    this.requestCount = metricService.getCounter('api_request_count', {
-      description: 'API requests by handler, status, and customer',
-    });
-  }
-
-  // Counts every request (log lines are sampled, the counter is not). The
-  // handler label is Controller.method — bounded, unlike the raw path which
-  // embeds resource ids. customerId/repositoryId come from the wide context
-  // when the request authenticated.
-  private recordRequest(handler: string, method: string, event: Record<string, unknown>) {
-    const attributes: Attributes = { handler, method, status: event.status_code as number };
-    if (typeof event.customerId === 'string') {
-      attributes.customerId = event.customerId;
-    }
-    if (typeof event.repositoryId === 'string') {
-      attributes.repositoryId = event.repositoryId;
-    }
-    this.requestCount.add(1, attributes);
+    this.requestCount = getRequestCounter(metricService);
   }
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
@@ -43,6 +48,7 @@ export class LoggingInterceptor implements NestInterceptor {
     const httpCtx = context.switchToHttp();
     const request = httpCtx.getRequest<Request>();
     const response = httpCtx.getResponse<Request>();
+    interceptedRequests.add(request);
 
     const handler = `${context.getClass().name}.${context.getHandler().name}`;
     const event: Record<string, unknown> = {
@@ -61,7 +67,7 @@ export class LoggingInterceptor implements NestInterceptor {
         event._msg += ' (OK)';
 
         this.wideContext.applyContext(event);
-        this.recordRequest(handler, request.method, event);
+        recordRequest(this.requestCount, handler, request.method, event);
 
         if ((event.duration_ms as number) > 500) {
           event._msg = '[SLOW] ' + event._msg;
@@ -84,7 +90,7 @@ export class LoggingInterceptor implements NestInterceptor {
         event._msg += ` (ERROR ${error.name})`;
 
         this.wideContext.applyContext(event);
-        this.recordRequest(handler, request.method, event);
+        recordRequest(this.requestCount, handler, request.method, event);
 
         this.logger.error(event);
         throw error;

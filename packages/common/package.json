@@ -10,6 +10,7 @@
   "packageManager": "pnpm@10.27.0",
   "dependencies": {
     "@nestjs/common": "catalog:",
+    "@nestjs/core": "catalog:",
     "@opentelemetry/api": "catalog:",
     "@opentelemetry/context-async-hooks": "catalog:",
     "@opentelemetry/core": "catalog:",

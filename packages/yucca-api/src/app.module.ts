@@ -1,8 +1,14 @@
 import { EmailRepository } from '@common/server/email';
 import { JwtRepository } from '@common/server/jwt';
-import { LoggerRepository, LoggingInterceptor, OtelModule, WideContextRepository } from '@common/server/otel';
+import {
+  LoggerRepository,
+  LoggingExceptionFilter,
+  LoggingInterceptor,
+  OtelModule,
+  WideContextRepository,
+} from '@common/server/otel';
 import { Module, Provider } from '@nestjs/common';
-import { APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { KyselyModule } from 'nestjs-kysely';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import { AuthController } from './controllers/auth.controller.js';
@@ -121,6 +127,7 @@ export const providers: Provider[] = [
   { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
   { provide: APP_GUARD, useClass: AuthGuard },
   { provide: APP_PIPE, useClass: ZodValidationPipe },
+  { provide: APP_FILTER, useClass: LoggingExceptionFilter },
 ];
 
 @Module({
