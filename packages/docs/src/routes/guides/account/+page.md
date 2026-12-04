@@ -35,7 +35,7 @@ This page is deliberately read-only apart from deleting. Creating backups, choos
 
 A **connection** is one thing that backs up to your account. An Immich server is a connection. A machine running the standalone container is another. One account can have as many as you like, and each is listed with how many backups it holds and how much storage it uses.
 
-Connections appear on their own when you connect a machine, named after that machine's hostname. Connecting the same machine again reuses the connection rather than making a second one. There is nothing to create or configure here.
+Connections appear on their own when you connect a machine. A Mac or PC is named after the machine. An Immich server or standalone container is named after the external address you configured, or, without one, after its type and a short identifier such as `standalone-7c9e6679`, which you can rename. Connecting the same machine again reuses the connection rather than making a second one, even after the container is recreated. There is nothing to create or configure here.
 
 ## What it costs
 
