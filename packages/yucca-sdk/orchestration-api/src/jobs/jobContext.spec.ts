@@ -260,6 +260,27 @@ describe(JobContext.name, () => {
     expect(context.progress?.estimatedEndAt).toBeUndefined();
   });
 
+  it("records how much data the backup uploaded in the job's summary", () => {
+    const context = createContext();
+
+    context.log({
+      message_type: 'summary',
+      files_new: 22,
+      files_changed: 3,
+      total_files_processed: 100,
+      total_bytes_processed: 3000 * megabyte,
+      data_added: 25 * megabyte,
+      snapshot_id: 'abc',
+    } as JobLogEvent);
+
+    expect(context.outcome.summary).toMatchObject({
+      type: 'backup',
+      filesNew: 22,
+      filesChanged: 3,
+      dataAdded: 25 * megabyte,
+    });
+  });
+
   it('measures progress against the size of the previous backup when restic skips its scan', () => {
     const context = createContext();
     context.expectTotalBytes(1000 * megabyte);

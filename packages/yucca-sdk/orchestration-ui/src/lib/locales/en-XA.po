@@ -34,8 +34,8 @@ msgid "{0} pays for your storage. Your backups stay encrypted with your own key,
 msgstr ""
 
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
-msgid "{count} changed"
-msgstr ""
+#~ msgid "{count} changed"
+#~ msgstr ""
 
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
 msgid "{count} items backed up"
@@ -50,12 +50,12 @@ msgid "{count} kept"
 msgstr ""
 
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
-msgid "{count} new"
-msgstr ""
+#~ msgid "{count} new"
+#~ msgstr ""
 
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
-msgid "{count} new items"
-msgstr ""
+#~ msgid "{count} new items"
+#~ msgstr ""
 
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
 msgid "{count} skipped"
@@ -163,6 +163,11 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 msgid "{num, plural, one {# repository} other {# repositories}}"
+msgstr ""
+
+#: src/lib/components/backups/dialogs/ViewStatusModal.svelte
+#: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
+msgid "{num, plural, one {+# file} other {+# files}}"
 msgstr ""
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
@@ -3822,6 +3827,11 @@ msgstr ""
 
 #: src/lib/components/settings/SettingsBandwidth.svelte
 msgid "Upload speed"
+msgstr ""
+
+#: src/lib/components/backups/dialogs/ViewStatusModal.svelte
+#: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
+msgid "uploaded"
 msgstr ""
 
 #: src/lib/components/schedules/ScheduleEditor.svelte

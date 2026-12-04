@@ -34,8 +34,8 @@ msgid "{0} pays for your storage. Your backups stay encrypted with your own key,
 msgstr "{0} pays for your storage. Your backups stay encrypted with your own key, and nobody else in the family can see them."
 
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
-msgid "{count} changed"
-msgstr "{count} changed"
+#~ msgid "{count} changed"
+#~ msgstr "{count} changed"
 
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
 msgid "{count} items backed up"
@@ -50,12 +50,12 @@ msgid "{count} kept"
 msgstr "{count} kept"
 
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
-msgid "{count} new"
-msgstr "{count} new"
+#~ msgid "{count} new"
+#~ msgstr "{count} new"
 
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
-msgid "{count} new items"
-msgstr "{count} new items"
+#~ msgid "{count} new items"
+#~ msgstr "{count} new items"
 
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
 msgid "{count} skipped"
@@ -164,6 +164,11 @@ msgstr "{num, plural, one {# file} other {# files}}"
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 msgid "{num, plural, one {# repository} other {# repositories}}"
 msgstr "{num, plural, one {# repository} other {# repositories}}"
+
+#: src/lib/components/backups/dialogs/ViewStatusModal.svelte
+#: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
+msgid "{num, plural, one {+# file} other {+# files}}"
+msgstr "{num, plural, one {+# file} other {+# files}}"
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 msgid "{num, plural, one {A device is still signed in to this connection. Deleting the connection signs it out.} other {# devices are still signed in to this connection. Deleting the connection signs them all out.}}"
@@ -3823,6 +3828,11 @@ msgstr "Upload connections"
 #: src/lib/components/settings/SettingsBandwidth.svelte
 msgid "Upload speed"
 msgstr "Upload speed"
+
+#: src/lib/components/backups/dialogs/ViewStatusModal.svelte
+#: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
+msgid "uploaded"
+msgstr "uploaded"
 
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "Use default"

@@ -288,6 +288,7 @@ export type JobSummaryDto = {
     filesChanged: number;
     totalFilesProcessed: number;
     totalBytesProcessed: number;
+    dataAdded?: number;
     snapshotId?: string;
 } | {
     "type": "restore";

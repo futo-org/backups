@@ -28,6 +28,10 @@
   const title = $derived(
     DateTime.fromISO(snapshot.time).toLocaleString(DateTime.DATE_FULL),
   );
+
+  const filesAdded = $derived(
+    (snapshot.summary?.filesNew ?? 0) + (snapshot.summary?.filesChanged ?? 0),
+  );
 </script>
 
 <StackListItem {title} actions={[Restore, Rollback, Delete]}>
@@ -45,17 +49,15 @@
     })} &middot;
     <FormatBytes bytes={snapshot.summary.totalBytes} />
 
-    {#if snapshot.summary.filesNew > 0}
-      &middot; {$t({
-        message: "{count} new",
-        values: { count: snapshot.summary.filesNew.toLocaleString() },
+    {#if filesAdded > 0}
+      &middot; {$plural(filesAdded, {
+        one: "+# file",
+        other: "+# files",
       })}
     {/if}
-    {#if snapshot.summary.filesChanged > 0}
-      &middot; {$t({
-        message: "{count} changed",
-        values: { count: snapshot.summary.filesChanged.toLocaleString() },
-      })}
+    {#if snapshot.summary.dataAdded > 0}
+      &middot; <FormatBytes bytes={snapshot.summary.dataAdded} />
+      {$t`uploaded`}
     {/if}
   {/if}
 </StackListItem>

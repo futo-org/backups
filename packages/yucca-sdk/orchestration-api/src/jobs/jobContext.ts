@@ -112,6 +112,7 @@ export class JobContext {
                 filesChanged: event.files_changed,
                 totalFilesProcessed: event.total_files_processed,
                 totalBytesProcessed: event.total_bytes_processed,
+                dataAdded: event.data_added,
                 snapshotId: event.snapshot_id,
               }
             : {
