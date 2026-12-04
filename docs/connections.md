@@ -19,8 +19,11 @@ Billing account ──1:N──> User ──1:N──> Connection ──1:N─�
 Connection→Repository is 1:N (a restic connection is reused across repositories);
 a repository belongs to exactly one connection. `POST /connections/:id/adopt`
 re-parents the caller's own repositories onto the target connection when they sit
-on the user's **default** connection or on another connection **of the same type**;
-a repository on a connection of a different type answers 400. Adopting from a
+on the user's **default** connection or on another connection **of the same type**.
+It works per repository: it moves what it can and answers
+`{ adopted, skipped: [{ id, reason }] }`, where `reason` is `NOT_FOUND` (missing, or
+another user's) or `OTHER_CONNECTION_TYPE`. It never creates the default connection.
+Adopting from a
 same-type connection is what lets a client whose identifier changed reclaim its
 repositories instead of leaving them on a stale connection (see *Names*). Nothing
 else changes on the repository: write-only stays per repository, and both
@@ -33,8 +36,9 @@ A connection has two names:
 
 - **`clientName`**, the instance identifier the client sent at device login
   (`connection_name`: the macOS/Windows machine name, the Immich/standalone external
-  host, or an installation identifier, see below). Set once
-  when the row is created and never changed. Device login finds-or-creates on
+  host, or an installation identifier, see below). Set when the row is created and
+  changed only by a device login that reuses the connection under a new identifier
+  (see *Orchestrator identity*). Device login finds-or-creates on
   `(userId, type, clientName)`, so this is what binds a returning client to its
   connection. Not exposed by `GET /connections`.
 - **`name`**, the user-facing label. Starts equal to `clientName`; `PATCH
@@ -48,11 +52,9 @@ create a fresh empty connection, bind its session there, split its billing
 rollup, and the native apps' "delete backup" flow would then delete the wrong,
 empty connection. Clients need no changes: they never read connection names.
 
-A client whose identifier itself changes (machine rename, new external URL)
-still gets a new connection, as before renames existed. The orchestrator
-(standalone container, Immich integration) adopts its local repositories right
-after device login, and since adopt accepts same-type connections, they follow
-it to the new connection; the old one is left empty and can be deleted.
+A native client whose identifier itself changes (machine rename) still gets a
+new connection, as before renames existed. The orchestrator (standalone
+container, Immich integration) does not: see *Orchestrator identity*.
 
 ### Orchestrator identity
 
@@ -66,13 +68,33 @@ installation anyway.
 
 It used to send `os.hostname()`, which inside Docker is the container id. Hosts
 such as Unraid recreate the container on every update, so each sign-in created
-a new empty connection and, while adopt only accepted the default connection,
-left the repositories on the old one. The web showed the live device as empty;
-deleting it with *Sign out and delete* removed the instance's session and its
-backups failed with 401. An existing instance switches to the installation-id
-name the next time it signs in: that creates one new connection, its
-repositories are adopted into it, and the old hostname-named connection is left
-empty.
+a new empty connection and bound the live session to it, and the repositories
+only followed if adoption succeeded. Deleting that empty connection from the web
+signed the instance out, and signing in again forked once more.
+
+To keep one connection per instance, the orchestrator's device login
+(`POST /auth/oidc/device/token`) also sends:
+
+- **`connectionId`**, the connection of the session it is replacing (read with
+  `GET /auth` and the stored token, when that token still works);
+- **`repositoryIds`**, the remote ids of its FUTO Backups repositories.
+
+yucca-api gathers the user's connections of that type that match any of them
+(that id, that `clientName`, or holding one of those repositories) and keeps the
+one holding the most of the instance's repositories (then the most repositories,
+then the previous connection, then the one with the same `clientName`). The
+others are merged into it in one transaction: the instance's repositories move
+over, and a duplicate left without repositories has its sessions moved over and
+is deleted. A duplicate that still holds other repositories is left alone. The
+kept connection's `clientName` becomes the new identifier; its `name` is kept.
+This also repairs instances already split by the old behaviour on their next
+sign-in.
+
+After the login the orchestrator still adopts its repositories, revokes the
+session it replaced (`GET /auth/logout` with the old token), and stores how many
+repositories adoption could not move (other than ones missing on the service).
+The standalone UI shows that count as a persistent warning with a *Log in again*
+action, and the device-flow poll returns it as `strandedRepositoryCount`.
 
 The name starts out as that identifier; users rename it from the web.
 
@@ -92,7 +114,11 @@ native apps' "remove this Mac/PC" flow) refuses:
   (`RESTRICT`) and also answers 400;
 - **409**, a device session is bound to it (`sessionCount` in `GET /connections`),
   unless the caller *is* one of those sessions (that exception is what lets a
-  native app delete its own connection), or `?force=true` is passed.
+  native app delete its own connection), or `?force=true` is passed;
+- **409**, with `force`, a device on it was seen in the last 15 minutes (`inUse`
+  in `GET /connections`, from `lastSeenAt`), unless `?confirmInUse=true` is also
+  passed. The web modal then says the connection is in use by a running instance
+  and that deleting it signs it out, and needs a checkbox before it sends both.
 
 `force` exists because sessions never expire and every device login creates a
 new one, so a wiped, lost or reinstalled device leaves sessions nobody can sign

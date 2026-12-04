@@ -64,18 +64,8 @@ export class ConnectionRepository {
       .execute();
   }
 
-  getByUserTypeClientName(userId: string, type: string, clientName: string) {
+  getDefault(userId: string) {
     return this.db
-      .selectFrom('connections')
-      .selectAll()
-      .where('userId', '=', userId)
-      .where('type', '=', type)
-      .where('clientName', '=', clientName)
-      .executeTakeFirst();
-  }
-
-  async getOrCreateDefault(userId: string) {
-    const existing = await this.db
       .selectFrom('connections')
       .selectAll()
       .where('userId', '=', userId)
@@ -83,8 +73,116 @@ export class ConnectionRepository {
       .orderBy('createdAt', 'asc')
       .orderBy('id', 'asc')
       .executeTakeFirst();
+  }
 
+  async getOrCreateDefault(userId: string) {
+    const existing = await this.getDefault(userId);
     return existing ?? (await this.create({ userId, type: 'immich', name: 'Immich' }));
+  }
+
+  getInstanceConnections(
+    userId: string,
+    type: string,
+    instance: { clientName: string; connectionId?: string; repositoryIds: string[] },
+  ) {
+    const { clientName, connectionId, repositoryIds } = instance;
+    return this.db
+      .selectFrom('connections')
+      .selectAll('connections')
+      .select((eb) =>
+        eb
+          .selectFrom('repositories')
+          .select((inner) => inner.fn.countAll<number>().as('count'))
+          .whereRef('repositories.connectionId', '=', 'connections.id')
+          .as('repositoryCount'),
+      )
+      .select((eb) =>
+        repositoryIds.length > 0
+          ? eb
+              .selectFrom('repositories')
+              .select((inner) => inner.fn.countAll<number>().as('count'))
+              .whereRef('repositories.connectionId', '=', 'connections.id')
+              .where('repositories.id', 'in', repositoryIds)
+              .as('instanceRepositoryCount')
+          : eb.lit(0).as('instanceRepositoryCount'),
+      )
+      .where('connections.userId', '=', userId)
+      .where('connections.type', '=', type)
+      .where((eb) =>
+        eb.or([
+          eb('connections.clientName', '=', clientName),
+          ...(connectionId ? [eb('connections.id', '=', connectionId)] : []),
+          ...(repositoryIds.length > 0
+            ? [
+                eb.exists(
+                  eb
+                    .selectFrom('repositories')
+                    .select('repositories.id')
+                    .whereRef('repositories.connectionId', '=', 'connections.id')
+                    .where('repositories.id', 'in', repositoryIds),
+                ),
+              ]
+            : []),
+        ]),
+      )
+      .orderBy('connections.createdAt', 'asc')
+      .orderBy('connections.id', 'asc')
+      .execute();
+  }
+
+  async mergeInto(targetId: string, sourceIds: string[], repositoryIds: string[]): Promise<string[]> {
+    if (sourceIds.length === 0) {
+      return [];
+    }
+
+    return this.db.transaction().execute(async (trx) => {
+      await trx
+        .selectFrom('connections')
+        .select('id')
+        .where('id', 'in', [targetId, ...sourceIds])
+        .forUpdate()
+        .execute();
+
+      if (repositoryIds.length > 0) {
+        await trx
+          .updateTable('repositories')
+          .set({ connectionId: targetId })
+          .where('id', 'in', repositoryIds)
+          .where('connectionId', 'in', sourceIds)
+          .execute();
+      }
+
+      const emptied = await trx
+        .selectFrom('connections')
+        .select('id')
+        .where('id', 'in', sourceIds)
+        .where(({ not, exists, selectFrom }) =>
+          not(
+            exists(
+              selectFrom('repositories')
+                .select('repositories.id')
+                .whereRef('repositories.connectionId', '=', 'connections.id'),
+            ),
+          ),
+        )
+        .execute();
+      const emptiedIds = emptied.map(({ id }) => id);
+      if (emptiedIds.length === 0) {
+        return [];
+      }
+
+      await trx
+        .updateTable('sessions')
+        .set({ connectionId: targetId })
+        .where('connectionId', 'in', emptiedIds)
+        .execute();
+      await trx.deleteFrom('connections').where('id', 'in', emptiedIds).execute();
+      return emptiedIds;
+    });
+  }
+
+  async setClientName(id: string, clientName: string) {
+    await this.db.updateTable('connections').set({ clientName }).where('id', '=', id).execute();
   }
 
   async touchLastSeen(id: string) {

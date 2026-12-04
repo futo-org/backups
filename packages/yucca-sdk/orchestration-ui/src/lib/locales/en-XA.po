@@ -145,6 +145,11 @@ msgstr ""
 msgid "{name} selected"
 msgstr ""
 
+#: src/lib/components/backends/dialogs/OAuthDeviceFlowModal.svelte
+#: src/lib/components/backends/StrandedBackupsAlert.svelte
+msgid "{num, plural, one {# backup is still on another connection} other {# backups are still on another connection}}"
+msgstr ""
+
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
 msgid "{num, plural, one {# backup removed} other {# backups removed}}"
 msgstr ""
@@ -184,6 +189,10 @@ msgstr ""
 
 #: src/lib/components/settings/SettingsSupportMode.svelte
 msgid "{num, plural, one {Support mode is on for the next run.} other {Support mode is on for the next # runs.}}"
+msgstr ""
+
+#: src/lib/components/backends/StrandedBackupsAlert.svelte
+msgid "{num, plural, one {The last login could not move it onto this server's connection in your FUTO Backups account, so it is listed under another one there. Log in again to retry.} other {The last login could not move them onto this server's connection in your FUTO Backups account, so they are listed under another one there. Log in again to retry.}}"
 msgstr ""
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
@@ -2114,6 +2123,7 @@ msgstr ""
 #~ msgid "Local Storage"
 #~ msgstr ""
 
+#: src/lib/components/backends/StrandedBackupsAlert.svelte
 #: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
 #: src/lib/services/backend.service.ts
 msgid "Log in again"
@@ -3308,6 +3318,10 @@ msgstr ""
 msgid "Sign out and delete"
 msgstr ""
 
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "Sign out the running instance and delete this connection"
+msgstr ""
+
 #: src/lib/components/backends/BackendItem.svelte
 msgid "Signed out"
 msgstr ""
@@ -3547,6 +3561,10 @@ msgstr ""
 msgid "The FUTO Backups beta is open to everyone. Sign in to join."
 msgstr ""
 
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "The instance stops backing up until you sign in on it again. No backup data is deleted."
+msgstr ""
+
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "The invite link sent to {0} will stop working."
 msgstr ""
@@ -3598,6 +3616,10 @@ msgstr ""
 
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
 msgid "This backup uses a different recovery key"
+msgstr ""
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "This connection is in use by a running instance; deleting it will sign it out."
 msgstr ""
 
 #: ../../web/src/routes/family/join/+page.svelte

@@ -265,6 +265,68 @@ describe('ConnectionController (e2e)', () => {
         .expect(409);
     });
 
+    it('refuses to force-delete a connection whose device was seen recently', async () => {
+      const instance = await testUtils.createConnection(user.id, 'standalone', 'standalone-7c9e6679');
+      await signIn(instance.id);
+      await testUtils.setConnectionLastSeen(instance.id, new Date());
+
+      const { body } = await request(app.getHttpServer())
+        .delete(`/api/connections/${instance.id}?force=true`)
+        .set('Cookie', cookie())
+        .expect(409);
+
+      expect(body.message).toContain('in use by a running instance');
+      await expect(listedIds()).resolves.toContain(instance.id);
+    });
+
+    it('reports a recently seen signed-in connection as in use', async () => {
+      const instance = await testUtils.createConnection(user.id, 'standalone', 'standalone-7c9e6679');
+      await signIn(instance.id);
+      await testUtils.setConnectionLastSeen(instance.id, new Date());
+
+      const { body } = await request(app.getHttpServer()).get('/api/connections').set('Cookie', cookie()).expect(200);
+      expect(body.connections).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: connection.id, inUse: false }),
+          expect.objectContaining({ id: instance.id, inUse: true }),
+        ]),
+      );
+    });
+
+    it('force-deletes a recently seen connection once the sign-out is confirmed', async () => {
+      const instance = await testUtils.createConnection(user.id, 'standalone', 'standalone-7c9e6679');
+      await signIn(instance.id);
+      await testUtils.setConnectionLastSeen(instance.id, new Date());
+
+      await request(app.getHttpServer())
+        .delete(`/api/connections/${instance.id}?force=true&confirmInUse=true`)
+        .set('Cookie', cookie())
+        .expect(204);
+
+      await expect(listedIds()).resolves.toEqual([connection.id]);
+    });
+
+    it('force-deletes a connection whose device has not been seen for a while', async () => {
+      const instance = await testUtils.createConnection(user.id, 'standalone', 'standalone-7c9e6679');
+      await signIn(instance.id);
+      await testUtils.setConnectionLastSeen(instance.id, new Date(Date.now() - 60 * 60 * 1000));
+
+      await request(app.getHttpServer())
+        .delete(`/api/connections/${instance.id}?force=true`)
+        .set('Cookie', cookie())
+        .expect(204);
+
+      await expect(listedIds()).resolves.toEqual([connection.id]);
+    });
+
+    it('lets a recently seen device delete its own connection', async () => {
+      const instance = await testUtils.createConnection(user.id, 'macos', 'studio');
+      const device = await signIn(instance.id);
+      await testUtils.setConnectionLastSeen(instance.id, new Date());
+
+      await request(app.getHttpServer()).delete(`/api/connections/${instance.id}`).set('Cookie', device).expect(204);
+    });
+
     it('lets a device delete its own connection', async () => {
       const instance = await testUtils.createConnection(user.id, 'macos', 'studio');
       const device = await signIn(instance.id);
@@ -394,15 +456,19 @@ describe('ConnectionController (e2e)', () => {
   });
 
   describe('POST /connections/:id/adopt', () => {
+    const adopt = (connectionId: string, repositoryIds: string[]) =>
+      request(app.getHttpServer())
+        .post(`/api/connections/${connectionId}/adopt`)
+        .set('Cookie', cookie())
+        .send({ repositoryIds })
+        .expect(200);
+
     it('re-parents default-connection repositories', async () => {
       const repository = await testUtils.createRepository(user.id);
       const instance = await testUtils.createConnection(user.id, 'immich', 'laptop');
 
-      await request(app.getHttpServer())
-        .post(`/api/connections/${instance.id}/adopt`)
-        .set('Cookie', cookie())
-        .send({ repositoryIds: [repository.id] })
-        .expect(204);
+      const { body: adopted } = await adopt(instance.id, [repository.id]);
+      expect(adopted).toEqual({ adopted: [repository.id], skipped: [] });
 
       const { body } = await request(app.getHttpServer())
         .get(`/api/repository/${repository.id}`)
@@ -417,11 +483,7 @@ describe('ConnectionController (e2e)', () => {
       const current = await testUtils.createConnection(user.id, 'standalone', 'standalone-7c9e6679');
       const repository = await testUtils.createRepositoryForConnection(user.id, previous.id);
 
-      await request(app.getHttpServer())
-        .post(`/api/connections/${current.id}/adopt`)
-        .set('Cookie', cookie())
-        .send({ repositoryIds: [repository.id] })
-        .expect(204);
+      await adopt(current.id, [repository.id]);
 
       const { body } = await request(app.getHttpServer())
         .get(`/api/repository/${repository.id}`)
@@ -430,27 +492,65 @@ describe('ConnectionController (e2e)', () => {
       expect(body.repository.connectionId).toBe(current.id);
     });
 
-    it('refuses to adopt from a connection of another type', async () => {
+    it('moves the rest of the batch and lists the repositories it skipped', async () => {
+      const previous = await testUtils.createConnection(user.id, 'standalone', '7ead4b32354b');
       const restic = await testUtils.createConnection(user.id, 'restic', 'restic');
-      const instance = await testUtils.createConnection(user.id, 'standalone', 'standalone-7c9e6679');
-      const repository = await testUtils.createRepositoryForConnection(user.id, restic.id);
+      const current = await testUtils.createConnection(user.id, 'standalone', 'standalone-7c9e6679');
+      const first = await testUtils.createRepositoryForConnection(user.id, previous.id, 'Documents');
+      const second = await testUtils.createRepositoryForConnection(user.id, previous.id, 'Photos');
+      const foreignType = await testUtils.createRepositoryForConnection(user.id, restic.id, 'Manual');
+      const missing = randomUUID();
 
-      await request(app.getHttpServer())
-        .post(`/api/connections/${instance.id}/adopt`)
-        .set('Cookie', cookie())
-        .send({ repositoryIds: [repository.id] })
-        .expect(400);
+      const { body } = await adopt(current.id, [first.id, foreignType.id, missing, second.id]);
+
+      expect(body).toEqual({
+        adopted: [first.id, second.id],
+        skipped: [
+          { id: foreignType.id, reason: 'OTHER_CONNECTION_TYPE' },
+          { id: missing, reason: 'NOT_FOUND' },
+        ],
+      });
+      await expect(testUtils.getRepository(first.id)).resolves.toMatchObject({ connectionId: current.id });
+      await expect(testUtils.getRepository(second.id)).resolves.toMatchObject({ connectionId: current.id });
+      await expect(testUtils.getRepository(foreignType.id)).resolves.toMatchObject({ connectionId: restic.id });
     });
 
-    it("refuses to adopt other users' repositories", async () => {
+    it('does not create an Immich connection for a user without one', async () => {
+      await request(app.getHttpServer())
+        .delete(`/api/connections/${connection.id}`)
+        .set('Cookie', cookie())
+        .expect(204);
+      const previous = await testUtils.createConnection(user.id, 'standalone', '7ead4b32354b');
+      const current = await testUtils.createConnection(user.id, 'standalone', 'standalone-7c9e6679');
+      const repository = await testUtils.createRepositoryForConnection(user.id, previous.id);
+
+      await adopt(current.id, [repository.id]);
+
+      const connections = await testUtils.getConnectionsByUserId(user.id);
+      expect(connections.map(({ type }) => type)).toEqual(['standalone', 'standalone']);
+    });
+
+    it("skips other users' repositories as not found", async () => {
       const other = await testUtils.createUser('other', 'other@example.com', 'other-sub');
       const foreign = await testUtils.createRepository(other.user.id);
       const instance = await testUtils.createConnection(user.id, 'immich', 'laptop');
 
+      const { body } = await adopt(instance.id, [foreign.id]);
+
+      expect(body).toEqual({ adopted: [], skipped: [{ id: foreign.id, reason: 'NOT_FOUND' }] });
+      await expect(testUtils.getRepository(foreign.id)).resolves.toMatchObject({
+        connectionId: other.connection.id,
+      });
+    });
+
+    it("refuses to adopt into other users' connections", async () => {
+      const other = await testUtils.createUser('other', 'other@example.com', 'other-sub');
+      const repository = await testUtils.createRepository(user.id);
+
       await request(app.getHttpServer())
-        .post(`/api/connections/${instance.id}/adopt`)
+        .post(`/api/connections/${other.connection.id}/adopt`)
         .set('Cookie', cookie())
-        .send({ repositoryIds: [foreign.id] })
+        .send({ repositoryIds: [repository.id] })
         .expect(401);
     });
   });

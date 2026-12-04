@@ -145,6 +145,11 @@ msgstr "{name} is connected"
 msgid "{name} selected"
 msgstr "{name} selected"
 
+#: src/lib/components/backends/dialogs/OAuthDeviceFlowModal.svelte
+#: src/lib/components/backends/StrandedBackupsAlert.svelte
+msgid "{num, plural, one {# backup is still on another connection} other {# backups are still on another connection}}"
+msgstr "{num, plural, one {# backup is still on another connection} other {# backups are still on another connection}}"
+
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
 msgid "{num, plural, one {# backup removed} other {# backups removed}}"
 msgstr "{num, plural, one {# backup removed} other {# backups removed}}"
@@ -185,6 +190,10 @@ msgstr "{num, plural, one {It will forget the # backup stored in the account. Th
 #: src/lib/components/settings/SettingsSupportMode.svelte
 msgid "{num, plural, one {Support mode is on for the next run.} other {Support mode is on for the next # runs.}}"
 msgstr "{num, plural, one {Support mode is on for the next run.} other {Support mode is on for the next # runs.}}"
+
+#: src/lib/components/backends/StrandedBackupsAlert.svelte
+msgid "{num, plural, one {The last login could not move it onto this server's connection in your FUTO Backups account, so it is listed under another one there. Log in again to retry.} other {The last login could not move them onto this server's connection in your FUTO Backups account, so they are listed under another one there. Log in again to retry.}}"
+msgstr "{num, plural, one {The last login could not move it onto this server's connection in your FUTO Backups account, so it is listed under another one there. Log in again to retry.} other {The last login could not move them onto this server's connection in your FUTO Backups account, so they are listed under another one there. Log in again to retry.}}"
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 msgid "{num, plural, one {This connection holds # backup. Deleting the connection permanently deletes it, and you can no longer restore from it.} other {This connection holds # backups. Deleting the connection permanently deletes them, and you can no longer restore from them.}}"
@@ -2114,6 +2123,7 @@ msgstr "Local storage"
 #~ msgid "Local Storage"
 #~ msgstr "Local Storage"
 
+#: src/lib/components/backends/StrandedBackupsAlert.svelte
 #: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
 #: src/lib/services/backend.service.ts
 msgid "Log in again"
@@ -3308,6 +3318,10 @@ msgstr "Sign in to join"
 msgid "Sign out and delete"
 msgstr "Sign out and delete"
 
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "Sign out the running instance and delete this connection"
+msgstr "Sign out the running instance and delete this connection"
+
 #: src/lib/components/backends/BackendItem.svelte
 msgid "Signed out"
 msgstr "Signed out"
@@ -3547,6 +3561,10 @@ msgstr "The backup was stopped before it finished."
 msgid "The FUTO Backups beta is open to everyone. Sign in to join."
 msgstr "The FUTO Backups beta is open to everyone. Sign in to join."
 
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "The instance stops backing up until you sign in on it again. No backup data is deleted."
+msgstr "The instance stops backing up until you sign in on it again. No backup data is deleted."
+
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "The invite link sent to {0} will stop working."
 msgstr "The invite link sent to {0} will stop working."
@@ -3599,6 +3617,10 @@ msgstr "They get a link to join your family, and can create a FUTO account if th
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
 msgid "This backup uses a different recovery key"
 msgstr "This backup uses a different recovery key"
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "This connection is in use by a running instance; deleting it will sign it out."
+msgstr "This connection is in use by a running instance; deleting it will sign it out."
 
 #: ../../web/src/routes/family/join/+page.svelte
 msgid "This family invite is invalid, expired or already used. Ask for a new one."

@@ -33,6 +33,10 @@ const DeviceFlowPollSchema = z
     backendId: z.string().optional().describe('Connected backend ID'),
     userId: z.string().optional().describe('Authenticated user ID'),
     reason: DeviceFlowFailureReasonSchema.optional().describe('Failure reason'),
+    strandedRepositoryCount: z
+      .int()
+      .optional()
+      .describe('Backups the login could not move onto this server’s FUTO Backups connection'),
   })
   .meta({ id: 'DeviceFlowPollDto' });
 

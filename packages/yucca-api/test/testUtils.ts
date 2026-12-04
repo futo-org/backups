@@ -189,6 +189,14 @@ export const testUtils = {
     return getDb().selectFrom('sessions').selectAll().where('userId', '=', userId).execute();
   },
 
+  getConnectionsByUserId: (userId: string) => {
+    return getDb().selectFrom('connections').selectAll().where('userId', '=', userId).execute();
+  },
+
+  setConnectionLastSeen: async (connectionId: string, lastSeenAt: Date) => {
+    await getDb().updateTable('connections').set({ lastSeenAt }).where('id', '=', connectionId).execute();
+  },
+
   getSessionIds: async () => {
     const sessions = await getDb().selectFrom('sessions').select('id').orderBy('id').execute();
     return sessions.map(({ id }) => id);

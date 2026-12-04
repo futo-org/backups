@@ -13,3 +13,4 @@ export const LEADER_LOCK = `${TABLE_PREFIX}module_config`;
 export const BOOTSTRAP_LOCK = `${TABLE_PREFIX}bootstrap`;
 export const LEADER_ELECTION_INTERVAL_MS = 5000;
 export const CLUSTER_RECONCILE_INTERVAL_MS = 30_000;
+export const MAX_SIGN_IN_REPOSITORY_IDS = 1000;

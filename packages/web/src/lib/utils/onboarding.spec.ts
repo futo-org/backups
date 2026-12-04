@@ -13,6 +13,7 @@ const connection = (overrides: Partial<ConnectionDto> = {}): ConnectionDto => ({
   lastSeenAt: null,
   repositoryCount: 0,
   sessionCount: 0,
+  inUse: false,
   sizeBytes: 0,
   objectCount: 0,
   billableBytes: 0,
