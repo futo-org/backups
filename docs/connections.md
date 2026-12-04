@@ -18,14 +18,22 @@ Billing account ──1:N──> User ──1:N──> Connection ──1:N─�
 
 Connection→Repository is 1:N (a restic connection is reused across repositories);
 a repository belongs to exactly one connection. `POST /connections/:id/adopt`
-re-parents a repository that still sits on the user's **default** connection.
+re-parents the caller's own repositories onto the target connection when they sit
+on the user's **default** connection or on another connection **of the same type**;
+a repository on a connection of a different type answers 400. Adopting from a
+same-type connection is what lets a client whose identifier changed reclaim its
+repositories instead of leaving them on a stale connection (see *Names*). Nothing
+else changes on the repository: write-only stays per repository, and both
+connections belong to the same user and so to the same billing account; usage
+moves to the new connection's rollup on the metrics worker's next pass.
 
 ### Names
 
 A connection has two names:
 
 - **`clientName`**, the instance identifier the client sent at device login
-  (`connection_name`: a hostname, or the Immich/standalone external host). Set once
+  (`connection_name`: the macOS/Windows machine name, the Immich/standalone external
+  host, or an installation identifier, see below). Set once
   when the row is created and never changed. Device login finds-or-creates on
   `(userId, type, clientName)`, so this is what binds a returning client to its
   connection. Not exposed by `GET /connections`.
@@ -36,14 +44,37 @@ A connection has two names:
 
 Matching on `name` instead would make a rename look like a brand-new client:
 the next login from the macOS/Windows app or an Immich/standalone instance would
-create a fresh empty connection, bind its session there, strand the renamed
-connection's repositories (adopt only moves repositories off the *default*
-connection) and split its billing rollup, and the native apps' "delete backup"
-flow would then delete the wrong, empty connection. Clients need no changes:
-they never read connection names.
+create a fresh empty connection, bind its session there, split its billing
+rollup, and the native apps' "delete backup" flow would then delete the wrong,
+empty connection. Clients need no changes: they never read connection names.
 
-A client whose identifier itself changes (hostname change, new external URL)
-still gets a new connection, as before renames existed.
+A client whose identifier itself changes (machine rename, new external URL)
+still gets a new connection, as before renames existed. The orchestrator
+(standalone container, Immich integration) adopts its local repositories right
+after device login, and since adopt accepts same-type connections, they follow
+it to the new connection; the old one is left empty and can be deleted.
+
+### Orchestrator identity
+
+An orchestrator instance with an external base URL sends that URL's host. One
+without sends `<type>-<first 8 hex of its installation id>`, e.g.
+`standalone-7c9e6679`. The installation id is a random UUID generated once and
+kept in the instance's state database (`futo_backups_config`, key
+`installation-id`), so it survives container recreation as long as the state
+does; the state also holds the encryption key, so losing it is a new
+installation anyway.
+
+It used to send `os.hostname()`, which inside Docker is the container id. Hosts
+such as Unraid recreate the container on every update, so each sign-in created
+a new empty connection and, while adopt only accepted the default connection,
+left the repositories on the old one. The web showed the live device as empty;
+deleting it with *Sign out and delete* removed the instance's session and its
+backups failed with 401. An existing instance switches to the installation-id
+name the next time it signs in: that creates one new connection, its
+repositories are adopted into it, and the old hostname-named connection is left
+empty.
+
+The name starts out as that identifier; users rename it from the web.
 
 ### Default connection and deletion
 

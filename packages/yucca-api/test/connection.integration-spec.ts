@@ -412,13 +412,31 @@ describe('ConnectionController (e2e)', () => {
       expect(body.repository.connectionType).toBe('immich');
     });
 
-    it('refuses to adopt from a non-default connection', async () => {
-      const instanceA = await testUtils.createConnection(user.id, 'immich', 'laptop-a');
-      const instanceB = await testUtils.createConnection(user.id, 'immich', 'laptop-b');
-      const repository = await testUtils.createRepositoryForConnection(user.id, instanceA.id);
+    it('re-parents repositories from another connection of the same type', async () => {
+      const previous = await testUtils.createConnection(user.id, 'standalone', '7ead4b32354b');
+      const current = await testUtils.createConnection(user.id, 'standalone', 'standalone-7c9e6679');
+      const repository = await testUtils.createRepositoryForConnection(user.id, previous.id);
 
       await request(app.getHttpServer())
-        .post(`/api/connections/${instanceB.id}/adopt`)
+        .post(`/api/connections/${current.id}/adopt`)
+        .set('Cookie', cookie())
+        .send({ repositoryIds: [repository.id] })
+        .expect(204);
+
+      const { body } = await request(app.getHttpServer())
+        .get(`/api/repository/${repository.id}`)
+        .set('Cookie', cookie())
+        .expect(200);
+      expect(body.repository.connectionId).toBe(current.id);
+    });
+
+    it('refuses to adopt from a connection of another type', async () => {
+      const restic = await testUtils.createConnection(user.id, 'restic', 'restic');
+      const instance = await testUtils.createConnection(user.id, 'standalone', 'standalone-7c9e6679');
+      const repository = await testUtils.createRepositoryForConnection(user.id, restic.id);
+
+      await request(app.getHttpServer())
+        .post(`/api/connections/${instance.id}/adopt`)
         .set('Cookie', cookie())
         .send({ repositoryIds: [repository.id] })
         .expect(400);

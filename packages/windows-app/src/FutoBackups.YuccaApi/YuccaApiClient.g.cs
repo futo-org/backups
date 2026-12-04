@@ -4763,7 +4763,7 @@ namespace FutoBackups.YuccaApi
     {
 
         /// <summary>
-        /// Repositories to move from the default connection to this one
+        /// Repositories to move to this one, from the default connection or a connection of the same type
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("repositoryIds")]
         public System.Collections.Generic.IReadOnlyList<System.Guid> RepositoryIds { get; set; } = new System.Collections.Generic.List<System.Guid>();

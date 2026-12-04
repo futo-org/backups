@@ -43,7 +43,7 @@ const ConnectionAdoptRequestSchema = z
     repositoryIds: z
       .array(z.uuid())
       .nonempty()
-      .describe('Repositories to move from the default connection to this one'),
+      .describe('Repositories to move to this one, from the default connection or a connection of the same type'),
   })
   .meta({ id: 'ConnectionAdoptRequestDto' });
 

@@ -7,7 +7,6 @@ import {
 } from '@futo-org/backups-api-client';
 import { BadGatewayException, BadRequestException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { hostname } from 'node:os';
 import { REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
 import { DeviceFlowIdentityPollRequestDto, DeviceFlowPollDto, DeviceFlowStartDto } from '../dto/auth.dto.js';
 import { TicketCreateRequestDto, TicketCreateResponseDto } from '../dto/ticket.dto.js';
@@ -39,18 +38,14 @@ export class AuthService {
     return this.moduleConfig.get().immichIntegration ? 'immich' : 'standalone';
   }
 
-  private connectionName(): string {
-    const fallback = hostname() || this.connectionType();
+  private async connectionName(): Promise<string> {
     const external = this.moduleConfig.get().externalBaseUrl;
-    if (external) {
-      try {
-        return new URL(external).host;
-      } catch {
-        return fallback;
-      }
+    if (external && URL.canParse(external)) {
+      return new URL(external).host;
     }
 
-    return fallback;
+    const installationId = await this.config.getInstallationId();
+    return `${this.connectionType()}-${installationId.slice(0, 8)}`;
   }
 
   private async adoptOwnRepositories(endpoint: string | undefined, accessToken: string): Promise<void> {
@@ -138,7 +133,7 @@ export class AuthService {
         {
           deviceCode: dto.deviceCode,
           connectionType: this.connectionType(),
-          connectionName: this.connectionName(),
+          connectionName: await this.connectionName(),
         },
         { baseUrl: endpoint },
       );

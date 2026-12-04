@@ -10,9 +10,15 @@ const { AuthService } = await import('./auth.service.js');
 const cloud = { type: 'yucca', accessToken: 'yucca-token', userId: 'owner' };
 const requestOptions = { baseUrl: 'https://backups.test' };
 
-const makeService = (configuration?: typeof cloud, requireSession = true) => {
+const installationId = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+
+type InstanceConfig = { immichIntegration: boolean; externalBaseUrl?: string };
+
+const immichInstance: InstanceConfig = { immichIntegration: true, externalBaseUrl: 'https://photos.example' };
+
+const makeService = (configuration?: typeof cloud, requireSession = true, instance = immichInstance) => {
   const backend = { updateBackend: jest.fn(() => Promise.resolve()) };
-  const moduleConfig = { get: jest.fn(() => ({ immichIntegration: true, externalBaseUrl: 'https://photos.example' })) };
+  const moduleConfig = { get: jest.fn(() => instance) };
   const session = {
     cloudConfiguration: jest.fn(() => Promise.resolve(configuration)),
     isRequired: jest.fn(() => requireSession),
@@ -20,7 +26,7 @@ const makeService = (configuration?: typeof cloud, requireSession = true) => {
   };
 
   const service = new AuthService(
-    {} as never,
+    { getInstallationId: jest.fn(() => Promise.resolve(installationId)) } as never,
     backend as never,
     moduleConfig as never,
     { publish: jest.fn() } as never,
@@ -133,6 +139,25 @@ describe(AuthService.name, () => {
         requestOptions,
       );
     });
+
+    it.each([
+      { instance: { immichIntegration: false }, expected: 'standalone-7c9e6679' },
+      { instance: { immichIntegration: true }, expected: 'immich-7c9e6679' },
+      { instance: { immichIntegration: false, externalBaseUrl: 'not a url' }, expected: 'standalone-7c9e6679' },
+    ])(
+      'identifies an instance without an external URL by its installation as $expected',
+      async ({ instance, expected }) => {
+        jest.mocked(oidcDeviceToken).mockResolvedValue({ status: 'PENDING' } as never);
+        const { service } = makeService(undefined, true, instance);
+
+        await service.connectDeviceToken({ deviceCode: 'device-code' });
+
+        expect(oidcDeviceToken).toHaveBeenCalledWith(
+          expect.objectContaining({ connectionName: expected }),
+          requestOptions,
+        );
+      },
+    );
 
     it('stores the upstream token and returns only the local session token', async () => {
       jest
