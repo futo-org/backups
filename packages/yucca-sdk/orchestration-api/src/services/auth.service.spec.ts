@@ -197,12 +197,10 @@ describe(AuthService.name, () => {
 
     it('revokes the replaced session after a successful re-link', async () => {
       approveRelink();
-      jest
-        .mocked(adoptRepositories)
-        .mockResolvedValue({
-          adopted: ['5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f', '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f'],
-          skipped: [],
-        } as never);
+      jest.mocked(adoptRepositories).mockResolvedValue({
+        adopted: ['5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f', '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f'],
+        skipped: [],
+      } as never);
       const { service } = makeService(cloud, true, immichInstance, cloudRepositories);
 
       await service.connectDeviceToken({ deviceCode: 'device-code' });
@@ -218,12 +216,10 @@ describe(AuthService.name, () => {
     it('reports success without waiting for a stalled revocation', async () => {
       approveRelink();
       jest.mocked(fetch).mockReturnValue(new Promise(() => {}));
-      jest
-        .mocked(adoptRepositories)
-        .mockResolvedValue({
-          adopted: ['5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f', '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f'],
-          skipped: [],
-        } as never);
+      jest.mocked(adoptRepositories).mockResolvedValue({
+        adopted: ['5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f', '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f'],
+        skipped: [],
+      } as never);
       const { service } = makeService(cloud, true, immichInstance, cloudRepositories);
 
       await expect(service.connectDeviceToken({ deviceCode: 'device-code' })).resolves.toMatchObject({
@@ -237,12 +233,10 @@ describe(AuthService.name, () => {
       jest.useFakeTimers({ doNotFake: ['setImmediate'] });
       try {
         approveRelink();
-        jest
-          .mocked(adoptRepositories)
-          .mockResolvedValue({
-            adopted: ['5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f', '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f'],
-            skipped: [],
-          } as never);
+        jest.mocked(adoptRepositories).mockResolvedValue({
+          adopted: ['5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f', '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f'],
+          skipped: [],
+        } as never);
         const { service, jobs } = makeService(cloud, true, immichInstance, cloudRepositories);
         jobs.hasRunning.mockResolvedValueOnce(true);
 
@@ -260,12 +254,10 @@ describe(AuthService.name, () => {
 
     it('clears the warning once every backup is on the connection', async () => {
       approveRelink();
-      jest
-        .mocked(adoptRepositories)
-        .mockResolvedValue({
-          adopted: ['5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f', '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f'],
-          skipped: [],
-        } as never);
+      jest.mocked(adoptRepositories).mockResolvedValue({
+        adopted: ['5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f', '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f'],
+        skipped: [],
+      } as never);
       const { service, config } = makeService(cloud, true, immichInstance, cloudRepositories);
 
       await expect(service.connectDeviceToken({ deviceCode: 'device-code' })).resolves.toEqual({
