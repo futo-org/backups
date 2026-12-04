@@ -256,7 +256,7 @@
                 {formatNumber(done)} / {formatNumber(campaign.recipientCount)} processed
               </Text>
             </div>
-            <ProgressBar {progress} />
+            <ProgressBar {progress} stop={false} />
             <div class="grid grid-cols-2 gap-4 text-center sm:grid-cols-4">
               <div>
                 <Text size="giant" fontWeight="bold">{formatNumber(campaign.sentCount)}</Text>

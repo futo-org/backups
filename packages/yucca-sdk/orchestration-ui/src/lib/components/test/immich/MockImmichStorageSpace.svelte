@@ -17,6 +17,7 @@
       progress={0.221}
       shape="round"
       size="tiny"
+      stop={false}
       class="mt-2 border-none"
     />
   </Stack>

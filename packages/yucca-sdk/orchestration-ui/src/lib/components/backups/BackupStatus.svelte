@@ -213,6 +213,7 @@
       valueLabel={scanning ? phase : `${Math.round(progress * 100)}%`}
       shape="round"
       size="small"
+      stop={false}
       class="bg-primary-100 border-none"
     />
   {/if}
