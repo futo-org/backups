@@ -569,6 +569,65 @@ describe('AuthController (e2e)', () => {
           repositoryName: repository.name,
           metrics: expect.any(Object),
           meter: expect.any(Object),
+          connection: null,
+        });
+      });
+    });
+
+    describe('connection.delete', () => {
+      let connection: { id: string; name: string };
+
+      beforeEach(async () => {
+        connection = await testUtils.createConnection(user.id, 'macos', 'studio');
+        await testUtils.createRepositoryForConnection(user.id, connection.id, 'Studio');
+      });
+
+      const startConnectionTicket = (body: object) =>
+        request(app.getHttpServer())
+          .post('/api/auth/ticket')
+          .set('Cookie', `yucca-access-token=${session.accessToken}`)
+          .send({ action: 'connection.delete', ...body });
+
+      it('requires a connectionId and no repositoryId', async () => {
+        await startConnectionTicket({ repositoryId: repository.id }).expect(400);
+        await startConnectionTicket({ connectionId: connection.id, repositoryId: repository.id }).expect(400);
+      });
+
+      it('refuses a connection owned by someone else', async () => {
+        const other = await testUtils.createUser('other', 'other@example.com', 'other');
+
+        await request(app.getHttpServer())
+          .post('/api/auth/ticket')
+          .set('Cookie', `yucca-access-token=${other.session.accessToken}`)
+          .send({ action: 'connection.delete', connectionId: connection.id })
+          .expect(404);
+      });
+
+      it('refuses a connection holding a write-only repository', async () => {
+        await testUtils.createRepositoryForConnection(user.id, connection.id, 'Vault', true);
+
+        await startConnectionTicket({ connectionId: connection.id }).expect(400);
+      });
+
+      it('describes the confirmed connection', async () => {
+        const { body: started } = await startConnectionTicket({ connectionId: connection.id }).expect(201);
+        const callbackPath = await confirmAtIdp(started.redirectTo, user.sub);
+        const { header } = await request(app.getHttpServer()).get(callbackPath).expect(302);
+        const token = parse((header['set-cookie'] as never as string[]).join('; '))['yucca-ticket-token']!;
+        const ticket = await testUtils.getTicketByToken(token);
+
+        const { body } = await request(app.getHttpServer())
+          .get(`/api/auth/ticket/${ticket!.id}`)
+          .set('Cookie', `yucca-ticket-token=${token}`)
+          .expect(200);
+
+        expect(body).toEqual({
+          id: ticket!.id,
+          action: 'connection.delete',
+          repositoryId: null,
+          repositoryName: null,
+          metrics: null,
+          connection: { id: connection.id, name: 'studio', repositoryCount: 1, sizeBytes: 0 },
         });
       });
     });

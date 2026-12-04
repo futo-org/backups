@@ -1,5 +1,6 @@
 import { handleError } from '$lib/utils/handle-error';
 import {
+  deleteConnectionWithBackups,
   deleteRepository,
   disableWorm,
   getTicket,
@@ -27,11 +28,15 @@ export const useTicketAction = () =>
       mutationFn: async (ticket: TicketDto) => {
         switch (ticket.action) {
           case 'repository.delete': {
-            await deleteRepository(ticket.repositoryId, ticket.id);
+            await deleteRepository(ticket.repositoryId!, ticket.id);
             break;
           }
           case 'repository.disable-worm': {
-            await disableWorm(ticket.repositoryId, ticket.id);
+            await disableWorm(ticket.repositoryId!, ticket.id);
+            break;
+          }
+          case 'connection.delete': {
+            await deleteConnectionWithBackups(ticket.connection!.id, ticket.id);
             break;
           }
         }

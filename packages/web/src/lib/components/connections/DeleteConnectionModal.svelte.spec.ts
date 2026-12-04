@@ -1,4 +1,5 @@
 import {
+  createTicket,
   deleteConnection,
   type ConnectionDto,
 } from '@futo-org/backups-api-client';
@@ -7,7 +8,10 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import DeleteConnectionModal from './DeleteConnectionModal.svelte';
 
-vi.mock('@futo-org/backups-api-client', () => ({ deleteConnection: vi.fn() }));
+vi.mock('@futo-org/backups-api-client', () => ({
+  createTicket: vi.fn(),
+  deleteConnection: vi.fn(),
+}));
 
 const connection = (overrides: Partial<ConnectionDto> = {}): ConnectionDto => ({
   id: 'connection-1',
@@ -40,23 +44,34 @@ it('deletes an empty connection and says no backup data is deleted', async () =>
     .toBeVisible();
   await deleteButton().click();
 
-  expect(deleteConnection).toHaveBeenCalledWith('connection-1');
+  expect(deleteConnection).toHaveBeenCalledWith('connection-1', {
+    force: false,
+  });
   await vi.waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
 });
 
-it('blocks deleting a connection a device is signed in to', async () => {
+it('signs out the devices signed in to a connection and deletes it', async () => {
+  const onClose = vi.fn();
   await render(DeleteConnectionModal, {
-    connection: connection({ sessionCount: 1 }),
-    onClose: vi.fn(),
+    connection: connection({ sessionCount: 2 }),
+    onClose,
   });
 
   await expect
-    .element(page.getByText('A device is still signed in', { exact: false }))
+    .element(page.getByText('2 devices are still signed in', { exact: false }))
     .toBeVisible();
-  await expect.element(deleteButton()).toBeDisabled();
+  await page
+    .getByRole('button', { name: 'Sign out and delete', exact: true })
+    .click();
+
+  expect(deleteConnection).toHaveBeenCalledWith('connection-1', {
+    force: true,
+  });
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
 });
 
-it('blocks deleting a connection that still holds backups', async () => {
+it('confirms deleting a connection that still holds backups in the browser', async () => {
+  vi.mocked(createTicket).mockResolvedValue({ redirectTo: '#idp' });
   await render(DeleteConnectionModal, {
     connection: connection({ repositoryCount: 2, sessionCount: 1 }),
     onClose: vi.fn(),
@@ -64,11 +79,22 @@ it('blocks deleting a connection that still holds backups', async () => {
 
   await expect
     .element(
-      page.getByText('This connection still holds 2 backups.', {
-        exact: false,
-      }),
+      page.getByText('This connection holds 2 backups.', { exact: false }),
     )
     .toBeVisible();
-  await expect.element(deleteButton()).toBeDisabled();
+  await expect
+    .element(
+      page.getByText('Devices signed in to this connection are signed out.'),
+    )
+    .toBeVisible();
+  await page
+    .getByRole('button', { name: 'Delete backups and connection', exact: true })
+    .click();
+
+  expect(createTicket).toHaveBeenCalledWith({
+    action: 'connection.delete',
+    connectionId: 'connection-1',
+  });
+  await vi.waitFor(() => expect(globalThis.location.hash).toBe('#idp'));
   expect(deleteConnection).not.toHaveBeenCalled();
 });

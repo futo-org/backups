@@ -165,6 +165,10 @@ msgstr ""
 msgid "{num, plural, one {# repository} other {# repositories}}"
 msgstr ""
 
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "{num, plural, one {A device is still signed in to this connection. Deleting the connection signs it out.} other {# devices are still signed in to this connection. Deleting the connection signs them all out.}}"
+msgstr ""
+
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "{num, plural, one {Completed with # warning.} other {Completed with # warnings.}}"
 msgstr ""
@@ -178,8 +182,12 @@ msgid "{num, plural, one {Support mode is on for the next run.} other {Support m
 msgstr ""
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
-msgid "{num, plural, one {This connection still holds # backup. Delete it from the device that made it first.} other {This connection still holds # backups. Delete them from the device that made them first.}}"
+msgid "{num, plural, one {This connection holds # backup. Deleting the connection permanently deletes it, and you can no longer restore from it.} other {This connection holds # backups. Deleting the connection permanently deletes them, and you can no longer restore from them.}}"
 msgstr ""
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+#~ msgid "{num, plural, one {This connection still holds # backup. Delete it from the device that made it first.} other {This connection still holds # backups. Delete them from the device that made them first.}}"
+#~ msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "{num, plural, one {This server will forget this storage and the # backup it holds.} other {This server will forget this storage and the # backups it holds.}}"
@@ -219,7 +227,11 @@ msgid "/path/to/folder"
 msgstr ""
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
-msgid "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
+#~ msgid "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
+#~ msgstr ""
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "A device that is still in use stops backing up until you sign in on it again. It then shows up as a new connection. No backup data is deleted."
 msgstr ""
 
 #: src/lib/components/backends/BackendItem.svelte
@@ -1120,12 +1132,20 @@ msgid "Delete \"{name}\" from your account?"
 msgstr ""
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "Delete backups and connection"
+msgstr ""
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 msgid "Delete connection"
 msgstr ""
 
 #: src/lib/components/backups/RetentionPolicyField.svelte
 msgid "Delete old backups"
+msgstr ""
+
+#: src/lib/services/repository.service.ts
+msgid "Delete on FUTO Backups"
 msgstr ""
 
 #: src/lib/services/repository.service.ts
@@ -1174,6 +1194,10 @@ msgstr ""
 
 #: src/lib/services/snapshot.service.ts
 msgid "Deleting snapshot"
+msgstr ""
+
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "Devices signed in to this connection are signed out."
 msgstr ""
 
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
@@ -1446,6 +1470,10 @@ msgstr ""
 
 #: src/lib/services/session.service.ts
 msgid "Failed to log in"
+msgstr ""
+
+#: src/lib/services/repository.service.ts
+msgid "Failed to open FUTO Backups"
 msgstr ""
 
 #: src/lib/services/schedule.service.ts
@@ -3236,6 +3264,10 @@ msgstr ""
 msgid "Sign in to join"
 msgstr ""
 
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "Sign out and delete"
+msgstr ""
+
 #: src/lib/components/backends/dialogs/SelectBackendModal.svelte
 #: src/lib/components/onboarding/steps/OnboardingStepBackupServices.svelte
 msgid "Simple, hosted backups."
@@ -3636,6 +3668,10 @@ msgstr ""
 #~ msgid "Times are in {tz}."
 #~ msgstr ""
 
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+msgid "To confirm, sign in again on the next page."
+msgstr ""
+
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
 msgid "To get back only some files without touching the rest of Immich, use Restore files instead."
 msgstr ""
@@ -3683,6 +3719,7 @@ msgstr ""
 msgid "Unable to copy to clipboard. Select the text and copy it manually."
 msgstr ""
 
+#: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 msgid "Unable to delete this connection."
 msgstr ""

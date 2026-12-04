@@ -84,6 +84,8 @@ export type BackendDto = {
     error?: string;
     /** Email of the FUTO Backups account this server is linked to */
     email?: string;
+    /** FUTO Backups web app where the linked account is managed, for backups not held by this server */
+    webUrl?: string;
 };
 export type BackendsResponseDto = {
     backends: BackendDto[];

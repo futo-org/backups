@@ -4,14 +4,13 @@ import {
   oidcDeviceAuthorize,
   oidcDeviceIdentity,
   oidcDeviceToken,
-  TicketCreateRequestDto,
 } from '@futo-org/backups-api-client';
 import { BadGatewayException, BadRequestException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { hostname } from 'node:os';
 import { REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
 import { DeviceFlowIdentityPollRequestDto, DeviceFlowPollDto, DeviceFlowStartDto } from '../dto/auth.dto.js';
-import { TicketCreateResponseDto } from '../dto/ticket.dto.js';
+import { TicketCreateRequestDto, TicketCreateResponseDto } from '../dto/ticket.dto.js';
 import { BackendType, CookieName, DeviceFlowFailureReason, DeviceFlowPollStatus, InternalEvent } from '../enum.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { BackendRepository } from '../repositories/backend.repository.js';

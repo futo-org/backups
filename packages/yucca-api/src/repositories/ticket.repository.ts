@@ -6,6 +6,8 @@ import { DB } from 'src/schema/index.js';
 import { TicketTable } from 'src/schema/tables/ticket.table.js';
 import { meterJson, metricsJson } from './repository.repository.js';
 
+export type TicketTarget = { repositoryId: string } | { connectionId: string };
+
 @Injectable()
 export class TicketRepository {
   constructor(@InjectKysely() private db: Kysely<DB>) {}
@@ -28,10 +30,27 @@ export class TicketRepository {
   getActive(id: string, token: string) {
     return this.db
       .selectFrom('tickets')
-      .innerJoin('repositories', 'repositories.id', 'tickets.repositoryId')
+      .leftJoin('repositories', 'repositories.id', 'tickets.repositoryId')
       .leftJoin('repositoryMetrics', 'repositoryMetrics.id', 'repositories.id')
       .leftJoin('repositoryMeter', 'repositoryMeter.repositoryId', 'repositories.id')
-      .select(['tickets.id', 'tickets.action', 'tickets.repositoryId', 'repositories.name as repositoryName'])
+      .leftJoin('connections', 'connections.id', 'tickets.connectionId')
+      .leftJoin('connectionMetrics', 'connectionMetrics.connectionId', 'connections.id')
+      .select([
+        'tickets.id',
+        'tickets.action',
+        'tickets.repositoryId',
+        'repositories.name as repositoryName',
+        'tickets.connectionId',
+        'connections.name as connectionName',
+        'connectionMetrics.sizeBytes as connectionSizeBytes',
+      ])
+      .select((eb) =>
+        eb
+          .selectFrom('repositories as connectionRepositories')
+          .select((inner) => inner.fn.countAll<number>().as('count'))
+          .whereRef('connectionRepositories.connectionId', '=', 'tickets.connectionId')
+          .as('connectionRepositoryCount'),
+      )
       .where('tickets.id', '=', id)
       .where('tickets.token', '=', token)
       .where('tickets.validAt', 'is not', null)
@@ -53,14 +72,18 @@ export class TicketRepository {
       .executeTakeFirst();
   }
 
-  spend(id: string, token: string, action: TicketAction, repositoryId: string) {
+  spend(id: string, token: string, action: TicketAction, target: TicketTarget) {
     return this.db
       .updateTable('tickets')
       .set({ consumedAt: new Date() })
       .where('id', '=', id)
       .where('token', '=', token)
       .where('action', '=', action)
-      .where('repositoryId', '=', repositoryId)
+      .where((eb) =>
+        'repositoryId' in target
+          ? eb('repositoryId', '=', target.repositoryId)
+          : eb('connectionId', '=', target.connectionId),
+      )
       .where('validAt', 'is not', null)
       .where('consumedAt', 'is', null)
       .where('expiresAt', '>', new Date())

@@ -41,6 +41,7 @@ import {
   mdiHistory,
   mdiImport,
   mdiListStatus,
+  mdiOpenInNew,
   mdiPlay,
   mdiTrashCan,
 } from '@mdi/js';
@@ -352,6 +353,21 @@ export const handleDeleteRepository = async (
   }
 };
 
+export const handleOpenWebApp = async (backendId: string) => {
+  try {
+    const { backends } = await sdk.futoBackupsGetBackends();
+    const webUrl = backends.find(({ id }) => id === backendId)?.webUrl;
+    if (!webUrl) {
+      throw new Error(
+        `No FUTO Backups web app is known for backend ${backendId}`,
+      );
+    }
+    openUrl(new URL('/dashboard/backups', webUrl).href, '_blank');
+  } catch (error) {
+    handleError(error, gt`Failed to open FUTO Backups`);
+  }
+};
+
 export const handleDisableWormRepository = async (
   repositoryId: string,
   local?: boolean,
@@ -428,13 +444,30 @@ export const getRepositoryActions = (
     $if: () => !repository.backends,
   };
 
+  const remoteOnlyBackend =
+    repository.backends?.primary.type === 'yucca' && !configured
+      ? repository.backends.primary
+      : undefined;
+
   const Delete: ActionItem = {
     title: t(msg`Delete repository`),
     icon: mdiTrashCan,
     color: 'danger',
     onAction: () => void handleDeleteRepository(repository.id, local),
     $if: () =>
-      !repository.backends || repository.backends.primary.type === 'yucca',
+      !repository.backends ||
+      (repository.backends.primary.type === 'yucca' && configured),
+  };
+
+  const DeleteOnWebApp: ActionItem = {
+    title: t(msg`Delete on FUTO Backups`),
+    icon: mdiOpenInNew,
+    onAction: () => {
+      if (remoteOnlyBackend) {
+        void handleOpenWebApp(remoteOnlyBackend.id);
+      }
+    },
+    $if: () => remoteOnlyBackend !== undefined,
   };
 
   return {
@@ -445,5 +478,6 @@ export const getRepositoryActions = (
     Import,
     MetricsHistory,
     Delete,
+    DeleteOnWebApp,
   };
 };

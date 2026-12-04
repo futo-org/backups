@@ -1,6 +1,12 @@
 import { connectionTypeFlag, isConnectionType, resolveFeatures } from '@common/server';
 import { LoggerRepository, WideContextRepository } from '@common/server/otel';
-import { BadRequestException, Injectable, InternalServerErrorException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { parse } from 'cookie';
 import { EventIterator } from 'event-iterator';
 import { Request } from 'express';
@@ -30,10 +36,11 @@ import { InviteCodeRepository } from 'src/repositories/inviteCode.repository.js'
 import { OidcRepository } from 'src/repositories/oidc.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { SessionRepository } from 'src/repositories/session.repository.js';
-import { TicketRepository } from 'src/repositories/ticket.repository.js';
+import { TicketRepository, TicketTarget } from 'src/repositories/ticket.repository.js';
 import { RegistrationRepositories, UserRepository } from 'src/repositories/user.repository.js';
 import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
 import {
+  ConnectionHasWriteOnceRepositoriesException,
   EmailNotAllowedException,
   FeatureNotEnabledException,
   TicketRequiredException,
@@ -156,7 +163,12 @@ export class AuthService {
   }
 
   async createTicket(auth: AuthDto, dto: TicketCreateRequestDto): Promise<TicketCreateResponseDto> {
-    ensureOwned(await this.repository.find(dto.repositoryId), auth.id, dto.repositoryId);
+    if (dto.repositoryId !== undefined) {
+      ensureOwned(await this.repository.find(dto.repositoryId), auth.id, dto.repositoryId);
+    }
+    if (dto.connectionId !== undefined) {
+      await this.ensureDeletableConnection(auth, dto.connectionId);
+    }
 
     const oidcState = this.crypto.randomHex(32);
     const oidcCodeVerifier = client.randomPKCECodeVerifier();
@@ -167,6 +179,7 @@ export class AuthService {
       oidcCodeVerifier,
       userId: auth.id,
       repositoryId: dto.repositoryId,
+      connectionId: dto.connectionId,
       action: dto.action,
       expiresAt: new Date(Date.now() + env.TICKET_TTL.toMillis()),
     });
@@ -174,6 +187,16 @@ export class AuthService {
     const { redirectTo } = await this.oidc.authorizeTicket(oidcState, oidcCodeVerifier, auth.email);
 
     return { redirectTo: redirectTo.href };
+  }
+
+  private async ensureDeletableConnection(auth: AuthDto, connectionId: string) {
+    const connection = await this.connection.getById(connectionId);
+    if (connection?.userId !== auth.id) {
+      throw new NotFoundException(`No connection with id ${connectionId}`);
+    }
+    if (await this.connection.hasWriteOnceRepositories(connectionId)) {
+      throw new ConnectionHasWriteOnceRepositoriesException();
+    }
   }
 
   async ticketCallback(request: Request): Promise<{ token: string; redirectTo: string }> {
@@ -228,14 +251,29 @@ export class AuthService {
       throw new BadRequestException('Confirmation flow has expired');
     }
 
-    return ticket;
+    const { connectionId, connectionName, connectionSizeBytes, connectionRepositoryCount, ...rest } = ticket;
+    if (connectionId === null) {
+      return { ...rest, connection: null };
+    }
+
+    return {
+      ...rest,
+      metrics: null,
+      meter: undefined,
+      connection: {
+        id: connectionId,
+        name: connectionName ?? '',
+        repositoryCount: Number(connectionRepositoryCount ?? 0),
+        sizeBytes: Number(connectionSizeBytes ?? 0),
+      },
+    };
   }
 
-  async spendTicket(action: TicketAction, repositoryId: string, ticketId: string, headers: IncomingHttpHeaders) {
+  async spendTicket(action: TicketAction, target: TicketTarget, ticketId: string, headers: IncomingHttpHeaders) {
     const cookies = parse(headers.cookie ?? '');
     const token = cookies[CookieName.TicketToken] ?? '';
 
-    const ticket = await this.ticket.spend(ticketId, token, action, repositoryId);
+    const ticket = await this.ticket.spend(ticketId, token, action, target);
     if (!ticket) {
       throw new TicketRequiredException(action);
     }

@@ -10,7 +10,11 @@ const ConnectionSchema = z
     createdAt: isoDatetimeToDate,
     lastSeenAt: isoDatetimeToDate.nullable(),
     repositoryCount: z.number(),
-    sessionCount: z.number().describe('Devices signed in to this connection; it cannot be deleted while any are.'),
+    sessionCount: z
+      .number()
+      .describe(
+        'Devices signed in to this connection; deleting it while any are requires `force`, which signs them out.',
+      ),
     sizeBytes: z.number().describe('Rolled-up storage across this connection’s repositories (RGW size).'),
     objectCount: z.number().describe('Rolled-up object count across this connection’s repositories.'),
     billableBytes: z.number().describe('Billed bytes: per-object min-size floor applied (immich exempt).'),
@@ -43,9 +47,20 @@ const ConnectionAdoptRequestSchema = z
   })
   .meta({ id: 'ConnectionAdoptRequestDto' });
 
+const ConnectionDeleteQuerySchema = z
+  .object({
+    force: z
+      .stringbool()
+      .optional()
+      .meta({ type: 'boolean' })
+      .describe('Sign out every device bound to this connection instead of refusing with 409'),
+  })
+  .meta({ id: 'ConnectionDeleteQueryDto' });
+
 export class ConnectionDto extends createZodDto(ConnectionSchema) {}
 export class ConnectionListResponseDto extends createZodDto(ConnectionListResponseSchema, { codec: true }) {}
 export class ConnectionCreateRequestDto extends createZodDto(ConnectionCreateRequestSchema) {}
 export class ConnectionUpdateRequestDto extends createZodDto(ConnectionUpdateRequestSchema) {}
 export class ConnectionResponseDto extends createZodDto(ConnectionResponseSchema) {}
 export class ConnectionAdoptRequestDto extends createZodDto(ConnectionAdoptRequestSchema) {}
+export class ConnectionDeleteQueryDto extends createZodDto(ConnectionDeleteQuerySchema) {}

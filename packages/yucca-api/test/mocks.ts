@@ -162,6 +162,8 @@ export const newConnectionRepositoryMock = (): jest.Mocked<RepositoryInterface<C
     touchLastSeen: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
+    hasWriteOnceRepositories: jest.fn(),
+    deleteWithRepositories: jest.fn(),
   };
 };
 

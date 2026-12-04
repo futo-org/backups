@@ -1,6 +1,7 @@
 <script lang="ts">
   import { handleError } from "$lib/utils/handle-error";
   import {
+    createTicket,
     deleteConnection,
     type ConnectionDto,
   } from "@futo-org/backups-api-client";
@@ -27,15 +28,30 @@
 
   const ownsBackups = $derived(connection.repositoryCount > 0);
   const signedIn = $derived(connection.sessionCount > 0);
+  const signsOutDevices = $derived(!ownsBackups && signedIn);
 
   const onDelete = async () => {
     busy = true;
     try {
-      await deleteConnection(connection.id);
+      await deleteConnection(connection.id, { force: signsOutDevices });
       onClose(true);
     } catch (error) {
       handleError(error, $t`Unable to delete this connection.`);
     } finally {
+      busy = false;
+    }
+  };
+
+  const onDeleteWithBackups = async () => {
+    busy = true;
+    try {
+      const { redirectTo } = await createTicket({
+        action: "connection.delete",
+        connectionId: connection.id,
+      });
+      globalThis.location.assign(redirectTo);
+    } catch (error) {
+      handleError(error, $t`Unable to delete this connection.`);
       busy = false;
     }
   };
@@ -48,18 +64,33 @@
         <Alert color="warning">
           <Text>
             {$plural(connection.repositoryCount, {
-              one: "This connection still holds # backup. Delete it from the device that made it first.",
+              one: "This connection holds # backup. Deleting the connection permanently deletes it, and you can no longer restore from it.",
               other:
-                "This connection still holds # backups. Delete them from the device that made them first.",
+                "This connection holds # backups. Deleting the connection permanently deletes them, and you can no longer restore from them.",
             })}
           </Text>
         </Alert>
-      {:else if signedIn}
+        {#if signedIn}
+          <Text>
+            {$t`Devices signed in to this connection are signed out.`}
+          </Text>
+        {/if}
+        <Text>
+          {$t`To confirm, sign in again on the next page.`}
+        </Text>
+      {:else if signsOutDevices}
         <Alert color="warning">
           <Text>
-            {$t`A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again.`}
+            {$plural(connection.sessionCount, {
+              one: "A device is still signed in to this connection. Deleting the connection signs it out.",
+              other:
+                "# devices are still signed in to this connection. Deleting the connection signs them all out.",
+            })}
           </Text>
         </Alert>
+        <Text>
+          {$t`A device that is still in use stops backing up until you sign in on it again. It then shows up as a new connection. No backup data is deleted.`}
+        </Text>
       {:else}
         <Text>
           {$t({
@@ -75,13 +106,15 @@
   </ModalBody>
   <ModalFooter>
     <HStack>
-      <Button
-        color="danger"
-        disabled={ownsBackups || signedIn || busy}
-        onclick={onDelete}
-      >
-        {$t`Delete connection`}
-      </Button>
+      {#if ownsBackups}
+        <Button color="danger" disabled={busy} onclick={onDeleteWithBackups}>
+          {$t`Delete backups and connection`}
+        </Button>
+      {:else}
+        <Button color="danger" disabled={busy} onclick={onDelete}>
+          {signsOutDevices ? $t`Sign out and delete` : $t`Delete connection`}
+        </Button>
+      {/if}
       <Button variant="ghost" onclick={() => onClose()}>{$t`Cancel`}</Button>
     </HStack>
   </ModalFooter>
