@@ -32,6 +32,7 @@ import { Backend } from './backend.js';
 type RequestOptions = { baseUrl: string; headers: { cookie: string } };
 
 const revokedAccessTokens = new Set<string>();
+const SESSION_CHECK_TIMEOUT_MS = 10_000;
 
 export class YuccaBackend extends Backend {
   private readonly logger = LoggingRepository.create(YuccaBackend.name);
@@ -92,13 +93,17 @@ export class YuccaBackend extends Backend {
     return revokedAccessTokens.has(this.configuration.accessToken);
   }
 
-  async verifySession() {
+  async verifySession(signal?: AbortSignal) {
+    const timeout = AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS);
     try {
-      await this.getAuth();
+      await this.request((options) =>
+        getAuth({ ...options, signal: signal ? AbortSignal.any([signal, timeout]) : timeout }),
+      );
     } catch (error) {
       if (error instanceof CloudSignedOutError) {
         throw error;
       }
+      signal?.throwIfAborted();
     }
   }
 

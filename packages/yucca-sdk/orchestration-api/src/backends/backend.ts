@@ -23,7 +23,7 @@ export abstract class Backend {
     return false;
   }
 
-  async verifySession(): Promise<void> {}
+  async verifySession(_signal?: AbortSignal): Promise<void> {}
 
   abstract checkOnline(): Promise<void>;
   abstract createRepository(dto: RepositoryCreateRequestDto): Promise<RepositoryCreateResponseDto>;

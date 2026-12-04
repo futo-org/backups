@@ -19,6 +19,18 @@ const unauthorized = Object.assign(new Error('Error: 401'), {
   data: { message: 'Invalid access token' },
 });
 
+const hangUntilAborted = () =>
+  jest.mocked(getAuth).mockImplementation(
+    (options) =>
+      new Promise((_, reject) => {
+        const signal = options?.signal as AbortSignal;
+        if (signal.aborted) {
+          reject(signal.reason);
+        }
+        signal.addEventListener('abort', () => reject(signal.reason));
+      }),
+  );
+
 describe(YuccaBackend.name, () => {
   const proxy = { createUrl: jest.fn(ResticProxy.prototype.createUrl), address: '127.0.0.1:4000' };
 
@@ -108,6 +120,28 @@ describe(YuccaBackend.name, () => {
       jest.mocked(getAuth).mockRejectedValue(new TypeError('fetch failed'));
 
       await expect(newBackend('unreachable-verify').verifySession()).resolves.toBeUndefined();
+    });
+
+    it('stops waiting when the job is cancelled', async () => {
+      hangUntilAborted();
+      const job = new AbortController();
+      const cancelled = new Error('cancelled');
+
+      const verifying = newBackend('cancelled-verify').verifySession(job.signal);
+      job.abort(cancelled);
+
+      await expect(verifying).rejects.toBe(cancelled);
+    });
+
+    it('carries on when FUTO Backups does not answer in time', async () => {
+      hangUntilAborted();
+      const timeout = new AbortController();
+      jest.spyOn(AbortSignal, 'timeout').mockReturnValue(timeout.signal);
+
+      const verifying = newBackend('slow-verify').verifySession(new AbortController().signal);
+      timeout.abort(new DOMException('timed out', 'TimeoutError'));
+
+      await expect(verifying).resolves.toBeUndefined();
     });
   });
 
