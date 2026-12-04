@@ -108,6 +108,7 @@ const DiscordTicketUpdateSchema = z
     lastStaffMirroredMessageId: z.string().max(64).optional(),
     lastFreshdeskConversationId: z.string().max(64).optional(),
     closed: z.boolean().optional(),
+    freshdeskRefused: z.boolean().optional(),
   })
   .meta({ id: 'DiscordTicketUpdateDto' });
 
@@ -124,6 +125,7 @@ const DiscordTicketSchema = z
     lastStaffMirroredMessageId: z.string().nullable(),
     lastFreshdeskConversationId: z.string().nullable(),
     closedAt: isoDatetimeToDate.nullable(),
+    freshdeskRefusedAt: isoDatetimeToDate.nullable(),
     createdAt: isoDatetimeToDate,
   })
   .meta({ id: 'DiscordTicketDto' });

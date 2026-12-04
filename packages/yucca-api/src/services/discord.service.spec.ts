@@ -280,6 +280,7 @@ describe(DiscordService.name, () => {
       lastStaffMirroredMessageId: null,
       lastFreshdeskConversationId: null,
       closedAt: null,
+      freshdeskRefusedAt: null,
       createdAt: new Date(),
     };
 
@@ -320,6 +321,12 @@ describe(DiscordService.name, () => {
         lastFreshdeskConversationId: '7',
         closedAt: expect.any(Date),
       });
+    });
+
+    it('translates freshdeskRefused into a freshdeskRefusedAt timestamp', async () => {
+      await sut.updateTicket('ticket-id', { freshdeskRefused: true });
+
+      expect(mocks.discord.updateTicket).toHaveBeenCalledWith('ticket-id', { freshdeskRefusedAt: expect.any(Date) });
     });
 
     it('leaves closedAt untouched when closed is not passed', async () => {
