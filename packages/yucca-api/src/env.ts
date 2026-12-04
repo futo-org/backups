@@ -29,16 +29,6 @@ const schema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
 
-  ALLOWED_EMAIL_DOMAINS: z
-    .string()
-    .default('')
-    .transform((value) =>
-      value
-        .split(',')
-        .map((domain) => domain.trim().toLowerCase())
-        .filter(Boolean),
-    ),
-
   OIDC_ISSUER: z.url().transform((url) => new URL(url)),
   OIDC_CLIENT_ID: z.string(),
   OIDC_CLIENT_SECRET: z.string(),

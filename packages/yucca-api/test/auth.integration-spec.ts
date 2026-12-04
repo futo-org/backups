@@ -242,18 +242,7 @@ describe('AuthController (e2e)', () => {
     });
   });
 
-  describe('beta allowlist', () => {
-    let allowedEmailDomains: string[];
-
-    beforeEach(() => {
-      allowedEmailDomains = env.ALLOWED_EMAIL_DOMAINS;
-      env.ALLOWED_EMAIL_DOMAINS = [];
-    });
-
-    afterEach(() => {
-      env.ALLOWED_EMAIL_DOMAINS = allowedEmailDomains;
-    });
-
+  describe('registration', () => {
     const loginCallback = async (sub: string, inviteCode?: string) => {
       const loginPath = inviteCode ? `/api/auth/oidc/login?invite_code=${inviteCode}` : '/api/auth/oidc/login';
       const { header } = await request(app.getHttpServer()).get(loginPath).expect(302);
@@ -282,22 +271,12 @@ describe('AuthController (e2e)', () => {
         .set('Cookie', cookieHeader);
     };
 
-    it('redirects a non-allowlisted new user to the invite page', async () => {
-      const response = await loginCallback('blocked-user');
-
-      expect(response.status).toBe(302);
-      expect(response.header.location).toBe('/login/invite?error=not_allowed');
-      await expect(testUtils.getUserBySub('blocked-user')).resolves.toBeUndefined();
-    });
-
-    it('allows a new user whose email domain is allowed', async () => {
-      env.ALLOWED_EMAIL_DOMAINS = ['example.test'];
-
-      const response = await loginCallback('domain-user');
+    it('registers a new user without an invite', async () => {
+      const response = await loginCallback('uninvited-user');
 
       expect(response.status).toBe(302);
       expect(response.header.location).toBe('/');
-      await expect(testUtils.getUserBySub('domain-user')).resolves.toBeTruthy();
+      await expect(testUtils.getUserBySub('uninvited-user')).resolves.toBeTruthy();
     });
 
     it('allows an invited email and marks the entry used', async () => {
@@ -313,14 +292,17 @@ describe('AuthController (e2e)', () => {
       );
     });
 
-    it('blocks a staged (not yet invited) email', async () => {
+    it('registers a staged (not yet invited) email without marking the entry used', async () => {
       await testUtils.createAllowlistEntry({ email: 'staged-user@example.test', invited: false });
 
       const response = await loginCallback('staged-user');
 
       expect(response.status).toBe(302);
-      expect(response.header.location).toBe('/login/invite?error=not_allowed');
-      await expect(testUtils.getUserBySub('staged-user')).resolves.toBeUndefined();
+      expect(response.header.location).toBe('/');
+      await expect(testUtils.getUserBySub('staged-user')).resolves.toBeTruthy();
+      await expect(testUtils.getAllowlistEntry('staged-user@example.test')).resolves.toEqual(
+        expect.objectContaining({ inviteUsed: false }),
+      );
     });
 
     it('redeems an invite code for a different email', async () => {
@@ -336,15 +318,15 @@ describe('AuthController (e2e)', () => {
       );
     });
 
-    it('rejects an already-used invite code', async () => {
+    it('registers a user whose invite code was already used', async () => {
       await testUtils.createAllowlistEntry({ email: 'used@example.com', inviteCode: 'USEDCODE01' });
 
       await loginCallback('first-code-user', 'USEDCODE01');
       const response = await loginCallback('second-code-user', 'USEDCODE01');
 
       expect(response.status).toBe(302);
-      expect(response.header.location).toBe('/login/invite?error=not_allowed');
-      await expect(testUtils.getUserBySub('second-code-user')).resolves.toBeUndefined();
+      expect(response.header.location).toBe('/');
+      await expect(testUtils.getUserBySub('second-code-user')).resolves.toBeTruthy();
     });
 
     describe('reusable invite codes', () => {
@@ -360,15 +342,16 @@ describe('AuthController (e2e)', () => {
         expect(redemptions).toHaveLength(3);
       });
 
-      it('stops admitting people once the use limit is reached', async () => {
-        await testUtils.createInviteCode({ code: 'TWO-SEATS', maxUses: 2 });
+      it('stops recording redemptions once the use limit is reached', async () => {
+        const inviteCode = await testUtils.createInviteCode({ code: 'TWO-SEATS', maxUses: 2 });
 
         await loginCallback('seat-a', 'TWO-SEATS');
         await loginCallback('seat-b', 'TWO-SEATS');
         const response = await loginCallback('seat-c', 'TWO-SEATS');
 
-        expect(response.header.location).toBe('/login/invite?error=not_allowed');
-        await expect(testUtils.getUserBySub('seat-c')).resolves.toBeUndefined();
+        expect(response.header.location).toBe('/');
+        await expect(testUtils.getUserBySub('seat-c')).resolves.toBeTruthy();
+        await expect(testUtils.getInviteCodeRedemptions(inviteCode.id)).resolves.toHaveLength(2);
       });
 
       it('does not count a returning user twice', async () => {
@@ -388,28 +371,31 @@ describe('AuthController (e2e)', () => {
         await testUtils.deleteUserBySub('deleted-seat');
         const response = await loginCallback('next-seat', 'ONE-SEAT');
 
-        expect(response.header.location).toBe('/login/invite?error=not_allowed');
+        expect(response.header.location).toBe('/');
         await expect(testUtils.getInviteCodeRedemptions(inviteCode.id)).resolves.toEqual([
           expect.objectContaining({ userId: null }),
         ]);
       });
 
-      it('rejects an expired code', async () => {
-        await testUtils.createInviteCode({ code: 'EXPIRED-CODE', expiresAt: new Date(Date.now() - 1000) });
+      it('does not record a redemption for an expired code', async () => {
+        const inviteCode = await testUtils.createInviteCode({
+          code: 'EXPIRED-CODE',
+          expiresAt: new Date(Date.now() - 1000),
+        });
 
         const response = await loginCallback('expired-user', 'EXPIRED-CODE');
 
-        expect(response.header.location).toBe('/login/invite?error=not_allowed');
-        await expect(testUtils.getUserBySub('expired-user')).resolves.toBeUndefined();
+        expect(response.header.location).toBe('/');
+        await expect(testUtils.getInviteCodeRedemptions(inviteCode.id)).resolves.toHaveLength(0);
       });
 
-      it('rejects a revoked code', async () => {
-        await testUtils.createInviteCode({ code: 'REVOKED-CODE', revokedAt: new Date() });
+      it('does not record a redemption for a revoked code', async () => {
+        const inviteCode = await testUtils.createInviteCode({ code: 'REVOKED-CODE', revokedAt: new Date() });
 
         const response = await loginCallback('revoked-user', 'REVOKED-CODE');
 
-        expect(response.header.location).toBe('/login/invite?error=not_allowed');
-        await expect(testUtils.getUserBySub('revoked-user')).resolves.toBeUndefined();
+        expect(response.header.location).toBe('/');
+        await expect(testUtils.getInviteCodeRedemptions(inviteCode.id)).resolves.toHaveLength(0);
       });
 
       it('never exceeds the use limit under concurrent sign-ups', async () => {
@@ -421,7 +407,7 @@ describe('AuthController (e2e)', () => {
           ),
         );
 
-        expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(3);
+        expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(8);
         await expect(testUtils.getInviteCodeRedemptions(inviteCode.id)).resolves.toHaveLength(3);
       });
     });

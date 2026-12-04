@@ -144,7 +144,6 @@ public static partial class ErrorMessage
     {
         DeviceLoginException.Expired => Strings.Text.ErrorSignInCodeExpired,
         "ACCESS_DENIED" => Strings.Text.ErrorSignInDeclined,
-        "EMAIL_NOT_ALLOWED" => Strings.Text.ErrorEmailNotAllowed,
         "WRONG_ACCOUNT" => Strings.Text.ErrorWrongAccount,
         "FEATURE_NOT_ENABLED" => Strings.Text.ErrorFeatureNotEnabled,
         "UNSUPPORTED_CONNECTION_TYPE" => string.Format(CultureInfo.CurrentCulture, Strings.Text.ErrorUnsupportedConnectionType, server),

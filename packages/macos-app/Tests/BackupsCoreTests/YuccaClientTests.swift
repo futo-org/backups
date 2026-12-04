@@ -134,7 +134,7 @@ private let pollCases: [(json: String, expected: DevicePollResult)] = [
   (json: #"{"status":"SLOW_DOWN"}"#, expected: .slowDown),
   (json: #"{"status":"SUCCESS","accessToken":"tok-9","userId":"u1"}"#, expected: .success(accessToken: "tok-9")),
   (json: #"{"status":"FAILURE"}"#, expected: .failure(reason: "UNKNOWN")),
-  (json: #"{"status":"FAILURE","reason":"EMAIL_NOT_ALLOWED"}"#, expected: .failure(reason: "EMAIL_NOT_ALLOWED")),
+  (json: #"{"status":"FAILURE","reason":"ACCESS_DENIED"}"#, expected: .failure(reason: "ACCESS_DENIED")),
 ]
 
 @Test(arguments: pollCases)

@@ -130,7 +130,7 @@
   <OnboardingBootstrapError error={status.error} onQuit={onCancel} />
 {:else if stage === "telemetry"}
   <OnboardingStepModal
-    title={$t`Telemetry required for closed beta`}
+    title={$t`Telemetry required during the beta`}
     onClose={onCancel}
   >
     <OnboardingStepTelemetry onContinue={afterTelemetry} {onCancel} />
@@ -193,7 +193,7 @@
   </OnboardingStepModal>
 {:else if stage === "disclaimer"}
   <OnboardingStepModal
-    title={$t`FUTO Backups is in closed beta`}
+    title={$t`FUTO Backups is in beta`}
     size="medium"
     onClose={onCancel}
   >

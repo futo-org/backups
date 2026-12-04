@@ -39,9 +39,9 @@ when email delivery is off. `GET /family/join?token=` is public and previews the
 
 - **Signed in**: the join page posts `POST /family/join`.
 - **Signed out**: the join page signs in through `GET /auth/oidc/login?family_invite=…&redirect=…`.
-  A *new* user registering with a pending invite skips the beta gate (allowlist, invite codes) and is
-  created straight into the family, then lands on `/dashboard/family`. The invite row is locked and
-  consumed inside the registration transaction, so one invite admits one account. An *existing* user
+  A *new* user registering with a pending invite is created straight into the family, then lands on
+  `/dashboard/family`. The invite row is locked and consumed inside the registration transaction, so
+  one invite admits one account; a stale invite still registers the user, outside the family. An *existing* user
   is only signed in and returns to the join page to accept explicitly.
 
 ## Where things live

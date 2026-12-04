@@ -109,7 +109,7 @@ private struct MenuBarStatus: View {
           .lineLimit(2)
       }
       Spacer(minLength: 0)
-      AlphaBadge()
+      BetaBadge()
     }
   }
 }

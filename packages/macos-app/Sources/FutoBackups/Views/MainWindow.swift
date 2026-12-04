@@ -81,7 +81,7 @@ struct MainWindow: View {
       HStack(spacing: 8) {
         Text("FUTO Backups")
           .font(.system(size: 13, weight: .semibold, design: .rounded))
-        AlphaBadge()
+        BetaBadge()
         Spacer(minLength: 0)
       }
       .padding(.horizontal, 18)

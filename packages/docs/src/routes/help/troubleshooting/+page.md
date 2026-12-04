@@ -7,7 +7,7 @@ order: 2
 ## Setup and sign-in
 
 **"Login was cancelled or timed out."**
-The usual cause is closing the popup or letting it sit too long. Select **Try again**. If it keeps happening, note that this message is also what you get when your account is not part of the beta yet, so check you can sign in at [backups.futo.cloud](https://backups.futo.cloud) first.
+The usual cause is closing the popup or letting it sit too long. Select **Try again**. If it keeps happening, check that you can sign in at [backups.futo.cloud](https://backups.futo.cloud).
 
 **"That account does not own this instance. Log in with the account it was connected with."**
 This machine was connected using a different account. Sign in with that one.
@@ -17,9 +17,6 @@ Setup did not finish. Run through **Connect account** again.
 
 **"Could not reach FUTO Backups. Check your connection."**
 The machine cannot reach our servers. Check its internet connection, DNS and any firewall or proxy in the way.
-
-**"Your email isn't part of the beta yet."**
-You signed in with an address that has no invite. Claim an invite in Discord and use the link it gives you. See [join the beta](/getting-started/beta).
 
 **"Something went wrong. We ran into an error setting up backups"**
 The app failed to start properly. Check the container logs. Note that Docker may still report the container as healthy, because the health check only tests that the web server answers.

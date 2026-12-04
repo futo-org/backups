@@ -10,13 +10,13 @@ These are the questions that came up most often during the beta. Where a guide c
 
 ### Does it cost anything?
 
-No. FUTO Backups is free for the whole closed beta. Beta accounts have no billing details attached, so nothing can be charged.
+No. FUTO Backups is free for the whole beta. Beta accounts have no billing details attached, so nothing can be charged.
 
 Pricing for after the beta has not been announced. So far we have only said that it will be competitive with Backblaze B2, and that you will pay for the storage you actually use rather than buying a fixed amount up front. See [what it costs](/guides/account#what-it-costs).
 
 ### Is there a storage limit?
 
-No. There is no cap during the closed beta, so back up as much as you like. Large libraries are exactly what we want to test.
+No. There is no cap during the beta, so back up as much as you like. Large libraries are exactly what we want to test.
 
 ### Will my backups be kept after the beta?
 
@@ -38,7 +38,7 @@ Yes. The [standalone container](/getting-started/standalone) runs the same backu
 
 ### Can I back up my Mac?
 
-Yes, with the [Mac app](/getting-started/mac). It needs macOS 26 or later. The Mac app is in alpha, so keep a second copy of each file that you cannot lose.
+Yes, with the [Mac app](/getting-started/mac). It needs macOS 26 or later. The Mac app is in beta, so keep a second copy of each file that you cannot lose.
 
 ### Can I back up my Windows PC?
 

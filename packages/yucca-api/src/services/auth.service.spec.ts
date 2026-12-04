@@ -2,7 +2,6 @@ import { jest } from '@jest/globals';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import { TicketAction } from 'src/enum.js';
-import { env } from 'src/env.js';
 import { Mocks, newMocks } from '../../test/mocks.js';
 import { AuthService } from './auth.service.js';
 
@@ -41,7 +40,6 @@ const mockTicket = {
 describe(AuthService.name, () => {
   let mocks: Mocks;
   let sut: AuthService;
-  let allowedEmailDomains: string[];
 
   beforeEach(() => {
     mocks = newMocks();
@@ -56,12 +54,6 @@ describe(AuthService.name, () => {
       mocks.ticket as never,
       mocks.repository as never,
     );
-    allowedEmailDomains = env.ALLOWED_EMAIL_DOMAINS;
-    env.ALLOWED_EMAIL_DOMAINS = [];
-  });
-
-  afterEach(() => {
-    env.ALLOWED_EMAIL_DOMAINS = allowedEmailDomains;
   });
 
   it('should exist', () => {
@@ -246,7 +238,6 @@ describe(AuthService.name, () => {
 
       const accessToken = Symbol('Access Token');
 
-      env.ALLOWED_EMAIL_DOMAINS = ['example.test'];
       mocks.user.getBySub.mockResolvedValue(void 0);
       mocks.user.create.mockResolvedValue(mockUser);
       mocks.oidc.callback.mockResolvedValue(claims as never);
@@ -581,18 +572,14 @@ describe(AuthService.name, () => {
       mocks.user.create.mockResolvedValue(mockUser);
     });
 
-    it('should allow a new user whose email domain is allowed', async () => {
-      env.ALLOWED_EMAIL_DOMAINS = ['example.com'];
-
+    it('should register a new user without an invite', async () => {
       await expect(sut.getOrCreateUser(claims)).resolves.toBe(mockUser);
 
-      expect(mocks.userAllowlist.getByEmail).not.toHaveBeenCalled();
       expect(mocks.user.create).toHaveBeenCalledWith({ sub: claims.sub, name: claims.name, email: claims.email });
+      expect(mocks.inviteCode.recordRedemption).not.toHaveBeenCalled();
     });
 
     it('should not create a connection until a device signs in', async () => {
-      env.ALLOWED_EMAIL_DOMAINS = ['example.com'];
-
       await sut.getOrCreateUser(claims);
 
       expect(mocks.connection.getOrCreateDefault).not.toHaveBeenCalled();
@@ -617,24 +604,12 @@ describe(AuthService.name, () => {
       expect(mocks.userAllowlist.markUsed).not.toHaveBeenCalled();
     });
 
-    it('rejects an allowlist entry revoked before atomic consumption', async () => {
-      mocks.userAllowlist.getByEmail.mockResolvedValue(entry);
-      mocks.userAllowlist.markUsed.mockResolvedValue(undefined);
-
-      await expect(sut.getOrCreateUser(claims)).rejects.toThrowErrorMatchingInlineSnapshot(
-        `"Email is not allowed during the beta"`,
-      );
-
-      expect(mocks.user.create).not.toHaveBeenCalled();
-    });
-
-    it('should reject a new user whose allowlist entry is only staged', async () => {
+    it('should not mark an allowlist entry that is only staged', async () => {
       mocks.userAllowlist.getByEmail.mockResolvedValue({ ...entry, invited: false });
 
-      await expect(sut.getOrCreateUser(claims)).rejects.toThrowErrorMatchingInlineSnapshot(
-        `"Email is not allowed during the beta"`,
-      );
-      expect(mocks.user.create).not.toHaveBeenCalled();
+      await expect(sut.getOrCreateUser(claims)).resolves.toBe(mockUser);
+
+      expect(mocks.userAllowlist.markUsed).not.toHaveBeenCalled();
     });
 
     it('should allow a new user with a valid invite code and mark it used', async () => {
@@ -644,16 +619,6 @@ describe(AuthService.name, () => {
 
       expect(mocks.userAllowlist.consumeInviteCode).toHaveBeenCalledWith('CODE123456');
       expect(mocks.userAllowlist.markUsed).not.toHaveBeenCalled();
-    });
-
-    it('should reject an already-used invite code', async () => {
-      mocks.userAllowlist.consumeInviteCode.mockResolvedValue(undefined);
-
-      await expect(sut.getOrCreateUser(claims, 'CODE123456')).rejects.toThrowErrorMatchingInlineSnapshot(
-        `"Email is not allowed during the beta"`,
-      );
-      expect(mocks.userAllowlist.markUsed).not.toHaveBeenCalled();
-      expect(mocks.user.create).not.toHaveBeenCalled();
     });
 
     it('should allow a new user with a reusable invite code and record the redemption', async () => {
@@ -675,13 +640,11 @@ describe(AuthService.name, () => {
       expect(mocks.inviteCode.recordRedemption).not.toHaveBeenCalled();
     });
 
-    it('should reject an exhausted, expired or revoked reusable invite code', async () => {
+    it('should register without a redemption when the invite code is used up, expired or revoked', async () => {
       mocks.inviteCode.claim.mockResolvedValue(undefined);
 
-      await expect(sut.getOrCreateUser(claims, 'MEETUP2026')).rejects.toThrowErrorMatchingInlineSnapshot(
-        `"Email is not allowed during the beta"`,
-      );
-      expect(mocks.user.create).not.toHaveBeenCalled();
+      await expect(sut.getOrCreateUser(claims, 'MEETUP2026')).resolves.toBe(mockUser);
+
       expect(mocks.inviteCode.recordRedemption).not.toHaveBeenCalled();
     });
 
@@ -694,13 +657,6 @@ describe(AuthService.name, () => {
       expect(mocks.inviteCode.recordRedemption).not.toHaveBeenCalled();
     });
 
-    it('should reject a new user with no allowlist match', async () => {
-      await expect(sut.getOrCreateUser(claims)).rejects.toThrowErrorMatchingInlineSnapshot(
-        `"Email is not allowed during the beta"`,
-      );
-      expect(mocks.user.create).not.toHaveBeenCalled();
-    });
-
     it('should let an existing user log in regardless of the allowlist', async () => {
       mocks.user.getBySub.mockResolvedValue(mockUser);
 
@@ -711,16 +667,12 @@ describe(AuthService.name, () => {
     });
 
     it('should use the given and family name when the name claim is missing', async () => {
-      env.ALLOWED_EMAIL_DOMAINS = ['example.com'];
-
       await sut.getOrCreateUser({ sub: claims.sub, given_name: 'Given', family_name: 'Family', email: claims.email });
 
       expect(mocks.user.create).toHaveBeenCalledWith({ sub: claims.sub, name: 'Given Family', email: claims.email });
     });
 
     it('should use the email when the name claims are blank', async () => {
-      env.ALLOWED_EMAIL_DOMAINS = ['example.com'];
-
       await sut.getOrCreateUser({ sub: claims.sub, name: ' ', given_name: '', email: claims.email });
 
       expect(mocks.user.create).toHaveBeenCalledWith({ sub: claims.sub, name: claims.email, email: claims.email });
@@ -739,7 +691,7 @@ describe(AuthService.name, () => {
         mocks.crypto.sha256Hex.mockImplementation((value) => `hash:${value}`);
       });
 
-      it('lets a new user with a pending family invite past the beta gate and into the family', async () => {
+      it('moves a new user with a pending family invite into the family', async () => {
         mocks.billingAccount.getPendingInviteByTokenHash.mockResolvedValue(familyInvite);
 
         await expect(sut.getOrCreateUser(claims, undefined, undefined, 'token')).resolves.toEqual({
@@ -755,13 +707,12 @@ describe(AuthService.name, () => {
         expect(mocks.billingAccount.moveMember).toHaveBeenCalledWith(mockUser.id, familyInvite.billingAccountId);
       });
 
-      it('falls back to the beta gate when the family invite is no longer pending', async () => {
+      it('registers a new user outside the family when the family invite is no longer pending', async () => {
         mocks.billingAccount.getPendingInviteByTokenHash.mockResolvedValue(void 0);
 
-        await expect(
-          sut.getOrCreateUser(claims, undefined, undefined, 'token'),
-        ).rejects.toThrowErrorMatchingInlineSnapshot(`"Email is not allowed during the beta"`);
-        expect(mocks.user.create).not.toHaveBeenCalled();
+        await expect(sut.getOrCreateUser(claims, undefined, undefined, 'token')).resolves.toBe(mockUser);
+
+        expect(mocks.billingAccount.markInviteAccepted).not.toHaveBeenCalled();
         expect(mocks.billingAccount.moveMember).not.toHaveBeenCalled();
       });
 
@@ -797,24 +748,11 @@ describe(AuthService.name, () => {
         expect(mocks.userAllowlist.markUsed).not.toHaveBeenCalled();
       });
 
-      it('should consume the token before creating the user so a lost race falls back to the allowlist', async () => {
+      it('should register without linking discord when the invite was already used or revoked', async () => {
         mocks.discord.consumeInviteRequest.mockResolvedValue(void 0);
 
-        await expect(sut.getOrCreateUser(claims, undefined, 'token')).rejects.toThrowErrorMatchingInlineSnapshot(
-          `"Email is not allowed during the beta"`,
-        );
-        expect(mocks.discord.linkDirect).not.toHaveBeenCalled();
-        expect(mocks.user.create).not.toHaveBeenCalled();
-      });
+        await expect(sut.getOrCreateUser(claims, undefined, 'token')).resolves.toBe(mockUser);
 
-      it('does not create a user when the invite was revoked before consumption', async () => {
-        mocks.discord.consumeInviteRequest.mockResolvedValue(undefined);
-
-        await expect(sut.getOrCreateUser(claims, undefined, 'token')).rejects.toThrowErrorMatchingInlineSnapshot(
-          `"Email is not allowed during the beta"`,
-        );
-
-        expect(mocks.user.create).not.toHaveBeenCalled();
         expect(mocks.discord.linkDirect).not.toHaveBeenCalled();
       });
 

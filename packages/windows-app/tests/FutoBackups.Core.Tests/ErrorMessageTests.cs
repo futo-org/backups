@@ -72,7 +72,6 @@ public class ErrorMessageTests
     [Theory]
     [InlineData("EXPIRED", "expired")]
     [InlineData("ACCESS_DENIED", "declined")]
-    [InlineData("EMAIL_NOT_ALLOWED", "cannot use")]
     [InlineData("WRONG_ACCOUNT", "different account")]
     [InlineData("FEATURE_NOT_ENABLED", "not enabled")]
     [InlineData("UNSUPPORTED_CONNECTION_TYPE", "does not support")]

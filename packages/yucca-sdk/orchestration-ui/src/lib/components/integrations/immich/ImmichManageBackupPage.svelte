@@ -51,7 +51,7 @@
     {#if repository && schedule}
       <Stack class="mt-4" gap={6}>
         <ImmichResticMissingAlert />
-        <Alert color="info" title={$t`FUTO Backups is in closed beta`}>
+        <Alert color="info" title={$t`FUTO Backups is in beta`}>
           <Stack gap={3}>
             <Text size="small">
               {$t`This is an early version of FUTO Backups. The service may be reset and your backup data may be deleted when the beta ends. Please don't rely on it as your only backup.`}

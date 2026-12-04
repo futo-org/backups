@@ -60,9 +60,9 @@ private func login(responses: [HTTPResponse], expiresIn: Int, interval: Int?) ->
 
 @Test func failureReasonPropagatesAsFailedError() async throws {
   let (login, _) = login(
-    responses: [jsonResponse(#"{"status":"FAILURE","reason":"EMAIL_NOT_ALLOWED"}"#)],
+    responses: [jsonResponse(#"{"status":"FAILURE","reason":"ACCESS_DENIED"}"#)],
     expiresIn: 600, interval: 5)
-  await #expect(throws: DeviceLoginError.failed(reason: "EMAIL_NOT_ALLOWED")) {
+  await #expect(throws: DeviceLoginError.failed(reason: "ACCESS_DENIED")) {
     _ = try await login.waitForToken(
       authorization(expiresIn: 600, interval: 5), connectionType: "macos", connectionName: "Mac")
   }
@@ -103,7 +103,6 @@ private func login(responses: [HTTPResponse], expiresIn: Int, interval: Int?) ->
     (DeviceLoginError.expired, "The sign-in code expired. Try again."),
     (.failed(reason: "EXPIRED"), "The sign-in code expired. Try again."),
     (.failed(reason: "ACCESS_DENIED"), "You declined the sign-in in your browser."),
-    (.failed(reason: "EMAIL_NOT_ALLOWED"), "This account cannot use FUTO Backups yet."),
     (.failed(reason: "FEATURE_NOT_ENABLED"), "Mac backups are not enabled for this account."),
     (.failed(reason: "UNSUPPORTED_CONNECTION_TYPE"), "futo.cloud does not support the Mac app yet."),
     (

@@ -41,7 +41,6 @@ import { RegistrationRepositories, UserRepository } from 'src/repositories/user.
 import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
 import {
   ConnectionHasWriteOnceRepositoriesException,
-  EmailNotAllowedException,
   FeatureNotEnabledException,
   TicketRequiredException,
   UnsupportedConnectionTypeException,
@@ -320,8 +319,6 @@ export class AuthService {
       });
     }
 
-    // Consumed before the user row exists: a concurrent redemption of the same
-    // single-use token loses here and falls through to the allowlist gate.
     const invite = discordInvite ? await discord.consumeInviteRequest(discordInvite) : undefined;
 
     let joinedFamily = false;
@@ -335,7 +332,7 @@ export class AuthService {
       const reusableInviteCodeId =
         invite || family
           ? undefined
-          : await this.authorizeRegistration(claims.email.toLowerCase(), allowlist, inviteCodes, inviteCode);
+          : await this.redeemInvite(claims.email.toLowerCase(), allowlist, inviteCodes, inviteCode);
 
       user = await users.create({
         sub: claims.sub,
@@ -363,33 +360,23 @@ export class AuthService {
     return joinedFamily ? { ...user, joinedFamily } : user;
   }
 
-  private async authorizeRegistration(
+  private async redeemInvite(
     email: string,
     allowlist: UserAllowlistRepository,
     inviteCodes: InviteCodeRepository,
     inviteCode?: string,
   ): Promise<string | undefined> {
-    const domain = email.split('@').pop() ?? '';
-    if (env.ALLOWED_EMAIL_DOMAINS.includes(domain)) {
-      return;
-    }
-
     const entry = await allowlist.getByEmail(email);
     if (entry?.invited && (entry.inviteUsed || (await allowlist.markUsed(entry.id)))) {
       return;
     }
 
     const code = inviteCode?.trim().toUpperCase();
-    if (code && (await allowlist.consumeInviteCode(code))) {
+    if (!code || (await allowlist.consumeInviteCode(code))) {
       return;
     }
 
-    const reusableInviteCodeId = code ? await inviteCodes.claim(code) : undefined;
-    if (reusableInviteCodeId) {
-      return reusableInviteCodeId;
-    }
-
-    throw new EmailNotAllowedException();
+    return inviteCodes.claim(code);
   }
 
   private async resolveDeviceConnection(
@@ -599,10 +586,6 @@ export class AuthService {
   private deviceFlowFailureReason(error: unknown) {
     this.wideContext.setErrorCause(error);
     this.logger.error('oidcDeviceFlow error:', error);
-
-    if (error instanceof EmailNotAllowedException) {
-      return DeviceFlowFailureReason.EmailNotAllowed;
-    }
 
     if (error instanceof FeatureNotEnabledException) {
       return DeviceFlowFailureReason.FeatureNotEnabled;

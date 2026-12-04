@@ -74,7 +74,6 @@
   <data name="ErrorDeleteTimedOut" xml:space="preserve"><value>You did not approve the deletion in your browser within 15 minutes. FUTO Cloud deleted nothing. Try again.</value></data>
   <data name="ErrorDeletingOldSnapshotsStopped" xml:space="preserve"><value>Deleting old snapshots stopped early</value><comment>Shown as part of a backup result when removing old snapshots did not finish.</comment></data>
   <data name="ErrorDiskFull" xml:space="preserve"><value>This PC's disk is full. Free up some space, then try again.</value><comment>Error when the local disk has no free space.</comment></data>
-  <data name="ErrorEmailNotAllowed" xml:space="preserve"><value>This account cannot use FUTO Backups yet. Sign in with an account that has access, or contact FUTO support.</value></data>
   <data name="ErrorEnterFolderFilePattern" xml:space="preserve"><value>Enter a folder, file or pattern.</value></data>
   <data name="ErrorFeatureNotEnabled" xml:space="preserve"><value>Windows backups are not enabled for this account. Contact FUTO support to turn them on.</value></data>
   <data name="ErrorFinishSetupFirst" xml:space="preserve"><value>Finish setting up FUTO Backups first</value></data>
@@ -194,7 +193,7 @@
   <data name="FlowTagline" xml:space="preserve"><value>Automatic, end-to-end encrypted backups of the folders you care about.</value></data>
   <data name="FlowTelemetryCollects" xml:space="preserve"><value>FUTO Backups collects usage and diagnostic data to learn how people use it and to find problems.</value></data>
   <data name="FlowTelemetryNever" xml:space="preserve"><value>FUTO Backups never collects your photos, files or recovery key, and they never leave your device unencrypted.</value></data>
-  <data name="FlowTelemetryTitle" xml:space="preserve"><value>Telemetry required for closed beta</value></data>
+  <data name="FlowTelemetryTitle" xml:space="preserve"><value>Telemetry required during the beta</value></data>
   <data name="FlowThisPc" xml:space="preserve"><value>This PC</value><comment>Small badge on the entry for this computer in the list of existing backups.</comment></data>
   <data name="FlowTotal" xml:space="preserve"><value>Total</value><comment>Label of the row showing the total size of all chosen folders.</comment></data>
   <data name="FlowUseThisKey" xml:space="preserve"><value>Use This Key</value><comment>Button that accepts the recovery key the user typed.</comment></data>
@@ -598,8 +597,8 @@
   <data name="SettingsSupportRunsOff" xml:space="preserve"><value>Off</value><comment>Support mode choice: not recording.</comment></data>
   <data name="SettingsSupportShare" xml:space="preserve"><value>Send logs to FUTO</value><comment>Support mode setting title. Sends the recorded logs to FUTO as they are made.</comment></data>
   <data name="SettingsSupportShareHint" xml:space="preserve"><value>Each recorded backup gets a support code to quote when you contact FUTO.</value><comment>Description under Send logs to FUTO.</comment></data>
-  <data name="SettingsTelemetry" xml:space="preserve"><value>Shared with FUTO to find problems. Required during the closed beta.</value></data>
-  <data name="SettingsTelemetryAgreed" xml:space="preserve"><value>Shared with FUTO to find problems. Required during the closed beta. You agreed on {0}.</value><comment>{0} is the date and time the user agreed, such as Tuesday 3 November 2026 at 14:30.</comment></data>
+  <data name="SettingsTelemetry" xml:space="preserve"><value>Shared with FUTO to find problems. Required during the beta.</value></data>
+  <data name="SettingsTelemetryAgreed" xml:space="preserve"><value>Shared with FUTO to find problems. Required during the beta. You agreed on {0}.</value><comment>{0} is the date and time the user agreed, such as Tuesday 3 November 2026 at 14:30.</comment></data>
   <data name="SettingsTitle" xml:space="preserve"><value>Settings</value><comment>Navigation item for the settings page, and its title.</comment></data>
   <data name="SettingsToLabel" xml:space="preserve"><value>To</value><comment>Accessible name of the end time picker for the full speed hours, as in to 06:00.</comment></data>
   <data name="SettingsUnlimited" xml:space="preserve"><value>Unlimited</value><comment>Placeholder in the empty upload limit box. There is no limit.</comment></data>
