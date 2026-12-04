@@ -6,6 +6,8 @@ const { getAuth, listConnections } = await import('@futo-org/backups-api-client'
 const { YuccaBackend } = await import('../backends/yucca.backend.js');
 const { BackendType } = await import('../enum.js');
 const { BackendService } = await import('./backend.service.js');
+const { LoggingRepository } = await import('../repositories/logging.repository.js');
+const { CloudSignedOutError } = await import('../utils/errors.js');
 
 const cloudConfiguration = { type: BackendType.Yucca, url: 'https://backups.test', accessToken: 'token' } as const;
 
@@ -21,6 +23,7 @@ const makeService = (backend?: unknown, rows: unknown[] = []) =>
 
 describe(BackendService.name, () => {
   afterEach(() => {
+    jest.restoreAllMocks();
     jest.mocked(listConnections).mockReset();
     jest.mocked(getAuth).mockReset();
   });
@@ -39,6 +42,7 @@ describe(BackendService.name, () => {
           type: BackendType.Yucca,
           description: 'https://backups.test',
           isOnline: true,
+          signedOut: false,
           error: undefined,
           email: 'user@example.com',
           webUrl: 'https://backups.test',
@@ -61,6 +65,17 @@ describe(BackendService.name, () => {
         webUrl: 'https://backups.test',
       });
     });
+
+    it('flags the FUTO Backups account as signed out once its session is rejected', async () => {
+      jest.spyOn(LoggingRepository.prototype, 'warn').mockImplementation(() => {});
+      jest.mocked(getAuth).mockRejectedValue(Object.assign(new Error('Error: 401'), { status: 401 }));
+
+      const { backends } = await makeService(undefined, [
+        { id: 'cloud', configuration: { ...cloudConfiguration, accessToken: 'revoked-backends' } },
+      ]).getBackends();
+
+      expect(backends[0]).toMatchObject({ isOnline: false, signedOut: true });
+    });
   });
 
   describe('getUsage', () => {
@@ -75,6 +90,16 @@ describe(BackendService.name, () => {
       await expect(makeService(new YuccaBackend(cloudConfiguration)).getUsage()).resolves.toEqual({
         billableBytes: 4096 + 3 * 1024 * 1024,
       });
+    });
+
+    it('answers with a typed signed-out error once FUTO Backups rejects the session', async () => {
+      jest.spyOn(LoggingRepository.prototype, 'warn').mockImplementation(() => {});
+      jest.mocked(listConnections).mockRejectedValue(Object.assign(new Error('Error: 401'), { status: 401 }));
+      const service = makeService(new YuccaBackend({ ...cloudConfiguration, accessToken: 'revoked-usage' }));
+
+      await expect(service.getUsage()).rejects.toThrow(CloudSignedOutError);
+      await expect(service.getUsage()).rejects.toMatchObject({ status: 409 });
+      expect(listConnections).toHaveBeenCalledTimes(1);
     });
 
     it('reports nothing billed without a FUTO Backups account', async () => {

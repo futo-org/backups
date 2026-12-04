@@ -39,7 +39,12 @@ import { RepositoryPathRepository } from '../repositories/repositoryPath.reposit
 import { ResticRepository } from '../repositories/restic.repository.js';
 import { RepositoryLocalMetricsTable } from '../schema/tables/repositoryLocalMetrics.table.js';
 import { type BackupJobs, deriveBackupState } from '../utils/backupState.js';
-import { assertWritable, isNotFoundError, ScopedExcludesUnsupportedError } from '../utils/errors.js';
+import {
+  assertWritable,
+  CloudSignedOutError,
+  isNotFoundError,
+  ScopedExcludesUnsupportedError,
+} from '../utils/errors.js';
 import { hasExclusions } from '../utils/exclude.js';
 import { DEFAULT_RETENTION_POLICY } from '../utils/restic.js';
 import { TelemetryService } from './telemetry.service.js';
@@ -197,7 +202,9 @@ export class RepositoryService {
           remoteRepositories[backendId][repository.id] = repository;
         }
       } catch (error) {
-        this.logger.error(`Backend ${backendId} threw`, error);
+        if (!(error instanceof CloudSignedOutError)) {
+          this.logger.error(`Backend ${backendId} threw`, error);
+        }
       }
     }
 

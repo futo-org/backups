@@ -4,6 +4,7 @@
   import StackListItem from "$lib/components/ui/StackListItem.svelte";
   import RelativeTime from "$lib/components/util/RelativeTime.svelte";
   import type { LocalRepositoryDto, ScheduleDto } from "$lib/fetch-client";
+  import { handleStartYuccaLogin } from "$lib/services/backend.service";
   import type { ImmichBackupStatus } from "$lib/services/immich.integration.service";
   import { handleCancelJob, handleViewJob } from "$lib/services/job.service";
   import { handleCreateBackup } from "$lib/services/repository.service";
@@ -42,6 +43,7 @@
       case "running": {
         return { color: "primary", icon: mdiProgressUpload } as const;
       }
+      case "signed-out":
       case "offline":
       case "missing":
       case "failed": {
@@ -99,7 +101,18 @@
     {#snippet footer()}
       <Icon icon={appearance.icon} />
 
-      {#if status.kind === "offline"}
+      {#if status.kind === "signed-out"}
+        <span>
+          <T msg="Signed out of FUTO Backups, so new backups cannot start. # to resume them.">
+            <button
+              type="button"
+              class="cursor-pointer font-medium underline"
+              onclick={() => handleStartYuccaLogin()}
+              >{$t`Log in again`}</button
+            >
+          </T>
+        </span>
+      {:else if status.kind === "offline"}
         {$t`Backup storage is offline.`}
       {:else if status.kind === "missing"}
         {$t`Backup is missing on the service.`}

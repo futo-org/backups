@@ -19,6 +19,12 @@ export abstract class Backend {
   abstract isMetricsCapable(): boolean;
   abstract isDeleteCapable(): boolean;
 
+  isSignedOut(): boolean {
+    return false;
+  }
+
+  async verifySession(_signal?: AbortSignal): Promise<void> {}
+
   abstract checkOnline(): Promise<void>;
   abstract createRepository(dto: RepositoryCreateRequestDto): Promise<RepositoryCreateResponseDto>;
   abstract updateRepository(id: string, dto: RepositoryUpdateRequestDto): Promise<RepositoryUpdateResponseDto>;

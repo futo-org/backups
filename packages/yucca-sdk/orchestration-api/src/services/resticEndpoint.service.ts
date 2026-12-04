@@ -29,7 +29,7 @@ import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.
 import { RepositoryRepository } from '../repositories/repository.repository.js';
 import { ResticEndpointRepository } from '../repositories/resticEndpoint.repository.js';
 import { ResticEndpointTable } from '../schema/tables/resticEndpoint.table.js';
-import { isNotFoundError } from '../utils/errors.js';
+import { CloudSignedOutError, isNotFoundError } from '../utils/errors.js';
 import { yuccaWellKnown } from '../wellKnown.js';
 import { TelemetryService } from './telemetry.service.js';
 
@@ -384,7 +384,9 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
       const { repositories } = await cloud.backend.getRepositories();
       return new Map(repositories.flatMap(({ id, meter }) => (meter ? [[id, meter.sizeBytes]] : [])));
     } catch (error) {
-      this.logger.warn('Could not fetch restic endpoint repository sizes', error);
+      if (!(error instanceof CloudSignedOutError)) {
+        this.logger.warn('Could not fetch restic endpoint repository sizes', error);
+      }
       return new Map();
     }
   }

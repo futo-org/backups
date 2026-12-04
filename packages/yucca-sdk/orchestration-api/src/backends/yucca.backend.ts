@@ -25,8 +25,14 @@ import type { TrafficCounter } from '../proxy/resticProxy.js';
 import { ResticProxyPool } from '../proxy/resticProxyPool.js';
 import { LoggingRepository } from '../repositories/logging.repository.js';
 import { BackendConfiguration } from '../schema/tables/backend.table.js';
+import { CloudSignedOutError, isUnauthorizedError } from '../utils/errors.js';
 import { yuccaWellKnown } from '../wellKnown.js';
 import { Backend } from './backend.js';
+
+type RequestOptions = { baseUrl: string; headers: { cookie: string } };
+
+const revokedAccessTokens = new Set<string>();
+const SESSION_CHECK_TIMEOUT_MS = 10_000;
 
 export class YuccaBackend extends Backend {
   private readonly logger = LoggingRepository.create(YuccaBackend.name);
@@ -40,13 +46,65 @@ export class YuccaBackend extends Backend {
     return this.configuration.url ?? (await yuccaWellKnown.getBaseUrl());
   }
 
-  private async getRequestOptions() {
+  private async getRequestOptions(): Promise<RequestOptions> {
     return {
       baseUrl: await this.getBaseUrl(),
       headers: {
         cookie: `${CookieName.YuccaAccessToken}=${this.configuration.accessToken}`,
       },
     };
+  }
+
+  private async request<T>(call: (options: RequestOptions) => Promise<T>): Promise<T> {
+    if (this.isSignedOut()) {
+      throw new CloudSignedOutError();
+    }
+
+    try {
+      return await call(await this.getRequestOptions());
+    } catch (error) {
+      if (!isUnauthorizedError(error)) {
+        throw error;
+      }
+
+      this.markSignedOut();
+      throw new CloudSignedOutError();
+    }
+  }
+
+  private markSignedOut() {
+    if (this.isSignedOut()) {
+      return;
+    }
+
+    revokedAccessTokens.add(this.configuration.accessToken);
+    this.logger.warn('FUTO Backups rejected the stored session; log in again to resume backups');
+  }
+
+  private submit(failure: string, call: (options: RequestOptions) => Promise<unknown>) {
+    void this.request(call).catch((error) => {
+      if (!(error instanceof CloudSignedOutError)) {
+        this.logger.error(failure, error);
+      }
+    });
+  }
+
+  isSignedOut(): boolean {
+    return revokedAccessTokens.has(this.configuration.accessToken);
+  }
+
+  async verifySession(signal?: AbortSignal) {
+    const timeout = AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS);
+    try {
+      await this.request((options) =>
+        getAuth({ ...options, signal: signal ? AbortSignal.any([signal, timeout]) : timeout }),
+      );
+    } catch (error) {
+      if (error instanceof CloudSignedOutError) {
+        throw error;
+      }
+      signal?.throwIfAborted();
+    }
   }
 
   isBackupCapable(): boolean {
@@ -62,45 +120,49 @@ export class YuccaBackend extends Backend {
   }
 
   async checkOnline() {
-    await getAuth(await this.getRequestOptions());
+    await this.getAuth();
   }
 
   async getFeatures() {
-    const { features } = await getAuth(await this.getRequestOptions());
+    const { features } = await this.getAuth();
     return features;
   }
 
-  async createSupportLogSession(dto: SupportLogSessionCreateRequestDto, signal?: AbortSignal) {
-    return await createSupportLogSession(dto, { ...(await this.getRequestOptions()), signal });
+  createSupportLogSession(dto: SupportLogSessionCreateRequestDto, signal?: AbortSignal) {
+    return this.request((options) => createSupportLogSession(dto, { ...options, signal }));
   }
 
-  async refreshSupportLogSessionToken(id: string) {
-    return await refreshSupportLogSessionToken(id, await this.getRequestOptions());
+  refreshSupportLogSessionToken(id: string) {
+    return this.request((options) => refreshSupportLogSessionToken(id, options));
   }
 
-  async createRepository(dto: RepositoryCreateRequestDto) {
-    return await createRepository(dto, await this.getRequestOptions());
+  createRepository(dto: RepositoryCreateRequestDto) {
+    return this.request((options) => createRepository(dto, options));
   }
 
-  async updateRepository(id: string, dto: RepositoryUpdateRequestDto) {
-    return await updateRepository(id, dto, await this.getRequestOptions());
+  updateRepository(id: string, dto: RepositoryUpdateRequestDto) {
+    return this.request((options) => updateRepository(id, dto, options));
   }
 
-  async getRepository(id: string) {
-    return await getRepository(id, await this.getRequestOptions());
+  getRepository(id: string) {
+    return this.request((options) => getRepository(id, options));
   }
 
-  async getRepositories() {
-    return await getRepositories(await this.getRequestOptions());
+  getRepositories() {
+    return this.request((options) => getRepositories(options));
   }
 
   async deleteRepository() {}
 
-  async getAuth() {
-    return await getAuth(await this.getRequestOptions());
+  getAuth() {
+    return this.request((options) => getAuth(options));
   }
 
   async logout() {
+    if (this.isSignedOut()) {
+      return;
+    }
+
     const { baseUrl, headers } = await this.getRequestOptions();
     // The endpoint ends the session and then redirects the browser to the identity provider; that redirect is meaningless here.
     const response = await fetch(`${baseUrl}/api/auth/logout`, { headers, redirect: 'manual' });
@@ -109,15 +171,19 @@ export class YuccaBackend extends Backend {
     }
   }
 
-  async getConnections() {
-    return await listConnections(await this.getRequestOptions());
+  getConnections() {
+    return this.request((options) => listConnections(options));
   }
 
-  async createTicket(dto: TicketCreateRequestDto): Promise<TicketCreateResponseDto> {
-    return await createTicket(dto, await this.getRequestOptions());
+  createTicket(dto: TicketCreateRequestDto): Promise<TicketCreateResponseDto> {
+    return this.request((options) => createTicket(dto, options));
   }
 
   async getResticEndpoint(id: string) {
+    if (this.isSignedOut()) {
+      throw new CloudSignedOutError();
+    }
+
     const requestOptions = await this.getRequestOptions();
 
     const proxyAvailable = await this.proxyPool.isAvailable();
@@ -130,7 +196,7 @@ export class YuccaBackend extends Backend {
       }
     }
 
-    const { url } = await createResticUrl(id, requestOptions);
+    const { url } = await this.request((options) => createResticUrl(id, options));
     return url;
   }
 
@@ -141,26 +207,22 @@ export class YuccaBackend extends Backend {
   }
 
   submitMetricBackupStart(id: string): void {
-    void this.getRequestOptions()
-      .then((requestOptions) => submitMetricBackupStart(id, requestOptions))
-      .catch((error) => this.logger.error('Failed to submit backup start metric', error));
+    this.submit('Failed to submit backup start metric', (options) => submitMetricBackupStart(id, options));
   }
 
   submitMetricBackupEnd(id: string, status: BackupStatus, durationMs: number): void {
-    void this.getRequestOptions()
-      .then((requestOptions) => submitMetricBackupEnd(id, { durationMs, status }, requestOptions))
-      .catch((error) => this.logger.error('Failed to submit backup end metric', error));
+    this.submit('Failed to submit backup end metric', (options) =>
+      submitMetricBackupEnd(id, { durationMs, status }, options),
+    );
   }
 
   submitMetricRepositorySize(id: string, sizeBytes: number): void {
-    void this.getRequestOptions()
-      .then((requestOptions) => submitMetricRepositorySize(id, { sizeBytes }, requestOptions))
-      .catch((error) => this.logger.error('Failed to submit repository size metric', error));
+    this.submit('Failed to submit repository size metric', (options) =>
+      submitMetricRepositorySize(id, { sizeBytes }, options),
+    );
   }
 
   submitStructuredLog(summary: string, data: object) {
-    void this.getRequestOptions()
-      .then((requestOptions) => submitStructuredLog({ summary, data }, requestOptions))
-      .catch((error) => this.logger.error('Failed to submit log', error));
+    this.submit('Failed to submit log', (options) => submitStructuredLog({ summary, data }, options));
   }
 }

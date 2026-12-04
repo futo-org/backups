@@ -28,6 +28,17 @@ describe('toImmichBackupStatus', () => {
     });
   });
 
+  it('reports a signed-out account over an offline backend', () => {
+    const signedOut = {
+      ...backedUp,
+      backend: { isOnline: false, signedOut: true },
+    } as ImmichBackupStatusDto;
+
+    expect(toImmichBackupStatus(signedOut, false)).toEqual({
+      kind: 'signed-out',
+    });
+  });
+
   it('reports a paused schedule even after a backup has run', () => {
     expect(toImmichBackupStatus(paused(backedUp), false)).toEqual({
       kind: 'paused',

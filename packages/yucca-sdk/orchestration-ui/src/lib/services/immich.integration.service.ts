@@ -68,6 +68,7 @@ const updateImmichBackupStatus = (
 
 export const useImmichBackupStatusEventHandler = () => ({
   onIntegrationUpdate: invalidateImmichBackupStatus,
+  onBackendCreate: invalidateImmichBackupStatus,
   onRepositoryUpdate: invalidateImmichBackupStatus,
   onRepositoryDelete: invalidateImmichBackupStatus,
   onScheduleUpdate: invalidateImmichBackupStatus,
@@ -91,7 +92,13 @@ type FinishedBackupKind = Exclude<BackupStateKind, 'running' | 'queued'>;
 export type ImmichBackupStatus =
   | {
       kind:
-        'loading' | 'offline' | 'missing' | 'paused' | 'unconfigured' | 'never';
+        | 'loading'
+        | 'signed-out'
+        | 'offline'
+        | 'missing'
+        | 'paused'
+        | 'unconfigured'
+        | 'never';
     }
   | {
       kind: 'running';
@@ -132,6 +139,10 @@ export const toImmichBackupStatus = (
 ): ImmichBackupStatus => {
   if (loading || !data) {
     return { kind: 'loading' };
+  }
+
+  if (data.backend?.signedOut) {
+    return { kind: 'signed-out' };
   }
 
   if (data.backend?.isOnline === false) {

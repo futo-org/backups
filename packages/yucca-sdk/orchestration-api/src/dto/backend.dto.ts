@@ -10,6 +10,10 @@ export const BackendSchema = z
     type: BackendTypeSchema,
     description: z.string(),
     isOnline: z.boolean(),
+    signedOut: z
+      .boolean()
+      .optional()
+      .describe('Whether FUTO Backups rejected the stored session, so the account must log in again'),
     error: z.string().optional(),
     email: z.string().optional().describe('Email of the FUTO Backups account this server is linked to'),
     webUrl: z

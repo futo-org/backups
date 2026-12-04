@@ -70,6 +70,7 @@ export class BackendService {
               ? backend.configuration.path
               : backend.configuration.endpoint,
         isOnline: statuses[idx].error === undefined,
+        signedOut: instances[idx].isSignedOut(),
         error: statuses[idx].error,
         email: statuses[idx].email,
         webUrl: webUrls[idx],
