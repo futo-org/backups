@@ -1,12 +1,13 @@
-const SEPARATOR = /[\\/]/;
-
 export function commonParent(paths: string[]) {
   if (paths.length <= 1) {
     return paths[0];
   }
 
-  const separator = paths[0].match(SEPARATOR)?.[0] ?? '/';
-  const [first, ...rest] = paths.map((path) => path.split(SEPARATOR));
+  const posix = paths[0].startsWith('/');
+  const separator = posix ? '/' : '\\';
+  const [first, ...rest] = paths.map((path) =>
+    path.split(posix ? '/' : /[\\/]/),
+  );
   let depth = 0;
   while (
     depth < first.length &&

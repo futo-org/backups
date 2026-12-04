@@ -12,6 +12,8 @@ describe('commonParent', () => {
     ],
     [['/data/photos', '/database'], '/'],
     [['/data', '/'], '/'],
+    [[String.raw`/data/photos\2024`, String.raw`/data/photos\2025`], '/data'],
+    [['/data/photos', String.raw`C:\data\photos`], undefined],
     [
       [String.raw`C:\Users\me\Pictures`, String.raw`C:\Users\me\Documents`],
       String.raw`C:\Users\me`,
