@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.34.0](https://github.com/futo-org/backups/compare/v1.33.0...v1.34.0) (2026-12-04)
+
+
+### Features
+
+* open the beta to everyone and move the Mac app to beta ([#465](https://github.com/futo-org/backups/issues/465)) ([e028b12](https://github.com/futo-org/backups/commit/e028b125545e7c27553a24a488cf8fb0ee3fc1cc))
+* **orchestration-ui:** open the exclude picker at the backup paths' common parent ([#468](https://github.com/futo-org/backups/issues/468)) ([d071705](https://github.com/futo-org/backups/commit/d071705b477fd0c3a71e31c8ebfe7f52099651c1))
+* **orchestration-ui:** show how much each backup uploaded ([#472](https://github.com/futo-org/backups/issues/472)) ([9b83d9f](https://github.com/futo-org/backups/commit/9b83d9fdf05a740bcd3313003797c94549883340))
+* **windows-app:** sign update feeds with an ML-DSA-65 + ECDSA P-384 hybrid key ([#439](https://github.com/futo-org/backups/issues/439)) ([16a17e9](https://github.com/futo-org/backups/commit/16a17e92fa89d13b70aab879d229acd20cc595c8))
+* **yucca-api:** let users delete connections with signed-in devices or backups ([#461](https://github.com/futo-org/backups/issues/461)) ([8fea64c](https://github.com/futo-org/backups/commit/8fea64c6fa9d7d2be73ec1f75d1d2f60efdc43f0))
+
+
+### Bug Fixes
+
+* **orchestration-ui:** drop the redundant started-backup toast ([#469](https://github.com/futo-org/backups/issues/469)) ([1c01fd6](https://github.com/futo-org/backups/commit/1c01fd69a3e8236c49ca854e92d0716fa8c4706b))
+* **orchestration-ui:** link remote backups to the web app instead of deleting them ([#470](https://github.com/futo-org/backups/issues/470)) ([05788f5](https://github.com/futo-org/backups/commit/05788f59c49e534e1139a3ed76951dacf663c243))
+* **web:** hide the progress bar stop dot ([#471](https://github.com/futo-org/backups/issues/471)) ([6566426](https://github.com/futo-org/backups/commit/656642689fb1001239a488929b1199e89806ccc8))
+* **yucca-sdk:** label average backup time with the runs it covers ([#467](https://github.com/futo-org/backups/issues/467)) ([9842740](https://github.com/futo-org/backups/commit/9842740e4a7b9d15c64d895e8920d1d39d67da95))
+
+
+### Documentation
+
+* answer whether Immich's own database backups are still needed ([#466](https://github.com/futo-org/backups/issues/466)) ([02d6137](https://github.com/futo-org/backups/commit/02d61371e4697abb2f5b6455356022cbfba76fd1))
+
 ## [1.33.0](https://github.com/futo-org/backups/compare/v1.32.0...v1.33.0) (2026-12-03)
 
 
