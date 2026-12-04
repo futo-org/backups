@@ -107,10 +107,10 @@ export class AuthService {
     const redirectUri = new URL(env.OIDC_REDIRECT_URI);
     const url = new URL(`${redirectUri.origin}${request.originalUrl}`);
 
-    const error = url.searchParams.has('error');
+    const error = url.searchParams.get('error');
 
-    if (error) {
-      throw new InternalServerErrorException(`OIDC error: ${url.searchParams.get('error_description') ?? error}`);
+    if (error !== null) {
+      throw new BadRequestException(`OIDC error: ${url.searchParams.get('error_description') ?? error}`);
     }
 
     const cookies = parse(request.headers.cookie || '');
@@ -124,11 +124,19 @@ export class AuthService {
     } = cookies;
 
     if (!expectedState) {
-      throw new InternalServerErrorException('missing expectedState');
+      throw new BadRequestException('missing expectedState');
     }
 
     if (!codeVerifier) {
-      throw new InternalServerErrorException('missing codeVerifier');
+      throw new BadRequestException('missing codeVerifier');
+    }
+
+    if (url.searchParams.get('state') !== expectedState) {
+      throw new BadRequestException('state mismatch');
+    }
+
+    if (!url.searchParams.get('code')) {
+      throw new BadRequestException('missing code');
     }
 
     const claims = await this.oidc.callback(url, expectedState, codeVerifier);

@@ -156,6 +156,14 @@ describe('AuthController (e2e)', () => {
   });
 
   describe('GET /auth/oidc/callback', () => {
+    it('answers a callback without the state cookie with 400', async () => {
+      await request(app.getHttpServer()).get('/api/auth/oidc/callback?code=code&state=state').expect(400);
+    });
+
+    it('answers an IdP error with 400', async () => {
+      await request(app.getHttpServer()).get('/api/auth/oidc/callback?error=access_denied').expect(400);
+    });
+
     it('should create user if not exists', async () => {
       await expect(testUtils.getUserBySub('bar')).resolves.toBeUndefined();
 

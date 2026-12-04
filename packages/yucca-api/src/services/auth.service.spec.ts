@@ -161,40 +161,71 @@ describe(AuthService.name, () => {
       get() {
         return 'localhost';
       },
-      originalUrl: '',
+      originalUrl: '?state=state&code=code',
       headers: {},
       query: {},
     };
 
-    it('should fail if error in URL', async () => {
-      await expect(
-        sut.oidcCallback({
-          ...request,
-          originalUrl: '?error=abc&error_description=failure',
-        } as never),
-      ).rejects.toThrowErrorMatchingInlineSnapshot(`"OIDC error: failure"`);
+    it.each([
+      ['?error=access_denied&error_description=failure', 'OIDC error: failure'],
+      ['?error=access_denied', 'OIDC error: access_denied'],
+    ])('should reject IdP error %s as a bad request', async (originalUrl, message) => {
+      const promise = sut.oidcCallback({ ...request, originalUrl } as never);
+      await expect(promise).rejects.toBeInstanceOf(BadRequestException);
+      await expect(promise).rejects.toThrow(message);
     });
 
-    it('should fail if missing state cookie', async () => {
-      await expect(
-        sut.oidcCallback({
-          ...request,
-        } as never),
-      ).rejects.toThrowErrorMatchingInlineSnapshot(`"missing expectedState"`);
+    it('should reject a missing state cookie as a bad request', async () => {
+      const promise = sut.oidcCallback({ ...request } as never);
+      await expect(promise).rejects.toBeInstanceOf(BadRequestException);
+      await expect(promise).rejects.toThrowErrorMatchingInlineSnapshot(`"missing expectedState"`);
+      expect(mocks.oidc.callback).not.toHaveBeenCalled();
     });
 
-    it('should fail if missing code verifier cookie', async () => {
-      await expect(
-        sut.oidcCallback({
+    it('should reject a missing code verifier cookie as a bad request', async () => {
+      const promise = sut.oidcCallback({
+        ...request,
+        headers: {
+          cookie: 'yucca-oidc-state=state',
+        },
+      } as never);
+      await expect(promise).rejects.toBeInstanceOf(BadRequestException);
+      await expect(promise).rejects.toThrowErrorMatchingInlineSnapshot(`"missing codeVerifier"`);
+      expect(mocks.oidc.callback).not.toHaveBeenCalled();
+    });
+
+    it.each(['?code=code', '?state=other&code=code'])(
+      'should reject a state that does not match the cookie (%s) as a bad request',
+      async (originalUrl) => {
+        const promise = sut.oidcCallback({
           ...request,
+          originalUrl,
           headers: {
-            cookie: 'yucca-oidc-state=state',
+            cookie: 'yucca-oidc-state=state; yucca-oidc-code-verifier=code',
           },
-        } as never),
-      ).rejects.toThrowErrorMatchingInlineSnapshot(`"missing codeVerifier"`);
+        } as never);
+        await expect(promise).rejects.toBeInstanceOf(BadRequestException);
+        await expect(promise).rejects.toThrowErrorMatchingInlineSnapshot(`"state mismatch"`);
+        expect(mocks.oidc.callback).not.toHaveBeenCalled();
+      },
+    );
+
+    it('should reject a callback without a code as a bad request', async () => {
+      const promise = sut.oidcCallback({
+        ...request,
+        originalUrl: '?state=state',
+        headers: {
+          cookie: 'yucca-oidc-state=state; yucca-oidc-code-verifier=code',
+        },
+      } as never);
+      await expect(promise).rejects.toBeInstanceOf(BadRequestException);
+      await expect(promise).rejects.toThrowErrorMatchingInlineSnapshot(`"missing code"`);
+      expect(mocks.oidc.callback).not.toHaveBeenCalled();
     });
 
-    it('should fail if no id token returned from provider', async () => {
+    it('should keep a failed token exchange a server error', async () => {
+      const failure = new Error('token endpoint unreachable');
+      mocks.oidc.callback.mockRejectedValue(failure as never);
       await expect(
         sut.oidcCallback({
           ...request,
@@ -202,7 +233,7 @@ describe(AuthService.name, () => {
             cookie: 'yucca-oidc-state=state; yucca-oidc-code-verifier=code',
           },
         } as never),
-      ).rejects.toThrowErrorMatchingInlineSnapshot(`"no id token received"`);
+      ).rejects.toBe(failure);
     });
 
     it('should fail if no id token returned from provider', async () => {
