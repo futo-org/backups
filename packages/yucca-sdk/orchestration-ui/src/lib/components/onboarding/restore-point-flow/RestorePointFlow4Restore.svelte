@@ -75,6 +75,7 @@
           ? $t`Preparing restore`
           : `${Math.round(progress * 100)}%`}
         size="large"
+        stop={false}
       >
         <Text
           size="small"
