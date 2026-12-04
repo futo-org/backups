@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.34.1](https://github.com/futo-org/backups/compare/v1.34.0...v1.34.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **common:** log requests rejected before the logging interceptor ([#475](https://github.com/futo-org/backups/issues/475)) ([f2526df](https://github.com/futo-org/backups/commit/f2526dfbf9d8c65e77ceae7dbe7cd2b0663636e2))
+* keep standalone connection identity across container recreation ([#473](https://github.com/futo-org/backups/issues/473)) ([41ff279](https://github.com/futo-org/backups/commit/41ff27969d1095de4dcada7486c2fc7354e79141))
+* **orchestration-api:** stop calling yucca-api after its session is revoked ([#477](https://github.com/futo-org/backups/issues/477)) ([dc005f1](https://github.com/futo-org/backups/commit/dc005f157baf42b4075101450327d5eed12054ab))
+* **yucca-api:** 400 on invalid OIDC callbacks and control characters in names ([#476](https://github.com/futo-org/backups/issues/476)) ([6cdb73e](https://github.com/futo-org/backups/commit/6cdb73e015f9f81dd96a258336b8beb780ccca5e))
+
 ## [1.34.0](https://github.com/futo-org/backups/compare/v1.33.0...v1.34.0) (2026-12-04)
 
 
