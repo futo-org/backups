@@ -16,7 +16,9 @@
   } from "@futo-org/backups-api-client";
   import {
     Badge,
+    Button,
     FormatBytes,
+    HStack,
     Heading,
     Icon,
     Stack,
@@ -27,6 +29,7 @@
   import {
     mdiArchiveOutline,
     mdiDeleteOutline,
+    mdiOpenInNew,
     mdiPencilOutline,
   } from "@mdi/js";
   import { plural, t } from "svelte-i18n-lingui";
@@ -86,6 +89,17 @@
   });
 </script>
 
+{#snippet installGuide(href: string)}
+  <Button
+    {href}
+    target="_blank"
+    rel="noreferrer"
+    size="small"
+    variant="ghost"
+    trailingIcon={mdiOpenInNew}>{$t`Install guide`}</Button
+  >
+{/snippet}
+
 <svelte:head><title>{$t`Connections`} &middot; FUTO Backups</title></svelte:head
 >
 
@@ -103,13 +117,20 @@
 
     {#if connections.length === 0}
       <Stack gap={2}>
-        <Heading tag="h2" size="tiny" class="px-1">{meta.label}</Heading>
+        <HStack class="justify-between px-1">
+          <Heading tag="h2" size="tiny">{meta.label}</Heading>
+          {@render installGuide(meta.docsUrl)}
+        </HStack>
         <Text size="small" color="muted" class="px-1">{meta.limitation}</Text>
       </Stack>
     {:else}
       <StackList>
         {#snippet title()}
           {meta.label}
+        {/snippet}
+
+        {#snippet action()}
+          {@render installGuide(meta.docsUrl)}
         {/snippet}
 
         {#each connections as connection (connection.id)}
