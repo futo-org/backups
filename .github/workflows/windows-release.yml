@@ -2,7 +2,6 @@ name: Windows Release
 
 # Update feeds live on the rolling `windows-feed` prerelease so the app's feed URL
 # never changes; each `windows-v<version>` keeps a copy so a rerun can repair the feed.
-# Unsigned builds (no Artifact Signing account) make SmartScreen warn on first launch.
 on:
   release:
     types: [published]
@@ -162,6 +161,7 @@ jobs:
     environment: windows-release
     permissions:
       contents: write
+      id-token: write
     defaults:
       run:
         shell: bash
@@ -178,9 +178,7 @@ jobs:
       - name: Set the output folder
         run: echo "OUT_DIR=$RUNNER_TEMP/windows-release" >> "$GITHUB_ENV"
 
-      # Without the update key the feed is published unsigned, and only apps built without a key accept it.
       - name: Check the update key
-        id: key
         env:
           WINDOWS_UPDATE_PRIVATE_KEY: ${{ secrets.WINDOWS_UPDATE_PRIVATE_KEY }}
         run: |
@@ -188,19 +186,49 @@ jobs:
           public=packages/windows-app/packaging/update-public-key.txt
           case "$WINDOWS_UPDATE_PRIVATE_KEY" in
             '' | REPLACE_ME)
-              if [ -s "$public" ]; then
-                echo "::error::$public is committed but the windows-release environment is missing WINDOWS_UPDATE_PRIVATE_KEY"
-                exit 1
-              fi
-              echo "::notice::no update key; publishing an unsigned update feed"
-              exit 0
+              echo "::error::the windows-release environment is missing WINDOWS_UPDATE_PRIVATE_KEY"
+              exit 1
               ;;
           esac
           if [ ! -s "$public" ]; then
-            echo "::error::WINDOWS_UPDATE_PRIVATE_KEY is set but $public is not committed"
+            echo "::error::$public is not committed"
             exit 1
           fi
-          echo "present=true" >> "$GITHUB_OUTPUT"
+
+      - name: Check the signing role
+        env:
+          WINDOWS_CODE_SIGNING__AWS_GITHUB_ROLE_ARN: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_GITHUB_ROLE_ARN }}
+          WINDOWS_CODE_SIGNING__AWS_REGION: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_REGION }}
+        run: |
+          set -euo pipefail
+          for name in WINDOWS_CODE_SIGNING__AWS_GITHUB_ROLE_ARN WINDOWS_CODE_SIGNING__AWS_REGION; do
+            case "${!name}" in
+              '' | REPLACE_ME)
+                echo "::error::the windows-release environment is missing $name"
+                exit 1
+                ;;
+            esac
+          done
+
+      - name: Assume the signing role
+        id: signing-role
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_GITHUB_ROLE_ARN }}
+          aws-region: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_REGION }}
+          output-credentials: true
+          output-env-credentials: false
+
+      - name: Check code signing
+        env:
+          WINDOWS_CODE_SIGNING__AWS_REGION: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_REGION }}
+          AWS_ACCESS_KEY_ID: ${{ steps.signing-role.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.signing-role.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.signing-role.outputs.aws-session-token }}
+          WINDOWS_CODE_SIGNING__KMS_KEY_ALIAS: ${{ secrets.WINDOWS_CODE_SIGNING__KMS_KEY_ALIAS }}
+          WINDOWS_CODE_SIGNING__CERTIFICATE_CHAIN: ${{ secrets.WINDOWS_CODE_SIGNING__CERTIFICATE_CHAIN }}
+          WINDOWS_CODE_SIGNING__TIMESTAMP_URL: ${{ secrets.WINDOWS_CODE_SIGNING__TIMESTAMP_URL }}
+        run: bash packages/windows-app/scripts/sign.sh --check
 
       - name: Setup Mise
         uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
@@ -213,43 +241,38 @@ jobs:
         working-directory: packages/windows-app
         run: mise run win:release "$VERSION" publish
 
-      - name: Prepare signing
-        env:
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-          ARTIFACT_SIGNING_ENDPOINT: ${{ secrets.ARTIFACT_SIGNING_ENDPOINT }}
-          ARTIFACT_SIGNING_ACCOUNT: ${{ secrets.ARTIFACT_SIGNING_ACCOUNT }}
-          ARTIFACT_SIGNING_PROFILE: ${{ secrets.ARTIFACT_SIGNING_PROFILE }}
-        run: |
-          set -euo pipefail
-          missing=
-          for name in AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET ARTIFACT_SIGNING_ENDPOINT \
-            ARTIFACT_SIGNING_ACCOUNT ARTIFACT_SIGNING_PROFILE; do
-            case "${!name}" in '' | REPLACE_ME) missing="$missing $name" ;; esac
-          done
-          if [ -n "$missing" ]; then
-            echo "::notice::the windows-release environment is missing:${missing}; publishing unsigned packages"
-            exit 0
-          fi
-          jq -n --arg endpoint "$ARTIFACT_SIGNING_ENDPOINT" --arg account "$ARTIFACT_SIGNING_ACCOUNT" --arg profile "$ARTIFACT_SIGNING_PROFILE" \
-            '{Endpoint: $endpoint, CodeSigningAccountName: $account, CertificateProfileName: $profile}' > "$RUNNER_TEMP/signing.json"
-          {
-            echo "ARTIFACT_SIGNING_METADATA=$RUNNER_TEMP/signing.json"
-            echo "AZURE_TENANT_ID=$AZURE_TENANT_ID"
-            echo "AZURE_CLIENT_ID=$AZURE_CLIENT_ID"
-            echo "AZURE_CLIENT_SECRET=$AZURE_CLIENT_SECRET"
-          } >> "$GITHUB_ENV"
-
       - name: Package the installers and update packages
         working-directory: packages/windows-app
+        env:
+          WINDOWS_CODE_SIGNING__AWS_REGION: ${{ secrets.WINDOWS_CODE_SIGNING__AWS_REGION }}
+          AWS_ACCESS_KEY_ID: ${{ steps.signing-role.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.signing-role.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.signing-role.outputs.aws-session-token }}
+          WINDOWS_CODE_SIGNING__KMS_KEY_ALIAS: ${{ secrets.WINDOWS_CODE_SIGNING__KMS_KEY_ALIAS }}
+          WINDOWS_CODE_SIGNING__CERTIFICATE_CHAIN: ${{ secrets.WINDOWS_CODE_SIGNING__CERTIFICATE_CHAIN }}
+          WINDOWS_CODE_SIGNING__TIMESTAMP_URL: ${{ secrets.WINDOWS_CODE_SIGNING__TIMESTAMP_URL }}
         run: |
           set -euo pipefail
           printf 'Built from v%s.\n' "$VERSION" > "$RUNNER_TEMP/notes.md"
           RELEASE_NOTES_FILE="$RUNNER_TEMP/notes.md" mise run win:release "$VERSION" package
 
+      - name: Check Windows trusts the installers
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem "$env:OUT_DIR/win-*/*-Setup.exe")
+          if ($installers.Count -ne 2) {
+            Write-Output "::error::expected 2 installers, found $($installers.Count)"
+            exit 1
+          }
+          foreach ($installer in $installers) {
+            $signature = Get-AuthenticodeSignature $installer.FullName
+            if ($signature.Status -ne 'Valid') {
+              Write-Output "::error::$($installer.Name) signature is $($signature.Status): $($signature.StatusMessage)"
+              exit 1
+            }
+          }
+
       - name: Sign the update feeds
-        if: steps.key.outputs.present == 'true'
         working-directory: packages/windows-app
         env:
           WINDOWS_UPDATE_PRIVATE_KEY: ${{ secrets.WINDOWS_UPDATE_PRIVATE_KEY }}
@@ -270,7 +293,6 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           GH_REPO: ${{ github.repository }}
-          SIGNED: ${{ steps.key.outputs.present }}
         run: |
           set -euo pipefail
           if gh release view "windows-v$VERSION" > /dev/null 2>&1; then
@@ -278,19 +300,12 @@ jobs:
             exit 1
           fi
           shopt -s nullglob
-          assets=("$OUT_DIR"/win-*/FUTOBackups-* "$OUT_DIR/SHA256SUMS" "$OUT_DIR"/win-*/releases.win-*.json)
-          if [ "$SIGNED" = true ]; then
-            assets+=("$OUT_DIR"/win-*/releases.win-*.json.sig)
-          fi
+          assets=("$OUT_DIR"/win-*/FUTOBackups-* "$OUT_DIR/SHA256SUMS" "$OUT_DIR"/win-*/releases.win-*.json "$OUT_DIR"/win-*/releases.win-*.json.sig)
           gh release create "windows-v$VERSION" "${assets[@]}" \
             --target "$SHA" \
             --title "FUTO Backups for Windows $VERSION (alpha)" \
             --notes "Run FUTOBackups-win-x64-Setup.exe, or FUTOBackups-win-arm64-Setup.exe on an Arm PC. Built from v$VERSION." \
             --latest=false
-
-      - name: Remove the signing material
-        if: always()
-        run: rm -f "$RUNNER_TEMP/signing.json"
 
   feed:
     name: Publish the update feeds
@@ -359,11 +374,8 @@ jobs:
             echo "::error::windows-v$VERSION is still a draft; delete it and rerun the workflow"
             exit 1
           fi
-          feeds=(releases.win-arm64.json releases.win-x64.json)
+          feeds=(releases.win-arm64.json releases.win-x64.json releases.win-arm64.json.sig releases.win-x64.json.sig)
           assets=$(gh release view "windows-v$VERSION" --json assets --jq '.assets[].name')
-          if grep -qxF releases.win-x64.json.sig <<< "$assets"; then
-            feeds+=(releases.win-arm64.json.sig releases.win-x64.json.sig)
-          fi
           for asset in "${feeds[@]}"; do
             if ! grep -qxF "$asset" <<< "$assets"; then
               echo "::error::windows-v$VERSION has no $asset asset to publish the feed from"
