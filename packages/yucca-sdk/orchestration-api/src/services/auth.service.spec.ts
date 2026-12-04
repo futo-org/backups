@@ -129,9 +129,10 @@ describe(AuthService.name, () => {
 
   describe('re-link', () => {
     const cloudRepositories = [
-      { backendId: REPOSITORY_DEFAULT_CLOUD_UUID, remoteId: 'repo-a' },
-      { backendId: REPOSITORY_DEFAULT_CLOUD_UUID, remoteId: 'repo-b' },
+      { backendId: REPOSITORY_DEFAULT_CLOUD_UUID, remoteId: '5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f' },
+      { backendId: REPOSITORY_DEFAULT_CLOUD_UUID, remoteId: '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f' },
       { backendId: 'local-backend', remoteId: 'local-repo' },
+      { backendId: REPOSITORY_DEFAULT_CLOUD_UUID, remoteId: 'not-a-uuid' },
     ];
 
     beforeEach(() => {
@@ -151,7 +152,10 @@ describe(AuthService.name, () => {
 
       expect(oidcDeviceToken).toHaveBeenCalledTimes(2);
       expect(oidcDeviceToken).toHaveBeenLastCalledWith(
-        expect.objectContaining({ connectionId: 'previous', repositoryIds: ['repo-a', 'repo-b'] }),
+        expect.objectContaining({
+          connectionId: 'previous',
+          repositoryIds: ['5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f', '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f'],
+        }),
         requestOptions,
       );
       expect(getAuth).toHaveBeenCalledTimes(1);
@@ -165,14 +169,40 @@ describe(AuthService.name, () => {
       await service.connectDeviceToken({ deviceCode: 'device-code' });
 
       expect(oidcDeviceToken).toHaveBeenCalledWith(
-        expect.objectContaining({ connectionId: undefined, repositoryIds: ['repo-a', 'repo-b'] }),
+        expect.objectContaining({
+          connectionId: undefined,
+          repositoryIds: ['5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f', '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f'],
+        }),
         requestOptions,
       );
     });
 
+    it('does not try to revoke a replaced session FUTO Backups already rejected', async () => {
+      jest
+        .mocked(getAuth)
+        .mockImplementation(((options: unknown) =>
+          sessionOf(options).includes('new-token')
+            ? Promise.resolve({ connectionId: 'current' })
+            : Promise.reject(Object.assign(new Error('Unauthorized'), { status: 401 }))) as never);
+      approveRelink();
+      jest.mocked(adoptRepositories).mockResolvedValue({ adopted: [], skipped: [] } as never);
+      const { service } = makeService(cloud, true, immichInstance, cloudRepositories);
+
+      await expect(service.connectDeviceToken({ deviceCode: 'device-code' })).resolves.toMatchObject({
+        status: 'SUCCESS',
+      });
+      await settle();
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
     it('revokes the replaced session after a successful re-link', async () => {
       approveRelink();
-      jest.mocked(adoptRepositories).mockResolvedValue({ adopted: ['repo-a', 'repo-b'], skipped: [] } as never);
+      jest
+        .mocked(adoptRepositories)
+        .mockResolvedValue({
+          adopted: ['5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f', '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f'],
+          skipped: [],
+        } as never);
       const { service } = makeService(cloud, true, immichInstance, cloudRepositories);
 
       await service.connectDeviceToken({ deviceCode: 'device-code' });
@@ -188,7 +218,12 @@ describe(AuthService.name, () => {
     it('reports success without waiting for a stalled revocation', async () => {
       approveRelink();
       jest.mocked(fetch).mockReturnValue(new Promise(() => {}));
-      jest.mocked(adoptRepositories).mockResolvedValue({ adopted: ['repo-a', 'repo-b'], skipped: [] } as never);
+      jest
+        .mocked(adoptRepositories)
+        .mockResolvedValue({
+          adopted: ['5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f', '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f'],
+          skipped: [],
+        } as never);
       const { service } = makeService(cloud, true, immichInstance, cloudRepositories);
 
       await expect(service.connectDeviceToken({ deviceCode: 'device-code' })).resolves.toMatchObject({
@@ -202,7 +237,12 @@ describe(AuthService.name, () => {
       jest.useFakeTimers({ doNotFake: ['setImmediate'] });
       try {
         approveRelink();
-        jest.mocked(adoptRepositories).mockResolvedValue({ adopted: ['repo-a', 'repo-b'], skipped: [] } as never);
+        jest
+          .mocked(adoptRepositories)
+          .mockResolvedValue({
+            adopted: ['5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f', '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f'],
+            skipped: [],
+          } as never);
         const { service, jobs } = makeService(cloud, true, immichInstance, cloudRepositories);
         jobs.hasRunning.mockResolvedValueOnce(true);
 
@@ -220,7 +260,12 @@ describe(AuthService.name, () => {
 
     it('clears the warning once every backup is on the connection', async () => {
       approveRelink();
-      jest.mocked(adoptRepositories).mockResolvedValue({ adopted: ['repo-a', 'repo-b'], skipped: [] } as never);
+      jest
+        .mocked(adoptRepositories)
+        .mockResolvedValue({
+          adopted: ['5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f', '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f'],
+          skipped: [],
+        } as never);
       const { service, config } = makeService(cloud, true, immichInstance, cloudRepositories);
 
       await expect(service.connectDeviceToken({ deviceCode: 'device-code' })).resolves.toEqual({
@@ -231,7 +276,7 @@ describe(AuthService.name, () => {
       });
       expect(adoptRepositories).toHaveBeenCalledWith(
         'current',
-        { repositoryIds: ['repo-a', 'repo-b'] },
+        { repositoryIds: ['5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f', '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f'] },
         expect.objectContaining({ headers: { cookie: 'yucca-access-token=new-token' } }),
       );
       expect(config.setStrandedRepositoryCount).toHaveBeenCalledWith(0);
@@ -261,8 +306,8 @@ describe(AuthService.name, () => {
       approveRelink();
       const warn = jest.spyOn(LoggingRepository.prototype, 'warn').mockImplementation(() => {});
       jest.mocked(adoptRepositories).mockResolvedValue({
-        adopted: ['repo-a'],
-        skipped: [{ id: 'repo-b', reason: 'OTHER_CONNECTION_TYPE' }],
+        adopted: ['5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f'],
+        skipped: [{ id: '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f', reason: 'OTHER_CONNECTION_TYPE' }],
       } as never);
       const { service, config } = makeService(cloud, true, immichInstance, cloudRepositories);
 
@@ -272,7 +317,7 @@ describe(AuthService.name, () => {
       });
       expect(config.setStrandedRepositoryCount).toHaveBeenCalledWith(1);
       expect(warn).toHaveBeenCalledWith(
-        "Could not move 1 backup(s) onto this server's connection: repo-b (OTHER_CONNECTION_TYPE)",
+        "Could not move 1 backup(s) onto this server's connection: 8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f (OTHER_CONNECTION_TYPE)",
       );
     });
 
@@ -280,8 +325,8 @@ describe(AuthService.name, () => {
       approveRelink();
       const warn = jest.spyOn(LoggingRepository.prototype, 'warn').mockImplementation(() => {});
       jest.mocked(adoptRepositories).mockResolvedValue({
-        adopted: ['repo-a'],
-        skipped: [{ id: 'repo-b', reason: 'NOT_FOUND' }],
+        adopted: ['5f0c6a0e-6b1f-4c43-9d3a-1a2b3c4d5e6f'],
+        skipped: [{ id: '8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f', reason: 'NOT_FOUND' }],
       } as never);
       const { service, config } = makeService(cloud, true, immichInstance, cloudRepositories);
 
@@ -290,7 +335,9 @@ describe(AuthService.name, () => {
         strandedRepositoryCount: undefined,
       });
       expect(config.setStrandedRepositoryCount).toHaveBeenCalledWith(0);
-      expect(warn).toHaveBeenCalledWith("Could not move 1 backup(s) onto this server's connection: repo-b (NOT_FOUND)");
+      expect(warn).toHaveBeenCalledWith(
+        "Could not move 1 backup(s) onto this server's connection: 8e2d1c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f (NOT_FOUND)",
+      );
     });
   });
 

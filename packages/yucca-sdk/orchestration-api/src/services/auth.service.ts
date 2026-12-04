@@ -8,6 +8,7 @@ import {
 } from '@futo-org/backups-api-client';
 import { BadGatewayException, BadRequestException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { z } from 'zod';
 import { YuccaBackend } from '../backends/yucca.backend.js';
 import {
   MAX_SIGN_IN_REPOSITORY_IDS,
@@ -26,7 +27,7 @@ import { JobRepository } from '../repositories/job.repository.js';
 import { LoggingRepository } from '../repositories/logging.repository.js';
 import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.js';
 import { RepositoryRepository } from '../repositories/repository.repository.js';
-import { isNotFoundError } from '../utils/errors.js';
+import { isNotFoundError, isUnauthorizedError } from '../utils/errors.js';
 import { yuccaWellKnown } from '../wellKnown.js';
 import { CloudConfiguration, SessionService } from './session.service.js';
 import { TelemetryService } from './telemetry.service.js';
@@ -34,8 +35,11 @@ import { TelemetryService } from './telemetry.service.js';
 type PreviousSignIn = {
   cloud?: CloudConfiguration;
   connectionId?: string;
+  rejected?: boolean;
   repositoryIds: string[];
 };
+
+const RemoteRepositoryIdSchema = z.uuid();
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -77,7 +81,10 @@ export class AuthService {
 
   private async cloudRepositoryIds(): Promise<string[]> {
     const repositories = await this.repository.getAll();
-    return repositories.filter((row) => row.backendId === REPOSITORY_DEFAULT_CLOUD_UUID).map((row) => row.remoteId);
+    return repositories
+      .filter((row) => row.backendId === REPOSITORY_DEFAULT_CLOUD_UUID)
+      .map((row) => row.remoteId)
+      .filter((remoteId) => RemoteRepositoryIdSchema.safeParse(remoteId).success);
   }
 
   private getPreviousSignIn(deviceCode: string, endpoint: string): Promise<PreviousSignIn> {
@@ -98,8 +105,8 @@ export class AuthService {
       const { connectionId } = await getAuth(requestOptionsFor(endpoint, cloud.accessToken));
       return { cloud, connectionId: connectionId ?? undefined, repositoryIds };
     } catch (error) {
-      this.logger.debug('The previous FUTO Backups session is no longer valid', error);
-      return { cloud, repositoryIds };
+      this.logger.debug('Could not read the previous FUTO Backups session', error);
+      return { cloud, rejected: isUnauthorizedError(error), repositoryIds };
     }
   }
 
@@ -242,7 +249,7 @@ export class AuthService {
 
       this.previousSignIn = undefined;
       const strandedRepositoryCount = await this.connectBackend(endpoint, pollResult.accessToken, pollResult.userId);
-      if (previous.cloud && previous.cloud.accessToken !== pollResult.accessToken) {
+      if (previous.cloud && !previous.rejected && previous.cloud.accessToken !== pollResult.accessToken) {
         void this.revokeReplacedSession(previous.cloud);
       }
 
