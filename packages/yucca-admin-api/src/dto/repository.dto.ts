@@ -1,4 +1,4 @@
-import { ConnectionTypes, isoDatetimeToDate } from '@common/server';
+import { ConnectionTypes, isoDatetimeToDate, singleLineText } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
 import { CursorPaginationSchema, SortOrderSchema } from 'src/dto/pagination.dto.js';
 import { BackupStatus } from 'src/enum.js';
@@ -38,11 +38,13 @@ const RepositoryAdminSchema = z
   })
   .meta({ id: 'RepositoryAdminDto' });
 
+const RepositoryNameSchema = singleLineText.max(255);
+
 const RepositoryListQuerySchema = CursorPaginationSchema.extend({
   userId: z.uuid().optional(),
-  q: z.string().trim().max(200).optional().describe('Matches the repository name or owner email (substring)'),
+  q: singleLineText.max(200).optional().describe('Matches the repository name or owner email (substring)'),
   connectionType: z.enum(ConnectionTypes).optional(),
-  siteCode: z.string().trim().max(100).optional(),
+  siteCode: singleLineText.max(100).optional(),
   worm: z.enum(['true', 'false']).optional(),
   status: z
     .enum([...Object.values(BackupStatus), 'none'])
@@ -67,7 +69,7 @@ const RepositoryGetResponseSchema = z
 
 const RepositoryCreateRequestSchema = z
   .object({
-    name: z.string(),
+    name: RepositoryNameSchema,
     userId: z.uuid().optional().describe('Owner; defaults to the admin service user'),
     worm: z.boolean().optional(),
     site: z
@@ -89,7 +91,7 @@ const RepositoryUrlResponseSchema = z.object({ url: z.string() }).meta({ id: 'Re
 
 const RepositoryUpdateRequestSchema = z
   .object({
-    name: z.string().optional(),
+    name: RepositoryNameSchema.optional(),
     worm: z.boolean().optional(),
   })
   .meta({ id: 'RepositoryUpdateRequestDto' });

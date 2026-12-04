@@ -1,6 +1,9 @@
+import { singleLineText } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
 import { DeviceFlowEventType, DeviceFlowFailureReason, DeviceFlowPollStatus } from 'src/enum.js';
 import { z } from 'zod';
+
+export const DeviceConnectionNameSchema = singleLineText.max(255);
 
 const AuthSchema = z
   .object({
@@ -45,7 +48,7 @@ const DeviceFlowIdentityPollRequestSchema = z
 
 const DeviceFlowPollRequestSchema = DeviceFlowIdentityPollRequestSchema.extend({
   connectionType: z.string().optional().describe('immich | standalone | restic | macos | windows'),
-  connectionName: z.string().optional().describe('Instance name, e.g. a hostname'),
+  connectionName: DeviceConnectionNameSchema.optional().describe('Instance name, e.g. a hostname'),
 }).meta({ id: 'DeviceFlowPollRequestDto' });
 
 const DeviceFlowPollSchema = z

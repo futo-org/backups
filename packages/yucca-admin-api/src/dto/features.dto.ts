@@ -1,4 +1,4 @@
-import { isoDatetimeToDate } from '@common/server';
+import { isoDatetimeToDate, singleLineText } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
@@ -37,7 +37,7 @@ const UserFeaturesResponseSchema = z
 const FeatureOverrideSetRequestSchema = z
   .object({
     value: z.boolean(),
-    reason: z.string().optional(),
+    reason: singleLineText.max(500).optional(),
   })
   .meta({ id: 'FeatureOverrideSetRequestDto' });
 

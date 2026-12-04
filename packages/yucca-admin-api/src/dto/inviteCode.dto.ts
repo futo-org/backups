@@ -1,4 +1,4 @@
-import { isoDatetimeToDate } from '@common/server';
+import { isoDatetimeToDate, singleLineText } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
@@ -30,7 +30,7 @@ const InviteCodeListResponseSchema = z
 
 const InviteCodeCreateRequestSchema = z
   .object({
-    name: z.string().trim().min(1).max(100),
+    name: singleLineText.min(1).max(100),
     code: z
       .string()
       .trim()

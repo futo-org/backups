@@ -1,6 +1,8 @@
-import { ConnectionTypes, isoDatetimeToDate } from '@common/server';
+import { ConnectionTypes, isoDatetimeToDate, singleLineText } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
+
+const ConnectionNameSchema = singleLineText.min(1).max(120);
 
 const ConnectionSchema = z
   .object({
@@ -28,12 +30,12 @@ const ConnectionListResponseSchema = z
 const ConnectionCreateRequestSchema = z
   .object({
     type: z.enum(ConnectionTypes),
-    name: z.string().max(120),
+    name: ConnectionNameSchema,
   })
   .meta({ id: 'ConnectionCreateRequestDto' });
 
 const ConnectionUpdateRequestSchema = z
-  .object({ name: z.string().trim().min(1).max(120) })
+  .object({ name: ConnectionNameSchema })
   .meta({ id: 'ConnectionUpdateRequestDto' });
 
 const ConnectionResponseSchema = z.object({ connection: ConnectionSchema }).meta({ id: 'ConnectionResponseDto' });
