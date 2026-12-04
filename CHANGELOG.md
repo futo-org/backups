@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.35.0](https://github.com/futo-org/backups/compare/v1.34.1...v1.35.0) (2026-12-04)
+
+
+### Features
+
+* **web:** link each connection type to its install guide ([#480](https://github.com/futo-org/backups/issues/480)) ([619c43a](https://github.com/futo-org/backups/commit/619c43a24b87bd72a147eb3edd642ca5a888f8c8))
+
 ## [1.34.1](https://github.com/futo-org/backups/compare/v1.34.0...v1.34.1) (2026-12-04)
 
 
