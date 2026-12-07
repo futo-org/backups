@@ -54,6 +54,8 @@ export class TelemetryService {
   }
 
   submitStructuredLog(summary: string, data: object, force = false) {
-    void this.submitStructuredLogImpl(summary, data, force);
+    void this.submitStructuredLogImpl(summary, data, force).catch((error: unknown) =>
+      this.logger.warn('Failed to submit structured log', summary, error),
+    );
   }
 }
