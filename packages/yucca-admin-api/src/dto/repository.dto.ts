@@ -1,7 +1,7 @@
 import { ConnectionTypes, isoDatetimeToDate, singleLineText } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
 import { CursorPaginationSchema, SortOrderSchema } from 'src/dto/pagination.dto.js';
-import { BackupStatus } from 'src/enum.js';
+import { BackupStatus } from 'src/schema/enum.js';
 import { z } from 'zod';
 import { BackupStatusSchema } from './metrics.dto.js';
 

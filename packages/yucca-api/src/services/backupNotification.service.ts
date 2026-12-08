@@ -5,7 +5,6 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { DateTime, Duration } from 'luxon';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import { BackupNotificationPreferencesDto, BackupNotificationSettingsDto } from 'src/dto/backupNotification.dto.js';
-import { BackupNotificationFrequency, BackupStatus } from 'src/enum.js';
 import { env } from 'src/env.js';
 import {
   BackupNotificationPreferences,
@@ -13,6 +12,7 @@ import {
 } from 'src/repositories/backupNotification.repository.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
+import { BackupNotificationFrequency, BackupStatus } from 'src/schema/enum.js';
 
 export const DEFAULT_BACKUP_NOTIFICATIONS: BackupNotificationPreferences = {
   onSuccess: false,

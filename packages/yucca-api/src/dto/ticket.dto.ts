@@ -1,5 +1,5 @@
 import { createZodDto } from 'nestjs-zod';
-import { TicketAction } from 'src/enum.js';
+import { TicketAction } from 'src/schema/enum.js';
 import { z } from 'zod';
 import { RepositoryMeterSchema, RepositoryMetricsSchema } from './repository.dto.js';
 

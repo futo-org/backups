@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { TicketAction } from 'src/enum.js';
+import { TicketAction } from 'src/schema/enum.js';
 
 export class FeatureNotEnabledException extends ForbiddenException {
   constructor(feature: string) {

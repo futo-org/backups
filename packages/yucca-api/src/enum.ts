@@ -10,34 +10,9 @@ export enum CookieName {
   TicketToken = 'yucca-ticket-token',
 }
 
-export enum TicketAction {
-  DeleteRepository = 'repository.delete',
-  DisableWorm = 'repository.disable-worm',
-  DeleteConnection = 'connection.delete',
-}
-
-export enum AuditAction {
-  DeleteRepository = 'repository.delete',
-  DisableWorm = 'repository.disable-worm',
-}
-
 export enum MetadataKey {
   Auth = 'AUTH',
   Feature = 'FEATURE',
-}
-
-export enum BackupStatus {
-  Incomplete = 'incomplete',
-  Complete = 'complete',
-  Warn = 'warn',
-  Failed = 'failed',
-  Cancelled = 'cancelled',
-  Skipped = 'skipped',
-}
-
-export enum BackupNotificationFrequency {
-  EveryBackup = 'every',
-  StatusChange = 'change',
 }
 
 export enum DeviceFlowEventType {

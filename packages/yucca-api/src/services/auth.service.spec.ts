@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { AuthDto } from 'src/dto/auth.dto.js';
-import { TicketAction } from 'src/enum.js';
+import { TicketAction } from 'src/schema/enum.js';
 import { Mocks, newMocks } from '../../test/mocks.js';
 import { AuthService } from './auth.service.js';
 
