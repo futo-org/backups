@@ -61,6 +61,11 @@ export enum DeviceFlowPollStatus {
   Failure = 'FAILURE',
 }
 
+export enum ConnectionAdoptSkipReason {
+  NotFound = 'NOT_FOUND',
+  OtherConnectionType = 'OTHER_CONNECTION_TYPE',
+}
+
 export enum DatabaseLock {
   Migrations = 67,
 }

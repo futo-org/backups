@@ -49,6 +49,19 @@ const DeviceFlowIdentityPollRequestSchema = z
 const DeviceFlowPollRequestSchema = DeviceFlowIdentityPollRequestSchema.extend({
   connectionType: z.string().optional().describe('immich | standalone | restic | macos | windows'),
   connectionName: DeviceConnectionNameSchema.optional().describe('Instance name, e.g. a hostname'),
+  connectionId: z
+    .uuid()
+    .optional()
+    .describe(
+      'Connection this client was signed in to before; reused, and renamed to `connectionName`, when it belongs to the same user and type',
+    ),
+  repositoryIds: z
+    .array(z.uuid())
+    .max(1000)
+    .optional()
+    .describe(
+      'Repositories this client backs up to; a same-type connection holding them is kept, and empty duplicates are merged into it',
+    ),
 }).meta({ id: 'DeviceFlowPollRequestDto' });
 
 const DeviceFlowPollSchema = z

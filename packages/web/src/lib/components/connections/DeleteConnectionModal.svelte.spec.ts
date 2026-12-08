@@ -21,6 +21,7 @@ const connection = (overrides: Partial<ConnectionDto> = {}): ConnectionDto => ({
   lastSeenAt: null,
   repositoryCount: 0,
   sessionCount: 0,
+  inUse: false,
   sizeBytes: 0,
   objectCount: 0,
   billableBytes: 0,
@@ -66,6 +67,42 @@ it('signs out the devices signed in to a connection and deletes it', async () =>
 
   expect(deleteConnection).toHaveBeenCalledWith('connection-1', {
     force: true,
+  });
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
+});
+
+it('requires an explicit confirmation before signing out a running instance', async () => {
+  const onClose = vi.fn();
+  await render(DeleteConnectionModal, {
+    connection: connection({
+      type: 'standalone',
+      sessionCount: 1,
+      inUse: true,
+    }),
+    onClose,
+  });
+
+  await expect
+    .element(
+      page.getByText(
+        'This connection is in use by a running instance; deleting it will sign it out.',
+      ),
+    )
+    .toBeVisible();
+  const signOut = page.getByRole('button', {
+    name: 'Sign out and delete',
+    exact: true,
+  });
+  await expect.element(signOut).toBeDisabled();
+
+  await page
+    .getByText('Sign out the running instance and delete this connection')
+    .click();
+  await signOut.click();
+
+  expect(deleteConnection).toHaveBeenCalledWith('connection-1', {
+    force: true,
+    confirmInUse: true,
   });
   await vi.waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
 });

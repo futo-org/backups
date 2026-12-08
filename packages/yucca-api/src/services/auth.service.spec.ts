@@ -37,6 +37,28 @@ const mockTicket = {
   createdAt: new Date('2026-01-01T00:00:00Z'),
 };
 
+const instanceConnection = ({
+  id,
+  clientName,
+  repositoryCount = 0,
+  instanceRepositoryCount = 0,
+}: {
+  id: string;
+  clientName: string;
+  repositoryCount?: number;
+  instanceRepositoryCount?: number;
+}) => ({
+  id,
+  clientName,
+  name: clientName,
+  type: 'standalone',
+  userId: mockUser.id,
+  createdAt: new Date('2026-12-01'),
+  lastSeenAt: null,
+  repositoryCount,
+  instanceRepositoryCount,
+});
+
 describe(AuthService.name, () => {
   let mocks: Mocks;
   let sut: AuthService;
@@ -368,7 +390,7 @@ describe(AuthService.name, () => {
     });
 
     it('binds a named immich instance for everyone (no flag needed)', async () => {
-      mocks.connection.getByUserTypeClientName.mockResolvedValue(void 0);
+      mocks.connection.getInstanceConnections.mockResolvedValue([]);
       mocks.connection.create.mockResolvedValue({ id: 'immich-home' } as never);
 
       await expect(sut.oidcDeviceFlow(jest.fn(), 'immich', 'home-server')).resolves.toEqual({
@@ -387,7 +409,7 @@ describe(AuthService.name, () => {
     });
 
     it('binds a standalone instance for everyone (no flag needed)', async () => {
-      mocks.connection.getByUserTypeClientName.mockResolvedValue(void 0);
+      mocks.connection.getInstanceConnections.mockResolvedValue([]);
       mocks.connection.create.mockResolvedValue({ id: 'standalone-nas' } as never);
 
       await expect(sut.oidcDeviceFlow(jest.fn(), 'standalone', 'nas')).resolves.toEqual({
@@ -407,7 +429,7 @@ describe(AuthService.name, () => {
 
     it('creates a restic connection instance when connection-restic is on', async () => {
       mocks.user.getFeatureOverrides.mockResolvedValue([{ flag: 'connection-restic', value: true }]);
-      mocks.connection.getByUserTypeClientName.mockResolvedValue(void 0);
+      mocks.connection.getInstanceConnections.mockResolvedValue([]);
       mocks.connection.create.mockResolvedValue({ id: 'restic-connection' } as never);
 
       await expect(sut.oidcDeviceFlow(jest.fn(), 'restic', 'my-laptop')).resolves.toEqual({
@@ -423,7 +445,10 @@ describe(AuthService.name, () => {
 
     it('reuses an existing connection instance by (type, client name)', async () => {
       mocks.user.getFeatureOverrides.mockResolvedValue([{ flag: 'connection-restic', value: true }]);
-      mocks.connection.getByUserTypeClientName.mockResolvedValue({ id: 'existing-restic' } as never);
+      mocks.connection.getInstanceConnections.mockResolvedValue([
+        instanceConnection({ id: 'existing-restic', clientName: 'my-laptop' }),
+      ]);
+      mocks.connection.mergeInto.mockResolvedValue([]);
 
       await expect(sut.oidcDeviceFlow(jest.fn(), 'restic', 'my-laptop')).resolves.toEqual({
         accessToken,
@@ -431,6 +456,7 @@ describe(AuthService.name, () => {
       });
 
       expect(mocks.connection.create).not.toHaveBeenCalled();
+      expect(mocks.connection.setClientName).not.toHaveBeenCalled();
       expect(mocks.session.create).toHaveBeenCalledWith(expect.objectContaining({ connectionId: 'existing-restic' }));
     });
 
@@ -522,7 +548,7 @@ describe(AuthService.name, () => {
 
     it('creates a device session bound to the requested connection once approved', async () => {
       mocks.oidc.pollDeviceCode.mockResolvedValue({ status: 'complete', claims } as never);
-      mocks.connection.getByUserTypeClientName.mockResolvedValue(void 0);
+      mocks.connection.getInstanceConnections.mockResolvedValue([]);
       mocks.connection.create.mockResolvedValue({ id: 'immich-home' } as never);
 
       await expect(
@@ -535,6 +561,58 @@ describe(AuthService.name, () => {
         connectionId: 'immich-home',
         kind: 'device',
       });
+    });
+
+    it('reuses the previous connection under its new name instead of creating one', async () => {
+      mocks.oidc.pollDeviceCode.mockResolvedValue({ status: 'complete', claims } as never);
+      mocks.connection.getInstanceConnections.mockResolvedValue([
+        instanceConnection({ id: 'previous', clientName: '7ead4b32354b' }),
+      ]);
+      mocks.connection.mergeInto.mockResolvedValue([]);
+
+      await expect(
+        sut.oidcDeviceToken({
+          deviceCode: 'device-code',
+          connectionType: 'standalone',
+          connectionName: 'standalone-7c9e6679',
+          connectionId: 'previous',
+        }),
+      ).resolves.toEqual({ status: 'SUCCESS', accessToken, userId: mockUser.id });
+
+      expect(mocks.connection.getInstanceConnections).toHaveBeenCalledWith(mockUser.id, 'standalone', {
+        clientName: 'standalone-7c9e6679',
+        connectionId: 'previous',
+        repositoryIds: [],
+      });
+      expect(mocks.connection.create).not.toHaveBeenCalled();
+      expect(mocks.connection.setClientName).toHaveBeenCalledWith('previous', 'standalone-7c9e6679');
+      expect(mocks.session.create).toHaveBeenCalledWith(expect.objectContaining({ connectionId: 'previous' }));
+    });
+
+    it('keeps the connection holding the instance repositories and merges the empty duplicate into it', async () => {
+      mocks.oidc.pollDeviceCode.mockResolvedValue({ status: 'complete', claims } as never);
+      mocks.connection.getInstanceConnections.mockResolvedValue([
+        instanceConnection({
+          id: 'holder',
+          clientName: '7ead4b32354b',
+          repositoryCount: 2,
+          instanceRepositoryCount: 2,
+        }),
+        instanceConnection({ id: 'empty', clientName: 'standalone-7c9e6679' }),
+      ]);
+      mocks.connection.mergeInto.mockResolvedValue(['empty']);
+
+      await sut.oidcDeviceToken({
+        deviceCode: 'device-code',
+        connectionType: 'standalone',
+        connectionName: 'standalone-7c9e6679',
+        connectionId: 'empty',
+        repositoryIds: ['repo-a', 'repo-b'],
+      });
+
+      expect(mocks.connection.mergeInto).toHaveBeenCalledWith('holder', ['empty'], ['repo-a', 'repo-b']);
+      expect(mocks.connection.setClientName).toHaveBeenCalledWith('holder', 'standalone-7c9e6679');
+      expect(mocks.session.create).toHaveBeenCalledWith(expect.objectContaining({ connectionId: 'holder' }));
     });
 
     it('fails as feature not enabled for a restic connection without the flag', async () => {

@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { TicketAction } from 'src/enum.js';
 
 export class FeatureNotEnabledException extends ForbiddenException {
@@ -16,6 +16,14 @@ export class UnsupportedConnectionTypeException extends BadRequestException {
 export class ConnectionOwnsRepositoriesException extends BadRequestException {
   constructor() {
     super('Connection still owns repositories; adopt or delete them first');
+  }
+}
+
+export class ConnectionInUseException extends ConflictException {
+  constructor() {
+    super(
+      'Connection is in use by a running instance; deleting it signs it out. Pass confirmInUse=true to delete it anyway',
+    );
   }
 }
 

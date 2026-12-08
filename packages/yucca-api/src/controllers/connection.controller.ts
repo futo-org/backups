@@ -5,6 +5,7 @@ import { ZodSerializerDto } from 'nestjs-zod';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import {
   ConnectionAdoptRequestDto,
+  ConnectionAdoptResponseDto,
   ConnectionCreateRequestDto,
   ConnectionDeleteQueryDto,
   ConnectionListResponseDto,
@@ -55,9 +56,9 @@ export class ConnectionController {
   deleteConnection(
     @Auth() auth: AuthDto,
     @Param('id') id: string,
-    @Query() { force }: ConnectionDeleteQueryDto,
+    @Query() query: ConnectionDeleteQueryDto,
   ): Promise<void> {
-    return this.connections.delete(auth, id, force ?? false);
+    return this.connections.delete(auth, id, query);
   }
 
   @Delete('/:id/with-backups')
@@ -79,12 +80,13 @@ export class ConnectionController {
 
   @Post('/:id/adopt')
   @AuthRoute()
-  @HttpCode(HttpStatus.NO_CONTENT)
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: ConnectionAdoptResponseDto })
   adoptRepositories(
     @Auth() auth: AuthDto,
     @Param('id') id: string,
     @Body() dto: ConnectionAdoptRequestDto,
-  ): Promise<void> {
+  ): Promise<ConnectionAdoptResponseDto> {
     return this.connections.adopt(auth, id, dto);
   }
 }

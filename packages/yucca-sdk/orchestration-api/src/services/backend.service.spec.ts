@@ -11,7 +11,7 @@ const { CloudSignedOutError } = await import('../utils/errors.js');
 
 const cloudConfiguration = { type: BackendType.Yucca, url: 'https://backups.test', accessToken: 'token' } as const;
 
-const makeService = (backend?: unknown, rows: unknown[] = []) =>
+const makeService = (backend?: unknown, rows: unknown[] = [], strandedRepositoryCount = 0) =>
   new BackendService(
     {
       getBackend: jest.fn(() => Promise.resolve(backend && { id: 'cloud', backend })),
@@ -19,6 +19,13 @@ const makeService = (backend?: unknown, rows: unknown[] = []) =>
     } as never,
     { publish: jest.fn() } as never,
     { submitStructuredLog: jest.fn() } as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    { getStrandedRepositoryCount: jest.fn(() => Promise.resolve(strandedRepositoryCount)) } as never,
   );
 
 describe(BackendService.name, () => {
@@ -44,6 +51,7 @@ describe(BackendService.name, () => {
           isOnline: true,
           signedOut: false,
           error: undefined,
+          strandedRepositoryCount: undefined,
           email: 'user@example.com',
           webUrl: 'https://backups.test',
         },
@@ -64,6 +72,24 @@ describe(BackendService.name, () => {
         email: undefined,
         webUrl: 'https://backups.test',
       });
+    });
+
+    it('reports the backups the last login left on another connection', async () => {
+      jest.mocked(getAuth).mockResolvedValue({ email: 'user@example.com' } as never);
+
+      const { backends } = await makeService(
+        undefined,
+        [
+          { id: 'cloud', configuration: cloudConfiguration },
+          { id: 'local', configuration: { type: BackendType.Local, path: '/backups' } },
+        ],
+        2,
+      ).getBackends();
+
+      expect(backends).toEqual([
+        expect.objectContaining({ id: 'cloud', strandedRepositoryCount: 2 }),
+        expect.objectContaining({ id: 'local', strandedRepositoryCount: undefined }),
+      ]);
     });
 
     it('flags the FUTO Backups account as signed out once its session is rejected', async () => {
