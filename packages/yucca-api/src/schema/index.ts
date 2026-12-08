@@ -6,6 +6,15 @@ import { BackupNotificationPreferencesTable } from './tables/backupNotificationP
 import { BillingAccountTable } from './tables/billingAccount.table.js';
 import { BillingAccountInviteTable } from './tables/billingAccountInvite.table.js';
 import { BillingAccountMemberTable } from './tables/billingAccountMember.table.js';
+import { BillingAccountMemberHistoryTable } from './tables/billingAccountMemberHistory.table.js';
+import { BillingCheckoutTable } from './tables/billingCheckout.table.js';
+import { BillingCustomerTable } from './tables/billingCustomer.table.js';
+import { BillingProviderEventTable } from './tables/billingProviderEvent.table.js';
+import { BillingStatementTable } from './tables/billingStatement.table.js';
+import { BillingStatusChangeTable } from './tables/billingStatusChange.table.js';
+import { BillingSubscriptionTable } from './tables/billingSubscription.table.js';
+import { BillingTaxEvidenceTable } from './tables/billingTaxEvidence.table.js';
+import { BillingUsageRecordTable } from './tables/billingUsageRecord.table.js';
 import { ConnectionTable } from './tables/connection.table.js';
 import { ConnectionBackupNotificationPreferencesTable } from './tables/connectionBackupNotificationPreferences.table.js';
 import { ConnectionMetricsTable } from './tables/connectionMetrics.table.js';
@@ -67,6 +76,15 @@ export class ImmichDatabase {
     EmailSuppressionTable,
     BackupNotificationPreferencesTable,
     ConnectionBackupNotificationPreferencesTable,
+    BillingAccountMemberHistoryTable,
+    BillingCustomerTable,
+    BillingCheckoutTable,
+    BillingSubscriptionTable,
+    BillingStatusChangeTable,
+    BillingUsageRecordTable,
+    BillingStatementTable,
+    BillingTaxEvidenceTable,
+    BillingProviderEventTable,
   ];
 
   functions = [connections_default_client_name];
@@ -106,4 +124,13 @@ export interface DB {
   emailSuppressions: EmailSuppressionTable;
   backupNotificationPreferences: BackupNotificationPreferencesTable;
   connectionBackupNotificationPreferences: ConnectionBackupNotificationPreferencesTable;
+  billingAccountMemberHistory: BillingAccountMemberHistoryTable;
+  billingCustomers: BillingCustomerTable;
+  billingCheckouts: BillingCheckoutTable;
+  billingSubscriptions: BillingSubscriptionTable;
+  billingStatusChanges: BillingStatusChangeTable;
+  billingUsageRecords: BillingUsageRecordTable;
+  billingStatements: BillingStatementTable;
+  billingTaxEvidence: BillingTaxEvidenceTable;
+  billingProviderEvents: BillingProviderEventTable;
 }

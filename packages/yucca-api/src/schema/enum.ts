@@ -1,6 +1,8 @@
 export enum AuditAction {
   DeleteRepository = 'repository.delete',
   DisableWorm = 'repository.disable-worm',
+  LiftFamilyWait = 'family.lift-wait',
+  BillingAdmin = 'billing.admin',
 }
 
 export enum BackupNotificationFrequency {
@@ -21,4 +23,30 @@ export enum TicketAction {
   DeleteRepository = 'repository.delete',
   DisableWorm = 'repository.disable-worm',
   DeleteConnection = 'connection.delete',
+}
+
+export enum BillingInactiveReason {
+  PaymentFailed = 'payment_failed',
+  Cancelled = 'cancelled',
+}
+
+export enum BillingProviderName {
+  Stripe = 'stripe',
+  Fake = 'fake',
+}
+
+export enum BillingRoute {
+  ProviderMerchant = 'provider_merchant',
+  SelfManaged = 'self_managed',
+}
+
+export enum BillingStatus {
+  New = 'new',
+  Active = 'active',
+  Inactive = 'inactive',
+}
+
+export enum BillingEvidenceSource {
+  Customer = 'customer',
+  Provider = 'provider',
 }

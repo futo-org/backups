@@ -1,20 +1,16 @@
 import { Kysely, sql } from 'kysely';
-import { FileMigrationProvider, Migrator } from 'kysely/migration';
-import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { Migrator } from 'kysely/migration';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
-import { CryptoRepository } from 'src/repositories/crypto.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { BackupStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
-import { getKyselyConfig } from 'src/utils/database.js';
+import { createMigrationSchema } from './migrationSchema.js';
 
 describe('AllowCancelledBackupStatus migration', () => {
-  const schema = `migration_test_${new CryptoRepository().randomHex(8)}`;
-  let adminDb: Kysely<DB>;
   let db: Kysely<DB>;
   let migrator: Migrator;
+  let drop: () => Promise<void>;
 
   const getBackupStatuses = async () => {
     const { rows } = await sql<{
@@ -24,30 +20,13 @@ describe('AllowCancelledBackupStatus migration', () => {
   };
 
   beforeAll(async () => {
-    adminDb = new Kysely(getKyselyConfig());
-    await sql`CREATE SCHEMA ${sql.id(schema)}`.execute(adminDb);
-
-    db = new Kysely(getKyselyConfig({ connection: { TimeZone: 'UTC', search_path: schema } }));
-    migrator = new Migrator({
-      db,
-      migrationTableSchema: schema,
-      migrationLockTableName: 'kysely_migrations_lock',
-      migrationTableName: 'kysely_migrations',
-      provider: new FileMigrationProvider({
-        fs: { readdir },
-        path: { join },
-        migrationFolder: join(import.meta.dirname, '..', 'src/schema/migrations'),
-      }),
-    });
-
+    ({ db, migrator, drop } = await createMigrationSchema());
     const { error } = await migrator.migrateToLatest();
     expect(error).toBeUndefined();
   });
 
   afterAll(async () => {
-    await db.destroy();
-    await sql`DROP SCHEMA ${sql.id(schema)} CASCADE`.execute(adminDb);
-    await adminDb.destroy();
+    await drop();
   });
 
   it('rewrites cancelled statuses to failed on down and restores cancelled on up', async () => {
