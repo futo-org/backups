@@ -126,7 +126,8 @@ jobs:
             if [ -n "$cmp" ] && [ "$cmp" -gt 0 ]; then
               skip "windows-v$version is already published"
             fi
-            if ! gh release view "windows-v$version" --json assets --jq '.assets[].name' | grep -qxF releases.win-x64.json; then
+            release_assets=$(gh release view "windows-v$version" --json assets --jq '.assets[].name')
+            if ! grep -qxF releases.win-x64.json <<< "$release_assets"; then
               skip "windows-v$version is published without an update feed"
             fi
             if [ "$cmp" = 0 ]; then
