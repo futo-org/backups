@@ -13,7 +13,7 @@ if [ "$stage" = all ] || [ "$stage" = publish ]; then
     arch=${pair%%:*}
     platform=${pair##*:}
     publish="$out/FUTO-Backups-$version-windows-$arch"
-    rm -rf "$publish" "$publish.zip"
+    rm -rf "$publish"
     dotnet publish "$package/src/FutoBackups/FutoBackups.csproj" -c Release -r "win-$arch" -p:Platform="$platform" \
       -p:Version="$version" -o "$publish" -nologo
     for helper in restic.exe restic-proxy.exe; do
@@ -39,7 +39,7 @@ if [ "$stage" = all ] || [ "$stage" = package ]; then
       --packDir "$out/FUTO-Backups-$version-windows-$arch" --mainExe FutoBackups.exe \
       --icon "$package/src/FutoBackups/Assets/AppIcon.ico" --runtime "win-$arch" --channel "win-$arch" --delta None \
       --outputDir "$out/win-$arch" --signTemplate "bash scripts/sign.sh {{file...}}" "${notes[@]}"
-    unzip -l "$out/win-$arch"/*-full.nupkg | grep -q "/THIRD-PARTY-NOTICES.txt$"
+    unzip -l "$out/win-$arch"/*-full.nupkg | grep "/THIRD-PARTY-NOTICES.txt$" > /dev/null
     rm -rf "$out/FUTO-Backups-$version-windows-$arch"
   done
   (cd "$out" && for dir in win-*; do (cd "$dir" && sha256sum FUTOBackups-*); done > SHA256SUMS)
