@@ -315,6 +315,9 @@ catalogs:
     source-map-support:
       specifier: ^0.5.21
       version: 0.5.21
+    stripe:
+      specifier: ^23.2.0
+      version: 23.2.0
     supertest:
       specifier: ^7.0.0
       version: 7.2.2
@@ -1122,6 +1125,9 @@ importers:
       rxjs:
         specifier: 'catalog:'
         version: 7.8.2
+      stripe:
+        specifier: 'catalog:'
+        version: 23.2.0(@types/node@26.6.6)
       zod:
         specifier: 'catalog:'
         version: 4.4.3
@@ -7255,6 +7261,15 @@ packages:
   strip-json-comments@5.0.3:
     resolution: {integrity: sha512-1tB5mhVo7U+ETBKNf92xT4hrQa3pm0MZ0PQvuDnWgAAGHDsfp4lPSpiS6psrSiet87wyGPh9ft6wmhOMQ0hDiw==}
     engines: {node: '>=14.16'}
+
+  stripe@23.2.0:
+    resolution: {integrity: sha512-0W0J4yA9qFO2rnF61v8Y62OiO2SmAR+Cv04VJaFUMpCxiq8lG5bxEYbeSMSpMDR9ofFZGd+Z/iUIgSFbOolmUw==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@types/node': '>=20'
+    peerDependenciesMeta:
+      '@types/node':
+        optional: true
 
   strtok3@10.3.5:
     resolution: {integrity: sha512-ki4hZQfh5rX0QDLLkOCj+h+CVNkqmp/CMf8v8kZpkNVK6jGQooMytqzLZYUVYIZcFZ6yDB70EfD8POcFXiF5oA==}
@@ -14115,6 +14130,10 @@ snapshots:
   strip-json-comments@3.1.1: {}
 
   strip-json-comments@5.0.3: {}
+
+  stripe@23.2.0(@types/node@26.6.6):
+    optionalDependencies:
+      '@types/node': 26.6.6
 
   strtok3@10.3.5:
     dependencies:
