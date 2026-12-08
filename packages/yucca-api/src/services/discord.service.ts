@@ -187,10 +187,11 @@ export class DiscordService {
   }
 
   async updateTicket(id: string, dto: DiscordTicketUpdateDto): Promise<void> {
-    const { closed, ...updates } = dto;
+    const { closed, freshdeskRefused, ...updates } = dto;
     const updated = await this.discord.updateTicket(id, {
       ...updates,
       ...(closed === undefined ? {} : { closedAt: closed ? new Date() : null }),
+      ...(freshdeskRefused === undefined ? {} : { freshdeskRefusedAt: freshdeskRefused ? new Date() : null }),
     });
     if (!updated) {
       throw new NotFoundException(`No ticket with id ${id}`);

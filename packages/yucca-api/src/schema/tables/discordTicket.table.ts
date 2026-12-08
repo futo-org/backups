@@ -36,6 +36,9 @@ export class DiscordTicketTable {
   @Column({ type: 'timestamp with time zone', nullable: true })
   closedAt!: Date | null;
 
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  freshdeskRefusedAt!: Date | null;
+
   @Column({ type: 'timestamp with time zone', default: () => 'now()' })
   createdAt!: Generated<Date>;
 }

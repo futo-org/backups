@@ -65,6 +65,7 @@ const ticketMappingSchema = z.object({
   lastStaffMirroredMessageId: z.string().nullable(),
   lastFreshdeskConversationId: z.string().nullable(),
   closedAt: z.coerce.date().nullable(),
+  freshdeskRefusedAt: z.coerce.date().nullish(),
 });
 
 const supportModeSchema = z.object({
@@ -87,7 +88,7 @@ export type TicketMappingUpdate = Partial<
   Pick<
     TicketMapping,
     'emailSubscribed' | 'lastMirroredMessageId' | 'lastStaffMirroredMessageId' | 'lastFreshdeskConversationId'
-  > & { closed: boolean }
+  > & { closed: boolean; freshdeskRefused: boolean }
 >;
 export type InviteResult =
   | ({ status: 'ok' } & z.infer<typeof inviteCreatedSchema>)
