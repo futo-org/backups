@@ -1,11 +1,11 @@
 # support-logs-streamer Docker image
 
-ARG ALPINE_VERSION=3.23
+ARG ALPINE_VERSION=3.24
 # Pinned alpine runtime base. NOTE: this digest is alpine:3.23's, so it must NOT
 # be appended to the golang base tags (which reuse ${ALPINE_VERSION}).
 ARG ALPINE_IMAGE=alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
 
-FROM golang:1.27.3-alpine${ALPINE_VERSION} AS dev
+FROM golang:1.27.5-alpine${ALPINE_VERSION} AS dev
 WORKDIR /src/packages/support-logs-streamer
 # air is pinned: @latest broke michael's build when v1.67.2 started requiring a
 # newer Go than this base image ships (bump air and the golang tag together).
@@ -17,7 +17,7 @@ COPY packages/support-logs-streamer/ ./
 EXPOSE 3040
 CMD ["air", "-c", ".air.toml"]
 
-FROM golang:1.27.3-alpine${ALPINE_VERSION} AS builder
+FROM golang:1.27.5-alpine${ALPINE_VERSION} AS builder
 WORKDIR /app/packages/support-logs-streamer
 
 COPY packages/hybridjwt/ /app/packages/hybridjwt/
