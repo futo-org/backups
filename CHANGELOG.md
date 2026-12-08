@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.35.1](https://github.com/futo-org/backups/compare/v1.35.0...v1.35.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **orchestration-api:** catch telemetry log failures ([#485](https://github.com/futo-org/backups/issues/485)) ([bc1c86c](https://github.com/futo-org/backups/commit/bc1c86cf595821ef90b3e372df0bee133f1452c6))
+
+
+### Continuous Integration
+
+* **windows app:** fix release workflow ([#491](https://github.com/futo-org/backups/issues/491)) ([23624ca](https://github.com/futo-org/backups/commit/23624cacf0676acf92f17d4e0a3a6d09526516c0))
+
 ## [1.35.0](https://github.com/futo-org/backups/compare/v1.34.1...v1.35.0) (2026-12-07)
 
 
