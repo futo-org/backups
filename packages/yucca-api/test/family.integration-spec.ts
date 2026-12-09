@@ -33,6 +33,9 @@ describe('FamilyController (e2e)', () => {
   const join = (user: TestUser, token: string) =>
     request(app.getHttpServer()).post('/api/family/join').set('Cookie', as(user)).send({ token });
 
+  const leave = (user: TestUser) =>
+    request(app.getHttpServer()).post('/api/family/leave').set('Cookie', as(user)).expect(204);
+
   const family = async (user: TestUser) => {
     const { body } = await request(app.getHttpServer()).get('/api/family').set('Cookie', as(user)).expect(200);
     return body;
@@ -287,6 +290,97 @@ describe('FamilyController (e2e)', () => {
       expect(await testUtils.countOwnedBillingAccounts(member.user.id)).toBe(0);
       await request(app.getHttpServer()).post('/api/family/leave').set('Cookie', as(member)).expect(204);
       await expect(family(member)).resolves.toMatchObject({ isOwner: true });
+    });
+  });
+
+  describe('waiting before joining again', () => {
+    let token: string;
+
+    beforeEach(async () => {
+      const first = await invite(owner, 'member@example.com');
+      await join(member, first.token).expect(204);
+      ({ token } = await invite(owner, 'someone@example.com'));
+    });
+
+    it.each([
+      ['leaving', () => leave(member)],
+      [
+        'being removed',
+        () =>
+          request(app.getHttpServer())
+            .delete(`/api/family/members/${member.user.id}`)
+            .set('Cookie', as(owner))
+            .expect(204),
+      ],
+    ])('refuses to join for 30 days after %s, and says when they can', async (_, goAway) => {
+      await goAway();
+      const stays = await testUtils.getMembershipHistory(member.user.id);
+      const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
+      const availableAt = date.format(new Date(stays.at(-2)!.leftAt!.getTime() + 30 * 86_400_000));
+
+      const { body } = await join(member, token).expect(409);
+
+      expect(body.message).toBe(`You left a family in the last 30 days. You can join one again after ${availableAt}.`);
+    });
+
+    it('lets them join once 30 days have passed', async () => {
+      await leave(member);
+      await testUtils.moveFamilyHistoryBack(member.user.id, 29);
+      await join(member, token).expect(409);
+
+      await testUtils.moveFamilyHistoryBack(member.user.id, 1);
+      await join(member, token).expect(204);
+    });
+
+    it('lets them join at once when staff have lifted the wait', async () => {
+      await leave(member);
+      await testUtils.liftFamilyWait(member.user.id);
+
+      await join(member, token).expect(204);
+    });
+
+    it("does not start the wait when the owner's account was deleted", async () => {
+      const other = await testUtils.createUser('Other', 'other@example.com', 'other');
+      await testUtils.setFeatureOverride(other.user.id, 'families', true);
+      const { token: toOther } = await invite(other, 'member@example.com');
+      await testUtils.deleteUserBySub('owner');
+      await family(member);
+
+      await join(member, toOther).expect(204);
+    });
+  });
+
+  describe('membership history', () => {
+    it('keeps every stay, each ending as the next one starts', async () => {
+      await family(member);
+      const { token } = await invite(owner, 'member@example.com');
+      await join(member, token).expect(204);
+      await request(app.getHttpServer()).post('/api/family/leave').set('Cookie', as(member)).expect(204);
+
+      const stays = await testUtils.getMembershipHistory(member.user.id);
+
+      expect(stays.map(({ ownerId }) => ownerId)).toEqual([member.user.id, owner.user.id, member.user.id]);
+      expect(stays.map(({ leftAt }) => leftAt)).toEqual([stays[1].joinedAt, stays[2].joinedAt, null]);
+    });
+
+    it('records a removal by the owner', async () => {
+      const { token } = await invite(owner, 'member@example.com');
+      await join(member, token).expect(204);
+      await request(app.getHttpServer())
+        .delete(`/api/family/members/${member.user.id}`)
+        .set('Cookie', as(owner))
+        .expect(204);
+
+      const stays = await testUtils.getMembershipHistory(member.user.id);
+
+      expect(stays.at(-2)).toMatchObject({ ownerId: owner.user.id, leftAt: expect.any(Date) });
+      expect(stays.at(-1)).toMatchObject({ ownerId: member.user.id, leftAt: null });
+    });
+
+    it('records nothing for a refused join', async () => {
+      await join(member, 'nope').expect(404);
+
+      await expect(testUtils.getMembershipHistory(member.user.id)).resolves.toEqual([]);
     });
   });
 

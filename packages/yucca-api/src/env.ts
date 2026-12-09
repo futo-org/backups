@@ -1,8 +1,7 @@
 import { Duration } from 'luxon';
 import type { StringValue } from 'ms';
+import { currentRegionCode, isCheckoutCountry } from 'src/utils/country.js';
 import { z } from 'zod';
-
-const regionNames = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
 
 const countryList = z
   .string()
@@ -12,9 +11,10 @@ const countryList = z
       .map((code) => code.trim().toUpperCase())
       .filter(Boolean),
   )
-  .refine((codes) => codes.every((code) => /^[A-Z]{2}$/.test(code) && regionNames.of(code) !== undefined), {
+  .refine((codes) => codes.every((code) => /^[A-Z]{2}$/.test(code) && isCheckoutCountry(currentRegionCode(code))), {
     message: 'Every entry must be a known two-letter country code',
-  });
+  })
+  .transform((codes) => codes.map((code) => currentRegionCode(code)));
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test', 'provision']).default('development'),
@@ -95,6 +95,7 @@ const schema = z.object({
     .default(''),
   BILLING_RETURN_URL: z.url().or(z.literal('')).default(''),
   BILLING_SELF_MANAGED_COUNTRIES: countryList.default([]),
+  BILLING_REFUSED_COUNTRIES: countryList.prefault('AC,CN,CU,IR,KP,RU,SY,TA,XK'),
   BILLING_STARTS_AT: z.iso
     .date()
     .or(z.literal(''))

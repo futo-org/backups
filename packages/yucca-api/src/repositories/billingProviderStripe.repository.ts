@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { PRICE_UNIT, STRIPE_MAX_EVENT_AGE_DAYS } from 'src/constants.js';
 import { env } from 'src/env.js';
 import {
   BillingProviderRepository,
@@ -25,7 +26,6 @@ import {
 } from 'src/repositories/billingProvider.repository.js';
 import { BillingProviderName, BillingRoute } from 'src/schema/enum.js';
 import {
-  CARD_NOT_ACCEPTED,
   checkoutSessionParams,
   createIdempotencyKey,
   customerSubscriptionStates,
@@ -35,11 +35,10 @@ import {
   idOf,
   isNotFound,
   metadataSubOf,
-  STRIPE_MAX_EVENT_AGE_DAYS,
   subjectOf,
   toBillingStatus,
 } from 'src/utils/stripe.js';
-import { PRICE_UNIT, pricePerMegabyteMonth, toMegabyteMonths, toTerabyteMonths } from 'src/utils/usageMath.js';
+import { pricePerMegabyteMonth, toMegabyteMonths, toTerabyteMonths } from 'src/utils/usageMath.js';
 import Stripe from 'stripe';
 
 @Injectable()
@@ -317,7 +316,8 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
         payload: { stripe_customer_id: providerCustomerId, value: toTerabyteMonths(megabyteMonths) },
       });
     } catch (error) {
-      const eventAlreadyReported = error instanceof Error && error.message.includes('An event already exists with identifier');
+      const eventAlreadyReported =
+        error instanceof Error && error.message.includes('An event already exists with identifier');
 
       if (eventAlreadyReported) {
         return;
@@ -437,7 +437,9 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
     const paymentMethodId = idOf(setupIntent.payment_method);
 
     if (setupIntent.status !== 'succeeded' || !paymentMethodId) {
-      throw new PaymentDeclinedError(setupIntent.last_setup_error?.message || CARD_NOT_ACCEPTED);
+      throw new PaymentDeclinedError(
+        setupIntent.last_setup_error?.message || 'The card was not accepted. Try another card.',
+      );
     }
 
     await this.stripe.customers.update(providerCustomerId, {
@@ -461,7 +463,9 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
 
     if (setupIntent.status !== 'succeeded' && setupIntent.status !== 'processing') {
       await this.cancelNow(providerSubscriptionId);
-      throw new PaymentDeclinedError(setupIntent.last_setup_error?.message || CARD_NOT_ACCEPTED);
+      throw new PaymentDeclinedError(
+        setupIntent.last_setup_error?.message || 'The card was not accepted. Try another card.',
+      );
     }
 
     return { status: 'active', providerSubscriptionId };

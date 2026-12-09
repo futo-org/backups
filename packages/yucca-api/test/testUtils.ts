@@ -1,5 +1,6 @@
 import { Kysely, sql } from 'kysely';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { CryptoRepository } from 'src/repositories/crypto.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
@@ -23,6 +24,14 @@ export const testUtils = {
   resetDatabase: async () => {
     const db = getDb();
     await db.deleteFrom('emailSuppressions').execute();
+    await db.deleteFrom('billingUsageRecords').execute();
+    await db.deleteFrom('billingStatements').execute();
+    await db.deleteFrom('billingStatusChanges').execute();
+    await db.deleteFrom('billingSubscriptions').execute();
+    await db.deleteFrom('billingTaxEvidence').execute();
+    await db.deleteFrom('billingCustomers').execute();
+    await db.deleteFrom('billingProviderEvents').execute();
+    await db.deleteFrom('billingAccountMemberHistory').execute();
     await db.deleteFrom('tickets').execute();
     await db.deleteFrom('auditLog').execute();
     await db.deleteFrom('repositories').execute();
@@ -162,6 +171,39 @@ export const testUtils = {
 
   getFamilyInvites: (email: string) => {
     return getDb().selectFrom('billingAccountInvites').selectAll().where('email', '=', email).execute();
+  },
+
+  createFamilyStay: (userId: string, ownerId: string, joinedAt: Date, leftAt: Date | null = null) => {
+    return getDb().insertInto('billingAccountMemberHistory').values({ userId, ownerId, joinedAt, leftAt }).execute();
+  },
+
+  joinFamily: async (userId: string, ownerId: string) => {
+    const billingAccounts = new BillingAccountRepository(getDb());
+    const { billingAccountId } = await billingAccounts.getOrCreateMembership(ownerId);
+    await billingAccounts.moveMember(userId, billingAccountId);
+  },
+
+  liftFamilyWait: (userId: string) => {
+    return getDb()
+      .updateTable('billingAccountMemberHistory')
+      .set({ waitLiftedAt: new Date() })
+      .where('userId', '=', userId)
+      .execute();
+  },
+
+  moveFamilyHistoryBack: async (userId: string, days: number) => {
+    await sql`UPDATE "billingAccountMemberHistory" SET "leftAt" = "leftAt" - make_interval(days => ${days}::int) WHERE "userId" = ${userId}`.execute(
+      getDb(),
+    );
+  },
+
+  getMembershipHistory: (userId: string) => {
+    return getDb()
+      .selectFrom('billingAccountMemberHistory')
+      .selectAll()
+      .where('userId', '=', userId)
+      .orderBy('joinedAt')
+      .execute();
   },
 
   deleteUserBySub: (sub: string) => {

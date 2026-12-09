@@ -1,5 +1,5 @@
 import { renderFamilyInviteEmail } from '@common/emails';
-import { FeatureFlags } from '@common/server';
+import { FAMILY_REJOIN_WAIT_DAYS, FAMILY_REJOIN_WAIT_MS, FeatureFlags } from '@common/server';
 import { EmailRepository } from '@common/server/email';
 import { LoggerRepository } from '@common/server/otel';
 import {
@@ -10,7 +10,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Selectable } from 'kysely';
-import { Duration } from 'luxon';
+import { INVITE_TTL } from 'src/constants.js';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import {
   FamilyInviteCreateRequestDto,
@@ -19,12 +19,14 @@ import {
   FamilyInvitePreviewDto,
   FamilyResponseDto,
 } from 'src/dto/family.dto.js';
+import { DatabaseLock } from 'src/enum.js';
 import { env } from 'src/env.js';
 import { BillingAccountRepository, Membership } from 'src/repositories/billingAccount.repository.js';
 import { CryptoRepository } from 'src/repositories/crypto.repository.js';
+import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { BillingAccountInviteTable } from 'src/schema/tables/billingAccountInvite.table.js';
-
-const INVITE_TTL = Duration.fromObject({ days: 14 });
+import { BillingCheckoutService } from 'src/services/billingCheckout.service.js';
+import { formatUtcDay } from 'src/utils/usageMath.js';
 
 class FamilyInviteNotFoundException extends NotFoundException {
   constructor() {
@@ -36,6 +38,8 @@ class FamilyInviteNotFoundException extends NotFoundException {
 export class FamilyService {
   constructor(
     private readonly billingAccounts: BillingAccountRepository,
+    private readonly checkouts: BillingCheckoutService,
+    private readonly database: DatabaseRepository,
     private readonly crypto: CryptoRepository,
     private readonly email: EmailRepository,
     private readonly logger: LoggerRepository,
@@ -110,30 +114,15 @@ export class FamilyService {
   }
 
   async join(auth: AuthDto, token: string): Promise<void> {
-    await this.billingAccounts.withTransaction(async (billingAccounts) => {
-      const membership = await billingAccounts.getOrCreateMembership(auth.id, { forUpdate: true });
-      const invite = await billingAccounts.getPendingInviteByTokenHash(this.crypto.sha256Hex(token), {
-        forUpdate: true,
+    await this.database.withLock(DatabaseLock.UserBilling, auth.id, async () => {
+      await this.billingAccounts.withTransaction((billingAccounts) => this.getJoin(billingAccounts, auth, token));
+      await this.checkouts.closeCheckoutsToJoinFamily(auth.id);
+      await this.billingAccounts.withTransaction(async (billingAccounts) => {
+        const { membership, invite } = await this.getJoin(billingAccounts, auth, token);
+        await billingAccounts.markInviteAccepted(invite.id, auth.id);
+        await billingAccounts.moveMember(auth.id, invite.billingAccountId);
+        await billingAccounts.deleteAccount(membership.billingAccountId);
       });
-      if (!invite) {
-        throw new FamilyInviteNotFoundException();
-      }
-
-      await billingAccounts.lockAccounts([membership.billingAccountId, invite.billingAccountId]);
-
-      if (invite.billingAccountId === membership.billingAccountId) {
-        throw new ConflictException('You are already in this family');
-      }
-      if (membership.ownerId !== auth.id) {
-        throw new ConflictException('Leave your current family before joining another');
-      }
-      if ((await billingAccounts.countMembers(membership.billingAccountId)) > 1) {
-        throw new ConflictException('Remove the members of your own family before joining another');
-      }
-
-      await billingAccounts.markInviteAccepted(invite.id, auth.id);
-      await billingAccounts.moveMember(auth.id, invite.billingAccountId);
-      await billingAccounts.deleteAccount(membership.billingAccountId);
     });
   }
 
@@ -162,6 +151,44 @@ export class FamilyService {
       }
       await billingAccounts.moveMember(userId, await billingAccounts.getOrCreateOwnedAccount(userId));
     });
+  }
+
+  private async getJoin(billingAccounts: BillingAccountRepository, auth: AuthDto, token: string) {
+    const membership = await billingAccounts.getOrCreateMembership(auth.id, { forUpdate: true });
+    const invite = await billingAccounts.getPendingInviteByTokenHash(this.crypto.sha256Hex(token), {
+      forUpdate: true,
+    });
+
+    if (!invite) {
+      throw new FamilyInviteNotFoundException();
+    }
+
+    await billingAccounts.lockAccounts([membership.billingAccountId, invite.billingAccountId]);
+
+    if (invite.billingAccountId === membership.billingAccountId) {
+      throw new ConflictException('You are already in this family');
+    }
+
+    if (membership.ownerId !== auth.id) {
+      throw new ConflictException('Leave your current family before joining another');
+    }
+
+    const memberCount = await billingAccounts.countMembers(membership.billingAccountId);
+
+    if (memberCount > 1) {
+      throw new ConflictException('Remove the members of your own family before joining another');
+    }
+
+    const leftAt = await billingAccounts.getLastLeftFamilyAt(auth.id);
+    const availableAt = leftAt && new Date(leftAt.getTime() + FAMILY_REJOIN_WAIT_MS);
+
+    if (availableAt && availableAt > new Date()) {
+      throw new ConflictException(
+        `You left a family in the last ${FAMILY_REJOIN_WAIT_DAYS} days. You can join one again after ${formatUtcDay(availableAt)}.`,
+      );
+    }
+
+    return { membership, invite };
   }
 
   private async getOwnedMembership(auth: AuthDto): Promise<Membership> {

@@ -38,4 +38,7 @@ export enum DeviceFlowPollStatus {
 
 export enum DatabaseLock {
   Migrations = 67,
+  UserBilling = 926,
+  BillingSubscriptionSync = 1337,
+  BillingStatementSync = 150_526,
 }

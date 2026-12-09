@@ -1,0 +1,12 @@
+import { Duration } from 'luxon';
+
+export const BILLING_GRACE_PERIOD_DAYS = 7;
+export const BILLING_RETENTION_DAYS = 30;
+export const PAYMENT_PENDING_MS = 15 * 60_000;
+export const STRIPE_MAX_EVENT_AGE_DAYS = 35;
+export const STRIPE_DECIMAL_PLACES = 12;
+export const PRICE_UNIT = 'TB-month';
+export const MB_PER_TB = 1024 * 1024;
+export const INVITE_TTL = Duration.fromObject({ days: 14 });
+export const REGION_GROUPINGS = new Set(['EU', 'EZ', 'QO', 'UN', 'XA', 'XB', 'ZZ']);
+export const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];

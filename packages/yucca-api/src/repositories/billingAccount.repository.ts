@@ -80,6 +80,29 @@ export class BillingAccountRepository {
       .execute();
   }
 
+  async countBackups(ownerId: string): Promise<number> {
+    const { count } = await this.db
+      .selectFrom('repositories')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .where((eb) =>
+        eb.or([
+          eb('repositories.userId', '=', ownerId),
+          eb(
+            'repositories.userId',
+            'in',
+            eb
+              .selectFrom('billingAccountMembers')
+              .innerJoin('billingAccounts', 'billingAccounts.id', 'billingAccountMembers.billingAccountId')
+              .select('billingAccountMembers.userId')
+              .where('billingAccounts.ownerId', '=', ownerId),
+          ),
+        ]),
+      )
+      .executeTakeFirstOrThrow();
+
+    return Number(count);
+  }
+
   async countMembers(billingAccountId: string): Promise<number> {
     const { count } = await this.db
       .selectFrom('billingAccountMembers')
@@ -89,12 +112,59 @@ export class BillingAccountRepository {
     return Number(count);
   }
 
-  async moveMember(userId: string, billingAccountId: string) {
-    await this.db
-      .insertInto('billingAccountMembers')
-      .values({ userId, billingAccountId })
-      .onConflict((oc) => oc.column('userId').doUpdateSet({ billingAccountId, joinedAt: new Date() }))
-      .execute();
+  moveMember(userId: string, billingAccountId: string) {
+    const joinedAt = new Date();
+
+    return inTransaction(this.db, async (transaction) => {
+      await transaction
+        .insertInto('billingAccountMembers')
+        .values({ userId, billingAccountId, joinedAt })
+        .onConflict((oc) => oc.column('userId').doUpdateSet({ billingAccountId, joinedAt }))
+        .execute();
+      await transaction
+        .updateTable('billingAccountMemberHistory')
+        .set({ leftAt: joinedAt })
+        .where('userId', '=', userId)
+        .where('leftAt', 'is', null)
+        .execute();
+      await transaction
+        .insertInto('billingAccountMemberHistory')
+        .columns(['userId', 'ownerId', 'joinedAt'])
+        .expression((eb) =>
+          eb
+            .selectFrom('billingAccounts')
+            .select(({ val }) => [val(userId).$castTo<string>().as('userId'), 'ownerId', val(joinedAt).as('joinedAt')])
+            .where('id', '=', billingAccountId),
+        )
+        .execute();
+    });
+  }
+
+  getOwnersLeftSince(userId: string, since: Date) {
+    return this.db
+      .selectFrom('billingAccountMemberHistory')
+      .select('ownerId')
+      .where('userId', '=', userId)
+      .where('ownerId', '!=', userId)
+      .where('leftAt', '>=', since)
+      .execute()
+      .then((stays) => stays.map(({ ownerId }) => ownerId));
+  }
+
+  async getLastLeftFamilyAt(userId: string) {
+    const stay = await this.db
+      .selectFrom('billingAccountMemberHistory')
+      .innerJoin('users as owner', 'owner.id', 'billingAccountMemberHistory.ownerId')
+      .select('billingAccountMemberHistory.leftAt')
+      .where('billingAccountMemberHistory.userId', '=', userId)
+      .where('billingAccountMemberHistory.ownerId', '!=', userId)
+      .where('billingAccountMemberHistory.leftAt', 'is not', null)
+      .where('billingAccountMemberHistory.waitLiftedAt', 'is', null)
+      .orderBy('billingAccountMemberHistory.leftAt', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+
+    return stay?.leftAt ?? null;
   }
 
   async getOrCreateOwnedAccount(ownerId: string) {

@@ -52,12 +52,10 @@ export const toBillingStatus = (stripeStatus: string): MappedStatus => {
 
 export const fromUnix = (seconds: number) => new Date(seconds * 1000);
 
-export const CARD_NOT_ACCEPTED = 'The card was not accepted. Try another card.';
-
 export const declineReason = (error: { raw: unknown }) => {
   const raw = error.raw as { message?: string } | undefined;
 
-  return raw?.message || CARD_NOT_ACCEPTED;
+  return raw?.message || 'The card was not accepted. Try another card.';
 };
 
 export const isNotFound = (error: unknown) => error instanceof Stripe.errors.StripeError && error.statusCode === 404;
@@ -70,8 +68,6 @@ export const ensureConfirmationToken = (confirmationToken: string) => {
 
 export const metadataSubOf = (subscription: Stripe.Subscription) =>
   subscription.metadata.sub || (subscription.customer as Stripe.Customer).metadata?.sub || null;
-
-export const STRIPE_MAX_EVENT_AGE_DAYS = 35;
 
 export const createIdempotencyKey = (action: string, identifier: string) =>
   `${action}-${createHash('sha256').update(identifier).digest('hex')}`;

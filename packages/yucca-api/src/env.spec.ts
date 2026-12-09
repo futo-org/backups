@@ -39,6 +39,16 @@ describe('billing settings', () => {
     expect(issuePaths({ BILLING_STARTS_AT: '2027-01-01' })).toEqual(['STRIPE_SECRET_KEY']);
   });
 
+  it('normalises configured billing country aliases', () => {
+    const result = parse({ BILLING_REFUSED_COUNTRIES: ' uk, ru ' });
+
+    expect(result.data?.BILLING_REFUSED_COUNTRIES).toEqual(['GB', 'RU']);
+  });
+
+  it.each(['BILLING_REFUSED_COUNTRIES', 'BILLING_SELF_MANAGED_COUNTRIES'])('rejects region groupings in %s', (name) => {
+    expect(issuePaths({ [name]: 'EU' })).toEqual([name]);
+  });
+
   it.each([
     ['STRIPE_SECRET_KEY', 'pk_test_1'],
     ['STRIPE_WEBHOOK_SECRET', 'sk_test_1'],

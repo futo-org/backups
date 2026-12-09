@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { DatabaseLock } from 'src/enum.js';
 import { env } from 'src/env.js';
 import { DB } from 'src/schema/index.js';
+import { getKyselyConfig } from 'src/utils/database.js';
 
 @Injectable()
 export class DatabaseRepository {
@@ -17,31 +18,45 @@ export class DatabaseRepository {
     private logger: LoggerRepository,
   ) {}
 
+  private readonly locks = new Kysely<DB>(getKyselyConfig());
+
   async shutdown() {
     await this.db.destroy();
+    await this.locks.destroy();
   }
 
-  async withLock<R>(lock: DatabaseLock, callback: () => Promise<R>): Promise<R> {
+  withLock<R>(lock: DatabaseLock, callback: () => Promise<R>): Promise<R>;
+  withLock<R>(lock: DatabaseLock, key: string, callback: () => Promise<R>): Promise<R>;
+  async withLock<R>(lock: DatabaseLock, ...args: [() => Promise<R>] | [string, () => Promise<R>]): Promise<R> {
+    const [key, callback] = args.length === 1 ? [undefined, args[0]] : args;
     let result;
 
-    await this.db.connection().execute(async (connection) => {
+    await this.locks.connection().execute(async (connection) => {
       try {
-        await this.acquireLock(lock, connection);
+        await this.acquireLock(lock, connection, key);
         result = await callback();
       } finally {
-        await this.releaseLock(lock, connection);
+        await this.releaseLock(lock, connection, key);
       }
     });
 
     return result as R;
   }
 
-  private async acquireLock(lock: DatabaseLock, connection: Kysely<DB>): Promise<void> {
-    await sql`SELECT pg_advisory_lock(${lock})`.execute(connection);
+  private async acquireLock(lock: DatabaseLock, connection: Kysely<DB>, key?: string): Promise<void> {
+    const statement =
+      key === undefined
+        ? sql`SELECT pg_advisory_lock(${lock})`
+        : sql`SELECT pg_advisory_lock(${lock}, hashtext(${key}))`;
+    await statement.execute(connection);
   }
 
-  private async releaseLock(lock: DatabaseLock, connection: Kysely<DB>): Promise<void> {
-    await sql`SELECT pg_advisory_unlock(${lock})`.execute(connection);
+  private async releaseLock(lock: DatabaseLock, connection: Kysely<DB>, key?: string): Promise<void> {
+    const statement =
+      key === undefined
+        ? sql`SELECT pg_advisory_unlock(${lock})`
+        : sql`SELECT pg_advisory_unlock(${lock}, hashtext(${key}))`;
+    await statement.execute(connection);
   }
 
   async runMigrations(): Promise<void> {

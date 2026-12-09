@@ -13,6 +13,7 @@ import { KyselyModule } from 'nestjs-kysely';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import { AuthController } from './controllers/auth.controller.js';
 import { BackupNotificationController } from './controllers/backupNotification.controller.js';
+import { BillingController } from './controllers/billing.controller.js';
 import { ConnectionController } from './controllers/connection.controller.js';
 import { DiscordController } from './controllers/discord.controller.js';
 import { DiscordInternalController } from './controllers/discordInternal.controller.js';
@@ -28,6 +29,11 @@ import { env } from './env.js';
 import { AuthGuard } from './middleware/auth.guard.js';
 import { BackupNotificationRepository } from './repositories/backupNotification.repository.js';
 import { BillingAccountRepository } from './repositories/billingAccount.repository.js';
+import { BillingCustomerRepository } from './repositories/billingCustomer.repository.js';
+import { BillingProviderRepository } from './repositories/billingProvider.repository.js';
+import { BillingProviderStripeRepository } from './repositories/billingProviderStripe.repository.js';
+import { BillingSubscriptionRepository } from './repositories/billingSubscription.repository.js';
+import { BillingUsageRepository } from './repositories/billingUsage.repository.js';
 import { ConnectionRepository } from './repositories/connection.repository.js';
 import { CryptoRepository } from './repositories/crypto.repository.js';
 import { DatabaseRepository } from './repositories/database.repository.js';
@@ -48,6 +54,9 @@ import { UserRepository } from './repositories/user.repository.js';
 import { UserAllowlistRepository } from './repositories/userAllowlist.repository.js';
 import { AuthService } from './services/auth.service.js';
 import { BackupNotificationService } from './services/backupNotification.service.js';
+import { BillingService } from './services/billing.service.js';
+import { BillingCheckoutService } from './services/billingCheckout.service.js';
+import { BillingSubscriptionService } from './services/billingSubscription.service.js';
 import { ConnectionService } from './services/connection.service.js';
 import { DatabaseService } from './services/database.service.js';
 import { DiscordService } from './services/discord.service.js';
@@ -64,6 +73,7 @@ export const imports = [KyselyModule.forRoot(getKyselyConfig())];
 
 export const controllers = [
   AuthController,
+  BillingController,
   MetaController,
   ConnectionController,
   FamilyController,
@@ -111,6 +121,10 @@ export const providers: Provider[] = [
   RepositoryMetricsHistoryRepository,
   SessionRepository,
   SupportLogSessionRepository,
+  BillingCustomerRepository,
+  BillingSubscriptionRepository,
+  BillingUsageRepository,
+  { provide: BillingProviderRepository, useClass: BillingProviderStripeRepository },
   DatabaseService,
   MetaService,
   TopologyService,
@@ -123,6 +137,9 @@ export const providers: Provider[] = [
   DiscordService,
   SupportLogService,
   EmailPreferencesService,
+  BillingService,
+  BillingCheckoutService,
+  BillingSubscriptionService,
   { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
   { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
   { provide: APP_GUARD, useClass: AuthGuard },
