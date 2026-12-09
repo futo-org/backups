@@ -8,7 +8,7 @@
 # https://svelte.dev/docs/kit/adapter-static
 # https://github.com/nginx/docker-nginx-unprivileged
 
-ARG ALPINE_VERSION=3.23
+ARG ALPINE_VERSION=3.24
 ARG ALPINE_IMAGE=alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
 ARG NGINX_IMAGE=docker.io/nginxinc/nginx-unprivileged:1.31-alpine@sha256:2ddec616f1cb58bcac057aa388f28cb81e35137641ef4226d321714499329bd1
 
@@ -26,7 +26,7 @@ RUN find . -type d -name node_modules -prune -exec rm -rf {} + && \
       -delete && \
     find . -type d -empty -delete
 
-FROM node:26.12.1-alpine${ALPINE_VERSION} AS dev
+FROM node:26.15.0-alpine${ALPINE_VERSION} AS dev
 WORKDIR /app
 RUN apk add --no-cache bash && npm install -g pnpm@10.28.1
 ENV NODE_ENV="development"
@@ -39,7 +39,7 @@ COPY . ./
 EXPOSE 5174
 CMD ["pnpm", "--filter", "admin-web", "dev", "--host", "0.0.0.0", "--port", "5174"]
 
-FROM node:26.12.1-alpine${ALPINE_VERSION} AS builder
+FROM node:26.15.0-alpine${ALPINE_VERSION} AS builder
 WORKDIR /build-stage
 COPY --from=manifests /src ./
 RUN npm install -g pnpm@10.28.1 && pnpm install --frozen-lockfile --filter admin-web...
