@@ -1,8 +1,11 @@
 import { LoggerRepository, MetricService } from '@common/server/otel';
 import { jest } from '@jest/globals';
 import { INestApplication } from '@nestjs/common';
+import { SchedulerRegistry } from '@nestjs/schedule';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Kysely, sql } from 'kysely';
+import { MIB } from 'src/constants.js';
+import { DatabaseLock } from 'src/enum.js';
 import { env } from 'src/env.js';
 import { BillingProviderRepository, ProviderSubscription } from 'src/repositories/billingProvider.repository.js';
 import {
@@ -14,7 +17,10 @@ import {
 } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
+import { BillingUsageService } from 'src/services/billingUsage.service.js';
+import { BillingUsageJobService } from 'src/services/worker/billingUsageJob.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
+import { addUtcDays, startOfUtcDay, toUtcDay } from 'src/utils/usageMath.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { controllers, imports, providers } from '../src/app.module.js';
@@ -36,6 +42,8 @@ describe('Billing (e2e)', () => {
   let db: Kysely<DB>;
   let provider: FakeBillingProvider;
   let subscriptions: BillingSubscriptionService;
+  let usage: BillingUsageService;
+  let usageJob: BillingUsageJobService;
   let cookie: string;
   let userId: string;
 
@@ -117,6 +125,45 @@ describe('Billing (e2e)', () => {
     await deliver({ id: `evt_${now}`, type: 'customer.subscription.created', subscriptionId: 'sub_1' }).expect(204);
   };
 
+  const recordMeterAt = async (repositoryId: string, timestamp: Date, sizeBytes: number, objectCount: number) => {
+    const owner = await db
+      .selectFrom('repositories')
+      .innerJoin('connections', 'connections.id', 'repositories.connectionId')
+      .select([
+        'repositories.storageClusterCode',
+        'repositories.userId',
+        'repositories.connectionId',
+        'connections.type as connectionType',
+      ])
+      .where('repositories.id', '=', repositoryId)
+      .executeTakeFirstOrThrow();
+    const reading = { repositoryId, sizeBytes, objectCount, storageClusterCode: owner.storageClusterCode, timestamp };
+    await db
+      .insertInto('repositoryMeter')
+      .values(reading)
+      .onConflict((oc) => oc.column('repositoryId').doUpdateSet(reading))
+      .execute();
+    await db
+      .insertInto('repositoryMeterHistory')
+      .values({ ...reading, ...owner })
+      .execute();
+  };
+
+  const recordMeter = async (day: string, sizeBytes: number, objectCount: number) => {
+    const repository = await db
+      .selectFrom('repositories')
+      .select('id')
+      .where('userId', '=', userId)
+      .executeTakeFirstOrThrow();
+    await recordMeterAt(repository.id, new Date(startOfUtcDay(day).getTime() + DAY / 2), sizeBytes, objectCount);
+  };
+
+  const getUsageRecords = async () => {
+    const records = await db.selectFrom('billingUsageRecords').selectAll().orderBy('day').execute();
+
+    return records.map(({ day, megabyteMonths }) => ({ day: toUtcDay(day), megabyteMonths: Number(megabyteMonths) }));
+  };
+
   beforeAll(async () => {
     provider = new FakeBillingProvider();
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -135,6 +182,8 @@ describe('Billing (e2e)', () => {
     await app.init();
     db = new Kysely(getKyselyConfig());
     subscriptions = app.get(BillingSubscriptionService);
+    usage = app.get(BillingUsageService);
+    usageJob = app.get(BillingUsageJobService);
   });
 
   afterAll(async () => {
@@ -144,6 +193,8 @@ describe('Billing (e2e)', () => {
 
   beforeEach(async () => {
     await testUtils.resetDatabase();
+    await db.deleteFrom('repositoryMeterHistory').execute();
+    await db.deleteFrom('repositoryMeter').execute();
     Object.assign(provider, new FakeBillingProvider());
     env.BILLING_STARTS_AT = null;
     env.BILLING_SELF_MANAGED_COUNTRIES = ['US'];
@@ -995,6 +1046,66 @@ describe('Billing (e2e)', () => {
     });
   });
 
+  describe('daily reconciliation', () => {
+    it('reports subscription drift and refreshes its local status', async () => {
+      await subscribe();
+      const remote = provider.subscriptions.get('sub_1')!;
+      Object.assign(remote, unpaid);
+      const warn = jest.spyOn(app.get(LoggerRepository), 'warn');
+
+      try {
+        await usage.runJobs(new Date());
+
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('Subscription status differs'));
+        expect(await getBilling()).toMatchObject({ status: BillingStatus.Inactive });
+        expect(remote.status).toBe(BillingStatus.Inactive);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('leaves a subscription alone when only its dates differ from the provider', async () => {
+      await subscribe();
+      const cancelAt = new Date(Date.now() + 10 * DAY);
+      Object.assign(provider.subscriptions.get('sub_1')!, { cancelAt });
+
+      await usage.runJobs(new Date());
+
+      expect(await getBilling()).toMatchObject({ status: BillingStatus.Active, cancelAt: null });
+    });
+
+    it('ends a subscription cancelled at the provider through the same sync as its webhook', async () => {
+      await subscribe();
+      Object.assign(provider.subscriptions.get('sub_1')!, {
+        status: BillingStatus.Inactive,
+        inactiveReason: BillingInactiveReason.Cancelled,
+        endedAt: new Date(),
+      });
+
+      await usage.runJobs(new Date());
+
+      expect(await getBilling()).toMatchObject({
+        status: BillingStatus.Inactive,
+        inactiveReason: BillingInactiveReason.Cancelled,
+      });
+    });
+
+    it('leaves a subscription the provider has no record of as it is, and logs an error', async () => {
+      await subscribe();
+      provider.subscriptions.delete('sub_1');
+      const error = jest.spyOn(app.get(LoggerRepository), 'error');
+
+      try {
+        await usage.runJobs(new Date());
+
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('has no such subscription'));
+        expect(await getBilling()).toMatchObject({ status: BillingStatus.Active });
+      } finally {
+        error.mockRestore();
+      }
+    });
+  });
+
   describe('billing country', () => {
     it.each(['DE', 'RU'])(
       'keeps a self-payment subscription billed in %s, and logs it for staff to review',
@@ -1024,6 +1135,783 @@ describe('Billing (e2e)', () => {
 
       expect(await getBilling()).toMatchObject({ status: BillingStatus.Active, inactiveReason: null });
       expect(provider.subscriptions.get('sub_1')!.status).toBe(BillingStatus.Active);
+    });
+  });
+
+  describe('lifecycle', () => {
+    it('keeps a failed payment active through the grace period, then makes it inactive until payment succeeds', async () => {
+      await subscribe(pastDue);
+      const failing = await getBilling();
+      expect(failing).toMatchObject({ status: BillingStatus.Active, paymentFailedAt: expect.any(String) });
+      const graceEndsAt = new Date(failing.paymentFailedAt).getTime() + 7 * DAY;
+
+      await usage.runJobs(new Date(graceEndsAt - 1));
+      expect(await getBilling()).toMatchObject({ status: BillingStatus.Active });
+
+      await usage.runJobs(new Date(graceEndsAt));
+      expect(await getBilling()).toMatchObject({
+        status: BillingStatus.Inactive,
+        inactiveReason: BillingInactiveReason.PaymentFailed,
+      });
+
+      await deliver({ id: 'evt_retry_failed', type: 'invoice.payment_failed', subscriptionId: 'sub_1' }).expect(204);
+      expect(await getBilling()).toMatchObject({ status: BillingStatus.Inactive });
+
+      Object.assign(provider.subscriptions.get('sub_1')!, { status: BillingStatus.Active, paymentFailing: false });
+      await deliver({ id: 'evt_paid', type: 'invoice.paid', subscriptionId: 'sub_1' }).expect(204);
+      expect(await getBilling()).toMatchObject({ status: BillingStatus.Active });
+    });
+  });
+
+  describe('usage', () => {
+    it('runs the daily job at 01:00 UTC', () => {
+      const runs = [...app.get(SchedulerRegistry).getCronJobs().values()].map((job) => ({
+        zone: job.nextDate().zoneName,
+        time: job.nextDate().toFormat('HH:mm'),
+      }));
+
+      expect(runs).toContainEqual({ zone: 'UTC', time: '01:00' });
+    });
+
+    it('skips a daily invocation while another holds the billing job lock', async () => {
+      const started = Promise.withResolvers<void>();
+      const finish = Promise.withResolvers<void>();
+      const runJobs = jest.spyOn(usage, 'runJobs').mockImplementationOnce(async () => {
+        started.resolve();
+        await finish.promise;
+      });
+
+      const first = usageJob.runDailyJobs();
+      await Promise.race([started.promise, first]);
+      let settled = false;
+      const second = usageJob.runDailyJobs().finally(() => {
+        settled = true;
+      });
+
+      try {
+        await waitForLockOrSettlement(() => settled);
+        expect(settled).toBe(true);
+        expect(runJobs).toHaveBeenCalledTimes(1);
+      } finally {
+        finish.resolve();
+        await Promise.all([first, second]);
+        runJobs.mockRestore();
+      }
+    });
+
+    it('releases the billing job lock when the job fails', async () => {
+      const runJobs = jest.spyOn(usage, 'runJobs').mockRejectedValueOnce(new Error('Billing job failed'));
+
+      try {
+        await expect(usageJob.runDailyJobs()).rejects.toThrow('Billing job failed');
+        const { rows } = await sql<{
+          acquired: boolean;
+        }>`SELECT pg_try_advisory_xact_lock(${DatabaseLock.BillingJobs}) AS acquired`.execute(db);
+
+        expect(rows[0].acquired).toBe(true);
+      } finally {
+        runJobs.mockRestore();
+      }
+    });
+
+    it('records each day after subscribing once and reports the period’s total under the latest day’s key', async () => {
+      await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -2)) });
+      await testUtils.createRepository(userId);
+      const today = toUtcDay(new Date());
+      const yesterday = addUtcDays(today, -1);
+      await recordMeter(addUtcDays(today, -2), 1000 * MIB, 10);
+      await recordMeter(yesterday, 2000 * MIB, 10);
+      await recordMeter(today, 2000 * MIB, 10);
+
+      await usage.runJobs(new Date());
+      await usage.runJobs(new Date());
+
+      const records = await db.selectFrom('billingUsageRecords').selectAll().orderBy('day').execute();
+      expect(
+        records.map(({ day, megabyteMonths }) => ({ day: toUtcDay(day), megabyteMonths: Number(megabyteMonths) })),
+      ).toEqual([
+        { day: addUtcDays(today, -2), megabyteMonths: 33 },
+        { day: yesterday, megabyteMonths: 66 },
+      ]);
+
+      expect(provider.meterEvents.map(({ key, megabyteMonths }) => ({ key, megabyteMonths }))).toEqual([
+        { key: `${records[1].billingSubscriptionId}:${yesterday}`, megabyteMonths: 99 },
+      ]);
+
+      expect(records.every((record) => record.reportedAt)).toBe(true);
+      expect(await getBilling()).toEqual(
+        expect.objectContaining({ estimate: { megabyteMonths: 99, amount: 0, currency: 'usd' } }),
+      );
+    });
+
+    it('estimates each subscriber at their own price, and the new price once the provider changes it', async () => {
+      const today = toUtcDay(new Date());
+      const yesterday = addUtcDays(today, -1);
+      provider.prices.set('price_early_bird', '0.5').set('price_new', '2');
+      await subscribe({ startedAt: startOfUtcDay(addUtcDays(today, -2)), providerPriceId: 'price_early_bird' });
+      await testUtils.createRepository(userId);
+      await recordMeter(addUtcDays(today, -2), 1000 * MIB, 10);
+      await recordMeter(yesterday, 1000 * MIB, 10);
+
+      await usage.runJobs(startOfUtcDay(yesterday));
+      expect(await getBilling()).toMatchObject({ estimate: { megabyteMonths: 33, amount: 17 } });
+
+      await recordMeter(today, 1000 * MIB, 10);
+      provider.subscriptions.get('sub_1')!.providerPriceId = 'price_new';
+      await deliver({ id: 'evt_price', type: 'customer.subscription.updated', subscriptionId: 'sub_1' }).expect(204);
+      await usage.runJobs(new Date());
+
+      expect(await getBilling()).toMatchObject({ estimate: { megabyteMonths: 66, amount: 132 } });
+    });
+
+    it('previews a finished period from our usage records until the provider finalizes its invoice', async () => {
+      const today = toUtcDay(new Date());
+      const renewal = startOfUtcDay(addUtcDays(today, -1));
+      provider.prices.set('price_1', '0.5');
+      await subscribe({ startedAt: startOfUtcDay(addUtcDays(today, -3)), currentPeriodStart: renewal });
+      const invoice = {
+        providerInvoiceId: 'in_1',
+        providerSubscriptionId: 'sub_1',
+        status: 'draft',
+        periodStart: new Date(renewal.getTime() - 30 * DAY),
+        periodEnd: renewal,
+        subtotal: 1,
+        tax: 0,
+        total: 1,
+        megabyteMonths: 2,
+        currency: 'usd',
+        documentUrl: null,
+      };
+
+      provider.invoices.set('in_1', invoice);
+      await deliver({ id: 'evt_created', type: 'invoice.created', invoiceId: 'in_1' }).expect(204);
+      await testUtils.createRepository(userId);
+      for (const offset of [-3, -2, -1, 0]) {
+        await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+      }
+
+      await usage.runJobs(new Date());
+
+      expect(await getBilling()).toMatchObject({
+        statements: [{ status: 'draft', megabyteMonths: 66, subtotal: 33, tax: 0, total: 33 }],
+        estimate: { megabyteMonths: 33, amount: 17 },
+      });
+
+      provider.invoices.set('in_1', {
+        ...invoice,
+        status: 'paid',
+        megabyteMonths: 66,
+        subtotal: 33,
+        tax: 7,
+        total: 40,
+      });
+
+      await deliver({ id: 'evt_paid', type: 'invoice.paid', invoiceId: 'in_1' }).expect(204);
+
+      expect(await getBilling()).toMatchObject({ statements: [{ status: 'paid', megabyteMonths: 66, total: 40 }] });
+    });
+
+    it('records the missed days once a price that could not be read can be', async () => {
+      const today = toUtcDay(new Date());
+      const yesterday = addUtcDays(today, -1);
+      await subscribe({ startedAt: startOfUtcDay(yesterday), providerPriceId: 'price_unreadable' });
+      await testUtils.createRepository(userId);
+      await recordMeter(yesterday, 1000 * MIB, 10);
+      await recordMeter(today, 1000 * MIB, 10);
+
+      await usage.runJobs(new Date());
+      expect(await getUsageRecords()).toEqual([]);
+
+      provider.prices.set('price_unreadable', '0.0006');
+      await usage.runJobs(new Date());
+      expect(await getUsageRecords()).toEqual([{ day: yesterday, megabyteMonths: 33 }]);
+    });
+
+    it('records no usage before billing starts', async () => {
+      const today = toUtcDay(new Date());
+      await subscribe({ startedAt: startOfUtcDay(addUtcDays(today, -3)) });
+      env.BILLING_STARTS_AT = startOfUtcDay(addUtcDays(today, -1));
+      await testUtils.createRepository(userId);
+      for (const offset of [-3, -2, -1, 0]) {
+        await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+      }
+
+      await usage.runJobs(new Date());
+
+      expect(await getUsageRecords()).toEqual([{ day: addUtcDays(today, -1), megabyteMonths: 33 }]);
+    });
+
+    it('still bills a day’s storage after the repository holding it is deleted', async () => {
+      const today = toUtcDay(new Date());
+      const yesterday = addUtcDays(today, -1);
+      await subscribe({ startedAt: startOfUtcDay(yesterday) });
+      const repository = await testUtils.createRepository(userId);
+      const other = await testUtils.createRepository(userId, 'Other');
+      await recordMeterAt(repository.id, new Date(startOfUtcDay(yesterday).getTime() + DAY / 2), 1000 * MIB, 10);
+      await recordMeterAt(other.id, new Date(startOfUtcDay(today).getTime() + DAY / 2), 0, 0);
+      await db.deleteFrom('repositories').where('id', '=', repository.id).execute();
+
+      await usage.runJobs(new Date());
+
+      expect(await getUsageRecords()).toEqual([{ day: yesterday, megabyteMonths: 33 }]);
+    });
+
+    describe('for a family', () => {
+      const today = toUtcDay(new Date());
+      const yesterday = addUtcDays(today, -1);
+      const longAgo = new Date('2026-01-01');
+      const at = (day: string, hour: number) => new Date(startOfUtcDay(day).getTime() + hour * 3_600_000);
+      let otherId: string;
+      let memberId: string;
+      let memberCookie: string;
+
+      const store = async (id: string, readings: [Date, number][]) => {
+        const repository = await testUtils.createRepository(id);
+
+        for (const [timestamp, mebibytes] of readings) {
+          await recordMeterAt(repository.id, timestamp, mebibytes * MIB, 10);
+        }
+      };
+
+      const subscribeDirectly = async (id: string, startedAt: Date) => {
+        const customer = await db
+          .insertInto('billingCustomers')
+          .values({ userId: id, provider: BillingProviderName.Fake, providerCustomerId: `cus_${id}` })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        await db
+          .insertInto('billingSubscriptions')
+          .values({
+            billingCustomerId: customer.id,
+            provider: BillingProviderName.Fake,
+            providerSubscriptionId: `sub_${id}`,
+            providerPriceId: 'price_1',
+            route: BillingRoute.ProviderMerchant,
+            status: BillingStatus.Active,
+            currency: 'usd',
+            startedAt,
+            currentPeriodStart: startedAt,
+            currentPeriodEnd: at(today, 24 * 20),
+            syncedAt: new Date(),
+          })
+          .execute();
+      };
+
+      const billedTo = async (id: string, day = yesterday) => {
+        const record = await db
+          .selectFrom('billingUsageRecords')
+          .innerJoin('billingSubscriptions', 'billingSubscriptions.id', 'billingUsageRecords.billingSubscriptionId')
+          .innerJoin('billingCustomers', 'billingCustomers.id', 'billingSubscriptions.billingCustomerId')
+          .select('billingUsageRecords.megabyteMonths')
+          .where('billingCustomers.userId', '=', id)
+          .where('billingUsageRecords.day', '=', startOfUtcDay(day))
+          .executeTakeFirst();
+
+        return record ? Number(record.megabyteMonths) : undefined;
+      };
+
+      beforeEach(async () => {
+        const other = await testUtils.createUser('Other', 'other@example.com', 'other');
+        const member = await testUtils.createUser('Member', 'member@example.com', 'member');
+        otherId = other.user.id;
+        memberId = member.user.id;
+        memberCookie = `yucca-access-token=${member.session.accessToken}`;
+        await testUtils.setFeatureOverride(memberId, 'billing', true);
+        await subscribeDirectly(userId, at(yesterday, 0));
+      });
+
+      it('counts the active backups the owner is charged for, and none for a member', async () => {
+        await testUtils.createRepository(userId);
+        await testUtils.createRepository(memberId, 'photos');
+        await testUtils.createRepository(memberId, 'documents');
+        await testUtils.createRepository(otherId);
+        expect(await getBilling()).toMatchObject({ activeBackups: 1 });
+
+        await testUtils.joinFamily(memberId, userId);
+
+        expect(await getBilling()).toMatchObject({ activeBackups: 3 });
+        const member = await request(app.getHttpServer()).get('/api/billing').set('Cookie', memberCookie).expect(200);
+        expect(member.body).toMatchObject({ activeBackups: 0 });
+      });
+
+      it('bills the owner for the highest total its members reached together', async () => {
+        await testUtils.createFamilyStay(memberId, userId, longAgo);
+        await store(userId, [
+          [at(yesterday, 6), 1000],
+          [at(yesterday, 12), 0],
+          [at(today, 0), 0],
+        ]);
+
+        await store(memberId, [
+          [at(yesterday, 6), 0],
+          [at(yesterday, 12), 1000],
+          [at(yesterday, 18), 2000],
+          [at(today, 0), 0],
+        ]);
+
+        await usage.runJobs(new Date());
+
+        expect(await billedTo(userId)).toBe(66);
+      });
+
+      it('bills the owner, not the member, for the day a member leaves and subscribes', async () => {
+        await testUtils.createFamilyStay(memberId, userId, longAgo, at(yesterday, 1));
+        await testUtils.createFamilyStay(memberId, memberId, at(yesterday, 1));
+        await subscribeDirectly(memberId, at(yesterday, 1));
+        await store(memberId, [
+          [at(yesterday, 12), 1000],
+          [at(today, 0), 1000],
+        ]);
+
+        await usage.runJobs(new Date());
+
+        expect(await billedTo(userId)).toBe(33);
+        expect(await billedTo(memberId)).toBe(0);
+      });
+
+      it('bills a day with only a short stay in the family', async () => {
+        await testUtils.createFamilyStay(memberId, memberId, longAgo, at(yesterday, 10));
+        await testUtils.createFamilyStay(memberId, userId, at(yesterday, 10), at(yesterday, 11));
+        await testUtils.createFamilyStay(memberId, memberId, at(yesterday, 11));
+        await store(memberId, [
+          [at(yesterday, 20), 1000],
+          [at(today, 0), 1000],
+        ]);
+
+        await usage.runJobs(new Date());
+
+        expect(await billedTo(userId)).toBe(33);
+      });
+
+      it('bills a move between two paying families to the first only', async () => {
+        await subscribeDirectly(otherId, at(yesterday, 0));
+        await testUtils.createFamilyStay(memberId, otherId, longAgo, at(yesterday, 10));
+        await testUtils.createFamilyStay(memberId, userId, at(yesterday, 10));
+        await store(memberId, [
+          [at(yesterday, 12), 1000],
+          [at(today, 0), 1000],
+        ]);
+
+        await usage.runJobs(new Date());
+
+        expect(await billedTo(otherId)).toBe(33);
+        expect(await billedTo(userId)).toBe(0);
+      });
+
+      it('passes over a family whose owner was not paying that day', async () => {
+        await testUtils.createFamilyStay(memberId, otherId, longAgo, at(yesterday, 10));
+        await testUtils.createFamilyStay(memberId, userId, at(yesterday, 10));
+        await store(memberId, [
+          [at(yesterday, 12), 1000],
+          [at(today, 0), 1000],
+        ]);
+
+        await usage.runJobs(new Date());
+
+        expect(await billedTo(userId)).toBe(33);
+      });
+
+      it('leaves out someone who joined after the day ended', async () => {
+        await testUtils.createFamilyStay(memberId, memberId, longAgo, at(today, 0));
+        await testUtils.createFamilyStay(memberId, userId, at(today, 0));
+        await store(memberId, [
+          [at(yesterday, 12), 1000],
+          [at(today, 0), 1000],
+        ]);
+
+        await usage.runJobs(new Date());
+
+        expect(await billedTo(userId)).toBe(0);
+      });
+
+      it('does not bill a day again when an earlier subscription is learned of late', async () => {
+        await testUtils.createFamilyStay(memberId, otherId, longAgo, at(yesterday, 10));
+        await testUtils.createFamilyStay(memberId, userId, at(yesterday, 10));
+        await store(memberId, [
+          [at(yesterday, 12), 1000],
+          [at(today, 0), 1000],
+        ]);
+
+        await usage.runJobs(new Date());
+
+        await subscribeDirectly(otherId, at(yesterday, 0));
+        await usage.runJobs(new Date());
+
+        expect(await billedTo(userId)).toBe(33);
+        expect(await billedTo(otherId)).toBe(0);
+      });
+
+      it("waits for readings from every member's storage cluster", async () => {
+        await testUtils.createFamilyStay(memberId, userId, longAgo);
+        await store(userId, [[at(today, 0), 1000]]);
+        const repository = await testUtils.createRepository(memberId);
+        await db
+          .updateTable('repositories')
+          .set({ storageClusterCode: 'late' })
+          .where('id', '=', repository.id)
+          .execute();
+        await recordMeterAt(repository.id, at(yesterday, 12), 1000 * MIB, 10);
+
+        await usage.runJobs(new Date());
+        expect(await billedTo(userId)).toBeUndefined();
+
+        await recordMeterAt(repository.id, at(today, 0), 1000 * MIB, 10);
+        await usage.runJobs(new Date());
+        expect(await billedTo(userId)).toBe(33);
+      });
+    });
+
+    it('counts the storage a day starts with, before its first reading', async () => {
+      const today = toUtcDay(new Date());
+      const yesterday = addUtcDays(today, -1);
+      await subscribe({ startedAt: startOfUtcDay(yesterday) });
+      const repository = await testUtils.createRepository(userId);
+      await recordMeterAt(repository.id, new Date(startOfUtcDay(yesterday).getTime() - 60_000), 2000 * MIB, 10);
+      await recordMeter(yesterday, 1000 * MIB, 10);
+      await recordMeter(today, 1000 * MIB, 10);
+
+      await usage.runJobs(new Date());
+
+      expect(await getUsageRecords()).toEqual([{ day: yesterday, megabyteMonths: 66 }]);
+    });
+
+    it('records the day a subscription starts when it starts before noon', async () => {
+      const today = toUtcDay(new Date());
+      await subscribe({ startedAt: new Date(startOfUtcDay(addUtcDays(today, -2)).getTime() + 5 * 3_600_000) });
+      await testUtils.createRepository(userId);
+      await recordMeter(addUtcDays(today, -2), 1000 * MIB, 10);
+      await recordMeter(addUtcDays(today, -1), 1000 * MIB, 10);
+      await recordMeter(today, 1000 * MIB, 10);
+
+      await usage.runJobs(new Date());
+
+      const recorded = await getUsageRecords();
+      expect(recorded.map(({ day }) => day)).toEqual([addUtcDays(today, -2), addUtcDays(today, -1)]);
+    });
+
+    it('reports a growing total each day, so the provider bills the period’s latest total', async () => {
+      await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -2)) });
+      await testUtils.createRepository(userId);
+      const today = toUtcDay(new Date());
+      await recordMeter(addUtcDays(today, -2), 1000 * MIB, 10);
+      await recordMeter(addUtcDays(today, -1), 2000 * MIB, 10);
+      await usage.runJobs(new Date(Date.now() - DAY));
+      await recordMeter(today, 2000 * MIB, 10);
+
+      await usage.runJobs(new Date());
+
+      expect(provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths)).toEqual([33, 99]);
+      const customer = provider.customers.get('foo')!;
+      expect(await provider.getUsageTotal(customer, new Date(Date.now() - 10 * DAY), new Date())).toBe(99);
+    });
+
+    it('reports the last days of a finished period as that period’s total, apart from the new period', async () => {
+      const today = toUtcDay(new Date());
+      const renewal = new Date(startOfUtcDay(addUtcDays(today, -2)).getTime() + 18 * 3_600_000);
+      await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -3)), currentPeriodStart: renewal });
+      provider.invoices.set('in_1', {
+        providerInvoiceId: 'in_1',
+        providerSubscriptionId: 'sub_1',
+        status: 'draft',
+        periodStart: new Date(renewal.getTime() - 30 * DAY),
+        periodEnd: renewal,
+        subtotal: 0,
+        tax: 0,
+        total: 0,
+        megabyteMonths: 0,
+        currency: 'usd',
+        documentUrl: null,
+      });
+
+      await deliver({ id: 'evt_created', type: 'invoice.created', subscriptionId: 'sub_1', invoiceId: 'in_1' }).expect(
+        204,
+      );
+
+      await testUtils.createRepository(userId);
+      for (const offset of [-3, -2, -1, 0]) {
+        await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+      }
+
+      await usage.runJobs(new Date());
+
+      expect(
+        provider.meterEvents.map(({ key, megabyteMonths }) => ({ day: key.split(':')[1], megabyteMonths })),
+      ).toEqual([
+        { day: addUtcDays(today, -2), megabyteMonths: 66 },
+        { day: addUtcDays(today, -1), megabyteMonths: 33 },
+      ]);
+    });
+
+    it('holds back the last days of a finished period until its statement arrives', async () => {
+      const today = toUtcDay(new Date());
+      const renewal = new Date(startOfUtcDay(addUtcDays(today, -2)).getTime() + 18 * 3_600_000);
+      await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -3)), currentPeriodStart: renewal });
+      await testUtils.createRepository(userId);
+      for (const offset of [-3, -2, -1, 0]) {
+        await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+      }
+
+      await usage.runJobs(new Date());
+
+      expect(provider.meterEvents.map(({ key }) => key.split(':')[1])).toEqual([addUtcDays(today, -1)]);
+      const unreported = await db
+        .selectFrom('billingUsageRecords')
+        .select('day')
+        .where('reportedAt', 'is', null)
+        .orderBy('day')
+        .execute();
+      expect(unreported.map(({ day }) => toUtcDay(day))).toEqual([addUtcDays(today, -3), addUtcDays(today, -2)]);
+    });
+
+    it('waits for every storage cluster that holds the subscriber’s repositories', async () => {
+      await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -2)) });
+      const fresh = await testUtils.createRepository(userId, 'fresh');
+      const lagging = await testUtils.createRepository(userId, 'lagging');
+      await db
+        .updateTable('repositories')
+        .set({ storageClusterCode: 'lagging' })
+        .where('id', '=', lagging.id)
+        .execute();
+      const today = toUtcDay(new Date());
+      const noon = (day: string) => new Date(startOfUtcDay(day).getTime() + DAY / 2);
+
+      for (const day of [addUtcDays(today, -2), addUtcDays(today, -1), today]) {
+        await recordMeterAt(fresh.id, noon(day), 1000 * MIB, 10);
+      }
+
+      await recordMeterAt(lagging.id, noon(addUtcDays(today, -2)), 1000 * MIB, 10);
+
+      await usage.runJobs(new Date());
+      expect(await getUsageRecords()).toEqual([]);
+
+      await recordMeterAt(lagging.id, noon(addUtcDays(today, -1)), 1000 * MIB, 10);
+      await recordMeterAt(lagging.id, noon(today), 1000 * MIB, 10);
+      await usage.runJobs(new Date());
+      expect(await getUsageRecords()).toEqual([
+        { day: addUtcDays(today, -2), megabyteMonths: 66 },
+        { day: addUtcDays(today, -1), megabyteMonths: 66 },
+      ]);
+    });
+
+    it('bills the highest total the account reached on a day, not each repository’s own peak', async () => {
+      await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -1)) });
+      const first = await testUtils.createRepository(userId, 'first');
+      const second = await testUtils.createRepository(userId, 'second');
+      const yesterday = addUtcDays(toUtcDay(new Date()), -1);
+      const at = (hour: number) => new Date(startOfUtcDay(yesterday).getTime() + hour * 3_600_000);
+      await recordMeterAt(first.id, at(6), 2000 * MIB, 10);
+      await recordMeterAt(second.id, at(6), 1000 * MIB, 10);
+      await recordMeterAt(first.id, at(12), 2500 * MIB, 10);
+      await recordMeterAt(first.id, at(18), 1000 * MIB, 10);
+      await recordMeterAt(second.id, at(18), 2000 * MIB, 10);
+      await recordMeterAt(first.id, new Date(), 1000 * MIB, 10);
+
+      await usage.runJobs(new Date());
+
+      expect(await getUsageRecords()).toEqual([{ day: yesterday, megabyteMonths: 115 }]);
+    });
+
+    it('resumes recording from the last recorded day after a long outage', async () => {
+      await subscribe({
+        startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -11)),
+        currentPeriodStart: new Date(Date.now() - 12 * DAY),
+      });
+
+      await testUtils.createRepository(userId);
+      const today = toUtcDay(new Date());
+
+      for (let offset = -11; offset <= 0; offset++) {
+        await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+      }
+
+      await usage.runJobs(new Date());
+
+      expect(await getUsageRecords()).toHaveLength(11);
+    });
+
+    it('records 0 for a day with no readings on it or the day before, and does not correct it later', async () => {
+      const today = toUtcDay(new Date());
+      await subscribe({ startedAt: startOfUtcDay(addUtcDays(today, -4)) });
+      await testUtils.createRepository(userId);
+      await recordMeter(addUtcDays(today, -4), 1000 * MIB, 10);
+      await recordMeter(addUtcDays(today, -1), 1000 * MIB, 10);
+      await recordMeter(today, 1000 * MIB, 10);
+
+      await usage.runJobs(new Date());
+      await usage.runJobs(new Date());
+
+      expect(await getUsageRecords()).toEqual([
+        { day: addUtcDays(today, -4), megabyteMonths: 33 },
+        { day: addUtcDays(today, -3), megabyteMonths: 33 },
+        { day: addUtcDays(today, -2), megabyteMonths: 0 },
+        { day: addUtcDays(today, -1), megabyteMonths: 33 },
+      ]);
+    });
+
+    it('records the days an ended subscription still covered', async () => {
+      const today = toUtcDay(new Date());
+      await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -2)) });
+      await testUtils.createRepository(userId);
+      for (const offset of [-2, -1, 0]) {
+        await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+      }
+
+      Object.assign(provider.subscriptions.get('sub_1')!, {
+        status: BillingStatus.Inactive,
+        inactiveReason: BillingInactiveReason.Cancelled,
+        endedAt: new Date(startOfUtcDay(addUtcDays(today, -1)).getTime() + 18 * 3_600_000),
+      });
+
+      await deliver({ id: 'evt_ended', type: 'customer.subscription.deleted', subscriptionId: 'sub_1' }).expect(204);
+
+      await usage.runJobs(new Date());
+
+      const recorded = await getUsageRecords();
+      expect(recorded.map(({ day }) => day)).toEqual([addUtcDays(today, -2), addUtcDays(today, -1)]);
+    });
+
+    it('counts usage in the period its noon timestamp falls in', async () => {
+      const today = toUtcDay(new Date());
+      const renewal = new Date(startOfUtcDay(addUtcDays(today, -2)).getTime() + 18 * 3_600_000);
+      await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -3)), currentPeriodStart: renewal });
+      await testUtils.createRepository(userId);
+      for (const offset of [-3, -2, -1, 0]) {
+        await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+      }
+
+      await usage.runJobs(new Date());
+
+      const billing = await getBilling();
+      expect(billing.estimate.megabyteMonths).toBe(33);
+      expect(await getBillingUsage()).toEqual({
+        periods: [expect.objectContaining({ usage: [{ day: addUtcDays(today, -1), megabyteMonths: 33 }] })],
+      });
+    });
+
+    it('lists the usage of earlier periods after the current one, once each', async () => {
+      const today = toUtcDay(new Date());
+      const renewal = startOfUtcDay(addUtcDays(today, -2));
+      const startedAt = startOfUtcDay(addUtcDays(today, -4));
+      await subscribe({ startedAt, currentPeriodStart: renewal });
+      await testUtils.createRepository(userId);
+      for (const offset of [-4, -3, -2, -1, 0]) {
+        await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+      }
+
+      await usage.runJobs(new Date());
+      for (const id of ['in_first', 'in_reissued']) {
+        provider.invoices.set(id, {
+          providerInvoiceId: id,
+          providerSubscriptionId: 'sub_1',
+          status: 'paid',
+          periodStart: startedAt,
+          periodEnd: renewal,
+          subtotal: 0,
+          tax: 0,
+          total: 0,
+          megabyteMonths: 66,
+          currency: 'usd',
+          documentUrl: null,
+        });
+
+        await deliver({ id: `evt_${id}`, type: 'invoice.paid', subscriptionId: 'sub_1', invoiceId: id }).expect(204);
+      }
+
+      const { periods } = await getBillingUsage();
+      expect(periods.map(({ periodStart }: { periodStart: string }) => periodStart)).toEqual([
+        renewal.toISOString(),
+        startedAt.toISOString(),
+      ]);
+
+      expect(periods.map((period: { usage: { day: string }[] }) => period.usage.map(({ day }) => day))).toEqual([
+        [addUtcDays(today, -2), addUtcDays(today, -1)],
+        [addUtcDays(today, -4), addUtcDays(today, -3)],
+      ]);
+    });
+
+    it('does not record a day the meter has not finished', async () => {
+      await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -1)) });
+      await testUtils.createRepository(userId);
+      await recordMeter(addUtcDays(toUtcDay(new Date()), -1), 1000 * MIB, 10);
+
+      await usage.runJobs(new Date());
+
+      expect(await db.selectFrom('billingUsageRecords').selectAll().execute()).toHaveLength(0);
+    });
+
+    it('never charges for storage before the subscription started', async () => {
+      await subscribe({ startedAt: new Date() });
+      await testUtils.createRepository(userId);
+      const today = toUtcDay(new Date());
+      await recordMeter(addUtcDays(today, -1), 1000 * MIB, 10);
+      await recordMeter(today, 1000 * MIB, 10);
+
+      await usage.runJobs(new Date());
+
+      expect(await db.selectFrom('billingUsageRecords').selectAll().execute()).toHaveLength(0);
+    });
+
+    it('resends an unconfirmed report within the provider’s deduplication window under the same identifier', async () => {
+      await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -1)) });
+      await testUtils.createRepository(userId);
+      const today = toUtcDay(new Date());
+      await recordMeter(addUtcDays(today, -1), 1000 * MIB, 10);
+      await recordMeter(today, 1000 * MIB, 10);
+      const now = new Date();
+      provider.now = now;
+      provider.loseUsageReportResponses = true;
+      await usage.runJobs(now);
+
+      provider.loseUsageReportResponses = false;
+      const later = new Date(now.getTime() + 3_600_000);
+      provider.now = later;
+      await usage.runJobs(later);
+
+      const [record] = await db.selectFrom('billingUsageRecords').selectAll().execute();
+      expect(record.reportedAt).not.toBeNull();
+      expect(provider.meterEvents).toHaveLength(1);
+    });
+
+    it('resends the same total when the provider no longer recognises an unconfirmed report', async () => {
+      await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -1)) });
+      await testUtils.createRepository(userId);
+      const today = toUtcDay(new Date());
+      await recordMeter(addUtcDays(today, -1), 1000 * MIB, 10);
+      await recordMeter(today, 1000 * MIB, 10);
+      const now = new Date();
+      provider.now = now;
+      provider.loseUsageReportResponses = true;
+      await usage.runJobs(now);
+      const [unconfirmed] = await db.selectFrom('billingUsageRecords').selectAll().execute();
+      expect(unconfirmed.reportedAt).toBeNull();
+
+      provider.loseUsageReportResponses = false;
+      const nextDay = new Date(now.getTime() + 25 * 3_600_000);
+      provider.now = nextDay;
+      await usage.runJobs(nextDay);
+
+      const [record] = await db.selectFrom('billingUsageRecords').selectAll().execute();
+      expect(record.reportedAt).not.toBeNull();
+      expect(provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths)).toEqual([33, 33]);
+    });
+
+    it('keeps a failed report for the next run', async () => {
+      await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -1)) });
+      await testUtils.createRepository(userId);
+      const today = toUtcDay(new Date());
+      await recordMeter(addUtcDays(today, -1), 1000 * MIB, 10);
+      await recordMeter(today, 1000 * MIB, 10);
+      provider.failUsageReports = true;
+
+      await usage.runJobs(new Date());
+      const [failed] = await db.selectFrom('billingUsageRecords').selectAll().execute();
+      expect(failed).toMatchObject({ reportedAt: null, reportAttempts: 1, lastReportError: 'provider unavailable' });
+
+      provider.failUsageReports = false;
+      await usage.runJobs(new Date());
+      const [reported] = await db.selectFrom('billingUsageRecords').selectAll().execute();
+      expect(reported.reportedAt).not.toBeNull();
+      expect(provider.meterEvents).toHaveLength(1);
     });
   });
 });

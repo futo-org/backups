@@ -2,13 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { Insertable, Kysely, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { inTransaction } from 'src/repositories/transaction.js';
-import { BillingProviderName } from 'src/schema/enum.js';
+import { BillingInactiveReason, BillingProviderName, BillingStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { BillingProviderEventTable } from 'src/schema/tables/billingProviderEvent.table.js';
 import { BillingStatementTable } from 'src/schema/tables/billingStatement.table.js';
 import { BillingStatusChangeTable } from 'src/schema/tables/billingStatusChange.table.js';
 import { BillingSubscriptionTable } from 'src/schema/tables/billingSubscription.table.js';
-import { BillingSubscriptionState } from 'src/types/billing.js';
+import { BillingSubscriptionState, BillingSubscriptionWithCustomer } from 'src/types/billing.js';
 
 @Injectable()
 export class BillingSubscriptionRepository {
@@ -76,6 +76,18 @@ export class BillingSubscriptionRepository {
       .executeTakeFirst();
   }
 
+  getSubscriptionsToReconcile(since: Date): Promise<BillingSubscriptionWithCustomer[]> {
+    return this.db
+      .selectFrom('billingSubscriptions')
+      .innerJoin('billingCustomers', 'billingCustomers.id', 'billingSubscriptions.billingCustomerId')
+      .selectAll('billingSubscriptions')
+      .select(['billingCustomers.userId', 'billingCustomers.providerCustomerId'])
+      .where((eb) =>
+        eb.or([eb('billingSubscriptions.endedAt', 'is', null), eb('billingSubscriptions.endedAt', '>=', since)]),
+      )
+      .execute();
+  }
+
   getStatements(billingCustomerId: string) {
     return this.db
       .selectFrom('billingStatements')
@@ -102,6 +114,16 @@ export class BillingSubscriptionRepository {
       .select(['billingStatements.status', 'billingStatements.provider'])
       .where('billingSubscriptions.billingCustomerId', '=', billingCustomerId)
       .where('billingStatements.providerInvoiceId', '=', providerInvoiceId)
+      .executeTakeFirst();
+  }
+
+  getStatementPeriod(billingSubscriptionId: string, at: Date) {
+    return this.db
+      .selectFrom('billingStatements')
+      .select(['periodStart', 'periodEnd'])
+      .where('billingSubscriptionId', '=', billingSubscriptionId)
+      .where('periodStart', '<=', at)
+      .where('periodEnd', '>', at)
       .executeTakeFirst();
   }
 
@@ -133,5 +155,35 @@ export class BillingSubscriptionRepository {
           .where('billingStatements.syncedAt', '<', statement.syncedAt),
       )
       .execute();
+  }
+
+  inactivatePaymentFailed(failedBefore: Date, reason: string) {
+    return inTransaction(this.db, async (trx) => {
+      const inactivated = await trx
+        .updateTable('billingSubscriptions')
+        .set({ status: BillingStatus.Inactive, inactiveReason: BillingInactiveReason.PaymentFailed })
+        .where('status', '=', BillingStatus.Active)
+        .where('paymentFailedAt', '<=', failedBefore)
+        .returning('id')
+        .execute();
+
+      if (inactivated.length === 0) {
+        return 0;
+      }
+
+      await trx
+        .insertInto('billingStatusChanges')
+        .values(
+          inactivated.map(({ id }) => ({
+            billingSubscriptionId: id,
+            fromStatus: BillingStatus.Active,
+            toStatus: BillingStatus.Inactive,
+            reason,
+          })),
+        )
+        .execute();
+
+      return inactivated.length;
+    });
   }
 }

@@ -43,6 +43,24 @@ export class DatabaseRepository {
     return result as R;
   }
 
+  async tryWithLock(lock: DatabaseLock, callback: () => Promise<void>): Promise<void> {
+    await this.locks.connection().execute(async (connection) => {
+      const { rows } = await sql<{ acquired: boolean }>`SELECT pg_try_advisory_lock(${lock}) AS acquired`.execute(
+        connection,
+      );
+
+      if (!rows[0].acquired) {
+        return;
+      }
+
+      try {
+        await callback();
+      } finally {
+        await this.releaseLock(lock, connection);
+      }
+    });
+  }
+
   private async acquireLock(lock: DatabaseLock, connection: Kysely<DB>, key?: string): Promise<void> {
     const statement =
       key === undefined

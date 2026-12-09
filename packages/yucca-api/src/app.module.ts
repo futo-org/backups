@@ -9,6 +9,7 @@ import {
 } from '@common/server/otel';
 import { Module, Provider } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { KyselyModule } from 'nestjs-kysely';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import { AuthController } from './controllers/auth.controller.js';
@@ -57,6 +58,8 @@ import { BackupNotificationService } from './services/backupNotification.service
 import { BillingService } from './services/billing.service.js';
 import { BillingCheckoutService } from './services/billingCheckout.service.js';
 import { BillingSubscriptionService } from './services/billingSubscription.service.js';
+import { BillingUsageService } from './services/billingUsage.service.js';
+import { BillingUsageJobService } from './services/worker/billingUsageJob.service.js';
 import { ConnectionService } from './services/connection.service.js';
 import { DatabaseService } from './services/database.service.js';
 import { DiscordService } from './services/discord.service.js';
@@ -69,7 +72,7 @@ import { SupportLogService } from './services/supportLog.service.js';
 import { TopologyService } from './services/topology.service.js';
 import { getKyselyConfig } from './utils/database.js';
 
-export const imports = [KyselyModule.forRoot(getKyselyConfig())];
+export const imports = [KyselyModule.forRoot(getKyselyConfig()), ScheduleModule.forRoot()];
 
 export const controllers = [
   AuthController,
@@ -140,6 +143,8 @@ export const providers: Provider[] = [
   BillingService,
   BillingCheckoutService,
   BillingSubscriptionService,
+  BillingUsageService,
+  BillingUsageJobService,
   { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
   { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
   { provide: APP_GUARD, useClass: AuthGuard },

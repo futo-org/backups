@@ -9,7 +9,29 @@ export type BillingSubscriptionState = Omit<
   'id' | 'billingCustomerId' | 'createdAt'
 >;
 
+export type BillingSubscriptionWithCustomer = BillingSubscription & {
+  userId: string | null;
+  providerCustomerId: string;
+};
+
+export type BillingSubscriptionToRecord = BillingSubscriptionWithCustomer & { lastRecordedDay: string | null };
+
+export type RepositoryReading = {
+  repositoryId: string;
+  connectionId: string;
+  connectionType: string;
+  sizeBytes: number;
+  objectCount: number;
+  timestamp: Date;
+};
+
 export type UsageRecord = Omit<Selectable<BillingUsageRecordTable>, 'day'> & { day: string };
+
+export type UnreportedUsage = UsageRecord & {
+  providerCustomerId: string;
+  currentPeriodStart: Date;
+  currentPeriodEnd: Date;
+};
 
 export type CheckoutRequestContext = {
   ipAddress: string | null;
