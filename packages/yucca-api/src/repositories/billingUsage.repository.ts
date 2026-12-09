@@ -101,7 +101,7 @@ export class BillingUsageRepository {
     from: Date,
     until: Date,
     earliestBaselineAt: Date,
-  ): Promise<RepositoryReading[]> {
+  ): Promise<{ opening: RepositoryReading[]; during: RepositoryReading[] }> {
     const readings = this.db
       .selectFrom('repositoryMeterHistory')
       .select([
@@ -129,12 +129,17 @@ export class BillingUsageRepository {
         .execute(),
     ]);
 
-    return [...opening.map((row) => ({ ...row, timestamp: from })), ...during].map((row) => ({
+    const toReading = (row: (typeof during)[number]): RepositoryReading => ({
       ...row,
       sizeBytes: Number(row.sizeBytes),
       objectCount: Number(row.objectCount),
       timestamp: new Date(row.timestamp),
-    }));
+    });
+
+    return {
+      opening: opening.map((row) => toReading({ ...row, timestamp: from })),
+      during: during.map((row) => toReading(row)),
+    };
   }
 
   getUsageRecords(billingSubscriptionId: string, fromDay: string, untilDay: string): Promise<UsageRecord[]> {

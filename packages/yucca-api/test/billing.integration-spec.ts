@@ -1729,7 +1729,7 @@ describe('Billing (e2e)', () => {
       expect(await getUsageRecords()).toHaveLength(11);
     });
 
-    it('records 0 for a day with no readings on it or the day before, and does not correct it later', async () => {
+    it('records 0 for every day with no readings of its own, and does not correct it later', async () => {
       const today = toUtcDay(new Date());
       await subscribe({ startedAt: startOfUtcDay(addUtcDays(today, -4)) });
       await testUtils.createRepository(userId);
@@ -1742,7 +1742,7 @@ describe('Billing (e2e)', () => {
 
       expect(await getUsageRecords()).toEqual([
         { day: addUtcDays(today, -4), megabyteMonths: 33 },
-        { day: addUtcDays(today, -3), megabyteMonths: 33 },
+        { day: addUtcDays(today, -3), megabyteMonths: 0 },
         { day: addUtcDays(today, -2), megabyteMonths: 0 },
         { day: addUtcDays(today, -1), megabyteMonths: 33 },
       ]);

@@ -132,7 +132,13 @@ export class BillingUsageService {
     const latest = new Map<string, RepositoryReading>();
     let peak = 0;
     const earliestBaselineAt = new Date(from.getTime() - MS_PER_DAY);
-    const readings = await this.usage.getRepositoryReadings(userIds, from, until, earliestBaselineAt);
+    const { opening, during } = await this.usage.getRepositoryReadings(userIds, from, until, earliestBaselineAt);
+
+    if (during.length === 0) {
+      return 0;
+    }
+
+    const readings = [...opening, ...during];
 
     for (const [index, reading] of readings.entries()) {
       latest.set(reading.repositoryId, reading);
