@@ -12,7 +12,7 @@
 # https://github.com/nodejs/docker-node/blob/main/docs/BestPractices.md
 # https://pnpm.io/cli/deploy
 
-ARG ALPINE_VERSION=3.23
+ARG ALPINE_VERSION=3.24
 # Pinned alpine runtime base. NOTE: this digest is alpine:3.23's, so it must NOT
 # be appended to the node/golang base tags (which reuse ${ALPINE_VERSION}).
 ARG ALPINE_IMAGE=alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
@@ -31,7 +31,7 @@ RUN find . -type d -name node_modules -prune -exec rm -rf {} + && \
       -delete && \
     find . -type d -empty -delete
 
-FROM node:26.12.1-alpine${ALPINE_VERSION} AS dev
+FROM node:26.15.0-alpine${ALPINE_VERSION} AS dev
 WORKDIR /app
 RUN apk add --no-cache bash && npm install -g pnpm@10.28.1
 ENV NODE_ENV="development"
@@ -47,7 +47,7 @@ RUN pnpm --filter @common/server build
 EXPOSE 3040
 CMD ["pnpm", "--filter", "yucca-metrics-worker", "start:dev"]
 
-FROM node:26.12.1-alpine${ALPINE_VERSION} AS builder
+FROM node:26.15.0-alpine${ALPINE_VERSION} AS builder
 WORKDIR /build-stage
 COPY . ./
 
