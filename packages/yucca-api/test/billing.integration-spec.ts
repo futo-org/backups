@@ -14,6 +14,7 @@ import {
   BillingProviderName,
   BillingRoute,
   BillingStatus,
+  TicketAction,
 } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
@@ -156,6 +157,24 @@ describe('Billing (e2e)', () => {
       .where('userId', '=', userId)
       .executeTakeFirstOrThrow();
     await recordMeterAt(repository.id, new Date(startOfUtcDay(day).getTime() + DAY / 2), sizeBytes, objectCount);
+  };
+
+  const deleteRepository = async (repositoryId: string) => {
+    const ticket = await testUtils.createActiveTicket(userId, repositoryId, TicketAction.DeleteRepository);
+
+    await request(app.getHttpServer())
+      .delete(`/api/repository/${repositoryId}?ticketId=${ticket.id}`)
+      .set('Cookie', `yucca-ticket-token=${ticket.token}`)
+      .expect(200);
+  };
+
+  const deleteConnection = async (connectionId: string) => {
+    const ticket = await testUtils.createActiveConnectionTicket(userId, connectionId);
+
+    await request(app.getHttpServer())
+      .delete(`/api/connections/${connectionId}/with-backups?ticketId=${ticket.id}`)
+      .set('Cookie', `yucca-ticket-token=${ticket.token}`)
+      .expect(204);
   };
 
   const getUsageRecords = async () => {
@@ -1615,6 +1634,71 @@ describe('Billing (e2e)', () => {
       await usage.runJobs(new Date());
 
       expect(await getUsageRecords()).toEqual([{ day: yesterday, megabyteMonths: 66 }]);
+    });
+
+    it('counts the storage a day starts with for a repository deleted before the job runs', async () => {
+      const today = toUtcDay(new Date());
+      const yesterday = addUtcDays(today, -1);
+      await subscribe({ startedAt: startOfUtcDay(yesterday) });
+      const deleted = await testUtils.createRepository(userId, 'Deleted');
+      const kept = await testUtils.createRepository(userId, 'Kept');
+      await recordMeterAt(deleted.id, new Date(startOfUtcDay(yesterday).getTime() - 60_000), 2000 * MIB, 10);
+      await recordMeterAt(deleted.id, new Date(startOfUtcDay(yesterday).getTime() + DAY / 2), 0, 0);
+      await recordMeterAt(kept.id, new Date(startOfUtcDay(today).getTime() + DAY / 2), 0, 0);
+
+      await deleteRepository(deleted.id);
+      await usage.runJobs(new Date());
+
+      expect(await getUsageRecords()).toEqual([{ day: yesterday, megabyteMonths: 66 }]);
+    });
+
+    it('bills a deleted repository on the day it was deleted, and not on later days', async () => {
+      const today = toUtcDay(new Date());
+      const yesterday = addUtcDays(today, -1);
+      const tomorrow = addUtcDays(today, 1);
+      const noon = (day: string) => new Date(startOfUtcDay(day).getTime() + DAY / 2);
+      await subscribe({ startedAt: startOfUtcDay(yesterday) });
+      const deleted = await testUtils.createRepository(userId, 'Deleted');
+      const kept = await testUtils.createRepository(userId, 'Kept');
+      await recordMeterAt(deleted.id, noon(yesterday), 1000 * MIB, 10);
+      await recordMeterAt(deleted.id, new Date(Date.now() - 1000), 1000 * MIB, 10);
+      for (const day of [yesterday, today, tomorrow, addUtcDays(today, 2)]) {
+        await recordMeterAt(kept.id, noon(day), 0, 0);
+      }
+
+      await deleteRepository(deleted.id);
+      await usage.runJobs(noon(addUtcDays(today, 2)));
+
+      expect(await getUsageRecords()).toEqual([
+        { day: yesterday, megabyteMonths: 33 },
+        { day: today, megabyteMonths: 33 },
+        { day: tomorrow, megabyteMonths: 0 },
+      ]);
+    });
+
+    it('bills the repositories of a deleted connection on the day it was deleted, and not on later days', async () => {
+      const today = toUtcDay(new Date());
+      const yesterday = addUtcDays(today, -1);
+      const tomorrow = addUtcDays(today, 1);
+      const noon = (day: string) => new Date(startOfUtcDay(day).getTime() + DAY / 2);
+      await subscribe({ startedAt: startOfUtcDay(yesterday) });
+      const connection = await testUtils.createConnection(userId, 'immich', 'laptop');
+      const deleted = await testUtils.createRepositoryForConnection(userId, connection.id, 'Deleted');
+      const kept = await testUtils.createRepository(userId, 'Kept');
+      await recordMeterAt(deleted.id, noon(yesterday), 1000 * MIB, 10);
+      await recordMeterAt(deleted.id, new Date(Date.now() - 1000), 1000 * MIB, 10);
+      for (const day of [yesterday, today, tomorrow, addUtcDays(today, 2)]) {
+        await recordMeterAt(kept.id, noon(day), 0, 0);
+      }
+
+      await deleteConnection(connection.id);
+      await usage.runJobs(noon(addUtcDays(today, 2)));
+
+      expect(await getUsageRecords()).toEqual([
+        { day: yesterday, megabyteMonths: 33 },
+        { day: today, megabyteMonths: 33 },
+        { day: tomorrow, megabyteMonths: 0 },
+      ]);
     });
 
     it('records the day a subscription starts when it starts before noon', async () => {

@@ -115,7 +115,6 @@ export class BillingUsageRepository {
       .where('repositoryMeterHistory.userId', 'in', userIds);
     const [opening, during] = await Promise.all([
       readings
-        .innerJoin('repositories', 'repositories.id', 'repositoryMeterHistory.repositoryId')
         .distinctOn('repositoryMeterHistory.repositoryId')
         .where('repositoryMeterHistory.timestamp', '>=', earliestBaselineAt)
         .where('repositoryMeterHistory.timestamp', '<', from)
