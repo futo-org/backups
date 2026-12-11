@@ -59,7 +59,6 @@ import { BillingService } from './services/billing.service.js';
 import { BillingCheckoutService } from './services/billingCheckout.service.js';
 import { BillingSubscriptionService } from './services/billingSubscription.service.js';
 import { BillingUsageService } from './services/billingUsage.service.js';
-import { BillingUsageJobService } from './services/worker/billingUsageJob.service.js';
 import { ConnectionService } from './services/connection.service.js';
 import { DatabaseService } from './services/database.service.js';
 import { DiscordService } from './services/discord.service.js';
@@ -70,6 +69,7 @@ import { MetricsService } from './services/metrics.service.js';
 import { RepositoryService } from './services/repository.service.js';
 import { SupportLogService } from './services/supportLog.service.js';
 import { TopologyService } from './services/topology.service.js';
+import { BillingUsageJobService } from './services/worker/billingUsageJob.service.js';
 import { getKyselyConfig } from './utils/database.js';
 
 export const imports = [KyselyModule.forRoot(getKyselyConfig()), ScheduleModule.forRoot()];
