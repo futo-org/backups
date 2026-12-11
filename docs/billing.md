@@ -16,7 +16,7 @@ FUTO Outline. This file covers the API settings it needs.
 - `STRIPE_PUBLISHABLE_KEY`: the `pk_` key the card form loads Stripe with. Required when
   `BILLING_SELF_MANAGED_COUNTRIES` is not empty.
 - `BILLING_STARTS_AT`: the date billing starts, as a UTC date such as `2027-02-01`.
-- `BILLING_SELF_MANAGED_COUNTRIES`: the self-payment countries. Empty by default. An unknown code
+- `BILLING_SELF_MANAGED_COUNTRIES`: the self-payment countries. `US` by default. An unknown code
   stops the API from starting.
 
 Stripe account settings are in

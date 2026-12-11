@@ -12,6 +12,7 @@ const stripe = {
   STRIPE_WEBHOOK_SECRET: 'whsec_1',
   STRIPE_PRICE_ID: 'price_1',
   BILLING_RETURN_URL: 'https://backups.example/billing',
+  STRIPE_PUBLISHABLE_KEY: 'pk_test_1',
 };
 
 describe('billing settings', () => {
@@ -28,14 +29,13 @@ describe('billing settings', () => {
       'STRIPE_WEBHOOK_SECRET',
       'STRIPE_PRICE_ID',
       'BILLING_RETURN_URL',
+      'STRIPE_PUBLISHABLE_KEY',
     ]);
   });
 
   it('needs the publishable key only when some countries pay through the card form', () => {
-    expect(issuePaths({ ...stripe, BILLING_SELF_MANAGED_COUNTRIES: 'US' })).toEqual(['STRIPE_PUBLISHABLE_KEY']);
-    expect(
-      issuePaths({ ...stripe, BILLING_SELF_MANAGED_COUNTRIES: 'US', STRIPE_PUBLISHABLE_KEY: 'pk_test_1' }),
-    ).toEqual([]);
+    expect(issuePaths({ ...stripe, STRIPE_PUBLISHABLE_KEY: '' })).toEqual(['STRIPE_PUBLISHABLE_KEY']);
+    expect(issuePaths({ ...stripe, STRIPE_PUBLISHABLE_KEY: '', BILLING_SELF_MANAGED_COUNTRIES: '' })).toEqual([]);
   });
 
   it('refuses a billing start date without Stripe', () => {
@@ -46,6 +46,10 @@ describe('billing settings', () => {
     const result = parse({ BILLING_REFUSED_COUNTRIES: ' uk, ru ' });
 
     expect(result.data?.BILLING_REFUSED_COUNTRIES).toEqual(['GB', 'RU']);
+  });
+
+  it('defaults the self-payment countries to the United States', () => {
+    expect(parse({}).data?.BILLING_SELF_MANAGED_COUNTRIES).toEqual(['US']);
   });
 
   it.each(['BILLING_REFUSED_COUNTRIES', 'BILLING_SELF_MANAGED_COUNTRIES'])('rejects region groupings in %s', (name) => {
