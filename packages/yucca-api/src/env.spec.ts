@@ -1,6 +1,9 @@
 import { envSchema } from 'src/env.js';
 
-const parse = (overrides: Record<string, string>) => envSchema.safeParse({ ...process.env, ...overrides });
+const shellEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith('STRIPE_') && !name.startsWith('BILLING_')),
+);
+const parse = (overrides: Record<string, string>) => envSchema.safeParse({ ...shellEnv, ...overrides });
 const issuePaths = (overrides: Record<string, string>) =>
   parse(overrides).error?.issues.map(({ path }) => path.join('.')) ?? [];
 
