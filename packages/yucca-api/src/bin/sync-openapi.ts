@@ -1,10 +1,10 @@
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { AppModule } from 'src/app.module.js';
+import { ApiModule } from 'src/modules/api.module.js';
 import { useSwagger } from 'src/utils/openapi.js';
 
 async function main() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { preview: true });
+  const app = await NestFactory.create<NestExpressApplication>(ApiModule, { preview: true });
   app.setGlobalPrefix('/api');
   useSwagger(app, { write: true });
   await app.close();

@@ -4,7 +4,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { controllers, imports, providers } from '../src/app.module.js';
+import { controllers, imports, providers } from '../src/modules/api.module.js';
 import { newMetricServiceMock } from './mocks.js';
 import { testUtils } from './testUtils.js';
 

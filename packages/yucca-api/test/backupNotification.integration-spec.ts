@@ -4,10 +4,10 @@ import { jest } from '@jest/globals';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
-import { BackupNotificationService } from 'src/services/backupNotification.service.js';
+import { BackupNotificationService } from 'src/services/api/backupNotification.service.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { controllers, imports, providers } from '../src/app.module.js';
+import { controllers, imports, providers } from '../src/modules/api.module.js';
 import { newMetricServiceMock } from './mocks.js';
 import { testUtils } from './testUtils.js';
 
