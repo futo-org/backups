@@ -117,24 +117,26 @@ export class BillingCheckoutService {
     });
   }
 
-  async finishPayment(userId: string, dto: BillingPaymentFinishRequestDto) {
+  finishPayment(userId: string, dto: BillingPaymentFinishRequestDto) {
     this.billing.ensureEnabled();
-    const { sub } = await this.getUser(userId);
-    const subscription = await this.provider.getSubscription(dto.subscription);
+    return this.database.withLock(DatabaseLock.UserBilling, userId, async () => {
+      const { sub } = await this.getUser(userId);
+      const subscription = await this.provider.getSubscription(dto.subscription);
 
-    if (subscription?.sub !== sub || !subscription.billingCountry) {
-      throw new NotFoundException('This checkout does not belong to your account');
-    }
+      if (subscription?.sub !== sub || !subscription.billingCountry) {
+        throw new NotFoundException('This checkout does not belong to your account');
+      }
 
-    let result;
+      let result;
 
-    try {
-      result = await this.provider.finishPayment(dto.subscription);
-    } catch (error) {
-      throw toHttpError(error);
-    }
+      try {
+        result = await this.provider.finishPayment(dto.subscription);
+      } catch (error) {
+        throw toHttpError(error);
+      }
 
-    return this.settle(result);
+      return this.settle(result);
+    });
   }
 
   async closeCheckoutsToJoinFamily(userId: string) {
