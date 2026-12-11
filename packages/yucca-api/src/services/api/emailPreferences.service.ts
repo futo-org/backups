@@ -2,7 +2,7 @@ import { verifyUnsubscribeToken } from '@common/server/email';
 import { LoggerRepository } from '@common/server/otel';
 import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { EmailSubscriptionDto, parseResendWebhookEvent } from 'src/dto/api/email.dto.js';
-import { env } from 'src/env.js';
+import { apiEnv } from 'src/env.api.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
 import { SvixHeaders, verifySvixSignature } from 'src/utils/svix.js';
 
@@ -28,10 +28,10 @@ export class EmailPreferencesService {
   }
 
   async handleResendWebhook(headers: SvixHeaders, rawBody: Buffer | undefined): Promise<void> {
-    if (!env.RESEND_WEBHOOK_SECRET) {
+    if (!apiEnv.RESEND_WEBHOOK_SECRET) {
       throw new NotFoundException();
     }
-    if (!rawBody || !verifySvixSignature(headers, rawBody, env.RESEND_WEBHOOK_SECRET)) {
+    if (!rawBody || !verifySvixSignature(headers, rawBody, apiEnv.RESEND_WEBHOOK_SECRET)) {
       throw new UnauthorizedException('Invalid webhook signature');
     }
 
@@ -52,10 +52,10 @@ export class EmailPreferencesService {
   }
 
   private emailFor(token: string): string {
-    if (!env.EMAIL_UNSUBSCRIBE_SECRET) {
+    if (!apiEnv.EMAIL_UNSUBSCRIBE_SECRET) {
       throw new NotFoundException('Email preferences are not configured');
     }
-    const email = verifyUnsubscribeToken(token, env.EMAIL_UNSUBSCRIBE_SECRET);
+    const email = verifyUnsubscribeToken(token, apiEnv.EMAIL_UNSUBSCRIBE_SECRET);
     if (!email) {
       throw new BadRequestException('This unsubscribe link is invalid');
     }

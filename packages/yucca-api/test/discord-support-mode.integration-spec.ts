@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DiscordInternalController } from 'src/controllers/api/discordInternal.controller.js';
-import { env } from 'src/env.js';
+import { apiEnv } from 'src/env.api.js';
 import { CryptoRepository } from 'src/repositories/crypto.repository.js';
 import { DiscordRepository } from 'src/repositories/discord.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
@@ -28,19 +28,19 @@ describe('Discord ticket support mode (integration)', () => {
   const enable = (threadId: string, discordUserId = 'customer-1') =>
     request(app.getHttpServer())
       .put(`/api/internal/discord/support-mode/${threadId}`)
-      .set('X-Internal-Secret', env.INTERNAL_SECRET)
+      .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
       .send({ discordUserId });
 
   const disable = (threadId: string) =>
     request(app.getHttpServer())
       .delete(`/api/internal/discord/support-mode/${threadId}`)
-      .set('X-Internal-Secret', env.INTERNAL_SECRET)
+      .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
       .expect(204);
 
   const listTickets = async () => {
     const { body } = await request(app.getHttpServer())
       .get('/api/internal/discord/support-mode')
-      .set('X-Internal-Secret', env.INTERNAL_SECRET)
+      .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
       .expect(200);
     return body as unknown;
   };

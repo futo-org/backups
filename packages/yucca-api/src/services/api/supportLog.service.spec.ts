@@ -1,6 +1,6 @@
 import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
-import { env } from 'src/env.js';
+import { apiEnv } from 'src/env.api.js';
 import { SupportLogService } from 'src/services/api/supportLog.service.js';
 import { Mocks, newMocks } from '../../../test/mocks.js';
 
@@ -34,7 +34,7 @@ describe(SupportLogService.name, () => {
   let mocks: Mocks;
 
   beforeEach(() => {
-    env.SUPPORT_LOGS_URL = 'https://support-logs.example/';
+    apiEnv.SUPPORT_LOGS_URL = 'https://support-logs.example/';
     mocks = newMocks();
     sut = new SupportLogService(mocks.supportLogSession as never, mocks.jwt as never, mocks.wideContext as never);
     mocks.jwt.sign.mockReturnValue('signed-token' as never);
@@ -68,7 +68,7 @@ describe(SupportLogService.name, () => {
     });
 
     it('refuses to open sessions when no streamer is configured', async () => {
-      env.SUPPORT_LOGS_URL = '';
+      apiEnv.SUPPORT_LOGS_URL = '';
 
       await expect(
         sut.createSession(auth, { jobId: 'job-1', jobName: 'RepositoryBackup', includesPaths: false }),

@@ -26,7 +26,7 @@ import { RepositoryController } from 'src/controllers/api/repository.controller.
 import { ResendWebhookController } from 'src/controllers/api/resendWebhook.controller.js';
 import { SupportLogController } from 'src/controllers/api/supportLog.controller.js';
 import { SupportLogInternalController } from 'src/controllers/api/supportLogInternal.controller.js';
-import { env } from 'src/env.js';
+import { apiEnv } from 'src/env.api.js';
 import { AuthGuard } from 'src/middleware/auth.guard.js';
 import { BackupNotificationRepository } from 'src/repositories/backupNotification.repository.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
@@ -102,9 +102,9 @@ export const providers: Provider[] = [
     provide: JwtRepository,
     useFactory: () =>
       new JwtRepository({
-        es256PrivateKey: env.JWT_PRIVATE_KEY,
-        hybridPrivateKey: env.JWT_HYBRID_PRIVATE_KEY,
-        expiresIn: env.JWT_EXPIRES_IN,
+        es256PrivateKey: apiEnv.JWT_PRIVATE_KEY,
+        hybridPrivateKey: apiEnv.JWT_HYBRID_PRIVATE_KEY,
+        expiresIn: apiEnv.JWT_EXPIRES_IN,
       }),
   },
   TopologyRepository,

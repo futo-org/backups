@@ -20,7 +20,7 @@ import {
   FamilyResponseDto,
 } from 'src/dto/api/family.dto.js';
 import { DatabaseLock } from 'src/enum.js';
-import { env } from 'src/env.js';
+import { apiEnv } from 'src/env.api.js';
 import { BillingAccountRepository, Membership } from 'src/repositories/billingAccount.repository.js';
 import { CryptoRepository } from 'src/repositories/crypto.repository.js';
 import { DatabaseRepository } from 'src/repositories/database.repository.js';
@@ -215,7 +215,7 @@ export class FamilyService {
 }
 
 const familyInviteUrl = (token: string) => {
-  const url = new URL('/family/join', new URL(env.OIDC_REDIRECT_URI).origin);
+  const url = new URL('/family/join', new URL(apiEnv.OIDC_REDIRECT_URI).origin);
   url.searchParams.set('token', token);
   return url.href;
 };

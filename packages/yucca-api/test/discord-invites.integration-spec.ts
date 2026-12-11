@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DiscordInternalController } from 'src/controllers/api/discordInternal.controller.js';
-import { env } from 'src/env.js';
+import { apiEnv } from 'src/env.api.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { CryptoRepository } from 'src/repositories/crypto.repository.js';
 import { DiscordRepository } from 'src/repositories/discord.repository.js';
@@ -172,7 +172,7 @@ class TrackingUserRepository extends UserRepository {
 
 describe('Discord invite reservations (integration)', () => {
   const schema = `discord_invites_${randomUUID().replaceAll('-', '')}`;
-  const recyclingEnabled = env.DISCORD_INVITE_RECYCLING_ENABLED;
+  const recyclingEnabled = apiEnv.DISCORD_INVITE_RECYCLING_ENABLED;
   let adminDb: Kysely<DB>;
   let db: Kysely<DB>;
   let discord: DiscordRepository;
@@ -253,12 +253,12 @@ describe('Discord invite reservations (integration)', () => {
   }, 30_000);
 
   beforeEach(async () => {
-    env.DISCORD_INVITE_RECYCLING_ENABLED = true;
+    apiEnv.DISCORD_INVITE_RECYCLING_ENABLED = true;
     await fixtures.reset();
   });
 
   afterAll(async () => {
-    env.DISCORD_INVITE_RECYCLING_ENABLED = recyclingEnabled;
+    apiEnv.DISCORD_INVITE_RECYCLING_ENABLED = recyclingEnabled;
     await app?.close();
     await db?.destroy();
     await sql`DROP SCHEMA ${sql.id(schema)} CASCADE`.execute(adminDb);
@@ -499,7 +499,7 @@ describe('Discord invite reservations (integration)', () => {
   });
 
   it('preserves a tokenless legacy in-flight reservation until recycling is explicitly enabled', async () => {
-    env.DISCORD_INVITE_RECYCLING_ENABLED = false;
+    apiEnv.DISCORD_INVITE_RECYCLING_ENABLED = false;
     const batch = await createBatch();
     const reservation = await claim('customer-1', batch.id);
     await fixtures.consumeLegacyToken(reservation.request.code);
@@ -510,19 +510,19 @@ describe('Discord invite reservations (integration)', () => {
     expect(status).toMatchObject({ remaining: 0 });
     expect(replacement).toEqual({ status: 'exhausted' });
     expect(await fixtures.getClaim('customer-1')).toBeDefined();
-    env.DISCORD_INVITE_RECYCLING_ENABLED = true;
+    apiEnv.DISCORD_INVITE_RECYCLING_ENABLED = true;
     expect(await discord.getInviteBatch(batch.id)).toMatchObject({ remaining: 1 });
     expect(await fixtures.getClaim('customer-1')).toBeUndefined();
   });
 
   it('enables claim-time cleanup only after recycling is activated', async () => {
-    env.DISCORD_INVITE_RECYCLING_ENABLED = false;
+    apiEnv.DISCORD_INVITE_RECYCLING_ENABLED = false;
     const batch = await createBatch();
     const reservation = await claim('customer-1', batch.id);
     await fixtures.consumeLegacyToken(reservation.request.code);
     expect(await reserve('customer-2', batch.id)).toEqual({ status: 'exhausted' });
 
-    env.DISCORD_INVITE_RECYCLING_ENABLED = true;
+    apiEnv.DISCORD_INVITE_RECYCLING_ENABLED = true;
     const replacement = await claim('customer-2', batch.id);
 
     expect(replacement.remaining).toBe(0);
@@ -759,7 +759,7 @@ describe('Discord invite reservations (integration)', () => {
 
     const response = await request(app.getHttpServer())
       .get('/api/internal/discord/invite-batches')
-      .set('X-Internal-Secret', env.INTERNAL_SECRET)
+      .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
       .expect(200);
 
     expect(response.body.items).toHaveLength(3);
@@ -773,15 +773,15 @@ describe('Discord invite reservations (integration)', () => {
     expect(await fixtures.getClaim('customer-1')).toBeUndefined();
     await request(app.getHttpServer())
       .get(`/api/internal/discord/invite-batches/${expiredBatch.id}`)
-      .set('X-Internal-Secret', env.INTERNAL_SECRET)
+      .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
       .expect(200);
     await request(app.getHttpServer())
       .get(`/api/internal/discord/invite-batches/${randomUUID()}`)
-      .set('X-Internal-Secret', env.INTERNAL_SECRET)
+      .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
       .expect(404);
     await request(app.getHttpServer())
       .get('/api/internal/discord/invite-batches/invalid')
-      .set('X-Internal-Secret', env.INTERNAL_SECRET)
+      .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
       .expect(400);
     await request(app.getHttpServer()).get('/api/internal/discord/invite-batches').expect(401);
   });

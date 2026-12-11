@@ -1,7 +1,7 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Request } from 'express';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { env } from 'src/env.js';
+import { apiEnv } from 'src/env.api.js';
 
 export const INTERNAL_SECRET_HEADER = 'x-internal-secret';
 
@@ -13,9 +13,9 @@ export class InternalGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<Request>();
     const secret = request.headers[INTERNAL_SECRET_HEADER];
     if (
-      !env.INTERNAL_SECRET ||
+      !apiEnv.INTERNAL_SECRET ||
       typeof secret !== 'string' ||
-      !timingSafeEqual(digest(secret), digest(env.INTERNAL_SECRET))
+      !timingSafeEqual(digest(secret), digest(apiEnv.INTERNAL_SECRET))
     ) {
       throw new UnauthorizedException();
     }

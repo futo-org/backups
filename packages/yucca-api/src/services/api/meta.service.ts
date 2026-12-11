@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { MetaResponseDto } from 'src/dto/api/meta.dto.js';
-import { env } from 'src/env.js';
+import { apiEnv } from 'src/env.api.js';
 import { SettingsRepository } from 'src/repositories/settings.repository.js';
 import { TopologyRepository } from 'src/repositories/topology.repository.js';
 import { DEFAULT_CONFIG } from 'src/utils/settings.js';
@@ -17,7 +17,7 @@ export class MetaService {
     const topology = this.topology.get();
 
     return {
-      api_root: env.API_ROOT,
+      api_root: apiEnv.API_ROOT,
       config: { ...DEFAULT_CONFIG, ...overrides['global'] },
       default_site: topology.default_site,
       sites: topology.sites.map((site) => ({

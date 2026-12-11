@@ -23,7 +23,7 @@ import {
 } from 'src/dto/api/auth.dto.js';
 import { TicketCreateRequestDto, TicketCreateResponseDto, TicketDto } from 'src/dto/api/ticket.dto.js';
 import { CookieName, DeviceFlowEventType, DeviceFlowFailureReason, DeviceFlowPollStatus } from 'src/enum.js';
-import { env } from 'src/env.js';
+import { apiEnv } from 'src/env.api.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { CryptoRepository } from 'src/repositories/crypto.repository.js';
 import { InviteCodeRepository } from 'src/repositories/inviteCode.repository.js';
@@ -99,7 +99,7 @@ export class AuthService {
   }
 
   async oidcCallback(request: Request): Promise<{ redirectTo: string; accessToken: string }> {
-    const redirectUri = new URL(env.OIDC_REDIRECT_URI);
+    const redirectUri = new URL(apiEnv.OIDC_REDIRECT_URI);
     const url = new URL(`${redirectUri.origin}${request.originalUrl}`);
 
     const error = url.searchParams.get('error');
@@ -183,7 +183,7 @@ export class AuthService {
       repositoryId: dto.repositoryId,
       connectionId: dto.connectionId,
       action: dto.action,
-      expiresAt: new Date(Date.now() + env.TICKET_TTL.toMillis()),
+      expiresAt: new Date(Date.now() + apiEnv.TICKET_TTL.toMillis()),
     });
 
     const { redirectTo } = await this.oidc.authorizeTicket(oidcState, oidcCodeVerifier, auth.email);
@@ -202,7 +202,7 @@ export class AuthService {
   }
 
   async ticketCallback(request: Request): Promise<{ token: string; redirectTo: string }> {
-    const redirectUri = new URL(env.OIDC_TICKET_REDIRECT_URI);
+    const redirectUri = new URL(apiEnv.OIDC_TICKET_REDIRECT_URI);
     const url = new URL(`${redirectUri.origin}${request.originalUrl}`);
 
     if (url.searchParams.has('error')) {
