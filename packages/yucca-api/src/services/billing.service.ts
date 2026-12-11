@@ -2,14 +2,13 @@ import { FAMILY_REJOIN_WAIT_DAYS } from '@common/server';
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { BILLING_GRACE_PERIOD_DAYS, BILLING_RETENTION_DAYS } from 'src/constants.js';
 import { BillingDto, BillingUsageDto } from 'src/dto/billing.dto.js';
-import { env } from 'src/env.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
-import { isBackupAllowed, isBillingRequired, isOpen, isPaymentFailed } from 'src/utils/billing.js';
+import { isBackupAllowed, isBillingRequired, isOpen } from 'src/utils/billing.js';
 import {
   addUtcDays,
   amountForMegabyteMonths,
