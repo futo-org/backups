@@ -15,3 +15,9 @@ export const SECONDS_PER_MONTH = (365.25 / 12) * SECONDS_PER_DAY;
 export const INVITE_TTL = Duration.fromObject({ days: 14 });
 export const REGION_GROUPINGS = new Set(['EU', 'EZ', 'QO', 'UN', 'XA', 'XB', 'ZZ']);
 export const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+
+export const INVITE_SOURCES = ['discord', 'email', 'other'] as const;
+export const INVITE_STATES = ['staged', 'invited', 'used'] as const;
+
+export type InviteSource = (typeof INVITE_SOURCES)[number];
+export type InviteState = (typeof INVITE_STATES)[number];

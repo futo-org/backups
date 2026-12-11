@@ -14,7 +14,8 @@
     "test": "NODE_OPTIONS='--experimental-vm-modules' jest",
     "test:cov": "NODE_OPTIONS='--experimental-vm-modules' jest --coverage",
     "test:debug": "node --experimental-vm-modules --inspect-brk node_modules/.bin/jest --runInBand",
-    "test:integration": "NODE_OPTIONS='--experimental-vm-modules' jest --config ./test/jest-integration.json --runInBand"
+    "test:integration": "NODE_OPTIONS='--experimental-vm-modules' jest --config ./test/jest-integration.json --runInBand",
+    "test:integration:worker": "NODE_OPTIONS='--experimental-vm-modules' jest --config ./test/jest-integration.json --runInBand --testPathIgnorePatterns /node_modules/ -- test/worker/"
   },
   "files": [
     "dist"
@@ -29,6 +30,7 @@
     "@nestjs/schedule": "catalog:",
     "@nestjs/swagger": "catalog:",
     "@opentelemetry/api": "catalog:",
+    "aws4fetch": "catalog:",
     "cookie": "catalog:",
     "event-iterator": "catalog:",
     "kysely": "catalog:",
