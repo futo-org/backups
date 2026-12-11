@@ -7112,12 +7112,12 @@ namespace FutoBackups.YuccaApi
                 throw new System.Text.Json.JsonException("Unexpected JsonTokenType.Null");
             }
 
-            return System.DateTimeOffset.Parse(dateTime);
+            return System.DateTimeOffset.Parse(dateTime, System.Globalization.CultureInfo.InvariantCulture);
         }
 
         public override void Write(System.Text.Json.Utf8JsonWriter writer, System.DateTimeOffset value, System.Text.Json.JsonSerializerOptions options)
         {
-            writer.WriteStringValue(value.ToString("yyyy-MM-dd"));
+            writer.WriteStringValue(value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
         }
     }
 
