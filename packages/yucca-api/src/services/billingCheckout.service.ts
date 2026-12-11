@@ -459,7 +459,7 @@ export class BillingCheckoutService {
       return { customer: existing, sub: user.sub };
     }
 
-    const providerCustomerId = await this.provider.findOrCreateCustomer({ sub: user.sub });
+    const providerCustomerId = await this.provider.findOrCreateCustomer({ sub: user.sub, email: user.email });
     const customer = await this.customers.createCustomer({ userId, provider: this.provider.name, providerCustomerId });
 
     return { customer, sub: user.sub };

@@ -136,8 +136,8 @@ describe(BillingProviderStripeRepository.name, () => {
     jest.restoreAllMocks();
   });
 
-  it("uses the oldest customer tagged with the account's sub", async () => {
-    respondTo({
+  it("uses the oldest customer tagged with the account's sub, without changing its email", async () => {
+    const fetch = respondTo({
       '/v1/customers/search': {
         object: 'search_result',
         data: [
@@ -147,7 +147,24 @@ describe(BillingProviderStripeRepository.name, () => {
       },
     });
 
-    await expect(new BillingProviderStripeRepository().findOrCreateCustomer({ sub: 'sub-1' })).resolves.toBe('cus_old');
+    await expect(
+      new BillingProviderStripeRepository().findOrCreateCustomer({ sub: 'sub-1', email: 'user@example.com' }),
+    ).resolves.toBe('cus_old');
+    expect(postedPaths(fetch)).toEqual([]);
+  });
+
+  it("creates a customer with the account's sub and email when none is tagged", async () => {
+    const fetch = respondTo({
+      '/v1/customers/search': { object: 'search_result', data: [] },
+      '/v1/customers': { id: 'cus_1', created: 1 },
+    });
+
+    await expect(
+      new BillingProviderStripeRepository().findOrCreateCustomer({ sub: 'sub-1', email: 'user@example.com' }),
+    ).resolves.toBe('cus_1');
+
+    const [, init] = fetch.mock.calls.find(([url]) => new URL(String(url)).pathname === '/v1/customers')!;
+    expect(new URLSearchParams(String(init?.body)).get('email')).toBe('user@example.com');
   });
 
   it("takes the billing country from the subscription's own metadata, not the customer's address", async () => {

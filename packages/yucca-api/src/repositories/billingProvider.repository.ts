@@ -2,6 +2,7 @@ import type { BillingInactiveReason, BillingProviderName, BillingRoute, BillingS
 
 export type ProviderCustomerRequest = {
   sub: string;
+  email: string;
 };
 
 export type ProviderCheckoutRequest = {

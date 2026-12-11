@@ -52,14 +52,14 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
     return env.STRIPE_SECRET_KEY !== '';
   }
 
-  async findOrCreateCustomer({ sub }: ProviderCustomerRequest): Promise<string> {
+  async findOrCreateCustomer({ sub, email }: ProviderCustomerRequest): Promise<string> {
     const query = `metadata['sub']:'${sub.replaceAll('\\', '\\\\').replaceAll("'", String.raw`\'`)}'`;
     const found = await this.stripe.customers.search({ query, limit: 10 });
     let [customer] = found.data.toSorted((a, b) => a.created - b.created);
 
     if (!customer) {
       customer = await this.stripe.customers.create(
-        { metadata: { sub } },
+        { email, metadata: { sub } },
         { idempotencyKey: createIdempotencyKey('customer', sub) },
       );
     }
