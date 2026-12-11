@@ -1909,6 +1909,9 @@ describe('Billing (e2e)', () => {
       await recordMeter(today, 1000 * MIB, 10);
 
       await usage.runJobs(new Date());
+      await recordMeter(addUtcDays(today, -3), 1000 * MIB, 10);
+      await recordMeter(addUtcDays(today, -2), 1000 * MIB, 10);
+      await recordMeter(today, 1000 * MIB, 10);
       await usage.runJobs(new Date());
 
       expect(await getUsageRecords()).toEqual([
