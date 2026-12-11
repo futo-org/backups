@@ -731,13 +731,15 @@ describe('Billing (e2e)', () => {
 
     it('applies a redelivered event whose first delivery failed', async () => {
       await subscribe();
+      Object.assign(provider.subscriptions.get('sub_1')!, unpaid);
       const outage = jest.spyOn(provider, 'getSubscription').mockRejectedValueOnce(new Error('provider unavailable'));
       await deliver({ id: 'evt_retry', type: 'customer.subscription.created', subscriptionId: 'sub_1' }).expect(500);
       outage.mockRestore();
+      expect(await getBilling()).toMatchObject({ status: BillingStatus.Active });
 
       await deliver({ id: 'evt_retry', type: 'customer.subscription.created', subscriptionId: 'sub_1' }).expect(204);
 
-      expect(await getBilling()).toMatchObject({ status: BillingStatus.Active });
+      expect(await getBilling()).toMatchObject({ status: BillingStatus.Inactive });
       expect(await db.selectFrom('billingProviderEvents').select('providerEventId').execute()).toContainEqual({
         providerEventId: 'evt_retry',
       });
