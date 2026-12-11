@@ -84,13 +84,13 @@ export class BillingCheckoutService {
     });
   }
 
-  pay(userId: string, dto: BillingPaymentRequestDto, context: CheckoutRequestContext) {
+  async pay(userId: string, dto: BillingPaymentRequestDto, context: CheckoutRequestContext) {
     this.billing.ensureEnabled();
     if (routeForCountry(dto.country) !== BillingRoute.SelfManaged) {
       throw new UnprocessableEntityException(`Pay for ${countryName(dto.country)} through Stripe's page`);
     }
 
-    return this.database.withLock(DatabaseLock.UserBilling, userId, async () => {
+    const payment = await this.database.withLock(DatabaseLock.UserBilling, userId, async () => {
       await this.refuseIfFamilyMember(userId);
       const { customer, sub } = await this.getOrCreateCustomer(userId);
       await this.refuseIfSubscribed(customer.id);
@@ -113,13 +113,15 @@ export class BillingCheckoutService {
       }
 
       await this.recordTaxEvidence(customer.id, dto.country, card, context);
-      return this.settle(result);
+      return result;
     });
+
+    return this.settle(payment);
   }
 
-  finishPayment(userId: string, dto: BillingPaymentFinishRequestDto) {
+  async finishPayment(userId: string, dto: BillingPaymentFinishRequestDto) {
     this.billing.ensureEnabled();
-    return this.database.withLock(DatabaseLock.UserBilling, userId, async () => {
+    const payment = await this.database.withLock(DatabaseLock.UserBilling, userId, async () => {
       const { sub } = await this.getUser(userId);
       const subscription = await this.provider.getSubscription(dto.subscription);
 
@@ -135,8 +137,10 @@ export class BillingCheckoutService {
         throw toHttpError(error);
       }
 
-      return this.settle(result);
+      return result;
     });
+
+    return this.settle(payment);
   }
 
   async closeCheckoutsToJoinFamily(userId: string) {
@@ -250,9 +254,9 @@ export class BillingCheckoutService {
     });
   }
 
-  retryPayment(userId: string) {
+  async retryPayment(userId: string) {
     this.billing.ensureEnabled();
-    return this.database.withLock(DatabaseLock.UserBilling, userId, async () => {
+    const providerSubscriptionId = await this.database.withLock(DatabaseLock.UserBilling, userId, async () => {
       const subscription = await this.subscriptions.getLatestSubscriptionByUser(userId);
 
       if (!isOpen(subscription)) {
@@ -260,11 +264,14 @@ export class BillingCheckoutService {
       }
 
       await this.collect(subscription.providerSubscriptionId);
-      return this.billing.getStatus(userId);
+      return subscription.providerSubscriptionId;
     });
+
+    await this.billingSubscriptions.syncSubscription(providerSubscriptionId, 'payment retried');
+    return this.billing.getStatus(userId);
   }
 
-  private withSelfManagedSubscription(
+  private async withSelfManagedSubscription(
     userId: string,
     changeCard: (
       subscription: BillingSubscription & { billingCountry: string },
@@ -272,7 +279,7 @@ export class BillingCheckoutService {
     ) => Promise<ProviderPaymentMethodResult>,
   ) {
     this.billing.ensureEnabled();
-    return this.database.withLock(DatabaseLock.UserBilling, userId, async () => {
+    const change = await this.database.withLock(DatabaseLock.UserBilling, userId, async () => {
       const customer = await this.customers.getCustomerByUser(userId);
       const subscription = customer ? await this.subscriptions.getLatestSubscription(customer.id) : undefined;
 
@@ -294,13 +301,23 @@ export class BillingCheckoutService {
         throw toHttpError(error);
       }
 
-      if (result.status === 'requires_action') {
-        return { status: result.status, setupIntent: result.setupIntentId, clientSecret: result.clientSecret };
+      if (result.status !== 'requires_action') {
+        await this.collect(subscription.providerSubscriptionId);
       }
 
-      await this.collect(subscription.providerSubscriptionId);
-      return { status: result.status, setupIntent: result.setupIntentId, clientSecret: null };
+      return { result, providerSubscriptionId: subscription.providerSubscriptionId };
     });
+
+    if (change.result.status === 'requires_action') {
+      return {
+        status: change.result.status,
+        setupIntent: change.result.setupIntentId,
+        clientSecret: change.result.clientSecret,
+      };
+    }
+
+    await this.billingSubscriptions.syncSubscription(change.providerSubscriptionId, 'payment retried');
+    return { status: change.result.status, setupIntent: change.result.setupIntentId, clientSecret: null };
   }
 
   private async collect(providerSubscriptionId: string) {
@@ -309,8 +326,6 @@ export class BillingCheckoutService {
     } catch (error) {
       throw toHttpError(error);
     }
-
-    await this.billingSubscriptions.syncSubscription(providerSubscriptionId, 'payment retried');
   }
 
   private async findPaymentInProgress(providerCustomerId: string, confirmationToken?: string) {

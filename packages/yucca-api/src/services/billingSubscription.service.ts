@@ -163,19 +163,21 @@ export class BillingSubscriptionService {
     await this.syncSubscription(subscription.providerSubscriptionId, 'scheduled cancellation undone');
   }
 
-  syncStatement(providerInvoiceId: string) {
+  async syncStatement(providerInvoiceId: string) {
+    const { providerSubscriptionId } = await this.provider.getInvoice(providerInvoiceId);
+
+    if (!providerSubscriptionId) {
+      return;
+    }
+
+    const subscription = await this.syncSubscription(providerSubscriptionId, 'invoice update');
+
+    if (!subscription) {
+      return;
+    }
+
     return this.database.withLock(DatabaseLock.BillingStatementSync, providerInvoiceId, async () => {
       const invoice = await this.provider.getInvoice(providerInvoiceId);
-
-      if (!invoice.providerSubscriptionId) {
-        return;
-      }
-
-      const subscription = await this.syncSubscription(invoice.providerSubscriptionId, 'invoice update');
-
-      if (!subscription) {
-        return;
-      }
 
       await this.subscriptions.saveStatement({
         billingSubscriptionId: subscription.id,

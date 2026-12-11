@@ -859,6 +859,34 @@ describe('Billing (e2e)', () => {
       );
     });
 
+    it('records every invoice when more arrive at once than the database has lock connections', async () => {
+      await subscribe();
+      const invoiceIds = Array.from({ length: 12 }, (_, index) => `in_${index + 1}`);
+
+      for (const providerInvoiceId of invoiceIds) {
+        provider.invoices.set(providerInvoiceId, {
+          providerInvoiceId,
+          providerSubscriptionId: 'sub_1',
+          status: 'paid',
+          periodStart: new Date(Date.now() - 40 * DAY),
+          periodEnd: new Date(Date.now() - 10 * DAY),
+          subtotal: 0,
+          tax: 0,
+          total: 0,
+          megabyteMonths: 0,
+          currency: 'usd',
+          documentUrl: null,
+        });
+      }
+
+      await Promise.all(
+        invoiceIds.map((invoiceId) => deliver({ id: `evt_${invoiceId}`, type: 'invoice.paid', invoiceId }).expect(204)),
+      );
+
+      const statements = await db.selectFrom('billingStatements').select('providerInvoiceId').execute();
+      expect(statements.map(({ providerInvoiceId }) => providerInvoiceId).toSorted()).toEqual(invoiceIds.toSorted());
+    });
+
     it('keeps a statement for each invoice with the usage it covers', async () => {
       await subscribe();
       provider.invoices.set('in_1', {
