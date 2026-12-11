@@ -72,4 +72,9 @@ export type ModuleConfig = {
   databaseHooks?: DatabaseHooks;
 
   immichIntegration?: ImmichIntegration;
+
+  host?: {
+    app: string;
+    version: string;
+  };
 };
