@@ -21,7 +21,7 @@ import { BillingSubscriptionService } from 'src/services/billingSubscription.ser
 import { BillingUsageService } from 'src/services/billingUsage.service.js';
 import { BillingUsageJobService } from 'src/services/worker/billingUsageJob.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
-import { addUtcDays, startOfUtcDay, toUtcDay } from 'src/utils/usageMath.js';
+import { addUtcDays, dayMegabyteMonths, startOfUtcDay, toUtcDay } from 'src/utils/usageMath.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { controllers, imports, providers } from '../src/app.module.js';
@@ -1882,16 +1882,22 @@ describe('Billing (e2e)', () => {
         currentPeriodStart: new Date(Date.now() - 12 * DAY),
       });
 
-      await testUtils.createRepository(userId);
+      const repository = await testUtils.createRepository(userId);
       const today = toUtcDay(new Date());
-
-      for (let offset = -11; offset <= 0; offset++) {
-        await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+      const days = Array.from({ length: 11 }, (_, index) => addUtcDays(today, index - 11));
+      const sizeOn = (index: number) => (index + 1) * 1000 * MIB;
+      for (const [index, day] of days.entries()) {
+        await recordMeter(day, sizeOn(index), 10);
       }
 
+      await usage.runJobs(new Date(Date.now() - 5 * DAY));
+      await recordMeterAt(repository.id, new Date(startOfUtcDay(days[0]).getTime() + (DAY * 3) / 4), 50_000 * MIB, 10);
+      await recordMeter(today, 1000 * MIB, 10);
       await usage.runJobs(new Date());
 
-      expect(await getUsageRecords()).toHaveLength(11);
+      expect(await getUsageRecords()).toEqual(
+        days.map((day, index) => ({ day, megabyteMonths: dayMegabyteMonths(sizeOn(index)) })),
+      );
     });
 
     it('records 0 for every day with no readings of its own, and does not correct it later', async () => {
