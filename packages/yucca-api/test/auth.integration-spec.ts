@@ -3,7 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { parse } from 'cookie';
 import { firstValueFrom, ReplaySubject, skip } from 'rxjs';
-import { env } from 'src/env.js';
+import { apiEnv } from 'src/env.api.js';
 import { AuthService } from 'src/services/api/auth.service.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -107,7 +107,7 @@ describe('AuthController (e2e)', () => {
         .set('Cookie', `yucca-access-token=${session.accessToken}`)
         .expect(302);
 
-      expect(header.location).toEqual(expect.stringContaining(env.OIDC_ISSUER.href));
+      expect(header.location).toEqual(expect.stringContaining(apiEnv.OIDC_ISSUER.href));
     });
 
     it('IdP redirects us back', async () => {
@@ -117,7 +117,7 @@ describe('AuthController (e2e)', () => {
         .expect(302)
         .redirects(1);
 
-      expect(header.location).toBe(env.OIDC_LOGOUT_REDIRECT_URI);
+      expect(header.location).toBe(apiEnv.OIDC_LOGOUT_REDIRECT_URI);
     });
   });
 
@@ -135,7 +135,7 @@ describe('AuthController (e2e)', () => {
         ]),
       );
 
-      expect(header.location).toEqual(expect.stringContaining(env.OIDC_ISSUER.href));
+      expect(header.location).toEqual(expect.stringContaining(apiEnv.OIDC_ISSUER.href));
     });
 
     it('redirects to redirect_uri after IdP', async () => {
@@ -484,11 +484,11 @@ describe('AuthController (e2e)', () => {
         const { body } = await startTicket(session.accessToken, repository.id).expect(201);
 
         const redirectTo = new URL(body.redirectTo);
-        expect(redirectTo.href).toEqual(expect.stringContaining(env.OIDC_ISSUER.href));
+        expect(redirectTo.href).toEqual(expect.stringContaining(apiEnv.OIDC_ISSUER.href));
         expect(redirectTo.searchParams.get('prompt')).toBe('login');
         expect(redirectTo.searchParams.get('max_age')).toBe('0');
         expect(redirectTo.searchParams.get('login_hint')).toBe(user.email);
-        expect(redirectTo.searchParams.get('redirect_uri')).toBe(env.OIDC_TICKET_REDIRECT_URI);
+        expect(redirectTo.searchParams.get('redirect_uri')).toBe(apiEnv.OIDC_TICKET_REDIRECT_URI);
       });
     });
 
@@ -643,7 +643,7 @@ describe('AuthController (e2e)', () => {
           verificationUri: expect.any(String),
         });
 
-        const approveUrl = new URL('/api/form/device', env.OIDC_DEVICE_ISSUER);
+        const approveUrl = new URL('/api/form/device', apiEnv.OIDC_DEVICE_ISSUER);
         approveUrl.searchParams.set('user_code', start.userCode);
         approveUrl.searchParams.set('sub', 'device-flow-user');
         await fetch(approveUrl);
@@ -673,7 +673,7 @@ describe('AuthController (e2e)', () => {
     };
 
     const approve = async (userCode: string, sub: string) => {
-      const approveUrl = new URL('/api/form/device', env.OIDC_DEVICE_ISSUER);
+      const approveUrl = new URL('/api/form/device', apiEnv.OIDC_DEVICE_ISSUER);
       approveUrl.searchParams.set('user_code', userCode);
       approveUrl.searchParams.set('sub', sub);
       await fetch(approveUrl);

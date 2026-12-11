@@ -3,7 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Kysely } from 'kysely';
 import { randomUUID } from 'node:crypto';
-import { env } from 'src/env.js';
+import { apiEnv } from 'src/env.api.js';
 import { DB } from 'src/schema/index.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 import request from 'supertest';
@@ -22,7 +22,7 @@ describe('Support log sessions (e2e)', () => {
   const report = (reportId: string, lines: number, finished = false) =>
     request(app.getHttpServer())
       .post(`/api/internal/support-logs/sessions/${sessionId}/stats`)
-      .set('X-Internal-Secret', env.INTERNAL_SECRET)
+      .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
       .send({ reportId, lines, bytes: lines * 10, batches: 1, droppedLines: 0, finished });
 
   const refreshToken = () =>
@@ -95,7 +95,7 @@ describe('Support log sessions (e2e)', () => {
   it('rejects a report without an id', async () => {
     await request(app.getHttpServer())
       .post(`/api/internal/support-logs/sessions/${sessionId}/stats`)
-      .set('X-Internal-Secret', env.INTERNAL_SECRET)
+      .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
       .send({ lines: 1, bytes: 1, batches: 1, droppedLines: 0 })
       .expect(400);
   });

@@ -64,3 +64,18 @@ describe('billing settings', () => {
     expect(issuePaths({ ...stripe, [name]: value })).toEqual([name]);
   });
 });
+
+describe('shared settings', () => {
+  it('start without any customer API setting', () => {
+    const result = envSchema.safeParse({
+      POSTGRES_HOST: 'localhost',
+      POSTGRES_USERNAME: 'postgres',
+      POSTGRES_PASSWORD: 'postgres',
+      POSTGRES_DATABASE: 'yucca',
+      LEGACY_SITE_CODE: 'local',
+      LEGACY_STORAGE_CLUSTER_CODE: 'local-dev',
+    });
+
+    expect(result.error?.issues ?? []).toEqual([]);
+  });
+});

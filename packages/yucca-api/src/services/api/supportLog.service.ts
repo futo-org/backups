@@ -8,7 +8,7 @@ import {
   SupportLogSessionStatsRequestDto,
   SupportLogSessionTokenDto,
 } from 'src/dto/api/supportLog.dto.js';
-import { env } from 'src/env.js';
+import { apiEnv } from 'src/env.api.js';
 import { SupportLogSessionRepository } from 'src/repositories/supportLogSession.repository.js';
 import { SupportLogSessionTable } from 'src/schema/tables/supportLogSession.table.js';
 
@@ -79,10 +79,10 @@ export class SupportLogService {
   }
 
   private batchesUrl() {
-    if (!env.SUPPORT_LOGS_URL) {
+    if (!apiEnv.SUPPORT_LOGS_URL) {
       throw new ServiceUnavailableException('Support log streaming is not configured');
     }
 
-    return `${env.SUPPORT_LOGS_URL.replace(/\/$/, '')}/v1/batches`;
+    return `${apiEnv.SUPPORT_LOGS_URL.replace(/\/$/, '')}/v1/batches`;
   }
 }

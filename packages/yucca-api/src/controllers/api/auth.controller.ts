@@ -15,7 +15,7 @@ import {
 } from 'src/dto/api/auth.dto.js';
 import { TicketCreateRequestDto, TicketCreateResponseDto, TicketDto } from 'src/dto/api/ticket.dto.js';
 import { CookieName } from 'src/enum.js';
-import { env } from 'src/env.js';
+import { apiEnv } from 'src/env.api.js';
 import { Auth, AuthRoute } from 'src/middleware/auth.guard.js';
 import { AuthService } from 'src/services/api/auth.service.js';
 import { isInAppPath } from 'src/utils/redirect.js';
@@ -188,7 +188,7 @@ export class AuthController {
       sameSite: 'lax',
       httpOnly: true,
       secure: request.protocol === 'https',
-      maxAge: env.TICKET_TTL.toMillis(),
+      maxAge: apiEnv.TICKET_TTL.toMillis(),
     });
 
     response.redirect(redirectTo);

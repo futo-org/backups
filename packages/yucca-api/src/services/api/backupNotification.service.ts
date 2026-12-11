@@ -5,7 +5,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { DateTime, Duration } from 'luxon';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
 import { BackupNotificationPreferencesDto, BackupNotificationSettingsDto } from 'src/dto/api/backupNotification.dto.js';
-import { env } from 'src/env.js';
+import { apiEnv } from 'src/env.api.js';
 import {
   BackupNotificationPreferences,
   BackupNotificationRepository,
@@ -37,7 +37,7 @@ export interface BackupEnd {
   durationMs: number;
 }
 
-const webUrl = (path: string) => new URL(path, new URL(env.OIDC_REDIRECT_URI).origin).toString();
+const webUrl = (path: string) => new URL(path, new URL(apiEnv.OIDC_REDIRECT_URI).origin).toString();
 
 const formatDuration = (durationMs: number) =>
   Duration.fromMillis(Math.max(1000, Math.round(durationMs / 1000) * 1000))

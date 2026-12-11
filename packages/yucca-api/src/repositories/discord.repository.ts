@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Insertable, Kysely, Selectable, Updateable, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
-import { env } from 'src/env.js';
+import { apiEnv } from 'src/env.api.js';
 import { inTransaction } from 'src/repositories/transaction.js';
 import { DB } from 'src/schema/index.js';
 import { DiscordInviteBatchTable } from 'src/schema/tables/discordInviteBatch.table.js';
@@ -272,7 +272,7 @@ export class DiscordRepository {
   }
 
   private recycleExpiredInvites(db: Kysely<DB>, batchId: string) {
-    if (!env.DISCORD_INVITE_RECYCLING_ENABLED) {
+    if (!apiEnv.DISCORD_INVITE_RECYCLING_ENABLED) {
       return;
     }
     return db

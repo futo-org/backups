@@ -1,5 +1,6 @@
 import { OnModuleInit } from '@nestjs/common';
 import * as client from 'openid-client';
+import { apiEnv } from 'src/env.api.js';
 import { env } from 'src/env.js';
 
 export type DeviceCodePollResult =
@@ -19,17 +20,23 @@ export class OidcRepository implements OnModuleInit {
   private deviceConfig!: client.Configuration;
 
   async onModuleInit() {
-    this.config = await client.discovery(env.OIDC_ISSUER, env.OIDC_CLIENT_ID, env.OIDC_CLIENT_SECRET, undefined, {
-      execute: env.NODE_ENV === 'development' ? [client.allowInsecureRequests] : [],
-    });
+    this.config = await client.discovery(
+      apiEnv.OIDC_ISSUER,
+      apiEnv.OIDC_CLIENT_ID,
+      apiEnv.OIDC_CLIENT_SECRET,
+      undefined,
+      {
+        execute: env.NODE_ENV === 'development' ? [client.allowInsecureRequests] : [],
+      },
+    );
 
-    if (env.OIDC_REQUIRE_PKCE && !this.config.serverMetadata().supportsPKCE()) {
+    if (apiEnv.OIDC_REQUIRE_PKCE && !this.config.serverMetadata().supportsPKCE()) {
       throw new Error('OIDC server does not support PKCE while OIDC_REQUIRE_PKCE is true!');
     }
 
     this.deviceConfig = await client.discovery(
-      env.OIDC_DEVICE_ISSUER,
-      env.OIDC_DEVICE_CLIENT_ID,
+      apiEnv.OIDC_DEVICE_ISSUER,
+      apiEnv.OIDC_DEVICE_CLIENT_ID,
       undefined,
       undefined,
       {
@@ -49,8 +56,8 @@ export class OidcRepository implements OnModuleInit {
     }
 
     const parameters: Record<string, string> = {
-      redirect_uri: env.OIDC_REDIRECT_URI,
-      scope: env.OIDC_SCOPE,
+      redirect_uri: apiEnv.OIDC_REDIRECT_URI,
+      scope: apiEnv.OIDC_SCOPE,
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
     };
@@ -68,7 +75,7 @@ export class OidcRepository implements OnModuleInit {
     const codeChallenge = await client.calculatePKCECodeChallenge(oidcCodeVerifier);
 
     const parameters: Record<string, string> = {
-      redirect_uri: env.OIDC_TICKET_REDIRECT_URI,
+      redirect_uri: apiEnv.OIDC_TICKET_REDIRECT_URI,
       scope: 'openid',
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
@@ -115,7 +122,7 @@ export class OidcRepository implements OnModuleInit {
     const tokens = await client.authorizationCodeGrant(this.config, url, {
       pkceCodeVerifier,
       expectedState,
-      maxAge: env.OIDC_TICKET_MAX_AGE,
+      maxAge: apiEnv.OIDC_TICKET_MAX_AGE,
     });
 
     return { claims: tokens.claims(), accessToken: tokens.access_token };
@@ -126,8 +133,8 @@ export class OidcRepository implements OnModuleInit {
 
     if (endpoint) {
       const url = new URL(endpoint);
-      url.searchParams.set('client_id', env.OIDC_CLIENT_ID);
-      url.searchParams.set('post_logout_redirect_uri', env.OIDC_LOGOUT_REDIRECT_URI);
+      url.searchParams.set('client_id', apiEnv.OIDC_CLIENT_ID);
+      url.searchParams.set('post_logout_redirect_uri', apiEnv.OIDC_LOGOUT_REDIRECT_URI);
       return url;
     }
   }
@@ -138,7 +145,7 @@ export class OidcRepository implements OnModuleInit {
 
   initiateDeviceCode() {
     return client.initiateDeviceAuthorization(this.deviceConfig, {
-      scope: env.OIDC_SCOPE,
+      scope: apiEnv.OIDC_SCOPE,
     });
   }
 
@@ -167,7 +174,7 @@ export class OidcRepository implements OnModuleInit {
     claims: Promise<client.IDToken | undefined>;
   }> {
     const response = await client.initiateDeviceAuthorization(this.deviceConfig, {
-      scope: env.OIDC_SCOPE,
+      scope: apiEnv.OIDC_SCOPE,
     });
 
     return {
