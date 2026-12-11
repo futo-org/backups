@@ -183,6 +183,10 @@ msgid "{num, plural, one {It will forget the # backup stored in the account. The
 msgstr "{num, plural, one {It will forget the # backup stored in the account. The backup stays in FUTO Backups; link the account again to import it.} other {It will forget the # backups stored in the account. The backups stay in FUTO Backups; link the account again to import them.}}"
 
 #: src/lib/components/settings/SettingsSupportMode.svelte
+msgid "{num, plural, one {Next run} other {Next # runs}}"
+msgstr "{num, plural, one {Next run} other {Next # runs}}"
+
+#: src/lib/components/settings/SettingsSupportMode.svelte
 msgid "{num, plural, one {Support mode is on for the next run.} other {Support mode is on for the next # runs.}}"
 msgstr "{num, plural, one {Support mode is on for the next run.} other {Support mode is on for the next # runs.}}"
 
@@ -1896,6 +1900,10 @@ msgstr "Included"
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "Included: {names}"
 msgstr "Included: {names}"
+
+#: ../../web/src/routes/dashboard/connections/+page.svelte
+msgid "Install guide"
+msgstr "Install guide"
 
 #: src/lib/components/backups/BackupStateBadge.svelte
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
