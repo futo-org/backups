@@ -293,6 +293,40 @@ describe('Billing (e2e)', () => {
       expect(provider.customers.size).toBe(1);
     });
 
+    it('closes the earlier Stripe page when checkout is started again, so only the newest can be paid', async () => {
+      await checkout('DE').expect(201);
+      await checkout('DE').expect(201);
+
+      expect(provider.sessions.get('cs_1')!.status).toBe('expired');
+      expect(provider.sessions.get('cs_2')!.status).toBe('open');
+    });
+
+    it('refuses another checkout while a paid one is still waiting to reach the account', async () => {
+      await checkout('DE').expect(201);
+      const now = new Date();
+      provider.subscriptions.set('sub_unsynced', {
+        providerSubscriptionId: 'sub_unsynced',
+        providerPriceId: 'price_1',
+        providerCustomerId: provider.customers.get('foo')!,
+        sub: 'foo',
+        route: BillingRoute.ProviderMerchant,
+        status: BillingStatus.Active,
+        inactiveReason: null,
+        paymentFailing: false,
+        currency: 'usd',
+        startedAt: now,
+        currentPeriodStart: now,
+        currentPeriodEnd: new Date(now.getTime() + 30 * DAY),
+        cancelAt: null,
+        endedAt: null,
+        billingCountry: null,
+      });
+
+      await checkout('DE').expect(409);
+
+      expect(provider.checkouts).toHaveLength(1);
+    });
+
     it('stores no tax evidence for a country Stripe sells to as merchant of record', async () => {
       await subscribe({ route: BillingRoute.ProviderMerchant, billingCountry: 'GB' });
 
@@ -338,6 +372,14 @@ describe('Billing (e2e)', () => {
         cardCountry: 'CA',
         outcome: 'succeeded',
       });
+    });
+
+    it('closes an open Stripe page when the user pays with the card form instead', async () => {
+      await checkout('DE').expect(201);
+
+      await pay({ country: 'US', confirmationToken: 'ctoken_ok' }).expect(200);
+
+      expect(provider.sessions.get('cs_1')!.status).toBe('expired');
     });
 
     it("subscribes with the card form's token, without leaving the page", async () => {

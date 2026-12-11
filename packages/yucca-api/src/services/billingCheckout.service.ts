@@ -59,6 +59,8 @@ export class BillingCheckoutService {
       await this.refuseIfFamilyMember(userId);
       const { customer, sub } = await this.getOrCreateCustomer(userId);
       await this.refuseIfSubscribed(customer.id);
+      await this.refuseIfPaymentInProgress(customer.providerCustomerId);
+      await this.closeOpenCheckouts(customer.id);
       if (route === BillingRoute.SelfManaged) {
         return { url: null, payment: await this.provider.startPayment(customer.providerCustomerId) };
       }
@@ -92,15 +94,8 @@ export class BillingCheckoutService {
       await this.refuseIfFamilyMember(userId);
       const { customer, sub } = await this.getOrCreateCustomer(userId);
       await this.refuseIfSubscribed(customer.id);
-      const payment = await this.findPaymentInProgress(customer.providerCustomerId, dto.confirmationToken);
-
-      if (payment === 'subscribed') {
-        throw new ConflictException('The account already has an active subscription');
-      }
-
-      if (payment === 'pending') {
-        throw new ConflictException('A payment for this account is waiting for the bank');
-      }
+      await this.refuseIfPaymentInProgress(customer.providerCustomerId, dto.confirmationToken);
+      await this.closeOpenCheckouts(customer.id);
 
       let card;
       let result;
@@ -160,10 +155,7 @@ export class BillingCheckoutService {
     }
 
     this.billing.ensureEnabled();
-    for (const checkout of await this.customers.getOpenCheckouts(customer.id)) {
-      await this.provider.closeCheckout(checkout.providerCheckoutId);
-      await this.customers.markCheckoutClosed(checkout.id);
-    }
+    await this.closeOpenCheckouts(customer.id);
 
     const payment = await this.findPaymentInProgress(customer.providerCustomerId);
 
@@ -343,6 +335,25 @@ export class BillingCheckoutService {
     }
 
     return null;
+  }
+
+  private async refuseIfPaymentInProgress(providerCustomerId: string, confirmationToken?: string) {
+    const payment = await this.findPaymentInProgress(providerCustomerId, confirmationToken);
+
+    if (payment === 'subscribed') {
+      throw new ConflictException('The account already has an active subscription');
+    }
+
+    if (payment === 'pending') {
+      throw new ConflictException('A payment for this account is waiting for the bank');
+    }
+  }
+
+  private async closeOpenCheckouts(billingCustomerId: string) {
+    for (const checkout of await this.customers.getOpenCheckouts(billingCustomerId)) {
+      await this.provider.closeCheckout(checkout.providerCheckoutId);
+      await this.customers.markCheckoutClosed(checkout.id);
+    }
   }
 
   private async readCard(confirmationToken: string, billingCountry: string) {
