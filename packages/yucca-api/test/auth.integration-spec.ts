@@ -4,10 +4,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { parse } from 'cookie';
 import { firstValueFrom, ReplaySubject, skip } from 'rxjs';
 import { env } from 'src/env.js';
-import { AuthService } from 'src/services/auth.service.js';
+import { AuthService } from 'src/services/api/auth.service.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { controllers, imports, providers } from '../src/app.module.js';
+import { controllers, imports, providers } from '../src/modules/api.module.js';
 import { newMetricServiceMock } from './mocks.js';
 import { testUtils } from './testUtils.js';
 

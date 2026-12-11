@@ -24,7 +24,7 @@ import { getKyselyConfig } from 'src/utils/database.js';
 import { addUtcDays, dayMegabyteMonths, startOfUtcDay, toUtcDay } from 'src/utils/usageMath.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { controllers, imports, providers } from '../src/app.module.js';
+import { controllers, imports, providers } from '../src/modules/api.module.js';
 import { FakeBillingProvider } from './fakeBillingProvider.js';
 import { newMetricServiceMock } from './mocks.js';
 import { testUtils } from './testUtils.js';

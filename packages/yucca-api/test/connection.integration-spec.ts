@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { TicketAction } from 'src/schema/enum.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { controllers, imports, providers } from '../src/app.module.js';
+import { controllers, imports, providers } from '../src/modules/api.module.js';
 import { newMetricServiceMock } from './mocks.js';
 import { testUtils } from './testUtils.js';
 
