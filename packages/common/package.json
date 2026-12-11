@@ -7,7 +7,7 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "packageManager": "pnpm@10.27.0",
+  "packageManager": "pnpm@12.27.0",
   "dependencies": {
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
