@@ -1,0 +1,46 @@
+import { LoggerRepository, LoggingInterceptor, OtelModule, WideContextRepository } from '@common/server/otel';
+import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
+import { KyselyModule } from 'nestjs-kysely';
+import { BetaInvitesRepository } from 'src/repositories/betaInvites.repository.js';
+import { ConnectionMetricsRepository } from 'src/repositories/connectionMetrics.repository.js';
+import { InviteCodeRepository } from 'src/repositories/inviteCode.repository.js';
+import { MeterRepository } from 'src/repositories/meter.repository.js';
+import { RepositoryRepository } from 'src/repositories/repository.repository.js';
+import { RgwFleetRepository } from 'src/repositories/rgwFleet.repository.js';
+import { StorageRepository } from 'src/repositories/storage.repository.js';
+import { TopologyRepository } from 'src/repositories/topology.repository.js';
+import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
+import { TopologyService } from 'src/services/topology.service.js';
+import { BetaInvitesService } from 'src/services/worker/betaInvites.service.js';
+import { InviteMetricsService } from 'src/services/worker/inviteMetrics.service.js';
+import { MetricsService } from 'src/services/worker/metrics.service.js';
+import { getKyselyConfig } from 'src/utils/database.js';
+
+export const imports = [KyselyModule.forRoot(getKyselyConfig()), ScheduleModule.forRoot()];
+
+export const providers = [
+  WideContextRepository,
+  LoggerRepository,
+  StorageRepository,
+  TopologyRepository,
+  RgwFleetRepository,
+  MeterRepository,
+  RepositoryRepository,
+  ConnectionMetricsRepository,
+  UserAllowlistRepository,
+  InviteCodeRepository,
+  BetaInvitesRepository,
+  BetaInvitesService,
+  MetricsService,
+  InviteMetricsService,
+  TopologyService,
+  { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
+];
+
+@Module({
+  imports: [OtelModule, ...imports],
+  providers,
+})
+export class WorkerModule {}

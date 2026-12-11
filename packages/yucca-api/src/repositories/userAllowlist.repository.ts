@@ -1,8 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
+import { InviteSource, InviteState } from 'src/constants.js';
 import { inTransaction } from 'src/repositories/transaction.js';
 import { DB } from 'src/schema/index.js';
+
+export type InviteCount = {
+  source: InviteSource;
+  state: InviteState;
+  count: number;
+};
 
 @Injectable()
 export class UserAllowlistRepository {
@@ -10,6 +17,36 @@ export class UserAllowlistRepository {
 
   getByEmail(email: string) {
     return this.db.selectFrom('userAllowlist').selectAll().where('email', '=', email).executeTakeFirst();
+  }
+
+  async countInvites(): Promise<InviteCount[]> {
+    const rows = await this.db
+      .selectFrom('userAllowlist')
+      .select((eb) => [
+        eb
+          .case()
+          .when('discordUserId', 'is not', null)
+          .then('discord' as InviteSource)
+          .when('inviteEmailSentAt', 'is not', null)
+          .then('email' as InviteSource)
+          .else('other' as InviteSource)
+          .end()
+          .as('source'),
+        eb
+          .case()
+          .when('inviteUsed', '=', true)
+          .then('used' as InviteState)
+          .when('invited', '=', true)
+          .then('invited' as InviteState)
+          .else('staged' as InviteState)
+          .end()
+          .as('state'),
+        eb.fn.countAll<string>().as('count'),
+      ])
+      .groupBy(['source', 'state'])
+      .execute();
+
+    return rows.map(({ source, state, count }) => ({ source, state, count: Number(count) }));
   }
 
   markUsed(id: string) {

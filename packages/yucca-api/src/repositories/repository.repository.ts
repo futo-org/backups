@@ -61,6 +61,10 @@ export class RepositoryRepository {
       .select(meterJson);
   }
 
+  getAll() {
+    return this.db.selectFrom('repositories').select(['id', 'userId', 'siteCode', 'storageClusterCode']).execute();
+  }
+
   get(id: string) {
     return this.select().where('repositories.id', '=', id).executeTakeFirstOrThrow();
   }
