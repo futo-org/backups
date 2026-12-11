@@ -460,6 +460,15 @@ describe('Billing (e2e)', () => {
       expect(provider.subscriptions.size).toBe(0);
     });
 
+    it('asks for a billing country when the card has none, before creating a subscription', async () => {
+      provider.confirmationTokens.set('ctoken_none', { country: null, outcome: 'succeeded' });
+
+      const { body } = await pay({ country: 'US', confirmationToken: 'ctoken_none' }).expect(422);
+
+      expect(body.message).toContain("card's billing country");
+      expect(provider.subscriptions.size).toBe(0);
+    });
+
     it("sends a merchant-of-record country to Stripe's page instead", async () => {
       await pay({ country: 'DE', confirmationToken: 'ctoken_ok' }).expect(422);
 

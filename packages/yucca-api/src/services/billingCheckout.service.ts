@@ -361,11 +361,15 @@ export class BillingCheckoutService {
   private async readCard(confirmationToken: string, billingCountry: string) {
     const card = await this.provider.readCard(confirmationToken);
 
-    if (card.billingCountry !== billingCountry) {
-      const billed = card.billingCountry ?? '';
-
+    if (!card.billingCountry) {
       throw new UnprocessableEntityException(
-        `The card's billing address is in ${countryName(billed) || 'no country'}. Choose ${countryName(billed)} as your country, or use a card billed in ${countryName(billingCountry)}.`,
+        `Enter the card's billing country, or use a card billed in ${countryName(billingCountry)}.`,
+      );
+    }
+
+    if (card.billingCountry !== billingCountry) {
+      throw new UnprocessableEntityException(
+        `The card's billing address is in ${countryName(card.billingCountry)}. Choose ${countryName(card.billingCountry)} as your country, or use a card billed in ${countryName(billingCountry)}.`,
       );
     }
 

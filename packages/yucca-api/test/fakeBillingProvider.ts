@@ -36,7 +36,12 @@ export class FakeBillingProvider extends BillingProviderRepository {
   >();
   confirmationTokens = new Map<
     string,
-    { country: string; postcode?: string; cardCountry?: string; outcome: 'succeeded' | 'requires_action' | 'declined' }
+    {
+      country: string | null;
+      postcode?: string;
+      cardCountry?: string;
+      outcome: 'succeeded' | 'requires_action' | 'declined';
+    }
   >();
   pendingActions = new Set<string>();
   subscriptions = new Map<string, ProviderSubscription>();
