@@ -16,10 +16,6 @@ const schema = z
 
     INTERNAL_SECRET: z.string().default(''),
     SUPPORT_LOGS_URL: z.url().or(z.literal('')).default(''),
-    DISCORD_INVITE_RECYCLING_ENABLED: z
-      .enum(['true', 'false'])
-      .default('false')
-      .transform((value) => value === 'true'),
 
     OIDC_ISSUER: z.url().transform((url) => new URL(url)),
     OIDC_CLIENT_ID: z.string(),
