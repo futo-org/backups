@@ -7,6 +7,7 @@ import { createHmac } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { apiEnv } from '../src/env.api.js';
+import { env } from '../src/env.js';
 import { controllers, imports, providers } from '../src/modules/api.module.js';
 import { DB } from '../src/schema/index.js';
 import { getKyselyConfig } from '../src/utils/database.js';
@@ -23,7 +24,7 @@ describe('Email preferences (e2e)', () => {
   let app: INestApplication<App>;
   let db: Kysely<DB>;
 
-  const token = (email: string) => signUnsubscribeToken(email, apiEnv.EMAIL_UNSUBSCRIBE_SECRET);
+  const token = (email: string) => signUnsubscribeToken(email, env.EMAIL_UNSUBSCRIBE_SECRET);
   const reasons = async (email: string) =>
     (await db.selectFrom('emailSuppressions').select('reason').where('email', '=', email).execute())
       .map((row) => row.reason)

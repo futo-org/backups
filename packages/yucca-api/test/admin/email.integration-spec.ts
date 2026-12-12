@@ -7,7 +7,7 @@ import { EmailAudienceRepository } from 'src/repositories/emailAudience.reposito
 import { EmailCampaignRepository } from 'src/repositories/emailCampaign.repository.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
 import { AdminOidcRepository } from 'src/repositories/adminOidc.repository.js';
-import { EmailService } from 'src/services/admin/email.service.js';
+import { EmailService } from 'src/services/email.service.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { controllers, imports, providers } from '../../src/modules/admin.module.js';

@@ -44,8 +44,6 @@ const schema = z
 
     API_ROOT: z.string().default('http://localhost:3020/api'),
 
-    // Shared with yucca-admin-api, which signs the unsubscribe links in marketing campaigns.
-    EMAIL_UNSUBSCRIBE_SECRET: z.string().default(''),
     // whsec_… signing secret of the Resend webhook that reports bounces and spam complaints.
     RESEND_WEBHOOK_SECRET: z.string().default(''),
   })

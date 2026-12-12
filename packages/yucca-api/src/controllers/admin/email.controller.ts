@@ -12,7 +12,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
-import { AuthDto } from 'src/dto/admin/auth.dto.js';
+import { AuthDto } from 'src/dto/auth.dto.js';
 import {
   EmailAudienceRequestDto,
   EmailAudienceResponseDto,
@@ -31,9 +31,9 @@ import {
   EmailSuppressionListResponseDto,
   EmailSuppressionResponseDto,
   EmailTestRequestDto,
-} from 'src/dto/admin/email.dto.js';
+} from 'src/dto/email.dto.js';
 import { Auth, AuthRoute } from 'src/middleware/adminAuth.guard.js';
-import { EmailService } from 'src/services/admin/email.service.js';
+import { EmailService } from 'src/services/email.service.js';
 
 @Controller('/email')
 export class EmailController {

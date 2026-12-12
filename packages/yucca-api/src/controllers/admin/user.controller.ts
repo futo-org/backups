@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Put, Query } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
-import { AuthDto } from 'src/dto/admin/auth.dto.js';
+import { AuthDto } from 'src/dto/auth.dto.js';
 import { ConnectionListResponseDto } from 'src/dto/admin/connection.dto.js';
 import { UserFamilyResponseDto } from 'src/dto/admin/family.dto.js';
 import {

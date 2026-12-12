@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
-import { AuthDto } from 'src/dto/admin/auth.dto.js';
+import { AuthDto } from 'src/dto/auth.dto.js';
 import {
   FeatureEnableBatchRequestDto,
   FeatureEnableBatchResponseDto,

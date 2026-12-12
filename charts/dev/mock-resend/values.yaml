@@ -1,7 +1,7 @@
 replicas: 1
 
 # Stable in-cluster name, independent of the Helm release name (dev == prod).
-# yucca-admin-api points RESEND_API_URL here in dev.
+# yucca-admin-api and yucca-metrics-worker point RESEND_API_URL here in dev.
 fullnameOverride: yucca-mock-resend
 
 image:

@@ -5,7 +5,7 @@ import { parse } from 'cookie';
 import { Request } from 'express';
 import { createHash } from 'node:crypto';
 import { IncomingHttpHeaders } from 'node:http';
-import { AuthDto, CliTokenResponseDto } from 'src/dto/admin/auth.dto.js';
+import { AuthDto, CliTokenResponseDto } from 'src/dto/auth.dto.js';
 import { AdminCookieName, JwtAudience } from 'src/enum.js';
 import { adminEnv } from 'src/env.admin.js';
 import { AdminOidcRepository } from 'src/repositories/adminOidc.repository.js';
