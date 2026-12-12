@@ -32,7 +32,6 @@ const schema = z.object({
   // Marketing campaigns are refused while it is unset.
   EMAIL_UNSUBSCRIBE_SECRET: z.string().default(''),
   EMAIL_POSTAL_ADDRESS: z.string().default(''),
-  EMAIL_SCHEDULER_INTERVAL_MS: z.coerce.number().int().min(0).default(30_000),
 
   STRIPE_SECRET_KEY: z
     .string()

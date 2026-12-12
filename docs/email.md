@@ -130,9 +130,8 @@ A campaign moves through `stage` = `draft` → `scheduled` → `dispatched`.
 - **Sending a draft** (`POST /email/campaigns/:id/send`) or creating a campaign directly takes the
   confirmed recipient count and an optional `scheduledAt`. Recipients are resolved and stored at
   that moment, so the count confirmed is the list that will be sent to (minus later suppressions).
-- **Scheduled** campaigns are picked up by a poller in yucca-admin-api every
-  `EMAIL_SCHEDULER_INTERVAL_MS` (default 30s, `0` disables). It takes the same database lease as a
-  manual send, so one instance dispatches each campaign. `POST /email/campaigns/:id/unschedule`
+- **Scheduled** campaigns are picked up by the yucca-api worker every 30 seconds. It takes the same
+  database lease as a manual send, so one instance dispatches each campaign. `POST /email/campaigns/:id/unschedule`
   returns a campaign to drafts and drops its recipient list; `DELETE /email/campaigns/:id` removes a
   draft or a scheduled campaign that has not started.
 
@@ -148,7 +147,6 @@ A campaign moves through `stage` = `draft` → `scheduled` → `dispatched`.
 | `EMAIL_UNSUBSCRIBE_SECRET` | HMAC key for unsubscribe links; **same value** in yucca-admin-api and yucca-api (secret) | unset → marketing sends refused, unsubscribe endpoints 404 |
 | `EMAIL_POSTAL_ADDRESS` | Postal address in the marketing footer (yucca-admin-api) | unset → omitted |
 | `RESEND_WEBHOOK_SECRET` | `whsec_…` signing secret of the Resend webhook (yucca-api, secret) | unset → webhook 404 |
-| `EMAIL_SCHEDULER_INTERVAL_MS` | How often yucca-admin-api checks for due scheduled campaigns | `30000` |
 
 The boundary rule from [feature-flags.md](feature-flags.md) applies: these are deployment config
 (env/Secret/cluster-settings), not feature flags. In staging/prod the token rides in the
