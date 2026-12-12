@@ -58,9 +58,8 @@ export OIDC_DEVICE_ISSUER=http://yucca-mock-oidc:8092
 export NODE_OPTIONS="--import $PWD/packages/e2e/k3d/hostmap.mjs${NODE_OPTIONS:+ ${NODE_OPTIONS}}"
 
 echo "==> run the database-backed integration suites"
-# yucca-api and yucca-admin-api are serial against each other: both reset the
-# same tables between tests. orchestration-api needs no infrastructure at all
+# orchestration-api needs no infrastructure at all
 # and rides along here because this is where integration suites are expected to
 # run — the glob in `mise test:integration` had never matched its task name.
-mise run --jobs 1 //packages/yucca-api:test:integration ::: //packages/yucca-admin-api:test:integration
+mise run //packages/yucca-api:test:integration
 mise run //packages/yucca-sdk/orchestration-api:test:integration

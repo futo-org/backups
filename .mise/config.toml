@@ -12,10 +12,8 @@ config_roots = [
   "packages/restic-proxy",
   "packages/standalone-app",
   "packages/web",
-  "packages/yucca-admin-api",
   "packages/yucca-api",
   "packages/yucca-api-client",
-  "packages/yucca-metrics-worker",
   "packages/yucca-sdk/orchestration-api",
   "packages/yucca-sdk/orchestration-ui",
 ]

@@ -7,7 +7,7 @@
 # Rook-Ceph is already up — a second Ceph in the integration job cost more than
 # that job's whole suite.
 #
-# yucca-metrics-worker's RadosGW suite needs the admin ops API, which only Ceph
+# The worker's RadosGW suite needs the admin ops API, which only Ceph
 # has; it skipped silently on every run before this.
 #
 # Prereq: mise k3d:up && mise tilt:ci-e2e
@@ -63,4 +63,4 @@ export RADOS_ENDPOINT RADOS_ACCESS_KEY_ID RADOS_SECRET_ACCESS_KEY
 
 echo "==> run the S3-backed integration suites"
 # Concurrent: each scopes itself to freshly generated repository/bucket names.
-mise run michael:test:integration ::: //packages/yucca-metrics-worker:test:integration
+mise run michael:test:integration ::: //packages/yucca-api:test:integration-worker
