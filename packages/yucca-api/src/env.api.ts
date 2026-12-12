@@ -1,18 +1,12 @@
 import { Duration } from 'luxon';
-import type { StringValue } from 'ms';
+import { duration, jwtKeys } from 'src/env.js';
 import { z } from 'zod';
 
 const schema = z
   .object({
     YUCCA_API_PORT: z.coerce.number().min(1000),
 
-    JWT_PRIVATE_KEY: z.string().optional(),
-    JWT_HYBRID_PRIVATE_KEY: z.string().optional(),
-    JWT_EXPIRES_IN: z
-      .string()
-      .regex(/^\d+\s*(ms|s|m|h|d|w|y)$/i, 'Expected a duration like "1d", "30m", "3600s"')
-      .default('1d')
-      .transform((value): StringValue => value as StringValue),
+    JWT_EXPIRES_IN: duration('1d'),
 
     INTERNAL_SECRET: z.string().default(''),
     SUPPORT_LOGS_URL: z.url().or(z.literal('')).default(''),
@@ -43,9 +37,6 @@ const schema = z
     // whsec_… signing secret of the Resend webhook that reports bounces and spam complaints.
     RESEND_WEBHOOK_SECRET: z.string().default(''),
   })
-  .refine((value) => value.JWT_PRIVATE_KEY || value.JWT_HYBRID_PRIVATE_KEY, {
-    message: 'JWT_PRIVATE_KEY or JWT_HYBRID_PRIVATE_KEY is required',
-    path: ['JWT_HYBRID_PRIVATE_KEY'],
-  });
+  .and(jwtKeys);
 
 export const apiEnv = schema.parse(process.env);
