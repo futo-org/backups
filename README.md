@@ -49,7 +49,7 @@ mise k3d:down     # delete cluster
 
 Ports forwarded to localhost:
 
-- `5173` web, `3020` yucca-api, `3030` yucca-admin-api, `3010` michael
+- `5173` web, `3020` yucca-api, `3030` yucca-api admin, `3010` michael
 - `8092` mock-oidc, `8025` mailpit, `9000` ceph rgw (S3)
 - `8428` victoria-metrics, `9428` victoria-logs
 

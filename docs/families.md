@@ -53,4 +53,4 @@ when email delivery is off. `GET /family/join?token=` is public and previews the
 | Signup through an invite | `AuthService.registerUser` (`packages/yucca-api/src/services/api/auth.service.ts`) |
 | Invite email | `packages/emails/src/emails/family-invite.svelte` |
 | Web | `packages/web/src/routes/dashboard/family/`, `packages/web/src/routes/family/join/` |
-| Admin (read-only) | `GET /user/:id/family` in yucca-admin-api, Family card in admin-web |
+| Admin (read-only) | `GET /user/:id/family` in the yucca-api admin entrypoint, Family card in admin-web |
