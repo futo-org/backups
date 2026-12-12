@@ -69,7 +69,6 @@ import { BillingSubscriptionService } from 'src/services/billingSubscription.ser
 import { BillingUsageService } from 'src/services/billingUsage.service.js';
 import { DatabaseService } from 'src/services/database.service.js';
 import { TopologyService } from 'src/services/topology.service.js';
-import { BillingUsageJobService } from 'src/services/worker/billingUsageJob.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 
 export const imports = [KyselyModule.forRoot(getKyselyConfig()), ScheduleModule.forRoot()];
@@ -144,7 +143,6 @@ export const providers: Provider[] = [
   BillingCheckoutService,
   BillingSubscriptionService,
   BillingUsageService,
-  BillingUsageJobService,
   { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
   { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
   { provide: APP_GUARD, useClass: AuthGuard },

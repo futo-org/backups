@@ -4,16 +4,29 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { KyselyModule } from 'nestjs-kysely';
 import { BetaInvitesRepository } from 'src/repositories/betaInvites.repository.js';
+import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
+import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
+import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
+import { BillingProviderStripeRepository } from 'src/repositories/billingProviderStripe.repository.js';
+import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
+import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import { ConnectionMetricsRepository } from 'src/repositories/connectionMetrics.repository.js';
+import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { InviteCodeRepository } from 'src/repositories/inviteCode.repository.js';
 import { MeterRepository } from 'src/repositories/meter.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { RgwFleetRepository } from 'src/repositories/rgwFleet.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
 import { TopologyRepository } from 'src/repositories/topology.repository.js';
+import { UserRepository } from 'src/repositories/user.repository.js';
 import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
+import { BillingService } from 'src/services/billing.service.js';
+import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
+import { BillingUsageService } from 'src/services/billingUsage.service.js';
+import { DatabaseService } from 'src/services/database.service.js';
 import { TopologyService } from 'src/services/topology.service.js';
 import { BetaInvitesService } from 'src/services/worker/betaInvites.service.js';
+import { BillingUsageJobService } from 'src/services/worker/billingUsageJob.service.js';
 import { InviteMetricsService } from 'src/services/worker/inviteMetrics.service.js';
 import { MetricsService } from 'src/services/worker/metrics.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
@@ -36,6 +49,18 @@ export const providers = [
   MetricsService,
   InviteMetricsService,
   TopologyService,
+  DatabaseRepository,
+  DatabaseService,
+  UserRepository,
+  BillingAccountRepository,
+  BillingCustomerRepository,
+  BillingSubscriptionRepository,
+  BillingUsageRepository,
+  { provide: BillingProviderRepository, useClass: BillingProviderStripeRepository },
+  BillingService,
+  BillingSubscriptionService,
+  BillingUsageService,
+  BillingUsageJobService,
   { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
 ];
 
