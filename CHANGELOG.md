@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.36.0](https://github.com/futo-org/backups/compare/v1.35.1...v1.36.0) (2026-12-12)
+
+
+### Features
+
+* **yucca sdk:** send host app and version in telemetry ([#497](https://github.com/futo-org/backups/issues/497)) ([2567eb5](https://github.com/futo-org/backups/commit/2567eb54c7e27f826b88b948ead143614a30d1e6))
+
+
+### Bug Fixes
+
+* **deps:** bump Go to 1.27.5 for security fixes ([#493](https://github.com/futo-org/backups/issues/493)) ([1b2c8fe](https://github.com/futo-org/backups/commit/1b2c8fe3f4def53786be2c44d8b90b2f449af11b))
+
+
+### Continuous Integration
+
+* bump mise-action to v5.6.0 ([#500](https://github.com/futo-org/backups/issues/500)) ([100b203](https://github.com/futo-org/backups/commit/100b203da77cea4d33a6aa7f24bf05db0a4aab1c))
+
 ## [1.35.1](https://github.com/futo-org/backups/compare/v1.35.0...v1.35.1) (2026-12-08)
 
 
