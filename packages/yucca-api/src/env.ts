@@ -27,6 +27,10 @@ const schema = z.object({
   TOPOLOGY_FILE: z.string().default('./topology.dev.json'),
   LEGACY_SITE_CODE: z.string(),
   LEGACY_STORAGE_CLUSTER_CODE: z.string(),
+  DISCORD_INVITE_RECYCLING_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 
   WEB_BASE_URL: z.url().default('http://localhost:5173'),
   // Marketing campaigns are refused while it is unset.
