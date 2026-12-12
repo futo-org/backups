@@ -1,0 +1,24 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": ".",
+  "testEnvironment": "node",
+  "testRegex": ".integration-spec.ts$",
+  "transform": {
+    "^.+\\.ts$": [
+      "ts-jest",
+      {
+        "useESM": true
+      }
+    ]
+  },
+  "moduleNameMapper": {
+    "^src/(.*)\\.js$": "<rootDir>/../src/$1",
+    "^(\\.{1,2}/.*)\\.js$": "$1"
+  },
+  "forceExit": true,
+  "extensionsToTreatAsEsm": [".ts"],
+  "setupFilesAfterEnv": [
+    "<rootDir>/../../../packages/e2e/k3d/hostmap.mjs",
+    "<rootDir>/../../common/test/load-nestjs-before-nestjs-otel.ts"
+  ]
+}

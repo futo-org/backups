@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-#MISE description="Regenerate the admin-web API client from yucca-admin-api's OpenAPI spec"
-#MISE depends=["//packages/yucca-admin-api:sync-openapi"]
+#MISE description="Regenerate the admin-web API client from the admin OpenAPI spec"
+#MISE depends=["//packages/yucca-api:sync-openapi"]
 set -e
 
 pnpm --filter admin-web generate
