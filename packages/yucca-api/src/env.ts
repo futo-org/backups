@@ -1,3 +1,4 @@
+import type { StringValue } from 'ms';
 import { currentRegionCode, isCheckoutCountry } from 'src/utils/country.js';
 import { z } from 'zod';
 
@@ -14,6 +15,23 @@ const countryList = z
   })
   .transform((codes) => codes.map((code) => currentRegionCode(code)));
 
+export const duration = (fallback: string) =>
+  z
+    .string()
+    .regex(/^\d+\s*(ms|s|m|h|d|w|y)$/i, 'Expected a duration like "1d", "30m", "3600s"')
+    .default(fallback)
+    .transform((value): StringValue => value as StringValue);
+
+export const jwtKeys = z
+  .object({
+    JWT_PRIVATE_KEY: z.string().optional(),
+    JWT_HYBRID_PRIVATE_KEY: z.string().optional(),
+  })
+  .refine((value) => value.JWT_PRIVATE_KEY || value.JWT_HYBRID_PRIVATE_KEY, {
+    message: 'JWT_PRIVATE_KEY or JWT_HYBRID_PRIVATE_KEY is required',
+    path: ['JWT_HYBRID_PRIVATE_KEY'],
+  });
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test', 'provision']).default('development'),
 
@@ -27,6 +45,7 @@ const schema = z.object({
   TOPOLOGY_FILE: z.string().default('./topology.dev.json'),
   LEGACY_SITE_CODE: z.string(),
   LEGACY_STORAGE_CLUSTER_CODE: z.string(),
+
   DISCORD_INVITE_RECYCLING_ENABLED: z
     .enum(['true', 'false'])
     .default('false')

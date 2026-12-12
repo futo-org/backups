@@ -1,4 +1,4 @@
-import { envSchema } from 'src/env.js';
+import { envSchema, jwtKeys } from 'src/env.js';
 
 const shellEnv = Object.fromEntries(
   Object.entries(process.env).filter(([name]) => !name.startsWith('STRIPE_') && !name.startsWith('BILLING_')),
@@ -77,5 +77,15 @@ describe('shared settings', () => {
     });
 
     expect(result.error?.issues ?? []).toEqual([]);
+  });
+});
+
+describe('jwtKeys', () => {
+  it('requires a JWT signing key', () => {
+    expect(jwtKeys.safeParse({}).error?.issues.map(({ path }) => path.join('.'))).toEqual(['JWT_HYBRID_PRIVATE_KEY']);
+  });
+
+  it.each([{ JWT_PRIVATE_KEY: 'key' }, { JWT_HYBRID_PRIVATE_KEY: 'key' }])('accepts either signing key', (keys) => {
+    expect(jwtKeys.safeParse(keys).success).toBe(true);
   });
 });
