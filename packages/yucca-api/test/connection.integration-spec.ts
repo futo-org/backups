@@ -2,7 +2,7 @@ import { MetricService } from '@common/server/otel';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
-import { TicketAction } from 'src/enum.js';
+import { TicketAction } from 'src/schema/enum.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { controllers, imports, providers } from '../src/app.module.js';

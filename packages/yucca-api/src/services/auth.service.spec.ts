@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { AuthDto } from 'src/dto/auth.dto.js';
-import { TicketAction } from 'src/enum.js';
+import { TicketAction } from 'src/schema/enum.js';
 import { Mocks, newMocks } from '../../test/mocks.js';
 import { AuthService } from './auth.service.js';
 
@@ -88,6 +88,7 @@ describe(AuthService.name, () => {
           'support-log-streaming': false,
           'immich-database-dump-alert': false,
           families: false,
+          billing: false,
         },
       });
       expect(mocks.wideContext.addContext).toHaveBeenCalledWith('customerId', mockUser.id);
@@ -109,6 +110,7 @@ describe(AuthService.name, () => {
             'support-log-streaming': false,
             'immich-database-dump-alert': false,
             families: false,
+            billing: false,
           },
         }),
       );
@@ -130,6 +132,7 @@ describe(AuthService.name, () => {
             'support-log-streaming': false,
             'immich-database-dump-alert': false,
             families: false,
+            billing: false,
           },
         }),
       );

@@ -1,0 +1,263 @@
+import { billableBytes, MS_PER_DAY } from '@common/server';
+import { LoggerRepository } from '@common/server/otel';
+import { Injectable } from '@nestjs/common';
+import { BILLING_GRACE_PERIOD_DAYS, NEVER_METERED, RECONCILE_DAYS } from 'src/constants.js';
+import { env } from 'src/env.js';
+import { BillingProviderRepository, ProviderPrice } from 'src/repositories/billingProvider.repository.js';
+import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
+import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
+import { BillingInactiveReason, BillingStatus } from 'src/schema/enum.js';
+import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
+import { RepositoryReading, UnreportedUsage } from 'src/types/billing.js';
+import {
+  addUtcDays,
+  dayMegabyteMonths,
+  firstUsageDayFrom,
+  startOfUtcDay,
+  toUtcDay,
+  utcDaysBetween,
+} from 'src/utils/usageMath.js';
+
+@Injectable()
+export class BillingUsageService {
+  constructor(
+    private readonly billingSubscriptions: BillingSubscriptionService,
+    private readonly subscriptions: BillingSubscriptionRepository,
+    private readonly usage: BillingUsageRepository,
+    private readonly provider: BillingProviderRepository,
+    private readonly logger: LoggerRepository,
+  ) {}
+
+  async runJobs(now: Date) {
+    await this.inactivatePaymentFailed(now);
+    await this.reconcile(now);
+    await this.recordUsage(now);
+    await this.reportUsage(now);
+  }
+
+  private async inactivatePaymentFailed(now: Date) {
+    const cutoff = new Date(now.getTime() - BILLING_GRACE_PERIOD_DAYS * MS_PER_DAY);
+    const count = await this.subscriptions.inactivatePaymentFailed(cutoff, 'grace period ended');
+
+    if (count > 0) {
+      this.logger.info(`Made ${count} subscriptions inactive after a failed payment`);
+    }
+  }
+
+  private async recordUsage(now: Date) {
+    const today = toUtcDay(now);
+    const meteredUntil = await this.usage.getLatestMeterReadings();
+
+    for (const [cluster, latest] of meteredUntil) {
+      if (latest < startOfUtcDay(today)) {
+        this.logger.warn(`Storage cluster ${cluster} has no meter readings since ${latest.toISOString()}`);
+      }
+    }
+
+    const endedSince = new Date(now.getTime() - this.provider.usageLimits.maxEventAgeDays * MS_PER_DAY);
+    const prices = new Map<string, ProviderPrice>();
+    const subscriptions = await this.usage.getSubscriptionsToRecord(endedSince);
+    const isPaying = (ownerId: string, day: string) =>
+      subscriptions.some(
+        ({ userId, status, startedAt, endedAt }) =>
+          userId === ownerId &&
+          status !== BillingStatus.New &&
+          firstUsageDayFrom(startedAt) <= day &&
+          (endedAt === null || day < firstUsageDayFrom(endedAt)),
+      );
+
+    for (const subscription of subscriptions) {
+      const ownerId = subscription.userId;
+
+      if (!ownerId || subscription.status === BillingStatus.New) {
+        continue;
+      }
+
+      let price = prices.get(subscription.providerPriceId);
+
+      if (!price) {
+        try {
+          price = await this.provider.getPrice(subscription.providerPriceId);
+        } catch (error) {
+          this.logger.error(error, `Usage for subscription ${subscription.id} waits until its price can be read`);
+          continue;
+        }
+
+        prices.set(subscription.providerPriceId, price);
+      }
+
+      const firstDay = subscription.lastRecordedDay
+        ? addUtcDays(subscription.lastRecordedDay, 1)
+        : firstUsageDayFrom(subscription.startedAt);
+      const billingStartDay = env.BILLING_STARTS_AT ? toUtcDay(env.BILLING_STARTS_AT) : firstDay;
+      const from = [firstDay, billingStartDay].toSorted().at(-1) ?? firstDay;
+      const stays = await this.usage.getFamilyStays(ownerId, startOfUtcDay(from));
+      const familyIds = [...new Set([ownerId, ...stays.map(({ userId }) => userId)])];
+      const clusters = await this.usage.getStorageClusterCodes(familyIds);
+      const [until] = [
+        today,
+        subscription.endedAt ? firstUsageDayFrom(subscription.endedAt) : today,
+        ...clusters.map((cluster) => toUtcDay(meteredUntil.get(cluster) ?? NEVER_METERED)),
+      ].toSorted();
+
+      for (const day of utcDaysBetween(from, until)) {
+        const dayStart = startOfUtcDay(day);
+        const dayEnd = startOfUtcDay(addUtcDays(day, 1));
+        const alreadyBilled = await this.usage.getBilledUserIds(day);
+        const userIds = familyIds.filter((userId) => {
+          const owners = stays
+            .filter((stay) => stay.userId === userId && stay.joinedAt < dayEnd)
+            .filter(({ leftAt }) => leftAt === null || leftAt > dayStart)
+            .map((stay) => stay.ownerId);
+          const payerId = [...owners, userId].find((id) => isPaying(id, day));
+
+          return payerId === ownerId && !alreadyBilled.has(userId);
+        });
+
+        const bytes = userIds.length > 0 ? await this.billableBytesForDay(userIds, dayStart, dayEnd) : 0;
+        await this.usage.createUsageRecord({
+          billingSubscriptionId: subscription.id,
+          day,
+          userIds,
+          billableBytes: bytes,
+          megabyteMonths: dayMegabyteMonths(bytes),
+          unitAmountDecimal: price.unitAmountDecimal,
+          currency: price.currency,
+        });
+      }
+    }
+  }
+
+  private async billableBytesForDay(userIds: string[], from: Date, until: Date) {
+    const latest = new Map<string, RepositoryReading>();
+    let peak = 0;
+    const earliestBaselineAt = new Date(from.getTime() - MS_PER_DAY);
+    const { opening, during } = await this.usage.getRepositoryReadings(userIds, from, until, earliestBaselineAt);
+
+    if (during.length === 0) {
+      return 0;
+    }
+
+    const readings = [...opening, ...during];
+
+    for (const [index, reading] of readings.entries()) {
+      latest.set(reading.repositoryId, reading);
+      if (readings[index + 1]?.timestamp.getTime() === reading.timestamp.getTime()) {
+        continue;
+      }
+
+      const connections = new Map<string, { type: string; sizeBytes: number; objectCount: number }>();
+
+      for (const { connectionId, connectionType, sizeBytes, objectCount } of latest.values()) {
+        const connection = connections.get(connectionId) ?? { type: connectionType, sizeBytes: 0, objectCount: 0 };
+        connection.sizeBytes += sizeBytes;
+        connection.objectCount += objectCount;
+        connections.set(connectionId, connection);
+      }
+
+      const total = [...connections.values()].reduce(
+        (sum, { type, sizeBytes, objectCount }) => sum + billableBytes(type, sizeBytes, objectCount),
+        0,
+      );
+
+      peak = Math.max(peak, total);
+    }
+
+    return peak;
+  }
+
+  private async reportUsage(now: Date) {
+    const periods = new Map<string, { periodStart: Date; records: UnreportedUsage[] }>();
+
+    for (const record of await this.usage.getUnreportedUsage()) {
+      const noon = new Date(startOfUtcDay(record.day).getTime() + MS_PER_DAY / 2);
+      const period =
+        noon >= record.currentPeriodEnd
+          ? undefined
+          : noon >= record.currentPeriodStart
+            ? { periodStart: record.currentPeriodStart }
+            : await this.subscriptions.getStatementPeriod(record.billingSubscriptionId, noon);
+
+      if (!period) {
+        this.logger.warn(
+          `Usage for subscription ${record.billingSubscriptionId} on ${record.day} waits until its billing period is known`,
+        );
+
+        continue;
+      }
+
+      const key = `${record.billingSubscriptionId}:${period.periodStart.toISOString()}`;
+      const group = periods.get(key) ?? { periodStart: period.periodStart, records: [] };
+      group.records.push(record);
+      periods.set(key, group);
+    }
+
+    for (const { periodStart, records } of periods.values()) {
+      const record = records.at(-1)!;
+      const timestamp = new Date(startOfUtcDay(record.day).getTime() + MS_PER_DAY / 2);
+
+      try {
+        const periodUsage = await this.usage.getUsageRecords(
+          record.billingSubscriptionId,
+          firstUsageDayFrom(periodStart),
+          addUtcDays(record.day, 1),
+        );
+
+        const periodTotal = periodUsage.reduce((sum, { megabyteMonths }) => sum + megabyteMonths, 0);
+        await this.provider.reportUsage({
+          providerCustomerId: record.providerCustomerId,
+          key: `${record.billingSubscriptionId}:${record.day}`,
+          megabyteMonths: periodTotal,
+          timestamp,
+        });
+
+        await this.usage.markUsageReported(
+          records.map(({ id }) => id),
+          now,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        await this.usage.markUsageReportFailed(record.id, message);
+        this.logger.error(
+          `Usage for subscription ${record.billingSubscriptionId} on ${record.day} was not reported: ${message}`,
+        );
+      }
+    }
+  }
+
+  private async reconcile(now: Date) {
+    const since = new Date(now.getTime() - RECONCILE_DAYS * MS_PER_DAY);
+
+    for (const subscription of await this.subscriptions.getSubscriptionsToReconcile(since)) {
+      const about = `Billing reconciliation for customer ${subscription.billingCustomerId}, subscription ${subscription.id}`;
+
+      try {
+        const remote = await this.provider.getSubscription(subscription.providerSubscriptionId);
+
+        if (!remote) {
+          this.logger.error(`${about}: ${this.provider.name} has no such subscription, so it was left as it is`);
+          continue;
+        }
+
+        const expectedStatus =
+          remote.paymentFailing && subscription.inactiveReason === BillingInactiveReason.PaymentFailed
+            ? BillingStatus.Inactive
+            : remote.status;
+
+        if (
+          subscription.status !== expectedStatus ||
+          subscription.inactiveReason !== remote.inactiveReason ||
+          (subscription.paymentFailedAt !== null) !== remote.paymentFailing
+        ) {
+          this.logger.warn(
+            `${about}: Subscription status differs from the provider (local ${subscription.status}, provider ${remote.status})`,
+          );
+
+          await this.billingSubscriptions.syncSubscription(subscription.providerSubscriptionId, 'daily reconciliation');
+        }
+      } catch (error) {
+        this.logger.error(error, `Failed to reconcile subscription ${subscription.id}`);
+      }
+    }
+  }
+}

@@ -16,9 +16,9 @@ import {
   ConnectionResponseDto,
   ConnectionUpdateRequestDto,
 } from 'src/dto/connection.dto.js';
-import { AuditAction } from 'src/enum.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
+import { AuditAction } from 'src/schema/enum.js';
 import { TicketTable } from 'src/schema/tables/ticket.table.js';
 import {
   ConnectionHasWriteOnceRepositoriesException,

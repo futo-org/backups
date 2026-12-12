@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
-import { BackupNotificationFrequency } from 'src/enum.js';
+import { BackupNotificationFrequency } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 
 export interface BackupNotificationPreferences {

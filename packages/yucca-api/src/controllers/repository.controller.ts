@@ -11,8 +11,8 @@ import {
   RepositoryUpdateRequestDto,
   RepositoryUpdateResponseDto,
 } from 'src/dto/repository.dto.js';
-import { TicketAction } from 'src/enum.js';
 import { Auth, AuthRoute } from 'src/middleware/auth.guard.js';
+import { TicketAction } from 'src/schema/enum.js';
 import { AuthService } from 'src/services/auth.service.js';
 import { RepositoryService } from 'src/services/repository.service.js';
 

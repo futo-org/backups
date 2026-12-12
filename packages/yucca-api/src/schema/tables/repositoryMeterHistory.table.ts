@@ -1,13 +1,22 @@
-import { Column, ForeignKeyColumn, type Generated, Table } from '@immich/sql-tools';
-import { RepositoryTable } from './repository.table.js';
+import { Column, type Generated, Index, Table } from '@immich/sql-tools';
 
 @Table({ name: 'repositoryMeterHistory' })
+@Index({ name: 'repositoryMeterHistory_userId_timestamp_idx', columns: ['userId', 'timestamp'] })
 export class RepositoryMeterHistoryTable {
   @Column({ primary: true, type: 'uuid', default: () => 'gen_random_uuid()' })
   id!: Generated<string>;
 
-  @ForeignKeyColumn(() => RepositoryTable, { onUpdate: 'CASCADE', onDelete: 'CASCADE' })
+  @Column({ type: 'uuid', index: true })
   repositoryId!: string;
+
+  @Column({ type: 'uuid' })
+  userId!: string;
+
+  @Column({ type: 'uuid' })
+  connectionId!: string;
+
+  @Column()
+  connectionType!: string;
 
   @Column({ type: 'bigint' })
   sizeBytes!: number;

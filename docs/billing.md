@@ -1,0 +1,24 @@
+# Billing
+
+What billing does, and why, is in the
+[Billing specification](https://outline.immich.cloud/doc/billing-specification-IKvfTYLhA4) on
+FUTO Outline. This file covers the API settings it needs.
+
+## Configuration
+
+- `STRIPE_SECRET_KEY`: leave it unset to run without billing.
+- `STRIPE_WEBHOOK_SECRET`: the `whsec_` signing secret of the Stripe webhook. Required with
+  `STRIPE_SECRET_KEY`.
+- `STRIPE_PRICE_ID`: the `price_` id of the metered storage price. Required with
+  `STRIPE_SECRET_KEY`.
+- `BILLING_RETURN_URL`: the web app's billing page, where Stripe sends users back after checkout
+  and the customer portal. Required with `STRIPE_SECRET_KEY`.
+- `STRIPE_PUBLISHABLE_KEY`: the `pk_` key the card form loads Stripe with. Required when
+  `BILLING_SELF_MANAGED_COUNTRIES` is not empty.
+- `BILLING_STARTS_AT`: the date billing starts, as a UTC date such as `2027-02-01`.
+- `BILLING_SELF_MANAGED_COUNTRIES`: the self-payment countries. `US` by default. An unknown code
+  stops the API from starting.
+
+Stripe account settings are in
+[Appendix: Stripe account configuration](https://outline.immich.cloud/doc/appendix-stripe-account-configuration-eybwt7r3ed)
+in the specification.

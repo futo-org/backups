@@ -28,6 +28,7 @@
       "arrayInstanceType": "System.Collections.Generic.List",
       "dictionaryType": "System.Collections.Generic.IReadOnlyDictionary",
       "dictionaryInstanceType": "System.Collections.Generic.Dictionary",
+      "templateDirectory": "Templates",
       "output": "YuccaApiClient.g.cs"
     }
   }

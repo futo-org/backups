@@ -119,6 +119,7 @@ export const newUserRepositoryMock = (): jest.Mocked<RepositoryInterface<UserRep
     withRegistration: jest.fn(),
     create: jest.fn(),
     getByAccessToken: jest.fn(),
+    getById: jest.fn(),
     getBySub: jest.fn(),
     getFeatureOverrides: jest.fn().mockResolvedValue([]),
     update: jest.fn(),
