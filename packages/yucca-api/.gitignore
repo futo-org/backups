@@ -1,5 +1,7 @@
 # compiled output
 /dist
+/dist-admin
+/dist-worker
 /node_modules
 /build
 
