@@ -105,7 +105,7 @@ jobs:
         env:
           COMMIT: ${{ steps.commit.outputs.sha }}
         run: |
-          apps="$(yq '.jobs.build.strategy.matrix.app[] | .image + " packages/" + .package + "/Dockerfile " + .package' .github/workflows/deploy.yml)"
+          apps="$(yq '.jobs.build.strategy.matrix.app[] | .image + " packages/" + .package + "/Dockerfile " + .package + " " + (.target // "")' .github/workflows/deploy.yml)"
           [ -n "$apps" ] || { echo "::error::no apps parsed from the build matrix"; exit 1; }
           # 0 = present, 1 = absent; any probe failure that is neither must
           # not lead to a publish.
@@ -121,7 +121,7 @@ jobs:
             exit 1
           }
           failed=""
-          while read -r app df scope; do
+          while read -r app df scope target; do
             if [ ! -f "$df" ]; then
               echo "::error::$app dockerfile $df missing in $TAG"
               failed="$failed $app"
@@ -142,6 +142,7 @@ jobs:
             echo "$vref missing and $sha_ref absent; building from the tag tree"
             docker buildx build --push \
               --file "$df" \
+              ${target:+--target "$target"} \
               --tag "$vref" \
               --cache-from "type=gha,scope=${scope}" \
               --cache-to "type=gha,mode=max,scope=${scope}" \
