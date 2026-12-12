@@ -12,7 +12,15 @@ export class SessionRepository {
     return this.db.insertInto('sessions').values(session).returningAll().executeTakeFirstOrThrow();
   }
 
+  getByUser(userId: string) {
+    return this.db.selectFrom('sessions').select(['id', 'userId']).where('userId', '=', userId).execute();
+  }
+
   delete(id: string) {
     return this.db.deleteFrom('sessions').where('id', '=', id).execute();
+  }
+
+  deleteByUser(userId: string) {
+    return this.db.deleteFrom('sessions').where('userId', '=', userId).execute();
   }
 }

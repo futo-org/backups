@@ -4,8 +4,11 @@ import { cleanupOpenApiDoc } from 'nestjs-zod';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-export const useSwagger = (app: INestApplication, { write }: { write: boolean }) => {
-  const builder = new DocumentBuilder().setTitle('yucca').setDescription('yucca API').addServer('/');
+export const useSwagger = (
+  app: INestApplication,
+  { title, description, outputPath, write }: { title: string; description: string; outputPath: string; write: boolean },
+) => {
+  const builder = new DocumentBuilder().setTitle(title).setDescription(description).addServer('/');
 
   const config = builder.build();
 
@@ -21,14 +24,13 @@ export const useSwagger = (app: INestApplication, { write }: { write: boolean })
     },
     jsonDocumentUrl: '/api/spec.json',
     yamlDocumentUrl: '/api/spec.yaml',
-    customSiteTitle: 'yucca API Documentation',
+    customSiteTitle: `${description} Documentation`,
   };
 
   SwaggerModule.setup('doc', app, specification, customOptions);
 
   if (write) {
     // Generate API Documentation only in development mode
-    const outputPath = resolve(process.cwd(), '../yucca-api-client/openapi-specs.json');
-    writeFileSync(outputPath, JSON.stringify(specification, null, 2), { encoding: 'utf8' });
+    writeFileSync(resolve(process.cwd(), outputPath), JSON.stringify(specification, null, 2), { encoding: 'utf8' });
   }
 };

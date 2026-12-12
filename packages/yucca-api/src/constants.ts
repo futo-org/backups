@@ -21,3 +21,14 @@ export const INVITE_STATES = ['staged', 'invited', 'used'] as const;
 
 export type InviteSource = (typeof INVITE_SOURCES)[number];
 export type InviteState = (typeof INVITE_STATES)[number];
+
+export const API_OPENAPI = {
+  title: 'yucca',
+  description: 'yucca API',
+  outputPath: '../yucca-api-client/openapi-specs.json',
+};
+export const ADMIN_OPENAPI = {
+  title: 'yucca-admin',
+  description: 'yucca admin API',
+  outputPath: '../admin-web/openapi-specs.json',
+};

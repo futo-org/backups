@@ -25,6 +25,24 @@ export class SupportLogSessionRepository {
     return this.db.selectFrom('supportLogSessions').selectAll().where('id', '=', id).executeTakeFirst();
   }
 
+  async getByUser(userId: string, limit = 100) {
+    const sessions = await this.db
+      .selectFrom('supportLogSessions')
+      .selectAll()
+      .where('userId', '=', userId)
+      .orderBy('createdAt', 'desc')
+      .limit(limit)
+      .execute();
+
+    return sessions.map((session) => ({
+      ...session,
+      lineCount: Number(session.lineCount),
+      byteCount: Number(session.byteCount),
+      batchCount: Number(session.batchCount),
+      droppedLineCount: Number(session.droppedLineCount),
+    }));
+  }
+
   addStats(id: string, reportId: string, stats: SupportLogSessionStats): Promise<'applied' | 'duplicate' | 'missing'> {
     return this.db.transaction().execute(async (trx) => {
       const session = await trx

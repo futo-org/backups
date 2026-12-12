@@ -1,10 +1,19 @@
+import type { EmailRepository } from '@common/server/email';
 import type { LoggerRepository, WideContextRepository } from '@common/server/otel';
 import { jest } from '@jest/globals';
+import type { AdminOidcRepository } from 'src/repositories/adminOidc.repository.js';
 import type { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
+import type { ColumboRepository } from 'src/repositories/columbo.repository.js';
 import type { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import type { CryptoRepository } from 'src/repositories/crypto.repository.js';
 import type { DatabaseRepository } from 'src/repositories/database.repository.js';
 import type { DiscordRepository } from 'src/repositories/discord.repository.js';
+import type { DiscordInviteRepository } from 'src/repositories/discordInvite.repository.js';
+import type { DiscordLinkRepository } from 'src/repositories/discordLink.repository.js';
+import type { EmailAudienceRepository } from 'src/repositories/emailAudience.repository.js';
+import type { EmailCampaignRepository } from 'src/repositories/emailCampaign.repository.js';
+import type { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
+import type { FutoBackupsBotRepository } from 'src/repositories/futoBackupsBot.repository.js';
 import type { InviteCodeRepository } from 'src/repositories/inviteCode.repository.js';
 import type { OidcRepository } from 'src/repositories/oidc.repository.js';
 import type { RepositoryRepository } from 'src/repositories/repository.repository.js';
@@ -36,6 +45,9 @@ export const newBillingAccountRepositoryMock = (): jest.Mocked<RepositoryInterfa
     revokePendingInvites: jest.fn(),
     markInviteAccepted: jest.fn(),
     markInviteEmailSent: jest.fn(),
+    countBackups: jest.fn(),
+    getLastLeftFamilyAt: jest.fn(),
+    getOwnersLeftSince: jest.fn(),
   };
 };
 
@@ -50,6 +62,8 @@ export const newDatabaseRepositoryMock = (): jest.Mocked<RepositoryInterface<Dat
   return {
     runMigrations: jest.fn(),
     shutdown: jest.fn(),
+    tryWithLock: jest.fn(),
+    withLock: jest.fn(),
   };
 };
 
@@ -111,6 +125,8 @@ export const newSessionRepositoryMock = (): jest.Mocked<RepositoryInterface<Sess
   return {
     create: jest.fn(),
     delete: jest.fn(),
+    deleteByUser: jest.fn(),
+    getByUser: jest.fn(),
   };
 };
 
@@ -123,6 +139,14 @@ export const newUserRepositoryMock = (): jest.Mocked<RepositoryInterface<UserRep
     getBySub: jest.fn(),
     getFeatureOverrides: jest.fn().mockResolvedValue([]),
     update: jest.fn(),
+    list: jest.fn(),
+    get: jest.fn(),
+    delete: jest.fn(),
+    hasRepositories: jest.fn(),
+    getAllSubs: jest.fn(),
+    stats: jest.fn(),
+    updateSub: jest.fn(),
+    withTransaction: jest.fn(),
   };
 };
 
@@ -131,6 +155,12 @@ export const newUserAllowlistRepositoryMock = (): jest.Mocked<RepositoryInterfac
     getByEmail: jest.fn(),
     consumeInviteCode: jest.fn(),
     markUsed: jest.fn(),
+    list: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+    deleteByEmail: jest.fn(),
+    oldestStaged: jest.fn(),
+    countInvites: jest.fn(),
   };
 };
 
@@ -138,6 +168,13 @@ export const newInviteCodeRepositoryMock = (): jest.Mocked<RepositoryInterface<I
   return {
     claim: jest.fn(),
     recordRedemption: jest.fn(),
+    countUses: jest.fn(),
+    create: jest.fn(),
+    get: jest.fn(),
+    isTaken: jest.fn(),
+    list: jest.fn(),
+    listRedemptions: jest.fn(),
+    revoke: jest.fn(),
   };
 };
 
@@ -152,6 +189,12 @@ export const newRepositoryRepositoryMock = (): jest.Mocked<RepositoryInterface<R
     delete: jest.fn(),
     getByIds: jest.fn(),
     reparent: jest.fn(),
+    getAll: jest.fn(),
+    getWithOwner: jest.fn(),
+    list: jest.fn(),
+    recordFinalMeterReadings: jest.fn(),
+    siteCodes: jest.fn(),
+    statsByConnectionType: jest.fn(),
   };
 };
 
@@ -167,6 +210,8 @@ export const newConnectionRepositoryMock = (): jest.Mocked<RepositoryInterface<C
     delete: jest.fn(),
     hasWriteOnceRepositories: jest.fn(),
     deleteWithRepositories: jest.fn(),
+    getByUserWithRepositoryCounts: jest.fn(),
+    getOrCreateByType: jest.fn(),
   };
 };
 
@@ -176,6 +221,7 @@ export const newSettingsRepositoryMock = (): jest.Mocked<RepositoryInterface<Set
     get: jest.fn(),
     set: jest.fn(),
     delete: jest.fn(),
+    list: jest.fn(),
   };
 };
 
@@ -184,6 +230,7 @@ export const newSupportLogSessionRepositoryMock = (): jest.Mocked<RepositoryInte
     create: jest.fn(),
     getById: jest.fn(),
     addStats: jest.fn(),
+    getByUser: jest.fn(),
   };
 };
 
@@ -195,6 +242,103 @@ export const newTopologyRepositoryMock = (): jest.Mocked<RepositoryInterface<Top
     hasSite: jest.fn(),
     hasCluster: jest.fn(),
     getActiveCluster: jest.fn(),
+  };
+};
+
+export const newDiscordInviteRepositoryMock = (): jest.Mocked<RepositoryInterface<DiscordInviteRepository>> => {
+  return {
+    listClaims: jest.fn().mockResolvedValue([]),
+    getClaim: jest.fn(),
+    deleteClaim: jest.fn().mockResolvedValue('deleted'),
+    listBatches: jest.fn().mockResolvedValue([]),
+    getBatch: jest.fn(),
+    cancelBatch: jest.fn().mockResolvedValue(0),
+  };
+};
+
+export const newFutoBackupsBotRepositoryMock = (): jest.Mocked<RepositoryInterface<FutoBackupsBotRepository>> => {
+  return {
+    enabled: true,
+    closeDrop: jest.fn().mockResolvedValue(void 0),
+  };
+};
+
+export const newColumboRepositoryMock = (): jest.Mocked<RepositoryInterface<ColumboRepository>> => {
+  return {
+    enabled: true,
+    startInvestigation: jest.fn().mockResolvedValue('job-1'),
+    getInvestigation: jest.fn(),
+  };
+};
+
+export const newAdminOidcRepositoryMock = (): jest.Mocked<RepositoryInterface<AdminOidcRepository>> => {
+  return {
+    authorize: jest.fn(),
+    callback: jest.fn(),
+    logout: jest.fn(),
+    onModuleInit: jest.fn(),
+    fetchUserInfo: jest.fn(),
+  };
+};
+
+export const newEmailRepositoryMock = (): jest.Mocked<RepositoryInterface<EmailRepository>> => {
+  return {
+    isEnabled: jest.fn().mockReturnValue(true),
+    send: jest.fn(),
+    sendBatch: jest.fn(),
+  };
+};
+
+export const newEmailAudienceRepositoryMock = (): jest.Mocked<RepositoryInterface<EmailAudienceRepository>> => {
+  return {
+    allUsers: jest.fn().mockResolvedValue([]),
+    usersByIds: jest.fn().mockResolvedValue([]),
+    usersByEmails: jest.fn().mockResolvedValue([]),
+    usersWithFlag: jest.fn().mockResolvedValue([]),
+    usersWithConnectionTypes: jest.fn().mockResolvedValue([]),
+    allowlistPending: jest.fn().mockResolvedValue([]),
+    pendingInviteCodes: jest.fn().mockResolvedValue(new Map<string, string>()),
+  };
+};
+
+export const newEmailCampaignRepositoryMock = (): jest.Mocked<RepositoryInterface<EmailCampaignRepository>> => {
+  return {
+    create: jest.fn(),
+    updateDraft: jest.fn().mockResolvedValue(true),
+    finalizeDraft: jest.fn().mockResolvedValue(true),
+    unschedule: jest.fn().mockResolvedValue(true),
+    deleteUnsent: jest.fn().mockResolvedValue(true),
+    dueScheduled: jest.fn().mockResolvedValue([]),
+    markDispatched: jest.fn().mockResolvedValue(true),
+    get: jest.fn(),
+    list: jest.fn(),
+    listRecipients: jest.fn(),
+    claim: jest.fn().mockResolvedValue('lease-1'),
+    renew: jest.fn().mockResolvedValue(true),
+    release: jest.fn().mockResolvedValue(void 0),
+    nextBatch: jest.fn().mockResolvedValue(null),
+    recordOutcomes: jest.fn().mockResolvedValue(void 0),
+    requeueFailed: jest.fn().mockResolvedValue(void 0),
+    complete: jest.fn().mockResolvedValue(void 0),
+  };
+};
+
+export const newEmailSuppressionRepositoryMock = (): jest.Mocked<RepositoryInterface<EmailSuppressionRepository>> => {
+  return {
+    list: jest.fn(),
+    add: jest.fn(),
+    delete: jest.fn().mockResolvedValue(true),
+    suppressedAmong: jest.fn().mockResolvedValue(new Set<string>()),
+    reasons: jest.fn(),
+    remove: jest.fn(),
+  };
+};
+
+export const newDiscordLinkRepositoryMock = (): jest.Mocked<RepositoryInterface<DiscordLinkRepository>> => {
+  return {
+    getByUserId: jest.fn(),
+    link: jest.fn(),
+    unlink: jest.fn(),
   };
 };
 
@@ -227,11 +371,20 @@ export const newMetricServiceMock = () => ({
 
 export const newMocks = () => {
   const mocks = {
+    adminOidc: newAdminOidcRepositoryMock(),
     billingAccount: newBillingAccountRepositoryMock(),
+    bot: newFutoBackupsBotRepositoryMock(),
+    columbo: newColumboRepositoryMock(),
     connection: newConnectionRepositoryMock(),
     crypto: newCryptoRepositoryMock(),
     database: newDatabaseRepositoryMock(),
     discord: newDiscordRepositoryMock(),
+    discordInvite: newDiscordInviteRepositoryMock(),
+    discordLink: newDiscordLinkRepositoryMock(),
+    email: newEmailRepositoryMock(),
+    emailAudience: newEmailAudienceRepositoryMock(),
+    emailCampaign: newEmailCampaignRepositoryMock(),
+    emailSuppression: newEmailSuppressionRepositoryMock(),
     oidc: newOidcRepositoryMock(),
     ticket: newTicketRepositoryMock(),
     session: newSessionRepositoryMock(),
