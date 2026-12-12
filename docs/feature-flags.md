@@ -46,7 +46,7 @@ from the registry plus their override row.
 
 ## Managing flags
 
-Flags are managed through yucca-admin-api; FUTO drives it with an internal ops CLI, `yuctl`:
+Flags are managed through the yucca-api admin entrypoint; FUTO drives it with an internal ops CLI, `yuctl`:
 
 ```bash
 yuctl features list                          # registry: defaults, stages, override counts

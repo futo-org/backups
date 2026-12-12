@@ -167,7 +167,7 @@ Billing keys off **storage**, the only universal tier.
 
 ## Billing rollup
 
-`yucca-metrics-worker` meters each repository from RadosGW every 5 minutes, then
+The yucca-api worker meters each repository from RadosGW every 5 minutes, then
 rolls the readings up per connection into the `connectionMetrics` table
 (`sizeBytes`, `objectCount`, `billableBytes`, `repositoryCount`). `GET /connections`
 returns the rollup per connection.
@@ -269,7 +269,7 @@ authenticated user; the individual non-default *type* is flag-gated on every
 a repository under one, and minting a URL, so a `false` override is a real
 kill-switch for new self-service credentials (existing tokens keep working until
 revoked or expired; **revoke and list are deliberately never gated**). Admin
-provisioning (`yucca-admin-api`, yuctl) bypasses the flag (admin authority).
+provisioning (the yucca-api admin entrypoint, yuctl) bypasses the flag (admin authority).
 
 ## Web UI
 
