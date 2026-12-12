@@ -1,6 +1,6 @@
 import { isoDatetimeToDate, singleLineText } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
-import { CursorPaginationSchema, SortOrderSchema } from 'src/dto/admin/pagination.dto.js';
+import { CursorPaginationSchema, SortOrderSchema } from 'src/dto/pagination.dto.js';
 import { z } from 'zod';
 
 const UserSchema = z

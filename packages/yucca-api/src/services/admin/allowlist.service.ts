@@ -12,7 +12,7 @@ import {
   AllowlistListQueryDto,
   AllowlistListResponseDto,
 } from 'src/dto/admin/allowlist.dto.js';
-import { adminEnv } from 'src/env.admin.js';
+import { env } from 'src/env.js';
 import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
 import { generateInviteCode } from 'src/utils/invite-code.js';
 import { resolveLimit } from 'src/utils/pagination.js';
@@ -86,7 +86,7 @@ export class AllowlistService {
 
     const messages: EmailMessage[] = [];
     for (const entry of pending) {
-      const inviteUrl = new URL('/login/invite', adminEnv.WEB_BASE_URL).href;
+      const inviteUrl = new URL('/login/invite', env.WEB_BASE_URL).href;
       messages.push({
         to: entry.email,
         tag: 'invite',

@@ -51,7 +51,7 @@ import { AllowlistService } from 'src/services/admin/allowlist.service.js';
 import { AuthService } from 'src/services/admin/auth.service.js';
 import { ColumboService } from 'src/services/admin/columbo.service.js';
 import { DiscordInviteService } from 'src/services/admin/discordInvite.service.js';
-import { EmailService } from 'src/services/admin/email.service.js';
+import { EmailService } from 'src/services/email.service.js';
 import { FeaturesService } from 'src/services/admin/features.service.js';
 import { InviteCodeService } from 'src/services/admin/inviteCode.service.js';
 import { RepositoryService } from 'src/services/admin/repository.service.js';

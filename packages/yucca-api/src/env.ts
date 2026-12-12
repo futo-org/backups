@@ -28,6 +28,12 @@ const schema = z.object({
   LEGACY_SITE_CODE: z.string(),
   LEGACY_STORAGE_CLUSTER_CODE: z.string(),
 
+  WEB_BASE_URL: z.url().default('http://localhost:5173'),
+  // Marketing campaigns are refused while it is unset.
+  EMAIL_UNSUBSCRIBE_SECRET: z.string().default(''),
+  EMAIL_POSTAL_ADDRESS: z.string().default(''),
+  EMAIL_SCHEDULER_INTERVAL_MS: z.coerce.number().int().min(0).default(30_000),
+
   STRIPE_SECRET_KEY: z
     .string()
     .regex(/^(sk|rk)_(test|live)_/, 'Expected a Stripe secret or restricted key')

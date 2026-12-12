@@ -1,3 +1,4 @@
+import { EmailRepository } from '@common/server/email';
 import { LoggerRepository, LoggingInterceptor, OtelModule, WideContextRepository } from '@common/server/otel';
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
@@ -12,6 +13,9 @@ import { BillingSubscriptionRepository } from 'src/repositories/billingSubscript
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import { ConnectionMetricsRepository } from 'src/repositories/connectionMetrics.repository.js';
 import { DatabaseRepository } from 'src/repositories/database.repository.js';
+import { EmailAudienceRepository } from 'src/repositories/emailAudience.repository.js';
+import { EmailCampaignRepository } from 'src/repositories/emailCampaign.repository.js';
+import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
 import { InviteCodeRepository } from 'src/repositories/inviteCode.repository.js';
 import { MeterRepository } from 'src/repositories/meter.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
@@ -24,9 +28,11 @@ import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
 import { BillingUsageService } from 'src/services/billingUsage.service.js';
 import { DatabaseService } from 'src/services/database.service.js';
+import { EmailService } from 'src/services/email.service.js';
 import { TopologyService } from 'src/services/topology.service.js';
 import { BetaInvitesService } from 'src/services/worker/betaInvites.service.js';
 import { BillingUsageJobService } from 'src/services/worker/billingUsageJob.service.js';
+import { EmailSchedulerService } from 'src/services/worker/emailScheduler.service.js';
 import { InviteMetricsService } from 'src/services/worker/inviteMetrics.service.js';
 import { MetricsService } from 'src/services/worker/metrics.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
@@ -61,6 +67,12 @@ export const providers = [
   BillingSubscriptionService,
   BillingUsageService,
   BillingUsageJobService,
+  EmailRepository,
+  EmailAudienceRepository,
+  EmailCampaignRepository,
+  EmailSuppressionRepository,
+  EmailService,
+  EmailSchedulerService,
   { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
 ];
 

@@ -14,10 +14,8 @@ import {
   Injectable,
   NotFoundException,
   NotImplementedException,
-  OnApplicationBootstrap,
-  OnApplicationShutdown,
 } from '@nestjs/common';
-import { AuthDto } from 'src/dto/admin/auth.dto.js';
+import { AuthDto } from 'src/dto/auth.dto.js';
 import {
   EmailAudience,
   EmailAudienceResponseDto,
@@ -38,8 +36,8 @@ import {
   EmailSuppressionListResponseDto,
   EmailSuppressionResponseDto,
   EmailTestRequestDto,
-} from 'src/dto/admin/email.dto.js';
-import { adminEnv } from 'src/env.admin.js';
+} from 'src/dto/email.dto.js';
+import { env } from 'src/env.js';
 import { AudienceMember, EmailAudienceRepository, Recipient } from 'src/repositories/emailAudience.repository.js';
 import { EmailCampaignRepository } from 'src/repositories/emailCampaign.repository.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
@@ -67,7 +65,7 @@ const isDefinitiveRejection = (errorCode: number) =>
   errorCode >= 400 && errorCode < 500 && errorCode !== 409 && errorCode !== 429;
 
 const inviteUrl = (code: string) => {
-  const url = new URL('/login/invite', adminEnv.WEB_BASE_URL);
+  const url = new URL('/login/invite', env.WEB_BASE_URL);
   url.searchParams.set('code', code);
   return url.href;
 };
@@ -101,9 +99,7 @@ const SUPPRESSED_FOR: Record<EmailCategory, EmailSuppressionReason[]> = {
 };
 
 @Injectable()
-export class EmailService implements OnApplicationBootstrap, OnApplicationShutdown {
-  private scheduler?: NodeJS.Timeout;
-
+export class EmailService {
   constructor(
     private readonly campaigns: EmailCampaignRepository,
     private readonly audience: EmailAudienceRepository,
@@ -250,19 +246,6 @@ export class EmailService implements OnApplicationBootstrap, OnApplicationShutdo
     }
   }
 
-  onApplicationBootstrap() {
-    if (adminEnv.EMAIL_SCHEDULER_INTERVAL_MS > 0) {
-      this.scheduler = setInterval(() => {
-        this.runDueCampaigns().catch((error: unknown) => this.logger.error(error, 'Email scheduler tick failed'));
-      }, adminEnv.EMAIL_SCHEDULER_INTERVAL_MS);
-      this.scheduler.unref();
-    }
-  }
-
-  onApplicationShutdown() {
-    clearInterval(this.scheduler);
-  }
-
   async listCampaigns(query: EmailCampaignListQueryDto): Promise<EmailCampaignListResponseDto> {
     const page = await this.campaigns.list({
       cursor: query.cursor,
@@ -386,7 +369,7 @@ export class EmailService implements OnApplicationBootstrap, OnApplicationShutdo
     if (!campaign || campaign.stage !== 'dispatched' || !category) {
       return;
     }
-    if (category === 'marketing' && !adminEnv.EMAIL_UNSUBSCRIBE_SECRET) {
+    if (category === 'marketing' && !env.EMAIL_UNSUBSCRIBE_SECRET) {
       this.logger.error(
         { campaignId: id },
         'EMAIL_UNSUBSCRIBE_SECRET is unset; not sending a marketing campaign without unsubscribe links',
@@ -475,19 +458,19 @@ export class EmailService implements OnApplicationBootstrap, OnApplicationShutdo
       subject,
       markdown,
       ...(preview ? { preview } : {}),
-      ...(category === 'marketing' ? { marketing: { postalAddress: adminEnv.EMAIL_POSTAL_ADDRESS || undefined } } : {}),
+      ...(category === 'marketing' ? { marketing: { postalAddress: env.EMAIL_POSTAL_ADDRESS || undefined } } : {}),
     });
   }
 
   private requireUnsubscribeSecret(category: EmailCategory) {
-    if (category === 'marketing' && !adminEnv.EMAIL_UNSUBSCRIBE_SECRET) {
+    if (category === 'marketing' && !env.EMAIL_UNSUBSCRIBE_SECRET) {
       throw new NotImplementedException('Marketing email needs EMAIL_UNSUBSCRIBE_SECRET to sign unsubscribe links');
     }
   }
 
   private unsubscribeUrl(email: string) {
-    const url = new URL('/api/email/unsubscribe', adminEnv.WEB_BASE_URL);
-    url.searchParams.set('token', signUnsubscribeToken(email, adminEnv.EMAIL_UNSUBSCRIBE_SECRET));
+    const url = new URL('/api/email/unsubscribe', env.WEB_BASE_URL);
+    url.searchParams.set('token', signUnsubscribeToken(email, env.EMAIL_UNSUBSCRIBE_SECRET));
     return url.href;
   }
 
@@ -496,7 +479,7 @@ export class EmailService implements OnApplicationBootstrap, OnApplicationShutdo
       email,
       name,
       ...(inviteCode ? { inviteCode, inviteUrl: inviteUrl(inviteCode) } : {}),
-      ...(category === 'marketing' && adminEnv.EMAIL_UNSUBSCRIBE_SECRET
+      ...(category === 'marketing' && env.EMAIL_UNSUBSCRIBE_SECRET
         ? { unsubscribeUrl: this.unsubscribeUrl(email) }
         : {}),
     };

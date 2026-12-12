@@ -44,6 +44,10 @@ volumeMounts:
     mountPath: /etc/yucca
     readOnly: true
 
+secretData:
+  RESEND_API_KEY: "dev token"
+  EMAIL_UNSUBSCRIBE_SECRET: dev-unsubscribe-secret
+
 extraEnvFrom: []
 
 env:
@@ -61,6 +65,12 @@ env:
     value: http://victoria-metrics:8428/opentelemetry/v1/metrics
   - name: OTEL_LOGGING
     value: http://victoria-logs:9428/insert/opentelemetry/v1/logs
+  - name: RESEND_API_URL
+    value: http://yucca-mock-resend:8093
+  - name: WEB_BASE_URL
+    value: http://localhost:5173
+  - name: EMAIL_POSTAL_ADDRESS
+    value: 123 Example Street, Dev City (placeholder postal address)
 
 # Probes keep `tilt ci`/Flux honest: without them a crash-looping dev process
 # still counts as Ready. The startupProbe budgets for the dev watcher's first

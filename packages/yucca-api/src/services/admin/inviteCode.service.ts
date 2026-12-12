@@ -6,7 +6,7 @@ import {
   InviteCodeListResponseDto,
   InviteCodeResponseDto,
 } from 'src/dto/admin/inviteCode.dto.js';
-import { adminEnv } from 'src/env.admin.js';
+import { env } from 'src/env.js';
 import { InviteCodeRepository } from 'src/repositories/inviteCode.repository.js';
 import { generateInviteCode } from 'src/utils/invite-code.js';
 
@@ -57,7 +57,7 @@ export class InviteCodeService {
   }
 
   private toDto(inviteCode: InviteCodeRow): InviteCodeDto {
-    const inviteUrl = new URL('/login/invite', adminEnv.WEB_BASE_URL);
+    const inviteUrl = new URL('/login/invite', env.WEB_BASE_URL);
     inviteUrl.searchParams.set('code', inviteCode.code);
     return {
       id: inviteCode.id,

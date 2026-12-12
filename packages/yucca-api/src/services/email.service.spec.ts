@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { adminEnv } from 'src/env.admin.js';
-import { EmailService } from 'src/services/admin/email.service.js';
-import { Mocks, newMocks } from '../../../test/mocks.js';
+import { env } from 'src/env.js';
+import { EmailService } from 'src/services/email.service.js';
+import { Mocks, newMocks } from '../../test/mocks.js';
 
 const audience = (overrides: object = {}) => ({
   allUsers: false,
@@ -220,8 +220,8 @@ describe(EmailService.name, () => {
     });
 
     it('refuses to dispatch or retry marketing once the unsubscribe secret is gone', async () => {
-      const secret = adminEnv.EMAIL_UNSUBSCRIBE_SECRET;
-      adminEnv.EMAIL_UNSUBSCRIBE_SECRET = '';
+      const secret = env.EMAIL_UNSUBSCRIBE_SECRET;
+      env.EMAIL_UNSUBSCRIBE_SECRET = '';
       try {
         mocks.emailCampaign.get.mockResolvedValue(campaignRow({ category: 'marketing', failedCount: 1 }) as never);
 
@@ -232,7 +232,7 @@ describe(EmailService.name, () => {
         expect(mocks.emailCampaign.complete).not.toHaveBeenCalled();
         expect(mocks.logger.error).toHaveBeenCalled();
       } finally {
-        adminEnv.EMAIL_UNSUBSCRIBE_SECRET = secret;
+        env.EMAIL_UNSUBSCRIBE_SECRET = secret;
       }
     });
 

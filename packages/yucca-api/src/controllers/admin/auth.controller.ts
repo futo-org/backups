@@ -3,7 +3,7 @@ import { ApiCreatedResponse, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
 import { parse } from 'cookie';
 import { type Request, type Response } from 'express';
 import { Duration } from 'luxon';
-import { AuthDto, CliTokenRequestDto, CliTokenResponseDto } from 'src/dto/admin/auth.dto.js';
+import { AuthDto, CliTokenRequestDto, CliTokenResponseDto } from 'src/dto/auth.dto.js';
 import { AdminCookieName } from 'src/enum.js';
 import { Auth, AuthRoute } from 'src/middleware/adminAuth.guard.js';
 import { AuthService, type CliLoginParams } from 'src/services/admin/auth.service.js';
