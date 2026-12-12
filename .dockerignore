@@ -1,6 +1,8 @@
 node_modules
 **/node_modules
 **/dist
+**/dist-admin
+**/dist-worker
 **/*.tsbuildinfo
 **/.svelte-kit
 .git
