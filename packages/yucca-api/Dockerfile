@@ -47,6 +47,14 @@ RUN pnpm --filter @common/server build && pnpm --filter @common/emails build
 EXPOSE 3020
 CMD ["pnpm", "--filter", "yucca-api", "start:dev"]
 
+FROM dev AS dev-admin
+EXPOSE 3030
+CMD ["pnpm", "--filter", "yucca-api", "start:admin:dev"]
+
+FROM dev AS dev-worker
+EXPOSE 3040
+CMD ["pnpm", "--filter", "yucca-api", "start:worker:dev"]
+
 FROM node:26.12.1-alpine${ALPINE_VERSION} AS builder
 WORKDIR /build-stage
 COPY . ./
@@ -69,7 +77,7 @@ RUN pnpm i --frozen-lockfile
 RUN mise //packages/yucca-api:build
 RUN pnpm --filter yucca-api deploy /deploy --prod --legacy
 
-FROM ${ALPINE_IMAGE}
+FROM ${ALPINE_IMAGE} AS runtime
 
 WORKDIR /usr/src/app
 
@@ -84,5 +92,15 @@ USER node
 COPY --from=builder /deploy ./
 
 ENV NODE_ENV="production"
+
+FROM runtime AS admin
+EXPOSE 3030
+CMD ["dumb-init", "node", "dist/admin"]
+
+FROM runtime AS worker
+EXPOSE 3040
+CMD ["dumb-init", "node", "dist/worker"]
+
+FROM runtime AS api
 EXPOSE 3020
 CMD ["dumb-init", "node", "dist/main"]
