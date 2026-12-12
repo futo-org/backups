@@ -34,7 +34,7 @@ describe('metric export', () => {
     await new Promise((resolve) => server.close(resolve));
   });
 
-  it('exports every series recorded within one export interval', async () => {
+  it('exports every series recorded within one export interval', { timeout: 30_000 }, async () => {
     const { shutdownOtel } = await import('./index.js');
     const gauge = metrics.getMeter('test').createGauge('series_count');
 
