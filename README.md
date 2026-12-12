@@ -65,8 +65,8 @@ release publishes `v<version>` images and `<version>` charts.
 | Image                                     | Chart                                            | Package                        |
 | ----------------------------------------- | ------------------------------------------------ | ------------------------------ |
 | `ghcr.io/futo-org/backups/api`            | `oci://ghcr.io/futo-org/backups/charts/api`            | `packages/yucca-api`           |
-| `ghcr.io/futo-org/backups/admin-api`      | `oci://ghcr.io/futo-org/backups/charts/admin-api`      | `packages/yucca-admin-api`     |
-| `ghcr.io/futo-org/backups/metrics-worker` | `oci://ghcr.io/futo-org/backups/charts/metrics-worker` | `packages/yucca-metrics-worker` |
+| `ghcr.io/futo-org/backups/admin-api`      | `oci://ghcr.io/futo-org/backups/charts/admin-api`      | `packages/yucca-api`           |
+| `ghcr.io/futo-org/backups/metrics-worker` | `oci://ghcr.io/futo-org/backups/charts/metrics-worker` | `packages/yucca-api`           |
 | `ghcr.io/futo-org/backups/web`            | `oci://ghcr.io/futo-org/backups/charts/web`            | `packages/web`                 |
 | `ghcr.io/futo-org/backups/michael`        | `oci://ghcr.io/futo-org/backups/charts/michael`        | `packages/michael`             |
 | `ghcr.io/futo-org/backups/bot`            | `oci://ghcr.io/futo-org/backups/charts/bot`            | `packages/futo-backups-bot`    |

@@ -291,9 +291,9 @@ reminder. Per-repository access keys are listed/revoked/re-minted in `ManageToke
 |---|---|
 | Type descriptor + billing floor | `packages/common/src/connections.ts` |
 | Schema (`connections`, `connectionMetrics`, `resticTokens`) | `packages/yucca-api/src/schema/` |
-| Connection + self-serve restic API | `packages/yucca-api/src/{controllers,services}/` |
+| Connection + self-serve restic API | `packages/yucca-api/src/{controllers,services}/api/` |
 | Web Connections page + restic modals | `packages/web/src/routes/dashboard/connections/`, `packages/web/src/lib/components/connections/` |
-| Billing rollup | `packages/yucca-metrics-worker/` |
+| Billing rollup | `packages/yucca-api/src/services/worker/` |
 | Validity check (michael: L1/L2/introspection) | `packages/michael/internal/revocation/` |
 | Introspection endpoint | `packages/yucca-api/src/controllers/introspection.controller.ts` |
-| Admin provisioning | `packages/yucca-admin-api/` |
+| Admin provisioning | `packages/yucca-api/src/{controllers,services}/admin/` |
