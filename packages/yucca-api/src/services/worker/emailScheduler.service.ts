@@ -1,27 +1,13 @@
-import { LoggerRepository } from '@common/server/otel';
-import { Injectable, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
-import { env } from 'src/env.js';
+import { Injectable } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { EmailService } from 'src/services/email.service.js';
 
 @Injectable()
-export class EmailSchedulerService implements OnApplicationBootstrap, OnApplicationShutdown {
-  private scheduler?: NodeJS.Timeout;
+export class EmailSchedulerService {
+  constructor(private readonly email: EmailService) {}
 
-  constructor(
-    private readonly email: EmailService,
-    private readonly logger: LoggerRepository,
-  ) {}
-
-  onApplicationBootstrap() {
-    if (env.EMAIL_SCHEDULER_INTERVAL_MS > 0) {
-      this.scheduler = setInterval(() => {
-        this.email.runDueCampaigns().catch((error: unknown) => this.logger.error(error, 'Email scheduler tick failed'));
-      }, env.EMAIL_SCHEDULER_INTERVAL_MS);
-      this.scheduler.unref();
-    }
-  }
-
-  onApplicationShutdown() {
-    clearInterval(this.scheduler);
+  @Cron(CronExpression.EVERY_30_SECONDS)
+  sendDueCampaigns() {
+    return this.email.runDueCampaigns();
   }
 }
