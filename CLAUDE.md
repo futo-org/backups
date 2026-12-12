@@ -78,7 +78,7 @@ CI deploys resource subsets rather than the whole stack (`mise tilt:ci` still do
 `tilt:ci-ceph` (Rook only; builds no images, so it converges while the workspace installs)
 followed by `tilt:ci-e2e` (the apps the e2e suites touch).
 
-Ports: `5173` web · `5174` admin-web (`36035` under `mise dev`) · `3020` yucca-api · `3030` yucca-admin-api · `3010` michael · `3040` support-logs-streamer ·
+Ports: `5173` web · `5174` admin-web (`36035` under `mise dev`) · `3020` yucca-api · `3030` yucca-api admin · `3010` michael · `3040` support-logs-streamer ·
 `8092` mock-oidc · `8025` mailpit · `8093` mock-resend · `9000` ceph rgw · `8428` victoria-metrics · `9428` victoria-logs.
 
 ## Application architecture
@@ -87,15 +87,17 @@ Backend services are **NestJS 11 + TypeScript**: controllers → services → re
 Zod-validated `env.ts`, JWT auth guards via `@AuthRoute()`, OTel from `@common/server`
 (imported at bootstrap; pino logs, OTLP to victoria-*).
 
+In `yucca-api`, code in the root `controllers/`, `services/`, `dto/` and `repositories/` is shared by the
+roles; `api/`, `admin/` and `worker/` subfolders hold code only that role uses. Settings follow the same
+split: shared `env.ts`, plus `env.api.ts`, `env.admin.ts` and `env.worker.ts`, each parsed only by its role.
+
 | Service | Lang | Role |
 |---|---|---|
-| `yucca-api` | NestJS | User-facing API. Owns auth (OIDC code + device flow, ML-DSA-65-ES384 hybrid JWTs), repositories, **DB schema + migrations**. |
-| `yucca-admin-api` | NestJS | Admin API (user/session/repository management, email campaigns). Same DB + JWT validation. |
-| `admin-web` | SvelteKit | Staff admin UI (static SPA; nginx serves it and proxies `/api` to yucca-admin-api). NetBird-only. |
+| `yucca-api` | NestJS | Three entrypoints, one image per role. `main.ts`: user-facing API; owns auth (OIDC code + device flow, ML-DSA-65-ES384 hybrid JWTs), repositories, **DB schema + migrations**. `admin.ts`: admin API (user/session/repository management, email campaigns). `worker.ts`: 5-min cron, RadosGW usage → meter tables → per-connection rollup (`connectionMetrics`, billing floor), OTel gauges, daily billing jobs, email campaign sends. |
+| `admin-web` | SvelteKit | Staff admin UI (static SPA; nginx serves it and proxies `/api` to the yucca-api admin entrypoint). NetBird-only. |
 | `michael` | Go | **Production** restic REST backend — S3 proxy with JWT verification, WORM enforcement, backend pooling. |
 | `support-logs-streamer` | Go | Receives client support-mode restic `-vv` batches (support-logs JWTs minted by yucca-api), exports them over OTLP to VictoriaLogs and reports per-session stats back to yucca-api. |
 | `columbo` | Go | Ticket investigation agent: LLM loop (OpenRouter) over per-user-scoped o11y queries, answers only into staff threads. |
-| `yucca-metrics-worker` | NestJS | 5-min cron: RadosGW usage → meter tables → per-connection rollup (`connectionMetrics`, billing floor), OTel gauges. |
 | `futo-backups-bot` | NestJS | Discord support/invite bot. |
 | `standalone-app` | Node | Single-container orchestrator (`ghcr.io/futo-org/backups/standalone`). |
 | `restic-proxy` | Go | Local restic → FUTO Backups proxy (`ghcr.io/futo-org/backups/restic-proxy`). |
@@ -141,7 +143,7 @@ Full detail: `docs/connections.md`. The essentials:
   env/deployment settings = deployment config (ops-owned); feature flags = per-user product gating
   (admin-owned, runtime).
 - **Billing**: `ConnectionTypeInfos` declares metering tiers and `minObjectSizeBytes` floor;
-  metrics-worker computes `billableBytes = max(size, objects * floor)` per connection.
+  the yucca-api worker computes `billableBytes = max(size, objects * floor)` per connection.
 - **Revocation** (revocable types only, default `restic`): postgres is truth; michael checks
   L1 per-process cache → valkey verdict cache (`yucca:michael:verdict:<jti>`) → yucca-api
   introspection (`GET /internal/restic-tokens/:jti`). Revoke flips the DB row + best-effort DELs
