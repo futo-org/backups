@@ -51,7 +51,6 @@ import { AllowlistService } from 'src/services/admin/allowlist.service.js';
 import { AuthService } from 'src/services/admin/auth.service.js';
 import { ColumboService } from 'src/services/admin/columbo.service.js';
 import { DiscordInviteService } from 'src/services/admin/discordInvite.service.js';
-import { EmailService } from 'src/services/email.service.js';
 import { FeaturesService } from 'src/services/admin/features.service.js';
 import { InviteCodeService } from 'src/services/admin/inviteCode.service.js';
 import { RepositoryService } from 'src/services/admin/repository.service.js';
@@ -60,6 +59,7 @@ import { SettingsService } from 'src/services/admin/settings.service.js';
 import { StatsService } from 'src/services/admin/stats.service.js';
 import { UserService } from 'src/services/admin/user.service.js';
 import { DatabaseService } from 'src/services/database.service.js';
+import { EmailService } from 'src/services/email.service.js';
 import { TopologyService } from 'src/services/topology.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 

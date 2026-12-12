@@ -2,8 +2,8 @@ import { verifyUnsubscribeToken } from '@common/server/email';
 import { LoggerRepository } from '@common/server/otel';
 import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { EmailSubscriptionDto, parseResendWebhookEvent } from 'src/dto/api/email.dto.js';
-import { env } from 'src/env.js';
 import { apiEnv } from 'src/env.api.js';
+import { env } from 'src/env.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
 import { SvixHeaders, verifySvixSignature } from 'src/utils/svix.js';
 

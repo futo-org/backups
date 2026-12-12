@@ -1,7 +1,6 @@
 import { featureFlagByKey, featureFlagDefs, resolveFeatures } from '@common/server';
 import { LoggerRepository, WideContextRepository } from '@common/server/otel';
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { AuthDto } from 'src/dto/auth.dto.js';
 import {
   FeatureEnableBatchRequestDto,
   FeatureEnableBatchResponseDto,
@@ -10,6 +9,7 @@ import {
   FeatureUsersResponseDto,
   UserFeaturesResponseDto,
 } from 'src/dto/admin/features.dto.js';
+import { AuthDto } from 'src/dto/auth.dto.js';
 import { FeatureFlagRepository } from 'src/repositories/featureFlag.repository.js';
 
 @Injectable()

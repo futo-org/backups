@@ -1,12 +1,12 @@
 import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
-import { AuthDto } from 'src/dto/auth.dto.js';
 import {
   FeatureEnableBatchRequestDto,
   FeatureEnableBatchResponseDto,
   FeatureFlagListResponseDto,
   FeatureUsersResponseDto,
 } from 'src/dto/admin/features.dto.js';
+import { AuthDto } from 'src/dto/auth.dto.js';
 import { Auth, AuthRoute } from 'src/middleware/adminAuth.guard.js';
 import { FeaturesService } from 'src/services/admin/features.service.js';
 
