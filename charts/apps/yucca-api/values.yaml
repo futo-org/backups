@@ -57,7 +57,7 @@ secretData:
   OIDC_CLIENT_ID: "client ID"
   OIDC_CLIENT_SECRET: "client secret"
   INTERNAL_SECRET: dev-internal-secret
-  # Must equal yucca-admin-api's EMAIL_UNSUBSCRIBE_SECRET: it verifies the
+  # Must equal yucca-admin-api's and yucca-metrics-worker's EMAIL_UNSUBSCRIBE_SECRET: it verifies the
   # unsubscribe links that service signs.
   EMAIL_UNSUBSCRIBE_SECRET: dev-unsubscribe-secret
   # Signing secret of the Resend webhook (bounces, complaints) at

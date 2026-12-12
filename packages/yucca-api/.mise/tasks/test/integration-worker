@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="Run the worker's object storage integration tests for yucca-api"
+set -e
+source "$(dirname "$0")/../env"
+
+if [[ -z "${RADOS_ENDPOINT:-}" || -z "${RADOS_ACCESS_KEY_ID:-}" || -z "${RADOS_SECRET_ACCESS_KEY:-}" ]]; then
+  echo "RADOS_* not set; skipping the yucca-api worker integration tests"
+  exit 0
+fi
+
+pnpm --filter yucca-api test:integration:worker "$@"

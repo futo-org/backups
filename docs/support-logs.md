@@ -46,6 +46,6 @@ actually does on their machine, and optionally stream it to FUTO.
 
 ## Finding a session
 
-- `GET /user/:id/support-log-sessions` on yucca-admin-api lists a user's sessions with
+- `GET /user/:id/support-log-sessions` on the yucca-api admin entrypoint lists a user's sessions with
   their line, byte, batch and dropped counts.
 - In VictoriaLogs: `support_session:="<support code>"`.

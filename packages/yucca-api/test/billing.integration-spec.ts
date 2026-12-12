@@ -19,12 +19,16 @@ import {
 import { DB } from 'src/schema/index.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
 import { BillingUsageService } from 'src/services/billingUsage.service.js';
+import { BetaInvitesService } from 'src/services/worker/betaInvites.service.js';
 import { BillingUsageJobService } from 'src/services/worker/billingUsageJob.service.js';
+import { InviteMetricsService } from 'src/services/worker/inviteMetrics.service.js';
+import { MetricsService } from 'src/services/worker/metrics.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 import { addUtcDays, dayMegabyteMonths, startOfUtcDay, toUtcDay } from 'src/utils/usageMath.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { controllers, imports, providers } from '../src/app.module.js';
+import { controllers, imports, providers } from '../src/modules/api.module.js';
+import { imports as workerImports, providers as workerProviders } from '../src/modules/worker.module.js';
 import { FakeBillingProvider } from './fakeBillingProvider.js';
 import { newMetricServiceMock } from './mocks.js';
 import { testUtils } from './testUtils.js';
@@ -40,10 +44,12 @@ const pastDue = { status: BillingStatus.Active, inactiveReason: null, paymentFai
 
 describe('Billing (e2e)', () => {
   let app: INestApplication<App>;
+  let workerApp: INestApplication;
   let db: Kysely<DB>;
   let provider: FakeBillingProvider;
   let subscriptions: BillingSubscriptionService;
   let usage: BillingUsageService;
+  let workerUsage: BillingUsageService;
   let usageJob: BillingUsageJobService;
   let cookie: string;
   let userId: string;
@@ -202,12 +208,33 @@ describe('Billing (e2e)', () => {
     db = new Kysely(getKyselyConfig());
     subscriptions = app.get(BillingSubscriptionService);
     usage = app.get(BillingUsageService);
-    usageJob = app.get(BillingUsageJobService);
+
+    const workerFixture = await Test.createTestingModule({
+      imports: workerImports,
+      providers: [MetricService, ...workerProviders],
+    })
+      .overrideProvider(MetricService)
+      .useValue(newMetricServiceMock())
+      .overrideProvider(BillingProviderRepository)
+      .useValue(provider)
+      .overrideProvider(MetricsService)
+      .useValue({})
+      .overrideProvider(BetaInvitesService)
+      .useValue({})
+      .overrideProvider(InviteMetricsService)
+      .useValue({})
+      .compile();
+
+    workerApp = workerFixture.createNestApplication();
+    await workerApp.init();
+    workerUsage = workerApp.get(BillingUsageService);
+    usageJob = workerApp.get(BillingUsageJobService);
   });
 
   afterAll(async () => {
     await db.destroy();
     await app.close();
+    await workerApp.close();
   });
 
   beforeEach(async () => {
@@ -1265,7 +1292,7 @@ describe('Billing (e2e)', () => {
 
   describe('usage', () => {
     it('runs the daily job at 01:00 UTC', () => {
-      const runs = [...app.get(SchedulerRegistry).getCronJobs().values()].map((job) => ({
+      const runs = [...workerApp.get(SchedulerRegistry).getCronJobs().values()].map((job) => ({
         zone: job.nextDate().zoneName,
         time: job.nextDate().toFormat('HH:mm'),
       }));
@@ -1273,10 +1300,19 @@ describe('Billing (e2e)', () => {
       expect(runs).toContainEqual({ zone: 'UTC', time: '01:00' });
     });
 
+    it('leaves the daily job out of the customer API', () => {
+      const runs = [...app.get(SchedulerRegistry).getCronJobs().values()].map((job) => ({
+        zone: job.nextDate().zoneName,
+        time: job.nextDate().toFormat('HH:mm'),
+      }));
+
+      expect(runs).not.toContainEqual({ zone: 'UTC', time: '01:00' });
+    });
+
     it('skips a daily invocation while another holds the billing job lock', async () => {
       const started = Promise.withResolvers<void>();
       const finish = Promise.withResolvers<void>();
-      const runJobs = jest.spyOn(usage, 'runJobs').mockImplementationOnce(async () => {
+      const runJobs = jest.spyOn(workerUsage, 'runJobs').mockImplementationOnce(async () => {
         started.resolve();
         await finish.promise;
       });
@@ -1300,7 +1336,7 @@ describe('Billing (e2e)', () => {
     });
 
     it('releases the billing job lock when the job fails', async () => {
-      const runJobs = jest.spyOn(usage, 'runJobs').mockRejectedValueOnce(new Error('Billing job failed'));
+      const runJobs = jest.spyOn(workerUsage, 'runJobs').mockRejectedValueOnce(new Error('Billing job failed'));
 
       try {
         await expect(usageJob.runDailyJobs()).rejects.toThrow('Billing job failed');

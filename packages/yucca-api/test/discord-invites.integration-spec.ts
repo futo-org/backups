@@ -5,7 +5,8 @@ import { FileMigrationProvider, Migrator } from 'kysely/migration';
 import { randomUUID } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { DiscordInternalController } from 'src/controllers/discordInternal.controller.js';
+import { DiscordInternalController } from 'src/controllers/api/discordInternal.controller.js';
+import { apiEnv } from 'src/env.api.js';
 import { env } from 'src/env.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { CryptoRepository } from 'src/repositories/crypto.repository.js';
@@ -13,8 +14,8 @@ import { DiscordRepository } from 'src/repositories/discord.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
 import { DB } from 'src/schema/index.js';
-import { AuthService } from 'src/services/auth.service.js';
-import { DiscordService } from 'src/services/discord.service.js';
+import { AuthService } from 'src/services/api/auth.service.js';
+import { DiscordService } from 'src/services/api/discord.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
@@ -759,7 +760,7 @@ describe('Discord invite reservations (integration)', () => {
 
     const response = await request(app.getHttpServer())
       .get('/api/internal/discord/invite-batches')
-      .set('X-Internal-Secret', env.INTERNAL_SECRET)
+      .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
       .expect(200);
 
     expect(response.body.items).toHaveLength(3);
@@ -773,15 +774,15 @@ describe('Discord invite reservations (integration)', () => {
     expect(await fixtures.getClaim('customer-1')).toBeUndefined();
     await request(app.getHttpServer())
       .get(`/api/internal/discord/invite-batches/${expiredBatch.id}`)
-      .set('X-Internal-Secret', env.INTERNAL_SECRET)
+      .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
       .expect(200);
     await request(app.getHttpServer())
       .get(`/api/internal/discord/invite-batches/${randomUUID()}`)
-      .set('X-Internal-Secret', env.INTERNAL_SECRET)
+      .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
       .expect(404);
     await request(app.getHttpServer())
       .get('/api/internal/discord/invite-batches/invalid')
-      .set('X-Internal-Secret', env.INTERNAL_SECRET)
+      .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
       .expect(400);
     await request(app.getHttpServer()).get('/api/internal/discord/invite-batches').expect(401);
   });

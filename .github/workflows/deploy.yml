@@ -75,9 +75,9 @@ jobs:
       fail-fast: false
       matrix:
         app:
-          - { package: yucca-api, image: api }
-          - { package: yucca-admin-api, image: admin-api }
-          - { package: yucca-metrics-worker, image: metrics-worker }
+          - { package: yucca-api, image: api, target: api }
+          - { package: yucca-api, image: admin-api, target: admin }
+          - { package: yucca-api, image: metrics-worker, target: worker }
           - { package: futo-backups-bot, image: bot }
           - { package: web, image: web }
           - { package: admin-web, image: admin-web }
@@ -106,6 +106,7 @@ jobs:
         with:
           context: .
           file: packages/${{ matrix.app.package }}/Dockerfile
+          target: ${{ matrix.app.target }}
           push: true
           tags: |
             ${{ env.IMAGE_PREFIX }}/${{ matrix.app.image }}:${{ env.BUILD_TAG }}
