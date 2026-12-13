@@ -30,6 +30,8 @@ import {
 import { TranscriptMessage } from 'src/utils/transcript.js';
 
 const THREAD_AUTO_ARCHIVE_MINUTES = 10_080;
+const UNKNOWN_CHANNEL = 10_003;
+const UNKNOWN_MESSAGE = 10_008;
 const CANNOT_MESSAGE_USER = 50_007;
 const MISSING_PERMISSIONS = 50_013;
 const MAX_MESSAGE_LENGTH = 2000;
@@ -145,10 +147,18 @@ export class DiscordRepository {
     return channel.send(message);
   }
 
-  async editMessage(channelId: string, messageId: string, edit: MessageEditOptions): Promise<void> {
-    const channel = await this.textChannel(channelId);
-    const message = await channel.messages.fetch(messageId);
-    await message.edit(edit);
+  async editMessage(channelId: string, messageId: string, edit: MessageEditOptions): Promise<boolean> {
+    try {
+      const channel = await this.textChannel(channelId);
+      const message = await channel.messages.fetch(messageId);
+      await message.edit(edit);
+      return true;
+    } catch (error) {
+      if (error instanceof DiscordAPIError && (error.code === UNKNOWN_MESSAGE || error.code === UNKNOWN_CHANNEL)) {
+        return false;
+      }
+      throw error;
+    }
   }
 
   async sendDirectMessage(discordUserId: string, message: MessageCreateOptions): Promise<boolean> {

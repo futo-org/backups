@@ -176,9 +176,7 @@ export class InviteService {
         components: [this.claimRow(batchId, Messages.inviteDropEndedButton, true)],
         allowedMentions: { parse: [] },
       });
-      this.endedDrops.add(batchId);
-      this.renderedDrops.delete(batchId);
-      this.pendingDropLocations.delete(batchId);
+      this.endDrop(batchId);
     });
   }
 
@@ -230,15 +228,23 @@ export class InviteService {
       if (this.renderedDrops.get(batchId) === state) {
         return;
       }
-      await this.discord.editMessage(channelId, messageId, this.dropUpdate(batch));
+      if (!(await this.discord.editMessage(channelId, messageId, this.dropUpdate(batch)))) {
+        this.logger.info({ batchId, channelId, messageId }, 'the invite drop message is gone; no longer refreshing it');
+        this.endDrop(batchId);
+        return;
+      }
       if (batch.cancelledAt) {
-        this.endedDrops.add(batchId);
-        this.renderedDrops.delete(batchId);
-        this.pendingDropLocations.delete(batchId);
+        this.endDrop(batchId);
         return;
       }
       this.renderedDrops.set(batchId, state);
     }).catch((error: unknown) => this.logger.warn(error, 'could not refresh the invite drop availability'));
+  }
+
+  private endDrop(batchId: string): void {
+    this.endedDrops.add(batchId);
+    this.renderedDrops.delete(batchId);
+    this.pendingDropLocations.delete(batchId);
   }
 
   private async persistDropLocation(batchId: string, location: DropLocation): Promise<void> {

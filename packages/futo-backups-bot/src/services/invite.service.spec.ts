@@ -490,6 +490,18 @@ describe(InviteService.name, () => {
       expect(mocks.discord.editMessage).toHaveBeenCalledTimes(1);
     });
 
+    it('stops refreshing a drop whose message was deleted', async () => {
+      mocks.api.listInviteBatches.mockResolvedValue([newBatch()]);
+      mocks.discord.editMessage.mockResolvedValue(false);
+
+      await sut.refreshDrops();
+      await sut.refreshDrops();
+
+      expect(mocks.discord.editMessage).toHaveBeenCalledTimes(1);
+      expect(mocks.logger.info).toHaveBeenCalledTimes(1);
+      expect(mocks.logger.warn).not.toHaveBeenCalled();
+    });
+
     it('restores capacity after unused reservations expire and skips unchanged renders', async () => {
       mocks.api.listInviteBatches.mockResolvedValue([newBatch({ remaining: 0 })]);
       mocks.api.getInviteBatch
@@ -602,6 +614,7 @@ describe(InviteService.name, () => {
       mocks.discord.editMessage.mockImplementationOnce(async () => {
         markEditStarted();
         await blockedEdit;
+        return true;
       });
       mocks.api.createInvite.mockResolvedValue({ ...okInvite, remaining: 0 });
       const interaction = newClaimInteraction({

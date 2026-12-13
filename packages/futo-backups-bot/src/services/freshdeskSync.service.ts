@@ -8,6 +8,7 @@ import { DiscordRepository } from 'src/repositories/discord.repository.js';
 import {
   FreshdeskConversation,
   FreshdeskRepository,
+  FreshdeskTicketRefusedError,
   TICKET_STATUS_RESOLVED,
 } from 'src/repositories/freshdesk.repository.js';
 import { TicketMapping, YuccaApiRepository } from 'src/repositories/yuccaApi.repository.js';
@@ -19,6 +20,7 @@ const MAX_DISCORD_ATTACHMENT_BYTES = 8 * 1024 * 1024;
 const ATTACHMENT_DOWNLOAD_TIMEOUT_MS = 30_000;
 const MAX_EMBED_DESCRIPTION = 4000;
 const SUBJECT_MAX_LENGTH = 80;
+const MAX_POLLS_SKIPPED_AFTER_FAILURE = 11;
 
 export type TicketOpened = {
   threadId: string;
@@ -37,6 +39,7 @@ export class FreshdeskSyncService {
   private readonly mappingCache = new Map<string, { mapping: TicketMapping | null; at: number }>();
   private readonly pendingFlush = new Map<string, { timer: NodeJS.Timeout; firstAt: number }>();
   private readonly locks = new Map<string, Promise<unknown>>();
+  private readonly pollFailures = new Map<string, { failures: number; skip: number }>();
 
   constructor(
     private readonly logger: LoggerRepository,
@@ -71,10 +74,12 @@ export class FreshdeskSyncService {
     });
     this.mappingCache.set(mapping.threadId, { mapping, at: Date.now() });
     const threadLink = `https://discord.com/channels/${env.DISCORD_GUILD_ID}/${input.threadId}`;
-    await this.freshdesk.createNote(
-      freshdeskTicketId,
-      `${toHtmlBody(input.staffNote)}<br><br>Discord thread: <a href="${threadLink}">${threadLink}</a>`,
-      { private: true },
+    await this.unlessRefused(mapping, () =>
+      this.freshdesk.createNote(
+        freshdeskTicketId,
+        `${toHtmlBody(input.staffNote)}<br><br>Discord thread: <a href="${threadLink}">${threadLink}</a>`,
+        { private: true },
+      ),
     );
   }
 
@@ -88,18 +93,22 @@ export class FreshdeskSyncService {
         return;
       }
       const mapping = await this.getMapping(channel.id);
-      if (!mapping || mapping.closedAt) {
+      if (!this.isSyncing(mapping)) {
         return;
       }
       if (channel.id === mapping.staffThreadId) {
-        await this.withLock(mapping.threadId, () => this.mirrorStaff(mapping.threadId));
+        await this.withLock(mapping.threadId, () =>
+          this.unlessRefused(mapping, () => this.mirrorStaff(mapping.threadId)),
+        );
         return;
       }
       if (message.author.id === mapping.discordUserId) {
-        await this.withLock(mapping.threadId, () => this.mirrorTicket(mapping.threadId, false));
+        await this.withLock(mapping.threadId, () =>
+          this.unlessRefused(mapping, () => this.mirrorTicket(mapping.threadId, false)),
+        );
         return;
       }
-      this.scheduleFlush(mapping.threadId);
+      this.scheduleFlush(mapping);
     } catch (error) {
       this.logger.error(error, 'failed to mirror a discord message to freshdesk');
     }
@@ -114,10 +123,12 @@ export class FreshdeskSyncService {
       if (!mapping || mapping.closedAt) {
         return;
       }
-      await this.mirrorTicket(threadId, true);
-      await this.mirrorStaff(threadId);
-      await this.freshdesk.resolveTicket(mapping.freshdeskTicketId);
-      await this.finalizeRequester(mapping);
+      await this.unlessRefused(mapping, async () => {
+        await this.mirrorTicket(threadId, true);
+        await this.mirrorStaff(threadId);
+        await this.freshdesk.resolveTicket(mapping.freshdeskTicketId);
+        await this.finalizeRequester(mapping);
+      });
       await this.api.updateTicket(mapping.id, { closed: true });
       this.forgetMapping(mapping);
     });
@@ -128,10 +139,10 @@ export class FreshdeskSyncService {
       return;
     }
     const mapping = await this.api.getTicketByFreshdeskId(freshdeskTicketId);
-    if (!mapping || mapping.closedAt) {
+    if (!this.isSyncing(mapping)) {
       return;
     }
-    await this.withLock(mapping.threadId, () => this.ingest(mapping.threadId));
+    await this.withLock(mapping.threadId, () => this.unlessRefused(mapping, () => this.ingest(mapping.threadId)));
   }
 
   async onEmailUpdatesCommand(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -231,24 +242,63 @@ export class FreshdeskSyncService {
     if (!this.discord.enabled || !this.enabled) {
       return;
     }
-    for (const { threadId } of await this.api.listOpenTickets()) {
-      try {
-        await this.withLock(threadId, async () => {
-          if (!this.pendingFlush.has(threadId)) {
-            await this.mirrorTicket(threadId, true);
-          }
-          await this.mirrorStaff(threadId);
-          await this.ingest(threadId);
-        });
-      } catch (error) {
-        this.logger.error(error, `freshdesk sync failed for thread ${threadId}`);
+    for (const mapping of await this.api.listOpenTickets()) {
+      const { threadId } = mapping;
+      if (mapping.freshdeskRefusedAt) {
+        continue;
       }
+      const previous = this.pollFailures.get(threadId);
+      if (previous && previous.skip > 0) {
+        previous.skip--;
+        continue;
+      }
+      try {
+        await this.withLock(threadId, () =>
+          this.unlessRefused(mapping, async () => {
+            if (!this.pendingFlush.has(threadId)) {
+              await this.mirrorTicket(threadId, true);
+            }
+            await this.mirrorStaff(threadId);
+            await this.ingest(threadId);
+          }),
+        );
+        this.pollFailures.delete(threadId);
+      } catch (error) {
+        const failures = (previous?.failures ?? 0) + 1;
+        const skip = Math.min(2 ** (failures - 1) - 1, MAX_POLLS_SKIPPED_AFTER_FAILURE);
+        this.pollFailures.set(threadId, { failures, skip });
+        this.logger.error(error, `freshdesk sync failed for thread ${threadId} (${failures} in a row)`);
+      }
+    }
+  }
+
+  private isSyncing(mapping: TicketMapping | null): mapping is TicketMapping {
+    return Boolean(mapping && !mapping.closedAt && !mapping.freshdeskRefusedAt);
+  }
+
+  private async unlessRefused(mapping: TicketMapping, run: () => Promise<void>): Promise<void> {
+    if (mapping.freshdeskRefusedAt) {
+      return;
+    }
+    try {
+      await run();
+    } catch (error) {
+      if (!(error instanceof FreshdeskTicketRefusedError)) {
+        throw error;
+      }
+      await this.api.updateTicket(mapping.id, { freshdeskRefused: true });
+      this.forgetMapping(mapping);
+      this.pollFailures.delete(mapping.threadId);
+      this.logger.warn(
+        error,
+        `freshdesk refused ticket ${mapping.freshdeskTicketId} (thread ${mapping.threadId}); no longer syncing it`,
+      );
     }
   }
 
   private async mirrorTicket(threadId: string, force: boolean): Promise<void> {
     const mapping = await this.api.getTicketByThread(threadId);
-    if (!mapping || mapping.closedAt) {
+    if (!this.isSyncing(mapping)) {
       return;
     }
     const messages = await this.discord.fetchMessagesAfter(mapping.threadId, mapping.lastMirroredMessageId);
@@ -280,7 +330,7 @@ export class FreshdeskSyncService {
 
   private async mirrorStaff(threadId: string): Promise<void> {
     const mapping = await this.api.getTicketByThread(threadId);
-    if (!mapping?.staffThreadId || mapping.closedAt) {
+    if (!this.isSyncing(mapping) || !mapping.staffThreadId) {
       return;
     }
     const messages = await this.discord.fetchMessagesAfter(mapping.staffThreadId, mapping.lastStaffMirroredMessageId);
@@ -306,7 +356,7 @@ export class FreshdeskSyncService {
 
   private async ingest(threadId: string): Promise<void> {
     const mapping = await this.api.getTicketByThread(threadId);
-    if (!mapping || mapping.closedAt) {
+    if (!this.isSyncing(mapping)) {
       return;
     }
     const ownAgentId = await this.freshdesk.getOwnAgentId();
@@ -418,7 +468,8 @@ export class FreshdeskSyncService {
     await this.freshdesk.setRequester(mapping.freshdeskTicketId, summary.email, summary.name);
   }
 
-  private scheduleFlush(threadId: string): void {
+  private scheduleFlush(mapping: TicketMapping): void {
+    const { threadId } = mapping;
     const existing = this.pendingFlush.get(threadId);
     const firstAt = existing?.firstAt ?? Date.now();
     if (existing) {
@@ -429,8 +480,8 @@ export class FreshdeskSyncService {
     const wait = Math.min(debounceMs, Math.max(0, firstAt + maxWaitMs - Date.now()));
     const timer = setTimeout(() => {
       this.pendingFlush.delete(threadId);
-      void this.withLock(threadId, () => this.mirrorTicket(threadId, true)).catch((error: unknown) =>
-        this.logger.error(error, `debounced mirror failed for thread ${threadId}`),
+      void this.withLock(threadId, () => this.unlessRefused(mapping, () => this.mirrorTicket(threadId, true))).catch(
+        (error: unknown) => this.logger.error(error, `debounced mirror failed for thread ${threadId}`),
       );
     }, wait);
     timer.unref();

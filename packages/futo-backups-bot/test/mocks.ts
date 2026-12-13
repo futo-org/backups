@@ -32,7 +32,7 @@ export const newDiscordRepositoryMock = (): jest.Mocked<RepositoryInterface<Disc
     listRecentMessages: jest.fn().mockResolvedValue([]),
     sendMessage: jest.fn(),
     sendDirectMessage: jest.fn().mockResolvedValue(true),
-    editMessage: jest.fn().mockResolvedValue(void 0),
+    editMessage: jest.fn<DiscordRepository['editMessage']>().mockResolvedValue(true),
     createTicketThread: jest.fn(),
     createStaffThread: jest.fn().mockResolvedValue({ thread: { id: 'staff-thread-1' }, seed: { id: 'staff-seed-1' } }),
     getTicketOpening: jest.fn<DiscordRepository['getTicketOpening']>().mockResolvedValue(null),

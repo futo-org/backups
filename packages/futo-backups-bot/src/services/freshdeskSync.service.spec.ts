@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { FreshdeskTicketRefusedError } from 'src/repositories/freshdesk.repository.js';
 import { FreshdeskSyncService } from 'src/services/freshdeskSync.service.js';
 import { Mocks, newMocks } from '../../test/mocks.js';
 
@@ -14,7 +15,11 @@ const mapping = {
   lastStaffMirroredMessageId: 'staff-seed',
   lastFreshdeskConversationId: null,
   closedAt: null,
+  freshdeskRefusedAt: null,
 };
+
+const refused = () =>
+  new FreshdeskTicketRefusedError('42', 403, 'freshdesk POST /api/v2/tickets/42/reply refused: 403');
 
 const summary = {
   id: 'user-1',
@@ -124,6 +129,29 @@ describe(FreshdeskSyncService.name, () => {
       expect(mocks.freshdesk.createNote).toHaveBeenCalledWith('42', expect.stringContaining('account context'), {
         private: true,
       });
+    });
+
+    it('stops syncing the ticket when Freshdesk refuses the staff note', async () => {
+      mocks.api.createTicketMapping.mockResolvedValue(mapping);
+      mocks.freshdesk.createNote.mockRejectedValue(refused());
+
+      await sut.onTicketOpened({
+        threadId: 'thread-1',
+        seedMessageId: 'seed',
+        staffThreadId: 'staff-1',
+        staffSeedMessageId: 'staff-seed',
+        discordUserId: 'cust',
+        username: 'someone',
+        userId: 'user-1',
+        description: 'backups fail',
+        staffNote: 'account context',
+      });
+
+      expect(mocks.api.updateTicket).toHaveBeenCalledWith('map-1', { freshdeskRefused: true });
+      expect(mocks.logger.warn).toHaveBeenCalledWith(
+        expect.any(FreshdeskTicketRefusedError),
+        'freshdesk refused ticket 42 (thread thread-1); no longer syncing it',
+      );
     });
   });
 
@@ -271,6 +299,15 @@ describe(FreshdeskSyncService.name, () => {
         [],
       );
       expect(mocks.api.updateTicket).toHaveBeenCalledWith('map-1', { lastStaffMirroredMessageId: 's1' });
+    });
+
+    it('ignores tickets Freshdesk refused', async () => {
+      mocks.api.getTicketByThread.mockResolvedValue({ ...mapping, freshdeskRefusedAt: new Date() });
+
+      await sut.handleMessage(inThread(msg('m1', 'cust'), 'thread-1'));
+
+      expect(mocks.discord.fetchMessagesAfter).not.toHaveBeenCalled();
+      expect(mocks.freshdesk.createNote).not.toHaveBeenCalled();
     });
 
     it('ignores threads without a mapping', async () => {
@@ -528,6 +565,25 @@ describe(FreshdeskSyncService.name, () => {
       expect(mocks.freshdesk.setRequester).not.toHaveBeenCalled();
       expect(mocks.api.updateTicket).toHaveBeenCalledWith('map-1', { closed: true });
     });
+
+    it('still closes the mapping when Freshdesk refuses the ticket', async () => {
+      mocks.api.getTicketByThread.mockResolvedValue(mapping);
+      mocks.freshdesk.resolveTicket.mockRejectedValue(refused());
+
+      await sut.onTicketClosed('thread-1');
+
+      expect(mocks.api.updateTicket).toHaveBeenCalledWith('map-1', { freshdeskRefused: true });
+      expect(mocks.api.updateTicket).toHaveBeenLastCalledWith('map-1', { closed: true });
+    });
+
+    it('closes an already-refused ticket without calling Freshdesk', async () => {
+      mocks.api.getTicketByThread.mockResolvedValue({ ...mapping, freshdeskRefusedAt: new Date() });
+
+      await sut.onTicketClosed('thread-1');
+
+      expect(mocks.freshdesk.resolveTicket).not.toHaveBeenCalled();
+      expect(mocks.api.updateTicket).toHaveBeenCalledWith('map-1', { closed: true });
+    });
   });
 
   describe('onEmailUpdatesCommand', () => {
@@ -717,6 +773,66 @@ describe(FreshdeskSyncService.name, () => {
       await sut.poll();
 
       expect(mocks.freshdesk.listConversationsAfter).toHaveBeenCalledWith('42', null);
+    });
+
+    it('stops polling a ticket Freshdesk refuses and logs it once', async () => {
+      mocks.api.listOpenTickets.mockResolvedValue([mapping]);
+      mocks.api.getTicketByThread.mockResolvedValue(mapping);
+      mocks.discord.fetchMessagesAfter.mockImplementation((threadId) =>
+        Promise.resolve(threadId === 'thread-1' ? [msg('m1', 'staff')] : []),
+      );
+      mocks.freshdesk.createReply.mockRejectedValue(refused());
+
+      await sut.poll();
+
+      expect(mocks.api.updateTicket).toHaveBeenCalledWith('map-1', { freshdeskRefused: true });
+      expect(mocks.logger.warn).toHaveBeenCalledTimes(1);
+      expect(mocks.logger.error).not.toHaveBeenCalled();
+
+      mocks.api.listOpenTickets.mockResolvedValue([{ ...mapping, freshdeskRefusedAt: new Date() }]);
+      await sut.poll();
+
+      expect(mocks.freshdesk.createReply).toHaveBeenCalledTimes(1);
+      expect(mocks.logger.warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('backs off a ticket that keeps failing transiently', async () => {
+      mocks.api.listOpenTickets.mockResolvedValue([mapping]);
+      mocks.api.getTicketByThread.mockResolvedValue(mapping);
+      mocks.discord.fetchMessagesAfter.mockRejectedValue(new Error('discord unavailable'));
+
+      const attempted: boolean[] = [];
+      for (let poll = 0; poll < 8; poll++) {
+        const before = mocks.discord.fetchMessagesAfter.mock.calls.length;
+        await sut.poll();
+        attempted.push(mocks.discord.fetchMessagesAfter.mock.calls.length > before);
+      }
+
+      expect(attempted).toEqual([true, true, false, true, false, false, false, true]);
+      expect(mocks.logger.error).toHaveBeenLastCalledWith(
+        expect.any(Error),
+        'freshdesk sync failed for thread thread-1 (4 in a row)',
+      );
+      expect(mocks.api.updateTicket).not.toHaveBeenCalled();
+    });
+
+    it('retries on the next poll once a failing ticket recovers', async () => {
+      mocks.api.listOpenTickets.mockResolvedValue([mapping]);
+      mocks.api.getTicketByThread.mockResolvedValue(mapping);
+      mocks.discord.fetchMessagesAfter.mockRejectedValueOnce(new Error('discord unavailable'));
+
+      await sut.poll();
+      await sut.poll();
+      mocks.discord.fetchMessagesAfter.mockRejectedValueOnce(new Error('discord unavailable'));
+      await sut.poll();
+      await sut.poll();
+
+      expect(mocks.logger.error).toHaveBeenCalledTimes(2);
+      expect(mocks.logger.error).toHaveBeenLastCalledWith(
+        expect.any(Error),
+        'freshdesk sync failed for thread thread-1 (1 in a row)',
+      );
+      expect(mocks.freshdesk.listConversationsAfter).toHaveBeenCalledTimes(2);
     });
   });
 });

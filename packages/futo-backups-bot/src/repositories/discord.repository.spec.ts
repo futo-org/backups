@@ -53,6 +53,9 @@ const newThread = (overrides: object = {}) => ({
   ...overrides,
 });
 
+const newChannel = (fetchMessage: () => Promise<Message>) =>
+  Object.assign(Object.create(TextChannel.prototype) as TextChannel, { messages: { fetch: fetchMessage } });
+
 const newPermissionContext = () => {
   const roles = new Collection<string, Role>();
   const members = new Collection<string, GuildMember>();
@@ -629,6 +632,40 @@ describe(DiscordRepository.name, () => {
       jest.mocked(sut.getThreadById).mockRejectedValueOnce(error);
 
       await expect(sut.isTicketClosed('ticket-thread')).rejects.toBe(error);
+    });
+  });
+
+  describe('editMessage', () => {
+    it('edits the message', async () => {
+      const edit = jest.fn<() => Promise<Message>>();
+      mocks.channelFetch.mockResolvedValueOnce(newChannel(() => Promise.resolve({ edit } as never)));
+
+      await expect(sut.editMessage('channel', 'message', { content: 'updated' })).resolves.toBe(true);
+
+      expect(edit).toHaveBeenCalledWith({ content: 'updated' });
+    });
+
+    it.each([
+      new DiscordAPIError({ message: 'Unknown Message', code: 10_008 }, 10_008, 404, 'GET', '/messages', {}),
+      new DiscordAPIError({ message: 'Unknown Channel', code: 10_003 }, 10_003, 404, 'GET', '/channels', {}),
+    ])('reports a deleted message or channel instead of throwing', async (error) => {
+      mocks.channelFetch.mockResolvedValueOnce(newChannel(() => Promise.reject(error)));
+
+      await expect(sut.editMessage('channel', 'message', { content: 'updated' })).resolves.toBe(false);
+    });
+
+    it('propagates other Discord failures', async () => {
+      const error = new DiscordAPIError(
+        { message: 'Missing Access', code: 50_001 },
+        50_001,
+        403,
+        'GET',
+        '/messages',
+        {},
+      );
+      mocks.channelFetch.mockResolvedValueOnce(newChannel(() => Promise.reject(error)));
+
+      await expect(sut.editMessage('channel', 'message', { content: 'updated' })).rejects.toBe(error);
     });
   });
 
