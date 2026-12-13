@@ -18,6 +18,7 @@
   } from "@immich/ui";
   import { t } from "svelte-i18n-lingui";
   import BackupTaskMonitor from "../backups/BackupTaskMonitor.svelte";
+  import StrandedBackupsAlert from "../backends/StrandedBackupsAlert.svelte";
   import OnEvents from "../util/OnEvents.svelte";
   import DashboardAvgBackupTime from "./DashboardAvgBackupTime.svelte";
   import DashboardBackupHealth from "./DashboardBackupHealth.svelte";
@@ -73,6 +74,10 @@
       </Button>
     {/if}
   </HStack>
+
+  {#if local}
+    <StrandedBackupsAlert />
+  {/if}
 
   {#if query.isLoading}
     <LoadingSpinner />

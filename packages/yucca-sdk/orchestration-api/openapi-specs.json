@@ -2074,6 +2074,12 @@
           "reason": {
             "description": "Failure reason",
             "$ref": "#/components/schemas/DeviceFlowFailureReason"
+          },
+          "strandedRepositoryCount": {
+            "description": "Backups the login could not move onto this server’s FUTO Backups connection",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -2149,6 +2155,12 @@
           },
           "error": {
             "type": "string"
+          },
+          "strandedRepositoryCount": {
+            "description": "Backups of this server that the last login could not move onto its FUTO Backups connection; logging in again retries",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           },
           "email": {
             "description": "Email of the FUTO Backups account this server is linked to",

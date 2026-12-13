@@ -159,7 +159,7 @@ public sealed class YuccaClient(Uri apiRoot, HttpClient http, string? accessToke
         return (int)response.StatusCode;
     }
 
-    public Task DeleteConnectionAsync(string id, CancellationToken cancellation = default) => api.DeleteConnectionAsync(id, null, cancellation);
+    public Task DeleteConnectionAsync(string id, CancellationToken cancellation = default) => api.DeleteConnectionAsync(id, null, null, cancellation);
 
     public Task SubmitBackupStartAsync(string repositoryId, CancellationToken cancellation = default) =>
         api.SubmitMetricBackupStartAsync(repositoryId, cancellation);

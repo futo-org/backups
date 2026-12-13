@@ -30,6 +30,7 @@ export enum ConfigurationKey {
   SupportMode = 'support-mode',
   RestoreAwaitingContinue = 'restore-awaiting-continue',
   InstallationId = 'installation-id',
+  StrandedRepositories = 'stranded-repositories',
 }
 
 export enum ConnectionsSource {

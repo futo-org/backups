@@ -680,7 +680,12 @@ describe('AuthController (e2e)', () => {
     const poll = async (
       path: string,
       deviceCode: string,
-      connection: { connectionType?: string; connectionName?: string } = {},
+      connection: {
+        connectionType?: string;
+        connectionName?: string;
+        connectionId?: string;
+        repositoryIds?: string[];
+      } = {},
     ) => {
       const { body } = await request(app.getHttpServer())
         .post(`/api/auth/oidc/device/${path}`)
@@ -780,6 +785,134 @@ describe('AuthController (e2e)', () => {
         expect.arrayContaining([expect.objectContaining({ id: first.user.connectionId, name: 'Work laptop' })]),
       );
       expect(body.connections.filter((connection: { type: string }) => connection.type === 'macos')).toHaveLength(1);
+    });
+
+    describe('standalone instance re-link', () => {
+      const signIn = async (connection: {
+        connectionName: string;
+        connectionId?: string;
+        repositoryIds?: string[];
+      }) => {
+        const { deviceCode, userCode } = await authorize();
+        await approve(userCode, 'device-relink-user');
+        const { accessToken } = await poll('token', deviceCode, { connectionType: 'standalone', ...connection });
+        const signedIn = await testUtils.getUserByAccessToken(accessToken);
+        return { accessToken, userId: signedIn!.id, connectionId: signedIn!.connectionId! };
+      };
+
+      it('reuses the connection under its new name instead of forking a new one', async () => {
+        const first = await signIn({ connectionName: '7ead4b32354b' });
+        const repository = await testUtils.createRepositoryForConnection(first.userId, first.connectionId);
+
+        const second = await signIn({ connectionName: 'standalone-7c9e6679', connectionId: first.connectionId });
+
+        expect(second.connectionId).toBe(first.connectionId);
+        await expect(testUtils.getConnectionsByUserId(first.userId)).resolves.toEqual([
+          expect.objectContaining({ id: first.connectionId, clientName: 'standalone-7c9e6679', name: '7ead4b32354b' }),
+        ]);
+        await expect(testUtils.getRepository(repository.id)).resolves.toMatchObject({
+          connectionId: first.connectionId,
+        });
+      });
+
+      it('ignores a previous connection of another user', async () => {
+        const other = await testUtils.createUser('other', 'other@example.com', 'other-sub');
+
+        const signedIn = await signIn({ connectionName: 'standalone-7c9e6679', connectionId: other.connection.id });
+
+        expect(signedIn.connectionId).not.toBe(other.connection.id);
+        await expect(testUtils.getConnectionsByUserId(other.user.id)).resolves.toEqual([
+          expect.objectContaining({ id: other.connection.id, clientName: 'Immich' }),
+        ]);
+      });
+
+      it('merges an empty connection holding the live session into the one holding the repositories', async () => {
+        const original = await signIn({ connectionName: '7ead4b32354b' });
+        const repository = await testUtils.createRepositoryForConnection(original.userId, original.connectionId);
+        const forked = await signIn({ connectionName: 'standalone-7c9e6679' });
+        expect(forked.connectionId).not.toBe(original.connectionId);
+
+        const repaired = await signIn({
+          connectionName: 'standalone-7c9e6679',
+          connectionId: forked.connectionId,
+          repositoryIds: [repository.id],
+        });
+
+        expect(repaired.connectionId).toBe(original.connectionId);
+        await expect(testUtils.getConnectionsByUserId(original.userId)).resolves.toEqual([
+          expect.objectContaining({ id: original.connectionId, clientName: 'standalone-7c9e6679' }),
+        ]);
+        await expect(testUtils.getRepository(repository.id)).resolves.toMatchObject({
+          connectionId: original.connectionId,
+        });
+        const sessions = await testUtils.getSessionsByUserId(original.userId);
+        expect(sessions).toHaveLength(3);
+        expect(sessions.every(({ connectionId }) => connectionId === original.connectionId)).toBe(true);
+      });
+
+      it('keeps the notification settings of a merged duplicate when the kept connection has none', async () => {
+        const original = await signIn({ connectionName: '7ead4b32354b' });
+        const repository = await testUtils.createRepositoryForConnection(original.userId, original.connectionId);
+        const forked = await signIn({ connectionName: 'standalone-7c9e6679' });
+        await testUtils.setConnectionNotificationPreferences(forked.connectionId, true);
+
+        await signIn({
+          connectionName: 'standalone-7c9e6679',
+          connectionId: forked.connectionId,
+          repositoryIds: [repository.id],
+        });
+
+        await expect(testUtils.getConnectionNotificationPreferences(original.connectionId)).resolves.toMatchObject({
+          onSuccess: true,
+        });
+      });
+
+      it('keeps the notification settings of the kept connection over those of a merged duplicate', async () => {
+        const original = await signIn({ connectionName: '7ead4b32354b' });
+        const repository = await testUtils.createRepositoryForConnection(original.userId, original.connectionId);
+        await testUtils.setConnectionNotificationPreferences(original.connectionId, false);
+        const forked = await signIn({ connectionName: 'standalone-7c9e6679' });
+        await testUtils.setConnectionNotificationPreferences(forked.connectionId, true);
+
+        await signIn({
+          connectionName: 'standalone-7c9e6679',
+          connectionId: forked.connectionId,
+          repositoryIds: [repository.id],
+        });
+
+        await expect(testUtils.getConnectionNotificationPreferences(original.connectionId)).resolves.toMatchObject({
+          onSuccess: false,
+        });
+      });
+
+      it('leaves a duplicate that still holds other repositories alone', async () => {
+        const original = await signIn({ connectionName: '7ead4b32354b' });
+        const first = await testUtils.createRepositoryForConnection(original.userId, original.connectionId, 'First');
+        const second = await testUtils.createRepositoryForConnection(original.userId, original.connectionId, 'Second');
+        const forked = await signIn({ connectionName: 'standalone-7c9e6679' });
+        const third = await testUtils.createRepositoryForConnection(original.userId, forked.connectionId, 'Third');
+        const unrelated = await testUtils.createRepositoryForConnection(original.userId, forked.connectionId, 'Other');
+
+        const repaired = await signIn({
+          connectionName: 'standalone-7c9e6679',
+          connectionId: forked.connectionId,
+          repositoryIds: [first.id, second.id, third.id],
+        });
+
+        expect(repaired.connectionId).toBe(original.connectionId);
+        await expect(testUtils.getConnectionsByUserId(original.userId)).resolves.toHaveLength(2);
+        for (const repository of [first, second, third]) {
+          await expect(testUtils.getRepository(repository.id)).resolves.toMatchObject({
+            connectionId: original.connectionId,
+          });
+        }
+        await expect(testUtils.getRepository(unrelated.id)).resolves.toMatchObject({
+          connectionId: forked.connectionId,
+        });
+        await expect(testUtils.getUserByAccessToken(forked.accessToken)).resolves.toMatchObject({
+          connectionId: forked.connectionId,
+        });
+      });
     });
 
     it('fails as expired for a device code the provider does not know', async () => {

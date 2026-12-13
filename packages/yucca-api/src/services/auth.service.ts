@@ -49,6 +49,10 @@ import {
 import { isInAppPath } from 'src/utils/redirect.js';
 import { ensureOwned } from 'src/utils/repository.js';
 
+type DeviceConnectionRequest = Partial<
+  Pick<DeviceFlowPollRequestDto, 'connectionType' | 'connectionName' | 'connectionId' | 'repositoryIds'>
+>;
+
 const hasText = (value: unknown) => typeof value === 'string' && value.trim() !== '';
 
 @Injectable()
@@ -390,8 +394,7 @@ export class AuthService {
   private async resolveDeviceConnection(
     userId: string,
     features: Record<string, boolean>,
-    connectionType?: string,
-    connectionName?: string,
+    { connectionType, connectionName, connectionId, repositoryIds = [] }: DeviceConnectionRequest,
   ): Promise<string> {
     if (!connectionType) {
       const connection = await this.connection.getOrCreateDefault(userId);
@@ -408,9 +411,38 @@ export class AuthService {
     }
 
     const name = connectionName?.trim() || connectionType;
-    const existing = await this.connection.getByUserTypeClientName(userId, connectionType, name);
-    const connection = existing ?? (await this.connection.create({ userId, type: connectionType, name }));
-    return connection.id;
+    const instance = await this.connection.getInstanceConnections(userId, connectionType, {
+      clientName: name,
+      connectionId,
+      repositoryIds,
+    });
+    if (instance.length === 0) {
+      const connection = await this.connection.create({ userId, type: connectionType, name });
+      return connection.id;
+    }
+
+    const [target, ...duplicates] = instance.toSorted(
+      (a, b) =>
+        Number(b.instanceRepositoryCount) - Number(a.instanceRepositoryCount) ||
+        Number(b.repositoryCount) - Number(a.repositoryCount) ||
+        Number(b.id === connectionId) - Number(a.id === connectionId) ||
+        Number(b.clientName === name) - Number(a.clientName === name),
+    );
+
+    const merged = await this.connection.mergeInto(
+      target.id,
+      duplicates.map(({ id }) => id),
+      repositoryIds,
+    );
+    if (merged.length > 0) {
+      this.wideContext.addContext('mergedConnectionIds', merged);
+    }
+
+    if (target.clientName !== name) {
+      await this.connection.setClientName(target.id, name);
+    }
+
+    return target.id;
   }
 
   private async resolveDeviceUser(claims: client.IDToken | undefined) {
@@ -427,14 +459,9 @@ export class AuthService {
     return user;
   }
 
-  private async createDeviceSession(userId: string, connectionType?: string, connectionName?: string) {
+  private async createDeviceSession(userId: string, request: DeviceConnectionRequest) {
     const overrides = await this.user.getFeatureOverrides(userId);
-    const connectionId = await this.resolveDeviceConnection(
-      userId,
-      resolveFeatures(overrides),
-      connectionType,
-      connectionName,
-    );
+    const connectionId = await this.resolveDeviceConnection(userId, resolveFeatures(overrides), request);
     await this.connection.touchLastSeen(connectionId);
 
     const accessToken = this.crypto.randomHex(32);
@@ -470,7 +497,13 @@ export class AuthService {
     }
 
     try {
-      const accessToken = await this.createDeviceSession(result.userId, dto.connectionType, dto.connectionName);
+      const { connectionType, connectionName, connectionId, repositoryIds } = dto;
+      const accessToken = await this.createDeviceSession(result.userId, {
+        connectionType,
+        connectionName,
+        connectionId,
+        repositoryIds,
+      });
       return { ...result, accessToken };
     } catch (error) {
       return { status: DeviceFlowPollStatus.Failure, reason: this.deviceFlowFailureReason(error) };
@@ -540,7 +573,7 @@ export class AuthService {
     connectionName?: string,
   ): Promise<{ accessToken: string; userId: string }> {
     const user = await this.runDeviceFlow(callback);
-    const accessToken = await this.createDeviceSession(user.id, connectionType, connectionName);
+    const accessToken = await this.createDeviceSession(user.id, { connectionType, connectionName });
 
     return {
       accessToken,

@@ -61,6 +61,8 @@ export type DeviceFlowPollDto = {
     userId?: string;
     /** Failure reason */
     reason?: DeviceFlowFailureReason;
+    /** Backups the login could not move onto this server’s FUTO Backups connection */
+    strandedRepositoryCount?: number;
 };
 export type CreateSessionRequestDto = {
     token: string;
@@ -84,6 +86,8 @@ export type BackendDto = {
     /** Whether FUTO Backups rejected the stored session, so the account must log in again */
     signedOut?: boolean;
     error?: string;
+    /** Backups of this server that the last login could not move onto its FUTO Backups connection; logging in again retries */
+    strandedRepositoryCount?: number;
     /** Email of the FUTO Backups account this server is linked to */
     email?: string;
     /** FUTO Backups web app where the linked account is managed, for backups not held by this server */

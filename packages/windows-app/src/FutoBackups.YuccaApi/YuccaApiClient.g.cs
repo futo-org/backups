@@ -1169,16 +1169,18 @@ namespace FutoBackups.YuccaApi
         }
 
         /// <param name="force">Sign out every device bound to this connection instead of refusing with 409</param>
+        /// <param name="confirmInUse">With `force`, also sign out a device that was seen recently instead of refusing with 409</param>
         /// <exception cref="YuccaApiException">A server side error occurred.</exception>
-        public virtual System.Threading.Tasks.Task DeleteConnectionAsync(string id, bool? force)
+        public virtual System.Threading.Tasks.Task DeleteConnectionAsync(string id, bool? force, bool? confirmInUse)
         {
-            return DeleteConnectionAsync(id, force, System.Threading.CancellationToken.None);
+            return DeleteConnectionAsync(id, force, confirmInUse, System.Threading.CancellationToken.None);
         }
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <param name="force">Sign out every device bound to this connection instead of refusing with 409</param>
+        /// <param name="confirmInUse">With `force`, also sign out a device that was seen recently instead of refusing with 409</param>
         /// <exception cref="YuccaApiException">A server side error occurred.</exception>
-        public virtual async System.Threading.Tasks.Task DeleteConnectionAsync(string id, bool? force, System.Threading.CancellationToken cancellationToken)
+        public virtual async System.Threading.Tasks.Task DeleteConnectionAsync(string id, bool? force, bool? confirmInUse, System.Threading.CancellationToken cancellationToken)
         {
             if (id == null)
                 throw new System.ArgumentNullException("id");
@@ -1200,6 +1202,10 @@ namespace FutoBackups.YuccaApi
                     if (force != null)
                     {
                         urlBuilder_.Append(System.Uri.EscapeDataString("force")).Append('=').Append(System.Uri.EscapeDataString(ConvertToString(force, System.Globalization.CultureInfo.InvariantCulture))).Append('&');
+                    }
+                    if (confirmInUse != null)
+                    {
+                        urlBuilder_.Append(System.Uri.EscapeDataString("confirmInUse")).Append('=').Append(System.Uri.EscapeDataString(ConvertToString(confirmInUse, System.Globalization.CultureInfo.InvariantCulture))).Append('&');
                     }
                     urlBuilder_.Length--;
 
@@ -1332,14 +1338,14 @@ namespace FutoBackups.YuccaApi
         }
 
         /// <exception cref="YuccaApiException">A server side error occurred.</exception>
-        public virtual System.Threading.Tasks.Task AdoptRepositoriesAsync(string id, ConnectionAdoptRequestDto body)
+        public virtual System.Threading.Tasks.Task<ConnectionAdoptResponseDto> AdoptRepositoriesAsync(string id, ConnectionAdoptRequestDto body)
         {
             return AdoptRepositoriesAsync(id, body, System.Threading.CancellationToken.None);
         }
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <exception cref="YuccaApiException">A server side error occurred.</exception>
-        public virtual async System.Threading.Tasks.Task AdoptRepositoriesAsync(string id, ConnectionAdoptRequestDto body, System.Threading.CancellationToken cancellationToken)
+        public virtual async System.Threading.Tasks.Task<ConnectionAdoptResponseDto> AdoptRepositoriesAsync(string id, ConnectionAdoptRequestDto body, System.Threading.CancellationToken cancellationToken)
         {
             if (id == null)
                 throw new System.ArgumentNullException("id");
@@ -1358,6 +1364,7 @@ namespace FutoBackups.YuccaApi
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
                     request_.Method = new System.Net.Http.HttpMethod("POST");
+                    request_.Headers.Accept.Add(System.Net.Http.Headers.MediaTypeWithQualityHeaderValue.Parse("application/json"));
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                 
@@ -1389,9 +1396,14 @@ namespace FutoBackups.YuccaApi
                         ProcessResponse(client_, response_);
 
                         var status_ = (int)response_.StatusCode;
-                        if (status_ == 204)
+                        if (status_ == 200)
                         {
-                            return;
+                            var objectResponse_ = await ReadObjectResponseAsync<ConnectionAdoptResponseDto>(response_, headers_, cancellationToken).ConfigureAwait(false);
+                            if (objectResponse_.Object == null)
+                            {
+                                throw new YuccaApiException("Response was null which was not expected.", status_, objectResponse_.Text, headers_, null);
+                            }
+                            return objectResponse_.Object;
                         }
                         else
                         {
@@ -4209,6 +4221,18 @@ namespace FutoBackups.YuccaApi
         [System.Text.Json.Serialization.JsonPropertyName("connectionName")]
         public string? ConnectionName { get; set; } = default!;
 
+        /// <summary>
+        /// Connection this client was signed in to before; reused, and renamed to `connectionName`, when it belongs to the same user and type
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("connectionId")]
+        public System.Guid? ConnectionId { get; set; } = default!;
+
+        /// <summary>
+        /// Repositories this client backs up to; a same-type connection holding them is kept, and empty duplicates are merged into it
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("repositoryIds")]
+        public System.Collections.Generic.IReadOnlyList<System.Guid>? RepositoryIds { get; set; } = default!;
+
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
         [System.Text.Json.Serialization.JsonExtensionData]
@@ -4655,6 +4679,12 @@ namespace FutoBackups.YuccaApi
         public double SessionCount { get; set; } = default!;
 
         /// <summary>
+        /// A device signed in to this connection was seen recently; force-deleting it also requires `confirmInUse`.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("inUse")]
+        public bool InUse { get; set; } = default!;
+
+        /// <summary>
         /// Rolled-up storage across this connection’s repositories (RGW size).
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("sizeBytes")]
@@ -4767,6 +4797,33 @@ namespace FutoBackups.YuccaApi
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("repositoryIds")]
         public System.Collections.Generic.IReadOnlyList<System.Guid> RepositoryIds { get; set; } = new System.Collections.Generic.List<System.Guid>();
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class ConnectionAdoptResponseDto
+    {
+
+        /// <summary>
+        /// Repositories now on this connection, including those already on it
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("adopted")]
+        public System.Collections.Generic.IReadOnlyList<string> Adopted { get; set; } = new System.Collections.Generic.List<string>();
+
+        /// <summary>
+        /// Repositories left where they were
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("skipped")]
+        public System.Collections.Generic.IReadOnlyList<Skipped> Skipped { get; set; } = new System.Collections.Generic.List<Skipped>();
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
@@ -5487,6 +5544,27 @@ namespace FutoBackups.YuccaApi
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("bounced")]
         public bool Bounced { get; set; } = default!;
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class Skipped
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("id")]
+        public string Id { get; set; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("reason")]
+        public string Reason { get; set; } = default!;
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 

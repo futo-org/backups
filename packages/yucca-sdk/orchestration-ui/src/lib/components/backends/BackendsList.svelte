@@ -14,6 +14,7 @@
   import OnEvents from "../util/OnEvents.svelte";
   import Suspense from "../util/Suspense.svelte";
   import BackendItem from "./BackendItem.svelte";
+  import StrandedBackupsAlert from "./StrandedBackupsAlert.svelte";
   import { t } from "svelte-i18n-lingui";
 
   type Props = {
@@ -45,6 +46,10 @@
 </script>
 
 <OnEvents {onBackendCreate} {onBackendDelete} />
+
+{#if !repository}
+  <StrandedBackupsAlert />
+{/if}
 
 {#snippet heading()}
   {$t`Where your backup is stored`}

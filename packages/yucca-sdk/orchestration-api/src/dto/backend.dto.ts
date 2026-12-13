@@ -15,6 +15,12 @@ export const BackendSchema = z
       .optional()
       .describe('Whether FUTO Backups rejected the stored session, so the account must log in again'),
     error: z.string().optional(),
+    strandedRepositoryCount: z
+      .int()
+      .optional()
+      .describe(
+        'Backups of this server that the last login could not move onto its FUTO Backups connection; logging in again retries',
+      ),
     email: z.string().optional().describe('Email of the FUTO Backups account this server is linked to'),
     webUrl: z
       .string()

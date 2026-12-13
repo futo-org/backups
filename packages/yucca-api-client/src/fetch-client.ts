@@ -45,6 +45,10 @@ export type DeviceFlowPollRequestDto = {
     connectionType?: string;
     /** Instance name, e.g. a hostname */
     connectionName?: string;
+    /** Connection this client was signed in to before; reused, and renamed to `connectionName`, when it belongs to the same user and type */
+    connectionId?: string;
+    /** Repositories this client backs up to; a same-type connection holding them is kept, and empty duplicates are merged into it */
+    repositoryIds?: string[];
 };
 export type DeviceFlowPollStatus = "PENDING" | "SLOW_DOWN" | "SUCCESS" | "FAILURE";
 export type DeviceFlowFailureReason = "UNKNOWN" | "FEATURE_NOT_ENABLED" | "EXPIRED" | "ACCESS_DENIED" | "UNSUPPORTED_CONNECTION_TYPE";
@@ -153,6 +157,8 @@ export type ConnectionDto = {
     repositoryCount: number;
     /** Devices signed in to this connection; deleting it while any are requires `force`, which signs them out. */
     sessionCount: number;
+    /** A device signed in to this connection was seen recently; force-deleting it also requires `confirmInUse`. */
+    inUse: boolean;
     /** Rolled-up storage across this connection’s repositories (RGW size). */
     sizeBytes: number;
     /** Rolled-up object count across this connection’s repositories. */
@@ -176,6 +182,16 @@ export type ConnectionUpdateRequestDto = {
 export type ConnectionAdoptRequestDto = {
     /** Repositories to move to this one, from the default connection or a connection of the same type */
     repositoryIds: string[];
+};
+export type ConnectionAdoptSkipReason = "NOT_FOUND" | "OTHER_CONNECTION_TYPE";
+export type ConnectionAdoptResponseDto = {
+    /** Repositories now on this connection, including those already on it */
+    adopted: string[];
+    /** Repositories left where they were */
+    skipped: {
+        id: string;
+        reason: ConnectionAdoptSkipReason;
+    }[];
 };
 export type FamilyMemberDto = {
     userId: string;
@@ -485,11 +501,13 @@ export function updateConnection(id: string, connectionUpdateRequestDto: Connect
         body: connectionUpdateRequestDto
     })));
 }
-export function deleteConnection(id: string, { force }: {
+export function deleteConnection(id: string, { force, confirmInUse }: {
     force?: boolean;
+    confirmInUse?: boolean;
 } = {}, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchText(`/api/connections/${encodeURIComponent(id)}${QS.query(QS.explode({
-        force
+        force,
+        confirmInUse
     }))}`, {
         ...opts,
         method: "DELETE"
@@ -504,7 +522,10 @@ export function deleteConnectionWithBackups(id: string, ticketId: string, opts?:
     }));
 }
 export function adoptRepositories(id: string, connectionAdoptRequestDto: ConnectionAdoptRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText(`/api/connections/${encodeURIComponent(id)}/adopt`, oazapfts.json({
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: ConnectionAdoptResponseDto;
+    }>(`/api/connections/${encodeURIComponent(id)}/adopt`, oazapfts.json({
         ...opts,
         method: "POST",
         body: connectionAdoptRequestDto

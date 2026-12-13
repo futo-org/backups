@@ -363,6 +363,21 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
     return job && toJobDto(job);
   }
 
+  async hasRunning() {
+    if (this.running) {
+      return true;
+    }
+
+    const job = await this.db
+      .selectFrom('futo_backups_jobs')
+      .select('id')
+      .where('status', '=', JobStatus.Running)
+      .limit(1)
+      .executeTakeFirst();
+
+    return job !== undefined;
+  }
+
   async getActiveForRepository(repositoryId: string, name: JobName) {
     const job = await this.db
       .selectFrom('futo_backups_jobs')
