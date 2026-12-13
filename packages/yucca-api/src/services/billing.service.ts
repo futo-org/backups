@@ -51,6 +51,7 @@ export class BillingService {
     return {
       enabled: this.provider.isEnabled(),
       required: isBillingRequired(),
+      startsAt: env.BILLING_STARTS_AT,
       gracePeriodDays: BILLING_GRACE_PERIOD_DAYS,
       retentionDays: BILLING_RETENTION_DAYS,
       rejoinWaitDays: FAMILY_REJOIN_WAIT_DAYS,

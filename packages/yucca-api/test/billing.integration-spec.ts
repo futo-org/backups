@@ -1510,6 +1510,12 @@ describe('Billing (e2e)', () => {
     it('allows backups without a subscription when the deployment has no billing start date', async () => {
       await createOwnRepository().expect(201);
     });
+
+    it('reports when billing starts', async () => {
+      env.BILLING_STARTS_AT = new Date('2026-06-01T00:00:00Z');
+
+      expect(await getBilling()).toMatchObject({ required: true, startsAt: '2026-06-01T00:00:00.000Z' });
+    });
   });
 
   describe('usage', () => {

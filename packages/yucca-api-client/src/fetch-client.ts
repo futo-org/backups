@@ -120,6 +120,8 @@ export type BillingDto = {
     enabled: boolean;
     /** Whether new backups need an active subscription */
     required: boolean;
+    /** When usage starts being charged, in UTC */
+    startsAt: string | null;
     /** How long backups continue after a failed payment */
     gracePeriodDays: number;
     /** How long data is kept after a subscription ends */

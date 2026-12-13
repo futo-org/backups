@@ -120,6 +120,7 @@ const BillingSchema = z
   .object({
     enabled: z.boolean().describe('Whether this deployment takes payments'),
     required: z.boolean().describe('Whether new backups need an active subscription'),
+    startsAt: isoDatetimeToDate.nullable().describe('When usage starts being charged, in UTC'),
     gracePeriodDays: z.int().describe('How long backups continue after a failed payment'),
     retentionDays: z.int().describe('How long data is kept after a subscription ends'),
     rejoinWaitDays: z
