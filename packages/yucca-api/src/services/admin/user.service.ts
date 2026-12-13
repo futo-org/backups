@@ -1,5 +1,6 @@
+import { FAMILY_REJOIN_WAIT_MS } from '@common/server';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { UserFamilyResponseDto } from 'src/dto/admin/family.dto.js';
+import { UserFamilyLiftWaitRequestDto, UserFamilyResponseDto } from 'src/dto/admin/family.dto.js';
 import {
   UserDiscordLinkDto,
   UserDiscordLinkRequestDto,
@@ -9,10 +10,12 @@ import {
   UserUpdateRequestDto,
   UserUpdateResponseDto,
 } from 'src/dto/admin/user.dto.js';
+import { AuthDto } from 'src/dto/auth.dto.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { DiscordLinkRepository } from 'src/repositories/discordLink.repository.js';
 import { SessionRepository } from 'src/repositories/session.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
+import { AuditAction } from 'src/schema/enum.js';
 import { resolveLimit } from 'src/utils/pagination.js';
 
 @Injectable()
@@ -40,15 +43,23 @@ export class UserService {
   }
 
   async getFamily(id: string): Promise<UserFamilyResponseDto> {
-    const membership = await this.billingAccounts.getMembership(id);
+    const leftSince = new Date(Date.now() - FAMILY_REJOIN_WAIT_MS);
+    const [membership, departure] = await Promise.all([
+      this.billingAccounts.getMembership(id),
+      this.billingAccounts.getLatestWaitingDeparture(id, leftSince),
+    ]);
+
+    const rejoinAvailableAt = departure?.leftAt ? new Date(departure.leftAt.getTime() + FAMILY_REJOIN_WAIT_MS) : null;
+
     if (!membership) {
-      return { family: null };
+      return { family: null, rejoinAvailableAt };
     }
     const [members, invites] = await Promise.all([
       this.billingAccounts.getMembers(membership.billingAccountId),
       this.billingAccounts.getPendingInvites(membership.billingAccountId),
     ]);
     return {
+      rejoinAvailableAt,
       family: {
         id: membership.billingAccountId,
         ownerId: membership.ownerId,
@@ -62,6 +73,19 @@ export class UserService {
         invites: invites.map(({ id, email, createdAt, expiresAt }) => ({ id, email, createdAt, expiresAt })),
       },
     };
+  }
+
+  async liftFamilyWait(auth: AuthDto, id: string, dto: UserFamilyLiftWaitRequestDto): Promise<void> {
+    const leftSince = new Date(Date.now() - FAMILY_REJOIN_WAIT_MS);
+    const isLifted = await this.billingAccounts.liftRejoinWait(id, leftSince, {
+      action: AuditAction.LiftFamilyWait,
+      userId: id,
+      detail: { staffSub: auth.sub, reason: dto.reason },
+    });
+
+    if (!isLifted) {
+      throw new ConflictException('This user is not waiting to join a family');
+    }
   }
 
   async linkDiscord(id: string, dto: UserDiscordLinkRequestDto): Promise<UserDiscordLinkDto> {
@@ -88,6 +112,11 @@ export class UserService {
     if (await this.users.hasRepositories(id)) {
       throw new ConflictException('Cannot delete a user that still owns repositories');
     }
+
+    if (await this.users.hasOpenBilling(id)) {
+      throw new ConflictException('Cannot delete a user with an open subscription or checkout');
+    }
+
     await this.users.delete(id);
   }
 }

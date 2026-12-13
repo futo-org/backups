@@ -14,6 +14,8 @@ const schema = z
     FUTO_BACKUPS_BOT_URL: z.string().default(''),
     COLUMBO_URL: z.string().default(''),
     INTERNAL_SECRET: z.string().default(''),
+    BILLING_ADMIN_INTERNAL_SECRET: z.string().default(''),
+    YUCCA_API_INTERNAL_URL: z.url().or(z.literal('')).default(''),
 
     OIDC_ADMIN_ISSUER: z.url().transform((url) => new URL(url)),
     OIDC_ADMIN_CLIENT_ID: z.string(),

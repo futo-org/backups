@@ -1,4 +1,4 @@
-import { isoDatetimeToDate } from '@common/server';
+import { billingAdminActionSchema, isoDatetimeToDate } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
 import { BillingInactiveReason, BillingRoute, BillingStatus } from 'src/schema/enum.js';
 import { currentRegionCode, isCheckoutCountry } from 'src/utils/country.js';
@@ -180,6 +180,11 @@ const BillingUsageSchema = z
   })
   .meta({ id: 'BillingUsageDto' });
 
+const InternalBillingActionSchema = z.object({
+  staffSub: z.string().min(1).max(255),
+  request: billingAdminActionSchema,
+});
+
 export class BillingCheckoutRequestDto extends createZodDto(BillingCheckoutRequestSchema) {}
 export class BillingRedirectDto extends createZodDto(BillingRedirectSchema) {}
 export class BillingCheckoutDto extends createZodDto(BillingCheckoutSchema) {}
@@ -193,3 +198,4 @@ export class BillingPaymentDto extends createZodDto(BillingPaymentSchema) {}
 export class BillingCountriesDto extends createZodDto(BillingCountriesSchema) {}
 export class BillingDto extends createZodDto(BillingSchema, { codec: true }) {}
 export class BillingUsageDto extends createZodDto(BillingUsageSchema, { codec: true }) {}
+export class InternalBillingActionDto extends createZodDto(InternalBillingActionSchema) {}

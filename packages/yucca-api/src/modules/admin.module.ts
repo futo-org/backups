@@ -26,7 +26,9 @@ import { UserController } from 'src/controllers/admin/user.controller.js';
 import { adminEnv } from 'src/env.admin.js';
 import { AuthGuard } from 'src/middleware/adminAuth.guard.js';
 import { AdminOidcRepository } from 'src/repositories/adminOidc.repository.js';
+import { BillingRepository } from 'src/repositories/billing.repository.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
+import { BillingAdminRepository } from 'src/repositories/billingAdmin.repository.js';
 import { ColumboRepository } from 'src/repositories/columbo.repository.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { DatabaseRepository } from 'src/repositories/database.repository.js';
@@ -107,6 +109,8 @@ export const providers: Provider[] = [
   DiscordInviteRepository,
   InviteCodeRepository,
   DiscordLinkRepository,
+  BillingRepository,
+  BillingAdminRepository,
   BillingAccountRepository,
   EmailAudienceRepository,
   EmailCampaignRepository,

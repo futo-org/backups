@@ -1,7 +1,21 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
+import { UserBillingActionDto, UserBillingActionResultDto, UserBillingResponseDto } from 'src/dto/admin/billing.dto.js';
 import { ConnectionListResponseDto } from 'src/dto/admin/connection.dto.js';
-import { UserFamilyResponseDto } from 'src/dto/admin/family.dto.js';
+import { UserFamilyLiftWaitRequestDto, UserFamilyResponseDto } from 'src/dto/admin/family.dto.js';
 import {
   FeatureOverrideDto,
   FeatureOverrideSetRequestDto,
@@ -20,6 +34,8 @@ import {
 } from 'src/dto/admin/user.dto.js';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import { Auth, AuthRoute } from 'src/middleware/adminAuth.guard.js';
+import { BillingRepository } from 'src/repositories/billing.repository.js';
+import { BillingAdminRepository } from 'src/repositories/billingAdmin.repository.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { SupportLogSessionRepository } from 'src/repositories/supportLogSession.repository.js';
 import { FeaturesService } from 'src/services/admin/features.service.js';
@@ -34,6 +50,8 @@ export class UserController {
     private readonly features: FeaturesService,
     private readonly connections: ConnectionRepository,
     private readonly supportLogSessions: SupportLogSessionRepository,
+    private readonly billing: BillingRepository,
+    private readonly billingAdmin: BillingAdminRepository,
   ) {}
 
   @Get()
@@ -125,11 +143,41 @@ export class UserController {
     return { connections: await this.connections.getByUser(id) };
   }
 
+  @Get('/:id/billing')
+  @AuthRoute()
+  @ApiOkResponse({ type: UserBillingResponseDto })
+  getUserBilling(@Param('id', ParseUUIDPipe) id: string): Promise<UserBillingResponseDto> {
+    return this.billing.getByUser(id);
+  }
+
+  @Post('/:id/billing/actions')
+  @AuthRoute()
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: UserBillingActionResultDto })
+  actOnUserBilling(
+    @Auth() auth: AuthDto,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UserBillingActionDto,
+  ): Promise<UserBillingActionResultDto> {
+    return this.billingAdmin.act(id, auth.sub, dto.request);
+  }
+
   @Get('/:id/family')
   @AuthRoute()
   @ApiOkResponse({ type: UserFamilyResponseDto })
   getUserFamily(@Param('id') id: string): Promise<UserFamilyResponseDto> {
     return this.user.getFamily(id);
+  }
+
+  @Delete('/:id/family/rejoin-wait')
+  @AuthRoute()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  deleteUserFamilyRejoinWait(
+    @Auth() auth: AuthDto,
+    @Param('id') id: string,
+    @Body() dto: UserFamilyLiftWaitRequestDto,
+  ): Promise<void> {
+    return this.user.liftFamilyWait(auth, id, dto);
   }
 
   @Get('/:id/support-log-sessions')

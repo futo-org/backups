@@ -77,6 +77,8 @@ env:
     value: development
   - name: YUCCA_ADMIN_API_PORT
     value: "3030"
+  - name: YUCCA_API_INTERNAL_URL
+    value: http://yucca-api:3020
   - name: LOG_LEVEL
     value: debug
   - name: OIDC_ADMIN_ALLOW_INSECURE

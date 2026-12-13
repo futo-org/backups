@@ -6,6 +6,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { Kysely, sql } from 'kysely';
 import { MIB } from 'src/constants.js';
 import { DatabaseLock } from 'src/enum.js';
+import { apiEnv } from 'src/env.api.js';
 import { env } from 'src/env.js';
 import { BillingProviderRepository, ProviderSubscription } from 'src/repositories/billingProvider.repository.js';
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
@@ -57,6 +58,12 @@ describe('Billing (e2e)', () => {
 
   const checkout = (country = 'GB') =>
     request(app.getHttpServer()).post('/api/billing/checkout').set('Cookie', cookie).send({ country });
+
+  const staffAction = (id: string, key: string, action: string, reason = 'Customer request') =>
+    request(app.getHttpServer())
+      .post(`/api/internal/billing/${id}/actions`)
+      .set('X-Internal-Secret', key)
+      .send({ staffSub: 'staff-test', request: { action, reason } });
 
   const deliver = (
     event: { id: string; type: string; subscriptionId?: string; invoiceId?: string; problem?: string },
@@ -1267,6 +1274,41 @@ describe('Billing (e2e)', () => {
       await as(member.cookie).acceptInvite().expect(404);
 
       expect(provider.sessions.get('cs_1')!.status).toBe('open');
+    });
+  });
+
+  describe('staff billing operations', () => {
+    const staffKey = 'billing-admin-test';
+
+    beforeEach(() => {
+      apiEnv.BILLING_ADMIN_INTERNAL_SECRET = staffKey;
+    });
+
+    afterEach(() => {
+      apiEnv.BILLING_ADMIN_INTERNAL_SECRET = '';
+    });
+
+    it('rejects the general internal credential for a billing operation', async () => {
+      await staffAction(userId, apiEnv.INTERNAL_SECRET, 'cancel_now').expect(401);
+    });
+
+    it('requires a reason for a billing operation', async () => {
+      await staffAction(userId, staffKey, 'cancel_now', ' ').expect(400);
+      expect(await db.selectFrom('auditLog').select('id').execute()).toHaveLength(0);
+    });
+
+    it('schedules cancellation and records the actor and reason', async () => {
+      await subscribe();
+      const before = await getBilling();
+
+      await staffAction(userId, staffKey, 'cancel_at_period_end').expect(200);
+
+      expect(await getBilling()).toMatchObject({ status: BillingStatus.Active, cancelAt: before.currentPeriodEnd });
+      const audit = await db.selectFrom('auditLog').selectAll().where('userId', '=', userId).executeTakeFirstOrThrow();
+      expect(audit).toMatchObject({
+        action: 'billing.admin',
+        detail: { staffSub: 'staff-test', billingAction: 'cancel_at_period_end', reason: 'Customer request' },
+      });
     });
   });
 

@@ -9,6 +9,7 @@ const schema = z
     JWT_EXPIRES_IN: duration('1d'),
 
     INTERNAL_SECRET: z.string().default(''),
+    BILLING_ADMIN_INTERNAL_SECRET: z.string().default(''),
     SUPPORT_LOGS_URL: z.url().or(z.literal('')).default(''),
 
     OIDC_ISSUER: z.url().transform((url) => new URL(url)),

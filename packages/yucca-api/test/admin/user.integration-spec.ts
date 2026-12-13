@@ -16,8 +16,13 @@ const list = async (app: INestApplication<App>, query: string) => {
   return body as { items: { name: string }[]; nextCursor: string | null };
 };
 
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+
 describe('UserController (e2e)', () => {
   let app: INestApplication<App>;
+
+  const liftWait = (id: string, body: Record<string, string>) =>
+    request(app.getHttpServer()).delete(`/api/user/${id}/family/rejoin-wait`).set('Cookie', authCookie).send(body);
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -171,12 +176,171 @@ describe('UserController (e2e)', () => {
       await expect(testUtils.getUser(user.id)).resolves.toBeUndefined();
     });
 
+    it("ends the owner's and members' family stays but keeps them for billing", async () => {
+      const owner = await testUtils.createUser();
+      const member = await testUtils.createUser();
+      const other = await testUtils.createUser();
+      await testUtils.createFamilyStay(owner.id, owner.id);
+      await testUtils.createFamilyStay(member.id, owner.id);
+      await testUtils.createFamilyStay(other.id, other.id);
+
+      await request(app.getHttpServer()).delete(`/api/user/${owner.id}`).set('Cookie', authCookie).expect(204);
+
+      const stays = await testUtils.getFamilyStays([owner.id, member.id, other.id]);
+      expect(Object.fromEntries(stays.map(({ userId, leftAt }) => [userId, leftAt !== null]))).toEqual({
+        [owner.id]: true,
+        [member.id]: true,
+        [other.id]: false,
+      });
+    });
+
     it('refuses to delete a user that still owns repositories', async () => {
       const user = await testUtils.createUser();
       await testUtils.createRepository(user.id);
 
       await request(app.getHttpServer()).delete(`/api/user/${user.id}`).set('Cookie', authCookie).expect(409);
       await expect(testUtils.getUser(user.id)).resolves.toBeTruthy();
+    });
+
+    it('refuses to delete a user whose subscription is still open', async () => {
+      const user = await testUtils.createUser();
+      await testUtils.createSubscription(user.id);
+
+      await request(app.getHttpServer()).delete(`/api/user/${user.id}`).set('Cookie', authCookie).expect(409);
+      await expect(testUtils.getUser(user.id)).resolves.toBeTruthy();
+    });
+
+    it('refuses to delete a user whose checkout can still start a subscription', async () => {
+      const user = await testUtils.createUser();
+      await testUtils.createCheckout(user.id);
+
+      await request(app.getHttpServer()).delete(`/api/user/${user.id}`).set('Cookie', authCookie).expect(409);
+      await expect(testUtils.getUser(user.id)).resolves.toBeTruthy();
+    });
+  });
+
+  describe('GET /user/:id/billing', () => {
+    it('requires administrator authentication', async () => {
+      const user = await testUtils.createUser({ name: 'Customer' });
+      await request(app.getHttpServer()).get(`/api/user/${user.id}/billing`).expect(401);
+    });
+
+    it('shows staff the days whose usage Stripe has not received yet', async () => {
+      const customer = await testUtils.createUser({ name: 'Customer', email: 'customer@example.test' });
+      const subscription = await testUtils.createSubscription(customer.id);
+      await testUtils.createFailedUsageReport(subscription.id, customer.id);
+
+      const { body } = await request(app.getHttpServer())
+        .get(`/api/user/${customer.id}/billing`)
+        .set('Cookie', authCookie)
+        .expect(200);
+
+      expect(body.billing.usage).toEqual([
+        {
+          day: '2026-12-01T00:00:00.000Z',
+          megabyteMonths: 1,
+          reportedAt: null,
+          reportAttempts: 3,
+          lastReportError: 'Stripe is unavailable',
+        },
+      ]);
+    });
+
+    it('shows the selected user’s billing status without exposing another customer', async () => {
+      const customer = await testUtils.createUser({ name: 'Customer', email: 'customer@example.test' });
+      const other = await testUtils.createUser({ name: 'Other', email: 'other@example.test' });
+      const selected = await testUtils.createSubscription(customer.id);
+      const unrelated = await testUtils.createSubscription(other.id);
+      await testUtils.createBillingEvent(selected.id);
+      await testUtils.createBillingEvent(unrelated.id);
+
+      const { body } = await request(app.getHttpServer())
+        .get(`/api/user/${customer.id}/billing`)
+        .set('Cookie', authCookie)
+        .expect(200);
+
+      expect(body).toEqual({
+        billing: {
+          provider: 'stripe',
+          providerCustomerId: `cus_${customer.id}`,
+          subscription: {
+            status: 'active',
+            route: 'provider_merchant',
+            currentPeriodEnd: expect.any(String),
+            cancelAt: null,
+            endedAt: null,
+          },
+          usage: [],
+          statements: [],
+          statusChanges: [],
+          providerEvents: [
+            {
+              providerEventId: `evt_${selected.id}`,
+              type: 'customer.subscription.updated',
+              occurredAt: '2026-12-02T12:00:00.000Z',
+            },
+          ],
+        },
+      });
+    });
+  });
+
+  describe('DELETE /user/:id/family/rejoin-wait', () => {
+    it('requires authentication', async () => {
+      const user = await testUtils.createUser();
+
+      await request(app.getHttpServer())
+        .delete(`/api/user/${user.id}/family/rejoin-wait`)
+        .send({ reason: 'Left by mistake' })
+        .expect(401);
+    });
+
+    it('lifts the wait and records who did it and why', async () => {
+      const owner = await testUtils.createUser();
+      const user = await testUtils.createUser();
+      await testUtils.createFamilyStay(user.id, owner.id, daysAgo(2));
+
+      const before = await request(app.getHttpServer())
+        .get(`/api/user/${user.id}/family`)
+        .set('Cookie', authCookie)
+        .expect(200);
+      expect(before.body.rejoinAvailableAt).toEqual(expect.any(String));
+      await liftWait(user.id, { reason: 'Left by mistake' }).expect(204);
+      const after = await request(app.getHttpServer())
+        .get(`/api/user/${user.id}/family`)
+        .set('Cookie', authCookie)
+        .expect(200);
+      expect(after.body.rejoinAvailableAt).toBeNull();
+
+      const [stay] = await testUtils.getFamilyStays([user.id]);
+      expect(stay.waitLiftedAt).toEqual(expect.any(Date));
+      await expect(testUtils.getAuditLog(user.id)).resolves.toEqual([
+        expect.objectContaining({
+          action: 'family.lift-wait',
+          detail: { staffSub: 'admin', reason: 'Left by mistake' },
+        }),
+      ]);
+    });
+
+    it('refuses without a reason', async () => {
+      const owner = await testUtils.createUser();
+      const user = await testUtils.createUser();
+      await testUtils.createFamilyStay(user.id, owner.id, daysAgo(2));
+
+      await liftWait(user.id, { reason: ' ' }).expect(400);
+
+      const [stay] = await testUtils.getFamilyStays([user.id]);
+      expect(stay.waitLiftedAt).toBeNull();
+    });
+
+    it('says so when the user is not waiting, and records nothing', async () => {
+      const owner = await testUtils.createUser();
+      const user = await testUtils.createUser();
+      await testUtils.createFamilyStay(user.id, owner.id, daysAgo(31));
+
+      await liftWait(user.id, { reason: 'Left by mistake' }).expect(409);
+
+      await expect(testUtils.getAuditLog(user.id)).resolves.toEqual([]);
     });
   });
 

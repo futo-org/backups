@@ -108,6 +108,33 @@ export class UserRepository {
     return row !== undefined;
   }
 
+  async hasOpenBilling(userId: string): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('billingCustomers')
+      .where('billingCustomers.userId', '=', userId)
+      .where((eb) =>
+        eb.or([
+          eb.exists(
+            eb
+              .selectFrom('billingSubscriptions')
+              .whereRef('billingSubscriptions.billingCustomerId', '=', 'billingCustomers.id')
+              .where('billingSubscriptions.endedAt', 'is', null),
+          ),
+          eb.exists(
+            eb
+              .selectFrom('billingCheckouts')
+              .whereRef('billingCheckouts.billingCustomerId', '=', 'billingCustomers.id')
+              .where('billingCheckouts.expiresAt', '>', new Date()),
+          ),
+        ]),
+      )
+      .select('billingCustomers.id')
+      .limit(1)
+      .executeTakeFirst();
+
+    return row !== undefined;
+  }
+
   getBySub(sub: string) {
     return this.db.selectFrom('users').select(['id', 'disabled']).where('sub', '=', sub).executeTakeFirst();
   }
@@ -170,6 +197,14 @@ export class UserRepository {
   }
 
   delete(id: string) {
-    return this.db.deleteFrom('users').where('id', '=', id).execute();
+    return this.db.transaction().execute(async (transaction) => {
+      await transaction.deleteFrom('users').where('id', '=', id).execute();
+      await transaction
+        .updateTable('billingAccountMemberHistory')
+        .set({ leftAt: new Date() })
+        .where((eb) => eb.or([eb('userId', '=', id), eb('ownerId', '=', id)]))
+        .where('leftAt', 'is', null)
+        .execute();
+    });
   }
 }

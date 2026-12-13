@@ -2,8 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { Insertable, Kysely, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { inTransaction } from 'src/repositories/transaction.js';
-import { BillingInactiveReason, BillingProviderName, BillingStatus } from 'src/schema/enum.js';
+import { AuditAction, BillingInactiveReason, BillingProviderName, BillingStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
+import { AuditLogDetail } from 'src/schema/tables/auditLog.table.js';
 import { BillingProviderEventTable } from 'src/schema/tables/billingProviderEvent.table.js';
 import { BillingStatementTable } from 'src/schema/tables/billingStatement.table.js';
 import { BillingStatusChangeTable } from 'src/schema/tables/billingStatusChange.table.js';
@@ -130,6 +131,10 @@ export class BillingSubscriptionRepository {
       .where('billingSubscriptions.billingCustomerId', '=', billingCustomerId)
       .where('billingStatements.providerInvoiceId', '=', providerInvoiceId)
       .executeTakeFirst();
+  }
+
+  recordStaffAction(userId: string, detail: AuditLogDetail) {
+    return this.db.insertInto('auditLog').values({ action: AuditAction.BillingAdmin, userId, detail }).execute();
   }
 
   getStatementPeriod(billingSubscriptionId: string, at: Date) {

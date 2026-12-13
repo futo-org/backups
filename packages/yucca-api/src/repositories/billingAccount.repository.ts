@@ -3,6 +3,7 @@ import { Insertable, Kysely, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { inTransaction } from 'src/repositories/transaction.js';
 import { DB } from 'src/schema/index.js';
+import { AuditLogTable } from 'src/schema/tables/auditLog.table.js';
 import { BillingAccountInviteTable } from 'src/schema/tables/billingAccountInvite.table.js';
 
 export type Membership = { billingAccountId: string; ownerId: string };
@@ -244,5 +245,37 @@ export class BillingAccountRepository {
 
   async markInviteEmailSent(id: string) {
     await this.db.updateTable('billingAccountInvites').set({ emailSentAt: new Date() }).where('id', '=', id).execute();
+  }
+
+  getLatestWaitingDeparture(userId: string, leftSince: Date) {
+    return this.pendingWaits(userId, leftSince).select('leftAt').orderBy('leftAt', 'desc').executeTakeFirst();
+  }
+
+  private pendingWaits(userId: string, leftSince: Date) {
+    return this.db
+      .selectFrom('billingAccountMemberHistory')
+      .where('userId', '=', userId)
+      .where('ownerId', '!=', userId)
+      .where('ownerId', 'in', (eb) => eb.selectFrom('users').select('users.id'))
+      .where('leftAt', '>', leftSince)
+      .where('waitLiftedAt', 'is', null);
+  }
+
+  liftRejoinWait(userId: string, leftSince: Date, audit: Insertable<AuditLogTable>): Promise<boolean> {
+    return this.db.transaction().execute(async (transaction) => {
+      const { numUpdatedRows } = await transaction
+        .updateTable('billingAccountMemberHistory')
+        .set({ waitLiftedAt: new Date() })
+        .where('id', 'in', this.pendingWaits(userId, leftSince).select('id'))
+        .where('waitLiftedAt', 'is', null)
+        .executeTakeFirstOrThrow();
+
+      if (numUpdatedRows === 0n) {
+        return false;
+      }
+
+      await transaction.insertInto('auditLog').values(audit).execute();
+      return true;
+    });
   }
 }

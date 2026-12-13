@@ -33,8 +33,14 @@ const FamilyAdminSchema = z
 const UserFamilyResponseSchema = z
   .object({
     family: FamilyAdminSchema.nullable().describe('Null when the user has no billing account membership'),
+    rejoinAvailableAt: isoDatetimeToDate.nullable(),
   })
   .meta({ id: 'UserFamilyResponseDto' });
 
 export class FamilyAdminDto extends createZodDto(FamilyAdminSchema) {}
+const UserFamilyLiftWaitRequestSchema = z
+  .object({ reason: z.string().trim().min(1, 'Enter a reason').max(500) })
+  .meta({ id: 'UserFamilyLiftWaitRequestDto' });
+
+export class UserFamilyLiftWaitRequestDto extends createZodDto(UserFamilyLiftWaitRequestSchema) {}
 export class UserFamilyResponseDto extends createZodDto(UserFamilyResponseSchema) {}
