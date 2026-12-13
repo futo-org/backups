@@ -17,7 +17,7 @@ export const isPaymentFailed = (subscription?: BillingSubscription) =>
   subscription?.status === BillingStatus.Inactive &&
   subscription.inactiveReason === BillingInactiveReason.PaymentFailed;
 
-export const isBillingRequired = (now = new Date()) => env.BILLING_STARTS_AT !== null && now >= env.BILLING_STARTS_AT;
+export const isBillingRequired = () => env.BILLING_STARTS_AT !== null;
 
 export const isBackupAllowed = (subscription?: BillingSubscription) =>
   !isPaymentFailed(subscription) && (!isBillingRequired() || subscription?.status === BillingStatus.Active);

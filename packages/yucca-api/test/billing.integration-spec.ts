@@ -1494,12 +1494,21 @@ describe('Billing (e2e)', () => {
       });
     });
 
-    it('allows backups without a subscription until billing starts, and refuses them from then', async () => {
+    it('refuses backups without a subscription before billing starts', async () => {
       env.BILLING_STARTS_AT = startOfUtcDay(addUtcDays(toUtcDay(new Date()), 1));
-      await createOwnRepository().expect(201);
 
-      env.BILLING_STARTS_AT = startOfUtcDay(toUtcDay(new Date()));
       await createOwnRepository().expect(403);
+    });
+
+    it('allows backups with a subscription before billing starts', async () => {
+      env.BILLING_STARTS_AT = startOfUtcDay(addUtcDays(toUtcDay(new Date()), 1));
+      await subscribe();
+
+      await createOwnRepository().expect(201);
+    });
+
+    it('allows backups without a subscription when the deployment has no billing start date', async () => {
+      await createOwnRepository().expect(201);
     });
   });
 
