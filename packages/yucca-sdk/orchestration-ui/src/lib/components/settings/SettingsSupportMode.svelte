@@ -14,13 +14,17 @@
     Field,
     HStack,
     LoadingSpinner,
-    NumberInput,
+    Select,
     Stack,
     Switch,
     Text,
   } from "@immich/ui";
   import { mdiLifebuoy } from "@mdi/js";
-  import { nextRunsDraft, toRunsDraft } from "$lib/utils/supportMode";
+  import {
+    nextRunsDraft,
+    supportRunOptions,
+    toRunsDraft,
+  } from "$lib/utils/supportMode";
   import { plural, t } from "svelte-i18n-lingui";
   import { untrack } from "svelte";
 
@@ -67,6 +71,15 @@
     supportMode.data?.streamingAvailable ?? false,
   );
   const remainingRuns = $derived(supportMode.data?.remainingRuns ?? 0);
+  const runOptions = $derived(
+    supportRunOptions(runs, maxSupportModeRuns).map((count) => ({
+      value: String(count),
+      label:
+        count === 0
+          ? $t`Off`
+          : $plural(count, { one: "Next run", other: "Next # runs" }),
+    })),
+  );
 
   const onSave = () => {
     mutation.mutate({
@@ -113,12 +126,10 @@
         description={$t`The next backups, cleanups and restores record detailed logs, which you can download from their history. Support mode turns itself off once they have run.`}
         color="primary"
       >
-        <NumberInput
-          bind:value={runs}
-          min={0}
-          max={maxSupportModeRuns}
-          step={1}
-          placeholder={$t`Off`}
+        <Select
+          options={runOptions}
+          value={String(runs ?? 0)}
+          onChange={(value) => (runs = Number(value) || undefined)}
         />
       </Field>
 

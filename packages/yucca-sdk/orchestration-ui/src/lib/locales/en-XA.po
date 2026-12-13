@@ -183,6 +183,10 @@ msgid "{num, plural, one {It will forget the # backup stored in the account. The
 msgstr ""
 
 #: src/lib/components/settings/SettingsSupportMode.svelte
+msgid "{num, plural, one {Next run} other {Next # runs}}"
+msgstr ""
+
+#: src/lib/components/settings/SettingsSupportMode.svelte
 msgid "{num, plural, one {Support mode is on for the next run.} other {Support mode is on for the next # runs.}}"
 msgstr ""
 
@@ -1895,6 +1899,10 @@ msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "Included: {names}"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/connections/+page.svelte
+msgid "Install guide"
 msgstr ""
 
 #: src/lib/components/backups/BackupStateBadge.svelte
