@@ -31,6 +31,8 @@ export type UnreportedUsage = UsageRecord & {
   providerCustomerId: string;
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
+  cancelAt: Date | null;
+  endedAt: Date | null;
 };
 
 export type CheckoutRequestContext = {

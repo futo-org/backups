@@ -140,7 +140,8 @@ const BillingSchema = z
     estimate: z
       .object({
         megabyteMonths: z.int(),
-        amount: z.int().describe('In the minor unit of the currency'),
+        carriedOverMegabyteMonths: z.int().describe('Usage from earlier periods not charged yet'),
+        amount: z.int().describe('In the minor unit of the currency, including carried-over usage'),
         currency: z.string(),
       })
       .nullable(),

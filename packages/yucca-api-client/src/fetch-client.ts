@@ -139,7 +139,9 @@ export type BillingDto = {
     paymentFailedAt: string | null;
     estimate: {
         megabyteMonths: number;
-        /** In the minor unit of the currency */
+        /** Usage from earlier periods not charged yet */
+        carriedOverMegabyteMonths: number;
+        /** In the minor unit of the currency, including carried-over usage */
         amount: number;
         currency: string;
     } | null;

@@ -201,6 +201,18 @@ describe('Billing (e2e)', () => {
       .expect(204);
   };
 
+  const reportOneDay = async (overrides: Partial<ProviderSubscription> = {}) => {
+    const today = toUtcDay(new Date());
+    await subscribe({ startedAt: startOfUtcDay(addUtcDays(today, -1)), ...overrides });
+    await testUtils.createRepository(userId);
+    await recordMeter(addUtcDays(today, -1), 1000 * MIB, 10);
+    await recordMeter(today, 1000 * MIB, 10);
+
+    await usage.runJobs(new Date());
+
+    return provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths);
+  };
+
   const getUsageRecords = async () => {
     const records = await db.selectFrom('billingUsageRecords').selectAll().orderBy('day').execute();
 
@@ -261,6 +273,8 @@ describe('Billing (e2e)', () => {
     Object.assign(provider, new FakeBillingProvider());
     env.BILLING_STARTS_AT = null;
     env.BILLING_SELF_MANAGED_COUNTRIES = ['US'];
+    env.BILLING_MINIMUM_MEGABYTE_MONTHS = 0;
+    env.BILLING_MINIMUM_CHARGE = 0;
     const { user, session } = await testUtils.createUser();
     cookie = `yucca-access-token=${session.accessToken}`;
     userId = user.id;
@@ -1519,6 +1533,72 @@ describe('Billing (e2e)', () => {
   });
 
   describe('usage', () => {
+    describe('minimum billing', () => {
+      it('charges at least the minimum for a period', async () => {
+        env.BILLING_MINIMUM_MEGABYTE_MONTHS = 100;
+
+        expect(await reportOneDay()).toEqual([100]);
+      });
+
+      it('charges usage above the minimum as it is', async () => {
+        env.BILLING_MINIMUM_MEGABYTE_MONTHS = 10;
+
+        expect(await reportOneDay()).toEqual([33]);
+      });
+
+      it('reports nothing while the amount owed is below the minimum charge', async () => {
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+
+        expect(await reportOneDay()).toEqual([0]);
+      });
+
+      it('charges the amount owed below the minimum charge when the subscription is ending', async () => {
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+
+        expect(await reportOneDay({ cancelAt: new Date(Date.now() + 10 * DAY) })).toEqual([33]);
+      });
+
+      it('carries usage from a period below the minimum charge into the next period', async () => {
+        provider.prices.set('price_1', '1');
+        env.BILLING_MINIMUM_CHARGE = 90;
+        const today = toUtcDay(new Date());
+        const renewal = new Date(startOfUtcDay(addUtcDays(today, -2)).getTime() + 18 * 3_600_000);
+        await subscribe({ startedAt: startOfUtcDay(addUtcDays(today, -3)), currentPeriodStart: renewal });
+        provider.invoices.set('in_1', {
+          providerInvoiceId: 'in_1',
+          providerSubscriptionId: 'sub_1',
+          status: 'paid',
+          periodStart: new Date(renewal.getTime() - 30 * DAY),
+          periodEnd: renewal,
+          subtotal: 0,
+          tax: 0,
+          total: 0,
+          megabyteMonths: 0,
+          currency: 'usd',
+          documentUrl: null,
+        });
+
+        await deliver({
+          id: 'evt_created',
+          type: 'invoice.created',
+          subscriptionId: 'sub_1',
+          invoiceId: 'in_1',
+        }).expect(204);
+
+        await testUtils.createRepository(userId);
+        for (const offset of [-3, -2, -1, 0]) {
+          await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+        }
+
+        await usage.runJobs(new Date());
+
+        expect(provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths)).toEqual([0, 99]);
+        expect(await getBilling()).toMatchObject({
+          estimate: { megabyteMonths: 33, carriedOverMegabyteMonths: 66, amount: 99 },
+        });
+      });
+    });
+
     it('runs the daily job at 01:00 UTC', () => {
       const runs = [...workerApp.get(SchedulerRegistry).getCronJobs().values()].map((job) => ({
         zone: job.nextDate().zoneName,
@@ -1604,7 +1684,9 @@ describe('Billing (e2e)', () => {
 
       expect(records.every((record) => record.reportedAt)).toBe(true);
       expect(await getBilling()).toEqual(
-        expect.objectContaining({ estimate: { megabyteMonths: 99, amount: 0, currency: 'usd' } }),
+        expect.objectContaining({
+          estimate: { megabyteMonths: 99, carriedOverMegabyteMonths: 0, amount: 0, currency: 'usd' },
+        }),
       );
     });
 

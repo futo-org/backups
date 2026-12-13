@@ -107,6 +107,16 @@ export class BillingSubscriptionRepository {
       );
   }
 
+  getStatementPeriodsBefore(billingSubscriptionId: string, before: Date) {
+    return this.db
+      .selectFrom('billingStatements')
+      .select(['periodStart', 'periodEnd'])
+      .where('billingSubscriptionId', '=', billingSubscriptionId)
+      .where('periodEnd', '<=', before)
+      .orderBy('periodStart')
+      .execute();
+  }
+
   getCustomerStatement(billingCustomerId: string, providerInvoiceId: string) {
     return this.db
       .selectFrom('billingStatements')

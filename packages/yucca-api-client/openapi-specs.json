@@ -2268,11 +2268,17 @@
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
               },
+              "carriedOverMegabyteMonths": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Usage from earlier periods not charged yet"
+              },
               "amount": {
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991,
-                "description": "In the minor unit of the currency"
+                "description": "In the minor unit of the currency, including carried-over usage"
               },
               "currency": {
                 "type": "string"
@@ -2280,6 +2286,7 @@
             },
             "required": [
               "megabyteMonths",
+              "carriedOverMegabyteMonths",
               "amount",
               "currency"
             ],
