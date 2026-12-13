@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
 import { TicketAction } from 'src/schema/enum.js';
@@ -55,6 +56,7 @@ describe(RepositoryService.name, () => {
       mocks.wideContext as never,
       mocks.connection as never,
       mocks.topology as never,
+      { ensureBackupAllowed: jest.fn() } as never,
     );
   });
 

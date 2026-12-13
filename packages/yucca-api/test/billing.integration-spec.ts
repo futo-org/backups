@@ -101,6 +101,9 @@ describe('Billing (e2e)', () => {
   const postBilling = (path: string, body: object = {}, session = cookie) =>
     request(app.getHttpServer()).post(`/api/billing/${path}`).set('Cookie', session).send(body);
 
+  const createOwnRepository = () =>
+    request(app.getHttpServer()).post('/api/repository').set('Cookie', cookie).send({ name: 'backup', worm: false });
+
   const getBilling = async (session = cookie) => {
     const { body } = await request(app.getHttpServer()).get('/api/billing').set('Cookie', session).expect(200);
 
@@ -1367,6 +1370,136 @@ describe('Billing (e2e)', () => {
       Object.assign(provider.subscriptions.get('sub_1')!, { status: BillingStatus.Active, paymentFailing: false });
       await deliver({ id: 'evt_paid', type: 'invoice.paid', subscriptionId: 'sub_1' }).expect(204);
       expect(await getBilling()).toMatchObject({ status: BillingStatus.Active });
+    });
+
+    it('refuses new repositories without a subscription once billing is required', async () => {
+      env.BILLING_STARTS_AT = new Date('2026-01-01T00:00:00Z');
+
+      const { body } = await request(app.getHttpServer())
+        .post('/api/repository')
+        .set('Cookie', cookie)
+        .send({ name: 'backup', worm: false })
+        .expect(403);
+
+      expect(body.message).toBe('Subscribe on the billing page to start backing up.');
+    });
+
+    it('refuses a new repository after a failed payment, even when billing is optional, and links to the fix', async () => {
+      await subscribe(unpaid);
+
+      const { body } = await request(app.getHttpServer())
+        .post('/api/repository')
+        .set('Cookie', cookie)
+        .send({ name: 'backup', worm: false })
+        .expect(403);
+
+      expect(body.message).toBe(
+        `This account is inactive because a payment failed. Update your payment details at ${env.BILLING_RETURN_URL} to resume backups and restores.`,
+      );
+    });
+
+    it('refuses restic URLs, so backups and restores, after a failed payment until payment succeeds', async () => {
+      await subscribe(unpaid);
+      const repository = await testUtils.createRepository(userId);
+      const resticUrl = () =>
+        request(app.getHttpServer()).post(`/api/repository/${repository.id}/restic`).set('Cookie', cookie);
+
+      await resticUrl().expect(403);
+
+      Object.assign(provider.subscriptions.get('sub_1')!, {
+        status: BillingStatus.Active,
+        inactiveReason: null,
+        paymentFailing: false,
+      });
+
+      await deliver({ id: 'evt_paid', type: 'invoice.paid', subscriptionId: 'sub_1' }).expect(204);
+      await resticUrl().expect(201);
+    });
+
+    describe('for a family member', () => {
+      let memberId: string;
+      let memberCookie: string;
+
+      const createRepository = () =>
+        request(app.getHttpServer())
+          .post('/api/repository')
+          .set('Cookie', memberCookie)
+          .send({ name: 'backup', worm: false });
+
+      beforeEach(async () => {
+        const { user, session } = await testUtils.createUser('Member', 'member@example.com', 'member');
+        memberId = user.id;
+        memberCookie = `yucca-access-token=${session.accessToken}`;
+        await testUtils.setFeatureOverride(memberId, 'billing', true);
+        await testUtils.joinFamily(memberId, userId);
+      });
+
+      it("allows backups on the owner's subscription", async () => {
+        env.BILLING_STARTS_AT = new Date('2026-01-01T00:00:00Z');
+        await subscribe();
+
+        await createRepository().expect(201);
+      });
+
+      it('refuses backups until the owner subscribes, and says who must', async () => {
+        env.BILLING_STARTS_AT = new Date('2026-01-01T00:00:00Z');
+
+        const { body } = await createRepository().expect(403);
+
+        expect(body.message).toBe("Ask your family's owner to subscribe on the billing page to start backing up.");
+      });
+
+      it("refuses restic URLs after the owner's payment failed, and says who must fix it", async () => {
+        await subscribe(unpaid);
+        const repository = await testUtils.createRepository(memberId);
+
+        const { body } = await request(app.getHttpServer())
+          .post(`/api/repository/${repository.id}/restic`)
+          .set('Cookie', memberCookie)
+          .expect(403);
+
+        expect(body.message).toBe(
+          "Your family's account is inactive because a payment failed. Ask your family's owner to update their payment details to resume backups and restores.",
+        );
+      });
+
+      it('keeps a member who leaves covered until 00:00 UTC, then refuses backups', async () => {
+        env.BILLING_STARTS_AT = new Date('2026-01-01T00:00:00Z');
+        await subscribe();
+        await request(app.getHttpServer()).post('/api/family/leave').set('Cookie', memberCookie).expect(204);
+
+        await createRepository().expect(201);
+        const { body: billing } = await request(app.getHttpServer())
+          .get('/api/billing')
+          .set('Cookie', memberCookie)
+          .expect(200);
+        expect(billing.coveredUntil).toBe(startOfUtcDay(addUtcDays(toUtcDay(new Date()), 1)).toISOString());
+
+        await db
+          .updateTable('billingAccountMemberHistory')
+          .set({ leftAt: new Date(startOfUtcDay(toUtcDay(new Date())).getTime() - 1) })
+          .where('userId', '=', memberId)
+          .where('leftAt', 'is not', null)
+          .execute();
+        await createRepository().expect(403);
+      });
+
+      it("stops following the owner's status after leaving", async () => {
+        await subscribe(unpaid);
+        await createRepository().expect(403);
+
+        await request(app.getHttpServer()).post('/api/family/leave').set('Cookie', memberCookie).expect(204);
+
+        await createRepository().expect(201);
+      });
+    });
+
+    it('allows backups without a subscription until billing starts, and refuses them from then', async () => {
+      env.BILLING_STARTS_AT = startOfUtcDay(addUtcDays(toUtcDay(new Date()), 1));
+      await createOwnRepository().expect(201);
+
+      env.BILLING_STARTS_AT = startOfUtcDay(toUtcDay(new Date()));
+      await createOwnRepository().expect(403);
     });
   });
 

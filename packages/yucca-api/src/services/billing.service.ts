@@ -1,14 +1,15 @@
 import { FAMILY_REJOIN_WAIT_DAYS } from '@common/server';
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { BILLING_GRACE_PERIOD_DAYS, BILLING_RETENTION_DAYS } from 'src/constants.js';
 import { BillingDto, BillingUsageDto } from 'src/dto/billing.dto.js';
+import { env } from 'src/env.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
-import { isBackupAllowed, isBillingRequired, isOpen } from 'src/utils/billing.js';
+import { isBackupAllowed, isBillingRequired, isOpen, isPaymentFailed } from 'src/utils/billing.js';
 import {
   addUtcDays,
   amountForMegabyteMonths,
@@ -151,6 +152,35 @@ export class BillingService {
     const membership = await this.billingAccounts.getMembership(userId);
 
     return membership?.ownerId ?? userId;
+  }
+
+  async ensureBackupAllowed(userId: string) {
+    const payerId = await this.getPayerId(userId);
+    const subscription = await this.subscriptions.getLatestSubscriptionByUser(payerId);
+
+    if (isBackupAllowed(subscription)) {
+      return;
+    }
+
+    const coveredUntil = await this.getFamilyCoverEnd(userId);
+
+    if (coveredUntil) {
+      return;
+    }
+
+    if (payerId !== userId) {
+      throw new ForbiddenException(
+        isPaymentFailed(subscription)
+          ? "Your family's account is inactive because a payment failed. Ask your family's owner to update their payment details to resume backups and restores."
+          : "Ask your family's owner to subscribe on the billing page to start backing up.",
+      );
+    }
+
+    throw new ForbiddenException(
+      isPaymentFailed(subscription)
+        ? `This account is inactive because a payment failed. Update your payment details at ${env.BILLING_RETURN_URL} to resume backups and restores.`
+        : 'Subscribe on the billing page to start backing up.',
+    );
   }
 
   private async getFamilyCoverEnd(userId: string) {

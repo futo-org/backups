@@ -9,6 +9,7 @@ import { RepositoryRepository } from 'src/repositories/repository.repository.js'
 import { TopologyRepository } from 'src/repositories/topology.repository.js';
 import { AuditAction } from 'src/schema/enum.js';
 import { TicketTable } from 'src/schema/tables/ticket.table.js';
+import { BillingService } from 'src/services/billing.service.js';
 import { ensureOwned } from 'src/utils/repository.js';
 
 @Injectable({ scope: Scope.REQUEST })
@@ -19,9 +20,12 @@ export class RepositoryService {
     private readonly wideContext: WideContextRepository,
     private readonly connection: ConnectionRepository,
     private readonly topology: TopologyRepository,
+    private readonly billing: BillingService,
   ) {}
 
   async create(auth: AuthDto, { site: siteCode, ...dto }: RepositoryCreateRequestDto) {
+    await this.billing.ensureBackupAllowed(auth.id);
+
     const site = this.topology.getSite(siteCode);
     const cluster = this.topology.getActiveCluster(site);
 
@@ -77,6 +81,7 @@ export class RepositoryService {
 
   async createUrl(auth: AuthDto, id: string) {
     const repository = await this.get(auth, id);
+    await this.billing.ensureBackupAllowed(auth.id);
 
     const site = this.topology.getSite(repository.siteCode);
 
