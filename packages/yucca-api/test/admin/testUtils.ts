@@ -183,10 +183,10 @@ export const testUtils = {
     return getDb().selectFrom('billingAccountMemberHistory').selectAll().where('userId', 'in', userIds).execute();
   },
 
-  createBillingCustomer: (userId: string) => {
+  createBillingCustomer: (userId: string, provider = BillingProviderName.Stripe) => {
     return getDb()
       .insertInto('billingCustomers')
-      .values({ userId, provider: BillingProviderName.Stripe, providerCustomerId: `cus_${userId}` })
+      .values({ userId, provider, providerCustomerId: `cus_${userId}` })
       .returningAll()
       .executeTakeFirstOrThrow();
   },
@@ -207,16 +207,16 @@ export const testUtils = {
       .executeTakeFirstOrThrow();
   },
 
-  createSubscription: async (userId: string) => {
+  createSubscription: async (userId: string, provider = BillingProviderName.Stripe) => {
     const db = getDb();
-    const customer = await testUtils.createBillingCustomer(userId);
+    const customer = await testUtils.createBillingCustomer(userId, provider);
     const now = new Date();
 
     return db
       .insertInto('billingSubscriptions')
       .values({
         billingCustomerId: customer.id,
-        provider: BillingProviderName.Stripe,
+        provider,
         providerSubscriptionId: `sub_${userId}`,
         providerPriceId: 'price_1',
         route: BillingRoute.ProviderMerchant,
@@ -230,6 +230,25 @@ export const testUtils = {
       .returningAll()
       .executeTakeFirstOrThrow();
   },
+
+  createStatement: (billingSubscriptionId: string, providerInvoiceId: string, status: string) =>
+    getDb()
+      .insertInto('billingStatements')
+      .values({
+        billingSubscriptionId,
+        provider: BillingProviderName.Fake,
+        providerInvoiceId,
+        status,
+        periodStart: new Date('2026-11-01T00:00:00Z'),
+        periodEnd: new Date('2026-12-01T00:00:00Z'),
+        megabyteMonths: 1,
+        subtotal: 1,
+        tax: 0,
+        total: 1,
+        currency: 'usd',
+        syncedAt: new Date(),
+      })
+      .execute(),
 
   createBillingEvent: (billingSubscriptionId: string) =>
     getDb()

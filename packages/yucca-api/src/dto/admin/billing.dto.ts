@@ -1,4 +1,4 @@
-import { billingAdminActionSchema, billingAdminResultSchema, isoDatetimeToDate } from '@common/server';
+import { isoDatetimeToDate } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
 import { BillingProviderName, BillingRoute, BillingStatus } from 'src/schema/enum.js';
 import { z } from 'zod';
@@ -52,10 +52,20 @@ const UserBillingResponseSchema = z
   })
   .meta({ id: 'UserBillingResponseDto' });
 
+export const StaffReasonSchema = z.string().trim().min(1, 'Enter a reason').max(500);
+
+const UserBillingReasonSchema = z.object({ reason: StaffReasonSchema }).meta({ id: 'UserBillingReasonDto' });
+
+const UserBillingCancelSchema = z
+  .object({
+    reason: StaffReasonSchema,
+    immediately: z.boolean().describe('End now instead of at the end of the period'),
+  })
+  .meta({ id: 'UserBillingCancelDto' });
+
+const UserBillingProviderUrlSchema = z.object({ url: z.url() }).meta({ id: 'UserBillingProviderUrlDto' });
+
 export class UserBillingResponseDto extends createZodDto(UserBillingResponseSchema) {}
-export class UserBillingActionDto extends createZodDto(
-  z.object({ request: billingAdminActionSchema }).meta({ id: 'UserBillingActionDto' }),
-) {}
-export class UserBillingActionResultDto extends createZodDto(
-  billingAdminResultSchema.meta({ id: 'UserBillingActionResultDto' }),
-) {}
+export class UserBillingReasonDto extends createZodDto(UserBillingReasonSchema) {}
+export class UserBillingCancelDto extends createZodDto(UserBillingCancelSchema) {}
+export class UserBillingProviderUrlDto extends createZodDto(UserBillingProviderUrlSchema) {}

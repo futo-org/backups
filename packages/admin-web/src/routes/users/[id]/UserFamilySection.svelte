@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getUserFamily, deleteUserFamilyRejoinWait, type FamilyAdminDto } from '$lib/api/fetch-client';
+  import { getUserFamily, liftUserFamilyRejoinWait, type FamilyAdminDto } from '$lib/api/fetch-client';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import { formatDateTime, formatRelative } from '$lib/utils/format';
   import { handleError } from '$lib/utils/handle-error';
@@ -40,7 +40,7 @@
 
     busy = true;
     try {
-      await deleteUserFamilyRejoinWait(userId, { reason });
+      await liftUserFamilyRejoinWait(userId, { reason });
       reason = '';
       await load();
     } catch (error) {

@@ -3,9 +3,12 @@ import { jest } from '@jest/globals';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AdminOidcRepository } from 'src/repositories/adminOidc.repository.js';
+import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
+import { BillingInactiveReason, BillingProviderName, BillingStatus } from 'src/schema/enum.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { controllers, imports, providers } from '../../src/modules/admin.module.js';
+import { FakeBillingProvider } from '../fakeBillingProvider.js';
 import { newMetricServiceMock } from '../mocks.js';
 import { testUtils } from './testUtils.js';
 
@@ -20,11 +23,49 @@ const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
 
 describe('UserController (e2e)', () => {
   let app: INestApplication<App>;
+  let provider: FakeBillingProvider;
 
   const liftWait = (id: string, body: Record<string, string>) =>
-    request(app.getHttpServer()).delete(`/api/user/${id}/family/rejoin-wait`).set('Cookie', authCookie).send(body);
+    request(app.getHttpServer()).post(`/api/user/${id}/family/rejoin-wait/lift`).set('Cookie', authCookie).send(body);
+
+  const staffPost = (path: string, body: Record<string, unknown>) =>
+    request(app.getHttpServer()).post(`/api/user/${path}`).set('Cookie', authCookie).send(body);
+
+  const subscribe = async () => {
+    const user = await testUtils.createUser();
+    const local = await testUtils.createSubscription(user.id, BillingProviderName.Fake);
+    provider.subscriptions.set(local.providerSubscriptionId, {
+      providerSubscriptionId: local.providerSubscriptionId,
+      providerPriceId: 'price_1',
+      providerCustomerId: `cus_${user.id}`,
+      sub: user.sub,
+      route: local.route,
+      status: BillingStatus.Active,
+      inactiveReason: null,
+      paymentFailing: false,
+      currency: 'usd',
+      startedAt: local.startedAt,
+      currentPeriodStart: local.currentPeriodStart,
+      currentPeriodEnd: local.currentPeriodEnd,
+      cancelAt: null,
+      endedAt: null,
+      billingCountry: null,
+    });
+
+    return { user, local };
+  };
+
+  const getSubscription = async (id: string) => {
+    const { body } = await request(app.getHttpServer())
+      .get(`/api/user/${id}/billing`)
+      .set('Cookie', authCookie)
+      .expect(200);
+
+    return body.billing.subscription;
+  };
 
   beforeAll(async () => {
+    provider = new FakeBillingProvider();
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports,
       controllers,
@@ -32,6 +73,8 @@ describe('UserController (e2e)', () => {
     })
       .overrideProvider(MetricService)
       .useValue(newMetricServiceMock())
+      .overrideProvider(BillingProviderRepository)
+      .useValue(provider)
       .overrideProvider(AdminOidcRepository)
       .useValue({ onModuleInit: jest.fn(), fetchUserInfo: jest.fn().mockResolvedValue({ sub: 'admin' }) })
       .compile();
@@ -285,12 +328,136 @@ describe('UserController (e2e)', () => {
     });
   });
 
-  describe('DELETE /user/:id/family/rejoin-wait', () => {
+  describe('staff billing operations', () => {
+    it('requires administrator authentication', async () => {
+      const { user } = await subscribe();
+
+      await request(app.getHttpServer())
+        .post(`/api/user/${user.id}/billing/resync`)
+        .send({ reason: 'Customer request' })
+        .expect(401);
+    });
+
+    it('refuses an operation without a reason, and records nothing', async () => {
+      const { user } = await subscribe();
+
+      await staffPost(`${user.id}/billing/cancel`, { reason: ' ', immediately: true }).expect(400);
+
+      expect(await getSubscription(user.id)).toMatchObject({ status: BillingStatus.Active, endedAt: null });
+      await expect(testUtils.getAuditLog(user.id)).resolves.toEqual([]);
+    });
+
+    it('says so when the user has no billing customer', async () => {
+      const user = await testUtils.createUser();
+
+      await staffPost(`${user.id}/billing/resync`, { reason: 'Customer request' }).expect(404);
+    });
+
+    it('schedules cancellation and records who did it and why', async () => {
+      const { user, local } = await subscribe();
+
+      await staffPost(`${user.id}/billing/cancel`, { reason: 'Customer request', immediately: false }).expect(204);
+
+      expect(await getSubscription(user.id)).toMatchObject({
+        status: BillingStatus.Active,
+        cancelAt: local.currentPeriodEnd.toISOString(),
+      });
+      await expect(testUtils.getAuditLog(user.id)).resolves.toEqual([
+        expect.objectContaining({
+          action: 'billing.admin',
+          detail: { staffSub: 'admin', reason: 'Customer request', billingAction: 'cancel_at_period_end' },
+        }),
+      ]);
+    });
+
+    it('ends a subscription immediately', async () => {
+      const { user } = await subscribe();
+
+      await staffPost(`${user.id}/billing/cancel`, { reason: 'Fraud', immediately: true }).expect(204);
+
+      expect(await getSubscription(user.id)).toMatchObject({
+        status: BillingStatus.Inactive,
+        endedAt: expect.any(String),
+      });
+    });
+
+    it('undoes a scheduled cancellation', async () => {
+      const { user } = await subscribe();
+      await staffPost(`${user.id}/billing/cancel`, { reason: 'Customer request', immediately: false }).expect(204);
+
+      await staffPost(`${user.id}/billing/reactivate`, { reason: 'Changed their mind' }).expect(204);
+
+      expect(await getSubscription(user.id)).toMatchObject({ status: BillingStatus.Active, cancelAt: null });
+    });
+
+    it('refuses to cancel a subscription that has already ended', async () => {
+      const { user } = await subscribe();
+      await staffPost(`${user.id}/billing/cancel`, { reason: 'Fraud', immediately: true }).expect(204);
+
+      await staffPost(`${user.id}/billing/cancel`, { reason: 'Fraud', immediately: true }).expect(409);
+    });
+
+    it('re-syncs the subscription from the provider', async () => {
+      const { user, local } = await subscribe();
+      Object.assign(provider.subscriptions.get(local.providerSubscriptionId)!, {
+        status: BillingStatus.Inactive,
+        inactiveReason: BillingInactiveReason.Cancelled,
+        endedAt: new Date(),
+      });
+
+      await staffPost(`${user.id}/billing/resync`, { reason: 'Customer says it ended' }).expect(204);
+
+      expect(await getSubscription(user.id)).toMatchObject({ status: BillingStatus.Inactive });
+    });
+
+    it("returns the customer's page at the provider", async () => {
+      const { user } = await subscribe();
+
+      const { body } = await staffPost(`${user.id}/billing/provider-url`, { reason: 'Check a refund' }).expect(200);
+
+      expect(body).toEqual({ url: `https://example.test/customers/cus_${user.id}` });
+    });
+
+    it('resends a finalised statement', async () => {
+      const { user, local } = await subscribe();
+      await testUtils.createStatement(local.id, 'in_1', 'paid');
+      provider.invoices.set('in_1', {
+        providerInvoiceId: 'in_1',
+        providerSubscriptionId: local.providerSubscriptionId,
+        status: 'paid',
+        periodStart: new Date('2026-11-01T00:00:00Z'),
+        periodEnd: new Date('2026-12-01T00:00:00Z'),
+        megabyteMonths: 1,
+        subtotal: 1,
+        tax: 0,
+        total: 1,
+        currency: 'usd',
+        documentUrl: null,
+      });
+
+      await staffPost(`${user.id}/billing/statements/in_1/resend`, { reason: 'Lost the email' }).expect(204);
+
+      await expect(testUtils.getAuditLog(user.id)).resolves.toEqual([
+        expect.objectContaining({
+          detail: { staffSub: 'admin', reason: 'Lost the email', billingAction: 'resend_statement', invoiceId: 'in_1' },
+        }),
+      ]);
+    });
+
+    it('refuses to resend a draft statement', async () => {
+      const { user, local } = await subscribe();
+      await testUtils.createStatement(local.id, 'in_draft', 'draft');
+
+      await staffPost(`${user.id}/billing/statements/in_draft/resend`, { reason: 'Lost the email' }).expect(409);
+    });
+  });
+
+  describe('POST /user/:id/family/rejoin-wait/lift', () => {
     it('requires authentication', async () => {
       const user = await testUtils.createUser();
 
       await request(app.getHttpServer())
-        .delete(`/api/user/${user.id}/family/rejoin-wait`)
+        .post(`/api/user/${user.id}/family/rejoin-wait/lift`)
         .send({ reason: 'Left by mistake' })
         .expect(401);
     });

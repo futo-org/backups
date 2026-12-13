@@ -588,9 +588,9 @@
         ]
       }
     },
-    "/api/user/{id}/billing/actions": {
+    "/api/user/{id}/billing/provider-url": {
       "post": {
-        "operationId": "actOnUserBilling",
+        "operationId": "createUserBillingProviderUrl",
         "parameters": [
           {
             "name": "id",
@@ -606,7 +606,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UserBillingActionDto"
+                "$ref": "#/components/schemas/UserBillingReasonDto"
               }
             }
           }
@@ -617,10 +617,150 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserBillingActionResultDto"
+                  "$ref": "#/components/schemas/UserBillingProviderUrlDto"
                 }
               }
             }
+          }
+        },
+        "tags": [
+          "User"
+        ]
+      }
+    },
+    "/api/user/{id}/billing/resync": {
+      "post": {
+        "operationId": "resyncUserBilling",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserBillingReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "User"
+        ]
+      }
+    },
+    "/api/user/{id}/billing/cancel": {
+      "post": {
+        "operationId": "cancelUserBilling",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserBillingCancelDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "User"
+        ]
+      }
+    },
+    "/api/user/{id}/billing/reactivate": {
+      "post": {
+        "operationId": "reactivateUserBilling",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserBillingReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "User"
+        ]
+      }
+    },
+    "/api/user/{id}/billing/statements/{invoiceId}/resend": {
+      "post": {
+        "operationId": "resendUserBillingStatement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "invoiceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserBillingReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
           }
         },
         "tags": [
@@ -658,9 +798,9 @@
         ]
       }
     },
-    "/api/user/{id}/family/rejoin-wait": {
-      "delete": {
-        "operationId": "deleteUserFamilyRejoinWait",
+    "/api/user/{id}/family/rejoin-wait/lift": {
+      "post": {
+        "operationId": "liftUserFamilyRejoinWait",
         "parameters": [
           {
             "name": "id",
@@ -2780,76 +2920,48 @@
           "billing"
         ]
       },
-      "UserBillingActionDto": {
+      "UserBillingReasonDto": {
         "type": "object",
         "properties": {
-          "request": {
-            "oneOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "action": {
-                    "type": "string",
-                    "enum": [
-                      "resync",
-                      "cancel_at_period_end",
-                      "cancel_now",
-                      "reactivate",
-                      "open_provider"
-                    ]
-                  },
-                  "reason": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 500
-                  }
-                },
-                "required": [
-                  "action",
-                  "reason"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "action": {
-                    "type": "string",
-                    "enum": [
-                      "resend_statement"
-                    ]
-                  },
-                  "reason": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 500
-                  },
-                  "invoiceId": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 255
-                  }
-                },
-                "required": [
-                  "action",
-                  "reason",
-                  "invoiceId"
-                ]
-              }
-            ]
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
           }
         },
         "required": [
-          "request"
+          "reason"
         ]
       },
-      "UserBillingActionResultDto": {
+      "UserBillingProviderUrlDto": {
         "type": "object",
         "properties": {
           "url": {
             "type": "string",
             "format": "uri"
           }
-        }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "UserBillingCancelDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "immediately": {
+            "type": "boolean",
+            "description": "End now instead of at the end of the period"
+          }
+        },
+        "required": [
+          "reason",
+          "immediately"
+        ]
       },
       "FamilyAdminDto": {
         "type": "object",

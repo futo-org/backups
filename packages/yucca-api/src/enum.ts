@@ -59,3 +59,12 @@ export enum DatabaseLock {
   BillingSubscriptionSync = 1337,
   BillingStatementSync = 150_526,
 }
+
+export enum BillingStaffAction {
+  OpenProvider = 'open_provider',
+  Resync = 'resync',
+  CancelAtPeriodEnd = 'cancel_at_period_end',
+  CancelNow = 'cancel_now',
+  Reactivate = 'reactivate',
+  ResendStatement = 'resend_statement',
+}

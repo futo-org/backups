@@ -1,12 +1,12 @@
-import type { BillingAdminAction } from '@common/server';
 import { Column, ForeignKeyColumn, type Generated, Table } from '@immich/sql-tools';
+import { BillingStaffAction } from 'src/enum.js';
 import { AuditAction } from 'src/schema/enum.js';
 import { audit_action_enum } from '../enums.js';
 import { UserTable } from './user.table.js';
 
 export type AuditLogDetail =
   | { ticket: { id: string; validAt: Date | null }; repository: Record<string, unknown> }
-  | { staffSub: string; reason: string; billingAction?: BillingAdminAction['action']; invoiceId?: string };
+  | { staffSub: string; reason: string; billingAction?: BillingStaffAction; invoiceId?: string };
 
 @Table({ name: 'auditLog' })
 export class AuditLogTable {

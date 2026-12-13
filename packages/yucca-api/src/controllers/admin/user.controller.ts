@@ -13,7 +13,12 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
-import { UserBillingActionDto, UserBillingActionResultDto, UserBillingResponseDto } from 'src/dto/admin/billing.dto.js';
+import {
+  UserBillingCancelDto,
+  UserBillingProviderUrlDto,
+  UserBillingReasonDto,
+  UserBillingResponseDto,
+} from 'src/dto/admin/billing.dto.js';
 import { ConnectionListResponseDto } from 'src/dto/admin/connection.dto.js';
 import { UserFamilyLiftWaitRequestDto, UserFamilyResponseDto } from 'src/dto/admin/family.dto.js';
 import {
@@ -35,9 +40,9 @@ import {
 import { AuthDto } from 'src/dto/auth.dto.js';
 import { Auth, AuthRoute } from 'src/middleware/adminAuth.guard.js';
 import { BillingRepository } from 'src/repositories/billing.repository.js';
-import { BillingAdminRepository } from 'src/repositories/billingAdmin.repository.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { SupportLogSessionRepository } from 'src/repositories/supportLogSession.repository.js';
+import { BillingAdminService } from 'src/services/admin/billingAdmin.service.js';
 import { FeaturesService } from 'src/services/admin/features.service.js';
 import { SessionService } from 'src/services/admin/session.service.js';
 import { UserService } from 'src/services/admin/user.service.js';
@@ -51,7 +56,7 @@ export class UserController {
     private readonly connections: ConnectionRepository,
     private readonly supportLogSessions: SupportLogSessionRepository,
     private readonly billing: BillingRepository,
-    private readonly billingAdmin: BillingAdminRepository,
+    private readonly billingAdmin: BillingAdminService,
   ) {}
 
   @Get()
@@ -150,16 +155,61 @@ export class UserController {
     return this.billing.getByUser(id);
   }
 
-  @Post('/:id/billing/actions')
+  @Post('/:id/billing/provider-url')
   @AuthRoute()
   @HttpCode(HttpStatus.OK)
-  @ApiOkResponse({ type: UserBillingActionResultDto })
-  actOnUserBilling(
+  @ApiOkResponse({ type: UserBillingProviderUrlDto })
+  createUserBillingProviderUrl(
     @Auth() auth: AuthDto,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: UserBillingActionDto,
-  ): Promise<UserBillingActionResultDto> {
-    return this.billingAdmin.act(id, auth.sub, dto.request);
+    @Param('id', ParseUUIDPipe) userId: string,
+    @Body() { reason }: UserBillingReasonDto,
+  ): Promise<UserBillingProviderUrlDto> {
+    return this.billingAdmin.getProviderUrl({ userId, staffSub: auth.sub, reason });
+  }
+
+  @Post('/:id/billing/resync')
+  @AuthRoute()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  resyncUserBilling(
+    @Auth() auth: AuthDto,
+    @Param('id', ParseUUIDPipe) userId: string,
+    @Body() { reason }: UserBillingReasonDto,
+  ): Promise<void> {
+    return this.billingAdmin.resync({ userId, staffSub: auth.sub, reason });
+  }
+
+  @Post('/:id/billing/cancel')
+  @AuthRoute()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  cancelUserBilling(
+    @Auth() auth: AuthDto,
+    @Param('id', ParseUUIDPipe) userId: string,
+    @Body() { reason, immediately }: UserBillingCancelDto,
+  ): Promise<void> {
+    return this.billingAdmin.cancel({ userId, staffSub: auth.sub, reason, immediately });
+  }
+
+  @Post('/:id/billing/reactivate')
+  @AuthRoute()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  reactivateUserBilling(
+    @Auth() auth: AuthDto,
+    @Param('id', ParseUUIDPipe) userId: string,
+    @Body() { reason }: UserBillingReasonDto,
+  ): Promise<void> {
+    return this.billingAdmin.reactivate({ userId, staffSub: auth.sub, reason });
+  }
+
+  @Post('/:id/billing/statements/:invoiceId/resend')
+  @AuthRoute()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  resendUserBillingStatement(
+    @Auth() auth: AuthDto,
+    @Param('id', ParseUUIDPipe) userId: string,
+    @Param('invoiceId') invoiceId: string,
+    @Body() { reason }: UserBillingReasonDto,
+  ): Promise<void> {
+    return this.billingAdmin.resendStatement({ userId, staffSub: auth.sub, reason, invoiceId });
   }
 
   @Get('/:id/family')
@@ -169,10 +219,10 @@ export class UserController {
     return this.user.getFamily(id);
   }
 
-  @Delete('/:id/family/rejoin-wait')
+  @Post('/:id/family/rejoin-wait/lift')
   @AuthRoute()
   @HttpCode(HttpStatus.NO_CONTENT)
-  deleteUserFamilyRejoinWait(
+  liftUserFamilyRejoinWait(
     @Auth() auth: AuthDto,
     @Param('id') id: string,
     @Body() dto: UserFamilyLiftWaitRequestDto,

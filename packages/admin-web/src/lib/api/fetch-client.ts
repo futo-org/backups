@@ -143,18 +143,16 @@ export type UserBillingResponseDto = {
         }[];
     } | null;
 };
-export type UserBillingActionDto = {
-    request: {
-        action: "resync" | "cancel_at_period_end" | "cancel_now" | "reactivate" | "open_provider";
-        reason: string;
-    } | {
-        action: "resend_statement";
-        reason: string;
-        invoiceId: string;
-    };
+export type UserBillingReasonDto = {
+    reason: string;
 };
-export type UserBillingActionResultDto = {
-    url?: string;
+export type UserBillingProviderUrlDto = {
+    url: string;
+};
+export type UserBillingCancelDto = {
+    reason: string;
+    /** End now instead of at the end of the period */
+    immediately: boolean;
 };
 export type FamilyMemberAdminDto = {
     userId: string;
@@ -765,14 +763,42 @@ export function getUserBilling(id: string, opts?: Oazapfts.RequestOpts) {
         ...opts
     }));
 }
-export function actOnUserBilling(id: string, userBillingActionDto: UserBillingActionDto, opts?: Oazapfts.RequestOpts) {
+export function createUserBillingProviderUrl(id: string, userBillingReasonDto: UserBillingReasonDto, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
-        data: UserBillingActionResultDto;
-    }>(`/api/user/${encodeURIComponent(id)}/billing/actions`, oazapfts.json({
+        data: UserBillingProviderUrlDto;
+    }>(`/api/user/${encodeURIComponent(id)}/billing/provider-url`, oazapfts.json({
         ...opts,
         method: "POST",
-        body: userBillingActionDto
+        body: userBillingReasonDto
+    })));
+}
+export function resyncUserBilling(id: string, userBillingReasonDto: UserBillingReasonDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/user/${encodeURIComponent(id)}/billing/resync`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: userBillingReasonDto
+    })));
+}
+export function cancelUserBilling(id: string, userBillingCancelDto: UserBillingCancelDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/user/${encodeURIComponent(id)}/billing/cancel`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: userBillingCancelDto
+    })));
+}
+export function reactivateUserBilling(id: string, userBillingReasonDto: UserBillingReasonDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/user/${encodeURIComponent(id)}/billing/reactivate`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: userBillingReasonDto
+    })));
+}
+export function resendUserBillingStatement(id: string, invoiceId: string, userBillingReasonDto: UserBillingReasonDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/user/${encodeURIComponent(id)}/billing/statements/${encodeURIComponent(invoiceId)}/resend`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: userBillingReasonDto
     })));
 }
 export function getUserFamily(id: string, opts?: Oazapfts.RequestOpts) {
@@ -783,10 +809,10 @@ export function getUserFamily(id: string, opts?: Oazapfts.RequestOpts) {
         ...opts
     }));
 }
-export function deleteUserFamilyRejoinWait(id: string, userFamilyLiftWaitRequestDto: UserFamilyLiftWaitRequestDto, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText(`/api/user/${encodeURIComponent(id)}/family/rejoin-wait`, oazapfts.json({
+export function liftUserFamilyRejoinWait(id: string, userFamilyLiftWaitRequestDto: UserFamilyLiftWaitRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/user/${encodeURIComponent(id)}/family/rejoin-wait/lift`, oazapfts.json({
         ...opts,
-        method: "DELETE",
+        method: "POST",
         body: userFamilyLiftWaitRequestDto
     })));
 }

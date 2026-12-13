@@ -9,24 +9,16 @@ const digest = (value: string) => createHash('sha256').update(value).digest();
 
 @Injectable()
 export class InternalGuard implements CanActivate {
-  protected get secret() {
-    return apiEnv.INTERNAL_SECRET;
-  }
-
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<Request>();
     const secret = request.headers[INTERNAL_SECRET_HEADER];
-
-    if (!this.secret || typeof secret !== 'string' || !timingSafeEqual(digest(secret), digest(this.secret))) {
+    if (
+      !apiEnv.INTERNAL_SECRET ||
+      typeof secret !== 'string' ||
+      !timingSafeEqual(digest(secret), digest(apiEnv.INTERNAL_SECRET))
+    ) {
       throw new UnauthorizedException();
     }
     return true;
-  }
-}
-
-@Injectable()
-export class BillingAdminGuard extends InternalGuard {
-  protected override get secret() {
-    return apiEnv.BILLING_ADMIN_INTERNAL_SECRET === apiEnv.INTERNAL_SECRET ? '' : apiEnv.BILLING_ADMIN_INTERNAL_SECRET;
   }
 }

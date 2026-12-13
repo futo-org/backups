@@ -1,5 +1,6 @@
 import { isoDatetimeToDate } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
+import { StaffReasonSchema } from 'src/dto/admin/billing.dto.js';
 import { z } from 'zod';
 
 const FamilyMemberAdminSchema = z
@@ -39,7 +40,7 @@ const UserFamilyResponseSchema = z
 
 export class FamilyAdminDto extends createZodDto(FamilyAdminSchema) {}
 const UserFamilyLiftWaitRequestSchema = z
-  .object({ reason: z.string().trim().min(1, 'Enter a reason').max(500) })
+  .object({ reason: StaffReasonSchema })
   .meta({ id: 'UserFamilyLiftWaitRequestDto' });
 
 export class UserFamilyLiftWaitRequestDto extends createZodDto(UserFamilyLiftWaitRequestSchema) {}

@@ -1,11 +1,18 @@
 <script lang="ts">
-  import { actOnUserBilling, type UserBillingActionDto, type UserBillingResponseDto } from '$lib/api/fetch-client';
+  import {
+    cancelUserBilling,
+    createUserBillingProviderUrl,
+    reactivateUserBilling,
+    resendUserBillingStatement,
+    resyncUserBilling,
+    type UserBillingResponseDto,
+  } from '$lib/api/fetch-client';
   import { formatMoney, formatUtcDate } from '$lib/utils/format';
   import { handleError } from '$lib/utils/handle-error';
   import { Field, FormModal, modalManager, Select, Textarea } from '@immich/ui';
   import { mdiCreditCardOutline } from '@mdi/js';
 
-  type Action = UserBillingActionDto['request']['action'];
+  type Action = 'open_provider' | 'resync' | 'reactivate' | 'cancel_at_period_end' | 'cancel_now' | 'resend_statement';
   type Props = {
     userId: string;
     billing: NonNullable<UserBillingResponseDto['billing']>;
@@ -54,10 +61,7 @@
   );
 
   const onSubmit = async () => {
-    const request: UserBillingActionDto['request'] =
-      action === 'resend_statement' ? { action, reason, invoiceId: invoiceId ?? '' } : { action, reason };
-
-    if (request.action === 'cancel_now') {
+    if (action === 'cancel_now') {
       const confirmed = await modalManager.showDialog({
         title: 'End the subscription now?',
         prompt: 'The customer’s subscription ends when you confirm.',
@@ -71,11 +75,29 @@
     }
 
     try {
-      const result = await actOnUserBilling(userId, { request });
-
-      if (result.url) {
-        location.assign(result.url);
-        return;
+      switch (action) {
+        case 'open_provider': {
+          const { url } = await createUserBillingProviderUrl(userId, { reason });
+          location.assign(url);
+          return;
+        }
+        case 'resync': {
+          await resyncUserBilling(userId, { reason });
+          break;
+        }
+        case 'reactivate': {
+          await reactivateUserBilling(userId, { reason });
+          break;
+        }
+        case 'cancel_at_period_end':
+        case 'cancel_now': {
+          await cancelUserBilling(userId, { reason, immediately: action === 'cancel_now' });
+          break;
+        }
+        case 'resend_statement': {
+          await resendUserBillingStatement(userId, invoiceId ?? '', { reason });
+          break;
+        }
       }
 
       onClose(true);

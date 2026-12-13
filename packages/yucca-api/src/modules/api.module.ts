@@ -15,7 +15,6 @@ import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import { AuthController } from 'src/controllers/api/auth.controller.js';
 import { BackupNotificationController } from 'src/controllers/api/backupNotification.controller.js';
 import { BillingController } from 'src/controllers/api/billing.controller.js';
-import { BillingInternalController } from 'src/controllers/api/billingInternal.controller.js';
 import { ConnectionController } from 'src/controllers/api/connection.controller.js';
 import { DiscordController } from 'src/controllers/api/discord.controller.js';
 import { DiscordInternalController } from 'src/controllers/api/discordInternal.controller.js';
@@ -66,7 +65,6 @@ import { MetricsService } from 'src/services/api/metrics.service.js';
 import { RepositoryService } from 'src/services/api/repository.service.js';
 import { SupportLogService } from 'src/services/api/supportLog.service.js';
 import { BillingService } from 'src/services/billing.service.js';
-import { BillingAdminService } from 'src/services/billingAdmin.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
 import { BillingUsageService } from 'src/services/billingUsage.service.js';
 import { DatabaseService } from 'src/services/database.service.js';
@@ -88,7 +86,6 @@ export const controllers = [
   RepositoryController,
   SupportLogController,
   SupportLogInternalController,
-  BillingInternalController,
   EmailPreferencesController,
   ResendWebhookController,
 ];
@@ -145,7 +142,6 @@ export const providers: Provider[] = [
   BillingService,
   BillingCheckoutService,
   BillingSubscriptionService,
-  BillingAdminService,
   BillingUsageService,
   { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
   { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },

@@ -28,7 +28,11 @@ import { AuthGuard } from 'src/middleware/adminAuth.guard.js';
 import { AdminOidcRepository } from 'src/repositories/adminOidc.repository.js';
 import { BillingRepository } from 'src/repositories/billing.repository.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
-import { BillingAdminRepository } from 'src/repositories/billingAdmin.repository.js';
+import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
+import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
+import { BillingProviderStripeRepository } from 'src/repositories/billingProviderStripe.repository.js';
+import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
+import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import { ColumboRepository } from 'src/repositories/columbo.repository.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { DatabaseRepository } from 'src/repositories/database.repository.js';
@@ -51,6 +55,7 @@ import { UserRepository } from 'src/repositories/user.repository.js';
 import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
 import { AllowlistService } from 'src/services/admin/allowlist.service.js';
 import { AuthService } from 'src/services/admin/auth.service.js';
+import { BillingAdminService } from 'src/services/admin/billingAdmin.service.js';
 import { ColumboService } from 'src/services/admin/columbo.service.js';
 import { DiscordInviteService } from 'src/services/admin/discordInvite.service.js';
 import { FeaturesService } from 'src/services/admin/features.service.js';
@@ -60,6 +65,8 @@ import { SessionService } from 'src/services/admin/session.service.js';
 import { SettingsService } from 'src/services/admin/settings.service.js';
 import { StatsService } from 'src/services/admin/stats.service.js';
 import { UserService } from 'src/services/admin/user.service.js';
+import { BillingService } from 'src/services/billing.service.js';
+import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
 import { DatabaseService } from 'src/services/database.service.js';
 import { EmailService } from 'src/services/email.service.js';
 import { TopologyService } from 'src/services/topology.service.js';
@@ -110,8 +117,11 @@ export const providers: Provider[] = [
   InviteCodeRepository,
   DiscordLinkRepository,
   BillingRepository,
-  BillingAdminRepository,
   BillingAccountRepository,
+  BillingCustomerRepository,
+  BillingSubscriptionRepository,
+  BillingUsageRepository,
+  { provide: BillingProviderRepository, useClass: BillingProviderStripeRepository },
   EmailAudienceRepository,
   EmailCampaignRepository,
   EmailSuppressionRepository,
@@ -141,6 +151,9 @@ export const providers: Provider[] = [
   FeaturesService,
   EmailService,
   StatsService,
+  BillingService,
+  BillingSubscriptionService,
+  BillingAdminService,
   { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
   { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
   { provide: APP_GUARD, useClass: AuthGuard },
