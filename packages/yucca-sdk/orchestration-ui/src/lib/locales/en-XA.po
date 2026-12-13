@@ -26,7 +26,15 @@ msgid "{0} invited you to their FUTO Backups family. They will pay for the stora
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
-msgid "{0} keeps their account and backups, but you stop paying for their storage."
+#~ msgid "{0} keeps their account and backups, but you stop paying for their storage."
+#~ msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "{0} keeps their account and backups, but you stop paying for their storage. They cannot join a family again for {1} days."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "{0} keeps their account and backups, but you stop paying for their storage. We pause their backups and restores until they subscribe. They cannot join a family again for {1} days."
 msgstr ""
 
 #: ../../web/src/routes/unsubscribe/+page.svelte
@@ -735,6 +743,10 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/usage/+page.svelte
 msgid "Billing period (UTC)"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "Billing starts on {0} (UTC). Your storage is free until then."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/usage/+page.svelte
@@ -1996,6 +2008,10 @@ msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "Included: {names}"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "Includes usage from earlier periods, not charged yet:"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/connections/+page.svelte
@@ -3809,8 +3825,8 @@ msgid "These backups will also be taken out of the schedules that use them: {sch
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
-msgid "They cannot join a family again for 30 days."
-msgstr ""
+#~ msgid "They cannot join a family again for 30 days."
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "They get a link to join your family, and can create a FUTO account if they don't have one."
@@ -4218,12 +4234,12 @@ msgid "We collect usage and diagnostic data to understand how FUTO Backups is us
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
-msgid "We pause their backups and restores until they subscribe."
-msgstr ""
+#~ msgid "We pause their backups and restores until they subscribe."
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
-msgid "We pause your backups and restores until you subscribe."
-msgstr ""
+#~ msgid "We pause your backups and restores until you subscribe."
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "We paused your backups and restores, and kept your data. Ask {0} to fix billing for your family."
@@ -4326,11 +4342,19 @@ msgid "You can close this window and the restore will continue in the background
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
-msgid "You cannot join a family again for 30 days."
+#~ msgid "You cannot join a family again for 30 days."
+#~ msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+#~ msgid "You keep your account and backups, and start paying for your own storage."
+#~ msgstr ""
+
+#: ../../web/src/routes/dashboard/family/+page.svelte
+msgid "You keep your account and backups, and start paying for your own storage. We pause your backups and restores until you subscribe. You cannot join a family again for {0} days."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
-msgid "You keep your account and backups, and start paying for your own storage."
+msgid "You keep your account and backups, and start paying for your own storage. You cannot join a family again for {0} days."
 msgstr ""
 
 #: src/lib/components/util/DeviceFlowCode.svelte

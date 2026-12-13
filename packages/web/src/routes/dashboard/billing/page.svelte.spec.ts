@@ -407,6 +407,47 @@ describe('billing page', () => {
       .toHaveAttribute('href', '/dashboard/billing/usage');
   });
 
+  it('says when billing starts and that storage is free until then', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          required: true,
+          startsAt: '2099-01-15T00:00:00.000Z',
+        }),
+      }),
+    });
+
+    await expect
+      .element(
+        page.getByText(
+          'Billing starts on 15 January 2099 (UTC). Your storage is free until then.',
+        ),
+      )
+      .toBeVisible();
+  });
+
+  it('shows usage carried over from earlier periods as not charged yet', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          status: 'active',
+          estimate: {
+            amount: 670,
+            currency: 'usd',
+            megabyteMonths: 33,
+            carriedOverMegabyteMonths: 1_065_183,
+          },
+        }),
+      }),
+    });
+
+    await expect
+      .element(
+        page.getByText(/Includes usage from earlier periods, not charged yet/),
+      )
+      .toBeVisible();
+  });
+
   it('shows statement totals in the minor units of their currency', async () => {
     await render(BillingPage, {
       data: data({

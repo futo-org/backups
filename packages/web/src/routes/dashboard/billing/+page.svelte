@@ -302,6 +302,12 @@
   {#if !billing.enabled}
     <Alert color="info" title={$t`FUTO Backups is free during the beta.`} />
   {:else}
+    {#if billing.startsAt && new Date(billing.startsAt) > new Date()}
+      <Alert
+        color="info"
+        title={$t`Billing starts on ${formatDate(billing.startsAt)} (UTC). Your storage is free until then.`}
+      />
+    {/if}
     {#if isPaymentFixed && !isPaymentFailing}
       <Alert color="success" title={$t`Payment received`}>
         <Text>{$t`Your backups can continue.`}</Text>
@@ -414,6 +420,15 @@
                     >
                   {/if}
                 </HStack>
+                {#if billing.estimate.carriedOverMegabyteMonths > 0}
+                  <Text size="small" color="muted"
+                    >{$t`Includes usage from earlier periods, not charged yet:`}
+                    <FormatStorageMonths
+                      megabyteMonths={billing.estimate
+                        .carriedOverMegabyteMonths}
+                    /></Text
+                  >
+                {/if}
               </Stack>
             {/if}
 
