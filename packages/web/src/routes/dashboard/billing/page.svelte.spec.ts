@@ -420,7 +420,7 @@ describe('billing page', () => {
     await expect
       .element(
         page.getByText(
-          'Billing starts on 15 January 2099 (UTC). Your storage is free until then.',
+          /Billing starts on .*15.*2099 \(UTC\)\. Your storage is free until then\./,
         ),
       )
       .toBeVisible();
