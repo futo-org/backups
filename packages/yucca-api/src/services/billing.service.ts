@@ -173,7 +173,13 @@ export class BillingService {
       const price = usage.at(-1);
       unitAmountDecimal = price?.unitAmountDecimal ?? unitAmountDecimal;
 
-      if (price && amountForMegabyteMonths(carriedOver, price.unitAmountDecimal) >= env.BILLING_MINIMUM_CHARGE) {
+      const charged =
+        statement.status === 'draft'
+          ? price !== undefined &&
+            amountForMegabyteMonths(carriedOver, price.unitAmountDecimal) >= env.BILLING_MINIMUM_CHARGE
+          : statement.total > 0;
+
+      if (charged) {
         carriedOver = 0;
       }
     }

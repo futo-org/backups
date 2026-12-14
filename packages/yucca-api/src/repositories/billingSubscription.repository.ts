@@ -110,7 +110,7 @@ export class BillingSubscriptionRepository {
   getStatementPeriodsBefore(billingSubscriptionId: string, before: Date) {
     return this.db
       .selectFrom('billingStatements')
-      .select(['periodStart', 'periodEnd'])
+      .select(['periodStart', 'periodEnd', 'status', 'total'])
       .where('billingSubscriptionId', '=', billingSubscriptionId)
       .where('periodEnd', '<=', before)
       .orderBy('periodStart')
