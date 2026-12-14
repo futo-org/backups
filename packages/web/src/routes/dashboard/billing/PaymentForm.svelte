@@ -18,7 +18,7 @@
     note: string;
     onCard: (confirmationToken: string) => Promise<{
       clientSecret: string | null;
-      finish: () => Promise<unknown>;
+      finish: () => Promise<{ status: string }>;
     }>;
     onPaid: () => Promise<void>;
   };
@@ -167,8 +167,17 @@
       const { clientSecret, finish } = await onCard(made.confirmationToken.id);
 
       if (clientSecret) {
-        await stripe.handleNextAction({ clientSecret });
-        await finish();
+        const authenticated = await stripe.handleNextAction({ clientSecret });
+
+        if (authenticated.error) {
+          throw authenticated.error;
+        }
+
+        const finished = await finish();
+
+        if (finished.status === "requires_action") {
+          throw new Error("The bank check is not finished");
+        }
       }
 
       await onPaid();

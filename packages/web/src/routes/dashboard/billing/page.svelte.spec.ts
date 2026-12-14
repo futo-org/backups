@@ -356,6 +356,45 @@ describe('billing page', () => {
     });
   });
 
+  it.each([
+    {
+      when: 'the user cancels the bank check',
+      handleNextAction: { error: { message: 'Authentication cancelled' } },
+      confirmed: 'active',
+    },
+    {
+      when: 'the bank check is still not done',
+      handleNextAction: {},
+      confirmed: 'requires_action',
+    },
+  ])(
+    'does not say the user is subscribed when $when',
+    async ({ handleNextAction, confirmed }) => {
+      const { stripe } = await openCardForm();
+      stripe.handleNextAction.mockResolvedValue(handleNextAction);
+      createBillingSubscription.mockResolvedValue({
+        status: 'requires_action',
+        subscription: 'sub_1',
+        clientSecret: 'seti_secret',
+      });
+
+      confirmBillingSubscription.mockResolvedValue({
+        status: confirmed,
+        subscription: 'sub_1',
+        clientSecret: confirmed === 'active' ? null : 'seti_secret',
+      });
+
+      await page.getByRole('button', { name: 'Subscribe' }).click();
+
+      await expect
+        .element(page.getByText('The payment did not go through. Try again.'))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("You're subscribed"))
+        .not.toBeInTheDocument();
+    },
+  );
+
   it('holds the payment while the card form names another country', async () => {
     const { setFormCountry } = await openCardForm();
 
