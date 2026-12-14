@@ -307,7 +307,9 @@ export class FakeBillingProvider extends BillingProviderRepository {
       return null;
     }
 
-    const snapshot = { ...subscription };
+    const snapshot = this.pendingActions.has(providerSubscriptionId)
+      ? { ...subscription, status: BillingStatus.New }
+      : { ...subscription };
     await this.waitIfHeld();
     return snapshot;
   }

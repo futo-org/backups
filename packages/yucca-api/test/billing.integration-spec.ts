@@ -490,6 +490,32 @@ describe('Billing (e2e)', () => {
       expect(await getBilling()).toMatchObject({ status: BillingStatus.Active });
     });
 
+    it('does not count a subscription as paid while its bank check is unfinished', async () => {
+      provider.confirmationTokens.set('ctoken_3ds', { country: 'US', outcome: 'requires_action' });
+      await pay({ country: 'US', confirmationToken: 'ctoken_3ds' }).expect(200);
+
+      await deliver({ id: 'evt_created', type: 'customer.subscription.created', subscriptionId: 'sub_paid_1' }).expect(
+        204,
+      );
+
+      expect(await getBilling()).toMatchObject({ status: BillingStatus.New });
+    });
+
+    it('lets the user pay again once an unfinished bank check is over 15 minutes old, and cancels it', async () => {
+      provider.confirmationTokens.set('ctoken_3ds', { country: 'US', outcome: 'requires_action' });
+      provider.now = new Date(Date.now() - 16 * 60_000);
+      await pay({ country: 'US', confirmationToken: 'ctoken_3ds' }).expect(200);
+      provider.now = undefined;
+      await deliver({ id: 'evt_created', type: 'customer.subscription.created', subscriptionId: 'sub_paid_1' }).expect(
+        204,
+      );
+
+      await pay({ country: 'US', confirmationToken: 'ctoken_ok' }).expect(200);
+
+      expect(provider.subscriptions.get('sub_paid_1')!.endedAt).not.toBeNull();
+      expect(await getBilling()).toMatchObject({ status: BillingStatus.Active });
+    });
+
     it('shows why a card was declined and keeps no subscription', async () => {
       provider.confirmationTokens.set('ctoken_declined', { country: 'US', outcome: 'declined' });
 

@@ -7,7 +7,7 @@ import {
   PaymentDeclinedError,
 } from 'src/repositories/billingProvider.repository.js';
 import { BillingProviderStripeRepository } from 'src/repositories/billingProviderStripe.repository.js';
-import { BillingRoute } from 'src/schema/enum.js';
+import { BillingRoute, BillingStatus } from 'src/schema/enum.js';
 
 const secret = 'whsec_test';
 const body = Buffer.from(
@@ -183,6 +183,14 @@ describe(BillingProviderStripeRepository.name, () => {
     expect(subscription).toMatchObject({ billingCountry: null, route: BillingRoute.ProviderMerchant });
   });
 
+  it('treats an active subscription whose card check is unfinished as not yet paid', async () => {
+    respondTo({ '/v1/subscriptions/sub_1': { ...subscriptionBody({ sub: 'sub-1' }), pending_setup_intent: 'seti_1' } });
+
+    const subscription = await new BillingProviderStripeRepository().getSubscription('sub_1');
+
+    expect(subscription).toMatchObject({ status: BillingStatus.New });
+  });
+
   it('reports a subscription Stripe no longer has as missing', async () => {
     respondTo({ '/v1/subscriptions/sub_gone': notFound });
 
@@ -308,6 +316,7 @@ describe(BillingProviderStripeRepository.name, () => {
             metadata: { billing_country: 'US', confirmation_token: 'ctoken_1' },
           },
           { id: 'sub_3', status: 'canceled', created: 1_790_000_200, metadata: {} },
+          { id: 'sub_4', status: 'active', created: 1_790_000_300, metadata: {}, pending_setup_intent: 'seti_4' },
         ],
       },
     });
@@ -326,6 +335,13 @@ describe(BillingProviderStripeRepository.name, () => {
         createdAt: new Date(1_790_000_100_000),
         confirmationToken: 'ctoken_1',
         billingCountry: 'US',
+      },
+      {
+        providerSubscriptionId: 'sub_4',
+        state: 'incomplete',
+        createdAt: new Date(1_790_000_300_000),
+        confirmationToken: null,
+        billingCountry: null,
       },
     ]);
   });

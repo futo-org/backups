@@ -40,6 +40,9 @@ export const customerSubscriptionStates: Record<string, ProviderCustomerSubscrip
   incomplete: 'incomplete',
 };
 
+export const subscriptionStatus = (subscription: Pick<Stripe.Subscription, 'status' | 'pending_setup_intent'>) =>
+  subscription.status === 'active' && subscription.pending_setup_intent ? 'incomplete' : subscription.status;
+
 export const toBillingStatus = (stripeStatus: string): MappedStatus => {
   const status = subscriptionStatuses[stripeStatus];
 

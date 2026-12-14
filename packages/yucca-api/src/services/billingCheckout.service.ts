@@ -349,6 +349,10 @@ export class BillingCheckoutService {
       }
 
       await this.provider.cancelNow(subscription.providerSubscriptionId);
+      await this.billingSubscriptions.syncSubscription(
+        subscription.providerSubscriptionId,
+        'unfinished payment cancelled',
+      );
     }
 
     return null;
@@ -436,7 +440,7 @@ export class BillingCheckoutService {
   private async refuseIfSubscribed(billingCustomerId: string) {
     const subscription = await this.subscriptions.getLatestSubscription(billingCustomerId);
 
-    if (isOpen(subscription)) {
+    if (isOpen(subscription) && subscription.status !== BillingStatus.New) {
       throw new ConflictException('The account already has an active subscription');
     }
   }

@@ -36,6 +36,7 @@ import {
   isNotFound,
   metadataSubOf,
   subjectOf,
+  subscriptionStatus,
   toBillingStatus,
 } from 'src/utils/stripe.js';
 import { pricePerMegabyteMonth, toMegabyteMonths, toTerabyteMonths } from 'src/utils/usageMath.js';
@@ -115,7 +116,7 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
     });
 
     return subscriptions.data.flatMap((subscription) => {
-      const state = customerSubscriptionStates[subscription.status];
+      const state = customerSubscriptionStates[subscriptionStatus(subscription)];
 
       if (!state) {
         return [];
@@ -351,7 +352,7 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
       providerCustomerId: customer.id,
       sub: metadataSubOf(subscription),
       route: billingCountry ? BillingRoute.SelfManaged : BillingRoute.ProviderMerchant,
-      ...toBillingStatus(subscription.status),
+      ...toBillingStatus(subscriptionStatus(subscription)),
       currency: subscription.currency,
       startedAt: fromUnix(subscription.start_date),
       currentPeriodStart: fromUnix(item.current_period_start),
