@@ -207,6 +207,16 @@ describe('billing page', () => {
     }
   });
 
+  it('offers checkout again when an earlier payment was never finished', async () => {
+    await render(BillingPage, {
+      data: data({ billing: billing({ status: 'new' }) }),
+    });
+
+    await expect
+      .element(page.getByRole('button', { name: 'Billing country' }))
+      .toBeInTheDocument();
+  });
+
   it("thanks the user once Stripe's page has confirmed the subscription", async () => {
     await render(BillingPage, {
       data: data({

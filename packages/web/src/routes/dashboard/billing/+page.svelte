@@ -68,8 +68,7 @@
   });
 
   const isOpen = $derived(
-    billing.status === "new" ||
-      billing.status === "active" ||
+    billing.status === "active" ||
       (!billing.payer && billing.inactiveReason === "payment_failed"),
   );
 
