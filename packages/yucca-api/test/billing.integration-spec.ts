@@ -8,6 +8,7 @@ import { MIB } from 'src/constants.js';
 import { DatabaseLock } from 'src/enum.js';
 import { env } from 'src/env.js';
 import { BillingProviderRepository, ProviderSubscription } from 'src/repositories/billingProvider.repository.js';
+import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import {
   BillingEvidenceSource,
   BillingInactiveReason,
@@ -1786,6 +1787,36 @@ describe('Billing (e2e)', () => {
             { megabyteMonths: 66, carriedOverMegabyteMonths: 0, carriedForward: true, total: 0 },
           ],
         });
+      });
+
+      it('reads usage a number of times that grows linearly with the statements shown', async () => {
+        await subscribe();
+        const statements = 12;
+
+        for (let index = 0; index < statements; index++) {
+          const invoiceId = `in_${index + 1}`;
+          provider.invoices.set(invoiceId, {
+            providerInvoiceId: invoiceId,
+            providerSubscriptionId: 'sub_1',
+            status: 'paid',
+            periodStart: new Date(Date.now() - (statements - index + 1) * 30 * DAY),
+            periodEnd: new Date(Date.now() - (statements - index) * 30 * DAY),
+            subtotal: 0,
+            tax: 0,
+            total: 0,
+            megabyteMonths: 0,
+            currency: 'usd',
+            documentUrl: null,
+          });
+          await deliver({ id: `evt_${invoiceId}`, type: 'invoice.paid', subscriptionId: 'sub_1', invoiceId }).expect(
+            204,
+          );
+        }
+
+        const reads = jest.spyOn(app.get(BillingUsageRepository), 'getUsageRecords');
+        await getBilling();
+
+        expect(reads.mock.calls.length).toBeLessThanOrEqual(2 * statements + 1);
       });
     });
 
