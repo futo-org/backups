@@ -35,6 +35,7 @@ COPY --from=manifests /src ./
 RUN pnpm install --frozen-lockfile
 
 COPY . ./
+RUN pnpm --filter @common/server build
 
 EXPOSE 5174
 CMD ["pnpm", "--filter", "admin-web", "dev", "--host", "0.0.0.0", "--port", "5174"]
@@ -44,7 +45,8 @@ WORKDIR /build-stage
 COPY --from=manifests /src ./
 RUN npm install -g pnpm@10.28.1 && pnpm install --frozen-lockfile --filter admin-web...
 COPY . ./
-RUN NODE_ENV=production pnpm --filter admin-web build
+RUN pnpm --filter @common/server build && \
+    NODE_ENV=production pnpm --filter admin-web build
 
 FROM ${NGINX_IMAGE}
 COPY packages/admin-web/nginx.conf /etc/nginx/conf.d/default.conf

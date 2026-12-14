@@ -4984,7 +4984,8 @@
                 "standalone",
                 "restic",
                 "macos",
-                "windows"
+                "windows",
+                "linux"
               ]
             },
             "description": "Users with a connection of one of these types; nobody is excluded when empty"
@@ -5138,7 +5139,8 @@
                 "standalone",
                 "restic",
                 "macos",
-                "windows"
+                "windows",
+                "linux"
               ]
             },
             "description": "Users with a connection of one of these types; nobody is excluded when empty"
@@ -5241,7 +5243,8 @@
                 "standalone",
                 "restic",
                 "macos",
-                "windows"
+                "windows",
+                "linux"
               ]
             },
             "description": "Users with a connection of one of these types; nobody is excluded when empty"

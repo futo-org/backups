@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Build admin-web"
+#MISE depends=["//packages/common:build"]
 set -e
 
 NODE_ENV=production pnpm --filter admin-web build

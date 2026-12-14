@@ -14,9 +14,10 @@
     type TestingGroupDto,
   } from '$lib/api/fetch-client';
   import PageHeader from '$lib/components/PageHeader.svelte';
-  import { connectionTypes, type ConnectionType } from '$lib/email/audience';
+  import { type ConnectionType } from '$lib/email/audience';
   import { formatDateTime } from '$lib/utils/format';
   import { handleError } from '$lib/utils/handle-error';
+  import { ConnectionTypes } from '@common/server/connections';
   import {
     Alert,
     Button,
@@ -290,7 +291,7 @@
           <div class="grid gap-4 sm:grid-cols-2">
             <Field label="Connection types" description="Users with a connection of one of these types.">
               <MultiSelect
-                options={connectionTypes.map((type) => ({ value: type, label: type }))}
+                options={ConnectionTypes.map((type) => ({ value: type, label: type }))}
                 bind:values={types}
                 placeholder="Any"
               />
