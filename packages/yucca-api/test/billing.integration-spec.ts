@@ -1564,6 +1564,44 @@ describe('Billing (e2e)', () => {
         expect(await reportOneDay({ cancelAt: new Date(Date.now() + 10 * DAY) })).toEqual([33]);
       });
 
+      it('charges usage held back below the minimum charge on the final invoice of a cancelled subscription', async () => {
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+        expect(await reportOneDay()).toEqual([0]);
+
+        const subscription = provider.subscriptions.get('sub_1')!;
+        const endedAt = new Date();
+        Object.assign(subscription, {
+          status: BillingStatus.Inactive,
+          inactiveReason: BillingInactiveReason.Cancelled,
+          currentPeriodEnd: endedAt,
+          cancelAt: endedAt,
+          endedAt,
+        });
+        provider.invoices.set('in_final', {
+          providerInvoiceId: 'in_final',
+          providerSubscriptionId: 'sub_1',
+          status: 'draft',
+          periodStart: subscription.currentPeriodStart,
+          periodEnd: endedAt,
+          subtotal: 0,
+          tax: 0,
+          total: 0,
+          megabyteMonths: 0,
+          currency: 'usd',
+          documentUrl: null,
+        });
+
+        await deliver({
+          id: 'evt_final',
+          type: 'invoice.created',
+          subscriptionId: 'sub_1',
+          invoiceId: 'in_final',
+        }).expect(204);
+
+        expect(provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths)).toEqual([0, 33]);
+        expect(provider.meterEvents.at(-1)?.timestamp).toEqual(new Date(endedAt.getTime() - 1000));
+      });
+
       it.each([
         { when: 'into the next period', cancelAt: null },
         { when: 'into the last period of a cancelled subscription, once', cancelAt: new Date(Date.now() + 10 * DAY) },

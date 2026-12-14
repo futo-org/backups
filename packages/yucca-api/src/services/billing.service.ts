@@ -10,6 +10,7 @@ import { BillingProviderRepository } from 'src/repositories/billingProvider.repo
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
+import { BillingSubscription } from 'src/types/billing.js';
 import { isBackupAllowed, isBillingRequired, isOpen, isPaymentFailed } from 'src/utils/billing.js';
 import {
   addUtcDays,
@@ -185,6 +186,22 @@ export class BillingService {
     }
 
     return { megabyteMonths: carriedOver, unitAmountDecimal };
+  }
+
+  async reportFinalUsage(subscription: BillingSubscription, endedAt: Date) {
+    const { megabyteMonths, carriedOverMegabyteMonths } = await this.estimate(
+      subscription.id,
+      subscription.currentPeriodStart,
+      subscription.currentPeriodEnd,
+    );
+
+    const customer = await this.customers.getCustomer(subscription.billingCustomerId);
+    await this.provider.reportUsage({
+      providerCustomerId: customer.providerCustomerId,
+      key: `${subscription.id}:final:${subscription.currentPeriodStart.toISOString()}`,
+      megabyteMonths: megabyteMonths + carriedOverMegabyteMonths,
+      timestamp: new Date(endedAt.getTime() - 1000),
+    });
   }
 
   async getPayerId(userId: string) {

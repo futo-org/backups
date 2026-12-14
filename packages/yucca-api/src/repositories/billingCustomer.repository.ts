@@ -40,6 +40,10 @@ export class BillingCustomerRepository {
     return this.db.insertInto('billingTaxEvidence').values(evidence).execute();
   }
 
+  getCustomer(id: string) {
+    return this.db.selectFrom('billingCustomers').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
+  }
+
   getCustomerByUser(userId: string) {
     return this.db.selectFrom('billingCustomers').selectAll().where('userId', '=', userId).executeTakeFirst();
   }
