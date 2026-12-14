@@ -1564,12 +1564,15 @@ describe('Billing (e2e)', () => {
         expect(await reportOneDay({ cancelAt: new Date(Date.now() + 10 * DAY) })).toEqual([33]);
       });
 
-      it('carries usage from a period below the minimum charge into the next period', async () => {
+      it.each([
+        { when: 'into the next period', cancelAt: null },
+        { when: 'into the last period of a cancelled subscription, once', cancelAt: new Date(Date.now() + 10 * DAY) },
+      ])('carries usage from a period below the minimum charge $when', async ({ cancelAt }) => {
         provider.prices.set('price_1', '1');
         env.BILLING_MINIMUM_CHARGE = 90;
         const today = toUtcDay(new Date());
         const renewal = new Date(startOfUtcDay(addUtcDays(today, -2)).getTime() + 18 * 3_600_000);
-        await subscribe({ startedAt: startOfUtcDay(addUtcDays(today, -3)), currentPeriodStart: renewal });
+        await subscribe({ startedAt: startOfUtcDay(addUtcDays(today, -3)), currentPeriodStart: renewal, cancelAt });
         provider.invoices.set('in_1', {
           providerInvoiceId: 'in_1',
           providerSubscriptionId: 'sub_1',
