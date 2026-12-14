@@ -189,6 +189,14 @@ export class BillingService {
   }
 
   async reportFinalUsage(subscription: BillingSubscription, endedAt: Date) {
+    const endDay = firstUsageDayFrom(endedAt);
+    const lastDay = addUtcDays(endDay, -1);
+    const lastDayRecorded = await this.usage.getUsageRecords(subscription.id, lastDay, endDay);
+
+    if (lastDay >= firstUsageDayFrom(subscription.currentPeriodStart) && lastDayRecorded.length === 0) {
+      return;
+    }
+
     const { megabyteMonths, carriedOverMegabyteMonths } = await this.estimate(
       subscription.id,
       subscription.currentPeriodStart,

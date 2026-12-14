@@ -1564,12 +1564,8 @@ describe('Billing (e2e)', () => {
         expect(await reportOneDay({ cancelAt: new Date(Date.now() + 10 * DAY) })).toEqual([33]);
       });
 
-      it('charges usage held back below the minimum charge on the final invoice of a cancelled subscription', async () => {
-        env.BILLING_MINIMUM_CHARGE = 1_000_000;
-        expect(await reportOneDay()).toEqual([0]);
-
+      const endWithFinalInvoice = async (endedAt: Date) => {
         const subscription = provider.subscriptions.get('sub_1')!;
-        const endedAt = new Date();
         Object.assign(subscription, {
           status: BillingStatus.Inactive,
           inactiveReason: BillingInactiveReason.Cancelled,
@@ -1598,8 +1594,29 @@ describe('Billing (e2e)', () => {
           invoiceId: 'in_final',
         }).expect(204);
 
-        expect(provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths)).toEqual([0, 33]);
+        return provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths);
+      };
+
+      it('charges usage held back below the minimum charge on the final invoice of a cancelled subscription', async () => {
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+        expect(await reportOneDay()).toEqual([0]);
+        const endedAt = new Date(startOfUtcDay(toUtcDay(new Date())).getTime() + 3_600_000);
+
+        expect(await endWithFinalInvoice(endedAt)).toEqual([0, 33]);
         expect(provider.meterEvents.at(-1)?.timestamp).toEqual(new Date(endedAt.getTime() - 1000));
+      });
+
+      it('waits for the last day to be recorded before charging held-back usage on the final invoice', async () => {
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+        expect(await reportOneDay()).toEqual([0]);
+        const today = toUtcDay(new Date());
+
+        expect(await endWithFinalInvoice(new Date(startOfUtcDay(today).getTime() + 13 * 3_600_000))).toEqual([0]);
+
+        await recordMeter(addUtcDays(today, 1), 1000 * MIB, 10);
+        await usage.runJobs(new Date(startOfUtcDay(addUtcDays(today, 1)).getTime() + 3_600_000));
+
+        expect(provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths)).toEqual([0, 66]);
       });
 
       it.each([
