@@ -485,6 +485,13 @@ describe('Billing (e2e)', () => {
         clientSecret: 'seti_sub_paid_1_secret',
       });
 
+      const { body: stillWaiting } = await pay(
+        { subscription: 'sub_paid_1' },
+        '/api/billing/subscription/confirm',
+      ).expect(200);
+      expect(stillWaiting).toMatchObject({ status: 'requires_action' });
+
+      provider.completeBankCheck('sub_paid_1');
       const { body: done } = await pay({ subscription: 'sub_paid_1' }, '/api/billing/subscription/confirm').expect(200);
       expect(done).toMatchObject({ status: 'active' });
       expect(await getBilling()).toMatchObject({ status: BillingStatus.Active });

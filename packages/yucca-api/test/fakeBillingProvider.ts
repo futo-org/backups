@@ -192,8 +192,19 @@ export class FakeBillingProvider extends BillingProviderRepository {
       return Promise.reject(new ForeignCheckoutError(`Subscription ${providerSubscriptionId} does not exist`));
     }
 
+    if (this.pendingActions.has(providerSubscriptionId)) {
+      return Promise.resolve({
+        status: 'requires_action',
+        providerSubscriptionId,
+        clientSecret: `seti_${providerSubscriptionId}_secret`,
+      } as const);
+    }
+
+    return Promise.resolve({ status: 'active', providerSubscriptionId } as const);
+  }
+
+  completeBankCheck(providerSubscriptionId: string) {
     this.pendingActions.delete(providerSubscriptionId);
-    return Promise.resolve({ status: 'active', providerSubscriptionId });
   }
 
   createManagementUrl(providerCustomerId: string, returnUrl: string) {
