@@ -24,6 +24,11 @@ struct BackupConditionsSection: View {
           systemName: "cable.connector", tint: .blue, title: "Only when on Ethernet",
           detail: "Scheduled backups wait while this Mac uses Wi-Fi.")
       }
+      Toggle(isOn: conditionBinding(\.requiresUnmeteredConnection)) {
+        SettingLabel(
+          systemName: "personalhotspot", tint: .green, title: "Not on a metered connection",
+          detail: "Scheduled backups wait while this Mac uses a metered connection, such as a phone's hotspot.")
+      }
       Toggle(isOn: conditionBinding(\.externalDisplay)) {
         SettingLabel(
           systemName: "display", tint: .purple, title: "Only with an external display",

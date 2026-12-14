@@ -5,8 +5,13 @@ import IOKit.ps
 import Network
 import Synchronization
 
+private struct NetworkState: Equatable {
+  var onEthernet = false
+  var onMeteredConnection = false
+}
+
 public final class MachineProbe: Sendable {
-  private let ethernet = Mutex(false)
+  private let network = Mutex(NetworkState())
   private let monitor = NWPathMonitor()
 
   public init() {}
@@ -14,10 +19,13 @@ public final class MachineProbe: Sendable {
   public func start(onNetworkChange: @escaping @Sendable () -> Void) {
     monitor.pathUpdateHandler = { [weak self] path in
       guard let self else { return }
-      let onEthernet = path.status == .satisfied && path.usesInterfaceType(.wiredEthernet)
-      let changed = self.ethernet.withLock { previous in
-        defer { previous = onEthernet }
-        return previous != onEthernet
+      let connected = path.status == .satisfied
+      let state = NetworkState(
+        onEthernet: connected && path.usesInterfaceType(.wiredEthernet),
+        onMeteredConnection: connected && path.isExpensive)
+      let changed = self.network.withLock { previous in
+        defer { previous = state }
+        return previous != state
       }
       if changed { onNetworkChange() }
     }
@@ -29,8 +37,9 @@ public final class MachineProbe: Sendable {
   }
 
   public func current() -> MachineState {
-    MachineState(
-      onPower: Self.isOnPower(), onEthernet: ethernet.withLock { $0 },
+    let network = network.withLock { $0 }
+    return MachineState(
+      onPower: Self.isOnPower(), onEthernet: network.onEthernet, onMeteredConnection: network.onMeteredConnection,
       hasExternalDisplay: Self.hasExternalDisplay(), usbDevices: Self.usbDevices())
   }
 
