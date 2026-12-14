@@ -11,7 +11,7 @@ import { BillingSubscriptionRepository } from 'src/repositories/billingSubscript
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { BillingSubscription, CarriedOver, StatementPeriod, UsageRecord } from 'src/types/billing.js';
-import { isBackupAllowed, isBillingRequired, isOpen, isPaymentFailed } from 'src/utils/billing.js';
+import { isBackupAllowed, isBillingRequired, isEndingPeriod, isOpen, isPaymentFailed } from 'src/utils/billing.js';
 import {
   addUtcDays,
   amountForMegabyteMonths,
@@ -71,7 +71,10 @@ export class BillingService {
         const { id, status, periodStart, periodEnd, currency, documentUrl } = statement;
         const period = { id, status, periodStart, periodEnd, currency, documentUrl };
 
-        const charged = status === 'draft' ? breakdown.amount >= env.BILLING_MINIMUM_CHARGE : statement.total > 0;
+        const charged =
+          status === 'draft'
+            ? breakdown.amount >= env.BILLING_MINIMUM_CHARGE || isEndingPeriod(periodStart, statement)
+            : statement.total > 0;
         const usage = {
           megabyteMonths: breakdown.megabyteMonths,
           carriedOverMegabyteMonths: charged ? breakdown.carriedOverMegabyteMonths : 0,

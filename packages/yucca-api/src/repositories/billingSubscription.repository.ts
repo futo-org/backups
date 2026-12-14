@@ -93,6 +93,11 @@ export class BillingSubscriptionRepository {
       .selectFrom('billingStatements')
       .innerJoin('billingSubscriptions', 'billingSubscriptions.id', 'billingStatements.billingSubscriptionId')
       .selectAll('billingStatements')
+      .select([
+        'billingSubscriptions.currentPeriodStart',
+        'billingSubscriptions.cancelAt',
+        'billingSubscriptions.endedAt',
+      ])
       .where('billingSubscriptions.billingCustomerId', '=', billingCustomerId)
       .orderBy('billingStatements.periodStart', 'desc')
       .execute()

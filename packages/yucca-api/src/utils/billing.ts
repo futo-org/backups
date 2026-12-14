@@ -13,6 +13,13 @@ export const routeForCountry = (country: string): BillingRoute | null => {
 export const isOpen = (subscription?: BillingSubscription): subscription is BillingSubscription =>
   subscription !== undefined && subscription.endedAt === null;
 
+export const isEndingPeriod = (
+  periodStart: Date,
+  subscription: Pick<BillingSubscription, 'currentPeriodStart' | 'cancelAt' | 'endedAt'>,
+) =>
+  periodStart.getTime() === subscription.currentPeriodStart.getTime() &&
+  (subscription.cancelAt !== null || subscription.endedAt !== null);
+
 export const isPaymentFailed = (subscription?: BillingSubscription) =>
   subscription?.status === BillingStatus.Inactive &&
   subscription.inactiveReason === BillingInactiveReason.PaymentFailed;

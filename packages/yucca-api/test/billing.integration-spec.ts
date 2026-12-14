@@ -1620,6 +1620,18 @@ describe('Billing (e2e)', () => {
         expect(provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths)).toEqual([0, 66]);
       });
 
+      it('shows the final invoice of a cancelled subscription as charged below the minimum charge', async () => {
+        provider.prices.set('price_1', '1');
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+        await reportOneDay();
+
+        await endWithFinalInvoice(new Date(startOfUtcDay(toUtcDay(new Date())).getTime() + 3_600_000));
+
+        expect(await getBilling()).toMatchObject({
+          statements: [{ status: 'draft', megabyteMonths: 33, carriedForward: false, total: 33 }],
+        });
+      });
+
       it.each([
         { when: 'into the next period', cancelAt: null },
         { when: 'into the last period of a cancelled subscription, once', cancelAt: new Date(Date.now() + 10 * DAY) },
