@@ -15,7 +15,10 @@ describe('UTC dates', () => {
 
 describe('money', () => {
   it('reads amounts in the minor units of their currency', () => {
-    expect(formatMoney(1234, 'usd')).toMatch(/12\.34/);
-    expect(formatMoney(1234, 'jpy')).toMatch(/1,234/);
+    const usd = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });
+    const jpy = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'JPY' });
+
+    expect(formatMoney(1234, 'usd')).toBe(usd.format(12.34));
+    expect(formatMoney(1234, 'jpy')).toBe(jpy.format(1234));
   });
 });
