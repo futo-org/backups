@@ -55,18 +55,18 @@ export class FakeBillingProvider extends BillingProviderRepository {
   loseUsageReportResponses = false;
   enabled = true;
   now?: Date;
-  private heldRead?: { markStarted: () => void; released: Promise<void> };
+  private heldRead?: { readsToSkip: number; markStarted: () => void; released: Promise<void> };
 
   private clock() {
     return this.now ?? new Date();
   }
 
-  holdNextRead() {
+  holdNextRead(readsToSkip = 0) {
     let markStarted!: () => void;
     let release!: () => void;
     const started = new Promise<void>((resolve) => (markStarted = resolve));
     const released = new Promise<void>((resolve) => (release = resolve));
-    this.heldRead = { markStarted, released };
+    this.heldRead = { readsToSkip, markStarted, released };
     return { started, release };
   }
 
@@ -364,6 +364,11 @@ export class FakeBillingProvider extends BillingProviderRepository {
 
   private async waitIfHeld() {
     const hold = this.heldRead;
+
+    if (hold && hold.readsToSkip > 0) {
+      hold.readsToSkip--;
+      return;
+    }
 
     if (hold) {
       this.heldRead = undefined;

@@ -868,7 +868,7 @@ describe('Billing (e2e)', () => {
       };
 
       provider.invoices.set('in_1', invoice);
-      const held = provider.holdNextRead();
+      const held = provider.holdNextRead(2);
       const older = deliver({ id: 'evt_created', type: 'invoice.created', invoiceId: 'in_1' }).then();
       await held.started;
       provider.invoices.set('in_1', { ...invoice, status: 'paid', megabyteMonths: 123, total: 77 });
@@ -2061,6 +2061,8 @@ describe('Billing (e2e)', () => {
       provider.now = now;
       provider.loseUsageReportResponses = true;
       await usage.runJobs(now);
+      const [unconfirmed] = await db.selectFrom('billingUsageRecords').selectAll().execute();
+      expect(unconfirmed.reportedAt).toBeNull();
 
       provider.loseUsageReportResponses = false;
       const later = new Date(now.getTime() + 3_600_000);
