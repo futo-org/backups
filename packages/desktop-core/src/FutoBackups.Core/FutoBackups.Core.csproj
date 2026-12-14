@@ -1,4 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\DesktopPlatform.props" />
+
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>FutoBackups.Core</RootNamespace>
@@ -24,7 +26,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\FutoBackups.ResticWrapper\FutoBackups.ResticWrapper.csproj" />
-    <ProjectReference Include="..\FutoBackups.YuccaApi\FutoBackups.YuccaApi.csproj" />
+    <ProjectReference Include="..\FutoBackups.ResticWrapper\FutoBackups.ResticWrapper.csproj" GlobalPropertiesToRemove="DesktopPlatform" />
+    <ProjectReference Include="..\FutoBackups.YuccaApi\FutoBackups.YuccaApi.csproj" GlobalPropertiesToRemove="DesktopPlatform" />
   </ItemGroup>
+
+  <Import Project="..\..\PlatformText.targets" />
 </Project>
