@@ -399,6 +399,17 @@ describe(BillingProviderStripeRepository.name, () => {
     });
   });
 
+  it('asks for a final invoice when cancelling at once, so unbilled usage is charged', async () => {
+    const fetch = respondTo({ '/v1/subscriptions/sub_1': subscriptionBody({ sub: 'sub-1' }) });
+
+    await new BillingProviderStripeRepository().cancelNowAndInvoice('sub_1');
+
+    const [url, init] = fetch.mock.calls.find(([url]) => new URL(String(url)).pathname === '/v1/subscriptions/sub_1')!;
+    const params = new URLSearchParams(init?.body ? String(init.body) : new URL(String(url)).search);
+    expect(init?.method).toBe('DELETE');
+    expect(params.get('invoice_now')).toBe('true');
+  });
+
   it('reports megabyte-months as terabyte-months', async () => {
     const fetch = respond({
       id: 'mtr_1',

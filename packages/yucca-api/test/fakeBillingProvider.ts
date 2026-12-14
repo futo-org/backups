@@ -359,6 +359,10 @@ export class FakeBillingProvider extends BillingProviderRepository {
     return Promise.resolve();
   }
 
+  cancelNowAndInvoice(providerSubscriptionId: string) {
+    return this.cancelNow(providerSubscriptionId);
+  }
+
   reactivate(providerSubscriptionId: string) {
     const subscription = this.subscriptions.get(providerSubscriptionId)!;
     subscription.cancelAt = null;

@@ -395,6 +395,10 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
     await this.stripe.subscriptions.cancel(providerSubscriptionId);
   }
 
+  async cancelNowAndInvoice(providerSubscriptionId: string): Promise<void> {
+    await this.stripe.subscriptions.cancel(providerSubscriptionId, { invoice_now: true });
+  }
+
   async reactivate(providerSubscriptionId: string): Promise<void> {
     await this.stripe.subscriptions.update(providerSubscriptionId, { cancel_at_period_end: false });
   }

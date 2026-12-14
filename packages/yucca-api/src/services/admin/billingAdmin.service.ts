@@ -53,7 +53,7 @@ export class BillingAdminService {
     const action = request.immediately ? BillingStaffAction.CancelNow : BillingStaffAction.CancelAtPeriodEnd;
     const id = await this.getOpenSubscriptionId(await this.record(request, action));
 
-    await (request.immediately ? this.provider.cancelNow(id) : this.provider.cancel(id));
+    await (request.immediately ? this.provider.cancelNowAndInvoice(id) : this.provider.cancel(id));
     await this.sync.syncSubscription(id, 'staff billing operation');
   }
 
