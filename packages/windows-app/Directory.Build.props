@@ -1,6 +1,3 @@
 <Project>
-  <PropertyGroup>
-    <AnalysisMode>Recommended</AnalysisMode>
-    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
-  </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)..\desktop-core\Directory.Build.props" />
 </Project>

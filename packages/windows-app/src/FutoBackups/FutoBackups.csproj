@@ -29,7 +29,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\FutoBackups.Core\FutoBackups.Core.csproj" />
+    <ProjectReference Include="..\..\..\desktop-core\src\FutoBackups.Core\FutoBackups.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup Condition="Exists('..\..\packaging\update-public-key.txt')">
@@ -45,11 +45,11 @@
     <HelperArch Condition="'$(RuntimeIdentifier)' == 'win-x64'">x64</HelperArch>
   </PropertyGroup>
 
-  <Import Project="..\..\Helpers.targets" />
+  <Import Project="..\..\..\desktop-core\Helpers.targets" />
 
   <Target Name="IncludeHelpers" AfterTargets="BuildHelpers" Condition="'$(HelperArch)' != ''">
     <ItemGroup>
-      <HelperExecutable Include="..\..\build\helpers\$(HelperArch)\*.exe" />
+      <HelperExecutable Include="$(HelpersDirectory)$(HelperArch)\*.exe" />
       <Content Include="@(HelperExecutable)" Link="Helpers\%(HelperExecutable.Filename)%(HelperExecutable.Extension)" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
