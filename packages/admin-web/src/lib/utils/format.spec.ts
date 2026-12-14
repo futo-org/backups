@@ -3,8 +3,12 @@ import { formatMoney, formatUtcDate, formatUtcDateTime } from './format';
 
 describe('UTC dates', () => {
   it('names the zone and keeps the UTC day', () => {
-    expect(formatUtcDate('2026-07-31T23:30:00Z')).toMatch(/31.* UTC$/);
-    expect(formatUtcDateTime('2026-07-31T23:30:00Z')).toMatch(/31.*30.* UTC$/);
+    const at = new Date('2026-07-31T23:30:00Z');
+    const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
+    const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+
+    expect(formatUtcDate(at)).toBe(`${date.format(at)} UTC`);
+    expect(formatUtcDateTime(at)).toBe(`${dateTime.format(at)} UTC`);
   });
 
   it('shows a dash when there is no date', () => {
