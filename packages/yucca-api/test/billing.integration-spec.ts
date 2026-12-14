@@ -1604,6 +1604,45 @@ describe('Billing (e2e)', () => {
           estimate: { megabyteMonths: 33, carriedOverMegabyteMonths: 66, amount: 99 },
         });
       });
+
+      it('prices carried-over usage before the new period has a usage record', async () => {
+        provider.prices.set('price_1', '1');
+        env.BILLING_MINIMUM_CHARGE = 90;
+        const today = toUtcDay(new Date());
+        const renewal = new Date(startOfUtcDay(today).getTime() - 6 * 3_600_000);
+        await subscribe({ startedAt: startOfUtcDay(addUtcDays(today, -3)), currentPeriodStart: renewal });
+        provider.invoices.set('in_1', {
+          providerInvoiceId: 'in_1',
+          providerSubscriptionId: 'sub_1',
+          status: 'paid',
+          periodStart: new Date(renewal.getTime() - 30 * DAY),
+          periodEnd: renewal,
+          subtotal: 0,
+          tax: 0,
+          total: 0,
+          megabyteMonths: 0,
+          currency: 'usd',
+          documentUrl: null,
+        });
+
+        await deliver({
+          id: 'evt_created',
+          type: 'invoice.created',
+          subscriptionId: 'sub_1',
+          invoiceId: 'in_1',
+        }).expect(204);
+
+        await testUtils.createRepository(userId);
+        for (const offset of [-2, -1]) {
+          await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+        }
+
+        await usage.runJobs(new Date());
+
+        expect(await getBilling()).toMatchObject({
+          estimate: { megabyteMonths: 0, carriedOverMegabyteMonths: 33, amount: 33 },
+        });
+      });
     });
 
     it('runs the daily job at 01:00 UTC', () => {

@@ -146,18 +146,19 @@ export class BillingService {
     );
 
     const megabyteMonths = billedMegabyteMonths(usage, env.BILLING_MINIMUM_MEGABYTE_MONTHS);
-    const carriedOverMegabyteMonths = await this.carriedOverMegabyteMonths(billingSubscriptionId, periodStart);
-    const price = usage.at(-1);
-    const amount = price
-      ? amountForMegabyteMonths(megabyteMonths + carriedOverMegabyteMonths, price.unitAmountDecimal)
+    const carriedOver = await this.getCarriedOver(billingSubscriptionId, periodStart);
+    const unitAmountDecimal = usage.at(-1)?.unitAmountDecimal ?? carriedOver.unitAmountDecimal;
+    const amount = unitAmountDecimal
+      ? amountForMegabyteMonths(megabyteMonths + carriedOver.megabyteMonths, unitAmountDecimal)
       : 0;
 
-    return { megabyteMonths, carriedOverMegabyteMonths, amount };
+    return { megabyteMonths, carriedOverMegabyteMonths: carriedOver.megabyteMonths, amount };
   }
 
-  async carriedOverMegabyteMonths(billingSubscriptionId: string, periodStart: Date) {
+  async getCarriedOver(billingSubscriptionId: string, periodStart: Date) {
     const statements = await this.subscriptions.getStatementPeriodsBefore(billingSubscriptionId, periodStart);
     let carriedOver = 0;
+    let unitAmountDecimal: string | undefined;
 
     for (const statement of statements) {
       const usage = await this.usage.getUsageRecords(
@@ -168,13 +169,14 @@ export class BillingService {
 
       carriedOver += billedMegabyteMonths(usage, env.BILLING_MINIMUM_MEGABYTE_MONTHS);
       const price = usage.at(-1);
+      unitAmountDecimal = price?.unitAmountDecimal ?? unitAmountDecimal;
 
       if (price && amountForMegabyteMonths(carriedOver, price.unitAmountDecimal) >= env.BILLING_MINIMUM_CHARGE) {
         carriedOver = 0;
       }
     }
 
-    return carriedOver;
+    return { megabyteMonths: carriedOver, unitAmountDecimal };
   }
 
   async getPayerId(userId: string) {

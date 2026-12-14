@@ -207,8 +207,9 @@ export class BillingUsageService {
           addUtcDays(record.day, 1),
         );
 
-        const carriedOver = await this.billing.carriedOverMegabyteMonths(record.billingSubscriptionId, periodStart);
-        const total = billedMegabyteMonths(periodUsage, env.BILLING_MINIMUM_MEGABYTE_MONTHS) + carriedOver;
+        const carriedOver = await this.billing.getCarriedOver(record.billingSubscriptionId, periodStart);
+        const total =
+          billedMegabyteMonths(periodUsage, env.BILLING_MINIMUM_MEGABYTE_MONTHS) + carriedOver.megabyteMonths;
         const ending = record.cancelAt !== null || record.endedAt !== null;
         const due = amountForMegabyteMonths(total, record.unitAmountDecimal) >= env.BILLING_MINIMUM_CHARGE;
 
