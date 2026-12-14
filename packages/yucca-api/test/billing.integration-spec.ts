@@ -1514,6 +1514,13 @@ describe('Billing (e2e)', () => {
       await createOwnRepository().expect(403);
     });
 
+    it('allows backups without a subscription for users without the billing flag', async () => {
+      env.BILLING_STARTS_AT = startOfUtcDay(addUtcDays(toUtcDay(new Date()), 1));
+      await testUtils.setFeatureOverride(userId, 'billing', false);
+
+      await createOwnRepository().expect(201);
+    });
+
     it('allows backups with a subscription before billing starts', async () => {
       env.BILLING_STARTS_AT = startOfUtcDay(addUtcDays(toUtcDay(new Date()), 1));
       await subscribe();

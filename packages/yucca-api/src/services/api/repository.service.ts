@@ -24,7 +24,7 @@ export class RepositoryService {
   ) {}
 
   async create(auth: AuthDto, { site: siteCode, ...dto }: RepositoryCreateRequestDto) {
-    await this.billing.ensureBackupAllowed(auth.id);
+    await this.billing.ensureBackupAllowed(auth);
 
     const site = this.topology.getSite(siteCode);
     const cluster = this.topology.getActiveCluster(site);
@@ -81,7 +81,7 @@ export class RepositoryService {
 
   async createUrl(auth: AuthDto, id: string) {
     const repository = await this.get(auth, id);
-    await this.billing.ensureBackupAllowed(auth.id);
+    await this.billing.ensureBackupAllowed(auth);
 
     const site = this.topology.getSite(repository.siteCode);
 

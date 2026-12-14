@@ -1,6 +1,7 @@
-import { FAMILY_REJOIN_WAIT_DAYS } from '@common/server';
+import { FAMILY_REJOIN_WAIT_DAYS, FeatureFlags } from '@common/server';
 import { ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { BILLING_GRACE_PERIOD_DAYS, BILLING_RETENTION_DAYS } from 'src/constants.js';
+import { AuthDto } from 'src/dto/api/auth.dto.js';
 import { BillingDto, BillingUsageDto } from 'src/dto/billing.dto.js';
 import { env } from 'src/env.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
@@ -182,7 +183,11 @@ export class BillingService {
     return membership?.ownerId ?? userId;
   }
 
-  async ensureBackupAllowed(userId: string) {
+  async ensureBackupAllowed({ id: userId, features }: AuthDto) {
+    if (features[FeatureFlags.billing.key] !== true) {
+      return;
+    }
+
     const payerId = await this.getPayerId(userId);
     const subscription = await this.subscriptions.getLatestSubscriptionByUser(payerId);
 
