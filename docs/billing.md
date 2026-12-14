@@ -15,7 +15,9 @@ FUTO Outline. This file covers the API settings it needs.
   and the customer portal. Required with `STRIPE_SECRET_KEY`.
 - `STRIPE_PUBLISHABLE_KEY`: the `pk_` key the card form loads Stripe with. Required when
   `BILLING_SELF_MANAGED_COUNTRIES` is not empty.
-- `BILLING_STARTS_AT`: the date billing starts, as a UTC date such as `2027-02-01`.
+- `BILLING_STARTS_AT`: the date billing starts, as a UTC date such as `2027-02-01`. Setting it,
+  even to a future date, turns on the subscription requirement straight away. Leave it unset to
+  require no subscription.
 - `BILLING_SELF_MANAGED_COUNTRIES`: the self-payment countries. `US` by default. An unknown code
   stops the API from starting.
 - `BILLING_REFUSED_COUNTRIES`: the countries checkout refuses. `AC,CN,CU,IR,KP,RU,SY,TA,XK` by
