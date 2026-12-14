@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-svelte';
 import { tick } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '@futo-org/backups-orchestrator-ui';
+import { BILLING_POLL_INTERVAL_MS } from '$lib/constants';
 import BillingPage from './+page.svelte';
 
 const {
@@ -181,16 +182,29 @@ describe('billing page', () => {
   });
 
   it('checks again by itself while Stripe confirms the payment, without offering a second checkout', async () => {
-    await render(BillingPage, {
-      data: data({ isReturningFromCheckout: true }),
-    });
+    vi.useFakeTimers({ toFake: ['setInterval'] });
 
-    await expect
-      .element(page.getByText(/Checking again in a few seconds/))
-      .toBeInTheDocument();
-    await expect
-      .element(page.getByRole('button', { name: 'Continue to payment' }))
-      .not.toBeInTheDocument();
+    try {
+      await render(BillingPage, {
+        data: data({ isReturningFromCheckout: true }),
+      });
+
+      await expect
+        .element(page.getByText(/Checking again in a few seconds/))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByRole('button', { name: 'Continue to payment' }))
+        .not.toBeInTheDocument();
+
+      getBilling.mockResolvedValue(billing({ status: 'active' }));
+      await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS);
+
+      await expect
+        .element(page.getByText("You're subscribed"))
+        .toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("thanks the user once Stripe's page has confirmed the subscription", async () => {
