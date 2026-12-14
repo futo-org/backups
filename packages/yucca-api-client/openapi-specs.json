@@ -2320,7 +2320,18 @@
                 "megabyteMonths": {
                   "type": "integer",
                   "minimum": -9007199254740991,
-                  "maximum": 9007199254740991
+                  "maximum": 9007199254740991,
+                  "description": "Usage in this period"
+                },
+                "carriedOverMegabyteMonths": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Usage from earlier periods charged in this statement"
+                },
+                "carriedForward": {
+                  "type": "boolean",
+                  "description": "Whether this period was not charged and its usage carried to a later period"
                 },
                 "subtotal": {
                   "type": "integer",
@@ -2352,6 +2363,8 @@
                 "periodStart",
                 "periodEnd",
                 "megabyteMonths",
+                "carriedOverMegabyteMonths",
+                "carriedForward",
                 "subtotal",
                 "tax",
                 "total",

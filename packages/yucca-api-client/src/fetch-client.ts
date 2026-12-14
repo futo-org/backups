@@ -150,7 +150,12 @@ export type BillingDto = {
         status: string;
         periodStart: string;
         periodEnd: string;
+        /** Usage in this period */
         megabyteMonths: number;
+        /** Usage from earlier periods charged in this statement */
+        carriedOverMegabyteMonths: number;
+        /** Whether this period was not charged and its usage carried to a later period */
+        carriedForward: boolean;
         subtotal: number;
         tax: number;
         total: number;

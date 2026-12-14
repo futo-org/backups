@@ -5518,6 +5518,12 @@ namespace FutoBackups.YuccaApi
         public bool Required { get; set; } = default!;
 
         /// <summary>
+        /// When usage starts being charged, in UTC
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("startsAt")]
+        public System.DateTimeOffset? StartsAt { get; set; } = default!;
+
+        /// <summary>
         /// How long backups continue after a failed payment
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("gracePeriodDays")]
@@ -6892,7 +6898,13 @@ namespace FutoBackups.YuccaApi
         public long MegabyteMonths { get; set; } = default!;
 
         /// <summary>
-        /// In the minor unit of the currency
+        /// Usage from earlier periods not charged yet
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("carriedOverMegabyteMonths")]
+        public long CarriedOverMegabyteMonths { get; set; } = default!;
+
+        /// <summary>
+        /// In the minor unit of the currency, including carried-over usage
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("amount")]
         public long Amount { get; set; } = default!;
@@ -6927,8 +6939,23 @@ namespace FutoBackups.YuccaApi
         [System.Text.Json.Serialization.JsonPropertyName("periodEnd")]
         public System.DateTimeOffset PeriodEnd { get; set; } = default!;
 
+        /// <summary>
+        /// Usage in this period
+        /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("megabyteMonths")]
         public long MegabyteMonths { get; set; } = default!;
+
+        /// <summary>
+        /// Usage from earlier periods charged in this statement
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("carriedOverMegabyteMonths")]
+        public long CarriedOverMegabyteMonths { get; set; } = default!;
+
+        /// <summary>
+        /// Whether this period was not charged and its usage carried to a later period
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("carriedForward")]
+        public bool CarriedForward { get; set; } = default!;
 
         [System.Text.Json.Serialization.JsonPropertyName("subtotal")]
         public long Subtotal { get; set; } = default!;

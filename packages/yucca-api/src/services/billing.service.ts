@@ -70,21 +70,23 @@ export class BillingService {
           const { id, status, periodStart, periodEnd, currency, documentUrl } = statement;
           const period = { id, status, periodStart, periodEnd, currency, documentUrl };
 
-          if (status !== 'draft') {
-            const { megabyteMonths, subtotal, tax, total } = statement;
+          const breakdown = await this.estimate(statement.billingSubscriptionId, periodStart, periodEnd);
+          const charged = status === 'draft' ? breakdown.amount >= env.BILLING_MINIMUM_CHARGE : statement.total > 0;
+          const usage = {
+            megabyteMonths: breakdown.megabyteMonths,
+            carriedOverMegabyteMonths: charged ? breakdown.carriedOverMegabyteMonths : 0,
+            carriedForward: !charged && breakdown.megabyteMonths > 0,
+          };
 
-            return { ...period, megabyteMonths, subtotal, tax, total };
+          if (status !== 'draft') {
+            const { subtotal, tax, total } = statement;
+
+            return { ...period, ...usage, subtotal, tax, total };
           }
 
-          const preview = await this.estimate(statement.billingSubscriptionId, periodStart, periodEnd);
+          const total = charged ? breakdown.amount : 0;
 
-          return {
-            ...period,
-            megabyteMonths: preview.megabyteMonths,
-            subtotal: preview.amount,
-            tax: 0,
-            total: preview.amount,
-          };
+          return { ...period, ...usage, subtotal: total, tax: 0, total };
         }),
       ),
       activeBackups,

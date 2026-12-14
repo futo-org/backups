@@ -1036,7 +1036,6 @@ describe('Billing (e2e)', () => {
           statements: [
             expect.objectContaining({
               status: 'paid',
-              megabyteMonths: 123,
               total: 0,
               documentUrl: 'https://invoices.example/in_1.pdf',
             }),
@@ -1641,6 +1640,53 @@ describe('Billing (e2e)', () => {
 
         expect(await getBilling()).toMatchObject({
           estimate: { megabyteMonths: 0, carriedOverMegabyteMonths: 33, amount: 33 },
+        });
+      });
+
+      it('carries two periods into a third that is charged, then carries the fourth into the fifth', async () => {
+        provider.prices.set('price_1', '1');
+        env.BILLING_MINIMUM_CHARGE = 150;
+        const today = toUtcDay(new Date());
+        const renewals = [-10, -8, -6, -4, -2].map(
+          (offset) => new Date(startOfUtcDay(addUtcDays(today, offset)).getTime() + 18 * 3_600_000),
+        );
+        await subscribe({ startedAt: renewals[0], currentPeriodStart: renewals[4] });
+
+        for (const [index, total] of [0, 0, 198, 0].entries()) {
+          const invoiceId = `in_${index + 1}`;
+          provider.invoices.set(invoiceId, {
+            providerInvoiceId: invoiceId,
+            providerSubscriptionId: 'sub_1',
+            status: 'paid',
+            periodStart: renewals[index],
+            periodEnd: renewals[index + 1],
+            subtotal: total,
+            tax: 0,
+            total,
+            megabyteMonths: 0,
+            currency: 'usd',
+            documentUrl: null,
+          });
+          await deliver({ id: `evt_${invoiceId}`, type: 'invoice.paid', subscriptionId: 'sub_1', invoiceId }).expect(
+            204,
+          );
+        }
+
+        await testUtils.createRepository(userId);
+        for (let offset = -10; offset <= 0; offset++) {
+          await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+        }
+
+        await usage.runJobs(new Date());
+
+        expect(await getBilling()).toMatchObject({
+          estimate: { megabyteMonths: 33, carriedOverMegabyteMonths: 66, amount: 99 },
+          statements: [
+            { megabyteMonths: 66, carriedOverMegabyteMonths: 0, carriedForward: true, total: 0 },
+            { megabyteMonths: 66, carriedOverMegabyteMonths: 132, carriedForward: false, total: 198 },
+            { megabyteMonths: 66, carriedOverMegabyteMonths: 0, carriedForward: true, total: 0 },
+            { megabyteMonths: 66, carriedOverMegabyteMonths: 0, carriedForward: true, total: 0 },
+          ],
         });
       });
     });
