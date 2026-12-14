@@ -8,6 +8,7 @@ on:
     paths-ignore:
       - packages/macos-app/**
       - packages/windows-app/**
+      - packages/desktop-core/**
       - packages/docs/**
       - docs/**
       - .github/workflows/macos-release.yml
