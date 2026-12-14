@@ -271,6 +271,10 @@ msgstr ""
 msgid "# to #"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "+ # carried over"
+msgstr ""
+
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 #~ msgid "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
 #~ msgstr ""
@@ -852,6 +856,10 @@ msgstr ""
 
 #: src/lib/components/backups/run-history/RepositoryRunHistoryItem.svelte
 msgid "Cancelled {noun}"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "Carried to next period"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte

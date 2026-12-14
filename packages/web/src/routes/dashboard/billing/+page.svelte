@@ -619,11 +619,25 @@
                     megabyteMonths={statement.megabyteMonths}
                   />
                 {/if}
+                {#if statement.carriedOverMegabyteMonths > 0}
+                  <Text size="tiny" color="muted"
+                    ><T msg="+ # carried over"
+                      ><FormatStorageMonths
+                        megabyteMonths={statement.carriedOverMegabyteMonths}
+                      /></T
+                    ></Text
+                  >
+                {/if}
               </TableCell>
               <TableCell
                 >{formatMoney(statement.total, statement.currency)}
                 {#if statement.status === "draft" && billing.route === "provider_merchant"}
                   <Text size="tiny" color="muted">{$t`before tax`}</Text>
+                {/if}
+                {#if statement.carriedForward}
+                  <Text size="tiny" color="muted"
+                    >{$t`Carried to next period`}</Text
+                  >
                 {/if}</TableCell
               >
               <TableCell>

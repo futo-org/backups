@@ -459,6 +459,8 @@ describe('billing page', () => {
               periodStart: '2026-10-01T00:00:00.000Z',
               periodEnd: '2026-11-01T00:00:00.000Z',
               megabyteMonths: 1000,
+              carriedOverMegabyteMonths: 0,
+              carriedForward: false,
               subtotal: 500,
               tax: 0,
               total: 500,
@@ -482,6 +484,59 @@ describe('billing page', () => {
     await expect
       .element(page.getByRole('link', { name: 'Invoice' }))
       .toHaveAttribute('href', 'https://invoices.example/in_1.pdf');
+  });
+
+  it('says which statements carried their usage forward and which charged usage from earlier periods', async () => {
+    const statement = {
+      status: 'paid',
+      megabyteMonths: 512_000,
+      subtotal: 0,
+      tax: 0,
+      currency: 'usd',
+      documentUrl: null,
+    };
+
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          statements: [
+            {
+              ...statement,
+              id: 'charged',
+              periodStart: '2026-10-04T00:00:00.000Z',
+              periodEnd: '2026-11-04T00:00:00.000Z',
+              carriedOverMegabyteMonths: 1_024_000,
+              carriedForward: false,
+              total: 952,
+            },
+            {
+              ...statement,
+              id: 'carried',
+              periodStart: '2026-09-04T00:00:00.000Z',
+              periodEnd: '2026-10-04T00:00:00.000Z',
+              carriedOverMegabyteMonths: 0,
+              carriedForward: true,
+              total: 0,
+            },
+          ],
+        }),
+      }),
+    });
+
+    const charged = page.getByRole('row').filter({ hasText: 'US$9.52' });
+    const carried = page.getByRole('row').filter({ hasText: 'US$0.00' });
+    await expect
+      .element(charged.getByText(/^\+ 1,000\sGiB-months carried over$/))
+      .toBeVisible();
+    await expect
+      .element(charged.getByText('Carried to next period'))
+      .not.toBeInTheDocument();
+    await expect
+      .element(carried.getByText('Carried to next period'))
+      .toBeVisible();
+    await expect
+      .element(carried.getByText(/carried over/))
+      .not.toBeInTheDocument();
   });
 
   it.each([
@@ -598,6 +653,8 @@ describe('billing page', () => {
       periodStart: '2026-10-01T00:00:00.000Z',
       periodEnd: '2026-11-01T00:00:00.000Z',
       megabyteMonths: 1000,
+      carriedOverMegabyteMonths: 0,
+      carriedForward: false,
       subtotal: 500,
       tax: 0,
       total: 500,
