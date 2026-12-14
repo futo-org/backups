@@ -1,0 +1,22 @@
+[tools]
+dotnet = "11.0.100"
+
+[tasks."lin:build"]
+description = "Build the Linux app (debug)"
+run = "dotnet build src/FutoBackups.Linux/FutoBackups.Linux.csproj"
+
+[tasks."lin:test"]
+description = "Run the Linux platform unit tests"
+run = "dotnet test --project tests/FutoBackups.Linux.Tests"
+
+[tasks."lin:check"]
+description = "Build the Linux app and run its tests"
+run = [{ task = "lin:build" }, { task = "lin:test" }]
+
+[tasks."lin:run"]
+description = "Run the Linux app"
+run = "dotnet run --project src/FutoBackups.Linux/FutoBackups.Linux.csproj --"
+
+[tasks."lin:format"]
+description = "Fix formatting and the analyzer findings dotnet format can fix; the build checks them"
+run = "bash scripts/format.sh"

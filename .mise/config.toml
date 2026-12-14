@@ -8,6 +8,7 @@ config_roots = [
   "packages/docs",
   "packages/emails",
   "packages/futo-backups-bot",
+  "packages/linux-app",
   "packages/linux-helper",
   "packages/macos-app",
   "packages/windows-app",
