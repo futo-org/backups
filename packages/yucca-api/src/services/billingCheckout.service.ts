@@ -59,8 +59,8 @@ export class BillingCheckoutService {
       await this.refuseIfFamilyMember(userId);
       const { customer, sub } = await this.getOrCreateCustomer(userId);
       await this.refuseIfSubscribed(customer.id);
-      await this.refuseIfPaymentInProgress(customer.providerCustomerId);
       await this.closeOpenCheckouts(customer.id);
+      await this.refuseIfPaymentInProgress(customer.providerCustomerId);
       if (route === BillingRoute.SelfManaged) {
         return { url: null, payment: await this.provider.startPayment(customer.providerCustomerId) };
       }
@@ -94,8 +94,8 @@ export class BillingCheckoutService {
       await this.refuseIfFamilyMember(userId);
       const { customer, sub } = await this.getOrCreateCustomer(userId);
       await this.refuseIfSubscribed(customer.id);
-      await this.refuseIfPaymentInProgress(customer.providerCustomerId, dto.confirmationToken);
       await this.closeOpenCheckouts(customer.id);
+      await this.refuseIfPaymentInProgress(customer.providerCustomerId, dto.confirmationToken);
 
       let card;
       let result;

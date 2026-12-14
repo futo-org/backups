@@ -101,8 +101,7 @@ describe('Billing (e2e)', () => {
     return body;
   };
 
-  const subscribe = async (overrides: Partial<ProviderSubscription> = {}) => {
-    await checkout().expect(201);
+  const addProviderSubscription = (overrides: Partial<ProviderSubscription> = {}) => {
     const now = Date.now();
     provider.subscriptions.set('sub_1', {
       providerSubscriptionId: 'sub_1',
@@ -122,8 +121,24 @@ describe('Billing (e2e)', () => {
       billingCountry: null,
       ...overrides,
     });
+  };
 
-    await deliver({ id: `evt_${now}`, type: 'customer.subscription.created', subscriptionId: 'sub_1' }).expect(204);
+  const subscribe = async (overrides: Partial<ProviderSubscription> = {}) => {
+    await checkout().expect(201);
+    addProviderSubscription(overrides);
+
+    await deliver({ id: `evt_${Date.now()}`, type: 'customer.subscription.created', subscriptionId: 'sub_1' }).expect(
+      204,
+    );
+  };
+
+  const completeCheckoutWhileClosing = () => {
+    jest.spyOn(provider, 'closeCheckout').mockImplementationOnce((checkoutId) => {
+      provider.sessions.set(checkoutId, { ...provider.sessions.get(checkoutId)!, status: 'complete' });
+      addProviderSubscription();
+
+      return Promise.resolve();
+    });
   };
 
   const recordMeterAt = async (repositoryId: string, timestamp: Date, sizeBytes: number, objectCount: number) => {
@@ -344,6 +359,24 @@ describe('Billing (e2e)', () => {
       await checkout('DE').expect(409);
 
       expect(provider.checkouts).toHaveLength(1);
+    });
+
+    it('refuses another checkout when the open Stripe page was paid just before it closed', async () => {
+      await checkout('DE').expect(201);
+      completeCheckoutWhileClosing();
+
+      await checkout('DE').expect(409);
+
+      expect(provider.checkouts).toHaveLength(1);
+    });
+
+    it('refuses a card payment when the open Stripe page was paid just before it closed', async () => {
+      await checkout('DE').expect(201);
+      completeCheckoutWhileClosing();
+
+      await pay({ country: 'US', confirmationToken: 'ctoken_ok' }).expect(409);
+
+      expect([...provider.subscriptions.keys()]).toEqual(['sub_1']);
     });
 
     it('stores no tax evidence for a country Stripe sells to as merchant of record', async () => {
