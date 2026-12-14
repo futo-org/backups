@@ -190,7 +190,16 @@
       />
     {/if}
     {#if loadError}
-      <Alert color="danger" title={loadError} />
+      <Alert color="danger" title={loadError}>
+        <div>
+          <Button
+            type="button"
+            size="small"
+            color="danger"
+            onclick={() => location.reload()}>{$t`Reload page`}</Button
+          >
+        </div>
+      </Alert>
     {/if}
     <Text size="small" color="muted">{note}</Text>
     <div>

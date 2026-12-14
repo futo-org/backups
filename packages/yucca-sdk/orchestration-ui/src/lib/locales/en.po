@@ -2956,6 +2956,10 @@ msgstr "Recovery key"
 msgid "Recovery key does not match. Check you entered it exactly as saved."
 msgstr "Recovery key does not match. Check you entered it exactly as saved."
 
+#: ../../web/src/routes/dashboard/billing/PaymentForm.svelte
+msgid "Reload page"
+msgstr "Reload page"
+
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Remove"
 msgstr "Remove"

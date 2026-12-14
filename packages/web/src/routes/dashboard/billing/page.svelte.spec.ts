@@ -284,7 +284,7 @@ describe('billing page', () => {
       .not.toBeInTheDocument();
   });
 
-  it('asks the user to reload when the card form fails to load', async () => {
+  it('offers a reload when the card form fails to load', async () => {
     loadStripe.mockRejectedValue(new Error('Failed to load Stripe.js'));
     startBillingCheckout.mockResolvedValue({
       url: null,
@@ -303,6 +303,9 @@ describe('billing page', () => {
           'The payment form could not load. Reload the page to try again.',
         ),
       )
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Reload page' }))
       .toBeInTheDocument();
   });
 
