@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 
 using FutoBackups.Core.Api;
 using FutoBackups.Core.State;
@@ -155,5 +156,42 @@ public class YuccaClientTests
         await new YuccaClient(Root, http.Client()).ListAnnouncementsAsync(TestContext.Current.CancellationToken);
 
         Assert.False(Assert.Single(http.Requests).Headers.ContainsKey("Cookie"));
+    }
+
+    [Fact]
+    public async Task AStructuredLogSendsEveryKindOfValueThroughTheGeneratedMetadata()
+    {
+        var http = new FakeHttp().Respond(204);
+        var cycle = new Dictionary<string, object?>();
+        cycle["self"] = cycle;
+        var log = new StructuredLog("Backup finished", new Dictionary<string, object?>
+        {
+            ["count"] = 3,
+            ["bytes"] = 9007199254740993UL,
+            ["names"] = new List<string> { "a" },
+            ["sizes"] = new[] { 1, 2 },
+            ["price"] = 1.5m,
+            ["id"] = Guid.Empty,
+            ["day"] = DayOfWeek.Friday,
+            ["nested"] = new Dictionary<string, object?> { ["ratio"] = 0.25f },
+            ["status"] = new Dictionary<string, string> { ["state"] = "ok" },
+            ["cycle"] = cycle,
+            ["parsed"] = JsonElement.Parse("""{"kept":true}"""),
+        });
+
+        await new YuccaClient(Root, http.Client()).WithAccessToken("secret").SubmitStructuredLogAsync(log, TestContext.Current.CancellationToken);
+
+        var data = JsonElement.Parse(Assert.Single(http.Requests).Body!).GetProperty("data");
+        Assert.Equal(3, data.GetProperty("count").GetInt32());
+        Assert.Equal(9007199254740993UL, data.GetProperty("bytes").GetUInt64());
+        Assert.Equal("a", data.GetProperty("names")[0].GetString());
+        Assert.Equal([1, 2], data.GetProperty("sizes").EnumerateArray().Select(size => size.GetInt32()));
+        Assert.Equal(1.5, data.GetProperty("price").GetDouble());
+        Assert.Equal(Guid.Empty.ToString(), data.GetProperty("id").GetString());
+        Assert.Equal(nameof(DayOfWeek.Friday), data.GetProperty("day").GetString());
+        Assert.Equal(0.25, data.GetProperty("nested").GetProperty("ratio").GetDouble());
+        Assert.Equal("ok", data.GetProperty("status").GetProperty("state").GetString());
+        Assert.Equal(JsonValueKind.Object, data.GetProperty("cycle").GetProperty("self").ValueKind);
+        Assert.True(data.GetProperty("parsed").GetProperty("kept").GetBoolean());
     }
 }

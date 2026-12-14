@@ -1,0 +1,37 @@
+{%              if GenerateNullableReferenceTypes -%}
+private string ConvertToString(object? value, System.Globalization.CultureInfo cultureInfo)
+{%              else -%}
+private string ConvertToString(object value, System.Globalization.CultureInfo cultureInfo)
+{%              endif -%}
+{
+    if (value == null)
+    {
+        return "";
+    }
+
+    if (value is bool)
+    {
+        return System.Convert.ToString((bool)value, cultureInfo).ToLowerInvariant();
+    }
+    else if (value is byte[])
+    {
+        return System.Convert.ToBase64String((byte[]) value);
+    }
+    else if (value is string[])
+    {
+        return string.Join(",", (string[])value);
+    }
+    else if (value.GetType().IsArray)
+    {
+        var valueArray = (System.Array)value;
+        var valueTextArray = new string[valueArray.Length];
+        for (var i = 0; i < valueArray.Length; i++)
+        {
+            valueTextArray[i] = ConvertToString(valueArray.GetValue(i), cultureInfo);
+        }
+        return string.Join(",", valueTextArray);
+    }
+
+    var result = System.Convert.ToString(value, cultureInfo);
+    return result == null ? "" : result;
+}

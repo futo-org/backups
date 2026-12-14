@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using System.Text.Json;
 
 using FutoBackups.YuccaApi;
@@ -7,6 +8,24 @@ namespace FutoBackups.Core.Tests.YuccaApi;
 
 public class YuccaApiClientTests
 {
+    [Fact]
+    public void EveryBodyTheClientSendsOrReadsHasSourceGeneratedMetadata()
+    {
+        using var http = new HttpClient();
+        var options = new ClientOptions(http).Json;
+
+        var bodies = typeof(YuccaApiClient).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(method => !method.IsSpecialName)
+            .SelectMany(method => method.GetParameters().Where(parameter => parameter.Name == "body").Select(parameter => parameter.ParameterType).Append(method.ReturnType))
+            .Select(type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Task<>) ? type.GetGenericArguments()[0] : type)
+            .Where(type => type != typeof(Task) && type.Name != "FileResponse")
+            .Distinct()
+            .ToList();
+
+        Assert.NotEmpty(bodies);
+        Assert.All(bodies, body => Assert.Equal(body, options.GetTypeInfo(body).Type));
+    }
+
     [Fact]
     public async Task AHistoryCursorKeepsItsOffsetAndFractionalSeconds()
     {
@@ -55,5 +74,27 @@ public class YuccaApiClientTests
         {
             CultureInfo.CurrentCulture = original;
         }
+    }
+
+    [Fact]
+    public void CommonLogValuesSentStraightToTheGeneratedClientHaveMetadata()
+    {
+        using var http = new HttpClient();
+        var options = new ClientOptions(http).Json;
+        var log = new SubmitStructuredLogRequestDto
+        {
+            Summary = "Backup finished",
+            Data = new Dictionary<string, object> { ["price"] = 1.5m, ["ratio"] = 0.5f, ["id"] = Guid.Empty, ["at"] = DateTime.UnixEpoch, ["took"] = TimeSpan.FromSeconds(3), ["sizes"] = new[] { 1, 2 }, ["tags"] = new Dictionary<string, string> { ["a"] = "b" } },
+        };
+
+        var json = JsonSerializer.Serialize(log, options.GetTypeInfo<SubmitStructuredLogRequestDto>());
+
+        Assert.Contains("\"price\":1.5", json, StringComparison.Ordinal);
+        Assert.Contains("\"sizes\":[1,2]", json, StringComparison.Ordinal);
+    }
+
+    private sealed class ClientOptions(HttpClient http) : YuccaApiClient(http)
+    {
+        public JsonSerializerOptions Json => JsonSerializerSettings;
     }
 }
