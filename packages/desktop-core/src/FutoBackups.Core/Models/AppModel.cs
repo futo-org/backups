@@ -286,6 +286,8 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public DesktopPlatform Desktop => platform.Desktop;
 
+    public void Post(Action action) => platform.Post(action);
+
     private PathStyle Style => platform.Desktop.PathStyle;
 
     public string Home => platform.Home;

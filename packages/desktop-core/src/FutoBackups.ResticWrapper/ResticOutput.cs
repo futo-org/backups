@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace FutoBackups.ResticWrapper;
 
@@ -91,23 +92,21 @@ public static class ResticExitCode
     public const int WrongPassword = 12;
 }
 
-public static class ResticOutput
+public static partial class ResticOutput
 {
-    private static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
-
     public static ResticMessage ParseLine(string line)
     {
-        var kind = TryDecode<MessageKind>(line);
+        var kind = TryDecode(line, Json.Default.MessageKind);
         switch (kind?.MessageType)
         {
-            case "status" when TryDecode<StatusLine>(line) is { } status:
+            case "status" when TryDecode(line, Json.Default.StatusLine) is { } status:
                 return new ResticMessage.Status(new BackupProgress(
                     status.PercentDone ?? 0, status.TotalFiles ?? 0, status.FilesDone ?? 0, status.TotalBytes ?? 0, status.BytesDone ?? 0, status.SecondsRemaining));
-            case "summary" when TryDecode<SummaryLine>(line) is { } summary:
+            case "summary" when TryDecode(line, Json.Default.SummaryLine) is { } summary:
                 return new ResticMessage.Summary(new BackupSummary(
                     summary.FilesNew ?? 0, summary.FilesChanged ?? 0, summary.FilesUnmodified ?? 0, summary.DataAdded ?? 0,
                     summary.TotalFilesProcessed ?? 0, summary.TotalBytesProcessed ?? 0, summary.SnapshotId));
-            case "error" when TryDecode<ErrorLine>(line) is { Error.Message: { } message } error:
+            case "error" when TryDecode(line, Json.Default.ErrorLine) is { Error.Message: { } message } error:
                 return new ResticMessage.Error(error.Item is { } item ? $"{item}: {message}" : message);
             default:
                 return new ResticMessage.Other();
@@ -115,7 +114,7 @@ public static class ResticOutput
     }
 
     public static IReadOnlyList<Snapshot> ParseSnapshots(string json) =>
-        (JsonSerializer.Deserialize<List<SnapshotLine>>(json, Options) ?? []).Select(line => new Snapshot(
+        (JsonSerializer.Deserialize(json, Json.Default.ListSnapshotLine) ?? []).Select(line => new Snapshot(
             line.Id,
             line.ShortId,
             ParseTimestamp(line.Time) ?? throw new UnreadableSnapshotTimeException(line.ShortId),
@@ -126,11 +125,11 @@ public static class ResticOutput
             line.Summary?.TotalBytesProcessed,
             line.Summary?.DataAdded)).ToList();
 
-    public static long ParseStatsTotalSize(string json) => JsonSerializer.Deserialize<StatsLine>(json, Options)!.TotalSize;
+    public static long ParseStatsTotalSize(string json) => JsonSerializer.Deserialize(json, Json.Default.StatsLine)!.TotalSize;
 
-    public static string ParseVersion(string json) => JsonSerializer.Deserialize<VersionLine>(json, Options)!.Version;
+    public static string ParseVersion(string json) => JsonSerializer.Deserialize(json, Json.Default.VersionLine)!.Version;
 
-    public static IReadOnlyList<ResticKey> ParseKeys(string json) => JsonSerializer.Deserialize<List<ResticKey>>(json, Options) ?? [];
+    public static IReadOnlyList<ResticKey> ParseKeys(string json) => JsonSerializer.Deserialize(json, Json.Default.ListResticKey) ?? [];
 
     public static string? LastItemError(string stderr) =>
         stderr.Split('\n').Select(line => ParseLine(line.Trim())).OfType<ResticMessage.Error>().LastOrDefault()?.Message;
@@ -144,11 +143,11 @@ public static class ResticOutput
             var line = raw.Trim();
             if (line.Length == 0) continue;
             lastLine = line;
-            switch (TryDecode<MessageKind>(line)?.MessageType)
+            switch (TryDecode(line, Json.Default.MessageKind)?.MessageType)
             {
-                case "exit_error" when TryDecode<ExitErrorLine>(line) is { } exitError:
+                case "exit_error" when TryDecode(line, Json.Default.ExitErrorLine) is { } exitError:
                     return exitError.Message;
-                case "error" when TryDecode<ErrorLine>(line) is { Error.Message: { } message } error:
+                case "error" when TryDecode(line, Json.Default.ErrorLine) is { Error.Message: { } message } error:
                     lastErrorMessage = error.Item is { } item ? $"{item}: {message}" : message;
                     break;
             }
@@ -169,7 +168,7 @@ public static class ResticOutput
                 continue;
             }
 
-            if (TryDecode<ErrorLine>(line.Trim()) is { MessageType: "error", Item: { Length: > 0 } item, Error.Message: { } message } error)
+            if (TryDecode(line.Trim(), Json.Default.ErrorLine) is { MessageType: "error", Item: { Length: > 0 } item, Error.Message: { } message } error)
             {
                 problems.Add(new ResticItemProblem(item, WithoutRepeatedItem(message, item), ResticProblemKind.Error, error.During == "scan"));
             }
@@ -188,7 +187,7 @@ public static class ResticOutput
             NodeLine? node;
             try
             {
-                node = JsonSerializer.Deserialize<NodeLine>(line, Options);
+                node = JsonSerializer.Deserialize(line, Json.Default.NodeLine);
             }
             catch (JsonException)
             {
@@ -204,7 +203,7 @@ public static class ResticOutput
 
     public static (bool IsSummary, RestoreProgress Progress)? ParseRestoreLine(string line)
     {
-        if (TryDecode<RestoreLine>(line.TrimStart()) is not { } status) return null;
+        if (TryDecode(line.TrimStart(), Json.Default.RestoreLine) is not { } status) return null;
         var progress = new RestoreProgress(status.PercentDone ?? 0, status.TotalFiles ?? 0, status.FilesRestored ?? 0, status.TotalBytes ?? 0, status.BytesRestored ?? 0);
         return status.MessageType switch
         {
@@ -272,12 +271,12 @@ public static class ResticOutput
         _ => ResticNodeKind.Other,
     };
 
-    private static T? TryDecode<T>(string line) where T : class
+    private static T? TryDecode<T>(string line, JsonTypeInfo<T> type) where T : class
     {
         if (!line.StartsWith('{')) return null;
         try
         {
-            return JsonSerializer.Deserialize<T>(line, Options);
+            return JsonSerializer.Deserialize(line, type);
         }
         catch (JsonException)
         {
@@ -308,4 +307,18 @@ public static class ResticOutput
     private sealed record StatsLine(long TotalSize);
 
     private sealed record VersionLine(string Version);
+
+    [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
+    [JsonSerializable(typeof(MessageKind))]
+    [JsonSerializable(typeof(StatusLine))]
+    [JsonSerializable(typeof(SummaryLine))]
+    [JsonSerializable(typeof(ErrorLine))]
+    [JsonSerializable(typeof(NodeLine))]
+    [JsonSerializable(typeof(RestoreLine))]
+    [JsonSerializable(typeof(ExitErrorLine))]
+    [JsonSerializable(typeof(List<SnapshotLine>))]
+    [JsonSerializable(typeof(StatsLine))]
+    [JsonSerializable(typeof(VersionLine))]
+    [JsonSerializable(typeof(List<ResticKey>))]
+    private sealed partial class Json : JsonSerializerContext;
 }

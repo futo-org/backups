@@ -1,0 +1,131 @@
+using System.Globalization;
+
+using FutoBackups.Core.Restic;
+using FutoBackups.Core.State;
+using FutoBackups.Core.Status;
+using FutoBackups.Core.Tests.Models;
+using FutoBackups.Presentation.ViewModels;
+using FutoBackups.ResticWrapper;
+
+namespace FutoBackups.Core.Tests.Presentation;
+
+public class FoldersAndOverviewTests
+{
+    private readonly FakePickers pickers = new();
+    private readonly FakeDialogs dialogs = new();
+    private readonly FakeFiles files = new();
+
+    private async Task<FoldersViewModel> FoldersAsync(AppWorld world) =>
+        new(await world.SignedInAsync(), new FakeKnownFolders(world.Platform.Home, world.Platform.Desktop.PathStyle), pickers, dialogs, files);
+
+    [Fact]
+    public async Task PickedFoldersAndFilesAreBackedUpOrExcluded()
+    {
+        var world = new AppWorld();
+        using var folders = await FoldersAsync(world);
+        pickers.Results.Enqueue(@"C:\Users\test\Music");
+        pickers.Results.Enqueue(@"C:\Users\test\Music\Old");
+        pickers.Results.Enqueue(@"C:\Users\test\Music\big.iso");
+
+        await folders.AddFolderCommand.ExecuteAsync(null);
+        await folders.ExcludeFolderCommand.ExecuteAsync(null);
+        await folders.ExcludeFileCommand.ExecuteAsync(null);
+
+        Assert.Equal(["folder", "folder", "file"], pickers.Requests);
+        Assert.Contains(@"C:\Users\test\Music", folders.Model.Config.Folders);
+        Assert.True(folders.Model.IsExcludedPath(@"C:\Users\test\Music\Old"));
+        Assert.True(folders.Model.IsExcludedPath(@"C:\Users\test\Music\big.iso"));
+    }
+
+    [Fact]
+    public async Task AFolderIsShownInTheFileManagerAndExclusionsInTheirDialog()
+    {
+        using var folders = await FoldersAsync(new AppWorld());
+
+        await folders.ShowInExplorerCommand.ExecuteAsync(folders.Folders[0]);
+        await folders.ShowExclusionsCommand.ExecuteAsync(null);
+
+        Assert.Equal([@"open C:\Users\test\Documents"], files.Calls);
+        Assert.Equal(["exclusions"], dialogs.Shown);
+    }
+
+    [Theory]
+    [InlineData("windows", @"C:\Users\test\Documents", "Documents")]
+    [InlineData("unix", "/home/test/back\\slash", "back\\slash")]
+    public async Task FoldersAreNamedTheWayTheirSystemSplitsPaths(string style, string path, string name)
+    {
+        var world = new AppWorld();
+        world.Platform.Desktop = style == "windows" ? DesktopPlatform.Windows : DesktopPlatform.Linux;
+        using var folders = await FoldersAsync(world);
+
+        folders.Model.UpdateConfig(config => config with { Folders = [path] });
+
+        Assert.Equal(name, Assert.Single(folders.Folders).Name);
+    }
+
+    [Theory]
+    [InlineData("not a schedule", StatusTint.Critical)]
+    [InlineData("0 3 * * *", StatusTint.Neutral)]
+    public async Task ACustomScheduleExplainsAProblemInTheCriticalTint(string cron, StatusTint tint)
+    {
+        using var overview = new OverviewViewModel(await new AppWorld().SignedInAsync(), dialogs);
+
+        overview.CronDraft = cron;
+
+        Assert.Equal(tint, overview.CronMessageTint);
+    }
+
+    [Fact]
+    public async Task TheLastRunsWarningsAndCloudOnlyFilesOpenTheirDialogs()
+    {
+        var model = await new AppWorld().SignedInAsync();
+        var at = DateTimeOffset.Parse("2026-11-20T12:00:00Z", CultureInfo.InvariantCulture);
+        model.UpdateConfig(config => config with
+        {
+            LastRun = new RunRecord
+            {
+                StartedAt = at,
+                FinishedAt = at,
+                Status = BackupStatus.Warn,
+                Warnings = new BackupWarnings([new BackupWarning(@"C:\a", "denied")], 2),
+                CloudOnlySkipped = new CloudOnlySkip(4, 10, [@"C:\b"]),
+            },
+        });
+        using var overview = new OverviewViewModel(model, dialogs);
+
+        await overview.ShowWarningsCommand.ExecuteAsync(null);
+        await overview.ShowCloudOnlyCommand.ExecuteAsync(null);
+
+        Assert.Equal(["warnings 2", "cloud-only 4"], dialogs.Shown);
+    }
+
+    [Theory]
+    [InlineData("windows", @"C:\Users\Sam\Pictures", "/C/Users/Sam/Pictures", @"C:\Users\Sam\Pictures")]
+    [InlineData("unix", "/home/sam/Pictures", "/home/sam/Pictures", "/home/sam/Pictures")]
+    public async Task TheSnapshotBrowserListsRootsAndPathsInTheSystemsStyle(string style, string root, string tree, string shown)
+    {
+        var world = new AppWorld();
+        world.Platform.Desktop = style == "windows" ? DesktopPlatform.Windows : DesktopPlatform.Linux;
+        var model = await world.SignedInAsync();
+        var snapshot = new Snapshot("snap-1", "snap-1", DateTimeOffset.Now, [root], "test-pc", [], null, null, null);
+
+        using var browser = new SnapshotBrowserViewModel(snapshot, model);
+
+        var row = Assert.Single(browser.Rows);
+        Assert.Equal((tree, shown), (row.Entry.Path, row.DisplayPath));
+    }
+
+    [Fact]
+    public async Task TheBrowsersDefaultButtonIsRestoreOnlyOnceSomethingIsChosen()
+    {
+        var model = await new AppWorld().SignedInAsync();
+        var snapshot = new Snapshot("snap-1", "snap-1", DateTimeOffset.Now, [@"C:\Users\Sam\Pictures"], "test-pc", [], null, null, null);
+        using var browser = new SnapshotBrowserViewModel(snapshot, model);
+
+        var before = browser.DefaultButton;
+        browser.Rows[0].IsIncluded = true;
+
+        Assert.Equal((FutoBackups.Presentation.DialogButton.None, FutoBackups.Presentation.DialogButton.Primary), (before, browser.DefaultButton));
+        Assert.Equal([new SnapshotEntry("Pictures", "/C/Users/Sam/Pictures", ResticNodeKind.Directory)], browser.SelectedEntries);
+    }
+}

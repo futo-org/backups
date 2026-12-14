@@ -6,11 +6,11 @@ using FutoBackups.Core.Models;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
-using FutoBackups.Mock;
 using FutoBackups.Platform;
+using FutoBackups.Presentation.Mock;
+using FutoBackups.Presentation.ViewModels;
 using FutoBackups.ResticWrapper;
 using FutoBackups.Tray;
-using FutoBackups.ViewModels;
 using FutoBackups.YuccaApi;
 
 using Microsoft.UI.Dispatching;
@@ -67,6 +67,18 @@ public partial class App : Application
 
     public static Updater Updater { get; private set; } = null!;
 
+    public static WindowsKnownFolders KnownFolders { get; } = new();
+
+    public static WindowsDialogs Dialogs { get; } = new();
+
+    public static WindowsPickers Pickers { get; } = new(KnownFolders);
+
+    public static WindowsFiles Files { get; } = new();
+
+    public static WindowsBrowser Browser { get; } = new();
+
+    public static WindowsShell Shell { get; } = new();
+
     public static void Quit()
     {
         var app = (App)Current;
@@ -85,7 +97,7 @@ public partial class App : Application
         AppInstance.GetCurrent().Activated += (_, _) => dispatcher.TryEnqueue(() => Window?.ShowFromTray());
         platform = new WindowsPlatform(dispatcher, () => Window is null ? 0 : WinRT.Interop.WindowNative.GetWindowHandle(Window));
         Model = arguments.Contains(MockArgument) ? MockServices.Model(platform) : RealModel(platform);
-        Status = new StatusViewModel(Model);
+        Status = new StatusViewModel(Model, Dialogs, Shell);
         Updater = new Updater(Model);
         Window = new MainWindow();
         tray = new TrayIcon(Window.ShowFromTray, QuitApp);

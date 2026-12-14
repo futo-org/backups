@@ -11,7 +11,7 @@ using FutoBackups.Core.Support;
 using FutoBackups.ResticWrapper;
 using FutoBackups.YuccaApi;
 
-namespace FutoBackups.Mock;
+namespace FutoBackups.Presentation.Mock;
 
 public static class MockServices
 {

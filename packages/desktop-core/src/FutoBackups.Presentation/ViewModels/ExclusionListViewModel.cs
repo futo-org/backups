@@ -5,7 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Strings;
 
-namespace FutoBackups.ViewModels;
+namespace FutoBackups.Presentation.ViewModels;
 
 public sealed record ExclusionRow(string Pattern, string Label)
 {

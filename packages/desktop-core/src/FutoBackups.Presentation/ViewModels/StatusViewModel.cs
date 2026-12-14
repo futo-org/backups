@@ -8,12 +8,9 @@ using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Util;
 
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
+namespace FutoBackups.Presentation.ViewModels;
 
-namespace FutoBackups.ViewModels;
-
-public sealed partial class StatusViewModel(AppModel model) : ModelViewModel(model)
+public sealed partial class StatusViewModel(AppModel model, IDialogs dialogs, IAppShell shell) : ModelViewModel(model)
 {
     private StatusSummary Summary => Model.Status;
 
@@ -38,14 +35,14 @@ public sealed partial class StatusViewModel(AppModel model) : ModelViewModel(mod
     private void EnterRecoveryKey() => Model.ShowRecoveryKeyStep(new RecoveryKeyStep.ImportKey());
 
     [RelayCommand]
-    private static void AddFolders() => App.Window?.ShowPage("folders");
+    private void AddFolders() => shell.ShowFolders();
 
     [RelayCommand]
     private async Task CancelAsync()
     {
         if (!Model.CanCancelActivity) return;
         var restoring = Model.Activity == ActivityPhase.Restoring;
-        var confirmed = await Platform.DialogHost.ConfirmAsync(
+        var confirmed = await dialogs.ConfirmAsync(
             restoring ? Text.OverviewCancelRestoreTitle : Text.OverviewCancelBackupTitle,
             restoring ? Text.OverviewCancelRestoreBody : Text.OverviewCancelBackupBody,
             CancelActionLabel,
@@ -59,7 +56,7 @@ public sealed partial class StatusViewModel(AppModel model) : ModelViewModel(mod
     [RelayCommand]
     private async Task SignOutAsync()
     {
-        var confirmed = await Platform.DialogHost.ConfirmAsync(Text.OverviewSignOutTitle, Text.OverviewSignOutBody, Text.CommonSignOut, Text.CommonCancel);
+        var confirmed = await dialogs.ConfirmAsync(Text.OverviewSignOutTitle, Text.OverviewSignOutBody, Text.CommonSignOut, Text.CommonCancel);
         if (confirmed)
         {
             Model.Logout();
@@ -74,9 +71,9 @@ public sealed partial class StatusViewModel(AppModel model) : ModelViewModel(mod
 
     public string CompactSubtitle => Model.SignedIn ? Summary.Subtitle : Text.TraySignInHint;
 
-    public string StatusGlyph => Icons.For(Summary.Icon);
+    public StatusIcon Icon => Summary.Icon;
 
-    public Brush StatusBrush => TintBrush(Summary.Tint);
+    public StatusTint Tint => Summary.Tint;
 
     public bool IsBusy => Model.Activity is not null;
 
@@ -131,13 +128,4 @@ public sealed partial class StatusViewModel(AppModel model) : ModelViewModel(mod
     public string? LastBackupTooltip => Model.Config.LastRun is { } run ? Format.Absolute(run.FinishedAt) : null;
 
     public bool SignedIn => Model.SignedIn;
-
-    public static Brush TintBrush(StatusTint tint) => (Brush)Application.Current.Resources[tint switch
-    {
-        StatusTint.Success => "SystemFillColorSuccessBrush",
-        StatusTint.Caution => "SystemFillColorCautionBrush",
-        StatusTint.Critical => "SystemFillColorCriticalBrush",
-        StatusTint.Neutral => "TextFillColorSecondaryBrush",
-        _ => "AccentTextFillColorPrimaryBrush",
-    }];
 }

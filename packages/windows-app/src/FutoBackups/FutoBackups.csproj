@@ -30,6 +30,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\desktop-core\src\FutoBackups.Core\FutoBackups.Core.csproj" />
+    <ProjectReference Include="..\..\..\desktop-core\src\FutoBackups.Presentation\FutoBackups.Presentation.csproj" />
     <ProjectReference Include="..\..\..\desktop-core\src\FutoBackups.UpdateSigning\FutoBackups.UpdateSigning.csproj" />
   </ItemGroup>
 

@@ -7,7 +7,7 @@
     xmlns:s="using:FutoBackups.Core.Strings"
     xmlns:i="using:FutoBackups"
     xmlns:controls="using:FutoBackups.Controls"
-    xmlns:vm="using:FutoBackups.ViewModels"
+    xmlns:vm="using:FutoBackups.Presentation.ViewModels"
     NavigationCacheMode="Enabled">
     <ScrollViewer>
         <Grid>
@@ -27,7 +27,7 @@
             </controls:PageHeader>
             <InfoBar
                 x:Name="RestoreInfo"
-                Severity="{x:Bind ViewModel.RestoreResultSeverity, Mode=OneWay}"
+                Severity="{x:Bind i:Converters.Severity(ViewModel.RestoreResultTint), Mode=OneWay}"
                 Title="{x:Bind ViewModel.RestoreResultTitle, Mode=OneWay}"
                 Message="{x:Bind ViewModel.RestoreResultMessage, Mode=OneWay}"
                 IsOpen="{x:Bind ViewModel.IsRestoreResultOpen, Mode=TwoWay}">
@@ -86,7 +86,7 @@
                                                 Padding="16,12"
                                                 ColumnSpacing="14"
                                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                                BorderThickness="{x:Bind Divider}">
+                                                BorderThickness="{x:Bind i:Converters.Divider(IsFirstInDay)}">
                                                 <VisualStateManager.VisualStateGroups>
                                                     <VisualStateGroup>
                                                         <VisualState x:Name="Wide">
@@ -239,7 +239,7 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Glyph="{x:Bind Glyph}" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" />
+                                <FontIcon Glyph="{x:Bind i:Icons.ForStatus(Icon)}" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" />
                                 <StackPanel Grid.Column="1" Spacing="1">
                                     <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                     <TextBlock Text="{x:Bind Detail}" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />

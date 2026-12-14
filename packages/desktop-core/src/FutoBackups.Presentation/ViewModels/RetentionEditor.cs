@@ -3,7 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 
 using FutoBackups.Core.State;
 
-namespace FutoBackups.ViewModels;
+namespace FutoBackups.Presentation.ViewModels;
 
 public sealed partial class RetentionFieldItem(RetentionField retentionField, Action edited) : ObservableObject
 {

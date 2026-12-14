@@ -1,5 +1,5 @@
 using FutoBackups.Controls;
-using FutoBackups.ViewModels;
+using FutoBackups.Presentation.ViewModels;
 
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -18,7 +18,7 @@ public sealed partial class OverviewPage : Page
 
     public StatusViewModel Status => App.Status;
 
-    public OverviewViewModel ViewModel { get; } = new(App.Model);
+    public OverviewViewModel ViewModel { get; } = new(App.Model, App.Dialogs);
 
     private void CronBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {

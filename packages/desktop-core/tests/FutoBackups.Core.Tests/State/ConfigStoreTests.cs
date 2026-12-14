@@ -26,6 +26,28 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void ASavedConfigNamesItsEnumsInCamelCase()
+    {
+        var at = DateTimeOffset.Parse("2026-11-27T10:15:30Z", System.Globalization.CultureInfo.InvariantCulture);
+        var store = new ConfigStore(FilePath);
+
+        store.Save(AppConfig.Defaults("pc", Home, DesktopPlatform.Windows) with
+        {
+            Schedule = Schedule.Weekly(DayOfWeek.Friday, 14, 30),
+            LastRun = new RunRecord { StartedAt = at, FinishedAt = at, Status = BackupStatus.Warn },
+            Runs = [new RunEntry(RunKind.Restore, BackupStatus.Cancelled, at, at)],
+        });
+        var json = File.ReadAllText(FilePath);
+
+        Assert.Contains("\"kind\": \"weekly\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"weekday\": \"friday\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"status\": \"warn\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"kind\": \"restore\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"status\": \"cancelled\"", json, StringComparison.Ordinal);
+        Assert.Equal(RunKind.Restore, Assert.Single(store.Load("pc", Home, DesktopPlatform.Windows).Runs!).Kind);
+    }
+
+    [Fact]
     public void ASavedConfigLoadsBackTheSame()
     {
         var store = new ConfigStore(FilePath);

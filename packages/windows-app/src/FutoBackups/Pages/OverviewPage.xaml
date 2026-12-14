@@ -6,7 +6,7 @@
     xmlns:s="using:FutoBackups.Core.Strings"
     xmlns:i="using:FutoBackups"
     xmlns:controls="using:FutoBackups.Controls"
-    xmlns:vm="using:FutoBackups.ViewModels"
+    xmlns:vm="using:FutoBackups.Presentation.ViewModels"
     NavigationCacheMode="Enabled">
     <ScrollViewer>
         <Grid>
@@ -197,7 +197,7 @@
                             AutomationProperties.Name="{x:Bind ViewModel.PauseLabel, Mode=OneWay}"
                             Command="{x:Bind ViewModel.TogglePauseCommand}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon Glyph="{x:Bind ViewModel.PauseGlyph, Mode=OneWay}" FontSize="14" />
+                                <FontIcon Glyph="{x:Bind i:Icons.PauseOrPlay(ViewModel.IsSchedulePaused), Mode=OneWay}" FontSize="14" />
                                 <TextBlock Text="{x:Bind ViewModel.PauseLabel, Mode=OneWay}" />
                             </StackPanel>
                         </Button>
@@ -244,7 +244,7 @@
                             Header="{x:Bind s:Text.ScheduleCronLabel}"
                             Text="{x:Bind ViewModel.CronDraft, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                             KeyDown="CronBox_KeyDown" />
-                        <TextBlock Text="{x:Bind ViewModel.CronMessage, Mode=OneWay}" Foreground="{x:Bind ViewModel.CronMessageBrush, Mode=OneWay}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" Visibility="{x:Bind ViewModel.HasCronMessage, Mode=OneWay}" />
+                        <TextBlock Text="{x:Bind ViewModel.CronMessage, Mode=OneWay}" Foreground="{x:Bind i:Converters.TintBrush(ViewModel.CronMessageTint), Mode=OneWay}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" Visibility="{x:Bind ViewModel.HasCronMessage, Mode=OneWay}" />
                     </StackPanel>
                     <Grid
                         Padding="16,10"

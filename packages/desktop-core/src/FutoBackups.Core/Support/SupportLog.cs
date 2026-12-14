@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Restic;
@@ -14,9 +15,15 @@ public interface ISupportLogSink
     void Add(string channel, string command, string message);
 }
 
+internal sealed record SupportLogLine(
+    [property: JsonPropertyName("time")] string Time,
+    [property: JsonPropertyName("stream")] string Stream,
+    [property: JsonPropertyName("command")] string Command,
+    [property: JsonPropertyName("message")] string Message);
+
 public sealed class SupportLog(string path, TextWriter file, PathRedactor? redactor, SupportLogUploader? stream, Func<DateTimeOffset> now) : ISupportLogSink, IAsyncDisposable
 {
-    private static readonly JsonSerializerOptions LineOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private static readonly JsonSerializerOptions LineOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, TypeInfoResolver = CompactJsonContext.Default };
 
     private readonly Lock gate = new();
     private bool finished;
@@ -34,7 +41,7 @@ public sealed class SupportLog(string path, TextWriter file, PathRedactor? redac
 
     public void Add(string channel, string command, string message)
     {
-        var line = JsonSerializer.Serialize(new { time = now().ToString("O"), stream = channel, command, message = redactor?.Redact(message) ?? message }, LineOptions);
+        var line = JsonSerializer.Serialize(new SupportLogLine(now().ToString("O"), channel, command, redactor?.Redact(message) ?? message), LineOptions.GetTypeInfo<SupportLogLine>());
         lock (gate)
         {
             if (FileError is null)

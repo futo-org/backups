@@ -6,7 +6,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:s="using:FutoBackups.Core.Strings"
     xmlns:i="using:FutoBackups"
-    xmlns:vm="using:FutoBackups.ViewModels"
+    xmlns:vm="using:FutoBackups.Presentation.ViewModels"
     xmlns:controls="using:FutoBackups.Controls"
     NavigationCacheMode="Enabled">
     <Page.Resources>
@@ -75,7 +75,7 @@
                                 MinHeight="120"
                                 Padding="14">
                                 <StackPanel Spacing="8">
-                                    <FontIcon Glyph="{x:Bind Glyph}" HorizontalAlignment="Left" FontSize="24" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    <FontIcon Glyph="{x:Bind i:Icons.ForBundle(Bundle)}" HorizontalAlignment="Left" FontSize="24" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                     <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                     <TextBlock Text="{x:Bind Detail}" Style="{StaticResource SecondaryTextStyle}" />
                                 </StackPanel>
@@ -255,7 +255,7 @@
                         BorderThickness="0"
                         Padding="0,4">
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon Glyph="{x:Bind ViewModel.BuiltInChevron, Mode=OneWay}" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <FontIcon Glyph="{x:Bind i:Icons.Chevron(ViewModel.IsBuiltInExpanded), Mode=OneWay}" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock
                                 Text="{x:Bind ViewModel.BuiltInHeader, Mode=OneWay}"
                                 Style="{StaticResource CaptionTextBlockStyle}"

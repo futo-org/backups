@@ -7,7 +7,7 @@
     xmlns:controls="using:FutoBackups.Controls"
     xmlns:s="using:FutoBackups.Core.Strings"
     xmlns:i="using:FutoBackups"
-    xmlns:vm="using:FutoBackups.ViewModels"
+    xmlns:vm="using:FutoBackups.Presentation.ViewModels"
     NavigationCacheMode="Enabled">
     <Page.Resources>
         <x:Double x:Key="SettingControlWidth">200</x:Double>

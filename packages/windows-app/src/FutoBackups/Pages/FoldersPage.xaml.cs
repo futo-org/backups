@@ -1,5 +1,5 @@
 using FutoBackups.Core.Strings;
-using FutoBackups.ViewModels;
+using FutoBackups.Presentation.ViewModels;
 
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -17,7 +17,7 @@ public sealed partial class FoldersPage : Page
         ViewModel.PatternAdded += PatternFlyout.Hide;
     }
 
-    public FoldersViewModel ViewModel { get; } = new(App.Model);
+    public FoldersViewModel ViewModel { get; } = new(App.Model, App.KnownFolders, App.Pickers, App.Dialogs, App.Files);
 
     private void Folders_DragOver(object sender, DragEventArgs e)
     {

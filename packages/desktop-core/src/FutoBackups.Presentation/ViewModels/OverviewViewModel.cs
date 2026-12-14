@@ -10,23 +10,20 @@ using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Util;
-using FutoBackups.Pages.Overview;
 using FutoBackups.ResticWrapper;
 
-using Microsoft.UI.Xaml.Media;
+namespace FutoBackups.Presentation.ViewModels;
 
-namespace FutoBackups.ViewModels;
-
-public sealed record FolderItem(string Path)
+public sealed record FolderItem(string Path, PathStyle Style)
 {
-    public string Name => PathStyle.Windows.FolderName(Path);
+    public string Name => Style.FolderName(Path);
 
     public string RemoveLabel => string.Format(CultureInfo.CurrentCulture, Text.OverviewStopBackingUp, Path);
 
     public string RevealLabel => string.Format(CultureInfo.CurrentCulture, Text.OverviewShowInFileExplorer, Path);
 }
 
-public sealed partial class OverviewViewModel(AppModel model) : ModelViewModel(model)
+public sealed partial class OverviewViewModel(AppModel model, IDialogs dialogs) : ModelViewModel(model)
 {
     private const int PillLimit = 4;
 
@@ -101,7 +98,7 @@ public sealed partial class OverviewViewModel(AppModel model) : ModelViewModel(m
                 CronCheck.TooFrequent => Text.ScheduleCronTooFrequent,
                 _ => string.Empty,
             };
-            CronMessageBrush = StatusViewModel.TintBrush(check == CronCheck.Invalid ? StatusTint.Critical : StatusTint.Neutral);
+            CronMessageTint = check == CronCheck.Invalid ? StatusTint.Critical : StatusTint.Neutral;
         }
     }
 
@@ -110,7 +107,7 @@ public sealed partial class OverviewViewModel(AppModel model) : ModelViewModel(m
     public partial string CronMessage { get; private set; } = string.Empty;
 
     [ObservableProperty]
-    public partial Brush CronMessageBrush { get; private set; } = StatusViewModel.TintBrush(StatusTint.Neutral);
+    public partial StatusTint CronMessageTint { get; private set; } = StatusTint.Neutral;
 
     public bool HasCronMessage => CronMessage.Length > 0;
 
@@ -128,9 +125,7 @@ public sealed partial class OverviewViewModel(AppModel model) : ModelViewModel(m
 
     public string PauseLabel => IsSchedulePaused ? Text.OverviewResumeSchedule : Text.OverviewPauseSchedule;
 
-    public string PauseGlyph => IsSchedulePaused ? Icons.Play : Icons.Pause;
-
-    public IReadOnlyList<FolderItem> FolderPills => Model.Config.Folders.Take(PillLimit).Select(path => new FolderItem(path)).ToList();
+    public IReadOnlyList<FolderItem> FolderPills => Model.Config.Folders.Take(PillLimit).Select(path => new FolderItem(path, Model.Desktop.PathStyle)).ToList();
 
     public string ExtraFolderText => $"+{Model.Config.Folders.Count - PillLimit}";
 
@@ -177,7 +172,7 @@ public sealed partial class OverviewViewModel(AppModel model) : ModelViewModel(m
     {
         if (Warnings is { } warnings)
         {
-            await Platform.DialogHost.ShowAsync(new WarningsDialog(warnings));
+            await dialogs.ShowWarningsAsync(warnings);
         }
     }
 
@@ -186,7 +181,7 @@ public sealed partial class OverviewViewModel(AppModel model) : ModelViewModel(m
     {
         if (CloudOnly is { } skip)
         {
-            await Platform.DialogHost.ShowAsync(new CloudOnlyDialog(skip));
+            await dialogs.ShowCloudOnlyAsync(skip);
         }
     }
 }

@@ -8,22 +8,26 @@ using FutoBackups.Core;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
-using FutoBackups.Pages.Settings;
-using FutoBackups.Platform;
 
-namespace FutoBackups.ViewModels;
+namespace FutoBackups.Presentation.ViewModels;
 
 public sealed partial class SettingsViewModel : ModelViewModel
 {
     private static readonly int[] SupportRunChoices = [0, 1, 3, 5, 10, AppModel.MaxSupportRuns];
 
+    private readonly IUpdater updater;
+    private readonly IDialogs dialogs;
+    private readonly IBrowser browser;
     private bool editingCustomRetention;
     private SnapshotRetention loadedRetention;
 
-    public SettingsViewModel(AppModel model)
+    public SettingsViewModel(AppModel model, IUpdater updater, IDialogs dialogs, IBrowser browser)
         : base(model)
     {
-        Watch(App.Updater);
+        this.updater = updater;
+        this.dialogs = dialogs;
+        this.browser = browser;
+        Watch(updater);
         Name = new TextSetting(() => Model.ThisRepository?.Name ?? Model.Config.Host, Model.RenameRepositoryAsync);
         Limit = new TextSetting(() => LimitText, text => Task.FromResult(ApplyLimit(text)));
         loadedRetention = Model.Config.SnapshotRetention;
@@ -284,14 +288,14 @@ public sealed partial class SettingsViewModel : ModelViewModel
     private static string UnavailableVersionFormat => Text.SettingsVersion;
 #endif
 
-    public string VersionText => App.Updater switch
+    public string VersionText => updater switch
     {
         { IsAvailable: false } => string.Format(CultureInfo.CurrentCulture, UnavailableVersionFormat, Model.AppVersion),
         { ReadyVersion: { } ready } => string.Format(CultureInfo.CurrentCulture, Text.SettingsUpdateReady, ready),
         _ => string.Format(CultureInfo.CurrentCulture, Text.SettingsVersionUpdating, Model.AppVersion),
     };
 
-    public bool UpdatesAvailable => App.Updater.IsAvailable;
+    public bool UpdatesAvailable => updater.IsAvailable;
 
     public bool UpdatesUnavailable => !UpdatesAvailable;
 
@@ -301,7 +305,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
         set => Model.SetAutomaticUpdateChecks(value);
     }
 
-    public bool CanCheckForUpdates => !App.Updater.IsChecking;
+    public bool CanCheckForUpdates => !updater.IsChecking;
 
     public bool CanChangeRecoveryKey => Model.CanChangeRecoveryKey;
 
@@ -367,33 +371,33 @@ public sealed partial class SettingsViewModel : ModelViewModel
     [RelayCommand]
     private async Task ChangeRecoveryKeyAsync()
     {
-        await DialogHost.ShowAsync(new ChangeRecoveryKeyDialog());
+        await dialogs.ShowChangeRecoveryKeyAsync();
         HideRecoveryKey();
     }
 
     [RelayCommand]
-    private void OpenAccount() => FileExplorer.OpenUrl(AccountUrl);
+    private void OpenAccount() => browser.Open(AccountUrl);
 
     [RelayCommand]
-    private static void OpenHelp() => FileExplorer.OpenUrl(FileExplorer.HelpUrl);
+    private void OpenHelp() => browser.Open(Links.Help);
 
     [RelayCommand]
-    private static void GetSupport() => FileExplorer.OpenUrl(FileExplorer.SupportUrl);
+    private void GetSupport() => browser.Open(Links.Support);
 
     [RelayCommand]
-    private static void ReportIssue() => FileExplorer.OpenUrl(FileExplorer.IssuesUrl);
+    private void ReportIssue() => browser.Open(Links.Issues);
 
     [RelayCommand]
-    private static Task ViewLicencesAsync() => DialogHost.ShowAsync(new LicencesDialog());
+    private Task ViewLicencesAsync() => dialogs.ShowLicencesAsync();
 
     [RelayCommand]
-    private static Task CheckForUpdatesAsync() => App.Window?.Content.XamlRoot is { } root ? App.Updater.CheckNowAsync(root) : Task.CompletedTask;
+    private Task CheckForUpdatesAsync() => updater.CheckNowAsync();
 
     [RelayCommand]
-    private static Task UnlinkAsync() => DialogHost.ShowAsync(new UnlinkDialog());
+    private Task UnlinkAsync() => dialogs.ShowUnlinkAsync();
 
     [RelayCommand]
-    private static Task DeleteBackupAsync() => DialogHost.ShowAsync(new DeleteBackupDialog());
+    private Task DeleteBackupAsync() => dialogs.ShowDeleteBackupAsync();
 
     private string? ApplyLimit(string text)
     {
@@ -438,7 +442,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
 
         if (retention.MayDeleteMoreThan(Model.Config.SnapshotRetention))
         {
-            var confirmed = await DialogHost.ConfirmAsync(
+            var confirmed = await dialogs.ConfirmAsync(
                 Text.SettingsDeleteMoreTitle,
                 string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteMoreBody, retention.Summary),
                 Text.SettingsDeleteOldSnapshotsButton,
@@ -459,7 +463,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
         WriteOnceError = null;
         if (on)
         {
-            var confirmed = await DialogHost.ConfirmAsync(Text.SettingsWriteOnceConfirmTitle, Text.SettingsWriteOnceConfirmBody, Text.SettingsWriteOnceTurnOn, Text.CommonCancel);
+            var confirmed = await dialogs.ConfirmAsync(Text.SettingsWriteOnceConfirmTitle, Text.SettingsWriteOnceConfirmBody, Text.SettingsWriteOnceTurnOn, Text.CommonCancel);
             WriteOnceError = confirmed ? await Model.EnableWriteOnceAsync() : null;
         }
         else

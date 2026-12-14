@@ -2,11 +2,8 @@ using CommunityToolkit.Mvvm.Input;
 
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Models;
-using FutoBackups.Platform;
 
-using Microsoft.UI.Xaml.Controls;
-
-namespace FutoBackups.ViewModels;
+namespace FutoBackups.Presentation.ViewModels;
 
 public sealed record AnnouncementItem(Announcement Announcement)
 {
@@ -14,13 +11,7 @@ public sealed record AnnouncementItem(Announcement Announcement)
 
     public string Message => Announcement.Body;
 
-    public InfoBarSeverity Severity => Announcement.Severity switch
-    {
-        AnnouncementSeverity.Danger => InfoBarSeverity.Error,
-        AnnouncementSeverity.Warning => InfoBarSeverity.Warning,
-        AnnouncementSeverity.Success => InfoBarSeverity.Success,
-        _ => InfoBarSeverity.Informational,
-    };
+    public AnnouncementSeverity Severity => Announcement.Severity;
 
     public bool IsClosable => Announcement.Dismissable;
 
@@ -29,7 +20,7 @@ public sealed record AnnouncementItem(Announcement Announcement)
     public string LinkLabel => Announcement.Link?.Label ?? string.Empty;
 }
 
-public sealed partial class AnnouncementsViewModel(AppModel model) : ModelViewModel(model)
+public sealed partial class AnnouncementsViewModel(AppModel model, IBrowser browser) : ModelViewModel(model)
 {
     public IReadOnlyList<AnnouncementItem> Items => Model.Announcements.Select(announcement => new AnnouncementItem(announcement)).ToList();
 
@@ -39,11 +30,11 @@ public sealed partial class AnnouncementsViewModel(AppModel model) : ModelViewMo
     private void Dismiss(AnnouncementItem item) => Model.DismissAnnouncement(item.Announcement.Id);
 
     [RelayCommand]
-    private static void OpenLink(AnnouncementItem item)
+    private void OpenLink(AnnouncementItem item)
     {
         if (item.Announcement.Link is { } link)
         {
-            FileExplorer.OpenUrl(link.Url);
+            browser.Open(link.Url);
         }
     }
 }

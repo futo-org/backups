@@ -128,7 +128,7 @@
                     <InfoBar
                         Title="{x:Bind Shell.CompletionTitle, Mode=OneWay}"
                         Message="{x:Bind Shell.CompletionMessage, Mode=OneWay}"
-                        Severity="{x:Bind Shell.CompletionSeverity, Mode=OneWay}"
+                        Severity="{x:Bind i:Converters.Severity(Shell.CompletionTint), Mode=OneWay}"
                         Margin="36,20,36,0"
                         MaxWidth="1040"
                         IsOpen="{x:Bind Shell.IsCompletionOpen, Mode=TwoWay}"
