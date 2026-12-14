@@ -437,6 +437,7 @@ describe('UserController (e2e)', () => {
 
       await staffPost(`${user.id}/billing/statements/in_1/resend`, { reason: 'Lost the email' }).expect(204);
 
+      expect(provider.resentStatements).toContain('in_1');
       await expect(testUtils.getAuditLog(user.id)).resolves.toEqual([
         expect.objectContaining({
           detail: { staffSub: 'admin', reason: 'Lost the email', billingAction: 'resend_statement', invoiceId: 'in_1' },
@@ -449,6 +450,8 @@ describe('UserController (e2e)', () => {
       await testUtils.createStatement(local.id, 'in_draft', 'draft');
 
       await staffPost(`${user.id}/billing/statements/in_draft/resend`, { reason: 'Lost the email' }).expect(409);
+
+      expect(provider.resentStatements).not.toContain('in_draft');
     });
   });
 
