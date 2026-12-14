@@ -95,7 +95,9 @@
     data.countries.find((entry) => entry.code === code)?.route ?? null;
 
   let country = $state<string | undefined>(
-    untrack(() => data.country) ??
+    untrack(
+      () => data.countries.find((entry) => entry.code === data.country)?.code,
+    ) ??
       navigator.languages
         .map((tag) => new Intl.Locale(tag).region)
         .find((region) => region && routeOf(region) !== null),

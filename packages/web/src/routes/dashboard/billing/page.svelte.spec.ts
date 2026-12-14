@@ -237,6 +237,16 @@ describe('billing page', () => {
       .toBeInTheDocument();
   });
 
+  it('ignores a country in the link that checkout does not offer', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB', 'en']);
+
+    await render(BillingPage, { data: data({ country: 'x' }) });
+
+    await expect
+      .element(page.getByText(/Sold through Link, by Stripe/))
+      .toBeInTheDocument();
+  });
+
   it('says a country cannot pay as soon as it is chosen, without starting checkout', async () => {
     await render(BillingPage, { data: data() });
 
