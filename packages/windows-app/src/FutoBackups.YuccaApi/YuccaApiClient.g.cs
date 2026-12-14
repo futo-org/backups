@@ -5379,7 +5379,7 @@ namespace FutoBackups.YuccaApi
         public string DeviceCode { get; set; } = default!;
 
         /// <summary>
-        /// immich | standalone | restic | macos | windows
+        /// immich | standalone | restic | macos | windows | linux
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("connectionType")]
         public string? ConnectionType { get; set; } = default!;

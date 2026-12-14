@@ -939,7 +939,8 @@
                 "standalone",
                 "restic",
                 "macos",
-                "windows"
+                "windows",
+                "linux"
               ]
             }
           },
@@ -2977,7 +2978,7 @@
           },
           "type": {
             "type": "string",
-            "description": "immich | restic"
+            "description": "immich | standalone | restic | macos | windows | linux"
           },
           "name": {
             "type": "string",
@@ -3666,7 +3667,8 @@
               "standalone",
               "restic",
               "macos",
-              "windows"
+              "windows",
+              "linux"
             ]
           }
         },
@@ -4939,7 +4941,8 @@
                 "standalone",
                 "restic",
                 "macos",
-                "windows"
+                "windows",
+                "linux"
               ]
             }
           },

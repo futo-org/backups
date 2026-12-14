@@ -100,7 +100,7 @@ export type FeatureOverrideSetRequestDto = {
 export type ConnectionAdminDto = {
     id: string;
     userId: string;
-    /** immich | restic */
+    /** immich | standalone | restic | macos | windows | linux */
     "type": string;
     /** User-facing label; the user can rename it. */
     name: string;
@@ -249,7 +249,7 @@ export type RepositoryCreateRequestDto = {
     /** Internal site code to place the repository in; defaults to the topology default site */
     site?: string;
     /** Connection type for the owning connection; defaults to 'restic' (manual use) */
-    connectionType?: "immich" | "standalone" | "restic" | "macos" | "windows";
+    connectionType?: "immich" | "standalone" | "restic" | "macos" | "windows" | "linux";
 };
 export type RepositoryCreateResponseDto = {
     repository: RepositoryAdminDto;
@@ -546,7 +546,7 @@ export type EmailAudienceDto = {
     /** Users whose resolved flag is on */
     featureFlags?: string[];
     /** Users with a connection of type */
-    connectionTypes?: ("immich" | "standalone" | "restic" | "macos" | "windows")[];
+    connectionTypes?: ("immich" | "standalone" | "restic" | "macos" | "windows" | "linux")[];
     /** Allowlist entries with an email that have not signed up */
     allowlistPending?: boolean;
 };
@@ -922,7 +922,7 @@ export function listRepositories({ cursor, limit, userId, q, connectionType, sit
     limit?: string;
     userId?: string;
     q?: string;
-    connectionType?: "immich" | "standalone" | "restic" | "macos" | "windows";
+    connectionType?: "immich" | "standalone" | "restic" | "macos" | "windows" | "linux";
     siteCode?: string;
     worm?: "true" | "false";
     status?: "incomplete" | "complete" | "warn" | "failed" | "cancelled" | "skipped" | "none";

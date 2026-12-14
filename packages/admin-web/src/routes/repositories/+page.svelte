@@ -41,7 +41,7 @@
   const SEARCH_DEBOUNCE_MS = 300;
   const ANY = 'any';
 
-  const connectionTypes = ['immich', 'standalone', 'restic', 'macos', 'windows'] as const;
+  const connectionTypes = ['immich', 'standalone', 'restic', 'macos', 'windows', 'linux'] as const;
   const statuses = ['complete', 'warn', 'failed', 'incomplete', 'cancelled', 'skipped', 'none'] as const;
   const wormValues = ['true', 'false'] as const;
   const sortOptions = [

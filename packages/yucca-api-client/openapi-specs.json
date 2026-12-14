@@ -233,7 +233,7 @@
             "name": "connection_type",
             "required": false,
             "in": "query",
-            "description": "immich | standalone | restic",
+            "description": "immich | standalone | restic | macos | windows | linux",
             "schema": {
               "type": "string"
             }
@@ -1917,7 +1917,7 @@
             "description": "Device verification code"
           },
           "connectionType": {
-            "description": "immich | standalone | restic | macos | windows",
+            "description": "immich | standalone | restic | macos | windows | linux",
             "type": "string"
           },
           "connectionName": {
@@ -2938,7 +2938,8 @@
               "standalone",
               "restic",
               "macos",
-              "windows"
+              "windows",
+              "linux"
             ]
           },
           "name": {
@@ -3014,7 +3015,8 @@
               "standalone",
               "restic",
               "macos",
-              "windows"
+              "windows",
+              "linux"
             ]
           },
           "name": {
@@ -3440,7 +3442,8 @@
               "standalone",
               "restic",
               "macos",
-              "windows"
+              "windows",
+              "linux"
             ]
           },
           "override": {
