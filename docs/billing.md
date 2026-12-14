@@ -18,6 +18,8 @@ FUTO Outline. This file covers the API settings it needs.
 - `BILLING_STARTS_AT`: the date billing starts, as a UTC date such as `2027-02-01`.
 - `BILLING_SELF_MANAGED_COUNTRIES`: the self-payment countries. `US` by default. An unknown code
   stops the API from starting.
+- `BILLING_REFUSED_COUNTRIES`: the countries checkout refuses. `AC,CN,CU,IR,KP,RU,SY,TA,XK` by
+  default. An unknown code stops the API from starting.
 
 Stripe account settings are in
 [Appendix: Stripe account configuration](https://outline.immich.cloud/doc/appendix-stripe-account-configuration-eybwt7r3ed)
