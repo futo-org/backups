@@ -227,7 +227,6 @@ describe('Billing (e2e)', () => {
 
   beforeEach(async () => {
     await testUtils.resetDatabase();
-    await db.deleteFrom('repositoryMeterHistory').execute();
     await db.deleteFrom('repositoryMeter').execute();
     Object.assign(provider, new FakeBillingProvider());
     env.BILLING_STARTS_AT = null;

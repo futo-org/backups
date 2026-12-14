@@ -34,6 +34,7 @@ export const testUtils = {
     await db.deleteFrom('billingAccountMemberHistory').execute();
     await db.deleteFrom('tickets').execute();
     await db.deleteFrom('auditLog').execute();
+    await db.deleteFrom('repositoryMeterHistory').execute();
     await db.deleteFrom('repositories').execute();
     await db.deleteFrom('sessions').execute();
     await db.deleteFrom('connections').execute();
