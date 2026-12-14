@@ -44,8 +44,8 @@ describe('billing usage page', () => {
       data: data({
         periods: [
           {
-            periodStart: '2026-06-30T23:30:00.000Z',
-            periodEnd: '2026-07-31T23:30:00.000Z',
+            periodStart: '2026-07-01T00:30:00.000Z',
+            periodEnd: '2026-08-01T00:30:00.000Z',
             usage: [{ day: '2026-07-01', megabyteMonths: 512 }],
           },
         ],
@@ -53,10 +53,13 @@ describe('billing usage page', () => {
     });
 
     await expect.element(page.getByText('Day (UTC)')).toBeVisible();
+    await expect
+      .element(page.getByRole('cell', { name: '1 July 2026' }))
+      .toBeVisible();
     await page.getByRole('button', { name: 'Billing period (UTC)' }).click();
     await expect
       .element(page.getByRole('option'))
-      .toMatchTextContent(/30.* to .*31/);
+      .toHaveTextContent('1 July 2026 to 1 August 2026');
   });
 
   it('opens the period a statement links to', async () => {
