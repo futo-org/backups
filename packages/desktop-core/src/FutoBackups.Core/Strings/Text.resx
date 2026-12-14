@@ -47,6 +47,7 @@
   <data name="ConditionEthernet" xml:space="preserve"><value>Ethernet</value><comment>Name of a backup condition, used after Waiting for, as in Waiting for Ethernet.</comment></data>
   <data name="ConditionExternalDisplay" xml:space="preserve"><value>an external display</value><comment>Name of a backup condition, used after Waiting for, as in Waiting for an external display.</comment></data>
   <data name="ConditionPower" xml:space="preserve"><value>power</value><comment>Name of a backup condition, used after Waiting for. Lower case: Waiting for power.</comment></data>
+  <data name="ConditionUnmeteredConnection" xml:space="preserve"><value>an unmetered connection</value><comment>Name of a backup condition, used after Waiting for, as in Waiting for an unmetered connection.</comment></data>
   <data name="ConditionWaitingFor" xml:space="preserve"><value>Waiting for {0}</value><comment>Shown instead of the next backup time while a scheduled backup waits. {0} is a list of conditions, such as power and Ethernet.</comment></data>
   <data name="ErrorAlreadyExcluded" xml:space="preserve"><value>That is already excluded.</value><comment>Shown when the user adds an exclusion that is already in the list.</comment></data>
   <data name="ErrorAlreadyHasBackup" xml:space="preserve"><value>This PC already has a backup.</value></data>
@@ -545,6 +546,8 @@
   <data name="SettingsLicences" xml:space="preserve"><value>Licences</value><comment>Title of a Settings row and of the dialog that lists the app and the open-source software in it with their licences.</comment></data>
   <data name="SettingsLicencesHint" xml:space="preserve"><value>The licence of FUTO Backups, and of the open-source software it includes.</value><comment>Description under Licences.</comment></data>
   <data name="SettingsManageAccount" xml:space="preserve"><value>Manage Account</value><comment>Button that opens the account page in the web browser. Verb.</comment></data>
+  <data name="SettingsNotOnMeteredConnection" xml:space="preserve"><value>Not on a metered connection</value><comment>Setting title. Scheduled backups wait while the PC uses a metered network connection.</comment></data>
+  <data name="SettingsNotOnMeteredConnectionHint" xml:space="preserve"><value>Scheduled backups wait while this PC uses a metered connection, such as a phone's hotspot.</value><comment>Description under Not on a metered connection.</comment></data>
   <data name="SettingsNotifyOnFailure" xml:space="preserve"><value>Notify me if a scheduled backup fails</value></data>
   <data name="SettingsNotifyOnFailureHint" xml:space="preserve"><value>One notification when backups stop working, and none until one succeeds again.</value></data>
   <data name="SettingsOnlyOnEthernet" xml:space="preserve"><value>Only when on Ethernet</value><comment>Setting title. Scheduled backups run only on a wired network connection.</comment></data>
