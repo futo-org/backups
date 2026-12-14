@@ -556,6 +556,20 @@ describe('Billing (e2e)', () => {
       expect(await getBilling()).toMatchObject({ status: BillingStatus.Active });
     });
 
+    it('answers more checkouts at once than the database has lock connections while cancelling an old bank check', async () => {
+      provider.confirmationTokens.set('ctoken_3ds', { country: 'US', outcome: 'requires_action' });
+      provider.now = new Date(Date.now() - 16 * 60_000);
+      await pay({ country: 'US', confirmationToken: 'ctoken_3ds' }).expect(200);
+      provider.now = undefined;
+      await deliver({ id: 'evt_created', type: 'customer.subscription.created', subscriptionId: 'sub_paid_1' }).expect(
+        204,
+      );
+
+      await Promise.all(Array.from({ length: 12 }, () => checkout('DE').expect(201)));
+
+      expect(provider.subscriptions.get('sub_paid_1')!.endedAt).not.toBeNull();
+    });
+
     it('shows why a card was declined and keeps no subscription', async () => {
       provider.confirmationTokens.set('ctoken_declined', { country: 'US', outcome: 'declined' });
 

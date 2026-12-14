@@ -114,16 +114,20 @@ export class FamilyService {
   }
 
   async join(auth: AuthDto, token: string): Promise<void> {
-    await this.database.withLock(DatabaseLock.UserBilling, auth.id, async () => {
+    const cancelledPayments = await this.database.withLock(DatabaseLock.UserBilling, auth.id, async () => {
       await this.billingAccounts.withTransaction((billingAccounts) => this.getJoin(billingAccounts, auth, token));
-      await this.checkouts.closeCheckoutsToJoinFamily(auth.id);
+      const cancelledPayments = await this.checkouts.closeCheckoutsToJoinFamily(auth.id);
       await this.billingAccounts.withTransaction(async (billingAccounts) => {
         const { membership, invite } = await this.getJoin(billingAccounts, auth, token);
         await billingAccounts.markInviteAccepted(invite.id, auth.id);
         await billingAccounts.moveMember(auth.id, invite.billingAccountId);
         await billingAccounts.deleteAccount(membership.billingAccountId);
       });
+
+      return cancelledPayments;
     });
+
+    await this.checkouts.syncCancelledPayments(cancelledPayments);
   }
 
   async removeMember(auth: AuthDto, userId: string): Promise<void> {

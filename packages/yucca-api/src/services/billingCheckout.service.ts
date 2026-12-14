@@ -55,14 +55,16 @@ export class BillingCheckoutService {
       throw new UnprocessableEntityException(`FUTO Backups cannot take payments from ${countryName(dto.country)} yet`);
     }
 
-    return this.database.withLock(DatabaseLock.UserBilling, userId, async () => {
+    const { checkout, cancelledPayments } = await this.database.withLock(DatabaseLock.UserBilling, userId, async () => {
       await this.refuseIfFamilyMember(userId);
       const { customer, sub } = await this.getOrCreateCustomer(userId);
       await this.refuseIfSubscribed(customer.id);
       await this.closeOpenCheckouts(customer.id);
-      await this.refuseIfPaymentInProgress(customer.providerCustomerId);
+      const cancelledPayments = await this.refuseIfPaymentInProgress(customer.providerCustomerId);
       if (route === BillingRoute.SelfManaged) {
-        return { url: null, payment: await this.provider.startPayment(customer.providerCustomerId) };
+        const payment = await this.provider.startPayment(customer.providerCustomerId);
+
+        return { checkout: { url: null, payment }, cancelledPayments };
       }
 
       const checkout = await this.provider.startCheckout({
@@ -80,8 +82,11 @@ export class BillingCheckoutService {
         expiresAt: checkout.expiresAt,
       });
 
-      return { url: checkout.url, payment: null };
+      return { checkout: { url: checkout.url, payment: null }, cancelledPayments };
     });
+
+    await this.syncCancelledPayments(cancelledPayments);
+    return checkout;
   }
 
   async pay(userId: string, dto: BillingPaymentRequestDto, context: CheckoutRequestContext) {
@@ -90,12 +95,15 @@ export class BillingCheckoutService {
       throw new UnprocessableEntityException(`Pay for ${countryName(dto.country)} through Stripe's page`);
     }
 
-    const payment = await this.database.withLock(DatabaseLock.UserBilling, userId, async () => {
+    const { payment, cancelledPayments } = await this.database.withLock(DatabaseLock.UserBilling, userId, async () => {
       await this.refuseIfFamilyMember(userId);
       const { customer, sub } = await this.getOrCreateCustomer(userId);
       await this.refuseIfSubscribed(customer.id);
       await this.closeOpenCheckouts(customer.id);
-      await this.refuseIfPaymentInProgress(customer.providerCustomerId, dto.confirmationToken);
+      const cancelledPayments = await this.refuseIfPaymentInProgress(
+        customer.providerCustomerId,
+        dto.confirmationToken,
+      );
 
       let card;
       let result;
@@ -113,9 +121,10 @@ export class BillingCheckoutService {
       }
 
       await this.recordTaxEvidence(customer.id, dto.country, card, context);
-      return result;
+      return { payment: result, cancelledPayments };
     });
 
+    await this.syncCancelledPayments(cancelledPayments);
     return this.settle(payment);
   }
 
@@ -147,7 +156,7 @@ export class BillingCheckoutService {
     const customer = await this.customers.getCustomerByUser(userId);
 
     if (!customer) {
-      return;
+      return [];
     }
 
     const subscription = await this.subscriptions.getLatestSubscription(customer.id);
@@ -163,7 +172,7 @@ export class BillingCheckoutService {
     this.billing.ensureEnabled();
     await this.closeOpenCheckouts(customer.id);
 
-    const payment = await this.findPaymentInProgress(customer.providerCustomerId);
+    const { payment, cancelledPayments } = await this.findPaymentInProgress(customer.providerCustomerId);
 
     if (payment === 'subscribed') {
       throw new ConflictException(
@@ -175,6 +184,14 @@ export class BillingCheckoutService {
       throw new ConflictException(
         'Your bank is still checking a payment for your account. Try joining again in 15 minutes.',
       );
+    }
+
+    return cancelledPayments;
+  }
+
+  async syncCancelledPayments(providerSubscriptionIds: string[]) {
+    for (const providerSubscriptionId of providerSubscriptionIds) {
+      await this.billingSubscriptions.syncSubscription(providerSubscriptionId, 'unfinished payment cancelled');
     }
   }
 
@@ -330,6 +347,7 @@ export class BillingCheckoutService {
 
   private async findPaymentInProgress(providerCustomerId: string, confirmationToken?: string) {
     const subscriptions = await this.provider.listSubscriptions(providerCustomerId);
+    const cancelledPayments: string[] = [];
 
     for (const subscription of subscriptions) {
       if (confirmationToken && subscription.confirmationToken === confirmationToken) {
@@ -337,7 +355,7 @@ export class BillingCheckoutService {
       }
 
       if (subscription.state === 'entitling') {
-        return 'subscribed';
+        return { payment: 'subscribed' as const, cancelledPayments };
       }
 
       if (!subscription.billingCountry) {
@@ -345,21 +363,18 @@ export class BillingCheckoutService {
       }
 
       if (Date.now() - subscription.createdAt.getTime() < PAYMENT_PENDING_MS) {
-        return 'pending';
+        return { payment: 'pending' as const, cancelledPayments };
       }
 
       await this.provider.cancelNow(subscription.providerSubscriptionId);
-      await this.billingSubscriptions.syncSubscription(
-        subscription.providerSubscriptionId,
-        'unfinished payment cancelled',
-      );
+      cancelledPayments.push(subscription.providerSubscriptionId);
     }
 
-    return null;
+    return { payment: null, cancelledPayments };
   }
 
   private async refuseIfPaymentInProgress(providerCustomerId: string, confirmationToken?: string) {
-    const payment = await this.findPaymentInProgress(providerCustomerId, confirmationToken);
+    const { payment, cancelledPayments } = await this.findPaymentInProgress(providerCustomerId, confirmationToken);
 
     if (payment === 'subscribed') {
       throw new ConflictException('The account already has an active subscription');
@@ -368,6 +383,8 @@ export class BillingCheckoutService {
     if (payment === 'pending') {
       throw new ConflictException('A payment for this account is waiting for the bank');
     }
+
+    return cancelledPayments;
   }
 
   private async closeOpenCheckouts(billingCustomerId: string) {
