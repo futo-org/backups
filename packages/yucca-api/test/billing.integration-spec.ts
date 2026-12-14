@@ -923,12 +923,13 @@ describe('Billing (e2e)', () => {
 
       provider.invoices.set('in_1', invoice);
       const held = provider.holdNextRead(2);
-      const older = deliver({ id: 'evt_created', type: 'invoice.created', invoiceId: 'in_1' }).then();
+      const older = deliver({ id: 'evt_created', type: 'invoice.created', invoiceId: 'in_1' }).expect(204).then();
       await held.started;
       provider.invoices.set('in_1', { ...invoice, status: 'paid', megabyteMonths: 123, total: 77 });
 
       let newerSettled = false;
       const newer = deliver({ id: 'evt_paid', type: 'invoice.paid', invoiceId: 'in_1' })
+        .expect(204)
         .then()
         .finally(() => (newerSettled = true));
       await waitForLockOrSettlement(() => newerSettled);
