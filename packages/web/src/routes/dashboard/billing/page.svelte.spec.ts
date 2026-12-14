@@ -284,6 +284,28 @@ describe('billing page', () => {
       .not.toBeInTheDocument();
   });
 
+  it('asks the user to reload when the card form fails to load', async () => {
+    loadStripe.mockRejectedValue(new Error('Failed to load Stripe.js'));
+    startBillingCheckout.mockResolvedValue({
+      url: null,
+      payment: {
+        publishableKey: 'pk_test_fake',
+        customerSessionClientSecret: 'cuss_1',
+      },
+    });
+
+    await render(BillingPage, { data: data() });
+    await chooseCountry('United States');
+
+    await expect
+      .element(
+        page.getByText(
+          'The payment form could not load. Reload the page to try again.',
+        ),
+      )
+      .toBeInTheDocument();
+  });
+
   it("subscribes with the card form's token and thanks the user", async () => {
     await openCardForm();
     createBillingSubscription.mockResolvedValue({

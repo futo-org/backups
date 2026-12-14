@@ -46,12 +46,11 @@
 
   onMount(() => {
     let destroy = () => {};
-    void (async () => {
+    (async () => {
       const loaded = await loadStripe(publishableKey);
 
       if (!loaded) {
-        loadError = $t`The payment form could not load. Reload the page to try again.`;
-        return;
+        throw new Error("Stripe.js did not load");
       }
 
       const style = getComputedStyle(document.documentElement);
@@ -134,7 +133,10 @@
       destroy = () => payment.destroy();
       stripe = loaded;
       elements = created;
-    })();
+    })().catch(() => {
+      loadError = $t`The payment form could not load. Reload the page to try again.`;
+    });
+
     return () => destroy();
   });
 
