@@ -246,12 +246,24 @@ public sealed partial class BackupEngine
         RequireSuccess(result);
     }
 
+    private static void CreateOwnerOnlyDirectory(string path)
+    {
+        // Windows keeps the temporary folder inside the user's own profile; on Unix it is usually the shared /tmp.
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(path);
+            return;
+        }
+
+        Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
     private async Task AddKeyAsync(ResticContext context, string password, CancellationToken cancellation)
     {
         var directory = Path.Combine(TemporaryDirectory, PasswordDirectoryPrefix + Guid.NewGuid());
         try
         {
-            Directory.CreateDirectory(directory);
+            CreateOwnerOnlyDirectory(directory);
             var file = Path.Combine(directory, "password");
             using (var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             using (var writer = new StreamWriter(stream))

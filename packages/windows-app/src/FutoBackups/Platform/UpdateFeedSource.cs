@@ -8,7 +8,7 @@ using Velopack;
 using Velopack.Logging;
 using Velopack.Sources;
 
-namespace FutoBackups.Core.Updates;
+namespace FutoBackups.Platform;
 
 public sealed class UpdateFeedException(string message) : Exception(message);
 

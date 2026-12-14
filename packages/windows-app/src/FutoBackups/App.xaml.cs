@@ -111,28 +111,30 @@ public partial class App : Application
 
     private static AppModel RealModel(WindowsPlatform platform)
     {
+        var desktop = platform.Desktop;
+        var files = LocalFiles.Standard(desktop);
         var secrets = new CredentialManagerSecretStore();
         var discovery = new Discovery(new HttpClient { Timeout = TimeSpan.FromSeconds(8) });
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        var account = new AccountService(discovery, http, secrets, platform.OpenAsync);
-        var restic = HelperLocator.Locate(Helper.Restic);
-        var proxy = HelperLocator.Locate(Helper.ResticProxy);
+        var account = new AccountService(discovery, http, secrets, platform.OpenAsync, desktop);
+        var restic = HelperLocator.Locate(Helper.Restic, desktop);
+        var proxy = HelperLocator.Locate(Helper.ResticProxy, desktop);
         IBackupEngine? engine = null;
         string? missing = null;
         if (restic is not null && proxy is not null)
         {
-            var cache = Path.Combine(LocalFiles.Standard().CacheDirectory, "restic");
-            Directory.CreateDirectory(cache);
+            Directory.CreateDirectory(files.ResticCacheDirectory);
             engine = new BackupEngine(new EngineEnvironment(
                 secrets,
                 discovery.ResolveAsync,
                 (apiRoot, token) => new YuccaClient(apiRoot, http, token),
-                new ResticRunner(restic),
-                new ResticProxyLauncher(proxy),
-                cache,
+                new ResticRunner(restic, desktop.ResticVariables),
+                new ResticProxyLauncher(proxy, desktop.ResticProxyVariables, NamedPipeChannel.OpenAsync),
+                files.ResticCacheDirectory,
                 Environment.ProcessorCount,
                 () => DateTimeOffset.Now)
             {
+                Platform = desktop,
                 AppVersion = platform.AppVersion,
                 CloudOnlyScanner = new PlaceholderScanner(),
             });
@@ -140,10 +142,10 @@ public partial class App : Application
         else
         {
             var absent = restic is null ? Helper.Restic : Helper.ResticProxy;
-            missing = string.Format(CultureInfo.CurrentCulture, Text.ErrorMissingHelperNamed, absent.FileName());
+            missing = string.Format(CultureInfo.CurrentCulture, Text.ErrorMissingHelperNamed, absent.FileName(desktop));
         }
 
-        return new AppModel(engine, account, ConfigStore.Standard(), LocalFiles.Standard(), platform, missing);
+        return new AppModel(engine, account, ConfigStore.Standard(desktop), files, platform, missing);
     }
 
     private void QuitApp() => _ = QuitAppAsync();

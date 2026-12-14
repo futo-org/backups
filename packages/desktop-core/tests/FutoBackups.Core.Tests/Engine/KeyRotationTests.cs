@@ -30,6 +30,8 @@ public class KeyRotationTests
 
         public List<string> PasswordFiles { get; } = [];
 
+        public List<UnixFileMode> PasswordDirectoryModes { get; } = [];
+
         public Repository(string password) => Add(password);
 
         public string Add(string password)
@@ -68,6 +70,11 @@ public class KeyRotationTests
                 case ("key", "add"):
                     var file = arguments[arguments.ToList().IndexOf("--new-password-file") + 1];
                     PasswordFiles.Add(file);
+                    if (!OperatingSystem.IsWindows())
+                    {
+                        PasswordDirectoryModes.Add(File.GetUnixFileMode(Path.GetDirectoryName(file)!));
+                    }
+
                     var added = File.ReadAllText(file);
                     if (!RejectNewKeys)
                     {
@@ -121,6 +128,17 @@ public class KeyRotationTests
         var file = Assert.Single(repository.PasswordFiles);
         Assert.False(File.Exists(file));
         Assert.False(Directory.Exists(Path.GetDirectoryName(file)));
+    }
+
+    [Fact]
+    public async Task TheNewPasswordFileSitsInAFolderOnlyItsOwnerCanOpen()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows keeps temporary files inside the user's own profile.");
+        var (fixture, repository) = Setup();
+
+        await fixture.Engine.ChangeMasterKeyAsync(RepositoryKeys.GenerateMasterKey(), EngineFixture.Config, TestContext.Current.CancellationToken);
+
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, Assert.Single(repository.PasswordDirectoryModes));
     }
 
     [Fact]

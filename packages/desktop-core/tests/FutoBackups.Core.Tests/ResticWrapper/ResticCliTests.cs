@@ -13,6 +13,10 @@ public class ResticCliTests
     }
 
     [Fact]
+    public void CaseSensitiveExcludesUseTheirOwnFlag() =>
+        Assert.Equal(["backup", "--json", "--exclude", "*.iso", "--exclude", "Temp"], ResticCli.Backup().Exclude("*.iso", "Temp").ToInvocation().Arguments);
+
+    [Fact]
     public void TheRepositoryAndPasswordTravelInTheEnvironmentNotTheArguments()
     {
         var invocation = ResticCli.Snapshots().Repository("rest:https://example/repo").Password("secret").ToInvocation();
@@ -37,9 +41,9 @@ public class ResticCliTests
     [Fact]
     public void RestoringNamedChildrenMatchesTheirNamesLiterally()
     {
-        var invocation = ResticCli.Restore().IncludeLiteral("Holiday [2026].jpg", "*notes?.txt").Snapshot("abc", "/C/Users").ToInvocation();
+        var invocation = ResticCli.Restore().IncludeLiteral("Holiday [2026].jpg", "*notes?.txt", @"back\slash").Snapshot("abc", "/C/Users").ToInvocation();
 
-        Assert.Equal(["restore", "--json", "--include", "/Holiday [[]2026].jpg", "--include", "/[*]notes[?].txt", "--", "abc:/C/Users"], invocation.Arguments);
+        Assert.Equal(["restore", "--json", "--include", "/Holiday [[]2026].jpg", "--include", "/[*]notes[?].txt", "--include", @"/back[\\]slash", "--", "abc:/C/Users"], invocation.Arguments);
     }
 
     [Fact]

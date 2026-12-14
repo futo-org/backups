@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using FutoBackups.Core.Strings;
+using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Util;
 
@@ -78,8 +79,5 @@ public static class Format
 
     public static string Count(int count, string one, string many) => count == 1 ? one : string.Format(CultureInfo.CurrentCulture, many, count);
 
-    public static string AbbreviatedPath(string path, string home) =>
-        path.Equals(home, StringComparison.OrdinalIgnoreCase) || path.StartsWith(home + "\\", StringComparison.OrdinalIgnoreCase)
-            ? "~" + path[home.Length..]
-            : path;
+    public static string AbbreviatedPath(string path, string home, PathStyle style) => style.IsSameOrUnder(home, path) ? "~" + path[home.Length..] : path;
 }

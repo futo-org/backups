@@ -16,14 +16,11 @@ public sealed class ConfigStore(string filePath)
 
     public string FilePath { get; } = filePath;
 
-    public static string StandardDirectory =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FUTO Backups");
+    public static ConfigStore Standard(DesktopPlatform platform) => new(Path.Combine(platform.ConfigDirectory, "config.json"));
 
-    public static ConfigStore Standard() => new(Path.Combine(StandardDirectory, "config.json"));
-
-    public AppConfig Load(string defaultHost, string home)
+    public AppConfig Load(string defaultHost, string home, DesktopPlatform platform)
     {
-        if (!File.Exists(FilePath)) return AppConfig.Defaults(defaultHost, home);
+        if (!File.Exists(FilePath)) return AppConfig.Defaults(defaultHost, home, platform);
         return JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(FilePath), JsonOptions)
             ?? throw new JsonException(Text.ErrorConfigFileEmpty);
     }

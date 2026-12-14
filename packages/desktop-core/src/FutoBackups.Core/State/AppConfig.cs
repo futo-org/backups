@@ -146,11 +146,11 @@ public sealed record AppConfig
         ? "futo.cloud"
         : ServerUrl.IsDefaultPort ? ServerUrl.Host : $"{ServerUrl.Host}:{ServerUrl.Port}";
 
-    public static AppConfig Defaults(string host, string home) => new()
+    public static AppConfig Defaults(string host, string home, DesktopPlatform platform) => new()
     {
-        Excludes = Exclusions.Defaults(home),
+        Excludes = Exclusions.Defaults(home, platform),
         Host = host,
-        ExcludeDefaultsVersion = Exclusions.CurrentDefaultsVersion,
+        ExcludeDefaultsVersion = platform.CurrentDefaultExcludesVersion,
         FailureNotificationsEnabled = true,
         Schedule = Schedule.SpreadDefault(Random.Shared),
     };
@@ -181,22 +181,23 @@ public sealed record AppConfig
         };
     }
 
-    public AppConfig AddingNewDefaultExcludes(string home, out bool changed)
+    public AppConfig AddingNewDefaultExcludes(string home, DesktopPlatform platform, out bool changed)
     {
         var seen = ExcludeDefaultsVersion ?? 1;
-        changed = seen < Exclusions.CurrentDefaultsVersion;
+        changed = seen < platform.CurrentDefaultExcludesVersion;
         if (!changed) return this;
+        var style = platform.PathStyle;
         var excludes = Excludes.ToList();
-        foreach (var pattern in Exclusions.DefaultExcludesByVersion.Skip(seen).SelectMany(version => version))
+        foreach (var pattern in platform.DefaultExcludesByVersion.Skip(seen).SelectMany(version => version))
         {
-            var expanded = Exclusions.ExpandHome(pattern, home);
-            var coversChosenFolder = ExcludePattern.Parse(expanded) is { } parsed && Folders.Any(parsed.Matches);
-            if (!excludes.Contains(expanded, StringComparer.OrdinalIgnoreCase) && !coversChosenFolder)
+            var expanded = Exclusions.ExpandHome(pattern, home, style);
+            var coversChosenFolder = ExcludePattern.Parse(expanded, style) is { } parsed && Folders.Any(parsed.Matches);
+            if (!excludes.Contains(expanded, style.Comparer) && !coversChosenFolder)
             {
                 excludes.Add(expanded);
             }
         }
 
-        return this with { Excludes = excludes, ExcludeDefaultsVersion = Exclusions.CurrentDefaultsVersion };
+        return this with { Excludes = excludes, ExcludeDefaultsVersion = platform.CurrentDefaultExcludesVersion };
     }
 }

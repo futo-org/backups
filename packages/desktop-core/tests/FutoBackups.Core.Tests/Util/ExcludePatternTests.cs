@@ -1,4 +1,5 @@
 using FutoBackups.Core.Util;
+using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Tests.Util;
 
@@ -30,7 +31,27 @@ public class ExcludePatternTests
     [InlineData(@"C:\Users\X\DOCUMENTS", @"c:\users\x\Documents\a.txt", true)]
     [InlineData(@"C:\foo\..\bar\", @"C:\bar\x", true)]
     public void MatchesLikeResticsCaseInsensitiveWindowsExcludeFilter(string pattern, string path, bool expected) =>
-        Assert.Equal(expected, ExcludePattern.Parse(pattern)!.Matches(path));
+        Assert.Equal(expected, ExcludePattern.Parse(pattern, PathStyle.Windows)!.Matches(path));
+
+    [Theory]
+    [InlineData("*.go", "/foo/bar/test.go", true)]
+    [InlineData("/foo", "/foo/bar/test.go", true)]
+    [InlineData("/Foo", "/foo/bar", false)]
+    [InlineData("**/node_modules", "/a/b/node_modules", true)]
+    [InlineData("**/node_modules", "/a/b/Node_Modules", false)]
+    [InlineData("foo/**/bar", "/x/foo/a/b/bar", true)]
+    [InlineData("/home/x/.var/app/*/cache", "/home/x/.var/app/org.gnome.Maps/cache", true)]
+    [InlineData("/home/x/.var/app/*/cache", "/home/x/.var/app/org.gnome.Maps", false)]
+    [InlineData(@"a\b", "/x/a/b", false)]
+    [InlineData(@"a\b", "/x/ab", true)]
+    [InlineData(@"report\?.txt", "/x/report?.txt", true)]
+    [InlineData(@"report\?.txt", "/x/reportA.txt", false)]
+    [InlineData(@"report\?.txt", @"/x/report\a.txt", false)]
+    [InlineData(@"[\]x]", "/y/]", true)]
+    [InlineData(@"[\\]", @"/y/\", true)]
+    [InlineData("/foo/../bar/", "/bar/x", true)]
+    public void MatchesLikeResticsCaseSensitiveUnixExcludeFilter(string pattern, string path, bool expected) =>
+        Assert.Equal(expected, ExcludePattern.Parse(pattern, PathStyle.Unix)!.Matches(path));
 
     [Theory]
     [InlineData("")]
@@ -38,5 +59,10 @@ public class ExcludePatternTests
     [InlineData("[")]
     [InlineData("[]a]")]
     [InlineData("[z-a]")]
-    public void RejectsPatternsResticWouldNotExclude(string pattern) => Assert.Null(ExcludePattern.Parse(pattern));
+    public void RejectsPatternsResticWouldNotExclude(string pattern) => Assert.Null(ExcludePattern.Parse(pattern, PathStyle.Windows));
+
+    [Theory]
+    [InlineData(@"foo\")]
+    [InlineData(@"[a\]")]
+    public void RejectsUnixPatternsEndingInAnEscape(string pattern) => Assert.Null(ExcludePattern.Parse(pattern, PathStyle.Unix));
 }

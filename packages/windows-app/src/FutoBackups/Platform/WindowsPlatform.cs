@@ -26,6 +26,8 @@ public sealed class WindowsPlatform(DispatcherQueue dispatcher, Func<nint> windo
 
     public const string BackgroundArgument = "--background";
 
+    public DesktopPlatform Desktop => DesktopPlatform.Windows;
+
     public string ComputerName => Environment.MachineName;
 
     public string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

@@ -30,7 +30,7 @@ public sealed partial class EntryRow(SnapshotEntry entry, bool showsPath, Snapsh
 
     public bool ShowsPath => showsPath;
 
-    public string DisplayPath => ResticTreePath.ToLocal(entry.Path);
+    public string DisplayPath => PathStyle.Windows.FromTreePath(entry.Path);
 
     public string Glyph => entry.IsDirectory ? Icons.Folder : Icons.Document;
 
@@ -251,7 +251,7 @@ public sealed partial class SnapshotBrowserViewModel : ObservableObject, IDispos
         IReadOnlyList<SnapshotEntry> entries;
         try
         {
-            entries = atRoot ? SnapshotListing.Roots(Snapshot.Paths) : await model.ListDirectoryAsync(Snapshot, trail[^1].Path, cancellation.Token);
+            entries = atRoot ? SnapshotListing.Roots(Snapshot.Paths, PathStyle.Windows) : await model.ListDirectoryAsync(Snapshot, trail[^1].Path, cancellation.Token);
         }
         catch (Exception error) when (!cancellation.IsCancellationRequested)
         {

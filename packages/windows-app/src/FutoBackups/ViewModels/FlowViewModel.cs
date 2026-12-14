@@ -12,6 +12,7 @@ using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Util;
 using FutoBackups.Platform;
+using FutoBackups.ResticWrapper;
 
 using Microsoft.UI.Dispatching;
 
@@ -99,7 +100,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     public FlowViewModel(AppModel model)
         : base(model)
     {
-        Bundles = FolderBundles.All.Select(bundle => new BundleChoice(new BundleItem(bundle, new FolderSelection(Known, bundle).Paths))).ToList();
+        Bundles = FolderBundles.All.Select(bundle => new BundleChoice(new BundleItem(bundle, new FolderSelection(Known, PathStyle.Windows, bundle).Paths))).ToList();
         ChooseBundle(Bundles[1]);
     }
 
@@ -369,7 +370,7 @@ public sealed partial class FlowViewModel : ModelViewModel
             foreach (var path in chosenFolders.Where(path => SizeOf(path) is FolderSize.Calculating).ToList())
             {
                 sizes[path] = new FolderSize.Calculating();
-                _ = Task.Run(() => FolderSizer.Measure(path, excludes, cancellation.Token), cancellation.Token).ContinueWith(
+                _ = Task.Run(() => FolderSizer.Measure(path, excludes, PathStyle.Windows, cancellation.Token), cancellation.Token).ContinueWith(
                     task => dispatcher.TryEnqueue(() =>
                     {
                         if (cancellation.IsCancellationRequested) return;

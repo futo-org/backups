@@ -94,6 +94,8 @@ public abstract record KeyChange
 
 public interface IPlatform
 {
+    DesktopPlatform Desktop { get; }
+
     string ComputerName { get; }
 
     string Home { get; }
@@ -148,12 +150,12 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         this.missingHelperText = missingHelperText;
         Machine = platform.Machine();
         platform.MachineChanged += () => platform.Post(Tick);
-        var loaded = AppConfig.Defaults(platform.ComputerName, platform.Home);
+        var loaded = AppConfig.Defaults(platform.ComputerName, platform.Home, platform.Desktop);
         RunRecord? interruptedRun = null;
         try
         {
-            loaded = store.Load(platform.ComputerName, platform.Home);
-            loaded = loaded.AddingNewDefaultExcludes(platform.Home, out var added);
+            loaded = store.Load(platform.ComputerName, platform.Home, platform.Desktop);
+            loaded = loaded.AddingNewDefaultExcludes(platform.Home, platform.Desktop, out var added);
             if (!platform.AllowsServerSelection && !loaded.IsProductionServer)
             {
                 loaded = loaded.SwitchingServer(AppConfig.ProductionServerUrl);
@@ -282,6 +284,10 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     [ObservableProperty] public partial StartupReportState StartupReport { get; private set; }
 
+    public DesktopPlatform Desktop => platform.Desktop;
+
+    private PathStyle Style => platform.Desktop.PathStyle;
+
     public string Home => platform.Home;
 
     public string AppVersion => platform.AppVersion;
@@ -353,8 +359,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         }
         catch (Exception error)
         {
-            var code = error is System.ComponentModel.Win32Exception windows ? windows.NativeErrorCode : error.HResult;
-            SessionLoadFailure = string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotUseCredentialManager, code);
+            SessionLoadFailure = account.Secrets.FailureMessage(error);
             return;
         }
 
@@ -550,7 +555,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     {
         if ((!force && Config.TelemetryConsentedAt is null) || sessionToken is not { } token) return;
         var serverUrl = Config.ServerUrl;
-        var log = new Telemetry().Log(summary, data ?? [], platform.AppVersion);
+        var log = new Telemetry(platform.Desktop.TelemetryClient).Log(summary, data ?? [], platform.AppVersion);
         _ = Task.Run(async () =>
         {
             try
@@ -575,7 +580,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         StartupReport = StartupReportState.Sending;
         try
         {
-            await SubmitLogAsync(Config.ServerUrl, token, new Telemetry().Log("Bootstrap error", new Dictionary<string, object?> { ["error"] = failure, ["sentByUser"] = true }, platform.AppVersion));
+            await SubmitLogAsync(Config.ServerUrl, token, new Telemetry(platform.Desktop.TelemetryClient).Log("Bootstrap error", new Dictionary<string, object?> { ["error"] = failure, ["sentByUser"] = true }, platform.AppVersion));
             StartupReport = StartupReportState.Sent;
         }
         catch (Exception)

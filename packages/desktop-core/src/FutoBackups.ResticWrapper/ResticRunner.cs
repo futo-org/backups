@@ -10,11 +10,8 @@ public interface IResticExecuting
     Task<ResticResult> RunAsync(ResticInvocation invocation, Action<string>? onLine = null, CancellationToken cancellation = default);
 }
 
-public sealed class ResticRunner(string executable) : IResticExecuting
+public sealed class ResticRunner(string executable, IReadOnlyList<string> inheritedVariables) : IResticExecuting
 {
-    private static readonly string[] InheritedVariables =
-        ["SystemRoot", "SystemDrive", "windir", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "ProgramData", "PATH", "PATHEXT", "COMPUTERNAME", "USERNAME", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"];
-
     public async Task<ResticResult> RunAsync(ResticInvocation invocation, Action<string>? onLine = null, CancellationToken cancellation = default)
     {
         cancellation.ThrowIfCancellationRequested();
@@ -38,7 +35,7 @@ public sealed class ResticRunner(string executable) : IResticExecuting
         }
 
         start.Environment.Clear();
-        foreach (var name in InheritedVariables)
+        foreach (var name in inheritedVariables)
         {
             if (Environment.GetEnvironmentVariable(name) is { } value)
             {

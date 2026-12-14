@@ -80,7 +80,7 @@ public class AppModelTests
             return Restore();
         }
 
-        public Task<IReadOnlyList<RemoteRepository>> WindowsRepositoriesAsync(AppConfig config, CancellationToken cancellation = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<RemoteRepository>> RepositoriesOfThisTypeAsync(AppConfig config, CancellationToken cancellation = default) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<RemoteRepository>> OtherRepositoriesAsync(AppConfig config, CancellationToken cancellation = default) => throw new NotSupportedException();
 
@@ -160,6 +160,8 @@ public class AppModelTests
         public void Set(SecretKey key, string value) => inner.Set(key, value);
 
         public void Delete(SecretKey key) => throw new Win32Exception(5);
+
+        public string FailureMessage(Exception error) => inner.FailureMessage(error);
     }
 
     private sealed class FailingReadStore(ISecretStore inner) : ISecretStore
@@ -171,6 +173,8 @@ public class AppModelTests
         public void Set(SecretKey key, string value) => inner.Set(key, value);
 
         public void Delete(SecretKey key) => inner.Delete(key);
+
+        public string FailureMessage(Exception error) => $"The secret store failed with {((Win32Exception)error).NativeErrorCode}.";
     }
 
     private sealed class Account(ISecretStore secrets) : IAccountService, IAccountApi
@@ -287,9 +291,11 @@ public class AppModelTests
     {
         public OwnerCheck Owner { get; set; } = OwnerCheck.Confirmed;
 
+        public DesktopPlatform Desktop { get; set; } = DesktopPlatform.Windows;
+
         public string ComputerName => "test-pc";
 
-        public string Home => @"C:\Users\test";
+        public string Home { get; set; } = @"C:\Users\test";
 
         public string AppVersion => "0.0.0";
 
@@ -363,7 +369,7 @@ public class AppModelTests
         {
             ISecretStore secrets = new InMemorySecretStore(new() { [SecretKey.AccessToken] = "token", [SecretKey.MasterKey] = EngineFixture.MasterKey });
             Account = new Account(wrapSecrets?.Invoke(secrets) ?? secrets);
-            new ConfigStore(ConfigFile).Save(AppConfig.Defaults("test-pc", @"C:\Users\test") with
+            new ConfigStore(ConfigFile).Save(AppConfig.Defaults("test-pc", @"C:\Users\test", DesktopPlatform.Windows) with
             {
                 ServerUrl = server ?? AppConfig.ProductionServerUrl,
                 RepositoryId = withRepository ? RepositoryId : null,
@@ -416,6 +422,38 @@ public class AppModelTests
         await shutdown;
 
         Assert.True(world.Engine.ScheduleReports[^1].SchedulePaused);
+    }
+
+    [Fact]
+    public void AFirstStartOnLinuxExcludesTheLinuxDefaults()
+    {
+        var world = new World();
+        world.Platform.Desktop = DesktopPlatform.Linux;
+        world.Platform.Home = "/home/test";
+        File.Delete(world.ConfigFile);
+
+        var model = world.Model();
+
+        Assert.Equal(Exclusions.Defaults("/home/test", DesktopPlatform.Linux), model.Config.Excludes);
+        Assert.Equal(DesktopPlatform.Linux.CurrentDefaultExcludesVersion, model.Config.ExcludeDefaultsVersion);
+        Assert.True(model.HasAllDefaultExclusions);
+        Assert.Same(DesktopPlatform.Linux, model.Desktop);
+    }
+
+    [Fact]
+    public void AModelOnLinuxMatchesFolderAndExclusionCase()
+    {
+        var world = new World();
+        world.Platform.Desktop = DesktopPlatform.Linux;
+        world.Platform.Home = "/home/test";
+        var model = world.Model();
+
+        model.AddFolders(["/home/test/Music", "/home/test/music", "/home/test/Music"]);
+
+        Assert.Equal([@"C:\Users\test\Documents", "/home/test/Music", "/home/test/music"], model.Config.Folders);
+        Assert.True(model.IsDefaultExclusion("/home/test/.cache"));
+        Assert.False(model.IsDefaultExclusion("/home/test/.Cache"));
+        Assert.Equal("~/Videos", model.ExclusionLabel("/home/test/Videos"));
     }
 
     [Fact]
@@ -579,7 +617,7 @@ public class AppModelTests
 
         model.Logout();
 
-        Assert.Null(new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test").ActiveRunStartedAt);
+        Assert.Null(new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).ActiveRunStartedAt);
         Assert.NotEqual(BackupStatus.Incomplete, world.Model().Config.LastRun?.Status);
     }
 
@@ -1093,7 +1131,7 @@ public class AppModelTests
     public void ABackupInterruptedByClosingTheAppIsReportedAtTheNextStart()
     {
         var world = new World();
-        var config = new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test");
+        var config = new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows);
         new ConfigStore(world.ConfigFile).Save(config with { ActiveRunStartedAt = DateTimeOffset.Now.AddHours(-1) });
 
         var model = world.Model();
@@ -1143,7 +1181,7 @@ public class AppModelTests
     }
 
     [Fact]
-    public async Task AStartWhereWindowsCannotReadTheSignInShowsTheFailureAndCanBeTriedAgain()
+    public async Task AStartWhereTheSecretStoreCannotReadTheSignInShowsItsFailureAndCanBeTriedAgain()
     {
         var world = new World(secrets => new FailingReadStore(secrets));
         var store = (FailingReadStore)world.Account.Secrets;
@@ -1152,7 +1190,7 @@ public class AppModelTests
         await model.StartAsync();
 
         Assert.False(model.SessionLoaded);
-        Assert.Equal("FUTO Backups could not use Credential Manager (error 1312).", model.StartupFailure);
+        Assert.Equal("The secret store failed with 1312.", model.StartupFailure);
 
         store.Fails = false;
         await model.StartAsync();
@@ -1193,7 +1231,7 @@ public class AppModelTests
         await model.ShutDownAsync();
 
         Assert.Equal(BackupStatus.Cancelled, model.Config.LastRun?.Status);
-        Assert.Null(new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test").ActiveRunStartedAt);
+        Assert.Null(new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).ActiveRunStartedAt);
     }
 
     [Fact]

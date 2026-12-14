@@ -1,8 +1,8 @@
-using FutoBackups.Core.Engine;
+using FutoBackups.Platform;
 
-namespace FutoBackups.Core.Tests.Engine;
+namespace FutoBackups.Windows.Tests.Platform;
 
-public class CloudOnlyScannerTests
+public class PlaceholderScannerTests
 {
     [Fact]
     public void FilesAndFoldersThatDisappearDuringTheScanAreSkippedAndTheRestIsCounted()

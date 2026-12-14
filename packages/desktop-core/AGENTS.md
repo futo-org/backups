@@ -13,30 +13,32 @@ reader would otherwise miss; these are rare. Re-read your diff and delete every 
 
 - Run everything from `packages/desktop-core` through mise: `mise run core:test` runs the unit tests,
   `core:format` fixes formatting and `core:api` regenerates the yucca-api client. mise pins the .NET SDK; building the
-  tests builds restic.exe and restic-proxy.exe first (`Helpers.targets`).
+  tests builds restic and restic-proxy for the system the build runs on first (`Helpers.targets`).
 - The .NET analyzers run at the Recommended level with warnings as errors, and formatting follows the .NET
   defaults in `.editorconfig`, so the build fails on either. `mise run core:format` fixes what it can. A rule is turned
   off only in `.editorconfig`, with the reason beside it. Keep `.editorconfig` the same as `packages/windows-app`'s.
 - Tests: xUnit v3 on Microsoft.Testing.Platform (`global.json`). `ResticIntegrationTests` run against the real
-  restic.exe from `build/helpers` and skip when it has not been built.
+  restic from `build/helpers` and skip when it has not been built. Every test passes on Windows and Linux; CI runs
+  them on both.
 
 ## Layout
 
 ```
 src/FutoBackups.Core/          library, all logic, fully unit-tested, no UI
   Api/                         the account and repository calls the app makes, over the generated client
-  Restic/                      how the app calls restic, restic-proxy over a named pipe, snapshot listings, warnings
+  Restic/                      how the app calls restic, restic-proxy over a pipe or socket pair, snapshot listings, warnings
   Util/                        display formatting, and restic's exclude matching for checks outside a backup run
-  State/                       config, secrets (Credential Manager), keys, schedule, retention, exclusions, run history
+  State/                       config, the secret store seam, keys, schedule, retention, exclusions, run history
   Engine/                      backup, restore, key rotation, deletion and reset orchestration
   Status/                      the status summary every surface shows
   Models/                      AppModel: app state and flows, the port of the macOS AppModel
   Strings/Text.resx            every interface string
-src/FutoBackups.ResticWrapper/ builders for the restic commands the app runs, the process runner and restic's JSON output
+  DesktopPlatform.cs           what differs between desktop platforms: connection type, paths, default exclusions, helpers
+src/FutoBackups.ResticWrapper/ builders for the restic commands the app runs, the process runner, restic's JSON output, path styles
 src/FutoBackups.YuccaApi/      yucca-api client generated from the OpenAPI spec (mise run core:api), server discovery, device sign-in polling
 src/FutoBackups.UpdateSigning/ update feed signatures
 tests/FutoBackups.Core.Tests/
-Helpers.targets                builds restic.exe (root restic:install task) and restic-proxy.exe before each build
+Helpers.targets                builds restic (root restic:install task) and restic-proxy for this system before each build
 ```
 
 ## Rules
@@ -45,5 +47,9 @@ Helpers.targets                builds restic.exe (root restic:install task) and 
   `mise //packages/yucca-api:sync-openapi`) and commit the result.
 - Interface text matches the macOS app word for word, with only platform nouns changed and British spelling.
 - No UI framework types here. Front ends reach the platform through `IPlatform` and the other interfaces Core defines.
+- Code only one platform can run lives in that platform's app; the restic-proxy channels (`NamedPipeChannel`,
+  `SocketPairChannel`) are the exception, so the launcher stays shared. What differs between platforms is a
+  `DesktopPlatform` value, paths through its `PathStyle`: take it from the owner (`IPlatform.Desktop`,
+  `EngineEnvironment.Platform`) or a parameter, not from `DesktopPlatform.Current`.
 - Inject time, sleep, transports, process launchers and file locations; tests never hit the network or the real
   Credential Manager.

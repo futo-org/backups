@@ -23,6 +23,7 @@ public sealed partial class BackupEngine : IBackupEngine
     }
 
     private readonly Outbox outbox;
+    private readonly Telemetry telemetry;
     private readonly Dictionary<Uri, ServerInfo> serverCache = [];
     private readonly Lock gate = new();
     private bool running;
@@ -39,6 +40,7 @@ public sealed partial class BackupEngine : IBackupEngine
     {
         Environment = environment;
         outbox = new Outbox(environment.TelemetryTimeout);
+        telemetry = new Telemetry(environment.Platform.TelemetryClient);
     }
 
     public EngineEnvironment Environment { get; }
@@ -113,7 +115,7 @@ public sealed partial class BackupEngine : IBackupEngine
     {
         if (offeringExisting && config.RepositoryId is null)
         {
-            var existing = await WindowsRepositoriesAsync(config, cancellation);
+            var existing = await RepositoriesOfThisTypeAsync(config, cancellation);
             if (existing.Count > 0 && StoredMasterKey() is { } masterKey) return new RepositorySetup.ChooseExisting(existing, masterKey);
             cancellation.ThrowIfCancellationRequested();
         }
@@ -178,7 +180,7 @@ public sealed partial class BackupEngine : IBackupEngine
             cloudOnlyScan = Task.Run(() => Environment.CloudOnlyScanner.Scan(folders, excludes, scanCancellation.Token), CancellationToken.None);
             var output = new BackupOutput();
             var result = await RunBackupCommandAsync(
-                ResticCommand.Backup(session.Context, folders, excludes, config.Host),
+                ResticCommand.Backup(session.Context, folders, excludes, config.Host, Environment.Platform),
                 session.Proxy, config.Throttle, output, onActivity, cancellation);
             summary = output.Summary;
             if (result.ExitCode == ResticExitCode.Success)
@@ -188,7 +190,7 @@ public sealed partial class BackupEngine : IBackupEngine
             else if (result.ExitCode == ResticExitCode.CouldNotReadSource)
             {
                 status = BackupStatus.Warn;
-                warnings = BackupWarnings.Collect(result.Stderr);
+                warnings = BackupWarnings.Collect(result.Stderr, Environment.Platform.PathStyle);
                 message = warnings.Summary ?? ResticOutput.LastItemError(result.Stderr) ?? output.LastError ?? ResticCommand.FailureMessage(result);
             }
             else
@@ -499,7 +501,7 @@ public sealed partial class BackupEngine : IBackupEngine
         {
             for (var index = 0; index < items.Count; index++)
             {
-                var reporter = new RestoreReporter(index + 1, items.Count, new RestoreBatch.Folder(items[index]).Name, onActivity);
+                var reporter = new RestoreReporter(index + 1, items.Count, new RestoreBatch.Folder(items[index]).Name(Style), onActivity);
                 restored.Add(await RestoreFolderAsync(items[index], snapshotId, session, reporter, restored.Names, cancellation));
             }
         }, cancellation);
@@ -507,10 +509,10 @@ public sealed partial class BackupEngine : IBackupEngine
     public Task<IReadOnlyList<string>> RestoreAsync(AppConfig config, string snapshotId, IReadOnlyList<SnapshotEntry> selection, string target, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default) =>
         RestoringAsync(config, snapshotId, selection.Count == 0, new() { ["itemCount"] = selection.Count }, support, async (session, restored) =>
         {
-            var batches = RestorePlan.Batches(selection, target);
+            var batches = RestorePlan.Batches(selection, target, Style);
             for (var index = 0; index < batches.Count; index++)
             {
-                var reporter = new RestoreReporter(index + 1, batches.Count, batches[index].Name, onActivity);
+                var reporter = new RestoreReporter(index + 1, batches.Count, batches[index].Name(Style), onActivity);
                 switch (batches[index])
                 {
                     case RestoreBatch.Folder folder:
@@ -536,7 +538,7 @@ public sealed partial class BackupEngine : IBackupEngine
         var api = Environment.MakeApi(server.ApiRoot, token);
         var data = new Dictionary<string, object?>(extraData) { ["repositoryId"] = repositoryId, ["snapshotId"] = snapshotId };
         Report(api, config, "Running repository snapshot restore", data);
-        var restored = new RestoredItems();
+        var restored = new RestoredItems(Style);
         try
         {
             await body(session, restored);
@@ -566,7 +568,7 @@ public sealed partial class BackupEngine : IBackupEngine
 
     private async Task<string> RestoreFolderAsync(RestoreItem item, string snapshotId, Session session, RestoreReporter reporter, IReadOnlySet<string> taken, CancellationToken cancellation)
     {
-        var target = RestorePlan.ClaimTarget(item, taken, Environment.CreateRestoreDirectory);
+        var target = RestorePlan.ClaimTarget(item, taken, Style, Environment.CreateRestoreDirectory);
         try
         {
             await RunRestoreAsync(ResticCommand.Restore(session.Context, snapshotId, target, item.SnapshotPath), reporter, cancellation);
@@ -583,14 +585,14 @@ public sealed partial class BackupEngine : IBackupEngine
     private async Task RestoreChildrenAsync(
         IReadOnlyList<SnapshotEntry> children, string parent, string target, string snapshotId, Session session, RestoreReporter reporter, RestoredItems restored, CancellationToken cancellation)
     {
-        var staging = RestorePlan.ClaimStaging(target, children.Select(child => RestorePlan.NameKey(child.Name)).ToHashSet(), Environment.CreateRestoreStaging);
+        var staging = RestorePlan.ClaimStaging(target, children.Select(child => RestorePlan.NameKey(child.Name, Style)).ToHashSet(), Style, Environment.CreateRestoreStaging);
         try
         {
             await RunRestoreAsync(ResticCommand.Restore(session.Context, snapshotId, staging, parent, children.Select(child => child.Name).ToList()), reporter, cancellation);
             foreach (var child in children)
             {
-                var source = Path.Combine(staging, child.Name);
-                restored.Add(RestorePlan.ClaimName(child, target, restored.Names, destination => Environment.MoveRestoredItem(source, destination)));
+                var source = Style.Combine(staging, child.Name);
+                restored.Add(RestorePlan.ClaimName(child, target, restored.Names, Style, destination => Environment.MoveRestoredItem(source, destination)));
             }
         }
         catch (Exception error)
@@ -625,13 +627,13 @@ public sealed partial class BackupEngine : IBackupEngine
         }
     }
 
-    public async Task<IReadOnlyList<RemoteRepository>> WindowsRepositoriesAsync(AppConfig config, CancellationToken cancellation = default)
+    public async Task<IReadOnlyList<RemoteRepository>> RepositoriesOfThisTypeAsync(AppConfig config, CancellationToken cancellation = default)
     {
         var token = AccessToken();
         var server = await ServerInfoAsync(config.ServerUrl, cancellation);
         var repositories = await Environment.MakeApi(server.ApiRoot, token).ListRepositoriesAsync(cancellation);
         return repositories
-            .Where(repository => repository.ConnectionType == YuccaClient.ConnectionType)
+            .Where(repository => repository.ConnectionType == Environment.Platform.ConnectionType)
             .OrderByDescending(repository => string.Equals(repository.Name, config.Host, StringComparison.OrdinalIgnoreCase))
             .ThenByDescending(repository => repository.LastBackup.HasValue)
             .ThenByDescending(repository => repository.LastBackup)
@@ -719,7 +721,7 @@ public sealed partial class BackupEngine : IBackupEngine
     internal void Report(IYuccaRepositoryApi api, AppConfig config, string summary, Dictionary<string, object?> data)
     {
         if (config.TelemetryConsentedAt is null) return;
-        var log = Environment.Telemetry.Log(summary, data, Environment.AppVersion);
+        var log = telemetry.Log(summary, data, Environment.AppVersion);
         outbox.Enqueue(deadline => api.SubmitStructuredLogAsync(log, deadline));
     }
 
@@ -730,6 +732,8 @@ public sealed partial class BackupEngine : IBackupEngine
     }
 
     private IResticExecuting Restic => support is { } sink ? new RecordingRestic(Environment.Restic, sink) : Environment.Restic;
+
+    private PathStyle Style => Environment.Platform.PathStyle;
 
     internal IDisposable Claim(ISupportLogSink? support = null)
     {

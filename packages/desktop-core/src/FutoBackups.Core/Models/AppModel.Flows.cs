@@ -159,7 +159,7 @@ public sealed partial class AppModel
         if (engine is null) return missingHelperText ?? SetupIncomplete;
         try
         {
-            var repositories = await engine.WindowsRepositoriesAsync(Config);
+            var repositories = await engine.RepositoriesOfThisTypeAsync(Config);
             var storedKey = HasMasterKey ? engine.StoredMasterKey() : null;
             if (generation != onboardingGeneration || !HasSession) return null;
             if (repositories.Count == 0)
@@ -381,7 +381,7 @@ public sealed partial class AppModel
             var previous = latest.Paths.Where(path => Directory.Exists(path) || File.Exists(path)).ToList();
             if (previous.Count > 0)
             {
-                UpdateConfig(config => config.CompletingOnboarding(previous, DateTimeOffset.Now));
+                UpdateConfig(config => config.CompletingOnboarding(previous, DateTimeOffset.Now, Style));
                 ReportRepositoryChange();
             }
         }
@@ -589,7 +589,7 @@ public sealed partial class AppModel
 
     public void FinishOnboarding(IReadOnlyList<string> folders, RetentionPreset retention, bool backUpNow)
     {
-        UpdateConfig(config => config.CompletingOnboarding(folders, DateTimeOffset.Now) with { Retention = retention.Retention() });
+        UpdateConfig(config => config.CompletingOnboarding(folders, DateTimeOffset.Now, Style) with { Retention = retention.Retention() });
         RecomputeNextRun();
         ReportRepositoryChange();
         if (backUpNow)
@@ -811,7 +811,7 @@ public sealed partial class AppModel
 
     public void RestoreSnapshot(Snapshot snapshot, string target) =>
         StartRestore((engine, config, onActivity, support, cancellation) =>
-            engine.RestoreAsync(config, snapshot.Id, RestorePlan.Items(snapshot.Paths, target), onActivity, support, cancellation));
+            engine.RestoreAsync(config, snapshot.Id, RestorePlan.Items(snapshot.Paths, target, Style), onActivity, support, cancellation));
 
     public void RestoreSelection(Snapshot snapshot, IReadOnlyList<SnapshotEntry> selection, string target) =>
         StartRestore((engine, config, onActivity, support, cancellation) =>
@@ -1049,7 +1049,7 @@ public sealed partial class AppModel
         try
         {
             var api = await account.ClientAsync(Config.ServerUrl, sessionToken, cancellation.Token);
-            var telemetry = Config.TelemetryConsentedAt is not null ? new Telemetry() : null;
+            var telemetry = Config.TelemetryConsentedAt is not null ? new Telemetry(platform.Desktop.TelemetryClient) : null;
             var deletion = new Core.Engine.BackupDeletion(api, platform.OpenAsync, telemetry, platform.AppVersion);
             var result = await deletion.RunAsync(repositoryId, step =>
             {
@@ -1145,7 +1145,7 @@ public sealed partial class AppModel
         StructuredLog? log = null;
         if (Config.TelemetryConsentedAt is not null)
         {
-            log = new Telemetry().Log("Unlink this PC", Config.RepositoryId is { } id ? new Dictionary<string, object?> { ["repositoryId"] = id } : [], platform.AppVersion);
+            log = new Telemetry(platform.Desktop.TelemetryClient).Log("Unlink this PC", Config.RepositoryId is { } id ? new Dictionary<string, object?> { ["repositoryId"] = id } : [], platform.AppVersion);
         }
 
         var failed = await new PcReset(files, account.Secrets).RunAsync(api, log);
@@ -1164,7 +1164,7 @@ public sealed partial class AppModel
         sessionGeneration++;
         onboardingGeneration++;
         loginGeneration++;
-        Config = AppConfig.Defaults(platform.ComputerName, platform.Home);
+        Config = AppConfig.Defaults(platform.ComputerName, platform.Home, platform.Desktop);
         Account = null;
         Login = new LoginState.Idle();
         FinishOperation();

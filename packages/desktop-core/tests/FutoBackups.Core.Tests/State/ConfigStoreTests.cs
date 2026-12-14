@@ -19,20 +19,20 @@ public sealed class ConfigStoreTests : IDisposable
     [Fact]
     public void AMissingFileLoadsTheDefaults()
     {
-        var config = new ConfigStore(FilePath).Load("pc", Home);
+        var config = new ConfigStore(FilePath).Load("pc", Home, DesktopPlatform.Windows);
 
         Assert.Equal("pc", config.Host);
-        Assert.Equal(Exclusions.Defaults(Home), config.Excludes);
+        Assert.Equal(Exclusions.Defaults(Home, DesktopPlatform.Windows), config.Excludes);
     }
 
     [Fact]
     public void ASavedConfigLoadsBackTheSame()
     {
         var store = new ConfigStore(FilePath);
-        var saved = AppConfig.Defaults("pc", Home) with { RepositoryId = "repo-1", Folders = [@"C:\Data"], Throttle = new Throttle(2048, "22:00-06:00") };
+        var saved = AppConfig.Defaults("pc", Home, DesktopPlatform.Windows) with { RepositoryId = "repo-1", Folders = [@"C:\Data"], Throttle = new Throttle(2048, "22:00-06:00") };
 
         store.Save(saved);
-        var loaded = store.Load("other", Home);
+        var loaded = store.Load("other", Home, DesktopPlatform.Windows);
 
         Assert.Equal("repo-1", loaded.RepositoryId);
         Assert.Equal([@"C:\Data"], loaded.Folders);
@@ -47,7 +47,7 @@ public sealed class ConfigStoreTests : IDisposable
         Directory.CreateDirectory(directory);
         File.WriteAllText(FilePath, "null");
 
-        Assert.Throws<JsonException>(() => new ConfigStore(FilePath).Load("pc", Home));
+        Assert.Throws<JsonException>(() => new ConfigStore(FilePath).Load("pc", Home, DesktopPlatform.Windows));
     }
 
     [Fact]

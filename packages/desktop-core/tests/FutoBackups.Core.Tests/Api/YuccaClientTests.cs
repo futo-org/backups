@@ -33,16 +33,18 @@ public class YuccaClientTests
         Assert.False(Assert.Single(http.Requests).Headers.ContainsKey("Cookie"));
     }
 
-    [Fact]
-    public async Task WaitingForTheTokenSignsInAsAWindowsConnection()
+    [Theory]
+    [InlineData("windows")]
+    [InlineData("linux")]
+    public async Task WaitingForTheTokenSignsInAsTheGivenConnectionType(string connectionType)
     {
         var http = new FakeHttp().Respond(200, new { status = "SUCCESS", accessToken = "token" });
         var client = new YuccaClient(Root, http.Client(), sleep: (_, _) => Task.CompletedTask);
 
-        var token = await client.WaitForTokenAsync(new DeviceAuthorization("device", "ABCD-EFGH", "https://futo.cloud/device", null, 600, 5), "SAM-DESKTOP", TestContext.Current.CancellationToken);
+        var token = await client.WaitForTokenAsync(new DeviceAuthorization("device", "ABCD-EFGH", "https://futo.cloud/device", null, 600, 5), connectionType, "SAM-DESKTOP", TestContext.Current.CancellationToken);
 
         Assert.Equal("token", token);
-        Assert.Contains("\"connectionType\":\"windows\"", Assert.Single(http.Requests).Body, StringComparison.Ordinal);
+        Assert.Contains($"\"connectionType\":\"{connectionType}\"", Assert.Single(http.Requests).Body, StringComparison.Ordinal);
     }
 
     [Fact]

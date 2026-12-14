@@ -11,9 +11,9 @@ reader would otherwise miss; these are rare. Re-read your diff and delete every 
 ## Tooling
 
 - Run everything from `packages/windows-app` through mise: `mise run win:build` builds the app for this machine,
-  `win:check` builds it and runs the shared engine tests, `win:mock` runs the app against simulated services and
-  `win:format` fixes formatting. mise pins the .NET SDK and Go; building the app builds restic.exe and
-  restic-proxy.exe first.
+  `win:test` runs the platform service tests, `win:check` builds the app and runs those and the shared engine tests,
+  `win:mock` runs the app against simulated services and `win:format` fixes formatting. mise pins the .NET SDK and Go;
+  building the app builds restic.exe and restic-proxy.exe first.
 - The engine, the restic wrapper, the yucca-api client and their tests live in `packages/desktop-core`, which has its
   own AGENTS.md. Changes there reach every desktop app that builds on it.
 - The .NET analyzers run at the Recommended level with warnings as errors, and formatting follows the .NET
@@ -27,8 +27,10 @@ reader would otherwise miss; these are rare. Re-read your diff and delete every 
 src/FutoBackups/            WinUI app (thin; logic stays in packages/desktop-core)
   ViewModels/               one view model per page, built on AppModel
   Pages/, Controls/         XAML views
-  Platform/                 notifications, start at login, Windows Hello and password checks, pickers
+  Platform/                 notifications, start at login, Windows Hello and password checks, pickers, Credential Manager,
+                            known folders, OneDrive placeholders, the update feed
   Mock/                     simulated engine and account for --mock
+tests/FutoBackups.Windows.Tests/  xUnit v3 tests of the Platform/ classes that need no WinUI, compiled from linked sources
 packaging/                  the update feed's public key
 scripts/                    release, signing, update keys, formatting
 ```

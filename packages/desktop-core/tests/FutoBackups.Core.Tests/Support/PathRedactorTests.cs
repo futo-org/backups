@@ -113,7 +113,7 @@ public class PathRedactorTests
     [Fact]
     public void TelemetryLogsStripUrlCredentialsAndPathsAndNameTheClient()
     {
-        var log = new Telemetry(Redactor).Log("Backup finished", new Dictionary<string, object?> { ["error"] = @"Get http://repo:secret-token@127.0.0.1:50000/config: open C:\Users\me\a.txt: denied" }, "1.0.0");
+        var log = new Telemetry("windows", Redactor).Log("Backup finished", new Dictionary<string, object?> { ["error"] = @"Get http://repo:secret-token@127.0.0.1:50000/config: open C:\Users\me\a.txt: denied" }, "1.0.0");
         var error = (string)log.Data["error"]!;
         Assert.DoesNotContain("secret-token", error);
         Assert.DoesNotContain("Users", error);
@@ -135,7 +135,7 @@ public class PathRedactorTests
             thrown = caught;
         }
 
-        var log = new Telemetry(Redactor).Log("Unhandled error", new Dictionary<string, object?> { ["error"] = thrown }, "1.0.0");
+        var log = new Telemetry("windows", Redactor).Log("Unhandled error", new Dictionary<string, object?> { ["error"] = thrown }, "1.0.0");
 
         var error = Assert.IsType<Dictionary<string, object?>>(log.Data["error"]);
         Assert.Equal("InvalidOperationException", error["type"]);

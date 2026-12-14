@@ -1,4 +1,5 @@
 using FutoBackups.Core.Restic;
+using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Tests.Restic;
 
@@ -37,7 +38,7 @@ public class BackupWarningsTests
             not json at all
             """;
 
-        var warnings = BackupWarnings.Collect(stderr);
+        var warnings = BackupWarnings.Collect(stderr, PathStyle.Windows);
 
         Assert.Equal([new BackupWarning(@"C:\Data\locked.db", "The process cannot access the file")], warnings.Items);
         Assert.Equal("FUTO Backups could not back up 1 file.", warnings.Summary);
@@ -46,7 +47,7 @@ public class BackupWarningsTests
     [Fact]
     public void ChosenFoldersThatAreMissingOrUnreadableAreReportedToo()
     {
-        var warnings = BackupWarnings.Collect("D:\\Gone does not exist, skipping\r\nE:\\Locked cannot be accessed, skipping\r\n");
+        var warnings = BackupWarnings.Collect("D:\\Gone does not exist, skipping\r\nE:\\Locked cannot be accessed, skipping\r\n", PathStyle.Windows);
 
         Assert.Equal([new BackupWarning(@"D:\Gone", "Does not exist"), new BackupWarning(@"E:\Locked", "Cannot be accessed")], warnings.Items);
     }
@@ -59,10 +60,24 @@ public class BackupWarningsTests
             {"message_type":"error","error":{"message":"read failed"},"during":"archival","item":"c:\\A.TXT"}
             """;
 
-        var warnings = BackupWarnings.Collect(stderr);
+        var warnings = BackupWarnings.Collect(stderr, PathStyle.Windows);
 
         Assert.Equal(1, warnings.Total);
         Assert.Equal("Read failed", Assert.Single(warnings.Items).Reason);
+    }
+
+    [Fact]
+    public void OnUnixFilesDifferingOnlyInCaseAreSeparateWarnings()
+    {
+        var stderr = """
+            {"message_type":"error","error":{"message":"lstat failed"},"during":"scan","item":"/home/sam/a.txt"}
+            {"message_type":"error","error":{"message":"read failed"},"during":"archival","item":"/home/sam/A.TXT"}
+            """;
+
+        var warnings = BackupWarnings.Collect(stderr, PathStyle.Unix);
+
+        Assert.Equal(2, warnings.Total);
+        Assert.Equal(["Lstat failed", "Read failed"], warnings.Items.Select(item => item.Reason));
     }
 
     [Fact]
@@ -70,7 +85,7 @@ public class BackupWarningsTests
     {
         var stderr = string.Join('\n', Enumerable.Range(1, 5).Select(index => $$"""{"message_type":"error","error":{"message":"denied"},"item":"C:\\f{{index}}"}"""));
 
-        var warnings = BackupWarnings.Collect(stderr, limit: 2);
+        var warnings = BackupWarnings.Collect(stderr, PathStyle.Windows, limit: 2);
 
         Assert.Equal(5, warnings.Total);
         Assert.Equal(2, warnings.Items.Count);
@@ -79,5 +94,5 @@ public class BackupWarningsTests
     }
 
     [Fact]
-    public void NoWarningsHaveNoSummary() => Assert.Null(BackupWarnings.Collect(string.Empty).Summary);
+    public void NoWarningsHaveNoSummary() => Assert.Null(BackupWarnings.Collect(string.Empty, PathStyle.Windows).Summary);
 }

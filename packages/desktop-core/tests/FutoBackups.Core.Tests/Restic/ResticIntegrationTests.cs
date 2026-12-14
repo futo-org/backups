@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.InteropServices;
 
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
@@ -15,10 +14,7 @@ public sealed class ResticIntegrationTests : IDisposable
 
     public ResticIntegrationTests()
     {
-        var arch = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64";
-        var executable = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "build", "helpers", arch, "restic.exe"));
-        Assert.SkipUnless(File.Exists(executable), "Build the test project to build restic first.");
-        runner = new ResticRunner(executable);
+        runner = BuiltHelpers.Restic();
         context = new ResticContext(Path.Combine(root, "repo"), "test-password", Path.Combine(root, "cache"), 2);
     }
 
@@ -50,14 +46,16 @@ public sealed class ResticIntegrationTests : IDisposable
         await runner.RunAsync(invocation, onLine, TestContext.Current.CancellationToken);
 
     [Fact]
-    public async Task BackupListsAndRestoresWindowsPathsThroughTheTreePathForm()
+    public async Task BackupListsAndRestoresThisSystemsPathsThroughTheTreePathForm()
     {
-        var source = Source(("Notes.txt", "hello"), (@"Photos\Holiday [2026].jpg", "jpg"), (@"Cache\skip.tmp", "tmp"), (@"node_modules\x.js", "js"));
+        var platform = DesktopPlatform.Current;
+        var source = Source(("Notes.txt", "hello"), (Path.Combine("Photos", "Holiday [2026].jpg"), "jpg"), (Path.Combine("Cache", "skip.tmp"), "tmp"), (Path.Combine("node_modules", "x.js"), "js"));
         var initialized = await Run(ResticCommand.Initialize(context));
         Assert.Equal(ResticExitCode.Success, initialized.ExitCode);
 
         var progress = new List<ResticMessage>();
-        var backup = await Run(ResticCommand.Backup(context, [source], [@"**\NODE_MODULES", Path.Combine(source, "cache")], "test-pc"), line => progress.Add(ResticOutput.ParseLine(line)));
+        string[] excludes = platform.PathStyle.IgnoresCase ? [@"**\NODE_MODULES", Path.Combine(source, "cache")] : ["**/node_modules", Path.Combine(source, "Cache")];
+        var backup = await Run(ResticCommand.Backup(context, [source], excludes, "test-pc", platform), line => progress.Add(ResticOutput.ParseLine(line)));
         Assert.Equal(ResticExitCode.Success, backup.ExitCode);
         var summary = Assert.Single(progress.OfType<ResticMessage.Summary>()).Value;
         Assert.Equal(2, summary.TotalFilesProcessed);
@@ -66,8 +64,8 @@ public sealed class ResticIntegrationTests : IDisposable
         var snapshots = ResticOutput.ParseSnapshots(snapshotsResult.Stdout);
         var snapshot = Assert.Single(snapshots);
         Assert.Equal("test-pc", snapshot.Hostname);
-        var treeRoot = ResticTreePath.FromLocal(source);
-        Assert.Equal(treeRoot, Assert.Single(SnapshotListing.Roots(snapshot.Paths)).Path);
+        var treeRoot = platform.PathStyle.ToTreePath(source);
+        Assert.Equal(treeRoot, Assert.Single(SnapshotListing.Roots(snapshot.Paths, platform.PathStyle)).Path);
 
         var listResult = await Run(ResticCommand.Ls(context, snapshot.Id, treeRoot));
         var listing = SnapshotListing.Parse(listResult.Stdout, treeRoot);
@@ -88,17 +86,56 @@ public sealed class ResticIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task UnixExcludesLeaveOutWhatTheAppSaysTheyExclude()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows file names cannot hold a backslash or a wildcard.");
+        string[] names = ["report?.txt", "reportA.txt", @"report\a.txt", "[draft].txt", "Draft.txt"];
+        var source = Source(names.Select(name => (name, name)).ToArray());
+        string[] excludes = [@"report\?.txt", Exclusions.PatternForPath(Path.Combine(source, "[draft].txt"), PathStyle.Unix), "draft.txt"];
+        await Run(ResticCommand.Initialize(context));
+        await Run(ResticCommand.Backup(context, [source], excludes, "test-pc", DesktopPlatform.Linux));
+        var snapshotsResult = await Run(ResticCommand.Snapshots(context));
+        var snapshot = ResticOutput.ParseSnapshots(snapshotsResult.Stdout)[0];
+        var target = Path.Combine(root, "Restored");
+
+        await Run(ResticCommand.Restore(context, snapshot.Id, target, PathStyle.Unix.ToTreePath(source)));
+
+        var restored = Directory.EnumerateFiles(target).Select(Path.GetFileName).ToHashSet();
+        Assert.Equal(["Draft.txt", "reportA.txt", @"report\a.txt"], restored.Order(StringComparer.Ordinal));
+        Assert.All(names, name => Assert.Equal(!restored.Contains(name), Exclusions.IsExcluded(Path.Combine(source, name), excludes, PathStyle.Unix)));
+    }
+
+    [Fact]
+    public async Task LinuxDefaultsExcludeFromAHomeFolderWithABackslash()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows file names cannot hold a backslash.");
+        var home = Path.Combine(root, @"a\b");
+        Directory.CreateDirectory(Path.Combine(home, ".cache"));
+        File.WriteAllText(Path.Combine(home, ".cache", "f"), "cache");
+        File.WriteAllText(Path.Combine(home, "keep.txt"), "keep");
+        await Run(ResticCommand.Initialize(context));
+        await Run(ResticCommand.Backup(context, [home], Exclusions.Defaults(home, DesktopPlatform.Linux), "test-pc", DesktopPlatform.Linux));
+        var snapshotsResult = await Run(ResticCommand.Snapshots(context));
+        var snapshot = ResticOutput.ParseSnapshots(snapshotsResult.Stdout)[0];
+        var target = Path.Combine(root, "Restored");
+
+        await Run(ResticCommand.Restore(context, snapshot.Id, target, PathStyle.Unix.ToTreePath(home)));
+
+        Assert.Equal(["keep.txt"], Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(target, path)));
+    }
+
+    [Fact]
     public async Task RestoreNeverOverwritesAnExistingFile()
     {
         var source = Source(("a.txt", "from backup"), ("b.txt", "only in backup"));
         await Run(ResticCommand.Initialize(context));
-        await Run(ResticCommand.Backup(context, [source], [], "test-pc"));
+        await Run(ResticCommand.Backup(context, [source], [], "test-pc", DesktopPlatform.Current));
         var snapshotsResult = await Run(ResticCommand.Snapshots(context));
         var snapshot = ResticOutput.ParseSnapshots(snapshotsResult.Stdout)[0];
         var target = Directory.CreateDirectory(Path.Combine(root, "Existing")).FullName;
         File.WriteAllText(Path.Combine(target, "a.txt"), "mine");
 
-        var restore = await Run(ResticCommand.Restore(context, snapshot.Id, target, ResticTreePath.FromLocal(source)));
+        var restore = await Run(ResticCommand.Restore(context, snapshot.Id, target, PathStyle.Current.ToTreePath(source)));
 
         Assert.Equal(ResticExitCode.Success, restore.ExitCode);
         Assert.Equal("mine", File.ReadAllText(Path.Combine(target, "a.txt")));
@@ -113,10 +150,10 @@ public sealed class ResticIntegrationTests : IDisposable
         for (var index = 0; index < 3; index++)
         {
             File.WriteAllText(Path.Combine(source, "a.txt"), index.ToString(CultureInfo.InvariantCulture));
-            await Run(ResticCommand.Backup(context, [source], [], "test-pc"));
+            await Run(ResticCommand.Backup(context, [source], [], "test-pc", DesktopPlatform.Current));
         }
 
-        await Run(ResticCommand.Backup(context, [source], [], "other-pc"));
+        await Run(ResticCommand.Backup(context, [source], [], "other-pc", DesktopPlatform.Current));
         var forget = ResticCommand.Forget(context, "test-pc", RetentionPreset.LatestTwo.Retention())!;
         var forgotten = await Run(forget);
         Assert.Equal(ResticExitCode.Success, forgotten.ExitCode);
