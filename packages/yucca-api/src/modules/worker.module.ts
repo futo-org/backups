@@ -21,6 +21,7 @@ import { MeterRepository } from 'src/repositories/meter.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { RgwFleetRepository } from 'src/repositories/rgwFleet.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
+import { TicketRepository } from 'src/repositories/ticket.repository.js';
 import { TopologyRepository } from 'src/repositories/topology.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
@@ -35,6 +36,7 @@ import { BillingUsageJobService } from 'src/services/worker/billingUsageJob.serv
 import { EmailSchedulerService } from 'src/services/worker/emailScheduler.service.js';
 import { InviteMetricsService } from 'src/services/worker/inviteMetrics.service.js';
 import { MetricsService } from 'src/services/worker/metrics.service.js';
+import { TicketCleanupService } from 'src/services/worker/ticketCleanup.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 
 export const imports = [KyselyModule.forRoot(getKyselyConfig()), ScheduleModule.forRoot()];
@@ -73,6 +75,8 @@ export const providers = [
   EmailSuppressionRepository,
   EmailService,
   EmailSchedulerService,
+  TicketRepository,
+  TicketCleanupService,
   { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
 ];
 
