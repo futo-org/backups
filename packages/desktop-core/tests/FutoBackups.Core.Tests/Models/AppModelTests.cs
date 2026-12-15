@@ -235,6 +235,70 @@ public class AppModelTests
     }
 
     [Fact]
+    public void AnAddedFolderIsSavedAsTheFolderThePlatformResolvesItTo()
+    {
+        var world = new AppWorld();
+        world.Platform.Desktop = DesktopPlatform.Linux;
+        world.Platform.Home = "/home/test";
+        world.Platform.LinkTargets["/home/test/Music"] = "/mnt/data/Music";
+        var model = world.Model();
+
+        model.AddFolders(["/home/test/Music", "/mnt/data/Music"]);
+
+        Assert.Equal([@"C:\Users\test\Documents", "/mnt/data/Music"], model.Config.Folders);
+    }
+
+    [Theory]
+    [InlineData("windows", @"C:\Users\test", @"C:\Users\test\Documents", "documents", @"~\Documents\Old", @"C:\Users\test\Documents\Taxes")]
+    [InlineData("unix", "/home/test", "/home/test/Documents", "Documents", "~/Documents/Old", "/home/test/Documents/Taxes")]
+    public void AnExclusionThatWouldLeaveOutAChosenFolderIsRefused(string style, string home, string folder, string name, string inside, string insidePath)
+    {
+        var world = new AppWorld();
+        world.Platform.Desktop = style == "windows" ? DesktopPlatform.Windows : DesktopPlatform.Linux;
+        world.Platform.Home = home;
+        var model = world.Model();
+        model.UpdateConfig(config => config with { Folders = [folder], Excludes = [] });
+
+        Assert.Equal(Text.OverviewInFoldersToolTip, model.AddExclusionPattern("~"));
+        Assert.Equal(Text.OverviewInFoldersToolTip, model.AddExclusionPattern(folder));
+        Assert.Equal(Text.OverviewInFoldersToolTip, model.AddExclusionPattern(name));
+        Assert.Equal(Text.OverviewInFoldersToolTip, model.AddExclusionPattern("*"));
+        Assert.Null(model.LastError);
+        model.AddExcludedPaths([home]);
+        Assert.Equal(Text.OverviewInFoldersToolTip, model.LastError);
+        model.LastError = null;
+        model.AddExcludedPaths([insidePath, folder]);
+        Assert.Equal(Text.OverviewInFoldersToolTip, model.LastError);
+        Assert.Empty(model.Config.Excludes);
+
+        model.LastError = null;
+        Assert.Null(model.AddExclusionPattern(inside));
+        model.AddExcludedPaths([insidePath]);
+
+        Assert.Null(model.LastError);
+        Assert.Equal(2, model.Config.Excludes.Count);
+    }
+
+    [Fact]
+    public void RestoringTheBuiltInExclusionsLeavesOutOnesThatWouldCoverAChosenFolder()
+    {
+        var world = new AppWorld();
+        world.Platform.Desktop = DesktopPlatform.Linux;
+        world.Platform.Home = "/home/test";
+        var model = world.Model();
+        model.UpdateConfig(config => config with { Folders = ["/home/test/Documents", "/home/test/.cache/keep"], Excludes = [] });
+        Assert.False(model.HasAllDefaultExclusions);
+
+        model.RestoreDefaultExclusions();
+
+        Assert.DoesNotContain("/home/test/.cache", model.Config.Excludes);
+        Assert.Contains("/home/test/.local/share/Trash", model.Config.Excludes);
+        Assert.True(model.HasAllDefaultExclusions);
+        Assert.True(Exclusions.IsExcluded("/home/test/Documents/node_modules", model.Config.Excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded("/home/test/.cache/keep", model.Config.Excludes, PathStyle.Unix));
+    }
+
+    [Fact]
     public async Task ABackupThatFailsAtOnceLeavesTheAppReadyForTheNextOne()
     {
         var world = new AppWorld();

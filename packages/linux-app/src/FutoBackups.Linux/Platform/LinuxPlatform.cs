@@ -24,6 +24,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
     private readonly WindowHost host;
     private readonly Func<string> keepAwakeReason;
     private readonly AutostartEntry autostart;
+    private readonly string appState;
     private readonly MachineProbe probe;
     private readonly SleepInhibitor inhibitor;
     private readonly SnapshotHelper helper;
@@ -44,6 +45,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
         this.host = host;
         this.keepAwakeReason = keepAwakeReason;
         Home = directories.Home;
+        appState = directories.AppState;
         autostart = new AutostartEntry(directories.Autostart, LinuxApp.Id, Environment.ProcessPath ?? "futo-backups");
         probe = new MachineProbe(new UPower(system), new NetworkManager(system));
         inhibitor = new SleepInhibitor(new Logind(system));
@@ -64,6 +66,10 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
     }
 
     public DesktopPlatform Desktop => DesktopPlatform.Linux;
+
+    public IReadOnlyList<string> NormalizedFolders(IEnumerable<string> paths) => NativePath.Folders(paths, Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR"));
+
+    public IReadOnlyList<string> MandatoryExcludedPaths(IReadOnlyList<string> folders) => StateFolderExclusions.Paths(appState, folders);
 
     public string ComputerName { get; }
 

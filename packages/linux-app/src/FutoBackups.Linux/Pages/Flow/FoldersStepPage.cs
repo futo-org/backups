@@ -91,7 +91,7 @@ public sealed class FoldersStepPage : IFlowPage
         skips.SetWrap(true);
         var addRow = FormPage.Row(12, add, skips);
 
-        var error = scaffold.Error(flow, [nameof(FlowViewModel.ShowsFolderError)], () => flow.ShowsFolderError ? Text.FlowChooseAtLeastOneFolder : null);
+        var error = scaffold.Error(flow, [nameof(FlowViewModel.FolderError)], () => flow.FolderError);
         var proceed = FormPage.Pill(Text.CommonContinue, suggested: true);
         bindings.Command(proceed, flow.FoldersContinueCommand, extra: () => !flow.ChooseOtherFoldersCommand.IsRunning, extraSource: flow.ChooseOtherFoldersCommand, extraNames: [nameof(IAsyncRelayCommand.IsRunning)]);
 

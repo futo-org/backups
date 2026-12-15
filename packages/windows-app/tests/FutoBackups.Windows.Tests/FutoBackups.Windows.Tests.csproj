@@ -24,7 +24,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\..\src\FutoBackups\Pages\HistoryPage.xaml;..\..\src\FutoBackups\Pages\History\SnapshotBrowser.xaml" Link="Pages\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\FutoBackups\Pages\Flow\FlowPage.xaml;..\..\src\FutoBackups\Pages\HistoryPage.xaml;..\..\src\FutoBackups\Pages\History\SnapshotBrowser.xaml" Link="Pages\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

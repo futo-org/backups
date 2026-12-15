@@ -113,6 +113,10 @@ internal sealed class MockPlatform(IPlatform platform, bool usePlatformInteracti
 
     public IDisposable KeepAwake() => platform.KeepAwake();
 
+    public IReadOnlyList<string> NormalizedFolders(IEnumerable<string> paths) => platform.NormalizedFolders(paths);
+
+    public IReadOnlyList<string> MandatoryExcludedPaths(IReadOnlyList<string> folders) => platform.MandatoryExcludedPaths(folders);
+
     public event Action? MachineChanged
     {
         add => platform.MachineChanged += value;

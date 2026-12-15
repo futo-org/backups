@@ -55,6 +55,25 @@ public static partial class Exclusions
             ? excluded && ExcludePattern.Parse(exclude[1..], style)?.Matches(path) != true
             : excluded || ExcludePattern.Parse(exclude, style)?.Matches(path) == true);
 
+    internal static bool ExcludesFolderContents(string folder, IReadOnlyList<string> excludes, PathStyle style)
+    {
+        if (IsExcluded(folder, excludes, style)) return true;
+        for (var index = excludes.Count - 1; index >= 0; index--)
+        {
+            var pattern = excludes[index];
+            if (pattern.StartsWith('!'))
+            {
+                if (ExcludePattern.Parse(pattern[1..], style)?.MayMatchChildOf(folder) == true) return false;
+            }
+            else if (ExcludePattern.Parse(pattern, style)?.MatchesEverythingIn(folder) == true)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static List<string> Excluding(IReadOnlyList<string> paths, IReadOnlyList<string> excludes, PathStyle style)
     {
         var result = excludes.ToList();
@@ -68,11 +87,22 @@ public static partial class Exclusions
         return result;
     }
 
-    public static bool WouldExcludeAnyFolder(string path, IReadOnlyList<string> folders, PathStyle style) =>
-        ExcludePattern.Parse(PatternForPath(path, style), style) is { } exclusion && folders.Any(exclusion.Matches);
+    public static List<string> EndingWith(IEnumerable<string> paths, IReadOnlyList<string> excludes, PathStyle style)
+    {
+        var always = paths.Select(path => PatternForPath(path, style)).Distinct(style.Comparer).ToList();
+        return [.. excludes.Where(pattern => !always.Contains(pattern, style.Comparer)), .. always];
+    }
 
-    public static List<string> RestoringDefaults(IReadOnlyList<string> excludes, string home, DesktopPlatform platform) =>
-        Defaults(home, platform).Where(pattern => !excludes.Contains(pattern, platform.PathStyle.Comparer)).Concat(excludes).ToList();
+    public static bool CoversAnyFolder(string pattern, IReadOnlyList<string> folders, PathStyle style) =>
+        ExcludePattern.Parse(pattern, style) is { } exclusion && folders.Any(exclusion.MatchesEverythingIn);
+
+    public static bool WouldExcludeAnyFolder(string path, IReadOnlyList<string> folders, PathStyle style) => CoversAnyFolder(PatternForPath(path, style), folders, style);
+
+    public static IEnumerable<string> RestorableDefaults(IReadOnlyList<string> folders, string home, DesktopPlatform platform) =>
+        Defaults(home, platform).Where(pattern => !CoversAnyFolder(pattern, folders, platform.PathStyle));
+
+    public static List<string> RestoringDefaults(IReadOnlyList<string> excludes, IReadOnlyList<string> folders, string home, DesktopPlatform platform) =>
+        RestorableDefaults(folders, home, platform).Where(pattern => !excludes.Contains(pattern, platform.PathStyle.Comparer)).Concat(excludes).ToList();
 
     public static string Label(string pattern, string home, PathStyle style)
     {

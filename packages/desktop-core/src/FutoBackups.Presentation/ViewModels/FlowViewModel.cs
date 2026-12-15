@@ -97,6 +97,8 @@ public sealed partial class FlowViewModel : ModelViewModel
     private readonly Dictionary<string, FolderSize> sizes;
     private readonly List<string> chosenFolders = [];
     private CancellationTokenSource? sizing;
+    private int bundleSelection;
+    private string? folderExclusionError;
     private string? shownSaveKey;
     private RecoveryKeyStep? saveKeyReadFor;
     private RecoveryKeyStep? saveKeyReading;
@@ -116,8 +118,9 @@ public sealed partial class FlowViewModel : ModelViewModel
         this.shell = shell;
         CheckForUpdates = updater.AutomaticChecksByDefault;
         sizes = new Dictionary<string, FolderSize>(Style.Comparer);
-        Bundles = FolderBundles.All.Select(bundle => new BundleChoice(new BundleItem(bundle, new FolderSelection(known, Style, bundle).Paths))).ToList();
-        ChooseBundle(Bundles[1]);
+        Func<string, bool>? isDirectory = UsesAsyncFolderSelection ? _ => true : null;
+        Bundles = FolderBundles.All.Select(bundle => new BundleChoice(new BundleItem(bundle, new FolderSelection(known, Style, bundle, isDirectory).Paths))).ToList();
+        _ = ChooseBundleAsync(Bundles[1]);
         ReadSaveKeyOnEntry();
     }
 
@@ -279,7 +282,12 @@ public sealed partial class FlowViewModel : ModelViewModel
     public partial IReadOnlyList<ChosenFolder> ChosenFolders { get; private set; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FolderError), nameof(HasFolderError))]
     public partial bool ShowsFolderError { get; private set; }
+
+    public string? FolderError => folderExclusionError ?? (ShowsFolderError ? Text.FlowChooseAtLeastOneFolder : null);
+
+    public bool HasFolderError => FolderError is not null;
 
     public string ChoiceTotal => FolderSizer.TotalText(chosenFolders.Select(SizeOf));
 
@@ -606,24 +614,66 @@ public sealed partial class FlowViewModel : ModelViewModel
     [RelayCommand]
     private void ChooseBack() => Model.ShowRecoveryKeyStep(new RecoveryKeyStep.Save());
 
-    [RelayCommand]
-    private void ChooseBundle(BundleChoice choice)
+    private bool UsesAsyncFolderSelection => Model.Desktop.ConnectionType == DesktopPlatform.Linux.ConnectionType;
+
+    internal Task PendingBundle { get; private set; } = Task.CompletedTask;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(FoldersContinueCommand))]
+    public partial bool IsChoosingBundle { get; private set; }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task ChooseBundleAsync(BundleChoice choice) => PendingBundle = ApplyBundleAsync(choice);
+
+    private async Task ApplyBundleAsync(BundleChoice choice)
     {
+        var selection = ++bundleSelection;
         foreach (var bundle in Bundles)
         {
             bundle.IsChosen = ReferenceEquals(bundle, choice);
         }
 
-        chosenFolders.Clear();
-        chosenFolders.AddRange(choice.Bundle.Paths);
-        MeasureFolders();
+        try
+        {
+            var paths = choice.Bundle.Paths;
+            string? exclusionError = null;
+            IReadOnlyList<string> normalized;
+            if (UsesAsyncFolderSelection)
+            {
+                IsChoosingBundle = true;
+                chosenFolders.Clear();
+                folderExclusionError = null;
+                MeasureFolders();
+                normalized = await Model.NormalizedFoldersAsync(paths.Where(Directory.Exists), error => exclusionError = error);
+            }
+            else
+            {
+                normalized = Model.NormalizedFolders(paths, error => exclusionError = error);
+            }
+
+            if (selection != bundleSelection) return;
+            folderExclusionError = exclusionError;
+            chosenFolders.Clear();
+            chosenFolders.AddRange(normalized);
+            MeasureFolders();
+        }
+        finally
+        {
+            if (selection == bundleSelection) IsChoosingBundle = false;
+        }
     }
 
     [RelayCommand]
     private async Task ChooseOtherFoldersAsync()
     {
+        var selection = PendingBundle;
+        string? exclusionError = null;
+        var normalized = await Model.NormalizedFoldersAsync(await pickers.PickFoldersAsync(), error => exclusionError = error);
+        await selection;
+        if (selection != PendingBundle || (normalized.Count == 0 && exclusionError is null)) return;
+        folderExclusionError = exclusionError;
         var added = false;
-        foreach (var path in await pickers.PickFoldersAsync())
+        foreach (var path in normalized)
         {
             if (chosenFolders.Contains(path, Style.Comparer)) continue;
             chosenFolders.Add(path);
@@ -634,6 +684,10 @@ public sealed partial class FlowViewModel : ModelViewModel
         {
             MeasureFolders();
         }
+        else
+        {
+            NotifyDerivedChanges();
+        }
     }
 
     [RelayCommand]
@@ -643,9 +697,12 @@ public sealed partial class FlowViewModel : ModelViewModel
         ShowChoices();
     }
 
-    [RelayCommand]
+    private bool CanContinueWithFolders() => !IsChoosingBundle;
+
+    [RelayCommand(CanExecute = nameof(CanContinueWithFolders))]
     private void FoldersContinue()
     {
+        if (IsChoosingBundle) return;
         ShowsFolderError = chosenFolders.Count == 0;
         if (!ShowsFolderError)
         {

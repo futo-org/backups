@@ -172,7 +172,7 @@ public sealed class FoldersPage : IPage
             A11y.Hidden(add);
             row.AddSuffix(add);
             row.SetName("preset:" + bundle.Bundle);
-            Activated(bindings, row, () => PendingAdd = Guard.Task(AddFoldersAsync(bundle.Paths, Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR"))));
+            Activated(bindings, row, () => PendingAdd = Guard.Task(AddFoldersAsync(bundle.Paths)));
             group.Add(row);
         }
 
@@ -473,7 +473,7 @@ public sealed class FoldersPage : IPage
             var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
             var candidates = FolderDrops.Candidates(FolderDrops.Files(args.Value), runtime);
             if (candidates.Count == 0) return false;
-            PendingAdd = Guard.Task(AddFoldersAsync(candidates, runtime));
+            PendingAdd = Guard.Task(AddFoldersAsync(candidates));
             return true;
         }
 
@@ -482,11 +482,11 @@ public sealed class FoldersPage : IPage
         bindings.Signal<Gtk.DropTarget, Gtk.DropTarget.DropSignalArgs, bool>(handler => target.OnDrop += handler, handler => target.OnDrop -= handler, Dropped, false);
     }
 
-    private async Task AddFoldersAsync(IReadOnlyList<string> paths, string? runtime)
+    private async Task AddFoldersAsync(IReadOnlyList<string> paths)
     {
-        var folders = await Task.Run(() => NativePath.Folders(paths, runtime));
-        if (disposed || folders.Count == 0) return;
-        ViewModel.AddFolders(folders);
+        var folders = await services.Model.NormalizedFoldersAsync(paths);
+        if (disposed) return;
+        services.Model.AddNormalizedFolders(folders);
     }
 
     private Gio.SimpleActionGroup Actions()

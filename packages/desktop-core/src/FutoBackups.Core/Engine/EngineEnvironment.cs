@@ -35,6 +35,8 @@ public sealed record EngineEnvironment(
 
     public ISkippedMounts SkippedMounts { get; init; } = new NoSkippedMounts();
 
+    public Func<IReadOnlyList<string>, IReadOnlyList<string>> AlwaysExcluded { get; init; } = _ => [];
+
     public Func<Action, IDisposable> WatchNetworkChanges { get; init; } = WatchSystemNetwork;
 
     public Func<TimeSpan, CancellationToken, Task> Sleep { get; init; } = Task.Delay;
