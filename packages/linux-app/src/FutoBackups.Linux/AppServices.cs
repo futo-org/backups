@@ -10,7 +10,7 @@ namespace FutoBackups.Linux;
 
 public sealed class AppServices
 {
-    private AppServices(AppModel model, LinuxPlatform platform, Adw.Application application, WindowHost host, LinuxKnownFolders knownFolders, SecretStorage secretStorage, Action<string> revealPage, Action quit, Func<Task> startAgain)
+    private AppServices(AppModel model, LinuxPlatform platform, Adw.Application application, WindowHost host, LinuxKnownFolders knownFolders, SecretStorage secretStorage, Action<string> revealPage, Action quit, Func<Task> startAgain, Uri? updateFeed)
     {
         Model = model;
         Platform = platform;
@@ -23,7 +23,7 @@ public sealed class AppServices
         Clipboard = new GdkClipboard();
         Browser = new GtkBrowser(application, host);
         FileReveal = new GtkFileReveal(host);
-        Updater = new LinuxUpdater(model, () => host.Parent(application), Browser);
+        Updater = new LinuxUpdater(model, updateFeed is null ? null : UpdateFeed.Reader(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, updateFeed), Dialogs.AlertAsync, Browser.OpenSoftware, () => host.Visible is not null);
         AppShell = new LinuxAppShell(revealPage, quit);
         KeyFiles = new LinuxKeyFiles();
         KeyPrinter = new CairoKeyPrinter(host);
@@ -84,6 +84,6 @@ public sealed class AppServices
 
     public string? HelperVersion { get; set; }
 
-    public static AppServices Create(AppModel model, LinuxPlatform platform, Adw.Application application, WindowHost host, LinuxKnownFolders knownFolders, SecretStorage secretStorage, Action<string> revealPage, Action quit, Func<Task> startAgain) =>
-        new(model, platform, application, host, knownFolders, secretStorage, revealPage, quit, startAgain);
+    public static AppServices Create(AppModel model, LinuxPlatform platform, Adw.Application application, WindowHost host, LinuxKnownFolders knownFolders, SecretStorage secretStorage, Action<string> revealPage, Action quit, Func<Task> startAgain, Uri? updateFeed) =>
+        new(model, platform, application, host, knownFolders, secretStorage, revealPage, quit, startAgain, updateFeed);
 }

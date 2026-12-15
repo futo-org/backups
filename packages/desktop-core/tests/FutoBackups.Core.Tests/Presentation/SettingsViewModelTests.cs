@@ -100,6 +100,23 @@ public class SettingsViewModelTests
     }
 
     [Fact]
+    public async Task TurningOffWriteOnceWithoutTheApprovalPageSaysSoAndKeepsTheSwitchOn()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        Assert.Null(await model.EnableWriteOnceAsync());
+        world.Platform.Opens = false;
+        var settings = new SettingsViewModel(model, new FakeUpdater(), new FakeDialogs(), new FakeFiles());
+
+        settings.IsWriteOnce = false;
+
+        Assert.Equal(Text.SettingsWriteOnceNotOpened, settings.WriteOnceError);
+        Assert.Equal(Text.SettingsWriteOnceNotOpened, settings.WriteOnceText);
+        Assert.True(settings.IsWriteOnce);
+        Assert.False(model.WaitingForWriteOnceOff);
+    }
+
+    [Fact]
     public async Task TheAccountCardShowsTheAccountSettingsShows()
     {
         var setup = await SettingsAsync();

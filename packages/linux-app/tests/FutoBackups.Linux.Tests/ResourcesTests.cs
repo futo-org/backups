@@ -56,7 +56,7 @@ public sealed partial class ResourcesTests
         var metainfo = XDocument.Parse(Resources.Text(Root + "org.futo.Backups.metainfo.xml"));
         var id = metainfo.Root!.Element("id")!.Value;
 
-        Assert.Equal(LinuxUpdater.Software, "appstream:" + id);
+        Assert.Equal(GtkBrowser.SoftwareCentre, "appstream:" + id);
     }
 
     private static string Data(string name) => Path.Combine(AppContext.BaseDirectory, "data", name);

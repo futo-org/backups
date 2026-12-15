@@ -43,10 +43,10 @@ public sealed class WindowsPlatform(DispatcherQueue dispatcher, Func<nint> windo
 
     public void Post(Action action) => dispatcher.TryEnqueue(() => action());
 
-    public Task OpenAsync(Uri url)
+    public Task<bool> OpenAsync(Uri url)
     {
         FileExplorer.OpenUrl(url);
-        return Task.CompletedTask;
+        return Task.FromResult(true);
     }
 
     public Tray.TrayIcon? Tray { get; set; }

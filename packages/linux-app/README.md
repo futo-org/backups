@@ -27,11 +27,12 @@ A scenario is one line, `name | settings | steps`:
 
 - settings: `size=wide|narrow|min` (1100×760, 400×760 or 360×760), `scheme=light|dark`, `contrast=high`, `icons=<theme>` (set in both
   `settings.ini` and GSettings, which GTK on Wayland prefers), `text=<scale>` (the text size, as `gtk-xft-dpi`),
-  `accent=<colour>`, `animations=off` (in both `settings.ini` and GSettings), `tray=yes` (a stand-in StatusNotifierWatcher), `files=yes` (a stand-in `org.freedesktop.FileManager1` that
+  `accent=<colour>`, `animations=off` (in both `settings.ini` and GSettings), `state=home` (`XDG_STATE_HOME` at its default under
+  `HOME`, `~/.local/state`, instead of a folder beside it), `tray=yes` (a stand-in StatusNotifierWatcher), `files=yes` (a stand-in `org.freedesktop.FileManager1` that
   writes each request to `$FILE_MANAGER_CALLS`), `args=<arguments>`, `scale=<n>` (the output scale, with
   the resolution multiplied so the window keeps its size), or any `VAR=value` (`FUTO_BACKUPS_MOCK_LAUNCH=hold` keeps the app
   on its launch screen until `state start`). A comma runs the scenario once per value.
-- steps, separated by `;`: `goto|flow|dialog|state|scroll|folders <value>` (the `debug-*` actions `--mock` adds), `action <name>`,
+- steps, separated by `;`: `goto|flow|dialog|state|scroll|folders|settings <value>` (the `debug-*` actions `--mock` adds), `action <name>`,
   `wait <seconds>`, `shot <name>`, `press <accessible name>`, `absent <accessible name>` (fails while a visible control
   has that name), `atspi <name>` (dump the accessibility tree; fails on an unnamed control), `listen <file>` (write every
   accessibility announcement from then on to a file), `key <wtype arguments>` (set `WTYPE` to a wtype binary that is not on `PATH`; each run of wtype ends with the keyboard leaving the window, which makes GTK read a spin button's typed text, so type into a spin and press the key that closes its popover in one step), `hold <seconds>` (keep a

@@ -22,6 +22,7 @@ public sealed class ServerEditorGroup : IDisposable
         var presets = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
         presets.AddCssClass("linked");
         presets.SetValign(Gtk.Align.Center);
+        presets.SetMarginStart(6);
         presets.Append(production);
         presets.Append(local);
         group.SetHeaderSuffix(presets);

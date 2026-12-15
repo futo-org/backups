@@ -191,7 +191,7 @@ public sealed partial class AppModel
         {
             var client = await account.ClientAsync(Config.ServerUrl, sessionToken);
             var url = await client.CreateTicketAsync(TicketActions.DisableWriteOnce, repositoryId);
-            await platform.OpenAsync(url);
+            if (!await platform.OpenAsync(url)) return Text.SettingsWriteOnceNotOpened;
             WaitingForWriteOnceOff = true;
             _ = WatchWriteOnceOffAsync();
             return null;

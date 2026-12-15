@@ -60,7 +60,7 @@ public static class Composition
     private static LinuxSecretStore Secrets(XdgDirectories directories, DBusConnection session)
     {
         var service = new SecretService(session);
-        var file = new FileSecrets(Path.Combine(directories.AppState, "secrets.json"));
+        var file = new FileSecrets(directories.SecretsFile);
         var leftovers = new FileSecrets(Path.Combine(directories.AppState, "keyring-leftovers.json"));
         var keyring = new KeyringSecrets(service, LinuxApp.Id);
         return new LinuxSecretStore(new PreferredSecrets(() => KeyringAnswers(service), keyring, file, leftovers));

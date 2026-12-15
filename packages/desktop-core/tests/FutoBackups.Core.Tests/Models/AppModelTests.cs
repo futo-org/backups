@@ -1595,6 +1595,21 @@ public class AppModelTests
     }
 
     [Fact]
+    public async Task WriteOnceStaysOnWhenTheApprovalPageDoesNotOpen()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        Assert.Null(await model.EnableWriteOnceAsync());
+        world.Platform.Opens = false;
+
+        Assert.Equal(Text.SettingsWriteOnceNotOpened, await model.DisableWriteOnceAsync());
+
+        Assert.Equal(new Uri("https://futo.cloud/ticket"), Assert.Single(world.Platform.Opened));
+        Assert.False(model.WaitingForWriteOnceOff);
+        Assert.True(model.Config.IsWriteOnce);
+    }
+
+    [Fact]
     public async Task AWriteOnceReplyFromBeforeSwitchingServerChangesNothing()
     {
         var world = new AppWorld();

@@ -333,7 +333,15 @@ internal sealed class FakePlatform : IPlatform
         action();
     }
 
-    public Task OpenAsync(Uri url) => Task.CompletedTask;
+    public bool Opens { get; set; } = true;
+
+    public List<Uri> Opened { get; } = [];
+
+    public Task<bool> OpenAsync(Uri url)
+    {
+        Opened.Add(url);
+        return Task.FromResult(Opens);
+    }
 
     public List<FailureNotice> Notices { get; } = [];
 

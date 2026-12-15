@@ -14,6 +14,7 @@ namespace FutoBackups.Linux.Platform;
 public sealed class LinuxPlatform : IPlatform, IDisposable
 {
     public const string FailureNotificationId = "backup-failed";
+    public const uint OwnerReturnMs = 3000;
 
     private static readonly TimeSpan UsbPollInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan StartupProbeLimit = TimeSpan.FromSeconds(3);
@@ -76,7 +77,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
     public bool AllowsServerSelection => Environment.GetEnvironmentVariable("FUTO_BACKUPS_SERVER_SELECTION") == "1";
 #endif
 
-    public Func<Uri, Task> Open { get; set; } = _ => Task.CompletedTask;
+    public Func<Uri, Task<bool>> Open { get; set; } = _ => Task.FromResult(true);
 
     public event Action? MachineChanged;
 
@@ -100,7 +101,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
 
     public void StartReportingMachineChanges() => reportsMachineChanges = true;
 
-    public Task OpenAsync(Uri url) => Open(url);
+    public Task<bool> OpenAsync(Uri url) => Open(url);
 
     public void ShowFailureNotification(FailureNotice notice)
     {
@@ -113,7 +114,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
 
     public void WithdrawFailureNotifications() => application.WithdrawNotification(FailureNotificationId);
 
-    public Task<OwnerCheck> ConfirmOwnerAsync(string message) => OwnerConfirmation.CheckAsync(helper.ConfirmOwnerAsync, message);
+    public Task<OwnerCheck> ConfirmOwnerAsync(string message) => OwnerConfirmation.CheckAsync(helper.ConfirmOwnerAsync, message, BackAtWindowAsync);
 
     public MachineState Machine()
     {
@@ -174,6 +175,13 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
         {
             return fallback;
         }
+    }
+
+    private Task<bool> BackAtWindowAsync()
+    {
+        var back = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Post(() => host.WhenActiveWithin(OwnerReturnMs, back.SetResult));
+        return back.Task;
     }
 
     private MachineSnapshot ReadMachineAtStartup()

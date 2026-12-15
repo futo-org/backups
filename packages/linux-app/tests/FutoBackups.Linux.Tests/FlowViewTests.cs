@@ -243,7 +243,7 @@ internal sealed class StubPlatform(string home) : IPlatform
 
     public void Post(Action action) => action();
 
-    public Task OpenAsync(Uri url) => Task.CompletedTask;
+    public Task<bool> OpenAsync(Uri url) => Task.FromResult(true);
 
     public void ShowFailureNotification(FailureNotice notice)
     {

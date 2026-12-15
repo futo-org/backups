@@ -175,8 +175,15 @@ public sealed class MainWindow : IDisposable
             }
         };
         nav.OnRowActivated += (_, _) => split.SetShowContent(true);
-        bindings.Notify(split, "show-content", () => PageChanged?.Invoke());
-        bindings.Notify(split, "collapsed", () => PageChanged?.Invoke());
+        bindings.Notify(split, "show-content", ContentShownChanged);
+        bindings.Notify(split, "collapsed", ContentShownChanged);
+        bindings.Notify(window, "is-active", () =>
+        {
+            if (!window.GetIsActive())
+            {
+                HideRecoveryKey();
+            }
+        });
 
         bindings.On(services.Status, [nameof(StatusViewModel.ShowsCancelAction), nameof(StatusViewModel.CancelActionLabel)], UpdatePrimaryAction);
         bindings.On(services.Shell, nameof(ShellViewModel.ShowsFlowPage), ShowsFlowPageChanged);
@@ -219,6 +226,10 @@ public sealed class MainWindow : IDisposable
     public event Action? PageChanged;
 
     public IPage? CreatedPage(string tag) => created.GetValueOrDefault(tag);
+
+    public void HideRecoveryKey() => (created.GetValueOrDefault(Settings) as SettingsPage)?.ViewModel.HideRecoveryKey();
+
+    public Task SaveDraftsAsync() => created.GetValueOrDefault(Settings) is SettingsPage settings ? settings.SaveDraftsAsync() : Task.CompletedTask;
 
     public void RevealPage(string tag)
     {
@@ -331,6 +342,23 @@ public sealed class MainWindow : IDisposable
         PageChanged?.Invoke();
     }
 
+    private void ContentShownChanged()
+    {
+        if (current is SettingsPage settings)
+        {
+            if (!split.GetCollapsed() || split.GetShowContent())
+            {
+                settings.Shown();
+            }
+            else
+            {
+                settings.Hidden();
+            }
+        }
+
+        PageChanged?.Invoke();
+    }
+
     private void CompactHeader(bool compact)
     {
         compactHeader = compact;
@@ -345,6 +373,7 @@ public sealed class MainWindow : IDisposable
         Overview => new OverviewPage(new OverviewViewModel(services.Model, services.Dialogs), services),
         Folders => new FoldersPage(new FoldersViewModel(services.Model, services.KnownFolders, services.Pickers, services.Dialogs, services.FileReveal, (path, folders) => Task.Run(() => NativePath.InFolders(path, folders))), services),
         History => new HistoryPage(new HistoryViewModel(services.Model, services.Pickers, services.Dialogs, services.FileReveal), services, () => toasts, () => PageChanged?.Invoke()),
+        Settings => new SettingsPage(new SettingsViewModel(services.Model, services.Updater, services.Dialogs, services.Browser), services, () => toasts),
         _ => Placeholder(tag),
     };
 

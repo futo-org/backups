@@ -123,6 +123,8 @@ public sealed class RecoveryKeyCard : IDisposable
         }
     }
 
+    public Gtk.Widget FocusTarget => copy;
+
     public void Dispose() => bindings.Dispose();
 
     public static string Paired(string lines) =>

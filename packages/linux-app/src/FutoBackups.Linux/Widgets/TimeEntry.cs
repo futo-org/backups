@@ -118,7 +118,7 @@ public sealed class TimeDraft(Func<TimeSpan> get, Action<TimeSpan> set, Func<boo
         if (!IsOpen) return false;
         IsOpen = false;
         var value = Value;
-        if (value == get()) return false;
+        if (value == get() && attempted is null) return false;
         set(value);
         attempted = failed?.Invoke() == true && get() != value ? value : null;
         return true;
@@ -194,6 +194,8 @@ public sealed class TimeEntry : IDisposable
 
         hour.OnOutput += static (spin, _) => Pad(spin, spin.GetAdjustment().GetUpper() > 12);
         minute.OnOutput += static (spin, _) => Pad(spin, true);
+        hour.OnInput += static (spin, _) => KeepLast(spin);
+        minute.OnInput += static (spin, _) => KeepLast(spin);
         bindings.Connect(hour, static (spin, edited) => spin.OnValueChanged += (_, _) => edited(), () => Edited(() => draft.SetHour(hour.GetValueAsInt())));
         bindings.Connect(minute, static (spin, edited) => spin.OnValueChanged += (_, _) => edited(), () => Edited(() => draft.SetMinute(minute.GetValueAsInt())));
         bindings.Connect(pm, static (toggle, edited) => toggle.OnToggled += (_, _) => edited(), () => Edited(() => draft.SetPm(pm.GetActive())));
@@ -289,18 +291,20 @@ public sealed class TimeEntry : IDisposable
         }
     }
 
-    private static void ReadTyped(Gtk.SpinButton spin)
+    private static int KeepLast(Gtk.SpinButton spin)
     {
-        if (!string.IsNullOrWhiteSpace(spin.GetText()))
+        if (string.IsNullOrWhiteSpace(spin.GetText()))
         {
-            spin.Update();
+            spin.SetText(spin.GetValueAsInt().ToString(CultureInfo.InvariantCulture));
         }
+
+        return 0;
     }
 
     private void Commit()
     {
-        ReadTyped(hour);
-        ReadTyped(minute);
+        hour.Update();
+        minute.Update();
         draft.Close();
         ShowTime();
     }

@@ -24,6 +24,8 @@ public sealed class LinuxApp : IDisposable
     public const string GResourceName = "org.futo.Backups.gresource";
     public const string MockLaunchVariable = "FUTO_BACKUPS_MOCK_LAUNCH";
 
+    public static readonly TimeSpan DraftSaveLimit = TimeSpan.FromSeconds(10);
+
     private readonly Adw.Application application;
     private readonly bool mock;
     private readonly WindowHost host = new();
@@ -123,6 +125,22 @@ public sealed class LinuxApp : IDisposable
 
     public void QuitApp() => _ = Guard.Task(QuitAppAsync());
 
+    public static async Task ShutDownAfterSavingAsync(Task saving, Func<Task> shutDown, TimeSpan limit)
+    {
+        try
+        {
+            await saving.WaitAsync(limit);
+        }
+        catch (TimeoutException)
+        {
+            Log.Warn("quitting before the server confirmed a settings change");
+        }
+        finally
+        {
+            await shutDown();
+        }
+    }
+
     public void Dispose()
     {
         actions?.Dispose();
@@ -179,12 +197,8 @@ public sealed class LinuxApp : IDisposable
 
         Guard.Attach(model, main);
         var known = LinuxKnownFolders.Load(directories);
-        services = AppServices.Create(model, platform, application, host, known, secrets?.Storage ?? SecretStorage.Keyring, tag => window?.RevealPage(tag), RequestQuit, () => StartAsync(model, secrets));
-        platform.Open = url =>
-        {
-            services.Browser.Open(url);
-            return Task.CompletedTask;
-        };
+        services = AppServices.Create(model, platform, application, host, known, secrets?.Storage ?? SecretStorage.Keyring, tag => window?.RevealPage(tag), RequestQuit, () => StartAsync(model, secrets), UpdateFeed.Configured(mock, MockServices.Folder));
+        platform.Open = services.Browser.LaunchAsync;
         services.Dialogs.ShowAbout = ShowAbout;
         services.Dialogs.ShowExclusions = () => ExclusionListDialog.ShowAsync(services);
         services.Dialogs.Browse = snapshot => SnapshotBrowserDialog.ShowAsync(services, snapshot);
@@ -264,6 +278,7 @@ public sealed class LinuxApp : IDisposable
     private bool CloseRequested()
     {
         if (services is null) return false;
+        window?.HideRecoveryKey();
         if (services.Shell.ShowsFlowPage && !services.Tray!.IsRegistered && services.Model.Activity is null)
         {
             RequestQuit();
@@ -299,7 +314,7 @@ public sealed class LinuxApp : IDisposable
 
         try
         {
-            await services.Model.ShutDownAsync();
+            await ShutDownAfterSavingAsync(window.SaveDraftsAsync(), services.Model.ShutDownAsync, DraftSaveLimit);
         }
         finally
         {
