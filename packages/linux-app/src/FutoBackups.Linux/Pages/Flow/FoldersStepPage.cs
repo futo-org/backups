@@ -1,3 +1,5 @@
+using CommunityToolkit.Mvvm.Input;
+
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Util;
 using FutoBackups.Linux.Binding;
@@ -91,7 +93,7 @@ public sealed class FoldersStepPage : IFlowPage
 
         var error = scaffold.Error(flow, [nameof(FlowViewModel.ShowsFolderError)], () => flow.ShowsFolderError ? Text.FlowChooseAtLeastOneFolder : null);
         var proceed = FormPage.Pill(Text.CommonContinue, suggested: true);
-        bindings.Command(proceed, flow.FoldersContinueCommand);
+        bindings.Command(proceed, flow.FoldersContinueCommand, extra: () => !flow.ChooseOtherFoldersCommand.IsRunning, extraSource: flow.ChooseOtherFoldersCommand, extraNames: [nameof(IAsyncRelayCommand.IsRunning)]);
 
         var form = scaffold.Form;
         form.Append(bundles);

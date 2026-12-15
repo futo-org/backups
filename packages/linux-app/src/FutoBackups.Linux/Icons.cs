@@ -51,6 +51,7 @@ public static class LinuxIcons
     public static readonly string[] PrimaryMenu = ["open-menu-symbolic"];
     public static readonly string[] Dismiss = ["window-close-symbolic"];
     public static readonly string[] File = ["text-x-generic-symbolic"];
+    public static readonly string[] AddFolders = ["folder-new-symbolic"];
 
     private static readonly (UserDirectory Directory, string Icon)[] UserFolderIcons =
     [
@@ -69,7 +70,7 @@ public static class LinuxIcons
         .. Enum.GetValues<StatusIcon>().Select(StatusNames),
         BundleEssentials, BundleEssentialsAndMedia, BundleEverything, Add, Remove, Copy, Save, Print, Done, Error, Warning, Info, Next, Back, Expanded, Collapsed,
         PauseSchedule, Resume, NextBackupTile, ProtectedTile, SnapshotsTile, Schedule, FailureNotifications, TelemetryCollects, TelemetryNever, Computer, NetworkFolder,
-        LockCause, PermissionCause, ChangedCause, Refresh, Search, Undo, OpenFolder, SidebarOverview, SidebarFolders, SidebarHistory, SidebarSettings, PrimaryMenu, Dismiss, File,
+        LockCause, PermissionCause, ChangedCause, Refresh, Search, Undo, OpenFolder, SidebarOverview, SidebarFolders, SidebarHistory, SidebarSettings, PrimaryMenu, Dismiss, File, AddFolders,
         .. UserFolderIcons.Select(folder => new[] { folder.Icon }), ["folder-symbolic"], ["drive-harddisk-symbolic"],
     ];
 

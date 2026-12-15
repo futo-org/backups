@@ -29,7 +29,8 @@ public sealed class Reconciler<T, TKey, TRow>(IRowList<TRow> list, Func<T, TKey>
 
     public void Reconcile(IReadOnlyList<T> items)
     {
-        var next = items.Select(key).ToList();
+        var unique = items.Select(item => (Item: item, Key: key(item))).DistinctBy(entry => entry.Key).ToList();
+        var next = unique.Select(entry => entry.Key).ToList();
         var focused = order.FindIndex(rowKey => list.HasFocus(rows[rowKey]));
         var kept = next.ToHashSet();
         foreach (var gone in order.Where(rowKey => !kept.Contains(rowKey)).ToList())
@@ -38,11 +39,11 @@ public sealed class Reconciler<T, TKey, TRow>(IRowList<TRow> list, Func<T, TKey>
             rows.Remove(gone);
         }
 
-        for (var index = 0; index < items.Count; index++)
+        for (var index = 0; index < unique.Count; index++)
         {
             if (rows.TryGetValue(next[index], out var row))
             {
-                update(row, items[index]);
+                update(row, unique[index].Item);
                 if (list.IndexOf(row) != index)
                 {
                     list.Remove(row);
@@ -51,17 +52,17 @@ public sealed class Reconciler<T, TKey, TRow>(IRowList<TRow> list, Func<T, TKey>
             }
             else
             {
-                row = create(items[index]);
+                row = create(unique[index].Item);
                 Created++;
                 rows[next[index]] = row;
                 list.Insert(row, index);
             }
         }
 
-        if (trailing is not null && list.IndexOf(trailing) != items.Count)
+        if (trailing is not null && list.IndexOf(trailing) != unique.Count)
         {
             list.Remove(trailing);
-            list.Insert(trailing, items.Count);
+            list.Insert(trailing, unique.Count);
         }
 
         var before = order;

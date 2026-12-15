@@ -97,6 +97,8 @@ public sealed class OverviewPage : IPage
 
     public Gtk.Widget? HeaderStart => null;
 
+    public bool Compact { get; set; }
+
     public void Shown()
     {
     }

@@ -25,7 +25,7 @@ public sealed record BundleItem(FolderBundle Bundle, IReadOnlyList<string> Paths
     public string Detail => Bundle.Detail();
 }
 
-public sealed partial class FoldersViewModel(AppModel model, IKnownFolders known, IPickers pickers, IDialogs dialogs, IFileReveal files) : ModelViewModel(model)
+public sealed partial class FoldersViewModel(AppModel model, IKnownFolders known, IPickers pickers, IDialogs dialogs, IFileReveal files, Func<string, IReadOnlyList<string>, Task<IReadOnlyList<string>>>? backedUpPaths = null) : ModelViewModel(model)
 {
     public event Action? PatternAdded;
 
@@ -115,7 +115,7 @@ public sealed partial class FoldersViewModel(AppModel model, IKnownFolders known
         var path = await pickers.PickFolderAsync();
         if (path is not null)
         {
-            Model.AddExcludedPaths([path]);
+            Model.AddExcludedPaths(await BackedUpPathsAsync(path));
         }
     }
 
@@ -125,12 +125,14 @@ public sealed partial class FoldersViewModel(AppModel model, IKnownFolders known
         var path = await pickers.PickFileAsync();
         if (path is not null)
         {
-            Model.AddExcludedPaths([path]);
+            Model.AddExcludedPaths(await BackedUpPathsAsync(path));
         }
     }
 
     [RelayCommand]
     private Task ShowExclusionsAsync() => dialogs.ShowExclusionsAsync();
+
+    private Task<IReadOnlyList<string>> BackedUpPathsAsync(string path) => backedUpPaths?.Invoke(path, Model.Config.Folders) ?? Task.FromResult<IReadOnlyList<string>>([path]);
 
     [RelayCommand]
     private void RemoveExclusion(string pattern) => Model.RemoveExclusion(pattern);

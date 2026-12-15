@@ -102,19 +102,25 @@ public sealed class Bindings : IDisposable
         Add(new Unsubscribe(() => button.OnClicked -= Handler));
     }
 
-    public void Activated(Gio.SimpleAction action, Action<GLib.Variant?> activated)
-    {
-        void Handler(Gio.SimpleAction sender, Gio.SimpleAction.ActivateSignalArgs args) => activated(args.Parameter);
-        action.OnActivate += Handler;
-        Add(new Unsubscribe(() => action.OnActivate -= Handler));
-    }
+    public void Activated(Gio.SimpleAction action, Action<GLib.Variant?> activated) =>
+        Signal<Gio.SimpleAction, Gio.SimpleAction.ActivateSignalArgs>(handler => action.OnActivate += handler, handler => action.OnActivate -= handler, (_, args) => activated(args.Parameter));
 
     public void Action(Gio.SimpleAction action, ICommand command, Func<object?>? argument = null, Func<bool>? extra = null, INotifyPropertyChanged? extraSource = null, string[]? extraNames = null)
     {
         Enabling(command, argument, extra, extraSource, extraNames, action.SetEnabled);
-        void Activated(Gio.SimpleAction sender, Gio.SimpleAction.ActivateSignalArgs args) => Execute(command, argument);
-        action.OnActivate += Activated;
-        Add(new Unsubscribe(() => action.OnActivate -= Activated));
+        Activated(action, _ => Execute(command, argument));
+    }
+
+    public void Action(Gio.SimpleAction action, ICommand command, Func<GLib.Variant?, object?> target)
+    {
+        Enabling(command, null, null, null, null, action.SetEnabled);
+        Activated(action, parameter =>
+        {
+            if (target(parameter) is { } value && command.CanExecute(value))
+            {
+                command.Execute(value);
+            }
+        });
     }
 
     public void Notify(GObject.Object target, string property, Action changed)
@@ -130,6 +136,47 @@ public sealed class Bindings : IDisposable
 
         target.OnNotify += Changed;
         Add(new Unsubscribe(() => target.OnNotify -= Changed));
+    }
+
+    public void Signal<TSender>(Action<GObject.SignalHandler<TSender>> connect, Action<GObject.SignalHandler<TSender>> disconnect, GObject.SignalHandler<TSender> handler)
+        where TSender : GObject.NativeObject
+    {
+        var relay = new SignalRelay<TSender>(handler);
+        GObject.SignalHandler<TSender> registered = relay.Invoke;
+        connect(registered);
+        Add(new Unsubscribe(() =>
+        {
+            disconnect(registered);
+            relay.Clear();
+        }));
+    }
+
+    public void Signal<TSender, TArgs, TReturn>(Action<GObject.ReturningSignalHandler<TSender, TArgs, TReturn>> connect, Action<GObject.ReturningSignalHandler<TSender, TArgs, TReturn>> disconnect, GObject.ReturningSignalHandler<TSender, TArgs, TReturn> handler, TReturn unhandled)
+        where TSender : GObject.NativeObject
+        where TArgs : GObject.SignalArgs
+    {
+        var relay = new ReturningSignalRelay<TSender, TArgs, TReturn>(handler, unhandled);
+        GObject.ReturningSignalHandler<TSender, TArgs, TReturn> registered = relay.Invoke;
+        connect(registered);
+        Add(new Unsubscribe(() =>
+        {
+            disconnect(registered);
+            relay.Clear();
+        }));
+    }
+
+    public void Signal<TSender, TArgs>(Action<GObject.SignalHandler<TSender, TArgs>> connect, Action<GObject.SignalHandler<TSender, TArgs>> disconnect, GObject.SignalHandler<TSender, TArgs> handler)
+        where TSender : GObject.NativeObject
+        where TArgs : GObject.SignalArgs
+    {
+        var relay = new SignalRelay<TSender, TArgs>(handler);
+        GObject.SignalHandler<TSender, TArgs> registered = relay.Invoke;
+        connect(registered);
+        Add(new Unsubscribe(() =>
+        {
+            disconnect(registered);
+            relay.Clear();
+        }));
     }
 
     // GirCore keeps a disconnected handler in its sender's closure cache, so a handler must stop reaching its target once the bag is disposed.
@@ -274,5 +321,37 @@ public sealed class Bindings : IDisposable
     private sealed class Unsubscribe(Action release) : IDisposable
     {
         public void Dispose() => release();
+    }
+
+    private sealed class SignalRelay<TSender>(GObject.SignalHandler<TSender> handler)
+        where TSender : GObject.NativeObject
+    {
+        private GObject.SignalHandler<TSender>? handler = handler;
+
+        public void Invoke(TSender sender, EventArgs args) => handler?.Invoke(sender, args);
+
+        public void Clear() => handler = null;
+    }
+
+    private sealed class SignalRelay<TSender, TArgs>(GObject.SignalHandler<TSender, TArgs> handler)
+        where TSender : GObject.NativeObject
+        where TArgs : GObject.SignalArgs
+    {
+        private GObject.SignalHandler<TSender, TArgs>? handler = handler;
+
+        public void Invoke(TSender sender, TArgs args) => handler?.Invoke(sender, args);
+
+        public void Clear() => handler = null;
+    }
+
+    private sealed class ReturningSignalRelay<TSender, TArgs, TReturn>(GObject.ReturningSignalHandler<TSender, TArgs, TReturn> handler, TReturn unhandled)
+        where TSender : GObject.NativeObject
+        where TArgs : GObject.SignalArgs
+    {
+        private GObject.ReturningSignalHandler<TSender, TArgs, TReturn>? handler = handler;
+
+        public TReturn Invoke(TSender sender, TArgs args) => handler is { } live ? live(sender, args) : unhandled;
+
+        public void Clear() => handler = null;
     }
 }

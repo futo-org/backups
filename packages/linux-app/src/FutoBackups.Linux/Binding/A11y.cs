@@ -26,16 +26,28 @@ public static partial class A11y
 
     public static void Description(Gtk.Widget widget, string text) => SetString(widget, Gtk.AccessibleProperty.Description, text);
 
+    public static void NotLabelledByOthers(Gtk.Widget widget) => ResetRelation(Handle(widget), Gtk.AccessibleRelation.LabelledBy);
+
     public static void DialogName(Adw.Dialog dialog, string name)
     {
         Label(dialog, name);
-        dialog.OnMap += (_, _) =>
+        dialog.OnMap += (sender, _) => LabelSheets(sender, name);
+        // libadwaita puts a new floating or bottom sheet in place and then swaps these classes, also while the dialog is open.
+        dialog.OnNotify += (sender, args) =>
         {
-            foreach (var sheet in Descendants(dialog).Where(widget => widget.GetAccessibleRole() == Gtk.AccessibleRole.Dialog))
+            if (args.Pspec.GetName() == "css-classes" && sender is Gtk.Widget shown)
             {
-                Label(sheet, name);
+                LabelSheets(shown, name);
             }
         };
+    }
+
+    private static void LabelSheets(Gtk.Widget dialog, string name)
+    {
+        foreach (var sheet in Descendants(dialog).Where(widget => widget.GetAccessibleRole() == Gtk.AccessibleRole.Dialog))
+        {
+            Label(sheet, name);
+        }
     }
 
     public static void Hidden(Gtk.Widget widget, bool hidden = true)
@@ -188,6 +200,9 @@ public static partial class A11y
 
     [LibraryImport(GtkLibrary, EntryPoint = "gtk_accessible_update_state_value")]
     private static partial void UpdateStates(nint self, int count, [In] Gtk.AccessibleState[] states, [In] GValue[] values);
+
+    [LibraryImport(GtkLibrary, EntryPoint = "gtk_accessible_reset_relation")]
+    private static partial void ResetRelation(nint self, Gtk.AccessibleRelation relation);
 
     [LibraryImport(GObjectLibrary, EntryPoint = "g_value_init")]
     private static partial nint ValueInit(ref GValue value, nuint type);

@@ -9,7 +9,6 @@ public sealed class ShortcutsDialogTests
     [Fact]
     public void TheFallbackWindowListsEveryShortcutWithEscapedText()
     {
-        GLib.Module.Initialize();
         var shortcuts = XDocument.Parse(ShortcutsDialog.WindowXml()).Descendants("object").Where(element => (string?)element.Attribute("class") == "GtkShortcutsShortcut").ToList();
 
         Assert.Equal(ShortcutsDialog.Items.Count, shortcuts.Count);

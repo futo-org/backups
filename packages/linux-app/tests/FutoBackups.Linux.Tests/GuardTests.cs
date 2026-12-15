@@ -20,8 +20,6 @@ public sealed class GuardTests : IDisposable
 
     public GuardTests()
     {
-        GLib.Module.Initialize();
-        Gio.Module.Initialize();
         Guard.CrashLog = Path.Combine(directory, "state", "crash.log");
     }
 

@@ -18,6 +18,8 @@ public sealed class LinuxDialogs(WindowHost host) : IDialogs
 
     public Func<BackupWarnings, Task>? ShowWarnings { get; set; }
 
+    public Func<Task>? ShowExclusions { get; set; }
+
     public event Action? Closed;
 
     public bool Present(Adw.Dialog dialog, Action? closed = null)
@@ -83,7 +85,7 @@ public sealed class LinuxDialogs(WindowHost host) : IDialogs
 
     public Task ShowCloudOnlyAsync(CloudOnlySkip skip) => Task.CompletedTask;
 
-    public Task ShowExclusionsAsync() => Task.CompletedTask;
+    public Task ShowExclusionsAsync() => ShowExclusions?.Invoke() ?? Task.CompletedTask;
 
     public Task ShowChangeRecoveryKeyAsync() => Task.CompletedTask;
 

@@ -10,13 +10,6 @@ public sealed class KeyPageTests
     private const string Key = "0123456789abcdeffedcba987654321000112233445566778899aabbccddeeff";
     private const int Overhang = 200;
 
-    public KeyPageTests()
-    {
-        Cairo.Module.Initialize();
-        Pango.Module.Initialize();
-        PangoCairo.Module.Initialize();
-    }
-
     public static TheoryData<double, double> Papers => new()
     {
         { 595.28, 841.89 },

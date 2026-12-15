@@ -81,7 +81,7 @@ run_step() {
   argument=${argument//@OUT@/$out}
   argument=${argument//@VARIANT@/$variant}
   case $verb in
-    goto | flow | dialog | state | scroll)
+    goto | flow | dialog | state | scroll | folders)
       call "debug-$verb" "[<'$argument'>]" || return 1
       pause "$settle"
       ;;

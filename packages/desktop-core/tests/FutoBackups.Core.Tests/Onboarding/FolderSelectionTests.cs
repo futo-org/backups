@@ -22,6 +22,13 @@ public class FolderSelectionTests
         public string PathOf(StandardFolder folder) => $"{Home}/{folder}";
     }
 
+    private sealed class SharedMediaFolders : IKnownFolders
+    {
+        public string Home => "/home/test";
+
+        public string PathOf(StandardFolder folder) => folder is StandardFolder.Music or StandardFolder.Videos ? $"{Home}/Media" : $"{Home}/{folder}";
+    }
+
     private static FolderSelection Selection(FolderBundle bundle = FolderBundle.EssentialsAndMedia, params string[] missing) =>
         new(new KnownFolders(), PathStyle.Windows, bundle, path => !missing.Contains(path), path => path);
 
@@ -154,6 +161,25 @@ public class FolderSelectionTests
         Assert.Equal(date, completed.OnboardingCompletedAt);
         Assert.Equal(date, completed.ScheduleAnchor);
         Assert.False(completed.NeedsOnboarding());
+    }
+
+    [Fact]
+    public void TwoStandardFoldersAtOnePathAreChosenOnce()
+    {
+        var selection = new FolderSelection(new SharedMediaFolders(), PathStyle.Unix, FolderBundle.EssentialsAndMedia, _ => true, path => path);
+
+        Assert.Equal(["/home/test/Documents", "/home/test/Desktop", "/home/test/Pictures", "/home/test/Media"], selection.Paths);
+    }
+
+    [Fact]
+    public void CompletingOnboardingWithAFolderChosenTwiceAddsItOnce()
+    {
+        var date = new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero);
+        var config = AppConfig.Defaults("pc", "/home/test", DesktopPlatform.Linux);
+
+        var completed = config.CompletingOnboarding(["/a", "/a"], date, PathStyle.Unix);
+
+        Assert.Equal(["/a"], completed.Folders);
     }
 
     [Fact]

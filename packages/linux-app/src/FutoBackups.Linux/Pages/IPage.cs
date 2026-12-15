@@ -10,6 +10,8 @@ public interface IPage : IDisposable
 
     Gtk.Widget? HeaderStart { get; }
 
+    bool Compact { get; set; }
+
     void Shown();
 
     void Hidden();

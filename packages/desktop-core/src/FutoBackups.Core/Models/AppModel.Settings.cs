@@ -39,13 +39,15 @@ public sealed partial class AppModel
 
     public void RemoveFolder(string path)
     {
-        if (Config.Folders.Count <= 1)
+        var remaining = Config.Folders.Where(folder => folder != path).ToList();
+        if (remaining.Count == Config.Folders.Count) return;
+        if (remaining.Count == 0)
         {
             LastError = Text.FoldersKeepOne;
             return;
         }
 
-        UpdateConfig(config => config with { Folders = config.Folders.Where(folder => folder != path).ToList() });
+        UpdateConfig(config => config with { Folders = remaining });
         ReportRepositoryChange();
     }
 

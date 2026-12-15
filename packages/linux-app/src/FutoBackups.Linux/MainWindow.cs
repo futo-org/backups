@@ -7,6 +7,7 @@ using FutoBackups.Linux.Binding;
 using FutoBackups.Linux.Dialogs;
 using FutoBackups.Linux.Pages;
 using FutoBackups.Linux.Pages.Flow;
+using FutoBackups.Linux.Platform;
 using FutoBackups.Linux.Platform.Keyring;
 using FutoBackups.Linux.Widgets;
 using FutoBackups.Presentation.ViewModels;
@@ -50,6 +51,7 @@ public sealed class MainWindow : IDisposable
     private readonly Dictionary<string, Gtk.ListBoxRow> rows = [];
     private IPage? current;
     private bool? showingFlow;
+    private bool compactHeader;
     private Adw.Toast? completionToast;
     private SignInDialog? signIn;
     private EnterKeyDialog? enterKey;
@@ -120,7 +122,9 @@ public sealed class MainWindow : IDisposable
         var contentHeader = Adw.HeaderBar.New();
         contentHeader.PackStart(pageActions);
         contentHeader.PackEnd(contentMenu);
-        contentHeader.PackEnd(primaryAction);
+        var primaryHolder = Gtk.Box.New(Gtk.Orientation.Horizontal, 0);
+        primaryHolder.Append(primaryAction);
+        contentHeader.PackEnd(primaryHolder);
 
         mainFailureCard = new StartupFailureCard(MainFailure, 840, services.RetryStart);
         errorCard = new ErrorCard(services.Status, services.Clipboard, () => toasts);
@@ -155,6 +159,13 @@ public sealed class MainWindow : IDisposable
         narrow.AddSetter(split, "collapsed", new GObject.Value(true));
         narrow.AddSetter(contentMenu, "visible", new GObject.Value(true));
         window.AddBreakpoint(narrow);
+        var compact = Adw.Breakpoint.New(Adw.BreakpointCondition.Parse("max-width: 520sp"));
+        compact.AddSetter(split, "collapsed", new GObject.Value(true));
+        compact.AddSetter(contentMenu, "visible", new GObject.Value(true));
+        compact.AddSetter(primaryHolder, "visible", new GObject.Value(false));
+        bindings.Signal<Adw.Breakpoint>(handler => compact.OnApply += handler, handler => compact.OnApply -= handler, (_, _) => CompactHeader(true));
+        bindings.Signal<Adw.Breakpoint>(handler => compact.OnUnapply += handler, handler => compact.OnUnapply -= handler, (_, _) => CompactHeader(false));
+        window.AddBreakpoint(compact);
 
         nav.OnRowSelected += (_, args) =>
         {
@@ -202,6 +213,8 @@ public sealed class MainWindow : IDisposable
     public string? CurrentPage => current?.Tag;
 
     public event Action? PageChanged;
+
+    public IPage? CreatedPage(string tag) => created.GetValueOrDefault(tag);
 
     public void RevealPage(string tag)
     {
@@ -298,6 +311,7 @@ public sealed class MainWindow : IDisposable
         if (!created.TryGetValue(tag, out var page))
         {
             page = CreatePage(tag);
+            page.Compact = compactHeader;
             created[tag] = page;
             pages.AddNamed(page.Root, tag);
             pageActions.AddNamed(page.HeaderStart ?? Gtk.Box.New(Gtk.Orientation.Horizontal, 0), tag);
@@ -313,9 +327,19 @@ public sealed class MainWindow : IDisposable
         PageChanged?.Invoke();
     }
 
+    private void CompactHeader(bool compact)
+    {
+        compactHeader = compact;
+        foreach (var page in created.Values)
+        {
+            page.Compact = compact;
+        }
+    }
+
     private IPage CreatePage(string tag) => tag switch
     {
         Overview => new OverviewPage(new OverviewViewModel(services.Model, services.Dialogs), services),
+        Folders => new FoldersPage(new FoldersViewModel(services.Model, services.KnownFolders, services.Pickers, services.Dialogs, services.FileReveal, (path, folders) => Task.Run(() => NativePath.InFolders(path, folders))), services),
         _ => Placeholder(tag),
     };
 

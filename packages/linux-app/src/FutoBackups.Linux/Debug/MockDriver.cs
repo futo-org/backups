@@ -12,7 +12,7 @@ using FutoBackups.Presentation.Mock;
 
 namespace FutoBackups.Linux.Debug;
 
-public sealed class MockDriver : IDisposable
+public sealed partial class MockDriver : IDisposable
 {
     private const string MissingRepository = "mock-missing";
 
@@ -20,6 +20,7 @@ public sealed class MockDriver : IDisposable
     private readonly MainWindow window;
     private readonly LinuxApp app;
     private readonly Bindings bindings = new();
+    private WeakReference? openedExclusions;
 
     private MockDriver(Adw.Application application, MainWindow window, AppServices services, LinuxApp app)
     {
@@ -31,6 +32,7 @@ public sealed class MockDriver : IDisposable
         Add(application, "debug-dialog", Dialog);
         Add(application, "debug-state", State);
         Add(application, "debug-scroll", Scroll);
+        Add(application, "debug-folders", Folders);
     }
 
     public static MockDriver Register(Adw.Application application, MainWindow window, AppServices services, LinuxApp app) => new(application, window, services, app);
@@ -161,6 +163,9 @@ public sealed class MockDriver : IDisposable
                 break;
             case "warnings" when services.Model.Config.LastRun?.Warnings is { } warnings:
                 _ = Guard.Task(services.Dialogs.ShowWarningsAsync(warnings));
+                break;
+            case "exclusions":
+                _ = Guard.Task(services.Dialogs.ShowExclusionsAsync());
                 break;
         }
     }

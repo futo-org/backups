@@ -39,6 +39,33 @@ public class FoldersAndOverviewTests
     }
 
     [Fact]
+    public async Task APickedExclusionIsAddedInEverySpellingTheFrontEndGivesForTheBackedUpFolders()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        var asked = new List<(string Path, IReadOnlyList<string> Folders)>();
+        Task<IReadOnlyList<string>> Spellings(string path, IReadOnlyList<string> backedUp)
+        {
+            asked.Add((path, backedUp));
+            return Task.FromResult<IReadOnlyList<string>>([path, path.Replace(@"C:\Users\test", @"D:\Mirror", StringComparison.Ordinal)]);
+        }
+
+        using var folders = new FoldersViewModel(model, new FakeKnownFolders(world.Platform.Home, world.Platform.Desktop.PathStyle), pickers, dialogs, files, Spellings);
+        pickers.Results.Enqueue(@"C:\Users\test\Documents\Private");
+        pickers.Results.Enqueue(@"C:\Users\test\Documents\secret.txt");
+
+        await folders.ExcludeFolderCommand.ExecuteAsync(null);
+        await folders.ExcludeFileCommand.ExecuteAsync(null);
+
+        Assert.Equal([@"C:\Users\test\Documents\Private", @"C:\Users\test\Documents\secret.txt"], asked.Select(question => question.Path));
+        Assert.All(asked, question => Assert.Equal(model.Config.Folders, question.Folders));
+        Assert.True(model.IsExcludedPath(@"C:\Users\test\Documents\Private"));
+        Assert.True(model.IsExcludedPath(@"D:\Mirror\Documents\Private"));
+        Assert.True(model.IsExcludedPath(@"C:\Users\test\Documents\secret.txt"));
+        Assert.True(model.IsExcludedPath(@"D:\Mirror\Documents\secret.txt"));
+    }
+
+    [Fact]
     public async Task AFolderIsShownInTheFileManagerAndExclusionsInTheirDialog()
     {
         using var folders = await FoldersAsync(new AppWorld());

@@ -23,6 +23,8 @@ public sealed class PlaceholderPage : IPage
 
     public Gtk.Widget? HeaderStart => null;
 
+    public bool Compact { get; set; }
+
     public void Shown()
     {
     }
