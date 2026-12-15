@@ -44,6 +44,10 @@ Yes, with the [Mac app](/getting-started/mac). It needs macOS 26 or later. The M
 
 Yes, with the [Windows app](/getting-started/windows). It needs Windows 10 version 2004 or later, or Windows 11. The Windows app is in alpha, so keep a second copy of each file that you cannot lose.
 
+### Can I back up my Linux computer?
+
+Yes, with the [Linux app](/getting-started/linux). It needs a 64-bit distribution with GTK 4.14 and libadwaita 1.5 or newer, such as Ubuntu 24.04, Debian 13 or Fedora 42, and it reads folders on Btrfs, ZFS and LVM thin volumes from a disk snapshot. The Linux app is in alpha, so keep a second copy of each file that you cannot lose.
+
 ### Can I back up with the restic command line?
 
 Yes, through the [standalone container](/getting-started/standalone). Create a [restic endpoint](/guides/restic-endpoints) there and point restic at the URL it gives you. Each endpoint is a separate repository with its own secret, so the machine running restic never needs your FUTO account.
