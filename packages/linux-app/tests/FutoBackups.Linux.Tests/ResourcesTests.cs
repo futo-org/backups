@@ -27,13 +27,30 @@ public sealed partial class ResourcesTests
         Assert.DoesNotContain(files, file => file.EndsWith("shortcuts-dialog.ui", StringComparison.Ordinal) || file.EndsWith("gtk/help-overlay.ui", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void TheStylesheetUsesOnlyNamedColours()
+    [Theory]
+    [InlineData("style.css")]
+    [InlineData("secondary-text.css")]
+    public void TheStylesheetsUseOnlyNamedColours(string stylesheet)
     {
-        var css = Resources.Text(Root + "style.css");
+        var css = Resources.Text(Root + stylesheet);
 
         Assert.DoesNotMatch(ColourLiteral(), css);
         Assert.DoesNotMatch(FontSize(), css);
+    }
+
+    [Fact]
+    public void SecondaryTextIsRaisedToWcagAaWhereTheThemeDimsItAndLeftAloneWhereTheThemeDoesNot()
+    {
+        var css = Resources.Text(TextContrast.Stylesheet);
+
+        Assert.Equal(Root + "secondary-text.css", TextContrast.Stylesheet);
+        Assert.Matches(@"\.dim-label,\s*\.dimmed,\s*row label\.subtitle,[^{]*\{\s*opacity: 0\.7;", css);
+        Assert.Matches(@"\.navigation-sidebar > row \.dim-label\s*\{\s*opacity: 0\.75;", css);
+        foreach (var state in new[] { "row.entry:disabled", "row.entry.error", "row.entry.warning", "row.entry.success", "row.spin.error", "row.spin.warning", "row.spin.success" })
+        {
+            Assert.Contains(state + " .subtitle", css, StringComparison.Ordinal);
+            Assert.Contains(state + " .dim-label", css, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

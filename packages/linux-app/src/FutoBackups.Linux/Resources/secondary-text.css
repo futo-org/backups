@@ -1,0 +1,35 @@
+.dim-label,
+.dimmed,
+row label.subtitle,
+row.property > box.header > box.title > .title,
+row.property.expander > box > list > row.header > box.header > box.title > .title {
+  opacity: 0.7;
+}
+.navigation-sidebar > row .dim-label {
+  opacity: 0.75;
+}
+row.entry:disabled .dim-label,
+row.entry:disabled .dimmed,
+row.entry:disabled .subtitle,
+row.entry.error .dim-label,
+row.entry.error .dimmed,
+row.entry.error .subtitle,
+row.entry.warning .dim-label,
+row.entry.warning .dimmed,
+row.entry.warning .subtitle,
+row.entry.success .dim-label,
+row.entry.success .dimmed,
+row.entry.success .subtitle,
+row.spin.error .dim-label,
+row.spin.error .dimmed,
+row.spin.error .subtitle,
+row.spin.warning .dim-label,
+row.spin.warning .dimmed,
+row.spin.warning .subtitle,
+row.spin.success .dim-label,
+row.spin.success .dimmed,
+row.spin.success .subtitle,
+row.property > box.header > box.title > .subtitle,
+row.property.expander > box > list > row.header > box.header > box.title > .subtitle {
+  opacity: 1;
+}

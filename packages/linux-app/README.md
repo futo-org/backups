@@ -35,7 +35,9 @@ A scenario is one line, `name | settings | steps`:
   on its launch screen until `state start`, and `FUTO_BACKUPS_MOCK_LAUNCH=crash` makes its start fail before the window is shown). A comma runs the scenario once per value.
 - steps, separated by `;`: `goto|flow|dialog|state|scroll|folders|settings|snapshots <value>` (the `debug-*` actions `--mock` adds; `snapshots helper:missing|outdated|unsupported|ready`, `mounts:on|off` and `setting:on|off` swap the probe fixtures that stand in for the disk snapshot helper), `action <name>`,
   `wait <seconds>`, `shot <name>`, `press <accessible name>`, `absent <accessible name>` (fails while a visible control
-  has that name), `atspi <name>` (dump the accessibility tree; fails on an unnamed control), `listen <file>` (write every
+  has that name), `atspi <name>` (dump the accessibility tree; fails on an unnamed control), `contrast <name>` (measure every secondary text
+  label on screen against its background, from the pixels that change when those labels are hidden, into `checks-<variant>.txt`;
+  fails below WCAG AA's 4.5:1), `listen <file>` (write every
   accessibility announcement from then on to a file), `key <wtype arguments>` (set `WTYPE` to a wtype binary that is not on `PATH`; each run of wtype ends with the keyboard leaving the window, which makes GTK read a spin button's typed text, so type into a spin and press the key that closes its popover in one step), `hold <seconds>` (keep a
   keyboard on the headless seat in the background, so the window is active, with its focus ring and caret, for that long), `tray dump|click <id>`, `launch <arguments>` (a second instance),
   `solo <arguments>` (a second instance with no session bus), `windows <count>`, `processes <count>` (the app's processes in this

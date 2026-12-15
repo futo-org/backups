@@ -183,6 +183,10 @@ public sealed partial class OverviewViewModel(AppModel model, IDialogs dialogs) 
 
     public bool HasWarnings => Warnings is not null;
 
+    public string LastResultDetail => Model.Activity is null && Model.Config.LastRun is { Status: BackupStatus.Complete or BackupStatus.Warn } run ? RunSummary.Detail(run) : string.Empty;
+
+    public bool HasLastResultDetail => LastResultDetail.Length > 0;
+
     public CloudOnlySkip? CloudOnly => Model.Activity is null && Model.Config.LastRun?.CloudOnlySkipped is { Count: > 0 } skip ? skip : null;
 
     public bool ShowsCloudOnlyNotice => CloudOnly is not null;

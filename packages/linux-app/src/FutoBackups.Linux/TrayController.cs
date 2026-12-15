@@ -1,6 +1,5 @@
 using System.Globalization;
 
-using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Binding;
 using FutoBackups.Linux.Platform.Tray;
@@ -20,8 +19,7 @@ public sealed record TrayInput(
     bool ShowsCancelAction,
     string CancelActionLabel,
     bool CanBackUp,
-    bool NeedsAttention,
-    StatusTint Tint)
+    bool NeedsAttention)
 {
     public static TrayInput From(StatusViewModel status) => new(
         status.CompactTitle,
@@ -32,8 +30,7 @@ public sealed record TrayInput(
         status.ShowsCancelAction,
         status.CancelActionLabel,
         status.CanBackUp,
-        status.NeedsAttention,
-        status.Tint);
+        status.NeedsAttention);
 }
 
 public enum TrayAction
@@ -98,12 +95,11 @@ public sealed class TrayController : IAsyncDisposable
     public static TrayState Build(TrayInput input)
     {
         var title = input.HasProgress ? string.Format(CultureInfo.CurrentCulture, Text.TrayStatusProgress, input.CompactTitle, input.ProgressText) : input.CompactTitle;
-        var attention = input.NeedsAttention || input.Tint is StatusTint.Critical or StatusTint.Caution;
         return new TrayState(
             LinuxIcons.Tray,
             Text.CommonAppName,
             title,
-            attention ? TrayStatus.NeedsAttention : TrayStatus.Active,
+            AttentionMark.For(input.NeedsAttention, input.CompactTitle, input.HasProgress ? input.ProgressText : null).Tray,
             [
                 new(StatusItem, title, Enabled: false),
                 new(LastBackupItem, string.Format(CultureInfo.CurrentCulture, Text.TrayLastBackup, input.LastBackupText), Enabled: false),

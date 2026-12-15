@@ -110,6 +110,17 @@ run_step() {
       ;;
     absent) /usr/bin/python3 "$here/atspi-dump.py" --absent "$argument" || return 1 ;;
     atspi) /usr/bin/python3 "$here/atspi-dump.py" >"$out/$argument-$variant.atspi.txt" || return 1 ;;
+    contrast)
+      call debug-state "[<'text-report:$root/secondary-text.txt'>]" || return 1
+      pause "$settle"
+      grim -t ppm "$root/secondary-text.ppm" || return 1
+      call debug-state "[<'text-hidden:yes'>]" || return 1
+      pause "$settle"
+      grim -t ppm "$root/secondary-text-hidden.ppm" || return 1
+      call debug-state "[<'text-hidden:no'>]" || return 1
+      echo "contrast $argument:" >>"$out/checks-$variant.txt"
+      /usr/bin/python3 "$here/contrast.py" "$root/secondary-text.ppm" "$root/secondary-text-hidden.ppm" "$root/secondary-text.txt" >>"$out/checks-$variant.txt" 2>&1 || return 1
+      ;;
     listen)
       : >"$argument"
       /usr/bin/python3 "$here/atspi-dump.py" --listen "$argument" &

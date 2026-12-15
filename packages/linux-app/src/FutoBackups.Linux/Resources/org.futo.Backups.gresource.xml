@@ -2,6 +2,7 @@
 <gresources>
   <gresource prefix="/org/futo/Backups">
     <file>style.css</file>
+    <file>secondary-text.css</file>
     <file>wordmark@1x.png</file>
     <file>wordmark@2x.png</file>
     <file>wordmark@3x.png</file>

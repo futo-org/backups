@@ -9,7 +9,6 @@ using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Support;
-using FutoBackups.Core.Util;
 using FutoBackups.ResticWrapper;
 using FutoBackups.YuccaApi;
 
@@ -1137,11 +1136,7 @@ public sealed partial class AppModel
 
     private void ShowCompletion(RunRecord record)
     {
-        var added = record.DataAdded is { } bytes ? string.Format(CultureInfo.CurrentCulture, Text.StatusDataAdded, Format.Bytes(bytes)) : null;
-        var files = record.FilesNew is { } count ? Format.Count(count, Text.StatusOneNewFile, Text.StatusNewFiles) : null;
-        var items = record.FilesProcessed is { } total ? Format.Count(total, Text.StatusOneItem, Text.StatusItems) : null;
-        var processed = record.BytesProcessed is { } size ? Format.Bytes(size) : null;
-        var detail = string.Join(" · ", new[] { items, processed, files, added }.OfType<string>());
+        var detail = RunSummary.Detail(record);
         Completion = record.Status switch
         {
             BackupStatus.Warn => new Completion(Text.StatusBackedUpWithWarnings, record.Message ?? Text.StatusCouldNotReadSome, StatusTint.Caution),

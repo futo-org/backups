@@ -1,3 +1,4 @@
+using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Platform.Tray;
@@ -10,7 +11,7 @@ public sealed class TrayControllerTests
     {
         {
             "idle",
-            new TrayInput(Text.StatusProtected, false, "0%", "2 hours ago", "in 58 minutes", false, string.Empty, true, false, StatusTint.Success),
+            new TrayInput(Text.StatusProtected, false, "0%", "2 hours ago", "in 58 minutes", false, string.Empty, true, false),
             [
                 "Active org.futo.Backups-symbolic 'FUTO Backups' 'Your files are protected'",
                 "1 'Your files are protected' off",
@@ -26,7 +27,7 @@ public sealed class TrayControllerTests
         },
         {
             "backing up with progress",
-            new TrayInput(Text.StatusBackingUp, true, "42%", "2 hours ago", "Now", true, "Cancel Backup", false, false, StatusTint.Accent),
+            new TrayInput(Text.StatusBackingUp, true, "42%", "2 hours ago", "Now", true, "Cancel Backup", false, false),
             [
                 "Active org.futo.Backups-symbolic 'FUTO Backups' 'Backing up 42%'",
                 "1 'Backing up 42%' off",
@@ -42,7 +43,7 @@ public sealed class TrayControllerTests
         },
         {
             "cancelling",
-            new TrayInput(Text.StatusCancelling, false, "0%", "2 hours ago", "Now", false, "Cancel Backup", false, false, StatusTint.Accent),
+            new TrayInput(Text.StatusCancelling, false, "0%", "2 hours ago", "Now", false, "Cancel Backup", false, false),
             [
                 "Active org.futo.Backups-symbolic 'FUTO Backups' 'Cancelling'",
                 "1 'Cancelling' off",
@@ -58,7 +59,7 @@ public sealed class TrayControllerTests
         },
         {
             "signed out",
-            new TrayInput(Text.CommonNotSignedIn, false, "0%", Text.StatusNever, Text.ScheduleManual, false, string.Empty, false, true, StatusTint.Caution),
+            new TrayInput(Text.CommonNotSignedIn, false, "0%", Text.StatusNever, Text.ScheduleManual, false, string.Empty, false, true),
             [
                 $"NeedsAttention org.futo.Backups-symbolic 'FUTO Backups' 'Not signed in'",
                 "1 'Not signed in' off",
@@ -74,7 +75,7 @@ public sealed class TrayControllerTests
         },
         {
             "no folders",
-            new TrayInput(Text.CommonChooseWhatToBackUp, false, "0%", Text.StatusNever, Text.ScheduleManual, false, string.Empty, false, true, StatusTint.Accent),
+            new TrayInput(Text.CommonChooseWhatToBackUp, false, "0%", Text.StatusNever, Text.ScheduleManual, false, string.Empty, false, true),
             [
                 $"NeedsAttention org.futo.Backups-symbolic 'FUTO Backups' '{Text.CommonChooseWhatToBackUp}'",
                 $"1 '{Text.CommonChooseWhatToBackUp}' off",
@@ -90,7 +91,7 @@ public sealed class TrayControllerTests
         },
         {
             "missing key",
-            new TrayInput(Text.KeyMissingTitle, false, "0%", "3 days ago", Text.ScheduleManual, false, string.Empty, false, false, StatusTint.Critical),
+            new TrayInput(Text.KeyMissingTitle, false, "0%", "3 days ago", Text.ScheduleManual, false, string.Empty, false, true),
             [
                 "NeedsAttention org.futo.Backups-symbolic 'FUTO Backups' 'This computer's recovery key is missing'",
                 "1 'This computer's recovery key is missing' off",
@@ -114,27 +115,26 @@ public sealed class TrayControllerTests
         Assert.Equal(expected, Render(TrayController.Build(input)));
     }
 
-    [Fact]
-    public void TheTrayIsNeverPassiveSoItStaysReachable()
-    {
-        foreach (var tint in Enum.GetValues<StatusTint>())
-        {
-            var state = TrayController.Build(new TrayInput(Text.StatusProtected, false, "0%", "now", "later", false, string.Empty, true, false, tint));
-            Assert.NotEqual(TrayStatus.Passive, state.Status);
-        }
-    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheTrayIsNeverPassiveSoItStaysReachable(bool needsAttention) =>
+        Assert.NotEqual(TrayStatus.Passive, TrayController.Build(new TrayInput(Text.StatusProtected, false, "0%", "now", "later", false, string.Empty, true, needsAttention)).Status);
 
     [Theory]
-    [InlineData(false, StatusTint.Success, TrayStatus.Active)]
-    [InlineData(false, StatusTint.Accent, TrayStatus.Active)]
-    [InlineData(false, StatusTint.Neutral, TrayStatus.Active)]
-    [InlineData(true, StatusTint.Accent, TrayStatus.NeedsAttention)]
-    [InlineData(true, StatusTint.Success, TrayStatus.NeedsAttention)]
-    [InlineData(true, StatusTint.Neutral, TrayStatus.NeedsAttention)]
-    [InlineData(false, StatusTint.Caution, TrayStatus.NeedsAttention)]
-    [InlineData(false, StatusTint.Critical, TrayStatus.NeedsAttention)]
-    public void TheTrayAsksForAttentionWhenTheStatusNeedsItOrShowsAWarning(bool needsAttention, StatusTint tint, TrayStatus expected) =>
-        Assert.Equal(expected, TrayController.Build(new TrayInput(Text.StatusProtected, false, "0%", "now", "later", false, string.Empty, true, needsAttention, tint)).Status);
+    [InlineData(false, TrayStatus.Active)]
+    [InlineData(true, TrayStatus.NeedsAttention)]
+    public void TheTrayAsksForAttentionExactlyWhenTheStatusNeedsTheUser(bool needsAttention, TrayStatus expected) =>
+        Assert.Equal(expected, TrayController.Build(new TrayInput(Text.StatusProtected, false, "0%", "now", "later", false, string.Empty, true, needsAttention)).Status);
+
+    [Fact]
+    public void APausedScheduleIsNotAProblemTheTrayAsksAbout()
+    {
+        var paused = StatusSummary.For(new StatusInput(null, false, null, null, ["/home/sam/Documents"], new RunRecord { Status = BackupStatus.Complete, FinishedAt = DateTimeOffset.Now }, true, false, false, "48 GB"));
+
+        Assert.Equal(StatusTint.Caution, paused.Tint);
+        Assert.Equal(TrayStatus.Active, TrayController.Build(new TrayInput(paused.Title, false, "0%", "now", "later", false, string.Empty, true, paused.NeedsAttention)).Status);
+    }
 
     [Theory]
     [InlineData(TrayController.BackUpItem, true, false, TrayAction.BackUp)]
