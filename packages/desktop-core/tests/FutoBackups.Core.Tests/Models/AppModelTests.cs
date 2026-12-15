@@ -7,6 +7,7 @@ using FutoBackups.Core.Models;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
+using FutoBackups.Core.Strings;
 using FutoBackups.Core.Support;
 using FutoBackups.ResticWrapper;
 using FutoBackups.YuccaApi;
@@ -1375,5 +1376,48 @@ public class AppModelTests
         await model.ResetThisPcAsync();
 
         Assert.Null(model.Config.FileSecretsNoticeDismissedAt);
+    }
+
+    [Fact]
+    public async Task LosingTheRecoveryKeyDuringABackupShowsItIsMissing()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        model.UpdateConfig(config => config with { LastRun = new RunRecord { StartedAt = DateTimeOffset.Now.AddHours(-1), FinishedAt = DateTimeOffset.Now.AddHours(-1), Status = BackupStatus.Complete } });
+        world.Engine.Backup = _ => throw new EngineException(EngineError.MissingMasterKey);
+
+        model.BackUpNow();
+        for (var attempt = 0; attempt < 200 && model.Activity is not null; attempt++)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(Text.KeyMissingTitle, model.Status.Title);
+        Assert.Equal(StatusAction.EnterRecoveryKey, model.Status.Action);
+        Assert.False(model.CanBackUpNow);
+    }
+
+    [Fact]
+    public async Task ASignInTheSecretStoreCannotReadShowsBackupsCannotRunUntilItCan()
+    {
+        var world = new AppWorld(secrets => new FailingReadStore(secrets));
+        var store = (FailingReadStore)world.Account.Secrets;
+        var model = world.Model();
+        model.UpdateConfig(config => config with { LastRun = new RunRecord { StartedAt = DateTimeOffset.Now.AddHours(-1), FinishedAt = DateTimeOffset.Now.AddHours(-1), Status = BackupStatus.Complete } });
+        using var status = new FutoBackups.Presentation.ViewModels.StatusViewModel(model, new Presentation.FakeDialogs(), new Presentation.FakeShell());
+
+        await model.StartAsync();
+
+        Assert.Equal(Text.StatusCannotBackUp, model.Status.Title);
+        Assert.Equal("The secret store failed with 1312.", model.Status.Subtitle);
+        Assert.Equal(StatusAction.None, model.Status.Action);
+        Assert.Equal((Text.StatusCannotBackUp, "The secret store failed with 1312."), (status.CompactTitle, status.CompactSubtitle));
+        Assert.False(status.ShowsBackUpAction);
+
+        store.Fails = false;
+        await model.StartAsync();
+
+        Assert.Equal(Text.StatusProtected, model.Status.Title);
+        Assert.Equal(Text.StatusProtected, status.CompactTitle);
     }
 }

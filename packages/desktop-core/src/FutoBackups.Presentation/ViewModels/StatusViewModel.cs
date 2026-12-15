@@ -68,9 +68,11 @@ public sealed partial class StatusViewModel(AppModel model, IDialogs dialogs, IA
 
     public string StatusSubtitle => Summary.Subtitle;
 
-    public string CompactTitle => Model.SignedIn ? Summary.Title : Text.CommonNotSignedIn;
+    public string CompactTitle => ShowsSummaryWhenCompact ? Summary.Title : Text.CommonNotSignedIn;
 
-    public string CompactSubtitle => Model.SignedIn ? Summary.Subtitle : Text.TraySignInHint;
+    public string CompactSubtitle => ShowsSummaryWhenCompact ? Summary.Subtitle : Text.TraySignInHint;
+
+    private bool ShowsSummaryWhenCompact => Model.SignedIn || Model.SessionLoadFailure is not null;
 
     public StatusIcon Icon => Summary.Icon;
 
