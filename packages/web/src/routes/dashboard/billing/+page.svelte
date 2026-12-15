@@ -509,7 +509,7 @@
                 <Field
                   label={$t`Billing country`}
                   description={route === "provider_merchant"
-                    ? $t`Sold through Link, by Stripe, which adds any sales tax or VAT due in your country. You can pay in your currency.`
+                    ? $t`Sold through Link, by Stripe. You can pay in your currency.`
                     : $t`The country of your billing address.`}
                   invalid={countryError !== undefined}
                 >

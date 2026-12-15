@@ -3554,8 +3554,8 @@ msgid "Snapshots for {name}"
 msgstr "Snapshots for {name}"
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "Sold through Link, by Stripe, which adds any sales tax or VAT due in your country. You can pay in your currency."
-msgstr "Sold through Link, by Stripe, which adds any sales tax or VAT due in your country. You can pay in your currency."
+msgid "Sold through Link, by Stripe. You can pay in your currency."
+msgstr "Sold through Link, by Stripe. You can pay in your currency."
 
 #: src/lib/services/job.service.ts
 msgid "Some files could not be backed up. Check the backup log for details."
