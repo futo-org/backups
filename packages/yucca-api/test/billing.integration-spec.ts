@@ -8,6 +8,7 @@ import { MIB } from 'src/constants.js';
 import { DatabaseLock } from 'src/enum.js';
 import { env } from 'src/env.js';
 import { BillingProviderRepository, ProviderSubscription } from 'src/repositories/billingProvider.repository.js';
+import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import {
   BillingEvidenceSource,
   BillingInactiveReason,
@@ -100,6 +101,9 @@ describe('Billing (e2e)', () => {
 
   const postBilling = (path: string, body: object = {}, session = cookie) =>
     request(app.getHttpServer()).post(`/api/billing/${path}`).set('Cookie', session).send(body);
+
+  const createOwnRepository = () =>
+    request(app.getHttpServer()).post('/api/repository').set('Cookie', cookie).send({ name: 'backup', worm: false });
 
   const getBilling = async (session = cookie) => {
     const { body } = await request(app.getHttpServer()).get('/api/billing').set('Cookie', session).expect(200);
@@ -198,6 +202,18 @@ describe('Billing (e2e)', () => {
       .expect(204);
   };
 
+  const reportOneDay = async (overrides: Partial<ProviderSubscription> = {}) => {
+    const today = toUtcDay(new Date());
+    await subscribe({ startedAt: startOfUtcDay(addUtcDays(today, -1)), ...overrides });
+    await testUtils.createRepository(userId);
+    await recordMeter(addUtcDays(today, -1), 1000 * MIB, 10);
+    await recordMeter(today, 1000 * MIB, 10);
+
+    await usage.runJobs(new Date());
+
+    return provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths);
+  };
+
   const getUsageRecords = async () => {
     const records = await db.selectFrom('billingUsageRecords').selectAll().orderBy('day').execute();
 
@@ -258,6 +274,8 @@ describe('Billing (e2e)', () => {
     Object.assign(provider, new FakeBillingProvider());
     env.BILLING_STARTS_AT = null;
     env.BILLING_SELF_MANAGED_COUNTRIES = ['US'];
+    env.BILLING_MINIMUM_MEGABYTE_MONTHS = 0;
+    env.BILLING_MINIMUM_CHARGE = 0;
     const { user, session } = await testUtils.createUser();
     cookie = `yucca-access-token=${session.accessToken}`;
     userId = user.id;
@@ -1019,7 +1037,6 @@ describe('Billing (e2e)', () => {
           statements: [
             expect.objectContaining({
               status: 'paid',
-              megabyteMonths: 123,
               total: 0,
               documentUrl: 'https://invoices.example/in_1.pdf',
             }),
@@ -1368,9 +1385,453 @@ describe('Billing (e2e)', () => {
       await deliver({ id: 'evt_paid', type: 'invoice.paid', subscriptionId: 'sub_1' }).expect(204);
       expect(await getBilling()).toMatchObject({ status: BillingStatus.Active });
     });
+
+    it('refuses new repositories without a subscription once billing is required', async () => {
+      env.BILLING_STARTS_AT = new Date('2026-01-01T00:00:00Z');
+
+      const { body } = await request(app.getHttpServer())
+        .post('/api/repository')
+        .set('Cookie', cookie)
+        .send({ name: 'backup', worm: false })
+        .expect(403);
+
+      expect(body.message).toBe('Subscribe on the billing page to start backing up.');
+    });
+
+    it('refuses a new repository after a failed payment, even when billing is optional, and links to the fix', async () => {
+      await subscribe(unpaid);
+
+      const { body } = await request(app.getHttpServer())
+        .post('/api/repository')
+        .set('Cookie', cookie)
+        .send({ name: 'backup', worm: false })
+        .expect(403);
+
+      expect(body.message).toBe(
+        `This account is inactive because a payment failed. Update your payment details at ${env.BILLING_RETURN_URL} to resume backups and restores.`,
+      );
+    });
+
+    it('refuses restic URLs, so backups and restores, after a failed payment until payment succeeds', async () => {
+      await subscribe(unpaid);
+      const repository = await testUtils.createRepository(userId);
+      const resticUrl = () =>
+        request(app.getHttpServer()).post(`/api/repository/${repository.id}/restic`).set('Cookie', cookie);
+
+      await resticUrl().expect(403);
+
+      Object.assign(provider.subscriptions.get('sub_1')!, {
+        status: BillingStatus.Active,
+        inactiveReason: null,
+        paymentFailing: false,
+      });
+
+      await deliver({ id: 'evt_paid', type: 'invoice.paid', subscriptionId: 'sub_1' }).expect(204);
+      await resticUrl().expect(201);
+    });
+
+    describe('for a family member', () => {
+      let memberId: string;
+      let memberCookie: string;
+
+      const createRepository = () =>
+        request(app.getHttpServer())
+          .post('/api/repository')
+          .set('Cookie', memberCookie)
+          .send({ name: 'backup', worm: false });
+
+      beforeEach(async () => {
+        const { user, session } = await testUtils.createUser('Member', 'member@example.com', 'member');
+        memberId = user.id;
+        memberCookie = `yucca-access-token=${session.accessToken}`;
+        await testUtils.setFeatureOverride(memberId, 'billing', true);
+        await testUtils.joinFamily(memberId, userId);
+      });
+
+      it("allows backups on the owner's subscription", async () => {
+        env.BILLING_STARTS_AT = new Date('2026-01-01T00:00:00Z');
+        await subscribe();
+
+        await createRepository().expect(201);
+      });
+
+      it('refuses backups until the owner subscribes, and says who must', async () => {
+        env.BILLING_STARTS_AT = new Date('2026-01-01T00:00:00Z');
+
+        const { body } = await createRepository().expect(403);
+
+        expect(body.message).toBe("Ask your family's owner to subscribe on the billing page to start backing up.");
+      });
+
+      it("refuses restic URLs after the owner's payment failed, and says who must fix it", async () => {
+        await subscribe(unpaid);
+        const repository = await testUtils.createRepository(memberId);
+
+        const { body } = await request(app.getHttpServer())
+          .post(`/api/repository/${repository.id}/restic`)
+          .set('Cookie', memberCookie)
+          .expect(403);
+
+        expect(body.message).toBe(
+          "Your family's account is inactive because a payment failed. Ask your family's owner to update their payment details to resume backups and restores.",
+        );
+      });
+
+      it('keeps a member who leaves covered until 00:00 UTC, then refuses backups', async () => {
+        env.BILLING_STARTS_AT = new Date('2026-01-01T00:00:00Z');
+        await subscribe();
+        await request(app.getHttpServer()).post('/api/family/leave').set('Cookie', memberCookie).expect(204);
+
+        await createRepository().expect(201);
+        const { body: billing } = await request(app.getHttpServer())
+          .get('/api/billing')
+          .set('Cookie', memberCookie)
+          .expect(200);
+        expect(billing.coveredUntil).toBe(startOfUtcDay(addUtcDays(toUtcDay(new Date()), 1)).toISOString());
+
+        await db
+          .updateTable('billingAccountMemberHistory')
+          .set({ leftAt: new Date(startOfUtcDay(toUtcDay(new Date())).getTime() - 1) })
+          .where('userId', '=', memberId)
+          .where('leftAt', 'is not', null)
+          .execute();
+        await createRepository().expect(403);
+      });
+
+      it("stops following the owner's status after leaving", async () => {
+        await subscribe(unpaid);
+        await createRepository().expect(403);
+
+        await request(app.getHttpServer()).post('/api/family/leave').set('Cookie', memberCookie).expect(204);
+
+        await createRepository().expect(201);
+      });
+    });
+
+    it('refuses backups without a subscription before billing starts', async () => {
+      env.BILLING_STARTS_AT = startOfUtcDay(addUtcDays(toUtcDay(new Date()), 1));
+
+      await createOwnRepository().expect(403);
+    });
+
+    it('allows backups without a subscription for users without the billing flag', async () => {
+      env.BILLING_STARTS_AT = startOfUtcDay(addUtcDays(toUtcDay(new Date()), 1));
+      await testUtils.setFeatureOverride(userId, 'billing', false);
+
+      await createOwnRepository().expect(201);
+    });
+
+    it('allows backups with a subscription before billing starts', async () => {
+      env.BILLING_STARTS_AT = startOfUtcDay(addUtcDays(toUtcDay(new Date()), 1));
+      await subscribe();
+
+      await createOwnRepository().expect(201);
+    });
+
+    it('allows backups without a subscription when the deployment has no billing start date', async () => {
+      await createOwnRepository().expect(201);
+    });
+
+    it('reports when billing starts', async () => {
+      env.BILLING_STARTS_AT = new Date('2026-06-01T00:00:00Z');
+
+      expect(await getBilling()).toMatchObject({ required: true, startsAt: '2026-06-01T00:00:00.000Z' });
+    });
   });
 
   describe('usage', () => {
+    describe('minimum billing', () => {
+      it('charges at least the minimum for a period', async () => {
+        env.BILLING_MINIMUM_MEGABYTE_MONTHS = 100;
+
+        expect(await reportOneDay()).toEqual([100]);
+      });
+
+      it('charges usage above the minimum as it is', async () => {
+        env.BILLING_MINIMUM_MEGABYTE_MONTHS = 10;
+
+        expect(await reportOneDay()).toEqual([33]);
+      });
+
+      it('reports nothing while the amount owed is below the minimum charge', async () => {
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+
+        expect(await reportOneDay()).toEqual([0]);
+      });
+
+      it('charges the amount owed below the minimum charge when the subscription is ending', async () => {
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+
+        expect(await reportOneDay({ cancelAt: new Date(Date.now() + 10 * DAY) })).toEqual([33]);
+      });
+
+      const endWithFinalInvoice = async (endedAt: Date) => {
+        const subscription = provider.subscriptions.get('sub_1')!;
+        Object.assign(subscription, {
+          status: BillingStatus.Inactive,
+          inactiveReason: BillingInactiveReason.Cancelled,
+          currentPeriodEnd: endedAt,
+          cancelAt: endedAt,
+          endedAt,
+        });
+        provider.invoices.set('in_final', {
+          providerInvoiceId: 'in_final',
+          providerSubscriptionId: 'sub_1',
+          status: 'draft',
+          periodStart: subscription.currentPeriodStart,
+          periodEnd: endedAt,
+          subtotal: 0,
+          tax: 0,
+          total: 0,
+          megabyteMonths: 0,
+          currency: 'usd',
+          documentUrl: null,
+        });
+
+        await deliver({
+          id: 'evt_final',
+          type: 'invoice.created',
+          subscriptionId: 'sub_1',
+          invoiceId: 'in_final',
+        }).expect(204);
+
+        return provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths);
+      };
+
+      it('charges usage held back below the minimum charge on the final invoice of a cancelled subscription', async () => {
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+        expect(await reportOneDay()).toEqual([0]);
+        const endedAt = new Date(startOfUtcDay(toUtcDay(new Date())).getTime() + 3_600_000);
+
+        expect(await endWithFinalInvoice(endedAt)).toEqual([0, 33]);
+        expect(provider.meterEvents.at(-1)?.timestamp).toEqual(new Date(endedAt.getTime() - 1000));
+      });
+
+      it('waits for the last day to be recorded before charging held-back usage on the final invoice', async () => {
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+        expect(await reportOneDay()).toEqual([0]);
+        const today = toUtcDay(new Date());
+
+        expect(await endWithFinalInvoice(new Date(startOfUtcDay(today).getTime() + 13 * 3_600_000))).toEqual([0]);
+
+        await recordMeter(addUtcDays(today, 1), 1000 * MIB, 10);
+        await usage.runJobs(new Date(startOfUtcDay(addUtcDays(today, 1)).getTime() + 3_600_000));
+
+        expect(provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths)).toEqual([0, 66]);
+      });
+
+      it('shows the final invoice of a cancelled subscription as charged below the minimum charge', async () => {
+        provider.prices.set('price_1', '1');
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+        await reportOneDay();
+
+        await endWithFinalInvoice(new Date(startOfUtcDay(toUtcDay(new Date())).getTime() + 3_600_000));
+
+        expect(await getBilling()).toMatchObject({
+          statements: [{ status: 'draft', megabyteMonths: 33, carriedForward: false, total: 33 }],
+        });
+      });
+
+      it.each([
+        { when: 'into the next period', cancelAt: null },
+        { when: 'into the last period of a cancelled subscription, once', cancelAt: new Date(Date.now() + 10 * DAY) },
+      ])('carries usage from a period below the minimum charge $when', async ({ cancelAt }) => {
+        provider.prices.set('price_1', '1');
+        env.BILLING_MINIMUM_CHARGE = 90;
+        const today = toUtcDay(new Date());
+        const renewal = new Date(startOfUtcDay(addUtcDays(today, -2)).getTime() + 18 * 3_600_000);
+        await subscribe({ startedAt: startOfUtcDay(addUtcDays(today, -3)), currentPeriodStart: renewal, cancelAt });
+        provider.invoices.set('in_1', {
+          providerInvoiceId: 'in_1',
+          providerSubscriptionId: 'sub_1',
+          status: 'paid',
+          periodStart: new Date(renewal.getTime() - 30 * DAY),
+          periodEnd: renewal,
+          subtotal: 0,
+          tax: 0,
+          total: 0,
+          megabyteMonths: 0,
+          currency: 'usd',
+          documentUrl: null,
+        });
+
+        await deliver({
+          id: 'evt_created',
+          type: 'invoice.created',
+          subscriptionId: 'sub_1',
+          invoiceId: 'in_1',
+        }).expect(204);
+
+        await testUtils.createRepository(userId);
+        for (const offset of [-3, -2, -1, 0]) {
+          await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+        }
+
+        await usage.runJobs(new Date());
+
+        expect(provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths)).toEqual([0, 99]);
+        expect(await getBilling()).toMatchObject({
+          estimate: { megabyteMonths: 33, carriedOverMegabyteMonths: 66, amount: 99 },
+        });
+      });
+
+      it('does not carry usage from a period below the minimum charge whose invoice charged it', async () => {
+        provider.prices.set('price_1', '1');
+        env.BILLING_MINIMUM_CHARGE = 90;
+        const today = toUtcDay(new Date());
+        const renewal = new Date(startOfUtcDay(addUtcDays(today, -2)).getTime() + 18 * 3_600_000);
+        await subscribe({ startedAt: startOfUtcDay(addUtcDays(today, -3)), currentPeriodStart: renewal });
+        provider.invoices.set('in_1', {
+          providerInvoiceId: 'in_1',
+          providerSubscriptionId: 'sub_1',
+          status: 'paid',
+          periodStart: new Date(renewal.getTime() - 30 * DAY),
+          periodEnd: renewal,
+          subtotal: 66,
+          tax: 0,
+          total: 66,
+          megabyteMonths: 66,
+          currency: 'usd',
+          documentUrl: null,
+        });
+
+        await deliver({
+          id: 'evt_created',
+          type: 'invoice.created',
+          subscriptionId: 'sub_1',
+          invoiceId: 'in_1',
+        }).expect(204);
+
+        await testUtils.createRepository(userId);
+        for (const offset of [-3, -2, -1, 0]) {
+          await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+        }
+
+        await usage.runJobs(new Date());
+
+        expect(provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths)).toEqual([0, 0]);
+        expect(await getBilling()).toMatchObject({
+          estimate: { megabyteMonths: 33, carriedOverMegabyteMonths: 0, amount: 33 },
+        });
+      });
+
+      it('prices carried-over usage before the new period has a usage record', async () => {
+        provider.prices.set('price_1', '1');
+        env.BILLING_MINIMUM_CHARGE = 90;
+        const today = toUtcDay(new Date());
+        const renewal = new Date(startOfUtcDay(today).getTime() - 6 * 3_600_000);
+        await subscribe({ startedAt: startOfUtcDay(addUtcDays(today, -3)), currentPeriodStart: renewal });
+        provider.invoices.set('in_1', {
+          providerInvoiceId: 'in_1',
+          providerSubscriptionId: 'sub_1',
+          status: 'paid',
+          periodStart: new Date(renewal.getTime() - 30 * DAY),
+          periodEnd: renewal,
+          subtotal: 0,
+          tax: 0,
+          total: 0,
+          megabyteMonths: 0,
+          currency: 'usd',
+          documentUrl: null,
+        });
+
+        await deliver({
+          id: 'evt_created',
+          type: 'invoice.created',
+          subscriptionId: 'sub_1',
+          invoiceId: 'in_1',
+        }).expect(204);
+
+        await testUtils.createRepository(userId);
+        for (const offset of [-2, -1]) {
+          await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+        }
+
+        await usage.runJobs(new Date());
+
+        expect(await getBilling()).toMatchObject({
+          estimate: { megabyteMonths: 0, carriedOverMegabyteMonths: 33, amount: 33 },
+        });
+      });
+
+      it('carries two periods into a third that is charged, then carries the fourth into the fifth', async () => {
+        provider.prices.set('price_1', '1');
+        env.BILLING_MINIMUM_CHARGE = 150;
+        const today = toUtcDay(new Date());
+        const renewals = [-10, -8, -6, -4, -2].map(
+          (offset) => new Date(startOfUtcDay(addUtcDays(today, offset)).getTime() + 18 * 3_600_000),
+        );
+        await subscribe({ startedAt: renewals[0], currentPeriodStart: renewals[4] });
+
+        for (const [index, total] of [0, 0, 198, 0].entries()) {
+          const invoiceId = `in_${index + 1}`;
+          provider.invoices.set(invoiceId, {
+            providerInvoiceId: invoiceId,
+            providerSubscriptionId: 'sub_1',
+            status: 'paid',
+            periodStart: renewals[index],
+            periodEnd: renewals[index + 1],
+            subtotal: total,
+            tax: 0,
+            total,
+            megabyteMonths: 0,
+            currency: 'usd',
+            documentUrl: null,
+          });
+          await deliver({ id: `evt_${invoiceId}`, type: 'invoice.paid', subscriptionId: 'sub_1', invoiceId }).expect(
+            204,
+          );
+        }
+
+        await testUtils.createRepository(userId);
+        for (let offset = -10; offset <= 0; offset++) {
+          await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+        }
+
+        await usage.runJobs(new Date());
+
+        expect(await getBilling()).toMatchObject({
+          estimate: { megabyteMonths: 33, carriedOverMegabyteMonths: 66, amount: 99 },
+          statements: [
+            { megabyteMonths: 66, carriedOverMegabyteMonths: 0, carriedForward: true, total: 0 },
+            { megabyteMonths: 66, carriedOverMegabyteMonths: 132, carriedForward: false, total: 198 },
+            { megabyteMonths: 66, carriedOverMegabyteMonths: 0, carriedForward: true, total: 0 },
+            { megabyteMonths: 66, carriedOverMegabyteMonths: 0, carriedForward: true, total: 0 },
+          ],
+        });
+      });
+
+      it('reads usage a number of times that grows linearly with the statements shown', async () => {
+        await subscribe();
+        const statements = 12;
+
+        for (let index = 0; index < statements; index++) {
+          const invoiceId = `in_${index + 1}`;
+          provider.invoices.set(invoiceId, {
+            providerInvoiceId: invoiceId,
+            providerSubscriptionId: 'sub_1',
+            status: 'paid',
+            periodStart: new Date(Date.now() - (statements - index + 1) * 30 * DAY),
+            periodEnd: new Date(Date.now() - (statements - index) * 30 * DAY),
+            subtotal: 0,
+            tax: 0,
+            total: 0,
+            megabyteMonths: 0,
+            currency: 'usd',
+            documentUrl: null,
+          });
+          await deliver({ id: `evt_${invoiceId}`, type: 'invoice.paid', subscriptionId: 'sub_1', invoiceId }).expect(
+            204,
+          );
+        }
+
+        const reads = jest.spyOn(app.get(BillingUsageRepository), 'getUsageRecords');
+        await getBilling();
+
+        expect(reads.mock.calls.length).toBeLessThanOrEqual(2 * statements + 1);
+      });
+    });
+
     it('runs the daily job at 01:00 UTC', () => {
       const runs = [...workerApp.get(SchedulerRegistry).getCronJobs().values()].map((job) => ({
         zone: job.nextDate().zoneName,
@@ -1456,7 +1917,9 @@ describe('Billing (e2e)', () => {
 
       expect(records.every((record) => record.reportedAt)).toBe(true);
       expect(await getBilling()).toEqual(
-        expect.objectContaining({ estimate: { megabyteMonths: 99, amount: 0, currency: 'usd' } }),
+        expect.objectContaining({
+          estimate: { megabyteMonths: 99, carriedOverMegabyteMonths: 0, amount: 0, currency: 'usd' },
+        }),
       );
     });
 

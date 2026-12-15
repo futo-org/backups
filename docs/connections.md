@@ -193,6 +193,11 @@ cases. Exact per-object billing (S3 `ListObjects`) is a documented future option
 yucca-api records a subscriber's billing day only once every storage cluster holding their
 repositories has a meter reading from after that day ends.
 
+When billing makes an account inactive (a payment failed and the grace period ended),
+or billing is required and the user has no active subscription, yucca-api refuses to
+create repositories and to mint restic URLs, so neither backups nor restores can start.
+Tokens minted earlier keep working until they expire (`JWT_EXPIRES_IN`).
+
 ## Revocation: postgres truth, layered caches, bounded grace
 
 restic tokens are long-lived, so their liveness is checked against the **source

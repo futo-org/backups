@@ -163,6 +163,8 @@ export class BillingUsageRepository {
         'billingCustomers.providerCustomerId',
         'billingSubscriptions.currentPeriodStart',
         'billingSubscriptions.currentPeriodEnd',
+        'billingSubscriptions.cancelAt',
+        'billingSubscriptions.endedAt',
       ])
       .where('billingUsageRecords.reportedAt', 'is', null)
       .orderBy('billingUsageRecords.day')

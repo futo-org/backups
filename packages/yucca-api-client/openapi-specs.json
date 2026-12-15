@@ -2180,6 +2180,14 @@
             "type": "boolean",
             "description": "Whether new backups need an active subscription"
           },
+          "startsAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "description": "When usage starts being charged, in UTC",
+            "nullable": true
+          },
           "gracePeriodDays": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -2260,11 +2268,17 @@
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
               },
+              "carriedOverMegabyteMonths": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Usage from earlier periods not charged yet"
+              },
               "amount": {
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991,
-                "description": "In the minor unit of the currency"
+                "description": "In the minor unit of the currency, including carried-over usage"
               },
               "currency": {
                 "type": "string"
@@ -2272,6 +2286,7 @@
             },
             "required": [
               "megabyteMonths",
+              "carriedOverMegabyteMonths",
               "amount",
               "currency"
             ],
@@ -2305,7 +2320,18 @@
                 "megabyteMonths": {
                   "type": "integer",
                   "minimum": -9007199254740991,
-                  "maximum": 9007199254740991
+                  "maximum": 9007199254740991,
+                  "description": "Usage in this period"
+                },
+                "carriedOverMegabyteMonths": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Usage from earlier periods charged in this statement"
+                },
+                "carriedForward": {
+                  "type": "boolean",
+                  "description": "Whether this period was not charged and its usage carried to a later period"
                 },
                 "subtotal": {
                   "type": "integer",
@@ -2337,6 +2363,8 @@
                 "periodStart",
                 "periodEnd",
                 "megabyteMonths",
+                "carriedOverMegabyteMonths",
+                "carriedForward",
                 "subtotal",
                 "tax",
                 "total",
@@ -2380,6 +2408,7 @@
         "required": [
           "enabled",
           "required",
+          "startsAt",
           "gracePeriodDays",
           "retentionDays",
           "rejoinWaitDays",

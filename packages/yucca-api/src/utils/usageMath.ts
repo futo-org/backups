@@ -45,3 +45,9 @@ export const utcDaysBetween = (from: string, until: string): string[] => {
 
   return days;
 };
+
+export const sumMegabyteMonths = (records: { megabyteMonths: number }[]): number =>
+  records.reduce((sum, { megabyteMonths }) => sum + megabyteMonths, 0);
+
+export const billedMegabyteMonths = (records: { megabyteMonths: number }[], minimum: number): number =>
+  records.length === 0 ? 0 : Math.max(sumMegabyteMonths(records), minimum);

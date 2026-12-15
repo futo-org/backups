@@ -108,7 +108,9 @@ const BillingStatementSchema = z.object({
   status: z.string(),
   periodStart: isoDatetimeToDate,
   periodEnd: isoDatetimeToDate,
-  megabyteMonths: z.int(),
+  megabyteMonths: z.int().describe('Usage in this period'),
+  carriedOverMegabyteMonths: z.int().describe('Usage from earlier periods charged in this statement'),
+  carriedForward: z.boolean().describe('Whether this period was not charged and its usage carried to a later period'),
   subtotal: z.int(),
   tax: z.int(),
   total: z.int(),
@@ -120,6 +122,7 @@ const BillingSchema = z
   .object({
     enabled: z.boolean().describe('Whether this deployment takes payments'),
     required: z.boolean().describe('Whether new backups need an active subscription'),
+    startsAt: isoDatetimeToDate.nullable().describe('When usage starts being charged, in UTC'),
     gracePeriodDays: z.int().describe('How long backups continue after a failed payment'),
     retentionDays: z.int().describe('How long data is kept after a subscription ends'),
     rejoinWaitDays: z
@@ -139,7 +142,8 @@ const BillingSchema = z
     estimate: z
       .object({
         megabyteMonths: z.int(),
-        amount: z.int().describe('In the minor unit of the currency'),
+        carriedOverMegabyteMonths: z.int().describe('Usage from earlier periods not charged yet'),
+        amount: z.int().describe('In the minor unit of the currency, including carried-over usage'),
         currency: z.string(),
       })
       .nullable(),

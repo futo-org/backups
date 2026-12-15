@@ -195,6 +195,10 @@ export class BillingSubscriptionService {
         syncedAt: new Date(),
       });
 
+      if (invoice.status === 'draft' && subscription.endedAt && invoice.periodEnd >= subscription.endedAt) {
+        await this.billing.reportFinalUsage(subscription, subscription.endedAt);
+      }
+
       return subscription;
     });
   }

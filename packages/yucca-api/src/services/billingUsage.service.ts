@@ -7,10 +7,14 @@ import { BillingProviderRepository, ProviderPrice } from 'src/repositories/billi
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import { BillingInactiveReason, BillingStatus } from 'src/schema/enum.js';
+import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
 import { RepositoryReading, UnreportedUsage } from 'src/types/billing.js';
+import { isEndingPeriod } from 'src/utils/billing.js';
 import {
   addUtcDays,
+  amountForMegabyteMonths,
+  billedMegabyteMonths,
   dayMegabyteMonths,
   firstUsageDayFrom,
   startOfUtcDay,
@@ -21,6 +25,7 @@ import {
 @Injectable()
 export class BillingUsageService {
   constructor(
+    private readonly billing: BillingService,
     private readonly billingSubscriptions: BillingSubscriptionService,
     private readonly subscriptions: BillingSubscriptionRepository,
     private readonly usage: BillingUsageRepository,
@@ -203,11 +208,16 @@ export class BillingUsageService {
           addUtcDays(record.day, 1),
         );
 
-        const periodTotal = periodUsage.reduce((sum, { megabyteMonths }) => sum + megabyteMonths, 0);
+        const carriedOver = await this.billing.getCarriedOver(record.billingSubscriptionId, periodStart);
+        const total =
+          billedMegabyteMonths(periodUsage, env.BILLING_MINIMUM_MEGABYTE_MONTHS) + carriedOver.megabyteMonths;
+        const ending = isEndingPeriod(periodStart, record);
+        const due = amountForMegabyteMonths(total, record.unitAmountDecimal) >= env.BILLING_MINIMUM_CHARGE;
+
         await this.provider.reportUsage({
           providerCustomerId: record.providerCustomerId,
           key: `${record.billingSubscriptionId}:${record.day}`,
-          megabyteMonths: periodTotal,
+          megabyteMonths: ending || due ? total : 0,
           timestamp,
         });
 

@@ -31,6 +31,20 @@ export type UnreportedUsage = UsageRecord & {
   providerCustomerId: string;
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
+  cancelAt: Date | null;
+  endedAt: Date | null;
+};
+
+export type StatementPeriod = {
+  periodStart: Date;
+  periodEnd: Date;
+  status: string;
+  total: number;
+};
+
+export type CarriedOver = {
+  megabyteMonths: number;
+  unitAmountDecimal?: string;
 };
 
 export type CheckoutRequestContext = {

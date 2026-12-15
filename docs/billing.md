@@ -22,6 +22,8 @@ FUTO Outline. This file covers the API settings it needs.
   stops the API from starting.
 - `BILLING_REFUSED_COUNTRIES`: the countries checkout refuses. `AC,CN,CU,IR,KP,RU,SY,TA,XK` by
   default. An unknown code stops the API from starting.
+- `BILLING_MINIMUM_MEGABYTE_MONTHS`: the least usage a period is charged for. `125952` by default.
+- `BILLING_MINIMUM_CHARGE`: the amount owed, in cents, below which charging waits. `4200` by default.
 
 Stripe account settings are in
 [Appendix: Stripe account configuration](https://outline.immich.cloud/doc/appendix-stripe-account-configuration-eybwt7r3ed)

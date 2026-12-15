@@ -52,6 +52,10 @@ describe('billing settings', () => {
     expect(parse({}).data?.BILLING_SELF_MANAGED_COUNTRIES).toEqual(['US']);
   });
 
+  it('defaults minimum billing to 123 GiB-months and a US$42 minimum charge', () => {
+    expect(parse({}).data).toMatchObject({ BILLING_MINIMUM_MEGABYTE_MONTHS: 125_952, BILLING_MINIMUM_CHARGE: 4200 });
+  });
+
   it.each(['BILLING_REFUSED_COUNTRIES', 'BILLING_SELF_MANAGED_COUNTRIES'])('rejects region groupings in %s', (name) => {
     expect(issuePaths({ [name]: 'EU' })).toEqual([name]);
   });

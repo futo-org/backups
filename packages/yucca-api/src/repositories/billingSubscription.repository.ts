@@ -93,6 +93,11 @@ export class BillingSubscriptionRepository {
       .selectFrom('billingStatements')
       .innerJoin('billingSubscriptions', 'billingSubscriptions.id', 'billingStatements.billingSubscriptionId')
       .selectAll('billingStatements')
+      .select([
+        'billingSubscriptions.currentPeriodStart',
+        'billingSubscriptions.cancelAt',
+        'billingSubscriptions.endedAt',
+      ])
       .where('billingSubscriptions.billingCustomerId', '=', billingCustomerId)
       .orderBy('billingStatements.periodStart', 'desc')
       .execute()
@@ -105,6 +110,16 @@ export class BillingSubscriptionRepository {
           total: Number(statement.total),
         })),
       );
+  }
+
+  getStatementPeriodsBefore(billingSubscriptionId: string, before: Date) {
+    return this.db
+      .selectFrom('billingStatements')
+      .select(['periodStart', 'periodEnd', 'status', 'total'])
+      .where('billingSubscriptionId', '=', billingSubscriptionId)
+      .where('periodEnd', '<=', before)
+      .orderBy('periodStart')
+      .execute();
   }
 
   getCustomerStatement(billingCustomerId: string, providerInvoiceId: string) {

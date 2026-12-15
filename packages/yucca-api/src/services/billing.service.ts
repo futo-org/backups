@@ -1,17 +1,21 @@
-import { FAMILY_REJOIN_WAIT_DAYS } from '@common/server';
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { FAMILY_REJOIN_WAIT_DAYS, FeatureFlags } from '@common/server';
+import { ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { BILLING_GRACE_PERIOD_DAYS, BILLING_RETENTION_DAYS } from 'src/constants.js';
+import { AuthDto } from 'src/dto/api/auth.dto.js';
 import { BillingDto, BillingUsageDto } from 'src/dto/billing.dto.js';
+import { env } from 'src/env.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
-import { isBackupAllowed, isBillingRequired, isOpen } from 'src/utils/billing.js';
+import { BillingSubscription, CarriedOver, StatementPeriod, UsageRecord } from 'src/types/billing.js';
+import { isBackupAllowed, isBillingRequired, isEndingPeriod, isOpen, isPaymentFailed } from 'src/utils/billing.js';
 import {
   addUtcDays,
   amountForMegabyteMonths,
+  billedMegabyteMonths,
   firstUsageDayFrom,
   startOfUtcDay,
   toUtcDay,
@@ -38,6 +42,7 @@ export class BillingService {
     const customer = await this.customers.getCustomerByUser(userId);
     const subscription = customer ? await this.subscriptions.getLatestSubscription(customer.id) : undefined;
     const statements = customer ? await this.subscriptions.getStatements(customer.id) : [];
+    const statementBreakdowns = await this.estimateStatements(statements);
     const estimate =
       subscription && isOpen(subscription)
         ? await this.estimate(subscription.id, subscription.currentPeriodStart, subscription.currentPeriodEnd)
@@ -50,6 +55,7 @@ export class BillingService {
     return {
       enabled: this.provider.isEnabled(),
       required: isBillingRequired(),
+      startsAt: env.BILLING_STARTS_AT,
       gracePeriodDays: BILLING_GRACE_PERIOD_DAYS,
       retentionDays: BILLING_RETENTION_DAYS,
       rejoinWaitDays: FAMILY_REJOIN_WAIT_DAYS,
@@ -61,28 +67,30 @@ export class BillingService {
       inactiveReason: subscription?.inactiveReason ?? null,
       paymentFailedAt: subscription?.paymentFailedAt ?? null,
       estimate: subscription && estimate ? { ...estimate, currency: subscription.currency } : null,
-      statements: await Promise.all(
-        statements.map(async (statement) => {
-          const { id, status, periodStart, periodEnd, currency, documentUrl } = statement;
-          const period = { id, status, periodStart, periodEnd, currency, documentUrl };
+      statements: statementBreakdowns.map(({ statement, breakdown }) => {
+        const { id, status, periodStart, periodEnd, currency, documentUrl } = statement;
+        const period = { id, status, periodStart, periodEnd, currency, documentUrl };
 
-          if (status !== 'draft') {
-            const { megabyteMonths, subtotal, tax, total } = statement;
+        const charged =
+          status === 'draft'
+            ? breakdown.amount >= env.BILLING_MINIMUM_CHARGE || isEndingPeriod(periodStart, statement)
+            : statement.total > 0;
+        const usage = {
+          megabyteMonths: breakdown.megabyteMonths,
+          carriedOverMegabyteMonths: charged ? breakdown.carriedOverMegabyteMonths : 0,
+          carriedForward: !charged && breakdown.megabyteMonths > 0,
+        };
 
-            return { ...period, megabyteMonths, subtotal, tax, total };
-          }
+        if (status !== 'draft') {
+          const { subtotal, tax, total } = statement;
 
-          const preview = await this.estimate(statement.billingSubscriptionId, periodStart, periodEnd);
+          return { ...period, ...usage, subtotal, tax, total };
+        }
 
-          return {
-            ...period,
-            megabyteMonths: preview.megabyteMonths,
-            subtotal: preview.amount,
-            tax: 0,
-            total: preview.amount,
-          };
-        }),
-      ),
+        const total = charged ? breakdown.amount : 0;
+
+        return { ...period, ...usage, subtotal: total, tax: 0, total };
+      }),
       activeBackups,
       payer: payer ? { name: payer.name, backupsAllowed: isBackupAllowed(payerSubscription) } : null,
       coveredUntil: payerId === userId && !isBackupAllowed(subscription) ? await this.getFamilyCoverEnd(userId) : null,
@@ -141,16 +149,153 @@ export class BillingService {
       firstUsageDayFrom(periodEnd),
     );
 
-    const megabyteMonths = usage.reduce((sum, record) => sum + record.megabyteMonths, 0);
-    const price = usage.at(-1);
+    const carriedOver = await this.getCarriedOver(billingSubscriptionId, periodStart);
 
-    return { megabyteMonths, amount: price ? amountForMegabyteMonths(megabyteMonths, price.unitAmountDecimal) : 0 };
+    return this.price(usage, carriedOver);
+  }
+
+  private async estimateStatements<T extends StatementPeriod & { id: string; billingSubscriptionId: string }>(
+    statements: T[],
+  ) {
+    const usage = new Map(
+      await Promise.all(
+        statements.map(
+          async (statement) =>
+            [
+              statement.id,
+              await this.usage.getUsageRecords(
+                statement.billingSubscriptionId,
+                firstUsageDayFrom(statement.periodStart),
+                firstUsageDayFrom(statement.periodEnd),
+              ),
+            ] as const,
+        ),
+      ),
+    );
+    const breakdowns = new Map<string, ReturnType<BillingService['price']>>();
+
+    for (const billingSubscriptionId of new Set(statements.map((statement) => statement.billingSubscriptionId))) {
+      const ordered = statements
+        .filter((statement) => statement.billingSubscriptionId === billingSubscriptionId)
+        .toSorted((a, b) => a.periodStart.getTime() - b.periodStart.getTime());
+      let carriedOver: CarriedOver = { megabyteMonths: 0 };
+      let counted = 0;
+
+      for (const statement of ordered) {
+        while (counted < ordered.length && ordered[counted].periodEnd <= statement.periodStart) {
+          carriedOver = this.carry(carriedOver, ordered[counted], usage.get(ordered[counted].id) ?? []);
+          counted++;
+        }
+
+        breakdowns.set(statement.id, this.price(usage.get(statement.id) ?? [], carriedOver));
+      }
+    }
+
+    return statements.map((statement) => ({ statement, breakdown: breakdowns.get(statement.id)! }));
+  }
+
+  async getCarriedOver(billingSubscriptionId: string, periodStart: Date) {
+    const statements = await this.subscriptions.getStatementPeriodsBefore(billingSubscriptionId, periodStart);
+    let carriedOver: CarriedOver = { megabyteMonths: 0 };
+
+    for (const statement of statements) {
+      const usage = await this.usage.getUsageRecords(
+        billingSubscriptionId,
+        firstUsageDayFrom(statement.periodStart),
+        firstUsageDayFrom(statement.periodEnd),
+      );
+
+      carriedOver = this.carry(carriedOver, statement, usage);
+    }
+
+    return carriedOver;
+  }
+
+  private price(usage: UsageRecord[], carriedOver: CarriedOver) {
+    const megabyteMonths = billedMegabyteMonths(usage, env.BILLING_MINIMUM_MEGABYTE_MONTHS);
+    const unitAmountDecimal = usage.at(-1)?.unitAmountDecimal ?? carriedOver.unitAmountDecimal;
+    const amount = unitAmountDecimal
+      ? amountForMegabyteMonths(megabyteMonths + carriedOver.megabyteMonths, unitAmountDecimal)
+      : 0;
+
+    return { megabyteMonths, carriedOverMegabyteMonths: carriedOver.megabyteMonths, amount };
+  }
+
+  private carry(carriedOver: CarriedOver, statement: StatementPeriod, usage: UsageRecord[]): CarriedOver {
+    const megabyteMonths =
+      carriedOver.megabyteMonths + billedMegabyteMonths(usage, env.BILLING_MINIMUM_MEGABYTE_MONTHS);
+    const price = usage.at(-1);
+    const unitAmountDecimal = price?.unitAmountDecimal ?? carriedOver.unitAmountDecimal;
+    const charged =
+      statement.status === 'draft'
+        ? price !== undefined &&
+          amountForMegabyteMonths(megabyteMonths, price.unitAmountDecimal) >= env.BILLING_MINIMUM_CHARGE
+        : statement.total > 0;
+
+    return { megabyteMonths: charged ? 0 : megabyteMonths, unitAmountDecimal };
+  }
+
+  async reportFinalUsage(subscription: BillingSubscription, endedAt: Date) {
+    const endDay = firstUsageDayFrom(endedAt);
+    const lastDay = addUtcDays(endDay, -1);
+    const lastDayRecorded = await this.usage.getUsageRecords(subscription.id, lastDay, endDay);
+
+    if (lastDay >= firstUsageDayFrom(subscription.currentPeriodStart) && lastDayRecorded.length === 0) {
+      return;
+    }
+
+    const { megabyteMonths, carriedOverMegabyteMonths } = await this.estimate(
+      subscription.id,
+      subscription.currentPeriodStart,
+      subscription.currentPeriodEnd,
+    );
+
+    const customer = await this.customers.getCustomer(subscription.billingCustomerId);
+    await this.provider.reportUsage({
+      providerCustomerId: customer.providerCustomerId,
+      key: `${subscription.id}:final:${subscription.currentPeriodStart.toISOString()}`,
+      megabyteMonths: megabyteMonths + carriedOverMegabyteMonths,
+      timestamp: new Date(endedAt.getTime() - 1000),
+    });
   }
 
   async getPayerId(userId: string) {
     const membership = await this.billingAccounts.getMembership(userId);
 
     return membership?.ownerId ?? userId;
+  }
+
+  async ensureBackupAllowed({ id: userId, features }: AuthDto) {
+    if (features[FeatureFlags.billing.key] !== true) {
+      return;
+    }
+
+    const payerId = await this.getPayerId(userId);
+    const subscription = await this.subscriptions.getLatestSubscriptionByUser(payerId);
+
+    if (isBackupAllowed(subscription)) {
+      return;
+    }
+
+    const coveredUntil = await this.getFamilyCoverEnd(userId);
+
+    if (coveredUntil) {
+      return;
+    }
+
+    if (payerId !== userId) {
+      throw new ForbiddenException(
+        isPaymentFailed(subscription)
+          ? "Your family's account is inactive because a payment failed. Ask your family's owner to update their payment details to resume backups and restores."
+          : "Ask your family's owner to subscribe on the billing page to start backing up.",
+      );
+    }
+
+    throw new ForbiddenException(
+      isPaymentFailed(subscription)
+        ? `This account is inactive because a payment failed. Update your payment details at ${env.BILLING_RETURN_URL} to resume backups and restores.`
+        : 'Subscribe on the billing page to start backing up.',
+    );
   }
 
   private async getFamilyCoverEnd(userId: string) {

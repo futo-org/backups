@@ -120,6 +120,8 @@ export type BillingDto = {
     enabled: boolean;
     /** Whether new backups need an active subscription */
     required: boolean;
+    /** When usage starts being charged, in UTC */
+    startsAt: string | null;
     /** How long backups continue after a failed payment */
     gracePeriodDays: number;
     /** How long data is kept after a subscription ends */
@@ -137,7 +139,9 @@ export type BillingDto = {
     paymentFailedAt: string | null;
     estimate: {
         megabyteMonths: number;
-        /** In the minor unit of the currency */
+        /** Usage from earlier periods not charged yet */
+        carriedOverMegabyteMonths: number;
+        /** In the minor unit of the currency, including carried-over usage */
         amount: number;
         currency: string;
     } | null;
@@ -146,7 +150,12 @@ export type BillingDto = {
         status: string;
         periodStart: string;
         periodEnd: string;
+        /** Usage in this period */
         megabyteMonths: number;
+        /** Usage from earlier periods charged in this statement */
+        carriedOverMegabyteMonths: number;
+        /** Whether this period was not charged and its usage carried to a later period */
+        carriedForward: boolean;
         subtotal: number;
         tax: number;
         total: number;

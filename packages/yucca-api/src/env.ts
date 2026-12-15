@@ -84,6 +84,8 @@ const schema = z.object({
     .or(z.literal(''))
     .default('')
     .transform((day) => (day ? new Date(`${day}T00:00:00Z`) : null)),
+  BILLING_MINIMUM_MEGABYTE_MONTHS: z.coerce.number().int().min(0).default(125_952),
+  BILLING_MINIMUM_CHARGE: z.coerce.number().int().min(0).default(4200),
 });
 
 export const envSchema = schema.superRefine((value, context) => {
