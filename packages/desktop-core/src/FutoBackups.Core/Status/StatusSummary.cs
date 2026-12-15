@@ -72,7 +72,8 @@ public sealed record StatusInput(
     DateTimeOffset? NextRun = null,
     string? SessionUnavailable = null,
     DateTimeOffset? LastSuccess = null,
-    bool NoBackupFinished = false);
+    bool NoBackupFinished = false,
+    bool Retrying = false);
 
 public sealed record StatusSummary(
     string Title,
@@ -148,7 +149,7 @@ public sealed record StatusSummary(
         var when = Format.Relative(lastRun.FinishedAt, true);
         var offline = ConnectionFailures.IsOffline(lastRun.Message);
         var failedSubtitle = string.Format(CultureInfo.CurrentCulture, Text.StatusLastBackupFailedSubtitle, lastRun.Message ?? Text.StatusCheckConnection, when);
-        if (offline && !input.SchedulePaused && input.NextRun is { } next)
+        if ((offline || input.Retrying) && !input.SchedulePaused && input.NextRun is { } next)
         {
             failedSubtitle = $"{failedSubtitle} {FailureNotice.RetrySentence(next, DateTimeOffset.Now)}";
         }

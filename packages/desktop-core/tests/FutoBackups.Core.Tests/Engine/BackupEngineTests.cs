@@ -780,6 +780,74 @@ public class BackupEngineTests
         Assert.False(Directory.Exists(leftover));
     }
 
+    private const string Unreachable = """{"message_type":"exit_error","code":1,"message":"Fatal: unable to open config file: Get \"http://127.0.0.1:50000/repo-1/config\": dial tcp: lookup api.example: no such host"}""";
+
+    [Fact]
+    public async Task ABackupThatCannotOpenTheRepositoryFailsBeforeReadingAnyData()
+    {
+        var fixture = new EngineFixture();
+        fixture.Restic.Handler = (invocation, onLine, _) =>
+        {
+            if (invocation.Arguments[0] != "backup") return Result(0);
+            onLine!("""{"message_type":"status","percent_done":0,"total_files":0,"files_done":0,"total_bytes":0,"bytes_done":0}""");
+            return Result(1, stderr: Unreachable);
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Failed, record.Status);
+        Assert.True(record.FailedBeforeReading);
+    }
+
+    [Fact]
+    public async Task ABackupThatLosesTheNetworkAfterReadingFilesDoesNotFailBeforeReading()
+    {
+        var fixture = new EngineFixture();
+        fixture.Restic.Handler = (invocation, onLine, _) =>
+        {
+            if (invocation.Arguments[0] != "backup") return Result(0);
+            onLine!("""{"message_type":"status","percent_done":0.1,"total_files":20,"files_done":2,"total_bytes":100,"bytes_done":10}""");
+            return Result(1, stderr: Unreachable);
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Failed, record.Status);
+        Assert.False(record.FailedBeforeReading);
+    }
+
+    [Fact]
+    public async Task AServerThatCannotBeFoundFailsTheBackupBeforeResticStarts()
+    {
+        var fixture = new EngineFixture(configure: environment => environment with { Discover = (_, _) => Task.FromException<ServerInfo>(new HttpRequestException(HttpRequestError.NameResolutionError)) });
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Failed, record.Status);
+        Assert.True(record.FailedBeforeReading);
+        Assert.Empty(fixture.Restic.Invocations);
+    }
+
+    [Fact]
+    public async Task OnlyAFailedBackupFailsBeforeReading()
+    {
+        var fixture = new EngineFixture();
+        fixture.Restic.Handler = (invocation, onLine, _) =>
+        {
+            if (invocation.Arguments[0] == "backup")
+            {
+                onLine!(Summary);
+            }
+
+            return Result(0, invocation.Arguments[0] == "stats" ? """{"total_size":4242}""" : "");
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.False(record.FailedBeforeReading);
+    }
+
     private sealed class FailingScanner : ICloudOnlyScanner
     {
         public CloudOnlySkip? Scan(IReadOnlyList<string> folders, IReadOnlyList<string> excludes, CancellationToken cancellation) =>

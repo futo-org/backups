@@ -479,11 +479,11 @@ internal sealed class AppWorld
 
     public string ConfigFile => Path.Combine(directory, "config.json");
 
-    public AppModel Model(string? missingHelper = null) => new(missingHelper is null ? Engine : null, Account, new ConfigStore(ConfigFile), new LocalFiles(ConfigFile, Path.Combine(directory, "Cache")), Platform, missingHelper);
+    public AppModel Model(string? missingHelper = null, IReadOnlyList<TimeSpan>? retryDelays = null) => new(missingHelper is null ? Engine : null, Account, new ConfigStore(ConfigFile), new LocalFiles(ConfigFile, Path.Combine(directory, "Cache")), Platform, missingHelper, retryDelays);
 
-    public async Task<AppModel> SignedInAsync()
+    public async Task<AppModel> SignedInAsync(IReadOnlyList<TimeSpan>? retryDelays = null)
     {
-        var model = Model();
+        var model = Model(retryDelays: retryDelays);
         await model.StartAsync();
         Assert.True(model.SignedIn);
         return model;
