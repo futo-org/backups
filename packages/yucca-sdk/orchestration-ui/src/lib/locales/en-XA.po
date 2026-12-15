@@ -3554,7 +3554,7 @@ msgid "Snapshots for {name}"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "Sold through Link, by Stripe, which adds any sales tax or VAT due in your country. You can pay in your currency."
+msgid "Sold through Link, by Stripe. You can pay in your currency."
 msgstr ""
 
 #: src/lib/services/job.service.ts
