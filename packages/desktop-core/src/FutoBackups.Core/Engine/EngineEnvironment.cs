@@ -25,7 +25,11 @@ public sealed record EngineEnvironment(
 
     public TimeSpan TelemetryTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
+    public TimeSpan TagCorrectionTimeout { get; init; } = TimeSpan.FromMinutes(1);
+
     public ICloudOnlyScanner CloudOnlyScanner { get; init; } = new NoCloudOnlyScan();
+
+    public IDiskSnapshotBackups? DiskSnapshots { get; init; }
 
     public Func<Action, IDisposable> WatchNetworkChanges { get; init; } = WatchSystemNetwork;
 
@@ -80,6 +84,7 @@ internal sealed class NetworkWatch : IDisposable
 public enum FinishingStep
 {
     CheckingCloudOnlyFiles,
+    RemovingDiskSnapshot,
 }
 
 public abstract record EngineActivity

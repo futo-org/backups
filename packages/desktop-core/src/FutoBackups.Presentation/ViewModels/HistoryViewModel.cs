@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using FutoBackups.Core;
+using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.Restic;
@@ -38,6 +39,10 @@ public sealed record SnapshotItem(Snapshot Snapshot, bool IsLatest, bool IsFirst
     public string WarningsText => Warnings?.Total == 1 ? Text.HistoryOneWarning : string.Format(CultureInfo.CurrentCulture, Text.HistoryWarnings, Warnings?.Total);
 
     public string ShortId => Snapshot.ShortId;
+
+    public bool IsPartialDiskSnapshot => Snapshot.Tags.Contains(DiskSnapshotTags.Partial);
+
+    public string DiskSnapshotTooltip => IsPartialDiskSnapshot ? Text.HistoryPartialSnapshot : string.Empty;
 }
 
 public sealed record SnapshotDay(string Title, IReadOnlyList<SnapshotItem> Snapshots)

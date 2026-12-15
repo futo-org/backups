@@ -123,4 +123,16 @@ public class HistoryViewModelTests
 
         Assert.Equal(["warnings 3"], dialogs.Shown);
     }
+
+    [Theory]
+    [InlineData("disk-snapshot-partial", true)]
+    [InlineData("disk-snapshot", false)]
+    [InlineData("beta", false)]
+    public void APartlySnapshottedBackupSaysSomeFoldersWereReadAsTheyAre(string tag, bool partial)
+    {
+        var item = new SnapshotItem(Snapshot with { Tags = [tag] }, true, true, null, true);
+
+        Assert.Equal(partial, item.IsPartialDiskSnapshot);
+        Assert.Equal(partial ? Text.HistoryPartialSnapshot : string.Empty, item.DiskSnapshotTooltip);
+    }
 }

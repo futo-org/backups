@@ -64,6 +64,11 @@ PlatformText.targets           merges Strings/Text.<DesktopPlatform>.resx over T
 - No UI framework types here. Front ends reach the platform through `IPlatform` and the other interfaces Core defines,
   and give view models the Presentation services (`IDialogs`, `IPickers`, `IClipboard`, `IBrowser`, `IFileReveal`,
   `IUpdater`, `IAppShell`, `IKeyPrinter`, `IKeyFiles`) through their constructors.
+- A front end that can read folders from disk snapshots sets `EngineEnvironment.DiskSnapshots` (`IDiskSnapshotBackups`,
+  `Engine/DiskSnapshots.cs`). With `AppConfig.UsesDiskSnapshots` on, the engine probes first, tags the snapshot
+  `disk-snapshot` or `disk-snapshot-partial`, runs restic through the seam, and lists skipped mounts as warnings. Only
+  `DiskSnapshotsUnavailableException` falls back to a direct run; a refused or lost run fails. Linux runs restic with
+  `RESTIC_FEATURES=device-id-for-hardlinks` (`DesktopPlatform.ResticFeatures`), live or from a snapshot.
 - Core, Presentation and ResticWrapper are `IsAotCompatible`: the Linux app publishes with Native AOT, so JSON goes through
   source-generated contexts and reflection only through annotated members.
 - View models derive from `ModelViewModel`, which raises a change only for properties whose value changed.

@@ -70,6 +70,15 @@ public class ResticOutputTests
     }
 
     [Fact]
+    public void ARetaggedSnapshotNamesTheSnapshotItReplaced()
+    {
+        var snapshots = ResticOutput.ParseSnapshots("""[{"id":"def456","short_id":"def","original":"abc123","time":"2026-11-27T10:15:30+00:00","paths":["/home/sam"],"hostname":"pc","tags":["disk-snapshot-partial"]},{"id":"abc123","short_id":"abc","time":"2026-11-27T10:15:30+00:00","paths":["/home/sam"],"hostname":"pc"}]""");
+
+        Assert.Equal(["abc123", null], snapshots.Select(snapshot => snapshot.Original));
+        Assert.NotEqual(snapshots[0], snapshots[0] with { Original = null });
+    }
+
+    [Fact]
     public void AnUnreadableSnapshotTimeNamesTheSnapshot()
     {
         var error = Assert.Throws<UnreadableSnapshotTimeException>(() => ResticOutput.ParseSnapshots("""[{"id":"abc123","short_id":"abc","time":"yesterday","paths":[],"hostname":"pc"}]"""));

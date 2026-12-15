@@ -56,6 +56,19 @@
   <data name="ConditionPower" xml:space="preserve"><value>power</value><comment>Name of a backup condition, used after Waiting for. Lower case: Waiting for power.</comment></data>
   <data name="ConditionUnmeteredConnection" xml:space="preserve"><value>an unmetered connection</value><comment>Name of a backup condition, used after Waiting for, as in Waiting for an unmetered connection.</comment></data>
   <data name="ConditionWaitingFor" xml:space="preserve"><value>Waiting for {0}</value><comment>Shown instead of the next backup time while a scheduled backup waits. {0} is a list of conditions, such as power and Ethernet.</comment></data>
+  <data name="DiskSnapshotHelperMissing" xml:space="preserve"><value>The disk snapshot helper isn't installed, so FUTO Backups reads folders as they are.</value><comment>Linux</comment></data>
+  <data name="DiskSnapshotHelperOutdated" xml:space="preserve"><value>The disk snapshot helper is out of date, so FUTO Backups reads folders as they are. Update FUTO Backups to fix it.</value><comment>Linux</comment></data>
+  <data name="DiskSnapshotUnsupported" xml:space="preserve"><value>This computer's kernel is too old for disk snapshots, so FUTO Backups reads folders as they are.</value><comment>Linux</comment></data>
+  <data name="DiskSnapshotCreateFailed" xml:space="preserve"><value>Could not create a disk snapshot: {0}</value><comment>Linux</comment></data>
+  <data name="DiskSnapshotOpenFailed" xml:space="preserve"><value>Could not open the disk snapshot: {0}</value><comment>Linux</comment></data>
+  <data name="DiskSnapshotDeleteFailed" xml:space="preserve"><value>Could not delete the disk snapshot: {0}</value><comment>Linux</comment></data>
+  <data name="DiskSnapshotJournalUnreadable" xml:space="preserve"><value>FUTO Backups could not read the record of pending disk snapshots. To back up without disk snapshots, turn them off in Settings.</value><comment>Linux</comment></data>
+  <data name="DiskSnapshotBusy" xml:space="preserve"><value>Another backup is using disk snapshots.</value><comment>Linux</comment></data>
+  <data name="DiskSnapshotLost" xml:space="preserve"><value>FUTO Backups lost contact with the disk snapshot helper during the backup, so the backup stopped. Try again.</value><comment>Linux</comment></data>
+  <data name="DiskSnapshotTagNotCorrected" xml:space="preserve"><value>Backed up, but some folders were read as they are, not from a disk snapshot, and FUTO Backups could not note this on the snapshot.</value><comment>Linux</comment></data>
+  <data name="DiskSnapshotTagAlsoNotCorrected" xml:space="preserve"><value>{0} · Some folders were read as they are, not from a disk snapshot, and FUTO Backups could not note this on the snapshot.</value><comment>Linux. {0} is the backup's other warning, such as files that could not be read or old snapshots that could not be deleted.</comment></data>
+  <data name="DiskSnapshotTagUnconfirmed" xml:space="preserve"><value>Backed up, but some folders were read as they are, not from a disk snapshot, and FUTO Backups could not confirm this was noted on the snapshot.</value><comment>Linux</comment></data>
+  <data name="DiskSnapshotTagAlsoUnconfirmed" xml:space="preserve"><value>{0} · Some folders were read as they are, not from a disk snapshot, and FUTO Backups could not confirm this was noted on the snapshot.</value><comment>Linux. {0} is the backup's other warning, such as files that could not be read or old snapshots that could not be deleted.</comment></data>
   <data name="ErrorAlreadyExcluded" xml:space="preserve"><value>That is already excluded.</value><comment>Shown when the user adds an exclusion that is already in the list.</comment></data>
   <data name="ErrorAlreadyHasBackup" xml:space="preserve"><value>This PC already has a backup.</value></data>
   <data name="ErrorAlreadyHasRecoveryKey" xml:space="preserve"><value>This PC already has a recovery key.</value></data>
@@ -244,6 +257,15 @@
   <data name="FoldersStopExcluding" xml:space="preserve"><value>Stop excluding</value><comment>Tooltip of the button that removes an exclusion. The files are backed up again.</comment></data>
   <data name="FoldersStopExcludingName" xml:space="preserve"><value>Stop excluding {0}</value><comment>Accessible name of the button that removes an exclusion. {0} is the pattern or path.</comment></data>
   <data name="FoldersSubtitle" xml:space="preserve"><value>FUTO Backups encrypts and backs up everything inside these folders.</value></data>
+  <data name="FolderSnapshotRead" xml:space="preserve"><value>Read from a disk snapshot.</value><comment>Linux</comment></data>
+  <data name="FolderSnapshotLive" xml:space="preserve"><value>Read as it is: {0} has no disk snapshots.</value><comment>Linux</comment></data>
+  <data name="FolderSnapshotPoolFull" xml:space="preserve"><value>Read as it is: the storage pool is {0}% full.</value><comment>Linux</comment></data>
+  <data name="FolderSnapshotQuotas" xml:space="preserve"><value>Read as it is: Btrfs quotas are turned on.</value><comment>Linux</comment></data>
+  <data name="FolderSnapshotNetworkLive" xml:space="preserve"><value>Read as it is: {0} is a network folder.</value><comment>Linux</comment></data>
+  <data name="FolderSnapshotSkipped" xml:space="preserve"><value>Not backed up: {0} is a network folder or is inside one.</value><comment>Linux</comment></data>
+  <data name="FolderSnapshotSkippedFuse" xml:space="preserve"><value>Not backed up: {0} is a FUSE folder or is inside one.</value><comment>Linux</comment></data>
+  <data name="FolderSnapshotSkippedUnread" xml:space="preserve"><value>Not backed up: {0} could not be read from a disk snapshot.</value><comment>Linux</comment></data>
+  <data name="FolderSnapshotMore" xml:space="preserve"><value>and {0} more</value><comment>Linux</comment></data>
   <data name="FormatBytes" xml:space="preserve"><value>{0} bytes</value><comment>{0} is a number of bytes from 2 to 999.</comment></data>
   <data name="FormatGb" xml:space="preserve"><value>{0} GB</value><comment>{0} is a size such as 1.5. The unit is gigabytes (1 GB is 1000 MB).</comment></data>
   <data name="FormatGbitPerSecond" xml:space="preserve"><value>{0} Gbit/s</value><comment>{0} is a transfer speed such as 1.5. The unit is gigabits per second.</comment></data>
@@ -295,6 +317,7 @@
   <data name="HistorySupportCode" xml:space="preserve"><value>Support code: {0}</value><comment>Shown on a run in History. {0} is a code to give FUTO support.</comment></data>
   <data name="HistorySupportLogFileType" xml:space="preserve"><value>Support log</value><comment>File type name in the save dialog for support logs.</comment></data>
   <data name="HistoryWarnings" xml:space="preserve"><value>{0} warnings</value><comment>{0} is the number of warnings, 2 or more.</comment></data>
+  <data name="HistoryPartialSnapshot" xml:space="preserve"><value>Some folders were read as they are, not from a disk snapshot.</value><comment>Linux</comment></data>
   <data name="KeyChangeRecoveryKey" xml:space="preserve"><value>Change Recovery Key</value><comment>Button in Settings that starts changing the recovery key. Verb.</comment></data>
   <data name="KeyCouldNotPrint" xml:space="preserve"><value>FUTO Backups could not print. Save the key to a file and print that instead.</value></data>
   <data name="KeyCouldNotSave" xml:space="preserve"><value>FUTO Backups could not save the key to that file. Choose another folder, then try again.</value></data>
@@ -553,6 +576,9 @@
   <data name="SettingsKeepAwakeHint" xml:space="preserve"><value>Stops this PC from going to sleep on its own during a backup. Closing the lid still puts it to sleep.</value><comment>Description under Keep this PC awake.</comment></data>
   <data name="SettingsKeyringFileTitle" xml:space="preserve"><value>Stored in a file, not a keyring</value><comment>Linux</comment></data>
   <data name="SettingsKeyringFileHint" xml:space="preserve"><value>Your sign-in and recovery key are in {0}, which only you can read. Install a keyring such as GNOME Keyring or KWallet, and FUTO Backups moves them into it the next time it starts.</value><comment>Linux</comment></data>
+  <data name="SettingsDiskSnapshots" xml:space="preserve"><value>Disk snapshots</value><comment>Linux</comment></data>
+  <data name="SettingsDiskSnapshotsToggle" xml:space="preserve"><value>Back up from a disk snapshot</value><comment>Linux</comment></data>
+  <data name="SettingsDiskSnapshotsHint" xml:space="preserve"><value>FUTO Backups reads your folders from a frozen copy of the disk, so files that change during a backup stay consistent. This works for folders on Btrfs, ZFS and LVM thin volumes. Other folders are read as they are.</value><comment>Linux</comment></data>
   <data name="SettingsLicence" xml:space="preserve"><value>Licence</value><comment>Accessible name of the box that shows the licence of the software chosen in the licences list.</comment></data>
   <data name="SettingsLicences" xml:space="preserve"><value>Licences</value><comment>Title of a Settings row and of the dialog that lists the app and the open-source software in it with their licences.</comment></data>
   <data name="SettingsLicencesHint" xml:space="preserve"><value>The licence of FUTO Backups, and of the open-source software it includes.</value><comment>Description under Licences.</comment></data>
@@ -718,6 +744,7 @@
   <data name="StatusUploadLimitedTo" xml:space="preserve"><value>limited to {0}</value><comment>Lower case, shown after the average speed. {0} is an upload speed limit such as 5 Mbit/s.</comment></data>
   <data name="StatusUploadSummary" xml:space="preserve"><value>{0} now, average {1}, peak {2}</value><comment>Description of the upload speed graph for screen readers. {0} is the current speed, {1} the average and {2} the highest speed.</comment></data>
   <data name="StatusUploadingLastChanges" xml:space="preserve"><value>Uploading the last changes</value><comment>Subtitle while a backup is finishing.</comment></data>
+  <data name="StatusRemovingDiskSnapshot" xml:space="preserve"><value>Removing the disk snapshot</value><comment>Linux</comment></data>
   <data name="TrayCheckForUpdates" xml:space="preserve"><value>Check for Updates</value><comment>Accessible name of the tray icon button that looks for a new version. Verb.</comment></data>
   <data name="TrayFlyoutLastBackup" xml:space="preserve"><value>Last backup</value><comment>Label in the tray panel, beside when the last backup finished.</comment></data>
   <data name="TrayFlyoutNextBackup" xml:space="preserve"><value>Next backup</value><comment>Label in the tray panel, beside when the next backup is due.</comment></data>

@@ -36,11 +36,13 @@ public sealed record Snapshot(
     IReadOnlyList<string> Tags,
     int? TotalFilesProcessed,
     long? TotalBytesProcessed,
-    long? DataAdded)
+    long? DataAdded,
+    string? Original = null)
 {
     public bool Equals(Snapshot? other) =>
         other is not null && Id == other.Id && ShortId == other.ShortId && Time == other.Time && Paths.SequenceEqual(other.Paths) && Hostname == other.Hostname
-        && Tags.SequenceEqual(other.Tags) && TotalFilesProcessed == other.TotalFilesProcessed && TotalBytesProcessed == other.TotalBytesProcessed && DataAdded == other.DataAdded;
+        && Tags.SequenceEqual(other.Tags) && TotalFilesProcessed == other.TotalFilesProcessed && TotalBytesProcessed == other.TotalBytesProcessed && DataAdded == other.DataAdded
+        && Original == other.Original;
 
     public override int GetHashCode() => HashCode.Combine(Id, Time);
 }
@@ -123,13 +125,30 @@ public static partial class ResticOutput
             line.Tags ?? [],
             line.Summary?.TotalFilesProcessed,
             line.Summary?.TotalBytesProcessed,
-            line.Summary?.DataAdded)).ToList();
+            line.Summary?.DataAdded,
+            line.Original)).ToList();
 
     public static long ParseStatsTotalSize(string json) => JsonSerializer.Deserialize(json, Json.Default.StatsLine)!.TotalSize;
 
     public static string ParseVersion(string json) => JsonSerializer.Deserialize(json, Json.Default.VersionLine)!.Version;
 
     public static IReadOnlyList<ResticKey> ParseKeys(string json) => JsonSerializer.Deserialize(json, Json.Default.ListResticKey) ?? [];
+
+    public static string? ChangedSnapshotId(string stdout)
+    {
+        foreach (var line in stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(line => line.StartsWith('{')))
+        {
+            try
+            {
+                if (JsonSerializer.Deserialize(line, Json.Default.ChangedLine) is { MessageType: "changed", NewSnapshotId: { Length: > 0 } id }) return id;
+            }
+            catch (JsonException)
+            {
+            }
+        }
+
+        return null;
+    }
 
     public static string? LastItemError(string stderr) =>
         stderr.Split('\n').Select(line => ParseLine(line.Trim())).OfType<ResticMessage.Error>().LastOrDefault()?.Message;
@@ -302,11 +321,13 @@ public static partial class ResticOutput
 
     private sealed record SnapshotSummary(int? TotalFilesProcessed, long? TotalBytesProcessed, long? DataAdded);
 
-    private sealed record SnapshotLine(string Id, string ShortId, string Time, IReadOnlyList<string> Paths, string Hostname, IReadOnlyList<string>? Tags, SnapshotSummary? Summary);
+    private sealed record SnapshotLine(string Id, string ShortId, string Time, IReadOnlyList<string> Paths, string Hostname, IReadOnlyList<string>? Tags, SnapshotSummary? Summary, string? Original);
 
     private sealed record StatsLine(long TotalSize);
 
     private sealed record VersionLine(string Version);
+
+    private sealed record ChangedLine(string? MessageType, string? NewSnapshotId);
 
     [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
     [JsonSerializable(typeof(MessageKind))]
@@ -319,6 +340,7 @@ public static partial class ResticOutput
     [JsonSerializable(typeof(List<SnapshotLine>))]
     [JsonSerializable(typeof(StatsLine))]
     [JsonSerializable(typeof(VersionLine))]
+    [JsonSerializable(typeof(ChangedLine))]
     [JsonSerializable(typeof(List<ResticKey>))]
     private sealed partial class Json : JsonSerializerContext;
 }

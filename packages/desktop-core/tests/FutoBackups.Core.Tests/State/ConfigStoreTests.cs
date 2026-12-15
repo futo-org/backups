@@ -84,4 +84,19 @@ public sealed class ConfigStoreTests : IDisposable
         Assert.Equal("{", File.ReadAllText(moved!));
         Assert.False(File.Exists(FilePath));
     }
+
+    [Fact]
+    public void DiskSnapshotsStayOnUnlessTurnedOffAndTheChoiceIsKept()
+    {
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(FilePath, """{"host":"pc"}""");
+        var store = new ConfigStore(FilePath);
+
+        Assert.True(store.Load("pc", Home, DesktopPlatform.Windows).UsesDiskSnapshots);
+
+        store.Save(store.Load("pc", Home, DesktopPlatform.Windows) with { UsesDiskSnapshots = false });
+
+        Assert.Contains("\"usesDiskSnapshots\": false", File.ReadAllText(FilePath), StringComparison.Ordinal);
+        Assert.False(store.Load("pc", Home, DesktopPlatform.Windows).UsesDiskSnapshots);
+    }
 }

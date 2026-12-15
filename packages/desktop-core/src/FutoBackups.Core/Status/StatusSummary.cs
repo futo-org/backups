@@ -37,6 +37,7 @@ public enum ActivityPhase
     Pruning,
     Restoring,
     ChangingRecoveryKey,
+    RemovingDiskSnapshot,
 }
 
 public enum StatusIcon
@@ -94,6 +95,8 @@ public sealed record StatusSummary(
                 return new(Text.StatusPreparingBackup, Text.StatusLookingForChanges, StatusIcon.Search, StatusTint.Accent, StatusAction.Cancel, Busy: true);
             case ActivityPhase.Finishing:
                 return new(Text.StatusFinishingBackup, Text.StatusLookingForCloudOnly, StatusIcon.Check, StatusTint.Accent, StatusAction.None, Busy: true);
+            case ActivityPhase.RemovingDiskSnapshot:
+                return new(Text.StatusFinishingBackup, Text.StatusRemovingDiskSnapshot, StatusIcon.Check, StatusTint.Accent, StatusAction.None, Busy: true);
             case ActivityPhase.Pruning:
                 return new(Text.StatusTidyingUp, Text.StatusRemovingOldSnapshots, StatusIcon.Delete, StatusTint.Accent, StatusAction.None, Busy: true);
             case ActivityPhase.Restoring:
@@ -182,6 +185,7 @@ public static class ActivityPhases
     {
         EngineActivity.Preparing => ActivityPhase.Preparing,
         EngineActivity.BackingUp => ActivityPhase.BackingUp,
+        EngineActivity.Finishing { Step: FinishingStep.RemovingDiskSnapshot } => ActivityPhase.RemovingDiskSnapshot,
         EngineActivity.Finishing => ActivityPhase.Finishing,
         EngineActivity.Pruning => ActivityPhase.Pruning,
         EngineActivity.Restoring => ActivityPhase.Restoring,

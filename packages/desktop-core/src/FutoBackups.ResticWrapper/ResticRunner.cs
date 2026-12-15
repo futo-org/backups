@@ -65,7 +65,8 @@ public sealed class ResticRunner(string executable, IReadOnlyList<string> inheri
         }, CancellationToken.None);
         var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
         var exited = process.WaitForExitAsync(CancellationToken.None);
-        await using (cancellation.Register(() => Stop(process)))
+        var killed = false;
+        await using (cancellation.Register(() => killed = Stop(process)))
         {
             var first = await Task.WhenAny(reading, exited);
             if (first == reading && reading.IsFaulted)
@@ -77,21 +78,21 @@ public sealed class ResticRunner(string executable, IReadOnlyList<string> inheri
             await reading;
         }
 
-        cancellation.ThrowIfCancellationRequested();
+        if (killed) cancellation.ThrowIfCancellationRequested();
         return new ResticResult(process.ExitCode, stdout.ToString(), await stderr);
     }
 
-    private static void Stop(Process process)
+    private static bool Stop(Process process)
     {
         try
         {
-            if (!process.HasExited)
-            {
-                process.Kill(true);
-            }
+            if (process.HasExited) return false;
+            process.Kill(true);
+            return true;
         }
         catch (InvalidOperationException)
         {
+            return false;
         }
     }
 }
