@@ -307,6 +307,11 @@
               </li>
               <li>
                 <Text
+                  >{$t`Except for Immich, each object stored in a backup counts as at least 1 MiB. Backups pack your files into larger objects, so this rarely adds anything.`}</Text
+                >
+              </li>
+              <li>
+                <Text
                   >{$t`Each day adds its share of a month: keeping 1 TiB for a whole month (30.44 days on average) is 1 TiB-month.`}</Text
                 >
               </li>

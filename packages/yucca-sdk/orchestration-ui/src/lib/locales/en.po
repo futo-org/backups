@@ -1473,6 +1473,10 @@ msgstr "Event"
 msgid "Everything added or changed since {date} will be lost."
 msgstr "Everything added or changed since {date} will be lost."
 
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "Except for Immich, each object stored in a backup counts as at least 1 MiB. Backups pack your files into larger objects, so this rarely adds anything."
+msgstr "Except for Immich, each object stored in a backup counts as at least 1 MiB. Backups pack your files into larger objects, so this rarely adds anything."
+
 #: src/lib/components/backups/ExcludeField.svelte
 #: src/lib/components/backups/ExcludeField.svelte
 msgid "Exclude"

@@ -553,6 +553,13 @@ describe('billing page', () => {
       .element(page.getByText('How your bill is calculated'))
       .toBeVisible();
     await expect
+      .element(
+        page.getByText(
+          /Except for Immich, each object stored in a backup counts as at least 1 MiB/,
+        ),
+      )
+      .toBeVisible();
+    await expect
       .element(page.getByText(/charged for at least 123 GiB-months/))
       .toBeVisible();
     await expect
