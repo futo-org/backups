@@ -17,6 +17,8 @@ public sealed partial class MockDriver : IDisposable
 {
     private const string MissingRepository = "mock-missing";
 
+    private static readonly Dictionary<string, string> CronPresets = new() { ["never"] = "0 0 30 2 *", ["frequent"] = "*/10 * * * *" };
+
     private readonly AppServices services;
     private readonly MainWindow window;
     private readonly LinuxApp app;
@@ -228,6 +230,9 @@ public sealed partial class MockDriver : IDisposable
             case "schedule" when Enum.TryParse<ScheduleKind>(argument, true, out var kind):
                 var schedule = model.Config.Schedule;
                 model.SetSchedule(schedule with { Kind = kind, Cron = kind == ScheduleKind.Custom ? schedule.Cron ?? Schedule.ExampleCron : schedule.Cron });
+                break;
+            case "cron" when CronPresets.TryGetValue(argument, out var cron):
+                model.SetSchedule(model.Config.Schedule with { Kind = ScheduleKind.Custom, Cron = cron });
                 break;
             case "notify-hint":
                 model.SetFailureNotifications(false);

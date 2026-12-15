@@ -120,6 +120,64 @@ public class FoldersAndOverviewTests
         Assert.Equal(tint, overview.CronMessageTint);
     }
 
+    [Theory]
+    [InlineData("0 0 30 2 *", nameof(Text.ScheduleCronNeverRuns))]
+    [InlineData("*/10 * * * *", nameof(Text.ScheduleCronTooFrequent))]
+    public async Task ASavedCustomScheduleSaysWhenItNeverRunsOrRunsTooOftenAfterARestart(string cron, string key)
+    {
+        var world = new AppWorld();
+        (await world.SignedInAsync()).SetSchedule(Schedule.Custom(cron));
+
+        using var overview = new OverviewViewModel(await world.SignedInAsync(), dialogs);
+
+        Assert.Equal((Text.ResourceManager.GetString(key, CultureInfo.CurrentCulture), StatusTint.Neutral, true), (overview.CronMessage, overview.CronMessageTint, overview.HasCronMessage));
+    }
+
+    [Fact]
+    public async Task ACustomScheduleThatNeverRunsListsNoRunsAndItsNextBackupIsNever()
+    {
+        var world = new AppWorld();
+        (await world.SignedInAsync()).SetSchedule(Schedule.Custom("0 0 30 2 *"));
+        var model = await world.SignedInAsync();
+
+        using var overview = new OverviewViewModel(model, dialogs);
+
+        Assert.Equal((string.Empty, false, Text.NextBackupNever), (overview.UpcomingRuns, overview.HasUpcomingRuns, model.NextBackupText));
+    }
+
+    [Fact]
+    public async Task ARefusedCronIsExplainedUntilTheSavedScheduleChanges()
+    {
+        var model = await new AppWorld().SignedInAsync();
+        model.SetSchedule(Schedule.Custom("0 0 30 2 *"));
+        using var overview = new OverviewViewModel(model, dialogs);
+        var changed = new List<string?>();
+        overview.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+        overview.CronDraft = "not a schedule";
+        var refused = (model.Config.Schedule.Cron, overview.CronMessage, overview.CronMessageTint, changed.Contains(nameof(OverviewViewModel.CronMessage)));
+        model.SetSchedule(Schedule.Custom("*/10 * * * *"));
+        var replaced = (overview.CronMessage, overview.CronMessageTint);
+        model.SetSchedule(Schedule.Custom("0 0 30 2 *"));
+
+        Assert.Equal(("0 0 30 2 *", Text.ScheduleCronInvalid, StatusTint.Critical, true), refused);
+        Assert.Equal((Text.ScheduleCronTooFrequent, StatusTint.Neutral), replaced);
+        Assert.Equal((Text.ScheduleCronNeverRuns, StatusTint.Neutral), (overview.CronMessage, overview.CronMessageTint));
+    }
+
+    [Fact]
+    public async Task TheSavedCronIsExplainedOnlyWhileTheScheduleIsCustom()
+    {
+        var model = await new AppWorld().SignedInAsync();
+        model.SetSchedule(Schedule.Daily(3, 0) with { Cron = "0 0 30 2 *" });
+        using var overview = new OverviewViewModel(model, dialogs);
+        var daily = overview.HasCronMessage;
+
+        overview.ScheduleIndex = (int)ScheduleKind.Custom;
+
+        Assert.Equal((false, Text.ScheduleCronNeverRuns), (daily, overview.CronMessage));
+    }
+
     [Fact]
     public async Task EditingACustomScheduleKeepsTheWeeklyDayAndTime()
     {

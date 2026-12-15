@@ -47,8 +47,8 @@ public sealed record Schedule(
     public static CronCheck Check(string cron, DateTimeOffset now, TimeZoneInfo zone)
     {
         if (Parse(cron) is not { } expression) return CronCheck.Invalid;
-        var runs = expression.GetOccurrences(now, now.AddYears(5), zone).Take(100).ToList();
-        if (runs.Count == 0) return CronCheck.NeverRuns;
+        if (expression.GetNextOccurrence(now, zone) is not { } first) return CronCheck.NeverRuns;
+        var runs = expression.GetOccurrences(first, first.AddYears(5), zone).Take(100).ToList();
         return runs.Zip(runs.Skip(1)).Any(pair => pair.Second - pair.First < TimeSpan.FromHours(1)) ? CronCheck.TooFrequent : CronCheck.Valid;
     }
 
