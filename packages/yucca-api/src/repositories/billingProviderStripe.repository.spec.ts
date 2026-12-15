@@ -451,4 +451,20 @@ describe(BillingProviderStripeRepository.name, () => {
 
     expect(Math.round(Number(unitAmountDecimal) * 1024 * 1024)).toBe(1337);
   });
+
+  it('reads the price new subscriptions pay from Stripe once', async () => {
+    const perTerabyteMonth = '1337.5';
+    const fetch = respond({
+      id: 'price_1',
+      currency: 'usd',
+      unit_amount_decimal: perTerabyteMonth,
+      product: { unit_label: 'TB-month' },
+    });
+    const repository = new BillingProviderStripeRepository();
+
+    await repository.getCurrentPrice();
+
+    await expect(repository.getCurrentPrice()).resolves.toEqual({ perTerabyteMonth, currency: 'usd' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });

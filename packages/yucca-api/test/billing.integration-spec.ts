@@ -1537,6 +1537,37 @@ describe('Billing (e2e)', () => {
 
       expect(await getBilling()).toMatchObject({ required: true, startsAt: '2026-06-01T00:00:00.000Z' });
     });
+
+    it('reports billing as not started before its start date', async () => {
+      env.BILLING_STARTS_AT = startOfUtcDay(addUtcDays(toUtcDay(new Date()), 1));
+
+      expect(await getBilling()).toMatchObject({ required: true, started: false });
+    });
+
+    it('reports billing as started once its start date has passed', async () => {
+      env.BILLING_STARTS_AT = new Date('2026-06-01T00:00:00Z');
+
+      expect(await getBilling()).toMatchObject({ started: true });
+    });
+
+    it('reports the price new subscriptions pay and the minimum charge', async () => {
+      const perTerabyteMonth = '1337';
+      const minimumCharge = 4200;
+      provider.currentPrice = { perTerabyteMonth, currency: 'usd' };
+      env.BILLING_MINIMUM_CHARGE = minimumCharge;
+
+      expect(await getBilling()).toMatchObject({
+        pricePerTerabyteMonth: perTerabyteMonth,
+        currency: 'usd',
+        minimumCharge,
+      });
+    });
+
+    it('reports no price when the deployment takes no payments', async () => {
+      provider.enabled = false;
+
+      expect(await getBilling()).toMatchObject({ pricePerTerabyteMonth: null, currency: null, minimumCharge: null });
+    });
   });
 
   describe('usage', () => {

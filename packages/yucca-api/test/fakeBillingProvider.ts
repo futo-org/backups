@@ -6,6 +6,7 @@ import {
   ProviderCard,
   ProviderCheckout,
   ProviderCheckoutRequest,
+  ProviderCurrentPrice,
   ProviderCustomerRequest,
   ProviderCustomerSubscription,
   ProviderEvent,
@@ -47,6 +48,7 @@ export class FakeBillingProvider extends BillingProviderRepository {
   subscriptions = new Map<string, ProviderSubscription>();
   invoices = new Map<string, ProviderInvoice>();
   prices = new Map([['price_1', '0.0006']]);
+  currentPrice: ProviderCurrentPrice = { perTerabyteMonth: '629.1456', currency: 'usd' };
   meterEvents: FakeMeterEvent[] = [];
   resentStatements: string[] = [];
   subscriptionReads = 0;
@@ -283,6 +285,10 @@ export class FakeBillingProvider extends BillingProviderRepository {
     return unitAmountDecimal
       ? Promise.resolve({ unitAmountDecimal, currency: 'usd' })
       : Promise.reject(new Error(`No such price ${providerPriceId}`));
+  }
+
+  getCurrentPrice() {
+    return Promise.resolve(this.currentPrice);
   }
 
   reportUsage(report: ProviderUsageReport) {

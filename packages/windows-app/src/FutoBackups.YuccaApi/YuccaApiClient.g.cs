@@ -5524,6 +5524,30 @@ namespace FutoBackups.YuccaApi
         public System.DateTimeOffset? StartsAt { get; set; } = default!;
 
         /// <summary>
+        /// Whether usage is being charged
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("started")]
+        public bool Started { get; set; } = default!;
+
+        /// <summary>
+        /// Price per terabyte-month, in cents/minor unit.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("pricePerTerabyteMonth")]
+        public string? PricePerTerabyteMonth { get; set; } = default!;
+
+        /// <summary>
+        /// Currency of the price and the minimum charge
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("currency")]
+        public string? Currency { get; set; } = default!;
+
+        /// <summary>
+        /// Minimum required charge, in cents/minor unit.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("minimumCharge")]
+        public long? MinimumCharge { get; set; } = default!;
+
+        /// <summary>
         /// How long backups continue after a failed payment
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("gracePeriodDays")]

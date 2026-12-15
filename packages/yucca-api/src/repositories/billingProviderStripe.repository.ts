@@ -10,6 +10,7 @@ import {
   ProviderCardSetup,
   ProviderCheckout,
   ProviderCheckoutRequest,
+  ProviderCurrentPrice,
   ProviderCustomerRequest,
   ProviderCustomerSubscription,
   ProviderEvent,
@@ -48,6 +49,7 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
   readonly usageLimits = { maxEventAgeDays: STRIPE_MAX_EVENT_AGE_DAYS };
   private client?: Stripe;
   private meterPromise?: Promise<{ id: string; eventName: string }>;
+  private currentPricePromise?: Promise<ProviderCurrentPrice>;
 
   isEnabled(): boolean {
     return env.STRIPE_SECRET_KEY !== '';
@@ -304,6 +306,24 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
       unitAmountDecimal: pricePerMegabyteMonth(unitAmount),
       currency: price.currency,
     };
+  }
+
+  getCurrentPrice(): Promise<ProviderCurrentPrice> {
+    const currentPrice =
+      this.currentPricePromise ??
+      this.retrievePrice(env.STRIPE_PRICE_ID)
+        .then((price) => ({
+          perTerabyteMonth: String(price.unit_amount_decimal ?? price.unit_amount ?? 0),
+          currency: price.currency,
+        }))
+        .catch((error: unknown) => {
+          this.currentPricePromise = undefined;
+          throw error;
+        });
+
+    this.currentPricePromise = currentPrice;
+
+    return currentPrice;
   }
 
   async reportUsage({ providerCustomerId, key, megabyteMonths, timestamp }: ProviderUsageReport): Promise<void> {

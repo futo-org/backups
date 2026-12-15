@@ -51,11 +51,16 @@ export class BillingService {
     const payer = payerId === userId ? undefined : await this.users.getById(payerId);
     const activeBackups = payerId === userId ? await this.billingAccounts.countBackups(userId) : 0;
     const payerSubscription = payer ? await this.subscriptions.getLatestSubscriptionByUser(payerId) : undefined;
+    const price = this.provider.isEnabled() ? await this.provider.getCurrentPrice() : undefined;
 
     return {
       enabled: this.provider.isEnabled(),
       required: isBillingRequired(),
       startsAt: env.BILLING_STARTS_AT,
+      started: env.BILLING_STARTS_AT !== null && env.BILLING_STARTS_AT <= new Date(),
+      pricePerTerabyteMonth: price?.perTerabyteMonth ?? null,
+      currency: price?.currency ?? null,
+      minimumCharge: price ? env.BILLING_MINIMUM_CHARGE : null,
       gracePeriodDays: BILLING_GRACE_PERIOD_DAYS,
       retentionDays: BILLING_RETENTION_DAYS,
       rejoinWaitDays: FAMILY_REJOIN_WAIT_DAYS,
