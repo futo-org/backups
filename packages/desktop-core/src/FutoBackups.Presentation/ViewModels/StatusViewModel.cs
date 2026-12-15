@@ -124,7 +124,7 @@ public sealed partial class StatusViewModel(AppModel model, IDialogs dialogs, IA
 
     public string UploadRate => Model.Speed is { } speed ? Format.Rate(speed.BytesPerSecond) : string.Empty;
 
-    public string UploadDetails => Model.Speed?.Details(DateTime.Now) ?? string.Empty;
+    public string UploadDetails => Model.Speed is { } speed ? (speed with { Throttle = Model.Config.Throttle }).Details(DateTime.Now) : string.Empty;
 
     public string UploadSummary => Model.Speed?.AccessibilitySummary ?? Text.StatusPreparingUpload;
 

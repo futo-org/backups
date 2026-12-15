@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 
 using FutoBackups.Core.Api;
@@ -12,6 +13,8 @@ namespace FutoBackups.Core.Tests.Engine;
 
 public class BackupEngineTests
 {
+    private static readonly string Progress = """{"message_type":"status","percent_done":0.5,"total_bytes":10,"bytes_done":5}""";
+
     private static readonly string Summary = """{"message_type":"summary","files_new":3,"data_added":1200,"total_files_processed":10,"total_bytes_processed":5000,"snapshot_id":"abc123"}""";
 
     private static Task<ResticResult> Result(int code, string stdout = "", string stderr = "") => Task.FromResult(new ResticResult(code, stdout, stderr));
@@ -90,6 +93,123 @@ public class BackupEngineTests
         await fixture.Engine.UpdateThrottleAsync(Throttle.Unthrottled);
 
         Assert.Equal([limited], fixture.Proxy.Throttles);
+    }
+
+    [Fact]
+    public async Task TheUploadSpeedFollowsALimitChangedDuringABackup()
+    {
+        var fixture = new EngineFixture();
+        var limited = new Throttle(512 * 1024);
+        var limits = new ConcurrentQueue<Throttle?>();
+        fixture.Restic.Handler = async (invocation, onLine, _) =>
+        {
+            if (invocation.Arguments[0] == "backup")
+            {
+                onLine!(Progress);
+                await fixture.Engine.UpdateThrottleAsync(limited);
+                onLine(Progress);
+                onLine(Summary);
+            }
+
+            return new ResticResult(0, string.Empty, string.Empty);
+        };
+
+        await fixture.Engine.BackupAsync(EngineFixture.Config, activity =>
+        {
+            if (activity is EngineActivity.BackingUp backingUp)
+            {
+                limits.Enqueue(backingUp.Speed.Throttle);
+            }
+        }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(Throttle.Unthrottled, limits.First());
+        Assert.Contains(limited, limits);
+    }
+
+    [Fact]
+    public async Task AnUploadLimitChangedWhileTheBackupStartsReachesTheProxyAndTheSpeed()
+    {
+        var discovered = new TaskCompletionSource<ServerInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fixture = new EngineFixture(configure: environment => environment with { Discover = (_, _) => discovered.Task });
+        var limited = new Throttle(512 * 1024);
+        var limits = new ConcurrentQueue<Throttle?>();
+        fixture.Restic.Handler = (invocation, onLine, _) =>
+        {
+            if (invocation.Arguments[0] == "backup")
+            {
+                onLine!(Progress);
+                onLine(Summary);
+            }
+
+            return Result(0);
+        };
+
+        var backup = fixture.Engine.BackupAsync(EngineFixture.Config, activity =>
+        {
+            if (activity is EngineActivity.BackingUp backingUp)
+            {
+                limits.Enqueue(backingUp.Speed.Throttle);
+            }
+        }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.UpdateThrottleAsync(limited);
+        discovered.SetResult(new ServerInfo(new Uri("https://api.example/"), 16, "8"));
+        await backup;
+
+        Assert.Equal([limited], fixture.Proxy.Throttles);
+        Assert.NotEmpty(limits);
+        Assert.All(limits, limit => Assert.Equal(limited, limit));
+    }
+
+    [Fact]
+    public async Task ALimitChangedWhileTheStartingLimitIsStillBeingSentIsTheOneTheProxyKeeps()
+    {
+        var discovered = new TaskCompletionSource<ServerInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var replaying = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var replayed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fixture = new EngineFixture(configure: environment => environment with { Discover = (_, _) => discovered.Task });
+        var first = new Throttle(512 * 1024);
+        var second = new Throttle(128 * 1024);
+        fixture.Proxy.Writing = throttle =>
+        {
+            if (throttle != first) return Task.CompletedTask;
+            replaying.SetResult();
+            return replayed.Task;
+        };
+
+        var backup = fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.UpdateThrottleAsync(first);
+        discovered.SetResult(new ServerInfo(new Uri("https://api.example/"), 16, "8"));
+        await replaying.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var changing = fixture.Engine.UpdateThrottleAsync(second);
+        replayed.SetResult();
+        await changing;
+        await backup;
+
+        Assert.Equal([first, second], fixture.Proxy.Throttles);
+    }
+
+    [Fact]
+    public async Task ABackupCancelledWhileTheStartingLimitIsStuckOnItsWayToTheProxyStops()
+    {
+        var discovered = new TaskCompletionSource<ServerInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var replaying = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fixture = new EngineFixture(configure: environment => environment with { Discover = (_, _) => discovered.Task });
+        fixture.Proxy.Writing = _ =>
+        {
+            replaying.SetResult();
+            return new TaskCompletionSource().Task;
+        };
+        using var cancelling = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var backup = fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: cancelling.Token);
+        await fixture.Engine.UpdateThrottleAsync(new Throttle(512 * 1024));
+        discovered.SetResult(new ServerInfo(new Uri("https://api.example/"), 16, "8"));
+        await replaying.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await cancelling.CancelAsync();
+        var record = await backup.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Cancelled, record.Status);
+        Assert.Equal(fixture.Proxy.Started, fixture.Proxy.Stopped);
     }
 
     [Fact]

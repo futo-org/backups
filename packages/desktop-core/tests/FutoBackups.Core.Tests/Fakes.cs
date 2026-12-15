@@ -86,10 +86,16 @@ public sealed class FakeProxy : IResticProxyLaunching, IResticProxyHandle
 
     public List<Throttle> Throttles { get; } = [];
 
-    public Task SetThrottleAsync(Throttle throttle)
+    public Func<Throttle, Task>? Writing { get; set; }
+
+    public async Task SetThrottleAsync(Throttle throttle)
     {
+        if (Writing is { } writing)
+        {
+            await writing(throttle);
+        }
+
         Throttles.Add(throttle);
-        return Task.CompletedTask;
     }
 
     public Task NetworkChangedAsync() => Task.CompletedTask;

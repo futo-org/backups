@@ -1,4 +1,5 @@
 using FutoBackups.Core.Api;
+using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
@@ -7,6 +8,7 @@ using FutoBackups.Core.Tests.Models;
 using FutoBackups.Core.Util;
 using FutoBackups.Presentation;
 using FutoBackups.Presentation.ViewModels;
+using FutoBackups.ResticWrapper;
 using FutoBackups.YuccaApi;
 
 namespace FutoBackups.Core.Tests.Presentation;
@@ -83,6 +85,24 @@ public class ShellAndStatusTests
         model.BackUpNow();
         Assert.Null(status.LastBackupTooltip);
         model.Cancel();
+    }
+
+    [Fact]
+    public async Task TheUploadDetailsFollowALimitChangedDuringABackup()
+    {
+        var world = new AppWorld();
+        world.Engine.Backup = _ => new TaskCompletionSource<RunRecord>().Task;
+        var model = await world.SignedInAsync();
+        using var status = new StatusViewModel(model, new FakeDialogs(), new FakeShell());
+        model.BackUpNow();
+        world.Engine.Reporting!(new EngineActivity.BackingUp(new BackupProgress(0.5), new UploadSpeed(1_000_000, 50_000, 50_000, 50_000, Throttle: Throttle.Unthrottled)));
+        var changes = new List<string?>();
+        status.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+
+        model.SetThrottle(new Throttle(512 * 1024));
+
+        Assert.Contains(nameof(StatusViewModel.UploadDetails), changes);
+        Assert.Contains(Format.Rate(512 * 1024), status.UploadDetails, StringComparison.Ordinal);
     }
 
     [Fact]

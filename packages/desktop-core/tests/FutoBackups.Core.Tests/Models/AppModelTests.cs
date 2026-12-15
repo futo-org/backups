@@ -718,6 +718,29 @@ public class AppModelTests
     }
 
     [Fact]
+    public async Task ABackupStartsWithAnUploadLimitChangedWhileItWasPreparing()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        var rotation = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Engine.FinishRotation = _ => rotation.Task;
+        world.Engine.Backup = _ =>
+        {
+            started.SetResult();
+            return new TaskCompletionSource<RunRecord>().Task;
+        };
+        var limited = new Throttle(512 * 1024);
+
+        model.BackUpNow();
+        model.SetThrottle(limited);
+        rotation.SetResult(false);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(limited, Assert.Single(world.Engine.BackedUp).Throttle);
+    }
+
+    [Fact]
     public async Task ACompletedBackupWithANoteShowsTheNote()
     {
         var world = new AppWorld();

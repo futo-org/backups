@@ -241,6 +241,8 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
     private int restores;
     private int keyChanges;
     private readonly string attemptsFile = Path.Combine(Path.GetTempPath(), "FUTO Backups Mock", "attempts.txt");
+    private Throttle liveThrottle = Throttle.Unthrottled;
+    private UploadSpeedMeter? liveMeter;
 
     public bool IsRunning { get; private set; }
 
@@ -272,6 +274,7 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
     {
         var started = DateTimeOffset.Now;
         IsRunning = true;
+        liveThrottle = config.Throttle;
         try
         {
             onActivity(new EngineActivity.Preparing());
@@ -290,13 +293,14 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
             File.WriteAllText(attemptsFile, attempt.ToString(CultureInfo.InvariantCulture));
             if (attempt % 3 == 0) throw new HttpRequestException("connect failed", new System.Net.Sockets.SocketException(10061));
             await Task.Delay(1500, cancellation);
-            var meter = new UploadSpeedMeter(config.Throttle);
+            var meter = liveMeter = new UploadSpeedMeter(liveThrottle);
             var random = new Random(7);
             long uploaded = 0;
             for (var step = 0; step <= 100; step++)
             {
                 await Task.Delay(400, cancellation);
-                uploaded += 4_800_000 + random.Next(0, 3_200_000);
+                var sent = 4_800_000L + random.Next(0, 3_200_000);
+                uploaded += meter.Limit?.ActiveLimit(DateTime.Now) is { } limit ? Math.Min(sent, (long)(limit * 1.2)) : sent;
                 var speed = meter.Record(uploaded, step * 1.2);
                 var fraction = step / 100.0;
                 onActivity(new EngineActivity.BackingUp(new BackupProgress(fraction, 182_340, (int)(182_340 * fraction), TotalBytes, (long)(TotalBytes * fraction), (int)((1 - fraction) * 15)), speed));
@@ -337,6 +341,7 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
         finally
         {
             IsRunning = false;
+            liveMeter = null;
         }
     }
 
@@ -432,7 +437,17 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
 
     public Task<long?> RepositorySizeAsync(AppConfig config, CancellationToken cancellation = default) => Task.FromResult<long?>(TotalBytes);
 
-    public Task UpdateThrottleAsync(Throttle throttle) => Task.CompletedTask;
+    public Task UpdateThrottleAsync(Throttle throttle)
+    {
+        if (!IsRunning) return Task.CompletedTask;
+        liveThrottle = throttle;
+        if (liveMeter is { } meter)
+        {
+            meter.Limit = throttle;
+        }
+
+        return Task.CompletedTask;
+    }
 
     public Task ReportScheduleAsync(AppConfig config, TimeZoneInfo zone, CancellationToken cancellation = default) => Task.CompletedTask;
 
