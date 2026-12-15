@@ -71,6 +71,20 @@ public sealed partial class AppModel
             await platform.OpenAsync(url);
             var token = await account.WaitForTokenAsync(server, authorization, Config.Host, cancellation.Token);
             if (generation != loginGeneration) return;
+            IAccountApi? client = null;
+            AuthInfo? verified = null;
+            if (Config.AccountId is { } owner)
+            {
+                client = await account.ClientAsync(server, token, cancellation.Token);
+                verified = await client.MeAsync(cancellation.Token);
+                if (generation != loginGeneration) return;
+                if (verified.Id != owner)
+                {
+                    RefuseOtherAccount(client);
+                    return;
+                }
+            }
+
             await StoreTokenAsync(token, generation, cancellation.Token);
             if (generation != loginGeneration) return;
             sessionToken = token;
@@ -79,14 +93,19 @@ public sealed partial class AppModel
             LastError = null;
             ResetAnnouncements();
             Login = new LoginState.Finishing();
-            var client = await account.ClientAsync(server, token, cancellation.Token);
-            Account = await client.MeAsync(cancellation.Token);
+            client ??= await account.ClientAsync(server, token, cancellation.Token);
+            var signedIn = verified ?? await client.MeAsync(cancellation.Token);
             if (generation != loginGeneration) return;
+            Account = signedIn;
             if (Config.RepositoryId is { } repositoryId)
             {
                 var repositories = await client.ListRepositoriesAsync(cancellation.Token);
                 if (generation != loginGeneration) return;
                 MissingOnService = repositories.All(repository => repository.Id != repositoryId);
+                if (!MissingOnService)
+                {
+                    RememberAccountOwningBackup(signedIn);
+                }
             }
 
             Report("Connected FUTO Backups backend", new() { ["backendId"] = Telemetry.FutoCloudBackendId });
@@ -119,6 +138,50 @@ public sealed partial class AppModel
             {
                 LastError = text;
             }
+        }
+    }
+
+    private void RefuseOtherAccount(IAccountApi otherSession)
+    {
+        login = null;
+        Login = new LoginState.Failed(Text.ErrorWrongAccount);
+        if (SignedIn)
+        {
+            LastError = Text.ErrorWrongAccount;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await otherSession.LogoutAsync();
+            }
+            catch (Exception)
+            {
+            }
+        });
+    }
+
+    private void RememberAccountOwningBackup(AuthInfo owner)
+    {
+        if (Config.AccountId is null)
+        {
+            UpdateConfig(config => config with { AccountId = owner.Id });
+        }
+    }
+
+    private async Task LearnAccountOwningBackupAsync(IAccountApi listedBy, string listedWith, string repositoryId)
+    {
+        try
+        {
+            var owner = await listedBy.MeAsync();
+            if (sessionToken == listedWith && Config.RepositoryId == repositoryId)
+            {
+                RememberAccountOwningBackup(owner);
+            }
+        }
+        catch (Exception)
+        {
         }
     }
 
@@ -384,7 +447,7 @@ public sealed partial class AppModel
     {
         HasMasterKey = true;
         HoldRecoveryKey(null);
-        UpdateConfig(config => config with { RepositoryId = repository.Id, RecoveryKeyConfirmedAt = DateTimeOffset.Now });
+        UpdateConfig(config => config with { RepositoryId = repository.Id, AccountId = Account?.Id ?? config.AccountId, RecoveryKeyConfirmedAt = DateTimeOffset.Now });
         RecoveryKeyStep = null;
         SignedIn = true;
         RecomputeNextRun();
@@ -579,7 +642,7 @@ public sealed partial class AppModel
                     ShowRecoveryKeyStep(new RecoveryKeyStep.ChooseRepository(existing.Repositories));
                     break;
                 case RepositorySetup.Ready ready:
-                    UpdateConfig(config => config with { RepositoryId = ready.RepositoryId });
+                    UpdateConfig(config => config with { RepositoryId = ready.RepositoryId, AccountId = config.RepositoryId == ready.RepositoryId ? config.AccountId : Account?.Id ?? config.AccountId });
                     SignedIn = true;
                     RecomputeNextRun();
                     await RefreshSnapshotsAsync();

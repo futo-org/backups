@@ -81,7 +81,8 @@ public sealed record RememberedRepository(
     [property: JsonPropertyName("lastRun")] RunRecord? LastRun = null,
     [property: JsonPropertyName("scheduleAnchor")] DateTimeOffset? ScheduleAnchor = null,
     [property: JsonPropertyName("failureNotifiedAt")] DateTimeOffset? FailureNotifiedAt = null,
-    [property: JsonPropertyName("schedule")] Schedule? Schedule = null);
+    [property: JsonPropertyName("schedule")] Schedule? Schedule = null,
+    [property: JsonPropertyName("accountId")] string? AccountId = null);
 
 public sealed record AppConfig
 {
@@ -99,6 +100,7 @@ public sealed record AppConfig
     [JsonPropertyName("throttle")] public Throttle Throttle { get; init; } = Throttle.Unthrottled;
     [JsonPropertyName("host")] public string Host { get; init; } = string.Empty;
     [JsonPropertyName("repositoryId")] public string? RepositoryId { get; init; }
+    [JsonPropertyName("accountId")] public string? AccountId { get; init; }
     [JsonPropertyName("lastRun")] public RunRecord? LastRun { get; init; }
     [JsonPropertyName("scheduleAnchor")] public DateTimeOffset? ScheduleAnchor { get; init; }
     [JsonPropertyName("recoveryKeyConfirmedAt")] public DateTimeOffset? RecoveryKeyConfirmedAt { get; init; }
@@ -163,7 +165,7 @@ public sealed record AppConfig
         var remembered = new Dictionary<string, RememberedRepository>(RepositoriesByServer ?? new Dictionary<string, RememberedRepository>());
         if (RepositoryId is { } id)
         {
-            remembered[ServerUrl.AbsoluteUri] = new RememberedRepository(id, LastRun, ScheduleAnchor, FailureNotifiedAt, Schedule);
+            remembered[ServerUrl.AbsoluteUri] = new RememberedRepository(id, LastRun, ScheduleAnchor, FailureNotifiedAt, Schedule, AccountId);
         }
         else
         {
@@ -175,6 +177,7 @@ public sealed record AppConfig
         {
             ServerUrl = url,
             RepositoryId = restored?.Id,
+            AccountId = restored?.AccountId,
             LastRun = restored?.LastRun,
             ScheduleAnchor = restored?.ScheduleAnchor,
             FailureNotifiedAt = restored?.FailureNotifiedAt,

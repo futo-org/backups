@@ -99,4 +99,18 @@ public sealed class ConfigStoreTests : IDisposable
         Assert.Contains("\"usesDiskSnapshots\": false", File.ReadAllText(FilePath), StringComparison.Ordinal);
         Assert.False(store.Load("pc", Home, DesktopPlatform.Windows).UsesDiskSnapshots);
     }
+
+    [Fact]
+    public void TheAccountOwningEachServersBackupIsSavedAndLoadedBack()
+    {
+        var store = new ConfigStore(FilePath);
+        var other = new Uri("https://backups.example.com/.well-known/yucca.json");
+
+        store.Save((AppConfig.Defaults("pc", Home, DesktopPlatform.Windows) with { RepositoryId = "repo-1", AccountId = "user-1" }).SwitchingServer(other) with { RepositoryId = "repo-2", AccountId = "user-2" });
+        var loaded = store.Load("pc", Home, DesktopPlatform.Windows);
+
+        Assert.Contains("\"accountId\": \"user-1\"", File.ReadAllText(FilePath), StringComparison.Ordinal);
+        Assert.Equal("user-2", loaded.AccountId);
+        Assert.Equal("user-1", loaded.SwitchingServer(AppConfig.ProductionServerUrl).AccountId);
+    }
 }

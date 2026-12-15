@@ -193,19 +193,35 @@ internal sealed class FakeEngine : IBackupEngine
     }
 }
 
-internal sealed class FakeAccount(ISecretStore secrets) : IAccountService, IAccountApi
+internal sealed class FakeAccount(ISecretStore secrets) : IAccountService
 {
     public Func<Task<IReadOnlyList<RemoteRepository>>> Repositories { get; set; } =
         () => Task.FromResult<IReadOnlyList<RemoteRepository>>([new RemoteRepository(AppWorld.RepositoryId, "test-pc", false, "connection-1")]);
 
     public ISecretStore Secrets { get; } = secrets;
 
-    public Task<ServerInfo> ResolveAsync(Uri server, CancellationToken cancellation = default) => Task.FromResult(new ServerInfo(new Uri("https://api.example/")));
+    public Func<Uri, Task<ServerInfo>> Resolve { get; set; } = _ => Task.FromResult(new ServerInfo(new Uri("https://api.example/")));
+
+    public Task<ServerInfo> ResolveAsync(Uri server, CancellationToken cancellation = default) => Resolve(server);
 
     public Task<DeviceAuthorization> StartDeviceAuthorizationAsync(Uri server, CancellationToken cancellation = default) =>
         Task.FromResult(new DeviceAuthorization("device", "BXKR-TQLM", "https://futo.cloud/device", null, 900, 5));
 
-    public Task<string> WaitForTokenAsync(Uri server, DeviceAuthorization authorization, string connectionName, CancellationToken cancellation = default) => Task.FromResult("token");
+    public string IssuedToken { get; set; } = "token";
+
+    public Dictionary<string, AuthInfo> AccountsByToken { get; } = [];
+
+    public System.Collections.Concurrent.ConcurrentQueue<string?> SignedOutTokens { get; } = new();
+
+    public Task<string> WaitForTokenAsync(Uri server, DeviceAuthorization authorization, string connectionName, CancellationToken cancellation = default) => Task.FromResult(IssuedToken);
+
+    public System.Collections.Concurrent.ConcurrentQueue<(Uri Server, string? Token)> Clients { get; } = new();
+
+    public Task<IAccountApi> ClientAsync(Uri server, string? token, CancellationToken cancellation = default)
+    {
+        Clients.Enqueue((server, token));
+        return Task.FromResult<IAccountApi>(new FakeSession(this, server, token));
+    }
 
     public Task OpenBrowserAsync(Uri url) => Task.CompletedTask;
 
@@ -217,7 +233,13 @@ internal sealed class FakeAccount(ISecretStore secrets) : IAccountService, IAcco
 
     public Task LogoutAsync(CancellationToken cancellation = default) => Logout();
 
-    public Task<IReadOnlyList<RemoteRepository>> ListRepositoriesAsync(CancellationToken cancellation = default) => Repositories();
+    public int RepositoryListings { get; private set; }
+
+    public Task<IReadOnlyList<RemoteRepository>> ListRepositoriesAsync(CancellationToken cancellation = default)
+    {
+        RepositoryListings++;
+        return Repositories();
+    }
 
     public List<(string Action, string RepositoryId)> Tickets { get; } = [];
 
@@ -246,11 +268,6 @@ internal sealed class FakeAccount(ISecretStore secrets) : IAccountService, IAcco
     public Func<Task<int>> BatchReply { get; set; } = () => Task.FromResult(200);
 
     public TaskCompletionSource FinalBatchSent { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-    public Task<SupportSession> CreateSupportSessionAsync(string jobId, string jobName, bool includesPaths, string clientVersion, CancellationToken cancellation = default) =>
-        Task.FromResult(new SupportSession("session-1", "stream-token", "https://logs.example/batches", DateTimeOffset.Now.AddHours(1)));
-
-    public Task<SupportSession> RefreshSupportSessionAsync(string sessionId, CancellationToken cancellation = default) => CreateSupportSessionAsync(sessionId, "backup", false, "0", cancellation);
 
     public Task<int> SendSupportBatchAsync(Uri url, string token, byte[] gzippedLines, int sequence, int droppedLines, bool final, CancellationToken cancellation = default)
     {
@@ -281,27 +298,43 @@ internal sealed class FakeAccount(ISecretStore secrets) : IAccountService, IAcco
     public List<Uri> AnnouncementServers { get; } = [];
 
     public Func<string?, Task<IReadOnlyList<Announcement>>> AnnouncementsFor { get; set; } = _ => Task.FromResult<IReadOnlyList<Announcement>>([]);
+}
 
-    private string? token;
+internal sealed class FakeSession(FakeAccount account, Uri server, string? sessionToken) : IAccountApi
+{
+    public Task<AuthInfo> MeAsync(CancellationToken cancellation = default) =>
+        sessionToken is not null && account.AccountsByToken.TryGetValue(sessionToken, out var other) ? Task.FromResult(other) : account.MeAsync(cancellation);
 
-    private Uri? server;
-
-    public Task<IAccountApi> ClientAsync(Uri server, string? token, CancellationToken cancellation = default)
+    public Task LogoutAsync(CancellationToken cancellation = default)
     {
-        this.token = token;
-        this.server = server;
-        return Task.FromResult<IAccountApi>(this);
+        account.SignedOutTokens.Enqueue(sessionToken);
+        return account.LogoutAsync(cancellation);
     }
+
+    public Task<IReadOnlyList<RemoteRepository>> ListRepositoriesAsync(CancellationToken cancellation = default) => account.ListRepositoriesAsync(cancellation);
+
+    public Task<RemoteRepository> UpdateRepositoryAsync(string repositoryId, string? name = null, bool? worm = null, CancellationToken cancellation = default) =>
+        account.UpdateRepositoryAsync(repositoryId, name, worm, cancellation);
+
+    public Task<Uri> CreateTicketAsync(string action, string repositoryId, CancellationToken cancellation = default) => account.CreateTicketAsync(action, repositoryId, cancellation);
+
+    public Task DeleteConnectionAsync(string id, CancellationToken cancellation = default) => account.DeleteConnectionAsync(id, cancellation);
+
+    public Task SubmitStructuredLogAsync(StructuredLog log, CancellationToken cancellation = default) => account.SubmitStructuredLogAsync(log, cancellation);
+
+    public Task<SupportSession> CreateSupportSessionAsync(string jobId, string jobName, bool includesPaths, string clientVersion, CancellationToken cancellation = default) =>
+        Task.FromResult(new SupportSession("session-1", "stream-token", "https://logs.example/batches", DateTimeOffset.Now.AddHours(1)));
+
+    public Task<SupportSession> RefreshSupportSessionAsync(string sessionId, CancellationToken cancellation = default) => CreateSupportSessionAsync(sessionId, "backup", false, "0", cancellation);
+
+    public Task<int> SendSupportBatchAsync(Uri url, string token, byte[] gzippedLines, int sequence, int droppedLines, bool final, CancellationToken cancellation = default) =>
+        account.SendSupportBatchAsync(url, token, gzippedLines, sequence, droppedLines, final, cancellation);
 
     public Task<IReadOnlyList<Announcement>> ListAnnouncementsAsync(CancellationToken cancellation = default)
     {
-        AnnouncementTokens.Add(token);
-        if (server is not null)
-        {
-            AnnouncementServers.Add(server);
-        }
-
-        return AnnouncementsFor(token);
+        account.AnnouncementTokens.Add(sessionToken);
+        account.AnnouncementServers.Add(server);
+        return account.AnnouncementsFor(sessionToken);
     }
 }
 
@@ -421,7 +454,7 @@ internal sealed class AppWorld
 
     public FakePlatform Platform { get; } = new();
 
-    public AppWorld(Func<ISecretStore, ISecretStore>? wrapSecrets = null, Uri? server = null, bool withRepository = true)
+    public AppWorld(Func<ISecretStore, ISecretStore>? wrapSecrets = null, Uri? server = null, bool withRepository = true, string? accountId = null)
     {
         ISecretStore secrets = new InMemorySecretStore(new() { [SecretKey.AccessToken] = "token", [SecretKey.MasterKey] = EngineFixture.MasterKey });
         Account = new FakeAccount(wrapSecrets?.Invoke(secrets) ?? secrets);
@@ -430,6 +463,7 @@ internal sealed class AppWorld
         {
             ServerUrl = server ?? AppConfig.ProductionServerUrl,
             RepositoryId = withRepository ? RepositoryId : null,
+            AccountId = accountId,
             Folders = [@"C:\Users\test\Documents"],
             RecoveryKeyConfirmedAt = DateTimeOffset.Parse("2026-11-01T00:00:00Z", CultureInfo.InvariantCulture),
             TelemetryConsentedAt = DateTimeOffset.Parse("2026-11-01T00:00:00Z", CultureInfo.InvariantCulture),
