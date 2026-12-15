@@ -15,7 +15,7 @@ use zbus::{Connection, DBusError, Fd, OwnedObjectPath, fdo, interface};
 use crate::caller::CallerProcess;
 use crate::constants::{
     ACTION_CLEAN_UP, ACTION_CONFIRM_OWNER, ACTION_SNAPSHOT, BUS_NAME, CANCEL_GRACE, IDLE_CHECK_INTERVAL, IDLE_EXIT,
-    JOB_PATH_PREFIX, MAX_CONCURRENT_PROBES, OBJECT_PATH,
+    JOB_PATH_PREFIX, MAX_CONCURRENT_PROBES, OBJECT_PATH, VERSION,
 };
 use crate::engine::{Engine, Launched, Request, StartError};
 use crate::namespace::{self, Credentials};
@@ -280,7 +280,7 @@ pub struct Helper {
 impl Helper {
     #[zbus(property)]
     fn version(&self) -> String {
-        env!("CARGO_PKG_VERSION").to_owned()
+        VERSION.to_owned()
     }
 
     async fn probe(

@@ -46,5 +46,47 @@ public sealed class LicenceListTests : IDisposable
     }
 
     [Fact]
+    public void TheHelperNoticesListTheRustStandardLibraryAndCrates()
+    {
+        var path = Path.Combine(directory, "futo-backups-helper.THIRD-PARTY-NOTICES.txt");
+        var separator = new string('=', 80);
+        File.WriteAllText(path, $"""
+            futo-backups-helper is built from the Rust standard library and these crates. Their licences follow.
+
+            {separator}
+            Rust standard library
+            1.100.1
+            https://doc.rust-lang.org/std/
+
+            SPDX: MIT OR Apache-2.0
+
+            MIT.txt
+
+            Copyright (c) The Rust Project Contributors
+
+            {separator}
+            serde
+            1.0.228
+            https://crates.io/crates/serde/1.0.228
+
+            SPDX: MIT OR Apache-2.0
+
+            LICENSE-MIT
+
+            Permission is hereby granted
+            """);
+
+        Assert.Equal(
+            [
+                new("Rust standard library", "1.100.1", "https://doc.rust-lang.org/std/", "SPDX: MIT OR Apache-2.0\n\nMIT.txt\n\nCopyright (c) The Rust Project Contributors"),
+                new("serde", "1.0.228", "https://crates.io/crates/serde/1.0.228", "SPDX: MIT OR Apache-2.0\n\nLICENSE-MIT\n\nPermission is hereby granted"),
+            ],
+            LicenceList.LoadNotices(path));
+    }
+
+    [Fact]
     public void AnInstallWithoutTheLicenceFilesListsNothing() => Assert.Empty(LicenceList.Load(directory));
+
+    [Fact]
+    public void ANoticesFileThatDoesNotExistListsNothing() => Assert.Empty(LicenceList.LoadNotices(Path.Combine(directory, "missing.txt")));
 }

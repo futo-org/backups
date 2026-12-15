@@ -1,5 +1,10 @@
 use std::time::Duration;
 
+pub const VERSION: &str = match option_env!("FUTO_BACKUPS_HELPER_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 pub const BUS_NAME: &str = "org.futo.Backups.Helper1";
 pub const OBJECT_PATH: &str = "/org/futo/Backups/Helper1";
 pub const JOB_PATH_PREFIX: &str = "/org/futo/Backups/Helper1/Job";

@@ -1,0 +1,11 @@
+[futo-backups]
+name=FUTO Backups
+mirrorlist=https://packages.futo.cloud/rpm/mirrorlist
+baseurl=https://packages.futo.cloud/rpm
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://packages.futo.cloud/futo-backups.asc
+type=rpm-md
+autorefresh=1
+skip_if_unavailable=1

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use futo_backups_helper::constants::{LOCK_WAIT, RUNTIME_DIR};
+use futo_backups_helper::constants::{LOCK_WAIT, RUNTIME_DIR, VERSION};
 use futo_backups_helper::engine::Engine;
 use futo_backups_helper::{reaper, service, sys};
 
@@ -67,7 +67,7 @@ fn main() -> ExitCode {
         [] => serve(),
         ["--cleanup"] => cleanup(),
         ["--version"] => {
-            println!("futo-backups-helper {}", env!("CARGO_PKG_VERSION"));
+            println!("futo-backups-helper {VERSION}");
             Ok(())
         }
         _ => Err("usage: futo-backups-helper [--cleanup | --version]".into()),

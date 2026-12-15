@@ -1,5 +1,7 @@
 [tools]
 dotnet = "11.0.100"
+nfpm = "2.49.2"
+rclone = "1.76.1"
 
 [tasks."lin:build"]
 description = "Build the Linux app (debug)"
@@ -18,12 +20,12 @@ description = "Run the Linux app"
 run = "dotnet run --project src/FutoBackups.Linux/FutoBackups.Linux.csproj --"
 
 [tasks."lin:publish"]
-description = "Publish the Linux app with Native AOT for linux-x64 into build/publish/linux-x64"
-run = "dotnet publish src/FutoBackups.Linux/FutoBackups.Linux.csproj -c Release -r linux-x64 -p:PublishAot=true -o build/publish/linux-x64"
+description = "Publish the app with Native AOT, its helpers and notices into build/publish/linux-<x64|arm64>: `lin:publish [amd64|arm64] [version]`"
+run = "bash scripts/package-publish.sh"
 
 [tasks."lin:shots"]
 description = "Take the screenshots of the scenarios in scripts/scenarios with the published app: lin:shots <out-dir>"
-run = "FUTO_BACKUPS_BIN=$PWD/build/publish/linux-x64/futo-backups bash scripts/screenshots.sh"
+run = 'FUTO_BACKUPS_BIN="$PWD/build/publish/linux-$([ "$(uname -m)" = aarch64 ] && echo arm64 || echo x64)/futo-backups" bash scripts/screenshots.sh'
 
 [tasks."lin:shots-test"]
 description = "Check that the screenshot harness finds a warning anywhere in a long app log"
@@ -32,3 +34,7 @@ run = "bash scripts/screenshots-test.sh"
 [tasks."lin:format"]
 description = "Fix formatting and the analyzer findings dotnet format can fix; the build checks them"
 run = "bash scripts/format.sh"
+
+[tasks."lin:package"]
+description = "Build the deb, rpm and Arch packages of the app and the snapshot helper into build/packages: `lin:package [amd64|arm64] [version]`"
+run = "bash scripts/package.sh"

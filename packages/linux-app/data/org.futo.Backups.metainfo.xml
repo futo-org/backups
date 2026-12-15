@@ -16,5 +16,22 @@
   <url type="help">https://docs.futo.cloud</url>
   <url type="bugtracker">https://github.com/futo-org/backups/issues</url>
   <url type="contact">https://docs.futo.cloud/help/support</url>
+  <url type="vcs-browser">https://github.com/futo-org/backups</url>
+  <provides>
+    <binary>futo-backups</binary>
+  </provides>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <branding>
+    <color type="primary" scheme_preference="light">#ffb77b</color>
+    <color type="primary" scheme_preference="dark">#974001</color>
+  </branding>
   <content_rating type="oars-1.1" />
+  <releases/>
 </component>

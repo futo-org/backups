@@ -398,7 +398,7 @@ fn helper_serves_the_system_bus() {
     scratch.mount("--bind -o ro", &read_only_source.display().to_string(), &read_only);
     scratch.mount("-t tmpfs", "tmpfs", &crowded.join("inner"));
 
-    assert_eq!(client_json(&["version"]), Value::from(env!("CARGO_PKG_VERSION")));
+    assert_eq!(client_json(&["version"]), Value::from(futo_backups_helper::constants::VERSION));
     let confirmation = client(&["confirm", "Show the recovery key"]).output().unwrap();
     assert_eq!(confirmation.status.code(), Some(1));
     let error = String::from_utf8_lossy(&confirmation.stderr);
@@ -565,7 +565,7 @@ fn snapshots_through_the_bus(scratch: &mut Scratch) {
     if systemd() {
         sh_quiet("systemctl reset-failed futo-backups-helper.service");
     }
-    assert_eq!(client_json(&["version"]), Value::from(env!("CARGO_PKG_VERSION")));
+    assert_eq!(client_json(&["version"]), Value::from(futo_backups_helper::constants::VERSION));
     wait_until("the restarted helper to remove the leftover snapshot", Duration::from_secs(40), || {
         job_snapshots(&top) == 0
     });
