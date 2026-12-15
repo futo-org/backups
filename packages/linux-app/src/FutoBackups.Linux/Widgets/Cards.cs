@@ -6,7 +6,7 @@ public static class Cards
 {
     public const int TighteningThreshold = 600;
 
-    public static (Gtk.Revealer Root, Gtk.Box Card) Inline(int maxWidth, int top, int bottom, string accessibleName)
+    public static (Gtk.Revealer Root, Gtk.Box Card) Inline(int maxWidth, string accessibleName)
     {
         var card = Gtk.Box.NewWithProperties([A11y.Role(Gtk.AccessibleRole.Group)]);
         card.SetOrientation(Gtk.Orientation.Vertical);
@@ -18,10 +18,9 @@ public static class Cards
         clamp.SetMaximumSize(maxWidth);
         clamp.SetTighteningThreshold(TighteningThreshold);
         clamp.SetUnit(Adw.LengthUnit.Sp);
-        clamp.SetMarginStart(12);
-        clamp.SetMarginEnd(12);
-        clamp.SetMarginTop(top);
-        clamp.SetMarginBottom(bottom);
+        card.SetMarginStart(12);
+        card.SetMarginEnd(12);
+        clamp.SetMarginTop(12);
         clamp.SetChild(card);
         var revealer = Gtk.Revealer.New();
         revealer.SetTransitionType(Gtk.RevealerTransitionType.SlideDown);

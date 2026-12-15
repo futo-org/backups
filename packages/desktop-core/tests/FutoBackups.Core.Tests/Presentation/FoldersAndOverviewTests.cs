@@ -77,6 +77,20 @@ public class FoldersAndOverviewTests
     }
 
     [Fact]
+    public async Task EditingACustomScheduleKeepsTheWeeklyDayAndTime()
+    {
+        var model = await new AppWorld().SignedInAsync();
+        model.SetSchedule(Schedule.Weekly(DayOfWeek.Tuesday, 9, 30));
+        using var overview = new OverviewViewModel(model, dialogs);
+
+        overview.ScheduleIndex = (int)ScheduleKind.Custom;
+        overview.CronDraft = "15 2 * * *";
+        overview.ScheduleIndex = (int)ScheduleKind.Weekly;
+
+        Assert.Equal(Schedule.Weekly(DayOfWeek.Tuesday, 9, 30) with { Cron = "15 2 * * *" }, model.Config.Schedule);
+    }
+
+    [Fact]
     public async Task TheLastRunsWarningsAndCloudOnlyFilesOpenTheirDialogs()
     {
         var model = await new AppWorld().SignedInAsync();

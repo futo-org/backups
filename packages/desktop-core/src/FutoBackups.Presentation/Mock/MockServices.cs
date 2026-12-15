@@ -18,6 +18,7 @@ public static class MockServices
     public const string SignInFails = "sign-in-fails";
     public const string SetupWaits = "setup-waits";
     public const string LosesKey = "loses-key";
+    public const string PreparationWaits = "preparation-waits";
 
     public static string Folder => Path.Combine(Path.GetTempPath(), "FUTO Backups Mock");
 
@@ -39,7 +40,7 @@ public static class MockServices
         var account = new MockAccount(secrets);
         var config = Path.Combine(directory, "config.json");
         var files = new LocalFiles(config, Path.Combine(directory, "Cache"));
-        return new AppModel(new MockEngine(secrets, platform.Home, account.RepositoryCreated), account, new ConfigStore(config), files, new MockPlatform(platform), null);
+        return new AppModel(new MockEngine(secrets, platform.Home, platform.Desktop, account.RepositoryCreated), account, new ConfigStore(config), files, new MockPlatform(platform), null);
     }
 }
 
@@ -167,7 +168,7 @@ internal sealed class MockAccount(ISecretStore secrets) : IAccountService, IAcco
     public Task<IReadOnlyList<Announcement>> ListAnnouncementsAsync(CancellationToken cancellation = default) => Task.FromResult(Announcements);
 }
 
-internal sealed class MockEngine(ISecretStore secrets, string home, Action repositoryCreated) : IBackupEngine
+internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatform desktop, Action repositoryCreated) : IBackupEngine
 {
     public const string RepositoryId = "0b6a1f6e-3c1d-4c2a-9f7e-5d4b3a2c1e0f";
 
@@ -220,6 +221,11 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
                 throw new EngineException(EngineError.MissingMasterKey);
             }
 
+            if (MockServices.Fired(MockServices.PreparationWaits))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(30), cancellation);
+            }
+
             var attempt = (File.Exists(attemptsFile) ? int.Parse(File.ReadAllText(attemptsFile), CultureInfo.InvariantCulture) : 0) + 1;
             File.WriteAllText(attemptsFile, attempt.ToString(CultureInfo.InvariantCulture));
             if (attempt % 3 == 0) throw new HttpRequestException("connect failed", new System.Net.Sockets.SocketException(10061));
@@ -230,8 +236,8 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
             for (var step = 0; step <= 100; step++)
             {
                 await Task.Delay(400, cancellation);
-                uploaded += 600_000 + random.Next(0, 400_000);
-                var speed = meter.Record(uploaded, step * 0.15);
+                uploaded += 4_800_000 + random.Next(0, 3_200_000);
+                var speed = meter.Record(uploaded, step * 1.2);
                 var fraction = step / 100.0;
                 onActivity(new EngineActivity.BackingUp(new BackupProgress(fraction, 182_340, (int)(182_340 * fraction), TotalBytes, (long)(TotalBytes * fraction), (int)((1 - fraction) * 15)), speed));
             }
@@ -244,13 +250,10 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
             snapshots.Insert(0, snapshot);
             var record = new RunRecord { StartedAt = started, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Complete, SnapshotId = snapshot.Id, FilesNew = 37, DataAdded = snapshot.DataAdded, FilesProcessed = 182_340, BytesProcessed = TotalBytes };
             if (++backups % 2 == 0) return record;
-            var warnings = new BackupWarnings(
-                [
-                    new BackupWarning(Path.Combine(home, "Documents", "Outlook Files", "sam@example.com.pst"), "The process cannot access the file because it is being used by another process."),
-                    new BackupWarning(Path.Combine(home, "Documents", "My Music", "desktop.ini"), "Access is denied."),
-                ],
-                2);
-            var cloudOnly = new CloudOnlySkip(2, 3_420_000_000, [Path.Combine(home, "OneDrive", "Photos", "2019") + "\\", Path.Combine(home, "OneDrive", "Documents", "Lease.pdf")]);
+            var warnings = new BackupWarnings(desktop.PathStyle == PathStyle.Windows ? WindowsWarnings() : LinuxWarnings(), 2);
+            var cloudOnly = desktop.ExcludesCloudFiles
+                ? new CloudOnlySkip(2, 3_420_000_000, [Path.Combine(home, "OneDrive", "Photos", "2019") + "\\", Path.Combine(home, "OneDrive", "Documents", "Lease.pdf")])
+                : null;
             return record with { Status = BackupStatus.Warn, Message = warnings.Summary, Warnings = warnings, CloudOnlySkipped = cloudOnly };
         }
         catch (OperationCanceledException)
@@ -262,6 +265,18 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
             IsRunning = false;
         }
     }
+
+    private BackupWarning[] WindowsWarnings() =>
+    [
+        new(Path.Combine(home, "Documents", "Outlook Files", "sam@example.com.pst"), "The process cannot access the file because it is being used by another process."),
+        new(Path.Combine(home, "Documents", "My Music", "desktop.ini"), "Access is denied."),
+    ];
+
+    private BackupWarning[] LinuxWarnings() =>
+    [
+        new(Path.Combine(home, "Documents", "Taxes", "2025 return.pdf"), "permission denied"),
+        new(Path.Combine(home, "Pictures", "Export", "IMG_2041.jpg"), "no such file or directory"),
+    ];
 
     public Task<IReadOnlyList<Snapshot>> SnapshotsAsync(AppConfig config, CancellationToken cancellation = default)
     {

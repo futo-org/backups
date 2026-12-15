@@ -55,6 +55,20 @@ def inline_link_text(node, role):
     return Atspi.Text.get_text(text, start, end) if end > start else ""
 
 
+TEXT_INPUTS = {getattr(Atspi.Role, name) for name in ("TEXT", "ENTRY", "PASSWORD_TEXT") if hasattr(Atspi.Role, name)}
+
+
+def input_detail(node, role):
+    if role not in TEXT_INPUTS:
+        return ""
+    detail = ""
+    if node.get_state_set().contains(Atspi.StateType.INVALID_ENTRY):
+        detail += " [invalid]"
+    if description := node.get_description():
+        detail += f" description={description!r}"
+    return detail
+
+
 def walk(node, depth, problems, lines):
     try:
         role = node.get_role()
@@ -70,6 +84,7 @@ def walk(node, depth, problems, lines):
             problems.append(f"progress bar without a value: {name!r}")
         else:
             detail = f" value={value.get_current_value()}"
+    detail += input_detail(node, role)
     named = name
     if role in CONTROLS and not name.strip():
         named = labelled_by(node)

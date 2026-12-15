@@ -37,6 +37,18 @@
 .inline-card {
   padding: 12px 16px;
 }
+.dashboard {
+  margin-top: 24px;
+}
+.under-cards .dashboard {
+  margin-top: 12px;
+}
+.warnings-list {
+  background: none;
+}
+.warnings-list > row:last-child {
+  border-bottom: none;
+}
 .recovery-key {
   padding: 20px 16px;
 }

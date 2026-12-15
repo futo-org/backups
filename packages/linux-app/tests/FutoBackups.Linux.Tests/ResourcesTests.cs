@@ -1,4 +1,7 @@
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
+
+using FutoBackups.Linux.Platform;
 
 namespace FutoBackups.Linux.Tests;
 
@@ -45,6 +48,15 @@ public sealed partial class ResourcesTests
         Assert.Equal(LinuxApp.Id, values["Name"]);
         Assert.StartsWith("/", values["Exec"], StringComparison.Ordinal);
         Assert.EndsWith(" --gapplication-service", values["Exec"], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OpenSoftwareAsksForTheComponentTheMetainfoDeclaresWithItsCaseKept()
+    {
+        var metainfo = XDocument.Parse(Resources.Text(Root + "org.futo.Backups.metainfo.xml"));
+        var id = metainfo.Root!.Element("id")!.Value;
+
+        Assert.Equal(LinuxUpdater.Software, "appstream:" + id);
     }
 
     private static string Data(string name) => Path.Combine(AppContext.BaseDirectory, "data", name);

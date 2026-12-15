@@ -14,6 +14,8 @@ namespace FutoBackups.Linux.Debug;
 
 public sealed class MockDriver : IDisposable
 {
+    private const string MissingRepository = "mock-missing";
+
     private readonly AppServices services;
     private readonly MainWindow window;
     private readonly LinuxApp app;
@@ -157,6 +159,9 @@ public sealed class MockDriver : IDisposable
             case "enter-key":
                 Execute(services.Status.EnterRecoveryKeyCommand);
                 break;
+            case "warnings" when services.Model.Config.LastRun?.Warnings is { } warnings:
+                _ = Guard.Task(services.Dialogs.ShowWarningsAsync(warnings));
+                break;
         }
     }
 
@@ -192,6 +197,31 @@ public sealed class MockDriver : IDisposable
                 break;
             case "update-available":
                 services.Updater.ReadyVersion = "0.2.0";
+                break;
+            case "update-none":
+                services.Updater.ReadyVersion = null;
+                break;
+            case "busy":
+                MockServices.Arm(MockServices.PreparationWaits);
+                model.BackUpNow();
+                break;
+            case "schedule" when Enum.TryParse<ScheduleKind>(argument, true, out var kind):
+                var schedule = model.Config.Schedule;
+                model.SetSchedule(schedule with { Kind = kind, Cron = kind == ScheduleKind.Custom ? schedule.Cron ?? Schedule.ExampleCron : schedule.Cron });
+                break;
+            case "notify-hint":
+                model.SetFailureNotifications(false);
+                break;
+            case "missing-on-service":
+                model.UpdateConfig(config => config with { RepositoryId = MissingRepository });
+                _ = Guard.Task(model.RefreshStorageAsync());
+                break;
+            case "expire-session":
+                File.WriteAllText(Path.Combine(MockServices.Folder, "expire"), string.Empty);
+                _ = Guard.Task(model.RefreshSnapshotsAsync());
+                break;
+            case "schedule-report":
+                File.AppendAllText(argument, string.Create(CultureInfo.InvariantCulture, $"{model.Config.Schedule.Kind} {model.Config.Schedule.Hour:00}:{model.Config.Schedule.Minute:00}\n"));
                 break;
             case "updater":
                 services.Updater.IsAvailable = true;
@@ -233,7 +263,7 @@ public sealed class MockDriver : IDisposable
         var root = (Gtk.Widget?)window.GetVisibleDialog() ?? window;
         if (target is "top" or "bottom")
         {
-            if (Find<Gtk.ScrolledWindow>(root, scroller => scroller.GetMapped()) is { } scroller)
+            if (Find<Gtk.ScrolledWindow>(root, scroller => scroller.GetMapped() && Scrolls(scroller.GetVadjustment())) is { } scroller)
             {
                 var adjustment = scroller.GetVadjustment();
                 adjustment.SetValue(target == "top" ? adjustment.GetLower() : adjustment.GetUpper() - adjustment.GetPageSize());
@@ -244,6 +274,8 @@ public sealed class MockDriver : IDisposable
 
         Find<Gtk.Widget>(root, widget => widget.GetName() == target)?.GrabFocus();
     }
+
+    private static bool Scrolls(Gtk.Adjustment adjustment) => adjustment.GetUpper() - adjustment.GetPageSize() > adjustment.GetLower();
 
     private void CloseDialogs()
     {

@@ -12,9 +12,7 @@ public sealed class EnterKeyDialog : IDisposable
 
     private readonly Bindings bindings = new();
     private readonly KeyEntry entry;
-    private readonly Adw.ToolbarView view;
-    private Gtk.Window? window;
-    private bool fitting;
+    private readonly SheetHeight height;
 
     private EnterKeyDialog(FlowViewModel flow)
     {
@@ -60,10 +58,11 @@ public sealed class EnterKeyDialog : IDisposable
         scroller.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
         scroller.SetPropagateNaturalHeight(true);
         scroller.SetChild(clamp);
-        view = Adw.ToolbarView.New();
+        var view = Adw.ToolbarView.New();
         view.AddTopBar(Adw.HeaderBar.New());
         view.SetContent(scroller);
         Dialog.SetChild(view);
+        height = new SheetHeight(Dialog, view, Width);
         Dialog.FocusWidget = entry.TextView;
 
         bindings.On(flow, nameof(FlowViewModel.EntryTitle), () => Dialog.SetTitle(flow.EntryTitle));
@@ -76,7 +75,7 @@ public sealed class EnterKeyDialog : IDisposable
             if (error.GetVisible() != flow.HasEntryError)
             {
                 error.SetVisible(flow.HasEntryError);
-                FitHeightSoon();
+                height.FitSoon();
             }
 
             if (flow.EntryError is { Length: > 0 } now && now != shownError)
@@ -110,7 +109,7 @@ public sealed class EnterKeyDialog : IDisposable
 
         if (services.Host.Window is { } window)
         {
-            dialog.FollowWidthOf(window);
+            dialog.height.Follow(window, dialog.bindings);
         }
 
         return dialog;
@@ -120,39 +119,8 @@ public sealed class EnterKeyDialog : IDisposable
 
     public void Dispose()
     {
-        window = null;
+        height.Stop();
         entry.Dispose();
         bindings.Dispose();
-    }
-
-    private void FollowWidthOf(Gtk.Window host)
-    {
-        window = host;
-        if (host.GetSurface() is { } surface)
-        {
-            bindings.Notify(surface, "width", FitHeightSoon);
-        }
-
-        FitHeight();
-    }
-
-    private void FitHeightSoon()
-    {
-        if (fitting) return;
-        fitting = true;
-        GLib.Functions.IdleAdd(GLib.Constants.PRIORITY_HIGH_IDLE, Guard.Source(() =>
-        {
-            fitting = false;
-            FitHeight();
-            return false;
-        }));
-    }
-
-    private void FitHeight()
-    {
-        if (window is null) return;
-        var width = window.GetWidth() is > 0 and var shown ? Math.Min(Width, shown) : Width;
-        view.Measure(Gtk.Orientation.Vertical, width, out _, out var natural, out _, out _);
-        Dialog.SetContentHeight(natural);
     }
 }

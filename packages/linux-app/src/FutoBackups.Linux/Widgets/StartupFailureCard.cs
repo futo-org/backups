@@ -13,7 +13,7 @@ public sealed class StartupFailureCard : IDisposable
 
     public StartupFailureCard(StartupFailureViewModel failure, int maxWidth, ICommand retryStart)
     {
-        var (root, card) = Cards.Inline(maxWidth, 6, 6, Text.FlowCouldNotStartTitle);
+        var (root, card) = Cards.Inline(maxWidth, Text.FlowCouldNotStartTitle);
         Root = root;
         bindings = new Bindings(root);
         var message = Cards.Message();
