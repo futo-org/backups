@@ -340,6 +340,7 @@ describe('billing page', () => {
       subscription: 'sub_1',
       clientSecret: null,
     });
+    getBilling.mockResolvedValue(billing({ status: 'active' }));
 
     await page.getByRole('button', { name: 'Subscribe' }).click();
 
@@ -350,6 +351,37 @@ describe('billing page', () => {
       country: 'US',
       confirmationToken: 'ctoken_1',
     });
+  });
+
+  it('checks again by itself after a card payment until Stripe has confirmed the subscription', async () => {
+    await openCardForm();
+    createBillingSubscription.mockResolvedValue({
+      status: 'active',
+      subscription: 'sub_1',
+      clientSecret: null,
+    });
+    getBilling.mockResolvedValue(billing({ status: 'new' }));
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+
+    try {
+      await page.getByRole('button', { name: 'Subscribe' }).click();
+
+      await expect
+        .element(page.getByText(/Checking again in a few seconds/))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByRole('button', { name: 'Subscribe' }))
+        .not.toBeInTheDocument();
+
+      getBilling.mockResolvedValue(billing({ status: 'active' }));
+      await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS);
+
+      await expect
+        .element(page.getByText("You're subscribed"))
+        .toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('lets the bank check the card, then finishes the payment', async () => {
@@ -365,6 +397,7 @@ describe('billing page', () => {
       subscription: 'sub_1',
       clientSecret: null,
     });
+    getBilling.mockResolvedValue(billing({ status: 'active' }));
 
     await page.getByRole('button', { name: 'Subscribe' }).click();
 
