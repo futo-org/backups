@@ -18,6 +18,7 @@
     mdiBackupRestore,
     mdiBellOutline,
     mdiConnection,
+    mdiCreditCardOutline,
     mdiMenu,
     mdiShieldAccountOutline,
     mdiViewDashboard,
@@ -169,6 +170,14 @@
           href="/dashboard/family"
           icon={mdiAccountGroup}
           active={page.url.pathname === "/dashboard/family"}
+        />
+      {/if}
+      {#if data.showBilling}
+        <NavbarItem
+          title="Billing"
+          href="/dashboard/billing"
+          icon={mdiCreditCardOutline}
+          active={page.url.pathname.startsWith("/dashboard/billing")}
         />
       {/if}
     </nav>

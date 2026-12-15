@@ -16,5 +16,6 @@ export const load: LayoutLoad = async ({ parent, fetch }) => {
   return {
     showFamily:
       user.features['families'] === true || (family?.members.length ?? 0) > 1,
+    showBilling: user.features['billing'] === true,
   };
 };

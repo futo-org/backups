@@ -1,0 +1,1087 @@
+import type { BillingDto } from '@futo-org/backups-api-client';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-svelte';
+import { tick } from 'svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { queryClient } from '@futo-org/backups-orchestrator-ui';
+import { BILLING_POLL_INTERVAL_MS } from '$lib/constants';
+import BillingPage from './+page.svelte';
+
+const {
+  cancelBillingSubscription,
+  resumeBillingSubscription,
+  startBillingCheckout,
+  createBillingSubscription,
+  confirmBillingSubscription,
+  loadStripe,
+  goto,
+  retryBillingPayment,
+  getBilling,
+  startBillingPaymentMethod,
+  replaceBillingPaymentMethod,
+} = vi.hoisted(() => ({
+  cancelBillingSubscription: vi.fn(),
+  resumeBillingSubscription: vi.fn(),
+  startBillingCheckout: vi.fn(),
+  createBillingSubscription: vi.fn(),
+  confirmBillingSubscription: vi.fn(),
+  loadStripe: vi.fn(),
+  goto: vi.fn(),
+  getBilling: vi.fn(),
+  retryBillingPayment: vi.fn(),
+  startBillingPaymentMethod: vi.fn(),
+  replaceBillingPaymentMethod: vi.fn(),
+}));
+
+vi.mock('@stripe/stripe-js', () => ({ loadStripe }));
+
+vi.mock('@futo-org/backups-api-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@futo-org/backups-api-client')>()),
+  getBilling,
+  cancelBillingSubscription,
+  resumeBillingSubscription,
+  startBillingCheckout,
+  createBillingSubscription,
+  confirmBillingSubscription,
+  retryBillingPayment,
+  startBillingPaymentMethod,
+  replaceBillingPaymentMethod,
+}));
+
+vi.mock('$app/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('$app/navigation')>()),
+  goto,
+}));
+
+const countries = [
+  { code: 'DE', supported: true, route: 'provider_merchant' as const },
+  { code: 'GB', supported: true, route: 'provider_merchant' as const },
+  { code: 'RU', supported: false, route: null },
+  { code: 'US', supported: true, route: 'self_managed' as const },
+];
+
+const fakeStripe = () => {
+  let onChange:
+    ((event: { empty: boolean; value: unknown }) => void) | undefined;
+  const stripe = {
+    elements: vi.fn(() => ({
+      create: () => ({
+        mount: (node: HTMLElement) => node.append('Card fields'),
+        on: (_: string, handler: NonNullable<typeof onChange>) =>
+          (onChange = handler),
+        destroy: vi.fn(),
+      }),
+      submit: () => Promise.resolve({}),
+    })),
+    createConfirmationToken: vi.fn(() =>
+      Promise.resolve({ confirmationToken: { id: 'ctoken_1' } }),
+    ),
+    handleNextAction: vi.fn(() => Promise.resolve({})),
+  };
+
+  loadStripe.mockResolvedValue(stripe);
+  return {
+    stripe,
+    setFormCountry: (country: string) =>
+      onChange?.({
+        empty: true,
+        value: { billingDetails: { address: { country } } },
+      }),
+    setFlatFormCountry: (country: string) =>
+      onChange?.({
+        empty: false,
+        value: { billingDetails: { country } },
+      }),
+  };
+};
+
+const billing = (overrides: Partial<BillingDto> = {}): BillingDto => ({
+  enabled: true,
+  required: false,
+  startsAt: null,
+  gracePeriodDays: 7,
+  retentionDays: 90,
+  rejoinWaitDays: 30,
+  status: null,
+  route: null,
+  currentPeriodStart: null,
+  currentPeriodEnd: null,
+  cancelAt: null,
+  inactiveReason: null,
+  paymentFailedAt: null,
+  estimate: null,
+  statements: [],
+  activeBackups: 0,
+  payer: null,
+  coveredUntil: null,
+  ...overrides,
+});
+
+const data = (overrides: Record<string, unknown> = {}) => {
+  const result = {
+    user: null,
+    showFamily: false,
+    showBilling: true,
+    billing: billing(),
+    isReturningFromCheckout: false,
+    country: null,
+    isPaymentMethodUpdated: false,
+    countries,
+    ...overrides,
+  };
+  getBilling.mockResolvedValue(result.billing);
+
+  return result;
+};
+
+const refetchWith = async (next: BillingDto) => {
+  getBilling.mockResolvedValue(next);
+  await queryClient.refetchQueries();
+};
+
+const chooseCountry = async (name: string) => {
+  await page.getByRole('button', { name: 'Billing country' }).click();
+  await page.getByRole('option', { name }).click();
+};
+
+const openCardForm = async () => {
+  const stripe = fakeStripe();
+  startBillingCheckout.mockResolvedValue({
+    url: null,
+    payment: {
+      publishableKey: 'pk_test_fake',
+      customerSessionClientSecret: 'cuss_1',
+    },
+  });
+
+  await render(BillingPage, { data: data() });
+  await chooseCountry('United States');
+  await expect.element(page.getByText('Card fields')).toBeInTheDocument();
+  return stripe;
+};
+
+describe('billing page', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    queryClient.clear();
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en']);
+  });
+
+  it('says what subscribing agrees to, and links to the terms and the privacy notice', async () => {
+    await render(BillingPage, { data: data() });
+
+    await expect
+      .element(page.getByText(/FUTO does not receive your card details/))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole('link', { name: 'Terms' }))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole('link', { name: 'Privacy' }))
+      .toBeInTheDocument();
+  });
+
+  it('checks again by itself while Stripe confirms the payment, without offering a second checkout', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+
+    try {
+      await render(BillingPage, {
+        data: data({ isReturningFromCheckout: true }),
+      });
+
+      await expect
+        .element(page.getByText(/Checking again in a few seconds/))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByRole('button', { name: 'Continue to payment' }))
+        .not.toBeInTheDocument();
+
+      getBilling.mockResolvedValue(billing({ status: 'active' }));
+      await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS);
+
+      await expect
+        .element(page.getByText("You're subscribed"))
+        .toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('offers checkout again when an earlier payment was never finished', async () => {
+    await render(BillingPage, {
+      data: data({ billing: billing({ status: 'new' }) }),
+    });
+
+    await expect
+      .element(page.getByRole('button', { name: 'Billing country' }))
+      .toBeInTheDocument();
+  });
+
+  it("thanks the user once Stripe's page has confirmed the subscription", async () => {
+    await render(BillingPage, {
+      data: data({
+        isReturningFromCheckout: true,
+        billing: billing({ status: 'active' }),
+      }),
+    });
+
+    await expect
+      .element(page.getByText("You're subscribed"))
+      .toBeInTheDocument();
+  });
+
+  it('puts focus on the country when it is missing', async () => {
+    await render(BillingPage, { data: data() });
+
+    await page.getByRole('button', { name: 'Continue to payment' }).click();
+
+    await expect
+      .element(page.getByText('Select the country of your billing address'))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Billing country' }))
+      .toHaveFocus();
+  });
+
+  it("starts with the country from the browser's language", async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB', 'en']);
+
+    await render(BillingPage, { data: data() });
+
+    await expect
+      .element(page.getByText(/Sold through Link, by Stripe/))
+      .toBeInTheDocument();
+  });
+
+  it("starts with the country the user chose before leaving Stripe's page", async () => {
+    await render(BillingPage, { data: data({ country: 'DE' }) });
+
+    await expect
+      .element(page.getByText(/Sold through Link, by Stripe/))
+      .toBeInTheDocument();
+  });
+
+  it('ignores a country in the link that checkout does not offer', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB', 'en']);
+
+    await render(BillingPage, { data: data({ country: 'x' }) });
+
+    await expect
+      .element(page.getByText(/Sold through Link, by Stripe/))
+      .toBeInTheDocument();
+  });
+
+  it('says a country cannot pay as soon as it is chosen, without starting checkout', async () => {
+    await render(BillingPage, { data: data() });
+
+    await chooseCountry('Russia');
+
+    await expect
+      .element(page.getByText(/FUTO Backups cannot take payments from/))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Continue to payment' }))
+      .not.toBeInTheDocument();
+    expect(startBillingCheckout).not.toHaveBeenCalled();
+  });
+
+  it('explains that Stripe sells to a merchant-of-record country, and opens nothing until the user continues', async () => {
+    await render(BillingPage, { data: data() });
+
+    await chooseCountry('Germany');
+
+    await expect
+      .element(page.getByText(/Sold through Link, by Stripe/))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Continue to payment' }))
+      .toBeInTheDocument();
+    expect(startBillingCheckout).not.toHaveBeenCalled();
+  });
+
+  it('shows the card form inside the page as soon as a self-payment country is chosen', async () => {
+    await openCardForm();
+
+    expect(startBillingCheckout).toHaveBeenCalledWith({ country: 'US' });
+    await expect
+      .element(page.getByRole('button', { name: 'Continue to payment' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('offers a reload when the card form fails to load', async () => {
+    loadStripe.mockRejectedValue(new Error('Failed to load Stripe.js'));
+    startBillingCheckout.mockResolvedValue({
+      url: null,
+      payment: {
+        publishableKey: 'pk_test_fake',
+        customerSessionClientSecret: 'cuss_1',
+      },
+    });
+
+    await render(BillingPage, { data: data() });
+    await chooseCountry('United States');
+
+    await expect
+      .element(
+        page.getByText(
+          'The payment form could not load. Reload the page to try again.',
+        ),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Reload page' }))
+      .toBeInTheDocument();
+  });
+
+  it("subscribes with the card form's token and thanks the user", async () => {
+    await openCardForm();
+    createBillingSubscription.mockResolvedValue({
+      status: 'active',
+      subscription: 'sub_1',
+      clientSecret: null,
+    });
+
+    await page.getByRole('button', { name: 'Subscribe' }).click();
+
+    await expect
+      .element(page.getByText("You're subscribed"))
+      .toBeInTheDocument();
+    expect(createBillingSubscription).toHaveBeenCalledWith({
+      country: 'US',
+      confirmationToken: 'ctoken_1',
+    });
+  });
+
+  it('lets the bank check the card, then finishes the payment', async () => {
+    const { stripe } = await openCardForm();
+    createBillingSubscription.mockResolvedValue({
+      status: 'requires_action',
+      subscription: 'sub_1',
+      clientSecret: 'seti_secret',
+    });
+
+    confirmBillingSubscription.mockResolvedValue({
+      status: 'active',
+      subscription: 'sub_1',
+      clientSecret: null,
+    });
+
+    await page.getByRole('button', { name: 'Subscribe' }).click();
+
+    await expect
+      .element(page.getByText("You're subscribed"))
+      .toBeInTheDocument();
+    expect(stripe.handleNextAction).toHaveBeenCalledWith({
+      clientSecret: 'seti_secret',
+    });
+
+    expect(confirmBillingSubscription).toHaveBeenCalledWith({
+      subscription: 'sub_1',
+    });
+  });
+
+  it.each([
+    {
+      when: 'the user cancels the bank check',
+      handleNextAction: { error: { message: 'Authentication cancelled' } },
+      confirmed: 'active',
+    },
+    {
+      when: 'the bank check is still not done',
+      handleNextAction: {},
+      confirmed: 'requires_action',
+    },
+  ])(
+    'does not say the user is subscribed when $when',
+    async ({ handleNextAction, confirmed }) => {
+      const { stripe } = await openCardForm();
+      stripe.handleNextAction.mockResolvedValue(handleNextAction);
+      createBillingSubscription.mockResolvedValue({
+        status: 'requires_action',
+        subscription: 'sub_1',
+        clientSecret: 'seti_secret',
+      });
+
+      confirmBillingSubscription.mockResolvedValue({
+        status: confirmed,
+        subscription: 'sub_1',
+        clientSecret: confirmed === 'active' ? null : 'seti_secret',
+      });
+
+      await page.getByRole('button', { name: 'Subscribe' }).click();
+
+      await expect
+        .element(page.getByText('The payment did not go through. Try again.'))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("You're subscribed"))
+        .not.toBeInTheDocument();
+    },
+  );
+
+  it('holds the payment while the card form names another country', async () => {
+    const { setFormCountry } = await openCardForm();
+
+    setFormCountry('US');
+    setFormCountry('GB');
+
+    await expect
+      .element(page.getByText(/The billing country must be/))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Subscribe' }))
+      .toBeDisabled();
+    expect(createBillingSubscription).not.toHaveBeenCalled();
+  });
+
+  it('reads the country Stripe reports outside the address', async () => {
+    const { setFlatFormCountry } = await openCardForm();
+
+    setFlatFormCountry('GB');
+
+    await expect
+      .element(page.getByRole('button', { name: 'Subscribe' }))
+      .toBeDisabled();
+  });
+
+  it('does not warn about the country the card form starts from before it applies the chosen one', async () => {
+    const { setFormCountry } = await openCardForm();
+
+    setFormCountry('GB');
+    await tick();
+
+    await expect
+      .element(page.getByText(/The billing country must be/))
+      .not.toBeInTheDocument();
+  });
+
+  it('keeps the card form open and shows why when the payment fails', async () => {
+    await openCardForm();
+    createBillingSubscription.mockRejectedValue({
+      data: { message: 'Your card was declined.' },
+    });
+
+    await page.getByRole('button', { name: 'Subscribe' }).click();
+
+    await expect
+      .element(page.getByText('Your card was declined.'))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Subscribe' }))
+      .toBeInTheDocument();
+  });
+
+  it("swaps the card form for Stripe's page when the country changes to one paid there", async () => {
+    await openCardForm();
+
+    await chooseCountry('Germany');
+
+    await expect.element(page.getByText('Card fields')).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Continue to payment' }))
+      .toBeInTheDocument();
+  });
+
+  it('shows the estimate with the usage in the largest unit that fits', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          status: 'active',
+          estimate: {
+            amount: 670,
+            currency: 'usd',
+            megabyteMonths: 1_065_183,
+            carriedOverMegabyteMonths: 0,
+          },
+        }),
+      }),
+    });
+
+    await expect.element(page.getByText('Estimated so far')).toBeVisible();
+    await expect.element(page.getByText(/\$6\.70/)).toBeVisible();
+    await expect.element(page.getByText('1.02 TiB-months')).toBeVisible();
+    await expect
+      .element(page.getByRole('link', { name: 'Usage by day' }))
+      .toHaveAttribute('href', '/dashboard/billing/usage');
+  });
+
+  it('says when billing starts and that storage is free until then', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          required: true,
+          startsAt: '2099-01-15T00:00:00.000Z',
+        }),
+      }),
+    });
+
+    await expect
+      .element(
+        page.getByText(
+          /Billing starts on .*15.*2099 \(UTC\)\. Your storage is free until then\./,
+        ),
+      )
+      .toBeVisible();
+  });
+
+  it('shows usage carried over from earlier periods as not charged yet', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          status: 'active',
+          estimate: {
+            amount: 670,
+            currency: 'usd',
+            megabyteMonths: 33,
+            carriedOverMegabyteMonths: 1_065_183,
+          },
+        }),
+      }),
+    });
+
+    await expect
+      .element(
+        page.getByText(/Includes usage from earlier periods, not charged yet/),
+      )
+      .toBeVisible();
+  });
+
+  it('shows statement totals in the minor units of their currency', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          statements: [
+            {
+              id: 'statement-1',
+              status: 'paid',
+              periodStart: '2026-10-01T00:00:00.000Z',
+              periodEnd: '2026-11-01T00:00:00.000Z',
+              megabyteMonths: 1000,
+              carriedOverMegabyteMonths: 0,
+              carriedForward: false,
+              subtotal: 500,
+              tax: 0,
+              total: 500,
+              currency: 'jpy',
+              documentUrl: 'https://invoices.example/in_1.pdf',
+            },
+          ],
+        }),
+      }),
+    });
+
+    await expect.element(page.getByText(/500/)).toBeInTheDocument();
+    await expect
+      .element(page.getByRole('link', { name: '1,000 MiB-months' }))
+      .toHaveAttribute(
+        'href',
+        '/dashboard/billing/usage?period=2026-10-01T00%3A00%3A00.000Z',
+      );
+
+    await expect.element(page.getByText(/¥5(?!\d)/)).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('link', { name: 'Invoice' }))
+      .toHaveAttribute('href', 'https://invoices.example/in_1.pdf');
+  });
+
+  it('says which statements carried their usage forward and which charged usage from earlier periods', async () => {
+    const statement = {
+      status: 'paid',
+      megabyteMonths: 512_000,
+      subtotal: 0,
+      tax: 0,
+      currency: 'usd',
+      documentUrl: null,
+    };
+
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          statements: [
+            {
+              ...statement,
+              id: 'charged',
+              periodStart: '2026-10-04T00:00:00.000Z',
+              periodEnd: '2026-11-04T00:00:00.000Z',
+              carriedOverMegabyteMonths: 1_024_000,
+              carriedForward: false,
+              total: 952,
+            },
+            {
+              ...statement,
+              id: 'carried',
+              periodStart: '2026-09-04T00:00:00.000Z',
+              periodEnd: '2026-10-04T00:00:00.000Z',
+              carriedOverMegabyteMonths: 0,
+              carriedForward: true,
+              total: 0,
+            },
+          ],
+        }),
+      }),
+    });
+
+    const charged = page.getByRole('row').filter({ hasText: 'US$9.52' });
+    const carried = page.getByRole('row').filter({ hasText: 'US$0.00' });
+    await expect
+      .element(charged.getByText(/^\+ 1,000\sGiB-months carried over$/))
+      .toBeVisible();
+    await expect
+      .element(charged.getByText('Carried to next period'))
+      .not.toBeInTheDocument();
+    await expect
+      .element(carried.getByText('Carried to next period'))
+      .toBeVisible();
+    await expect
+      .element(carried.getByText(/carried over/))
+      .not.toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      status: 'active' as const,
+      paymentFailedAt: '2026-12-03T12:00:00Z',
+    },
+    {
+      status: 'inactive' as const,
+      inactiveReason: 'payment_failed' as const,
+      paymentFailedAt: '2026-12-01T12:00:00Z',
+    },
+  ])(
+    'offers to fix payment details when a payment failed and the subscription is $status',
+    async (failure) => {
+      startBillingPaymentMethod.mockRejectedValue(new Error('offline'));
+      await render(BillingPage, { data: data({ billing: billing(failure) }) });
+
+      await page.getByRole('button', { name: 'Fix payment details' }).click();
+
+      expect(startBillingPaymentMethod).toHaveBeenCalled();
+      await expect
+        .element(page.getByRole('button', { name: 'Manage subscription' }))
+        .toBeVisible();
+    },
+  );
+
+  it('takes the new card on the page for a self-managed subscription, then says the payment was received', async () => {
+    fakeStripe();
+    const failing = billing({
+      status: 'active',
+      route: 'self_managed',
+      paymentFailedAt: '2026-12-03T12:00:00Z',
+    });
+
+    startBillingPaymentMethod.mockResolvedValue({
+      url: null,
+      form: {
+        publishableKey: 'pk_test_fake',
+        customerSessionClientSecret: 'cuss_1',
+        country: 'US',
+      },
+    });
+
+    replaceBillingPaymentMethod.mockResolvedValue({
+      status: 'replaced',
+      setupIntent: 'seti_1',
+      clientSecret: null,
+    });
+
+    await render(BillingPage, {
+      data: data({ billing: failing }),
+    });
+
+    await page.getByRole('button', { name: 'Fix payment details' }).click();
+    await expect.element(page.getByText('Card fields')).toBeVisible();
+    getBilling.mockResolvedValue({ ...failing, paymentFailedAt: null });
+    await page.getByRole('button', { name: 'Pay and save card' }).click();
+
+    expect(replaceBillingPaymentMethod).toHaveBeenCalledWith({
+      confirmationToken: 'ctoken_1',
+    });
+
+    await expect.element(page.getByText('Payment received')).toBeVisible();
+  });
+
+  it('warns someone whose storage nobody pays for that their backups are at risk', async () => {
+    const atRisk = billing({
+      required: true,
+      retentionDays: 30,
+      activeBackups: 2,
+    });
+
+    await render(BillingPage, {
+      data: data({ billing: atRisk }),
+    });
+
+    await expect
+      .element(page.getByText('Your 2 backups are at risk'))
+      .toBeVisible();
+    await expect.element(page.getByText(/for 30 days/)).toBeVisible();
+
+    await refetchWith({ ...atRisk, required: false });
+    await expect.element(page.getByText(/at risk/)).not.toBeInTheDocument();
+
+    await refetchWith({ ...atRisk, activeBackups: 0 });
+
+    await expect.element(page.getByText(/at risk/)).not.toBeInTheDocument();
+  });
+
+  it('tells someone who left a family today that their backups continue until 00:00 UTC', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          required: true,
+          activeBackups: 1,
+          coveredUntil: '2026-12-08T00:00:00Z',
+        }),
+      }),
+    });
+
+    await expect
+      .element(page.getByText(/your backups will continue until 00:00 UTC/))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/have stopped/))
+      .not.toBeInTheDocument();
+  });
+
+  it('marks a statement that is not final as a preview before tax, without an invoice', async () => {
+    const statement = {
+      id: 'statement-1',
+      status: 'draft',
+      periodStart: '2026-10-01T00:00:00.000Z',
+      periodEnd: '2026-11-01T00:00:00.000Z',
+      megabyteMonths: 1000,
+      carriedOverMegabyteMonths: 0,
+      carriedForward: false,
+      subtotal: 500,
+      tax: 0,
+      total: 500,
+      currency: 'usd',
+      documentUrl: null,
+    };
+
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          status: 'active',
+          route: 'provider_merchant',
+          statements: [statement],
+        }),
+      }),
+    });
+
+    await expect.element(page.getByText('Preview')).toBeVisible();
+    await expect.element(page.getByText('before tax')).toBeVisible();
+
+    await refetchWith(
+      billing({
+        status: 'active',
+        route: 'provider_merchant',
+        statements: [{ ...statement, status: 'paid' }],
+      }),
+    );
+
+    await expect.element(page.getByText('Preview')).not.toBeInTheDocument();
+  });
+
+  it('retries the payment once when the user returns with a new card', async () => {
+    retryBillingPayment.mockResolvedValue(billing({ status: 'active' }));
+
+    await render(BillingPage, {
+      data: data({
+        isPaymentMethodUpdated: true,
+        billing: billing({ status: 'active' }),
+      }),
+    });
+
+    await expect.element(page.getByText('Payment received')).toBeVisible();
+    expect(retryBillingPayment).toHaveBeenCalledTimes(1);
+    expect(goto).toHaveBeenCalledWith('/dashboard/billing', {
+      replaceState: true,
+    });
+  });
+
+  it('does not say the payment was received when the new card is declined', async () => {
+    retryBillingPayment.mockRejectedValue(new Error('declined'));
+
+    await render(BillingPage, {
+      data: data({
+        isPaymentMethodUpdated: true,
+        billing: billing({
+          status: 'active',
+          paymentFailedAt: '2026-12-03T12:00:00Z',
+        }),
+      }),
+    });
+
+    await expect.element(page.getByText(/Something went wrong/)).toBeVisible();
+    await expect
+      .element(page.getByText('Payment received'))
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Fix payment details' }))
+      .toBeVisible();
+  });
+
+  it('says how many days backups continue after a failed payment', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          status: 'active',
+          paymentFailedAt: '2026-12-03T12:00:00Z',
+          gracePeriodDays: 7,
+        }),
+      }),
+    });
+
+    await expect
+      .element(page.getByText(/We pause backups 7 days after a failed payment/))
+      .toBeVisible();
+  });
+
+  it('links to every FUTO payment', async () => {
+    await render(BillingPage, { data: data() });
+
+    await expect
+      .element(
+        page.getByRole('link', { name: 'Manage all of your FUTO payments' }),
+      )
+      .toHaveAttribute('href', 'https://pay.futo.org/account');
+  });
+
+  it('offers the countries the server accepts, by name', async () => {
+    await render(BillingPage, {
+      data: data(),
+    });
+
+    await page.getByRole('button', { name: 'Billing country' }).click();
+
+    await expect
+      .element(page.getByRole('option', { name: 'United Kingdom' }))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole('option', { name: 'Russia' }))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole('option', { name: 'France' }))
+      .not.toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      1,
+      'You are still being charged for 1 active backup, delete it to avoid extra charges.',
+    ],
+    [
+      3,
+      'You are still being charged for 3 active backups, delete them to avoid extra charges.',
+    ],
+  ])(
+    'warns that %i active backups still cost money after cancelling',
+    async (activeBackups, warning) => {
+      await render(BillingPage, {
+        data: data({
+          billing: billing({
+            status: 'active',
+            currentPeriodEnd: '2026-12-31T12:00:00Z',
+            cancelAt: '2026-12-31T12:00:00Z',
+            activeBackups,
+          }),
+        }),
+      });
+
+      await expect.element(page.getByText(warning)).toBeVisible();
+    },
+  );
+
+  it('does not warn about active backups when there are none, or nothing is cancelled', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          status: 'active',
+          cancelAt: '2026-12-31T12:00:00Z',
+        }),
+      }),
+    });
+
+    await expect
+      .element(page.getByText(/Your subscription ends on/))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/still being charged/))
+      .not.toBeInTheDocument();
+
+    await refetchWith(billing({ status: 'active', activeBackups: 2 }));
+
+    await expect
+      .element(page.getByText(/still being charged/))
+      .not.toBeInTheDocument();
+  });
+
+  it('tells a family member who pays, and offers no subscription', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({ payer: { name: 'Ada', backupsAllowed: true } }),
+      }),
+    });
+
+    await expect
+      .element(page.getByText(/pays for your storage/))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole('link', { name: 'Go to Family' }))
+      .toHaveAttribute('href', '/dashboard/family');
+    await expect
+      .element(page.getByRole('button', { name: 'Continue to payment' }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByText(/we paused your backups and restores/))
+      .not.toBeInTheDocument();
+  });
+
+  it('tells a family member that only the owner can resume their backups', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          payer: { name: 'Ada', backupsAllowed: false },
+          status: 'inactive',
+          inactiveReason: 'payment_failed',
+        }),
+      }),
+    });
+
+    await expect
+      .element(page.getByText(/Ask .* to fix billing for your family/))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Manage subscription' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('lets a family member cancel their own subscription without leaving Backups', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          payer: { name: 'Ada', backupsAllowed: true },
+          status: 'active',
+          currentPeriodEnd: '2026-12-31T12:00:00Z',
+        }),
+      }),
+    });
+
+    await expect
+      .element(page.getByRole('button', { name: 'Manage subscription' }))
+      .toBeInTheDocument();
+    await page.getByRole('button', { name: 'Cancel subscription' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect
+      .element(
+        dialog.getByText(
+          'To avoid extra charges, stop and delete your backups.',
+        ),
+      )
+      .toBeInTheDocument();
+    expect(cancelBillingSubscription).not.toHaveBeenCalled();
+    getBilling.mockResolvedValue(
+      billing({
+        payer: { name: 'Ada', backupsAllowed: true },
+        status: 'active',
+        currentPeriodEnd: '2026-12-31T12:00:00Z',
+        cancelAt: '2026-12-31T12:00:00Z',
+      }),
+    );
+    await dialog.getByRole('button', { name: 'Cancel subscription' }).click();
+    await vi.waitFor(() => {
+      expect(cancelBillingSubscription).toHaveBeenCalledOnce();
+    });
+
+    await expect
+      .element(page.getByRole('button', { name: 'Keep subscription' }))
+      .toBeVisible();
+  });
+
+  it('shows billing dates in UTC, and says so', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          status: 'active',
+          currentPeriodStart: '2026-06-30T23:30:00Z',
+          currentPeriodEnd: '2026-07-31T23:30:00Z',
+          cancelAt: '2026-07-31T23:30:00Z',
+        }),
+      }),
+    });
+
+    await expect.element(page.getByText(/30.* to .*31.*\(UTC\)/)).toBeVisible();
+    await expect
+      .element(page.getByText(/Your subscription ends on .*31.*\(UTC\)\./))
+      .toBeVisible();
+  });
+
+  it('shows the end date and keeps the portal available after cancellation', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          required: true,
+          status: 'active',
+          currentPeriodEnd: '2026-12-31T12:00:00Z',
+          cancelAt: '2026-12-31T12:00:00Z',
+        }),
+      }),
+    });
+
+    await expect
+      .element(page.getByText(/Your subscription ends on/))
+      .toBeVisible();
+    await expect
+      .element(
+        page.getByText(
+          'Backups and restores stop when your subscription ends.',
+        ),
+      )
+      .toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: 'Manage subscription' }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: 'Cancel subscription' }))
+      .not.toBeInTheDocument();
+    getBilling.mockResolvedValue(
+      billing({
+        required: true,
+        status: 'active',
+        currentPeriodEnd: '2026-12-31T12:00:00Z',
+      }),
+    );
+    await page.getByRole('button', { name: 'Keep subscription' }).click();
+    await vi.waitFor(() => {
+      expect(resumeBillingSubscription).toHaveBeenCalledOnce();
+    });
+
+    await expect
+      .element(page.getByRole('button', { name: 'Cancel subscription' }))
+      .toBeVisible();
+  });
+
+  it('explains that backups and restores are paused after a failed payment, and offers the fix', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          status: 'inactive',
+          inactiveReason: 'payment_failed',
+          paymentFailedAt: '2026-11-01T00:00:00.000Z',
+        }),
+      }),
+    });
+
+    await expect
+      .element(page.getByText(/we paused your backups and restores/))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Manage subscription' }))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: 'Continue to payment' }))
+      .not.toBeInTheDocument();
+  });
+});

@@ -1,3 +1,4 @@
+import { ERROR_TOAST_TIMEOUT_MS } from '$lib/constants';
 import { toastManager } from '@immich/ui';
 
 export const handleError = (error: unknown, fallback: string) => {
@@ -13,7 +14,7 @@ export const handleError = (error: unknown, fallback: string) => {
     }
   }
 
-  toastManager.danger(message);
+  toastManager.danger(message, { timeout: ERROR_TOAST_TIMEOUT_MS });
 };
 
 const tryParse = (value: string): unknown => {

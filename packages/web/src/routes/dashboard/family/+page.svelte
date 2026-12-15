@@ -117,7 +117,9 @@
       confirmThen(
         {
           title: $t`Remove ${member.name}`,
-          prompt: $t`${member.name} keeps their account and backups, but you stop paying for their storage.`,
+          prompt: data.required
+            ? $t`${member.name} keeps their account and backups, but you stop paying for their storage. We pause their backups and restores until they subscribe. They cannot join a family again for ${data.rejoinWaitDays} days.`
+            : $t`${member.name} keeps their account and backups, but you stop paying for their storage. They cannot join a family again for ${data.rejoinWaitDays} days.`,
           confirmText: $t`Remove`,
         },
         () => removeFamilyMember(member.userId),
@@ -145,7 +147,9 @@
     confirmThen(
       {
         title: $t`Leave family`,
-        prompt: $t`You keep your account and backups, and start paying for your own storage.`,
+        prompt: data.required
+          ? $t`You keep your account and backups, and start paying for your own storage. We pause your backups and restores until you subscribe. You cannot join a family again for ${data.rejoinWaitDays} days.`
+          : $t`You keep your account and backups, and start paying for your own storage. You cannot join a family again for ${data.rejoinWaitDays} days.`,
         confirmText: $t`Leave`,
       },
       () => leaveFamily(),
