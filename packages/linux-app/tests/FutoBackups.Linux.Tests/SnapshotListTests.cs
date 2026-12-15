@@ -85,7 +85,7 @@ public sealed class SnapshotListTests
         Assert.Equal(24, list.RowsCreated);
     }
 
-    private static (SnapshotList<Day, Row> List, Groups Days) List()
+    internal static (SnapshotList<Day, Row> List, Groups Days) List()
     {
         var days = new Groups();
         return (new SnapshotList<Day, Row>(days, _ => new Day(), _ => new Row()), days);
@@ -94,15 +94,15 @@ public sealed class SnapshotListTests
     private static List<Snapshot> Snapshots(int count) =>
         [.. Enumerable.Range(0, count).Select(index => Snapshot(Newest.AddHours(-index), $"s{index}"))];
 
-    private static Snapshot Snapshot(DateTimeOffset time, string id) =>
+    internal static Snapshot Snapshot(DateTimeOffset time, string id) =>
         new(id, id[..Math.Min(8, id.Length)], time, ["/home/sam/Documents"], "laptop", [], 100, 1_000, 10);
 
-    private static List<SnapshotDay> Days(IReadOnlyList<Snapshot> snapshots, bool canRestore, string? title = null) =>
+    internal static List<SnapshotDay> Days(IReadOnlyList<Snapshot> snapshots, bool canRestore, string? title = null) =>
         [.. snapshots
             .GroupBy(snapshot => snapshot.Time.ToLocalTime().Date)
             .Select(day => new SnapshotDay(title ?? day.Key.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), [.. day.Select((snapshot, index) => new SnapshotItem(snapshot, snapshot == snapshots[0], index == 0, null, canRestore))]))];
 
-    private sealed class Row : ISnapshotRowView
+    internal sealed class Row : ISnapshotRowView
     {
         public SnapshotItem? Item { get; private set; }
 
@@ -121,7 +121,7 @@ public sealed class SnapshotListTests
         public void Dispose() => Disposed = true;
     }
 
-    private sealed class Day : ISnapshotDayView<Row>
+    internal sealed class Day : ISnapshotDayView<Row>
     {
         public string Title { get; private set; } = string.Empty;
 
@@ -132,9 +132,9 @@ public sealed class SnapshotListTests
         public void Show(SnapshotDay day) => Title = day.Title;
     }
 
-    private sealed class Groups() : RowList<Day>(day => day.Title);
+    internal sealed class Groups() : RowList<Day>(day => day.Title);
 
-    private class RowList<T>(Func<T, string> key) : IRowList<T>
+    internal class RowList<T>(Func<T, string> key) : IRowList<T>
         where T : class
     {
         private readonly List<T> items = [];
