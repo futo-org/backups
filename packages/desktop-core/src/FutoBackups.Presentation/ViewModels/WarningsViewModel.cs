@@ -47,6 +47,8 @@ public sealed partial class WarningsViewModel : ModelViewModel
 
     public string Headline => warnings.Headline;
 
+    public string Intro => warnings.Intro;
+
     public string ListTitle => warnings.ListTitle;
 
     public IReadOnlyList<WarningRow> Rows { get; }

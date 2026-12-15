@@ -9,7 +9,7 @@ public sealed record BackupRequest(
     Action<string> OnStderrLine,
     bool AllowInteractiveAuthorization = false);
 
-public sealed record HelperBackup(string Job, Task<HelperBackupResult> Completion);
+public sealed record HelperBackup(string Job, Task<HelperBackupResult> Completion, Task OutputEnded);
 
 public sealed record HelperBackupResult(int ExitCode, IReadOnlyList<FolderOutcome> Folders);
 

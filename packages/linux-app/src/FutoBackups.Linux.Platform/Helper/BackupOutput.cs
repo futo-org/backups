@@ -49,6 +49,12 @@ internal sealed class BackupOutput
 
     public Exception? Failure => Volatile.Read(ref failure);
 
+    public Task Ended => Drained.ContinueWith(
+        drained => drained.IsCompletedSuccessfully && !Volatile.Read(ref closed) ? Task.CompletedTask : Task.FromCanceled(new CancellationToken(canceled: true)),
+        CancellationToken.None,
+        TaskContinuationOptions.ExecuteSynchronously,
+        TaskScheduler.Default).Unwrap();
+
     public void ReleaseWriters()
     {
         StdoutWriter.Dispose();

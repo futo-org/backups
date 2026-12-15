@@ -7,7 +7,9 @@ using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Platform;
+using FutoBackups.Linux.Platform.Helper;
 using FutoBackups.Linux.Platform.Keyring;
+using FutoBackups.Linux.Platform.Mounts;
 using FutoBackups.ResticWrapper;
 using FutoBackups.YuccaApi;
 
@@ -19,7 +21,9 @@ public static class Composition
 {
     private static readonly TimeSpan KeyringProbeLimit = TimeSpan.FromSeconds(5);
 
-    public static (AppModel Model, LinuxSecretStore Secrets) RealModel(LinuxPlatform platform, XdgDirectories directories, DBusConnection session)
+    public static DiskSnapshotSources DiskSnapshots(DBusConnection system) => new(new HelperDiskSnapshots(new SnapshotHelper(system)), new SkippedMountFinder());
+
+    public static (AppModel Model, LinuxSecretStore Secrets) RealModel(LinuxPlatform platform, XdgDirectories directories, DBusConnection session, DiskSnapshotSources disks)
     {
         var desktop = platform.Desktop;
         var files = LocalFiles.Standard(desktop);
@@ -46,6 +50,8 @@ public static class Composition
             {
                 Platform = desktop,
                 AppVersion = platform.AppVersion,
+                DiskSnapshots = disks.Snapshots,
+                SkippedMounts = disks.Mounts,
             });
         }
         else

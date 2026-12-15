@@ -23,6 +23,7 @@ public sealed class LinuxApp : IDisposable
     public const string MockArgument = "--mock";
     public const string GResourceName = "org.futo.Backups.gresource";
     public const string MockLaunchVariable = "FUTO_BACKUPS_MOCK_LAUNCH";
+    public const string MockHelperBusVariable = "FUTO_BACKUPS_MOCK_HELPER_BUS";
 
     public static readonly TimeSpan DraftSaveLimit = TimeSpan.FromSeconds(10);
 
@@ -186,18 +187,24 @@ public sealed class LinuxApp : IDisposable
         var platform = new LinuxPlatform(main, application, host, () => services?.Status.StatusTitle ?? Text.CommonAppName, directories, DBusConnection.System);
         LinuxSecretStore? secrets = null;
         AppModel model;
+        DiskSnapshotSources disks;
         if (mock)
         {
-            model = MockServices.Model(platform, usePlatformInteractions: true);
+            var mockDisks = new MockDiskSnapshots(platform.Home);
+            disks = Environment.GetEnvironmentVariable(MockHelperBusVariable) == "session"
+                ? Composition.DiskSnapshots(DBusConnection.Session)
+                : new DiskSnapshotSources(mockDisks, mockDisks);
+            model = MockServices.Model(platform, usePlatformInteractions: true, mounts: disks.Mounts);
         }
         else
         {
-            (model, secrets) = Composition.RealModel(platform, directories, DBusConnection.Session);
+            disks = Composition.DiskSnapshots(DBusConnection.System);
+            (model, secrets) = Composition.RealModel(platform, directories, DBusConnection.Session, disks);
         }
 
         Guard.Attach(model, main);
         var known = LinuxKnownFolders.Load(directories);
-        services = AppServices.Create(model, platform, application, host, known, secrets?.Storage ?? SecretStorage.Keyring, tag => window?.RevealPage(tag), RequestQuit, () => StartAsync(model, secrets), UpdateFeed.Configured(mock, MockServices.Folder));
+        services = AppServices.Create(model, platform, application, host, known, secrets?.Storage ?? SecretStorage.Keyring, tag => window?.RevealPage(tag), RequestQuit, () => StartAsync(model, secrets), UpdateFeed.Configured(mock, MockServices.Folder), disks);
         platform.Open = services.Browser.LaunchAsync;
         services.Dialogs.ShowAbout = ShowAbout;
         services.Dialogs.ShowExclusions = () => ExclusionListDialog.ShowAsync(services);
@@ -333,6 +340,7 @@ public sealed class LinuxApp : IDisposable
         finally
         {
             services.Platform.Dispose();
+            services.Snapshots.Dispose();
             var toplevel = window.Window;
             Dispose();
             toplevel.SetHideOnClose(false);

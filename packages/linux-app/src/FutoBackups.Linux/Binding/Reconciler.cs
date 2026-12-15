@@ -155,6 +155,61 @@ public sealed class BoxChildren<TView>(Gtk.Box box, Func<TView, Gtk.Widget> widg
     private static bool Same(Gtk.Widget? widget, Gtk.Widget other) => widget is not null && widget.Handle.DangerousGetHandle() == other.Handle.DangerousGetHandle();
 }
 
+public sealed class AppendedRows<TRow>(Action<TRow> append, Action<TRow> remove, Func<TRow, bool> hasFocus, Action<TRow?> focus) : IRowList<TRow>
+    where TRow : class
+{
+    private readonly List<TRow> rows = [];
+
+    public int IndexOf(TRow row) => rows.IndexOf(row);
+
+    public void Insert(TRow row, int index)
+    {
+        var at = Math.Min(index, rows.Count);
+        var following = rows.GetRange(at, rows.Count - at);
+        foreach (var moved in following)
+        {
+            remove(moved);
+        }
+
+        append(row);
+        foreach (var moved in following)
+        {
+            append(moved);
+        }
+
+        rows.Insert(at, row);
+    }
+
+    public void Remove(TRow row)
+    {
+        if (rows.Remove(row))
+        {
+            remove(row);
+        }
+    }
+
+    public bool HasFocus(TRow row) => hasFocus(row);
+
+    public void Focus(TRow? row) => focus(row);
+}
+
+public static class PreferencesGroupRows
+{
+    public static AppendedRows<TRow> For<TRow>(Adw.PreferencesGroup group, Func<Gtk.Widget?> fallbackFocus)
+        where TRow : Gtk.Widget =>
+        new(group.Add, group.Remove, row => row.HasFocus || row.GetFocusChild() is not null, row =>
+        {
+            if (row is not null)
+            {
+                row.GrabFocus();
+            }
+            else
+            {
+                fallbackFocus()?.GrabFocus();
+            }
+        });
+}
+
 public static class Reconciler
 {
     public static Reconciler<T, TKey, Gtk.ListBoxRow> ForListBox<T, TKey>(Gtk.ListBox list, Func<T, TKey> key, Func<T, Gtk.ListBoxRow> create, Action<Gtk.ListBoxRow, T> update, Gtk.ListBoxRow? trailing = null, Func<Gtk.Widget?>? fallbackFocus = null)

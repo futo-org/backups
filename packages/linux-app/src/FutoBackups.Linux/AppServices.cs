@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.Input;
 
+using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
 using FutoBackups.Linux.Dialogs;
 using FutoBackups.Linux.Platform;
@@ -10,7 +11,7 @@ namespace FutoBackups.Linux;
 
 public sealed class AppServices
 {
-    private AppServices(AppModel model, LinuxPlatform platform, Adw.Application application, WindowHost host, LinuxKnownFolders knownFolders, SecretStorage secretStorage, Action<string> revealPage, Action quit, Func<Task> startAgain, Uri? updateFeed)
+    private AppServices(AppModel model, LinuxPlatform platform, Adw.Application application, WindowHost host, LinuxKnownFolders knownFolders, SecretStorage secretStorage, Action<string> revealPage, Action quit, Func<Task> startAgain, Uri? updateFeed, DiskSnapshotSources disks)
     {
         Model = model;
         Platform = platform;
@@ -31,6 +32,8 @@ public sealed class AppServices
         Status = new StatusViewModel(model, Dialogs, AppShell);
         Shell = new ShellViewModel(model);
         RetryStart = new AsyncRelayCommand(startAgain);
+        Mounts = disks.Mounts;
+        Snapshots = new DiskSnapshotStatus(model, disks.Snapshots, disks.Mounts);
     }
 
     public AppModel Model { get; }
@@ -67,6 +70,10 @@ public sealed class AppServices
 
     public IAsyncRelayCommand RetryStart { get; }
 
+    public ISkippedMounts Mounts { get; }
+
+    public DiskSnapshotStatus Snapshots { get; }
+
     public SecretStorage SecretStorage
     {
         get;
@@ -95,6 +102,8 @@ public sealed class AppServices
         }
     }
 
-    public static AppServices Create(AppModel model, LinuxPlatform platform, Adw.Application application, WindowHost host, LinuxKnownFolders knownFolders, SecretStorage secretStorage, Action<string> revealPage, Action quit, Func<Task> startAgain, Uri? updateFeed) =>
-        new(model, platform, application, host, knownFolders, secretStorage, revealPage, quit, startAgain, updateFeed);
+    public static AppServices Create(AppModel model, LinuxPlatform platform, Adw.Application application, WindowHost host, LinuxKnownFolders knownFolders, SecretStorage secretStorage, Action<string> revealPage, Action quit, Func<Task> startAgain, Uri? updateFeed, DiskSnapshotSources disks) =>
+        new(model, platform, application, host, knownFolders, secretStorage, revealPage, quit, startAgain, updateFeed, disks);
 }
+
+public sealed record DiskSnapshotSources(IDiskSnapshotBackups Snapshots, ISkippedMounts Mounts);

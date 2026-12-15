@@ -1,4 +1,9 @@
+using System.Globalization;
+using System.Text.Json;
+
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.State;
+using FutoBackups.Core.Strings;
 using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Tests.Restic;
@@ -27,6 +32,63 @@ public class BackupWarningsTests
         var warnings = new BackupWarnings([new BackupWarning(@"C:\a", "x")], 3);
         Assert.Equal("Could not back up 3 files", warnings.Headline);
         Assert.Equal("Showing the first 1 of 3", warnings.ListTitle);
+    }
+
+    [Fact]
+    public void SkippedFoldersAreCalledFoldersAndNotPromisedARetry()
+    {
+        var nas = new BackupWarning("/home/sam/nas", Text.WarningSkippedNetwork);
+        var drive = new BackupWarning("/home/sam/drive", Text.WarningSkippedFuse);
+
+        var one = new BackupWarnings([nas], 1, 1);
+        var two = new BackupWarnings([nas, drive], 2, 2);
+
+        Assert.Equal(Text.StatusHeadlineOneFolderNotBackedUp, one.Headline);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.StatusHeadlineFoldersNotBackedUp, 2), two.Headline);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.StatusFoldersNotBackedUp, 2), two.Summary);
+        Assert.Equal(Text.OverviewWarningsIntroSkipped, two.Intro);
+    }
+
+    [Fact]
+    public void SkippedFoldersBesideUnreadableFilesAreCountedTogether()
+    {
+        var warnings = new BackupWarnings([new BackupWarning("/home/sam/nas", Text.WarningSkippedNetwork), new BackupWarning("/home/sam/a.txt", "Permission denied")], 4, 1);
+
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.StatusHeadlineItemsNotBackedUp, 4), warnings.Headline);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.StatusItemsNotBackedUp, 4), warnings.Summary);
+        Assert.Equal(Text.OverviewWarningsIntroMixed, warnings.Intro);
+    }
+
+    [Fact]
+    public void UnreadableFilesKeepTheirWording()
+    {
+        var warnings = new BackupWarnings([new BackupWarning("/home/sam/a.txt", "Permission denied"), new BackupWarning("/home/sam/b.txt", "Permission denied")], 2);
+
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.StatusHeadlineFiles, 2), warnings.Headline);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.StatusCouldNotBackUpFiles, 2), warnings.Summary);
+        Assert.Equal(Text.OverviewWarningsIntro, warnings.Intro);
+    }
+
+    [Fact]
+    public void AListCutShortOfSkippedFoldersStillCallsThemFolders()
+    {
+        var warnings = new BackupWarnings([new BackupWarning("/home/sam/nas", Text.WarningSkippedNetwork)], 501, 501);
+
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.StatusHeadlineFoldersNotBackedUp, 501), warnings.Headline);
+        Assert.Equal(Text.OverviewWarningsIntroSkipped, warnings.Intro);
+    }
+
+    [Fact]
+    public void ASavedRunRemembersHowManyFoldersWereSkippedAndWritesNothingWithoutThem()
+    {
+        var skipped = new BackupWarnings([new BackupWarning("/home/sam/nas", Text.WarningSkippedNetwork), new BackupWarning("/home/sam/a.txt", "Permission denied")], 2, 1);
+        var files = new BackupWarnings([new BackupWarning("/home/sam/a.txt", "Permission denied")], 1);
+
+        var json = JsonSerializer.Serialize(skipped, ConfigStore.JsonOptions);
+
+        Assert.Equal(skipped.Items, JsonSerializer.Deserialize<BackupWarnings>(json, ConfigStore.JsonOptions)!.Items);
+        Assert.Equal(1, JsonSerializer.Deserialize<BackupWarnings>(json, ConfigStore.JsonOptions)!.SkippedFolders);
+        Assert.DoesNotContain("skippedFolders", JsonSerializer.Serialize(files, ConfigStore.JsonOptions), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -83,6 +83,52 @@ public sealed class ReconcilerTests
         Assert.Equal(["a"], reconciler.Keys);
     }
 
+    [Fact]
+    public void RowsThatCanOnlyBeAppendedKeepTheNewOrderAndTheFocus()
+    {
+        var group = new AppendOnlyGroup();
+        var reconciler = new Reconciler<string, string, Row>(group.Rows, item => item, item => new Row(item), (row, _) => row.Updates++);
+        reconciler.Reconcile(["a", "b", "c"]);
+        group.Focused = reconciler.RowFor("b");
+
+        reconciler.Reconcile(["c", "b", "a", "d"]);
+
+        Assert.Equal(["toggle", "c", "b", "a", "d"], group.Keys);
+        Assert.Same(reconciler.RowFor("b"), group.Focused);
+        Assert.Equal(4, reconciler.Created);
+    }
+
+    [Fact]
+    public void RowsThatCanOnlyBeAppendedAreLeftAloneWhenNothingChanged()
+    {
+        var group = new AppendOnlyGroup();
+        var reconciler = new Reconciler<string, string, Row>(group.Rows, item => item, item => new Row(item), (row, _) => row.Updates++);
+        reconciler.Reconcile(["a", "b"]);
+        group.Focused = reconciler.RowFor("b");
+        var changes = group.Changes;
+
+        reconciler.Reconcile(["a", "b"]);
+
+        Assert.Equal(changes, group.Changes);
+        Assert.Same(reconciler.RowFor("b"), group.Focused);
+    }
+
+    [Fact]
+    public void RemovingTheFocusedRowThatCanOnlyBeAppendedFocusesItsNeighbourOrTheFallback()
+    {
+        var group = new AppendOnlyGroup();
+        var reconciler = new Reconciler<string, string, Row>(group.Rows, item => item, item => new Row(item), (row, _) => row.Updates++);
+        reconciler.Reconcile(["a", "b"]);
+        group.Focused = reconciler.RowFor("b");
+
+        reconciler.Reconcile(["a"]);
+        Assert.Same(reconciler.RowFor("a"), group.Focused);
+
+        reconciler.Reconcile([]);
+        Assert.Equal(["toggle"], group.Keys);
+        Assert.True(group.FellBack);
+    }
+
     private static Reconciler<string, string, Row> Reconciler(Rows list) =>
         new(list, item => item, item => new Row(item), (row, _) => row.Updates++);
 
@@ -91,6 +137,43 @@ public sealed class ReconcilerTests
         public string Key => key;
 
         public int Updates { get; set; }
+    }
+
+    private sealed class AppendOnlyGroup
+    {
+        private readonly List<Row> shown = [new Row("toggle")];
+
+        public AppendOnlyGroup() => Rows = new AppendedRows<Row>(Append, Remove, row => Focused == row, row =>
+        {
+            Focused = row;
+            FellBack = row is null;
+        });
+
+        public AppendedRows<Row> Rows { get; }
+
+        public IReadOnlyList<string> Keys => shown.Select(row => row.Key).ToList();
+
+        public Row? Focused { get; set; }
+
+        public bool FellBack { get; private set; }
+
+        public int Changes { get; private set; }
+
+        private void Append(Row row)
+        {
+            Changes++;
+            shown.Add(row);
+        }
+
+        private void Remove(Row row)
+        {
+            Changes++;
+            shown.Remove(row);
+            if (Focused == row)
+            {
+                Focused = null;
+            }
+        }
     }
 
     private sealed class Rows : IRowList<Row>

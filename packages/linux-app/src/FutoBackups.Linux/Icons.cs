@@ -53,6 +53,12 @@ public static class LinuxIcons
     public static readonly string[] File = ["text-x-generic-symbolic"];
     public static readonly string[] AddFolders = ["folder-new-symbolic"];
     public static readonly string[] Folder = ["folder-symbolic"];
+    public static readonly string[] ReadFromSnapshot = ["object-select-symbolic"];
+    public static readonly string[] ReadLive = ["dialog-information-symbolic"];
+    public static readonly string[] NotBackedUp = ["dialog-warning-symbolic"];
+    public static readonly string[] SnapshotSource = ["drive-harddisk-symbolic"];
+    public static readonly string[] SkippedSource = ["folder-remote-symbolic"];
+    public static readonly string[] LearnMore = ["help-about-symbolic"];
 
     private static readonly (UserDirectory Directory, string Icon)[] UserFolderIcons =
     [
@@ -72,6 +78,7 @@ public static class LinuxIcons
         BundleEssentials, BundleEssentialsAndMedia, BundleEverything, Add, Remove, Copy, Save, Print, Done, Error, Warning, Info, Next, Back, Expanded, Collapsed,
         PauseSchedule, Resume, NextBackupTile, ProtectedTile, SnapshotsTile, Schedule, FailureNotifications, TelemetryCollects, TelemetryNever, Computer, NetworkFolder,
         LockCause, PermissionCause, ChangedCause, Refresh, Search, Undo, OpenFolder, SidebarOverview, SidebarFolders, SidebarHistory, SidebarSettings, PrimaryMenu, Dismiss, File, AddFolders, Folder,
+        ReadFromSnapshot, ReadLive, NotBackedUp, SnapshotSource, SkippedSource, LearnMore,
         .. UserFolderIcons.Select(folder => new[] { folder.Icon }), ["folder-symbolic"], ["drive-harddisk-symbolic"],
     ];
 

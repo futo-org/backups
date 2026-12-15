@@ -24,7 +24,7 @@ public sealed class WarningsDialog : IDisposable
         Dialog.SetTitle(warnings.Headline);
         A11y.DialogName(Dialog, warnings.Headline);
 
-        var intro = Gtk.Label.New(Text.OverviewWarningsIntro);
+        var intro = Gtk.Label.New(warnings.Intro);
         intro.AddCssClass("dim-label");
         intro.SetWrap(true);
         intro.SetXalign(0);
@@ -199,6 +199,7 @@ public sealed class WarningsDialog : IDisposable
             (LinuxIcons.LockCause, Text.OverviewCauseLocked),
             (LinuxIcons.PermissionCause, Text.OverviewCausePermission),
             (LinuxIcons.ChangedCause, Text.OverviewCauseChanged),
+            (LinuxIcons.SkippedSource, Text.OverviewCauseSkippedMount),
         };
         for (var index = 0; index < causes.Length; index++)
         {

@@ -15,6 +15,7 @@ public enum FinishTiming
     OnCancel,
     WhenReleased,
     WindDownWhenReleased,
+    CleanUpWhenReleased,
 }
 
 public sealed record ReceivedDirectory(string Path, int Flags);
@@ -41,7 +42,13 @@ public sealed class FakeSnapshotHelper : IPathMethodHandler
 
     public IReadOnlyList<FolderProbe> ProbeRows { get; init; } = [];
 
+    public string? ProbeError { get; init; }
+
     public string? StartError { get; init; }
+
+    public int BusyStarts { get; init; }
+
+    public int StartCalls { get; private set; }
 
     public FinishTiming Timing { get; init; } = FinishTiming.AfterReply;
 
@@ -161,6 +168,12 @@ public sealed class FakeSnapshotHelper : IPathMethodHandler
                     var first = Probed.Count;
                     ProbeBatches.Add(folders.Select(folder => folder.Path).ToArray());
                     Probed.AddRange(folders);
+                    if (ProbeError is { } probeError)
+                    {
+                        context.ReplyError(probeError, "refused by the fake");
+                        break;
+                    }
+
                     Reply(context, "aa{sv}", (ref MessageWriter writer) => WriteProbes(ref writer, folders.Select((folder, index) => ProbeRow(first + index) with { Path = folder.Path }).ToArray()));
                     break;
                 }
@@ -220,6 +233,14 @@ public sealed class FakeSnapshotHelper : IPathMethodHandler
 
         StartFlags = request.MessageFlags;
         StartDescriptors = request.UnixFdCount;
+        if (++StartCalls <= BusyStarts)
+        {
+            output.Dispose();
+            errors.Dispose();
+            context.ReplyError(SnapshotHelper.BusyError, "busy in the fake");
+            return;
+        }
+
         if (StartError is { } error)
         {
             output.Dispose();
@@ -258,6 +279,10 @@ public sealed class FakeSnapshotHelper : IPathMethodHandler
         if (Timing == FinishTiming.AfterReply)
         {
             FinishNow();
+        }
+        else if (Timing == FinishTiming.CleanUpWhenReleased)
+        {
+            CloseOutputs();
         }
     }
 

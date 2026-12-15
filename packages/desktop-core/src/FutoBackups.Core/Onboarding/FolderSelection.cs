@@ -184,9 +184,13 @@ public abstract record FolderSize
 
 public static class FolderSizer
 {
-    public static FolderSize Measure(string folder, IReadOnlyList<string> excludes, PathStyle style, CancellationToken cancellation)
+    public static FolderSize Measure(string folder, IReadOnlyList<string> excludes, PathStyle style, CancellationToken cancellation) =>
+        Measure(folder, excludes, [], style, cancellation);
+
+    public static FolderSize Measure(string folder, IReadOnlyList<string> excludes, IReadOnlyCollection<string> skipped, PathStyle style, CancellationToken cancellation)
     {
         if (!Directory.Exists(folder)) return new FolderSize.Unavailable();
+        var unread = skipped.Select(style.TrimTrailingSeparators).ToHashSet(style.Comparer);
         long total = 0;
         var partial = false;
         var options = new EnumerationOptions { IgnoreInaccessible = false, AttributesToSkip = 0 };
@@ -200,6 +204,7 @@ public static class FolderSizer
             {
                 foreach (var entry in new DirectoryInfo(directory).EnumerateFileSystemInfos("*", options))
                 {
+                    if (unread.Contains(entry.FullName)) continue;
                     if ((entry.Attributes & FileAttributes.ReparsePoint) != 0 && entry.LinkTarget is not null) continue;
                     if (entry is DirectoryInfo)
                     {

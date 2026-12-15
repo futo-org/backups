@@ -93,6 +93,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     private readonly IBrowser browser;
     private readonly IUpdater updater;
     private readonly IAppShell shell;
+    private readonly ISkippedMounts mounts;
     private readonly Dictionary<string, FolderSize> sizes;
     private readonly List<string> chosenFolders = [];
     private CancellationTokenSource? sizing;
@@ -100,9 +101,10 @@ public sealed partial class FlowViewModel : ModelViewModel
     private RecoveryKeyStep? saveKeyReadFor;
     private RecoveryKeyStep? entryErrorStep;
 
-    public FlowViewModel(AppModel model, IKnownFolders known, IPickers pickers, IDialogs dialogs, IClipboard clipboard, IBrowser browser, IUpdater updater, IAppShell shell)
+    public FlowViewModel(AppModel model, IKnownFolders known, IPickers pickers, IDialogs dialogs, IClipboard clipboard, IBrowser browser, IUpdater updater, IAppShell shell, ISkippedMounts? mounts = null)
         : base(model)
     {
+        this.mounts = mounts ?? new NoSkippedMounts();
         this.known = known;
         this.pickers = pickers;
         this.dialogs = dialogs;
@@ -432,7 +434,8 @@ public sealed partial class FlowViewModel : ModelViewModel
         FolderSize size;
         try
         {
-            size = await Task.Run(() => FolderSizer.Measure(path, excludes, style, cancellation), cancellation).ConfigureAwait(false);
+            var skipped = await mounts.FindAsync([path], cancellation).ConfigureAwait(false);
+            size = await Task.Run(() => FolderSizer.Measure(path, excludes, skipped.Select(unit => unit.Path).ToList(), style, cancellation), cancellation).ConfigureAwait(false);
         }
         catch (Exception)
         {

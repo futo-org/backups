@@ -36,6 +36,7 @@ public sealed partial class MockDriver : IDisposable
         Add(application, "debug-scroll", Scroll);
         Add(application, "debug-folders", Folders);
         Add(application, "debug-settings", Settings);
+        Add(application, "debug-snapshots", DiskSnapshots);
     }
 
     public static MockDriver Register(Adw.Application application, MainWindow window, AppServices services, LinuxApp app) => new(application, window, services, app);

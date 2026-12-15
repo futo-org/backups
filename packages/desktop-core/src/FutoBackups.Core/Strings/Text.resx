@@ -60,6 +60,9 @@
   <data name="DiskSnapshotHelperOutdated" xml:space="preserve"><value>The disk snapshot helper is out of date, so FUTO Backups reads folders as they are. Update FUTO Backups to fix it.</value><comment>Linux</comment></data>
   <data name="DiskSnapshotUnsupported" xml:space="preserve"><value>This computer's kernel is too old for disk snapshots, so FUTO Backups reads folders as they are.</value><comment>Linux</comment></data>
   <data name="DiskSnapshotCreateFailed" xml:space="preserve"><value>Could not create a disk snapshot: {0}</value><comment>Linux</comment></data>
+  <data name="DiskSnapshotWritableSkipped" xml:space="preserve"><value>FUTO Backups keeps its cache in {0}, which a disk snapshot can't include</value><comment>Linux. Completes DiskSnapshotCreateFailed; {0} is the cache folder.</comment></data>
+  <data name="DiskSnapshotExcludesTooLong" xml:space="preserve"><value>FUTO Backups can't pass exclusions this long to the disk snapshot helper</value><comment>Linux. Completes DiskSnapshotCreateFailed.</comment></data>
+  <data name="DiskSnapshotTooManyFolders" xml:space="preserve"><value>Disk snapshots work with at most {0} folders, so FUTO Backups reads your folders as they are.</value><comment>Linux. {0} is the number of folders, 2 or more.</comment></data>
   <data name="DiskSnapshotOpenFailed" xml:space="preserve"><value>Could not open the disk snapshot: {0}</value><comment>Linux</comment></data>
   <data name="DiskSnapshotDeleteFailed" xml:space="preserve"><value>Could not delete the disk snapshot: {0}</value><comment>Linux</comment></data>
   <data name="DiskSnapshotJournalUnreadable" xml:space="preserve"><value>FUTO Backups could not read the record of pending disk snapshots. To back up without disk snapshots, turn them off in Settings.</value><comment>Linux</comment></data>
@@ -263,10 +266,15 @@
   <data name="FolderSnapshotLive" xml:space="preserve"><value>Read as it is: {0} has no disk snapshots.</value><comment>Linux</comment></data>
   <data name="FolderSnapshotPoolFull" xml:space="preserve"><value>Read as it is: the storage pool is {0}% full.</value><comment>Linux</comment></data>
   <data name="FolderSnapshotQuotas" xml:space="preserve"><value>Read as it is: Btrfs quotas are turned on.</value><comment>Linux</comment></data>
+  <data name="FolderSnapshotNotPossible" xml:space="preserve"><value>Read as it is: no disk snapshot can be made.</value><comment>Linux</comment></data>
   <data name="FolderSnapshotNetworkLive" xml:space="preserve"><value>Read as it is: {0} is a network folder.</value><comment>Linux</comment></data>
   <data name="FolderSnapshotSkipped" xml:space="preserve"><value>Not backed up: {0} is a network folder or is inside one.</value><comment>Linux</comment></data>
   <data name="FolderSnapshotSkippedFuse" xml:space="preserve"><value>Not backed up: {0} is a FUSE folder or is inside one.</value><comment>Linux</comment></data>
   <data name="FolderSnapshotSkippedUnread" xml:space="preserve"><value>Not backed up: {0} could not be read from a disk snapshot.</value><comment>Linux</comment></data>
+  <data name="FolderSnapshotTooManyFolders" xml:space="preserve"><value>Read as it is: disk snapshots work with at most {0} folders.</value><comment>Linux. {0} is the number of folders, 2 or more.</comment></data>
+  <data name="WarningSkippedNetwork" xml:space="preserve"><value>Not backed up: this is a network folder or is inside one.</value><comment>Linux. Reason beside a skipped folder in the list of items a backup left out.</comment></data>
+  <data name="WarningSkippedFuse" xml:space="preserve"><value>Not backed up: this is a FUSE folder or is inside one.</value><comment>Linux. Reason beside a skipped folder in the list of items a backup left out.</comment></data>
+  <data name="WarningSkippedUnread" xml:space="preserve"><value>Not backed up: this could not be read from a disk snapshot.</value><comment>Linux. Reason beside a skipped folder in the list of items a backup left out.</comment></data>
   <data name="FolderSnapshotMore" xml:space="preserve"><value>and {0} more</value><comment>Linux</comment></data>
   <data name="FormatBytes" xml:space="preserve"><value>{0} bytes</value><comment>{0} is a number of bytes from 2 to 999.</comment></data>
   <data name="FormatGb" xml:space="preserve"><value>{0} GB</value><comment>{0} is a size such as 1.5. The unit is gigabytes (1 GB is 1000 MB).</comment></data>
@@ -363,6 +371,7 @@
   <data name="OverviewCauseChanged" xml:space="preserve"><value>The file changed or was deleted while the backup read it.</value></data>
   <data name="OverviewCauseLocked" xml:space="preserve"><value>Another app had the file open or locked. Quit that app before the next backup.</value></data>
   <data name="OverviewCausePermission" xml:space="preserve"><value>Permission denied or operation not permitted. Check that your Windows account can open the file.</value></data>
+  <data name="OverviewCauseSkippedMount" xml:space="preserve"><value>A network or FUSE folder inside a chosen folder is skipped, so nothing in it is downloaded. To back it up, add it as a folder of its own.</value><comment>Linux</comment></data>
   <data name="OverviewCloudOnlyHint" xml:space="preserve"><value>Download them to this PC to include them in your next backup.</value></data>
   <data name="OverviewCloudOnlyIntro" xml:space="preserve"><value>{0} They are not on this PC. To back them up, this PC must download them first.</value><comment>{0} is a sentence saying how many files are stored only in the cloud, such as 3 files (1.2 MB) are stored only in the cloud and were not backed up.</comment></data>
   <data name="OverviewCloudOnlyOtherApps" xml:space="preserve"><value>Dropbox, OneDrive, Google Drive and other cloud apps work the same way: make the files available offline and the next backup includes them.</value></data>
@@ -409,6 +418,8 @@
   <data name="OverviewUpcomingRuns" xml:space="preserve"><value>Next runs: {0}.</value><comment>Under the schedule on Overview. {0} is a list of the next few backup times, such as today at 14:00, tomorrow at 14:00 and Saturday at 14:00.</comment></data>
   <data name="OverviewUploadSpeedHeading" xml:space="preserve"><value>UPLOAD SPEED</value><comment>Small caption in capitals above the upload speed graph.</comment></data>
   <data name="OverviewWarningsIntro" xml:space="preserve"><value>The rest of your backup completed. FUTO Backups could not read all of these this time. The next backup tries them again.</value></data>
+  <data name="OverviewWarningsIntroMixed" xml:space="preserve"><value>The rest of your backup completed. Network and FUSE folders inside a chosen folder are skipped on every backup until you add them as folders of their own. FUTO Backups could not read the other items this time, and the next backup tries them again.</value><comment>Linux</comment></data>
+  <data name="OverviewWarningsIntroSkipped" xml:space="preserve"><value>The rest of your backup completed. Network and FUSE folders inside a chosen folder are skipped on every backup until you add them as folders of their own.</value><comment>Linux</comment></data>
   <data name="ResetCache" xml:space="preserve"><value>cache</value><comment>Lower case noun in a comma-separated list of what could not be removed from this PC.</comment></data>
   <data name="ResetCredentialManagerItems" xml:space="preserve"><value>Credential Manager items</value><comment>Lower case noun in a comma-separated list of what could not be removed. Credential Manager is a Windows feature.</comment></data>
   <data name="ResetSettings" xml:space="preserve"><value>settings</value><comment>Lower case noun in a comma-separated list of what could not be removed from this PC.</comment></data>
@@ -589,6 +600,9 @@
   <data name="SettingsDiskSnapshots" xml:space="preserve"><value>Disk snapshots</value><comment>Linux</comment></data>
   <data name="SettingsDiskSnapshotsToggle" xml:space="preserve"><value>Back up from a disk snapshot</value><comment>Linux</comment></data>
   <data name="SettingsDiskSnapshotsHint" xml:space="preserve"><value>FUTO Backups reads your folders from a frozen copy of the disk, so files that change during a backup stay consistent. This works for folders on Btrfs, ZFS and LVM thin volumes. Other folders are read as they are.</value><comment>Linux</comment></data>
+  <data name="SettingsDiskSnapshotsSkippedNetwork" xml:space="preserve"><value>Not backed up: network folders inside a chosen folder are skipped. To back one up, add it as a folder of its own.</value><comment>Linux</comment></data>
+  <data name="SettingsDiskSnapshotsSkippedFuse" xml:space="preserve"><value>Not backed up: FUSE folders inside a chosen folder are skipped, so nothing in them is downloaded. To back one up, add it as a folder of its own; its files are then downloaded.</value><comment>Linux</comment></data>
+  <data name="SettingsDiskSnapshotsSkippedUnread" xml:space="preserve"><value>Not backed up: these folders can't be read from a disk snapshot.</value><comment>Linux</comment></data>
   <data name="SettingsLicence" xml:space="preserve"><value>Licence</value><comment>Accessible name of the box that shows the licence of the software chosen in the licences list.</comment></data>
   <data name="SettingsLicences" xml:space="preserve"><value>Licences</value><comment>Title of a Settings row and of the dialog that lists the app and the open-source software in it with their licences.</comment></data>
   <data name="SettingsLicencesHint" xml:space="preserve"><value>The licence of FUTO Backups, and of the open-source software it includes.</value><comment>Description under Licences.</comment></data>
@@ -711,6 +725,8 @@
   <data name="StatusCloudOnlyOneItemSized" xml:space="preserve"><value>1 item ({1}) is stored only in the cloud and was not backed up.</value><comment>Headline for exactly one item, a folder. {0} is the number, which is 1 and is not used. {1} is its size such as 1.2 MB.</comment></data>
   <data name="StatusCouldNotBackUpFiles" xml:space="preserve"><value>FUTO Backups could not back up {0} files.</value><comment>{0} is the number of files, 2 or more.</comment></data>
   <data name="StatusCouldNotBackUpOneFile" xml:space="preserve"><value>FUTO Backups could not back up 1 file.</value><comment>Exactly one file.</comment></data>
+  <data name="StatusFoldersNotBackedUp" xml:space="preserve"><value>FUTO Backups did not back up {0} folders.</value><comment>Linux. {0} is the number of folders, 2 or more.</comment></data>
+  <data name="StatusItemsNotBackedUp" xml:space="preserve"><value>FUTO Backups did not back up {0} files and folders.</value><comment>Linux. {0} is the number of files and folders together, 2 or more.</comment></data>
   <data name="StatusCouldNotReadSome" xml:space="preserve"><value>FUTO Backups could not read some files.</value></data>
   <data name="StatusDataAdded" xml:space="preserve"><value>{0} added</value><comment>{0} is a size such as 1.2 MB. It is how much new data a backup added.</comment></data>
   <data name="StatusDoesNotExist" xml:space="preserve"><value>Does not exist</value><comment>Reason shown for a file that is no longer on the PC.</comment></data>
@@ -718,7 +734,10 @@
   <data name="StatusFirstAndMore" xml:space="preserve"><value>First {0}, and {1} more</value><comment>{0} is how many items are listed and {1} is how many are not listed.</comment></data>
   <data name="StatusFoldersSelected" xml:space="preserve"><value>{0} folders selected. Everything is encrypted on this PC.</value><comment>{0} is the number of folders, 2 or more.</comment></data>
   <data name="StatusHeadlineFiles" xml:space="preserve"><value>Could not back up {0} files</value><comment>{0} is the number of files, 2 or more.</comment></data>
+  <data name="StatusHeadlineFoldersNotBackedUp" xml:space="preserve"><value>{0} folders were not backed up</value><comment>Linux. {0} is the number of folders, 2 or more.</comment></data>
+  <data name="StatusHeadlineItemsNotBackedUp" xml:space="preserve"><value>{0} files and folders were not backed up</value><comment>Linux. {0} is the number of files and folders together, 2 or more.</comment></data>
   <data name="StatusHeadlineOneFile" xml:space="preserve"><value>Could not back up 1 file</value><comment>Exactly one file.</comment></data>
+  <data name="StatusHeadlineOneFolderNotBackedUp" xml:space="preserve"><value>1 folder was not backed up</value><comment>Linux. Exactly one folder.</comment></data>
   <data name="StatusItems" xml:space="preserve"><value>{0:N0} items</value><comment>{0:N0} is the number of items, 2 or more, with thousands separators.</comment></data>
   <data name="StatusItemsRestoredOfMany" xml:space="preserve"><value>{0:N0} of {1:N0} items</value><comment>{0:N0} is the number of items restored so far. {1:N0} is the total, 2 or more.</comment></data>
   <data name="StatusItemsRestoredOfOne" xml:space="preserve"><value>{0:N0} of {1:N0} item</value><comment>{0:N0} is the number of items restored so far. {1:N0} is the total, which is 1.</comment></data>

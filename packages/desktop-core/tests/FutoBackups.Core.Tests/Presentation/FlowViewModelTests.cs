@@ -1,3 +1,5 @@
+using System.Threading.Channels;
+
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
@@ -32,6 +34,19 @@ public sealed class FlowViewModelTests : IDisposable
         return new FlowViewModel(model, new FakeKnownFolders(home, style), pickers, dialogs, files, files, updater, shell);
     }
 
+    private static async Task<Action> ReadPostedCallbackAsync(ChannelReader<Action> posted)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        return await posted.ReadAsync(deadline.Token);
+    }
+
+    private static async Task ApplyPostedCallbackAsync(ChannelReader<Action> posted)
+    {
+        var apply = await ReadPostedCallbackAsync(posted);
+        apply();
+    }
+
     [Fact]
     public async Task OnboardingMeasuresTheChosenFoldersOnThisSystem()
     {
@@ -43,16 +58,35 @@ public sealed class FlowViewModelTests : IDisposable
         model.UpdateConfig(config => config with { Folders = [], OnboardingCompletedAt = null });
         await model.StartAsync();
 
+        var posted = world.Platform.CapturePosts();
         using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Current), pickers, dialogs, files, files, updater, shell);
-        var calculating = new FolderSize.Calculating().Text;
-        for (var attempt = 0; attempt < 200 && flow.ChosenFolders.Any(folder => folder.SizeText == calculating); attempt++)
-        {
-            await Task.Delay(25, TestContext.Current.CancellationToken);
-        }
+        await ApplyPostedCallbackAsync(posted);
 
         var chosen = Assert.Single(flow.ChosenFolders);
         Assert.True(flow.IsFoldersStep);
         Assert.Equal((nameof(StandardFolder.Documents), documents, new FolderSize.Bytes(10).Text), (chosen.Name, chosen.Path, chosen.SizeText));
+    }
+
+    [Fact]
+    public async Task OnboardingLeavesTheMountsABackupSkipsOutOfTheSize()
+    {
+        var documents = Directory.CreateDirectory(Path.Combine(home, nameof(StandardFolder.Documents))).FullName;
+        await File.WriteAllBytesAsync(Path.Combine(documents, "notes.txt"), new byte[10], TestContext.Current.CancellationToken);
+        var drive = Directory.CreateDirectory(Path.Combine(documents, "drive")).FullName;
+        await File.WriteAllBytesAsync(Path.Combine(drive, "film.mkv"), new byte[100], TestContext.Current.CancellationToken);
+        var world = new AppWorld();
+        world.Platform.Desktop = DesktopPlatform.Current;
+        var model = world.Model();
+        model.UpdateConfig(config => config with { Folders = [], OnboardingCompletedAt = null });
+        await model.StartAsync();
+        var mounts = new MountsUnder(drive);
+
+        var posted = world.Platform.CapturePosts();
+        using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Current), pickers, dialogs, files, files, updater, shell, mounts);
+        await ApplyPostedCallbackAsync(posted);
+
+        Assert.Equal(new FolderSize.Bytes(10).Text, Assert.Single(flow.ChosenFolders).SizeText);
+        Assert.Equal([documents], Assert.Single(mounts.Asked));
     }
 
     [Fact]
@@ -69,21 +103,16 @@ public sealed class FlowViewModelTests : IDisposable
         var model = world.Model();
         model.UpdateConfig(config => config with { Folders = [], OnboardingCompletedAt = null });
         await model.StartAsync();
-        var posted = new System.Collections.Concurrent.ConcurrentQueue<Action>();
-        world.Platform.Posted = posted;
+        var posted = world.Platform.CapturePosts();
 
         using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Current), pickers, dialogs, files, files, updater, shell);
-        for (var attempt = 0; attempt < 200 && posted.Count < 2; attempt++)
-        {
-            await Task.Delay(25, TestContext.Current.CancellationToken);
-        }
+        var first = await ReadPostedCallbackAsync(posted);
+        var second = await ReadPostedCallbackAsync(posted);
 
         var calculating = new FolderSize.Calculating().Text;
         Assert.All(flow.ChosenFolders, folder => Assert.Equal(calculating, folder.SizeText));
-        while (posted.TryDequeue(out var action))
-        {
-            action();
-        }
+        first();
+        second();
 
         Assert.Equal([new FolderSize.Bytes(10).Text, new FolderSize.Bytes(20).Text], flow.ChosenFolders.Select(folder => folder.SizeText));
     }
@@ -296,5 +325,16 @@ public sealed class FlowViewModelTests : IDisposable
         Assert.False(flow.SaveContinueCommand.CanExecute(null));
         flow.Saved = true;
         Assert.True(flow.SaveContinueCommand.CanExecute(null));
+    }
+
+    private sealed class MountsUnder(string mount) : ISkippedMounts
+    {
+        public List<IReadOnlyList<string>> Asked { get; } = [];
+
+        public Task<IReadOnlyList<DiskSnapshotUnit>> FindAsync(IReadOnlyList<string> folders, CancellationToken cancellation)
+        {
+            Asked.Add(folders);
+            return Task.FromResult<IReadOnlyList<DiskSnapshotUnit>>([new DiskSnapshotUnit(mount, "fuse.rclone", DiskSnapshotSource.Skipped, DiskSnapshotReasons.Fuse)]);
+        }
     }
 }
