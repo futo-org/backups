@@ -120,6 +120,11 @@ public sealed class SnapshotBrowserDialog : IDisposable
         restoreButton.SetReceivesDefault(true);
         bindings.On(browser, nameof(SnapshotBrowserViewModel.RestoreTitle), () => restoreButton.SetLabel(browser.RestoreTitle));
         bindings.Sensitive(restoreButton, browser, nameof(SnapshotBrowserViewModel.CanRestore), () => browser.CanRestore);
+        bindings.On(browser, nameof(SnapshotBrowserViewModel.RestoreHelp), () =>
+        {
+            restoreButton.SetTooltipText(browser.RestoreHelp);
+            A11y.Description(restoreButton, browser.RestoreHelp ?? string.Empty);
+        });
         bindings.Clicked(restoreButton, () =>
         {
             if (!browser.CanRestore) return;

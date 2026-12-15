@@ -126,6 +126,16 @@
                         IsClosable="True"
                         CloseButtonCommand="{x:Bind Status.DismissErrorCommand}" />
                     <InfoBar
+                        Message="{x:Bind Status.RefusalText, Mode=OneWay}"
+                        Severity="Informational"
+                        Margin="36,20,36,0"
+                        MaxWidth="1040"
+                        IsOpen="{x:Bind Status.HasRefusal, Mode=OneWay}"
+                        Visibility="{x:Bind Status.HasRefusal, Mode=OneWay}"
+                        IsClosable="True"
+                        CloseButtonCommand="{x:Bind Status.DismissRefusalCommand}"
+                        AutomationProperties.LiveSetting="Polite" />
+                    <InfoBar
                         Title="{x:Bind Shell.CompletionTitle, Mode=OneWay}"
                         Message="{x:Bind Shell.CompletionMessage, Mode=OneWay}"
                         Severity="{x:Bind i:Converters.Severity(Shell.CompletionTint), Mode=OneWay}"

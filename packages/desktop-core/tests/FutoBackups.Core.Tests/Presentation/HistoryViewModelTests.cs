@@ -408,6 +408,70 @@ public class HistoryViewModelTests
         Assert.True(history.CanRefreshSnapshots);
     }
 
+    [Fact]
+    public async Task GreyedRestoreButtonsSayWhatIsRunningUntilItFinishes()
+    {
+        var world = new AppWorld();
+        var finish = new TaskCompletionSource<RunRecord>();
+        world.Engine.Backup = _ => finish.Task;
+        world.Engine.SnapshotList = [Snapshot];
+        using var history = await HistoryAsync(world);
+        await history.Model.RefreshSnapshotsAsync();
+        using var browser = new SnapshotBrowserViewModel(Snapshot, history.Model);
+        var announced = new List<string?>();
+        browser.PropertyChanged += (_, args) => announced.Add(args.PropertyName);
+
+        history.Model.BackUpNow();
+        var busy = history.SnapshotDays.Single().Snapshots.Single();
+        var busyBrowserHelp = browser.RestoreHelp;
+        finish.SetResult(new RunRecord { Status = BackupStatus.Complete });
+        await WaitUntilAsync(() => history.Model.Activity is null);
+        var idle = history.SnapshotDays.Single().Snapshots.Single();
+
+        Assert.False(busy.CanRestore);
+        Assert.Equal(Text.ErrorBackupRunning, busy.RestoreHelp);
+        Assert.Equal($"{busy.TimeTooltip}. {Text.ErrorBackupRunning}", busy.RestoreDescription);
+        Assert.Equal(Text.ErrorBackupRunning, busyBrowserHelp);
+        Assert.True(idle.CanRestore);
+        Assert.Null(idle.RestoreHelp);
+        Assert.Equal(idle.TimeTooltip, idle.RestoreDescription);
+        Assert.Null(browser.RestoreHelp);
+        Assert.Contains(nameof(SnapshotBrowserViewModel.RestoreHelp), announced);
+    }
+
+    [Fact]
+    public async Task RestoreButtonsSayWhyTheyAreGreyedAsSoonAsDeletingTheBackupStarts()
+    {
+        var world = new AppWorld();
+        world.Engine.SnapshotList = [Snapshot];
+        using var history = await HistoryAsync(world);
+        await history.Model.RefreshSnapshotsAsync();
+        world.Account.Me = () => new TaskCompletionSource<AuthInfo>().Task;
+        using var browser = new SnapshotBrowserViewModel(Snapshot, history.Model);
+        var shown = new List<string?>();
+        browser.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(SnapshotBrowserViewModel.RestoreHelp))
+            {
+                shown.Add(browser.RestoreHelp);
+            }
+        };
+        var items = new List<SnapshotItem>();
+        history.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(HistoryViewModel.SnapshotDays))
+            {
+                items.Add(history.SnapshotDays.Single().Snapshots.Single());
+            }
+        };
+
+        history.Model.StartBackupDeletion();
+
+        Assert.Equal(Text.ErrorOperationRunning, shown.FirstOrDefault());
+        var greyed = items.First();
+        Assert.Equal((false, Text.ErrorOperationRunning), (greyed.CanRestore, greyed.RestoreHelp));
+    }
+
     [Theory]
     [InlineData("disk-snapshot-partial", true)]
     [InlineData("disk-snapshot", false)]

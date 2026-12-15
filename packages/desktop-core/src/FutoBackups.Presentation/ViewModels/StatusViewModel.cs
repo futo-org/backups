@@ -25,6 +25,13 @@ public sealed partial class StatusViewModel(AppModel model, IDialogs dialogs, IA
         Model.ConfigLoadFailure = null;
     }
 
+    public bool HasRefusal => Model.BusyRefusal is not null;
+
+    public string RefusalText => Model.BusyRefusal ?? string.Empty;
+
+    [RelayCommand]
+    private void DismissRefusal() => Model.DismissBusyRefusal();
+
     [RelayCommand]
     private void BackUpNow() => Model.BackUpNow();
 

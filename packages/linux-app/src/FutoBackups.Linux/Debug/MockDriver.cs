@@ -429,7 +429,9 @@ public sealed partial class MockDriver : IDisposable
             $"rows={rows.Count}",
             $"created={history?.RowsCreated ?? 0}",
             $"changed={history?.RowsChanged ?? 0}",
-            $"restorable={rows.Count(row => row.Item?.CanRestore == true)}");
+            $"restorable={rows.Count(row => row.Item?.CanRestore == true)}",
+            $"restore-help={rows.Count(row => row.Item?.RestoreHelp is not null)}",
+            $"refused={services.Status.HasRefusal}");
         File.AppendAllText(path, line + "\n");
     }
 

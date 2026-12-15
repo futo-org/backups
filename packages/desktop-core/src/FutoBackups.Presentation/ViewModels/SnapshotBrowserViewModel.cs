@@ -134,6 +134,8 @@ public sealed partial class SnapshotBrowserViewModel : ObservableObject, IDispos
 
     public bool CanRestore => HasSelection && model.CanRestore;
 
+    public string? RestoreHelp => model.RestoreUnavailableReason;
+
     public DialogButton DefaultButton => CanRestore ? DialogButton.Primary : DialogButton.None;
 
     public string SelectionText => selected.Count switch
@@ -218,6 +220,10 @@ public sealed partial class SnapshotBrowserViewModel : ObservableObject, IDispos
         {
             OnPropertyChanged(nameof(CanRestore));
             OnPropertyChanged(nameof(DefaultButton));
+        }
+        else if (args.PropertyName == nameof(AppModel.RestoreUnavailableReason))
+        {
+            OnPropertyChanged(nameof(RestoreHelp));
         }
     }
 

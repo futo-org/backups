@@ -196,11 +196,14 @@
                                                         Content="{x:Bind s:Text.HistoryBrowseFiles}"
                                                         CommandParameter="{x:Bind}"
                                                         Command="{Binding ViewModel.BrowseCommand, ElementName=Root}" />
-                                                    <Button
-                                                        Content="{x:Bind s:Text.HistoryRestoreAll}"
-                                                        Command="{Binding ViewModel.RestoreCommand, ElementName=Root}"
-                                                        CommandParameter="{x:Bind}"
-                                                        IsEnabled="{x:Bind CanRestore}" />
+                                                    <Border Background="Transparent" ToolTipService.ToolTip="{x:Bind RestoreHelp}">
+                                                        <Button
+                                                            Content="{x:Bind s:Text.HistoryRestoreAll}"
+                                                            Command="{Binding ViewModel.RestoreCommand, ElementName=Root}"
+                                                            CommandParameter="{x:Bind}"
+                                                            IsEnabled="{x:Bind CanRestore}"
+                                                            AutomationProperties.HelpText="{x:Bind RestoreDescription}" />
+                                                    </Border>
                                                 </StackPanel>
                                             </Grid>
                                             </UserControl>
