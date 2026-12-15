@@ -317,7 +317,7 @@ public class AppModelTests
             return Task.FromResult(Owner);
         }
 
-        public MachineState MachineNow { get; set; } = new(true, true, true, []);
+        public MachineState MachineNow { get; set; } = new(true, true, false, true, []);
 
         public int AwakeHolds { get; private set; }
 
@@ -887,7 +887,7 @@ public class AppModelTests
     public async Task AScheduledBackupWaitsForItsConditionsAndRunsWhenTheyAreMet()
     {
         var world = new World();
-        world.Platform.MachineNow = new MachineState(false, true, true, []);
+        world.Platform.MachineNow = new MachineState(false, true, false, true, []);
         var started = 0;
         world.Engine.Backup = _ =>
         {
@@ -903,7 +903,7 @@ public class AppModelTests
         Assert.Equal("Waiting for power", model.NextBackupText);
         Assert.NotNull(model.Config.WaitingForConditionsSince);
 
-        world.Platform.ChangeMachine(new MachineState(true, true, true, []));
+        world.Platform.ChangeMachine(new MachineState(true, true, false, true, []));
 
         Assert.Equal(1, started);
         Assert.Null(model.Config.WaitingForConditionsSince);
@@ -930,7 +930,7 @@ public class AppModelTests
         var model = await world.SignedInAsync();
         var dock = new UsbDevice(0x17EF, 0x3082, "Dock");
 
-        world.Platform.ChangeMachine(new MachineState(true, true, true, [dock]));
+        world.Platform.ChangeMachine(new MachineState(true, true, false, true, [dock]));
 
         Assert.Equal([dock], model.AttachedUsbDevices);
     }
@@ -940,11 +940,11 @@ public class AppModelTests
     {
         var world = new World();
         var model = await world.SignedInAsync();
-        world.Platform.ChangeMachine(new MachineState(true, true, true, [new UsbDevice(0x17EF, 0x3082, "Dock")]));
+        world.Platform.ChangeMachine(new MachineState(true, true, false, true, [new UsbDevice(0x17EF, 0x3082, "Dock")]));
         var changed = new List<string?>();
         model.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
 
-        world.Platform.ChangeMachine(new MachineState(true, true, true, [new UsbDevice(0x17EF, 0x3082, "Dock")]));
+        world.Platform.ChangeMachine(new MachineState(true, true, false, true, [new UsbDevice(0x17EF, 0x3082, "Dock")]));
 
         Assert.DoesNotContain(nameof(AppModel.AttachedUsbDevices), changed);
     }
@@ -953,7 +953,7 @@ public class AppModelTests
     public async Task BackUpNowDoesNotWaitForConditions()
     {
         var world = new World();
-        world.Platform.MachineNow = new MachineState(false, false, false, []);
+        world.Platform.MachineNow = new MachineState(false, false, false, false, []);
         var started = 0;
         world.Engine.Backup = _ =>
         {

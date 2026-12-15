@@ -89,6 +89,12 @@ public sealed partial class SettingsViewModel : ModelViewModel
         set => Model.SetBackupConditions(Conditions with { Ethernet = value });
     }
 
+    public bool NotOnMeteredConnection
+    {
+        get => Conditions.UnmeteredConnection;
+        set => Model.SetBackupConditions(Conditions with { UnmeteredConnection = value });
+    }
+
     public bool OnlyWithDisplay
     {
         get => Conditions.ExternalDisplay;
