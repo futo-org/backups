@@ -712,6 +712,26 @@ public sealed class StatusNotifierTrayTests
     }
 
     [Fact]
+    public async Task TheHostCanHandOverAnActivationTokenBeforeActivating()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var bus = await PrivateBus.StartAsync();
+        using var app = await bus.ConnectAsync();
+        var events = new ConcurrentQueue<string>();
+        await using var tray = await StatusNotifierTray.StartAsync(app, "futo-backups", "/icons", Idle, () => events.Enqueue("activate"), _ => { }, activationToken: token => events.Enqueue($"token {token}"));
+        using var host = await bus.ConnectAsync();
+
+        await host.CallMethodAsync(Call(host, StatusNotifierTray.ItemPath, "org.kde.StatusNotifierItem", "ProvideXdgActivationToken", "s", (ref MessageWriter writer) => writer.WriteString("kwin-1234")));
+        await host.CallMethodAsync(Call(host, StatusNotifierTray.ItemPath, "org.kde.StatusNotifierItem", "Activate", "ii", (ref MessageWriter writer) =>
+        {
+            writer.WriteInt32(0);
+            writer.WriteInt32(0);
+        }));
+
+        Assert.Equal(["token kwin-1234", "activate"], events);
+    }
+
+    [Fact]
     public async Task PropertiesFollowTheLatestState()
     {
         Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");

@@ -101,6 +101,16 @@ public sealed class NetworkLinksTests : IDisposable
     public void WithoutRouteTablesThereIsNoEthernet() =>
         Assert.False(NetworkLinks.DefaultRouteUsesEthernet(RouteFile, Ipv6RouteFile, SysClassNet));
 
+    [Fact]
+    public void AnUnreadableRouteTableMeansNoEthernetRatherThanAnError()
+    {
+        Assert.SkipWhen(Environment.UserName == "root", "root reads any file");
+        File.WriteAllLines(RouteFile, [Header, Ipv4Default("enp5s0", 100)]);
+        File.SetUnixFileMode(RouteFile, UnixFileMode.None);
+
+        Assert.False(NetworkLinks.DefaultRouteUsesEthernet(RouteFile, Ipv6RouteFile, SysClassNet));
+    }
+
     [Theory]
     [MemberData(nameof(Ipv4Tables))]
     public void TheLowestMetricUsableIpv4DefaultsOnLinksThatAreUpArePreferred(string[] routes, string[] preferred) =>

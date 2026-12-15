@@ -1,87 +1,453 @@
+using FutoBackups.Core.Models;
+using FutoBackups.Core.Status;
+using FutoBackups.Core.Strings;
+using FutoBackups.Linux.Binding;
+using FutoBackups.Linux.Pages;
+using FutoBackups.Linux.Pages.Flow;
+using FutoBackups.Linux.Widgets;
+using FutoBackups.Presentation.ViewModels;
+
 namespace FutoBackups.Linux;
 
-public sealed class MainWindow
+public sealed class MainWindow : IDisposable
 {
-    private static readonly (string Name, string Title, string Icon)[] Pages =
+    public const string Overview = "overview";
+    public const string Folders = "folders";
+    public const string History = "history";
+    public const string Settings = "settings";
+
+    private static readonly (string Tag, string Title, string[] Icon)[] PageList =
     [
-        ("overview", "Overview", "futo-backups-overview-symbolic"),
-        ("folders", "Folders", "folder-symbolic"),
-        ("history", "History", "document-open-recent-symbolic"),
-        ("settings", "Settings", "emblem-system-symbolic"),
+        (Overview, Text.CommonOverview, LinuxIcons.SidebarOverview),
+        (Folders, Text.CommonFolders, LinuxIcons.SidebarFolders),
+        (History, Text.CommonHistory, LinuxIcons.SidebarHistory),
+        (Settings, Text.SettingsTitle, LinuxIcons.SidebarSettings),
     ];
 
+    private readonly AppServices services;
+    private readonly Bindings bindings;
     private readonly Adw.ApplicationWindow window;
+    private readonly Adw.ToastOverlay toasts;
+    private readonly Gtk.Stack root;
+    private readonly Adw.NavigationSplitView split;
+    private readonly Gtk.ListBox nav;
+    private readonly Adw.NavigationPage contentPage;
+    private readonly Gtk.Stack pageActions;
+    private readonly Gtk.Stack pages;
+    private readonly Gtk.Button primaryAction;
+    private readonly CompletionGate completion = new();
+    private readonly FlowPlaceholder flow;
+    private readonly StartupFailureCard mainFailureCard;
+    private readonly ErrorCard errorCard;
+    private readonly Dictionary<string, IPage> created = [];
+    private readonly Dictionary<string, Gtk.ListBoxRow> rows = [];
+    private IPage? current;
+    private bool? showingFlow;
+    private Adw.Toast? completionToast;
 
-    public MainWindow(Adw.Application application)
+    public MainWindow(Adw.Application application, AppServices services)
     {
+        this.services = services;
+        Account = new AccountViewModel(services.Model);
+        Flow = new FlowViewModel(services.Model, services.KnownFolders, services.Pickers, services.Dialogs, services.Clipboard, services.Browser, services.Updater, services.AppShell);
+        FlowFailure = new StartupFailureViewModel(services.Model);
+        MainFailure = new StartupFailureViewModel(services.Model);
+
         window = Adw.ApplicationWindow.New(application);
-        window.Title = "FUTO Backups";
+        window.SetTitle(Text.CommonAppName);
         window.SetDefaultSize(980, 680);
-        window.SetSizeRequest(360, 480);
+        window.SetSizeRequest(360, 294);
+        window.SetHideOnClose(true);
+        bindings = new Bindings();
 
-        var stack = Adw.ViewStack.New();
-        stack.SetHexpand(true);
-        stack.SetVexpand(true);
-        foreach (var (name, title, icon) in Pages)
+        toasts = Adw.ToastOverlay.New();
+        root = Gtk.Stack.New();
+        root.SetTransitionType(Gtk.StackTransitionType.Crossfade);
+        root.SetTransitionDuration(200);
+        toasts.SetChild(root);
+        window.SetContent(toasts);
+
+        flow = new FlowPlaceholder(FlowFailure, services.RetryStart);
+        root.AddNamed(flow.Root, "flow");
+
+        nav = Gtk.ListBox.New();
+        nav.AddCssClass("navigation-sidebar");
+        nav.SetSelectionMode(Gtk.SelectionMode.Browse);
+        foreach (var (tag, title, icon) in PageList)
         {
-            var placeholder = Adw.StatusPage.New();
-            placeholder.SetIconName(icon);
-            placeholder.SetTitle(title);
-            stack.AddTitled(placeholder, name, title);
+            var row = SidebarRow(tag, title, icon);
+            rows[tag] = row;
+            nav.Append(row);
         }
 
-        var contentTitle = Adw.WindowTitle.New(Pages[0].Title, string.Empty);
-        var contentHeader = Adw.HeaderBar.New();
-        contentHeader.SetTitleWidget(contentTitle);
-        var content = Adw.ToolbarView.New();
-        content.AddTopBar(contentHeader);
-        content.SetContent(stack);
-        var contentPage = Adw.NavigationPage.New(content, Pages[0].Title);
+        var navScroll = Gtk.ScrolledWindow.New();
+        navScroll.SetPolicy(Gtk.PolicyType.Never, Gtk.PolicyType.Automatic);
+        navScroll.SetChild(nav);
+        navScroll.SetVexpand(true);
 
-        var sidebar = Gtk.ListBox.New();
-        sidebar.AddCssClass("navigation-sidebar");
-        foreach (var (name, title, icon) in Pages)
-        {
-            sidebar.Append(SidebarRow(name, title, icon));
-        }
-
-        var split = Adw.NavigationSplitView.New();
-        sidebar.OnRowActivated += (_, e) =>
-        {
-            var page = Pages[e.Row.GetIndex()];
-            stack.SetVisibleChildName(page.Name);
-            contentTitle.SetTitle(page.Title);
-            contentPage.SetTitle(page.Title);
-            split.SetShowContent(true);
-        };
-        sidebar.SelectRow(sidebar.GetRowAtIndex(0));
-
+        var sidebarTitle = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        var appName = Gtk.Label.New(Text.CommonAppName);
+        appName.AddCssClass("heading");
+        sidebarTitle.Append(appName);
+        sidebarTitle.Append(AlphaBadge.Create());
         var sidebarHeader = Adw.HeaderBar.New();
-        sidebarHeader.SetTitleWidget(Adw.WindowTitle.New("FUTO Backups", string.Empty));
+        sidebarHeader.SetTitleWidget(sidebarTitle);
+        var mainMenu = PrimaryMenu.ForMain();
+        sidebarHeader.PackEnd(PrimaryMenu.Button(mainMenu));
         var sidebarView = Adw.ToolbarView.New();
         sidebarView.AddTopBar(sidebarHeader);
-        sidebarView.SetContent(sidebar);
+        sidebarView.SetContent(navScroll);
+        sidebarView.AddBottomBar(AccountCard());
+        var sidebarPage = Adw.NavigationPage.New(sidebarView, Text.CommonAppName);
+        sidebarPage.SetTag("sidebar");
 
+        pageActions = Gtk.Stack.New();
+        pageActions.SetHhomogeneous(false);
+        pageActions.SetTransitionType(Gtk.StackTransitionType.None);
+        primaryAction = Gtk.Button.New();
+        var contentMenu = PrimaryMenu.Button(mainMenu);
+        contentMenu.SetVisible(false);
+        var contentHeader = Adw.HeaderBar.New();
+        contentHeader.PackStart(pageActions);
+        contentHeader.PackEnd(contentMenu);
+        contentHeader.PackEnd(primaryAction);
+
+        mainFailureCard = new StartupFailureCard(MainFailure, 840, services.RetryStart);
+        errorCard = new ErrorCard(services.Status, services.Clipboard, () => toasts);
+        pages = Gtk.Stack.New();
+        pages.SetVexpand(true);
+        pages.SetHexpand(true);
+        pages.SetTransitionType(Gtk.StackTransitionType.None);
+        var column = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
+        column.Append(mainFailureCard.Root);
+        column.Append(errorCard.Root);
+        column.Append(pages);
+
+        var contentView = Adw.ToolbarView.New();
+        contentView.AddTopBar(contentHeader);
+        contentView.SetContent(column);
+        contentPage = Adw.NavigationPage.New(contentView, Text.CommonOverview);
+        contentPage.SetTag("content");
+
+        split = Adw.NavigationSplitView.New();
         split.SetMinSidebarWidth(220);
-        split.SetSidebar(Adw.NavigationPage.New(sidebarView, "FUTO Backups"));
+        split.SetMaxSidebarWidth(280);
+        split.SetSidebarWidthFraction(0.25);
+        split.SetSidebar(sidebarPage);
         split.SetContent(contentPage);
-        window.SetContent(split);
+        root.AddNamed(split, "main");
 
         var narrow = Adw.Breakpoint.New(Adw.BreakpointCondition.Parse("max-width: 640sp"));
         narrow.AddSetter(split, "collapsed", new GObject.Value(true));
+        narrow.AddSetter(contentMenu, "visible", new GObject.Value(true));
         window.AddBreakpoint(narrow);
+
+        nav.OnRowSelected += (_, args) =>
+        {
+            if (args.Row?.GetName() is { Length: > 0 } tag)
+            {
+                ShowPage(tag);
+            }
+        };
+        nav.OnRowActivated += (_, _) => split.SetShowContent(true);
+
+        bindings.On(services.Status, [nameof(StatusViewModel.ShowsCancelAction), nameof(StatusViewModel.CancelActionLabel)], UpdatePrimaryAction);
+        bindings.On(services.Shell, nameof(ShellViewModel.ShowsFlowPage), ShowsFlowPageChanged);
+        bindings.On(services.Shell, [nameof(ShellViewModel.IsCompletionOpen), nameof(ShellViewModel.CompletionTitle), nameof(ShellViewModel.CompletionMessage), nameof(ShellViewModel.CompletionTint)], CompletionChanged);
+        SelectFirstPageWhenShown();
     }
 
-    public void Present() => window.Present();
+    public Adw.ApplicationWindow Window => window;
 
-    private static Gtk.ListBoxRow SidebarRow(string name, string title, string icon)
+    public Adw.ToastOverlay Toasts => toasts;
+
+    public AccountViewModel Account { get; }
+
+    public FlowViewModel Flow { get; }
+
+    public StartupFailureViewModel FlowFailure { get; }
+
+    public StartupFailureViewModel MainFailure { get; }
+
+    public bool ShowsMain => !services.Shell.ShowsFlowPage;
+
+    public string? CurrentPage => current?.Tag;
+
+    public event Action? PageChanged;
+
+    public void RevealPage(string tag)
     {
+        if (!ShowsMain || !rows.TryGetValue(tag, out var row)) return;
+        nav.SelectRow(row);
+        split.SetShowContent(true);
+    }
+
+    public void ShowSidebar() => split.SetShowContent(false);
+
+    public void WindowShown() => Apply(completion.WindowShown(services.Shell.IsCompletionOpen, CurrentCompletion()));
+
+    public void Dispose()
+    {
+        ForgetPages();
+        flow.Dispose();
+        mainFailureCard.Dispose();
+        errorCard.Dispose();
+        bindings.Dispose();
+        Account.Dispose();
+        Flow.Dispose();
+        FlowFailure.Dispose();
+        MainFailure.Dispose();
+    }
+
+    private Gtk.ListBoxRow SidebarRow(string tag, string title, string[] icon)
+    {
+        var image = LinuxIcons.Image(icon);
+        A11y.Hidden(image);
+        var label = Gtk.Label.New(title);
+        label.SetHexpand(true);
+        label.SetXalign(0);
         var box = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
-        box.Append(Gtk.Image.NewFromIconName(icon));
-        box.Append(Gtk.Label.New(title));
+        box.Append(image);
+        box.Append(label);
+        if (tag == Overview)
+        {
+            var progress = Gtk.Label.New(null);
+            progress.AddCssClass("dim-label");
+            progress.AddCssClass("numeric");
+            bindings.Text(progress, services.Status, nameof(StatusViewModel.SidebarProgress), () => services.Status.SidebarProgress);
+            bindings.Visible(progress, services.Status, nameof(StatusViewModel.HasSidebarProgress), () => services.Status.HasSidebarProgress);
+            box.Append(progress);
+        }
+
         var row = Gtk.ListBoxRow.New();
-        row.SetName(name);
+        row.SetName(tag);
         row.SetChild(box);
+        A11y.Label(row, title);
         return row;
+    }
+
+    private Gtk.Box AccountCard()
+    {
+        var avatar = Adw.Avatar.New(32, Account.Email, true);
+        A11y.Hidden(avatar);
+        var email = Gtk.Label.New(null);
+        email.AddCssClass("caption-heading");
+        email.SetXalign(0);
+        email.SetEllipsize(Pango.EllipsizeMode.Middle);
+        var server = Gtk.Label.New(null);
+        server.AddCssClass("caption");
+        server.AddCssClass("dim-label");
+        server.SetXalign(0);
+        server.SetEllipsize(Pango.EllipsizeMode.End);
+        var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+        text.SetValign(Gtk.Align.Center);
+        text.SetHexpand(true);
+        text.Append(email);
+        text.Append(server);
+        var card = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
+        card.AddCssClass("card");
+        card.AddCssClass("account-card");
+        card.SetMarginStart(12);
+        card.SetMarginEnd(12);
+        card.SetMarginTop(12);
+        card.SetMarginBottom(12);
+        card.Append(avatar);
+        card.Append(text);
+        bindings.On(Account, nameof(AccountViewModel.Email), () =>
+        {
+            email.SetText(Account.Email);
+            email.SetTooltipText(Account.Email);
+            avatar.SetText(Account.Email);
+        });
+        bindings.Text(server, Account, nameof(AccountViewModel.ServerLine), () => Account.ServerLine);
+        return card;
+    }
+
+    private void ShowPage(string tag)
+    {
+        if (current?.Tag == tag) return;
+        current?.Hidden();
+        if (!created.TryGetValue(tag, out var page))
+        {
+            page = CreatePage(tag);
+            created[tag] = page;
+            pages.AddNamed(page.Root, tag);
+            pageActions.AddNamed(page.HeaderStart ?? Gtk.Box.New(Gtk.Orientation.Horizontal, 0), tag);
+        }
+
+        current = page;
+        pages.SetVisibleChildName(tag);
+        pageActions.SetVisibleChildName(tag);
+        contentPage.SetTitle(page.Title);
+        primaryAction.SetVisible(tag != Overview);
+        page.Shown();
+        PageChanged?.Invoke();
+    }
+
+    private static PlaceholderPage CreatePage(string tag)
+    {
+        var (_, title, icon) = PageList.First(entry => entry.Tag == tag);
+        return new PlaceholderPage(tag, title, icon);
+    }
+
+    private void ForgetPages()
+    {
+        current?.Hidden();
+        current = null;
+        foreach (var page in created.Values)
+        {
+            pages.Remove(page.Root);
+            if (pageActions.GetChildByName(page.Tag) is { } actions)
+            {
+                pageActions.Remove(actions);
+            }
+
+            page.Dispose();
+        }
+
+        created.Clear();
+        nav.UnselectAll();
+    }
+
+    private void SelectFirstPageWhenShown()
+    {
+        if (!ShowsMain) return;
+        if (current?.Tag != Overview)
+        {
+            if (nav.GetSelectedRow() == rows[Overview])
+            {
+                ShowPage(Overview);
+            }
+            else
+            {
+                nav.SelectRow(rows[Overview]);
+            }
+        }
+
+        split.SetShowContent(true);
+    }
+
+    private void ShowsFlowPageChanged()
+    {
+        var showsFlow = services.Shell.ShowsFlowPage;
+        if (showingFlow == showsFlow) return;
+        showingFlow = showsFlow;
+        if (showsFlow)
+        {
+            root.SetVisibleChildName("flow");
+            ForgetPages();
+        }
+        else
+        {
+            SelectFirstPageWhenShown();
+            root.SetVisibleChildName("main");
+        }
+
+        FocusVisibleRoot();
+        PageChanged?.Invoke();
+    }
+
+    private void FocusVisibleRoot()
+    {
+        if (!window.GetVisible()) return;
+        if (!ShowsMain)
+        {
+            flow.Root.ChildFocus(Gtk.DirectionType.TabForward);
+            return;
+        }
+
+        if (split.GetCollapsed() && split.GetShowContent())
+        {
+            if (window.GetFocus()?.IsAncestor(contentPage) != true)
+            {
+                contentPage.ChildFocus(Gtk.DirectionType.TabForward);
+            }
+
+            return;
+        }
+
+        (nav.GetSelectedRow() ?? (Gtk.Widget)nav).GrabFocus();
+    }
+
+    private void UpdatePrimaryAction()
+    {
+        if (services.Status.ShowsCancelAction)
+        {
+            primaryAction.SetLabel(services.Status.CancelActionLabel);
+            primaryAction.RemoveCssClass("suggested-action");
+            primaryAction.SetActionName("app.cancel");
+        }
+        else
+        {
+            primaryAction.SetLabel(Text.CommonBackUpNow);
+            primaryAction.AddCssClass("suggested-action");
+            primaryAction.SetActionName("app.backup-now");
+        }
+    }
+
+    private Completion CurrentCompletion() => new(services.Shell.CompletionTitle, services.Shell.CompletionMessage, services.Shell.CompletionTint);
+
+    private void CompletionChanged() => Apply(completion.Changed(services.Shell.IsCompletionOpen, CurrentCompletion(), window.GetVisible()));
+
+    private void Apply(CompletionStep step)
+    {
+        if (step is CompletionStep.Show or CompletionStep.Dismiss)
+        {
+            var open = completionToast;
+            completionToast = null;
+            open?.Dismiss();
+        }
+
+        if (step == CompletionStep.Show)
+        {
+            ShowCompletion();
+        }
+    }
+
+    private void ShowCompletion()
+    {
+        var shell = services.Shell;
+        var serious = shell.CompletionTint is StatusTint.Caution or StatusTint.Critical;
+        var toast = Adw.Toast.New(shell.CompletionTitle);
+        toast.SetUseMarkup(false);
+        toast.SetCustomTitle(CompletionText(shell.CompletionTitle, shell.CompletionMessage));
+        toast.SetTimeout(serious ? 10u : 5u);
+        toast.SetPriority(serious ? Adw.ToastPriority.High : Adw.ToastPriority.Normal);
+        toast.OnDismissed += (_, _) =>
+        {
+            if (completionToast != toast) return;
+            completionToast = null;
+            completion.Dismissed();
+            services.Shell.IsCompletionOpen = false;
+        };
+        completionToast = toast;
+        toasts.AddToast(toast);
+        A11y.Announce(toasts, shell.CompletionTitle + ". " + shell.CompletionMessage, Gtk.AccessibleAnnouncementPriority.Medium);
+    }
+
+    private static Gtk.Box CompletionText(string title, string message)
+    {
+        var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
+        var heading = ToastLine(title);
+        heading.AddCssClass("heading");
+        text.Append(heading);
+        if (!string.IsNullOrWhiteSpace(message) && message != title)
+        {
+            text.Append(ToastLine(message));
+        }
+
+        return text;
+    }
+
+    private static Gtk.Label ToastLine(string text)
+    {
+        var label = Gtk.Label.New(text);
+        label.SetXalign(0);
+        label.SetWrap(true);
+        label.SetWrapMode(Pango.WrapMode.WordChar);
+        label.SetLines(3);
+        label.SetEllipsize(Pango.EllipsizeMode.End);
+        label.SetMaxWidthChars(60);
+        return label;
     }
 }

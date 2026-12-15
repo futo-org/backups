@@ -11,7 +11,33 @@ mise run lin:run
 mise run lin:check     # build and run the Linux unit tests
 ```
 
-It needs GTK 4.14 and libadwaita 1.5 or newer at runtime (Ubuntu 24.04, Debian 13, Fedora 42 and later).
+It needs GTK 4.14 and libadwaita 1.5 or newer at runtime (Ubuntu 24.04, Debian 13, Fedora 42 and later). The build
+also needs `glib-compile-resources`. `--mock` runs it against the shared mock engine and account, without signing in.
+
+## Screenshots and checks
+
+`scripts/screenshots.sh <out-dir> [scenario-file…]` runs each scenario (default: everything in `scripts/scenarios`) against
+`futo-backups --mock` in its own headless sway session (`dbus-run-session`, `GSK_RENDERER=cairo`, fresh `HOME`, XDG
+directories and `TMPDIR`), and fails when the app logs a GTK critical or warning. `mise run lin:shots <out-dir>` does the
+same with the Native AOT build from `mise run lin:publish`. Set `SCRATCH` to a short directory: Wayland socket paths must
+stay under 108 characters. `scripts/screenshots.sh --check-log <log>` runs only the log check: it prints the first line
+that would fail a scenario and exits non-zero when there is none. `mise run lin:shots-test`, part of `lin:check`, tests it.
+
+A scenario is one line, `name | settings | steps`:
+
+- settings: `size=wide|narrow` (1100×760 or 400×760), `scheme=light|dark`, `contrast=high`, `icons=<theme>` (set in both
+  `settings.ini` and GSettings, which GTK on Wayland prefers),
+  `accent=<colour>`, `tray=yes` (a stand-in StatusNotifierWatcher), `args=<arguments>`, or any `VAR=value`. A comma runs
+  the scenario once per value.
+- steps, separated by `;`: `goto|flow|dialog|state|scroll <value>` (the `debug-*` actions `--mock` adds), `action <name>`,
+  `wait <seconds>`, `shot <name>`, `press <accessible name>`, `absent <accessible name>` (fails while a visible control
+  has that name), `atspi <name>` (dump the accessibility tree; fails on an unnamed control), `key <wtype arguments>` (set `WTYPE` to a wtype binary that is not on `PATH`), `tray dump|click <id>`, `launch <arguments>` (a second instance),
+  `windows <count>`, `alive yes|no`, `close` and `signal <name>`.
+
+`scripts/u2404-check.sh <out-dir> [scenario-file…]` runs the same scenarios in `ubuntu:24.04`, against libadwaita 1.5 and
+GTK 4.14 with the Yaru icons (Breeze for `icons=breeze`), after publishing with Native AOT there. It mounts `DOTNET_ROOT` and `NUGET_PACKAGES` read-only,
+and reuses the helpers and third-party notices that `mise run lin:publish` built here, since the container has neither
+mise nor Go.
 
 ## Where it keeps things
 
@@ -20,3 +46,4 @@ It needs GTK 4.14 and libadwaita 1.5 or newer at runtime (Ubuntu 24.04, Debian 1
 | Settings | `$XDG_CONFIG_HOME/futo-backups/` (`~/.config/futo-backups/`) |
 | restic cache | `$XDG_CACHE_HOME/futo-backups/` (`~/.cache/futo-backups/`) |
 | Sign-in and recovery key | the desktop keyring (Secret Service: GNOME Keyring, KWallet, KeePassXC); without one, `$XDG_STATE_HOME/futo-backups/secrets.json`, readable only by you |
+| Names of keyring items a failed move into the keyring may have left; the next start with a working keyring deletes them | `$XDG_STATE_HOME/futo-backups/keyring-leftovers.json` |

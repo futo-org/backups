@@ -15,17 +15,81 @@
     <RuntimeIdentifiers>linux-x64;linux-arm64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="FutoBackups.Linux.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="GirCore.Adw-1" Version="0.9.0-preview.2" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\FutoBackups.Linux.Platform\FutoBackups.Linux.Platform.csproj" />
+    <ProjectReference Include="..\..\..\desktop-core\src\FutoBackups.Core\FutoBackups.Core.csproj" />
+    <ProjectReference Include="..\..\..\desktop-core\src\FutoBackups.Presentation\FutoBackups.Presentation.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\..\data\icons\**" Link="icons\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
       <_Parameter1>linux</_Parameter1>
     </AssemblyAttribute>
   </ItemGroup>
+
+  <PropertyGroup>
+    <GResourceFile>$(BaseIntermediateOutputPath)org.futo.Backups.gresource</GResourceFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <GResourceInput Include="Resources\**" />
+    <GResourceInput Include="..\..\data\org.futo.Backups.metainfo.xml" />
+    <EmbeddedResource Include="$(GResourceFile)" LogicalName="org.futo.Backups.gresource" />
+  </ItemGroup>
+  <Target Name="CompileGResource" BeforeTargets="BeforeBuild" Inputs="@(GResourceInput)" Outputs="$(GResourceFile)">
+    <MakeDir Directories="$(BaseIntermediateOutputPath)" />
+    <Exec Command="glib-compile-resources --sourcedir=Resources --sourcedir=../../data --target=&quot;$(GResourceFile)&quot; Resources/org.futo.Backups.gresource.xml" />
+    <ItemGroup>
+      <FileWrites Include="$(GResourceFile)" />
+    </ItemGroup>
+  </Target>
+
+  <PropertyGroup>
+    <HelperArch Condition="'$(RuntimeIdentifier)' == 'linux-arm64'">arm64</HelperArch>
+    <HelperArch Condition="'$(RuntimeIdentifier)' == 'linux-x64'">x64</HelperArch>
+    <HelperArch Condition="'$(HelperArch)' == '' And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">arm64</HelperArch>
+    <HelperArch Condition="'$(HelperArch)' == ''">x64</HelperArch>
+  </PropertyGroup>
+
+  <Import Project="..\..\..\desktop-core\Helpers.targets" />
+
+  <Target Name="IncludeHelpers" AfterTargets="BuildHelpers">
+    <ItemGroup>
+      <HelperExecutable Include="$(HelpersDirectory)$(HelperArch)\restic;$(HelpersDirectory)$(HelperArch)\restic-proxy" />
+      <Content Include="@(HelperExecutable)" Link="Helpers\%(HelperExecutable.Filename)%(HelperExecutable.Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+  <PropertyGroup>
+    <NoticesDirectory>$(MSBuildThisFileDirectory)..\..\build\notices\$([MSBuild]::ValueOrDefault('$(RuntimeIdentifier)', '$(HelperArch)'))\</NoticesDirectory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="$(NoticesDirectory)THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="WriteNoticeInputs" AfterTargets="ResolveReferences">
+    <ItemGroup>
+      <NoticePackage Include="@(ReferenceCopyLocalPaths->'%(NuGetPackageId)/%(NuGetPackageVersion)')" Condition="'%(ReferenceCopyLocalPaths.NuGetPackageVersion)' != '' and '%(ReferenceCopyLocalPaths.ReferenceSourceTarget)' != 'ProjectReference'" />
+      <NoticeInput Include="nuget%09$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))$([System.String]::Copy('%(NoticePackage.Identity)').ToLowerInvariant())" Condition="'@(NoticePackage)' != ''" />
+      <NoticeInput Include="go%09$(HelpersDirectory)$(HelperArch)/restic%09$(HelpersDirectory)restic-LICENSE" />
+      <NoticeInput Include="go%09$(HelpersDirectory)$(HelperArch)/restic-proxy" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(NoticesDirectory)inputs.tsv" Lines="@(NoticeInput->Distinct())" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
+  <Target
+    Name="GenerateThirdPartyNotices"
+    AfterTargets="WriteNoticeInputs"
+    Inputs="$(HelpersRepositoryRoot).mise/tasks/generate-licenses;$(NoticesDirectory)inputs.tsv;$(HelpersDirectory)$(HelperArch)/restic;$(HelpersDirectory)$(HelperArch)/restic-proxy;$(HelpersDirectory)restic-LICENSE"
+    Outputs="$(NoticesDirectory)THIRD-PARTY-NOTICES.txt">
+    <Exec Command="mise run generate-licenses &quot;$(NoticesDirectory)inputs.tsv&quot; &quot;$(NoticesDirectory)THIRD-PARTY-NOTICES.txt&quot;" WorkingDirectory="$(HelpersRepositoryRoot)" />
+  </Target>
 </Project>

@@ -35,9 +35,12 @@ internal sealed class FakeEngine : IBackupEngine
 
     public string? StoredKey { get; set; } = EngineFixture.MasterKey;
 
+    public SynchronizationContext? StoredKeyReadContext { get; private set; }
+
     public string? StoredMasterKey()
     {
         KeyReads++;
+        StoredKeyReadContext = SynchronizationContext.Current;
         return StoredKey;
     }
 
@@ -152,7 +155,9 @@ internal sealed class FakeEngine : IBackupEngine
         return ChangeKey();
     }
 
-    public Task<bool> FinishPendingKeyRotationAsync(AppConfig config, CancellationToken cancellation = default) => Task.FromResult(false);
+    public Func<CancellationToken, Task<bool>> FinishRotation { get; set; } = _ => Task.FromResult(false);
+
+    public Task<bool> FinishPendingKeyRotationAsync(AppConfig config, CancellationToken cancellation = default) => FinishRotation(cancellation);
 
     public long? LocalSize { get; set; }
 

@@ -54,13 +54,15 @@ PlatformText.targets           merges Strings/Text.<DesktopPlatform>.resx over T
   NSwag, copy those templates afresh from the new version and reapply the changes.
 - Interface text matches the macOS app word for word, with only platform nouns changed and British spelling.
 - Core and Presentation build once per desktop platform, chosen by the `DesktopPlatform` MSBuild property (default
-  `Windows`; the Linux app sets `AdditionalProperties="DesktopPlatform=Linux"` on its project references). When
+  `Windows`; `packages/linux-app/Directory.Build.targets` passes `DesktopPlatform=Linux` to Core and Presentation,
+  including the references the SDK adds transitively, and drops it from the Linux app's other references). When
   `Strings/Text.<platform>.resx` exists, its values replace the matching `Text.resx` values in that build, so call sites
-  keep using `Text`. Override only keys `Text.resx` defines (the build fails otherwise), keep the same `{0}` placeholders,
-  and give every string that names a Windows thing, or means something only Windows does, a Linux wording in
-  `Text.Linux.resx`. `PlatformTextTests` checks these rules and the text the Linux build of Core embeds. Core's own
-  project references drop the property, so ResticWrapper and YuccaApi build once. A string only the Linux app shows goes
-  into the shared `Text.resx` with the comment `Linux`; Windows leaves it unused.
+  keep using `Text`. Override only keys `Text.resx` defines (the build fails otherwise), keep the same `{0}`
+  placeholders, and give every string that names a Windows thing, or means something only Windows does, a Linux wording
+  in `Text.Linux.resx`. `PlatformTextTests` checks these rules and the text the Linux build of Core embeds. In a
+  non-Windows build, Core's and Presentation's references to the other projects drop the property (Core's directly,
+  `DesktopPlatform.props` for transitive ones), so ResticWrapper and YuccaApi build once and never race on one folder. A
+  string only the Linux app shows goes into the shared `Text.resx` with the comment `Linux`; Windows leaves it unused.
 - No UI framework types here. Front ends reach the platform through `IPlatform` and the other interfaces Core defines,
   and give view models the Presentation services (`IDialogs`, `IPickers`, `IClipboard`, `IBrowser`, `IFileReveal`,
   `IUpdater`, `IAppShell`, `IKeyPrinter`, `IKeyFiles`) through their constructors.

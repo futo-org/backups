@@ -1,0 +1,99 @@
+using FutoBackups.Core.Restic;
+using FutoBackups.Core.State;
+using FutoBackups.Linux.Platform;
+using FutoBackups.Presentation;
+using FutoBackups.ResticWrapper;
+
+namespace FutoBackups.Linux.Dialogs;
+
+public sealed class LinuxDialogs(WindowHost host) : IDialogs
+{
+    public bool IsOpen { get; private set; }
+
+    public bool IsAlertOpen { get; private set; }
+
+    public bool IsBusy => IsOpen || IsAlertOpen;
+
+    public Action? ShowAbout { get; set; }
+
+    public event Action? Closed;
+
+    public bool Present(Adw.Dialog dialog, Action? closed = null)
+    {
+        if (IsBusy || host.Window is not { } window) return false;
+        if (!window.GetVisible())
+        {
+            host.Show();
+        }
+
+        IsOpen = true;
+        dialog.OnClosed += (_, _) =>
+        {
+            IsOpen = false;
+            closed?.Invoke();
+            Closed?.Invoke();
+        };
+        dialog.Present(window);
+        return true;
+    }
+
+    public bool PresentWindow(Gtk.Window dialog)
+    {
+        if (IsBusy || host.Window is not { } window) return false;
+        if (!window.GetVisible())
+        {
+            host.Show();
+        }
+
+        IsOpen = true;
+        dialog.SetTransientFor(window);
+        dialog.SetModal(true);
+        void Unmapped(Gtk.Widget sender, EventArgs args)
+        {
+            dialog.OnUnmap -= Unmapped;
+            IsOpen = false;
+            Closed?.Invoke();
+        }
+
+        dialog.OnUnmap += Unmapped;
+        dialog.Present();
+        return true;
+    }
+
+    public async Task<string> AlertAsync(string heading, string body, IReadOnlyList<AlertResponse> responses, string defaultResponse, string closeResponse)
+    {
+        if (IsAlertOpen) return closeResponse;
+        IsAlertOpen = true;
+        try
+        {
+            return await Alerts.Show(host, heading, body, responses, defaultResponse, closeResponse);
+        }
+        finally
+        {
+            IsAlertOpen = false;
+        }
+    }
+
+    public Task<bool> ConfirmAsync(string title, string body, string confirm, string cancel, ConfirmKind kind = ConfirmKind.Normal) =>
+        Alerts.ConfirmAsync(this, title, body, confirm, cancel, kind);
+
+    public Task ShowWarningsAsync(BackupWarnings warnings) => Task.CompletedTask;
+
+    public Task ShowCloudOnlyAsync(CloudOnlySkip skip) => Task.CompletedTask;
+
+    public Task ShowExclusionsAsync() => Task.CompletedTask;
+
+    public Task ShowChangeRecoveryKeyAsync() => Task.CompletedTask;
+
+    public Task ShowLicencesAsync()
+    {
+        ShowAbout?.Invoke();
+        return Task.CompletedTask;
+    }
+
+    public Task ShowUnlinkAsync() => Task.CompletedTask;
+
+    public Task ShowDeleteBackupAsync() => Task.CompletedTask;
+
+    public Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot) => Task.FromResult<IReadOnlyList<SnapshotEntry>?>(null);
+}

@@ -1,0 +1,64 @@
+.account-card {
+  padding: 10px;
+}
+.alpha-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: alpha(@warning_bg_color, 0.25);
+  letter-spacing: 0.06em;
+}
+.tag-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: alpha(@accent_bg_color, 0.15);
+  color: @accent_color;
+}
+.latest-pill {
+  padding: 0 6px;
+  border-radius: 999px;
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+.snapshot-badge {
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 999px;
+  background-color: alpha(currentColor, 0.1);
+}
+.snapshot-badge.latest {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+.folder-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background-color: alpha(currentColor, 0.08);
+}
+.inline-card {
+  padding: 12px 16px;
+}
+.recovery-key {
+  padding: 20px 16px;
+}
+.key-entry.error {
+  box-shadow: inset 0 0 0 2px @error_color;
+}
+.folders-page .drop-zone {
+  border: 2px dashed alpha(@accent_color, 0.5);
+  border-radius: 12px;
+  background-color: alpha(@accent_bg_color, 0.06);
+  padding: 48px 12px;
+}
+.folders-page:drop(active) .drop-zone {
+  border-color: @accent_color;
+  background-color: alpha(@accent_bg_color, 0.15);
+}
+.folders-page .drop-overlay {
+  border: 2px dashed @accent_color;
+  border-radius: 12px;
+  background-color: alpha(@window_bg_color, 0.92);
+}
+.folder-row {
+  padding: 8px 6px 8px 12px;
+  min-height: 56px;
+}

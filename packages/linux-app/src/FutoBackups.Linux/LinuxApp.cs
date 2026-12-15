@@ -1,26 +1,309 @@
+using System.Runtime.InteropServices;
+
+using FutoBackups.Core.Models;
+using FutoBackups.Core.State;
+using FutoBackups.Core.Status;
+using FutoBackups.Core.Strings;
+using FutoBackups.Linux.Binding;
+using FutoBackups.Linux.Debug;
+using FutoBackups.Linux.Dialogs;
+using FutoBackups.Linux.Platform;
+using FutoBackups.Linux.Platform.Helper;
+using FutoBackups.Linux.Platform.Keyring;
+using FutoBackups.Presentation.Mock;
+
+using Tmds.DBus.Protocol;
+
 namespace FutoBackups.Linux;
 
-public static class LinuxApp
+public sealed class LinuxApp : IDisposable
 {
     public const string Id = "org.futo.Backups";
+    public const string BackgroundArgument = "--background";
+    public const string MockArgument = "--mock";
+    public const string GResourceName = "org.futo.Backups.gresource";
+
+    private readonly Adw.Application application;
+    private readonly bool mock;
+    private readonly WindowHost host = new();
+    private AppServices? services;
+    private MainWindow? window;
+    private Actions? actions;
+    private MockDriver? driver;
+    private uint scheduler;
+    private bool quitting;
+    private bool failedToStart;
+
+    private LinuxApp(bool mock)
+    {
+        this.mock = mock;
+        application = Adw.Application.New(Id, Gio.ApplicationFlags.HandlesCommandLine);
+        application.OnStartup += (_, _) => StartOrQuit();
+        application.OnCommandLine += (_, args) =>
+        {
+            using var commandLine = args.CommandLine;
+            if (!commandLine.GetArguments(out int _).Contains(BackgroundArgument))
+            {
+                ShowWindow();
+            }
+
+            if (Versions.GLib(80))
+            {
+                commandLine.Done();
+            }
+
+            return 0;
+        };
+        application.OnActivate += (_, _) => ShowWindow();
+    }
+
+    public static LinuxApp? Current { get; private set; }
+
+    public LinuxPlatform? Platform => services?.Platform;
 
     public static int Run(string[] args)
     {
-        var application = Adw.Application.New(Id, Gio.ApplicationFlags.HandlesCommandLine);
-        MainWindow? window = null;
+        RegisterResources();
+        Current = new LinuxApp(args.Contains(MockArgument));
+        var status = Current.application.RunWithSynchronizationContext([Environment.ProcessPath ?? Id, .. args]);
+        return Current.failedToStart ? 1 : status;
+    }
 
-        application.OnStartup += (_, _) =>
+    public static void OnSignal(PosixSignalContext context)
+    {
+        if (Current is not { Platform: { } platform } app) return;
+        context.Cancel = true;
+        platform.Post(app.QuitApp);
+    }
+
+    public void ShowWindow()
+    {
+        if (window is null || quitting) return;
+        if (services?.Tray is { ActivationToken: { } token } tray)
         {
-            AppIcons.Register();
-        };
+            tray.ActivationToken = null;
+            window.Window.SetStartupId(token);
+        }
 
-        application.OnCommandLine += (_, _) =>
+        window.Window.Present();
+        window.WindowShown();
+    }
+
+    public void ShowAbout()
+    {
+        if (services is null || services.Dialogs.IsBusy) return;
+        services.Dialogs.Present(AboutDialog.Create(services));
+    }
+
+    public void ShowShortcuts()
+    {
+        if (services is null || services.Dialogs.IsBusy) return;
+        ShortcutsDialog.Present(services.Dialogs);
+    }
+
+    public void RequestQuit()
+    {
+        if (services is null) return;
+        if (services.Status.ShowsCancelAction)
         {
-            window ??= new MainWindow(application);
-            window.Present();
-            return 0;
-        };
+            ShowWindow();
+            _ = Guard.Task(QuitAfterConfirmingAsync(services.Dialogs, services.Status.IsRestoring));
+        }
+        else if (services.Model.Activity == ActivityPhase.ChangingRecoveryKey)
+        {
+            ShowWindow();
+            _ = Guard.Task(Alerts.NoticeAsync(services.Dialogs, Text.CommonAppName, Text.ErrorKeyChangeRunning, Text.CommonClose));
+        }
+        else
+        {
+            QuitApp();
+        }
+    }
 
-        return application.RunWithSynchronizationContext(args);
+    public void QuitApp() => _ = Guard.Task(QuitAppAsync());
+
+    public void Dispose()
+    {
+        actions?.Dispose();
+        driver?.Dispose();
+        window?.Dispose();
+    }
+
+    private static void RegisterResources()
+    {
+        using var stream = typeof(LinuxApp).Assembly.GetManifestResourceStream(GResourceName);
+        if (stream is null) return;
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        Gio.Functions.ResourcesRegister(Gio.Resource.NewFromData(GLib.Bytes.New(buffer.ToArray())));
+    }
+
+    private void StartOrQuit()
+    {
+        application.Hold();
+        try
+        {
+            Start();
+        }
+        catch (Exception error)
+        {
+            failedToStart = true;
+            quitting = true;
+            Guard.LogCrash(error);
+            Console.Error.WriteLine($"futo-backups could not start: {error.Message}");
+            services?.Platform.Dispose();
+            application.Release();
+            application.Quit();
+        }
+    }
+
+    private void Start()
+    {
+        var main = SynchronizationContext.Current ?? throw new InvalidOperationException("GirCore did not install the main-loop synchronization context");
+        Bindings.MainThreadId = Environment.CurrentManagedThreadId;
+        Gtk.Window.SetDefaultIconName(Id);
+        AppIcons.Register();
+        var directories = XdgDirectories.Current();
+        var platform = new LinuxPlatform(main, application, host, () => services?.Status.StatusTitle ?? Text.CommonAppName, directories, DBusConnection.System);
+        LinuxSecretStore? secrets = null;
+        AppModel model;
+        if (mock)
+        {
+            model = MockServices.Model(platform);
+        }
+        else
+        {
+            (model, secrets) = Composition.RealModel(platform, directories, DBusConnection.Session);
+        }
+
+        Guard.Attach(model, main);
+        var known = LinuxKnownFolders.Load(directories);
+        services = AppServices.Create(model, platform, application, host, known, secrets?.Storage ?? SecretStorage.Keyring, tag => window?.RevealPage(tag), RequestQuit, () => StartAsync(model, secrets));
+        platform.Open = url =>
+        {
+            services.Browser.Open(url);
+            return Task.CompletedTask;
+        };
+        services.Dialogs.ShowAbout = ShowAbout;
+        window = new MainWindow(application, services);
+        host.Window = window.Window;
+        host.Show = ShowWindow;
+        window.Window.OnCloseRequest += (_, _) => CloseRequested();
+        actions = Actions.Register(application, window, services, this);
+        window.PageChanged += actions.Refresh;
+        if (mock)
+        {
+            driver = MockDriver.Register(application, window, services, this);
+        }
+
+        services.Tray = TrayController.Start(services, DBusAddress.Session, ShowWindow, RequestQuit);
+        _ = Guard.Task(StartAsync(model, secrets));
+        _ = Guard.Task(ReadHelperVersionAsync(services));
+    }
+
+    private async Task StartAsync(AppModel model, LinuxSecretStore? secrets)
+    {
+        if (secrets is not null)
+        {
+            await secrets.PrepareAsync([SecretKey.AccessToken, SecretKey.MasterKey, SecretKey.PendingKeyRotation]);
+            if (quitting || services is null) return;
+            services.SecretStorage = secrets.Storage;
+        }
+
+        try
+        {
+            await model.StartAsync();
+        }
+        finally
+        {
+            secrets?.EndStartup();
+            StartTicking(model);
+        }
+
+        if (model.SessionLoaded)
+        {
+            model.Tick();
+        }
+    }
+
+    private void StartTicking(AppModel model)
+    {
+        if (scheduler != 0 || quitting || services is null || !model.SessionLoaded) return;
+        services.Platform.StartReportingMachineChanges();
+        var updater = services.Updater;
+        scheduler = GLib.Functions.TimeoutAddSeconds(GLib.Constants.PRIORITY_DEFAULT, 60, Guard.Source(
+            () =>
+            {
+                model.Tick();
+                updater.MaybeCheckInBackground(DateTimeOffset.Now);
+                return true;
+            },
+            keepAfterError: true));
+    }
+
+    private static async Task ReadHelperVersionAsync(AppServices services)
+    {
+        var helper = new SnapshotHelper(DBusConnection.System);
+        try
+        {
+            services.HelperVersion = await helper.IsAvailableAsync() ? await helper.VersionAsync() : null;
+        }
+        catch (DBusExceptionBase)
+        {
+            services.HelperVersion = null;
+        }
+    }
+
+    private bool CloseRequested()
+    {
+        if (services is null) return false;
+        if (services.Shell.ShowsFlowPage && !services.Tray!.IsRegistered && services.Model.Activity is null)
+        {
+            RequestQuit();
+            return true;
+        }
+
+        return false;
+    }
+
+    private async Task QuitAfterConfirmingAsync(LinuxDialogs dialogs, bool restoring)
+    {
+        if (await Alerts.QuitWhileRunningAsync(dialogs, restoring))
+        {
+            QuitApp();
+        }
+    }
+
+    private async Task QuitAppAsync()
+    {
+        if (quitting || services is null || window is null) return;
+        quitting = true;
+        if (scheduler != 0)
+        {
+            GLib.Functions.SourceRemove(scheduler);
+            scheduler = 0;
+        }
+
+        window.Window.SetVisible(false);
+        if (services.Tray is { } tray)
+        {
+            await tray.DisposeAsync();
+        }
+
+        try
+        {
+            await services.Model.ShutDownAsync();
+        }
+        finally
+        {
+            services.Platform.Dispose();
+            var toplevel = window.Window;
+            Dispose();
+            toplevel.SetHideOnClose(false);
+            toplevel.Destroy();
+            Guard.Detach();
+            application.Release();
+            application.Quit();
+        }
     }
 }

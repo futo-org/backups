@@ -11,9 +11,14 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\FutoBackups.Linux.Platform\FutoBackups.Linux.Platform.csproj" />
+    <ProjectReference Include="..\..\src\FutoBackups.Linux\FutoBackups.Linux.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\data\*.desktop;..\..\data\*.service" Link="data\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">

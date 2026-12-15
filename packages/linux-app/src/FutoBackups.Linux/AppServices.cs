@@ -1,0 +1,74 @@
+using CommunityToolkit.Mvvm.Input;
+
+using FutoBackups.Core.Models;
+using FutoBackups.Linux.Dialogs;
+using FutoBackups.Linux.Platform;
+using FutoBackups.Linux.Platform.Keyring;
+using FutoBackups.Presentation.ViewModels;
+
+namespace FutoBackups.Linux;
+
+public sealed class AppServices
+{
+    private AppServices(AppModel model, LinuxPlatform platform, Adw.Application application, WindowHost host, LinuxKnownFolders knownFolders, SecretStorage secretStorage, Action<string> revealPage, Action quit, Func<Task> startAgain)
+    {
+        Model = model;
+        Platform = platform;
+        Application = application;
+        Host = host;
+        KnownFolders = knownFolders;
+        SecretStorage = secretStorage;
+        Dialogs = new LinuxDialogs(host);
+        Pickers = new GtkPickers(host, knownFolders);
+        Clipboard = new GdkClipboard();
+        Browser = new GtkBrowser(application, host);
+        FileReveal = new GtkFileReveal(host);
+        Updater = new LinuxUpdater(model);
+        AppShell = new LinuxAppShell(revealPage, quit);
+        KeyFiles = new LinuxKeyFiles();
+        Status = new StatusViewModel(model, Dialogs, AppShell);
+        Shell = new ShellViewModel(model);
+        RetryStart = new AsyncRelayCommand(startAgain);
+    }
+
+    public AppModel Model { get; }
+
+    public LinuxPlatform Platform { get; }
+
+    public Adw.Application Application { get; }
+
+    public WindowHost Host { get; }
+
+    public LinuxDialogs Dialogs { get; }
+
+    public GtkPickers Pickers { get; }
+
+    public GdkClipboard Clipboard { get; }
+
+    public GtkBrowser Browser { get; }
+
+    public GtkFileReveal FileReveal { get; }
+
+    public LinuxUpdater Updater { get; }
+
+    public LinuxAppShell AppShell { get; }
+
+    public LinuxKnownFolders KnownFolders { get; }
+
+    public LinuxKeyFiles KeyFiles { get; }
+
+    public StatusViewModel Status { get; }
+
+    public ShellViewModel Shell { get; }
+
+    public IAsyncRelayCommand RetryStart { get; }
+
+    public SecretStorage SecretStorage { get; set; }
+
+    public TrayController? Tray { get; set; }
+
+    public string? HelperVersion { get; set; }
+
+    public static AppServices Create(AppModel model, LinuxPlatform platform, Adw.Application application, WindowHost host, LinuxKnownFolders knownFolders, SecretStorage secretStorage, Action<string> revealPage, Action quit, Func<Task> startAgain) =>
+        new(model, platform, application, host, knownFolders, secretStorage, revealPage, quit, startAgain);
+}

@@ -31,6 +31,8 @@ public sealed partial class AppModel
     private CancellationTokenSource? backupDeletion;
     private CancellationTokenSource? unlocks;
     private Task unlocksSettled = Task.CompletedTask;
+    private CancellationTokenSource? startupRotation;
+    private Task startupRotationSettled = Task.CompletedTask;
 
     private enum UnlockKind
     {
@@ -803,7 +805,7 @@ public sealed partial class AppModel
 
     public void Dispose()
     {
-        foreach (var source in new[] { operation, login, storedKeyChecks, backupDeletion, unlocks })
+        foreach (var source in new[] { operation, login, storedKeyChecks, backupDeletion, unlocks, startupRotation })
         {
             source?.Dispose();
         }
@@ -1020,16 +1022,21 @@ public sealed partial class AppModel
     {
         if (engine is null || operationTask is not null) return;
         var generation = sessionGeneration;
+        var snapshot = Config;
+        var cancellation = startupRotation = new CancellationTokenSource();
+        var finishing = Task.Run(() => engine.FinishPendingKeyRotationAsync(snapshot, cancellation.Token));
+        startupRotationSettled = finishing;
         try
         {
-            await engine.FinishPendingKeyRotationAsync(Config);
+            await finishing;
         }
         catch (Exception)
         {
         }
 
         if (generation != sessionGeneration || HasMasterKey) return;
-        if (engine.StoredMasterKey() is not null)
+        var stored = await Task.Run(engine.StoredMasterKey);
+        if (generation == sessionGeneration && stored is not null)
         {
             HasMasterKey = true;
         }
@@ -1114,7 +1121,9 @@ public sealed partial class AppModel
         login = null;
         unlocks?.Cancel();
         unlocks = null;
-        var running = Task.WhenAll(operationTask ?? Task.CompletedTask, unlocksSettled);
+        startupRotation?.Cancel();
+        startupRotation = null;
+        var running = Task.WhenAll(operationTask ?? Task.CompletedTask, unlocksSettled, startupRotationSettled);
         operation?.Cancel();
         try
         {

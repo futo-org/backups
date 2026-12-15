@@ -10,6 +10,8 @@ public enum UserDirectory
     Music,
     Pictures,
     Videos,
+    Templates,
+    PublicShare,
 }
 
 public sealed class UserDirectories
@@ -22,6 +24,8 @@ public sealed class UserDirectories
         [UserDirectory.Music] = "Music",
         [UserDirectory.Pictures] = "Pictures",
         [UserDirectory.Videos] = "Videos",
+        [UserDirectory.Templates] = "Templates",
+        [UserDirectory.PublicShare] = "Public",
     };
 
     private readonly string home;
@@ -36,7 +40,14 @@ public sealed class UserDirectories
     public static UserDirectories Load(XdgDirectories directories)
     {
         var file = Path.Combine(directories.Config, "user-dirs.dirs");
-        return Parse(directories.Home, File.Exists(file) ? File.ReadAllText(file) : string.Empty);
+        try
+        {
+            return Parse(directories.Home, File.Exists(file) ? File.ReadAllText(file) : string.Empty);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return Parse(directories.Home, string.Empty);
+        }
     }
 
     public static UserDirectories Parse(string home, string userDirsFile)

@@ -1,0 +1,12 @@
+<Project>
+  <Target Name="PassDesktopPlatformToSharedProjects" AfterTargets="IncludeTransitiveProjectReferences">
+    <ItemGroup>
+      <ProjectReference Condition="'%(ProjectReference.Filename)' == 'FutoBackups.Core' Or '%(ProjectReference.Filename)' == 'FutoBackups.Presentation'">
+        <AdditionalProperties>DesktopPlatform=Linux</AdditionalProperties>
+      </ProjectReference>
+      <ProjectReference Condition="'%(ProjectReference.Filename)' != 'FutoBackups.Core' And '%(ProjectReference.Filename)' != 'FutoBackups.Presentation'">
+        <GlobalPropertiesToRemove>%(ProjectReference.GlobalPropertiesToRemove);DesktopPlatform</GlobalPropertiesToRemove>
+      </ProjectReference>
+    </ItemGroup>
+  </Target>
+</Project>

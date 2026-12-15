@@ -28,8 +28,10 @@ reader would otherwise miss; these are rare. Re-read your diff and delete every 
 src/FutoBackups.Linux/            GTK app (thin; logic stays in packages/desktop-core)
 src/FutoBackups.Linux.Platform/   Linux services with no GTK dependency: XDG paths, keyring, logind, UPower,
                                   NetworkManager, USB devices, autostart; fully unit-tested
+  Resources/                      the GResource: style.css and the symbolic icons the icon themes don't ship
 tests/FutoBackups.Linux.Tests/
-data/icons/                       symbolic icons the icon themes don't ship, found through the icon theme search path
+data/                             desktop entry and its D-Bus activation service, AppStream metainfo, app and tray icons (hicolor)
+scripts/                          headless screenshot, AT-SPI and tray harness, and the Ubuntu 24.04 check (README)
 ```
 
 ## Rules
@@ -44,3 +46,8 @@ data/icons/                       symbolic icons the icon themes don't ship, fou
 - Keyboard access everywhere, with accessible labels on every control. No emoji or text glyphs as icons.
 - Inject time, sleep, D-Bus connections, file locations and process launchers; tests never touch the real session
   bus, system bus or keyring.
+- Pages, widgets and dialogs are plain classes that own their widget tree; the only GObject subclass is `RowObject`.
+  Every view-model subscription goes through a `Bindings` bag, every row and label shows plain text (`Rows`,
+  `Markup.Plain`), icons come from `LinuxIcons`, and any API newer than GTK 4.14 or libadwaita 1.5 sits behind
+  `Versions`.
+- Check UI changes with `scripts/screenshots.sh` on this system and `scripts/u2404-check.sh` (README).
