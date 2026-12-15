@@ -2188,6 +2188,27 @@
             "description": "When usage starts being charged, in UTC",
             "nullable": true
           },
+          "started": {
+            "type": "boolean",
+            "description": "Whether usage is being charged"
+          },
+          "pricePerTerabyteMonth": {
+            "type": "string",
+            "description": "Price per terabyte-month, in cents/minor unit.",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "description": "Currency of the price and the minimum charge",
+            "nullable": true
+          },
+          "minimumCharge": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Minimum required charge, in cents/minor unit.",
+            "nullable": true
+          },
           "gracePeriodDays": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -2409,6 +2430,10 @@
           "enabled",
           "required",
           "startsAt",
+          "started",
+          "pricePerTerabyteMonth",
+          "currency",
+          "minimumCharge",
           "gracePeriodDays",
           "retentionDays",
           "rejoinWaitDays",

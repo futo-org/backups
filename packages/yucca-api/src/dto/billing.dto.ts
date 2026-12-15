@@ -123,6 +123,10 @@ const BillingSchema = z
     enabled: z.boolean().describe('Whether this deployment takes payments'),
     required: z.boolean().describe('Whether new backups need an active subscription'),
     startsAt: isoDatetimeToDate.nullable().describe('When usage starts being charged, in UTC'),
+    started: z.boolean().describe('Whether usage is being charged'),
+    pricePerTerabyteMonth: z.string().nullable().describe('Price per terabyte-month, in cents/minor unit.'),
+    currency: z.string().nullable().describe('Currency of the price and the minimum charge'),
+    minimumCharge: z.int().nullable().describe('Minimum required charge, in cents/minor unit.'),
     gracePeriodDays: z.int().describe('How long backups continue after a failed payment'),
     retentionDays: z.int().describe('How long data is kept after a subscription ends'),
     rejoinWaitDays: z

@@ -122,6 +122,14 @@ export type BillingDto = {
     required: boolean;
     /** When usage starts being charged, in UTC */
     startsAt: string | null;
+    /** Whether usage is being charged */
+    started: boolean;
+    /** Price per terabyte-month, in cents/minor unit. */
+    pricePerTerabyteMonth: string | null;
+    /** Currency of the price and the minimum charge */
+    currency: string | null;
+    /** Minimum required charge, in cents/minor unit. */
+    minimumCharge: number | null;
     /** How long backups continue after a failed payment */
     gracePeriodDays: number;
     /** How long data is kept after a subscription ends */

@@ -1,4 +1,5 @@
 import { FAMILY_REJOIN_WAIT_DAYS, FeatureFlags } from '@common/server';
+import { LoggerRepository } from '@common/server/otel';
 import { ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { BILLING_GRACE_PERIOD_DAYS, BILLING_RETENTION_DAYS } from 'src/constants.js';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
@@ -6,7 +7,7 @@ import { BillingDto, BillingUsageDto } from 'src/dto/billing.dto.js';
 import { env } from 'src/env.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
-import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
+import { BillingProviderRepository, ProviderCurrentPrice } from 'src/repositories/billingProvider.repository.js';
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
@@ -30,6 +31,7 @@ export class BillingService {
     private readonly usage: BillingUsageRepository,
     private readonly provider: BillingProviderRepository,
     private readonly users: UserRepository,
+    private readonly logger: LoggerRepository,
   ) {}
 
   ensureEnabled() {
@@ -51,11 +53,24 @@ export class BillingService {
     const payer = payerId === userId ? undefined : await this.users.getById(payerId);
     const activeBackups = payerId === userId ? await this.billingAccounts.countBackups(userId) : 0;
     const payerSubscription = payer ? await this.subscriptions.getLatestSubscriptionByUser(payerId) : undefined;
+    let price: ProviderCurrentPrice | undefined;
+
+    if (this.provider.isEnabled()) {
+      try {
+        price = await this.provider.getCurrentPrice();
+      } catch (error) {
+        this.logger.error(error, 'Billing shows no price until the current price can be read');
+      }
+    }
 
     return {
       enabled: this.provider.isEnabled(),
       required: isBillingRequired(),
       startsAt: env.BILLING_STARTS_AT,
+      started: env.BILLING_STARTS_AT !== null && env.BILLING_STARTS_AT <= new Date(),
+      pricePerTerabyteMonth: price?.perTerabyteMonth ?? null,
+      currency: price?.currency ?? null,
+      minimumCharge: price ? env.BILLING_MINIMUM_CHARGE : null,
       gracePeriodDays: BILLING_GRACE_PERIOD_DAYS,
       retentionDays: BILLING_RETENTION_DAYS,
       rejoinWaitDays: FAMILY_REJOIN_WAIT_DAYS,
