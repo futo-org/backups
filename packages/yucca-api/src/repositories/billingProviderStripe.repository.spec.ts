@@ -504,19 +504,35 @@ describe(BillingProviderStripeRepository.name, () => {
     expect(Math.round(Number(unitAmountDecimal) * 1024 * 1024)).toBe(1337);
   });
 
-  it('reads the price new subscriptions pay from Stripe once', async () => {
-    const perTerabyteMonth = '1337.5';
-    const fetch = respond({
+  it('reads the price new subscriptions pay from Stripe on every call, so a change shows straight away', async () => {
+    const price = {
       id: 'price_1',
       currency: 'usd',
-      unit_amount_decimal: perTerabyteMonth,
+      unit_amount_decimal: '1337.5',
       product: { unit_label: 'TB-month' },
-    });
+    };
+    const fetch = respond(price);
     const repository = new BillingProviderStripeRepository();
 
-    await repository.getCurrentPrice();
+    await expect(repository.getCurrentPrice()).resolves.toEqual({ perTerabyteMonth: '1337.5', currency: 'usd' });
+    fetch.mockImplementation(() => Promise.resolve(Response.json({ ...price, unit_amount_decimal: '1500' })));
 
-    await expect(repository.getCurrentPrice()).resolves.toEqual({ perTerabyteMonth, currency: 'usd' });
-    expect(fetch).toHaveBeenCalledTimes(1);
+    await expect(repository.getCurrentPrice()).resolves.toEqual({ perTerabyteMonth: '1500', currency: 'usd' });
+    expect(new URL(String(fetch.mock.calls[0][0])).pathname).toBe('/v1/prices/price_1');
+  });
+
+  it('reads the price a subscription is on, not the one new subscriptions pay', async () => {
+    const fetch = respond({
+      id: 'price_old',
+      currency: 'eur',
+      unit_amount_decimal: '999',
+      product: { unit_label: 'TB-month' },
+    });
+
+    await expect(new BillingProviderStripeRepository().getCurrentPrice('price_old')).resolves.toEqual({
+      perTerabyteMonth: '999',
+      currency: 'eur',
+    });
+    expect(new URL(String(fetch.mock.calls[0][0])).pathname).toBe('/v1/prices/price_old');
   });
 });

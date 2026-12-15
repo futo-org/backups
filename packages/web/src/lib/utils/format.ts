@@ -12,12 +12,23 @@ export const formatShortDate = (iso: string) =>
     timeZone: 'UTC',
   });
 
-export const formatMoney = (minorUnits: number, currency: string) => {
-  const format = new Intl.NumberFormat(getLocale(), {
+const currencyFormat = (currency: string, options?: Intl.NumberFormatOptions) =>
+  new Intl.NumberFormat(getLocale(), {
     style: 'currency',
     currency: currency.toUpperCase(),
+    ...options,
   });
-  const { maximumFractionDigits = 2 } = format.resolvedOptions();
 
-  return format.format(minorUnits / 10 ** maximumFractionDigits);
+const minorUnitDigits = (currency: string) =>
+  currencyFormat(currency).resolvedOptions().maximumFractionDigits ?? 2;
+
+export const formatMoney = (minorUnits: number, currency: string) =>
+  currencyFormat(currency).format(minorUnits / 10 ** minorUnitDigits(currency));
+
+export const formatUnitPrice = (minorUnits: string, currency: string) => {
+  const digits = minorUnitDigits(currency);
+
+  return currencyFormat(currency, {
+    maximumFractionDigits: digits + 2,
+  }).format(Number(minorUnits) / 10 ** digits);
 };

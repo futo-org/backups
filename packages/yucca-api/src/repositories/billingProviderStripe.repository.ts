@@ -310,8 +310,8 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
     };
   }
 
-  async getCurrentPrice(): Promise<ProviderCurrentPrice> {
-    const price = await this.getConfiguredPrice();
+  async getCurrentPrice(providerPriceId = env.STRIPE_PRICE_ID): Promise<ProviderCurrentPrice> {
+    const price = await this.retrievePrice(providerPriceId);
 
     return {
       perTerabyteMonth: String(price.unit_amount_decimal ?? price.unit_amount ?? 0),

@@ -57,7 +57,7 @@ export class BillingService {
 
     if (this.provider.isEnabled()) {
       try {
-        price = await this.provider.getCurrentPrice();
+        price = await this.provider.getCurrentPrice(isOpen(subscription) ? subscription.providerPriceId : undefined);
       } catch (error) {
         this.logger.error(error, 'Billing shows no price until the current price can be read');
       }
@@ -71,6 +71,7 @@ export class BillingService {
       pricePerTerabyteMonth: price?.perTerabyteMonth ?? null,
       currency: price?.currency ?? null,
       minimumCharge: price ? env.BILLING_MINIMUM_CHARGE : null,
+      minimumMegabyteMonths: env.BILLING_MINIMUM_MEGABYTE_MONTHS,
       gracePeriodDays: BILLING_GRACE_PERIOD_DAYS,
       retentionDays: BILLING_RETENTION_DAYS,
       rejoinWaitDays: FAMILY_REJOIN_WAIT_DAYS,

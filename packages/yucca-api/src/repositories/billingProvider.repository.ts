@@ -172,7 +172,7 @@ export abstract class BillingProviderRepository {
 
   abstract getPrice(providerPriceId: string): Promise<ProviderPrice>;
 
-  abstract getCurrentPrice(): Promise<ProviderCurrentPrice>;
+  abstract getCurrentPrice(providerPriceId?: string): Promise<ProviderCurrentPrice>;
 
   abstract reportUsage(report: ProviderUsageReport): Promise<void>;
 
