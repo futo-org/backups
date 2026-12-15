@@ -1181,6 +1181,51 @@ public class AppModelTests
     }
 
     [Fact]
+    public async Task AScheduledBackupTheServerFailsNotifiesThatTheServerHadAProblem()
+    {
+        var world = new AppWorld();
+        world.Engine.Backup = _ => Task.FromResult(new RunRecord { Status = BackupStatus.Failed, Message = ErrorMessage.ResticText("Fatal: unexpected HTTP response (500): 500 Internal Server Error", "futo.cloud") });
+        var model = await world.SignedInAsync();
+        model.UpdateConfig(config => config with { ScheduleAnchor = DateTimeOffset.Now.AddDays(-2), LastRun = null });
+
+        model.Tick();
+        await Task.Yield();
+
+        var notice = Assert.Single(world.Platform.Notices);
+        Assert.StartsWith(string.Format(CultureInfo.CurrentCulture, Text.NotificationServerProblem, model.Config.ServerName()), notice.Body);
+    }
+
+    [Fact]
+    public async Task AScheduledBackupThatFindsNoServerAtTheAddressNotifiesThatTheServerHadAProblem()
+    {
+        var world = new AppWorld();
+        world.Engine.Backup = _ => Task.FromResult(new RunRecord { Status = BackupStatus.Failed, Message = ErrorMessage.Text(new DiscoveryException(DiscoveryProblem.NotAServer, "no discovery document"), "futo.cloud") });
+        var model = await world.SignedInAsync();
+        model.UpdateConfig(config => config with { ScheduleAnchor = DateTimeOffset.Now.AddDays(-2), LastRun = null });
+
+        model.Tick();
+        await Task.Yield();
+
+        var notice = Assert.Single(world.Platform.Notices);
+        Assert.StartsWith(string.Format(CultureInfo.CurrentCulture, Text.NotificationServerProblem, model.Config.ServerName()), notice.Body);
+    }
+
+    [Fact]
+    public async Task AScheduledBackupThatFailsOnThisPcNotifiesThatThePcHadAProblem()
+    {
+        var world = new AppWorld();
+        world.Engine.Backup = _ => Task.FromException<RunRecord>(new UnauthorizedAccessException("denied"));
+        var model = await world.SignedInAsync();
+        model.UpdateConfig(config => config with { ScheduleAnchor = DateTimeOffset.Now.AddDays(-2), LastRun = null });
+
+        model.Tick();
+        await Task.Yield();
+
+        var notice = Assert.Single(world.Platform.Notices);
+        Assert.StartsWith(Text.NotificationLocalProblem, notice.Body);
+    }
+
+    [Fact]
     public async Task ResticRejectingTheTokenSignsOutWhenTheServerRejectsTheSessionToo()
     {
         var world = new AppWorld();
@@ -1358,10 +1403,10 @@ public class AppModelTests
     }
 
     [Theory]
-    [InlineData(ConnectionFailure.Unreachable)]
-    [InlineData(ConnectionFailure.Unavailable)]
-    [InlineData(ConnectionFailure.Offline)]
-    public async Task ABackupThatCouldNotReachTheServerEndsWithTheOfflineTitle(ConnectionFailure failure)
+    [InlineData(ConnectionFailure.Unreachable, "Backups are offline")]
+    [InlineData(ConnectionFailure.Unavailable, "Last backup failed")]
+    [InlineData(ConnectionFailure.Offline, "Backups are offline")]
+    public async Task AConnectionFailureUsesTheSameTitleInCompletionAndStatus(ConnectionFailure failure, string title)
     {
         var world = new AppWorld();
         world.Engine.Backup = _ => Task.FromResult(new RunRecord { StartedAt = DateTimeOffset.Now, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Failed, Message = failure.Message("futo.cloud") });
@@ -1370,7 +1415,7 @@ public class AppModelTests
         model.BackUpNow();
         await Task.Yield();
 
-        Assert.Equal("Backups are offline", model.Completion?.Title);
+        Assert.Equal(title, model.Completion?.Title);
         Assert.Equal(model.Status.Title, model.Completion?.Title);
         Assert.Equal(StatusTint.Critical, model.Completion?.Tint);
     }

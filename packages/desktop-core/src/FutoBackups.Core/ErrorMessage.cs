@@ -74,15 +74,9 @@ public static partial class ConnectionFailures
 
     public static bool IsTransient(Exception error) => From(error) is ConnectionFailure.Unreachable;
 
-    public static bool IsOffline(string? message) => message is not null && Enum.GetValues<ConnectionFailure>().Any(failure => failure != ConnectionFailure.Insecure && failure.IsProducedBy(message));
+    public static bool IsOffline(string? message) => message is not null && Enum.GetValues<ConnectionFailure>().Any(failure => failure is not (ConnectionFailure.Insecure or ConnectionFailure.Unavailable) && failure.IsProducedBy(message));
 
-    public static bool IsProducedBy(this ConnectionFailure failure, string message)
-    {
-        const string Marker = "\0";
-        var parts = failure.Message(Marker).Split(Marker);
-        if (parts.Length != 2) return message == parts[0];
-        return message.Length > parts[0].Length + parts[1].Length && message.StartsWith(parts[0], StringComparison.Ordinal) && message.EndsWith(parts[1], StringComparison.Ordinal);
-    }
+    public static bool IsProducedBy(this ConnectionFailure failure, string message) => ErrorMessage.IsFormattedFrom(message, server => failure.Message(server));
 }
 
 public static partial class ErrorMessage
@@ -119,11 +113,33 @@ public static partial class ErrorMessage
             YuccaApiException { StatusCode: 401 } => SessionExpired,
             YuccaApiException api => ServerStatusText(api.StatusCode),
             _ when ConnectionFailures.From(error) is { } failure => failure.Message(server),
+            _ when IsUnreadableResponse(error) => Strings.Text.ErrorCouldNotReadResponse,
             UnauthorizedAccessException => string.Format(CultureInfo.CurrentCulture, Strings.Text.ErrorLocalAccessDenied, error.Message),
             IOException { HResult: unchecked((int)0x80070070) or unchecked((int)0x80070027) } => Strings.Text.ErrorDiskFull,
             IOException or Win32Exception => string.Format(CultureInfo.CurrentCulture, Strings.Text.ErrorLocalProblem, error.Message),
             _ => error.Message,
         };
+    }
+
+    internal static bool IsUnreadableResponse(Exception error) => error is HttpRequestException { HttpRequestError: HttpRequestError.InvalidResponse or HttpRequestError.ResponseEnded } or HttpIOException { HttpRequestError: HttpRequestError.InvalidResponse or HttpRequestError.ResponseEnded };
+
+    internal static bool IsFormattedFrom(string message, string template) =>
+        IsFormattedFrom(message, detail => string.Format(CultureInfo.CurrentCulture, template, detail));
+
+    internal static bool IsFormattedFrom(string message, Func<string, string> format)
+    {
+        const string Marker = "\0";
+        var parts = format(Marker).Split(Marker);
+        if (parts.Length != 2) return message == parts[0];
+        return message.Length > parts[0].Length + parts[1].Length && message.StartsWith(parts[0], StringComparison.Ordinal) && message.EndsWith(parts[1], StringComparison.Ordinal);
+    }
+
+    internal static bool IsResticServerError(string message) => ResticHttpStatus().IsMatch(message);
+
+    internal static bool IsResticLocalProblem(string message)
+    {
+        var lowered = message.ToLowerInvariant();
+        return DiskFullPhrases.Any(lowered.Contains) || AccessDeniedPhrases.Any(lowered.Contains);
     }
 
     public static string ResticText(string message, string server)
