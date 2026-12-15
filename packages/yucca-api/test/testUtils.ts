@@ -306,6 +306,14 @@ export const testUtils = {
     throw new Error('no query is waiting on a lock');
   },
 
+  expireTicket: (id: string) => {
+    return getDb()
+      .updateTable('tickets')
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where('id', '=', id)
+      .execute();
+  },
+
   getPendingTicket: (repositoryId: string) => {
     return getDb()
       .selectFrom('tickets')
