@@ -27,7 +27,7 @@ public enum UploadLimitError
     TooLarge,
 }
 
-public sealed class UploadLimitException(UploadLimitError error) : Exception(UploadLimit.Message(error))
+public sealed class UploadLimitException(UploadLimitError error) : PlainMessageException(UploadLimit.Message(error))
 {
     public UploadLimitError Error { get; } = error;
 }
@@ -65,7 +65,7 @@ public readonly record struct ClockTime(int Hour, int Minute)
     public string Text => $"{Hour:00}:{Minute:00}";
 }
 
-public sealed class QuietHoursException() : Exception(Strings.Text.SettingsQuietHoursSame);
+public sealed class QuietHoursException() : PlainMessageException(Strings.Text.SettingsQuietHoursSame);
 
 public sealed record QuietHours
 {

@@ -18,7 +18,7 @@ public enum RetentionInputError
     NoRules,
 }
 
-public sealed class RetentionInputException(RetentionInputError error) : Exception(Retention.Message(error))
+public sealed class RetentionInputException(RetentionInputError error) : PlainMessageException(Retention.Message(error))
 {
     public RetentionInputError Error { get; } = error;
 }

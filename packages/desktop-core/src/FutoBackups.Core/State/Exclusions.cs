@@ -13,7 +13,7 @@ public enum ExclusionError
 }
 
 public sealed class ExclusionException(ExclusionError error)
-    : Exception(error == ExclusionError.Empty ? Text.ErrorEnterFolderFilePattern : Text.ErrorAlreadyExcluded)
+    : PlainMessageException(error == ExclusionError.Empty ? Text.ErrorEnterFolderFilePattern : Text.ErrorAlreadyExcluded)
 {
     public ExclusionError Error { get; } = error;
 }

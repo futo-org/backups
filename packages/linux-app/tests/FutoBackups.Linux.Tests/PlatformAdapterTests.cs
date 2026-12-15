@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.State;
@@ -29,13 +31,57 @@ public sealed class PlatformAdapterTests
     }
 
     [Fact]
-    public void KeyringFailuresNameTheDBusError()
+    public void ALockedKeyringSaysToUnlockIt()
     {
         var store = KeyringStore(new Named());
+        const string Locked = "FUTO Backups could not use the keyring because it is locked. Unlock it, then try again.";
 
-        Assert.Equal("FUTO Backups could not use the keyring (error org.freedesktop.Secret.Error.IsLocked).", store.FailureMessage(new DBusErrorReplyException("org.freedesktop.Secret.Error.IsLocked", "locked")));
-        Assert.Equal("FUTO Backups could not use the keyring (error SecretLockedException).", store.FailureMessage(new SecretLockedException()));
+        Assert.Equal(Locked, store.FailureMessage(new SecretLockedException()));
+        Assert.Equal(Locked, store.FailureMessage(new DBusErrorReplyException("org.freedesktop.Secret.Error.IsLocked", "Cannot get secret of a locked object")));
     }
+
+    [Fact]
+    public void ADismissedKeyringRequestSaysToApproveItNextTime() =>
+        Assert.Equal(
+            "FUTO Backups could not use the keyring because its request was dismissed. Try again, then approve the request when the keyring asks.",
+            KeyringStore(new Named()).FailureMessage(new SecretPromptDismissedException()));
+
+    [Fact]
+    public void OtherKeyringFailuresSayWhatToDoAndKeepTheDBusError()
+    {
+        var store = KeyringStore(new Named());
+        const string Failed = "FUTO Backups could not use the keyring. Try again, or contact FUTO support if it keeps happening. Details: ";
+
+        Assert.Equal(Failed + "org.freedesktop.DBus.Error.NoReply: Did not receive a reply", store.FailureMessage(new DBusErrorReplyException("org.freedesktop.DBus.Error.NoReply", "Did not receive a reply")));
+        Assert.Equal(Failed + "The keyring did not answer in time", store.FailureMessage(new SecretServiceTimeoutException()));
+        Assert.Equal(Failed + "The keyring did not create its default collection", store.FailureMessage(new SecretCollectionUnavailableException()));
+    }
+
+    [Fact]
+    public void AFailureOfTheSecretsFileNamesTheFileProblem() =>
+        Assert.Equal(
+            "FUTO Backups could not use a file or folder on this computer. Details: Input/output error : '/home/sam/.local/state/futo-backups/secrets.json'",
+            KeyringStore(new Named()).FailureMessage(new IOException("Input/output error : '/home/sam/.local/state/futo-backups/secrets.json'", 5)));
+
+    [Theory]
+    [InlineData(28)]
+    [InlineData(122)]
+    public void AFullDiskWhileMovingSecretsSaysToFreeUpSpace(int hresult) =>
+        Assert.Equal(
+            "This computer's disk is full. Free up some space, then try again.",
+            KeyringStore(new Named()).FailureMessage(new IOException("No space left on device : '/home/sam/.local/state/futo-backups/.keyring-leftovers.json.0.tmp'", hresult)));
+
+    [Fact]
+    public void ASecretsFileTheUserCannotOpenSaysToCheckItsPermissions() =>
+        Assert.Equal(
+            "FUTO Backups was not allowed to use a file or folder. Check that your user account can open it, then try again. Details: Access to the path '/home/sam/.local/state/futo-backups/secrets.json' is denied.",
+            KeyringStore(new Named()).FailureMessage(new UnauthorizedAccessException("Access to the path '/home/sam/.local/state/futo-backups/secrets.json' is denied.")));
+
+    [Fact]
+    public void ACorruptSecretsFileNamesTheFileProblem() =>
+        Assert.Equal(
+            "FUTO Backups could not use a file or folder on this computer. Details: '}' is invalid after a value.",
+            KeyringStore(new Named()).FailureMessage(new JsonException("'}' is invalid after a value.")));
 
     [Fact]
     public void ABrowserThatFailsToOpenASignInLinkLogsOnlyItsHost() =>

@@ -25,7 +25,7 @@ public interface IResticProxyLaunching
     Task<IResticProxyHandle> StartAsync(Uri apiRoot, Throttle throttle, CancellationToken cancellation = default);
 }
 
-public sealed class ResticProxyException(string reason) : Exception(Text.ErrorHelperCouldNotStart)
+public sealed class ResticProxyException(string reason) : PlainMessageException(Text.ErrorHelperCouldNotStart)
 {
     public string Reason { get; } = reason;
 }

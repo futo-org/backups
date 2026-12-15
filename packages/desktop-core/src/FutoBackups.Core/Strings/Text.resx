@@ -115,6 +115,8 @@
   <data name="ErrorKeyNotAccepted" xml:space="preserve"><value>The backup did not accept the new key.</value></data>
   <data name="ErrorKeyNotFoundInBackup" xml:space="preserve"><value>FUTO Backups could not find this PC's current key in the backup.</value></data>
   <data name="ErrorKeyPrepareFailed" xml:space="preserve"><value>FUTO Backups could not prepare the new key on this PC.</value></data>
+  <data name="ErrorKeyringLocked" xml:space="preserve"><value>FUTO Backups could not use the keyring because it is locked. Unlock it, then try again.</value><comment>Linux</comment></data>
+  <data name="ErrorKeyringRequestDismissed" xml:space="preserve"><value>FUTO Backups could not use the keyring because its request was dismissed. Try again, then approve the request when the keyring asks.</value><comment>Linux</comment></data>
   <data name="ErrorLocalAccessDenied" xml:space="preserve"><value>Windows did not let FUTO Backups use a file or folder. Check that it is not open in another app, then try again. Details: {0}</value><comment>Error when Windows refused access to a local file. {0} is the technical detail, shown after the plain message.</comment></data>
   <data name="ErrorLocalProblem" xml:space="preserve"><value>FUTO Backups could not use a file or folder on this PC. Details: {0}</value><comment>Error for other local file problems. {0} is the technical detail.</comment></data>
   <data name="ErrorMissingHelper" xml:space="preserve"><value>A part of FUTO Backups is missing. Reinstall FUTO Backups to fix it.</value></data>
@@ -149,8 +151,9 @@
   <data name="ErrorSignInDeclined" xml:space="preserve"><value>You declined the sign-in in your browser. Try again, then approve it in your browser.</value></data>
   <data name="ErrorSignInFailed" xml:space="preserve"><value>Sign-in failed ({0}). Try again, or contact FUTO support if it keeps happening.</value><comment>{0} is a short error code from the server, such as ACCESS_DENIED. It is not translated.</comment></data>
   <data name="ErrorSignInUnknown" xml:space="preserve"><value>{0} could not finish signing in this PC. This happens if it does not support the Windows app yet. Try again later.</value><comment>{0} is the server name, such as FUTO Cloud.</comment></data>
-  <data name="ErrorSnapshotTimeUnreadable" xml:space="preserve"><value>Snapshot {0} has an unreadable time.</value><comment>{0} is the short identifier of a snapshot. A snapshot is one saved version of a backup.</comment></data>
+  <data name="ErrorSnapshotTimeUnreadable" xml:space="preserve"><value>FUTO Backups could not read the time of snapshot {0}, so it cannot list your snapshots. Contact FUTO support.</value><comment>{0} is the short identifier of a snapshot. A snapshot is one saved version of a backup.</comment></data>
   <data name="ErrorSomethingWentWrong" xml:space="preserve"><value>Something went wrong</value><comment>Title of an error dialog.</comment></data>
+  <data name="ErrorUnexpected" xml:space="preserve"><value>FUTO Backups ran into a problem. Try again, or contact FUTO support if it keeps happening. Details: {0}</value><comment>Error for a problem FUTO Backups does not recognise. {0} is the technical detail.</comment></data>
   <data name="ErrorUnsupportedConnectionType" xml:space="preserve"><value>{0} does not support the Windows app yet. Try again later.</value><comment>{0} is the server name, such as FUTO Cloud.</comment></data>
   <data name="ErrorWrongAccount" xml:space="preserve"><value>You approved the sign-in with a different account from the one this PC uses. Try again with the same account.</value></data>
   <data name="FlowAlphaNotice" xml:space="preserve"><value>This Windows app is in alpha. Keep another copy of anything you cannot lose.</value></data>

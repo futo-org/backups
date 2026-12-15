@@ -14,7 +14,7 @@
   <data name="ErrorCouldNotRemoveEverything" xml:space="preserve"><value>FUTO Backups could not remove everything from this computer: {0}.</value></data>
   <data name="ErrorCouldNotRemoveSignIn" xml:space="preserve"><value>FUTO Backups could not remove your sign-in from this computer. Restart FUTO Backups, then sign out again.</value></data>
   <data name="ErrorCouldNotSaveSettings" xml:space="preserve"><value>FUTO Backups could not save its settings: {0} Check that there is free space on this computer, then try again.</value></data>
-  <data name="ErrorCouldNotUseCredentialManager" xml:space="preserve"><value>FUTO Backups could not use the keyring (error {0}).</value></data>
+  <data name="ErrorCouldNotUseCredentialManager" xml:space="preserve"><value>FUTO Backups could not use the keyring. Try again, or contact FUTO support if it keeps happening. Details: {0}</value></data>
   <data name="ErrorDeleteConnectionNotDeleted" xml:space="preserve"><value>FUTO Cloud deleted this computer's backup, but could not remove this computer from your account. Try again.</value></data>
   <data name="ErrorDeleteConnectionUnreachable" xml:space="preserve"><value>Could not connect to FUTO Cloud. Make sure that this computer is connected to the internet.</value></data>
   <data name="ErrorDeleteNoConnection" xml:space="preserve"><value>This computer is not linked to its own connection on FUTO Cloud, so you cannot delete its backup here.</value></data>

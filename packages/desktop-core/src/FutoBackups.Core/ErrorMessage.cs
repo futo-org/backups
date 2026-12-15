@@ -81,7 +81,12 @@ public static partial class ConnectionFailures
 
 public static partial class ErrorMessage
 {
-    private static readonly string[] DiskFullPhrases = ["no space left on device", "not enough space on the disk"];
+    private const int WindowsDiskFull = unchecked((int)0x80070070);
+    private const int WindowsHandleDiskFull = unchecked((int)0x80070027);
+    private const int NoSpaceLeftOnDevice = 28;
+    private const int DiskQuotaExceeded = 122;
+
+    private static readonly string[] DiskFullPhrases = ["no space left on device", "disk quota exceeded", "not enough space on the disk"];
 
     private static readonly string[] AccessDeniedPhrases = ["access is denied", "permission denied"];
 
@@ -112,14 +117,21 @@ public static partial class ErrorMessage
             UnexpectedResponseException or YuccaApiException { StatusCode: >= 200 and < 300 } => Strings.Text.ErrorCouldNotReadResponse,
             YuccaApiException { StatusCode: 401 } => SessionExpired,
             YuccaApiException api => ServerStatusText(api.StatusCode),
+            PlainMessageException => error.Message,
             _ when ConnectionFailures.From(error) is { } failure => failure.Message(server),
             _ when IsUnreadableResponse(error) => Strings.Text.ErrorCouldNotReadResponse,
-            UnauthorizedAccessException => string.Format(CultureInfo.CurrentCulture, Strings.Text.ErrorLocalAccessDenied, error.Message),
-            IOException { HResult: unchecked((int)0x80070070) or unchecked((int)0x80070027) } => Strings.Text.ErrorDiskFull,
-            IOException or Win32Exception => string.Format(CultureInfo.CurrentCulture, Strings.Text.ErrorLocalProblem, error.Message),
-            _ => error.Message,
+            _ when LocalText(error) is { } local => local,
+            _ => string.Format(CultureInfo.CurrentCulture, Strings.Text.ErrorUnexpected, error.Message),
         };
     }
+
+    public static string? LocalText(Exception error) => error switch
+    {
+        UnauthorizedAccessException => string.Format(CultureInfo.CurrentCulture, Strings.Text.ErrorLocalAccessDenied, error.Message),
+        IOException { HResult: WindowsDiskFull or WindowsHandleDiskFull or NoSpaceLeftOnDevice or DiskQuotaExceeded } => Strings.Text.ErrorDiskFull,
+        IOException or Win32Exception => string.Format(CultureInfo.CurrentCulture, Strings.Text.ErrorLocalProblem, error.Message),
+        _ => null,
+    };
 
     internal static bool IsUnreadableResponse(Exception error) => error is HttpRequestException { HttpRequestError: HttpRequestError.InvalidResponse or HttpRequestError.ResponseEnded } or HttpIOException { HttpRequestError: HttpRequestError.InvalidResponse or HttpRequestError.ResponseEnded };
 
@@ -209,6 +221,8 @@ public enum EngineError
     MissingHelper,
     Restic,
 }
+
+public class PlainMessageException(string message, Exception? innerException = null) : Exception(message, innerException);
 
 public sealed class EngineException(EngineError error, string? resticMessage = null, int resticCode = 0)
     : Exception(resticMessage ?? error.ToString())

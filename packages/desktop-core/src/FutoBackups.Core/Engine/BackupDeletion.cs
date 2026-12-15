@@ -34,7 +34,7 @@ public enum BackupDeletionError
     ConnectionUnreachable,
 }
 
-public sealed class BackupDeletionException(BackupDeletionError error, string? detail = null) : Exception(error switch
+public sealed class BackupDeletionException(BackupDeletionError error, string? detail = null) : PlainMessageException(error switch
 {
     BackupDeletionError.NoConnection => Text.ErrorDeleteNoConnection,
     BackupDeletionError.TimedOut => Text.ErrorDeleteTimedOut,

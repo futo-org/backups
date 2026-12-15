@@ -13,7 +13,7 @@ public sealed record SnapshotEntry(string Name, string Path, ResticNodeKind Kind
     public string? ParentPath => ResticTreePath.Parent(Path);
 }
 
-public sealed class SnapshotListingException(string line) : Exception(Text.ErrorCouldNotReadFolderListing)
+public sealed class SnapshotListingException(string line) : PlainMessageException(Text.ErrorCouldNotReadFolderListing)
 {
     public string Line { get; } = line;
 }

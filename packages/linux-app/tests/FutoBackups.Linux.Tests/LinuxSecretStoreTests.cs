@@ -1,5 +1,10 @@
+using System.Text.Json;
+
+using FutoBackups.Core;
 using FutoBackups.Core.State;
 using FutoBackups.Linux.Platform.Keyring;
+
+using Tmds.DBus.Protocol;
 
 namespace FutoBackups.Linux.Tests;
 
@@ -72,9 +77,34 @@ public sealed class LinuxSecretStoreTests : IDisposable
 
         await store.PrepareAsync([SecretKey.AccessToken, SecretKey.MasterKey]);
 
-        Assert.Throws<SecretPromptDismissedException>(() => store.Get(SecretKey.AccessToken));
-        Assert.Throws<SecretPromptDismissedException>(() => store.Get(SecretKey.MasterKey));
+        Assert.Same(keyring.Failure, Assert.Throws<SecretStoreException>(() => store.Get(SecretKey.AccessToken)).InnerException);
+        Assert.Same(keyring.Failure, Assert.Throws<SecretStoreException>(() => store.Get(SecretKey.MasterKey)).InnerException);
         Assert.Equal(1, keyring.Reads);
+    }
+
+    [Fact]
+    public void AKeyringFailureReachesTheAppAsItsPlainMessage()
+    {
+        var keyring = new GatedSecrets { Failure = new DBusErrorReplyException("org.freedesktop.DBus.Error.NoReply", "Did not receive a reply"), WriteFailure = new SecretLockedException() };
+        keyring.Gate.Set();
+        var store = Store(keyring);
+
+        var read = Assert.Throws<SecretStoreException>(() => store.Get(SecretKey.AccessToken));
+        var write = Assert.Throws<SecretStoreException>(() => store.Set(SecretKey.AccessToken, "token"));
+
+        Assert.Equal("FUTO Backups could not use the keyring. Try again, or contact FUTO support if it keeps happening. Details: org.freedesktop.DBus.Error.NoReply: Did not receive a reply", ErrorMessage.Text(read, "FUTO Cloud"));
+        Assert.Equal("FUTO Backups could not use the keyring because it is locked. Unlock it, then try again.", ErrorMessage.Text(write, "FUTO Cloud"));
+        Assert.Equal(read.Message, store.FailureMessage(read));
+    }
+
+    [Fact]
+    public void AFailureOfTheSecretsFileIsLeftForTheAppToWord()
+    {
+        var path = Path.Combine(directory, "secrets.json");
+        File.WriteAllText(path, "{");
+        var store = new LinuxSecretStore(new PreferredSecrets(false, new GatedSecrets(), new FileSecrets(path), new FileSecrets(Path.Combine(directory, "keyring-leftovers.json"))));
+
+        Assert.ThrowsAny<JsonException>(() => store.Get(SecretKey.AccessToken));
     }
 
     [Fact]
@@ -101,7 +131,7 @@ public sealed class LinuxSecretStoreTests : IDisposable
         var store = Store(keyring);
         await store.PrepareAsync([SecretKey.AccessToken]);
 
-        Assert.Throws<SecretLockedException>(() => store.Set(SecretKey.AccessToken, "new"));
+        Assert.IsType<SecretLockedException>(Assert.Throws<SecretStoreException>(() => store.Set(SecretKey.AccessToken, "new")).InnerException);
         keyring["access-token"] = "changed";
 
         Assert.Equal("changed", store.Get(SecretKey.AccessToken));
@@ -130,7 +160,7 @@ public sealed class LinuxSecretStoreTests : IDisposable
         var store = Store(keyring);
         await store.PrepareAsync([SecretKey.AccessToken]);
 
-        await Assert.ThrowsAsync<SecretLockedException>(() => store.SetAsync(SecretKey.AccessToken, "new", TestContext.Current.CancellationToken));
+        Assert.IsType<SecretLockedException>((await Assert.ThrowsAsync<SecretStoreException>(() => store.SetAsync(SecretKey.AccessToken, "new", TestContext.Current.CancellationToken))).InnerException);
         keyring["access-token"] = "changed";
 
         Assert.Equal("changed", store.Get(SecretKey.AccessToken));
