@@ -46,7 +46,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             provider: playwright({
-              contextOptions: { timezoneId: 'America/Los_Angeles' },
+              contextOptions: { timezoneId: 'America/Los_Angeles', locale: 'en-GB' },
             }),
             instances: [{ browser: 'chromium', headless: true }],
           },
