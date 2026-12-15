@@ -67,6 +67,8 @@ public abstract record BackupDeletionState
 
 public sealed record Completion(string Title, string Message, StatusTint Tint);
 
+public sealed record RecoveryKeyRead(string? Key, string? Failure);
+
 public enum StartupReportState
 {
     NotSent,

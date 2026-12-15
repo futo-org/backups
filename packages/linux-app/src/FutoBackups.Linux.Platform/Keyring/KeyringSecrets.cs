@@ -12,6 +12,9 @@ public sealed class KeyringSecrets(SecretService service, string application) : 
         return true;
     });
 
+    public Task SetAsync(string name, string value, CancellationToken cancellationToken) =>
+        service.SetAsync($"FUTO Backups ({name})", Attributes(name), value, cancellationToken);
+
     public void Delete(string name) => Run(async () =>
     {
         await service.DeleteAsync(Attributes(name)).ConfigureAwait(false);

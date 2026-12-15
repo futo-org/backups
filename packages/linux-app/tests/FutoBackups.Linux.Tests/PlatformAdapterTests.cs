@@ -118,6 +118,12 @@ public sealed class PlatformAdapterTests
 
         public void Set(string name, string value) => Values[name] = value;
 
+        public Task SetAsync(string name, string value, CancellationToken cancellationToken)
+        {
+            Set(name, value);
+            return Task.CompletedTask;
+        }
+
         public void Delete(string name) => Values.Remove(name);
     }
 }

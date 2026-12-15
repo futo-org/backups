@@ -50,6 +50,13 @@ public sealed class LinuxSecretStore(PreferredSecrets secrets) : ISecretStore
         Remember(key, value);
     }
 
+    public async Task SetAsync(SecretKey key, string value, CancellationToken cancellationToken)
+    {
+        Forget(key);
+        await secrets.SetAsync(key.Name(), value, cancellationToken).ConfigureAwait(false);
+        Remember(key, value);
+    }
+
     public void Delete(SecretKey key)
     {
         Forget(key);

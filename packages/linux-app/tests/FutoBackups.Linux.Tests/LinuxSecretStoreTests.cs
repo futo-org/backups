@@ -109,6 +109,35 @@ public sealed class LinuxSecretStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task WritingInTheBackgroundReplacesThePreparedValue()
+    {
+        var keyring = new GatedSecrets { ["access-token"] = "old" };
+        keyring.Gate.Set();
+        var store = Store(keyring);
+        await store.PrepareAsync([SecretKey.AccessToken]);
+
+        await store.SetAsync(SecretKey.AccessToken, "new", TestContext.Current.CancellationToken);
+
+        Assert.Equal("new", store.Get(SecretKey.AccessToken));
+        Assert.Equal(1, keyring.Reads);
+    }
+
+    [Fact]
+    public async Task ABackgroundWriteThatFailsLeavesTheKeyringToAnswerTheNextRead()
+    {
+        var keyring = new GatedSecrets { ["access-token"] = "token", WriteFailure = new SecretLockedException() };
+        keyring.Gate.Set();
+        var store = Store(keyring);
+        await store.PrepareAsync([SecretKey.AccessToken]);
+
+        await Assert.ThrowsAsync<SecretLockedException>(() => store.SetAsync(SecretKey.AccessToken, "new", TestContext.Current.CancellationToken));
+        keyring["access-token"] = "changed";
+
+        Assert.Equal("changed", store.Get(SecretKey.AccessToken));
+        Assert.Equal(2, keyring.Reads);
+    }
+
+    [Fact]
     public async Task EndingStartupDropsWhatWasNotRead()
     {
         var keyring = new GatedSecrets { ["access-token"] = "token" };
@@ -177,6 +206,12 @@ public sealed class LinuxSecretStoreTests : IDisposable
         {
             if (WriteFailure is not null) throw WriteFailure;
             values[name] = value;
+        }
+
+        public Task SetAsync(string name, string value, CancellationToken cancellationToken)
+        {
+            Set(name, value);
+            return Task.CompletedTask;
         }
 
         public void Delete(string name) => values.Remove(name);

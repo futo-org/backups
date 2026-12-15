@@ -101,9 +101,11 @@ public sealed class SecretService(DBusConnection session, SecretServiceTimeouts?
         if (locked.Length > 0) throw new SecretLockedException();
         if (unlocked.Length > 0)
         {
+            var stopping = cancellationToken;
             foreach (var item in unlocked)
             {
-                await ReplaceSecretAsync(item, value, cancellationToken).ConfigureAwait(false);
+                await ReplaceSecretAsync(item, value, stopping).ConfigureAwait(false);
+                stopping = CancellationToken.None;
             }
 
             return;
@@ -111,7 +113,7 @@ public sealed class SecretService(DBusConnection session, SecretServiceTimeouts?
 
         var collection = await DefaultCollectionAsync(cancellationToken).ConfigureAwait(false);
         await UnlockAsync([collection], cancellationToken).ConfigureAwait(false);
-        var prompt = await WhileUnlockedAsync(collection, () => WithSessionAsync(sessionObject => CallAsync(
+        var prompt = await WhileUnlockedAsync(collection, () => WithSessionAsync(sessionObject => SendOnceAsync(
             collection,
             CollectionInterface,
             "CreateItem",
@@ -140,7 +142,8 @@ public sealed class SecretService(DBusConnection session, SecretServiceTimeouts?
                 reader.ReadObjectPath();
                 return reader.ReadObjectPathAsString();
             },
-            cancellationToken, timeouts.UserPrompt), cancellationToken), cancellationToken).ConfigureAwait(false);
+            timeouts.UserPrompt,
+            cancellationToken), cancellationToken), cancellationToken).ConfigureAwait(false);
         await CompletePromptAsync(prompt, cancellationToken).ConfigureAwait(false);
     }
 
@@ -164,7 +167,7 @@ public sealed class SecretService(DBusConnection session, SecretServiceTimeouts?
     }
 
     private Task ReplaceSecretAsync(string item, string value, CancellationToken cancellationToken) =>
-        WhileUnlockedAsync(item, () => WithSessionAsync(sessionObject => CallAsync(
+        WhileUnlockedAsync(item, () => WithSessionAsync(sessionObject => SendOnceAsync(
             item,
             ItemInterface,
             "SetSecret",
@@ -178,7 +181,8 @@ public sealed class SecretService(DBusConnection session, SecretServiceTimeouts?
                 writer.WriteString("text/plain");
             },
             static (_, _) => true,
-            cancellationToken, timeouts.UserPrompt), cancellationToken), cancellationToken);
+            timeouts.UserPrompt,
+            cancellationToken), cancellationToken), cancellationToken);
 
     private Task<(string[] Unlocked, string[] Locked)> SearchAsync(IReadOnlyDictionary<string, string> attributes, CancellationToken cancellationToken) =>
         CallAsync(
@@ -446,6 +450,12 @@ public sealed class SecretService(DBusConnection session, SecretServiceTimeouts?
         catch (Exception error) when (error is DBusExceptionBase or SecretServiceTimeoutException)
         {
         }
+    }
+
+    private Task<T> SendOnceAsync<T>(string path, string @interface, string member, string? signature, BodyWriter? body, MessageValueReader<T> reply, TimeSpan limit, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return CallAsync(path, @interface, member, signature, body, reply, CancellationToken.None, limit);
     }
 
     private Task CallAsync(string path, string @interface, string member, string? signature, BodyWriter? body, CancellationToken cancellationToken, TimeSpan? limit = null) =>

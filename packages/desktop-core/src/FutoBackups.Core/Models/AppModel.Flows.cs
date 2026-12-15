@@ -33,6 +33,7 @@ public sealed partial class AppModel
     private Task unlocksSettled = Task.CompletedTask;
     private CancellationTokenSource? startupRotation;
     private Task startupRotationSettled = Task.CompletedTask;
+    private Task tokenWrites = Task.CompletedTask;
 
     private enum UnlockKind
     {
@@ -70,7 +71,8 @@ public sealed partial class AppModel
             await platform.OpenAsync(url);
             var token = await account.WaitForTokenAsync(server, authorization, Config.Host, cancellation.Token);
             if (generation != loginGeneration) return;
-            account.Secrets.Set(SecretKey.AccessToken, token);
+            await StoreTokenAsync(token, generation, cancellation.Token);
+            if (generation != loginGeneration) return;
             sessionToken = token;
             HasSession = true;
             SessionExpired = false;
@@ -125,8 +127,8 @@ public sealed partial class AppModel
         if (login is not { } running) return;
         loginGeneration++;
         login = null;
-        running.Cancel();
         Login = new LoginState.Idle();
+        running.Cancel();
     }
 
     public void DismissRecoveryKeyEntry()
@@ -182,16 +184,18 @@ public sealed partial class AppModel
         }
     }
 
-    public string? RecoveryKey()
+    public string? RecoveryKey() => ReadRecoveryKey().Key;
+
+    public RecoveryKeyRead ReadRecoveryKey()
     {
-        if (engine is null) return null;
+        if (engine is null) return new(null, null);
         try
         {
-            return Config.RepositoryId is not null ? engine.StoredMasterKey() : engine.MasterKey();
+            return new(Config.RepositoryId is not null ? engine.StoredMasterKey() : engine.MasterKey(), null);
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            return null;
+            return new(null, account.Secrets.FailureMessage(error));
         }
     }
 
@@ -322,6 +326,8 @@ public sealed partial class AppModel
     {
         await StopStoredKeyChecksAsync();
         if (generation != onboardingGeneration || !HasSession) return null;
+        await StopUnlocksAsync();
+        if (generation != onboardingGeneration || !HasSession) return null;
         try
         {
             engine!.ImportMasterKey(key);
@@ -351,6 +357,11 @@ public sealed partial class AppModel
             unlocksSettled = Task.WhenAll(unlocksSettled, unlocking);
             var unlock = await unlocking;
             if (generation != onboardingGeneration || !HasSession) return new UnlockAttempt(UnlockKind.Superseded);
+            if (unlock == ExistingBackupUnlock.Unlocked)
+            {
+                engine.ImportMasterKey(key);
+            }
+
             if (isStored)
             {
                 SetStoredKeyCheck(repositoryId, unlock == ExistingBackupUnlock.Unlocked ? StoredKeyCheck.Opens : StoredKeyCheck.DoesNotOpen);
@@ -446,6 +457,62 @@ public sealed partial class AppModel
                 }
             });
         });
+    }
+
+    private async Task StoreTokenAsync(string token, int generation, CancellationToken cancellation)
+    {
+        var previous = tokenWrites;
+        var stored = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        tokenWrites = stored.Task;
+        try
+        {
+            await previous;
+            cancellation.ThrowIfCancellationRequested();
+            await account.Secrets.SetAsync(SecretKey.AccessToken, token, cancellation);
+        }
+        finally
+        {
+            if (generation != loginGeneration)
+            {
+                await ForgetAbandonedTokenAsync(token);
+            }
+
+            stored.TrySetResult();
+        }
+    }
+
+    private async Task ForgetAbandonedTokenAsync(string token)
+    {
+        try
+        {
+            await Task.Run(() =>
+            {
+                if (account.Secrets.Get(SecretKey.AccessToken) == token)
+                {
+                    account.Secrets.Delete(SecretKey.AccessToken);
+                }
+            });
+        }
+        catch (Exception)
+        {
+            if (login is null && Login is LoginState.Idle)
+            {
+                Login = new LoginState.Failed(Text.ErrorCouldNotRemoveSignIn);
+            }
+        }
+    }
+
+    private async Task StopUnlocksAsync()
+    {
+        unlocks?.Cancel();
+        unlocks = null;
+        try
+        {
+            await unlocksSettled;
+        }
+        catch (Exception)
+        {
+        }
     }
 
     private async Task StopStoredKeyChecksAsync()
@@ -557,9 +624,10 @@ public sealed partial class AppModel
         RecoveryKeyStep = null;
         HoldRecoveryKey(null);
         loginGeneration++;
-        login?.Cancel();
+        var running = login;
         login = null;
         Login = new LoginState.Idle();
+        running?.Cancel();
         if (Config.ActiveRunStartedAt is not null)
         {
             UpdateConfig(config => config with { ActiveRunStartedAt = null });
@@ -1123,7 +1191,7 @@ public sealed partial class AppModel
         unlocks = null;
         startupRotation?.Cancel();
         startupRotation = null;
-        var running = Task.WhenAll(operationTask ?? Task.CompletedTask, unlocksSettled, startupRotationSettled);
+        var running = Task.WhenAll(operationTask ?? Task.CompletedTask, unlocksSettled, startupRotationSettled, tokenWrites);
         operation?.Cancel();
         try
         {

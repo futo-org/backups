@@ -37,14 +37,27 @@ internal sealed class FakeEngine : IBackupEngine
 
     public SynchronizationContext? StoredKeyReadContext { get; private set; }
 
+    public Exception? StoredKeyFailure { get; set; }
+
     public string? StoredMasterKey()
     {
         KeyReads++;
         StoredKeyReadContext = SynchronizationContext.Current;
+        if (StoredKeyFailure is not null) throw StoredKeyFailure;
         return StoredKey;
     }
 
-    public void ImportMasterKey(string input) => throw new NotSupportedException();
+    public ISecretStore? Secrets { get; set; }
+
+    public List<string> Imports { get; } = [];
+
+    public void ImportMasterKey(string input)
+    {
+        var key = RepositoryKeys.NormalizedMasterKey(input) ?? throw new InvalidMasterKeyException();
+        Imports.Add(key);
+        StoredKey = key;
+        Secrets?.Set(SecretKey.MasterKey, key);
+    }
 
     public int SetUps { get; private set; }
 
@@ -383,6 +396,7 @@ internal sealed class AppWorld
     {
         ISecretStore secrets = new InMemorySecretStore(new() { [SecretKey.AccessToken] = "token", [SecretKey.MasterKey] = EngineFixture.MasterKey });
         Account = new FakeAccount(wrapSecrets?.Invoke(secrets) ?? secrets);
+        Engine.Secrets = Account.Secrets;
         new ConfigStore(ConfigFile).Save(AppConfig.Defaults("test-pc", @"C:\Users\test", DesktopPlatform.Windows) with
         {
             ServerUrl = server ?? AppConfig.ProductionServerUrl,

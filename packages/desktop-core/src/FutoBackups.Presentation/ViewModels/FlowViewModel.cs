@@ -98,6 +98,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     private CancellationTokenSource? sizing;
     private string? shownSaveKey;
     private RecoveryKeyStep? saveKeyReadFor;
+    private RecoveryKeyStep? entryErrorStep;
 
     public FlowViewModel(AppModel model, IKnownFolders known, IPickers pickers, IDialogs dialogs, IClipboard clipboard, IBrowser browser, IUpdater updater, IAppShell shell)
         : base(model)
@@ -185,6 +186,12 @@ public sealed partial class FlowViewModel : ModelViewModel
     public partial string? SaveError { get; private set; }
 
     public bool HasSaveError => SaveError is not null;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSaveKeyError))]
+    public partial string? SaveKeyError { get; private set; }
+
+    public bool HasSaveKeyError => SaveKeyError is not null;
 
     public string ConfirmDraft
     {
@@ -338,11 +345,13 @@ public sealed partial class FlowViewModel : ModelViewModel
         if (!IsSaveStep)
         {
             saveKeyReadFor = null;
+            SaveKeyError = null;
             return;
         }
 
         if (ReferenceEquals(saveKeyReadFor, KeyStep)) return;
-        var key = Model.RecoveryKey();
+        var (key, failure) = Model.ReadRecoveryKey();
+        SaveKeyError = failure;
         if (key is not null)
         {
             saveKeyReadFor = KeyStep;
@@ -354,12 +363,14 @@ public sealed partial class FlowViewModel : ModelViewModel
             Saved = false;
             ConfirmDraft = string.Empty;
             EntryDraft = string.Empty;
+            SaveContinueCommand.NotifyCanExecuteChanged();
         }
     }
 
     protected override void OnModelChanged()
     {
         ReadSaveKeyOnEntry();
+        ClearEntryErrorOnStepChange();
 
         if (IsFoldersStep && sizing is null)
         {
@@ -369,6 +380,13 @@ public sealed partial class FlowViewModel : ModelViewModel
         {
             StopMeasuring();
         }
+    }
+
+    private void ClearEntryErrorOnStepChange()
+    {
+        if (ReferenceEquals(entryErrorStep, KeyStep)) return;
+        entryErrorStep = KeyStep;
+        EntryError = null;
     }
 
     partial void OnOnboardingIndexChanged(int value) => NotifyChanges();
@@ -466,8 +484,13 @@ public sealed partial class FlowViewModel : ModelViewModel
         }
     }
 
-    [RelayCommand(CanExecute = nameof(Saved))]
+    private bool CanSaveContinue => Saved && shownSaveKey is not null;
+
+    [RelayCommand(CanExecute = nameof(CanSaveContinue))]
     private void SaveContinue() => Model.ShowRecoveryKeyStep(new RecoveryKeyStep.Confirm());
+
+    [RelayCommand]
+    private void RetrySaveKey() => NotifyChanges();
 
     [RelayCommand]
     private async Task ExistingKeyAsync() => SaveError = await Model.ShowExistingBackupsAsync();
@@ -514,6 +537,8 @@ public sealed partial class FlowViewModel : ModelViewModel
                 Model.ShowRecoveryKeyStep(new RecoveryKeyStep.ChooseRepository(fresh.Repositories));
                 break;
             case RecoveryKeyStep.ImportKey:
+                EntryDraft = string.Empty;
+                EntryError = null;
                 Model.DismissRecoveryKeyEntry();
                 break;
             default:

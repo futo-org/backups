@@ -429,6 +429,12 @@ public sealed class PreferredSecretsTests : IDisposable
             Values[name] = value;
         }
 
+        public Task SetAsync(string name, string value, CancellationToken cancellationToken)
+        {
+            Set(name, value);
+            return Task.CompletedTask;
+        }
+
         public void Delete(string name)
         {
             if (DeleteFails) throw Failure();

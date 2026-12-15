@@ -1,4 +1,8 @@
+using FutoBackups.Core.Api;
+using FutoBackups.Core.Engine;
+using FutoBackups.Core.Models;
 using FutoBackups.Core.Onboarding;
+using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Tests.Models;
 using FutoBackups.Presentation;
@@ -200,6 +204,49 @@ public sealed class FlowViewModelTests : IDisposable
         Assert.Equal([@"C:\Data", @"C:\Photos"], flow.ChosenFolders.TakeLast(2).Select(folder => folder.Path));
     }
 
+    [Theory]
+    [InlineData("1234")]
+    [InlineData("")]
+    public async Task LeavingTheSignedInKeyEntryForgetsWhatWasTypedAndItsError(string draft)
+    {
+        var world = new AppWorld();
+        world.Engine.StoredKey = null;
+        world.Account.Secrets.Delete(SecretKey.MasterKey);
+        using var flow = await SignedInFlowAsync(world, PathStyle.Windows);
+        flow.Model.ShowRecoveryKeyStep(new RecoveryKeyStep.ImportKey());
+        flow.EntryDraft = draft;
+        await flow.EnterKeyCommand.ExecuteAsync(null);
+        Assert.True(flow.HasEntryError);
+
+        flow.EntryBackCommand.Execute(null);
+
+        Assert.Equal(string.Empty, flow.EntryDraft);
+        Assert.False(flow.HasEntryError);
+        Assert.Null(flow.Model.RecoveryKeyStep);
+    }
+
+    [Fact]
+    public async Task AnotherKeyStepDoesNotShowTheErrorOfTheLastOne()
+    {
+        var desktop = new RemoteRepository("repo-a", "test-pc", false, "connection-1");
+        var laptop = new RemoteRepository("repo-b", "laptop", false, "connection-1");
+        var world = new AppWorld(withRepository: false);
+        world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.ChooseExisting([desktop, laptop], EngineFixture.MasterKey));
+        world.Engine.KeyOpens = (_, _) => false;
+        using var flow = await SignedInFlowAsync(world, PathStyle.Windows);
+        flow.Model.ShowRecoveryKeyStep(new RecoveryKeyStep.RepositoryKey(laptop, [desktop, laptop], false));
+        flow.EntryDraft = RepositoryKeys.GenerateMasterKey();
+        await flow.EnterKeyCommand.ExecuteAsync(null);
+        Assert.True(flow.HasEntryError);
+
+        flow.EntryBackCommand.Execute(null);
+        flow.Model.ShowRecoveryKeyStep(new RecoveryKeyStep.NewBackupKey([desktop, laptop]));
+
+        Assert.True(flow.IsEntryStep);
+        Assert.False(flow.HasEntryError);
+        Assert.NotEmpty(flow.EntryDraft);
+    }
+
     [Fact]
     public async Task ASaveStepWhoseKeyCannotBeReadShowsNoKeyRatherThanAnOldOne()
     {
@@ -222,5 +269,32 @@ public sealed class FlowViewModelTests : IDisposable
         model.LastError = "the store recovered";
 
         Assert.Equal(EngineFixture.MasterKey, flow.SaveKey);
+    }
+
+    [Fact]
+    public async Task ASaveStepWhoseKeyCannotBeReadSaysWhyKeepsContinueOffAndCanTryAgain()
+    {
+        var world = new AppWorld();
+        var model = world.Model();
+        model.UpdateConfig(config => config with { RecoveryKeyConfirmedAt = null });
+        await model.StartAsync();
+        world.Engine.StoredKeyFailure = new InvalidOperationException("the keyring is locked");
+
+        using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Windows), pickers, dialogs, files, files, updater, shell);
+        flow.Saved = true;
+
+        Assert.True(flow.IsSaveStep);
+        Assert.Equal(string.Empty, flow.SaveKey);
+        Assert.Equal("the keyring is locked", flow.SaveKeyError);
+        Assert.False(flow.SaveContinueCommand.CanExecute(null));
+
+        world.Engine.StoredKeyFailure = null;
+        flow.RetrySaveKeyCommand.Execute(null);
+
+        Assert.False(flow.HasSaveKeyError);
+        Assert.Equal(EngineFixture.MasterKey, flow.SaveKey);
+        Assert.False(flow.SaveContinueCommand.CanExecute(null));
+        flow.Saved = true;
+        Assert.True(flow.SaveContinueCommand.CanExecute(null));
     }
 }

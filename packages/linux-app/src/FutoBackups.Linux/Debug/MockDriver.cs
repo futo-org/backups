@@ -2,10 +2,13 @@ using System.Globalization;
 using System.Windows.Input;
 
 using FutoBackups.Core.Models;
+using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Binding;
+using FutoBackups.Linux.Pages.Flow;
 using FutoBackups.Linux.Platform.Keyring;
+using FutoBackups.Presentation.Mock;
 
 namespace FutoBackups.Linux.Debug;
 
@@ -70,6 +73,32 @@ public sealed class MockDriver : IDisposable
                 flow.ConfirmDraft = services.Model.RecoveryKey() ?? string.Empty;
                 Execute(flow.ConfirmKeyCommand);
                 break;
+            case "mismatch":
+                flow.ConfirmDraft = Mismatched(services.Model.RecoveryKey() ?? string.Empty);
+                Execute(flow.ConfirmKeyCommand);
+                break;
+            case "draft":
+                flow.EntryDraft = argument;
+                break;
+            case "enter":
+                Execute(flow.EnterKeyCommand);
+                break;
+            case "start-new":
+                Execute(flow.StartNewCommand);
+                break;
+            case "cancel-login":
+                Execute(flow.CancelLoginCommand);
+                break;
+            case "back-link" when FlowView.BackCommand(argument, flow) is { } back:
+                Execute(back);
+                break;
+            case "bundle" when int.TryParse(argument, CultureInfo.InvariantCulture, out var bundle) && bundle >= 0 && bundle < flow.Bundles.Count:
+                Execute(flow.ChooseBundleCommand, flow.Bundles[bundle]);
+                break;
+            case "server" when window.FlowView.WelcomePage.ServerEditor is { } server:
+                server.Editor.Draft = argument;
+                Execute(server.Editor.ApplyCommand);
+                break;
             case "existing":
                 Execute(flow.ExistingKeyCommand);
                 break;
@@ -122,6 +151,12 @@ public sealed class MockDriver : IDisposable
             case "confirm-signout":
                 Execute(services.Status.SignOutCommand);
                 break;
+            case "sign-in":
+                Execute(services.Status.SignInCommand);
+                break;
+            case "enter-key":
+                Execute(services.Status.EnterRecoveryKeyCommand);
+                break;
         }
     }
 
@@ -157,6 +192,28 @@ public sealed class MockDriver : IDisposable
                 break;
             case "update-available":
                 services.Updater.ReadyVersion = "0.2.0";
+                break;
+            case "updater":
+                services.Updater.IsAvailable = true;
+                break;
+            case "sign-in-fails":
+                MockServices.Arm(MockServices.SignInFails);
+                break;
+            case "setup-waits":
+                MockServices.Arm(MockServices.SetupWaits);
+                break;
+            case "loses-key":
+                MockServices.Arm(MockServices.LosesKey);
+                break;
+            case "start":
+                Execute(services.RetryStart);
+                break;
+            case "print-key":
+                var key = window.FlowView.SaveCard.Key;
+                _ = Guard.Task(services.KeyPrinter.ExportAsync(argument, Text.KeyFileTitle, RepositoryKeys.DisplayLines(key), Text.KeyKeepItSafe));
+                break;
+            case "report":
+                Report(argument);
                 break;
             case "crash-signal":
                 throw new InvalidOperationException("A mock failure in a signal handler");
@@ -230,6 +287,24 @@ public sealed class MockDriver : IDisposable
 
     private static T? Find<T>(Gtk.Widget root, Func<T, bool> match)
         where T : Gtk.Widget => FindAll<T>(root).FirstOrDefault(match);
+
+    private static string Mismatched(string key) =>
+        RepositoryKeys.NormalizedMasterKey(key) is { Length: > 0 } normalized ? (normalized[0] == '0' ? "1" : "0") + normalized[1..] : key;
+
+    private void Report(string argument)
+    {
+        var (label, path) = Split(argument);
+        var flow = window.Flow;
+        var line = string.Join(
+            ' ',
+            label,
+            $"stage={flow.Stage}",
+            $"step={flow.Model.RecoveryKeyStep?.GetType().Name ?? "none"}",
+            $"onboarding={flow.OnboardingIndex}",
+            $"login={flow.Model.Login.GetType().Name}",
+            $"stack={string.Join(',', window.FlowView.Stack)}");
+        File.AppendAllText(path, line + "\n");
+    }
 
     private static (string Name, string Argument) Split(string value)
     {

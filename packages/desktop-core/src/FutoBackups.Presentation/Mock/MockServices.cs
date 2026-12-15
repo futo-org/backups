@@ -15,9 +15,25 @@ namespace FutoBackups.Presentation.Mock;
 
 public static class MockServices
 {
+    public const string SignInFails = "sign-in-fails";
+    public const string SetupWaits = "setup-waits";
+    public const string LosesKey = "loses-key";
+
+    public static string Folder => Path.Combine(Path.GetTempPath(), "FUTO Backups Mock");
+
+    public static void Arm(string trigger) => File.WriteAllText(Path.Combine(Folder, trigger), string.Empty);
+
+    internal static bool Fired(string trigger)
+    {
+        var path = Path.Combine(Folder, trigger);
+        if (!File.Exists(path)) return false;
+        File.Delete(path);
+        return true;
+    }
+
     public static AppModel Model(IPlatform platform)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "FUTO Backups Mock");
+        var directory = Folder;
         Directory.CreateDirectory(directory);
         var secrets = new MockSecretStore();
         var account = new MockAccount(secrets);
@@ -69,7 +85,9 @@ internal sealed class MockAccount(ISecretStore secrets) : IAccountService, IAcco
     public Task<ServerInfo> ResolveAsync(Uri server, CancellationToken cancellation = default) => Task.FromResult(new ServerInfo(server));
 
     public Task<DeviceAuthorization> StartDeviceAuthorizationAsync(Uri server, CancellationToken cancellation = default) =>
-        Task.FromResult(new DeviceAuthorization("mock-device", "BXKR-TQLM", "https://futo.cloud/device", "https://futo.cloud/device?code=BXKR-TQLM", 900, 5));
+        MockServices.Fired(MockServices.SignInFails)
+            ? Task.FromException<DeviceAuthorization>(new HttpRequestException("connect failed", new System.Net.Sockets.SocketException(10061)))
+            : Task.FromResult(new DeviceAuthorization("mock-device", "BXKR-TQLM", "https://futo.cloud/device", "https://futo.cloud/device?code=BXKR-TQLM", 900, 5));
 
     public async Task<string> WaitForTokenAsync(Uri server, DeviceAuthorization authorization, string connectionName, CancellationToken cancellation = default)
     {
@@ -178,10 +196,15 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
     public void ImportMasterKey(string input) =>
         secrets.Set(SecretKey.MasterKey, RepositoryKeys.NormalizedMasterKey(input) ?? throw new InvalidMasterKeyException());
 
-    public Task<RepositorySetup> SetUpRepositoryAsync(AppConfig config, bool offeringExisting, CancellationToken cancellation = default)
+    public async Task<RepositorySetup> SetUpRepositoryAsync(AppConfig config, bool offeringExisting, CancellationToken cancellation = default)
     {
+        if (MockServices.Fired(MockServices.SetupWaits))
+        {
+            await Task.Delay(TimeSpan.FromSeconds(8), cancellation);
+        }
+
         repositoryCreated();
-        return Task.FromResult<RepositorySetup>(new RepositorySetup.Ready(RepositoryId));
+        return new RepositorySetup.Ready(RepositoryId);
     }
 
     public async Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default)
@@ -191,6 +214,12 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
         try
         {
             onActivity(new EngineActivity.Preparing());
+            if (MockServices.Fired(MockServices.LosesKey))
+            {
+                secrets.Delete(SecretKey.MasterKey);
+                throw new EngineException(EngineError.MissingMasterKey);
+            }
+
             var attempt = (File.Exists(attemptsFile) ? int.Parse(File.ReadAllText(attemptsFile), CultureInfo.InvariantCulture) : 0) + 1;
             File.WriteAllText(attemptsFile, attempt.ToString(CultureInfo.InvariantCulture));
             if (attempt % 3 == 0) throw new HttpRequestException("connect failed", new System.Net.Sockets.SocketException(10061));
@@ -271,16 +300,8 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
     public Task<IReadOnlyList<RemoteRepository>> OtherRepositoriesAsync(AppConfig config, CancellationToken cancellation = default) =>
         Task.FromResult<IReadOnlyList<RemoteRepository>>([]);
 
-    public Task<ExistingBackupUnlock> UnlockExistingRepositoryAsync(string repositoryId, string key, bool isStored, AppConfig config, CancellationToken cancellation = default)
-    {
-        if (isStored && repositoryId != RepositoryId) return Task.FromResult(ExistingBackupUnlock.WrongKey);
-        if (!isStored)
-        {
-            ImportMasterKey(key);
-        }
-
-        return Task.FromResult(ExistingBackupUnlock.Unlocked);
-    }
+    public Task<ExistingBackupUnlock> UnlockExistingRepositoryAsync(string repositoryId, string key, bool isStored, AppConfig config, CancellationToken cancellation = default) =>
+        Task.FromResult(repositoryId == RepositoryId ? ExistingBackupUnlock.Unlocked : ExistingBackupUnlock.WrongKey);
 
     public Task CheckKeyAsync(string key, IReadOnlyList<string> repositoryIds, AppConfig config, Action<string, StoredKeyCheck> onCheck, CancellationToken cancellation = default)
     {

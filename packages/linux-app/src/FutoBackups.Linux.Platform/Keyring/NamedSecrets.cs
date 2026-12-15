@@ -6,6 +6,8 @@ public interface INamedSecrets
 
     void Set(string name, string value);
 
+    Task SetAsync(string name, string value, CancellationToken cancellationToken);
+
     void Delete(string name);
 }
 

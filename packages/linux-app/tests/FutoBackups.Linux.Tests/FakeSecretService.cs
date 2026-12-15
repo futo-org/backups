@@ -38,6 +38,10 @@ public sealed record FakeSecretServiceOptions
 
     public TimeSpan SearchDelay { get; init; }
 
+    public bool HoldsCreateItem { get; init; }
+
+    public bool HoldsSetSecret { get; init; }
+
     public bool IgnoresAliasReadsWhileCreating { get; init; }
 
     public bool RivalCreatesDefaultCollection { get; init; }
@@ -75,6 +79,10 @@ public sealed class FakeSecretService : IPathMethodHandler, IDisposable
     private Action? releasePrompt;
     private readonly List<string> collectionsCreated = [];
     private readonly TaskCompletionSource promptShown = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource createItemReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource createItemReleased = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource setSecretReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource setSecretReleased = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource dismissRequested = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource replyWithheld = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Dictionary<string, int> calls = [];
@@ -101,6 +109,14 @@ public sealed class FakeSecretService : IPathMethodHandler, IDisposable
     public int PromptsDismissed { get; private set; }
 
     public Task PromptShown => promptShown.Task;
+
+    public Task CreateItemReceived => createItemReceived.Task;
+
+    public void ReleaseCreateItem() => createItemReleased.TrySetResult();
+
+    public Task SetSecretReceived => setSecretReceived.Task;
+
+    public void ReleaseSetSecret() => setSecretReleased.TrySetResult();
 
     public Task DismissRequested => dismissRequested.Task;
 
@@ -403,6 +419,22 @@ public sealed class FakeSecretService : IPathMethodHandler, IDisposable
                     var replace = reader.ReadBool();
                     var existing = replace ? items.FirstOrDefault(item => item.Key.StartsWith(collection + "/", StringComparison.Ordinal) && item.Value.Attributes.Count == attributes.Count && attributes.All(pair => item.Value.Attributes.GetValueOrDefault(pair.Key) == pair.Value)).Key : null;
                     var itemPath = existing ?? $"{collection}/{++nextObject}";
+                    if (options.HoldsCreateItem)
+                    {
+                        createItemReceived.TrySetResult();
+                        Retain(context);
+                        _ = createItemReleased.Task.ContinueWith(_ => Complete(context, () =>
+                        {
+                            items[itemPath] = (attributes, secret);
+                            Reply(context, "oo", (ref MessageWriter writer) =>
+                            {
+                                writer.WriteObjectPath(itemPath);
+                                writer.WriteObjectPath(NoObject);
+                            });
+                        }), TaskScheduler.Default);
+                        break;
+                    }
+
                     items[itemPath] = (attributes, secret);
                     Reply(context, "oo", (ref MessageWriter writer) =>
                     {
@@ -465,6 +497,18 @@ public sealed class FakeSecretService : IPathMethodHandler, IDisposable
                     reader.ReadArrayOfByte();
                     var secret = reader.ReadArrayOfByte();
                     reader.ReadString();
+                    if (options.HoldsSetSecret)
+                    {
+                        setSecretReceived.TrySetResult();
+                        Retain(context);
+                        _ = setSecretReleased.Task.ContinueWith(_ => Complete(context, () =>
+                        {
+                            items[path] = (item.Attributes, secret);
+                            Reply(context, null, null);
+                        }), TaskScheduler.Default);
+                        break;
+                    }
+
                     items[path] = (item.Attributes, secret);
                     Reply(context, null, null);
                     break;
@@ -516,6 +560,8 @@ public sealed class FakeSecretService : IPathMethodHandler, IDisposable
             withheldReplies.Clear();
             releaseUnlock = null;
             releasePrompt = null;
+            ReleaseCreateItem();
+            ReleaseSetSecret();
         }
     }
 

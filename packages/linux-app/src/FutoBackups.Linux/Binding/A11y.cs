@@ -102,7 +102,7 @@ public static partial class A11y
 
     public static void Announce(Gtk.Widget widget, string text, Gtk.AccessibleAnnouncementPriority priority)
     {
-        if (string.IsNullOrWhiteSpace(text) || !widget.GetMapped() || widget.GetRoot() is not Gtk.Window { Visible: true }) return;
+        if (string.IsNullOrWhiteSpace(text) || !widget.GetMapped() || widget.GetRoot() is not Gtk.Window { Visible: true } window) return;
         var now = DateTimeOffset.Now;
         foreach (var (announced, at) in Announced)
         {
@@ -113,7 +113,7 @@ public static partial class A11y
         }
 
         if (!Announced.TryAdd(text, now)) return;
-        widget.Announce(text, priority);
+        window.Announce(text, priority);
     }
 
     public static GObject.ConstructArgument Role(Gtk.AccessibleRole role) => new("accessible-role", new GObject.Value(role));
