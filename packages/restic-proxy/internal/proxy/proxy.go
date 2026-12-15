@@ -84,7 +84,7 @@ func (handler *Handler) Throttle(bytesPerSec int, quietHours string) error {
 		return err
 	}
 
-	handler.throttle.Store(limit)
+	replace(&handler.throttle, limit)
 	return nil
 }
 
