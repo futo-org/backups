@@ -17,7 +17,7 @@ msgstr ""
 #~ msgid "\"When the result changes\" skips repeats, such as a second failure in a row."
 #~ msgstr "\"When the result changes\" skips repeats, such as a second failure in a row."
 
-#: ../../web/src/lib/components/FormatStorageMonths.svelte
+#: src/lib/components/util/FormatStorageMonths.svelte
 msgid "{0} {1}-months"
 msgstr "{0} {1}-months"
 

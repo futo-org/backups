@@ -9,6 +9,5 @@ export const getClerkPublishableKey = () =>
 export const TERMS_URL = 'https://docs.futo.cloud/legal/terms';
 export const PRIVACY_URL = 'https://docs.futo.cloud/legal/privacy';
 export const FUTO_PAYMENTS_URL = 'https://pay.futo.org/account';
-export const BYTES_PER_MEGABYTE = 1024 ** 2;
 export const BILLING_POLL_INTERVAL_MS = 5000;
 export const ERROR_TOAST_TIMEOUT_MS = 10_000;

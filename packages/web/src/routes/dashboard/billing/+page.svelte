@@ -39,10 +39,14 @@
     TableRow,
     Text,
   } from "@immich/ui";
-  import FormatStorageMonths from "$lib/components/FormatStorageMonths.svelte";
   import { useBilling } from "$lib/services/billing.service";
   import { FUTO_PAYMENTS_URL, PRIVACY_URL, TERMS_URL } from "$lib/constants";
-  import { formatDate, formatMoney, formatShortDate } from "$lib/utils/format";
+  import {
+    formatDate,
+    formatMoney,
+    formatShortDate,
+    FormatStorageMonths,
+  } from "@futo-org/backups-orchestrator-ui";
   import { handleError } from "$lib/utils/handle-error";
   import { mdiCreditCardOutline, mdiDownload, mdiOpenInNew } from "@mdi/js";
   import { onMount, untrack } from "svelte";
