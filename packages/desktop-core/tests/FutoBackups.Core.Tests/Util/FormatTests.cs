@@ -18,6 +18,15 @@ public class FormatTests
     }
 
     [Fact]
+    public void AShortDateKeepsTheYearAndTimeWithoutTheWeekday()
+    {
+        var date = new DateTimeOffset(2026, 9, 30, 14, 32, 0, TimeSpan.Zero);
+
+        Assert.Equal($"{date.ToLocalTime().ToString("d MMM yyyy", Format.Culture)}, {Format.Time(date)}", Format.ShortAbsolute(date));
+        Assert.DoesNotContain(date.ToLocalTime().ToString("dddd", Format.Culture), Format.ShortAbsolute(date), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NearbyDaysAreNamedAndLowerCasedInsideASentence()
     {
         static DateTimeOffset Noon(int days) => new(DateTime.Today.AddDays(days).AddHours(12));

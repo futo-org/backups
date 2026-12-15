@@ -29,6 +29,12 @@
   background-color: @accent_bg_color;
   color: @accent_fg_color;
 }
+list.boxed-list > row.restoring {
+  border-bottom-width: 0;
+}
+.snapshot-browser cell {
+  min-height: 34px;
+}
 .folder-chip {
   padding: 3px 10px;
   border-radius: 999px;

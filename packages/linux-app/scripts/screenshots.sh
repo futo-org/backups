@@ -8,7 +8,8 @@ settle=${SETTLE:-1.5}
 bad='CRITICAL|WARNING \*\*|Theme parser error|Unhandled|unknown property|invalid property|unknown signal|g_object_new'
 # GTK 4.24 logs the first when a window hidden from a key shortcut (Ctrl+W) is presented again; a plain GtkApplicationWindow does too.
 # GTK 4.14 logs the second when it opens a popover under the sway Ubuntu 24.04 ships, which cannot reposition popups.
-known="gdk_frame_timings_throttling_hint: runtime check failed|Compositor doesn't support moving popups, relying on remapping"
+# GTK 4.24 logs the third before it shows a file through org.freedesktop.FileManager1 in a session with no OpenURI portal (GDK_DEBUG=no-portals does not skip that probe).
+known="gdk_frame_timings_throttling_hint: runtime check failed|Compositor doesn't support moving popups, relying on remapping|Not a supported version of the OpenURI portal: 0"
 
 pause() { read -rt "$1" <> <(:) || true; }
 
@@ -107,6 +108,12 @@ run_step() {
       "$WTYPE" -s 200 $argument || return 1
       pause "$settle"
       ;;
+    hold)
+      # A headless seat has a keyboard only while a wtype runs, and GTK counts the window as active only while it has one.
+      "$WTYPE" -s "$((argument * 1000))" >/dev/null 2>&1 &
+      holder=$!
+      pause "$settle"
+      ;;
     tray)
       echo "tray $argument:" >>"$out/checks-$variant.txt"
       /usr/bin/python3 "$here/tray-check.py" $argument >>"$out/checks-$variant.txt" || return 1
@@ -166,7 +173,7 @@ log_warning() {
 
 session() {
   local out=$1 name=$2 settings=$3 steps=$4
-  local size=wide scheme=light contrast='' icons=${DEFAULT_ICONS:-} accent='' tray='' arguments='' scale=1 text='' animations='' token
+  local size=wide scheme=light contrast='' icons=${DEFAULT_ICONS:-} accent='' tray='' files='' arguments='' scale=1 text='' animations='' token
   local -a extra=()
   for token in $settings; do
     case $token in
@@ -176,6 +183,7 @@ session() {
       icons=*) icons=${token#*=} ;;
       accent=*) accent=${token#*=} ;;
       tray=*) tray=${token#*=} ;;
+      files=*) files=${token#*=} ;;
       args=*) arguments=${token#*=} ;;
       scale=*) scale=${token#*=} ;;
       text=*) text=${token#*=} ;;
@@ -196,14 +204,22 @@ session() {
     printf '[Settings]\n' >"$root/config/gtk-4.0/settings.ini"
   fi
   if [ -n "$text" ]; then
-    # GDK_DEBUG=no-portals leaves GSettings' text-scaling-factor unread, so the scale goes in as GTK's own DPI setting.
+    # GTK 4.24 under GDK_DEBUG=no-portals leaves GSettings' text-scaling-factor unread, so the scale also goes in as GTK's own DPI setting.
     awk -v scale="$text" 'BEGIN { printf "gtk-xft-dpi=%d\n", 96 * 1024 * scale }' >>"$root/config/gtk-4.0/settings.ini"
   fi
   if [ -n "$icons" ]; then
     printf 'gtk-icon-theme-name=%s\n' "$icons" >>"$root/config/gtk-4.0/settings.ini"
-    # GTK on Wayland takes the icon theme from org.gnome.desktop.interface whenever that schema is installed.
+  fi
+  if [ -n "$icons" ] || [ -n "$text" ]; then
+    # GTK on Wayland takes the icon theme from org.gnome.desktop.interface whenever that schema is installed, and GTK 4.14 takes the text scale from it.
     mkdir -p "$root/config/glib-2.0/settings"
-    printf "[org/gnome/desktop/interface]\nicon-theme='%s'\n" "$icons" >"$root/config/glib-2.0/settings/keyfile"
+    printf '[org/gnome/desktop/interface]\n' >"$root/config/glib-2.0/settings/keyfile"
+    if [ -n "$icons" ]; then
+      printf "icon-theme='%s'\n" "$icons" >>"$root/config/glib-2.0/settings/keyfile"
+    fi
+    if [ -n "$text" ]; then
+      printf 'text-scaling-factor=%s\n' "$text" >>"$root/config/glib-2.0/settings/keyfile"
+    fi
   fi
   if [ "$animations" = off ]; then
     printf 'gtk-enable-animations=false\n' >>"$root/config/gtk-4.0/settings.ini"
@@ -228,7 +244,7 @@ session() {
   [ -n "$accent" ] && environment+=("ADW_DEBUG_ACCENT_COLOR=$accent")
   [ -n "${DOTNET_ROOT:-}" ] && environment+=("DOTNET_ROOT=$DOTNET_ROOT")
   local log="$out/$name-$variant.log"
-  if ! env -i "${environment[@]}" dbus-run-session -- "$0" --session "$root" "$out" "$variant" "$log" "$tray" "$arguments" "$steps" "${extra[@]}" 2>"$root/session.log"; then
+  if ! env -i "${environment[@]}" dbus-run-session -- "$0" --session "$root" "$out" "$variant" "$log" "$tray" "$files" "$arguments" "$steps" "${extra[@]}" 2>"$root/session.log"; then
     echo "FAIL $name-$variant: $(grep -v dbus-daemon "$root/session.log" | tail -3)" >&2
     return 1
   fi
@@ -242,7 +258,7 @@ session() {
 
 cleanup() {
   local pid
-  for pid in ${app:-} ${listener:-} ${watcher:-} ${registry:-} ${bus:-}; do
+  for pid in ${app:-} ${listener:-} ${holder:-} ${watcher:-} ${file_manager:-} ${registry:-} ${bus:-}; do
     kill "$pid" 2>/dev/null || true
   done
   if [ -n "${app:-}" ]; then
@@ -255,8 +271,8 @@ cleanup() {
 }
 
 inside() {
-  local root=$1 out=$2 variant=$3 log=$4 tray=$5 arguments=$6 steps=$7
-  shift 7
+  local root=$1 out=$2 variant=$3 log=$4 tray=$5 files=$6 arguments=$7 steps=$8
+  shift 8
   local directory
   trap cleanup EXIT
   for directory in /usr/libexec /usr/lib/at-spi2-core /usr/lib; do
@@ -282,6 +298,12 @@ inside() {
     watcher=$!
     wait_for test -e "$root/tray-items"
     export TRAY_ITEMS="$root/tray-items"
+  fi
+  if [ "$files" = yes ]; then
+    /usr/bin/python3 "$here/file-manager.py" "$root/file-manager-calls" >"$root/file-manager.log" 2>&1 &
+    file_manager=$!
+    wait_for test -e "$root/file-manager-calls"
+    export FILE_MANAGER_CALLS="$root/file-manager-calls"
   fi
   env "$@" "$bin" --mock $arguments >"$log" 2>&1 &
   app=$!

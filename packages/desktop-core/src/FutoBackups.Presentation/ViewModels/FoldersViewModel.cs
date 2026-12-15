@@ -110,19 +110,24 @@ public sealed partial class FoldersViewModel(AppModel model, IKnownFolders known
     private Task ShowInExplorerAsync(FolderItem folder) => files.OpenFolderAsync(folder.Path);
 
     [RelayCommand]
-    private async Task ExcludeFolderAsync()
-    {
-        var path = await pickers.PickFolderAsync();
-        if (path is not null)
-        {
-            Model.AddExcludedPaths(await BackedUpPathsAsync(path));
-        }
-    }
+    private Task ExcludeFolderAsync() => ExcludeAsync(() => pickers.PickFolderAsync());
 
     [RelayCommand]
-    private async Task ExcludeFileAsync()
+    private Task ExcludeFileAsync() => ExcludeAsync(pickers.PickFileAsync);
+
+    private async Task ExcludeAsync(Func<Task<string?>> pick)
     {
-        var path = await pickers.PickFileAsync();
+        string? path;
+        try
+        {
+            path = await pick();
+        }
+        catch (Exception error)
+        {
+            Model.LastError = ErrorMessage.Text(error, Model.Config.ServerDisplayName);
+            return;
+        }
+
         if (path is not null)
         {
             Model.AddExcludedPaths(await BackedUpPathsAsync(path));

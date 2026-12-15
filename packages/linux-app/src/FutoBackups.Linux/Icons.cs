@@ -52,6 +52,7 @@ public static class LinuxIcons
     public static readonly string[] Dismiss = ["window-close-symbolic"];
     public static readonly string[] File = ["text-x-generic-symbolic"];
     public static readonly string[] AddFolders = ["folder-new-symbolic"];
+    public static readonly string[] Folder = ["folder-symbolic"];
 
     private static readonly (UserDirectory Directory, string Icon)[] UserFolderIcons =
     [
@@ -70,7 +71,7 @@ public static class LinuxIcons
         .. Enum.GetValues<StatusIcon>().Select(StatusNames),
         BundleEssentials, BundleEssentialsAndMedia, BundleEverything, Add, Remove, Copy, Save, Print, Done, Error, Warning, Info, Next, Back, Expanded, Collapsed,
         PauseSchedule, Resume, NextBackupTile, ProtectedTile, SnapshotsTile, Schedule, FailureNotifications, TelemetryCollects, TelemetryNever, Computer, NetworkFolder,
-        LockCause, PermissionCause, ChangedCause, Refresh, Search, Undo, OpenFolder, SidebarOverview, SidebarFolders, SidebarHistory, SidebarSettings, PrimaryMenu, Dismiss, File, AddFolders,
+        LockCause, PermissionCause, ChangedCause, Refresh, Search, Undo, OpenFolder, SidebarOverview, SidebarFolders, SidebarHistory, SidebarSettings, PrimaryMenu, Dismiss, File, AddFolders, Folder,
         .. UserFolderIcons.Select(folder => new[] { folder.Icon }), ["folder-symbolic"], ["drive-harddisk-symbolic"],
     ];
 
@@ -80,7 +81,7 @@ public static class LinuxIcons
         StatusIcon.Cross => ["window-close-symbolic"],
         StatusIcon.Warning => ["dialog-warning-symbolic"],
         StatusIcon.Upload => ["go-up-symbolic"],
-        StatusIcon.Download => ["go-down-symbolic"],
+        StatusIcon.Download => ["download-symbolic", "document-save-symbolic"],
         StatusIcon.Search => ["system-search-symbolic"],
         StatusIcon.Pause => ["media-playback-pause-symbolic"],
         StatusIcon.Key => ["dialog-password-symbolic"],

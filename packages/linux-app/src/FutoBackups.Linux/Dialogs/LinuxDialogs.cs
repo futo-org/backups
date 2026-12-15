@@ -20,6 +20,8 @@ public sealed class LinuxDialogs(WindowHost host) : IDialogs
 
     public Func<Task>? ShowExclusions { get; set; }
 
+    public Func<Snapshot, Task<IReadOnlyList<SnapshotEntry>?>>? Browse { get; set; }
+
     public event Action? Closed;
 
     public bool Present(Adw.Dialog dialog, Action? closed = null)
@@ -99,5 +101,5 @@ public sealed class LinuxDialogs(WindowHost host) : IDialogs
 
     public Task ShowDeleteBackupAsync() => Task.CompletedTask;
 
-    public Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot) => Task.FromResult<IReadOnlyList<SnapshotEntry>?>(null);
+    public Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot) => Browse?.Invoke(snapshot) ?? Task.FromResult<IReadOnlyList<SnapshotEntry>?>(null);
 }

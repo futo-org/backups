@@ -175,6 +175,8 @@ public sealed class MainWindow : IDisposable
             }
         };
         nav.OnRowActivated += (_, _) => split.SetShowContent(true);
+        bindings.Notify(split, "show-content", () => PageChanged?.Invoke());
+        bindings.Notify(split, "collapsed", () => PageChanged?.Invoke());
 
         bindings.On(services.Status, [nameof(StatusViewModel.ShowsCancelAction), nameof(StatusViewModel.CancelActionLabel)], UpdatePrimaryAction);
         bindings.On(services.Shell, nameof(ShellViewModel.ShowsFlowPage), ShowsFlowPageChanged);
@@ -211,6 +213,8 @@ public sealed class MainWindow : IDisposable
     public bool ShowsMain => !services.Shell.ShowsFlowPage;
 
     public string? CurrentPage => current?.Tag;
+
+    public HistoryPage? ShownHistory => ShowsMain && (!split.GetCollapsed() || split.GetShowContent()) ? current as HistoryPage : null;
 
     public event Action? PageChanged;
 
@@ -340,6 +344,7 @@ public sealed class MainWindow : IDisposable
     {
         Overview => new OverviewPage(new OverviewViewModel(services.Model, services.Dialogs), services),
         Folders => new FoldersPage(new FoldersViewModel(services.Model, services.KnownFolders, services.Pickers, services.Dialogs, services.FileReveal, (path, folders) => Task.Run(() => NativePath.InFolders(path, folders))), services),
+        History => new HistoryPage(new HistoryViewModel(services.Model, services.Pickers, services.Dialogs, services.FileReveal), services, () => toasts, () => PageChanged?.Invoke()),
         _ => Placeholder(tag),
     };
 

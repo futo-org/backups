@@ -19,6 +19,11 @@ public static class MockServices
     public const string SetupWaits = "setup-waits";
     public const string LosesKey = "loses-key";
     public const string PreparationWaits = "preparation-waits";
+    public const string ManySnapshots = "many-snapshots";
+    public const string NoSnapshots = "no-snapshots";
+    public const string SlowSnapshots = "slow-snapshots";
+    public const string SnapshotsFail = "snapshots-fail";
+    public const string ListingFails = "listing-fails";
 
     public static string Folder => Path.Combine(Path.GetTempPath(), "FUTO Backups Mock");
 
@@ -278,10 +283,23 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
         new(Path.Combine(home, "Pictures", "Export", "IMG_2041.jpg"), "no such file or directory"),
     ];
 
-    public Task<IReadOnlyList<Snapshot>> SnapshotsAsync(AppConfig config, CancellationToken cancellation = default)
+    public async Task<IReadOnlyList<Snapshot>> SnapshotsAsync(AppConfig config, CancellationToken cancellation = default)
     {
+        if (MockServices.Fired(MockServices.SlowSnapshots))
+        {
+            await Task.Delay(TimeSpan.FromSeconds(8), cancellation);
+        }
+
+        if (MockServices.Fired(MockServices.SnapshotsFail)) throw new HttpRequestException("connect failed", new System.Net.Sockets.SocketException(10061));
+        if (MockServices.Fired(MockServices.NoSnapshots)) return [];
+        if (MockServices.Fired(MockServices.ManySnapshots))
+        {
+            snapshots.Clear();
+            snapshots.AddRange(Enumerable.Range(1, 1500).Select(index => Snapshot(home, DateTimeOffset.Now.AddHours(-index), 1_000_000L * (index % 40))));
+        }
+
         var expire = Path.Combine(Path.GetTempPath(), "FUTO Backups Mock", "expire");
-        if (!File.Exists(expire)) return Task.FromResult<IReadOnlyList<Snapshot>>(snapshots.ToList());
+        if (!File.Exists(expire)) return snapshots.ToList();
         File.Delete(expire);
         throw new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null);
     }
@@ -289,8 +307,9 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
     public async Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(AppConfig config, string snapshotId, string path, CancellationToken cancellation = default)
     {
         await Task.Delay(300, cancellation);
+        if (MockServices.Fired(MockServices.ListingFails)) throw new HttpRequestException("connect failed", new System.Net.Sockets.SocketException(10061));
         var random = new Random(path.GetHashCode(StringComparison.Ordinal));
-        if (path.Count(character => character == '/') > 6) return [];
+        if (path.Count(character => character == '/') - home.Count(character => character == '/') > 4) return [];
         string[] folders = ["2024", "2025", "Archive", "Drafts", "Exports"];
         string[] files = ["Budget.xlsx", "Notes.md", "Photo 0412.jpg", "Report.pdf", "Scan.png", "Contract.docx"];
         var entries = folders.OrderBy(_ => random.Next()).Take(random.Next(0, 4))

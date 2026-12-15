@@ -1019,32 +1019,73 @@ public sealed partial class AppModel
         }
 
         var generation = sessionGeneration;
-        var previous = SnapshotsLoad;
+        if (snapshotsGeneration != generation)
+        {
+            snapshotsGeneration = generation;
+            snapshotsShown = 0;
+            snapshotsPending.Clear();
+        }
+
+        var request = ++snapshotsRequest;
+        if (SnapshotsLoad != SnapshotsLoad.Loading)
+        {
+            snapshotsSettled = SnapshotsLoad;
+        }
+
+        snapshotsPending.Add(request);
         SnapshotsLoad = SnapshotsLoad.Loading;
+        IReadOnlyList<Snapshot> result;
         try
         {
-            var result = await engine.SnapshotsAsync(Config);
-            if (generation != sessionGeneration) return;
-            Snapshots = result;
-            SnapshotsLoad = SnapshotsLoad.Loaded;
-            SnapshotsError = null;
+            result = await engine.SnapshotsAsync(Config);
         }
         catch (Exception error)
         {
             if (generation != sessionGeneration) return;
-            if (Message(error) is not { } text)
+            snapshotsPending.Remove(request);
+            var text = request > snapshotsShown && !ErrorMessage.IsCancellation(error) ? Message(error) : null;
+            if (text is not null)
             {
-                SnapshotsLoad = previous;
-                return;
+                snapshotsShown = request;
+                snapshotsSettled = SnapshotsLoad.Failed;
+                SnapshotsError = text;
+                if (snapshotsShown == request)
+                {
+                    LastError = text;
+                }
             }
 
-            SnapshotsLoad = SnapshotsLoad.Failed;
-            SnapshotsError = text;
-            LastError = text;
+            SettleSnapshots();
+            if (text is not null)
+            {
+                _ = RefreshStorageAsync();
+            }
+
+            return;
         }
 
-        _ = RefreshStorageAsync();
+        if (generation != sessionGeneration) return;
+        snapshotsPending.Remove(request);
+        var shown = request > snapshotsShown;
+        if (shown)
+        {
+            snapshotsShown = request;
+            snapshotsSettled = SnapshotsLoad.Loaded;
+            SnapshotsError = null;
+            if (snapshotsShown == request)
+            {
+                Snapshots = result;
+            }
+        }
+
+        SettleSnapshots();
+        if (shown)
+        {
+            _ = RefreshStorageAsync();
+        }
     }
+
+    private void SettleSnapshots() => SnapshotsLoad = snapshotsPending.Any(pending => pending > snapshotsShown) ? SnapshotsLoad.Loading : snapshotsSettled;
 
     public async Task<KeyChange> ChangeRecoveryKeyAsync(string newKey)
     {
