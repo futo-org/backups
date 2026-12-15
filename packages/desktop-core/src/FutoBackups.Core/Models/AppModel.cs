@@ -690,12 +690,18 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         {
             var server = await account.ResolveAsync(serverUrl);
             if (generation != sessionGeneration || Config.RepositoryId != repositoryId) return;
-            AutomaticConnections = Core.Engine.BackupEngine.ResolvedConnections(Config with { UploadConnections = null }, server, Environment.ProcessorCount);
+            AutomaticConnections = Core.Engine.BackupEngine.ResolvedConnections(Config with { UploadConnections = null }, server.ConfigFor(null, null), Environment.ProcessorCount);
             var client = await account.ClientAsync(serverUrl, listedWith);
             if (generation != sessionGeneration) return;
             var repositories = await client.ListRepositoriesAsync();
             if (generation != sessionGeneration || Config.RepositoryId != repositoryId) return;
             ThisRepository = repositories.FirstOrDefault(repository => repository.Id == repositoryId);
+            if (server.Sites.Count > 0)
+            {
+                var repositoryConfig = server.ConfigFor(ThisRepository?.SiteCode, ThisRepository?.StorageClusterCode);
+                AutomaticConnections = Core.Engine.BackupEngine.ResolvedConnections(Config with { UploadConnections = null }, repositoryConfig, Environment.ProcessorCount);
+            }
+
             if (ThisRepository is not null && Config.AccountId is null)
             {
                 _ = LearnAccountOwningBackupAsync(client, listedWith, repositoryId);

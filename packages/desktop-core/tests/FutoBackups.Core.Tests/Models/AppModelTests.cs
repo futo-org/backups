@@ -2386,6 +2386,22 @@ public class AppModelTests
     }
 
     [Fact]
+    public async Task TheAutomaticConnectionCountFollowsThisRepositorysStorageCluster()
+    {
+        var world = new AppWorld();
+        world.Account.Server = new ServerInfo(new Uri("https://api.example/"), 16, "16")
+        {
+            Sites = [new ServerSite("father", new ServerConfigOverrides(ConnectionsMath: "6"), [new ServerCluster("ceph-2", new ServerConfigOverrides(ConnectionsMath: "3"))])],
+        };
+        world.Account.Repositories = () => Task.FromResult<IReadOnlyList<RemoteRepository>>([new RemoteRepository(RepositoryId, "test-pc", false, "connection-1", SiteCode: "father", StorageClusterCode: "ceph-2")]);
+        var model = await world.SignedInAsync();
+
+        await model.RefreshStorageAsync();
+
+        Assert.Equal(3, model.AutomaticConnections);
+    }
+
+    [Fact]
     public async Task AnEmptyBackupNameIsRejected()
     {
         var world = new AppWorld();

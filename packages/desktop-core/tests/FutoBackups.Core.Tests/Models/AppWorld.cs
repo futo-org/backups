@@ -206,9 +206,11 @@ internal sealed class FakeAccount(ISecretStore secrets) : IAccountService
 
     public ISecretStore Secrets { get; } = secrets;
 
-    public Func<Uri, Task<ServerInfo>> Resolve { get; set; } = _ => Task.FromResult(new ServerInfo(new Uri("https://api.example/")));
+    public ServerInfo Server { get; set; } = new(new Uri("https://api.example/"));
 
-    public Task<ServerInfo> ResolveAsync(Uri server, CancellationToken cancellation = default) => Resolve(server);
+    public Func<Uri, Task<ServerInfo>>? Resolve { get; set; }
+
+    public Task<ServerInfo> ResolveAsync(Uri server, CancellationToken cancellation = default) => Resolve?.Invoke(server) ?? Task.FromResult(Server);
 
     public Task<DeviceAuthorization> StartDeviceAuthorizationAsync(Uri server, CancellationToken cancellation = default) =>
         Task.FromResult(new DeviceAuthorization("device", "BXKR-TQLM", "https://futo.cloud/device", null, 900, 5));

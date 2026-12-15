@@ -117,13 +117,23 @@ public sealed class FakeApi : IYuccaRepositoryApi
 
     public Func<CancellationToken, Task<IReadOnlyList<RemoteRepository>>>? Listing { get; set; }
 
-    public Task<IReadOnlyList<RemoteRepository>> ListRepositoriesAsync(CancellationToken cancellation = default) =>
-        Listing?.Invoke(cancellation) ?? Task.FromResult<IReadOnlyList<RemoteRepository>>(Repositories);
+    public int Listings { get; private set; }
+
+    public Exception? ListingFailure { get; set; }
+
+    public string? CreatedSiteCode { get; set; }
+
+    public Task<IReadOnlyList<RemoteRepository>> ListRepositoriesAsync(CancellationToken cancellation = default)
+    {
+        Listings++;
+        if (Listing is { } listing) return listing(cancellation);
+        return ListingFailure is { } failure ? Task.FromException<IReadOnlyList<RemoteRepository>>(failure) : Task.FromResult<IReadOnlyList<RemoteRepository>>(Repositories);
+    }
 
     public Task<RemoteRepository> CreateRepositoryAsync(string name, CancellationToken cancellation = default)
     {
         Calls.Add($"create {name}");
-        return Task.FromResult(new RemoteRepository("repo-1", name, false, ConnectionType: "windows"));
+        return Task.FromResult(new RemoteRepository("repo-1", name, false, ConnectionType: "windows", SiteCode: CreatedSiteCode));
     }
 
     public Task SubmitBackupStartAsync(string repositoryId, CancellationToken cancellation = default)

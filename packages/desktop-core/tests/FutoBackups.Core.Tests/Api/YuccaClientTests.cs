@@ -67,6 +67,16 @@ public class YuccaClientTests
     }
 
     [Fact]
+    public async Task RepositoriesCarryTheirSiteAndStorageCluster()
+    {
+        var http = new FakeHttp().Respond(200, """{"repositories":[{"id":"r1","name":"SAM-DESKTOP","worm":false,"siteCode":"father","storageClusterCode":"ceph-2","connectionId":"c1","connectionType":"windows","metrics":{"sizeBytes":0}}]}""");
+
+        var repository = Assert.Single(await new YuccaClient(Root, http.Client(), "t").ListRepositoriesAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(("father", "ceph-2"), (repository.SiteCode, repository.StorageClusterCode));
+    }
+
+    [Fact]
     public async Task RenamingARepositoryLeavesWriteOnceUnsent()
     {
         var http = new FakeHttp().Respond(200, """{"repository":{"id":"r1","name":"New","worm":false,"connectionId":"c1","connectionType":"windows","metrics":{"sizeBytes":0}}}""");

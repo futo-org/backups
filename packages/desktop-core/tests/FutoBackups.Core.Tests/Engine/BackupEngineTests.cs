@@ -17,7 +17,30 @@ public class BackupEngineTests
 
     private static readonly string Summary = """{"message_type":"summary","files_new":3,"data_added":1200,"total_files_processed":10,"total_bytes_processed":5000,"snapshot_id":"abc123"}""";
 
+    private static readonly ServerInfo PlacedServer = new(new Uri("https://api.example/"), 16, "16")
+    {
+        Sites =
+        [
+            new ServerSite("father", new ServerConfigOverrides(32, "cores + 1"), [
+                new ServerCluster("ceph-1", new ServerConfigOverrides()),
+                new ServerCluster("ceph-2", new ServerConfigOverrides(64, "cores * 3")),
+            ]),
+        ],
+    };
+
+    private static readonly ServerInfo ReplacedServer = PlacedServer with
+    {
+        Sites = [new ServerSite("father", new ServerConfigOverrides(), [new ServerCluster("ceph-2", new ServerConfigOverrides(32, "cores + 1"))])],
+    };
+
     private static Task<ResticResult> Result(int code, string stdout = "", string stderr = "") => Task.FromResult(new ResticResult(code, stdout, stderr));
+
+    private static EngineFixture PlacedFixture(string? site, string? cluster)
+    {
+        var fixture = new EngineFixture(configure: environment => environment with { Discover = (_, _) => Task.FromResult(PlacedServer) });
+        fixture.Api.Repositories.Add(new RemoteRepository("repo-1", "test-pc", false, SiteCode: site, StorageClusterCode: cluster));
+        return fixture;
+    }
 
     [Fact]
     public async Task ACompleteBackupPrunesReportsSizeAndRecordsTheSummary()
@@ -294,6 +317,185 @@ public class BackupEngineTests
         Assert.Equal("test-pc", backup[backup.ToList().IndexOf("--host") + 1]);
         Assert.Equal("rest.connections=8", backup[backup.ToList().IndexOf("--option") + 1]);
         Assert.DoesNotContain("--use-fs-snapshot", backup);
+    }
+
+    [Fact]
+    public async Task ABackupEvaluatesTheServersConnectionsFormulaWithThisComputersCores()
+    {
+        var fixture = new EngineFixture(configure: environment => environment with
+        {
+            Discover = (_, _) => Task.FromResult(new ServerInfo(new Uri("https://api.example/"), 16, "min(16, cores * 2) + 1")),
+        });
+
+        await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var backup = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup").Arguments;
+        Assert.Equal("rest.connections=9", backup[backup.ToList().IndexOf("--option") + 1]);
+    }
+
+    [Fact]
+    public async Task AConnectionsFormulaThatDoesNotParseFallsBackToThisComputersCores()
+    {
+        var fixture = new EngineFixture(configure: environment => environment with
+        {
+            Discover = (_, _) => Task.FromResult(new ServerInfo(new Uri("https://api.example/"), 16, "cores ** 2")),
+        });
+
+        await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var backup = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup").Arguments;
+        Assert.Equal("rest.connections=4", backup[backup.ToList().IndexOf("--option") + 1]);
+    }
+
+    [Theory]
+    [InlineData(null, null, "16", "rest.connections=16")]
+    [InlineData("father", "ceph-1", "32", "rest.connections=5")]
+    [InlineData("father", "ceph-2", "64", "rest.connections=12")]
+    public async Task ABackupUsesThePackSizeAndConnectionsOfItsRepositorysSiteAndCluster(string? site, string? cluster, string packSize, string connections)
+    {
+        var fixture = PlacedFixture(site, cluster);
+
+        await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var backup = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup").Arguments.ToList();
+        Assert.Equal(packSize, backup[backup.IndexOf("--pack-size") + 1]);
+        Assert.Equal(connections, backup[backup.IndexOf("--option") + 1]);
+    }
+
+    [Fact]
+    public async Task RepositoryPlacementIsReusedAcrossResticSessions()
+    {
+        var fixture = PlacedFixture("father", "ceph-2");
+        fixture.Restic.Handler = (invocation, _, _) => Result(0, invocation.Arguments[0] == "snapshots" ? "[]" : "");
+
+        await fixture.Engine.BackupAsync(EngineFixture.Config with { Retention = SnapshotRetention.KeepAll }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.SnapshotsAsync(EngineFixture.Config, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, fixture.Api.Listings);
+        Assert.All(fixture.Restic.Invocations.Where(invocation => invocation.Arguments[0] != "version"), invocation => Assert.Contains("rest.connections=12", invocation.Arguments));
+    }
+
+    [Fact]
+    public async Task ExpiredRepositoryPlacementIsRefreshedAndSurvivesATemporaryLookupFailure()
+    {
+        var discovery = new Rediscovery();
+        var api = discovery.Fixture.Api;
+        Assert.Equal((BackupStatus.Complete, "64", "rest.connections=12"), await discovery.BackUpAsync());
+
+        api.Repositories[0] = api.Repositories[0] with { StorageClusterCode = "ceph-1" };
+        discovery.Now += BackupEngine.ServerInfoLifetime;
+        api.ListingFailure = new HttpRequestException("unreachable");
+        Assert.Equal((BackupStatus.Complete, "64", "rest.connections=12"), await discovery.BackUpAsync());
+
+        api.ListingFailure = null;
+        Assert.Equal((BackupStatus.Complete, "32", "rest.connections=5"), await discovery.BackUpAsync());
+    }
+
+    [Fact]
+    public async Task APlacementLearntFromOneServerIsNotUsedForAnother()
+    {
+        var other = PlacedServer with { ApiRoot = new Uri("https://other.example/") };
+        var fixture = PlacedFixture("father", "ceph-2");
+        var engine = new BackupEngine(fixture.Engine.Environment with { Discover = (url, _) => Task.FromResult(url.Host == "other.example" ? other : PlacedServer) });
+
+        await engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        fixture.Api.Repositories[0] = fixture.Api.Repositories[0] with { StorageClusterCode = "ceph-1" };
+        await engine.BackupAsync(EngineFixture.Config with { ServerUrl = new Uri("https://other.example/meta") }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var connections = fixture.Restic.Invocations.Where(invocation => invocation.Arguments[0] == "backup").Select(invocation => invocation.Arguments[invocation.Arguments.ToList().IndexOf("--option") + 1]);
+        Assert.Equal(["rest.connections=12", "rest.connections=5"], connections);
+    }
+
+    [Fact]
+    public async Task ARepositoryCreatedHereUsesItsSiteWithoutAnotherLookup()
+    {
+        var fixture = PlacedFixture(null, null);
+        fixture.Api.CreatedSiteCode = "father";
+
+        await fixture.Engine.EnsureRepositoryAsync(EngineFixture.Config with { RepositoryId = null }, TestContext.Current.CancellationToken);
+
+        Assert.Contains("rest.connections=5", fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "init").Arguments);
+        Assert.Equal(0, fixture.Api.Listings);
+    }
+
+    [Fact]
+    public async Task APlacementThatCannotBeLookedUpLeavesTheBackupOnTheGlobalSettings()
+    {
+        var fixture = PlacedFixture("father", "ceph-2");
+        fixture.Api.ListingFailure = new HttpRequestException("unreachable");
+        fixture.Restic.Handler = (invocation, onLine, _) =>
+        {
+            if (invocation.Arguments[0] == "backup")
+            {
+                onLine!(Summary);
+            }
+
+            return Result(0, invocation.Arguments[0] == "stats" ? """{"total_size":4242}""" : "");
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        var backup = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup").Arguments.ToList();
+        Assert.Equal("16", backup[backup.IndexOf("--pack-size") + 1]);
+        Assert.Equal("rest.connections=16", backup[backup.IndexOf("--option") + 1]);
+    }
+
+    [Fact]
+    public async Task ABackupAfterTheDiscoveryLifetimeUsesTheSettingsTheServerNowGives()
+    {
+        var discovery = new Rediscovery();
+
+        var first = await discovery.BackUpAsync();
+        discovery.Server = ReplacedServer;
+        discovery.Now += BackupEngine.ServerInfoLifetime + TimeSpan.FromMinutes(1);
+        var second = await discovery.BackUpAsync();
+
+        Assert.Equal((BackupStatus.Complete, "64", "rest.connections=12"), first);
+        Assert.Equal((BackupStatus.Complete, "32", "rest.connections=5"), second);
+        Assert.Equal(2, discovery.Discoveries);
+    }
+
+    [Fact]
+    public async Task ABackupWithinTheDiscoveryLifetimeKeepsTheSettingsAlreadyDiscovered()
+    {
+        var discovery = new Rediscovery();
+
+        await discovery.BackUpAsync();
+        discovery.Server = ReplacedServer;
+        discovery.Now += BackupEngine.ServerInfoLifetime - TimeSpan.FromMinutes(1);
+        var second = await discovery.BackUpAsync();
+
+        Assert.Equal((BackupStatus.Complete, "64", "rest.connections=12"), second);
+        Assert.Equal(1, discovery.Discoveries);
+    }
+
+    [Fact]
+    public async Task ABackupKeepsTheLastDiscoveredSettingsWhileTheServerCannotBeRediscovered()
+    {
+        var discovery = new Rediscovery();
+
+        await discovery.BackUpAsync();
+        discovery.Failure = new HttpRequestException("unreachable");
+        discovery.Now += BackupEngine.ServerInfoLifetime + TimeSpan.FromMinutes(1);
+        var unreachable = await discovery.BackUpAsync();
+        discovery.Now += BackupEngine.ServerInfoLifetime - TimeSpan.FromMinutes(1);
+        var next = await discovery.BackUpAsync();
+
+        Assert.Equal((BackupStatus.Complete, "64", "rest.connections=12"), unreachable);
+        Assert.Equal((BackupStatus.Complete, "64", "rest.connections=12"), next);
+        Assert.Equal(2, discovery.Discoveries);
+    }
+
+    [Fact]
+    public async Task ABackupFailsWhenTheServerHasNeverBeenDiscovered()
+    {
+        var discovery = new Rediscovery { Failure = new HttpRequestException("unreachable") };
+
+        var record = await discovery.Fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Failed, record.Status);
+        Assert.DoesNotContain("backup", discovery.Fixture.Restic.Commands);
     }
 
     [Fact]
@@ -846,6 +1048,47 @@ public class BackupEngineTests
 
         Assert.Equal(BackupStatus.Complete, record.Status);
         Assert.False(record.FailedBeforeReading);
+    }
+
+    private sealed class Rediscovery
+    {
+        public Rediscovery()
+        {
+            Fixture = new EngineFixture(configure: environment => environment with { Now = () => Now, Discover = Discover });
+            Fixture.Api.Repositories.Add(new RemoteRepository("repo-1", "test-pc", false, SiteCode: "father", StorageClusterCode: "ceph-2"));
+            Fixture.Restic.Handler = (invocation, onLine, _) =>
+            {
+                if (invocation.Arguments[0] == "backup")
+                {
+                    onLine!(Summary);
+                }
+
+                return Result(0, invocation.Arguments[0] == "stats" ? """{"total_size":4242}""" : "");
+            };
+        }
+
+        public EngineFixture Fixture { get; }
+
+        public DateTimeOffset Now { get; set; } = new(2026, 11, 25, 12, 0, 0, TimeSpan.Zero);
+
+        public ServerInfo Server { get; set; } = PlacedServer;
+
+        public Exception? Failure { get; set; }
+
+        public int Discoveries { get; private set; }
+
+        public async Task<(BackupStatus Status, string PackSize, string Connections)> BackUpAsync()
+        {
+            var record = await Fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+            var backup = Fixture.Restic.Invocations.Last(invocation => invocation.Arguments[0] == "backup").Arguments.ToList();
+            return (record.Status, backup[backup.IndexOf("--pack-size") + 1], backup[backup.IndexOf("--option") + 1]);
+        }
+
+        private Task<ServerInfo> Discover(Uri url, CancellationToken cancellation)
+        {
+            Discoveries++;
+            return Failure is { } failure ? Task.FromException<ServerInfo>(failure) : Task.FromResult(Server);
+        }
     }
 
     private sealed class FailingScanner : ICloudOnlyScanner
