@@ -299,6 +299,29 @@
         ]
       }
     },
+    "/api/futo-backups/backend/billing": {
+      "get": {
+        "description": "Get the subscription, current estimate and statements of the connected FUTO Backups account. Fails with 404 when no account is connected.",
+        "operationId": "futoBackupsGetBilling",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get billing",
+        "tags": [
+          "Backend"
+        ]
+      }
+    },
     "/api/futo-backups/backend/local": {
       "post": {
         "description": "Add a storage backend that writes to a local path on this server.",
@@ -2200,6 +2223,254 @@
         },
         "required": [
           "billableBytes"
+        ]
+      },
+      "BillingStatus": {
+        "type": "string",
+        "enum": [
+          "new",
+          "active",
+          "inactive"
+        ]
+      },
+      "BillingRoute": {
+        "type": "string",
+        "enum": [
+          "provider_merchant",
+          "self_managed"
+        ]
+      },
+      "BillingInactiveReason": {
+        "type": "string",
+        "enum": [
+          "payment_failed",
+          "cancelled"
+        ]
+      },
+      "BillingStatementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "periodStart": {
+            "type": "string"
+          },
+          "periodEnd": {
+            "type": "string"
+          },
+          "megabyteMonths": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Usage in this period"
+          },
+          "carriedOverMegabyteMonths": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Usage from earlier periods charged in this statement"
+          },
+          "carriedForward": {
+            "type": "boolean",
+            "description": "Whether this period was not charged and its usage carried to a later period"
+          },
+          "subtotal": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "tax": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string"
+          },
+          "documentUrl": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "periodStart",
+          "periodEnd",
+          "megabyteMonths",
+          "carriedOverMegabyteMonths",
+          "carriedForward",
+          "subtotal",
+          "tax",
+          "total",
+          "currency",
+          "documentUrl"
+        ]
+      },
+      "BillingDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether FUTO Backups takes payments"
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Whether new backups need an active subscription"
+          },
+          "startsAt": {
+            "type": "string",
+            "description": "When usage starts being charged, in UTC",
+            "nullable": true
+          },
+          "gracePeriodDays": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How long backups continue after a failed payment"
+          },
+          "retentionDays": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How long data is kept after a subscription ends"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingStatus"
+              }
+            ],
+            "nullable": true
+          },
+          "route": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingRoute"
+              }
+            ],
+            "nullable": true
+          },
+          "currentPeriodStart": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentPeriodEnd": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "inactiveReason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingInactiveReason"
+              }
+            ],
+            "nullable": true,
+            "description": "Why the subscription is inactive, when it is"
+          },
+          "paymentFailedAt": {
+            "type": "string",
+            "description": "When the current payment failure started",
+            "nullable": true
+          },
+          "estimate": {
+            "type": "object",
+            "properties": {
+              "megabyteMonths": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "carriedOverMegabyteMonths": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Usage from earlier periods not charged yet"
+              },
+              "amount": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "In the minor unit of the currency, including carried-over usage"
+              },
+              "currency": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "megabyteMonths",
+              "carriedOverMegabyteMonths",
+              "amount",
+              "currency"
+            ],
+            "nullable": true
+          },
+          "statements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillingStatementDto"
+            }
+          },
+          "activeBackups": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Backups this account pays for, or must pay for to keep. 0 when someone else pays."
+          },
+          "payer": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "backupsAllowed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "backupsAllowed"
+            ],
+            "description": "The family's owner, when someone else pays for this account",
+            "nullable": true
+          },
+          "coveredUntil": {
+            "type": "string",
+            "description": "When the family this account left today stops paying for its backups",
+            "nullable": true
+          }
+        },
+        "required": [
+          "enabled",
+          "required",
+          "startsAt",
+          "gracePeriodDays",
+          "retentionDays",
+          "status",
+          "route",
+          "currentPeriodStart",
+          "currentPeriodEnd",
+          "cancelAt",
+          "inactiveReason",
+          "paymentFailedAt",
+          "estimate",
+          "statements",
+          "activeBackups",
+          "payer",
+          "coveredUntil"
         ]
       },
       "CreateLocalBackendRequestDto": {

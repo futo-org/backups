@@ -16,6 +16,7 @@ import {
   BackendResponseDto,
   BackendsResponseDto,
   BackendUsageResponseDto,
+  BillingDto,
   CreateLocalBackendRequestDto,
 } from '../dto/backend.dto.js';
 import { BackendType } from '../enum.js';
@@ -108,6 +109,15 @@ export class BackendService {
 
     const { connections } = await cloud.backend.getConnections();
     return { billableBytes: connections.reduce((sum, { billableBytes }) => sum + billableBytes, 0) };
+  }
+
+  async getBilling(): Promise<BillingDto> {
+    const cloud = await this.repository.getBackend(REPOSITORY_DEFAULT_CLOUD_UUID);
+    if (!(cloud?.backend instanceof YuccaBackend)) {
+      throw new NotFoundException('No FUTO Backups account is connected');
+    }
+
+    return cloud.backend.getBilling() as Promise<BillingDto>;
   }
 
   async createLocalBackend(dto: CreateLocalBackendRequestDto): Promise<BackendResponseDto> {

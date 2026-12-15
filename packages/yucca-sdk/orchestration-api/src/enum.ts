@@ -112,3 +112,19 @@ export enum TelemetryLevel {
   Full = 'full',
   None = 'none',
 }
+
+export enum BillingStatus {
+  New = 'new',
+  Active = 'active',
+  Inactive = 'inactive',
+}
+
+export enum BillingRoute {
+  ProviderMerchant = 'provider_merchant',
+  SelfManaged = 'self_managed',
+}
+
+export enum BillingInactiveReason {
+  PaymentFailed = 'payment_failed',
+  Cancelled = 'cancelled',
+}

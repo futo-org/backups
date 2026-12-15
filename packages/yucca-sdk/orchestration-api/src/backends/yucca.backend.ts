@@ -5,6 +5,7 @@ import {
   createSupportLogSession,
   createTicket,
   getAuth,
+  getBilling,
   getRepositories,
   getRepository,
   listConnections,
@@ -173,6 +174,10 @@ export class YuccaBackend extends Backend {
 
   getConnections() {
     return this.request((options) => listConnections(options));
+  }
+
+  getBilling() {
+    return this.request((options) => getBilling(options));
   }
 
   createTicket(dto: TicketCreateRequestDto): Promise<TicketCreateResponseDto> {

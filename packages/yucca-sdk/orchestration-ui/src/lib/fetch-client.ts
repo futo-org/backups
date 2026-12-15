@@ -96,6 +96,65 @@ export type BackendUsageResponseDto = {
     /** Billed bytes across every connection of the connected FUTO Backups account, 0 when none is connected */
     billableBytes: number;
 };
+export type BillingStatus = "new" | "active" | "inactive";
+export type BillingRoute = "provider_merchant" | "self_managed";
+export type BillingInactiveReason = "payment_failed" | "cancelled";
+export type BillingStatementDto = {
+    id: string;
+    status: string;
+    periodStart: string;
+    periodEnd: string;
+    /** Usage in this period */
+    megabyteMonths: number;
+    /** Usage from earlier periods charged in this statement */
+    carriedOverMegabyteMonths: number;
+    /** Whether this period was not charged and its usage carried to a later period */
+    carriedForward: boolean;
+    subtotal: number;
+    tax: number;
+    total: number;
+    currency: string;
+    documentUrl: string | null;
+};
+export type BillingDto = {
+    /** Whether FUTO Backups takes payments */
+    enabled: boolean;
+    /** Whether new backups need an active subscription */
+    required: boolean;
+    /** When usage starts being charged, in UTC */
+    startsAt: string | null;
+    /** How long backups continue after a failed payment */
+    gracePeriodDays: number;
+    /** How long data is kept after a subscription ends */
+    retentionDays: number;
+    status: (BillingStatus) | null;
+    route: (BillingRoute) | null;
+    currentPeriodStart: string | null;
+    currentPeriodEnd: string | null;
+    cancelAt: string | null;
+    /** Why the subscription is inactive, when it is */
+    inactiveReason: (BillingInactiveReason) | null;
+    /** When the current payment failure started */
+    paymentFailedAt: string | null;
+    estimate: {
+        megabyteMonths: number;
+        /** Usage from earlier periods not charged yet */
+        carriedOverMegabyteMonths: number;
+        /** In the minor unit of the currency, including carried-over usage */
+        amount: number;
+        currency: string;
+    } | null;
+    statements: BillingStatementDto[];
+    /** Backups this account pays for, or must pay for to keep. 0 when someone else pays. */
+    activeBackups: number;
+    /** The family's owner, when someone else pays for this account */
+    payer: {
+        name: string;
+        backupsAllowed: boolean;
+    } | null;
+    /** When the family this account left today stops paying for its backups */
+    coveredUntil: string | null;
+};
 export type CreateLocalBackendRequestDto = {
     path: string;
 };
@@ -703,6 +762,17 @@ export function futoBackupsGetUsage(opts?: Oazapfts.RequestOpts) {
         status: 200;
         data: BackendUsageResponseDto;
     }>("/api/futo-backups/backend/usage", {
+        ...opts
+    }));
+}
+/**
+ * Get billing
+ */
+export function futoBackupsGetBilling(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingDto;
+    }>("/api/futo-backups/backend/billing", {
         ...opts
     }));
 }

@@ -6,6 +6,7 @@ export const createTicket = jest.fn();
 export const deleteRepository = jest.fn();
 export const adoptRepositories = jest.fn();
 export const getAuth = jest.fn();
+export const getBilling = jest.fn();
 export const oidcDeviceAuthorize = jest.fn();
 export const oidcDeviceIdentity = jest.fn();
 export const oidcDeviceToken = jest.fn();

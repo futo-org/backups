@@ -6,6 +6,7 @@ import {
   BackendResponseDto,
   BackendsResponseDto,
   BackendUsageResponseDto,
+  BillingDto,
   CreateLocalBackendRequestDto,
 } from '../dto/backend.dto.js';
 import { UUIDParamDto } from '../dto/param.dto.js';
@@ -36,6 +37,18 @@ export class BackendController {
   })
   getUsage(): Promise<BackendUsageResponseDto> {
     return this.service.getUsage();
+  }
+
+  @Get('billing')
+  @ApiOkResponse({ type: BillingDto })
+  @ApiOperation({
+    operationId: 'futoBackupsGetBilling',
+    summary: 'Get billing',
+    description:
+      'Get the subscription, current estimate and statements of the connected FUTO Backups account. Fails with 404 when no account is connected.',
+  })
+  getBilling(): Promise<BillingDto> {
+    return this.service.getBilling();
   }
 
   @Post('local')
