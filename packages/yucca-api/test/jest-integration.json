@@ -3,6 +3,7 @@
   "rootDir": ".",
   "testEnvironment": "node",
   "testRegex": ".integration-spec.ts$",
+  "testPathIgnorePatterns": ["/node_modules/", "<rootDir>/worker/"],
   "transform": {
     "^.+\\.ts$": [
       "ts-jest",

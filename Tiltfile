@@ -240,8 +240,8 @@ docker_build(
 docker_build(
     'yucca-admin-api',
     context='.',
-    dockerfile='packages/yucca-admin-api/Dockerfile',
-    target='dev',
+    dockerfile='packages/yucca-api/Dockerfile',
+    target='dev-admin',
     only=[
         './pnpm-workspace.yaml',
         './pnpm-lock.yaml',
@@ -258,11 +258,9 @@ docker_build(
         'packages/e2e',
     ],
     live_update=[
-        sync('./packages/yucca-admin-api', '/app/packages/yucca-admin-api'),
+        sync('./packages/yucca-api', '/app/packages/yucca-api'),
         sync('./packages/common', '/app/packages/common'),
         sync('./packages/emails', '/app/packages/emails'),
-        # yucca-admin-api/src/schema is a symlink into yucca-api; keep it synced.
-        sync('./packages/yucca-api', '/app/packages/yucca-api'),
         run('cd /app && pnpm --filter @common/server build', trigger=['./packages/common/src']),
         run('cd /app && pnpm --filter @common/emails build', trigger=['./packages/emails/src']),
     ],
@@ -271,8 +269,8 @@ docker_build(
 docker_build(
     'yucca-metrics-worker',
     context='.',
-    dockerfile='packages/yucca-metrics-worker/Dockerfile',
-    target='dev',
+    dockerfile='packages/yucca-api/Dockerfile',
+    target='dev-worker',
     only=[
         './pnpm-workspace.yaml',
         './pnpm-lock.yaml',
@@ -289,10 +287,8 @@ docker_build(
         'packages/e2e',
     ],
     live_update=[
-        sync('./packages/yucca-metrics-worker', '/app/packages/yucca-metrics-worker'),
-        sync('./packages/common', '/app/packages/common'),
-        # yucca-metrics-worker/src/schema is a symlink into yucca-api; keep it synced.
         sync('./packages/yucca-api', '/app/packages/yucca-api'),
+        sync('./packages/common', '/app/packages/common'),
         run('cd /app && pnpm --filter @common/server build', trigger=['./packages/common/src']),
     ],
 )

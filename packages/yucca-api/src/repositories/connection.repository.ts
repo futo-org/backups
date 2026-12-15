@@ -88,6 +88,27 @@ export class ConnectionRepository {
     return existing ?? (await this.create({ userId, type: 'immich', name: 'Immich' }));
   }
 
+  async getOrCreateByType(userId: string, type: string, name: string) {
+    const existing = await this.db
+      .selectFrom('connections')
+      .selectAll()
+      .where('userId', '=', userId)
+      .where('type', '=', type)
+      .orderBy('createdAt', 'asc')
+      .orderBy('id', 'asc')
+      .executeTakeFirst();
+
+    if (existing) {
+      return existing;
+    }
+
+    return this.db
+      .insertInto('connections')
+      .values({ userId, type, name, clientName: name })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  }
+
   async touchLastSeen(id: string) {
     await this.db.updateTable('connections').set({ lastSeenAt: new Date() }).where('id', '=', id).execute();
   }

@@ -1,6 +1,6 @@
 # Email
 
-Yucca sends email through [Resend](https://resend.com/). Two senders live in yucca-admin-api: the
+Yucca sends email through [Resend](https://resend.com/). Two senders live in the yucca-api admin entrypoint: the
 invite flow and admin-composed campaigns. yucca-api sends family invites (see
 [families.md](families.md)) and backup notifications. Anything that later needs to email a user builds on the same three
 pieces.
@@ -22,7 +22,7 @@ Environments that don't care about email keep working; nothing crashes at boot.
 
 ## Invite flow
 
-`POST /allowlist/invite` and `POST /allowlist/invite-batch` (yucca-admin-api, driven by yuctl)
+`POST /allowlist/invite` and `POST /allowlist/invite-batch` (yucca-api admin, driven by yuctl)
 email every affected entry whose `userAllowlist.inviteEmailSentAt` is still null, then stamp it on
 success. Re-running an invite is therefore a safe retry that only reaches the not-yet-emailed
 entries; a rejected address stays null and is retried next time. The email carries the invite code
@@ -32,7 +32,7 @@ and links to `${WEB_BASE_URL}/login/invite`.
 
 The admin UI (`packages/admin-web`, "Compose email") writes a Markdown message and sends it to any
 union of: all users, users with a feature flag on, users with a connection type, pending allowlist
-entries, picked users and arbitrary addresses. yucca-admin-api resolves the audience (deduped by
+entries, picked users and arbitrary addresses. The admin entrypoint resolves the audience (deduped by
 lowercased email, disabled accounts excluded unless asked), and the sender must confirm the exact
 count: `POST /email/campaigns` refuses with 409 if the audience resolved differently since.
 
@@ -100,9 +100,9 @@ excludes them) and when each batch is formed, so someone who unsubscribes after 
 scheduled, or between batches, is marked `suppressed` instead of emailed. Staff can add or lift
 suppressions under admin-web → Suppressions.
 
-**Unsubscribe flow.** yucca-admin-api signs `HMAC-SHA256(EMAIL_UNSUBSCRIBE_SECRET, email)` into a
+**Unsubscribe flow.** The yucca-api admin and worker entrypoints sign `HMAC-SHA256(EMAIL_UNSUBSCRIBE_SECRET, email)` into a
 per-recipient link to `${WEB_BASE_URL}/api/email/unsubscribe?token=…`. That URL is served by
-**yucca-api** (admin-api is staff-only, recipients cannot reach it), which shares the secret:
+the **yucca-api** customer API (the admin API is staff-only, recipients cannot reach it), which shares the secret:
 
 - `POST` is the one-click unsubscribe mail clients call; it records `unsubscribed` and returns 200.
 - `GET` only redirects to the `web` page `/unsubscribe`, which asks for confirmation (link scanners
@@ -130,9 +130,8 @@ A campaign moves through `stage` = `draft` → `scheduled` → `dispatched`.
 - **Sending a draft** (`POST /email/campaigns/:id/send`) or creating a campaign directly takes the
   confirmed recipient count and an optional `scheduledAt`. Recipients are resolved and stored at
   that moment, so the count confirmed is the list that will be sent to (minus later suppressions).
-- **Scheduled** campaigns are picked up by a poller in yucca-admin-api every
-  `EMAIL_SCHEDULER_INTERVAL_MS` (default 30s, `0` disables). It takes the same database lease as a
-  manual send, so one instance dispatches each campaign. `POST /email/campaigns/:id/unschedule`
+- **Scheduled** campaigns are picked up by the yucca-api worker every 30 seconds. It takes the same
+  database lease as a manual send, so one instance dispatches each campaign. `POST /email/campaigns/:id/unschedule`
   returns a campaign to drafts and drops its recipient list; `DELETE /email/campaigns/:id` removes a
   draft or a scheduled campaign that has not started.
 
@@ -144,11 +143,10 @@ A campaign moves through `stage` = `draft` → `scheduled` → `dispatched`.
 | `RESEND_API_URL` | Resend endpoint; dev points it at the mock | `https://api.resend.com` |
 | `EMAIL_FROM_ADDRESS` | `From` header | `FUTO Backups <noreply@backups.futo.cloud>` |
 | `RESEND_MIN_REQUEST_INTERVAL_MS` | Minimum spacing between Resend requests in one process | `500` |
-| `WEB_BASE_URL` | Base for links in emails, including unsubscribe links (yucca-admin-api) | `http://localhost:5173` |
-| `EMAIL_UNSUBSCRIBE_SECRET` | HMAC key for unsubscribe links; **same value** in yucca-admin-api and yucca-api (secret) | unset → marketing sends refused, unsubscribe endpoints 404 |
-| `EMAIL_POSTAL_ADDRESS` | Postal address in the marketing footer (yucca-admin-api) | unset → omitted |
+| `WEB_BASE_URL` | Base for links in emails, including unsubscribe links (yucca-api admin and worker) | `http://localhost:5173` |
+| `EMAIL_UNSUBSCRIBE_SECRET` | HMAC key for unsubscribe links; read by every yucca-api role (secret) | unset → marketing sends refused, unsubscribe endpoints 404 |
+| `EMAIL_POSTAL_ADDRESS` | Postal address in the marketing footer (yucca-api admin and worker) | unset → omitted |
 | `RESEND_WEBHOOK_SECRET` | `whsec_…` signing secret of the Resend webhook (yucca-api, secret) | unset → webhook 404 |
-| `EMAIL_SCHEDULER_INTERVAL_MS` | How often yucca-admin-api checks for due scheduled campaigns | `30000` |
 
 The boundary rule from [feature-flags.md](feature-flags.md) applies: these are deployment config
 (env/Secret/cluster-settings), not feature flags. In staging/prod the token rides in the
@@ -161,7 +159,7 @@ Nothing leaves the machine. The app speaks the real Resend wire protocol to an i
 which delivers into a [Mailpit](https://mailpit.axllent.org/) inbox:
 
 - **compose (`mise dev`)**: `mock-resend-provider` on `localhost:8093`, Mailpit UI on
-  `http://localhost:8025`. The yucca-admin-api dev env defaults point at the mock.
+  `http://localhost:8025`. The yucca-api dev env defaults point at the mock.
 - **k3d/Tilt**: `yucca-mock-resend` + `yucca-mailpit` (dev-only HelmReleases under
   `kubernetes/apps/dev/local`), same ports via the Tilt port-forwards.
 - **e2e/tests**: assert through Mailpit's REST API (`GET /api/v1/messages`, search, message body);

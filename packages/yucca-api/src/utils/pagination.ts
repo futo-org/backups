@@ -1,4 +1,4 @@
-import { DEFAULT_PAGE_SIZE } from 'src/dto/pagination.dto.js';
+import { DEFAULT_PAGE_SIZE } from 'src/dto/api/pagination.dto.js';
 
 export interface CursorPage<T> {
   items: T[];
