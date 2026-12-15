@@ -1,5 +1,5 @@
 import { Column, ForeignKeyColumn, Table } from '@immich/sql-tools';
-import { BackupStatus } from 'src/enum.js';
+import { BackupStatus } from 'src/schema/enum.js';
 import { backup_status_enum } from '../enums.js';
 import { RepositoryTable } from './repository.table.js';
 

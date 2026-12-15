@@ -1,6 +1,20 @@
 import { Duration } from 'luxon';
 import type { StringValue } from 'ms';
+import { currentRegionCode, isCheckoutCountry } from 'src/utils/country.js';
 import { z } from 'zod';
+
+const countryList = z
+  .string()
+  .transform((value) =>
+    value
+      .split(',')
+      .map((code) => code.trim().toUpperCase())
+      .filter(Boolean),
+  )
+  .refine((codes) => codes.every((code) => /^[A-Z]{2}$/.test(code) && isCheckoutCountry(currentRegionCode(code))), {
+    message: 'Every entry must be a known two-letter country code',
+  })
+  .transform((codes) => codes.map((code) => currentRegionCode(code)));
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test', 'provision']).default('development'),
@@ -59,11 +73,54 @@ const schema = z.object({
   EMAIL_UNSUBSCRIBE_SECRET: z.string().default(''),
   // whsec_… signing secret of the Resend webhook that reports bounces and spam complaints.
   RESEND_WEBHOOK_SECRET: z.string().default(''),
+  STRIPE_SECRET_KEY: z
+    .string()
+    .regex(/^(sk|rk)_(test|live)_/, 'Expected a Stripe secret or restricted key')
+    .or(z.literal(''))
+    .default(''),
+  STRIPE_WEBHOOK_SECRET: z
+    .string()
+    .regex(/^whsec_/, 'Expected a Stripe webhook signing secret')
+    .or(z.literal(''))
+    .default(''),
+  STRIPE_PRICE_ID: z
+    .string()
+    .regex(/^price_/, 'Expected a Stripe price id')
+    .or(z.literal(''))
+    .default(''),
+  STRIPE_PUBLISHABLE_KEY: z
+    .string()
+    .regex(/^pk_(test|live)_/, 'Expected a Stripe publishable key')
+    .or(z.literal(''))
+    .default(''),
+  BILLING_RETURN_URL: z.url().or(z.literal('')).default(''),
+  BILLING_SELF_MANAGED_COUNTRIES: countryList.prefault('US'),
+  BILLING_REFUSED_COUNTRIES: countryList.prefault('AC,CN,CU,IR,KP,RU,SY,TA,XK'),
+  BILLING_STARTS_AT: z.iso
+    .date()
+    .or(z.literal(''))
+    .default('')
+    .transform((day) => (day ? new Date(`${day}T00:00:00Z`) : null)),
 });
 
-export const env = schema
+export const envSchema = schema
   .refine((value) => value.JWT_PRIVATE_KEY || value.JWT_HYBRID_PRIVATE_KEY, {
     message: 'JWT_PRIVATE_KEY or JWT_HYBRID_PRIVATE_KEY is required',
     path: ['JWT_HYBRID_PRIVATE_KEY'],
   })
-  .parse(process.env);
+  .superRefine((value, context) => {
+    const hasStripe = value.STRIPE_SECRET_KEY !== '';
+    const required: (keyof typeof value)[] = [
+      ...(value.BILLING_STARTS_AT && !hasStripe ? (['STRIPE_SECRET_KEY'] as const) : []),
+      ...(hasStripe ? (['STRIPE_WEBHOOK_SECRET', 'STRIPE_PRICE_ID', 'BILLING_RETURN_URL'] as const) : []),
+      ...(hasStripe && value.BILLING_SELF_MANAGED_COUNTRIES.length > 0 ? (['STRIPE_PUBLISHABLE_KEY'] as const) : []),
+    ];
+
+    for (const name of required) {
+      if (!value[name]) {
+        context.addIssue({ code: 'custom', message: `${name} is required for billing`, path: [name] });
+      }
+    }
+  });
+
+export const env = envSchema.parse(process.env);

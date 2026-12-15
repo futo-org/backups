@@ -37,6 +37,13 @@ export const FeatureFlags = {
     description: 'Invite family members whose storage this account pays for',
     since: '1.28.0',
   },
+  billing: {
+    key: 'billing',
+    default: false,
+    stage: 'experimental',
+    description: 'Subscribe and pay for storage on the billing page',
+    since: '1.35.0',
+  },
 } as const satisfies Record<string, FeatureFlagDefinition>;
 
 export type FeatureFlagKey = (typeof FeatureFlags)[keyof typeof FeatureFlags]['key'];

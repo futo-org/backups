@@ -23,7 +23,35 @@ export class MeterRepository {
         )
         .execute();
 
-      await tx.insertInto('repositoryMeterHistory').values(row).execute();
+      await tx
+        .insertInto('repositoryMeterHistory')
+        .columns([
+          'repositoryId',
+          'userId',
+          'connectionId',
+          'connectionType',
+          'sizeBytes',
+          'objectCount',
+          'storageClusterCode',
+          'timestamp',
+        ])
+        .expression((eb) =>
+          eb
+            .selectFrom('repositories')
+            .innerJoin('connections', 'connections.id', 'repositories.connectionId')
+            .select([
+              'repositories.id',
+              'repositories.userId',
+              'repositories.connectionId',
+              'connections.type',
+              eb.cast<number>(eb.val(sizeBytes), 'bigint').as('sizeBytes'),
+              eb.cast<number>(eb.val(objectCount), 'bigint').as('objectCount'),
+              eb.cast<string>(eb.val(storageClusterCode), 'text').as('storageClusterCode'),
+              eb.cast<Date>(eb.val(row.timestamp), 'timestamptz').as('timestamp'),
+            ])
+            .where('repositories.id', '=', repositoryId),
+        )
+        .execute();
     });
   }
 }

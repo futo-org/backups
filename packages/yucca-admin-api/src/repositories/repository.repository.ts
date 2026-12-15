@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ExpressionBuilder, Insertable, Kysely, RawBuilder, sql, Updateable } from 'kysely';
 import { jsonBuildObject } from 'kysely/helpers/postgres';
 import { InjectKysely } from 'nestjs-kysely';
-import { BackupStatus } from 'src/enum.js';
+import { BackupStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { RepositoryTable } from 'src/schema/tables/repository.table.js';
 import { toCursorPage } from 'src/utils/pagination.js';

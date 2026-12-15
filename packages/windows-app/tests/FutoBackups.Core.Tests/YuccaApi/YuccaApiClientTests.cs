@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.Json;
+
 using FutoBackups.YuccaApi;
 
 namespace FutoBackups.Core.Tests.YuccaApi;
@@ -14,5 +17,43 @@ public class YuccaApiClientTests
         await Assert.ThrowsAsync<YuccaApiException>(() => client.ListMetricsHistoryAsync("repo-1", cursor, null, TestContext.Current.CancellationToken));
 
         Assert.Contains("cursor=2026-11-30T09%3A15%3A30.1234567%2B02%3A00", Assert.Single(http.Requests).Url.Query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ABillingDayReadsAsTheSameDateUnderABuddhistCalendar()
+    {
+        var http = new FakeHttp().Respond(200, """{"periods":[{"periodStart":"2026-12-01T00:00:00Z","periodEnd":"2027-01-01T00:00:00Z","usage":[{"day":"2026-12-07","megabyteMonths":5}]}]}""");
+        var client = new YuccaApiClient(http.Client(), new Uri("https://api.example/api"));
+        var original = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("th-TH");
+
+        try
+        {
+            var usage = await client.GetBillingUsageAsync(TestContext.Current.CancellationToken);
+
+            Assert.Equal(new DateTime(2026, 12, 7), Assert.Single(Assert.Single(usage.Periods).Usage).Day.Date);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
+
+    [Fact]
+    public void ABillingDayWritesAsTheSameDateUnderABuddhistCalendar()
+    {
+        var original = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("th-TH");
+
+        try
+        {
+            var json = JsonSerializer.Serialize(new Usage { Day = new DateTimeOffset(2026, 12, 7, 0, 0, 0, TimeSpan.Zero), MegabyteMonths = 5 });
+
+            Assert.Contains("\"day\":\"2026-12-07\"", json, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 }

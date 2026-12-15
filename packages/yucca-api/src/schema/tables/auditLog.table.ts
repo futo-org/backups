@@ -1,5 +1,5 @@
 import { Column, ForeignKeyColumn, type Generated, Table } from '@immich/sql-tools';
-import { AuditAction } from 'src/enum.js';
+import { AuditAction } from 'src/schema/enum.js';
 import { audit_action_enum } from '../enums.js';
 import { UserTable } from './user.table.js';
 

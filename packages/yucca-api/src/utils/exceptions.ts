@@ -1,5 +1,11 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { TicketAction } from 'src/enum.js';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { ForeignCheckoutError, PaymentDeclinedError } from 'src/repositories/billingProvider.repository.js';
+import { TicketAction } from 'src/schema/enum.js';
 
 export class FeatureNotEnabledException extends ForbiddenException {
   constructor(feature: string) {
@@ -36,3 +42,15 @@ export class RepositoryNotFoundException extends NotFoundException {
     super(`No repository with id ${id}`);
   }
 }
+
+export const toHttpError = (error: unknown) => {
+  if (error instanceof PaymentDeclinedError) {
+    return new UnprocessableEntityException(error.message);
+  }
+
+  if (error instanceof ForeignCheckoutError) {
+    return new NotFoundException('This checkout does not belong to your account');
+  }
+
+  return error;
+};

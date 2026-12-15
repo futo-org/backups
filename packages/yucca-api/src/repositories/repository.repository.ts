@@ -90,9 +90,42 @@ export class RepositoryRepository {
     });
   }
 
+  recordFinalMeterReadings(repositoryIds: string[]) {
+    return this.db
+      .insertInto('repositoryMeterHistory')
+      .columns([
+        'repositoryId',
+        'userId',
+        'connectionId',
+        'connectionType',
+        'sizeBytes',
+        'objectCount',
+        'storageClusterCode',
+        'timestamp',
+      ])
+      .expression((eb) =>
+        eb
+          .selectFrom('repositories')
+          .innerJoin('connections', 'connections.id', 'repositories.connectionId')
+          .select([
+            'repositories.id',
+            'repositories.userId',
+            'repositories.connectionId',
+            'connections.type',
+            eb.cast<number>(eb.val(0), 'bigint').as('sizeBytes'),
+            eb.cast<number>(eb.val(0), 'bigint').as('objectCount'),
+            'repositories.storageClusterCode',
+            eb.cast<Date>(eb.val(new Date()), 'timestamptz').as('timestamp'),
+          ])
+          .where('repositories.id', 'in', repositoryIds),
+      )
+      .execute();
+  }
+
   async delete(id: string, audit: Insertable<AuditLogTable>) {
     await this.db.transaction().execute(async (trx) => {
       await trx.insertInto('auditLog').values(audit).execute();
+      await new RepositoryRepository(trx).recordFinalMeterReadings([id]);
       await trx.deleteFrom('repositories').where('id', '=', id).execute();
     });
   }

@@ -11,8 +11,8 @@ import {
   ConnectionResponseDto,
   ConnectionUpdateRequestDto,
 } from 'src/dto/connection.dto.js';
-import { TicketAction } from 'src/enum.js';
 import { Auth, AuthRoute } from 'src/middleware/auth.guard.js';
+import { TicketAction } from 'src/schema/enum.js';
 import { AuthService } from 'src/services/auth.service.js';
 import { ConnectionService } from 'src/services/connection.service.js';
 

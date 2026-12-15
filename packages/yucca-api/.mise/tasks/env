@@ -27,6 +27,7 @@ export OIDC_ALLOW_INSECURE=${OIDC_ALLOW_INSECURE:-true}
 export OIDC_REDIRECT_URI=${OIDC_REDIRECT_URI:-http://localhost:36033/api/auth/oidc/callback}
 export OIDC_TICKET_REDIRECT_URI=${OIDC_TICKET_REDIRECT_URI:-http://localhost:36033/api/auth/ticket/callback}
 export OIDC_LOGOUT_REDIRECT_URI=${OIDC_LOGOUT_REDIRECT_URI:-http://localhost:36033}
+export BILLING_RETURN_URL=${BILLING_RETURN_URL:-http://localhost:36033/dashboard/billing}
 
 export OIDC_DEVICE_ISSUER=${OIDC_DEVICE_ISSUER:-http://localhost:8092}
 export OIDC_DEVICE_CLIENT_ID=${OIDC_DEVICE_CLIENT_ID:-device client ID}

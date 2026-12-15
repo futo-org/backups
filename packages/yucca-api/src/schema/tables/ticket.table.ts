@@ -1,5 +1,5 @@
 import { Check, Column, ForeignKeyColumn, type Generated, Table } from '@immich/sql-tools';
-import { TicketAction } from 'src/enum.js';
+import { TicketAction } from 'src/schema/enum.js';
 import { ticket_action_enum } from '../enums.js';
 import { ConnectionTable } from './connection.table.js';
 import { RepositoryTable } from './repository.table.js';

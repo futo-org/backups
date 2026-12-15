@@ -1,6 +1,6 @@
 import { Insertable, Kysely, sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
-import { BackupStatus } from 'src/enum.js';
+import { BackupStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { SupportLogSessionTable } from 'src/schema/tables/supportLogSession.table.js';
 import { getKyselyConfig } from 'src/utils/database.js';

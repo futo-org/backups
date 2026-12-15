@@ -190,6 +190,9 @@ cases. Exact per-object billing (S3 `ListObjects`) is a documented future option
 
 *(This produces billable-bytes only. Pricing/plan/quota is a separate later layer.)*
 
+yucca-api records a subscriber's billing day only once every storage cluster holding their
+repositories has a meter reading from after that day ends.
+
 ## Revocation: postgres truth, layered caches, bounded grace
 
 restic tokens are long-lived, so their liveness is checked against the **source

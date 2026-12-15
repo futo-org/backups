@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Insertable, Kysely } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
-import { BackupStatus } from 'src/enum.js';
+import { BackupStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { RepositoryMetricsHistoryTable } from 'src/schema/tables/repositoryMetricsHistory.table.js';
 import { toCursorPage } from 'src/utils/pagination.js';

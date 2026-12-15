@@ -8,10 +8,10 @@ import {
   SubmitUpdateSizeRequestDto,
 } from 'src/dto/metrics.dto.js';
 import { CursorPaginationDto } from 'src/dto/pagination.dto.js';
-import { BackupStatus } from 'src/enum.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { RepositoryMetricsRepository } from 'src/repositories/repositoryMetrics.repository.js';
 import { RepositoryMetricsHistoryRepository } from 'src/repositories/repositoryMetricsHistory.repository.js';
+import { BackupStatus } from 'src/schema/enum.js';
 import { BackupNotificationService } from 'src/services/backupNotification.service.js';
 import { resolveLimit } from 'src/utils/pagination.js';
 import { ensureOwned } from 'src/utils/repository.js';

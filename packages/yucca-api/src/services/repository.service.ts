@@ -4,10 +4,10 @@ import { BadRequestException, Injectable, Scope } from '@nestjs/common';
 import { Selectable } from 'kysely';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import { RepositoryCreateRequestDto, RepositoryUpdateRequestDto } from 'src/dto/repository.dto.js';
-import { AuditAction } from 'src/enum.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { TopologyRepository } from 'src/repositories/topology.repository.js';
+import { AuditAction } from 'src/schema/enum.js';
 import { TicketTable } from 'src/schema/tables/ticket.table.js';
 import { ensureOwned } from 'src/utils/repository.js';
 

@@ -1,0 +1,191 @@
+import { isoDatetimeToDate } from '@common/server';
+import { createZodDto } from 'nestjs-zod';
+import { BillingInactiveReason, BillingRoute, BillingStatus } from 'src/schema/enum.js';
+import { currentRegionCode, isCheckoutCountry } from 'src/utils/country.js';
+import { z } from 'zod';
+
+const CountrySchema = z
+  .string()
+  .regex(/^[A-Za-z]{2}$/, 'Enter a two-letter country code')
+  .transform(currentRegionCode)
+  .refine(isCheckoutCountry, 'Select the country of your billing address');
+
+const BillingCheckoutRequestSchema = z
+  .object({
+    country: CountrySchema,
+  })
+  .meta({ id: 'BillingCheckoutRequestDto' });
+
+const BillingRedirectSchema = z
+  .object({
+    url: z.url().describe('Where to send the browser next'),
+  })
+  .meta({ id: 'BillingRedirectDto' });
+
+const BillingPaymentFormSchema = z.object({
+  publishableKey: z.string(),
+  customerSessionClientSecret: z.string(),
+});
+
+const BillingCheckoutSchema = z
+  .object({
+    url: z.url().nullable().describe("Where to send the browser to pay on Stripe's page"),
+    payment: BillingPaymentFormSchema.nullable().describe(
+      'What the card form on the billing page needs, for countries paid there',
+    ),
+  })
+  .meta({ id: 'BillingCheckoutDto' });
+
+const BillingPaymentMethodSchema = z
+  .object({
+    url: z.url().nullable().describe("Where to send the browser to change the card on Stripe's page"),
+    form: BillingPaymentFormSchema.extend({ country: z.string() })
+      .nullable()
+      .describe('What the card form on the billing page needs, for subscriptions paid there'),
+  })
+  .meta({ id: 'BillingPaymentMethodDto' });
+
+const BillingPaymentMethodReplaceRequestSchema = z
+  .object({
+    confirmationToken: z.string().min(1).describe('The ConfirmationToken the card form made'),
+  })
+  .meta({ id: 'BillingPaymentMethodReplaceRequestDto' });
+
+const BillingPaymentMethodFinishRequestSchema = z
+  .object({
+    setupIntent: z.string().min(1).describe('The card setup whose bank check just finished'),
+  })
+  .meta({ id: 'BillingPaymentMethodFinishRequestDto' });
+
+const BillingPaymentMethodResultSchema = z
+  .object({
+    status: z.enum(['replaced', 'requires_action']),
+    setupIntent: z.string(),
+    clientSecret: z.string().nullable().describe('For the bank check the browser must show, when one is needed'),
+  })
+  .meta({ id: 'BillingPaymentMethodResultDto' });
+
+const BillingPaymentRequestSchema = z
+  .object({
+    country: CountrySchema,
+    confirmationToken: z.string().min(1).describe('The ConfirmationToken the card form made'),
+  })
+  .meta({ id: 'BillingPaymentRequestDto' });
+
+const BillingPaymentFinishRequestSchema = z
+  .object({
+    subscription: z.string().min(1).describe('The subscription whose bank check just finished'),
+  })
+  .meta({ id: 'BillingPaymentFinishRequestDto' });
+
+const BillingPaymentSchema = z
+  .object({
+    status: z.enum(['active', 'requires_action']),
+    subscription: z.string(),
+    clientSecret: z.string().nullable().describe('For the bank check the browser must show, when one is needed'),
+  })
+  .meta({ id: 'BillingPaymentDto' });
+
+const BillingCountriesSchema = z
+  .object({
+    countries: z.array(
+      z.object({
+        code: z.string().describe('ISO 3166-1 alpha-2 code checkout accepts'),
+        supported: z.boolean().describe('Whether FUTO Backups can take payments from this country'),
+        route: z.enum(BillingRoute).nullable().describe('Where this country pays, when it can'),
+      }),
+    ),
+  })
+  .meta({ id: 'BillingCountriesDto' });
+
+const BillingUsageDaySchema = z.object({
+  day: z.iso.date(),
+  megabyteMonths: z.int(),
+});
+
+const BillingStatementSchema = z.object({
+  id: z.uuid(),
+  status: z.string(),
+  periodStart: isoDatetimeToDate,
+  periodEnd: isoDatetimeToDate,
+  megabyteMonths: z.int(),
+  subtotal: z.int(),
+  tax: z.int(),
+  total: z.int(),
+  currency: z.string(),
+  documentUrl: z.url().nullable(),
+});
+
+const BillingSchema = z
+  .object({
+    enabled: z.boolean().describe('Whether this deployment takes payments'),
+    required: z.boolean().describe('Whether new backups need an active subscription'),
+    gracePeriodDays: z.int().describe('How long backups continue after a failed payment'),
+    retentionDays: z.int().describe('How long data is kept after a subscription ends'),
+    rejoinWaitDays: z
+      .int()
+      .describe('How long a user who leaves or is removed from a family waits before joining another'),
+    status: z.enum(BillingStatus).meta({ id: 'BillingStatus' }).nullable(),
+    route: z.enum(BillingRoute).meta({ id: 'BillingRoute' }).nullable(),
+    currentPeriodStart: isoDatetimeToDate.nullable(),
+    currentPeriodEnd: isoDatetimeToDate.nullable(),
+    cancelAt: isoDatetimeToDate.nullable(),
+    inactiveReason: z
+      .enum(BillingInactiveReason)
+      .meta({ id: 'BillingInactiveReason' })
+      .nullable()
+      .describe('Why the subscription is inactive, when it is'),
+    paymentFailedAt: isoDatetimeToDate.nullable().describe('When the current payment failure started'),
+    estimate: z
+      .object({
+        megabyteMonths: z.int(),
+        amount: z.int().describe('In the minor unit of the currency'),
+        currency: z.string(),
+      })
+      .nullable(),
+    statements: z.array(BillingStatementSchema),
+    activeBackups: z
+      .int()
+      .describe(
+        "Backups this user pays for, or must pay for to keep, including their family members'. 0 when someone else pays.",
+      ),
+    payer: z
+      .object({
+        name: z.string(),
+        backupsAllowed: z.boolean(),
+      })
+      .nullable()
+      .describe("The family's owner, when someone else pays for this account"),
+    coveredUntil: isoDatetimeToDate
+      .nullable()
+      .describe('When the family this user left today stops paying for their backups'),
+  })
+  .meta({ id: 'BillingDto' });
+
+const BillingUsageSchema = z
+  .object({
+    periods: z
+      .array(
+        z.object({
+          periodStart: isoDatetimeToDate,
+          periodEnd: isoDatetimeToDate,
+          usage: z.array(BillingUsageDaySchema),
+        }),
+      )
+      .describe('Billing periods with recorded usage, newest first'),
+  })
+  .meta({ id: 'BillingUsageDto' });
+
+export class BillingCheckoutRequestDto extends createZodDto(BillingCheckoutRequestSchema) {}
+export class BillingRedirectDto extends createZodDto(BillingRedirectSchema) {}
+export class BillingCheckoutDto extends createZodDto(BillingCheckoutSchema) {}
+export class BillingPaymentMethodDto extends createZodDto(BillingPaymentMethodSchema) {}
+export class BillingPaymentMethodReplaceRequestDto extends createZodDto(BillingPaymentMethodReplaceRequestSchema) {}
+export class BillingPaymentMethodFinishRequestDto extends createZodDto(BillingPaymentMethodFinishRequestSchema) {}
+export class BillingPaymentMethodResultDto extends createZodDto(BillingPaymentMethodResultSchema) {}
+export class BillingPaymentRequestDto extends createZodDto(BillingPaymentRequestSchema) {}
+export class BillingPaymentFinishRequestDto extends createZodDto(BillingPaymentFinishRequestSchema) {}
+export class BillingPaymentDto extends createZodDto(BillingPaymentSchema) {}
+export class BillingCountriesDto extends createZodDto(BillingCountriesSchema) {}
+export class BillingDto extends createZodDto(BillingSchema, { codec: true }) {}
+export class BillingUsageDto extends createZodDto(BillingUsageSchema, { codec: true }) {}

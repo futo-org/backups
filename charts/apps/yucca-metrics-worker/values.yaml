@@ -44,14 +44,6 @@ volumeMounts:
     mountPath: /etc/yucca
     readOnly: true
 
-# Static dev secrets (overridden in dev via the yucca-dev-env extraEnvFrom
-# layer, in prod via ExternalSecret)
-secretData:
-  POLAR_ACCESS_TOKEN: "polar access token"
-  POLAR_WEBHOOK_SECRET: "polar webhook secret"
-  POLAR_PRODUCT_ID: "polar product ID"
-  POLAR_APPLY_DISCOUNT_ID: "polar apply discount ID"
-
 extraEnvFrom: []
 
 env:

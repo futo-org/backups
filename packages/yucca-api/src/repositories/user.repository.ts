@@ -45,6 +45,10 @@ export class UserRepository {
     return this.db.insertInto('users').values(user).returningAll().executeTakeFirstOrThrow();
   }
 
+  getById(id: string) {
+    return this.db.selectFrom('users').select(['id', 'sub', 'name', 'email']).where('id', '=', id).executeTakeFirst();
+  }
+
   getBySub(sub: string) {
     return this.db.selectFrom('users').select(['id', 'disabled']).where('sub', '=', sub).executeTakeFirst();
   }

@@ -341,6 +341,315 @@
         ]
       }
     },
+    "/api/billing": {
+      "get": {
+        "operationId": "getBilling",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/usage": {
+      "get": {
+        "operationId": "getBillingUsage",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingUsageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/countries": {
+      "get": {
+        "operationId": "getBillingCountries",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingCountriesDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/checkout": {
+      "post": {
+        "operationId": "startBillingCheckout",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingCheckoutRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingCheckoutDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/subscription": {
+      "post": {
+        "operationId": "createBillingSubscription",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingPaymentRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPaymentDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/subscription/confirm": {
+      "post": {
+        "operationId": "confirmBillingSubscription",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingPaymentFinishRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPaymentDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/portal": {
+      "post": {
+        "operationId": "openBillingPortal",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingRedirectDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/payment-method/start": {
+      "post": {
+        "operationId": "startBillingPaymentMethod",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPaymentMethodDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/payment-method/replace": {
+      "post": {
+        "operationId": "replaceBillingPaymentMethod",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingPaymentMethodReplaceRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPaymentMethodResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/payment-method/finish": {
+      "post": {
+        "operationId": "finishBillingPaymentMethod",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingPaymentMethodFinishRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPaymentMethodResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/payment/retry": {
+      "post": {
+        "operationId": "retryBillingPayment",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/subscription/cancel": {
+      "post": {
+        "operationId": "cancelBillingSubscription",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/billing/subscription/resume": {
+      "post": {
+        "operationId": "resumeBillingSubscription",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "billing"
+        ]
+      }
+    },
     "/api/meta": {
       "get": {
         "operationId": "getMeta",
@@ -1836,6 +2145,551 @@
           "repositoryName",
           "metrics",
           "connection"
+        ]
+      },
+      "BillingStatus": {
+        "type": "string",
+        "enum": [
+          "new",
+          "active",
+          "inactive"
+        ]
+      },
+      "BillingRoute": {
+        "type": "string",
+        "enum": [
+          "provider_merchant",
+          "self_managed"
+        ]
+      },
+      "BillingInactiveReason": {
+        "type": "string",
+        "enum": [
+          "payment_failed",
+          "cancelled"
+        ]
+      },
+      "BillingDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether this deployment takes payments"
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Whether new backups need an active subscription"
+          },
+          "gracePeriodDays": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How long backups continue after a failed payment"
+          },
+          "retentionDays": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How long data is kept after a subscription ends"
+          },
+          "rejoinWaitDays": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How long a user who leaves or is removed from a family waits before joining another"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingStatus"
+              }
+            ],
+            "nullable": true
+          },
+          "route": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingRoute"
+              }
+            ],
+            "nullable": true
+          },
+          "currentPeriodStart": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "nullable": true
+          },
+          "currentPeriodEnd": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "nullable": true
+          },
+          "cancelAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "nullable": true
+          },
+          "inactiveReason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingInactiveReason"
+              }
+            ],
+            "nullable": true,
+            "description": "Why the subscription is inactive, when it is"
+          },
+          "paymentFailedAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "description": "When the current payment failure started",
+            "nullable": true
+          },
+          "estimate": {
+            "type": "object",
+            "properties": {
+              "megabyteMonths": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "amount": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "In the minor unit of the currency"
+              },
+              "currency": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "megabyteMonths",
+              "amount",
+              "currency"
+            ],
+            "nullable": true
+          },
+          "statements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "periodStart": {
+                  "example": "2024-01-01T00:00:00.000Z",
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "periodEnd": {
+                  "example": "2024-01-01T00:00:00.000Z",
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "megabyteMonths": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "subtotal": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "tax": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "total": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "documentUrl": {
+                  "type": "string",
+                  "format": "uri",
+                  "nullable": true
+                }
+              },
+              "required": [
+                "id",
+                "status",
+                "periodStart",
+                "periodEnd",
+                "megabyteMonths",
+                "subtotal",
+                "tax",
+                "total",
+                "currency",
+                "documentUrl"
+              ]
+            }
+          },
+          "activeBackups": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Backups this user pays for, or must pay for to keep, including their family members'. 0 when someone else pays."
+          },
+          "payer": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "backupsAllowed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "backupsAllowed"
+            ],
+            "description": "The family's owner, when someone else pays for this account",
+            "nullable": true
+          },
+          "coveredUntil": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "description": "When the family this user left today stops paying for their backups",
+            "nullable": true
+          }
+        },
+        "required": [
+          "enabled",
+          "required",
+          "gracePeriodDays",
+          "retentionDays",
+          "rejoinWaitDays",
+          "status",
+          "route",
+          "currentPeriodStart",
+          "currentPeriodEnd",
+          "cancelAt",
+          "inactiveReason",
+          "paymentFailedAt",
+          "estimate",
+          "statements",
+          "activeBackups",
+          "payer",
+          "coveredUntil"
+        ]
+      },
+      "BillingUsageDto": {
+        "type": "object",
+        "properties": {
+          "periods": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "periodStart": {
+                  "example": "2024-01-01T00:00:00.000Z",
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "periodEnd": {
+                  "example": "2024-01-01T00:00:00.000Z",
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "usage": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "day": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      "megabyteMonths": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "day",
+                      "megabyteMonths"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "periodStart",
+                "periodEnd",
+                "usage"
+              ]
+            },
+            "description": "Billing periods with recorded usage, newest first"
+          }
+        },
+        "required": [
+          "periods"
+        ]
+      },
+      "BillingCountriesDto": {
+        "type": "object",
+        "properties": {
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "ISO 3166-1 alpha-2 code checkout accepts"
+                },
+                "supported": {
+                  "type": "boolean",
+                  "description": "Whether FUTO Backups can take payments from this country"
+                },
+                "route": {
+                  "type": "string",
+                  "enum": [
+                    "provider_merchant",
+                    "self_managed",
+                    null
+                  ],
+                  "description": "Where this country pays, when it can",
+                  "nullable": true
+                }
+              },
+              "required": [
+                "code",
+                "supported",
+                "route"
+              ]
+            }
+          }
+        },
+        "required": [
+          "countries"
+        ]
+      },
+      "BillingCheckoutRequestDto": {
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{2}$"
+          }
+        },
+        "required": [
+          "country"
+        ]
+      },
+      "BillingCheckoutDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Where to send the browser to pay on Stripe's page",
+            "nullable": true
+          },
+          "payment": {
+            "type": "object",
+            "properties": {
+              "publishableKey": {
+                "type": "string"
+              },
+              "customerSessionClientSecret": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "publishableKey",
+              "customerSessionClientSecret"
+            ],
+            "description": "What the card form on the billing page needs, for countries paid there",
+            "nullable": true
+          }
+        },
+        "required": [
+          "url",
+          "payment"
+        ]
+      },
+      "BillingPaymentRequestDto": {
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{2}$"
+          },
+          "confirmationToken": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The ConfirmationToken the card form made"
+          }
+        },
+        "required": [
+          "country",
+          "confirmationToken"
+        ]
+      },
+      "BillingPaymentDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "requires_action"
+            ]
+          },
+          "subscription": {
+            "type": "string"
+          },
+          "clientSecret": {
+            "type": "string",
+            "description": "For the bank check the browser must show, when one is needed",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "subscription",
+          "clientSecret"
+        ]
+      },
+      "BillingPaymentFinishRequestDto": {
+        "type": "object",
+        "properties": {
+          "subscription": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The subscription whose bank check just finished"
+          }
+        },
+        "required": [
+          "subscription"
+        ]
+      },
+      "BillingRedirectDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Where to send the browser next"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "BillingPaymentMethodDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Where to send the browser to change the card on Stripe's page",
+            "nullable": true
+          },
+          "form": {
+            "type": "object",
+            "properties": {
+              "publishableKey": {
+                "type": "string"
+              },
+              "customerSessionClientSecret": {
+                "type": "string"
+              },
+              "country": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "publishableKey",
+              "customerSessionClientSecret",
+              "country"
+            ],
+            "description": "What the card form on the billing page needs, for subscriptions paid there",
+            "nullable": true
+          }
+        },
+        "required": [
+          "url",
+          "form"
+        ]
+      },
+      "BillingPaymentMethodReplaceRequestDto": {
+        "type": "object",
+        "properties": {
+          "confirmationToken": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The ConfirmationToken the card form made"
+          }
+        },
+        "required": [
+          "confirmationToken"
+        ]
+      },
+      "BillingPaymentMethodResultDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "replaced",
+              "requires_action"
+            ]
+          },
+          "setupIntent": {
+            "type": "string"
+          },
+          "clientSecret": {
+            "type": "string",
+            "description": "For the bank check the browser must show, when one is needed",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "setupIntent",
+          "clientSecret"
+        ]
+      },
+      "BillingPaymentMethodFinishRequestDto": {
+        "type": "object",
+        "properties": {
+          "setupIntent": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The card setup whose bank check just finished"
+          }
+        },
+        "required": [
+          "setupIntent"
         ]
       },
       "MetaConfigDto": {

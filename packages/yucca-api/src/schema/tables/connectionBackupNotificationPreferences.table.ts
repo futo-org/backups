@@ -1,5 +1,5 @@
 import { Column, ForeignKeyColumn, type Generated, Table } from '@immich/sql-tools';
-import { BackupNotificationFrequency } from 'src/enum.js';
+import { BackupNotificationFrequency } from 'src/schema/enum.js';
 import { ConnectionTable } from './connection.table.js';
 
 @Table({ name: 'connectionBackupNotificationPreferences' })

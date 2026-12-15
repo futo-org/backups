@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Insertable, Kysely, Selectable } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
+import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { DB } from 'src/schema/index.js';
 import { AuditLogTable } from 'src/schema/tables/auditLog.table.js';
 import { ConnectionTable } from 'src/schema/tables/connection.table.js';
@@ -130,6 +131,11 @@ export class ConnectionRepository {
       if (entries.length > 0) {
         await trx.insertInto('auditLog').values(entries).execute();
       }
+
+      if (repositories.length > 0) {
+        await new RepositoryRepository(trx).recordFinalMeterReadings(repositories.map(({ id }) => id));
+      }
+
       await trx.deleteFrom('repositories').where('connectionId', '=', id).execute();
       await trx.deleteFrom('connections').where('id', '=', id).execute();
     });

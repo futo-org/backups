@@ -6,30 +6,6 @@ export enum CookieName {
   CliLogin = 'yucca-admin-cli-login',
 }
 
-export enum TicketAction {
-  DeleteRepository = 'repository.delete',
-  DisableWorm = 'repository.disable-worm',
-}
-
-export enum AuditAction {
-  DeleteRepository = 'repository.delete',
-  DisableWorm = 'repository.disable-worm',
-}
-
-export enum BackupStatus {
-  Incomplete = 'incomplete',
-  Complete = 'complete',
-  Warn = 'warn',
-  Failed = 'failed',
-  Cancelled = 'cancelled',
-  Skipped = 'skipped',
-}
-
-export enum BackupNotificationFrequency {
-  EveryBackup = 'every',
-  StatusChange = 'change',
-}
-
 // Audiences of the JWTs this service mints for the CLI login flow.
 export enum JwtAudience {
   // One-time authorization code handed to the loopback redirect (short TTL).

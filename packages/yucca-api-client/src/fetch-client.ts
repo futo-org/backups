@@ -112,6 +112,133 @@ export type TicketDto = {
     /** Set for connection actions */
     connection: (TicketConnectionDto) | null;
 };
+export type BillingStatus = "new" | "active" | "inactive";
+export type BillingRoute = "provider_merchant" | "self_managed";
+export type BillingInactiveReason = "payment_failed" | "cancelled";
+export type BillingDto = {
+    /** Whether this deployment takes payments */
+    enabled: boolean;
+    /** Whether new backups need an active subscription */
+    required: boolean;
+    /** How long backups continue after a failed payment */
+    gracePeriodDays: number;
+    /** How long data is kept after a subscription ends */
+    retentionDays: number;
+    /** How long a user who leaves or is removed from a family waits before joining another */
+    rejoinWaitDays: number;
+    status: (BillingStatus) | null;
+    route: (BillingRoute) | null;
+    currentPeriodStart: string | null;
+    currentPeriodEnd: string | null;
+    cancelAt: string | null;
+    /** Why the subscription is inactive, when it is */
+    inactiveReason: (BillingInactiveReason) | null;
+    /** When the current payment failure started */
+    paymentFailedAt: string | null;
+    estimate: {
+        megabyteMonths: number;
+        /** In the minor unit of the currency */
+        amount: number;
+        currency: string;
+    } | null;
+    statements: {
+        id: string;
+        status: string;
+        periodStart: string;
+        periodEnd: string;
+        megabyteMonths: number;
+        subtotal: number;
+        tax: number;
+        total: number;
+        currency: string;
+        documentUrl: string | null;
+    }[];
+    /** Backups this user pays for, or must pay for to keep, including their family members'. 0 when someone else pays. */
+    activeBackups: number;
+    /** The family's owner, when someone else pays for this account */
+    payer: {
+        name: string;
+        backupsAllowed: boolean;
+    } | null;
+    /** When the family this user left today stops paying for their backups */
+    coveredUntil: string | null;
+};
+export type BillingUsageDto = {
+    /** Billing periods with recorded usage, newest first */
+    periods: {
+        periodStart: string;
+        periodEnd: string;
+        usage: {
+            day: string;
+            megabyteMonths: number;
+        }[];
+    }[];
+};
+export type BillingCountriesDto = {
+    countries: {
+        /** ISO 3166-1 alpha-2 code checkout accepts */
+        code: string;
+        /** Whether FUTO Backups can take payments from this country */
+        supported: boolean;
+        /** Where this country pays, when it can */
+        route: ("provider_merchant" | "self_managed" | null) | null;
+    }[];
+};
+export type BillingCheckoutRequestDto = {
+    country: string;
+};
+export type BillingCheckoutDto = {
+    /** Where to send the browser to pay on Stripe's page */
+    url: string | null;
+    /** What the card form on the billing page needs, for countries paid there */
+    payment: {
+        publishableKey: string;
+        customerSessionClientSecret: string;
+    } | null;
+};
+export type BillingPaymentRequestDto = {
+    country: string;
+    /** The ConfirmationToken the card form made */
+    confirmationToken: string;
+};
+export type BillingPaymentDto = {
+    status: "active" | "requires_action";
+    subscription: string;
+    /** For the bank check the browser must show, when one is needed */
+    clientSecret: string | null;
+};
+export type BillingPaymentFinishRequestDto = {
+    /** The subscription whose bank check just finished */
+    subscription: string;
+};
+export type BillingRedirectDto = {
+    /** Where to send the browser next */
+    url: string;
+};
+export type BillingPaymentMethodDto = {
+    /** Where to send the browser to change the card on Stripe's page */
+    url: string | null;
+    /** What the card form on the billing page needs, for subscriptions paid there */
+    form: {
+        publishableKey: string;
+        customerSessionClientSecret: string;
+        country: string;
+    } | null;
+};
+export type BillingPaymentMethodReplaceRequestDto = {
+    /** The ConfirmationToken the card form made */
+    confirmationToken: string;
+};
+export type BillingPaymentMethodResultDto = {
+    status: "replaced" | "requires_action";
+    setupIntent: string;
+    /** For the bank check the browser must show, when one is needed */
+    clientSecret: string | null;
+};
+export type BillingPaymentMethodFinishRequestDto = {
+    /** The card setup whose bank check just finished */
+    setupIntent: string;
+};
 export type MetaConfigDto = {
     restic_pack_size_mib: number;
     /** Client-evaluated expression: integers, cores, min, max, + - * / */
@@ -450,6 +577,119 @@ export function getTicket(id: string, opts?: Oazapfts.RequestOpts) {
         data: TicketDto;
     }>(`/api/auth/ticket/${encodeURIComponent(id)}`, {
         ...opts
+    }));
+}
+export function getBilling(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingDto;
+    }>("/api/billing", {
+        ...opts
+    }));
+}
+export function getBillingUsage(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingUsageDto;
+    }>("/api/billing/usage", {
+        ...opts
+    }));
+}
+export function getBillingCountries(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingCountriesDto;
+    }>("/api/billing/countries", {
+        ...opts
+    }));
+}
+export function startBillingCheckout(billingCheckoutRequestDto: BillingCheckoutRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: BillingCheckoutDto;
+    }>("/api/billing/checkout", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: billingCheckoutRequestDto
+    })));
+}
+export function createBillingSubscription(billingPaymentRequestDto: BillingPaymentRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingPaymentDto;
+    }>("/api/billing/subscription", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: billingPaymentRequestDto
+    })));
+}
+export function confirmBillingSubscription(billingPaymentFinishRequestDto: BillingPaymentFinishRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingPaymentDto;
+    }>("/api/billing/subscription/confirm", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: billingPaymentFinishRequestDto
+    })));
+}
+export function openBillingPortal(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: BillingRedirectDto;
+    }>("/api/billing/portal", {
+        ...opts,
+        method: "POST"
+    }));
+}
+export function startBillingPaymentMethod(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: BillingPaymentMethodDto;
+    }>("/api/billing/payment-method/start", {
+        ...opts,
+        method: "POST"
+    }));
+}
+export function replaceBillingPaymentMethod(billingPaymentMethodReplaceRequestDto: BillingPaymentMethodReplaceRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingPaymentMethodResultDto;
+    }>("/api/billing/payment-method/replace", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: billingPaymentMethodReplaceRequestDto
+    })));
+}
+export function finishBillingPaymentMethod(billingPaymentMethodFinishRequestDto: BillingPaymentMethodFinishRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingPaymentMethodResultDto;
+    }>("/api/billing/payment-method/finish", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: billingPaymentMethodFinishRequestDto
+    })));
+}
+export function retryBillingPayment(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingDto;
+    }>("/api/billing/payment/retry", {
+        ...opts,
+        method: "POST"
+    }));
+}
+export function cancelBillingSubscription(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/api/billing/subscription/cancel", {
+        ...opts,
+        method: "POST"
+    }));
+}
+export function resumeBillingSubscription(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/api/billing/subscription/resume", {
+        ...opts,
+        method: "POST"
     }));
 }
 export function getMeta(opts?: Oazapfts.RequestOpts) {

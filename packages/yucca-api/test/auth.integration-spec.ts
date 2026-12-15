@@ -64,6 +64,7 @@ describe('AuthController (e2e)', () => {
             'support-log-streaming': false,
             'immich-database-dump-alert': false,
             families: false,
+            billing: false,
           },
         });
     });
@@ -81,6 +82,7 @@ describe('AuthController (e2e)', () => {
         'support-log-streaming': false,
         'immich-database-dump-alert': false,
         families: false,
+        billing: false,
       });
     });
 

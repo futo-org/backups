@@ -22,13 +22,7 @@ import {
   DeviceFlowStartDto,
 } from 'src/dto/auth.dto.js';
 import { TicketCreateRequestDto, TicketCreateResponseDto, TicketDto } from 'src/dto/ticket.dto.js';
-import {
-  CookieName,
-  DeviceFlowEventType,
-  DeviceFlowFailureReason,
-  DeviceFlowPollStatus,
-  TicketAction,
-} from 'src/enum.js';
+import { CookieName, DeviceFlowEventType, DeviceFlowFailureReason, DeviceFlowPollStatus } from 'src/enum.js';
 import { env } from 'src/env.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { CryptoRepository } from 'src/repositories/crypto.repository.js';
@@ -39,6 +33,7 @@ import { SessionRepository } from 'src/repositories/session.repository.js';
 import { TicketRepository, TicketTarget } from 'src/repositories/ticket.repository.js';
 import { RegistrationRepositories, UserRepository } from 'src/repositories/user.repository.js';
 import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
+import { TicketAction } from 'src/schema/enum.js';
 import {
   ConnectionHasWriteOnceRepositoriesException,
   FeatureNotEnabledException,

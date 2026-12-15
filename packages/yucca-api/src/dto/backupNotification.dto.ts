@@ -1,6 +1,6 @@
 import { ConnectionTypes } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
-import { BackupNotificationFrequency } from 'src/enum.js';
+import { BackupNotificationFrequency } from 'src/schema/enum.js';
 import { z } from 'zod';
 
 const BackupNotificationPreferencesSchema = z
