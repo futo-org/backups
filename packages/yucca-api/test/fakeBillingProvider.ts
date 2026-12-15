@@ -55,6 +55,7 @@ export class FakeBillingProvider extends BillingProviderRepository {
   declineInvoices = false;
   cardSetups = new Map<string, ProviderPaymentMethodTarget>();
   failUsageReports = false;
+  failCurrentPrice = false;
   loseUsageReportResponses = false;
   enabled = true;
   now?: Date;
@@ -288,7 +289,9 @@ export class FakeBillingProvider extends BillingProviderRepository {
   }
 
   getCurrentPrice() {
-    return Promise.resolve(this.currentPrice);
+    return this.failCurrentPrice
+      ? Promise.reject(new Error('provider unavailable'))
+      : Promise.resolve(this.currentPrice);
   }
 
   reportUsage(report: ProviderUsageReport) {

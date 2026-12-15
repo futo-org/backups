@@ -1545,7 +1545,7 @@ describe('Billing (e2e)', () => {
     });
 
     it('reports billing as started once its start date has passed', async () => {
-      env.BILLING_STARTS_AT = new Date('2026-06-01T00:00:00Z');
+      env.BILLING_STARTS_AT = startOfUtcDay(addUtcDays(toUtcDay(new Date()), -1));
 
       expect(await getBilling()).toMatchObject({ started: true });
     });
@@ -1567,6 +1567,18 @@ describe('Billing (e2e)', () => {
       provider.enabled = false;
 
       expect(await getBilling()).toMatchObject({ pricePerTerabyteMonth: null, currency: null, minimumCharge: null });
+    });
+
+    it('still shows billing without a price when the price cannot be read', async () => {
+      env.BILLING_STARTS_AT = new Date('2026-06-01T00:00:00Z');
+      provider.failCurrentPrice = true;
+
+      expect(await getBilling()).toMatchObject({
+        startsAt: '2026-06-01T00:00:00.000Z',
+        pricePerTerabyteMonth: null,
+        currency: null,
+        minimumCharge: null,
+      });
     });
   });
 
