@@ -54,13 +54,14 @@
 
   const { data } = $props();
 
+  let paid = $state(false);
   const billingQuery = useBilling(
     untrack(() => data.billing),
-    untrack(() => data.isReturningFromCheckout),
+    () => data.isReturningFromCheckout || paid,
   );
   const billing = $derived(billingQuery.data);
   const checkout = $derived.by(() => {
-    if (!data.isReturningFromCheckout) {
+    if (!data.isReturningFromCheckout && !paid) {
       return null;
     }
 
@@ -109,7 +110,6 @@
     publishableKey: string;
     customerSessionClientSecret: string;
   }>();
-  let paid = $state(false);
   let isPaymentFixed = $state(false);
   let newCard = $state<{
     publishableKey: string;
@@ -313,7 +313,7 @@
       <Alert color="success" title={$t`Payment received`}>
         <Text>{$t`Your backups can continue.`}</Text>
       </Alert>
-    {:else if paid || checkout === "complete"}
+    {:else if checkout === "complete"}
       <Alert color="success" title={$t`You're subscribed`}>
         <Text>{$t`Thank you. You can back up now.`}</Text>
       </Alert>

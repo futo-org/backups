@@ -9,7 +9,7 @@ export const billingKeys = {
 
 export const useBilling = (
   initialData: BillingDto,
-  isReturningFromCheckout: boolean,
+  isAwaitingPayment: () => boolean,
 ) =>
   createQuery(
     () => ({
@@ -17,7 +17,7 @@ export const useBilling = (
       queryFn: () => getBilling(),
       initialData,
       refetchInterval: ({ state }) =>
-        isReturningFromCheckout && state.data?.status !== 'active'
+        isAwaitingPayment() && state.data?.status !== 'active'
           ? BILLING_POLL_INTERVAL_MS
           : false,
     }),
