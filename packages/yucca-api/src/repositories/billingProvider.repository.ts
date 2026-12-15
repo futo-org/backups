@@ -179,6 +179,8 @@ export abstract class BillingProviderRepository {
 
   abstract cancelNow(providerSubscriptionId: string): Promise<void>;
 
+  abstract cancelNowAndInvoice(providerSubscriptionId: string): Promise<void>;
+
   abstract reactivate(providerSubscriptionId: string): Promise<void>;
 
   abstract resendStatement(providerInvoiceId: string): Promise<void>;

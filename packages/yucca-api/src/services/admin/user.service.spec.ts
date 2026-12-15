@@ -29,7 +29,7 @@ describe(UserService.name, () => {
     it('returns null for a user without a billing account yet', async () => {
       mocks.billingAccount.getMembership.mockResolvedValue(void 0);
 
-      await expect(sut.getFamily('user-1')).resolves.toEqual({ family: null });
+      await expect(sut.getFamily('user-1')).resolves.toEqual({ family: null, rejoinAvailableAt: null });
     });
 
     it('marks the owner among the members', async () => {
@@ -51,6 +51,7 @@ describe(UserService.name, () => {
           ],
           invites: [],
         },
+        rejoinAvailableAt: null,
       });
     });
   });

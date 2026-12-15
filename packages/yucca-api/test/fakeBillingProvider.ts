@@ -48,6 +48,7 @@ export class FakeBillingProvider extends BillingProviderRepository {
   invoices = new Map<string, ProviderInvoice>();
   prices = new Map([['price_1', '0.0006']]);
   meterEvents: FakeMeterEvent[] = [];
+  resentStatements: string[] = [];
   subscriptionReads = 0;
   declineInvoices = false;
   cardSetups = new Map<string, ProviderPaymentMethodTarget>();
@@ -359,6 +360,10 @@ export class FakeBillingProvider extends BillingProviderRepository {
     return Promise.resolve();
   }
 
+  cancelNowAndInvoice(providerSubscriptionId: string) {
+    return this.cancelNow(providerSubscriptionId);
+  }
+
   reactivate(providerSubscriptionId: string) {
     const subscription = this.subscriptions.get(providerSubscriptionId)!;
     subscription.cancelAt = null;
@@ -366,7 +371,12 @@ export class FakeBillingProvider extends BillingProviderRepository {
   }
 
   resendStatement(providerInvoiceId: string) {
-    return this.invoices.has(providerInvoiceId) ? Promise.resolve() : Promise.reject(new Error('No such invoice'));
+    if (!this.invoices.has(providerInvoiceId)) {
+      return Promise.reject(new Error('No such invoice'));
+    }
+
+    this.resentStatements.push(providerInvoiceId);
+    return Promise.resolve();
   }
 
   getCustomerDashboardUrl(providerCustomerId: string) {

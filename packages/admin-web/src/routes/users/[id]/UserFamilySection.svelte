@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { getUserFamily, type FamilyAdminDto } from '$lib/api/fetch-client';
+  import { getUserFamily, liftUserFamilyRejoinWait, type FamilyAdminDto } from '$lib/api/fetch-client';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import { formatDateTime, formatRelative } from '$lib/utils/format';
   import { handleError } from '$lib/utils/handle-error';
-  import { Badge, Link, Table, TableBody, TableCell, TableHeader, TableHeading, TableRow } from '@immich/ui';
+  import { Badge, Button, Link, Table, TableBody, TableCell, TableHeader, TableHeading, TableRow } from '@immich/ui';
   import { onMount } from 'svelte';
   import UserSection from './UserSection.svelte';
 
@@ -14,15 +14,39 @@
   let family = $state<FamilyAdminDto | null>(null);
   let loaded = $state(false);
   let failed = $state(false);
+  let rejoinAvailableAt = $state<string | null>(null);
+  let reason = $state('');
+  let busy = $state(false);
 
   const load = async () => {
     failed = false;
     try {
-      family = (await getUserFamily(userId)).family;
+      const result = await getUserFamily(userId);
+      family = result.family;
+      rejoinAvailableAt = result.rejoinAvailableAt;
       loaded = true;
     } catch (error) {
       failed = true;
       handleError(error, 'Failed to load the family');
+    }
+  };
+
+  const liftWait = async (event: SubmitEvent) => {
+    event.preventDefault();
+
+    if (busy) {
+      return;
+    }
+
+    busy = true;
+    try {
+      await liftUserFamilyRejoinWait(userId, { reason });
+      reason = '';
+      await load();
+    } catch (error) {
+      handleError(error, 'Failed to lift the family rejoin wait');
+    } finally {
+      busy = false;
     }
   };
 
@@ -75,5 +99,16 @@
         </TableBody>
       </Table>
     </div>
+  {/if}
+  {#if rejoinAvailableAt}
+    <details class="mt-3">
+      <summary class="cursor-pointer">Can join a family after {formatDateTime(rejoinAvailableAt)}</summary>
+      <form class="mt-2 grid gap-2" onsubmit={liftWait}>
+        <label for="family-wait-reason">Reason</label>
+        <textarea id="family-wait-reason" class="rounded border px-2 py-1" bind:value={reason} maxlength="500" required
+        ></textarea>
+        <div><Button type="submit" loading={busy}>Lift family rejoin wait</Button></div>
+      </form>
+    </details>
   {/if}
 </UserSection>

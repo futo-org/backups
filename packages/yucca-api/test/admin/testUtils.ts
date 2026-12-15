@@ -1,6 +1,6 @@
 import { Insertable, Kysely, sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
-import { BackupStatus } from 'src/schema/enum.js';
+import { BackupStatus, BillingProviderName, BillingRoute, BillingStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { SupportLogSessionTable } from 'src/schema/tables/supportLogSession.table.js';
 import { getKyselyConfig } from 'src/utils/database.js';
@@ -20,6 +20,16 @@ export const testUtils = {
     const db = getDb();
     await db.deleteFrom('emailCampaigns').execute();
     await db.deleteFrom('emailSuppressions').execute();
+    await db.deleteFrom('billingUsageRecords').execute();
+    await db.deleteFrom('billingStatements').execute();
+    await db.deleteFrom('billingStatusChanges').execute();
+    await db.deleteFrom('billingProviderEvents').execute();
+    await db.deleteFrom('billingSubscriptions').execute();
+    await db.deleteFrom('billingCheckouts').execute();
+    await db.deleteFrom('billingTaxEvidence').execute();
+    await db.deleteFrom('billingCustomers').execute();
+    await db.deleteFrom('billingAccountMemberHistory').execute();
+    await db.deleteFrom('auditLog').execute();
     await db.deleteFrom('repositories').execute();
     await db.deleteFrom('sessions').execute();
     await db.deleteFrom('connections').execute();
@@ -157,6 +167,116 @@ export const testUtils = {
       .values({ id, ...metrics })
       .execute();
   },
+
+  createFamilyStay: (userId: string, ownerId: string, leftAt: Date | null = null) => {
+    return getDb()
+      .insertInto('billingAccountMemberHistory')
+      .values({ userId, ownerId, joinedAt: new Date('2026-09-01'), leftAt })
+      .execute();
+  },
+
+  getAuditLog: (userId: string) => {
+    return getDb().selectFrom('auditLog').selectAll().where('userId', '=', userId).execute();
+  },
+
+  getFamilyStays: (userIds: string[]) => {
+    return getDb().selectFrom('billingAccountMemberHistory').selectAll().where('userId', 'in', userIds).execute();
+  },
+
+  createBillingCustomer: (userId: string, provider = BillingProviderName.Stripe) => {
+    return getDb()
+      .insertInto('billingCustomers')
+      .values({ userId, provider, providerCustomerId: `cus_${userId}` })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  },
+
+  createCheckout: async (userId: string) => {
+    const customer = await testUtils.createBillingCustomer(userId);
+
+    return getDb()
+      .insertInto('billingCheckouts')
+      .values({
+        billingCustomerId: customer.id,
+        provider: BillingProviderName.Stripe,
+        providerCheckoutId: `cs_${userId}`,
+        route: BillingRoute.ProviderMerchant,
+        expiresAt: new Date(Date.now() + 86_400_000),
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  },
+
+  createSubscription: async (userId: string, provider = BillingProviderName.Stripe) => {
+    const db = getDb();
+    const customer = await testUtils.createBillingCustomer(userId, provider);
+    const now = new Date();
+
+    return db
+      .insertInto('billingSubscriptions')
+      .values({
+        billingCustomerId: customer.id,
+        provider,
+        providerSubscriptionId: `sub_${userId}`,
+        providerPriceId: 'price_1',
+        route: BillingRoute.ProviderMerchant,
+        status: BillingStatus.Active,
+        currency: 'usd',
+        startedAt: now,
+        currentPeriodStart: now,
+        currentPeriodEnd: new Date(now.getTime() + 30 * 86_400_000),
+        syncedAt: now,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  },
+
+  createStatement: (billingSubscriptionId: string, providerInvoiceId: string, status: string) =>
+    getDb()
+      .insertInto('billingStatements')
+      .values({
+        billingSubscriptionId,
+        provider: BillingProviderName.Fake,
+        providerInvoiceId,
+        status,
+        periodStart: new Date('2026-11-01T00:00:00Z'),
+        periodEnd: new Date('2026-12-01T00:00:00Z'),
+        megabyteMonths: 1,
+        subtotal: 1,
+        tax: 0,
+        total: 1,
+        currency: 'usd',
+        syncedAt: new Date(),
+      })
+      .execute(),
+
+  createBillingEvent: (billingSubscriptionId: string) =>
+    getDb()
+      .insertInto('billingProviderEvents')
+      .values({
+        provider: BillingProviderName.Stripe,
+        providerEventId: `evt_${billingSubscriptionId}`,
+        billingSubscriptionId,
+        type: 'customer.subscription.updated',
+        occurredAt: new Date('2026-12-02T12:00:00Z'),
+      })
+      .execute(),
+
+  createFailedUsageReport: (billingSubscriptionId: string, userId: string) =>
+    getDb()
+      .insertInto('billingUsageRecords')
+      .values({
+        billingSubscriptionId,
+        day: new Date('2026-12-01T00:00:00Z'),
+        userIds: [userId],
+        billableBytes: 1_048_576,
+        megabyteMonths: 1,
+        unitAmountDecimal: '0.001',
+        currency: 'usd',
+        reportAttempts: 3,
+        lastReportError: 'Stripe is unavailable',
+      })
+      .execute(),
 
   createSupportLogSession: (userId: string, session: Partial<Insertable<SupportLogSessionTable>> = {}) => {
     return getDb()

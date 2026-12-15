@@ -105,6 +105,55 @@ export type ConnectionAdminDto = {
 export type ConnectionListResponseDto = {
     connections: ConnectionAdminDto[];
 };
+export type UserBillingResponseDto = {
+    billing: {
+        provider: "stripe" | "fake";
+        providerCustomerId: string;
+        subscription: {
+            status: "new" | "active" | "inactive";
+            route: "provider_merchant" | "self_managed";
+            currentPeriodEnd: string;
+            cancelAt: string | null;
+            endedAt: string | null;
+        } | null;
+        usage: {
+            day: string;
+            megabyteMonths: number;
+            reportedAt: string | null;
+            reportAttempts: number;
+            lastReportError: string | null;
+        }[];
+        statements: {
+            providerInvoiceId: string;
+            status: string;
+            total: number;
+            currency: string;
+            periodEnd: string;
+        }[];
+        statusChanges: {
+            id: string;
+            toStatus: "new" | "active" | "inactive";
+            reason: string;
+            changedAt: string;
+        }[];
+        providerEvents: {
+            providerEventId: string;
+            "type": string;
+            occurredAt: string;
+        }[];
+    } | null;
+};
+export type UserBillingReasonDto = {
+    reason: string;
+};
+export type UserBillingProviderUrlDto = {
+    url: string;
+};
+export type UserBillingCancelDto = {
+    reason: string;
+    /** End now instead of at the end of the period */
+    immediately: boolean;
+};
 export type FamilyMemberAdminDto = {
     userId: string;
     name: string;
@@ -128,6 +177,10 @@ export type FamilyAdminDto = {
 export type UserFamilyResponseDto = {
     /** Null when the user has no billing account membership */
     family: (FamilyAdminDto) | null;
+    rejoinAvailableAt: string | null;
+};
+export type UserFamilyLiftWaitRequestDto = {
+    reason: string;
 };
 export type SupportLogSessionAdminDto = {
     /** The support code shown to the user; search VictoriaLogs for support_session:<id> */
@@ -702,6 +755,52 @@ export function listUserConnections(id: string, opts?: Oazapfts.RequestOpts) {
         ...opts
     }));
 }
+export function getUserBilling(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: UserBillingResponseDto;
+    }>(`/api/user/${encodeURIComponent(id)}/billing`, {
+        ...opts
+    }));
+}
+export function createUserBillingProviderUrl(id: string, userBillingReasonDto: UserBillingReasonDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: UserBillingProviderUrlDto;
+    }>(`/api/user/${encodeURIComponent(id)}/billing/provider-url`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: userBillingReasonDto
+    })));
+}
+export function resyncUserBilling(id: string, userBillingReasonDto: UserBillingReasonDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/user/${encodeURIComponent(id)}/billing/resync`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: userBillingReasonDto
+    })));
+}
+export function cancelUserBilling(id: string, userBillingCancelDto: UserBillingCancelDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/user/${encodeURIComponent(id)}/billing/cancel`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: userBillingCancelDto
+    })));
+}
+export function reactivateUserBilling(id: string, userBillingReasonDto: UserBillingReasonDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/user/${encodeURIComponent(id)}/billing/reactivate`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: userBillingReasonDto
+    })));
+}
+export function resendUserBillingStatement(id: string, invoiceId: string, userBillingReasonDto: UserBillingReasonDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/user/${encodeURIComponent(id)}/billing/statements/${encodeURIComponent(invoiceId)}/resend`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: userBillingReasonDto
+    })));
+}
 export function getUserFamily(id: string, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
@@ -709,6 +808,13 @@ export function getUserFamily(id: string, opts?: Oazapfts.RequestOpts) {
     }>(`/api/user/${encodeURIComponent(id)}/family`, {
         ...opts
     }));
+}
+export function liftUserFamilyRejoinWait(id: string, userFamilyLiftWaitRequestDto: UserFamilyLiftWaitRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/user/${encodeURIComponent(id)}/family/rejoin-wait/lift`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: userFamilyLiftWaitRequestDto
+    })));
 }
 export function listUserSupportLogSessions(id: string, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{

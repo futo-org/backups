@@ -3,6 +3,13 @@ const dateTime = new Intl.DateTimeFormat(undefined, {
   timeStyle: 'short',
 });
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+const utcDateTime = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'UTC',
+});
+
+const utcDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 const number = new Intl.NumberFormat();
 
@@ -21,6 +28,12 @@ export const formatDateTime = (value: string | Date | null | undefined) =>
   value ? dateTime.format(toDate(value)) : '—';
 
 export const formatDate = (value: string | Date | null | undefined) => (value ? date.format(toDate(value)) : '—');
+
+export const formatUtcDateTime = (value: string | Date | null | undefined) =>
+  value ? `${utcDateTime.format(toDate(value))} UTC` : '—';
+
+export const formatUtcDate = (value: string | Date | null | undefined) =>
+  value ? `${utcDate.format(toDate(value))} UTC` : '—';
 
 export const formatRelative = (value: string | Date | null | undefined, now = Date.now()) => {
   if (!value) {
@@ -46,4 +59,11 @@ export const formatBytes = (bytes: number) => {
     index++;
   }
   return `${value.toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
+};
+
+export const formatMoney = (minorUnits: number, currency: string) => {
+  const format = new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase() });
+  const { maximumFractionDigits = 2 } = format.resolvedOptions();
+
+  return format.format(minorUnits / 10 ** maximumFractionDigits);
 };
