@@ -228,6 +228,8 @@ public sealed partial class AppModel
 
     public void SetAutomaticUpdateChecks(bool enabled) => UpdateConfig(config => config with { AutomaticUpdateChecks = enabled });
 
+    public void DismissFileSecretsNotice() => UpdateConfig(config => config with { FileSecretsNoticeDismissedAt = DateTimeOffset.Now });
+
     public void GrantTelemetryConsent()
     {
         UpdateConfig(config => config with { TelemetryConsentedAt = DateTimeOffset.Now });

@@ -3,6 +3,7 @@ using System.Globalization;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
+using FutoBackups.Core.Strings;
 using FutoBackups.Core.Tests.Models;
 using FutoBackups.Presentation.ViewModels;
 using FutoBackups.ResticWrapper;
@@ -31,7 +32,7 @@ public class FoldersAndOverviewTests
         await folders.ExcludeFolderCommand.ExecuteAsync(null);
         await folders.ExcludeFileCommand.ExecuteAsync(null);
 
-        Assert.Equal(["folder", "folder", "file"], pickers.Requests);
+        Assert.Equal(["folders", "folder", "file"], pickers.Requests);
         Assert.Contains(@"C:\Users\test\Music", folders.Model.Config.Folders);
         Assert.True(folders.Model.IsExcludedPath(@"C:\Users\test\Music\Old"));
         Assert.True(folders.Model.IsExcludedPath(@"C:\Users\test\Music\big.iso"));
@@ -127,5 +128,29 @@ public class FoldersAndOverviewTests
 
         Assert.Equal((FutoBackups.Presentation.DialogButton.None, FutoBackups.Presentation.DialogButton.Primary), (before, browser.DefaultButton));
         Assert.Equal([new SnapshotEntry("Pictures", "/C/Users/Sam/Pictures", ResticNodeKind.Directory)], browser.SelectedEntries);
+    }
+
+    [Fact]
+    public async Task EveryFolderPickedAtOnceIsBackedUp()
+    {
+        var world = new AppWorld();
+        using var folders = await FoldersAsync(world);
+        pickers.FolderBatches.Enqueue([@"C:\Users\test\Music", @"C:\Users\test\Videos"]);
+
+        await folders.AddFolderCommand.ExecuteAsync(null);
+
+        Assert.Contains(@"C:\Users\test\Music", folders.Model.Config.Folders);
+        Assert.Contains(@"C:\Users\test\Videos", folders.Model.Config.Folders);
+    }
+
+    [Fact]
+    public async Task ABuiltInExclusionIsNamedTheWayTheExclusionListNamesIt()
+    {
+        using var folders = await FoldersAsync(new AppWorld());
+
+        var item = folders.BuiltInExclusions[0];
+
+        Assert.Equal(folders.Model.ExclusionLabel(item.Pattern), item.Label);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.FoldersStopExcludingName, item.Label), item.RemoveLabel);
     }
 }

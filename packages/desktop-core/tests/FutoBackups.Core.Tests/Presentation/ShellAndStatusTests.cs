@@ -1,6 +1,7 @@
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Tests.Models;
+using FutoBackups.Presentation;
 using FutoBackups.Presentation.ViewModels;
 
 namespace FutoBackups.Core.Tests.Presentation;
@@ -77,6 +78,40 @@ public class ShellAndStatusTests
         await status.SignOutCommand.ExecuteAsync(null);
 
         Assert.Single(dialogs.Shown);
+        Assert.Equal([ConfirmKind.Destructive], dialogs.Kinds);
         Assert.Equal(signedIn, model.SignedIn);
+    }
+
+    [Fact]
+    public async Task EnteringAMissingRecoveryKeyWhileSignedInKeepsTheMainWindow()
+    {
+        var world = new AppWorld();
+        world.Engine.StoredKey = null;
+        var model = await world.SignedInAsync();
+        using var shell = new ShellViewModel(model);
+        using var status = new StatusViewModel(model, new FakeDialogs(), new FakeShell());
+
+        status.EnterRecoveryKeyCommand.Execute(null);
+
+        Assert.True(shell.IsInFlow);
+        Assert.True(shell.IsKeyEntryOverMain);
+        Assert.False(shell.ShowsFlowPage);
+        Assert.True(status.NeedsAttention);
+        Assert.False(status.IsRestoring);
+    }
+
+    [Fact]
+    public async Task EnteringTheRecoveryKeyBeforeSigningInIsPartOfTheFlow()
+    {
+        var world = new AppWorld();
+        world.Engine.StoredKey = null;
+        var model = world.Model();
+        model.UpdateConfig(config => config with { RecoveryKeyConfirmedAt = null });
+        await model.StartAsync();
+        using var shell = new ShellViewModel(model);
+
+        Assert.IsType<RecoveryKeyStep.ImportKey>(model.RecoveryKeyStep);
+        Assert.False(shell.IsKeyEntryOverMain);
+        Assert.True(shell.ShowsFlowPage);
     }
 }

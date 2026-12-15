@@ -46,7 +46,8 @@ public sealed partial class StatusViewModel(AppModel model, IDialogs dialogs, IA
             restoring ? Text.OverviewCancelRestoreTitle : Text.OverviewCancelBackupTitle,
             restoring ? Text.OverviewCancelRestoreBody : Text.OverviewCancelBackupBody,
             CancelActionLabel,
-            Text.OverviewKeepGoing);
+            Text.OverviewKeepGoing,
+            ConfirmKind.Destructive);
         if (confirmed)
         {
             Model.Cancel();
@@ -56,7 +57,7 @@ public sealed partial class StatusViewModel(AppModel model, IDialogs dialogs, IA
     [RelayCommand]
     private async Task SignOutAsync()
     {
-        var confirmed = await dialogs.ConfirmAsync(Text.OverviewSignOutTitle, Text.OverviewSignOutBody, Text.CommonSignOut, Text.CommonCancel);
+        var confirmed = await dialogs.ConfirmAsync(Text.OverviewSignOutTitle, Text.OverviewSignOutBody, Text.CommonSignOut, Text.CommonCancel, ConfirmKind.Destructive);
         if (confirmed)
         {
             Model.Logout();
@@ -75,7 +76,11 @@ public sealed partial class StatusViewModel(AppModel model, IDialogs dialogs, IA
 
     public StatusTint Tint => Summary.Tint;
 
+    public bool NeedsAttention => Summary.NeedsAttention;
+
     public bool IsBusy => Model.Activity is not null;
+
+    public bool IsRestoring => Model.Activity == ActivityPhase.Restoring;
 
     public bool HasProgress => Summary.Progress is not null && !Summary.Busy;
 

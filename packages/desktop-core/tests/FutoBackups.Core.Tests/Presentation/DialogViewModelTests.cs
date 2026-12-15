@@ -1,8 +1,10 @@
 using FutoBackups.Core.Models;
+using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Tests.Models;
+using FutoBackups.Presentation;
 using FutoBackups.Presentation.ViewModels;
 
 namespace FutoBackups.Core.Tests.Presentation;
@@ -164,5 +166,282 @@ public class DialogViewModelTests
         Assert.Equal((false, true), (before, deletion.CanUsePrimary));
         Assert.Equal(Text.SettingsDeleteBackupDialogTitle, deletion.Title);
         Assert.IsType<BackupDeletionState.Idle>(deletion.Model.BackupDeletion);
+    }
+
+    [Fact]
+    public async Task ASettingsFileThatCouldNotBeReadCanBeDismissed()
+    {
+        var model = await new AppWorld().SignedInAsync();
+        model.ConfigLoadFailure = "Could not read the settings file.";
+        using var failure = new StartupFailureViewModel(model);
+        Assert.True(failure.CanDismiss);
+
+        failure.DismissCommand.Execute(null);
+
+        Assert.Null(model.ConfigLoadFailure);
+        Assert.False(failure.CanDismiss);
+    }
+
+    [Fact]
+    public async Task UnlinkingShowsTheKeyOnRequestAndWaitsForConfirmation()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        var unlink = new UnlinkViewModel(model);
+        Assert.True(unlink.IsKeyHidden);
+        Assert.False(unlink.UnlinkCommand.CanExecute(null));
+
+        await unlink.RevealKeyCommand.ExecuteAsync(null);
+        unlink.Confirmed = true;
+
+        Assert.Equal(EngineFixture.MasterKey, unlink.RevealedKey);
+        Assert.True(unlink.IsKeyRevealed);
+        Assert.True(unlink.CanUnlink);
+        Assert.True(unlink.UnlinkCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task AKeyTheOwnerDeclinesToShowStaysHidden()
+    {
+        var world = new AppWorld();
+        world.Platform.Owner = OwnerCheck.Declined;
+        var unlink = new UnlinkViewModel(await world.SignedInAsync());
+
+        await unlink.RevealKeyCommand.ExecuteAsync(null);
+
+        Assert.Null(unlink.RevealedKey);
+        Assert.True(unlink.IsKeyHidden);
+    }
+
+    [Fact]
+    public async Task UnlinkingResetsThisPcAndThenFinishes()
+    {
+        var world = new AppWorld();
+        var signedOut = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Account.Logout = () => signedOut.Task;
+        var model = await world.SignedInAsync();
+        var unlink = new UnlinkViewModel(model) { Confirmed = true };
+
+        var unlinking = unlink.UnlinkCommand.ExecuteAsync(null);
+
+        Assert.True(unlink.IsUnlinking);
+        Assert.False(unlink.IsAsking);
+        Assert.False(unlink.CanUnlink);
+        Assert.False(unlink.IsFinished);
+        signedOut.SetResult();
+        await unlinking;
+        Assert.True(unlink.IsFinished);
+        Assert.False(model.SignedIn);
+    }
+
+    private static RecoveryKeyCardViewModel Card(FakeFiles clipboard, FakePickers pickers, FakeKeyFiles files, FakeKeyPrinter printer) =>
+        new(clipboard, pickers, files, printer) { Key = EngineFixture.MasterKey };
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CopyingTheRecoveryKeyKeepsItOutOfClipboardHistory(bool copies)
+    {
+        var clipboard = new FakeFiles { Copies = copies };
+        var card = Card(clipboard, new FakePickers(), new FakeKeyFiles(), new FakeKeyPrinter());
+
+        card.CopyCommand.Execute(null);
+
+        Assert.Equal([$"copy secret {EngineFixture.MasterKey}"], clipboard.Calls);
+        Assert.Equal(copies, card.IsCopied);
+        Assert.Equal(copies ? Text.CommonCopied : Text.CommonCopyFailed, card.CopyLabel);
+    }
+
+    [Fact]
+    public async Task SavingTheRecoveryKeyWritesTheKeyFileWhereTheUserChose()
+    {
+        var pickers = new FakePickers();
+        var files = new FakeKeyFiles();
+        var card = Card(new FakeFiles(), pickers, files, new FakeKeyPrinter());
+        pickers.Results.Enqueue(null);
+        pickers.Results.Enqueue("/home/test/key.txt");
+
+        await card.SaveCommand.ExecuteAsync(null);
+        Assert.False(card.IsSaved);
+        await card.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal([$"save {Text.KeyFileName} .txt", $"save {Text.KeyFileName} .txt"], pickers.Requests);
+        Assert.Equal(card.FileText, files.Written["/home/test/key.txt"]);
+        Assert.Contains(string.Join(" ", RepositoryKeys.DisplayLines(EngineFixture.MasterKey)), card.FileText, StringComparison.Ordinal);
+        Assert.True(card.IsSaved);
+        Assert.Equal(Text.CommonSaved, card.SaveLabel);
+        Assert.False(card.HasNote);
+    }
+
+    [Fact]
+    public async Task AKeyFileThatCannotBeWrittenSaysSo()
+    {
+        var pickers = new FakePickers();
+        var card = Card(new FakeFiles(), pickers, new FakeKeyFiles { Fails = true }, new FakeKeyPrinter());
+        pickers.Results.Enqueue("/home/test/key.txt");
+
+        await card.SaveCommand.ExecuteAsync(null);
+
+        Assert.False(card.IsSaved);
+        Assert.Equal(Text.KeyCouldNotSave, card.Note);
+        Assert.True(card.HasNote);
+    }
+
+    [Theory]
+    [InlineData(true, false, "")]
+    [InlineData(false, false, "could not print")]
+    [InlineData(true, true, "could not print")]
+    public async Task PrintingTheRecoveryKeySaysWhenItFails(bool prints, bool throws, string note)
+    {
+        var printer = new FakeKeyPrinter { Prints = prints, Throws = throws };
+        var card = Card(new FakeFiles(), new FakePickers(), new FakeKeyFiles(), printer);
+
+        await card.PrintCommand.ExecuteAsync(null);
+
+        Assert.Equal(note.Length > 0 ? Text.KeyCouldNotPrint : string.Empty, card.Note);
+        if (!throws)
+        {
+            var printed = Assert.Single(printer.Printed);
+            Assert.Equal((Text.KeyFileTitle, Text.KeyKeepItSafe), (printed.Title, printed.Footer));
+            Assert.Equal(RepositoryKeys.DisplayLines(EngineFixture.MasterKey), printed.Lines);
+        }
+    }
+
+    [Fact]
+    public async Task ANewRecoveryKeyClearsWhatTheCardSaidAboutTheOldOne()
+    {
+        var clipboard = new FakeFiles();
+        var pickers = new FakePickers();
+        var card = Card(clipboard, pickers, new FakeKeyFiles(), new FakeKeyPrinter { Prints = false });
+        pickers.Results.Enqueue("/home/test/key.txt");
+        card.CopyCommand.Execute(null);
+        await card.SaveCommand.ExecuteAsync(null);
+        await card.PrintCommand.ExecuteAsync(null);
+
+        card.Key = RepositoryKeys.GenerateMasterKey();
+
+        Assert.False(card.IsCopied);
+        Assert.Equal(Text.CommonCopy, card.CopyLabel);
+        Assert.False(card.IsSaved);
+        Assert.Equal(Text.CommonSaveToFile, card.SaveLabel);
+        Assert.False(card.HasNote);
+        Assert.Equal(string.Join("\n", RepositoryKeys.DisplayLines(card.Key)), card.KeyLines);
+    }
+
+    private sealed class FailingPickers : IPickers
+    {
+        public Task<string?> PickFolderAsync(string? commitText = null, StandardFolder? startIn = null) => throw new InvalidOperationException();
+
+        public Task<IReadOnlyList<string>> PickFoldersAsync(string? commitText = null, StandardFolder? startIn = null) => throw new InvalidOperationException();
+
+        public Task<string?> PickFileAsync() => throw new InvalidOperationException();
+
+        public Task<string?> PickSaveFileAsync(string suggestedName, string typeName, string extension) => Task.FromException<string?>(new InvalidOperationException("no portal"));
+    }
+
+    [Fact]
+    public async Task ASavePickerThatFailsSaysTheKeyWasNotSaved()
+    {
+        var card = new RecoveryKeyCardViewModel(new FakeFiles(), new FailingPickers(), new FakeKeyFiles(), new FakeKeyPrinter()) { Key = EngineFixture.MasterKey };
+
+        await card.SaveCommand.ExecuteAsync(null);
+
+        Assert.False(card.IsSaved);
+        Assert.Equal(Text.KeyCouldNotSave, card.Note);
+    }
+
+    [Fact]
+    public async Task ASaveThatFinishesAfterTheKeyChangedDoesNotClaimTheNewKeyWasSaved()
+    {
+        var pickers = new FakePickers();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var files = new FakeKeyFiles { Gate = gate.Task };
+        var card = Card(new FakeFiles(), pickers, files, new FakeKeyPrinter());
+        pickers.Results.Enqueue("/home/test/key.txt");
+
+        var saving = card.SaveCommand.ExecuteAsync(null);
+        card.Key = RepositoryKeys.GenerateMasterKey();
+        gate.SetResult();
+        await saving;
+
+        Assert.False(card.IsSaved);
+        Assert.Equal(Text.CommonSaveToFile, card.SaveLabel);
+    }
+
+    [Fact]
+    public async Task UnlinkingWhileThisPcIsAlreadyBeingResetGoesBackToAsking()
+    {
+        var world = new AppWorld();
+        var signedOut = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Account.Logout = () => signedOut.Task;
+        var model = await world.SignedInAsync();
+        var resetting = model.ResetThisPcAsync();
+        var unlink = new UnlinkViewModel(model) { Confirmed = true };
+
+        await unlink.UnlinkCommand.ExecuteAsync(null);
+
+        Assert.False(unlink.IsFinished);
+        Assert.True(unlink.IsAsking);
+        signedOut.SetResult();
+        Assert.True(await resetting);
+    }
+
+    [Fact]
+    public void ACardWithoutAKeyOffersNothingToCopySaveOrPrint()
+    {
+        var card = new RecoveryKeyCardViewModel(new FakeFiles(), new FakePickers(), new FakeKeyFiles(), new FakeKeyPrinter());
+
+        Assert.False(card.HasKey);
+        Assert.False(card.CopyCommand.CanExecute(null));
+        Assert.False(card.SaveCommand.CanExecute(null));
+        Assert.False(card.PrintCommand.CanExecute(null));
+
+        card.Key = EngineFixture.MasterKey;
+
+        Assert.True(card.SaveCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task AKeyReplacedWhileTheSavePickerIsOpenIsNotWritten()
+    {
+        var files = new FakeKeyFiles();
+        var picking = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var card = new RecoveryKeyCardViewModel(new FakeFiles(), new SlowPickers(picking.Task), files, new FakeKeyPrinter()) { Key = EngineFixture.MasterKey };
+
+        var saving = card.SaveCommand.ExecuteAsync(null);
+        card.Key = RepositoryKeys.GenerateMasterKey();
+        picking.SetResult("/home/test/key.txt");
+        await saving;
+
+        Assert.Empty(files.Written);
+        Assert.False(card.IsSaved);
+    }
+
+    private sealed class SlowPickers(Task<string?> picked) : IPickers
+    {
+        public Task<string?> PickFolderAsync(string? commitText = null, StandardFolder? startIn = null) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<string>> PickFoldersAsync(string? commitText = null, StandardFolder? startIn = null) => throw new NotSupportedException();
+
+        public Task<string?> PickFileAsync() => throw new NotSupportedException();
+
+        public Task<string?> PickSaveFileAsync(string suggestedName, string typeName, string extension) => picked;
+    }
+
+    [Fact]
+    public async Task UnlinkingWaitsUntilTheKeyBeingShownHasBeenRead()
+    {
+        var world = new AppWorld();
+        var owner = new TaskCompletionSource<OwnerCheck>(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Platform.OwnerReply = () => owner.Task;
+        var unlink = new UnlinkViewModel(await world.SignedInAsync()) { Confirmed = true };
+
+        var revealing = unlink.RevealKeyCommand.ExecuteAsync(null);
+
+        Assert.False(unlink.CanUnlink);
+        Assert.False(unlink.UnlinkCommand.CanExecute(null));
+        owner.SetResult(OwnerCheck.Confirmed);
+        await revealing;
+        Assert.True(unlink.UnlinkCommand.CanExecute(null));
     }
 }

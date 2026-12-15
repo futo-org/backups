@@ -16,9 +16,12 @@ internal sealed class FakeDialogs : IDialogs
 
     public IReadOnlyList<SnapshotEntry>? Browsed { get; set; }
 
-    public Task<bool> ConfirmAsync(string title, string body, string confirm, string cancel)
+    public List<ConfirmKind> Kinds { get; } = [];
+
+    public Task<bool> ConfirmAsync(string title, string body, string confirm, string cancel, ConfirmKind kind = ConfirmKind.Normal)
     {
         Shown.Add($"confirm {title}");
+        Kinds.Add(kind);
         return Task.FromResult(Confirms);
     }
 
@@ -53,12 +56,21 @@ internal sealed class FakePickers : IPickers
 {
     public Queue<string?> Results { get; } = new();
 
+    public Queue<IReadOnlyList<string>> FolderBatches { get; } = new();
+
     public List<string> Requests { get; } = [];
 
     public Task<string?> PickFolderAsync(string? commitText = null, StandardFolder? startIn = null)
     {
         Requests.Add($"folder {commitText} {startIn}".TrimEnd());
         return Task.FromResult(Results.Dequeue());
+    }
+
+    public Task<IReadOnlyList<string>> PickFoldersAsync(string? commitText = null, StandardFolder? startIn = null)
+    {
+        Requests.Add($"folders {commitText} {startIn}".TrimEnd());
+        IReadOnlyList<string> picked = FolderBatches.Count > 0 ? FolderBatches.Dequeue() : Results.Dequeue() is { } path ? [path] : [];
+        return Task.FromResult(picked);
     }
 
     public Task<string?> PickFileAsync()
@@ -98,6 +110,12 @@ internal sealed class FakeFiles : IFileReveal, IClipboard, IBrowser
         return Copies;
     }
 
+    public bool CopySecret(string text)
+    {
+        Calls.Add($"copy secret {text}");
+        return Copies;
+    }
+
     public void Open(Uri url) => Calls.Add($"browse {url}");
 }
 
@@ -112,12 +130,46 @@ internal sealed partial class FakeUpdater : ObservableObject, IUpdater
     [ObservableProperty]
     public partial string? ReadyVersion { get; set; }
 
+    public bool AutomaticChecksByDefault { get; set; } = true;
+
     public int Checks { get; private set; }
 
     public Task CheckNowAsync()
     {
         Checks++;
         return Task.CompletedTask;
+    }
+}
+
+internal sealed class FakeKeyFiles : IKeyFiles
+{
+    public Dictionary<string, string> Written { get; } = [];
+
+    public bool Fails { get; set; }
+
+    public Task Gate { get; set; } = Task.CompletedTask;
+
+    public async Task WriteSecretAsync(string path, string text)
+    {
+        await Gate;
+        if (Fails) throw new IOException("disk full");
+        Written[path] = text;
+    }
+}
+
+internal sealed class FakeKeyPrinter : IKeyPrinter
+{
+    public List<(string Title, IReadOnlyList<string> Lines, string Footer)> Printed { get; } = [];
+
+    public bool Prints { get; set; } = true;
+
+    public bool Throws { get; set; }
+
+    public Task<bool> PrintAsync(string title, IReadOnlyList<string> lines, string footer)
+    {
+        if (Throws) throw new InvalidOperationException("no printer");
+        Printed.Add((title, lines, footer));
+        return Task.FromResult(Prints);
     }
 }
 

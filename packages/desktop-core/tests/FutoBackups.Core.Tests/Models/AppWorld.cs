@@ -25,11 +25,21 @@ internal sealed class FakeEngine : IBackupEngine
 
     public bool IsRunning => false;
 
-    public string MasterKey() => EngineFixture.MasterKey;
+    public int KeyReads { get; private set; }
+
+    public string MasterKey()
+    {
+        KeyReads++;
+        return EngineFixture.MasterKey;
+    }
 
     public string? StoredKey { get; set; } = EngineFixture.MasterKey;
 
-    public string? StoredMasterKey() => StoredKey;
+    public string? StoredMasterKey()
+    {
+        KeyReads++;
+        return StoredKey;
+    }
 
     public void ImportMasterKey(string input) => throw new NotSupportedException();
 
@@ -275,6 +285,8 @@ internal sealed class FakePlatform : IPlatform
 {
     public OwnerCheck Owner { get; set; } = OwnerCheck.Confirmed;
 
+    public Func<Task<OwnerCheck>>? OwnerReply { get; set; }
+
     public DesktopPlatform Desktop { get; set; } = DesktopPlatform.Windows;
 
     public string ComputerName => "test-pc";
@@ -315,7 +327,7 @@ internal sealed class FakePlatform : IPlatform
     public Task<OwnerCheck> ConfirmOwnerAsync(string reason)
     {
         OwnerChecks++;
-        return Task.FromResult(Owner);
+        return OwnerReply?.Invoke() ?? Task.FromResult(Owner);
     }
 
     public MachineState MachineNow { get; set; } = new(true, true, false, true, []);

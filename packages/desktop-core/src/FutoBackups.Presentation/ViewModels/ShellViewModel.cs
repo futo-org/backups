@@ -20,6 +20,10 @@ public sealed partial class ShellViewModel : ModelViewModel
 
     public bool IsInMain => !IsInFlow;
 
+    public bool IsKeyEntryOverMain => Model.SignedIn && Model.RecoveryKeyStep is RecoveryKeyStep.ImportKey;
+
+    public bool ShowsFlowPage => IsInFlow && !IsKeyEntryOverMain;
+
     public LoginState.Waiting? WaitingLogin => Model.SignedIn && Model.Login is LoginState.Waiting waiting ? waiting : null;
 
     [ObservableProperty]

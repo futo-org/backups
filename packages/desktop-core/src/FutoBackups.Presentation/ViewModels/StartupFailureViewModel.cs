@@ -26,9 +26,14 @@ public sealed partial class StartupFailureViewModel(AppModel model) : ModelViewM
 
     public bool CanRetry => Model.SessionLoadFailure is not null;
 
+    public bool CanDismiss => Model.ConfigLoadFailure is not null;
+
     [RelayCommand]
     private Task SendAsync() => Model.SendStartupReportAsync();
 
     [RelayCommand]
     private Task RetryAsync() => Model.StartAsync();
+
+    [RelayCommand]
+    private void Dismiss() => Model.ConfigLoadFailure = null;
 }

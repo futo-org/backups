@@ -56,10 +56,11 @@ PlatformText.targets           merges Strings/Text.<DesktopPlatform>.resx over T
   keep using `Text`. Override only keys `Text.resx` defines (the build fails otherwise), keep the same `{0}` placeholders,
   and give every string that names a Windows thing, or means something only Windows does, a Linux wording in
   `Text.Linux.resx`. `PlatformTextTests` checks these rules and the text the Linux build of Core embeds. Core's own
-  project references drop the property, so ResticWrapper and YuccaApi build once.
+  project references drop the property, so ResticWrapper and YuccaApi build once. A string only the Linux app shows goes
+  into the shared `Text.resx` with the comment `Linux`; Windows leaves it unused.
 - No UI framework types here. Front ends reach the platform through `IPlatform` and the other interfaces Core defines,
   and give view models the Presentation services (`IDialogs`, `IPickers`, `IClipboard`, `IBrowser`, `IFileReveal`,
-  `IUpdater`, `IAppShell`) through their constructors.
+  `IUpdater`, `IAppShell`, `IKeyPrinter`, `IKeyFiles`) through their constructors.
 - Core, Presentation and ResticWrapper are `IsAotCompatible`: the Linux app publishes with Native AOT, so JSON goes through
   source-generated contexts and reflection only through annotated members.
 - View models derive from `ModelViewModel`, which raises a change only for properties whose value changed.

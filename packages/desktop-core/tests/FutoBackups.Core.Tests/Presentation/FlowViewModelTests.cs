@@ -1,6 +1,7 @@
 using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Tests.Models;
+using FutoBackups.Presentation;
 using FutoBackups.Presentation.ViewModels;
 using FutoBackups.ResticWrapper;
 
@@ -99,7 +100,7 @@ public sealed class FlowViewModelTests : IDisposable
         await flow.ChooseOtherFoldersCommand.ExecuteAsync(null);
 
         Assert.Equal(before + count, flow.ChosenFolders.Count);
-        Assert.Equal(["folder", "folder"], pickers.Requests);
+        Assert.Equal(["folders", "folders"], pickers.Requests);
     }
 
     [Fact]
@@ -143,6 +144,83 @@ public sealed class FlowViewModelTests : IDisposable
         await flow.FinishLaterCommand.ExecuteAsync(null);
 
         Assert.Single(dialogs.Shown);
+        Assert.Equal([ConfirmKind.Destructive], dialogs.Kinds);
         Assert.True(model.NeedsOnboarding);
+    }
+
+    [Fact]
+    public async Task TheSaveStepReadsTheRecoveryKeyOnceEachTimeItIsShown()
+    {
+        var world = new AppWorld();
+        var model = world.Model();
+        model.UpdateConfig(config => config with { RecoveryKeyConfirmedAt = null });
+        await model.StartAsync();
+        var before = world.Engine.KeyReads;
+
+        using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Windows), pickers, dialogs, files, files, updater, shell);
+        model.LastError = "first change";
+        model.UpdateConfig(config => config with { Host = "study-pc" });
+        _ = flow.SaveKey;
+
+        Assert.True(flow.IsSaveStep);
+        Assert.Equal(EngineFixture.MasterKey, flow.SaveKey);
+        Assert.Equal(before + 1, world.Engine.KeyReads);
+
+        flow.SaveContinueCommand.Execute(null);
+        flow.ViewKeyAgainCommand.Execute(null);
+        model.LastError = null;
+
+        Assert.True(flow.IsSaveStep);
+        Assert.Equal(before + 2, world.Engine.KeyReads);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheUpdateChoiceStartsFromWhatTheUpdaterSuggests(bool suggested)
+    {
+        updater.AutomaticChecksByDefault = suggested;
+
+        using var flow = Flow(new AppWorld(), PathStyle.Windows);
+
+        Assert.Equal(suggested, flow.CheckForUpdates);
+    }
+
+    [Fact]
+    public async Task EveryNewFolderPickedAtOnceIsChosen()
+    {
+        var world = new AppWorld();
+        using var flow = await SignedInFlowAsync(world, PathStyle.Windows);
+        var before = flow.ChosenFolders.Count;
+        pickers.FolderBatches.Enqueue([@"C:\Data", @"C:\Photos", @"c:\data"]);
+
+        await flow.ChooseOtherFoldersCommand.ExecuteAsync(null);
+
+        Assert.Equal(before + 2, flow.ChosenFolders.Count);
+        Assert.Equal([@"C:\Data", @"C:\Photos"], flow.ChosenFolders.TakeLast(2).Select(folder => folder.Path));
+    }
+
+    [Fact]
+    public async Task ASaveStepWhoseKeyCannotBeReadShowsNoKeyRatherThanAnOldOne()
+    {
+        var world = new AppWorld();
+        var model = world.Model();
+        model.UpdateConfig(config => config with { RecoveryKeyConfirmedAt = null });
+        await model.StartAsync();
+        using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Windows), pickers, dialogs, files, files, updater, shell);
+        flow.Saved = true;
+        flow.SaveContinueCommand.Execute(null);
+        world.Engine.StoredKey = null;
+
+        flow.ViewKeyAgainCommand.Execute(null);
+
+        Assert.True(flow.IsSaveStep);
+        Assert.Equal(string.Empty, flow.SaveKey);
+        Assert.False(flow.Saved);
+
+        world.Engine.StoredKey = EngineFixture.MasterKey;
+        model.LastError = "the store recovered";
+
+        Assert.Equal(EngineFixture.MasterKey, flow.SaveKey);
     }
 }

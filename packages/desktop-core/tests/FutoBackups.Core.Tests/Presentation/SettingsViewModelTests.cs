@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using FutoBackups.Core.Api;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Tests.Models;
@@ -81,6 +82,41 @@ public class SettingsViewModelTests
         setup.Settings.RetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days15);
 
         Assert.Equal(1, setup.Dialogs.Shown.Count(dialog => dialog.StartsWith("confirm", StringComparison.Ordinal)));
+        Assert.Equal([ConfirmKind.Destructive], setup.Dialogs.Kinds);
         Assert.Equal(confirms ? RetentionPreset.Days15.Retention() : before, setup.Settings.Model.Config.SnapshotRetention);
+    }
+
+    [Fact]
+    public async Task TurningOnWriteOnceAsksAsADestructiveChoice()
+    {
+        var setup = await SettingsAsync();
+        setup.Dialogs.Confirms = false;
+
+        setup.Settings.IsWriteOnce = true;
+
+        Assert.Equal([$"confirm {Text.SettingsWriteOnceConfirmTitle}"], setup.Dialogs.Shown);
+        Assert.Equal([ConfirmKind.Destructive], setup.Dialogs.Kinds);
+        Assert.False(setup.Settings.Model.Config.IsWriteOnce);
+    }
+
+    [Fact]
+    public async Task TheAccountCardShowsTheAccountSettingsShows()
+    {
+        var setup = await SettingsAsync();
+        using var account = new AccountViewModel(setup.Settings.Model);
+
+        Assert.Equal((setup.Settings.Email, setup.Settings.Initials, setup.Settings.ServerLine), (account.Email, account.Initials, account.ServerLine));
+        Assert.Equal($"{setup.Settings.Model.Config.Host} · {setup.Settings.Model.Config.ServerDisplayName}", account.ServerLine);
+    }
+
+    [Fact]
+    public async Task AnAccountWithoutAnEmailHasNoInitials()
+    {
+        var world = new AppWorld();
+        world.Account.Me = () => Task.FromResult(new AuthInfo("user-1", "Sam", string.Empty, "connection-1"));
+        using var account = new AccountViewModel(await world.SignedInAsync());
+
+        Assert.Equal(string.Empty, account.Email);
+        Assert.Equal(string.Empty, account.Initials);
     }
 }

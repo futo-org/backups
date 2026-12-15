@@ -55,11 +55,11 @@ public sealed partial class SettingsViewModel : ModelViewModel
 
     public RetentionEditor Retention { get; }
 
-    public string Email => Model.Account?.Email ?? Text.SettingsSignedIn;
+    public string Email => AccountViewModel.EmailOf(Model);
 
-    public string Initials => Email[..1].ToUpperInvariant();
+    public string Initials => AccountViewModel.InitialsOf(Email);
 
-    public string ServerLine => $"{Model.Config.Host} · {Model.Config.ServerDisplayName}";
+    public string ServerLine => AccountViewModel.ServerLineOf(Model);
 
     public bool LaunchAtLogin
     {
@@ -446,7 +446,8 @@ public sealed partial class SettingsViewModel : ModelViewModel
                 Text.SettingsDeleteMoreTitle,
                 string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteMoreBody, retention.Summary),
                 Text.SettingsDeleteOldSnapshotsButton,
-                Text.CommonCancel);
+                Text.CommonCancel,
+                ConfirmKind.Destructive);
             if (!confirmed)
             {
                 NotifyChanges();
@@ -463,7 +464,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
         WriteOnceError = null;
         if (on)
         {
-            var confirmed = await dialogs.ConfirmAsync(Text.SettingsWriteOnceConfirmTitle, Text.SettingsWriteOnceConfirmBody, Text.SettingsWriteOnceTurnOn, Text.CommonCancel);
+            var confirmed = await dialogs.ConfirmAsync(Text.SettingsWriteOnceConfirmTitle, Text.SettingsWriteOnceConfirmBody, Text.SettingsWriteOnceTurnOn, Text.CommonCancel, ConfirmKind.Destructive);
             WriteOnceError = confirmed ? await Model.EnableWriteOnceAsync() : null;
         }
         else
