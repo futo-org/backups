@@ -1000,6 +1000,7 @@ public sealed partial class AppModel
         IReadOnlyList<string> restored = [];
         var stoppedEarly = false;
         string? message = null;
+        Exception? failure = null;
         BackupStatus status;
         try
         {
@@ -1009,6 +1010,7 @@ public sealed partial class AppModel
         }
         catch (RestoreIncompleteException incomplete)
         {
+            failure = incomplete;
             stoppedEarly = true;
             restored = incomplete.Restored;
             message = Message(incomplete);
@@ -1016,6 +1018,7 @@ public sealed partial class AppModel
         }
         catch (Exception error)
         {
+            failure = error;
             message = Message(error);
             status = ErrorMessage.IsCancellation(error) ? BackupStatus.Cancelled : BackupStatus.Failed;
         }
@@ -1025,11 +1028,16 @@ public sealed partial class AppModel
             await supportLog.DisposeAsync();
         }
 
+        if (failure is not null && generation == sessionGeneration && MayHaveEndedTheSession(failure))
+        {
+            await RefreshAccountAsync();
+        }
+
         if (generation == sessionGeneration)
         {
             RestoreStoppedEarly = stoppedEarly;
             RestoredFolders = restored;
-            if (message is not null)
+            if (message is not null && HasSession)
             {
                 LastError = message;
             }
@@ -1105,6 +1113,12 @@ public sealed partial class AppModel
         catch (Exception error)
         {
             if (generation != sessionGeneration) return;
+            if (MayHaveEndedTheSession(error))
+            {
+                await RefreshAccountAsync();
+                if (generation != sessionGeneration) return;
+            }
+
             snapshotsPending.Remove(request);
             var text = request > snapshotsShown && !ErrorMessage.IsCancellation(error) ? Message(error) : null;
             if (text is not null)
@@ -1112,7 +1126,7 @@ public sealed partial class AppModel
                 snapshotsShown = request;
                 snapshotsSettled = SnapshotsLoad.Failed;
                 SnapshotsError = text;
-                if (snapshotsShown == request)
+                if (snapshotsShown == request && HasSession)
                 {
                     LastError = text;
                 }

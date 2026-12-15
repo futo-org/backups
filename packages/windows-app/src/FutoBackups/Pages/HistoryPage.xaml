@@ -70,6 +70,12 @@
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <Button Content="{x:Bind s:Text.CommonTryAgain}" HorizontalAlignment="Center" Margin="0,4,0,0" Command="{x:Bind ViewModel.RefreshCommand}" />
             </StackPanel>
+            <StackPanel Spacing="10" Padding="0,60" HorizontalAlignment="Center" Visibility="{x:Bind ViewModel.ShowsSignedOut, Mode=OneWay}">
+                <FontIcon Glyph="{x:Bind i:Icons.Contact}" FontSize="38" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                <TextBlock Text="{x:Bind s:Text.StatusSignedOut}" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+                <TextBlock Text="{x:Bind s:Text.StatusSignedOutSubtitle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                <Button Content="{x:Bind s:Text.CommonSignIn}" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Center" Margin="0,4,0,0" Command="{x:Bind Status.SignInCommand}" />
+            </StackPanel>
 
             <ItemsControl ItemsSource="{x:Bind ViewModel.SnapshotDays, Mode=OneWay}" IsTabStop="False">
                 <ItemsControl.ItemTemplate>

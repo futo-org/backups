@@ -115,7 +115,7 @@ public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, I
     }
 
     [RelayCommand]
-    private Task RefreshAsync() => Model.RefreshSnapshotsAsync();
+    private Task RefreshAsync() => Model.HasSession ? Model.RefreshSnapshotsAsync() : Task.CompletedTask;
 
     [RelayCommand]
     private async Task RevealRestoredAsync()
@@ -250,15 +250,17 @@ public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, I
 
     public bool HasSnapshots => Model.Snapshots.Count > 0;
 
-    public bool ShowsSnapshotsLoading => !HasSnapshots && Model.SnapshotsLoad is SnapshotsLoad.Loading or SnapshotsLoad.NotLoaded;
+    public bool ShowsSignedOut => !HasSnapshots && !Model.HasSession;
 
-    public bool ShowsSnapshotsEmpty => !HasSnapshots && Model.SnapshotsLoad == SnapshotsLoad.Loaded;
+    public bool ShowsSnapshotsLoading => !HasSnapshots && Model.HasSession && Model.SnapshotsLoad is SnapshotsLoad.Loading or SnapshotsLoad.NotLoaded;
 
-    public bool ShowsSnapshotsFailed => !HasSnapshots && Model.SnapshotsLoad == SnapshotsLoad.Failed;
+    public bool ShowsSnapshotsEmpty => !HasSnapshots && Model.HasSession && Model.SnapshotsLoad == SnapshotsLoad.Loaded;
+
+    public bool ShowsSnapshotsFailed => !HasSnapshots && Model.HasSession && Model.SnapshotsLoad == SnapshotsLoad.Failed;
 
     public string SnapshotsError => Model.SnapshotsError ?? string.Empty;
 
-    public bool CanRefreshSnapshots => Model.SnapshotsLoad != SnapshotsLoad.Loading;
+    public bool CanRefreshSnapshots => Model.HasSession && Model.SnapshotsLoad != SnapshotsLoad.Loading;
 
     public bool IsRestoring => Model.Activity == ActivityPhase.Restoring;
 

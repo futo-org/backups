@@ -397,6 +397,10 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         if (SignedIn)
         {
             await FinishPendingKeyRotationAsync();
+        }
+
+        if (SignedIn && HasSession)
+        {
             await RefreshSnapshotsAsync();
         }
     }
@@ -534,6 +538,9 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         return ErrorMessage.Text(error, Config.ServerDisplayName);
     }
 
+    private bool MayHaveEndedTheSession(Exception error) =>
+        HasSession && !ErrorMessage.IsCancellation(error) && !ErrorMessage.SignsOut(error) && BackupFailureReasons.From(error) == BackupFailureReason.SignedOut;
+
     private void ExpireSession()
     {
         if (!HasSession) return;
@@ -544,6 +551,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         try
         {
             account.Secrets.Delete(SecretKey.AccessToken);
+            LastError = null;
         }
         catch (Exception)
         {

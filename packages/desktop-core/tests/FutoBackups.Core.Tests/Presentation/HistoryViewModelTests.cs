@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using FutoBackups.Core.Api;
 using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
@@ -156,6 +157,58 @@ public class HistoryViewModelTests
         await history.ShowWarningsCommand.ExecuteAsync(new SnapshotItem(Snapshot, true, true, new BackupWarnings([new BackupWarning(@"C:\a", "denied")], 3), true));
 
         Assert.Equal(["warnings 3"], dialogs.Shown);
+    }
+
+    [Fact]
+    public async Task ASessionRejectedAtStartupShowsTheSignedOutStateAndListsNothing()
+    {
+        var world = new AppWorld();
+        world.Account.Me = () => Task.FromException<AuthInfo>(AppWorld.Unauthorized());
+        var model = world.Model();
+        await model.StartAsync();
+        using var history = new HistoryViewModel(model, pickers, dialogs, files);
+        world.Engine.PendingSnapshots.Enqueue(AppWorld.FailedListing(new EngineException(EngineError.NotLoggedIn)));
+
+        Assert.True(history.ShowsSignedOut);
+        Assert.False(history.ShowsSnapshotsLoading);
+        Assert.False(history.ShowsSnapshotsFailed);
+        Assert.False(history.CanRefreshSnapshots);
+
+        await history.RefreshCommand.ExecuteAsync(null);
+
+        Assert.Single(world.Engine.PendingSnapshots);
+        Assert.True(history.ShowsSignedOut);
+    }
+
+    [Fact]
+    public async Task ASessionRejectedWhileRefreshingShowsTheSignedOutStateInsteadOfTheFailure()
+    {
+        var world = new AppWorld();
+        using var history = await HistoryAsync(world);
+        world.Engine.PendingSnapshots.Enqueue(AppWorld.FailedListing(AppWorld.Unauthorized()));
+
+        await history.RefreshCommand.ExecuteAsync(null);
+
+        Assert.True(history.ShowsSignedOut);
+        Assert.False(history.ShowsSnapshotsLoading);
+        Assert.False(history.ShowsSnapshotsFailed);
+        Assert.False(history.CanRefreshSnapshots);
+    }
+
+    [Fact]
+    public async Task SigningInAgainAfterTheSessionWasRejectedListsTheBackups()
+    {
+        var world = new AppWorld();
+        using var history = await HistoryAsync(world);
+        world.Engine.PendingSnapshots.Enqueue(AppWorld.FailedListing(AppWorld.Unauthorized()));
+        await history.RefreshCommand.ExecuteAsync(null);
+        world.Engine.SnapshotList = [Snapshot];
+
+        await history.Model.StartLoginAsync();
+
+        Assert.False(history.ShowsSignedOut);
+        Assert.True(history.HasSnapshots);
+        Assert.True(history.CanRefreshSnapshots);
     }
 
     [Theory]
