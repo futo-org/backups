@@ -49,6 +49,10 @@ msgstr ""
 msgid "{0} pays for your storage. Your backups stay encrypted with your own key, and nobody else in the family can see them."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "{0} per TiB-month"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/billing/usage/+page.svelte
 msgid "{0} to {1}"
 msgstr ""
@@ -306,6 +310,10 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "A payment failed, so we paused your backups and restores. Your data is kept for {0} days without payment. Update your payment details to resume."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "A period in which you store anything is charged for at least #."
 msgstr ""
 
 #: src/lib/services/job.service.ts
@@ -1365,6 +1373,14 @@ msgstr ""
 msgid "Duration: {duration}"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "Each day adds its share of a month: keeping 1 TiB for a whole month (30.44 days on average) is 1 TiB-month."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "Each day, we count the most storage your backups used that day, after deduplication and compression. If you pay for a family, their backups count too."
+msgstr ""
+
 #: src/lib/components/schedules/dialogs/ConfigureScheduleModal.svelte
 msgid "Edit {name}"
 msgstr ""
@@ -1920,6 +1936,10 @@ msgstr ""
 msgid "How this backup is labelled across FUTO Backups."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "How your bill is calculated"
+msgstr ""
+
 #: src/lib/components/onboarding/steps/OnboardingStep3SaveRecoveryKey.svelte
 msgid "I saved my recovery key somewhere safe."
 msgstr ""
@@ -1934,6 +1954,10 @@ msgstr ""
 
 #: src/lib/components/backups/dialogs/SelectRepositoryModal.svelte
 msgid "ID {id}"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "If a bill comes to less than {0}, we don't charge it yet and carry the usage to the next period. We always charge the period your subscription ends in."
 msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichDatabaseDumpAlert.svelte
@@ -2857,6 +2881,10 @@ msgstr ""
 
 #: src/lib/components/ui/Pagination.svelte
 msgid "Previous page"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "Pricing"
 msgstr ""
 
 #: src/lib/components/onboarding/RecoveryKeyDisplay.svelte
@@ -4472,6 +4500,10 @@ msgstr ""
 
 #: ../../web/src/routes/family/join/+page.svelte
 msgid "Your backups stay yours: they are encrypted with a key only you control, and nobody else in the family can see them."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "Your bill is your usage in TiB-months multiplied by the price."
 msgstr ""
 
 #: ../../web/src/routes/login/invite/+page.svelte

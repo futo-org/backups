@@ -5530,7 +5530,7 @@ namespace FutoBackups.YuccaApi
         public bool Started { get; set; } = default!;
 
         /// <summary>
-        /// Price per terabyte-month, in cents/minor unit.
+        /// Price per terabyte-month this account pays, in cents/minor unit. Read from the provider on every request.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("pricePerTerabyteMonth")]
         public string? PricePerTerabyteMonth { get; set; } = default!;
@@ -5546,6 +5546,12 @@ namespace FutoBackups.YuccaApi
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("minimumCharge")]
         public long? MinimumCharge { get; set; } = default!;
+
+        /// <summary>
+        /// The least usage a period with any usage is charged for
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("minimumMegabyteMonths")]
+        public long MinimumMegabyteMonths { get; set; } = default!;
 
         /// <summary>
         /// How long backups continue after a failed payment

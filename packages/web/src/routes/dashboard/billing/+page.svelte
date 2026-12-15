@@ -42,7 +42,12 @@
   import FormatStorageMonths from "$lib/components/FormatStorageMonths.svelte";
   import { useBilling } from "$lib/services/billing.service";
   import { FUTO_PAYMENTS_URL, PRIVACY_URL, TERMS_URL } from "$lib/constants";
-  import { formatDate, formatMoney, formatShortDate } from "$lib/utils/format";
+  import {
+    formatDate,
+    formatMoney,
+    formatShortDate,
+    formatUnitPrice,
+  } from "$lib/utils/format";
   import { handleError } from "$lib/utils/handle-error";
   import { mdiCreditCardOutline, mdiDownload, mdiOpenInNew } from "@mdi/js";
   import { onMount, untrack } from "svelte";
@@ -279,6 +284,64 @@
   </p>
 {/snippet}
 
+{#snippet pricing()}
+  {#if !billing.payer && billing.pricePerTerabyteMonth && billing.currency}
+    <Card>
+      <CardHeader>
+        <CardTitle>{$t`Pricing`}</CardTitle>
+      </CardHeader>
+      <CardBody>
+        <Stack gap={4}>
+          <Text fontWeight="bold" class="text-3xl"
+            >{$t`${formatUnitPrice(billing.pricePerTerabyteMonth, billing.currency)} per TiB-month`}</Text
+          >
+          <Stack gap={2}>
+            <Heading tag="h2" size="tiny"
+              >{$t`How your bill is calculated`}</Heading
+            >
+            <ol class="list-decimal space-y-2 ps-6">
+              <li>
+                <Text
+                  >{$t`Each day, we count the most storage your backups used that day, after deduplication and compression. If you pay for a family, their backups count too.`}</Text
+                >
+              </li>
+              <li>
+                <Text
+                  >{$t`Each day adds its share of a month: keeping 1 TiB for a whole month (30.44 days on average) is 1 TiB-month.`}</Text
+                >
+              </li>
+              {#if billing.minimumMegabyteMonths > 0}
+                <li>
+                  <Text
+                    ><T
+                      msg="A period in which you store anything is charged for at least #."
+                      ><FormatStorageMonths
+                        megabyteMonths={billing.minimumMegabyteMonths}
+                      /></T
+                    ></Text
+                  >
+                </li>
+              {/if}
+              <li>
+                <Text
+                  >{$t`Your bill is your usage in TiB-months multiplied by the price.`}</Text
+                >
+              </li>
+              {#if billing.minimumCharge}
+                <li>
+                  <Text
+                    >{$t`If a bill comes to less than ${formatMoney(billing.minimumCharge, billing.currency)}, we don't charge it yet and carry the usage to the next period. We always charge the period your subscription ends in.`}</Text
+                  >
+                </li>
+              {/if}
+            </ol>
+          </Stack>
+        </Stack>
+      </CardBody>
+    </Card>
+  {/if}
+{/snippet}
+
 <svelte:head><title>{$t`Billing`} &middot; FUTO Backups</title></svelte:head>
 
 <Stack gap={6}>
@@ -482,6 +545,7 @@
           </Stack>
         </CardBody>
       </Card>
+      {@render pricing()}
     {:else if checkout !== "pending" && !billing.payer}
       {#if billing.required && billing.activeBackups > 0}
         <Alert
@@ -498,6 +562,7 @@
           >
         </Alert>
       {/if}
+      {@render pricing()}
       <Card>
         <CardHeader>
           <CardTitle>{$t`Subscribe`}</CardTitle>

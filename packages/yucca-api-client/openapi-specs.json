@@ -2194,7 +2194,7 @@
           },
           "pricePerTerabyteMonth": {
             "type": "string",
-            "description": "Price per terabyte-month, in cents/minor unit.",
+            "description": "Price per terabyte-month this account pays, in cents/minor unit. Read from the provider on every request.",
             "nullable": true
           },
           "currency": {
@@ -2208,6 +2208,12 @@
             "maximum": 9007199254740991,
             "description": "Minimum required charge, in cents/minor unit.",
             "nullable": true
+          },
+          "minimumMegabyteMonths": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The least usage a period with any usage is charged for"
           },
           "gracePeriodDays": {
             "type": "integer",
@@ -2434,6 +2440,7 @@
           "pricePerTerabyteMonth",
           "currency",
           "minimumCharge",
+          "minimumMegabyteMonths",
           "gracePeriodDays",
           "retentionDays",
           "rejoinWaitDays",

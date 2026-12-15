@@ -4,7 +4,7 @@ import { INestApplication } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Kysely, sql } from 'kysely';
-import { MIB } from 'src/constants.js';
+import { MB_PER_TB, MIB } from 'src/constants.js';
 import { DatabaseLock } from 'src/enum.js';
 import { env } from 'src/env.js';
 import { BillingProviderRepository, ProviderSubscription } from 'src/repositories/billingProvider.repository.js';
@@ -1550,17 +1550,41 @@ describe('Billing (e2e)', () => {
       expect(await getBilling()).toMatchObject({ started: true });
     });
 
-    it('reports the price new subscriptions pay and the minimum charge', async () => {
+    it('reports the price new subscriptions pay, the minimum charge and the minimum usage', async () => {
       const perTerabyteMonth = '1337';
       const minimumCharge = 4200;
+      const minimumMegabyteMonths = 125_952;
       provider.currentPrice = { perTerabyteMonth, currency: 'usd' };
       env.BILLING_MINIMUM_CHARGE = minimumCharge;
+      env.BILLING_MINIMUM_MEGABYTE_MONTHS = minimumMegabyteMonths;
 
       expect(await getBilling()).toMatchObject({
         pricePerTerabyteMonth: perTerabyteMonth,
         currency: 'usd',
         minimumCharge,
+        minimumMegabyteMonths,
       });
+    });
+
+    it('reports the price the subscription is on, not the one new subscriptions pay', async () => {
+      provider.currentPrice = { perTerabyteMonth: '1337', currency: 'usd' };
+      provider.prices.set('price_early_bird', String(512 / MB_PER_TB));
+      await subscribe({ providerPriceId: 'price_early_bird' });
+
+      expect(await getBilling()).toMatchObject({ pricePerTerabyteMonth: '512', currency: 'usd' });
+    });
+
+    it('reports the price new subscriptions pay once the subscription has ended', async () => {
+      provider.currentPrice = { perTerabyteMonth: '1337', currency: 'usd' };
+      provider.prices.set('price_early_bird', String(512 / MB_PER_TB));
+      await subscribe({
+        providerPriceId: 'price_early_bird',
+        status: BillingStatus.Inactive,
+        inactiveReason: BillingInactiveReason.Cancelled,
+        endedAt: new Date(Date.now() - DAY),
+      });
+
+      expect(await getBilling()).toMatchObject({ pricePerTerabyteMonth: '1337' });
     });
 
     it('reports no price when the deployment takes no payments', async () => {

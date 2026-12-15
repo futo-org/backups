@@ -103,6 +103,7 @@ const billing = (overrides: Partial<BillingDto> = {}): BillingDto => ({
   pricePerTerabyteMonth: '1337',
   currency: 'usd',
   minimumCharge: 4200,
+  minimumMegabyteMonths: 125_952,
   gracePeriodDays: 7,
   retentionDays: 90,
   rejoinWaitDays: 30,
@@ -540,6 +541,77 @@ describe('billing page', () => {
     await expect
       .element(page.getByRole('link', { name: 'Usage by day' }))
       .toHaveAttribute('href', '/dashboard/billing/usage');
+  });
+
+  it('shows the price and how the bill is calculated before subscribing', async () => {
+    await render(BillingPage, { data: data() });
+
+    await expect
+      .element(page.getByText(/\$13\.37 per TiB-month/))
+      .toBeVisible();
+    await expect
+      .element(page.getByText('How your bill is calculated'))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/charged for at least 123 GiB-months/))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/If a bill comes to less than \S*\$42\.00/))
+      .toBeVisible();
+  });
+
+  it('shows the price to subscribers too', async () => {
+    await render(BillingPage, {
+      data: data({ billing: billing({ status: 'active' }) }),
+    });
+
+    await expect
+      .element(page.getByText(/\$13\.37 per TiB-month/))
+      .toBeVisible();
+  });
+
+  it('shows a price finer than a cent without rounding it', async () => {
+    await render(BillingPage, {
+      data: data({ billing: billing({ pricePerTerabyteMonth: '1337.5' }) }),
+    });
+
+    await expect
+      .element(page.getByText(/\$13\.375 per TiB-month/))
+      .toBeVisible();
+  });
+
+  it('leaves out the steps that do not apply when there is no minimum', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({ minimumCharge: 0, minimumMegabyteMonths: 0 }),
+      }),
+    });
+
+    await expect
+      .element(page.getByText('How your bill is calculated'))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/charged for at least/))
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByText(/If a bill comes to less than/))
+      .not.toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      'the price cannot be read',
+      { pricePerTerabyteMonth: null, currency: null },
+    ],
+    ['someone else pays', { payer: { name: 'Alex', backupsAllowed: true } }],
+  ])('shows no price when %s', async (_, overrides) => {
+    await render(BillingPage, {
+      data: data({ billing: billing(overrides) }),
+    });
+
+    await expect
+      .element(page.getByText('How your bill is calculated'))
+      .not.toBeInTheDocument();
   });
 
   it('says when billing starts and that storage is free until then', async () => {

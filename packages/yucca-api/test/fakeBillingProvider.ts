@@ -1,3 +1,4 @@
+import { MB_PER_TB } from 'src/constants.js';
 import {
   BillingProviderRepository,
   ForeignCheckoutError,
@@ -288,10 +289,20 @@ export class FakeBillingProvider extends BillingProviderRepository {
       : Promise.reject(new Error(`No such price ${providerPriceId}`));
   }
 
-  getCurrentPrice() {
-    return this.failCurrentPrice
-      ? Promise.reject(new Error('provider unavailable'))
-      : Promise.resolve(this.currentPrice);
+  getCurrentPrice(providerPriceId?: string) {
+    if (this.failCurrentPrice) {
+      return Promise.reject(new Error('provider unavailable'));
+    }
+
+    if (!providerPriceId) {
+      return Promise.resolve(this.currentPrice);
+    }
+
+    const unitAmountDecimal = this.prices.get(providerPriceId);
+
+    return unitAmountDecimal
+      ? Promise.resolve({ perTerabyteMonth: String(Number(unitAmountDecimal) * MB_PER_TB), currency: 'usd' })
+      : Promise.reject(new Error(`No such price ${providerPriceId}`));
   }
 
   reportUsage(report: ProviderUsageReport) {
