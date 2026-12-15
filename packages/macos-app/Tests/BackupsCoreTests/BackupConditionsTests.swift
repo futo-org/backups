@@ -16,8 +16,9 @@ private let dock = USBDevice(vendorId: 0x2188, productId: 0x0610, name: "CalDigi
 private let keyboard = USBDevice(vendorId: 0x05ac, productId: 0x029c, name: "Magic Keyboard")
 
 private let desk = MachineState(
-  onPower: true, onEthernet: true, hasExternalDisplay: true, usbDevices: [keyboard, dock])
-private let couch = MachineState(onPower: false, onEthernet: false, hasExternalDisplay: false, usbDevices: [])
+  onPower: true, onEthernet: true, onMeteredConnection: false, hasExternalDisplay: true, usbDevices: [keyboard, dock])
+private let couch = MachineState(
+  onPower: false, onEthernet: false, onMeteredConnection: true, hasExternalDisplay: false, usbDevices: [])
 
 private func config(
   _ conditions: BackupConditions?, schedule: Schedule = .daily(hour: 12, minute: 0),
@@ -47,6 +48,20 @@ private func config(
   #expect(conditions.unmet(in: docked) == [.ethernet, .externalDisplay])
 }
 
+@Test func unmeteredConnectionIsUnmetOnlyOnAMeteredConnection() {
+  let conditions = BackupConditions(requiresUnmeteredConnection: true)
+  #expect(conditions.required == [.unmeteredConnection])
+  #expect(conditions.unmet(in: desk).isEmpty)
+  #expect(conditions.unmet(in: couch) == [.unmeteredConnection])
+}
+
+@Test func conditionsSavedBeforeTheMeteredOptionDoNotRequireAnUnmeteredConnection() throws {
+  let json = #"{"power":true,"ethernet":false,"externalDisplay":false,"runAnywayAfterDays":3}"#
+  let decoded = try JSONDecoder().decode(BackupConditions.self, from: Data(json.utf8))
+  #expect(!decoded.requiresUnmeteredConnection)
+  #expect(decoded.required == [.power])
+}
+
 @Test func modelCodeIsHexVendorAndProduct() {
   #expect(dock.modelCode == "2188:0610")
 }
@@ -69,6 +84,7 @@ private func config(
     ([BackupCondition.power], "Waiting for power"),
     ([.power, .ethernet], "Waiting for power and Ethernet"),
     ([.ethernet, .externalDisplay, .usbDevice(dock)], "Waiting for Ethernet, an external display and CalDigit TS4"),
+    ([.unmeteredConnection], "Waiting for an unmetered connection"),
   ])
 func waitingText(conditions: [BackupCondition], expected: String) {
   #expect(BackupCondition.waitingText(conditions) == expected)

@@ -23,12 +23,16 @@ public struct USBDevice: Codable, Equatable, Hashable, Sendable {
 public struct MachineState: Equatable, Sendable {
   public var onPower: Bool
   public var onEthernet: Bool
+  public var onMeteredConnection: Bool
   public var hasExternalDisplay: Bool
   public var usbDevices: [USBDevice]
 
-  public init(onPower: Bool, onEthernet: Bool, hasExternalDisplay: Bool, usbDevices: [USBDevice]) {
+  public init(
+    onPower: Bool, onEthernet: Bool, onMeteredConnection: Bool, hasExternalDisplay: Bool, usbDevices: [USBDevice]
+  ) {
     self.onPower = onPower
     self.onEthernet = onEthernet
+    self.onMeteredConnection = onMeteredConnection
     self.hasExternalDisplay = hasExternalDisplay
     self.usbDevices = usbDevices
   }
@@ -37,6 +41,7 @@ public struct MachineState: Equatable, Sendable {
 public enum BackupCondition: Equatable, Hashable, Sendable {
   case power
   case ethernet
+  case unmeteredConnection
   case externalDisplay
   case usbDevice(USBDevice)
 
@@ -44,6 +49,7 @@ public enum BackupCondition: Equatable, Hashable, Sendable {
     switch self {
     case .power: "power"
     case .ethernet: "Ethernet"
+    case .unmeteredConnection: "an unmetered connection"
     case .externalDisplay: "an external display"
     case .usbDevice(let device): device.name
     }
@@ -53,6 +59,7 @@ public enum BackupCondition: Equatable, Hashable, Sendable {
     switch self {
     case .power: "power"
     case .ethernet: "ethernet"
+    case .unmeteredConnection: "unmeteredConnection"
     case .externalDisplay: "externalDisplay"
     case .usbDevice: "usbDevice"
     }
@@ -69,6 +76,7 @@ public enum BackupCondition: Equatable, Hashable, Sendable {
 public struct BackupConditions: Codable, Equatable, Sendable {
   public var power: Bool
   public var ethernet: Bool
+  public var unmeteredConnection: Bool?
   public var externalDisplay: Bool
   public var usbDevice: USBDevice?
   public var runAnywayAfterDays: Int?
@@ -77,19 +85,28 @@ public struct BackupConditions: Codable, Equatable, Sendable {
   public static let none = BackupConditions()
 
   public init(
-    power: Bool = false, ethernet: Bool = false, externalDisplay: Bool = false, usbDevice: USBDevice? = nil,
-    runAnywayAfterDays: Int? = 3
+    power: Bool = false, ethernet: Bool = false, requiresUnmeteredConnection: Bool = false,
+    externalDisplay: Bool = false, usbDevice: USBDevice? = nil, runAnywayAfterDays: Int? = 3
   ) {
     self.power = power
     self.ethernet = ethernet
+    self.unmeteredConnection = requiresUnmeteredConnection
     self.externalDisplay = externalDisplay
     self.usbDevice = usbDevice
     self.runAnywayAfterDays = runAnywayAfterDays
   }
 
+  public var requiresUnmeteredConnection: Bool {
+    get { unmeteredConnection ?? false }
+    set { unmeteredConnection = newValue }
+  }
+
   public var required: [BackupCondition] {
-    [power ? .power : nil, ethernet ? .ethernet : nil, externalDisplay ? .externalDisplay : nil]
-      .compactMap { $0 } + [usbDevice.map(BackupCondition.usbDevice)].compactMap { $0 }
+    [
+      power ? .power : nil, ethernet ? .ethernet : nil, requiresUnmeteredConnection ? .unmeteredConnection : nil,
+      externalDisplay ? .externalDisplay : nil,
+    ]
+    .compactMap { $0 } + [usbDevice.map(BackupCondition.usbDevice)].compactMap { $0 }
   }
 
   public func unmet(in machine: MachineState) -> [BackupCondition] {
@@ -102,6 +119,7 @@ extension BackupCondition {
     switch self {
     case .power: machine.onPower
     case .ethernet: machine.onEthernet
+    case .unmeteredConnection: !machine.onMeteredConnection
     case .externalDisplay: machine.hasExternalDisplay
     case .usbDevice(let device): machine.usbDevices.contains { $0.isSameModel(as: device) }
     }
