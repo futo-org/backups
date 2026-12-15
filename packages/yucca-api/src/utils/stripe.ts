@@ -94,6 +94,9 @@ export const checkoutSessionParams = (
 export const idOf = (reference: string | { id: string } | null | undefined) =>
   typeof reference === 'string' ? reference : (reference?.id ?? null);
 
+export const isForProduct = (subscription: Pick<Stripe.Subscription, 'items'>, productId: string) =>
+  subscription.items.data.some((item) => idOf(item.price.product) === productId);
+
 export const subjectOf = (event: Stripe.Event): Pick<ProviderEvent, 'subscriptionId' | 'invoiceId' | 'problem'> => {
   switch (event.type) {
     case 'customer.subscription.created':

@@ -71,7 +71,9 @@ export class BillingSubscriptionService {
       const subscription = await this.provider.getSubscription(providerSubscriptionId);
 
       if (!subscription) {
-        this.logger.warn(`Ignoring subscription ${providerSubscriptionId}: ${this.provider.name} no longer has it`);
+        this.logger.info(
+          `Ignoring subscription ${providerSubscriptionId}: it is for another product, or ${this.provider.name} no longer has it`,
+        );
         return;
       }
 
