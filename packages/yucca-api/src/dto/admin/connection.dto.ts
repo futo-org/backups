@@ -1,4 +1,4 @@
-import { isoDatetimeToDate } from '@common/server';
+import { ConnectionTypes, isoDatetimeToDate } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
@@ -6,7 +6,7 @@ const ConnectionAdminSchema = z
   .object({
     id: z.string(),
     userId: z.string(),
-    type: z.string().describe('immich | restic'),
+    type: z.string().describe(ConnectionTypes.join(' | ')),
     name: z.string().describe('User-facing label; the user can rename it.'),
     clientName: z
       .string()

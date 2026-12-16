@@ -2,8 +2,6 @@ import type { EmailAudienceDto } from '$lib/api/fetch-client';
 
 export type ConnectionType = NonNullable<EmailAudienceDto['connectionTypes']>[number];
 
-export const connectionTypes: ConnectionType[] = ['immich', 'standalone', 'restic', 'macos', 'windows', 'linux'];
-
 export type Audience = Required<EmailAudienceDto>;
 
 export const emptyAudience = (): Audience => ({

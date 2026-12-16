@@ -529,7 +529,7 @@ export type AdminAnnouncementDto = {
     /** Apps that show it; every app when empty */
     apps: AnnouncementApp[];
     /** Users with a connection of one of these types; nobody is excluded when empty */
-    connectionTypes: ("immich" | "standalone" | "restic" | "macos" | "windows")[];
+    connectionTypes: ("immich" | "standalone" | "restic" | "macos" | "windows" | "linux")[];
     /** Users with one of these flags resolved on; nobody is excluded when empty */
     featureFlags: string[];
     /** Members of one of these testing groups; nobody is excluded when empty */
@@ -553,7 +553,7 @@ export type AnnouncementCreateRequestDto = {
     /** Apps that show it; every app when empty */
     apps?: AnnouncementApp[];
     /** Users with a connection of one of these types; nobody is excluded when empty */
-    connectionTypes?: ("immich" | "standalone" | "restic" | "macos" | "windows")[];
+    connectionTypes?: ("immich" | "standalone" | "restic" | "macos" | "windows" | "linux")[];
     /** Users with one of these flags resolved on; nobody is excluded when empty */
     featureFlags?: string[];
     /** Members of one of these testing groups; nobody is excluded when empty */
@@ -574,7 +574,7 @@ export type AnnouncementUpdateRequestDto = {
     /** Apps that show it; every app when empty */
     apps?: AnnouncementApp[];
     /** Users with a connection of one of these types; nobody is excluded when empty */
-    connectionTypes?: ("immich" | "standalone" | "restic" | "macos" | "windows")[];
+    connectionTypes?: ("immich" | "standalone" | "restic" | "macos" | "windows" | "linux")[];
     /** Users with one of these flags resolved on; nobody is excluded when empty */
     featureFlags?: string[];
     /** Members of one of these testing groups; nobody is excluded when empty */
