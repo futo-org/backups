@@ -1,17 +1,29 @@
 import {
   BackupStatus,
+  BillingCheckoutRequestDto,
+  BillingPaymentFinishRequestDto,
+  BillingPaymentMethodFinishRequestDto,
+  BillingPaymentMethodReplaceRequestDto,
+  BillingPaymentRequestDto,
+  confirmBillingSubscription,
+  createBillingSubscription,
   createRepository,
   createResticUrl,
   createSupportLogSession,
   createTicket,
+  finishBillingPaymentMethod,
   getAuth,
   getBilling,
+  getBillingCountries,
   getRepositories,
   getRepository,
   listConnections,
   refreshSupportLogSessionToken,
+  replaceBillingPaymentMethod,
   RepositoryCreateRequestDto,
   RepositoryUpdateRequestDto,
+  startBillingCheckout,
+  startBillingPaymentMethod,
   submitMetricBackupEnd,
   submitMetricBackupStart,
   submitMetricRepositorySize,
@@ -178,6 +190,34 @@ export class YuccaBackend extends Backend {
 
   getBilling() {
     return this.request((options) => getBilling(options));
+  }
+
+  getBillingCountries() {
+    return this.request((options) => getBillingCountries(options));
+  }
+
+  startCheckout(dto: BillingCheckoutRequestDto) {
+    return this.request((options) => startBillingCheckout(dto, options));
+  }
+
+  createSubscription(dto: BillingPaymentRequestDto) {
+    return this.request((options) => createBillingSubscription(dto, options));
+  }
+
+  confirmSubscription(dto: BillingPaymentFinishRequestDto) {
+    return this.request((options) => confirmBillingSubscription(dto, options));
+  }
+
+  startPaymentMethod() {
+    return this.request((options) => startBillingPaymentMethod(options));
+  }
+
+  replacePaymentMethod(dto: BillingPaymentMethodReplaceRequestDto) {
+    return this.request((options) => replaceBillingPaymentMethod(dto, options));
+  }
+
+  finishPaymentMethod(dto: BillingPaymentMethodFinishRequestDto) {
+    return this.request((options) => finishBillingPaymentMethod(dto, options));
   }
 
   createTicket(dto: TicketCreateRequestDto): Promise<TicketCreateResponseDto> {

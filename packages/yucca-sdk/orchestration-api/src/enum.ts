@@ -128,3 +128,13 @@ export enum BillingInactiveReason {
   PaymentFailed = 'payment_failed',
   Cancelled = 'cancelled',
 }
+
+export enum BillingPaymentStatus {
+  Active = 'active',
+  RequiresAction = 'requires_action',
+}
+
+export enum BillingPaymentMethodStatus {
+  Replaced = 'replaced',
+  RequiresAction = 'requires_action',
+}

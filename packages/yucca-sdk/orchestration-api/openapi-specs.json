@@ -299,29 +299,6 @@
         ]
       }
     },
-    "/api/futo-backups/backend/billing": {
-      "get": {
-        "description": "Get the subscription, current estimate and statements of the connected FUTO Backups account. Fails with 404 when no account is connected.",
-        "operationId": "futoBackupsGetBilling",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BillingDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Get billing",
-        "tags": [
-          "Backend"
-        ]
-      }
-    },
     "/api/futo-backups/backend/local": {
       "post": {
         "description": "Add a storage backend that writes to a local path on this server.",
@@ -423,6 +400,240 @@
         "summary": "Remove a backend",
         "tags": [
           "Backend"
+        ]
+      }
+    },
+    "/api/futo-backups/billing": {
+      "get": {
+        "description": "Get the subscription, current estimate and statements of the connected FUTO Backups account. Fails with 404 when no account is connected.",
+        "operationId": "futoBackupsGetBilling",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get billing",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/futo-backups/billing/countries": {
+      "get": {
+        "description": "List the countries the connected FUTO Backups account can pay from, and how each pays.",
+        "operationId": "futoBackupsGetBillingCountries",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingCountriesDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List billing countries",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/futo-backups/billing/checkout": {
+      "post": {
+        "description": "Start paying from a country: either a card form for this page or a link to Stripe's page.",
+        "operationId": "futoBackupsStartCheckout",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingCheckoutRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingCheckoutDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Start a checkout",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/futo-backups/billing/subscription": {
+      "post": {
+        "description": "Subscribe with the card the card form confirmed.",
+        "operationId": "futoBackupsCreateSubscription",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingPaymentRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPaymentDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Subscribe",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/futo-backups/billing/subscription/confirm": {
+      "post": {
+        "description": "Finish subscribing once the bank check has passed.",
+        "operationId": "futoBackupsConfirmSubscription",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingPaymentFinishRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPaymentDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Confirm a subscription",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/futo-backups/billing/payment-method/start": {
+      "post": {
+        "description": "Start replacing the card: either a card form for this page or a link to Stripe's page.",
+        "operationId": "futoBackupsStartPaymentMethod",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPaymentMethodDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Start changing the card",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/futo-backups/billing/payment-method/replace": {
+      "post": {
+        "description": "Replace the card with the one the card form confirmed, and charge any overdue payment to it.",
+        "operationId": "futoBackupsReplacePaymentMethod",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingPaymentMethodReplaceRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPaymentMethodResultDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Replace the card",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/futo-backups/billing/payment-method/finish": {
+      "post": {
+        "description": "Finish replacing the card once the bank check has passed.",
+        "operationId": "futoBackupsFinishPaymentMethod",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingPaymentMethodFinishRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPaymentMethodResultDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Finish changing the card",
+        "tags": [
+          "Billing"
         ]
       }
     },
@@ -2225,6 +2436,91 @@
           "billableBytes"
         ]
       },
+      "CreateLocalBackendRequestDto": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "BackendResponseDto": {
+        "type": "object",
+        "properties": {
+          "backend": {
+            "$ref": "#/components/schemas/BackendDto"
+          }
+        },
+        "required": [
+          "backend"
+        ]
+      },
+      "BackendReferenceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "BackendReferencesResponseDto": {
+        "type": "object",
+        "properties": {
+          "repositories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackendReferenceDto"
+            },
+            "description": "Repositories this server stores on the backend"
+          },
+          "schedules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackendReferenceDto"
+            },
+            "description": "Backup schedules that include one of those repositories"
+          },
+          "immichIntegration": {
+            "type": "boolean",
+            "description": "Whether the Immich integration backs up to this backend"
+          },
+          "canDeleteData": {
+            "type": "boolean",
+            "description": "Whether this server can delete the repository data stored on the backend"
+          }
+        },
+        "required": [
+          "repositories",
+          "schedules",
+          "immichIntegration",
+          "canDeleteData"
+        ]
+      },
+      "BackendDeleteRequestDto": {
+        "type": "object",
+        "properties": {
+          "deleteData": {
+            "default": false,
+            "description": "Also delete the repository data on the backend; by default only this server forgets it",
+            "type": "boolean"
+          },
+          "detachSchedules": {
+            "default": false,
+            "description": "Remove the backend repositories from the backup schedules that include them",
+            "type": "boolean"
+          }
+        }
+      },
       "BillingStatus": {
         "type": "string",
         "enum": [
@@ -2473,90 +2769,243 @@
           "coveredUntil"
         ]
       },
-      "CreateLocalBackendRequestDto": {
+      "BillingCountriesDto": {
         "type": "object",
         "properties": {
-          "path": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "path"
-        ]
-      },
-      "BackendResponseDto": {
-        "type": "object",
-        "properties": {
-          "backend": {
-            "$ref": "#/components/schemas/BackendDto"
-          }
-        },
-        "required": [
-          "backend"
-        ]
-      },
-      "BackendReferenceDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ]
-      },
-      "BackendReferencesResponseDto": {
-        "type": "object",
-        "properties": {
-          "repositories": {
+          "countries": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/BackendReferenceDto"
-            },
-            "description": "Repositories this server stores on the backend"
-          },
-          "schedules": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BackendReferenceDto"
-            },
-            "description": "Backup schedules that include one of those repositories"
-          },
-          "immichIntegration": {
-            "type": "boolean",
-            "description": "Whether the Immich integration backs up to this backend"
-          },
-          "canDeleteData": {
-            "type": "boolean",
-            "description": "Whether this server can delete the repository data stored on the backend"
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "ISO 3166-1 alpha-2 code checkout accepts"
+                },
+                "supported": {
+                  "type": "boolean",
+                  "description": "Whether FUTO Backups can take payments from this country"
+                },
+                "route": {
+                  "type": "string",
+                  "enum": [
+                    "provider_merchant",
+                    "self_managed",
+                    null
+                  ],
+                  "description": "Where this country pays, when it can",
+                  "nullable": true
+                }
+              },
+              "required": [
+                "code",
+                "supported",
+                "route"
+              ]
+            }
           }
         },
         "required": [
-          "repositories",
-          "schedules",
-          "immichIntegration",
-          "canDeleteData"
+          "countries"
         ]
       },
-      "BackendDeleteRequestDto": {
+      "BillingCheckoutRequestDto": {
         "type": "object",
         "properties": {
-          "deleteData": {
-            "default": false,
-            "description": "Also delete the repository data on the backend; by default only this server forgets it",
-            "type": "boolean"
-          },
-          "detachSchedules": {
-            "default": false,
-            "description": "Remove the backend repositories from the backup schedules that include them",
-            "type": "boolean"
+          "country": {
+            "type": "string"
           }
-        }
+        },
+        "required": [
+          "country"
+        ]
+      },
+      "BillingCheckoutDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Where to send the browser to pay on Stripe's page",
+            "nullable": true
+          },
+          "payment": {
+            "type": "object",
+            "properties": {
+              "publishableKey": {
+                "type": "string"
+              },
+              "customerSessionClientSecret": {
+                "type": "string"
+              },
+              "ipConfirmationUrl": {
+                "type": "string",
+                "format": "uri",
+                "description": "POST this URL from client to confirm the client's IP for billing purposes",
+                "nullable": true
+              }
+            },
+            "required": [
+              "publishableKey",
+              "customerSessionClientSecret",
+              "ipConfirmationUrl"
+            ],
+            "description": "What the card form needs, for countries paid there",
+            "nullable": true
+          }
+        },
+        "required": [
+          "url",
+          "payment"
+        ]
+      },
+      "BillingPaymentRequestDto": {
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string"
+          },
+          "confirmationToken": {
+            "type": "string",
+            "description": "The ConfirmationToken the card form made"
+          }
+        },
+        "required": [
+          "country",
+          "confirmationToken"
+        ]
+      },
+      "BillingPaymentStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "requires_action"
+        ]
+      },
+      "BillingPaymentDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/BillingPaymentStatus"
+          },
+          "subscription": {
+            "type": "string"
+          },
+          "clientSecret": {
+            "type": "string",
+            "description": "For the bank check the browser must show, when one is needed",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "subscription",
+          "clientSecret"
+        ]
+      },
+      "BillingPaymentFinishRequestDto": {
+        "type": "object",
+        "properties": {
+          "subscription": {
+            "type": "string",
+            "description": "The subscription whose bank check just finished"
+          }
+        },
+        "required": [
+          "subscription"
+        ]
+      },
+      "BillingPaymentMethodDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Where to send the browser to change the card on Stripe's page",
+            "nullable": true
+          },
+          "form": {
+            "type": "object",
+            "properties": {
+              "publishableKey": {
+                "type": "string"
+              },
+              "customerSessionClientSecret": {
+                "type": "string"
+              },
+              "ipConfirmationUrl": {
+                "type": "string",
+                "format": "uri",
+                "description": "POST this URL from client to confirm the client's IP for billing purposes",
+                "nullable": true
+              },
+              "country": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "publishableKey",
+              "customerSessionClientSecret",
+              "ipConfirmationUrl",
+              "country"
+            ],
+            "description": "What the card form needs, for subscriptions paid there",
+            "nullable": true
+          }
+        },
+        "required": [
+          "url",
+          "form"
+        ]
+      },
+      "BillingPaymentMethodReplaceRequestDto": {
+        "type": "object",
+        "properties": {
+          "confirmationToken": {
+            "type": "string",
+            "description": "The ConfirmationToken the card form made"
+          }
+        },
+        "required": [
+          "confirmationToken"
+        ]
+      },
+      "BillingPaymentMethodStatus": {
+        "type": "string",
+        "enum": [
+          "replaced",
+          "requires_action"
+        ]
+      },
+      "BillingPaymentMethodResultDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/BillingPaymentMethodStatus"
+          },
+          "setupIntent": {
+            "type": "string"
+          },
+          "clientSecret": {
+            "type": "string",
+            "description": "For the bank check the browser must show, when one is needed",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "setupIntent",
+          "clientSecret"
+        ]
+      },
+      "BillingPaymentMethodFinishRequestDto": {
+        "type": "object",
+        "properties": {
+          "setupIntent": {
+            "type": "string",
+            "description": "The card setup whose bank check just finished"
+          }
+        },
+        "required": [
+          "setupIntent"
+        ]
       },
       "BandwidthDto": {
         "type": "object",

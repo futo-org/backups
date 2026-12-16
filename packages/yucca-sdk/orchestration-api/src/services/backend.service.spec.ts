@@ -1,9 +1,8 @@
 import { jest } from '@jest/globals';
-import { NotFoundException } from '@nestjs/common';
 
 jest.unstable_mockModule('@futo-org/backups-api-client', () => import('../../test/mocks/yucca-api-client.js'));
 
-const { getAuth, getBilling, listConnections } = await import('@futo-org/backups-api-client');
+const { getAuth, listConnections } = await import('@futo-org/backups-api-client');
 const { YuccaBackend } = await import('../backends/yucca.backend.js');
 const { BackendType } = await import('../enum.js');
 const { BackendService } = await import('./backend.service.js');
@@ -27,7 +26,6 @@ describe(BackendService.name, () => {
     jest.restoreAllMocks();
     jest.mocked(listConnections).mockReset();
     jest.mocked(getAuth).mockReset();
-    jest.mocked(getBilling).mockReset();
   });
 
   describe('getBackends', () => {
@@ -107,28 +105,6 @@ describe(BackendService.name, () => {
     it('reports nothing billed without a FUTO Backups account', async () => {
       await expect(makeService().getUsage()).resolves.toEqual({ billableBytes: 0 });
       expect(listConnections).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('getBilling', () => {
-    it('answers with the billing of the connected FUTO Backups account', async () => {
-      const billing = { status: 'active', statements: [] };
-      jest.mocked(getBilling).mockResolvedValue(billing as never);
-
-      await expect(makeService(new YuccaBackend(cloudConfiguration)).getBilling()).resolves.toEqual(billing);
-    });
-
-    it('answers with not found without a FUTO Backups account', async () => {
-      await expect(makeService().getBilling()).rejects.toThrow(NotFoundException);
-      expect(getBilling).not.toHaveBeenCalled();
-    });
-
-    it('answers with a typed signed-out error once FUTO Backups rejects the session', async () => {
-      jest.spyOn(LoggingRepository.prototype, 'warn').mockImplementation(() => {});
-      jest.mocked(getBilling).mockRejectedValue(Object.assign(new Error('Error: 401'), { status: 401 }));
-      const service = makeService(new YuccaBackend({ ...cloudConfiguration, accessToken: 'revoked-billing' }));
-
-      await expect(service.getBilling()).rejects.toThrow(CloudSignedOutError);
     });
   });
 });
