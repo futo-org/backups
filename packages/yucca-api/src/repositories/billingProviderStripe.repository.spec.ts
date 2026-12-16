@@ -447,7 +447,7 @@ describe(BillingProviderStripeRepository.name, () => {
     expect(invoice).toMatchObject({
       periodStart: new Date(1_789_000_000_000),
       periodEnd: new Date(1_792_000_000_000),
-      megabyteMonths: 1_065_183,
+      megabyteMonths: 1_015_838,
     });
   });
 
@@ -479,7 +479,7 @@ describe(BillingProviderStripeRepository.name, () => {
     });
 
     const report = fetch.mock.calls.find(([url]) => new URL(String(url)).pathname === '/v1/billing/meter_events');
-    expect(new URLSearchParams(String(report?.[1]?.body)).get('payload[value]')).toBe('1.015837669373');
+    expect(new URLSearchParams(String(report?.[1]?.body)).get('payload[value]')).toBe('1.065183000000');
   });
 
   it('refuses a price that is not per terabyte-month', async () => {
@@ -501,7 +501,7 @@ describe(BillingProviderStripeRepository.name, () => {
 
     const { unitAmountDecimal } = await new BillingProviderStripeRepository().getPrice('price_1');
 
-    expect(Math.round(Number(unitAmountDecimal) * 1024 * 1024)).toBe(1337);
+    expect(Math.round(Number(unitAmountDecimal) * 1_000_000)).toBe(1337);
   });
 
   it('reads the price new subscriptions pay from Stripe on every call, so a change shows straight away', async () => {

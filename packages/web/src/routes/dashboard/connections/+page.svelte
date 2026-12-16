@@ -14,10 +14,10 @@
     type ConnectionDto,
     type RepositoryWithMetricsDto,
   } from "@futo-org/backups-api-client";
+  import FormatBytes from "$lib/components/FormatBytes.svelte";
   import {
     Badge,
     Button,
-    FormatBytes,
     HStack,
     Heading,
     Icon,

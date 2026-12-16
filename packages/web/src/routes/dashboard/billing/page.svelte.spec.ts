@@ -537,7 +537,7 @@ describe('billing page', () => {
 
     await expect.element(page.getByText('Estimated so far')).toBeVisible();
     await expect.element(page.getByText(/\$6\.70/)).toBeVisible();
-    await expect.element(page.getByText('1.02 TiB-months')).toBeVisible();
+    await expect.element(page.getByText('1.07 TB-months')).toBeVisible();
     await expect
       .element(page.getByRole('link', { name: 'Usage by day' }))
       .toHaveAttribute('href', '/dashboard/billing/usage');
@@ -546,9 +546,7 @@ describe('billing page', () => {
   it('shows the price and how the bill is calculated before subscribing', async () => {
     await render(BillingPage, { data: data() });
 
-    await expect
-      .element(page.getByText(/\$13\.37 per TiB-month/))
-      .toBeVisible();
+    await expect.element(page.getByText(/\$13\.37 per TB-month/)).toBeVisible();
     await expect
       .element(page.getByText('How your bill is calculated'))
       .toBeVisible();
@@ -560,7 +558,7 @@ describe('billing page', () => {
       )
       .toBeVisible();
     await expect
-      .element(page.getByText(/charged for at least 123 GiB-months/))
+      .element(page.getByText(/charged for at least 125\.95 GB-months/))
       .toBeVisible();
     await expect
       .element(page.getByText(/If a bill comes to less than \S*\$42\.00/))
@@ -572,9 +570,7 @@ describe('billing page', () => {
       data: data({ billing: billing({ status: 'active' }) }),
     });
 
-    await expect
-      .element(page.getByText(/\$13\.37 per TiB-month/))
-      .toBeVisible();
+    await expect.element(page.getByText(/\$13\.37 per TB-month/)).toBeVisible();
   });
 
   it('shows a price finer than a cent without rounding it', async () => {
@@ -583,7 +579,7 @@ describe('billing page', () => {
     });
 
     await expect
-      .element(page.getByText(/\$13\.375 per TiB-month/))
+      .element(page.getByText(/\$13\.375 per TB-month/))
       .toBeVisible();
   });
 
@@ -688,7 +684,7 @@ describe('billing page', () => {
 
     await expect.element(page.getByText(/500/)).toBeInTheDocument();
     await expect
-      .element(page.getByRole('link', { name: '1,000 MiB-months' }))
+      .element(page.getByRole('link', { name: '1 GB-months' }))
       .toHaveAttribute(
         'href',
         '/dashboard/billing/usage?period=2026-10-01T00%3A00%3A00.000Z',
@@ -740,7 +736,7 @@ describe('billing page', () => {
     const charged = page.getByRole('row').filter({ hasText: 'US$9.52' });
     const carried = page.getByRole('row').filter({ hasText: 'US$0.00' });
     await expect
-      .element(charged.getByText(/^\+ 1,000\sGiB-months carried over$/))
+      .element(charged.getByText(/^\+ 1\.02\sTB-months carried over$/))
       .toBeVisible();
     await expect
       .element(charged.getByText('Carried to next period'))

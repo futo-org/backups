@@ -10,12 +10,12 @@
     type FamilyInviteDto,
     type FamilyMemberDto,
   } from "@futo-org/backups-api-client";
+  import FormatBytes from "$lib/components/FormatBytes.svelte";
   import {
     Alert,
     Badge,
     Button,
     Field,
-    FormatBytes,
     Heading,
     HStack,
     Icon,

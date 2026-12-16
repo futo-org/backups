@@ -28,14 +28,14 @@ const data = (overrides: Record<string, unknown> = {}) => ({
 describe('billing usage page', () => {
   it('starts with the newest period and shows an earlier one when chosen', async () => {
     await render(UsagePage, { data: data() });
-    await expect.element(page.getByText('2 GiB-months')).toBeInTheDocument();
+    await expect.element(page.getByText('2.05 GB-months')).toBeInTheDocument();
 
     await page.getByRole('button', { name: 'Billing period (UTC)' }).click();
     await page.getByRole('option').nth(1).click();
 
-    await expect.element(page.getByText('512 MiB-months')).toBeInTheDocument();
+    await expect.element(page.getByText('512 MB-months')).toBeInTheDocument();
     await expect
-      .element(page.getByText('2 GiB-months'))
+      .element(page.getByText('2.05 GB-months'))
       .not.toBeInTheDocument();
   });
 
@@ -65,7 +65,7 @@ describe('billing usage page', () => {
   it('opens the period a statement links to', async () => {
     await render(UsagePage, { data: data({ period: periods[1].periodStart }) });
 
-    await expect.element(page.getByText('512 MiB-months')).toBeInTheDocument();
+    await expect.element(page.getByText('512 MB-months')).toBeInTheDocument();
   });
 
   it('says when there is no usage, and links back to Billing', async () => {

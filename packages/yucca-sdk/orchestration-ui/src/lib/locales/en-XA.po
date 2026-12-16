@@ -50,8 +50,12 @@ msgid "{0} pays for your storage. Your backups stay encrypted with your own key,
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "{0} per TiB-month"
+msgid "{0} per TB-month"
 msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+#~ msgid "{0} per TiB-month"
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/usage/+page.svelte
 msgid "{0} to {1}"
@@ -1411,8 +1415,12 @@ msgid "Duration: {duration}"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "Each day adds its share of a month: keeping 1 TiB for a whole month (30.44 days on average) is 1 TiB-month."
+msgid "Each day adds its share of a month: keeping 1 TB for a whole month (30.44 days on average) is 1 TB-month."
 msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+#~ msgid "Each day adds its share of a month: keeping 1 TiB for a whole month (30.44 days on average) is 1 TiB-month."
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "Each day, we count the most storage your backups used that day, after deduplication and compression. If you pay for a family, their backups count too."
@@ -4604,8 +4612,12 @@ msgid "Your backups stay yours: they are encrypted with a key only you control, 
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "Your bill is your usage in TiB-months multiplied by the price."
+msgid "Your bill is your usage in TB-months multiplied by the price."
 msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+#~ msgid "Your bill is your usage in TiB-months multiplied by the price."
+#~ msgstr ""
 
 #: ../../web/src/routes/login/invite/+page.svelte
 #~ msgid "Your email isn't part of the beta yet."

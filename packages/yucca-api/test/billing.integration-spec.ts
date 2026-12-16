@@ -4,7 +4,7 @@ import { INestApplication } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Kysely, sql } from 'kysely';
-import { MB_PER_TB, MIB } from 'src/constants.js';
+import { MB, MB_PER_TB } from 'src/constants.js';
 import { DatabaseLock } from 'src/enum.js';
 import { env } from 'src/env.js';
 import { BillingProviderRepository, ProviderSubscription } from 'src/repositories/billingProvider.repository.js';
@@ -206,8 +206,8 @@ describe('Billing (e2e)', () => {
     const today = toUtcDay(new Date());
     await subscribe({ startedAt: startOfUtcDay(addUtcDays(today, -1)), ...overrides });
     await testUtils.createRepository(userId);
-    await recordMeter(addUtcDays(today, -1), 1000 * MIB, 10);
-    await recordMeter(today, 1000 * MIB, 10);
+    await recordMeter(addUtcDays(today, -1), 1000 * MB, 10);
+    await recordMeter(today, 1000 * MB, 10);
 
     await usage.runJobs(new Date());
 
@@ -1681,7 +1681,7 @@ describe('Billing (e2e)', () => {
 
         expect(await endWithFinalInvoice(new Date(startOfUtcDay(today).getTime() + 13 * 3_600_000))).toEqual([0]);
 
-        await recordMeter(addUtcDays(today, 1), 1000 * MIB, 10);
+        await recordMeter(addUtcDays(today, 1), 1000 * MB, 10);
         await usage.runJobs(new Date(startOfUtcDay(addUtcDays(today, 1)).getTime() + 3_600_000));
 
         expect(provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths)).toEqual([0, 66]);
@@ -1731,7 +1731,7 @@ describe('Billing (e2e)', () => {
 
         await testUtils.createRepository(userId);
         for (const offset of [-3, -2, -1, 0]) {
-          await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+          await recordMeter(addUtcDays(today, offset), 1000 * MB, 10);
         }
 
         await usage.runJobs(new Date());
@@ -1771,7 +1771,7 @@ describe('Billing (e2e)', () => {
 
         await testUtils.createRepository(userId);
         for (const offset of [-3, -2, -1, 0]) {
-          await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+          await recordMeter(addUtcDays(today, offset), 1000 * MB, 10);
         }
 
         await usage.runJobs(new Date());
@@ -1811,7 +1811,7 @@ describe('Billing (e2e)', () => {
 
         await testUtils.createRepository(userId);
         for (const offset of [-2, -1]) {
-          await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+          await recordMeter(addUtcDays(today, offset), 1000 * MB, 10);
         }
 
         await usage.runJobs(new Date());
@@ -1852,7 +1852,7 @@ describe('Billing (e2e)', () => {
 
         await testUtils.createRepository(userId);
         for (let offset = -10; offset <= 0; offset++) {
-          await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+          await recordMeter(addUtcDays(today, offset), 1000 * MB, 10);
         }
 
         await usage.runJobs(new Date());
@@ -1963,9 +1963,9 @@ describe('Billing (e2e)', () => {
       await testUtils.createRepository(userId);
       const today = toUtcDay(new Date());
       const yesterday = addUtcDays(today, -1);
-      await recordMeter(addUtcDays(today, -2), 1000 * MIB, 10);
-      await recordMeter(yesterday, 2000 * MIB, 10);
-      await recordMeter(today, 2000 * MIB, 10);
+      await recordMeter(addUtcDays(today, -2), 1000 * MB, 10);
+      await recordMeter(yesterday, 2000 * MB, 10);
+      await recordMeter(today, 2000 * MB, 10);
 
       await usage.runJobs(new Date());
       await usage.runJobs(new Date());
@@ -1996,13 +1996,13 @@ describe('Billing (e2e)', () => {
       provider.prices.set('price_early_bird', '0.5').set('price_new', '2');
       await subscribe({ startedAt: startOfUtcDay(addUtcDays(today, -2)), providerPriceId: 'price_early_bird' });
       await testUtils.createRepository(userId);
-      await recordMeter(addUtcDays(today, -2), 1000 * MIB, 10);
-      await recordMeter(yesterday, 1000 * MIB, 10);
+      await recordMeter(addUtcDays(today, -2), 1000 * MB, 10);
+      await recordMeter(yesterday, 1000 * MB, 10);
 
       await usage.runJobs(startOfUtcDay(yesterday));
       expect(await getBilling()).toMatchObject({ estimate: { megabyteMonths: 33, amount: 17 } });
 
-      await recordMeter(today, 1000 * MIB, 10);
+      await recordMeter(today, 1000 * MB, 10);
       provider.subscriptions.get('sub_1')!.providerPriceId = 'price_new';
       await deliver({ id: 'evt_price', type: 'customer.subscription.updated', subscriptionId: 'sub_1' }).expect(204);
       await usage.runJobs(new Date());
@@ -2033,7 +2033,7 @@ describe('Billing (e2e)', () => {
       await deliver({ id: 'evt_created', type: 'invoice.created', invoiceId: 'in_1' }).expect(204);
       await testUtils.createRepository(userId);
       for (const offset of [-3, -2, -1, 0]) {
-        await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+        await recordMeter(addUtcDays(today, offset), 1000 * MB, 10);
       }
 
       await usage.runJobs(new Date());
@@ -2062,8 +2062,8 @@ describe('Billing (e2e)', () => {
       const yesterday = addUtcDays(today, -1);
       await subscribe({ startedAt: startOfUtcDay(yesterday), providerPriceId: 'price_unreadable' });
       await testUtils.createRepository(userId);
-      await recordMeter(yesterday, 1000 * MIB, 10);
-      await recordMeter(today, 1000 * MIB, 10);
+      await recordMeter(yesterday, 1000 * MB, 10);
+      await recordMeter(today, 1000 * MB, 10);
 
       await usage.runJobs(new Date());
       expect(await getUsageRecords()).toEqual([]);
@@ -2079,7 +2079,7 @@ describe('Billing (e2e)', () => {
       env.BILLING_STARTS_AT = startOfUtcDay(addUtcDays(today, -1));
       await testUtils.createRepository(userId);
       for (const offset of [-3, -2, -1, 0]) {
-        await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+        await recordMeter(addUtcDays(today, offset), 1000 * MB, 10);
       }
 
       await usage.runJobs(new Date());
@@ -2093,7 +2093,7 @@ describe('Billing (e2e)', () => {
       await subscribe({ startedAt: startOfUtcDay(yesterday) });
       const repository = await testUtils.createRepository(userId);
       const other = await testUtils.createRepository(userId, 'Other');
-      await recordMeterAt(repository.id, new Date(startOfUtcDay(yesterday).getTime() + DAY / 2), 1000 * MIB, 10);
+      await recordMeterAt(repository.id, new Date(startOfUtcDay(yesterday).getTime() + DAY / 2), 1000 * MB, 10);
       await recordMeterAt(other.id, new Date(startOfUtcDay(today).getTime() + DAY / 2), 0, 0);
       await db.deleteFrom('repositories').where('id', '=', repository.id).execute();
 
@@ -2114,8 +2114,8 @@ describe('Billing (e2e)', () => {
       const store = async (id: string, readings: [Date, number][]) => {
         const repository = await testUtils.createRepository(id);
 
-        for (const [timestamp, mebibytes] of readings) {
-          await recordMeterAt(repository.id, timestamp, mebibytes * MIB, 10);
+        for (const [timestamp, megabytes] of readings) {
+          await recordMeterAt(repository.id, timestamp, megabytes * MB, 10);
         }
       };
 
@@ -2296,12 +2296,12 @@ describe('Billing (e2e)', () => {
           .set({ storageClusterCode: 'late' })
           .where('id', '=', repository.id)
           .execute();
-        await recordMeterAt(repository.id, at(yesterday, 12), 1000 * MIB, 10);
+        await recordMeterAt(repository.id, at(yesterday, 12), 1000 * MB, 10);
 
         await usage.runJobs(new Date());
         expect(await billedTo(userId)).toBeUndefined();
 
-        await recordMeterAt(repository.id, at(today, 0), 1000 * MIB, 10);
+        await recordMeterAt(repository.id, at(today, 0), 1000 * MB, 10);
         await usage.runJobs(new Date());
         expect(await billedTo(userId)).toBe(33);
       });
@@ -2312,9 +2312,9 @@ describe('Billing (e2e)', () => {
       const yesterday = addUtcDays(today, -1);
       await subscribe({ startedAt: startOfUtcDay(yesterday) });
       const repository = await testUtils.createRepository(userId);
-      await recordMeterAt(repository.id, new Date(startOfUtcDay(yesterday).getTime() - 60_000), 2000 * MIB, 10);
-      await recordMeter(yesterday, 1000 * MIB, 10);
-      await recordMeter(today, 1000 * MIB, 10);
+      await recordMeterAt(repository.id, new Date(startOfUtcDay(yesterday).getTime() - 60_000), 2000 * MB, 10);
+      await recordMeter(yesterday, 1000 * MB, 10);
+      await recordMeter(today, 1000 * MB, 10);
 
       await usage.runJobs(new Date());
 
@@ -2327,7 +2327,7 @@ describe('Billing (e2e)', () => {
       await subscribe({ startedAt: startOfUtcDay(yesterday) });
       const deleted = await testUtils.createRepository(userId, 'Deleted');
       const kept = await testUtils.createRepository(userId, 'Kept');
-      await recordMeterAt(deleted.id, new Date(startOfUtcDay(yesterday).getTime() - 60_000), 2000 * MIB, 10);
+      await recordMeterAt(deleted.id, new Date(startOfUtcDay(yesterday).getTime() - 60_000), 2000 * MB, 10);
       await recordMeterAt(deleted.id, new Date(startOfUtcDay(yesterday).getTime() + DAY / 2), 0, 0);
       await recordMeterAt(kept.id, new Date(startOfUtcDay(today).getTime() + DAY / 2), 0, 0);
 
@@ -2345,8 +2345,8 @@ describe('Billing (e2e)', () => {
       await subscribe({ startedAt: startOfUtcDay(yesterday) });
       const deleted = await testUtils.createRepository(userId, 'Deleted');
       const kept = await testUtils.createRepository(userId, 'Kept');
-      await recordMeterAt(deleted.id, noon(yesterday), 1000 * MIB, 10);
-      await recordMeterAt(deleted.id, new Date(Date.now() - 1000), 1000 * MIB, 10);
+      await recordMeterAt(deleted.id, noon(yesterday), 1000 * MB, 10);
+      await recordMeterAt(deleted.id, new Date(Date.now() - 1000), 1000 * MB, 10);
       for (const day of [yesterday, today, tomorrow, addUtcDays(today, 2)]) {
         await recordMeterAt(kept.id, noon(day), 0, 0);
       }
@@ -2370,8 +2370,8 @@ describe('Billing (e2e)', () => {
       const connection = await testUtils.createConnection(userId, 'immich', 'laptop');
       const deleted = await testUtils.createRepositoryForConnection(userId, connection.id, 'Deleted');
       const kept = await testUtils.createRepository(userId, 'Kept');
-      await recordMeterAt(deleted.id, noon(yesterday), 1000 * MIB, 10);
-      await recordMeterAt(deleted.id, new Date(Date.now() - 1000), 1000 * MIB, 10);
+      await recordMeterAt(deleted.id, noon(yesterday), 1000 * MB, 10);
+      await recordMeterAt(deleted.id, new Date(Date.now() - 1000), 1000 * MB, 10);
       for (const day of [yesterday, today, tomorrow, addUtcDays(today, 2)]) {
         await recordMeterAt(kept.id, noon(day), 0, 0);
       }
@@ -2390,9 +2390,9 @@ describe('Billing (e2e)', () => {
       const today = toUtcDay(new Date());
       await subscribe({ startedAt: new Date(startOfUtcDay(addUtcDays(today, -2)).getTime() + 5 * 3_600_000) });
       await testUtils.createRepository(userId);
-      await recordMeter(addUtcDays(today, -2), 1000 * MIB, 10);
-      await recordMeter(addUtcDays(today, -1), 1000 * MIB, 10);
-      await recordMeter(today, 1000 * MIB, 10);
+      await recordMeter(addUtcDays(today, -2), 1000 * MB, 10);
+      await recordMeter(addUtcDays(today, -1), 1000 * MB, 10);
+      await recordMeter(today, 1000 * MB, 10);
 
       await usage.runJobs(new Date());
 
@@ -2404,10 +2404,10 @@ describe('Billing (e2e)', () => {
       await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -2)) });
       await testUtils.createRepository(userId);
       const today = toUtcDay(new Date());
-      await recordMeter(addUtcDays(today, -2), 1000 * MIB, 10);
-      await recordMeter(addUtcDays(today, -1), 2000 * MIB, 10);
+      await recordMeter(addUtcDays(today, -2), 1000 * MB, 10);
+      await recordMeter(addUtcDays(today, -1), 2000 * MB, 10);
       await usage.runJobs(new Date(Date.now() - DAY));
-      await recordMeter(today, 2000 * MIB, 10);
+      await recordMeter(today, 2000 * MB, 10);
 
       await usage.runJobs(new Date());
 
@@ -2440,7 +2440,7 @@ describe('Billing (e2e)', () => {
 
       await testUtils.createRepository(userId);
       for (const offset of [-3, -2, -1, 0]) {
-        await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+        await recordMeter(addUtcDays(today, offset), 1000 * MB, 10);
       }
 
       await usage.runJobs(new Date());
@@ -2459,7 +2459,7 @@ describe('Billing (e2e)', () => {
       await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -3)), currentPeriodStart: renewal });
       await testUtils.createRepository(userId);
       for (const offset of [-3, -2, -1, 0]) {
-        await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+        await recordMeter(addUtcDays(today, offset), 1000 * MB, 10);
       }
 
       await usage.runJobs(new Date());
@@ -2487,16 +2487,16 @@ describe('Billing (e2e)', () => {
       const noon = (day: string) => new Date(startOfUtcDay(day).getTime() + DAY / 2);
 
       for (const day of [addUtcDays(today, -2), addUtcDays(today, -1), today]) {
-        await recordMeterAt(fresh.id, noon(day), 1000 * MIB, 10);
+        await recordMeterAt(fresh.id, noon(day), 1000 * MB, 10);
       }
 
-      await recordMeterAt(lagging.id, noon(addUtcDays(today, -2)), 1000 * MIB, 10);
+      await recordMeterAt(lagging.id, noon(addUtcDays(today, -2)), 1000 * MB, 10);
 
       await usage.runJobs(new Date());
       expect(await getUsageRecords()).toEqual([]);
 
-      await recordMeterAt(lagging.id, noon(addUtcDays(today, -1)), 1000 * MIB, 10);
-      await recordMeterAt(lagging.id, noon(today), 1000 * MIB, 10);
+      await recordMeterAt(lagging.id, noon(addUtcDays(today, -1)), 1000 * MB, 10);
+      await recordMeterAt(lagging.id, noon(today), 1000 * MB, 10);
       await usage.runJobs(new Date());
       expect(await getUsageRecords()).toEqual([
         { day: addUtcDays(today, -2), megabyteMonths: 66 },
@@ -2510,12 +2510,12 @@ describe('Billing (e2e)', () => {
       const second = await testUtils.createRepository(userId, 'second');
       const yesterday = addUtcDays(toUtcDay(new Date()), -1);
       const at = (hour: number) => new Date(startOfUtcDay(yesterday).getTime() + hour * 3_600_000);
-      await recordMeterAt(first.id, at(6), 2000 * MIB, 10);
-      await recordMeterAt(second.id, at(6), 1000 * MIB, 10);
-      await recordMeterAt(first.id, at(12), 2500 * MIB, 10);
-      await recordMeterAt(first.id, at(18), 1000 * MIB, 10);
-      await recordMeterAt(second.id, at(18), 2000 * MIB, 10);
-      await recordMeterAt(first.id, new Date(), 1000 * MIB, 10);
+      await recordMeterAt(first.id, at(6), 2000 * MB, 10);
+      await recordMeterAt(second.id, at(6), 1000 * MB, 10);
+      await recordMeterAt(first.id, at(12), 2500 * MB, 10);
+      await recordMeterAt(first.id, at(18), 1000 * MB, 10);
+      await recordMeterAt(second.id, at(18), 2000 * MB, 10);
+      await recordMeterAt(first.id, new Date(), 1000 * MB, 10);
 
       await usage.runJobs(new Date());
 
@@ -2531,14 +2531,14 @@ describe('Billing (e2e)', () => {
       const repository = await testUtils.createRepository(userId);
       const today = toUtcDay(new Date());
       const days = Array.from({ length: 11 }, (_, index) => addUtcDays(today, index - 11));
-      const sizeOn = (index: number) => (index + 1) * 1000 * MIB;
+      const sizeOn = (index: number) => (index + 1) * 1000 * MB;
       for (const [index, day] of days.entries()) {
         await recordMeter(day, sizeOn(index), 10);
       }
 
       await usage.runJobs(new Date(Date.now() - 5 * DAY));
-      await recordMeterAt(repository.id, new Date(startOfUtcDay(days[0]).getTime() + (DAY * 3) / 4), 50_000 * MIB, 10);
-      await recordMeter(today, 1000 * MIB, 10);
+      await recordMeterAt(repository.id, new Date(startOfUtcDay(days[0]).getTime() + (DAY * 3) / 4), 50_000 * MB, 10);
+      await recordMeter(today, 1000 * MB, 10);
       await usage.runJobs(new Date());
 
       expect(await getUsageRecords()).toEqual(
@@ -2550,14 +2550,14 @@ describe('Billing (e2e)', () => {
       const today = toUtcDay(new Date());
       await subscribe({ startedAt: startOfUtcDay(addUtcDays(today, -4)) });
       await testUtils.createRepository(userId);
-      await recordMeter(addUtcDays(today, -4), 1000 * MIB, 10);
-      await recordMeter(addUtcDays(today, -1), 1000 * MIB, 10);
-      await recordMeter(today, 1000 * MIB, 10);
+      await recordMeter(addUtcDays(today, -4), 1000 * MB, 10);
+      await recordMeter(addUtcDays(today, -1), 1000 * MB, 10);
+      await recordMeter(today, 1000 * MB, 10);
 
       await usage.runJobs(new Date());
-      await recordMeter(addUtcDays(today, -3), 1000 * MIB, 10);
-      await recordMeter(addUtcDays(today, -2), 1000 * MIB, 10);
-      await recordMeter(today, 1000 * MIB, 10);
+      await recordMeter(addUtcDays(today, -3), 1000 * MB, 10);
+      await recordMeter(addUtcDays(today, -2), 1000 * MB, 10);
+      await recordMeter(today, 1000 * MB, 10);
       await usage.runJobs(new Date());
 
       expect(await getUsageRecords()).toEqual([
@@ -2573,7 +2573,7 @@ describe('Billing (e2e)', () => {
       await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -2)) });
       await testUtils.createRepository(userId);
       for (const offset of [-2, -1, 0]) {
-        await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+        await recordMeter(addUtcDays(today, offset), 1000 * MB, 10);
       }
 
       Object.assign(provider.subscriptions.get('sub_1')!, {
@@ -2596,7 +2596,7 @@ describe('Billing (e2e)', () => {
       await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -3)), currentPeriodStart: renewal });
       await testUtils.createRepository(userId);
       for (const offset of [-3, -2, -1, 0]) {
-        await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+        await recordMeter(addUtcDays(today, offset), 1000 * MB, 10);
       }
 
       await usage.runJobs(new Date());
@@ -2615,7 +2615,7 @@ describe('Billing (e2e)', () => {
       await subscribe({ startedAt, currentPeriodStart: renewal });
       await testUtils.createRepository(userId);
       for (const offset of [-4, -3, -2, -1, 0]) {
-        await recordMeter(addUtcDays(today, offset), 1000 * MIB, 10);
+        await recordMeter(addUtcDays(today, offset), 1000 * MB, 10);
       }
 
       await usage.runJobs(new Date());
@@ -2652,7 +2652,7 @@ describe('Billing (e2e)', () => {
     it('does not record a day the meter has not finished', async () => {
       await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -1)) });
       await testUtils.createRepository(userId);
-      await recordMeter(addUtcDays(toUtcDay(new Date()), -1), 1000 * MIB, 10);
+      await recordMeter(addUtcDays(toUtcDay(new Date()), -1), 1000 * MB, 10);
 
       await usage.runJobs(new Date());
 
@@ -2663,8 +2663,8 @@ describe('Billing (e2e)', () => {
       await subscribe({ startedAt: new Date() });
       await testUtils.createRepository(userId);
       const today = toUtcDay(new Date());
-      await recordMeter(addUtcDays(today, -1), 1000 * MIB, 10);
-      await recordMeter(today, 1000 * MIB, 10);
+      await recordMeter(addUtcDays(today, -1), 1000 * MB, 10);
+      await recordMeter(today, 1000 * MB, 10);
 
       await usage.runJobs(new Date());
 
@@ -2675,8 +2675,8 @@ describe('Billing (e2e)', () => {
       await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -1)) });
       await testUtils.createRepository(userId);
       const today = toUtcDay(new Date());
-      await recordMeter(addUtcDays(today, -1), 1000 * MIB, 10);
-      await recordMeter(today, 1000 * MIB, 10);
+      await recordMeter(addUtcDays(today, -1), 1000 * MB, 10);
+      await recordMeter(today, 1000 * MB, 10);
       const now = new Date();
       provider.now = now;
       provider.loseUsageReportResponses = true;
@@ -2698,8 +2698,8 @@ describe('Billing (e2e)', () => {
       await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -1)) });
       await testUtils.createRepository(userId);
       const today = toUtcDay(new Date());
-      await recordMeter(addUtcDays(today, -1), 1000 * MIB, 10);
-      await recordMeter(today, 1000 * MIB, 10);
+      await recordMeter(addUtcDays(today, -1), 1000 * MB, 10);
+      await recordMeter(today, 1000 * MB, 10);
       const now = new Date();
       provider.now = now;
       provider.loseUsageReportResponses = true;
@@ -2721,8 +2721,8 @@ describe('Billing (e2e)', () => {
       await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -1)) });
       await testUtils.createRepository(userId);
       const today = toUtcDay(new Date());
-      await recordMeter(addUtcDays(today, -1), 1000 * MIB, 10);
-      await recordMeter(today, 1000 * MIB, 10);
+      await recordMeter(addUtcDays(today, -1), 1000 * MB, 10);
+      await recordMeter(today, 1000 * MB, 10);
       provider.failUsageReports = true;
 
       await usage.runJobs(new Date());

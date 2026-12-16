@@ -1,5 +1,5 @@
 import { MS_PER_DAY, SECONDS_PER_DAY } from '@common/server';
-import { MB_PER_TB, MIB, SECONDS_PER_MONTH, STRIPE_DECIMAL_PLACES } from 'src/constants.js';
+import { MB, MB_PER_TB, SECONDS_PER_MONTH, STRIPE_DECIMAL_PLACES } from 'src/constants.js';
 
 export const toTerabyteMonths = (megabyteMonths: number) => (megabyteMonths / MB_PER_TB).toFixed(STRIPE_DECIMAL_PLACES);
 
@@ -8,7 +8,7 @@ export const toMegabyteMonths = (terabyteMonths: unknown) => Math.round(Number(S
 export const pricePerMegabyteMonth = (pricePerTerabyteMonth: number) => String(pricePerTerabyteMonth / MB_PER_TB);
 
 export const dayMegabyteMonths = (billableBytes: number): number =>
-  Math.round((billableBytes * SECONDS_PER_DAY) / (MIB * SECONDS_PER_MONTH));
+  Math.round((billableBytes * SECONDS_PER_DAY) / (MB * SECONDS_PER_MONTH));
 
 export const amountForMegabyteMonths = (megabyteMonths: number, unitAmountDecimal: string): number =>
   Math.round(megabyteMonths * Number(unitAmountDecimal));

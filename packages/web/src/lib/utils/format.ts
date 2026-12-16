@@ -32,3 +32,26 @@ export const formatUnitPrice = (minorUnits: string, currency: string) => {
     maximumFractionDigits: digits + 2,
   }).format(Number(minorUnits) / 10 ** digits);
 };
+
+const byteUnits = ['B', 'kB', 'MB', 'GB', 'TB', 'PB'];
+
+export const getBytesWithUnit = (
+  bytes: number,
+  maxPrecision = 1,
+): [number, string] => {
+  const magnitude = Math.min(
+    Math.floor(Math.log10(Math.max(bytes, 1)) / 3),
+    byteUnits.length - 1,
+  );
+
+  return [
+    Number((bytes / 1000 ** magnitude).toFixed(maxPrecision)),
+    byteUnits[magnitude],
+  ];
+};
+
+export const formatBytes = (bytes: number) => {
+  const [size, unit] = getBytesWithUnit(bytes);
+
+  return `${size.toLocaleString(getLocale())} ${unit}`;
+};

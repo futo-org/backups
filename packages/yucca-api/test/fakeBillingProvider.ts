@@ -49,7 +49,7 @@ export class FakeBillingProvider extends BillingProviderRepository {
   subscriptions = new Map<string, ProviderSubscription>();
   invoices = new Map<string, ProviderInvoice>();
   prices = new Map([['price_1', '0.0006']]);
-  currentPrice: ProviderCurrentPrice = { perTerabyteMonth: '629.1456', currency: 'usd' };
+  currentPrice: ProviderCurrentPrice = { perTerabyteMonth: '600', currency: 'usd' };
   meterEvents: FakeMeterEvent[] = [];
   resentStatements: string[] = [];
   subscriptionReads = 0;
