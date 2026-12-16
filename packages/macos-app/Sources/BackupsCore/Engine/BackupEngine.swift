@@ -57,6 +57,7 @@ public actor BackupEngine {
 
   struct ReportedSchedule: Equatable {
     var serverURL: URL
+    var token: String
     var repositoryId: String
     var report: ScheduleReport
   }
@@ -102,9 +103,10 @@ public actor BackupEngine {
   }
 
   public func reportSchedule(config: AppConfig, timeZone: TimeZone) async {
-    guard let repositoryId = config.repositoryId else { return }
+    guard let repositoryId = config.repositoryId, let token = try? accessToken() else { return }
     desiredSchedule = ReportedSchedule(
-      serverURL: config.serverURL, repositoryId: repositoryId, report: config.scheduleReport(timeZone: timeZone))
+      serverURL: config.serverURL, token: token, repositoryId: repositoryId,
+      report: config.scheduleReport(timeZone: timeZone))
     let previous = scheduleDelivery
     let delivery = Task {
       await previous?.value
@@ -115,10 +117,10 @@ public actor BackupEngine {
   }
 
   private func deliverDesiredSchedule() async {
-    guard let desired = desiredSchedule, desired != reportedSchedule, let token = try? accessToken(),
+    guard let desired = desiredSchedule, desired != reportedSchedule,
       let server = try? await serverInfo(for: desired.serverURL)
     else { return }
-    let api = environment.makeAPI(server.apiRoot, token)
+    let api = environment.makeAPI(server.apiRoot, desired.token)
     do {
       try await api.reportSchedule(repositoryId: desired.repositoryId, report: desired.report)
       reportedSchedule = desired

@@ -2832,6 +2832,21 @@ private func scheduleCalls(_ fixture: EngineFixture, _ engine: BackupEngine) asy
   #expect(reports == [false, true])
 }
 
+@Test func queuedScheduleReportsKeepTheSessionTheyWereMadeIn() async throws {
+  let fixture = makeFixture()
+  let engine = BackupEngine(environment: fixture.environment)
+  await fixture.api.blockSchedules()
+  let first = Task { await engine.reportSchedule(config: testConfig(), timeZone: paris) }
+  while await fixture.api.heldSchedules == 0 { await Task.yield() }
+  let second = Task { await engine.reportSchedule(config: testConfig(folders: []), timeZone: paris) }
+  while await engine.desiredSchedule?.report.paused != true { await Task.yield() }
+  try fixture.secrets.set("other-session", for: .accessToken)
+  await fixture.api.releaseSchedules()
+  await first.value
+  await second.value
+  #expect(fixture.apiTokens.values == ["tok", "tok"])
+}
+
 @Test func reportScheduleSendsAgainAfterAFailure() async throws {
   let fixture = makeFixture()
   let engine = BackupEngine(environment: fixture.environment)

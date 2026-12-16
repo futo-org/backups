@@ -678,6 +678,19 @@ final class FakeCloudOnlyScanner: CloudOnlyScanning, @unchecked Sendable {
   }
 }
 
+final class TokenLog: @unchecked Sendable {
+  private let lock = NSLock()
+  private var stored: [String] = []
+
+  func append(_ token: String) {
+    lock.withLock { stored.append(token) }
+  }
+
+  var values: [String] {
+    lock.withLock { stored }
+  }
+}
+
 final class Counter: @unchecked Sendable {
   private let lock = NSLock()
   private var stored = 0
@@ -787,6 +800,7 @@ struct EngineFixture {
   var proxy: FakeProxyLauncher
   var secrets: InMemorySecretStore
   var discoverCount: Counter
+  var apiTokens: TokenLog
   var diskSnapshots: FakeDiskSnapshots
   var restoreDirectories: FakeRestoreDirectories
 }
@@ -825,6 +839,7 @@ func makeFixture(
   }
   let secrets = InMemorySecretStore(secretValues)
   let discoverCount = Counter()
+  let apiTokens = TokenLog()
   let restoreDirectories = FakeRestoreDirectories()
   restic.onSuccess { restoreDirectories.stage($0) }
   let environment = EngineEnvironment(
@@ -834,7 +849,10 @@ func makeFixture(
       return ServerInfo(
         apiRoot: testAPIRoot, resticPackSizeMiB: packSizeMiB, connectionsMath: connectionsMath)
     },
-    makeAPI: { _, _ in api },
+    makeAPI: { _, token in
+      apiTokens.append(token)
+      return api
+    },
     restic: restic,
     proxyLauncher: proxy,
     cacheDirectory: URL(fileURLWithPath: "/tmp/cache"),
@@ -857,7 +875,8 @@ func makeFixture(
     networkChanges: networkChanges)
   return EngineFixture(
     environment: environment, api: api, restic: restic, proxy: proxy, secrets: secrets,
-    discoverCount: discoverCount, diskSnapshots: diskSnapshots, restoreDirectories: restoreDirectories)
+    discoverCount: discoverCount, apiTokens: apiTokens, diskSnapshots: diskSnapshots,
+    restoreDirectories: restoreDirectories)
 }
 
 func testConfig(
