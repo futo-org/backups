@@ -37,6 +37,7 @@ type RequestOptions = { baseUrl: string; headers: { cookie: string } };
 
 const revokedAccessTokens = new Set<string>();
 const SESSION_CHECK_TIMEOUT_MS = 10_000;
+const SCHEDULE_REPORT_TIMEOUT_MS = 30_000;
 
 export class YuccaBackend extends Backend {
   private readonly logger = LoggingRepository.create(YuccaBackend.name);
@@ -234,7 +235,9 @@ export class YuccaBackend extends Backend {
   }
 
   async reportSchedule(id: string, schedule: RepositoryScheduleRequestDto): Promise<void> {
-    await this.request((options) => updateRepositorySchedule(id, schedule, options));
+    await this.request((options) =>
+      updateRepositorySchedule(id, schedule, { ...options, signal: AbortSignal.timeout(SCHEDULE_REPORT_TIMEOUT_MS) }),
+    );
   }
 
   submitStructuredLog(summary: string, data: object) {

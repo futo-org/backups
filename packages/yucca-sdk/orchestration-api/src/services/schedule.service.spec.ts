@@ -616,12 +616,73 @@ describe(ScheduleService.name, () => {
       });
     });
 
-    it('expects no backups from a restore-only repository', async () => {
+    it('leaves the schedule of a restore-only repository to the installation that backs it up', async () => {
       const repository = await createReportedRepository(true);
 
       await reporter.createSchedule({ name: 'Daily', paused: false, cron: '0 2 * * *', repositories: [repository.id] });
 
-      expect(reportsFor(repository.remoteId)).toEqual([{ schedules: [], paused: false }]);
+      expect(reportsFor(repository.remoteId)).toEqual([]);
+    });
+
+    it('clears the schedule once a repository becomes restore-only', async () => {
+      const repository = await createReportedRepository();
+      await reporter.createSchedule({ name: 'Daily', paused: false, cron: '0 2 * * *', repositories: [repository.id] });
+
+      await db
+        .updateTable('futo_backups_repositories')
+        .set({ restoreOnly: true })
+        .where('id', '=', repository.id)
+        .execute();
+      await reporter.onRestoreOnlyChanged(repository.id, true);
+      await reporter.reportSchedules();
+
+      expect(reportsFor(repository.remoteId)).toEqual([
+        { schedules: [{ cron: '0 2 * * *', timezone }], paused: false },
+        { schedules: [], paused: false },
+      ]);
+    });
+
+    it('retries a failed report on its own', async () => {
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      try {
+        const repository = await createReportedRepository();
+        failing.add(repository.remoteId);
+
+        await reporter.createSchedule({
+          name: 'Daily',
+          paused: false,
+          cron: '0 2 * * *',
+          repositories: [repository.id],
+        });
+        expect(reportsFor(repository.remoteId)).toEqual([]);
+
+        await jest.advanceTimersByTimeAsync(15 * 60_000);
+        expect(reportsFor(repository.remoteId)).toHaveLength(1);
+      } finally {
+        reporter.beforeApplicationShutdown();
+        jest.useRealTimers();
+      }
+    });
+
+    it('stops retrying on shutdown', async () => {
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      try {
+        const repository = await createReportedRepository();
+        failing.add(repository.remoteId);
+        await reporter.createSchedule({
+          name: 'Daily',
+          paused: false,
+          cron: '0 2 * * *',
+          repositories: [repository.id],
+        });
+
+        reporter.beforeApplicationShutdown();
+        await jest.advanceTimersByTimeAsync(15 * 60_000);
+
+        expect(reportsFor(repository.remoteId)).toEqual([]);
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('only sends a schedule again once it changes', async () => {

@@ -115,7 +115,11 @@ describe(YuccaBackend.name, () => {
 
       await newBackend('scheduled').reportSchedule('remote-id', schedule);
 
-      expect(updateRepositorySchedule).toHaveBeenCalledWith('remote-id', schedule, expect.anything());
+      expect(updateRepositorySchedule).toHaveBeenCalledWith(
+        'remote-id',
+        schedule,
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
     });
 
     it('fails once FUTO Backups rejects the session', async () => {

@@ -26,6 +26,8 @@ import { ScheduleTable } from '../schema/tables/schedule.table.js';
 import { getResumeDelay, RESUME_HISTORY_LIMIT } from '../utils/backupResume.js';
 import { TelemetryService } from './telemetry.service.js';
 
+const SCHEDULE_REPORT_RETRY_MS = 15 * 60_000;
+
 @Injectable()
 export class ScheduleService implements BeforeApplicationShutdown {
   constructor(
@@ -45,6 +47,8 @@ export class ScheduleService implements BeforeApplicationShutdown {
   private cronSync: Promise<void> = Promise.resolve();
   private readonly pendingResumes = new Map<string, NodeJS.Timeout>();
   private readonly reportedSchedules = new Map<string, string>();
+  private readonly schedulesToClear = new Set<string>();
+  private reportRetry?: NodeJS.Timeout;
 
   beforeApplicationShutdown() {
     for (const timer of this.pendingResumes.values()) {
@@ -52,6 +56,8 @@ export class ScheduleService implements BeforeApplicationShutdown {
     }
 
     this.pendingResumes.clear();
+    clearTimeout(this.reportRetry);
+    this.reportRetry = undefined;
   }
 
   async resumeInterruptedBackups() {
@@ -130,38 +136,77 @@ export class ScheduleService implements BeforeApplicationShutdown {
       return;
     }
 
+    let reported = true;
     try {
       const schedules = await this.schedule.getAll();
       for (const repository of await this.repository.getAll()) {
-        await this.reportSchedule(repository, schedules, timezone);
+        reported = (await this.reportSchedule(repository, schedules, timezone)) && reported;
       }
     } catch (error) {
+      reported = false;
       this.telemetry.submitStructuredLog('Failed to report backup schedules', { error });
     }
+
+    if (!reported) {
+      this.retryScheduleReports();
+    }
+  }
+
+  async onRestoreOnlyChanged(repositoryId: string, restoreOnly: boolean) {
+    if (restoreOnly) {
+      this.schedulesToClear.add(repositoryId);
+    } else {
+      this.schedulesToClear.delete(repositoryId);
+    }
+
+    await this.reportSchedules();
+  }
+
+  private retryScheduleReports() {
+    if (this.reportRetry) {
+      return;
+    }
+
+    this.reportRetry = setTimeout(() => {
+      this.reportRetry = undefined;
+      void this.reportSchedules();
+    }, SCHEDULE_REPORT_RETRY_MS);
+    this.reportRetry.unref();
   }
 
   private async reportSchedule(
     repository: Selectable<RepositoryTable>,
     schedules: Awaited<ReturnType<ScheduleRepository['getAll']>>,
     timezone: string,
-  ) {
-    const report = await this.toScheduleReport(repository, schedules, timezone);
+  ): Promise<boolean> {
+    const clearing = repository.restoreOnly && this.schedulesToClear.has(repository.id);
+    if (repository.restoreOnly && !clearing) {
+      return true;
+    }
+
+    const report = clearing
+      ? { schedules: [], paused: false }
+      : await this.toScheduleReport(repository, schedules, timezone);
     const key = `${repository.backendId}/${repository.remoteId}`;
     const fingerprint = JSON.stringify(report);
     if (this.reportedSchedules.get(key) === fingerprint) {
-      return;
+      this.schedulesToClear.delete(repository.id);
+      return true;
     }
 
     const result = await this.backend.getBackend(repository.backendId);
     if (!result?.backend.isMetricsCapable() || result.backend.isSignedOut()) {
-      return;
+      return true;
     }
 
     try {
       await result.backend.reportSchedule(repository.remoteId, report);
       this.reportedSchedules.set(key, fingerprint);
+      this.schedulesToClear.delete(repository.id);
+      return true;
     } catch (error) {
       this.telemetry.submitStructuredLog('Failed to report backup schedule', { repositoryId: repository.id, error });
+      return false;
     }
   }
 
@@ -170,10 +215,6 @@ export class ScheduleService implements BeforeApplicationShutdown {
     schedules: Awaited<ReturnType<ScheduleRepository['getAll']>>,
     timezone: string,
   ): Promise<RepositoryScheduleRequestDto> {
-    if (repository.restoreOnly) {
-      return { schedules: [], paused: false };
-    }
-
     const linked = schedules.filter(({ repositories }) => repositories.includes(repository.id));
     const active = linked.filter(({ paused }) => !paused);
     const reported = active.length > 0 ? active : linked;
