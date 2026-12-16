@@ -1,5 +1,5 @@
 import type { BillingDto } from '@futo-org/backups-api-client';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { tick } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -105,6 +105,7 @@ const billing = (overrides: Partial<BillingDto> = {}): BillingDto => ({
   minimumCharge: 4200,
   minimumMegabyteMonths: 125_952,
   minimumMegabyteMonthsCharge: null,
+  billableBytes: 0,
   gracePeriodDays: 7,
   retentionDays: 90,
   rejoinWaitDays: 30,
@@ -544,25 +545,17 @@ describe('billing page', () => {
       .toHaveAttribute('href', '/dashboard/billing/usage');
   });
 
-  it('shows the price and how the bill is calculated before subscribing', async () => {
+  it('shows the starting price, the price per TB and the billing unit before subscribing', async () => {
     await render(BillingPage, { data: data() });
 
-    await expect.element(page.getByText(/\$13\.37 per TB-month/)).toBeVisible();
     await expect
-      .element(page.getByText('How your bill is calculated'))
+      .element(page.getByText(/Starts at \S*\$1\.68 \/ 125\.95 GB/))
       .toBeVisible();
     await expect
-      .element(
-        page.getByText(
-          /Except for Immich, each object stored in a backup counts as at least 1 MB/,
-        ),
-      )
+      .element(page.getByText(/\$13\.37 per TB after that/))
       .toBeVisible();
     await expect
-      .element(page.getByText(/charged for at least 125\.95 GB-months/))
-      .toBeVisible();
-    await expect
-      .element(page.getByText(/If a bill comes to less than \S*\$42\.00/))
+      .element(page.getByText('Billed monthly, per MB'))
       .toBeVisible();
   });
 
@@ -571,7 +564,9 @@ describe('billing page', () => {
       data: data({ billing: billing({ status: 'active' }) }),
     });
 
-    await expect.element(page.getByText(/\$13\.37 per TB-month/)).toBeVisible();
+    await expect
+      .element(page.getByText(/\$13\.37 per TB after that/))
+      .toBeVisible();
   });
 
   it('shows a price finer than a cent without rounding it', async () => {
@@ -580,41 +575,95 @@ describe('billing page', () => {
     });
 
     await expect
-      .element(page.getByText(/\$13\.375 per TB-month/))
+      .element(page.getByText(/\$13\.375 per TB after that/))
       .toBeVisible();
   });
 
-  it('says what the minimum usage costs when it has its own charge', async () => {
+  it('starts at the flat charge for the minimum when there is one', async () => {
     await render(BillingPage, {
       data: data({
-        billing: billing({ minimumMegabyteMonthsCharge: 300 }),
+        billing: billing({
+          pricePerTerabyteMonth: '650',
+          minimumMegabyteMonths: 500_000,
+          minimumMegabyteMonthsCharge: 300,
+        }),
       }),
     });
 
     await expect
-      .element(page.getByText(/That minimum costs \S*\$3\.00/))
+      .element(page.getByText(/Starts at \S*\$3\.00 \/ 500 GB/))
       .toBeVisible();
     await expect
-      .element(page.getByText(/multiplied by the price/))
-      .not.toBeInTheDocument();
+      .element(page.getByText(/\$6\.50 per TB after that/))
+      .toBeVisible();
   });
 
-  it('leaves out the steps that do not apply when there is no minimum', async () => {
+  it('estimates the monthly cost for the size on the slider, from 1 GB', async () => {
     await render(BillingPage, {
       data: data({
-        billing: billing({ minimumCharge: 0, minimumMegabyteMonths: 0 }),
+        billing: billing({
+          pricePerTerabyteMonth: '650',
+          minimumMegabyteMonths: 500_000,
+          minimumMegabyteMonthsCharge: 300,
+        }),
+      }),
+    });
+
+    const slider = page.getByRole('slider', { name: 'Estimated size' });
+    await expect.element(slider).toHaveAttribute('aria-valuetext', '1 GB');
+    await expect
+      .element(page.getByText(/^\S*\$3\.00 per month$/))
+      .toBeVisible();
+
+    (slider.element() as HTMLElement).focus();
+    await userEvent.keyboard('{ArrowRight}'.repeat(9));
+    await expect.element(slider).toHaveAttribute('aria-valuetext', '1 TB');
+    await expect
+      .element(page.getByText(/^\S*\$6\.25 per month$/))
+      .toBeVisible();
+
+    await userEvent.keyboard('{ArrowRight}{ArrowRight}');
+    await expect.element(slider).toHaveAttribute('aria-valuetext', '5 TB');
+    await expect
+      .element(page.getByText(/^\S*\$32\.25 per month$/))
+      .toBeVisible();
+  });
+
+  it('estimates the monthly cost for the storage in use now', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          pricePerTerabyteMonth: '650',
+          minimumMegabyteMonths: 500_000,
+          minimumMegabyteMonthsCharge: 300,
+          billableBytes: 2_300_000_000_000,
+        }),
       }),
     });
 
     await expect
-      .element(page.getByText('How your bill is calculated'))
+      .element(page.getByText('For the 2.3 TB you store now'))
       .toBeVisible();
     await expect
-      .element(page.getByText(/charged for at least/))
-      .not.toBeInTheDocument();
+      .element(page.getByText(/^Estimated \S*\$14\.70 per month$/))
+      .toBeVisible();
+  });
+
+  it('leaves out the estimate for storage in use when there is none', async () => {
+    await render(BillingPage, { data: data() });
+
     await expect
-      .element(page.getByText(/If a bill comes to less than/))
+      .element(page.getByText(/you store now/))
       .not.toBeInTheDocument();
+  });
+
+  it('shows only the price per TB when there is no minimum', async () => {
+    await render(BillingPage, {
+      data: data({ billing: billing({ minimumMegabyteMonths: 0 }) }),
+    });
+
+    await expect.element(page.getByText(/^\S*\$13\.37 per TB$/)).toBeVisible();
+    await expect.element(page.getByText(/Starts at/)).not.toBeInTheDocument();
   });
 
   it.each([
@@ -629,7 +678,7 @@ describe('billing page', () => {
     });
 
     await expect
-      .element(page.getByText('How your bill is calculated'))
+      .element(page.getByText('Billed monthly, per MB'))
       .not.toBeInTheDocument();
   });
 
@@ -1118,6 +1167,9 @@ describe('billing page', () => {
         cancelAt: '2026-12-31T12:00:00Z',
       }),
     );
+    await expect
+      .element(dialog.getByText('Close', { exact: true }))
+      .toBeVisible();
     await dialog.getByRole('button', { name: 'Cancel subscription' }).click();
     await vi.waitFor(() => {
       expect(cancelBillingSubscription).toHaveBeenCalledOnce();

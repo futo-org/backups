@@ -2536,6 +2536,12 @@
             "maximum": 9007199254740991,
             "description": "Backups this user pays for, or must pay for to keep, including their family members'. 0 when someone else pays."
           },
+          "billableBytes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Storage this user pays for now, in bytes, including their family members'. 0 when someone else pays."
+          },
           "payer": {
             "type": "object",
             "properties": {
@@ -2585,6 +2591,7 @@
           "estimate",
           "statements",
           "activeBackups",
+          "billableBytes",
           "payer",
           "coveredUntil"
         ]

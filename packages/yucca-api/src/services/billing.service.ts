@@ -53,6 +53,7 @@ export class BillingService {
     const payerId = await this.getPayerId(userId);
     const payer = payerId === userId ? undefined : await this.users.getById(payerId);
     const activeBackups = payerId === userId ? await this.billingAccounts.countBackups(userId) : 0;
+    const billableBytes = payerId === userId ? await this.billingAccounts.sumBillableBytes(userId) : 0;
     const payerSubscription = payer ? await this.subscriptions.getLatestSubscriptionByUser(payerId) : undefined;
     let price: ProviderCurrentPrice | undefined;
 
@@ -118,6 +119,7 @@ export class BillingService {
         return { ...period, ...usage, subtotal: total, tax: 0, total };
       }),
       activeBackups,
+      billableBytes,
       payer: payer ? { name: payer.name, backupsAllowed: isBackupAllowed(payerSubscription) } : null,
       coveredUntil: payerId === userId && !isBackupAllowed(subscription) ? await this.getFamilyCoverEnd(userId) : null,
     };

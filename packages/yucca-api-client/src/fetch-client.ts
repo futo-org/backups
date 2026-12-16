@@ -176,6 +176,8 @@ export type BillingDto = {
     }[];
     /** Backups this user pays for, or must pay for to keep, including their family members'. 0 when someone else pays. */
     activeBackups: number;
+    /** Storage this user pays for now, in bytes, including their family members'. 0 when someone else pays. */
+    billableBytes: number;
     /** The family's owner, when someone else pays for this account */
     payer: {
         name: string;

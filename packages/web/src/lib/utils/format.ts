@@ -50,8 +50,8 @@ export const getBytesWithUnit = (
   ];
 };
 
-export const formatBytes = (bytes: number) => {
-  const [size, unit] = getBytesWithUnit(bytes);
+export const formatBytes = (bytes: number, maxPrecision?: number) => {
+  const [size, unit] = getBytesWithUnit(bytes, maxPrecision);
 
   return `${size.toLocaleString(getLocale())} ${unit}`;
 };

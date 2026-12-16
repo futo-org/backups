@@ -5948,6 +5948,12 @@ namespace FutoBackups.YuccaApi
         public long ActiveBackups { get; set; } = default!;
 
         /// <summary>
+        /// Storage this user pays for now, in bytes, including their family members'. 0 when someone else pays.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("billableBytes")]
+        public long BillableBytes { get; set; } = default!;
+
+        /// <summary>
         /// The family's owner, when someone else pays for this account
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("payer")]
