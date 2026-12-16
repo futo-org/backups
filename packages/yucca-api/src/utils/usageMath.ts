@@ -51,3 +51,21 @@ export const sumMegabyteMonths = (records: { megabyteMonths: number }[]): number
 
 export const billedMegabyteMonths = (records: { megabyteMonths: number }[], minimum: number): number =>
   records.length === 0 ? 0 : Math.max(sumMegabyteMonths(records), minimum);
+
+// Stripe's per-unit price bills a quantity, so a fixed charge for the minimum
+// usage becomes the usage that costs it at the price.
+export const chargedMegabyteMonths = (
+  records: { megabyteMonths: number }[],
+  minimum: number,
+  minimumCharge: number | null,
+  unitAmountDecimal: string | undefined,
+): number => {
+  const billed = billedMegabyteMonths(records, minimum);
+  const unitAmount = Number(unitAmountDecimal);
+
+  if (billed === 0 || minimumCharge === null || !(unitAmount > 0)) {
+    return billed;
+  }
+
+  return billed - minimum + Math.round(minimumCharge / unitAmount);
+};

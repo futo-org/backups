@@ -85,6 +85,11 @@ const schema = z.object({
     .default('')
     .transform((day) => (day ? new Date(`${day}T00:00:00Z`) : null)),
   BILLING_MINIMUM_MEGABYTE_MONTHS: z.coerce.number().int().min(0).default(125_952),
+  BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE: z
+    .literal('')
+    .transform(() => null)
+    .or(z.coerce.number().int().min(0))
+    .default(null),
   BILLING_MINIMUM_CHARGE: z.coerce.number().int().min(0).default(4200),
 });
 

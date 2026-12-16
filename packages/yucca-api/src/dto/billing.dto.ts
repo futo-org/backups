@@ -133,6 +133,10 @@ const BillingSchema = z
     currency: z.string().nullable().describe('Currency of the price and the minimum charge'),
     minimumCharge: z.int().nullable().describe('Minimum required charge, in cents/minor unit.'),
     minimumMegabyteMonths: z.int().describe('The least usage a period with any usage is charged for'),
+    minimumMegabyteMonthsCharge: z
+      .int()
+      .nullable()
+      .describe('What the least usage costs, in cents/minor unit. Null charges it at the price.'),
     gracePeriodDays: z.int().describe('How long backups continue after a failed payment'),
     retentionDays: z.int().describe('How long data is kept after a subscription ends'),
     rejoinWaitDays: z

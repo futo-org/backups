@@ -275,6 +275,7 @@ describe('Billing (e2e)', () => {
     env.BILLING_STARTS_AT = null;
     env.BILLING_SELF_MANAGED_COUNTRIES = ['US'];
     env.BILLING_MINIMUM_MEGABYTE_MONTHS = 0;
+    env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE = null;
     env.BILLING_MINIMUM_CHARGE = 0;
     const { user, session } = await testUtils.createUser();
     cookie = `yucca-access-token=${session.accessToken}`;
@@ -1620,6 +1621,21 @@ describe('Billing (e2e)', () => {
         expect(await reportOneDay()).toEqual([33]);
       });
 
+      it('charges the minimum usage as the usage its own charge buys', async () => {
+        env.BILLING_MINIMUM_MEGABYTE_MONTHS = 100;
+        env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE = 3;
+
+        expect(await reportOneDay()).toEqual([5000]);
+        expect(await getBilling()).toMatchObject({ estimate: { megabyteMonths: 100, amount: 3 } });
+      });
+
+      it('charges usage above the minimum at the price on top of the minimum usage charge', async () => {
+        env.BILLING_MINIMUM_MEGABYTE_MONTHS = 10;
+        env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE = 3;
+
+        expect(await reportOneDay()).toEqual([5023]);
+      });
+
       it('reports nothing while the amount owed is below the minimum charge', async () => {
         env.BILLING_MINIMUM_CHARGE = 1_000_000;
 
@@ -1672,6 +1688,17 @@ describe('Billing (e2e)', () => {
 
         expect(await endWithFinalInvoice(endedAt)).toEqual([0, 33]);
         expect(provider.meterEvents.at(-1)?.timestamp).toEqual(new Date(endedAt.getTime() - 1000));
+      });
+
+      it('charges held-back minimum usage at its own charge on the final invoice', async () => {
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+        env.BILLING_MINIMUM_MEGABYTE_MONTHS = 100;
+        env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE = 3;
+        expect(await reportOneDay()).toEqual([0]);
+
+        expect(await endWithFinalInvoice(new Date(startOfUtcDay(toUtcDay(new Date())).getTime() + 3_600_000))).toEqual([
+          0, 5000,
+        ]);
       });
 
       it('waits for the last day to be recorded before charging held-back usage on the final invoice', async () => {
