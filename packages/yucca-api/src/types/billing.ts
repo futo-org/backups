@@ -46,7 +46,3 @@ export type CarriedOver = {
   megabyteMonths: number;
   unitAmountDecimal?: string;
 };
-
-export type CheckoutRequestContext = {
-  ipAddress: string | null;
-};

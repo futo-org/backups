@@ -25,4 +25,10 @@ export class BillingCustomerTable {
 
   @Column({ type: 'timestamp with time zone', default: () => 'now()' })
   createdAt!: Generated<Date>;
+
+  @Column({ nullable: true })
+  confirmedIp!: string | null;
+
+  @Column({ type: 'timestamp with time zone', nullable: true, index: true })
+  confirmedIpAt!: Date | null;
 }

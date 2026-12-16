@@ -99,6 +99,21 @@ describe('Billing (e2e)', () => {
     return body;
   };
 
+  const confirmIp = async (forUserId = userId) => {
+    const user = await db
+      .selectFrom('users')
+      .select(['id', 'sub', 'email'])
+      .where('id', '=', forUserId)
+      .executeTakeFirstOrThrow();
+    const providerCustomerId = await provider.findOrCreateCustomer({ sub: user.sub, email: user.email });
+    const confirmed = { confirmedIp: '192.0.2.1', confirmedIpAt: new Date() };
+    await db
+      .insertInto('billingCustomers')
+      .values({ userId: user.id, provider: provider.name, providerCustomerId, ...confirmed })
+      .onConflict((oc) => oc.column('userId').doUpdateSet(confirmed))
+      .execute();
+  };
+
   const postBilling = (path: string, body: object = {}, session = cookie) =>
     request(app.getHttpServer()).post(`/api/billing/${path}`).set('Cookie', session).send(body);
 
@@ -340,6 +355,7 @@ describe('Billing (e2e)', () => {
         payment: {
           publishableKey: 'pk_test_fake',
           customerSessionClientSecret: `cuss_${provider.customers.get('foo')}`,
+          ipConfirmationUrl: null,
         },
       });
 
@@ -517,7 +533,7 @@ describe('Billing (e2e)', () => {
     it.each([
       ['the address the gateway saw, not one the client sent', '9.9.9.9, 203.0.113.7', '203.0.113.7'],
       ['the only forwarded address', '2001:db8::7', '2001:db8::7'],
-    ])('stores %s as the IP address', async (_, forwarded, ipAddress) => {
+    ])('stores %s as the IP address of a browser paying here', async (_, forwarded, ipAddress) => {
       await pay({ country: 'US', confirmationToken: 'ctoken_ok' }).set('X-Forwarded-For', forwarded).expect(200);
 
       const evidence = await db
@@ -526,6 +542,101 @@ describe('Billing (e2e)', () => {
         .where('source', '=', BillingEvidenceSource.Customer)
         .executeTakeFirstOrThrow();
       expect(evidence.ipAddress).toBe(ipAddress);
+    });
+
+    it('leaves out the IP confirmation link for a browser paying here', async () => {
+      const { body } = await checkout('US').expect(201);
+
+      expect(body.payment.ipConfirmationUrl).toBeNull();
+    });
+
+    describe('through a connection', () => {
+      let session: string;
+
+      const post = (path: string, body: object) =>
+        request(app.getHttpServer()).post(`/api/billing/${path}`).set('Cookie', session).send(body);
+
+      const confirmFrom = async (forwarded: string) => {
+        const { body } = await post('checkout', { country: 'US' }).expect(201);
+        const { pathname, search } = new URL(body.payment.ipConfirmationUrl);
+
+        await request(app.getHttpServer())
+          .post(`${pathname}${search}`)
+          .set('X-Forwarded-For', forwarded)
+          .set('Origin', 'https://immich.example.test')
+          .expect('Access-Control-Allow-Origin', '*')
+          .expect(204);
+      };
+
+      beforeEach(async () => {
+        const connection = await testUtils.createConnection(userId, 'immich', 'Immich');
+        const { accessToken } = await testUtils.createSession(userId, connection.id);
+        session = `yucca-access-token=${accessToken}`;
+      });
+
+      it('stores the IP the browser confirmed, not the one of the server that sent the payment', async () => {
+        await confirmFrom('198.51.100.4');
+
+        await post('subscription', { country: 'US', confirmationToken: 'ctoken_ok' })
+          .set('X-Forwarded-For', '203.0.113.7')
+          .expect(200);
+
+        const evidence = await db
+          .selectFrom('billingTaxEvidence')
+          .selectAll()
+          .where('source', '=', BillingEvidenceSource.Customer)
+          .executeTakeFirstOrThrow();
+        expect(evidence.ipAddress).toBe('198.51.100.4');
+      });
+
+      it('refuses to take a payment until the browser confirms its IP address', async () => {
+        await post('checkout', { country: 'US' }).expect(201);
+
+        const { body } = await post('subscription', { country: 'US', confirmationToken: 'ctoken_ok' }).expect(422);
+
+        expect(body.message).toBe('We could not confirm your IP address. Reload the page and try again.');
+        expect(provider.subscriptions.size).toBe(0);
+      });
+
+      it('refuses to take a payment when the IP was confirmed more than an hour ago', async () => {
+        await confirmFrom('198.51.100.4');
+        await db
+          .updateTable('billingCustomers')
+          .set({ confirmedIpAt: new Date(Date.now() - 2 * 60 * 60_000) })
+          .execute();
+
+        await post('subscription', { country: 'US', confirmationToken: 'ctoken_ok' }).expect(422);
+
+        expect(provider.subscriptions.size).toBe(0);
+      });
+    });
+
+    it('clears a confirmed IP once it is more than an hour old, and keeps a recent one', async () => {
+      const other = await testUtils.createUser('Other', 'other@example.test', 'other');
+      await confirmIp(userId);
+      await confirmIp(other.user.id);
+      await db
+        .updateTable('billingCustomers')
+        .set({ confirmedIpAt: new Date(Date.now() - 2 * 60 * 60_000) })
+        .where('userId', '=', userId)
+        .execute();
+
+      await usageJob.clearStaleConfirmedIps();
+
+      const confirmed = await db.selectFrom('billingCustomers').select(['userId', 'confirmedIp']).execute();
+      expect(confirmed).toEqual(
+        expect.arrayContaining([
+          { userId, confirmedIp: null },
+          { userId: other.user.id, confirmedIp: '192.0.2.1' },
+        ]),
+      );
+    });
+
+    it('refuses a confirmation link that FUTO Backups did not sign', async () => {
+      await request(app.getHttpServer())
+        .post('/api/billing/ip-confirmation?token=forged')
+        .set('X-Forwarded-For', '192.0.2.9')
+        .expect(400);
     });
 
     it('refuses a card billed in another country before creating a subscription', async () => {

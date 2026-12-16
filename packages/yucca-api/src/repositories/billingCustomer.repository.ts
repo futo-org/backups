@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Insertable, Kysely } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
+import { IP_CONFIRMATION_MS } from 'src/constants.js';
 import { BillingProviderName } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { BillingCheckoutTable } from 'src/schema/tables/billingCheckout.table.js';
@@ -66,7 +67,23 @@ export class BillingCustomerRepository {
       .executeTakeFirst();
   }
 
+  async clearStaleConfirmedIps() {
+    await this.db
+      .updateTable('billingCustomers')
+      .set({ confirmedIp: null, confirmedIpAt: null })
+      .where('confirmedIpAt', '<=', new Date(Date.now() - IP_CONFIRMATION_MS))
+      .execute();
+  }
+
   markCheckoutClosed(id: string) {
     return this.db.updateTable('billingCheckouts').set({ expiresAt: new Date() }).where('id', '=', id).execute();
+  }
+
+  updateConfirmedIp(userId: string, confirmedIp: string | null) {
+    return this.db
+      .updateTable('billingCustomers')
+      .set({ confirmedIp, confirmedIpAt: new Date() })
+      .where('userId', '=', userId)
+      .executeTakeFirst();
   }
 }

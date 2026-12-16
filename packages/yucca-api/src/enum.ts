@@ -24,6 +24,7 @@ export enum JwtAudience {
   CliCode = 'yucca-admin-cli-code',
   // CLI session token sent as `Authorization: Bearer`.
   Cli = 'yucca-admin-cli',
+  BillingIpConfirmation = 'yucca-billing-ip-confirmation',
 }
 
 export enum MetadataKey {
