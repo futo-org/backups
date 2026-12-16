@@ -11,6 +11,8 @@ export interface ReportedSchedule {
   graceSeconds: number;
 }
 
+const toMilliseconds = (column: string) => sql<Date>`date_trunc('milliseconds', ${sql.ref(column)})`;
+
 @Injectable()
 export class RepositoryScheduleRepository {
   constructor(@InjectKysely() private db: Kysely<DB>) {}
@@ -28,6 +30,7 @@ export class RepositoryScheduleRepository {
             graceSeconds: eb.ref('excluded.graceSeconds'),
             updatedAt: new Date(),
             overdueSince: null,
+            overdueNotifiedAt: null,
           }))
           .where((eb) =>
             eb.or([
@@ -40,7 +43,7 @@ export class RepositoryScheduleRepository {
       .execute();
   }
 
-  getOverdueCandidates() {
+  private selectScheduled() {
     return this.db
       .selectFrom('repositorySchedules')
       .innerJoin('repositories', 'repositories.id', 'repositorySchedules.repositoryId')
@@ -54,6 +57,7 @@ export class RepositoryScheduleRepository {
         'repositorySchedules.schedules',
         'repositorySchedules.graceSeconds',
         'repositorySchedules.updatedAt as scheduleUpdatedAt',
+        'repositorySchedules.overdueSince',
         'repositories.name as repositoryName',
         'connections.id as connectionId',
         'connections.name as connectionName',
@@ -67,12 +71,23 @@ export class RepositoryScheduleRepository {
         eb.fn.coalesce('overrides.onOverdue', 'defaults.onOverdue').as('onOverdue'),
         eb.fn.coalesce('overrides.overdueGraceHours', 'defaults.overdueGraceHours').as('overdueGraceHours'),
       ])
+      .where('users.disabled', '=', false)
+      .orderBy('connections.id')
+      .orderBy('repositories.name');
+  }
+
+  getOverdueCandidates() {
+    return this.selectScheduled()
       .where('repositorySchedules.paused', '=', false)
       .where('repositorySchedules.overdueSince', 'is', null)
-      .where('users.disabled', '=', false)
       .where(sql<number>`jsonb_array_length(${sql.ref('repositorySchedules.schedules')})`, '>', 0)
-      .orderBy('connections.id')
-      .orderBy('repositories.name')
+      .execute();
+  }
+
+  getUnannouncedOverdue() {
+    return this.selectScheduled()
+      .where('repositorySchedules.overdueSince', 'is not', null)
+      .where('repositorySchedules.overdueNotifiedAt', 'is', null)
       .execute();
   }
 
@@ -90,32 +105,54 @@ export class RepositoryScheduleRepository {
     return { failed: count(BackupStatus.Failed), skipped: count(BackupStatus.Skipped) };
   }
 
-  async markOverdue(repositoryId: string, since: Date) {
+  async markOverdue(repositoryId: string, since: Date, reference: Date) {
     const row = await this.db
       .updateTable('repositorySchedules')
       .set({ overdueSince: since })
       .where('repositoryId', '=', repositoryId)
       .where('overdueSince', 'is', null)
+      .where('paused', '=', false)
+      .where(toMilliseconds('repositorySchedules.updatedAt'), '<=', reference)
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom('repositoryMetrics')
+              .select('repositoryMetrics.id')
+              .where('repositoryMetrics.id', '=', repositoryId)
+              .where(toMilliseconds('repositoryMetrics.lastSuccessfulBackup'), '>', reference),
+          ),
+        ),
+      )
       .returning('repositoryId')
       .executeTakeFirst();
     return row !== undefined;
   }
 
-  async clearOverdue(repositoryId: string): Promise<Date | undefined> {
+  async markAnnounced(repositoryIds: string[]) {
+    await this.db
+      .updateTable('repositorySchedules')
+      .set({ overdueNotifiedAt: new Date() })
+      .where('repositoryId', 'in', repositoryIds)
+      .where('overdueSince', 'is not', null)
+      .where('overdueNotifiedAt', 'is', null)
+      .execute();
+  }
+
+  async clearOverdue(repositoryId: string): Promise<boolean> {
     const row = await this.db
       .updateTable('repositorySchedules')
       .from(
         this.db
           .selectFrom('repositorySchedules')
-          .select(['repositoryId', 'overdueSince'])
+          .select(['repositoryId', 'overdueNotifiedAt'])
           .where('repositoryId', '=', repositoryId)
           .as('previous'),
       )
-      .set({ overdueSince: null })
+      .set({ overdueSince: null, overdueNotifiedAt: null })
       .whereRef('repositorySchedules.repositoryId', '=', 'previous.repositoryId')
       .where('repositorySchedules.overdueSince', 'is not', null)
-      .returning('previous.overdueSince')
+      .returning('previous.overdueNotifiedAt')
       .executeTakeFirst();
-    return row?.overdueSince ?? undefined;
+    return Boolean(row?.overdueNotifiedAt);
   }
 }

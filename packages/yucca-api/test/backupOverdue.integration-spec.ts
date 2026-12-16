@@ -3,6 +3,7 @@ import { MetricService } from '@common/server/otel';
 import { jest } from '@jest/globals';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedule.repository.js';
 import { BackupStatus } from 'src/schema/enum.js';
 import { BackupOverdueService } from 'src/services/worker/backupOverdue.service.js';
 import { BetaInvitesService } from 'src/services/worker/betaInvites.service.js';
@@ -107,6 +108,47 @@ describe('Missed backups (e2e)', () => {
     for (const repository of [photos, documents]) {
       await expect(testUtils.getRepositorySchedule(repository.id)).resolves.toMatchObject({ overdueSince: deadline });
     }
+  });
+
+  it('retries a missed backup email that could not be sent', async () => {
+    await scheduleDaily(photos.id);
+    await succeededAt(photos.id);
+    email.send.mockImplementationOnce(() => Promise.reject(new Error('Resend down')));
+
+    await markOverdue(deadline);
+    await expect(testUtils.getRepositorySchedule(photos.id)).resolves.toMatchObject({
+      overdueSince: deadline,
+      overdueNotifiedAt: null,
+    });
+    await markOverdue(new Date(deadline.getTime() + 600_000));
+    await markOverdue(new Date(deadline.getTime() + 1_200_000));
+
+    expect(sent().map(({ subject }) => subject)).toEqual(['Missed backup: Photos', 'Missed backup: Photos']);
+    const keys = email.send.mock.calls.map(([, options]) => (options as { idempotencyKey: string }).idempotencyKey);
+    expect(keys[0]).toBe(keys[1]);
+    await expect(testUtils.getRepositorySchedule(photos.id)).resolves.toMatchObject({
+      overdueNotifiedAt: expect.any(Date),
+    });
+  });
+
+  it('does not mark a repository that succeeded after it was found overdue', async () => {
+    await scheduleDaily(photos.id);
+    await succeededAt(photos.id);
+    const schedules = app.get(RepositoryScheduleRepository);
+    const [candidate] = await schedules.getOverdueCandidates();
+    await testUtils.recordSuccessfulBackup(photos.id, new Date(deadline.getTime() + 60_000));
+
+    await expect(schedules.markOverdue(photos.id, deadline, candidate!.lastSuccessfulBackup!)).resolves.toBe(false);
+  });
+
+  it('does not mark a repository whose schedule was paused after it was found overdue', async () => {
+    await scheduleDaily(photos.id);
+    await succeededAt(photos.id);
+    const schedules = app.get(RepositoryScheduleRepository);
+    const [candidate] = await schedules.getOverdueCandidates();
+    await schedules.save(photos.id, { schedules: candidate!.schedules, paused: true, graceSeconds: 0 });
+
+    await expect(schedules.markOverdue(photos.id, deadline, candidate!.lastSuccessfulBackup!)).resolves.toBe(false);
   });
 
   it('explains repeated failures', async () => {

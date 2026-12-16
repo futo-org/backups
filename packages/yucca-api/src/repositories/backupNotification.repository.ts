@@ -13,6 +13,12 @@ export interface BackupNotificationPreferences {
   overdueGraceHours: number;
 }
 
+export type BackupNotificationPreferencesUpdate = Omit<
+  BackupNotificationPreferences,
+  'onOverdue' | 'overdueGraceHours'
+> &
+  Partial<Pick<BackupNotificationPreferences, 'onOverdue' | 'overdueGraceHours'>>;
+
 const preferenceColumns = [
   'onSuccess',
   'onWarning',
@@ -34,7 +40,7 @@ export class BackupNotificationRepository {
       .executeTakeFirst();
   }
 
-  async saveDefaults(userId: string, preferences: BackupNotificationPreferences) {
+  async saveDefaults(userId: string, preferences: BackupNotificationPreferencesUpdate) {
     await this.db
       .insertInto('backupNotificationPreferences')
       .values({ userId, ...preferences })
@@ -72,7 +78,7 @@ export class BackupNotificationRepository {
       .execute();
   }
 
-  async saveConnectionOverride(connectionId: string, preferences: BackupNotificationPreferences) {
+  async saveConnectionOverride(connectionId: string, preferences: BackupNotificationPreferencesUpdate) {
     await this.db
       .insertInto('connectionBackupNotificationPreferences')
       .values({ connectionId, ...preferences })

@@ -93,7 +93,7 @@ export class MetricsService {
       lastBackupStatus: status,
       ...(succeeded && { lastSuccessfulBackup: now }),
     });
-    const overdueSince = succeeded ? await this.schedules.clearOverdue(repositoryId) : undefined;
+    const missedBackupAnnounced = succeeded && (await this.schedules.clearOverdue(repositoryId));
 
     const previousStatus = await this.history.recordOutcome({
       repositoryId,
@@ -114,7 +114,7 @@ export class MetricsService {
       repositoryId,
       status,
       previousStatus,
-      overdueSince,
+      missedBackupAnnounced,
       finishedAt: now,
       durationMs,
     });

@@ -1288,7 +1288,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BackupNotificationPreferencesDto"
+                "$ref": "#/components/schemas/BackupNotificationPreferencesUpdateDto"
               }
             }
           }
@@ -1328,7 +1328,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BackupNotificationPreferencesDto"
+                "$ref": "#/components/schemas/BackupNotificationPreferencesUpdateDto"
               }
             }
           }
@@ -3567,6 +3567,40 @@
           "emailEnabled",
           "defaults",
           "connections"
+        ]
+      },
+      "BackupNotificationPreferencesUpdateDto": {
+        "type": "object",
+        "properties": {
+          "onSuccess": {
+            "type": "boolean"
+          },
+          "onWarning": {
+            "type": "boolean"
+          },
+          "onFailure": {
+            "type": "boolean"
+          },
+          "frequency": {
+            "description": "`every`: email each matching result. `change`: only when a result differs from the previous one.",
+            "$ref": "#/components/schemas/BackupNotificationFrequency"
+          },
+          "onOverdue": {
+            "type": "boolean",
+            "description": "Email when no backup succeeds by the time the reported schedule expects one."
+          },
+          "overdueGraceHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 336,
+            "description": "How long after a scheduled run to wait for a successful backup before emailing."
+          }
+        },
+        "required": [
+          "onSuccess",
+          "onWarning",
+          "onFailure",
+          "frequency"
         ]
       },
       "RepositoryCreateRequestDto": {

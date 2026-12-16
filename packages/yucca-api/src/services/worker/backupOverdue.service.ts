@@ -3,6 +3,7 @@ import { EmailRepository } from '@common/server/email';
 import { LoggerRepository } from '@common/server/otel';
 import { Injectable } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { createHash } from 'node:crypto';
 import { DEFAULT_BACKUP_NOTIFICATIONS } from 'src/constants.js';
 import { DatabaseLock } from 'src/enum.js';
 import { env } from 'src/env.js';
@@ -18,7 +19,7 @@ import {
 } from 'src/utils/backupSchedule.js';
 import { formatEmailTimestamp } from 'src/utils/email.js';
 
-type Candidate = Awaited<ReturnType<RepositoryScheduleRepository['getOverdueCandidates']>>[number];
+type Candidate = Awaited<ReturnType<RepositoryScheduleRepository['getUnannouncedOverdue']>>[number];
 
 const webUrl = (path: string) => new URL(path, env.WEB_BASE_URL).href;
 
@@ -47,6 +48,13 @@ const toEmailCause = (cause: OverdueCause): EmailOverdueCause => {
   }
 };
 
+const announcementKey = (repositories: Candidate[]) => {
+  const episodes = repositories.map(
+    ({ repositoryId, overdueSince }) => `${repositoryId}@${overdueSince?.toISOString()}`,
+  );
+  return `backup-overdue/${createHash('sha256').update(episodes.toSorted().join(',')).digest('hex')}`;
+};
+
 const byConnection = (candidates: Candidate[]) => {
   const groups = new Map<string, Candidate[]>();
   for (const candidate of candidates) {
@@ -71,17 +79,22 @@ export class BackupOverdueService {
   }
 
   async markOverdue(now: Date) {
-    const overdue: Candidate[] = [];
     for (const candidate of await this.schedules.getOverdueCandidates()) {
-      const since = overdueSince(toScheduled(candidate), now);
-      if (since && (await this.schedules.markOverdue(candidate.repositoryId, since))) {
-        overdue.push(candidate);
+      const repository = toScheduled(candidate);
+      const since = overdueSince(repository, now);
+      if (since) {
+        await this.schedules.markOverdue(candidate.repositoryId, since, overdueReference(repository));
       }
     }
 
-    for (const repositories of byConnection(overdue)) {
+    if (!this.email.isEnabled()) {
+      return;
+    }
+
+    for (const repositories of byConnection(await this.schedules.getUnannouncedOverdue())) {
       try {
         await this.sendOverdueEmail(repositories);
+        await this.schedules.markAnnounced(repositories.map(({ repositoryId }) => repositoryId));
       } catch (error) {
         this.logger.error(error, 'Failed to send missed backup email');
       }
@@ -90,7 +103,7 @@ export class BackupOverdueService {
 
   private async sendOverdueEmail(repositories: Candidate[]) {
     const [{ email, connectionName, onOverdue }] = repositories as [Candidate, ...Candidate[]];
-    if (!this.email.isEnabled() || !(onOverdue ?? DEFAULT_BACKUP_NOTIFICATIONS.onOverdue)) {
+    if (!(onOverdue ?? DEFAULT_BACKUP_NOTIFICATIONS.onOverdue)) {
       return;
     }
 
@@ -119,6 +132,9 @@ export class BackupOverdueService {
       dashboardUrl: webUrl('/dashboard/connections'),
       settingsUrl: webUrl('/dashboard/notifications'),
     });
-    await this.email.send({ to: email, tag: 'backup-overdue', ...rendered });
+    await this.email.send(
+      { to: email, tag: 'backup-overdue', ...rendered },
+      { idempotencyKey: announcementKey(repositories) },
+    );
   }
 }

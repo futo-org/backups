@@ -25,4 +25,7 @@ export class RepositoryScheduleTable {
 
   @Column({ type: 'timestamp with time zone', nullable: true })
   overdueSince!: Date | null;
+
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  overdueNotifiedAt!: Date | null;
 }

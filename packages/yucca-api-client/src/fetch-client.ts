@@ -429,6 +429,17 @@ export type BackupNotificationSettingsDto = {
     defaults: BackupNotificationPreferencesDto;
     connections: ConnectionBackupNotificationsDto[];
 };
+export type BackupNotificationPreferencesUpdateDto = {
+    onSuccess: boolean;
+    onWarning: boolean;
+    onFailure: boolean;
+    /** `every`: email each matching result. `change`: only when a result differs from the previous one. */
+    frequency: BackupNotificationFrequency;
+    /** Email when no backup succeeds by the time the reported schedule expects one. */
+    onOverdue?: boolean;
+    /** How long after a scheduled run to wait for a successful backup before emailing. */
+    overdueGraceHours?: number;
+};
 export type RepositoryCreateRequestDto = {
     name: string;
     worm: boolean;
@@ -950,24 +961,24 @@ export function getBackupNotifications(opts?: Oazapfts.RequestOpts) {
         ...opts
     }));
 }
-export function updateBackupNotificationDefaults(backupNotificationPreferencesDto: BackupNotificationPreferencesDto, opts?: Oazapfts.RequestOpts) {
+export function updateBackupNotificationDefaults(backupNotificationPreferencesUpdateDto: BackupNotificationPreferencesUpdateDto, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
         data: BackupNotificationSettingsDto;
     }>("/api/notifications/backups/defaults", oazapfts.json({
         ...opts,
         method: "PUT",
-        body: backupNotificationPreferencesDto
+        body: backupNotificationPreferencesUpdateDto
     })));
 }
-export function updateConnectionBackupNotifications(connectionId: string, backupNotificationPreferencesDto: BackupNotificationPreferencesDto, opts?: Oazapfts.RequestOpts) {
+export function updateConnectionBackupNotifications(connectionId: string, backupNotificationPreferencesUpdateDto: BackupNotificationPreferencesUpdateDto, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
         data: BackupNotificationSettingsDto;
     }>(`/api/notifications/backups/connections/${encodeURIComponent(connectionId)}`, oazapfts.json({
         ...opts,
         method: "PUT",
-        body: backupNotificationPreferencesDto
+        body: backupNotificationPreferencesUpdateDto
     })));
 }
 export function resetConnectionBackupNotifications(connectionId: string, opts?: Oazapfts.RequestOpts) {

@@ -55,11 +55,10 @@ const latest = (...dates: (Date | null)[]) => new Date(Math.max(...dates.map((da
 export const overdueReference = ({ scheduleUpdatedAt, lastSuccessfulBackup }: ScheduledRepository) =>
   latest(scheduleUpdatedAt, lastSuccessfulBackup);
 
-const isStillRunning = (repository: ScheduledRepository, reference: Date, now: Date) =>
-  repository.lastBackupStatus === BackupStatus.Incomplete &&
-  repository.lastStarted !== null &&
-  repository.lastStarted > reference &&
-  now.getTime() - repository.lastStarted.getTime() < RUNNING_BACKUP_PATIENCE_MS;
+const isStillRunning = ({ lastBackupStatus, lastStarted }: ScheduledRepository, now: Date) =>
+  lastBackupStatus === BackupStatus.Incomplete &&
+  lastStarted !== null &&
+  now.getTime() - lastStarted.getTime() < RUNNING_BACKUP_PATIENCE_MS;
 
 export const overdueSince = (repository: ScheduledRepository, now: Date): Date | undefined => {
   const reference = overdueReference(repository);
@@ -71,7 +70,7 @@ export const overdueSince = (repository: ScheduledRepository, now: Date): Date |
   const deadline = new Date(
     expected.getTime() + repository.graceSeconds * 1000 + repository.overdueGraceHours * MS_PER_HOUR,
   );
-  if (deadline > now || isStillRunning(repository, reference, now)) {
+  if (deadline > now || isStillRunning(repository, now)) {
     return;
   }
 
@@ -85,7 +84,7 @@ export const overdueCause = (
   const reference = overdueReference(repository);
   const { lastStarted, lastBackup, lastBackupStatus } = repository;
 
-  if (lastBackupStatus === BackupStatus.Incomplete && lastStarted && lastStarted > reference) {
+  if (lastBackupStatus === BackupStatus.Incomplete && lastStarted) {
     return { kind: 'running', startedAt: lastStarted };
   }
   if (lastBackupStatus === BackupStatus.Failed && lastBackup && lastBackup > reference) {

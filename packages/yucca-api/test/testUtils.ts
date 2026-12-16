@@ -410,7 +410,14 @@ export const testUtils = {
 
   setRepositorySchedule: async (
     repositoryId: string,
-    schedule: { cron: string; timezone: string; updatedAt: Date; paused?: boolean; overdueSince?: Date | null },
+    schedule: {
+      cron: string;
+      timezone: string;
+      updatedAt: Date;
+      paused?: boolean;
+      overdueSince?: Date | null;
+      overdueNotifiedAt?: Date | null;
+    },
   ) => {
     const { cron, timezone, paused = false, ...rest } = schedule;
     await getDb()
@@ -454,6 +461,14 @@ export const testUtils = {
         frequency: BackupNotificationFrequency.StatusChange,
         ...preferences,
       })
+      .execute();
+  },
+
+  recordSuccessfulBackup: async (repositoryId: string, at: Date) => {
+    await getDb()
+      .updateTable('repositoryMetrics')
+      .set({ lastBackup: at, lastSuccessfulBackup: at, lastBackupStatus: BackupStatus.Complete })
+      .where('id', '=', repositoryId)
       .execute();
   },
 

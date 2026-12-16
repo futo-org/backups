@@ -21,6 +21,11 @@ const BackupNotificationPreferencesSchema = z
   })
   .meta({ id: 'BackupNotificationPreferencesDto' });
 
+const BackupNotificationPreferencesUpdateSchema = BackupNotificationPreferencesSchema.partial({
+  onOverdue: true,
+  overdueGraceHours: true,
+}).meta({ id: 'BackupNotificationPreferencesUpdateDto' });
+
 const ConnectionBackupNotificationsSchema = z
   .object({
     connectionId: z.string(),
@@ -42,5 +47,5 @@ const BackupNotificationSettingsSchema = z
   })
   .meta({ id: 'BackupNotificationSettingsDto' });
 
-export class BackupNotificationPreferencesDto extends createZodDto(BackupNotificationPreferencesSchema) {}
+export class BackupNotificationPreferencesUpdateDto extends createZodDto(BackupNotificationPreferencesUpdateSchema) {}
 export class BackupNotificationSettingsDto extends createZodDto(BackupNotificationSettingsSchema) {}

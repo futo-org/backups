@@ -5,7 +5,10 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Duration } from 'luxon';
 import { DEFAULT_BACKUP_NOTIFICATIONS } from 'src/constants.js';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
-import { BackupNotificationPreferencesDto, BackupNotificationSettingsDto } from 'src/dto/api/backupNotification.dto.js';
+import {
+  BackupNotificationPreferencesUpdateDto,
+  BackupNotificationSettingsDto,
+} from 'src/dto/api/backupNotification.dto.js';
 import { apiEnv } from 'src/env.api.js';
 import { BackupNotificationRepository } from 'src/repositories/backupNotification.repository.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
@@ -25,7 +28,7 @@ export interface BackupEnd {
   repositoryId: string;
   status: BackupStatus;
   previousStatus: BackupStatus | undefined;
-  overdueSince: Date | undefined;
+  missedBackupAnnounced: boolean;
   finishedAt: Date;
   durationMs: number;
 }
@@ -77,7 +80,10 @@ export class BackupNotificationService {
     };
   }
 
-  async updateDefaults(auth: AuthDto, dto: BackupNotificationPreferencesDto): Promise<BackupNotificationSettingsDto> {
+  async updateDefaults(
+    auth: AuthDto,
+    dto: BackupNotificationPreferencesUpdateDto,
+  ): Promise<BackupNotificationSettingsDto> {
     await this.notifications.saveDefaults(auth.id, dto);
     return this.getSettings(auth);
   }
@@ -85,7 +91,7 @@ export class BackupNotificationService {
   async updateConnection(
     auth: AuthDto,
     connectionId: string,
-    dto: BackupNotificationPreferencesDto,
+    dto: BackupNotificationPreferencesUpdateDto,
   ): Promise<BackupNotificationSettingsDto> {
     await this.ensureConnectionOwned(auth, connectionId);
     await this.notifications.saveConnectionOverride(connectionId, dto);
@@ -110,7 +116,7 @@ export class BackupNotificationService {
     repositoryId,
     status,
     previousStatus,
-    overdueSince,
+    missedBackupAnnounced,
     finishedAt,
     durationMs,
   }: BackupEnd) {
@@ -131,7 +137,7 @@ export class BackupNotificationService {
       frequency: recipient.frequency ?? DEFAULT_BACKUP_NOTIFICATIONS.frequency,
       onOverdue: recipient.onOverdue ?? DEFAULT_BACKUP_NOTIFICATIONS.onOverdue,
     };
-    const resolvesOverdue = overdueSince !== undefined && preferences.onOverdue;
+    const resolvesOverdue = missedBackupAnnounced && preferences.onOverdue;
     const repeated = preferences.frequency === BackupNotificationFrequency.StatusChange && previousStatus === status;
     if (!resolvesOverdue && (!preferences[mapping.enabled] || repeated)) {
       return;

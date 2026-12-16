@@ -89,6 +89,16 @@ describe('overdueSince', () => {
     expect(overdueSince(backup, new Date('2026-12-13T12:00:00Z'))).toEqual(new Date('2026-12-12T11:00:00Z'));
   });
 
+  it('keeps waiting for a running backup after the schedule changes', () => {
+    const backup = repository({
+      lastStarted: new Date('2026-12-10T12:00:00Z'),
+      lastBackupStatus: BackupStatus.Incomplete,
+      scheduleUpdatedAt: new Date('2026-12-10T18:00:00Z'),
+    });
+    expect(overdueSince(backup, new Date('2026-12-13T11:59:00Z'))).toBeUndefined();
+    expect(overdueSince(backup, new Date('2026-12-13T12:00:00Z'))).toEqual(new Date('2026-12-12T11:00:00Z'));
+  });
+
   it('never fires without schedules', () => {
     expect(overdueSince(repository({ schedules: [] }), new Date('2027-01-01T00:00:00Z'))).toBeUndefined();
   });
@@ -102,6 +112,16 @@ describe('overdueCause', () => {
     expect(
       overdueCause(repository({ lastStarted: startedAt, lastBackupStatus: BackupStatus.Incomplete }), none),
     ).toEqual({ kind: 'running', startedAt });
+  });
+
+  it('reports a backup that started before the schedule changed as running', () => {
+    const startedAt = new Date('2026-12-10T12:00:00Z');
+    const backup = repository({
+      lastStarted: startedAt,
+      lastBackupStatus: BackupStatus.Incomplete,
+      scheduleUpdatedAt: new Date('2026-12-10T18:00:00Z'),
+    });
+    expect(overdueCause(backup, none)).toEqual({ kind: 'running', startedAt });
   });
 
   it('reports failures since the last success', () => {

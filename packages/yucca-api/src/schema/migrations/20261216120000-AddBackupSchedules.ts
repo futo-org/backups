@@ -27,6 +27,7 @@ export async function up(db: Kysely<any>): Promise<void> {
   "graceSeconds" integer NOT NULL,
   "updatedAt" timestamp with time zone NOT NULL DEFAULT now(),
   "overdueSince" timestamp with time zone,
+  "overdueNotifiedAt" timestamp with time zone,
   CONSTRAINT "repositorySchedules_repositoryId_fkey" FOREIGN KEY ("repositoryId") REFERENCES "repositories" ("id") ON UPDATE CASCADE ON DELETE CASCADE,
   CONSTRAINT "repositorySchedules_pkey" PRIMARY KEY ("repositoryId")
 );`.execute(db);
