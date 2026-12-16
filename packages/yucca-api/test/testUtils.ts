@@ -461,6 +461,7 @@ export const testUtils = {
         frequency: BackupNotificationFrequency.StatusChange,
         ...preferences,
       })
+      .onConflict((oc) => oc.column('userId').doUpdateSet(preferences))
       .execute();
   },
 

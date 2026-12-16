@@ -93,23 +93,24 @@ export class BackupOverdueService {
 
     for (const repositories of byConnection(await this.schedules.getUnannouncedOverdue())) {
       try {
-        await this.sendOverdueEmail(repositories);
-        await this.schedules.markAnnounced(repositories.map(({ repositoryId }) => repositoryId));
+        if (await this.sendOverdueEmail(repositories)) {
+          await this.schedules.markAnnounced(repositories.map(({ repositoryId }) => repositoryId));
+        }
       } catch (error) {
         this.logger.error(error, 'Failed to send missed backup email');
       }
     }
   }
 
-  private async sendOverdueEmail(repositories: Candidate[]) {
+  private async sendOverdueEmail(repositories: Candidate[]): Promise<boolean> {
     const [{ email, connectionName, onOverdue }] = repositories as [Candidate, ...Candidate[]];
     if (!(onOverdue ?? DEFAULT_BACKUP_NOTIFICATIONS.onOverdue)) {
-      return;
+      return false;
     }
 
     const suppressed = await this.suppressions.reasons(email);
     if (suppressed.includes('bounced') || suppressed.includes('complained')) {
-      return;
+      return false;
     }
 
     const rendered = await renderBackupOverdueEmail({
@@ -136,5 +137,6 @@ export class BackupOverdueService {
       { to: email, tag: 'backup-overdue', ...rendered },
       { idempotencyKey: announcementKey(repositories) },
     );
+    return true;
   }
 }

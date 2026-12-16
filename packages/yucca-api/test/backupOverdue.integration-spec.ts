@@ -3,6 +3,7 @@ import { MetricService } from '@common/server/otel';
 import { jest } from '@jest/globals';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
 import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedule.repository.js';
 import { BackupStatus } from 'src/schema/enum.js';
 import { BackupOverdueService } from 'src/services/worker/backupOverdue.service.js';
@@ -184,7 +185,36 @@ describe('Missed backups (e2e)', () => {
     await markOverdue(deadline);
 
     expect(email.send).not.toHaveBeenCalled();
-    await expect(testUtils.getRepositorySchedule(photos.id)).resolves.toMatchObject({ overdueSince: deadline });
+    await expect(testUtils.getRepositorySchedule(photos.id)).resolves.toMatchObject({
+      overdueSince: deadline,
+      overdueNotifiedAt: null,
+    });
+  });
+
+  it('emails a missed backup once alerts are turned back on', async () => {
+    await testUtils.setBackupNotificationDefaults(owner.user.id, { onOverdue: false, overdueGraceHours: 24 });
+    await scheduleDaily(photos.id);
+    await succeededAt(photos.id);
+    await markOverdue(deadline);
+
+    await testUtils.setBackupNotificationDefaults(owner.user.id, { onOverdue: true, overdueGraceHours: 24 });
+    await markOverdue(new Date(deadline.getTime() + 600_000));
+
+    expect(sent().map(({ subject }) => subject)).toEqual(['Missed backup: Photos']);
+    await expect(testUtils.getRepositorySchedule(photos.id)).resolves.toMatchObject({
+      overdueNotifiedAt: expect.any(Date),
+    });
+  });
+
+  it('leaves a missed backup unannounced for an address that bounced', async () => {
+    await app.get(EmailSuppressionRepository).add('owner@example.com', 'bounced', 'test');
+    await scheduleDaily(photos.id);
+    await succeededAt(photos.id);
+
+    await markOverdue(deadline);
+
+    expect(email.send).not.toHaveBeenCalled();
+    await expect(testUtils.getRepositorySchedule(photos.id)).resolves.toMatchObject({ overdueNotifiedAt: null });
   });
 
   it('applies the grace from the notification settings', async () => {
