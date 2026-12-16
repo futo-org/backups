@@ -3,9 +3,9 @@
   import { page } from "$app/state";
   import { useTicket, useTicketAction } from "$lib/services/ticket.service";
   import { Suspense } from "@futo-org/backups-orchestrator-ui";
+  import FormatBytes from "$lib/components/FormatBytes.svelte";
   import {
     Button,
-    FormatBytes,
     Modal,
     ModalBody,
     ModalFooter,

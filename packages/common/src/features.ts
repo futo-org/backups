@@ -53,6 +53,13 @@ export const FeatureFlags = {
     description: 'Subscribe and pay for storage on the billing page',
     since: '1.35.0',
   },
+  bitUnits: {
+    key: 'bit-units',
+    default: false,
+    stage: 'experimental',
+    description: 'Show storage sizes in bits instead of bytes',
+    since: '1.36.0',
+  },
 } as const satisfies Record<string, FeatureFlagDefinition>;
 
 export type FeatureFlagKey = (typeof FeatureFlags)[keyof typeof FeatureFlags]['key'];

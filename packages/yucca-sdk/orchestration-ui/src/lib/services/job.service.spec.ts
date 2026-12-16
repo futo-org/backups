@@ -180,11 +180,11 @@ describe('getRemainingText', () => {
 });
 
 describe('describeProgress', () => {
-  const MiB = 1024 * 1024;
+  const MB = 1_000_000;
   const uploading = progress({
     percentDone: 0.43,
-    bytesDone: 430 * MiB,
-    totalBytes: 1000 * MiB,
+    bytesDone: 430 * MB,
+    totalBytes: 1000 * MB,
     bytesPerSecond: 15_000_000,
     estimatedEndAt: endingIn(5 * 60_000),
   });
@@ -192,7 +192,7 @@ describe('describeProgress', () => {
   it('describes an upload with its size, speed and time left', () => {
     expect(describeProgress(uploading, now)).toEqual([
       '43%',
-      '430 MiB of 1,000 MiB',
+      '430 MB of 1 GB',
       '120 Mbps',
       'About 5m remaining',
     ]);
@@ -200,7 +200,7 @@ describe('describeProgress', () => {
 
   it('leaves out the percentage and speed when compact', () => {
     expect(describeProgress(uploading, now, true)).toEqual([
-      '430 MiB of 1,000 MiB',
+      '430 MB of 1 GB',
       'About 5m remaining',
     ]);
   });

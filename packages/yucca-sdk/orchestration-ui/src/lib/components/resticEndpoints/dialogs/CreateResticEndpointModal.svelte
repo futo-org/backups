@@ -6,11 +6,11 @@
     useCreateResticEndpoint,
     useResticEndpointRepositories,
   } from "$lib/services/resticEndpoint.service";
+  import { formatBytes } from "$lib/utils/format";
   import {
     Alert,
     Field,
     FormModal,
-    getByteUnitString,
     Input,
     Select,
     Stack,
@@ -47,7 +47,7 @@
     { value: NEW_REPOSITORY, label: $t`Create a new repository` },
     ...repositories.map((repository) => ({
       value: repository.id,
-      label: `${repository.name} · ${repository.connectionName ?? repository.connectionType} · ${getByteUnitString(repository.sizeBytes)}`,
+      label: `${repository.name} · ${repository.connectionName ?? repository.connectionType} · ${formatBytes(repository.sizeBytes)}`,
     })),
   ]);
 

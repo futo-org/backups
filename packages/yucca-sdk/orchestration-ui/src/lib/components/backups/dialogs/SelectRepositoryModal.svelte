@@ -10,9 +10,9 @@
     latestSnapshot,
     sortRestoreCandidates,
   } from "$lib/utils/repository";
+  import FormatBytes from "$lib/components/util/FormatBytes.svelte";
   import {
     Button,
-    FormatBytes,
     HStack,
     Modal,
     ModalBody,

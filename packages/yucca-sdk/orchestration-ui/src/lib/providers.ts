@@ -12,6 +12,8 @@ type GetBillableBytes = () => Promise<number>;
 
 type GetAnnouncements = () => Promise<orchestrationApiClient.AnnouncementDto[]>;
 
+type GetFeatures = () => Promise<Record<string, boolean>>;
+
 export type YuccaProvider = {
   api: YuccaApi;
   host: YuccaHost;
@@ -19,6 +21,7 @@ export type YuccaProvider = {
   getRepositories: GetRepositories;
   getBillableBytes: GetBillableBytes;
   getAnnouncements: GetAnnouncements;
+  getFeatures: GetFeatures;
 };
 
 export type YuccaOptions = {
@@ -65,6 +68,14 @@ const announcementReaders: Record<
   customer: () => readWebAnnouncements,
 };
 
+const featureReaders: Record<YuccaApi, GetFeatures> = {
+  orchestrator: () =>
+    orchestrationApiClient
+      .futoBackupsGetFeatures()
+      .then(({ features }) => features),
+  customer: () => yuccaApiClient.getAuth().then(({ features }) => features),
+};
+
 const KEY = '__yucca_provider__';
 
 export const configureYucca = ({
@@ -85,6 +96,7 @@ export const configureYucca = ({
     getRepositories: repositoryListers[api] as GetRepositories,
     getBillableBytes: billableBytesReaders[api],
     getAnnouncements: announcementReaders[api](host),
+    getFeatures: featureReaders[api],
   };
   (globalThis as any)[KEY] = provider;
   setHost(host);

@@ -10,6 +10,9 @@
   const { children }: Props = $props();
 
   import { queryClient } from "$lib/query-client";
+  import { useFeatures } from "$lib/services/feature.service.svelte";
+
+  useFeatures();
 </script>
 
 <QueryClientProvider client={queryClient}>

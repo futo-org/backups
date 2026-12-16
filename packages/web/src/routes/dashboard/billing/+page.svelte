@@ -293,7 +293,7 @@
       <CardBody>
         <Stack gap={4}>
           <Text fontWeight="bold" class="text-3xl"
-            >{$t`${formatUnitPrice(billing.pricePerTerabyteMonth, billing.currency)} per TiB-month`}</Text
+            >{$t`${formatUnitPrice(billing.pricePerTerabyteMonth, billing.currency)} per TB-month`}</Text
           >
           <Stack gap={2}>
             <Heading tag="h2" size="tiny"
@@ -307,12 +307,12 @@
               </li>
               <li>
                 <Text
-                  >{$t`Except for Immich, each object stored in a backup counts as at least 1 MiB. Backups pack your files into larger objects, so this rarely adds anything.`}</Text
+                  >{$t`Except for Immich, each object stored in a backup counts as at least 1 MB. Backups pack your files into larger objects, so this rarely adds anything.`}</Text
                 >
               </li>
               <li>
                 <Text
-                  >{$t`Each day adds its share of a month: keeping 1 TiB for a whole month (30.44 days on average) is 1 TiB-month.`}</Text
+                  >{$t`Each day adds its share of a month: keeping 1 TB for a whole month (30.44 days on average) is 1 TB-month.`}</Text
                 >
               </li>
               {#if billing.minimumMegabyteMonths > 0}
@@ -329,7 +329,7 @@
               {/if}
               <li>
                 <Text
-                  >{$t`Your bill is your usage in TiB-months multiplied by the price.`}</Text
+                  >{$t`Your bill is your usage in TB-months multiplied by the price.`}</Text
                 >
               </li>
               {#if billing.minimumCharge}

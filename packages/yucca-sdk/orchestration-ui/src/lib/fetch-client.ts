@@ -96,6 +96,12 @@ export type BackendUsageResponseDto = {
     /** Billed bytes across every connection of the connected FUTO Backups account, 0 when none is connected */
     billableBytes: number;
 };
+export type BackendFeaturesResponseDto = {
+    /** Feature flags of the connected FUTO Backups account, empty when none is connected */
+    features: {
+        [key: string]: boolean;
+    };
+};
 export type CreateLocalBackendRequestDto = {
     path: string;
 };
@@ -723,6 +729,17 @@ export function futoBackupsGetUsage(opts?: Oazapfts.RequestOpts) {
         status: 200;
         data: BackendUsageResponseDto;
     }>("/api/futo-backups/backend/usage", {
+        ...opts
+    }));
+}
+/**
+ * Get feature flags
+ */
+export function futoBackupsGetFeatures(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BackendFeaturesResponseDto;
+    }>("/api/futo-backups/backend/features", {
         ...opts
     }));
 }

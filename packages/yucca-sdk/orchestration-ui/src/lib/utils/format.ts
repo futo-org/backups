@@ -1,3 +1,4 @@
+import { isBitUnitsEnabled } from '$lib/services/feature.service.svelte';
 import { Duration } from 'luxon';
 import { gt, msg } from 'svelte-i18n-lingui';
 
@@ -130,3 +131,25 @@ export const humanizeBackupPath = (path: string): string => {
   const label = IMMICH_FOLDER_LABELS[basename];
   return label ? gt(label) : basename;
 };
+
+const byteUnits = ['B', 'kB', 'MB', 'GB', 'TB', 'PB'];
+
+const bitUnits = ['bit', 'kbit', 'Mbit', 'Gbit', 'Tbit', 'Pbit'];
+
+const getDecimalUnitString = (
+  value: number,
+  units: string[],
+  locale?: string,
+) => {
+  const magnitude = Math.min(
+    Math.floor(Math.log10(Math.max(value, 1)) / 3),
+    units.length - 1,
+  );
+  const size = Number((value / 1000 ** magnitude).toFixed(1));
+  return `${size.toLocaleString(locale)} ${units[magnitude]}`;
+};
+
+export const formatBytes = (bytes: number, locale?: string) =>
+  isBitUnitsEnabled()
+    ? getDecimalUnitString(bytes * 8, bitUnits, locale)
+    : getDecimalUnitString(bytes, byteUnits, locale);

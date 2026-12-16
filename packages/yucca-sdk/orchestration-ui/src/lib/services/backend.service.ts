@@ -16,6 +16,7 @@ import {
 } from '$lib/fetch-client';
 import { getProvider } from '$lib/providers';
 import { queryClient } from '$lib/query-client';
+import { invalidateFeatures } from '$lib/services/feature.service.svelte';
 import { onboardingKeys } from '$lib/services/onboarding.service';
 import { repositoryKeys } from '$lib/services/repository.service';
 import { scheduleKeys } from '$lib/services/schedule.service';
@@ -66,6 +67,7 @@ export const useBackendEventHandler = () => {
       );
       void queryClient.invalidateQueries({ queryKey: backendKeys.usage });
       void queryClient.invalidateQueries({ queryKey: repositoryKeys.all });
+      void invalidateFeatures();
     },
     onBackendDelete(event: SocketEvent<{ backendId: string }>) {
       queryClient.setQueryData(
@@ -73,6 +75,7 @@ export const useBackendEventHandler = () => {
         (data: BackendDto[] | undefined) =>
           data?.filter((entry) => entry.id !== event.data.backendId),
       );
+      void invalidateFeatures();
     },
   };
 };
@@ -102,6 +105,7 @@ export const useDeleteBackend = () =>
           queryClient.invalidateQueries({ queryKey: backendKeys.usage }),
           queryClient.invalidateQueries({ queryKey: repositoryKeys.all }),
           queryClient.invalidateQueries({ queryKey: scheduleKeys.all }),
+          invalidateFeatures(),
         ]);
       },
       onError: (error) =>

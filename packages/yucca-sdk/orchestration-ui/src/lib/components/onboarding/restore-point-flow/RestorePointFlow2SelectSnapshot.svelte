@@ -7,9 +7,9 @@
     SnapshotDto,
   } from "$lib/fetch-client";
   import { humanizeBackupPath } from "$lib/utils/format";
+  import FormatBytes from "$lib/components/util/FormatBytes.svelte";
   import {
     Button,
-    FormatBytes,
     HStack,
     Modal,
     ModalBody,

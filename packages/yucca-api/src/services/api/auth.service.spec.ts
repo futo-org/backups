@@ -89,6 +89,7 @@ describe(AuthService.name, () => {
           'immich-database-dump-alert': false,
           families: false,
           billing: false,
+          'bit-units': false,
         },
       });
       expect(mocks.wideContext.addContext).toHaveBeenCalledWith('customerId', mockUser.id);
@@ -112,6 +113,7 @@ describe(AuthService.name, () => {
             'immich-database-dump-alert': false,
             families: false,
             billing: false,
+            'bit-units': false,
           },
         }),
       );
@@ -135,6 +137,7 @@ describe(AuthService.name, () => {
             'immich-database-dump-alert': false,
             families: false,
             billing: false,
+            'bit-units': false,
           },
         }),
       );
@@ -157,6 +160,7 @@ describe(AuthService.name, () => {
             'immich-database-dump-alert': true,
             families: true,
             billing: false,
+            'bit-units': true,
           },
         }),
       );

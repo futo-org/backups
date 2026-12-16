@@ -1,4 +1,4 @@
-import { MIB, SECONDS_PER_MONTH } from 'src/constants.js';
+import { MB, SECONDS_PER_MONTH } from 'src/constants.js';
 import {
   addUtcDays,
   amountForMegabyteMonths,
@@ -12,7 +12,7 @@ const daysPerMonth = SECONDS_PER_MONTH / 86_400;
 
 describe('dayMegabyteMonths', () => {
   it('charges one day of storage as a 30.4375th of a month', () => {
-    expect(dayMegabyteMonths(Math.round(daysPerMonth * 1000) * MIB)).toBe(1000);
+    expect(dayMegabyteMonths(Math.round(daysPerMonth * 1000) * MB)).toBe(1000);
   });
 
   it('returns whole megabyte-months', () => {
@@ -20,15 +20,15 @@ describe('dayMegabyteMonths', () => {
   });
 
   it('loses at most half a megabyte-month a day to rounding', () => {
-    const bytes = 500 * 1024 * MIB + 12_345;
-    const exact = bytes / MIB / daysPerMonth;
+    const bytes = 500 * 1000 * MB + 12_345;
+    const exact = bytes / MB / daysPerMonth;
 
     expect(Math.abs(dayMegabyteMonths(bytes) - exact)).toBeLessThanOrEqual(0.5);
   });
 
   it('rounds storage below half a megabyte-month for the day to nothing', () => {
-    expect(dayMegabyteMonths(15 * MIB)).toBe(0);
-    expect(dayMegabyteMonths(16 * MIB)).toBe(1);
+    expect(dayMegabyteMonths(15 * MB)).toBe(0);
+    expect(dayMegabyteMonths(16 * MB)).toBe(1);
   });
 
   it('treats an empty account as zero', () => {

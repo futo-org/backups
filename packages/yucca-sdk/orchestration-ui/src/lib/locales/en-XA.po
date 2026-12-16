@@ -50,8 +50,12 @@ msgid "{0} pays for your storage. Your backups stay encrypted with your own key,
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "{0} per TiB-month"
+msgid "{0} per TB-month"
 msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+#~ msgid "{0} per TiB-month"
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/usage/+page.svelte
 msgid "{0} to {1}"
@@ -128,7 +132,7 @@ msgstr ""
 msgid "{day} (at default time)"
 msgstr ""
 
-#. Bytes uploaded out of the total, for example 1.2 GiB of 4.8 GiB
+#. Bytes uploaded out of the total, for example 1.2 GB of 4.8 GB
 #: src/lib/utils/backup-status.ts
 msgid "{done} of {total}"
 msgstr ""
@@ -1411,8 +1415,12 @@ msgid "Duration: {duration}"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "Each day adds its share of a month: keeping 1 TiB for a whole month (30.44 days on average) is 1 TiB-month."
+msgid "Each day adds its share of a month: keeping 1 TB for a whole month (30.44 days on average) is 1 TB-month."
 msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+#~ msgid "Each day adds its share of a month: keeping 1 TiB for a whole month (30.44 days on average) is 1 TiB-month."
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "Each day, we count the most storage your backups used that day, after deduplication and compression. If you pay for a family, their backups count too."
@@ -1511,8 +1519,12 @@ msgid "Everything added or changed since {date} will be lost."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "Except for Immich, each object stored in a backup counts as at least 1 MiB. Backups pack your files into larger objects, so this rarely adds anything."
+msgid "Except for Immich, each object stored in a backup counts as at least 1 MB. Backups pack your files into larger objects, so this rarely adds anything."
 msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+#~ msgid "Except for Immich, each object stored in a backup counts as at least 1 MiB. Backups pack your files into larger objects, so this rarely adds anything."
+#~ msgstr ""
 
 #: src/lib/components/backups/ExcludeField.svelte
 #: src/lib/components/backups/ExcludeField.svelte
@@ -4604,8 +4616,12 @@ msgid "Your backups stay yours: they are encrypted with a key only you control, 
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "Your bill is your usage in TiB-months multiplied by the price."
+msgid "Your bill is your usage in TB-months multiplied by the price."
 msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+#~ msgid "Your bill is your usage in TiB-months multiplied by the price."
+#~ msgstr ""
 
 #: ../../web/src/routes/login/invite/+page.svelte
 #~ msgid "Your email isn't part of the beta yet."

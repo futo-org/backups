@@ -13,7 +13,8 @@
     useSchedules,
   } from "$lib/services/schedule.service";
   import { describeSchedule } from "$lib/utils/cron";
-  import { Button, FormatBytes, Icon } from "@immich/ui";
+  import FormatBytes from "$lib/components/util/FormatBytes.svelte";
+  import { Button, Icon } from "@immich/ui";
   import {
     mdiAlert,
     mdiArchiveOutline,

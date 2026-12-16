@@ -15,13 +15,13 @@ import {
 } from '$lib/utils/backup-status';
 import { describe, expect, it } from 'vitest';
 
-const MiB = 1024 * 1024;
+const MB = 1_000_000;
 
 const progress = (overrides: Partial<JobProgressDto> = {}): JobProgressDto => ({
   percentDone: 0.43,
   scanning: false,
-  bytesDone: 430 * MiB,
-  totalBytes: 1000 * MiB,
+  bytesDone: 430 * MB,
+  totalBytes: 1000 * MB,
   bytesPerSecond: 15_000_000,
   currentFiles: [],
   ...overrides,
@@ -249,12 +249,12 @@ describe('getRunningBadgeText', () => {
 
 describe('formatTransferred', () => {
   it('shows the bytes uploaded out of the total', () => {
-    expect(formatTransferred(progress())).toBe('430 MiB of 1,000 MiB');
+    expect(formatTransferred(progress())).toBe('430 MB of 1 GB');
   });
 
   it('shows only the bytes uploaded once the total is unknown', () => {
     expect(formatTransferred(progress({ totalBytes: undefined }))).toBe(
-      '430 MiB',
+      '430 MB',
     );
   });
 });
