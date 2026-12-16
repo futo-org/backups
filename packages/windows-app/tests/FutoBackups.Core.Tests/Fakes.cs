@@ -140,6 +140,17 @@ public sealed class FakeApi : IYuccaRepositoryApi
         Logs.Add(log);
         return Task.CompletedTask;
     }
+
+    public List<(string RepositoryId, ScheduleReport Report)> Schedules { get; } = [];
+
+    public bool FailSchedules { get; set; }
+
+    public Task ReportScheduleAsync(string repositoryId, ScheduleReport report, CancellationToken cancellation = default)
+    {
+        if (FailSchedules) return Task.FromException(new HttpRequestException("unreachable"));
+        Schedules.Add((repositoryId, report));
+        return Task.CompletedTask;
+    }
 }
 
 public sealed class EngineFixture

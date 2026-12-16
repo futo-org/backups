@@ -162,4 +162,19 @@ public class ScheduleTests
         Assert.Equal(At(Paris, 2026, 6, 11, 3), schedule.NextRun(At(Paris, 2026, 6, 10, 3, 5), now, Paris));
         Assert.True(schedule.IsDue(At(Paris, 2026, 6, 8, 3), now, Paris));
     }
+
+    public static TheoryData<Schedule, string?> CronEquivalents => new()
+    {
+        { Schedule.Manual, null },
+        { Schedule.Hourly, "0 * * * *" },
+        { Schedule.Daily(12, 5), "5 12 * * *" },
+        { Schedule.Weekly(DayOfWeek.Sunday, 3, 30), "30 3 * * 0" },
+        { Schedule.Weekly(DayOfWeek.Saturday, 23, 59), "59 23 * * 6" },
+        { Schedule.Custom(" 17 4 * * 4 "), "17 4 * * 4" },
+    };
+
+    [Theory]
+    [MemberData(nameof(CronEquivalents))]
+    public void MapsEachScheduleToTheCronExpressionItRunsOn(Schedule schedule, string? expected) =>
+        Assert.Equal(expected, schedule.CronEquivalent);
 }

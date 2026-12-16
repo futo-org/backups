@@ -29,6 +29,9 @@ public sealed partial class BackupEngine : IBackupEngine
     private ISupportLogSink? support;
     private bool? futoRestic;
     private IResticProxyHandle? liveProxy;
+    private ReportedSchedule? reportedSchedule;
+
+    private sealed record ReportedSchedule(Uri ServerUrl, string RepositoryId, ScheduleReport Report);
 
     public BackupEngine(EngineEnvironment environment)
     {
@@ -60,6 +63,23 @@ public sealed partial class BackupEngine : IBackupEngine
         }
         catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException)
         {
+        }
+    }
+
+    public async Task ReportScheduleAsync(AppConfig config, TimeZoneInfo zone, CancellationToken cancellation = default)
+    {
+        if (config.RepositoryId is not { } repositoryId || Environment.Secrets.Get(SecretKey.AccessToken) is not { } token || ScheduleReport.For(config, zone) is not { } report) return;
+        var reported = new ReportedSchedule(config.ServerUrl, repositoryId, report);
+        lock (gate)
+        {
+            if (reported == reportedSchedule) return;
+        }
+
+        var server = await ServerInfoAsync(config.ServerUrl, cancellation);
+        await Environment.MakeApi(server.ApiRoot, token).ReportScheduleAsync(repositoryId, report, cancellation);
+        lock (gate)
+        {
+            reportedSchedule = reported;
         }
     }
 

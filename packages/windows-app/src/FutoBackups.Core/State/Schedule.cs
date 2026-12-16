@@ -68,6 +68,16 @@ public sealed record Schedule(
         _ => string.Format(CultureInfo.CurrentCulture, Text.ScheduleEveryWeekdayAt, Format.Culture.DateTimeFormat.GetDayName(Weekday), TimeText),
     };
 
+    [JsonIgnore]
+    public string? CronEquivalent => Kind switch
+    {
+        ScheduleKind.Manual => null,
+        ScheduleKind.Hourly => "0 * * * *",
+        ScheduleKind.Daily => string.Create(CultureInfo.InvariantCulture, $"{Minute} {Hour} * * *"),
+        ScheduleKind.Weekly => string.Create(CultureInfo.InvariantCulture, $"{Minute} {Hour} * * {(int)Weekday}"),
+        _ => Cron?.Trim(),
+    };
+
     private string TimeText => Format.Time(DateTimeOffset.Now.Date.AddHours(Hour).AddMinutes(Minute));
 
     public DateTimeOffset? NextRun(DateTimeOffset? lastRun, DateTimeOffset now, TimeZoneInfo zone)

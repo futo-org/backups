@@ -141,6 +141,8 @@ public class AppModelTests
         public Task<long?> RepositorySizeAsync(AppConfig config, CancellationToken cancellation = default) => Task.FromResult(LocalSize);
 
         public Task UpdateThrottleAsync(Throttle throttle) => Task.CompletedTask;
+
+        public Task ReportScheduleAsync(AppConfig config, TimeZoneInfo zone, CancellationToken cancellation = default) => Task.CompletedTask;
     }
 
     private sealed class RefusingDeleteStore(ISecretStore inner) : ISecretStore

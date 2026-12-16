@@ -430,4 +430,44 @@ public class BackupEngineTests
         public CloudOnlySkip? Scan(IReadOnlyList<string> folders, IReadOnlyList<string> excludes, CancellationToken cancellation) =>
             throw new IOException("The device is not ready.");
     }
+
+    private static readonly TimeZoneInfo Paris = TimeZoneInfo.FindSystemTimeZoneById("Europe/Paris");
+
+    [Fact]
+    public async Task ReportsTheScheduleOnceUntilItChanges()
+    {
+        var fixture = new EngineFixture();
+        var config = EngineFixture.Config;
+
+        await fixture.Engine.ReportScheduleAsync(config, Paris, TestContext.Current.CancellationToken);
+        await fixture.Engine.ReportScheduleAsync(config, Paris, TestContext.Current.CancellationToken);
+        await fixture.Engine.ReportScheduleAsync(config with { SchedulePaused = true }, Paris, TestContext.Current.CancellationToken);
+
+        Assert.Equal([false, true], fixture.Api.Schedules.Select(schedule => schedule.Report.Paused));
+        Assert.All(fixture.Api.Schedules, schedule => Assert.Equal("repo-1", schedule.RepositoryId));
+    }
+
+    [Fact]
+    public async Task ReportsTheScheduleAgainAfterAFailure()
+    {
+        var fixture = new EngineFixture();
+        fixture.Api.FailSchedules = true;
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => fixture.Engine.ReportScheduleAsync(EngineFixture.Config, Paris, TestContext.Current.CancellationToken));
+        fixture.Api.FailSchedules = false;
+        await fixture.Engine.ReportScheduleAsync(EngineFixture.Config, Paris, TestContext.Current.CancellationToken);
+
+        Assert.Single(fixture.Api.Schedules);
+    }
+
+    [Fact]
+    public async Task ReportsNothingWithoutARepositoryOrASession()
+    {
+        var fixture = new EngineFixture();
+        await fixture.Engine.ReportScheduleAsync(EngineFixture.Config with { RepositoryId = null }, Paris, TestContext.Current.CancellationToken);
+        fixture.Secrets.Delete(SecretKey.AccessToken);
+        await fixture.Engine.ReportScheduleAsync(EngineFixture.Config, Paris, TestContext.Current.CancellationToken);
+
+        Assert.Empty(fixture.Api.Schedules);
+    }
 }

@@ -381,11 +381,27 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         }
     }
 
+    private static async Task ReportScheduleAsync(IBackupEngine engine, AppConfig snapshot)
+    {
+        try
+        {
+            await engine.ReportScheduleAsync(snapshot, TimeZoneInfo.Local);
+        }
+        catch (Exception)
+        {
+        }
+    }
+
     public void Tick()
     {
         Machine = platform.Machine();
         RecomputeNextRun();
         RefreshAnnouncementsWhenDue();
+        if (!shuttingDown && engine is not null && HasSession)
+        {
+            _ = ReportScheduleAsync(engine, Config);
+        }
+
         if (shuttingDown || engine is null || Config.RepositoryId is null || Config.Folders.Count == 0 || operationTask is not null || Config.SchedulePaused)
         {
             ShowWaiting([]);
