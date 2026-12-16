@@ -12,6 +12,7 @@ import {
   listConnections,
   refreshSupportLogSessionToken,
   RepositoryCreateRequestDto,
+  RepositoryScheduleRequestDto,
   RepositoryUpdateRequestDto,
   submitMetricBackupEnd,
   submitMetricBackupStart,
@@ -21,6 +22,7 @@ import {
   TicketCreateRequestDto,
   TicketCreateResponseDto,
   updateRepository,
+  updateRepositorySchedule,
 } from '@futo-org/backups-api-client';
 import { BackendType, CookieName } from '../enum.js';
 import type { TrafficCounter } from '../proxy/resticProxy.js';
@@ -229,6 +231,10 @@ export class YuccaBackend extends Backend {
     this.submit('Failed to submit repository size metric', (options) =>
       submitMetricRepositorySize(id, { sizeBytes }, options),
     );
+  }
+
+  async reportSchedule(id: string, schedule: RepositoryScheduleRequestDto): Promise<void> {
+    await this.request((options) => updateRepositorySchedule(id, schedule, options));
   }
 
   submitStructuredLog(summary: string, data: object) {

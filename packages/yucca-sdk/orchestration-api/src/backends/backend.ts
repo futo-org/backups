@@ -4,6 +4,7 @@ import {
   RepositoryCreateResponseDto,
   RepositoryGetResponseDto,
   RepositoryListResponseDto,
+  RepositoryScheduleRequestDto,
   RepositoryUpdateRequestDto,
   RepositoryUpdateResponseDto,
   TicketCreateRequestDto,
@@ -39,5 +40,6 @@ export abstract class Backend {
   abstract submitMetricBackupStart(id: string): void;
   abstract submitMetricBackupEnd(id: string, status: BackupStatus, durationMs: number): void;
   abstract submitMetricRepositorySize(id: string, size: number): void;
+  abstract reportSchedule(id: string, schedule: RepositoryScheduleRequestDto): Promise<void>;
   abstract submitStructuredLog(summary: string, data: object): void;
 }

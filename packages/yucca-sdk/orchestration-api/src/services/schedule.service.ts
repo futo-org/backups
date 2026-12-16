@@ -1,7 +1,8 @@
+import type { RepositoryScheduleRequestDto } from '@futo-org/backups-api-client';
 import { BadRequestException, BeforeApplicationShutdown, Injectable, NotFoundException } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { CronJob, CronTime } from 'cron';
-import { Updateable } from 'kysely';
+import { Selectable, Updateable } from 'kysely';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   ScheduleCreateRequestDto,
@@ -20,6 +21,7 @@ import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.
 import { RepositoryRepository } from '../repositories/repository.repository.js';
 import { RepositoryIntegrationImmichRepository } from '../repositories/repositoryIntegrationImmich.repository.js';
 import { ScheduleRepository } from '../repositories/schedule.repository.js';
+import { RepositoryTable } from '../schema/tables/repository.table.js';
 import { ScheduleTable } from '../schema/tables/schedule.table.js';
 import { getResumeDelay, RESUME_HISTORY_LIMIT } from '../utils/backupResume.js';
 import { TelemetryService } from './telemetry.service.js';
@@ -42,6 +44,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
   private readonly cronJobs = new Set<string>();
   private cronSync: Promise<void> = Promise.resolve();
   private readonly pendingResumes = new Map<string, NodeJS.Timeout>();
+  private readonly reportedSchedules = new Map<string, string>();
 
   beforeApplicationShutdown() {
     for (const timer of this.pendingResumes.values()) {
@@ -121,6 +124,68 @@ export class ScheduleService implements BeforeApplicationShutdown {
     }
   }
 
+  async reportSchedules() {
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!this.moduleConfig.hasLock() || !timezone) {
+      return;
+    }
+
+    try {
+      const schedules = await this.schedule.getAll();
+      for (const repository of await this.repository.getAll()) {
+        await this.reportSchedule(repository, schedules, timezone);
+      }
+    } catch (error) {
+      this.telemetry.submitStructuredLog('Failed to report backup schedules', { error });
+    }
+  }
+
+  private async reportSchedule(
+    repository: Selectable<RepositoryTable>,
+    schedules: Awaited<ReturnType<ScheduleRepository['getAll']>>,
+    timezone: string,
+  ) {
+    const report = await this.toScheduleReport(repository, schedules, timezone);
+    const key = `${repository.backendId}/${repository.remoteId}`;
+    const fingerprint = JSON.stringify(report);
+    if (this.reportedSchedules.get(key) === fingerprint) {
+      return;
+    }
+
+    const result = await this.backend.getBackend(repository.backendId);
+    if (!result?.backend.isMetricsCapable() || result.backend.isSignedOut()) {
+      return;
+    }
+
+    try {
+      await result.backend.reportSchedule(repository.remoteId, report);
+      this.reportedSchedules.set(key, fingerprint);
+    } catch (error) {
+      this.telemetry.submitStructuredLog('Failed to report backup schedule', { repositoryId: repository.id, error });
+    }
+  }
+
+  private async toScheduleReport(
+    repository: Selectable<RepositoryTable>,
+    schedules: Awaited<ReturnType<ScheduleRepository['getAll']>>,
+    timezone: string,
+  ): Promise<RepositoryScheduleRequestDto> {
+    if (repository.restoreOnly) {
+      return { schedules: [], paused: false };
+    }
+
+    const linked = schedules.filter(({ repositories }) => repositories.includes(repository.id));
+    const active = linked.filter(({ paused }) => !paused);
+    const reported = active.length > 0 ? active : linked;
+
+    return {
+      schedules: await Promise.all(
+        reported.map(async ({ cron }) => ({ cron: await this.resolveCron(cron), timezone })),
+      ),
+      paused: linked.length > 0 && active.length === 0,
+    };
+  }
+
   async bootstrap() {
     for (const id of this.cronJobs) {
       this.schedulerRegistry.deleteCronJob(id);
@@ -164,11 +229,16 @@ export class ScheduleService implements BeforeApplicationShutdown {
       for (const { id, cron, paused } of schedules) {
         await this.registerCronJob(id, cron, paused);
       }
+
+      await this.reportSchedules();
     });
   }
 
   private syncCronJob(id: string) {
-    return this.enqueueCronSync(() => this.applyCronJob(id));
+    return this.enqueueCronSync(async () => {
+      await this.applyCronJob(id);
+      await this.reportSchedules();
+    });
   }
 
   private enqueueCronSync(sync: () => Promise<void>) {
@@ -346,6 +416,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
     });
 
     await this.createCronJob(id, dto.cron, schedule.paused);
+    await this.reportSchedules();
 
     return {
       schedule,
@@ -432,6 +503,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
     });
 
     await this.updateCronJob(scheduleId, schedule.cron, schedule.paused);
+    await this.reportSchedules();
 
     return {
       schedule,
@@ -456,5 +528,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
       type: 'ScheduleDelete',
       scheduleId,
     });
+
+    await this.reportSchedules();
   }
 }

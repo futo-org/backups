@@ -2,7 +2,8 @@ import { jest } from '@jest/globals';
 
 jest.unstable_mockModule('@futo-org/backups-api-client', () => import('../../test/mocks/yucca-api-client.js'));
 
-const { createResticUrl, getAuth, getRepositories, submitStructuredLog } = await import('@futo-org/backups-api-client');
+const { createResticUrl, getAuth, getRepositories, submitStructuredLog, updateRepositorySchedule } =
+  await import('@futo-org/backups-api-client');
 const { BackendType } = await import('../enum.js');
 const { ResticProxy } = await import('../proxy/resticProxy.js');
 const { ResticProxyPool } = await import('../proxy/resticProxyPool.js');
@@ -105,6 +106,25 @@ describe(YuccaBackend.name, () => {
 
       await expect(backend.getRepositories()).rejects.toMatchObject({ status: 503 });
       expect(backend.isSignedOut()).toBe(false);
+    });
+  });
+
+  describe('reportSchedule', () => {
+    it('sends the schedule for the remote repository', async () => {
+      const schedule = { schedules: [{ cron: '0 3 * * *', timezone: 'Europe/Paris' }], paused: false };
+
+      await newBackend('scheduled').reportSchedule('remote-id', schedule);
+
+      expect(updateRepositorySchedule).toHaveBeenCalledWith('remote-id', schedule, expect.anything());
+    });
+
+    it('fails once FUTO Backups rejects the session', async () => {
+      jest.spyOn(LoggingRepository.prototype, 'warn').mockImplementation(() => {});
+      jest.mocked(updateRepositorySchedule).mockRejectedValueOnce(unauthorized);
+
+      await expect(
+        newBackend('revoked-schedule').reportSchedule('remote-id', { schedules: [], paused: false }),
+      ).rejects.toThrow(CloudSignedOutError);
     });
   });
 
