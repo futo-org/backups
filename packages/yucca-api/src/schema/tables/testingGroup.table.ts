@@ -18,6 +18,9 @@ export class TestingGroupTable {
   @Column({ array: true, default: () => "'{}'" })
   flags!: Generated<string[]>;
 
+  @Column({ type: 'boolean', default: () => 'false' })
+  discordTesterRole!: Generated<boolean>;
+
   @Column({ type: 'timestamp with time zone', default: () => 'now()' })
   createdAt!: Generated<Date>;
 

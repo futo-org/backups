@@ -403,6 +403,60 @@ export class DiscordRepository {
     });
   }
 
+  async listUngrantedTesters(): Promise<string[]> {
+    const testers = await this.db
+      .selectFrom('discordLinks')
+      .innerJoin('users', 'users.id', 'discordLinks.userId')
+      .select('discordLinks.discordUserId')
+      .where('discordLinks.testerRoleGrantedAt', 'is', null)
+      .where('users.disabled', '=', false)
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('testingGroupMembers')
+            .innerJoin('testingGroups', 'testingGroups.id', 'testingGroupMembers.testingGroupId')
+            .whereRef('testingGroupMembers.userId', '=', 'discordLinks.userId')
+            .where('testingGroups.discordTesterRole', '=', true),
+        ),
+      )
+      .orderBy('discordLinks.discordUserId')
+      .execute();
+    return testers.map(({ discordUserId }) => discordUserId);
+  }
+
+  async listUnwelcomedTesters(): Promise<string[]> {
+    const testers = await this.db
+      .selectFrom('discordLinks')
+      .innerJoin('users', 'users.id', 'discordLinks.userId')
+      .select('discordLinks.discordUserId')
+      .where('discordLinks.testerRoleGrantedAt', 'is not', null)
+      .where('discordLinks.testerWelcomedAt', 'is', null)
+      .where('users.disabled', '=', false)
+      .orderBy('discordLinks.discordUserId')
+      .execute();
+    return testers.map(({ discordUserId }) => discordUserId);
+  }
+
+  async markTesterRoleGranted(discordUserId: string, needsWelcome: boolean): Promise<void> {
+    const now = new Date();
+    await this.db
+      .updateTable('discordLinks')
+      .set({ testerRoleGrantedAt: now, testerWelcomedAt: needsWelcome ? null : now })
+      .where('discordUserId', '=', discordUserId)
+      .where('testerRoleGrantedAt', 'is', null)
+      .execute();
+  }
+
+  async markTesterWelcomed(discordUserId: string): Promise<void> {
+    await this.db
+      .updateTable('discordLinks')
+      .set({ testerWelcomedAt: new Date() })
+      .where('discordUserId', '=', discordUserId)
+      .where('testerRoleGrantedAt', 'is not', null)
+      .where('testerWelcomedAt', 'is', null)
+      .execute();
+  }
+
   async listTicketFeatureGrants(flag: string): Promise<string[]> {
     const grants = await this.db
       .selectFrom('discordTicketFeatureGrants')

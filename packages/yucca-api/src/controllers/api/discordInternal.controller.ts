@@ -25,9 +25,11 @@ import {
   DiscordLinkRequestCreateDto,
   DiscordLinkRequestCreatedDto,
   DiscordLinkUsernameUpdateDto,
+  DiscordPendingTestersDto,
   DiscordSupportModeDto,
   DiscordSupportModeEnableDto,
   DiscordSupportModeTicketListDto,
+  DiscordTesterGrantDto,
   DiscordTicketCreateDto,
   DiscordTicketDto,
   DiscordTicketListDto,
@@ -89,6 +91,26 @@ export class DiscordInternalController {
   @Post('/invites')
   createInvite(@Body() dto: DiscordInviteCreateDto): Promise<DiscordInviteCreatedDto> {
     return this.discord.createInvite(dto);
+  }
+
+  @Get('/testers/pending')
+  listPendingTesters(): Promise<DiscordPendingTestersDto> {
+    return this.discord.listPendingTesters();
+  }
+
+  @Put('/testers/:discordUserId/granted')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  markTesterRoleGranted(
+    @Param('discordUserId') discordUserId: string,
+    @Body() dto: DiscordTesterGrantDto,
+  ): Promise<void> {
+    return this.discord.markTesterRoleGranted(discordUserId, dto);
+  }
+
+  @Put('/testers/:discordUserId/welcomed')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  markTesterWelcomed(@Param('discordUserId') discordUserId: string): Promise<void> {
+    return this.discord.markTesterWelcomed(discordUserId);
   }
 
   @Get('/users/:userId/summary')

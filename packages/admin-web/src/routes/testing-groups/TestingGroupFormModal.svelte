@@ -7,7 +7,7 @@
     type TestingGroupDto,
   } from '$lib/api/fetch-client';
   import { handleError } from '$lib/utils/handle-error';
-  import { Field, FormModal, Input, MultiSelect, Select } from '@immich/ui';
+  import { Field, FormModal, Input, MultiSelect, Select, Switch } from '@immich/ui';
   import { mdiFlaskOutline } from '@mdi/js';
   import { onMount, untrack } from 'svelte';
 
@@ -21,6 +21,7 @@
   let description = $state(untrack(() => group?.description ?? ''));
   let stage = $state<string>(untrack(() => group?.stage ?? NO_STAGE));
   let flags = $state<string[]>(untrack(() => [...(group?.flags ?? [])]));
+  let discordTesterRole = $state(untrack(() => group?.discordTesterRole ?? false));
   let registry = $state<FeatureFlagDefDto[]>([]);
 
   onMount(async () => {
@@ -53,6 +54,7 @@
       description: description.trim() || null,
       stage: stage === NO_STAGE ? null : (stage as TestingGroupDto['stage']),
       flags,
+      discordTesterRole,
     };
     try {
       const response = group ? await updateTestingGroup(group.id, body) : await createTestingGroup(body);
@@ -90,6 +92,12 @@
       description="Granted on top of the stage. Pick a stage, flags, or both. A per-user override still wins."
     >
       <MultiSelect options={flagOptions} bind:values={flags} placeholder="No specific flags" />
+    </Field>
+    <Field
+      label="Discord tester role"
+      description="The bot gives members with a linked Discord account the FUTO Backups Testers role. It never removes the role."
+    >
+      <Switch bind:checked={discordTesterRole} />
     </Field>
   </div>
 </FormModal>

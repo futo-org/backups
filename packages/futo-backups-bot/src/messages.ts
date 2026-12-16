@@ -82,6 +82,25 @@ export const Messages = {
     `FUTO Backups customer? Claim your role to unlock${chatChannelId ? ` <#${chatChannelId}>` : ' the customer chat'}.`,
   claimPromptButton: 'Claim your role',
 
+  testerWelcomes: [
+    (who: string) => `${who} wants to find some bugs 🐛`,
+    (who: string) => `${who} just joined the bug hunt 🔍`,
+    (who: string) => `${who} is here to break things, on purpose this time 🔨`,
+    (who: string) => `Everyone, say hi to ${who}, our newest tester 🧪`,
+    (who: string) => `A wild tester appears: ${who} 🌿`,
+    (who: string) => `${who} smells a bug somewhere around here 🐞`,
+    (who: string) => `${who} is now licensed to poke at the shiny new stuff ✨`,
+    (who: string) => `Hide your bugs, ${who} is testing now 🔦`,
+  ],
+  testerGroupWelcomes: [
+    (who: string) => `${who} want to find some bugs 🐛`,
+    (who: string) => `${who} just joined the bug hunt 🔍`,
+    (who: string) => `${who} are here to break things, on purpose this time 🔨`,
+    (who: string) => `Everyone, say hi to ${who}, our newest testers 🧪`,
+    (who: string) => `A wild pack of testers appears: ${who} 🌿`,
+    (who: string) => `Hide your bugs, ${who} are testing now 🔦`,
+  ],
+
   inviteStaffOnly: 'Only staff can send beta invites.',
   invitePickOne: 'Pick either a user to DM or a channel to post in.',
   inviteLimitRequired: 'Set a limit when posting invites to a channel.',

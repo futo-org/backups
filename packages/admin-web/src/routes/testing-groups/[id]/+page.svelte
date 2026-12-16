@@ -200,6 +200,8 @@
               <Text size="small" color="muted" inline>No registered flag matches.</Text>
             {/each}
           </dd>
+          <dt class="text-gray-500 dark:text-gray-400">Discord tester role</dt>
+          <dd>{group.discordTesterRole ? 'Granted to linked members' : 'Not granted'}</dd>
           <dt class="text-gray-500 dark:text-gray-400">Members</dt>
           <dd>{formatNumber(group.memberCount)}</dd>
           <dt class="text-gray-500 dark:text-gray-400">Created</dt>

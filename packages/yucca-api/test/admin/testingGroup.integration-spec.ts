@@ -131,6 +131,24 @@ describe('TestingGroupController (e2e)', () => {
         expect.objectContaining({ stage: null, flags: ['families'], grantedFlags: ['families'] }),
       );
     });
+
+    it('toggles the Discord tester role and keeps it when other fields change', async () => {
+      const group = await createGroup();
+      expect(group.discordTesterRole).toBe(false);
+
+      await api()
+        .patch(`/api/testing-groups/${group.id}`)
+        .set('Cookie', authCookie)
+        .send({ discordTesterRole: true })
+        .expect(200);
+      const { body } = await api()
+        .patch(`/api/testing-groups/${group.id}`)
+        .set('Cookie', authCookie)
+        .send({ name: 'Renamed' })
+        .expect(200);
+
+      expect(body.group).toEqual(expect.objectContaining({ name: 'Renamed', discordTesterRole: true }));
+    });
   });
 
   describe('members', () => {
