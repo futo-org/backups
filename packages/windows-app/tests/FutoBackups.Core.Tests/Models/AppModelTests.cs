@@ -141,6 +141,16 @@ public class AppModelTests
         public Task<long?> RepositorySizeAsync(AppConfig config, CancellationToken cancellation = default) => Task.FromResult(LocalSize);
 
         public Task UpdateThrottleAsync(Throttle throttle) => Task.CompletedTask;
+
+        public List<AppConfig> ScheduleReports { get; } = [];
+
+        public TaskCompletionSource? HoldScheduleReports { get; set; }
+
+        public async Task ReportScheduleAsync(AppConfig config, TimeZoneInfo zone, CancellationToken cancellation = default)
+        {
+            ScheduleReports.Add(config);
+            if (HoldScheduleReports is { } hold) await hold.Task;
+        }
     }
 
     private sealed class RefusingDeleteStore(ISecretStore inner) : ISecretStore
@@ -378,6 +388,35 @@ public class AppModelTests
     }
 
     private static readonly Snapshot Snapshot = new("snap-1", "snap-1", DateTimeOffset.Parse("2026-11-20T12:00:00Z", CultureInfo.InvariantCulture), [@"C:\Users\test\Documents"], "test-pc", [], null, null, null);
+
+    [Fact]
+    public async Task PausingOrSwitchingToManualReportsTheScheduleRightAway()
+    {
+        var world = new World();
+        var model = await world.SignedInAsync();
+
+        model.SetSchedulePaused(true);
+        Assert.True(world.Engine.ScheduleReports[^1].SchedulePaused);
+        model.SetSchedule(Schedule.Manual);
+        Assert.Equal(Schedule.Manual, world.Engine.ScheduleReports[^1].Schedule);
+    }
+
+    [Fact]
+    public async Task ShuttingDownWaitsForThePendingScheduleReport()
+    {
+        var world = new World();
+        var model = await world.SignedInAsync();
+        var hold = new TaskCompletionSource();
+        world.Engine.HoldScheduleReports = hold;
+
+        model.SetSchedulePaused(true);
+        var shutdown = model.ShutDownAsync();
+        Assert.False(shutdown.IsCompleted);
+        hold.SetResult();
+        await shutdown;
+
+        Assert.True(world.Engine.ScheduleReports[^1].SchedulePaused);
+    }
 
     [Fact]
     public async Task ABackupThatFailsAtOnceLeavesTheAppReadyForTheNextOne()

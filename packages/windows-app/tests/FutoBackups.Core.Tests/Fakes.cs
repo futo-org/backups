@@ -140,6 +140,19 @@ public sealed class FakeApi : IYuccaRepositoryApi
         Logs.Add(log);
         return Task.CompletedTask;
     }
+
+    public List<(string RepositoryId, ScheduleReport Report)> Schedules { get; } = [];
+
+    public bool FailSchedules { get; set; }
+
+    public TaskCompletionSource? HoldSchedules { get; set; }
+
+    public async Task ReportScheduleAsync(string repositoryId, ScheduleReport report, CancellationToken cancellation = default)
+    {
+        if (HoldSchedules is { } hold) await hold.Task;
+        if (FailSchedules) throw new HttpRequestException("unreachable");
+        Schedules.Add((repositoryId, report));
+    }
 }
 
 public sealed class EngineFixture
@@ -152,6 +165,8 @@ public sealed class EngineFixture
 
     public FakeApi Api { get; } = new();
 
+    public List<string> ApiTokens { get; } = [];
+
     public InMemorySecretStore Secrets { get; } = new(new() { [SecretKey.AccessToken] = "token", [SecretKey.MasterKey] = MasterKey });
 
     public BackupEngine Engine { get; }
@@ -161,7 +176,11 @@ public sealed class EngineFixture
         Engine = new BackupEngine(new EngineEnvironment(
             Secrets,
             (_, _) => Task.FromResult(new ServerInfo(new Uri("https://api.example/"), 16, "8")),
-            (_, _) => Api,
+            (_, token) =>
+            {
+                ApiTokens.Add(token);
+                return Api;
+            },
             Restic,
             Proxy,
             Path.GetTempPath(),

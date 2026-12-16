@@ -299,6 +299,8 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
 
     public Task UpdateThrottleAsync(Throttle throttle) => Task.CompletedTask;
 
+    public Task ReportScheduleAsync(AppConfig config, TimeZoneInfo zone, CancellationToken cancellation = default) => Task.CompletedTask;
+
     private async Task<IReadOnlyList<string>> SimulateRestoreAsync(IReadOnlyList<string> targets, Action<EngineActivity> onActivity, CancellationToken cancellation)
     {
         if (++restores % 2 == 0)

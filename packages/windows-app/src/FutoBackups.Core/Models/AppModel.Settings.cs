@@ -98,6 +98,7 @@ public sealed partial class AppModel
         if (schedule == Config.Schedule) return;
         UpdateConfig(config => config with { Schedule = schedule, ScheduleAnchor = DateTimeOffset.Now });
         RecomputeNextRun();
+        ReportSchedule();
         Report("Updated schedule", new() { ["schedule"] = ScheduleDescription(schedule) });
     }
 
@@ -106,6 +107,7 @@ public sealed partial class AppModel
         if (paused == Config.SchedulePaused) return;
         UpdateConfig(config => config with { SchedulePaused = paused, ScheduleAnchor = paused ? config.ScheduleAnchor : DateTimeOffset.Now });
         RecomputeNextRun();
+        ReportSchedule();
         Report(paused ? "Paused schedule" : "Resumed schedule");
     }
 

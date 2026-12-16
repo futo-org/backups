@@ -40,6 +40,8 @@ public interface IYuccaRepositoryApi
     Task SubmitRepositorySizeAsync(string repositoryId, long sizeBytes, CancellationToken cancellation = default);
 
     Task SubmitStructuredLogAsync(StructuredLog log, CancellationToken cancellation = default);
+
+    Task ReportScheduleAsync(string repositoryId, ScheduleReport report, CancellationToken cancellation = default);
 }
 
 public interface IAccountApi
@@ -182,6 +184,14 @@ public sealed class YuccaClient(Uri apiRoot, HttpClient http, string? accessToke
 
     public Task SubmitStructuredLogAsync(StructuredLog log, CancellationToken cancellation = default) =>
         api.SubmitStructuredLogAsync(new SubmitStructuredLogRequestDto { Summary = log.Summary, Data = log.Data.ToDictionary(entry => entry.Key, entry => entry.Value!) }, cancellation);
+
+    public Task ReportScheduleAsync(string repositoryId, ScheduleReport report, CancellationToken cancellation = default) =>
+        api.UpdateRepositoryScheduleAsync(repositoryId, new RepositoryScheduleRequestDto
+        {
+            Schedules = [.. report.Schedules.Select(schedule => new BackupScheduleDto { Cron = schedule.Cron, Timezone = schedule.Timezone })],
+            Paused = report.Paused,
+            GraceSeconds = report.GraceSeconds,
+        }, cancellation);
 
     private static RemoteRepository Repository(RepositoryWithMetricsDto repository) =>
         new(repository.Id, repository.Name, repository.Worm, repository.ConnectionId, repository.ConnectionType, (long?)repository.Metrics?.SizeBytes, repository.Metrics?.LastBackup);

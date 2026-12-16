@@ -86,6 +86,20 @@ public class YuccaClientTests
     }
 
     [Fact]
+    public async Task ReportingAScheduleSendsItForTheRepository()
+    {
+        var http = new FakeHttp().Respond(204);
+        var report = new ScheduleReport([new ScheduleEntry("0 12 * * *", "Europe/Paris")], false, 3600);
+
+        await new YuccaClient(Root, http.Client(), "t").ReportScheduleAsync("r1", report, TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(http.Requests);
+        Assert.Equal(HttpMethod.Put, request.Method);
+        Assert.Equal("https://api.example/api/repository/r1/schedule", request.Url.AbsoluteUri);
+        Assert.Equal("""{"schedules":[{"cron":"0 12 * * *","timezone":"Europe/Paris"}],"paused":false,"graceSeconds":3600}""", request.Body);
+    }
+
+    [Fact]
     public async Task ADeletionTicketMustRedirectToTheWeb() =>
         await Assert.ThrowsAsync<UnexpectedResponseException>(() => new YuccaClient(Root, new FakeHttp().Respond(201, new { redirectTo = "file:///etc/passwd" }).Client(), "t").CreateTicketAsync("repository.delete", RepositoryId, TestContext.Current.CancellationToken));
 

@@ -68,6 +68,41 @@ public sealed record Schedule(
         _ => string.Format(CultureInfo.CurrentCulture, Text.ScheduleEveryWeekdayAt, Format.Culture.DateTimeFormat.GetDayName(Weekday), TimeText),
     };
 
+    [JsonIgnore]
+    public string? CronEquivalent => Kind switch
+    {
+        ScheduleKind.Manual => null,
+        ScheduleKind.Hourly => "0 * * * *",
+        ScheduleKind.Daily => string.Create(CultureInfo.InvariantCulture, $"{Minute} {Hour} * * *"),
+        ScheduleKind.Weekly => string.Create(CultureInfo.InvariantCulture, $"{Minute} {Hour} * * {(int)Weekday}"),
+        _ => Cron is { } cron ? PortableCron(cron) : null,
+    };
+
+    private static string? PortableCron(string cron)
+    {
+        var fields = cron.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(field => field == "?" ? "*" : field).ToArray();
+        if (fields.Length != 5) return null;
+        var (dayOfMonth, dayOfWeek) = (fields[2].ToUpperInvariant(), fields[4].ToUpperInvariant());
+        if (dayOfMonth.IndexOfAny(['L', 'W']) >= 0 || dayOfWeek.IndexOfAny(['L', '#']) >= 0) return null;
+        if (HasReversedRange(fields[3], MonthNames, 1) || HasReversedRange(dayOfWeek, DayNames, 0) || fields.Take(3).Any(field => HasReversedRange(field, [], 0))) return null;
+        return dayOfMonth != "*" && dayOfWeek != "*" ? null : string.Join(' ', fields);
+    }
+
+    private static readonly string[] MonthNames = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+    private static readonly string[] DayNames = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+
+    private static bool HasReversedRange(string field, string[] names, int firstValue) =>
+        field.Split(',').Select(part => part.Split('/')[0].Split('-')).Any(bounds =>
+            bounds.Length == 2 && FieldValue(bounds[0], names, firstValue) is { } from && FieldValue(bounds[1], names, firstValue) is { } to && from > to);
+
+    private static int? FieldValue(string value, string[] names, int firstValue)
+    {
+        if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number)) return number;
+        var index = Array.FindIndex(names, name => name.Equals(value, StringComparison.OrdinalIgnoreCase));
+        return index < 0 ? null : index + firstValue;
+    }
+
     private string TimeText => Format.Time(DateTimeOffset.Now.Date.AddHours(Hour).AddMinutes(Minute));
 
     public DateTimeOffset? NextRun(DateTimeOffset? lastRun, DateTimeOffset now, TimeZoneInfo zone)

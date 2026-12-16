@@ -29,6 +29,11 @@ public sealed partial class BackupEngine : IBackupEngine
     private ISupportLogSink? support;
     private bool? futoRestic;
     private IResticProxyHandle? liveProxy;
+    private Task scheduleReports = Task.CompletedTask;
+    private ReportedSchedule? reportedSchedule;
+    private ReportedSchedule? latestSchedule;
+
+    private sealed record ReportedSchedule(Uri ServerUrl, string Token, string RepositoryId, ScheduleReport Report);
 
     public BackupEngine(EngineEnvironment environment)
     {
@@ -60,6 +65,34 @@ public sealed partial class BackupEngine : IBackupEngine
         }
         catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException)
         {
+        }
+    }
+
+    public Task ReportScheduleAsync(AppConfig config, TimeZoneInfo zone, CancellationToken cancellation = default)
+    {
+        if (config.RepositoryId is not { } repositoryId || Environment.Secrets.Get(SecretKey.AccessToken) is not { } token || ScheduleReport.For(config, zone) is not { } report) return Task.CompletedTask;
+        lock (gate)
+        {
+            latestSchedule = new ReportedSchedule(config.ServerUrl, token, repositoryId, report);
+            return scheduleReports = ReportLatestScheduleAfterAsync(scheduleReports, cancellation);
+        }
+    }
+
+    private async Task ReportLatestScheduleAfterAsync(Task previous, CancellationToken cancellation)
+    {
+        await Task.WhenAny(previous);
+        ReportedSchedule? latest;
+        lock (gate)
+        {
+            latest = latestSchedule;
+        }
+
+        if (latest is null || latest == reportedSchedule) return;
+        var server = await ServerInfoAsync(latest.ServerUrl, cancellation);
+        await Environment.MakeApi(server.ApiRoot, latest.Token).ReportScheduleAsync(latest.RepositoryId, latest.Report, cancellation);
+        lock (gate)
+        {
+            reportedSchedule = latest;
         }
     }
 
