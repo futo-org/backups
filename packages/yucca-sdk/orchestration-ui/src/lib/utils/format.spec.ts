@@ -60,8 +60,11 @@ describe('formatBytes', () => {
 
   it.each([
     [0, '0 B'],
-    [1536, '1.5 KiB'],
-    [400 * GiB, '400 GiB'],
+    [999, '999 B'],
+    [1536, '1.5 kB'],
+    [1_000_000, '1 MB'],
+    [400 * GiB, '429.5 GB'],
+    [2.5e15, '2.5 PB'],
   ])('formats %d bytes as %s with the flag off', (bytes, expected) => {
     vi.mocked(isBitUnitsEnabled).mockReturnValue(false);
     expect(formatBytes(bytes, 'en')).toBe(expected);

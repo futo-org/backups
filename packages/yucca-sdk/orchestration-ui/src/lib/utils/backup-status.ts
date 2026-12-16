@@ -162,7 +162,7 @@ export const formatTransferred = (progress: JobProgressDto | undefined) => {
 
   return gt({
     message: '{done} of {total}',
-    comment: 'Bytes uploaded out of the total, for example 1.2 GiB of 4.8 GiB',
+    comment: 'Bytes uploaded out of the total, for example 1.2 GB of 4.8 GB',
     values: {
       done: formatBytes(progress.bytesDone, getLocale()),
       total: formatBytes(progress.totalBytes, getLocale()),

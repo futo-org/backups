@@ -128,7 +128,7 @@ msgstr ""
 msgid "{day} (at default time)"
 msgstr ""
 
-#. Bytes uploaded out of the total, for example 1.2 GiB of 4.8 GiB
+#. Bytes uploaded out of the total, for example 1.2 GB of 4.8 GB
 #: src/lib/utils/backup-status.ts
 msgid "{done} of {total}"
 msgstr ""

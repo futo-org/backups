@@ -1,5 +1,4 @@
 import { isBitUnitsEnabled } from '$lib/services/feature.service.svelte';
-import { getByteUnitString } from '@immich/ui';
 import { Duration } from 'luxon';
 import { gt, msg } from 'svelte-i18n-lingui';
 
@@ -133,18 +132,24 @@ export const humanizeBackupPath = (path: string): string => {
   return label ? gt(label) : basename;
 };
 
+const byteUnits = ['B', 'kB', 'MB', 'GB', 'TB', 'PB'];
+
 const bitUnits = ['bit', 'kbit', 'Mbit', 'Gbit', 'Tbit', 'Pbit'];
 
-const getBitUnitString = (bits: number, locale?: string) => {
+const getDecimalUnitString = (
+  value: number,
+  units: string[],
+  locale?: string,
+) => {
   const magnitude = Math.min(
-    Math.floor(Math.log10(Math.max(bits, 1)) / 3),
-    bitUnits.length - 1,
+    Math.floor(Math.log10(Math.max(value, 1)) / 3),
+    units.length - 1,
   );
-  const size = Number((bits / 1000 ** magnitude).toFixed(1));
-  return `${size.toLocaleString(locale)} ${bitUnits[magnitude]}`;
+  const size = Number((value / 1000 ** magnitude).toFixed(1));
+  return `${size.toLocaleString(locale)} ${units[magnitude]}`;
 };
 
 export const formatBytes = (bytes: number, locale?: string) =>
   isBitUnitsEnabled()
-    ? getBitUnitString(bytes * 8, locale)
-    : getByteUnitString(bytes, locale);
+    ? getDecimalUnitString(bytes * 8, bitUnits, locale)
+    : getDecimalUnitString(bytes, byteUnits, locale);
