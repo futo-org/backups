@@ -28,6 +28,31 @@ import { TelemetryService } from './telemetry.service.js';
 
 const SCHEDULE_REPORT_RETRY_MS = 15 * 60_000;
 const MAX_REPORTED_SCHEDULES = 32;
+const INTERVAL_SAMPLE_START = new Date(Date.UTC(2026, 0, 1));
+const INTERVAL_SAMPLE_RUNS = 8;
+
+const averageInterval = (cron: string) => {
+  const time = new CronTime(cron, 'UTC');
+  const first = time.getNextDateFrom(INTERVAL_SAMPLE_START, 'UTC');
+  let last = first;
+  for (let run = 1; run < INTERVAL_SAMPLE_RUNS; run++) {
+    last = time.getNextDateFrom(last.toJSDate(), 'UTC');
+  }
+  return (last.toMillis() - first.toMillis()) / (INTERVAL_SAMPLE_RUNS - 1);
+};
+
+const mostFrequent = (crons: string[], limit: number) => {
+  if (crons.length <= limit) {
+    return crons.toSorted();
+  }
+
+  return crons
+    .map((cron) => ({ cron, interval: averageInterval(cron) }))
+    .toSorted((a, b) => a.interval - b.interval || a.cron.localeCompare(b.cron))
+    .slice(0, limit)
+    .map(({ cron }) => cron)
+    .toSorted();
+};
 
 @Injectable()
 export class ScheduleService implements BeforeApplicationShutdown {
@@ -229,10 +254,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
     const crons = new Set(await Promise.all(reported.map(({ cron }) => this.resolveCron(cron))));
 
     return {
-      schedules: [...crons]
-        .toSorted()
-        .slice(0, MAX_REPORTED_SCHEDULES)
-        .map((cron) => ({ cron, timezone })),
+      schedules: mostFrequent([...crons], MAX_REPORTED_SCHEDULES).map((cron) => ({ cron, timezone })),
       paused: linked.length > 0 && active.length === 0,
     };
   }

@@ -726,22 +726,31 @@ describe(ScheduleService.name, () => {
       ]);
     });
 
-    it('reports each expression once and no more than the server accepts', async () => {
+    it('reports each expression once and keeps the most frequent ones within the server limit', async () => {
       const repository = await createReportedRepository();
       await reporter.createSchedule({ name: 'Twin', paused: false, cron: '0 2 * * *', repositories: [repository.id] });
       await reporter.createSchedule({ name: 'Twin', paused: false, cron: '0 2 * * *', repositories: [repository.id] });
       expect(reportsFor(repository.remoteId).at(-1)!.schedules).toEqual([{ cron: '0 2 * * *', timezone }]);
 
-      for (let minute = 0; minute < 40; minute++) {
+      for (let day = 1; day <= 40; day++) {
         await reporter.createSchedule({
-          name: `Every ${minute}`,
+          name: `Monthly ${day}`,
           paused: false,
-          cron: `${minute} 4 * * *`,
+          cron: `0 ${day <= 28 ? 4 : 5} ${day <= 28 ? day : day - 28} * *`,
           repositories: [repository.id],
         });
       }
+      await reporter.createSchedule({
+        name: 'Hourly',
+        paused: false,
+        cron: '59 * * * *',
+        repositories: [repository.id],
+      });
 
-      expect(reportsFor(repository.remoteId).at(-1)!.schedules).toHaveLength(32);
+      const { schedules } = reportsFor(repository.remoteId).at(-1)!;
+      expect(schedules).toHaveLength(32);
+      expect(schedules).toContainEqual({ cron: '59 * * * *', timezone });
+      expect(schedules).toContainEqual({ cron: '0 2 * * *', timezone });
     });
 
     it('only sends a schedule again once it changes', async () => {
