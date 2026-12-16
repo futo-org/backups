@@ -76,6 +76,11 @@ type Config struct {
 	// the kubelet SIGKILLs mid-upload anyway.
 	ShutdownTimeout time.Duration
 
+	// PprofAddr is where net/http/pprof listens, empty to disable. It defaults
+	// to loopback so profiles are reachable through `kubectl port-forward` but
+	// never through the Service or the gateway.
+	PprofAddr string
+
 	OTLPMetricsEndpoint string
 	OTLPMetricsURLPath  string
 	OTLPMetricsInterval time.Duration
@@ -254,6 +259,11 @@ func LoadConfig() Config {
 	drainDelay := envDurationMS("DRAIN_DELAY_MS", 15*time.Second)
 	shutdownTimeout := envDurationMS("SHUTDOWN_TIMEOUT_MS", 2*time.Minute)
 
+	pprofAddr, ok := os.LookupEnv("PPROF_ADDR")
+	if !ok {
+		pprofAddr = "127.0.0.1:6060"
+	}
+
 	otlpEndpoint := os.Getenv("OTLP_METRICS_ENDPOINT")
 	otlpURLPath := os.Getenv("OTLP_METRICS_URL_PATH")
 	otlpInterval := 10 * time.Second
@@ -313,6 +323,7 @@ func LoadConfig() Config {
 		ClientIPHeader:      clientIPHeader,
 		DrainDelay:          drainDelay,
 		ShutdownTimeout:     shutdownTimeout,
+		PprofAddr:           pprofAddr,
 		OTLPMetricsEndpoint: otlpEndpoint,
 		OTLPMetricsURLPath:  otlpURLPath,
 		OTLPMetricsInterval: otlpInterval,

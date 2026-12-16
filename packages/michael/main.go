@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/pprof"
 	"net/url"
 	"os"
 	"os/signal"
@@ -62,6 +63,8 @@ func main() {
 	if cfg.OTLPLogsEnabled {
 		log.Info().Str("endpoint", cfg.OTLPLogsEndpoint).Msg("OpenTelemetry logs enabled")
 	}
+
+	servePprof(cfg.PprofAddr)
 
 	// Metrics before storage: the backend transports are built instrumented.
 	var m *metrics.Metrics
@@ -170,6 +173,28 @@ func main() {
 	}
 
 	log.Info().Msg("shutdown complete")
+}
+
+// servePprof exposes the runtime profiles on their own listener so they never
+// share the restic router, its auth or its access log. A bind failure only
+// logs: losing profiling must not take the data plane down with it.
+func servePprof(addr string) {
+	if addr == "" {
+		return
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/debug/pprof/", pprof.Index)
+	mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+	mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+	mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+	mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
+	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		log.Info().Str("addr", addr).Msg("pprof listening")
+		if err := srv.ListenAndServe(); err != nil {
+			log.Error().Err(err).Str("addr", addr).Msg("pprof server stopped")
+		}
+	}()
 }
 
 // drain retires this instance in two phases. Phase one fails /readyz while
