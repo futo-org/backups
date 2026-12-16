@@ -19,3 +19,4 @@ export const submitMetricBackupStart = jest.fn();
 export const submitMetricBackupEnd = jest.fn();
 export const submitMetricRepositorySize = jest.fn();
 export const submitStructuredLog = jest.fn().mockResolvedValue(undefined);
+export const updateRepositorySchedule = jest.fn().mockResolvedValue(undefined);

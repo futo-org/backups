@@ -1,7 +1,8 @@
+import type { RepositoryScheduleRequestDto } from '@futo-org/backups-api-client';
 import { BadRequestException, BeforeApplicationShutdown, Injectable, NotFoundException } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { CronJob, CronTime } from 'cron';
-import { Updateable } from 'kysely';
+import { Selectable, Updateable } from 'kysely';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   ScheduleCreateRequestDto,
@@ -20,9 +21,38 @@ import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.
 import { RepositoryRepository } from '../repositories/repository.repository.js';
 import { RepositoryIntegrationImmichRepository } from '../repositories/repositoryIntegrationImmich.repository.js';
 import { ScheduleRepository } from '../repositories/schedule.repository.js';
+import { RepositoryTable } from '../schema/tables/repository.table.js';
 import { ScheduleTable } from '../schema/tables/schedule.table.js';
 import { getResumeDelay, RESUME_HISTORY_LIMIT } from '../utils/backupResume.js';
 import { TelemetryService } from './telemetry.service.js';
+
+const SCHEDULE_REPORT_RETRY_MS = 15 * 60_000;
+const MAX_REPORTED_SCHEDULES = 32;
+const INTERVAL_SAMPLE_START = new Date(Date.UTC(2026, 0, 1));
+const INTERVAL_SAMPLE_RUNS = 8;
+
+const averageInterval = (cron: string) => {
+  const time = new CronTime(cron, 'UTC');
+  const first = time.getNextDateFrom(INTERVAL_SAMPLE_START, 'UTC');
+  let last = first;
+  for (let run = 1; run < INTERVAL_SAMPLE_RUNS; run++) {
+    last = time.getNextDateFrom(last.toJSDate(), 'UTC');
+  }
+  return (last.toMillis() - first.toMillis()) / (INTERVAL_SAMPLE_RUNS - 1);
+};
+
+const mostFrequent = (crons: string[], limit: number) => {
+  if (crons.length <= limit) {
+    return crons.toSorted();
+  }
+
+  return crons
+    .map((cron) => ({ cron, interval: averageInterval(cron) }))
+    .toSorted((a, b) => a.interval - b.interval || a.cron.localeCompare(b.cron))
+    .slice(0, limit)
+    .map(({ cron }) => cron)
+    .toSorted();
+};
 
 @Injectable()
 export class ScheduleService implements BeforeApplicationShutdown {
@@ -42,6 +72,10 @@ export class ScheduleService implements BeforeApplicationShutdown {
   private readonly cronJobs = new Set<string>();
   private cronSync: Promise<void> = Promise.resolve();
   private readonly pendingResumes = new Map<string, NodeJS.Timeout>();
+  private readonly reportedSchedules = new Map<string, string>();
+  private readonly schedulesToClear = new Set<string>();
+  private reportRetry?: NodeJS.Timeout;
+  private scheduleReports: Promise<void> = Promise.resolve();
 
   beforeApplicationShutdown() {
     for (const timer of this.pendingResumes.values()) {
@@ -49,6 +83,8 @@ export class ScheduleService implements BeforeApplicationShutdown {
     }
 
     this.pendingResumes.clear();
+    clearTimeout(this.reportRetry);
+    this.reportRetry = undefined;
   }
 
   async resumeInterruptedBackups() {
@@ -121,6 +157,108 @@ export class ScheduleService implements BeforeApplicationShutdown {
     }
   }
 
+  reportSchedules() {
+    const report = this.scheduleReports.then(() => this.reportAllSchedules());
+    this.scheduleReports = report;
+    return report;
+  }
+
+  private async reportAllSchedules() {
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!this.moduleConfig.hasLock() || !timezone) {
+      return;
+    }
+
+    let reported = true;
+    try {
+      const schedules = await this.schedule.getAll();
+      for (const repository of await this.repository.getAll()) {
+        reported = (await this.reportSchedule(repository, schedules, timezone)) && reported;
+      }
+    } catch (error) {
+      reported = false;
+      this.telemetry.submitStructuredLog('Failed to report backup schedules', { error });
+    }
+
+    if (!reported) {
+      this.retryScheduleReports();
+    }
+  }
+
+  async onRestoreOnlyChanged(repositoryId: string, restoreOnly: boolean) {
+    if (restoreOnly) {
+      this.schedulesToClear.add(repositoryId);
+    } else {
+      this.schedulesToClear.delete(repositoryId);
+    }
+
+    await this.reportSchedules();
+  }
+
+  private retryScheduleReports() {
+    if (this.reportRetry) {
+      return;
+    }
+
+    this.reportRetry = setTimeout(() => {
+      this.reportRetry = undefined;
+      void this.reportSchedules();
+    }, SCHEDULE_REPORT_RETRY_MS);
+    this.reportRetry.unref();
+  }
+
+  private async reportSchedule(
+    repository: Selectable<RepositoryTable>,
+    schedules: Awaited<ReturnType<ScheduleRepository['getAll']>>,
+    timezone: string,
+  ): Promise<boolean> {
+    const clearing = repository.restoreOnly && this.schedulesToClear.has(repository.id);
+    if (repository.restoreOnly && !clearing) {
+      return true;
+    }
+
+    const report = clearing
+      ? { schedules: [], paused: false }
+      : await this.toScheduleReport(repository, schedules, timezone);
+    const key = `${repository.backendId}/${repository.remoteId}`;
+    const fingerprint = JSON.stringify(report);
+    if (this.reportedSchedules.get(key) === fingerprint) {
+      this.schedulesToClear.delete(repository.id);
+      return true;
+    }
+
+    const result = await this.backend.getBackend(repository.backendId);
+    if (!result?.backend.isMetricsCapable() || result.backend.isSignedOut()) {
+      return true;
+    }
+
+    try {
+      await result.backend.reportSchedule(repository.remoteId, report);
+      this.reportedSchedules.set(key, fingerprint);
+      this.schedulesToClear.delete(repository.id);
+      return true;
+    } catch (error) {
+      this.telemetry.submitStructuredLog('Failed to report backup schedule', { repositoryId: repository.id, error });
+      return false;
+    }
+  }
+
+  private async toScheduleReport(
+    repository: Selectable<RepositoryTable>,
+    schedules: Awaited<ReturnType<ScheduleRepository['getAll']>>,
+    timezone: string,
+  ): Promise<RepositoryScheduleRequestDto> {
+    const linked = schedules.filter(({ repositories }) => repositories.includes(repository.id));
+    const active = linked.filter(({ paused }) => !paused);
+    const reported = active.length > 0 ? active : linked;
+    const crons = new Set(await Promise.all(reported.map(({ cron }) => this.resolveCron(cron))));
+
+    return {
+      schedules: mostFrequent([...crons], MAX_REPORTED_SCHEDULES).map((cron) => ({ cron, timezone })),
+      paused: linked.length > 0 && active.length === 0,
+    };
+  }
+
   async bootstrap() {
     for (const id of this.cronJobs) {
       this.schedulerRegistry.deleteCronJob(id);
@@ -164,11 +302,16 @@ export class ScheduleService implements BeforeApplicationShutdown {
       for (const { id, cron, paused } of schedules) {
         await this.registerCronJob(id, cron, paused);
       }
+
+      await this.reportSchedules();
     });
   }
 
   private syncCronJob(id: string) {
-    return this.enqueueCronSync(() => this.applyCronJob(id));
+    return this.enqueueCronSync(async () => {
+      await this.applyCronJob(id);
+      await this.reportSchedules();
+    });
   }
 
   private enqueueCronSync(sync: () => Promise<void>) {
@@ -346,6 +489,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
     });
 
     await this.createCronJob(id, dto.cron, schedule.paused);
+    await this.reportSchedules();
 
     return {
       schedule,
@@ -432,6 +576,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
     });
 
     await this.updateCronJob(scheduleId, schedule.cron, schedule.paused);
+    await this.reportSchedules();
 
     return {
       schedule,
@@ -456,5 +601,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
       type: 'ScheduleDelete',
       scheduleId,
     });
+
+    await this.reportSchedules();
   }
 }

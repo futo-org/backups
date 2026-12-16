@@ -47,6 +47,7 @@ import {
 } from '../utils/errors.js';
 import { hasExclusions } from '../utils/exclude.js';
 import { DEFAULT_RETENTION_POLICY } from '../utils/restic.js';
+import { ScheduleService } from './schedule.service.js';
 import { TelemetryService } from './telemetry.service.js';
 
 const RECOVERY_KEY_PATTERN = /^[a-f0-9]{64}$/;
@@ -65,6 +66,7 @@ export class RepositoryService {
     private readonly telemetry: TelemetryService,
     private readonly logger: LoggingRepository,
     private readonly moduleConfig: ModuleConfigRepository,
+    private readonly schedules: ScheduleService,
   ) {
     this.logger.setContext(RepositoryService.name);
   }
@@ -399,6 +401,7 @@ export class RepositoryService {
       }
     }
 
+    const previous = await this.repository.get(id);
     await this.repository.update(id, {
       name: remote.name,
       retentionPolicy: dto.retentionPolicy,
@@ -432,6 +435,10 @@ export class RepositoryService {
       repositoryId: id,
       repository,
     });
+
+    if (dto.restoreOnly !== undefined && dto.restoreOnly !== previous?.restoreOnly) {
+      await this.schedules.onRestoreOnlyChanged(id, dto.restoreOnly);
+    }
 
     return {
       repository,

@@ -59,6 +59,7 @@ export class BootstrapService implements OnApplicationBootstrap, BeforeApplicati
       await this.reconcileJobs();
       await this.schedule.resumeInterruptedBackups();
       await this.integrations.bootstrap();
+      await this.schedule.reportSchedules();
       await this.resticEndpoints.bootstrap();
 
       const { backends, repositories, activeSchedules } = await this.config.getStateSummary();

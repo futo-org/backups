@@ -12,6 +12,7 @@ import {
   listConnections,
   refreshSupportLogSessionToken,
   RepositoryCreateRequestDto,
+  RepositoryScheduleRequestDto,
   RepositoryUpdateRequestDto,
   submitMetricBackupEnd,
   submitMetricBackupStart,
@@ -21,6 +22,7 @@ import {
   TicketCreateRequestDto,
   TicketCreateResponseDto,
   updateRepository,
+  updateRepositorySchedule,
 } from '@futo-org/backups-api-client';
 import { BackendType, CookieName } from '../enum.js';
 import type { TrafficCounter } from '../proxy/resticProxy.js';
@@ -35,6 +37,7 @@ type RequestOptions = { baseUrl: string; headers: { cookie: string } };
 
 const revokedAccessTokens = new Set<string>();
 const SESSION_CHECK_TIMEOUT_MS = 10_000;
+const SCHEDULE_REPORT_TIMEOUT_MS = 30_000;
 
 export class YuccaBackend extends Backend {
   private readonly logger = LoggingRepository.create(YuccaBackend.name);
@@ -228,6 +231,12 @@ export class YuccaBackend extends Backend {
   submitMetricRepositorySize(id: string, sizeBytes: number): void {
     this.submit('Failed to submit repository size metric', (options) =>
       submitMetricRepositorySize(id, { sizeBytes }, options),
+    );
+  }
+
+  async reportSchedule(id: string, schedule: RepositoryScheduleRequestDto): Promise<void> {
+    await this.request((options) =>
+      updateRepositorySchedule(id, schedule, { ...options, signal: AbortSignal.timeout(SCHEDULE_REPORT_TIMEOUT_MS) }),
     );
   }
 
