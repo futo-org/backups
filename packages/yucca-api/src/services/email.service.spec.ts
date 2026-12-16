@@ -148,7 +148,12 @@ describe(EmailService.name, () => {
         'transactional',
       );
 
-      expect(mocks.emailAudience.usersWithFlag).toHaveBeenCalledWith('connection-restic', false, true);
+      expect(mocks.emailAudience.usersWithFlag).toHaveBeenCalledWith(
+        'connection-restic',
+        false,
+        ['experimental'],
+        true,
+      );
     });
 
     it('leaves out suppressed addresses for the campaign category', async () => {

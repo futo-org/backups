@@ -2,6 +2,7 @@
   import { getInviteCode, type InviteCodeGetResponseDto } from '$lib/api/fetch-client';
   import CopyButton from '$lib/components/CopyButton.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
+  import InviteStatusBadge from '$lib/components/InviteStatusBadge.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import { formatDateTime, formatNumber, formatRelative } from '$lib/utils/format';
   import { handleError } from '$lib/utils/handle-error';
@@ -22,7 +23,6 @@
   } from '@immich/ui';
   import { mdiCancel } from '@mdi/js';
   import { HttpError } from '@oazapfts/runtime';
-  import InviteCodeStatusBadge from '../InviteCodeStatusBadge.svelte';
   import { confirmRevokeInviteCode } from '../revoke';
   import type { PageProps } from './$types';
 
@@ -99,7 +99,7 @@
             <CopyButton value={inviteCode.inviteUrl} label="Copy invite link" />
           </dd>
           <dt class="text-gray-500 dark:text-gray-400">Status</dt>
-          <dd><InviteCodeStatusBadge {inviteCode} /></dd>
+          <dd><InviteStatusBadge invite={inviteCode} /></dd>
           <dt class="text-gray-500 dark:text-gray-400">Uses</dt>
           <dd>
             {formatNumber(inviteCode.uses)} / {inviteCode.maxUses === null

@@ -1900,6 +1900,11 @@ msgstr ""
 msgid "Go to Family"
 msgstr ""
 
+#: ../../web/src/routes/testing-groups/join/+page.svelte
+#: ../../web/src/routes/testing-groups/join/+page.svelte
+msgid "Go to your dashboard"
+msgstr ""
+
 #: ../../web/src/routes/family/join/+page.svelte
 msgid "Go to your family"
 msgstr ""
@@ -2108,6 +2113,10 @@ msgstr ""
 msgid "Join a family"
 msgstr ""
 
+#: ../../web/src/routes/testing-groups/join/+page.svelte
+msgid "Join a testing group"
+msgstr ""
+
 #: ../../web/src/routes/login/invite/+page.svelte
 #: ../../web/src/routes/login/invite/+page.svelte
 msgid "Join the beta"
@@ -2115,6 +2124,10 @@ msgstr ""
 
 #: ../../web/src/routes/family/join/+page.svelte
 msgid "Join the family"
+msgstr ""
+
+#: ../../web/src/routes/testing-groups/join/+page.svelte
+msgid "Join the group"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/CancelJobModal.svelte
@@ -3532,6 +3545,7 @@ msgid "Share this link with {0} to invite them:"
 msgstr ""
 
 #: ../../web/src/routes/family/join/+page.svelte
+#: ../../web/src/routes/testing-groups/join/+page.svelte
 msgid "Sign in to join"
 msgstr ""
 
@@ -3996,6 +4010,10 @@ msgstr ""
 msgid "This snapshot will be permanently removed."
 msgstr ""
 
+#: ../../web/src/routes/testing-groups/join/+page.svelte
+msgid "This testing group invite is invalid, expired or used up. Ask for a new one."
+msgstr ""
+
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "This unsubscribe link is invalid. Use the link from a recent FUTO Backups email."
 msgstr ""
@@ -4088,6 +4106,10 @@ msgstr ""
 
 #: ../../web/src/routes/family/join/+page.svelte
 msgid "Unable to join this family."
+msgstr ""
+
+#: ../../web/src/routes/testing-groups/join/+page.svelte
+msgid "Unable to join this testing group."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
@@ -4369,7 +4391,12 @@ msgstr ""
 msgid "Write-only"
 msgstr ""
 
+#: ../../web/src/routes/testing-groups/join/+page.svelte
+msgid "You are already part of {0}."
+msgstr ""
+
 #: ../../web/src/routes/family/join/+page.svelte
+#: ../../web/src/routes/testing-groups/join/+page.svelte
 msgid "You are signed in as {0}."
 msgstr ""
 
@@ -4389,6 +4416,10 @@ msgstr ""
 #~ msgid "You cannot join a family again for 30 days."
 #~ msgstr ""
 
+#: ../../web/src/routes/testing-groups/join/+page.svelte
+msgid "You joined {0}. The features it unlocks are turned on for your account."
+msgstr ""
+
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #~ msgid "You keep your account and backups, and start paying for your own storage."
 #~ msgstr ""
@@ -4407,6 +4438,10 @@ msgstr ""
 
 #: src/lib/components/backups/dialogs/ReconfigureRepositoryBackendModal.svelte
 msgid "You may reset and reconfigure your backups by selecting one of the following."
+msgstr ""
+
+#: ../../web/src/routes/testing-groups/join/+page.svelte
+msgid "You need a FUTO Backups account to join."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
@@ -4440,6 +4475,10 @@ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStep3SaveRecoveryKey.svelte
 msgid "You'll need this key to restore your encrypted backups. Save it somewhere safe before continuing. FUTO cannot recover this key if it is lost."
+msgstr ""
+
+#: ../../web/src/routes/testing-groups/join/+page.svelte
+msgid "You're invited to {0}, a FUTO Backups testing group. Members get early access to features that are still being tested."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte

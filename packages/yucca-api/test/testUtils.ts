@@ -1,4 +1,5 @@
 import { Kysely, sql } from 'kysely';
+import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
@@ -42,6 +43,7 @@ export const testUtils = {
     await db.deleteFrom('users').execute();
     await db.deleteFrom('userAllowlist').execute();
     await db.deleteFrom('inviteCodes').execute();
+    await db.deleteFrom('testingGroups').execute();
     await db.deleteFrom('settings').execute();
   },
 
@@ -83,6 +85,43 @@ export const testUtils = {
 
   getInviteCodeRedemptions: (inviteCodeId: string) => {
     return getDb().selectFrom('inviteCodeRedemptions').selectAll().where('inviteCodeId', '=', inviteCodeId).execute();
+  },
+
+  createTestingGroup: ({
+    name = 'Early adopters',
+    stage = null,
+    flags = [],
+  }: Partial<{ name: string; stage: string | null; flags: string[] }> = {}) => {
+    return getDb().insertInto('testingGroups').values({ name, stage, flags }).returningAll().executeTakeFirstOrThrow();
+  },
+
+  createTestingGroupInviteLink: (
+    testingGroupId: string,
+    {
+      token = randomUUID(),
+      maxUses = null,
+      expiresAt = null,
+      revokedAt = null,
+    }: Partial<{
+      token: string;
+      maxUses: number | null;
+      expiresAt: Date | null;
+      revokedAt: Date | null;
+    }> = {},
+  ) => {
+    return getDb()
+      .insertInto('testingGroupInviteLinks')
+      .values({ testingGroupId, token, maxUses, expiresAt, revokedAt, createdBy: 'test-admin' })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  },
+
+  getTestingGroupInviteLink: (id: string) => {
+    return getDb().selectFrom('testingGroupInviteLinks').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
+  },
+
+  getTestingGroupMembers: (testingGroupId: string) => {
+    return getDb().selectFrom('testingGroupMembers').selectAll().where('testingGroupId', '=', testingGroupId).execute();
   },
 
   getAllowlistEntry: (email: string) => {

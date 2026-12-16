@@ -45,16 +45,39 @@ export class EmailAudienceRepository {
       .execute();
   }
 
-  usersWithFlag(flag: string, enabledByDefault: boolean, includeDisabled: boolean): Promise<AudienceMember[]> {
+  usersWithFlag(
+    flag: string,
+    enabledByDefault: boolean,
+    grantingStages: string[],
+    includeDisabled: boolean,
+  ): Promise<AudienceMember[]> {
     return this.users(includeDisabled)
-      .where(({ exists, not, selectFrom }) => {
+      .where((eb) => {
         const override = (value: boolean) =>
-          selectFrom('userFeatureFlagOverride')
+          eb
+            .selectFrom('userFeatureFlagOverride')
             .select('userFeatureFlagOverride.id')
             .whereRef('userFeatureFlagOverride.userId', '=', 'users.id')
             .where('userFeatureFlagOverride.flag', '=', flag)
             .where('userFeatureFlagOverride.value', '=', value);
-        return enabledByDefault ? not(exists(override(false))) : exists(override(true));
+        if (enabledByDefault) {
+          return eb.not(eb.exists(override(false)));
+        }
+        const testingGroupGrant = eb
+          .selectFrom('testingGroupMembers')
+          .innerJoin('testingGroups', 'testingGroups.id', 'testingGroupMembers.testingGroupId')
+          .select('testingGroupMembers.id')
+          .whereRef('testingGroupMembers.userId', '=', 'users.id')
+          .where((group) =>
+            group.or([
+              group(group.val(flag), '=', group.fn.any('testingGroups.flags')),
+              ...(grantingStages.length > 0 ? [group('testingGroups.stage', 'in', grantingStages)] : []),
+            ]),
+          );
+        return eb.or([
+          eb.exists(override(true)),
+          eb.and([eb.exists(testingGroupGrant), eb.not(eb.exists(override(false)))]),
+        ]);
       })
       .execute();
   }

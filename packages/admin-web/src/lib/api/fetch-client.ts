@@ -79,12 +79,19 @@ export type FeatureOverrideDto = {
     reason: string | null;
     updatedAt: string;
 };
+export type UserTestingGroupDto = {
+    id: string;
+    name: string;
+    /** Registered flags this group turns on */
+    grantedFlags: string[];
+};
 export type UserFeaturesResponseDto = {
-    /** Resolved flags: override, else registry default */
+    /** Resolved flags: override, else on when a testing group grants it, else registry default */
     features: {
         [key: string]: boolean;
     };
     overrides: FeatureOverrideDto[];
+    testingGroups: UserTestingGroupDto[];
 };
 export type FeatureOverrideSetRequestDto = {
     value: boolean;
@@ -421,6 +428,86 @@ export type FeatureEnableBatchRequestDto = {
 };
 export type FeatureEnableBatchResponseDto = {
     enabled: FeatureUserDto[];
+};
+export type TestingGroupDto = {
+    id: string;
+    name: string;
+    description: string | null;
+    /** Grants every flag at this stage or a riper one */
+    stage: ("experimental" | "beta" | "ga" | null) | null;
+    /** Flags granted on top of the stage */
+    flags: string[];
+    /** Registered flags the group turns on right now */
+    grantedFlags: string[];
+    memberCount: number;
+    createdAt: string;
+    updatedAt: string;
+};
+export type TestingGroupListResponseDto = {
+    items: TestingGroupDto[];
+};
+export type TestingGroupCreateRequestDto = {
+    name: string;
+    description?: string | null;
+    stage?: ("experimental" | "beta" | "ga" | null) | null;
+    flags?: string[];
+};
+export type TestingGroupResponseDto = {
+    group: TestingGroupDto;
+};
+export type TestingGroupMemberDto = {
+    userId: string;
+    email: string;
+    name: string;
+    /** Admin sub, or invite-link when the user joined through a link */
+    addedBy: string;
+    inviteLinkId: string | null;
+    inviteLinkLabel: string | null;
+    createdAt: string;
+};
+export type TestingGroupInviteLinkDto = {
+    id: string;
+    label: string | null;
+    inviteUrl: string;
+    maxUses: number | null;
+    uses: number;
+    expiresAt: string | null;
+    revokedAt: string | null;
+    createdBy: string;
+    createdAt: string;
+};
+export type TestingGroupGetResponseDto = {
+    group: TestingGroupDto;
+    members: TestingGroupMemberDto[];
+    inviteLinks: TestingGroupInviteLinkDto[];
+};
+export type TestingGroupUpdateRequestDto = {
+    name?: string;
+    description?: string | null;
+    stage?: ("experimental" | "beta" | "ga" | null) | null;
+    flags?: string[];
+};
+export type TestingGroupMembersAddRequestDto = {
+    userIds: string[];
+    /** Email each newly added member */
+    notify: boolean;
+};
+export type TestingGroupMembersAddResponseDto = {
+    /** User ids that were not members yet */
+    added: string[];
+    /** Newly added members the email reached */
+    notified: number;
+};
+export type TestingGroupInviteLinkCreateRequestDto = {
+    /** Internal note, e.g. where the link was shared */
+    label?: string;
+    /** Unlimited when omitted */
+    maxUses?: number;
+    /** Never expires when omitted */
+    expiresAt?: string;
+};
+export type TestingGroupInviteLinkResponseDto = {
+    inviteLink: TestingGroupInviteLinkDto;
 };
 export type EmailCategory = "transactional" | "marketing";
 export type EmailPreviewRequestDto = {
@@ -1090,6 +1177,83 @@ export function enableFeatureBatch(flag: string, featureEnableBatchRequestDto: F
         method: "POST",
         body: featureEnableBatchRequestDto
     })));
+}
+export function listTestingGroups(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: TestingGroupListResponseDto;
+    }>("/api/testing-groups", {
+        ...opts
+    }));
+}
+export function createTestingGroup(testingGroupCreateRequestDto: TestingGroupCreateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: TestingGroupResponseDto;
+    }>("/api/testing-groups", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: testingGroupCreateRequestDto
+    })));
+}
+export function getTestingGroup(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: TestingGroupGetResponseDto;
+    }>(`/api/testing-groups/${encodeURIComponent(id)}`, {
+        ...opts
+    }));
+}
+export function updateTestingGroup(id: string, testingGroupUpdateRequestDto: TestingGroupUpdateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: TestingGroupResponseDto;
+    }>(`/api/testing-groups/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "PATCH",
+        body: testingGroupUpdateRequestDto
+    })));
+}
+export function deleteTestingGroup(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/testing-groups/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function addTestingGroupMembers(id: string, testingGroupMembersAddRequestDto: TestingGroupMembersAddRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: TestingGroupMembersAddResponseDto;
+    }>(`/api/testing-groups/${encodeURIComponent(id)}/members`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: testingGroupMembersAddRequestDto
+    })));
+}
+export function removeTestingGroupMember(id: string, userId: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/testing-groups/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function createTestingGroupInviteLink(id: string, testingGroupInviteLinkCreateRequestDto: TestingGroupInviteLinkCreateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: TestingGroupInviteLinkResponseDto;
+    }>(`/api/testing-groups/${encodeURIComponent(id)}/invite-links`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: testingGroupInviteLinkCreateRequestDto
+    })));
+}
+export function revokeTestingGroupInviteLink(id: string, linkId: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: TestingGroupInviteLinkResponseDto;
+    }>(`/api/testing-groups/${encodeURIComponent(id)}/invite-links/${encodeURIComponent(linkId)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
 }
 export function previewEmail(emailPreviewRequestDto: EmailPreviewRequestDto, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{

@@ -1647,6 +1647,65 @@
         ]
       }
     },
+    "/api/testing-groups/join": {
+      "get": {
+        "operationId": "getTestingGroupInvitePreview",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestingGroupInvitePreviewDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "TestingGroup"
+        ]
+      },
+      "post": {
+        "operationId": "joinTestingGroup",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestingGroupJoinRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestingGroupJoinResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "TestingGroup"
+        ]
+      }
+    },
     "/api/email/unsubscribe": {
       "get": {
         "operationId": "openUnsubscribePage",
@@ -3622,6 +3681,47 @@
           "token",
           "url",
           "expiresAt"
+        ]
+      },
+      "TestingGroupInvitePreviewDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ]
+      },
+      "TestingGroupJoinRequestDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "TestingGroupJoinResponseDto": {
+        "type": "object",
+        "properties": {
+          "alreadyMember": {
+            "type": "boolean",
+            "description": "The link was not used up because the user was already in the group"
+          }
+        },
+        "required": [
+          "alreadyMember"
         ]
       },
       "EmailSubscriptionDto": {

@@ -37,6 +37,7 @@ export const testUtils = {
     await db.deleteFrom('users').execute();
     await db.deleteFrom('userAllowlist').execute();
     await db.deleteFrom('inviteCodes').execute();
+    await db.deleteFrom('testingGroups').execute();
     await db.deleteFrom('settings').execute();
   },
 
@@ -117,6 +118,14 @@ export const testUtils = {
     return getDb()
       .insertInto('userFeatureFlagOverride')
       .values({ userId, flag, value, setBy: 'test' })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  },
+
+  addEmailSuppression: (email: string, reason: 'bounced' | 'complained') => {
+    return getDb()
+      .insertInto('emailSuppressions')
+      .values({ email, reason, source: 'test' })
       .returningAll()
       .executeTakeFirstOrThrow();
   },

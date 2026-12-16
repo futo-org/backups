@@ -37,6 +37,9 @@ import { SessionTable } from './tables/session.table.js';
 import { SettingsTable } from './tables/settings.table.js';
 import { SupportLogSessionTable } from './tables/supportLogSession.table.js';
 import { SupportLogSessionReportTable } from './tables/supportLogSessionReport.table.js';
+import { TestingGroupTable } from './tables/testingGroup.table.js';
+import { TestingGroupInviteLinkTable } from './tables/testingGroupInviteLink.table.js';
+import { TestingGroupMemberTable } from './tables/testingGroupMember.table.js';
 import { TicketTable } from './tables/ticket.table.js';
 import { UserTable } from './tables/user.table.js';
 import { UserAllowlistTable } from './tables/userAllowlist.table.js';
@@ -62,6 +65,9 @@ export class ImmichDatabase {
     InviteCodeRedemptionTable,
     SettingsTable,
     UserFeatureFlagOverrideTable,
+    TestingGroupTable,
+    TestingGroupInviteLinkTable,
+    TestingGroupMemberTable,
     TicketTable,
     AuditLogTable,
     DiscordLinkTable,
@@ -110,6 +116,9 @@ export interface DB {
   inviteCodeRedemptions: InviteCodeRedemptionTable;
   settings: SettingsTable;
   userFeatureFlagOverride: UserFeatureFlagOverrideTable;
+  testingGroups: TestingGroupTable;
+  testingGroupInviteLinks: TestingGroupInviteLinkTable;
+  testingGroupMembers: TestingGroupMemberTable;
   tickets: TicketTable;
   auditLog: AuditLogTable;
   discordLinks: DiscordLinkTable;

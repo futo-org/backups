@@ -1,4 +1,4 @@
-import { featureFlagByKey, featureFlagDefs, resolveFeatures } from '@common/server';
+import { featureFlagByKey, featureFlagDefs, resolveFeatures, testingGroupGrants } from '@common/server';
 import { LoggerRepository, WideContextRepository } from '@common/server/otel';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import {
@@ -11,6 +11,7 @@ import {
 } from 'src/dto/admin/features.dto.js';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import { FeatureFlagRepository } from 'src/repositories/featureFlag.repository.js';
+import { TestingGroupRepository } from 'src/repositories/testingGroup.repository.js';
 
 @Injectable()
 export class FeaturesService {
@@ -18,6 +19,7 @@ export class FeaturesService {
     private readonly logger: LoggerRepository,
     private readonly wideContext: WideContextRepository,
     private readonly featureFlags: FeatureFlagRepository,
+    private readonly testingGroups: TestingGroupRepository,
   ) {}
 
   async list(): Promise<FeatureFlagListResponseDto> {
@@ -29,10 +31,20 @@ export class FeaturesService {
   }
 
   async getForUser(userId: string): Promise<UserFeaturesResponseDto> {
-    const overrides = await this.featureFlags.getByUser(userId);
+    const [overrides, testingGroups] = await Promise.all([
+      this.featureFlags.getByUser(userId),
+      this.testingGroups.listForUser(userId),
+    ]);
     return {
-      features: resolveFeatures(overrides),
+      features: resolveFeatures(overrides, testingGroups),
       overrides,
+      testingGroups: testingGroups.map((group) => ({
+        id: group.id,
+        name: group.name,
+        grantedFlags: featureFlagDefs()
+          .filter((flag) => testingGroupGrants(group, flag))
+          .map((flag) => flag.key),
+      })),
     };
   }
 
