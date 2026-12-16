@@ -547,19 +547,20 @@ describe(AuthService.name, () => {
       });
     });
 
-    it('creates a device session bound to the requested connection once approved', async () => {
+    it.each(['immich', 'linux'])('creates a device session bound to a %s connection once approved', async (type) => {
       mocks.oidc.pollDeviceCode.mockResolvedValue({ status: 'complete', claims } as never);
       mocks.connection.getByUserTypeClientName.mockResolvedValue(void 0);
-      mocks.connection.create.mockResolvedValue({ id: 'immich-home' } as never);
+      mocks.connection.create.mockResolvedValue({ id: 'home-connection' } as never);
 
       await expect(
-        sut.oidcDeviceToken({ deviceCode: 'device-code', connectionType: 'immich', connectionName: 'home-server' }),
+        sut.oidcDeviceToken({ deviceCode: 'device-code', connectionType: type, connectionName: 'home-server' }),
       ).resolves.toEqual({ status: 'SUCCESS', accessToken, userId: mockUser.id });
 
+      expect(mocks.connection.create).toHaveBeenCalledWith({ userId: mockUser.id, type, name: 'home-server' });
       expect(mocks.session.create).toHaveBeenCalledWith({
         userId: mockUser.id,
         accessToken,
-        connectionId: 'immich-home',
+        connectionId: 'home-connection',
         kind: 'device',
       });
     });

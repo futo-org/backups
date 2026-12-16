@@ -24,6 +24,11 @@ describe('billableBytes (storage-tier billing floor)', () => {
     expect(billableBytes('windows', 800 * MIB, 500)).toBe(800 * MIB);
   });
 
+  it('floors linux like standalone', () => {
+    expect(billableBytes('linux', 1024, 500)).toBe(500 * MIB);
+    expect(billableBytes('linux', 800 * MIB, 500)).toBe(800 * MIB);
+  });
+
   it('floors small restic objects at 1 MiB each', () => {
     expect(billableBytes('restic', 1024, 100)).toBe(100 * MIB);
   });

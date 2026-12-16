@@ -41,7 +41,7 @@ export type DeviceFlowStartDto = {
 export type DeviceFlowPollRequestDto = {
     /** Device verification code */
     deviceCode: string;
-    /** immich | standalone | restic | macos | windows */
+    /** immich | standalone | restic | macos | windows | linux */
     connectionType?: string;
     /** Instance name, e.g. a hostname */
     connectionName?: string;
@@ -292,7 +292,7 @@ export type MetaResponseDto = {
 };
 export type ConnectionDto = {
     id: string;
-    "type": "immich" | "standalone" | "restic" | "macos" | "windows";
+    "type": "immich" | "standalone" | "restic" | "macos" | "windows" | "linux";
     name: string;
     createdAt: string;
     lastSeenAt: string | null;
@@ -310,7 +310,7 @@ export type ConnectionListResponseDto = {
     connections: ConnectionDto[];
 };
 export type ConnectionCreateRequestDto = {
-    "type": "immich" | "standalone" | "restic" | "macos" | "windows";
+    "type": "immich" | "standalone" | "restic" | "macos" | "windows" | "linux";
     name: string;
 };
 export type ConnectionResponseDto = {
@@ -415,7 +415,7 @@ export type BackupNotificationPreferencesDto = {
 export type ConnectionBackupNotificationsDto = {
     connectionId: string;
     connectionName: string;
-    connectionType: "immich" | "standalone" | "restic" | "macos" | "windows";
+    connectionType: "immich" | "standalone" | "restic" | "macos" | "windows" | "linux";
     /** Null when the connection uses the defaults. */
     "override": (BackupNotificationPreferencesDto) | null;
     /** A repository of this connection reported its backup schedule, so missed backups are detected. */

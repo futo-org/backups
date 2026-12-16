@@ -1,4 +1,4 @@
-import { mdiImageMultiple, mdiLaptop, mdiServer } from '@mdi/js';
+import { mdiImageMultiple, mdiLaptop, mdiLinux, mdiServer } from '@mdi/js';
 
 export type ConnectionTypeMeta = {
   type: string;
@@ -6,7 +6,7 @@ export type ConnectionTypeMeta = {
   icon: string;
   description: string;
   limitation: string;
-  docsUrl: string;
+  docsUrl?: string;
   addable: boolean;
 };
 
@@ -52,6 +52,16 @@ export const CONNECTION_TYPES: ConnectionTypeMeta[] = [
     limitation:
       'Added automatically when you sign in from the FUTO Backups Windows app; not created here.',
     docsUrl: 'https://docs.futo.cloud/getting-started/windows',
+    addable: false,
+  },
+  {
+    type: 'linux',
+    label: 'Linux computer',
+    icon: mdiLinux,
+    description:
+      'Back up files and folders from a Linux computer running the FUTO Backups app.',
+    limitation:
+      'Added automatically when you sign in from the FUTO Backups Linux app; not created here.',
     addable: false,
   },
 ];

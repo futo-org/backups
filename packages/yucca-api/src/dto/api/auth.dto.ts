@@ -47,7 +47,7 @@ const DeviceFlowIdentityPollRequestSchema = z
   .meta({ id: 'DeviceFlowIdentityPollRequestDto' });
 
 const DeviceFlowPollRequestSchema = DeviceFlowIdentityPollRequestSchema.extend({
-  connectionType: z.string().optional().describe('immich | standalone | restic | macos | windows'),
+  connectionType: z.string().optional().describe('immich | standalone | restic | macos | windows | linux'),
   connectionName: DeviceConnectionNameSchema.optional().describe('Instance name, e.g. a hostname'),
 }).meta({ id: 'DeviceFlowPollRequestDto' });
 

@@ -22,7 +22,7 @@
 
   const SEARCH_DEBOUNCE_MS = 300;
 
-  const connectionTypes: ConnectionType[] = ['restic', 'immich', 'standalone', 'macos', 'windows'];
+  const connectionTypes: ConnectionType[] = ['restic', 'immich', 'standalone', 'macos', 'windows', 'linux'];
 
   let name = $state('');
   let ownerId = $state(untrack(() => initialUserId ?? ''));

@@ -122,7 +122,9 @@
       <Stack gap={2}>
         <HStack class="justify-between px-1">
           <Heading tag="h2" size="tiny">{meta.label}</Heading>
-          {@render installGuide(meta.docsUrl)}
+          {#if meta.docsUrl}
+            {@render installGuide(meta.docsUrl)}
+          {/if}
         </HStack>
         <Text size="small" color="muted" class="px-1">{meta.limitation}</Text>
       </Stack>
@@ -133,7 +135,9 @@
         {/snippet}
 
         {#snippet action()}
-          {@render installGuide(meta.docsUrl)}
+          {#if meta.docsUrl}
+            {@render installGuide(meta.docsUrl)}
+          {/if}
         {/snippet}
 
         {#each connections as connection (connection.id)}

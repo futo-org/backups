@@ -1,4 +1,4 @@
-export const ConnectionTypes = ['immich', 'standalone', 'restic', 'macos', 'windows'] as const;
+export const ConnectionTypes = ['immich', 'standalone', 'restic', 'macos', 'windows', 'linux'] as const;
 
 export type ConnectionType = (typeof ConnectionTypes)[number];
 
@@ -28,6 +28,7 @@ export const ConnectionTypeInfos = {
   restic: { meters: ['storage', 'transfer'], reportsActivity: false, minObjectSizeBytes: MIB },
   macos: { meters: ['storage', 'transfer', 'activity'], reportsActivity: true, minObjectSizeBytes: MIB },
   windows: { meters: ['storage', 'transfer', 'activity'], reportsActivity: true, minObjectSizeBytes: MIB },
+  linux: { meters: ['storage', 'transfer', 'activity'], reportsActivity: true, minObjectSizeBytes: MIB },
 } as const satisfies Record<ConnectionType, ConnectionTypeInfo>;
 
 export const connectionTypeInfo = (type: string): ConnectionTypeInfo | undefined =>
