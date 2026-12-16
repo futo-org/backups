@@ -1,5 +1,8 @@
 using System.Collections;
 
+using FutoBackups.Core.Models;
+using FutoBackups.Core.Strings;
+using FutoBackups.Linux.Platform;
 using FutoBackups.Linux.Platform.Helper;
 
 using Tmds.DBus.Protocol;
@@ -405,6 +408,65 @@ public sealed class SnapshotHelperTests
 
         Assert.Equal(expected, confirmed);
         Assert.Equal(["Show the recovery key"], session.Fake.ConfirmReasons);
+    }
+
+    [Fact]
+    public async Task ConfirmingTheOwnerWithoutAnAuthenticationAgentIsUnavailableRatherThanDeclined()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper { ConfirmError = SnapshotHelper.NoAgentError });
+
+        var unavailable = await Assert.ThrowsAsync<SnapshotHelperUnavailableException>(() => Bounded(session.Helper.ConfirmOwnerAsync("Show the recovery key")));
+
+        Assert.Equal(SnapshotHelper.NoAgentError, unavailable.ErrorName);
+        Assert.True(OwnerConfirmation.CannotAsk(unavailable));
+    }
+
+    [Fact]
+    public async Task AHelperThatPredatesConfirmOwnerIsUnavailable()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper { KnowsConfirmOwner = false });
+
+        var unavailable = await Assert.ThrowsAsync<SnapshotHelperUnavailableException>(() => Bounded(session.Helper.ConfirmOwnerAsync("Show the recovery key")));
+
+        Assert.Equal("org.freedesktop.DBus.Error.UnknownMethod", unavailable.ErrorName);
+        Assert.True(OwnerConfirmation.CannotAsk(unavailable));
+    }
+
+    [Theory]
+    [InlineData("confirms", false, OwnerCheck.Confirmed, false)]
+    [InlineData("declines", true, OwnerCheck.Declined, false)]
+    [InlineData("access-denied", true, OwnerCheck.Declined, false)]
+    [InlineData("no-agent", true, OwnerCheck.Confirmed, true)]
+    [InlineData("no-agent", false, OwnerCheck.Declined, true)]
+    [InlineData("missing", true, OwnerCheck.Confirmed, true)]
+    [InlineData("missing", false, OwnerCheck.Declined, true)]
+    [InlineData("outdated", true, OwnerCheck.Confirmed, true)]
+    [InlineData("failed", true, OwnerCheck.Unavailable, false)]
+    public async Task TheOwnerCheckOverTheBusMapsEveryHelperAnswer(string helper, bool agrees, OwnerCheck expected, bool asks)
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var session = await Session.StartAsync(helper switch
+        {
+            "confirms" => new FakeSnapshotHelper { Confirms = true },
+            "declines" => new FakeSnapshotHelper { Confirms = false },
+            "access-denied" => new FakeSnapshotHelper { Confirms = true, ConfirmError = SnapshotHelper.AccessDeniedError },
+            "no-agent" => new FakeSnapshotHelper { Confirms = true, ConfirmError = SnapshotHelper.NoAgentError },
+            "outdated" => new FakeSnapshotHelper { KnowsConfirmOwner = false },
+            "failed" => new FakeSnapshotHelper { Confirms = true, ConfirmError = SnapshotHelper.FailedError },
+            _ => null,
+        });
+        var asked = false;
+
+        var check = await Bounded(OwnerConfirmation.CheckAsync(session.Helper.ConfirmOwnerAsync, Text.KeyWantsToShow, () => Task.FromResult(true), () =>
+        {
+            asked = true;
+            return Task.FromResult(agrees);
+        }));
+
+        Assert.Equal(expected, check);
+        Assert.Equal(asks, asked);
     }
 
     [Fact]

@@ -399,7 +399,10 @@ fn helper_serves_the_system_bus() {
     scratch.mount("-t tmpfs", "tmpfs", &crowded.join("inner"));
 
     assert_eq!(client_json(&["version"]), Value::from(env!("CARGO_PKG_VERSION")));
-    assert_eq!(client_json(&["confirm", "Show the recovery key"]), Value::Bool(false));
+    let confirmation = client(&["confirm", "Show the recovery key"]).output().unwrap();
+    assert_eq!(confirmation.status.code(), Some(1));
+    let error = String::from_utf8_lossy(&confirmation.stderr);
+    assert_eq!(error.split_once(':').map(|(name, _)| name), Some("org.futo.Backups.Helper1.Error.NoAgent"), "{error}");
     let cleaned = Command::new(client_binary()).arg("clean-up").output().unwrap();
     assert!(cleaned.status.success(), "{}", String::from_utf8_lossy(&cleaned.stderr));
 

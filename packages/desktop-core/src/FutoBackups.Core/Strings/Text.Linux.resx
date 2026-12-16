@@ -18,6 +18,8 @@
   <data name="ErrorDeleteConnectionNotDeleted" xml:space="preserve"><value>FUTO Cloud deleted this computer's backup, but could not remove this computer from your account. Try again.</value></data>
   <data name="ErrorDeleteConnectionUnreachable" xml:space="preserve"><value>Could not connect to FUTO Cloud. Make sure that this computer is connected to the internet.</value></data>
   <data name="ErrorDeleteNoConnection" xml:space="preserve"><value>This computer is not linked to its own connection on FUTO Cloud, so you cannot delete its backup here.</value></data>
+  <data name="ErrorDeleteSessionExpired" xml:space="preserve"><value>Your session expired before FUTO Backups could check whether the backup was deleted. Close this window, sign in, then try again.</value></data>
+  <data name="ErrorDeleteTimedOut" xml:space="preserve"><value>FUTO Backups could not confirm the deletion within 15 minutes. Check your backups on FUTO Cloud, or try again.</value></data>
   <data name="ErrorDiskFull" xml:space="preserve"><value>This computer's disk is full. Free up some space, then try again.</value></data>
   <data name="ErrorFeatureNotEnabled" xml:space="preserve"><value>Linux backups are not enabled for this account. Contact FUTO support to turn them on.</value></data>
   <data name="ErrorKeyDoesNotOpenBackup" xml:space="preserve"><value>That key does not open this computer's backup.</value></data>
@@ -74,9 +76,10 @@
   <data name="SettingsChangeKeyOnlyThisPc" xml:space="preserve"><value>Only this computer's backup changes. Other computers and the FUTO Backups standalone app keep the key they use now.</value></data>
   <data name="SettingsChangeKeySaveSubtitle" xml:space="preserve"><value>You need it to restore this computer's backup. If you lose it, FUTO cannot recover it.</value></data>
   <data name="SettingsDeleteBackupButton" xml:space="preserve"><value>Delete This Computer's Backup</value></data>
+  <data name="SettingsDeleteBackupConfirmBody" xml:space="preserve"><value>Sign in again, then click Permanently Delete. This window updates after FUTO Cloud deletes the backup. Cancel closes this window. You can still approve the deletion in your browser.</value></data>
   <data name="SettingsDeleteBackupDeleteThem" xml:space="preserve"><value>Delete them from the FUTO Backups website, or clear this computer's local data now and leave them listed.</value></data>
   <data name="SettingsDeleteBackupDialogTitle" xml:space="preserve"><value>Delete this computer's backup?</value></data>
-  <data name="SettingsDeleteBackupExplain" xml:space="preserve"><value>FUTO Cloud will permanently delete the backup that {0} uses, and all its history. You cannot undo this. The backups of your other computers do not change. Then FUTO Backups removes this computer from your account and clears its settings, sign-in, recovery key and cache.</value></data>
+  <data name="SettingsDeleteBackupExplain" xml:space="preserve"><value>FUTO Cloud will permanently delete the backup that {0} uses, and all its history. You cannot undo this. The backups of your other computers do not change. Then FUTO Backups removes this computer from your account and clears its settings, sign-in, recovery key, support logs and cache.</value></data>
   <data name="SettingsDeleteBackupHint" xml:space="preserve"><value>Permanently delete this computer's backup and its history from FUTO Cloud, and remove this computer from your account.</value></data>
   <data name="SettingsDeleteBackupOtherBackups" xml:space="preserve"><value>FUTO Cloud deleted this computer's backup. This computer is still linked to other backups, so FUTO Backups did not remove it from your account:</value></data>
   <data name="SettingsDeleteBackupRemovingPc" xml:space="preserve"><value>Removing this computer from your account</value></data>
@@ -97,7 +100,7 @@
   <data name="SettingsUnlinkButton" xml:space="preserve"><value>Unlink This Computer</value></data>
   <data name="SettingsUnlinkConfirm" xml:space="preserve"><value>I have my recovery key. Without it, I cannot restore this computer's backup.</value></data>
   <data name="SettingsUnlinkDialogTitle" xml:space="preserve"><value>Unlink this computer?</value></data>
-  <data name="SettingsUnlinkExplain" xml:space="preserve"><value>This removes FUTO Backups' settings, sign-in, recovery key and cache from this computer. Your backup stays on FUTO Cloud and this computer stays listed in your account. To continue it later, sign in and enter your recovery key.</value></data>
+  <data name="SettingsUnlinkExplain" xml:space="preserve"><value>This removes FUTO Backups' settings, sign-in, recovery key, support logs and cache from this computer. Your backup stays on FUTO Cloud and this computer stays listed in your account. To continue it later, sign in and enter your recovery key.</value></data>
   <data name="SettingsUnlinkHint" xml:space="preserve"><value>Remove FUTO Backups' settings, sign-in and recovery key from this computer. Its backup stays on FUTO Cloud and this computer stays listed in your account.</value></data>
   <data name="SettingsUnlinkTitle" xml:space="preserve"><value>Unlink this computer</value></data>
   <data name="SettingsUnlinking" xml:space="preserve"><value>Unlinking this computer</value></data>

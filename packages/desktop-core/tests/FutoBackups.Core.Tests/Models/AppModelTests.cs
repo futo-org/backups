@@ -18,13 +18,17 @@ public class AppModelTests
 {
     private const string RepositoryId = AppWorld.RepositoryId;
 
-    private sealed class RefusingDeleteStore(ISecretStore inner) : ISecretStore
+    private sealed class RefusingDeleteStore(ISecretStore inner, Action? onDelete = null) : ISecretStore
     {
         public string? Get(SecretKey key) => inner.Get(key);
 
         public void Set(SecretKey key, string value) => inner.Set(key, value);
 
-        public void Delete(SecretKey key) => throw new Win32Exception(5);
+        public void Delete(SecretKey key)
+        {
+            onDelete?.Invoke();
+            throw new Win32Exception(5);
+        }
 
         public string FailureMessage(Exception error) => inner.FailureMessage(error);
     }
@@ -254,6 +258,136 @@ public class AppModelTests
         Assert.False(model.CanRestore);
         Assert.Equal(0, restores);
         Assert.Equal("Another operation is running", model.LastError);
+    }
+
+    [Fact]
+    public async Task LinuxCancellationBeforeRemovingTheConnectionLeavesLocalDataAndTheConnectionIntact()
+    {
+        var world = new AppWorld();
+        world.Platform.Desktop = DesktopPlatform.Linux;
+        using var model = await world.SignedInAsync();
+        world.Platform.Posted = new();
+        world.Account.Repositories = () => Task.FromResult<IReadOnlyList<RemoteRepository>>([]);
+        var removed = 0;
+        world.Account.DeleteConnection = _ =>
+        {
+            removed++;
+            return Task.CompletedTask;
+        };
+        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(AppModel.BackupDeletion) && model.BackupDeletion is BackupDeletionState.Idle)
+            {
+                idle.TrySetResult();
+            }
+        };
+
+        model.StartBackupDeletion();
+        model.CancelBackupDeletion();
+        while (world.Platform.Posted.TryDequeue(out var posted)) posted();
+        await idle.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, removed);
+        Assert.True(model.SignedIn);
+        Assert.True(File.Exists(world.ConfigFile));
+    }
+
+    [Fact]
+    public async Task AnUnauthorizedLinuxDeletionPromptsSignInAndKeepsTheLocalBackupSettings()
+    {
+        var world = new AppWorld();
+        world.Platform.Desktop = DesktopPlatform.Linux;
+        using var model = await world.SignedInAsync();
+        world.Account.Me = () => Task.FromException<AuthInfo>(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
+
+        model.StartBackupDeletion();
+
+        Assert.IsType<BackupDeletionState.Failed>(model.BackupDeletion);
+        Assert.Equal(StatusAction.SignIn, model.Status.Action);
+        Assert.False(model.HasSession);
+        Assert.Equal(RepositoryId, model.Config.RepositoryId);
+        Assert.Equal(EngineFixture.MasterKey, world.Account.Secrets.Get(SecretKey.MasterKey));
+        Assert.True(File.Exists(world.ConfigFile));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LinuxCanClearLocalDataWhenConnectionRemovalOrItsRetryReturnsUnauthorized(bool expiresDuringRemoval)
+    {
+        var world = new AppWorld();
+        world.Platform.Desktop = DesktopPlatform.Linux;
+        using var model = await world.SignedInAsync();
+        world.Account.Repositories = () => Task.FromResult<IReadOnlyList<RemoteRepository>>([]);
+        var unauthorized = new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null);
+        world.Account.DeleteConnection = _ => Task.FromException(expiresDuringRemoval ? unauthorized : new HttpRequestException("offline"));
+
+        model.StartBackupDeletion();
+        var first = Assert.IsType<BackupDeletionState.PcStillLinked>(model.BackupDeletion);
+        Assert.NotNull(first.Detail);
+        Assert.True(File.Exists(world.ConfigFile));
+
+        if (!expiresDuringRemoval)
+        {
+            world.Account.Me = () => Task.FromException<AuthInfo>(unauthorized);
+            model.StartBackupDeletion();
+        }
+
+        Assert.IsType<BackupDeletionState.PcStillLinked>(model.BackupDeletion);
+        Assert.False(model.HasSession);
+        Assert.True(await model.ResetThisPcAsync());
+        Assert.False(File.Exists(world.ConfigFile));
+    }
+
+    [Fact]
+    public async Task LinuxUnlinkRemovesLocalLogsAndInterruptedSettingsWrites()
+    {
+        var world = new AppWorld();
+        world.Platform.Desktop = DesktopPlatform.Linux;
+        using var model = await world.SignedInAsync();
+        var logs = new LocalFiles(world.ConfigFile, string.Empty).SupportLogDirectory;
+        Directory.CreateDirectory(logs);
+        File.WriteAllText(Path.Combine(logs, "backup.ndjson"), "mock support log");
+        var interruptedWrite = world.ConfigFile + ConfigStore.TemporarySuffix;
+        File.WriteAllText(interruptedWrite, "incomplete backup settings");
+        var lateSaveAttempted = false;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (!lateSaveAttempted && args.PropertyName == nameof(AppModel.Config) && model.IsResetting && model.Config.RepositoryId is null)
+            {
+                lateSaveAttempted = true;
+                model.UpdateConfig(config => config with { KeepAwake = true });
+            }
+        };
+
+        Assert.True(await model.ResetThisPcAsync());
+
+        Assert.False(Directory.Exists(logs));
+        Assert.False(File.Exists(interruptedWrite));
+        Assert.True(lateSaveAttempted);
+        Assert.False(File.Exists(world.ConfigFile));
+    }
+
+    [Fact]
+    public async Task LinuxUnlinkWaitsForSecretDeletionOffTheMainContext()
+    {
+        var main = new MarkedContext();
+        var deletions = new List<SynchronizationContext?>();
+        var world = new AppWorld(secrets => new RefusingDeleteStore(secrets, () => deletions.Add(SynchronizationContext.Current)));
+        world.Platform.Desktop = DesktopPlatform.Linux;
+        using var model = await world.SignedInAsync();
+
+        await main.RunAsync(async () =>
+        {
+            Assert.True(await model.ResetThisPcAsync());
+            Assert.Same(main, SynchronizationContext.Current);
+        });
+
+        Assert.Equal(Enum.GetValues<SecretKey>().Length, deletions.Count);
+        Assert.All(deletions, context => Assert.Null(context));
+        Assert.False(model.IsResetting);
+        Assert.NotNull(model.ConfigLoadFailure);
     }
 
     [Fact]

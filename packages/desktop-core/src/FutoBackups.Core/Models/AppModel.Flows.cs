@@ -1121,6 +1121,7 @@ public sealed partial class AppModel
                 KeyRotationException { Error: KeyRotationError.CurrentKeyNotFound } => Text.ErrorKeyNotFoundInBackup,
                 KeyRotationException { Error: KeyRotationError.NewKeyRejected } => Text.ErrorKeyNotAccepted,
                 KeyRotationException { Error: KeyRotationError.PasswordFileFailed } => Text.ErrorKeyPrepareFailed,
+                KeyRotationException { Error: KeyRotationError.RecoveryPending } => Text.ErrorKeyChangeRecoveryPending,
                 KeyRotationException => Text.ErrorKeyEarlierChange,
                 _ => Message(error) ?? Text.ErrorKeyChangeCancelled,
             });
@@ -1154,32 +1155,59 @@ public sealed partial class AppModel
     public void StartBackupDeletion()
     {
         if (backupDeletion is not null || IsResetting || Config.RepositoryId is not { } repositoryId) return;
-        BackupDeletion = new BackupDeletionState.Starting();
+        var linux = platform.Desktop.ConnectionType == DesktopPlatform.Linux.ConnectionType;
+        if (linux && SessionExpired)
+        {
+            if (BackupDeletion is BackupDeletionState.Idle)
+            {
+                BackupDeletion = new BackupDeletionState.Failed(Text.ErrorDeleteSessionExpired);
+            }
+
+            return;
+        }
+
+        var repositoryGone = linux && BackupDeletion is BackupDeletionState.PcStillLinked;
         var cancellation = backupDeletion = new CancellationTokenSource();
-        _ = RunBackupDeletionAsync(repositoryId, cancellation);
+        BackupDeletion = new BackupDeletionState.Starting();
+        _ = RunBackupDeletionAsync(repositoryId, cancellation, repositoryGone);
     }
 
-    private async Task RunBackupDeletionAsync(string repositoryId, CancellationTokenSource cancellation)
+    private async Task RunBackupDeletionAsync(string repositoryId, CancellationTokenSource cancellation, bool repositoryGone)
     {
+        var linux = platform.Desktop.ConnectionType == DesktopPlatform.Linux.ConnectionType;
+        var token = cancellation.Token;
+        Task<bool> OpenAsync(Uri url)
+        {
+            if (linux) token.ThrowIfCancellationRequested();
+            return platform.OpenAsync(url);
+        }
+
         await StopRunningWorkAsync();
         try
         {
-            var api = await account.ClientAsync(Config.ServerUrl, sessionToken, cancellation.Token);
+            var api = await account.ClientAsync(Config.ServerUrl, sessionToken, token);
             var telemetry = Config.TelemetryConsentedAt is not null ? new Telemetry(platform.Desktop.TelemetryClient) : null;
-            var deletion = new Core.Engine.BackupDeletion(api, platform.OpenAsync, telemetry, platform.AppVersion);
+            var deletion = new Core.Engine.BackupDeletion(api, OpenAsync, telemetry, platform.AppVersion);
             var result = await deletion.RunAsync(repositoryId, step =>
             {
+                var applied = linux ? new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) : null;
                 platform.Post(() =>
                 {
-                    if (backupDeletion != cancellation) return;
+                    if (backupDeletion != cancellation || (applied is not null && token.IsCancellationRequested))
+                    {
+                        applied?.SetCanceled(token);
+                        return;
+                    }
+
                     BackupDeletion = step switch
                     {
                         BackupDeletionStep.ConfirmingInBrowser confirming => new BackupDeletionState.ConfirmingInBrowser(confirming.Url),
                         _ => new BackupDeletionState.RemovingThisPc(),
                     };
+                    applied?.SetResult();
                 });
-                return Task.CompletedTask;
-            }, cancellation.Token);
+                return applied?.Task ?? Task.CompletedTask;
+            }, token);
             backupDeletion = null;
             switch (result)
             {
@@ -1193,19 +1221,25 @@ public sealed partial class AppModel
         }
         catch (Exception error)
         {
+            if (linux && error is YuccaApiException { StatusCode: 401 }) ExpireSession();
             backupDeletion = null;
             BackupDeletion = error switch
             {
                 OperationCanceledException => new BackupDeletionState.Idle(),
                 BackupDeletionException { Error: BackupDeletionError.ConnectionNotDeleted or BackupDeletionError.ConnectionUnreachable } deletion => new BackupDeletionState.PcStillLinked([], deletion.Detail),
                 BackupDeletionException => new BackupDeletionState.Failed(error.Message),
+                YuccaApiException { StatusCode: 401 } when linux && (repositoryGone || BackupDeletion is BackupDeletionState.RemovingThisPc) => new BackupDeletionState.PcStillLinked([], Text.ErrorDeleteConnectionSessionExpired),
                 YuccaApiException { StatusCode: 401 } => new BackupDeletionState.Failed(Text.ErrorDeleteSessionExpired),
                 _ => Message(error) is { } text ? new BackupDeletionState.Failed(text) : new BackupDeletionState.Idle(),
             };
         }
     }
 
-    public void CancelBackupDeletion() => backupDeletion?.Cancel();
+    public void CancelBackupDeletion()
+    {
+        if (platform.Desktop.ConnectionType == DesktopPlatform.Linux.ConnectionType && BackupDeletion is BackupDeletionState.RemovingThisPc) return;
+        backupDeletion?.Cancel();
+    }
 
     public void DismissBackupDeletion()
     {
@@ -1267,7 +1301,10 @@ public sealed partial class AppModel
             log = new Telemetry(platform.Desktop.TelemetryClient).Log("Unlink this PC", Config.RepositoryId is { } id ? new Dictionary<string, object?> { ["repositoryId"] = id } : [], platform.AppVersion);
         }
 
-        var failed = await new PcReset(files, account.Secrets).RunAsync(api, log);
+        var reset = new PcReset(files, account.Secrets);
+        var failed = platform.Desktop.ConnectionType == DesktopPlatform.Linux.ConnectionType
+            ? await Task.Run(() => reset.RunAsync(api, log, clearLinuxData: true))
+            : await reset.RunAsync(api, log);
         ReturnToFirstScreen();
         if (failed.Count > 0)
         {

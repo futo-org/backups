@@ -96,9 +96,9 @@ public class KeyRotationTests
         private static Task<ResticResult> Result(int code, string stdout = "", string stderr = "") => Task.FromResult(new ResticResult(code, stdout, stderr));
     }
 
-    private static (EngineFixture Fixture, Repository Repository) Setup()
+    private static (EngineFixture Fixture, Repository Repository) Setup(DesktopPlatform? platform = null)
     {
-        var fixture = new EngineFixture(Directory.CreateTempSubdirectory().FullName);
+        var fixture = new EngineFixture(Directory.CreateTempSubdirectory().FullName, platform: platform);
         var repository = new Repository(OldPassword);
         fixture.Restic.Handler = (invocation, _, _) => repository.Run(invocation);
         return (fixture, repository);
@@ -229,6 +229,42 @@ public class KeyRotationTests
         Assert.Equal([OldPassword], repository.Keys.Values);
         Assert.Equal(EngineFixture.MasterKey, fixture.Secrets.Get(SecretKey.MasterKey));
         Assert.False(fixture.Engine.HasPendingKeyRotation);
+    }
+
+    [Fact]
+    public async Task LinuxCompletesAStagedRotationOnRestartWhetherOrNotTheKeyWasAdded()
+    {
+        foreach (var alreadyAdded in new[] { false, true })
+        {
+            var (fixture, repository) = Setup(DesktopPlatform.Linux);
+            var newKey = RepositoryKeys.GenerateMasterKey();
+            var pending = new PendingKeyRotation(RepositoryId, repository.Keys.Keys.Single(), EngineFixture.MasterKey, newKey, Staged: true);
+            fixture.Secrets.Set(SecretKey.PendingKeyRotation, JsonSerializer.Serialize(pending));
+            var password = RepositoryKeys.Password(newKey, RepositoryId);
+            if (alreadyAdded) repository.Add(password);
+
+            Assert.Equal(EngineFixture.MasterKey, fixture.Secrets.Get(SecretKey.MasterKey));
+            Assert.True(await fixture.Engine.FinishPendingKeyRotationAsync(EngineFixture.Config, TestContext.Current.CancellationToken));
+
+            Assert.Equal([password], repository.Keys.Values);
+            Assert.Equal(newKey, fixture.Secrets.Get(SecretKey.MasterKey));
+            Assert.False(fixture.Engine.HasPendingKeyRotation);
+        }
+    }
+
+    [Fact]
+    public async Task LinuxWarnsTheUserToKeepBothKeysWhenItCannotCheckOrRollBackAStagedChange()
+    {
+        var (fixture, repository) = Setup(DesktopPlatform.Linux);
+        repository.CrashAfter = "key add";
+        var newKey = RepositoryKeys.GenerateMasterKey();
+
+        var error = await Assert.ThrowsAsync<KeyRotationException>(() => fixture.Engine.ChangeMasterKeyAsync(newKey, EngineFixture.Config, TestContext.Current.CancellationToken));
+
+        Assert.Equal(KeyRotationError.RecoveryPending, error.Error);
+        Assert.Contains("Keep both recovery keys", error.Message, StringComparison.Ordinal);
+        Assert.Equal(EngineFixture.MasterKey, fixture.Secrets.Get(SecretKey.MasterKey));
+        Assert.True(fixture.Engine.HasPendingKeyRotation);
     }
 
     [Fact]

@@ -25,6 +25,12 @@ public sealed class LinuxDialogs(WindowHost host, AlertPresenter? presentAlert =
 
     public Func<Snapshot, Task<IReadOnlyList<SnapshotEntry>?>>? Browse { get; set; }
 
+    public Func<Task>? ShowChangeRecoveryKey { get; set; }
+
+    public Func<Task>? ShowUnlink { get; set; }
+
+    public Func<Task>? ShowDeleteBackup { get; set; }
+
     public event Action? Closed;
 
     public bool Present(Adw.Dialog dialog, Action? closed = null)
@@ -91,7 +97,7 @@ public sealed class LinuxDialogs(WindowHost host, AlertPresenter? presentAlert =
 
     public Task ShowExclusionsAsync() => ShowExclusions?.Invoke() ?? Task.CompletedTask;
 
-    public Task ShowChangeRecoveryKeyAsync() => Task.CompletedTask;
+    public Task ShowChangeRecoveryKeyAsync() => ShowChangeRecoveryKey?.Invoke() ?? Task.CompletedTask;
 
     public Task ShowLicencesAsync()
     {
@@ -99,9 +105,9 @@ public sealed class LinuxDialogs(WindowHost host, AlertPresenter? presentAlert =
         return Task.CompletedTask;
     }
 
-    public Task ShowUnlinkAsync() => Task.CompletedTask;
+    public Task ShowUnlinkAsync() => ShowUnlink?.Invoke() ?? Task.CompletedTask;
 
-    public Task ShowDeleteBackupAsync() => Task.CompletedTask;
+    public Task ShowDeleteBackupAsync() => ShowDeleteBackup?.Invoke() ?? Task.CompletedTask;
 
     public Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot) => Browse?.Invoke(snapshot) ?? Task.FromResult<IReadOnlyList<SnapshotEntry>?>(null);
 }

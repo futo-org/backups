@@ -88,11 +88,11 @@ public sealed class Bindings : IDisposable
     public void Command(Gtk.Button button, ICommand command, Func<object?>? argument = null, Func<bool>? extra = null, INotifyPropertyChanged? extraSource = null, string[]? extraNames = null)
     {
         Enabling(command, argument, extra, extraSource, extraNames, button.SetSensitive);
-        var execute = Relay(Executes(command, argument));
-        void Clicked(Gtk.Button sender, EventArgs args) => execute();
-        button.OnClicked += Clicked;
-        Add(new Unsubscribe(() => button.OnClicked -= Clicked));
+        Clicked(button, () => Execute(command, argument, extra));
     }
+
+    public void Enabled(Gtk.Widget widget, ICommand command, Func<bool>? extra = null, INotifyPropertyChanged? extraSource = null, string[]? extraNames = null) =>
+        Enabling(command, null, extra, extraSource, extraNames, widget.SetSensitive);
 
     public void Clicked(Gtk.Button button, Action clicked)
     {
@@ -302,12 +302,10 @@ public sealed class Bindings : IDisposable
         }
     }
 
-    private static Action Executes(ICommand command, Func<object?>? argument) => () => Execute(command, argument);
-
-    private static void Execute(ICommand command, Func<object?>? argument)
+    private static void Execute(ICommand command, Func<object?>? argument, Func<bool>? extra = null)
     {
         var value = argument?.Invoke();
-        if (command.CanExecute(value))
+        if (command.CanExecute(value) && (extra?.Invoke() ?? true))
         {
             command.Execute(value);
         }

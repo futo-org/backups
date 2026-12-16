@@ -37,6 +37,8 @@ public sealed partial class UnlinkViewModel(AppModel model) : ObservableObject
     [ObservableProperty]
     public partial bool IsFinished { get; private set; }
 
+    public void HideRecoveryKey() => RevealedKey = null;
+
     [RelayCommand(CanExecute = nameof(IsAsking))]
     private async Task RevealKeyAsync()
     {

@@ -27,6 +27,12 @@ public sealed partial class MockDriver
             case "toggle" when page is not null && Find<Adw.SwitchRow>(page.Root, row => row.GetName() == argument) is { } toggled:
                 toggled.SetActive(!toggled.GetActive());
                 break;
+            case "activate" when page is not null && Find<Adw.ActionRow>(page.Root, row => row.GetName() == argument) is { } activated:
+                activated.Activate();
+                break;
+            case "focus" when page is not null && Find<Gtk.Widget>(page.Root, widget => widget.GetName() == argument) is { } focused:
+                focused.GrabFocus();
+                break;
             case "select" when page is not null && Split(argument) is var (row, index) && Find<Adw.ComboRow>(page.Root, combo => combo.GetName() == row) is { } combo:
                 combo.SetSelected(uint.Parse(index, CultureInfo.InvariantCulture));
                 break;

@@ -207,6 +207,27 @@ public sealed class BackupDeletionTests : IDisposable
     }
 
     [Fact]
+    public async Task LinuxResetReportsCacheThatIsHiddenByAnInaccessibleDirectory()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var blocked = Path.Combine(directory, "blocked");
+        var files = new LocalFiles(Path.Combine(directory, "config.json"), Path.Combine(blocked, "Cache"));
+        Directory.CreateDirectory(files.CacheDirectory);
+        var permissions = File.GetUnixFileMode(blocked);
+        File.SetUnixFileMode(blocked, UnixFileMode.None);
+        try
+        {
+            Assert.SkipWhen(Path.Exists(files.CacheDirectory), "This user can access directories without permissions.");
+            var failed = await new PcReset(files, new InMemorySecretStore()).RunAsync(clearLinuxData: true);
+            Assert.Equal([LocalResetItem.Cache], failed);
+        }
+        finally
+        {
+            File.SetUnixFileMode(blocked, permissions);
+        }
+    }
+
+    [Fact]
     public async Task AFailedLogSubmissionStillSignsOut()
     {
         var files = new LocalFiles(Path.Combine(directory, "config.json"), Path.Combine(directory, "Cache"));

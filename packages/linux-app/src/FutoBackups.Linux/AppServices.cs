@@ -82,7 +82,18 @@ public sealed class AppServices
 
     public TrayController? Tray { get; set; }
 
-    public string? HelperVersion { get; set; }
+    public event Action? HelperVersionChanged;
+
+    public string? HelperVersion
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            HelperVersionChanged?.Invoke();
+        }
+    }
 
     public static AppServices Create(AppModel model, LinuxPlatform platform, Adw.Application application, WindowHost host, LinuxKnownFolders knownFolders, SecretStorage secretStorage, Action<string> revealPage, Action quit, Func<Task> startAgain, Uri? updateFeed) =>
         new(model, platform, application, host, knownFolders, secretStorage, revealPage, quit, startAgain, updateFeed);

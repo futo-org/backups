@@ -484,6 +484,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public void UpdateConfig(Func<AppConfig, AppConfig> change)
     {
+        if (IsResetting && platform.Desktop.ConnectionType == DesktopPlatform.Linux.ConnectionType) return;
         Config = change(Config);
         SaveConfig();
         OnPropertyChanged(nameof(Status));

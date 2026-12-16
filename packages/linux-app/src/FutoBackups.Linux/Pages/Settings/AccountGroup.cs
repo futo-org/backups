@@ -1,3 +1,4 @@
+using FutoBackups.Core.Models;
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Binding;
 using FutoBackups.Linux.Widgets;
@@ -20,8 +21,13 @@ public static class AccountGroup
         A11y.Hidden(avatar);
         account.AddPrefix(avatar);
         var signOut = SettingsContext.Button(Text.CommonSignOut, "destructive-action");
+        var signIn = SettingsContext.Button(Text.CommonSignIn, "suggested-action");
         bindings.Command(signOut, context.Services.Status.SignOutCommand);
+        bindings.Command(signIn, context.Services.Status.SignInCommand);
+        bindings.Visible(signOut, settings.Model, nameof(AppModel.SessionExpired), () => !settings.Model.SessionExpired);
+        bindings.Visible(signIn, settings.Model, nameof(AppModel.SessionExpired), () => settings.Model.SessionExpired);
         account.AddSuffix(signOut);
+        account.AddSuffix(signIn);
         bindings.On(settings, nameof(SettingsViewModel.Email), () =>
         {
             account.SetTitle(settings.Email);

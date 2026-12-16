@@ -48,6 +48,7 @@ public sealed class SettingsPage : IPage
             UpdatesGroup.Create(context),
             AdvancedGroup.Create(context),
             .. Server(settings, services),
+            RemoveGroup.Create(context),
             AboutGroup.Create(context),
         ];
         foreach (var group in groups)
@@ -55,6 +56,7 @@ public sealed class SettingsPage : IPage
             page.Add(group);
         }
 
+        bindings.Signal<Gtk.Widget>(handler => page.OnUnmap += handler, handler => page.OnUnmap -= handler, (_, _) => settings.HideRecoveryKey());
         ReleaseFocusOnPressOutsideEntries();
     }
 
@@ -126,8 +128,7 @@ public sealed class SettingsPage : IPage
             }
         }
 
-        press.OnPressed += Pressed;
+        bindings.Signal<Gtk.GestureClick, Gtk.GestureClick.PressedSignalArgs>(handler => press.OnPressed += handler, handler => press.OnPressed -= handler, Pressed);
         page.AddController(press);
-        bindings.OnDispose(() => press.OnPressed -= Pressed);
     }
 }

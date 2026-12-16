@@ -89,6 +89,7 @@
   <data name="ErrorCouldNotSaveSettings" xml:space="preserve"><value>FUTO Backups could not save its settings: {0} Check that there is free space on this PC, then try again.</value><comment>{0} is the reason, a sentence ending in a full stop. It is followed by the rest of this message.</comment></data>
   <data name="ErrorCouldNotUseCredentialManager" xml:space="preserve"><value>FUTO Backups could not use Credential Manager (error {0}).</value><comment>{0} is the error code from Windows, a number. Credential Manager is a Windows feature.</comment></data>
   <data name="ErrorDeleteConnectionNotDeleted" xml:space="preserve"><value>FUTO Cloud deleted this PC's backup, but could not remove this PC from your account. Try again.</value></data>
+  <data name="ErrorDeleteConnectionSessionExpired" xml:space="preserve"><value>Your session expired before FUTO Backups could confirm that this computer was removed from your account.</value><comment>Linux</comment></data>
   <data name="ErrorDeleteConnectionUnreachable" xml:space="preserve"><value>Could not connect to FUTO Cloud. Make sure that this PC is connected to the internet.</value></data>
   <data name="ErrorDeleteNoConnection" xml:space="preserve"><value>This PC is not linked to its own connection on FUTO Cloud, so you cannot delete its backup here.</value></data>
   <data name="ErrorDeleteSessionExpired" xml:space="preserve"><value>Your session expired. FUTO Cloud deleted nothing. Sign in, then try again.</value></data>
@@ -103,6 +104,7 @@
   <data name="ErrorKeptOldSnapshots" xml:space="preserve"><value>FUTO Backups kept the old snapshots because the snapshot retention setting is not valid</value></data>
   <data name="ErrorKeptUnreadableFile" xml:space="preserve"><value>{0} FUTO Backups kept the unreadable file as {1}.</value><comment>{0} is a sentence saying why the settings could not be loaded. {1} is the file name the unreadable settings file was renamed to.</comment></data>
   <data name="ErrorKeyChangeCancelled" xml:space="preserve"><value>The key change was cancelled.</value></data>
+  <data name="ErrorKeyChangeRecoveryPending" xml:space="preserve"><value>FUTO Backups could not finish checking the new key. Keep both recovery keys. FUTO Backups will try to finish the change when it restarts or runs a backup.</value><comment>Linux</comment></data>
   <data name="ErrorKeyChangeRunning" xml:space="preserve"><value>The recovery key is being changed. Wait for it to finish, then try again.</value></data>
   <data name="ErrorKeyDoesNotOpenBackup" xml:space="preserve"><value>That key does not open this PC's backup.</value></data>
   <data name="ErrorKeyDoesNotOpenRepository" xml:space="preserve"><value>That key does not open {0}.</value><comment>{0} is the name of a backup, usually the name of a PC.</comment></data>
@@ -329,7 +331,11 @@
   <data name="KeyMissingSubtitle" xml:space="preserve"><value>Backups and restores cannot run until you enter it again.</value></data>
   <data name="KeyMissingTitle" xml:space="preserve"><value>This PC's recovery key is missing</value></data>
   <data name="KeyOneKeySplitAcrossLines" xml:space="preserve"><value>This is one key. It is split across lines only to make it easier to read.</value></data>
+  <data name="KeyOwnerCheckMissingFile" xml:space="preserve"><value>This computer cannot ask for your password first, because futo-backups-helper is missing or out of date, or no polkit authentication agent is running. Anyone signed in to your user account on this computer can already read the recovery key from the file it is stored in.</value><comment>Linux</comment></data>
+  <data name="KeyOwnerCheckMissingKeyring" xml:space="preserve"><value>This computer cannot ask for your password first, because futo-backups-helper is missing or out of date, or no polkit authentication agent is running. Anyone signed in to your user account on this computer can already read the recovery key from the keyring.</value><comment>Linux</comment></data>
+  <data name="KeyOwnerCheckMissingShowTitle" xml:space="preserve"><value>Show the recovery key?</value><comment>Linux</comment></data>
   <data name="KeyRecoveryKey" xml:space="preserve"><value>Recovery key</value><comment>Accessible name of the box that shows the recovery key.</comment></data>
+  <data name="KeyShowAnyway" xml:space="preserve"><value>Show Anyway</value><comment>Linux</comment></data>
   <data name="KeyShowRecoveryKey" xml:space="preserve"><value>Show Recovery Key</value><comment>Button that shows the recovery key. Verb.</comment></data>
   <data name="KeyWantsToChange" xml:space="preserve"><value>FUTO Backups wants to change your recovery key.</value><comment>Message in the Windows security prompt that asks the user to confirm their identity.</comment></data>
   <data name="KeyWantsToShow" xml:space="preserve"><value>FUTO Backups wants to show your recovery key.</value><comment>Message in the Windows security prompt that asks the user to confirm their identity.</comment></data>
@@ -406,6 +412,7 @@
   <data name="ResetCache" xml:space="preserve"><value>cache</value><comment>Lower case noun in a comma-separated list of what could not be removed from this PC.</comment></data>
   <data name="ResetCredentialManagerItems" xml:space="preserve"><value>Credential Manager items</value><comment>Lower case noun in a comma-separated list of what could not be removed. Credential Manager is a Windows feature.</comment></data>
   <data name="ResetSettings" xml:space="preserve"><value>settings</value><comment>Lower case noun in a comma-separated list of what could not be removed from this PC.</comment></data>
+  <data name="ResetSupportLogs" xml:space="preserve"><value>support logs</value><comment>Linux</comment></data>
   <data name="RestoreBackedUpFolders" xml:space="preserve"><value>Backed-Up Folders</value><comment>Name of the top level of the file browser. It lists the folders that were backed up.</comment></data>
   <data name="RestoreClear" xml:space="preserve"><value>Clear</value><comment>Button that clears the selection. Verb.</comment></data>
   <data name="RestoreDateModified" xml:space="preserve"><value>Date Modified</value><comment>Column heading.</comment></data>
@@ -527,6 +534,7 @@
   <data name="SettingsChangeKeyFailedTitle" xml:space="preserve"><value>Could not change the recovery key</value></data>
   <data name="SettingsChangeKeyKeepOpen" xml:space="preserve"><value>Keep FUTO Backups open until this finishes.</value></data>
   <data name="SettingsChangeKeyNewKey" xml:space="preserve"><value>New recovery key</value><comment>Accessible name of the box where the new recovery key is typed.</comment></data>
+  <data name="SettingsChangeKeyNoHelper" xml:space="preserve"><value>Install futo-backups-helper to change the recovery key. FUTO Backups asks for your password through a polkit authentication agent.</value><comment>Linux</comment></data>
   <data name="SettingsChangeKeyNoReencrypt" xml:space="preserve"><value>FUTO Backups does not re-encrypt your backup. Anyone who already opened it with the old key can still read it.</value></data>
   <data name="SettingsChangeKeyOnlyThisPc" xml:space="preserve"><value>Only this PC's backup changes. Other PCs and the FUTO Backups standalone app keep the key they use now.</value></data>
   <data name="SettingsChangeKeySaveSubtitle" xml:space="preserve"><value>You need it to restore this PC's backup. If you lose it, FUTO cannot recover it.</value></data>
@@ -549,10 +557,12 @@
   <data name="SettingsDeleteBackupExplain" xml:space="preserve"><value>FUTO Cloud will permanently delete the backup that {0} uses, and all its history. You cannot undo this. The backups of your other PCs do not change. Then FUTO Backups removes this PC from your account and clears its settings, sign-in, recovery key and cache.</value><comment>{0} is the host name of the server, such as backups.futo.org.</comment></data>
   <data name="SettingsDeleteBackupFailedTitle" xml:space="preserve"><value>Could not delete the backup</value></data>
   <data name="SettingsDeleteBackupHint" xml:space="preserve"><value>Permanently delete this PC's backup and its history from FUTO Cloud, and remove this PC from your account.</value></data>
+  <data name="SettingsDeleteBackupNotOpened" xml:space="preserve"><value>The deletion page didn't open. Check your default browser, then click Open Browser Again, or copy this link into a browser:</value><comment>Linux</comment></data>
   <data name="SettingsDeleteBackupOpenAgain" xml:space="preserve"><value>Open Browser Again</value><comment>Button that opens the web browser again. Verb.</comment></data>
   <data name="SettingsDeleteBackupOpeningBrowser" xml:space="preserve"><value>Opening your browser</value><comment>Shown next to a progress ring.</comment></data>
   <data name="SettingsDeleteBackupOtherBackups" xml:space="preserve"><value>FUTO Cloud deleted this PC's backup. This PC is still linked to other backups, so FUTO Backups did not remove it from your account:</value></data>
   <data name="SettingsDeleteBackupRemovingPc" xml:space="preserve"><value>Removing this PC from your account</value></data>
+  <data name="SettingsDeleteBackupSignInOrClear" xml:space="preserve"><value>FUTO Cloud deleted this computer's backup. You can clear its local data now, or close this window and sign in to try removing this computer from your account again.</value><comment>Linux</comment></data>
   <data name="SettingsDeleteBackupStillLinked" xml:space="preserve"><value>FUTO Cloud deleted this PC's backup, but FUTO Backups could not remove this PC from your account. Try again, or clear this PC's local data anyway. This PC then stays listed in your account.</value></data>
   <data name="SettingsDeleteBackupTitle" xml:space="preserve"><value>Delete this PC's backup</value><comment>Title of a row in Settings. Verb phrase.</comment></data>
   <data name="SettingsDeleteBackupUnderstood" xml:space="preserve"><value>I understand that FUTO Cloud will permanently delete this PC's backup history.</value></data>
