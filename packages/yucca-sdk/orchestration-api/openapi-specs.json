@@ -299,6 +299,29 @@
         ]
       }
     },
+    "/api/futo-backups/backend/features": {
+      "get": {
+        "description": "Get the feature flags of the connected FUTO Backups account.",
+        "operationId": "futoBackupsGetFeatures",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackendFeaturesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get feature flags",
+        "tags": [
+          "Backend"
+        ]
+      }
+    },
     "/api/futo-backups/backend/local": {
       "post": {
         "description": "Add a storage backend that writes to a local path on this server.",
@@ -2232,6 +2255,21 @@
         },
         "required": [
           "billableBytes"
+        ]
+      },
+      "BackendFeaturesResponseDto": {
+        "type": "object",
+        "properties": {
+          "features": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "description": "Feature flags of the connected FUTO Backups account, empty when none is connected"
+          }
+        },
+        "required": [
+          "features"
         ]
       },
       "CreateLocalBackendRequestDto": {

@@ -2,13 +2,12 @@
   import { modalIcon } from "$lib/host";
   import type { LocalRepositoryDto } from "$lib/fetch-client";
   import { useMetricsHistory } from "$lib/services/metricsHistory.service";
-  import { formatDuration } from "$lib/utils/format";
+  import { formatBytes, formatDuration } from "$lib/utils/format";
   import { getReadableErrorMessage } from "$lib/utils/handle-error";
   import type { RepositoryMetricsHistoryDto } from "@futo-org/backups-api-client";
   import {
     Alert,
     Button,
-    getByteUnitString,
     Icon,
     LoadingSpinner,
     Modal,
@@ -185,7 +184,7 @@
             {:else if entry.sizeBytes != null}
               {$t({
                 message: "Size {size}",
-                values: { size: getByteUnitString(entry.sizeBytes) },
+                values: { size: formatBytes(entry.sizeBytes) },
               })}
             {/if}
 

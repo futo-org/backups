@@ -16,8 +16,8 @@
   import { formatSpeed, formatTransferred } from "$lib/utils/backup-status";
   import { formatDuration } from "$lib/utils/format";
   import { now } from "$lib/utils/now";
+  import FormatBytes from "$lib/components/util/FormatBytes.svelte";
   import {
-    FormatBytes,
     Modal,
     ModalBody,
     ModalHeader,

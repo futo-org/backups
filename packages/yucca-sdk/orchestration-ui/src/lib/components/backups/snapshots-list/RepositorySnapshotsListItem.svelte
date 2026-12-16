@@ -3,7 +3,8 @@
   import RelativeTime from "$lib/components/util/RelativeTime.svelte";
   import type { SnapshotDto } from "$lib/fetch-client";
   import { getSnapshotActions } from "$lib/services/snapshot.service";
-  import { FormatBytes, Icon } from "@immich/ui";
+  import FormatBytes from "$lib/components/util/FormatBytes.svelte";
+  import { Icon } from "@immich/ui";
   import { mdiHistory } from "@mdi/js";
   import { DateTime } from "luxon";
   import { t, plural } from "svelte-i18n-lingui";

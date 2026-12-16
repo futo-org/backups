@@ -1,6 +1,7 @@
 <script lang="ts">
   import { useBillableBytes } from "$lib/services/backend.service";
-  import { Card, CardBody, getByteUnitString } from "@immich/ui";
+  import { formatBytes } from "$lib/utils/format";
+  import { Card, CardBody } from "@immich/ui";
   import { mdiHarddisk } from "@mdi/js";
   import VisualisationGauge from "../ui/VisualisationGauge.svelte";
   import { t } from "svelte-i18n-lingui";
@@ -14,7 +15,7 @@
       title={$t`Billable storage`}
       icon={mdiHarddisk}
       content={billableBytes.isSuccess
-        ? getByteUnitString(billableBytes.data)
+        ? formatBytes(billableBytes.data)
         : "—"}
     />
   </CardBody>

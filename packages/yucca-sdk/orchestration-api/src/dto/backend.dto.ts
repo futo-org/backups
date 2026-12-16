@@ -35,6 +35,14 @@ const BackendUsageResponseSchema = z
   })
   .meta({ id: 'BackendUsageResponseDto' });
 
+const BackendFeaturesResponseSchema = z
+  .object({
+    features: z
+      .record(z.string(), z.boolean())
+      .describe('Feature flags of the connected FUTO Backups account, empty when none is connected'),
+  })
+  .meta({ id: 'BackendFeaturesResponseDto' });
+
 const CreateLocalBackendRequestSchema = z.object({ path: z.string() }).meta({ id: 'CreateLocalBackendRequestDto' });
 
 const BackendReferenceSchema = z.object({ id: z.string(), name: z.string() }).meta({ id: 'BackendReferenceDto' });
@@ -65,6 +73,7 @@ export class BackendDto extends createZodDto(BackendSchema) {}
 export class BackendsResponseDto extends createZodDto(BackendsResponseSchema) {}
 export class BackendResponseDto extends createZodDto(BackendResponseSchema) {}
 export class BackendUsageResponseDto extends createZodDto(BackendUsageResponseSchema) {}
+export class BackendFeaturesResponseDto extends createZodDto(BackendFeaturesResponseSchema) {}
 export class CreateLocalBackendRequestDto extends createZodDto(CreateLocalBackendRequestSchema) {}
 export class BackendReferencesResponseDto extends createZodDto(BackendReferencesResponseSchema) {}
 export class BackendDeleteRequestDto extends createZodDto(BackendDeleteRequestSchema) {}
