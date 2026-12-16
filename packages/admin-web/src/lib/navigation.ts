@@ -1,6 +1,7 @@
 import {
   mdiAccountCheckOutline,
   mdiAccountMultipleOutline,
+  mdiBullhornOutline,
   mdiCogOutline,
   mdiDatabaseOutline,
   mdiEmailEditOutline,
@@ -70,6 +71,7 @@ export const navigation: NavGroup[] = [
         icon: mdiEmailMultipleOutline,
       },
       { title: 'Suppressions', href: '/email/suppressions', icon: mdiEmailOffOutline },
+      { title: 'Announcements', href: '/announcements', icon: mdiBullhornOutline },
     ],
   },
   {

@@ -1900,6 +1900,38 @@
           "SupportMode"
         ]
       }
+    },
+    "/api/futo-backups/announcements": {
+      "get": {
+        "description": "Retrieve the FUTO Backups staff announcements that apply to this host and account.",
+        "operationId": "futoBackupsGetAnnouncements",
+        "parameters": [
+          {
+            "name": "app",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AnnouncementHost"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get announcements",
+        "tags": [
+          "Announcement"
+        ]
+      }
     }
   },
   "info": {
@@ -4104,6 +4136,87 @@
           "remainingRuns",
           "streamToFuto",
           "includePaths"
+        ]
+      },
+      "AnnouncementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "Plain text; may contain line breaks"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/AnnouncementSeverity"
+          },
+          "dismissable": {
+            "type": "boolean",
+            "description": "Dismissals are remembered locally, keyed by id"
+          },
+          "link": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "url"
+            ],
+            "nullable": true
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "body",
+          "severity",
+          "dismissable",
+          "link",
+          "expiresAt"
+        ]
+      },
+      "AnnouncementSeverity": {
+        "type": "string",
+        "enum": [
+          "info",
+          "success",
+          "warning",
+          "danger"
+        ]
+      },
+      "AnnouncementListResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnnouncementDto"
+            },
+            "description": "Most severe first; empty when FUTO Backups is unreachable"
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "AnnouncementHost": {
+        "type": "string",
+        "enum": [
+          "immich",
+          "standalone"
         ]
       }
     }

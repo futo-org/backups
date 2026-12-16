@@ -23,7 +23,10 @@
     mdiShieldAccountOutline,
     mdiViewDashboard,
   } from "@mdi/js";
-  import { configureYucca, SkipLink } from "@futo-org/backups-orchestrator-ui";
+  import {
+    AnnouncementAlerts,
+    SkipLink,
+  } from "@futo-org/backups-orchestrator-ui";
   import { t } from "svelte-i18n-lingui";
   import { defaults } from "@futo-org/backups-api-client";
   import { sidebarStore } from "$lib/stores/sidebar.svelte";
@@ -71,8 +74,6 @@
     await signOutOfClerk(publishableKey);
     globalThis.location.assign(logoutUrl);
   };
-
-  configureYucca({ api: "customer", language: "en" });
 
   beforeNavigate(() => sidebarStore.reset());
 </script>
@@ -184,6 +185,7 @@
   </AppShellSidebar>
 
   <main id="main-content" tabindex="-1" class="p-4 outline-none">
+    <AnnouncementAlerts class="mb-4" />
     {@render children()}
   </main>
 </AppShell>

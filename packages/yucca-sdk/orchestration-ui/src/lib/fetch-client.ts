@@ -578,6 +578,26 @@ export type SupportModeUpdateRequestDto = {
     /** Send file paths as-is instead of redacted placeholders */
     includePaths: boolean;
 };
+export type AnnouncementHost = "immich" | "standalone";
+export type AnnouncementSeverity = "info" | "success" | "warning" | "danger";
+export type AnnouncementDto = {
+    id: string;
+    title: string;
+    /** Plain text; may contain line breaks */
+    body: string;
+    severity: AnnouncementSeverity;
+    /** Dismissals are remembered locally, keyed by id */
+    dismissable: boolean;
+    link: {
+        label: string;
+        url: string;
+    } | null;
+    expiresAt: string;
+};
+export type AnnouncementListResponseDto = {
+    /** Most severe first; empty when FUTO Backups is unreachable */
+    items: AnnouncementDto[];
+};
 /**
  * List API keys
  */
@@ -1324,4 +1344,17 @@ export function futoBackupsUpdateSupportMode(supportModeUpdateRequestDto: Suppor
         method: "PUT",
         body: supportModeUpdateRequestDto
     })));
+}
+/**
+ * Get announcements
+ */
+export function futoBackupsGetAnnouncements(app: AnnouncementHost, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AnnouncementListResponseDto;
+    }>(`/api/futo-backups/announcements${QS.query(QS.explode({
+        app
+    }))}`, {
+        ...opts
+    }));
 }

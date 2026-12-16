@@ -1,4 +1,5 @@
 import {
+  type AnnouncementApp,
   BackupStatus,
   createRepository,
   createResticUrl,
@@ -7,6 +8,7 @@ import {
   getAuth,
   getRepositories,
   getRepository,
+  listAnnouncements,
   listConnections,
   refreshSupportLogSessionToken,
   RepositoryCreateRequestDto,
@@ -169,6 +171,13 @@ export class YuccaBackend extends Backend {
     if (response.status >= 400) {
       throw new Error(`Logout failed with status ${response.status}`);
     }
+  }
+
+  async getAnnouncements(app: AnnouncementApp, signal?: AbortSignal) {
+    if (this.isSignedOut()) {
+      return listAnnouncements(app, { baseUrl: await this.getBaseUrl(), signal });
+    }
+    return this.request((options) => listAnnouncements(app, { ...options, signal }));
   }
 
   getConnections() {

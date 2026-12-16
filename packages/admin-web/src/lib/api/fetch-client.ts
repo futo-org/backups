@@ -513,6 +513,73 @@ export type TestingGroupInviteLinkCreateRequestDto = {
 export type TestingGroupInviteLinkResponseDto = {
     inviteLink: TestingGroupInviteLinkDto;
 };
+export type AnnouncementSeverity = "info" | "success" | "warning" | "danger";
+export type AnnouncementApp = "web" | "immich" | "standalone" | "macos" | "windows";
+export type AdminAnnouncementDto = {
+    id: string;
+    title: string;
+    body: string;
+    severity: AnnouncementSeverity;
+    dismissable: boolean;
+    /** Also shown to visitors who are not signed in */
+    showSignedOut: boolean;
+    linkLabel: string | null;
+    linkUrl: string | null;
+    expiresAt: string;
+    /** Apps that show it; every app when empty */
+    apps: AnnouncementApp[];
+    /** Users with a connection of one of these types; nobody is excluded when empty */
+    connectionTypes: ("immich" | "standalone" | "restic" | "macos" | "windows")[];
+    /** Users with one of these flags resolved on; nobody is excluded when empty */
+    featureFlags: string[];
+    /** Members of one of these testing groups; nobody is excluded when empty */
+    testingGroupIds: string[];
+    createdBy: string;
+    createdAt: string;
+    updatedAt: string;
+};
+export type AnnouncementListResponseDto = {
+    items: AdminAnnouncementDto[];
+};
+export type AnnouncementCreateRequestDto = {
+    title: string;
+    body: string;
+    severity: AnnouncementSeverity;
+    dismissable: boolean;
+    showSignedOut?: boolean;
+    linkLabel?: string | null;
+    linkUrl?: string | null;
+    expiresAt: string;
+    /** Apps that show it; every app when empty */
+    apps?: AnnouncementApp[];
+    /** Users with a connection of one of these types; nobody is excluded when empty */
+    connectionTypes?: ("immich" | "standalone" | "restic" | "macos" | "windows")[];
+    /** Users with one of these flags resolved on; nobody is excluded when empty */
+    featureFlags?: string[];
+    /** Members of one of these testing groups; nobody is excluded when empty */
+    testingGroupIds?: string[];
+};
+export type AnnouncementResponseDto = {
+    announcement: AdminAnnouncementDto;
+};
+export type AnnouncementUpdateRequestDto = {
+    title?: string;
+    body?: string;
+    severity?: AnnouncementSeverity;
+    dismissable?: boolean;
+    showSignedOut?: boolean;
+    linkLabel?: string | null;
+    linkUrl?: string | null;
+    expiresAt?: string;
+    /** Apps that show it; every app when empty */
+    apps?: AnnouncementApp[];
+    /** Users with a connection of one of these types; nobody is excluded when empty */
+    connectionTypes?: ("immich" | "standalone" | "restic" | "macos" | "windows")[];
+    /** Users with one of these flags resolved on; nobody is excluded when empty */
+    featureFlags?: string[];
+    /** Members of one of these testing groups; nobody is excluded when empty */
+    testingGroupIds?: string[];
+};
 export type EmailCategory = "transactional" | "marketing";
 export type EmailPreviewRequestDto = {
     subject: string;
@@ -1255,6 +1322,48 @@ export function revokeTestingGroupInviteLink(id: string, linkId: string, opts?: 
         status: 200;
         data: TestingGroupInviteLinkResponseDto;
     }>(`/api/testing-groups/${encodeURIComponent(id)}/invite-links/${encodeURIComponent(linkId)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function listAnnouncements(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AnnouncementListResponseDto;
+    }>("/api/announcements", {
+        ...opts
+    }));
+}
+export function createAnnouncement(announcementCreateRequestDto: AnnouncementCreateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: AnnouncementResponseDto;
+    }>("/api/announcements", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: announcementCreateRequestDto
+    })));
+}
+export function getAnnouncement(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AnnouncementResponseDto;
+    }>(`/api/announcements/${encodeURIComponent(id)}`, {
+        ...opts
+    }));
+}
+export function updateAnnouncement(id: string, announcementUpdateRequestDto: AnnouncementUpdateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AnnouncementResponseDto;
+    }>(`/api/announcements/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "PATCH",
+        body: announcementUpdateRequestDto
+    })));
+}
+export function deleteAnnouncement(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/announcements/${encodeURIComponent(id)}`, {
         ...opts,
         method: "DELETE"
     }));

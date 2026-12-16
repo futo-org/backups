@@ -73,6 +73,7 @@ public sealed partial class AppModel
             HasSession = true;
             SessionExpired = false;
             LastError = null;
+            ResetAnnouncements();
             Login = new LoginState.Finishing();
             var client = await account.ClientAsync(server, token, cancellation.Token);
             Account = await client.MeAsync(cancellation.Token);
@@ -562,6 +563,7 @@ public sealed partial class AppModel
             UpdateConfig(config => config with { ActiveRunStartedAt = null });
         }
 
+        ResetAnnouncements();
         if (token is null) return;
         try
         {
@@ -1176,6 +1178,7 @@ public sealed partial class AppModel
         OtherDevices = [];
         MissingOnService = false;
         RecomputeNextRun();
+        ResetAnnouncements();
     }
 
     private void StartOperation(Func<CancellationToken, Task> run)

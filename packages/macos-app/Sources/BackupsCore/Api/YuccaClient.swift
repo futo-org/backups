@@ -204,6 +204,12 @@ public struct YuccaClient: YuccaRepositoryAPI {
     _ = try await send(method: "DELETE", path: "connections/\(id)")
   }
 
+  public func announcements(for app: AnnouncementApp) async throws -> [Announcement] {
+    let response = try await send(
+      method: "GET", path: "announcements", query: [URLQueryItem(name: "app", value: app.rawValue)])
+    return try decodeJSON(AnnouncementListPayload.self, from: response.body).items
+  }
+
   public func submitBackupStart(repositoryId: String) async throws {
     _ = try await send(method: "POST", path: "metrics/submit/\(repositoryId)/backup/start")
   }
@@ -223,9 +229,9 @@ public struct YuccaClient: YuccaRepositoryAPI {
     _ = try await send(method: "POST", path: "metrics/submit/log", body: body)
   }
 
-  private func send(method: String, path: String, body: Data? = nil, sendsCookie: Bool = true) async throws
-    -> HTTPResponse
-  {
+  private func send(
+    method: String, path: String, query: [URLQueryItem] = [], body: Data? = nil, sendsCookie: Bool = true
+  ) async throws -> HTTPResponse {
     var headers: [String: String] = [:]
     if sendsCookie, let accessToken {
       headers["Cookie"] = "yucca-access-token=\(accessToken)"
@@ -233,7 +239,11 @@ public struct YuccaClient: YuccaRepositoryAPI {
     if body != nil {
       headers["Content-Type"] = "application/json"
     }
-    let request = HTTPRequest(method: method, url: apiRoot.appending(path: path), headers: headers, body: body)
+    var url = apiRoot.appending(path: path)
+    if !query.isEmpty {
+      url.append(queryItems: query)
+    }
+    let request = HTTPRequest(method: method, url: url, headers: headers, body: body)
     let response = try await transport.send(request)
     return try checkedHTTPResponse(response)
   }
@@ -271,6 +281,10 @@ private struct RepositoryListPayload: Decodable {
 
 private struct RepositoryPayload: Decodable {
   var repository: RemoteRepository
+}
+
+private struct AnnouncementListPayload: Decodable {
+  var items: [Announcement]
 }
 
 private struct BackupEndRequest: Encodable {

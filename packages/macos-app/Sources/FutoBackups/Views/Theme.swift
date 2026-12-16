@@ -315,25 +315,39 @@ struct Banner: View {
         .accessibilityLabel("Copy error")
         .accessibilityValue(copied ? "Copied" : "")
       }
-      Button(action: dismiss) {
-        Image(systemName: "xmark")
-          .font(.system(size: 11, weight: .bold))
-          .foregroundStyle(.secondary)
-          .frame(width: 22, height: 22)
-          .background(Circle().fill(Color.primary.opacity(0.08)))
-      }
-      .buttonStyle(.plain)
-      .help("Dismiss")
-      .accessibilityLabel("Dismiss")
+      BannerDismissButton(action: dismiss)
     }
-    .padding(.horizontal, 16)
-    .padding(.vertical, 12)
-    .background(
-      RoundedRectangle(cornerRadius: 12, style: .continuous)
-        .fill(tint.opacity(0.12))
-        .overlay(
-          RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .strokeBorder(tint.opacity(0.25), lineWidth: 1)))
+    .bannerChrome(tint: tint)
+  }
+}
+
+struct BannerDismissButton: View {
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: "xmark")
+        .font(.system(size: 11, weight: .bold))
+        .foregroundStyle(.secondary)
+        .frame(width: 22, height: 22)
+        .background(Circle().fill(Color.primary.opacity(0.08)))
+    }
+    .buttonStyle(.plain)
+    .help("Dismiss")
+    .accessibilityLabel("Dismiss")
+  }
+}
+
+extension View {
+  func bannerChrome(tint: Color) -> some View {
+    padding(.horizontal, 16)
+      .padding(.vertical, 12)
+      .background(
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+          .fill(tint.opacity(0.12))
+          .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+              .strokeBorder(tint.opacity(0.25), lineWidth: 1)))
   }
 }
 

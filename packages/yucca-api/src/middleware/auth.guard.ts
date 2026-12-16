@@ -6,6 +6,7 @@ import {
   Injectable,
   Scope,
   SetMetadata,
+  UnauthorizedException,
   applyDecorators,
   createParamDecorator,
 } from '@nestjs/common';
@@ -15,7 +16,11 @@ import { AuthDto } from 'src/dto/api/auth.dto.js';
 import { MetadataKey } from 'src/enum.js';
 import { AuthService } from 'src/services/api/auth.service.js';
 
-export const AuthRoute = (options = {}): MethodDecorator => {
+interface AuthRouteOptions {
+  optional?: boolean;
+}
+
+export const AuthRoute = (options: AuthRouteOptions = {}): MethodDecorator => {
   return applyDecorators(SetMetadata(MetadataKey.Auth, options));
 };
 
@@ -40,13 +45,20 @@ export class AuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const targets = [context.getHandler()];
-    const options = this.reflector.getAllAndOverride<{ _emptyObject: never } | undefined>(MetadataKey.Auth, targets);
+    const options = this.reflector.getAllAndOverride<AuthRouteOptions | undefined>(MetadataKey.Auth, targets);
     if (!options) {
       return true;
     }
 
     const request = context.switchToHttp().getRequest<AuthRequest>();
-    request.auth = await this.service.authenticate(request.headers);
+    try {
+      request.auth = await this.service.authenticate(request.headers);
+    } catch (error) {
+      if (options.optional && error instanceof UnauthorizedException) {
+        return true;
+      }
+      throw error;
+    }
 
     const feature = this.reflector.getAllAndOverride<FeatureFlagKey | undefined>(MetadataKey.Feature, targets);
     if (feature && !request.auth.features[feature]) {

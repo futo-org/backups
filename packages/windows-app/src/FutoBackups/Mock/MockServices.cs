@@ -131,6 +131,20 @@ internal sealed class MockAccount(ISecretStore secrets) : IAccountService, IAcco
     public Task<int> SendSupportBatchAsync(Uri url, string token, byte[] gzippedLines, int sequence, int droppedLines, bool final, CancellationToken cancellation = default) => Task.FromResult(200);
 
     public Task SubmitStructuredLogAsync(StructuredLog log, CancellationToken cancellation = default) => Task.CompletedTask;
+
+    private static readonly IReadOnlyList<Announcement> Announcements =
+    [
+        new Announcement(
+            "mock-maintenance",
+            "Scheduled maintenance",
+            "Backups may pause for up to an hour on Sunday from 02:00 UTC.\nThey will pick up where they left off.",
+            AnnouncementSeverity.Warning,
+            true,
+            new AnnouncementLink("Read more", new Uri("https://futo.cloud/status")),
+            DateTimeOffset.Now.AddDays(7)),
+    ];
+
+    public Task<IReadOnlyList<Announcement>> ListAnnouncementsAsync(CancellationToken cancellation = default) => Task.FromResult(Announcements);
 }
 
 internal sealed class MockEngine(ISecretStore secrets, string home, Action repositoryCreated) : IBackupEngine
