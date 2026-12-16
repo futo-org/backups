@@ -19,6 +19,8 @@ actor FakeAPI: YuccaRepositoryAPI {
   var throwIfCancelled = false
   var repositories: [RemoteRepository] = []
   private var logsBlocked = false
+  private var schedulesBlocked = false
+  private var scheduleWaits: [CheckedContinuation<Void, Never>] = []
   private var logsHanging = false
   private var logWaits: [CheckedContinuation<Void, Never>] = []
   private var masterKeyProbe: (@Sendable () -> Bool)?
@@ -85,6 +87,11 @@ actor FakeAPI: YuccaRepositoryAPI {
   }
 
   func reportSchedule(repositoryId: String, report: ScheduleReport) async throws {
+    if schedulesBlocked {
+      await withCheckedContinuation { (wait: CheckedContinuation<Void, Never>) in
+        scheduleWaits.append(wait)
+      }
+    }
     calls.append(.schedule(repositoryId: repositoryId, report: report))
     if submitFailures {
       throw APIError.submit
@@ -97,6 +104,21 @@ actor FakeAPI: YuccaRepositoryAPI {
 
   func setThrowIfCancelled(_ value: Bool) {
     throwIfCancelled = value
+  }
+
+  var heldSchedules: Int { scheduleWaits.count }
+
+  func blockSchedules() {
+    schedulesBlocked = true
+  }
+
+  func releaseSchedules() {
+    schedulesBlocked = false
+    let waits = scheduleWaits
+    scheduleWaits = []
+    for wait in waits {
+      wait.resume()
+    }
   }
 
   func blockLogs() {

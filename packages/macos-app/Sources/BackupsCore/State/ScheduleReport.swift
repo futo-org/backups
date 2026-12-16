@@ -37,6 +37,6 @@ extension BackupConditions {
   var heldBackSeconds: Int {
     guard !required.isEmpty else { return 0 }
     guard let runAnywayAfterDays else { return ScheduleReport.maximumGraceSeconds }
-    return min(runAnywayAfterDays * 86_400, ScheduleReport.maximumGraceSeconds)
+    return min(max(runAnywayAfterDays, 0), ScheduleReport.maximumGraceSeconds / 86_400) * 86_400
   }
 }

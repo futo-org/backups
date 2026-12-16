@@ -2811,6 +2811,27 @@ private func scheduleCalls(_ fixture: EngineFixture, _ engine: BackupEngine) asy
   #expect(paused == [false, true, false])
 }
 
+@Test func overlappingScheduleReportsLeaveTheLatestScheduleOnTheServer() async throws {
+  let fixture = makeFixture()
+  let engine = BackupEngine(environment: fixture.environment)
+  let paused = testConfig(folders: [])
+  await fixture.api.blockSchedules()
+  let first = Task { await engine.reportSchedule(config: testConfig(), timeZone: paris) }
+  while await fixture.api.heldSchedules == 0 { await Task.yield() }
+  let second = Task { await engine.reportSchedule(config: paused, timeZone: paris) }
+  for _ in 0..<10 { await Task.yield() }
+  #expect(await fixture.api.heldSchedules == 1)
+  await fixture.api.releaseSchedules()
+  await first.value
+  await second.value
+  await engine.reportSchedule(config: paused, timeZone: paris)
+  let reports = await scheduleCalls(fixture, engine).map { call -> Bool? in
+    if case .schedule(_, let report) = call { return report.paused }
+    return nil
+  }
+  #expect(reports == [false, true])
+}
+
 @Test func reportScheduleSendsAgainAfterAFailure() async throws {
   let fixture = makeFixture()
   let engine = BackupEngine(environment: fixture.environment)

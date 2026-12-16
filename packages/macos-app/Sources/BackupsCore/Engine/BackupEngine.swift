@@ -52,6 +52,8 @@ public actor BackupEngine {
   private var serverCache: [URL: ServerInfo] = [:]
   private var futoResticCache: Bool?
   private var reportedSchedule: ReportedSchedule?
+  private var desiredSchedule: ReportedSchedule?
+  private var scheduleDelivery: Task<Void, Never>?
 
   private struct ReportedSchedule: Equatable {
     var serverURL: URL
@@ -100,14 +102,26 @@ public actor BackupEngine {
   }
 
   public func reportSchedule(config: AppConfig, timeZone: TimeZone) async {
-    guard let repositoryId = config.repositoryId, let token = try? accessToken() else { return }
-    let report = ReportedSchedule(
+    guard let repositoryId = config.repositoryId else { return }
+    desiredSchedule = ReportedSchedule(
       serverURL: config.serverURL, repositoryId: repositoryId, report: config.scheduleReport(timeZone: timeZone))
-    guard report != reportedSchedule, let server = try? await serverInfo(for: config.serverURL) else { return }
+    let previous = scheduleDelivery
+    let delivery = Task {
+      await previous?.value
+      await self.deliverDesiredSchedule()
+    }
+    scheduleDelivery = delivery
+    await delivery.value
+  }
+
+  private func deliverDesiredSchedule() async {
+    guard let desired = desiredSchedule, desired != reportedSchedule, let token = try? accessToken(),
+      let server = try? await serverInfo(for: desired.serverURL)
+    else { return }
     let api = environment.makeAPI(server.apiRoot, token)
     do {
-      try await api.reportSchedule(repositoryId: repositoryId, report: report.report)
-      reportedSchedule = report
+      try await api.reportSchedule(repositoryId: desired.repositoryId, report: desired.report)
+      reportedSchedule = desired
     } catch {}
   }
 

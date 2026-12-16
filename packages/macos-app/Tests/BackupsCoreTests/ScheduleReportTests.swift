@@ -48,3 +48,9 @@ private func config(schedule: Schedule, conditions: BackupConditions? = nil, fol
   #expect(config(schedule: .daily(hour: 12, minute: 0), folders: []).scheduleReport(timeZone: paris).paused)
   #expect(!config(schedule: .daily(hour: 12, minute: 0)).scheduleReport(timeZone: paris).paused)
 }
+
+@Test(arguments: [(Int.max, ScheduleReport.maximumGraceSeconds), (-5, 0), (45, ScheduleReport.maximumGraceSeconds)])
+func clampsTheRunAnywayDelayBeforeConvertingIt(days: Int, expected: Int) {
+  let conditions = BackupConditions(power: true, runAnywayAfterDays: days)
+  #expect(config(schedule: .hourly, conditions: conditions).scheduleReport(timeZone: paris).graceSeconds == expected)
+}
