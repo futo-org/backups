@@ -43,7 +43,7 @@
   };
 </script>
 
-<Modal icon={modalIcon()} title={$t(titles[type])} size="small" onClose={() => onClose(false)}>
+<Modal icon={modalIcon()} title={$t(titles[type])} size="small" onClose={() => onClose(false)} closeOnBackdropClick>
   <ModalBody>
     <Text>{$t(prompts[type])}</Text>
   </ModalBody>

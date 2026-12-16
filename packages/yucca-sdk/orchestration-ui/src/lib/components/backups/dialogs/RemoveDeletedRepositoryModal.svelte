@@ -21,6 +21,7 @@
   title={$t`Repository no longer on FUTO Backups`}
   size="small"
   onClose={() => onClose(false)}
+  closeOnBackdropClick
 >
   <ModalBody>
     <Text>
