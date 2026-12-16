@@ -6,6 +6,7 @@ using FutoBackups.Core.Models;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
+using FutoBackups.Core.Util;
 using FutoBackups.Linux.Platform;
 using FutoBackups.Linux.Platform.Helper;
 using FutoBackups.Linux.Platform.Keyring;
@@ -35,9 +36,17 @@ public static class Composition
         var proxy = HelperLocator.Locate(Helper.ResticProxy, desktop);
         IBackupEngine? engine = null;
         string? missing = null;
-        if (restic is not null && proxy is not null)
+        if (restic is null || proxy is null)
         {
-            Directory.CreateDirectory(files.ResticCacheDirectory);
+            var absent = restic is null ? Helper.Restic : Helper.ResticProxy;
+            missing = string.Format(CultureInfo.CurrentCulture, Text.ErrorMissingHelperNamed, absent.FileName(desktop));
+        }
+        else if (CacheFailure(files.ResticCacheDirectory, platform.Home) is { } cacheFailure)
+        {
+            missing = cacheFailure;
+        }
+        else
+        {
             engine = new BackupEngine(new EngineEnvironment(
                 secrets,
                 discovery.ResolveAsync,
@@ -55,13 +64,22 @@ public static class Composition
                 AlwaysExcluded = platform.MandatoryExcludedPaths,
             });
         }
-        else
-        {
-            var absent = restic is null ? Helper.Restic : Helper.ResticProxy;
-            missing = string.Format(CultureInfo.CurrentCulture, Text.ErrorMissingHelperNamed, absent.FileName(desktop));
-        }
 
         return (new AppModel(engine, account, ConfigStore.Standard(desktop), files, platform, missing), secrets);
+    }
+
+    public static string? CacheFailure(string directory, string home)
+    {
+        try
+        {
+            Directory.CreateDirectory(directory);
+            return null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"could not create the restic cache: {error.Message}");
+            return string.Format(CultureInfo.CurrentCulture, Text.ErrorCacheFolderUnusable, Format.AbbreviatedPath(directory, home, PathStyle.Unix));
+        }
     }
 
     private static LinuxSecretStore Secrets(XdgDirectories directories, DBusConnection session)

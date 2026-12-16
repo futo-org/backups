@@ -78,6 +78,7 @@
   <data name="ErrorBackupRunning" xml:space="preserve"><value>A backup is running. Wait for it to finish, then try again.</value></data>
   <data name="ErrorBackupToolProblem" xml:space="preserve"><value>FUTO Backups ran into a problem. Try again, or contact FUTO support if it keeps happening. Details: {0}</value><comment>Error when the bundled backup tool failed for an unrecognised reason. {0} is the technical detail.</comment></data>
   <data name="ErrorBusy" xml:space="preserve"><value>Another backup or restore is running. Wait for it to finish, then try again.</value></data>
+  <data name="ErrorCacheFolderUnusable" xml:space="preserve"><value>FUTO Backups could not create its cache folder, {0}. Check that your user account owns it and the folder it is in, then quit FUTO Backups and open it again.</value><comment>Linux</comment></data>
   <data name="ErrorConfigFileEmpty" xml:space="preserve"><value>The configuration file is empty.</value><comment>Shown when the settings file exists but has no content.</comment></data>
   <data name="ErrorCouldNotChangeLaunchAtLogin" xml:space="preserve"><value>FUTO Backups could not change whether it opens when you sign in to Windows: {0}</value><comment>{0} is the error message from Windows.</comment></data>
   <data name="ErrorCouldNotConnect" xml:space="preserve"><value>Could not connect to {0}. Make sure that this PC is connected to the internet.</value><comment>{0} is the server name, such as FUTO Cloud.</comment></data>
@@ -710,6 +711,7 @@
   <data name="SettingsWriteOnceTurnOn" xml:space="preserve"><value>Turn On</value><comment>Button in the write-once dialog. Verb.</comment></data>
   <data name="SettingsWriteOnceWaiting" xml:space="preserve"><value>Confirm in your browser to turn off write-once.</value><comment>Shown after the browser opens to confirm turning off write-once.</comment></data>
   <data name="SettingsWriteOnceNotOpened" xml:space="preserve"><value>The approval page didn't open, so write-once is still on. Check your default browser, then try again.</value><comment>Linux</comment></data>
+  <data name="StartupCrashHint" xml:space="preserve"><value>FUTO Backups stopped before it could open. Try opening it again. If this keeps happening, copy the details below and send them to FUTO support.</value><comment>Linux</comment></data>
   <data name="StartupReportFailed" xml:space="preserve"><value>The report could not be sent. Check your connection and try again.</value><comment>Shown on the start-up error bar when sending the report failed.</comment></data>
   <data name="StartupReportNeedsSignIn" xml:space="preserve"><value>Sign in to send this report to FUTO.</value><comment>Shown on the start-up error bar when the report cannot be sent because nobody is signed in.</comment></data>
   <data name="StartupReportSending" xml:space="preserve"><value>Sending the report.</value><comment>Shown on the start-up error bar while the report is being sent.</comment></data>
@@ -806,7 +808,7 @@
   <data name="QuitUnsavedSettingsBody" xml:space="preserve"><value>Some changes in Settings are not saved. Go back to apply or correct them, or quit and lose them.</value><comment>Linux</comment></data>
   <data name="QuitGoBack" xml:space="preserve"><value>Go Back</value><comment>Linux</comment></data>
   <data name="QuitAnyway" xml:space="preserve"><value>Quit Anyway</value><comment>Linux</comment></data>
-  <data name="TrayQuitHelp" xml:space="preserve"><value>Stops FUTO Backups, including scheduled backups, until you open it again.</value><comment>Tooltip on Quit FUTO Backups in the tray panel.</comment></data>
+  <data name="TrayQuitHelp" xml:space="preserve"><value>Stops FUTO Backups, including scheduled backups, until you open it again.</value><comment>Tooltip on Quit FUTO Backups in the tray panel. On Linux, the body of the dialog that asks before quitting.</comment></data>
   <data name="TraySignInHint" xml:space="preserve"><value>Open FUTO Backups to sign in.</value><comment>Shown in the tray panel under Not signed in.</comment></data>
   <data name="TrayStatusProgress" xml:space="preserve"><value>{0} {1}</value><comment>First line of the tray menu while a backup runs. {0} is the status and {1} is the progress, such as 42%.</comment></data>
   <data name="TrayToolTip" xml:space="preserve"><value>FUTO Backups: {0}</value><comment>Tooltip of the tray icon. {0} is the current status.</comment></data>

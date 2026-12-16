@@ -2024,6 +2024,142 @@ public class AppModelTests
     }
 
     [Fact]
+    public async Task ABackupStoppedByTheSystemShuttingDownIsRecordedAsInterrupted()
+    {
+        var world = new AppWorld();
+        bool? interruptedWhenCancelled = null;
+        world.Engine.Backup = async cancellation =>
+        {
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellation);
+            }
+            catch (OperationCanceledException)
+            {
+                interruptedWhenCancelled = world.Engine.Interrupted?.Invoke();
+                throw;
+            }
+
+            return new RunRecord();
+        };
+        var model = await world.SignedInAsync();
+        model.BackUpNow(scheduled: true);
+
+        await model.ShutDownAsync(interrupted: true);
+
+        Assert.True(interruptedWhenCancelled);
+        var saved = new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows);
+        Assert.Equal(BackupStatus.Incomplete, saved.LastRun?.Status);
+        Assert.Null(saved.LastRun?.Message);
+        Assert.Null(saved.ActiveRunStartedAt);
+        var entry = Assert.Single(saved.Runs!);
+        Assert.Equal((RunKind.Backup, BackupStatus.Incomplete, null), (entry.Kind, entry.Status, entry.Message));
+        Assert.Empty(world.Platform.Notices);
+        Assert.Equal(Text.StatusBackupInterrupted, model.Completion?.Title);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ResticEndingOnTheSystemsOwnSignalIsRecordedAsInterruptedWithoutAFailureNotice(bool throws)
+    {
+        var world = new AppWorld();
+        var killed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Engine.Backup = async _ =>
+        {
+            await killed.Task;
+            if (throws) throw new IOException("restic-proxy closed the connection");
+            return world.Engine.Interrupted?.Invoke() == true
+                ? new RunRecord { StartedAt = DateTimeOffset.Now, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Incomplete }
+                : new RunRecord { StartedAt = DateTimeOffset.Now, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Failed, Message = "restic was terminated by signal 15" };
+        };
+        var model = await world.SignedInAsync();
+        model.BackUpNow(scheduled: true);
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(AppModel.Activity) && model.Activity is null)
+            {
+                finished.TrySetResult();
+            }
+        };
+
+        await Task.Run(model.MarkShutDownInterrupted, TestContext.Current.CancellationToken);
+        killed.SetResult();
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Incomplete, model.Config.LastRun?.Status);
+        Assert.Null(model.Config.LastRun?.Message);
+        Assert.Equal(BackupStatus.Incomplete, Assert.Single(model.Config.Runs!).Status);
+        Assert.Empty(world.Platform.Notices);
+        Assert.Null(model.Config.FailureNotifiedAt);
+        await model.ShutDownAsync(interrupted: true);
+    }
+
+    [Fact]
+    public async Task ABackupThatFinishesWhileTheSystemShutsDownKeepsItsResult()
+    {
+        var world = new AppWorld();
+        var finishing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Engine.Backup = async _ =>
+        {
+            await finishing.Task;
+            return new RunRecord { StartedAt = DateTimeOffset.Now, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Warn, Message = "could not read 1 file" };
+        };
+        var model = await world.SignedInAsync();
+        model.BackUpNow();
+
+        var quitting = model.ShutDownAsync(interrupted: true);
+        finishing.SetResult();
+        await quitting;
+
+        Assert.Equal((BackupStatus.Warn, "could not read 1 file"), (model.Config.LastRun?.Status, model.Config.LastRun?.Message));
+    }
+
+    [Fact]
+    public async Task ABackupThatFailedBeforeTheSystemShutDownKeepsTheFailureTheEnginePublished()
+    {
+        var world = new AppWorld();
+        var reported = new TaskCompletionSource<bool?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var returning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Engine.Backup = async _ =>
+        {
+            var record = new RunRecord { StartedAt = DateTimeOffset.Now, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Failed, Message = "Disk full" };
+            reported.SetResult(world.Engine.Interrupted?.Invoke());
+            await returning.Task;
+            return record;
+        };
+        var model = await world.SignedInAsync();
+        model.BackUpNow();
+
+        var interruptedWhenReported = await reported.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var quitting = model.ShutDownAsync(interrupted: true);
+        returning.SetResult();
+        await quitting;
+
+        Assert.False(interruptedWhenReported);
+        Assert.Equal((BackupStatus.Failed, "Disk full"), (model.Config.LastRun?.Status, model.Config.LastRun?.Message));
+        var entry = Assert.Single(model.Config.Runs!);
+        Assert.Equal((BackupStatus.Failed, "Disk full"), (entry.Status, entry.Message));
+    }
+
+    [Fact]
+    public async Task NoBackupStartsOnceAnInterruptedShutDownHasBegun()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+
+        model.BeginShutDown(interrupted: true);
+        model.BackUpNow();
+        model.UpdateConfig(config => config with { ScheduleAnchor = DateTimeOffset.Now.AddDays(-2), LastRun = null });
+        model.Tick();
+
+        Assert.Null(model.Activity);
+        Assert.False(model.CanBackUpNow);
+        Assert.Null(model.Config.ActiveRunStartedAt);
+    }
+
+    [Fact]
     public async Task NoBackupStartsOnceQuittingHasBegun()
     {
         var world = new AppWorld();

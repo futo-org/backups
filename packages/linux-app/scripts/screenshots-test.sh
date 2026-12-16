@@ -72,6 +72,12 @@ EOF
   if run_step "$out" test "launch warn" 2>"$out/warning"; then
     return 1
   fi
+  grep -qF 'Gtk-WARNING **' "$out/warning" || return 1
+
+  run_step "$out" test "solo clean" || return 1
+  if run_step "$out" test "solo warn" 2>"$out/warning"; then
+    return 1
+  fi
   grep -qF 'Gtk-WARNING **' "$out/warning"
 )
 
