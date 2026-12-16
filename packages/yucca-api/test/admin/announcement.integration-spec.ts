@@ -128,7 +128,7 @@ describe('AnnouncementController (e2e)', () => {
     it('lists every announcement, expired ones included, newest first', async () => {
       await create({ title: 'First' }).expect(201);
       const { body: second } = await create({ title: 'Second' }).expect(201);
-      await update(second.announcement.id, { expiresAt: new Date(Date.now() + 1000).toISOString() }).expect(200);
+      await update(second.announcement.id, { expiresAt: new Date(Date.now() - 1000).toISOString() }).expect(200);
 
       const { body } = await api().get('/api/announcements').set('Cookie', authCookie).expect(200);
 

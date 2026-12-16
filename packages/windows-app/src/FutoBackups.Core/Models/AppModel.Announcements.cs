@@ -44,6 +44,13 @@ public sealed partial class AppModel
         ShowAnnouncements();
     }
 
+    private void ResetAnnouncements()
+    {
+        fetchedAnnouncements = [];
+        ShowAnnouncements();
+        _ = RefreshAnnouncementsAsync();
+    }
+
     private void RefreshAnnouncementsWhenDue()
     {
         ShowAnnouncements();

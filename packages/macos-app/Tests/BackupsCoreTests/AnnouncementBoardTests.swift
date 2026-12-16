@@ -73,6 +73,17 @@ private func withStore(_ body: (AnnouncementDismissalStore, UserDefaults) throws
   #expect(board.dismissedIds.isEmpty)
 }
 
+@Test func forgettingAnnouncementsKeepsDismissals() {
+  var board = AnnouncementBoard()
+  board.receive([announcement("a"), announcement("b")])
+  board.dismiss("a")
+  board.forgetAnnouncements()
+  #expect(board.visible(at: now).isEmpty)
+  #expect(board.dismissedIds == ["a"])
+  board.receive([announcement("a")])
+  #expect(board.visible(at: now).isEmpty)
+}
+
 @Test func dismissalsSurviveARelaunch() throws {
   try withStore { store, defaults in
     var board = AnnouncementBoard(dismissedIds: store.load())

@@ -24,41 +24,53 @@ enum SidebarItem: String, CaseIterable, Identifiable {
   }
 }
 
+private enum MainScreen {
+  case launch
+  case telemetryConsent
+  case onboarding
+  case dashboard
+  case recoveryKey
+  case welcome
+}
+
 struct MainWindow: View {
   @Environment(AppModel.self) private var model
   @AppStorage(SidebarItem.storageKey) private var selection: SidebarItem = .overview
 
   var body: some View {
     Group {
-      if !model.sessionLoaded {
+      switch screen {
+      case .launch:
         LaunchView()
           .fullWindow(reservingBanner: reservesTopBanners)
-      } else if model.config.telemetryConsentedAt == nil {
+      case .telemetryConsent:
         TelemetryConsentView()
           .fullWindow(reservingBanner: reservesTopBanners)
-      } else if model.signedIn && model.needsOnboarding {
+      case .onboarding:
         FirstRunOnboarding()
           .fullWindow(reservingBanner: reservesTopBanners)
-      } else if model.signedIn {
+      case .dashboard:
         NavigationSplitView {
           sidebar
         } detail: {
           detail
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-      } else if model.recoveryKeyStep != nil {
+      case .recoveryKey:
         RecoveryKeyOnboarding()
           .fullWindow(reservingBanner: reservesTopBanners)
-      } else {
+      case .welcome:
         WelcomeView()
           .fullWindow(reservingBanner: reservesTopBanners)
       }
     }
     .safeAreaInset(edge: .top, spacing: 0) {
-      if showsSignedOutBanners {
+      if showsTopBanners {
         VStack(spacing: 8) {
-          AnnouncementBanners()
-          if let failure = model.configLoadFailure {
+          if showsTopAnnouncements {
+            AnnouncementBanners()
+          }
+          if showsConfigLoadFailure, let failure = model.configLoadFailure {
             Banner(systemName: "exclamationmark.triangle.fill", tint: .orange, text: failure, copyable: true) {
               model.configLoadFailure = nil
             }
@@ -72,13 +84,27 @@ struct MainWindow: View {
     .frame(minWidth: 820, minHeight: 580)
   }
 
-  private var showsSignedOutBanners: Bool {
-    model.sessionLoaded && !model.signedIn
-      && (model.configLoadFailure != nil || !model.visibleAnnouncements.isEmpty)
+  private var screen: MainScreen {
+    if !model.sessionLoaded { return .launch }
+    if model.config.telemetryConsentedAt == nil { return .telemetryConsent }
+    if model.signedIn { return model.needsOnboarding ? .onboarding : .dashboard }
+    return model.recoveryKeyStep == nil ? .welcome : .recoveryKey
+  }
+
+  private var showsTopAnnouncements: Bool {
+    screen != .dashboard && !model.visibleAnnouncements.isEmpty
+  }
+
+  private var showsConfigLoadFailure: Bool {
+    model.sessionLoaded && !model.signedIn && model.configLoadFailure != nil
+  }
+
+  private var showsTopBanners: Bool {
+    showsTopAnnouncements || showsConfigLoadFailure
   }
 
   private var reservesTopBanners: Bool {
-    model.configLoadFailure != nil || showsSignedOutBanners
+    model.configLoadFailure != nil || showsTopBanners
   }
 
   private var sidebar: some View {

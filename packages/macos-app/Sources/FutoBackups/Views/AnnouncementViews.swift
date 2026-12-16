@@ -32,9 +32,7 @@ struct AnnouncementBanner: View {
         Text(announcement.title)
           .fontWeight(.semibold)
         if !announcement.body.isEmpty {
-          Text(announcement.body)
-            .foregroundStyle(.secondary)
-            .lineLimit(6)
+          AnnouncementBody(text: announcement.body)
         }
       }
       .textSelection(.enabled)
@@ -51,6 +49,40 @@ struct AnnouncementBanner: View {
     }
     .bannerChrome(tint: announcement.severity.tint)
     .accessibilityElement(children: .contain)
+  }
+}
+
+struct AnnouncementBody: View {
+  static let collapsedLineLimit = 6
+
+  let text: String
+  @State private var isExpanded = false
+  @State private var collapsedHeight: CGFloat = 0
+  @State private var fullHeight: CGFloat = 0
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(text)
+        .foregroundStyle(.secondary)
+        .lineLimit(isExpanded ? nil : Self.collapsedLineLimit)
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+          if !isExpanded { collapsedHeight = height }
+        }
+        .background(alignment: .topLeading) {
+          Text(text)
+            .fixedSize(horizontal: false, vertical: true)
+            .hidden()
+            .accessibilityHidden(true)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { fullHeight = $0 }
+        }
+      if isExpanded || fullHeight > collapsedHeight + 1 {
+        Button(isExpanded ? "Show less" : "Show more") {
+          isExpanded.toggle()
+        }
+        .buttonStyle(.link)
+        .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+      }
+    }
   }
 }
 

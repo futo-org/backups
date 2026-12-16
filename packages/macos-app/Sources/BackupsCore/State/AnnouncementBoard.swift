@@ -20,6 +20,10 @@ public struct AnnouncementBoard: Equatable, Sendable {
     dismissedIds.formIntersection(announcements.map(\.id))
   }
 
+  public mutating func forgetAnnouncements() {
+    announcements = []
+  }
+
   @discardableResult
   public mutating func dismiss(_ id: String) -> Bool {
     guard announcements.contains(where: { $0.id == id && $0.dismissable }) else { return false }

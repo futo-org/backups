@@ -250,6 +250,7 @@ public sealed partial class AppModel
         Logout();
         platform.WithdrawFailureNotifications();
         UpdateConfig(config => config.SwitchingServer(url));
+        ResetAnnouncements();
         RecomputeNextRun();
     }
 

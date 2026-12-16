@@ -146,7 +146,7 @@
                 {#if filters.length === 0}
                   <Text size="small">Signed-in users</Text>
                 {/if}
-                {#each filters as filter (filter)}
+                {#each filters as filter, index (index)}
                   <Badge size="small" color="secondary">{filter}</Badge>
                 {/each}
                 {#if announcement.showSignedOut}

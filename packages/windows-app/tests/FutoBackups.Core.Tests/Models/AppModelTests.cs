@@ -246,19 +246,29 @@ public class AppModelTests
 
         public List<string?> AnnouncementTokens { get; } = [];
 
+        public List<Uri> AnnouncementServers { get; } = [];
+
         public Func<string?, Task<IReadOnlyList<Announcement>>> AnnouncementsFor { get; set; } = _ => Task.FromResult<IReadOnlyList<Announcement>>([]);
 
         private string? token;
 
+        private Uri? server;
+
         public Task<IAccountApi> ClientAsync(Uri server, string? token, CancellationToken cancellation = default)
         {
             this.token = token;
+            this.server = server;
             return Task.FromResult<IAccountApi>(this);
         }
 
         public Task<IReadOnlyList<Announcement>> ListAnnouncementsAsync(CancellationToken cancellation = default)
         {
             AnnouncementTokens.Add(token);
+            if (server is not null)
+            {
+                AnnouncementServers.Add(server);
+            }
+
             return AnnouncementsFor(token);
         }
     }
@@ -1558,6 +1568,61 @@ public class AppModelTests
         Assert.Equal(["a"], Shown(model));
         Assert.Null(model.LastError);
         Assert.True(model.HasSession);
+    }
+
+    private static Task<IReadOnlyList<Announcement>> AnnouncementsUnavailable() =>
+        Task.FromException<IReadOnlyList<Announcement>>(new HttpRequestException("offline"));
+
+    [Fact]
+    public async Task SigningOutHidesTheSessionsAnnouncementsEvenWhenTheSignedOutRefreshFails()
+    {
+        var world = new World();
+        world.Account.AnnouncementsFor = Returning(Notice("targeted"));
+        var model = await world.SignedInAsync();
+        var signedIn = Shown(model).ToList();
+
+        world.Account.AnnouncementsFor = _ => AnnouncementsUnavailable();
+        model.Logout();
+
+        Assert.Equal(["targeted"], signedIn);
+        Assert.Empty(Shown(model));
+        model.Tick();
+        Assert.Empty(Shown(model));
+    }
+
+    [Fact]
+    public async Task AnExpiredSessionHidesItsAnnouncementsEvenWhenTheSignedOutRefreshFails()
+    {
+        var world = new World();
+        world.Account.AnnouncementsFor = token => token is null ? AnnouncementsUnavailable() : Task.FromResult<IReadOnlyList<Announcement>>([Notice("targeted")]);
+        world.Account.Me = () => Task.FromException<AuthInfo>(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
+        var model = world.Model();
+
+        await model.StartAsync();
+
+        Assert.True(model.SessionExpired);
+        Assert.Equal(["token", null], world.Account.AnnouncementTokens);
+        Assert.Empty(Shown(model));
+    }
+
+    [Fact]
+    public async Task SwitchingServerShowsTheNewServersAnnouncementsAndIgnoresALateReplyFromTheOldOne()
+    {
+        var world = new World();
+        world.Account.AnnouncementsFor = Returning(Notice("old-targeted"));
+        var model = await world.SignedInAsync();
+        var oldServer = model.Config.ServerUrl;
+        var newServer = new Uri("https://other.example/");
+        var lateReply = new TaskCompletionSource<IReadOnlyList<Announcement>>();
+        world.Account.AnnouncementsFor = _ => world.Account.AnnouncementServers[^1] == newServer ? Task.FromResult<IReadOnlyList<Announcement>>([Notice("new")]) : lateReply.Task;
+
+        model.SetServerUrl(newServer);
+        lateReply.SetResult([Notice("old")]);
+        await Task.Yield();
+
+        Assert.Equal([oldServer, oldServer, newServer], world.Account.AnnouncementServers);
+        Assert.Equal(["new"], Shown(model));
+        Assert.Equal(newServer, model.Config.ServerUrl);
     }
 
     [Fact]

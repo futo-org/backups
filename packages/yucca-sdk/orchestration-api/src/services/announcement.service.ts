@@ -6,6 +6,7 @@ import { AnnouncementListResponseDto } from '../dto/announcement.dto.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
 import { LoggingRepository } from '../repositories/logging.repository.js';
 import { yuccaWellKnown } from '../wellKnown.js';
+import { SessionService, type Session } from './session.service.js';
 
 const ANNOUNCEMENTS_TIMEOUT_MS = 10_000;
 
@@ -13,19 +14,25 @@ const ANNOUNCEMENTS_TIMEOUT_MS = 10_000;
 export class AnnouncementService {
   constructor(
     private readonly backends: BackendRepository,
+    private readonly sessions: SessionService,
     private readonly logger: LoggingRepository,
   ) {
     this.logger.setContext(AnnouncementService.name);
   }
 
-  async list(app: AnnouncementApp): Promise<AnnouncementListResponseDto> {
+  async list(app: AnnouncementApp, session?: Session): Promise<AnnouncementListResponseDto> {
     const signal = AbortSignal.timeout(ANNOUNCEMENTS_TIMEOUT_MS);
     try {
       const cloud = await this.backends.getBackend(REPOSITORY_DEFAULT_CLOUD_UUID);
+      const backend = cloud?.backend instanceof YuccaBackend ? cloud.backend : undefined;
+      const signedOut = !session && this.sessions.isRequired(await this.sessions.cloudConfiguration());
       const { items } =
-        cloud?.backend instanceof YuccaBackend
-          ? await cloud.backend.getAnnouncements(app, signal)
-          : await listAnnouncements(app, { baseUrl: await yuccaWellKnown.getBaseUrl(), signal });
+        backend && !signedOut
+          ? await backend.getAnnouncements(app, signal)
+          : await listAnnouncements(app, {
+              baseUrl: backend ? await backend.getBaseUrl() : await yuccaWellKnown.getBaseUrl(),
+              signal,
+            });
       return { items };
     } catch (error) {
       this.logger.warn('Failed to load FUTO Backups announcements', error);

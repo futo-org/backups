@@ -499,7 +499,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         SessionExpired = true;
         sessionToken = null;
         HasSession = false;
-        _ = RefreshAnnouncementsAsync();
+        ResetAnnouncements();
         try
         {
             account.Secrets.Delete(SecretKey.AccessToken);
