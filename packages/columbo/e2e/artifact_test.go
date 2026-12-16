@@ -364,7 +364,7 @@ func startArtifact(t *testing.T, ctx context.Context, image, binary, caPath stri
 		command = exec.CommandContext(ctx, path)
 		command.Env = artifactEnvironment(append(variables, "SSL_CERT_FILE="+caPath))
 	} else {
-		arguments := []string{"run", "--rm", "--name", artifact.name, "--network", "host", "--memory", "256m", "--mount", "type=bind,source=" + caPath + ",target=/test-ca.crt,readonly"}
+		arguments := []string{"run", "--rm", "--name", artifact.name, "--network", "host", "--memory", "512m", "--mount", "type=bind,source=" + caPath + ",target=/test-ca.crt,readonly"}
 		for _, variable := range append(variables, "SSL_CERT_FILE=/test-ca.crt") {
 			arguments = append(arguments, "-e", variable)
 		}
