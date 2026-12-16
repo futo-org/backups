@@ -16,7 +16,7 @@ using static FutoBackups.Linux.Pages.Flow.FlowView;
 namespace FutoBackups.Linux.Tests;
 
 [Collection(nameof(MainLoop))]
-public sealed class FlowViewTests : IDisposable
+public sealed class FlowViewTests : IAsyncDisposable
 {
     private static readonly RemoteRepository ThisComputer = new("this", "this-computer", false, null, "linux");
     private static readonly RemoteRepository Laptop = new("laptop", "laptop", false, null, "linux");
@@ -43,13 +43,14 @@ public sealed class FlowViewTests : IDisposable
     ];
 
     private readonly string directory = Directory.CreateTempSubdirectory("futo-flow-view-").FullName;
+    private readonly List<AppModel> models = [];
     private readonly string? temporary = Environment.GetEnvironmentVariable("TMPDIR");
 
     public FlowViewTests() => Environment.SetEnvironmentVariable("TMPDIR", directory);
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        Environment.SetEnvironmentVariable("TMPDIR", temporary);
+        await MockModelTeardown.ShutDownAsync(models, temporary);
         Directory.Delete(directory, true);
     }
 
@@ -168,6 +169,7 @@ public sealed class FlowViewTests : IDisposable
     {
         var platform = new StubPlatform(directory);
         var model = MockServices.Model(platform);
+        models.Add(model);
         await model.StartAsync();
         model.GrantTelemetryConsent();
         var known = new LinuxKnownFolders(directory, UserDirectories.Parse(directory, string.Empty));

@@ -73,6 +73,21 @@ public sealed class LinuxSecretStore(PreferredSecrets secrets) : ISecretStore
         Remember(key, null);
     }
 
+    public async Task DeleteAsync(SecretKey key)
+    {
+        Forget(key);
+        try
+        {
+            await secrets.DeleteAsync(key.Name()).ConfigureAwait(false);
+        }
+        catch (Exception error) when (PreferredSecrets.IsKeyringFailure(error))
+        {
+            throw ReadableFailure(error);
+        }
+
+        Remember(key, null);
+    }
+
     public string FailureMessage(Exception error) => error switch
     {
         SecretStoreException readable => readable.Message,

@@ -1,3 +1,4 @@
+using FutoBackups.Core.Models;
 using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
@@ -13,9 +14,10 @@ using FutoBackups.ResticWrapper;
 namespace FutoBackups.Linux.Tests;
 
 [Collection(nameof(MainLoop))]
-public sealed class FoldersPageTests : IDisposable
+public sealed class FoldersPageTests : IAsyncDisposable
 {
     private readonly string directory = Directory.CreateTempSubdirectory("futo-folders-page-").FullName;
+    private readonly List<AppModel> models = [];
     private readonly string? temporary = Environment.GetEnvironmentVariable("TMPDIR");
 
     public FoldersPageTests()
@@ -23,9 +25,9 @@ public sealed class FoldersPageTests : IDisposable
         Environment.SetEnvironmentVariable("TMPDIR", directory);
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        Environment.SetEnvironmentVariable("TMPDIR", temporary);
+        await MockModelTeardown.ShutDownAsync(models, temporary);
         Directory.Delete(directory, true);
     }
 
@@ -314,6 +316,7 @@ public sealed class FoldersPageTests : IDisposable
     private async Task<FoldersViewModel> FoldersAsync()
     {
         var model = MockServices.Model(new StubPlatform(directory));
+        models.Add(model);
         await model.StartAsync();
         var known = new LinuxKnownFolders(directory, UserDirectories.Parse(directory, string.Empty));
         var front = new FrontEnd();

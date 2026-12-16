@@ -218,7 +218,7 @@ public sealed class PcReset(LocalFiles files, ISecretStore secrets)
         {
             try
             {
-                secrets.Delete(key);
+                await secrets.DeleteAsync(key);
             }
             catch (Exception)
             {

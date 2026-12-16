@@ -7,6 +7,8 @@ namespace FutoBackups.Presentation.ViewModels;
 
 public sealed partial class UnlinkViewModel(AppModel model) : ObservableObject
 {
+    private readonly RecoveryKeyReveal recoveryKey = new();
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsKeyRevealed), nameof(IsKeyHidden))]
     public partial string? RevealedKey { get; private set; }
@@ -37,7 +39,9 @@ public sealed partial class UnlinkViewModel(AppModel model) : ObservableObject
     [ObservableProperty]
     public partial bool IsFinished { get; private set; }
 
-    public void HideRecoveryKey() => RevealedKey = null;
+    public void HideRecoveryKey() => recoveryKey.Hide(key => RevealedKey = key);
+
+    public void HideRecoveryKeyOnDeactivate() => recoveryKey.Hide(key => RevealedKey = key, deactivating: true);
 
     [RelayCommand(CanExecute = nameof(IsAsking))]
     private async Task RevealKeyAsync()
@@ -45,7 +49,7 @@ public sealed partial class UnlinkViewModel(AppModel model) : ObservableObject
         IsRevealing = true;
         try
         {
-            RevealedKey = await model.RevealRecoveryKeyAsync();
+            await recoveryKey.ReadAsync(model, key => RevealedKey = key);
         }
         finally
         {

@@ -85,7 +85,7 @@ public sealed partial class RetentionEditor : ObservableObject
 
         Error = null;
         IsSaved = false;
-        DirtyChanged();
+        RefreshDirty();
     }
 
     [RelayCommand]
@@ -133,7 +133,7 @@ public sealed partial class RetentionEditor : ObservableObject
         }
         else
         {
-            DirtyChanged();
+            RefreshDirty();
         }
 
         Error = failure;
@@ -147,16 +147,16 @@ public sealed partial class RetentionEditor : ObservableObject
     {
         Error = null;
         IsSaved = false;
-        DirtyChanged();
+        RefreshDirty();
     }
 
     internal void Refresh()
     {
-        if (pendingApplies > 0) DirtyChanged();
+        if (pendingApplies > 0) RefreshDirty();
         else Load();
     }
 
-    private void DirtyChanged()
+    internal void RefreshDirty()
     {
         OnPropertyChanged(nameof(IsDirty));
         ResetCommand.NotifyCanExecuteChanged();

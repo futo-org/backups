@@ -28,7 +28,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
     private readonly SleepInhibitor inhibitor;
     private readonly SnapshotHelper helper;
     private readonly List<IDisposable> watches = [];
-    private readonly Timer usbPoll;
+    private readonly UsbWatch usbWatch;
     private readonly Gio.ListModel? monitors;
     private readonly CoalescedRead<MachineSnapshot> refresher;
     private MachineSnapshot snapshot;
@@ -59,7 +59,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
             monitors.OnItemsChanged += MonitorsChanged;
         }
 
-        usbPoll = new Timer(_ => PollUsb(), null, UsbPollInterval, UsbPollInterval);
+        usbWatch = new UsbWatch(TimeProvider.System, UsbPollInterval, PollUsb);
         _ = Guard.Task(WatchAsync(system));
     }
 
@@ -88,6 +88,8 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
 
     public LinkLaunches Launches { get; } = new();
 
+    public bool WatchesUsbDevices => usbWatch.IsWatching;
+
     public bool LaunchAtLogin
     {
         get => autostart.IsEnabled;
@@ -110,6 +112,8 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
 
     public Task<bool> OpenAsync(Uri url) => Launches.OpenAsync(url, Open);
 
+    public IDisposable WatchUsbDevices() => usbWatch.Hold();
+
     public void ShowFailureNotification(FailureNotice notice)
     {
         var notification = Gio.Notification.New(notice.Title);
@@ -124,9 +128,10 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
     public Task<OwnerCheck> ConfirmOwnerAsync(string message) =>
         OwnerConfirmation.CheckAsync(OwnerHelper, message, BackAtWindowAsync, AskOnMainAsync);
 
+    public void RefreshForSchedule() => Request(wake: true);
+
     public MachineState Machine()
     {
-        Refresh();
         if (!disposed)
         {
             snapshot = probe.Recheck(snapshot);
@@ -155,7 +160,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
     {
         if (disposed) return;
         disposed = true;
-        usbPoll.Dispose();
+        usbWatch.Dispose();
         if (monitors is not null)
         {
             monitors.OnItemsChanged -= MonitorsChanged;

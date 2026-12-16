@@ -252,7 +252,7 @@ public class HistoryViewModelTests
     public async Task AWriteOnceBackupSaysItKeepsEverySnapshot()
     {
         using var history = await HistoryAsync(new AppWorld());
-        history.Model.SetRetention(RetentionPreset.Days15.Retention());
+        await history.Model.SetRetentionAsync(RetentionPreset.Days15.Retention());
         var raised = new List<string?>();
         history.PropertyChanged += (_, args) => raised.Add(args.PropertyName);
 

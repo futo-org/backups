@@ -14,6 +14,37 @@ using FutoBackups.YuccaApi;
 
 namespace FutoBackups.Core.Tests.Models;
 
+internal sealed class MarkedContext : SynchronizationContext
+{
+    public Task RunAsync(Func<Task> start)
+    {
+        var previous = Current;
+        SetSynchronizationContext(this);
+        try
+        {
+            return start();
+        }
+        finally
+        {
+            SetSynchronizationContext(previous);
+        }
+    }
+
+    public override void Post(SendOrPostCallback d, object? state) => ThreadPool.QueueUserWorkItem(_ =>
+    {
+        var previous = Current;
+        SetSynchronizationContext(this);
+        try
+        {
+            d(state);
+        }
+        finally
+        {
+            SetSynchronizationContext(previous);
+        }
+    });
+}
+
 internal sealed class FakeEngine : IBackupEngine
 {
     public Func<CancellationToken, Task<RunRecord>> Backup { get; set; } = _ => Task.FromResult(new RunRecord { Status = BackupStatus.Complete });
@@ -28,9 +59,12 @@ internal sealed class FakeEngine : IBackupEngine
 
     public int KeyReads { get; private set; }
 
+    public SynchronizationContext? MasterKeyContext { get; private set; }
+
     public string MasterKey()
     {
         KeyReads++;
+        MasterKeyContext = SynchronizationContext.Current;
         return EngineFixture.MasterKey;
     }
 
@@ -40,10 +74,13 @@ internal sealed class FakeEngine : IBackupEngine
 
     public Exception? StoredKeyFailure { get; set; }
 
+    public Action? BeforeStoredKeyRead { get; set; }
+
     public string? StoredMasterKey()
     {
         KeyReads++;
         StoredKeyReadContext = SynchronizationContext.Current;
+        BeforeStoredKeyRead?.Invoke();
         if (StoredKeyFailure is not null) throw StoredKeyFailure;
         return StoredKey;
     }
@@ -487,6 +524,7 @@ internal sealed class AppWorld
     {
         var model = Model(retryDelays: retryDelays);
         await model.StartAsync();
+        await model.FlushConfigAsync();
         Assert.True(model.SignedIn);
         return model;
     }

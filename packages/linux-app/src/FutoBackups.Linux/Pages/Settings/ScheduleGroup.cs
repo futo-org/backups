@@ -25,6 +25,7 @@ public static class ScheduleGroup
         var usb = Rows.Combo(Text.SettingsOnlyWithUsb, Text.SettingsOnlyWithUsbHint, usbLabels);
         bindings.Strings(usbLabels, settings, nameof(SettingsViewModel.UsbLabels), () => settings.UsbLabels);
         bindings.Selected(usb, settings, nameof(SettingsViewModel.UsbIndex), () => settings.UsbIndex, value => settings.UsbIndex = value);
+        bindings.WhileMapped(usb, context.Services.Platform.WatchUsbDevices);
 
         var runAnyway = Rows.Combo(Text.SettingsBackUpAnyway, Text.SettingsBackUpAnywayHint, Gtk.StringList.New([.. SettingsViewModel.RunAnywayLabels]));
         bindings.Selected(runAnyway, settings, nameof(SettingsViewModel.RunAnywayIndex), () => settings.RunAnywayIndex, value => settings.RunAnywayIndex = value);

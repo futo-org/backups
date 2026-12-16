@@ -24,6 +24,21 @@ public class SettingsViewModelTests
         return new Setup(new SettingsViewModel(model, updater, dialogs, browser), updater, dialogs, browser);
     }
 
+    private static Task NextChange(SettingsViewModel settings, string property, Func<bool>? matches = null)
+    {
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName != property || matches?.Invoke() == false) return;
+
+            settings.PropertyChanged -= OnChanged;
+            changed.TrySetResult();
+        }
+
+        settings.PropertyChanged += OnChanged;
+        return changed.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
     [Fact]
     public async Task AnUpdateReadyToInstallIsNamedInTheVersionLine()
     {
@@ -80,8 +95,12 @@ public class SettingsViewModelTests
         var setup = await SettingsAsync();
         setup.Dialogs.Confirms = confirms;
         var before = setup.Settings.Model.Config.SnapshotRetention;
+        var days15 = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days15);
+        var expected = confirms ? days15 : setup.Settings.RetentionIndex;
 
-        setup.Settings.RetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days15);
+        var changed = NextChange(setup.Settings, nameof(SettingsViewModel.RetentionIndex), () => setup.Settings.RetentionIndex == expected);
+        setup.Settings.RetentionIndex = days15;
+        await changed;
 
         Assert.Equal(1, setup.Dialogs.Shown.Count(dialog => dialog.StartsWith("confirm", StringComparison.Ordinal)));
         Assert.Equal([ConfirmKind.Destructive], setup.Dialogs.Kinds);
@@ -96,7 +115,7 @@ public class SettingsViewModelTests
         var setup = await SettingsAsync();
         var model = setup.Settings.Model;
         var stored = custom ? new SnapshotRetention(new RetentionPolicy { KeepWithinDaily = "7d" }) : RetentionPreset.Days30.Retention();
-        model.SetRetention(stored);
+        await model.SetRetentionAsync(stored);
         Assert.Null(await model.EnableWriteOnceAsync());
         using var settings = new SettingsViewModel(model, setup.Updater, setup.Dialogs, setup.Browser);
 
@@ -247,16 +266,52 @@ public class SettingsViewModelTests
         var world = new AppWorld();
         using var settings = new SettingsViewModel(await world.SignedInAsync(), new FakeUpdater(), new FakeDialogs(), new FakeFiles());
         var before = settings.RetentionIndex;
-        var raised = 0;
-        settings.PropertyChanged += (_, args) => raised += args.PropertyName == nameof(SettingsViewModel.RetentionIndex) ? 1 : 0;
         Directory.CreateDirectory(world.ConfigFile + ".tmp");
 
+        var changed = NextChange(settings, nameof(SettingsViewModel.RetentionIndex));
         settings.RetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days90);
+        await changed;
 
         Assert.Equal(before, settings.RetentionIndex);
         Assert.Equal(SnapshotRetention.Standard, settings.Model.Config.SnapshotRetention);
         Assert.NotNull(settings.Model.LastError);
-        Assert.True(raised > 0);
+    }
+
+    [Fact]
+    public async Task SelectingTheOriginalRetentionWhileAWriteIsPendingRestoresIt()
+    {
+        var world = new AppWorld(secrets => new AppModelTests.BackgroundStore(secrets));
+        var model = await world.SignedInAsync();
+        var store = (AppModelTests.BackgroundStore)world.Account.Secrets;
+        using var settings = new SettingsViewModel(model, new FakeUpdater(), new FakeDialogs { Confirms = true }, new FakeFiles());
+        var original = settings.RetentionIndex;
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var restored = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var temporary = RetentionPreset.Days15.Retention();
+        var changed = false;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(model.Config)) return;
+            changed |= model.Config.SnapshotRetention == temporary;
+            if (changed && model.Config.SnapshotRetention == SnapshotRetention.Standard) restored.TrySetResult();
+        };
+        store.DeletesWaitFor = release.Task;
+        model.Logout();
+        try
+        {
+            await store.DeleteAsked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            settings.RetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days15);
+            Assert.Equal(SnapshotRetention.Standard, model.Config.SnapshotRetention);
+            settings.RetentionIndex = original;
+        }
+        finally
+        {
+            release.SetResult();
+        }
+
+        await restored.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal(SnapshotRetention.Standard, Stored(world).SnapshotRetention);
+        Assert.Equal(original, settings.RetentionIndex);
     }
 
     [Fact]
@@ -269,7 +324,9 @@ public class SettingsViewModelTests
         within.Draft = "120d";
         Directory.CreateDirectory(world.ConfigFile + ".tmp");
 
+        var changed = NextChange(settings, nameof(SettingsViewModel.RetentionIndex));
         settings.RetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days90);
+        await changed;
 
         Assert.True(settings.IsEditingCustomRetention);
         Assert.Equal(RetentionPresets.All.Length, settings.RetentionIndex);
@@ -297,8 +354,9 @@ public class SettingsViewModelTests
         Assert.True(settings.IsEditingCustomRetention);
         Assert.True(settings.Retention.IsDirty);
 
+        var changed = NextChange(settings, confirms ? nameof(SettingsViewModel.IsEditingCustomRetention) : nameof(SettingsViewModel.RetentionIndex));
         answer.SetResult(confirms);
-        await Task.Yield();
+        await changed;
 
         Assert.Equal(confirms ? RetentionPreset.Days15.Retention() : SnapshotRetention.Standard, settings.Model.Config.SnapshotRetention);
         Assert.Equal(confirms ? days15 : RetentionPresets.All.Length, settings.RetentionIndex);
@@ -331,6 +389,7 @@ public class SettingsViewModelTests
         var blocker = Directory.CreateDirectory(world.ConfigFile + ".tmp");
 
         settings.FullSpeedAtNight = true;
+        await settings.WaitForQuietHoursAsync();
 
         Assert.NotNull(settings.QuietError);
         Assert.Equal(settings.Model.LastError, settings.QuietError);
@@ -338,6 +397,7 @@ public class SettingsViewModelTests
 
         blocker.Delete();
         settings.FullSpeedAtNight = true;
+        await settings.WaitForQuietHoursAsync();
 
         Assert.Null(settings.QuietError);
         Assert.Equal(QuietHours.Default.Text, Stored(world).Throttle.QuietHours);

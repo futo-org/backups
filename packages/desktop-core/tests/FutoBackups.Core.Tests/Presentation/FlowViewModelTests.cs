@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 
 using FutoBackups.Core.Api;
@@ -33,6 +34,20 @@ public sealed class FlowViewModelTests : IDisposable
         await model.StartAsync();
         world.Platform.Posted = new();
         return new FlowViewModel(model, new FakeKnownFolders(home, style), pickers, dialogs, files, files, updater, shell);
+    }
+
+    private static async Task PumpUntilAsync(ConcurrentQueue<Action> posted, Func<bool> condition)
+    {
+        for (var attempt = 0; attempt < 200; attempt++)
+        {
+            while (posted.TryDequeue(out var action))
+            {
+                action();
+            }
+
+            if (condition()) return;
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+        }
     }
 
     private static async Task<Action> ReadPostedCallbackAsync(ChannelReader<Action> posted)
@@ -243,11 +258,13 @@ public sealed class FlowViewModelTests : IDisposable
         model.UpdateConfig(config => config with { RecoveryKeyConfirmedAt = null });
         await model.StartAsync();
         var before = world.Engine.KeyReads;
+        var posted = new ConcurrentQueue<Action>();
+        world.Platform.Posted = posted;
 
         using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Windows), pickers, dialogs, files, files, updater, shell);
         model.LastError = "first change";
         model.UpdateConfig(config => config with { Host = "study-pc" });
-        _ = flow.SaveKey;
+        await PumpUntilAsync(posted, () => flow.SaveKey.Length > 0);
 
         Assert.True(flow.IsSaveStep);
         Assert.Equal(EngineFixture.MasterKey, flow.SaveKey);
@@ -256,9 +273,36 @@ public sealed class FlowViewModelTests : IDisposable
         flow.SaveContinueCommand.Execute(null);
         flow.ViewKeyAgainCommand.Execute(null);
         model.LastError = null;
+        await PumpUntilAsync(posted, () => flow.SaveKey.Length > 0);
 
         Assert.True(flow.IsSaveStep);
         Assert.Equal(before + 2, world.Engine.KeyReads);
+    }
+
+    [Fact]
+    public async Task TheSaveStepCreatesTheRecoveryKeyAwayFromTheMainContext()
+    {
+        var world = new AppWorld(withRepository: false);
+        world.Engine.StoredKey = null;
+        world.Account.Secrets.Delete(SecretKey.MasterKey);
+        var model = world.Model();
+        await model.StartAsync();
+        var posted = new ConcurrentQueue<Action>();
+        world.Platform.Posted = posted;
+        var main = new MarkedContext();
+        FlowViewModel? flow = null;
+
+        await main.RunAsync(() =>
+        {
+            flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Windows), pickers, dialogs, files, files, updater, shell);
+            return Task.CompletedTask;
+        });
+        using var shown = flow!;
+        await PumpUntilAsync(posted, () => shown.SaveKey.Length > 0);
+
+        Assert.True(shown.IsSaveStep);
+        Assert.Equal(EngineFixture.MasterKey, shown.SaveKey);
+        Assert.NotSame(main, world.Engine.MasterKeyContext);
     }
 
     [Theory]
@@ -337,12 +381,16 @@ public sealed class FlowViewModelTests : IDisposable
         var model = world.Model();
         model.UpdateConfig(config => config with { RecoveryKeyConfirmedAt = null });
         await model.StartAsync();
+        var posted = new ConcurrentQueue<Action>();
+        world.Platform.Posted = posted;
         using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Windows), pickers, dialogs, files, files, updater, shell);
+        await PumpUntilAsync(posted, () => flow.SaveKey.Length > 0);
         flow.Saved = true;
         flow.SaveContinueCommand.Execute(null);
         world.Engine.StoredKey = null;
 
         flow.ViewKeyAgainCommand.Execute(null);
+        await PumpUntilAsync(posted, () => !flow.Saved);
 
         Assert.True(flow.IsSaveStep);
         Assert.Equal(string.Empty, flow.SaveKey);
@@ -350,6 +398,7 @@ public sealed class FlowViewModelTests : IDisposable
 
         world.Engine.StoredKey = EngineFixture.MasterKey;
         model.LastError = "the store recovered";
+        await PumpUntilAsync(posted, () => flow.SaveKey.Length > 0);
 
         Assert.Equal(EngineFixture.MasterKey, flow.SaveKey);
     }
@@ -362,8 +411,11 @@ public sealed class FlowViewModelTests : IDisposable
         model.UpdateConfig(config => config with { RecoveryKeyConfirmedAt = null });
         await model.StartAsync();
         world.Engine.StoredKeyFailure = new InvalidOperationException("the keyring is locked");
+        var posted = new ConcurrentQueue<Action>();
+        world.Platform.Posted = posted;
 
         using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Windows), pickers, dialogs, files, files, updater, shell);
+        await PumpUntilAsync(posted, () => flow.HasSaveKeyError);
         flow.Saved = true;
 
         Assert.True(flow.IsSaveStep);
@@ -373,6 +425,7 @@ public sealed class FlowViewModelTests : IDisposable
 
         world.Engine.StoredKeyFailure = null;
         flow.RetrySaveKeyCommand.Execute(null);
+        await PumpUntilAsync(posted, () => flow.SaveKey.Length > 0);
 
         Assert.False(flow.HasSaveKeyError);
         Assert.Equal(EngineFixture.MasterKey, flow.SaveKey);

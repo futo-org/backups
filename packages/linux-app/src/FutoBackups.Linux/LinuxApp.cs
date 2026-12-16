@@ -262,7 +262,7 @@ public sealed class LinuxApp : IDisposable
         finally
         {
             secrets?.EndStartup();
-            StartTicking(model);
+            StartTicking();
         }
 
         if (model.SessionLoaded)
@@ -271,15 +271,16 @@ public sealed class LinuxApp : IDisposable
         }
     }
 
-    private void StartTicking(AppModel model)
+    private void StartTicking()
     {
-        if (scheduler != 0 || quitting || services is null || !model.SessionLoaded) return;
-        services.Platform.StartReportingMachineChanges();
+        if (scheduler != 0 || quitting || services is null || !services.Model.SessionLoaded) return;
+        var platform = services.Platform;
+        platform.StartReportingMachineChanges();
         var updater = services.Updater;
         scheduler = GLib.Functions.TimeoutAddSeconds(GLib.Constants.PRIORITY_DEFAULT, 60, Guard.Source(
             () =>
             {
-                model.Tick();
+                platform.RefreshForSchedule();
                 updater.MaybeCheckInBackground(DateTimeOffset.Now);
                 return true;
             },

@@ -131,7 +131,7 @@ public sealed class UnlinkDialog : IDisposable
         {
             if (!window.GetIsActive())
             {
-                unlink.HideRecoveryKey();
+                unlink.HideRecoveryKeyOnDeactivate();
             }
         }
 

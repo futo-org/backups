@@ -11,11 +11,12 @@ using FutoBackups.Presentation.Mock;
 namespace FutoBackups.Linux.Tests;
 
 [Collection(nameof(MainLoop))]
-public sealed class LinuxUpdaterTests : IDisposable
+public sealed class LinuxUpdaterTests : IAsyncDisposable
 {
     private static readonly Uri Feed = UpdateFeed.For(Architecture.X64);
 
     private readonly string directory = Directory.CreateTempSubdirectory("futo-updater-").FullName;
+    private readonly List<AppModel> models = [];
     private readonly string? temporary = Environment.GetEnvironmentVariable("TMPDIR");
     private readonly List<Alert> alerts = [];
     private string answer = LinuxUpdater.Later;
@@ -23,9 +24,9 @@ public sealed class LinuxUpdaterTests : IDisposable
 
     public LinuxUpdaterTests() => Environment.SetEnvironmentVariable("TMPDIR", directory);
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        Environment.SetEnvironmentVariable("TMPDIR", temporary);
+        await MockModelTeardown.ShutDownAsync(models, temporary);
         Directory.Delete(directory, true);
     }
 
@@ -258,6 +259,7 @@ public sealed class LinuxUpdaterTests : IDisposable
     private async Task<AppModel> ModelAsync()
     {
         var model = MockServices.Model(new StubPlatform(directory));
+        models.Add(model);
         await model.StartAsync();
         return model;
     }

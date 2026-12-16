@@ -191,6 +191,36 @@ public sealed class SettingsPageTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task QuittingWaitsForAnInFlightCustomRetentionApply()
+    {
+        using var settings = await SettingsAsync(new StubPlatform(directory));
+        await settings.Model.SetRetentionAsync(RetentionPreset.Never.Retention());
+        settings.RetentionIndex = RetentionPresets.All.Length;
+        settings.Retention.Fields.Single(field => field.Field == RetentionField.Within).Draft = "90d";
+        var drafts = SettingsDrafts.For(settings);
+        var apply = settings.Retention.ApplyCommand.ExecuteAsync(null);
+        var saving = drafts.CommitAllAsync();
+        var quitting = LinuxApp.MayQuitAsync(saving, drafts.Unsaved, () => Task.FromResult(false), LinuxApp.DraftSaveLimit);
+
+        try
+        {
+            Assert.Single(dialogs.Requests);
+            Assert.False(apply.IsCompleted);
+            Assert.False(saving.IsCompleted);
+            Assert.False(quitting.IsCompleted);
+        }
+        finally
+        {
+            dialogs.Answer(true);
+            await apply.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(await quitting);
+        Assert.True(settings.Retention.IsSaved);
+        Assert.Empty(drafts.Unsaved());
+    }
+
+    [Fact]
     public async Task RetentionRulesThatWriteOnceLocksAreStillUnsavedUntilReset()
     {
         using var settings = await SettingsAsync(new StubPlatform(directory));
@@ -213,7 +243,7 @@ public sealed class SettingsPageTests : IAsyncDisposable
     public async Task RetentionRulesThatMatchTheSavedOnesAreNotAskedAboutAtQuitEvenWithAnError()
     {
         using var settings = await SettingsAsync(new StubPlatform(directory));
-        settings.Model.SetRetention(RetentionPreset.Never.Retention());
+        await settings.Model.SetRetentionAsync(RetentionPreset.Never.Retention());
         var drafts = SettingsDrafts.For(settings);
         settings.RetentionIndex = RetentionPresets.All.Length;
 
@@ -229,6 +259,7 @@ public sealed class SettingsPageTests : IAsyncDisposable
     {
         using var settings = await SettingsAsync(new StubPlatform(directory));
         var drafts = SettingsDrafts.For(settings);
+        await settings.Model.FlushConfigAsync();
         var blocker = Directory.CreateDirectory(Path.Combine(MockServices.Folder, "config.json.tmp"));
 
         settings.Limit.Draft = "700";
@@ -348,6 +379,55 @@ public sealed class SettingsPageTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task AQuietHoursTimeThatCouldNotBeWrittenStaysShownBesideTheError()
+    {
+        using var settings = await SettingsAsync(new StubPlatform(directory));
+        var (draft, stored, attempted) = await QuietStartDraftAsync(settings);
+        Directory.CreateDirectory(Path.Combine(MockServices.Folder, "config.json.tmp"));
+
+        draft.Open(twelve: false);
+        draft.SetHour(attempted.Hours);
+        draft.Close();
+        await settings.WaitForQuietHoursAsync();
+
+        Assert.True(settings.HasQuietError);
+        Assert.Equal(stored, settings.QuietStart);
+        Assert.Equal(attempted, draft.Shown);
+    }
+
+    [Fact]
+    public async Task AQuietHoursTimeWrittenInTheBackgroundLeavesNothingAttempted()
+    {
+        using var settings = await SettingsAsync(new StubPlatform(directory));
+        var (draft, _, attempted) = await QuietStartDraftAsync(settings);
+
+        draft.Open(twelve: false);
+        draft.SetHour(attempted.Hours);
+        draft.Close();
+        await settings.WaitForQuietHoursAsync();
+
+        Assert.False(settings.HasQuietError);
+        Assert.Equal(attempted, settings.QuietStart);
+        draft.Open(twelve: false);
+        Assert.False(draft.Close());
+    }
+
+    // Quiet hours show once an upload limit is set, and that first model change also primes the derived values
+    private static async Task<(TimeDraft Draft, TimeSpan Stored, TimeSpan Attempted)> QuietStartDraftAsync(SettingsViewModel settings)
+    {
+        await settings.Model.SetThrottleAsync(throttle => throttle with { BytesPerSec = UploadLimit.BytesPerSecond("700") });
+        await settings.Model.FlushConfigAsync();
+        var draft = new TimeDraft(() => settings.QuietStart, value => settings.QuietStart = value, () => settings.HasQuietError, settings.WaitForQuietHoursAsync);
+        settings.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(SettingsViewModel.QuietStart)) draft.StoredChanged();
+            if (args.PropertyName == nameof(SettingsViewModel.HasQuietError)) draft.FailureChanged();
+        };
+        var stored = settings.QuietStart;
+        return (draft, stored, new TimeSpan((stored.Hours + 1) % 24, stored.Minutes, 0));
+    }
+
+    [Fact]
     public void ABrowserThatDidNotOpenShowsAsAnErrorWithNoWaitingNotice()
     {
         Assert.Equal((Text.SettingsWriteOnceNotOpened, string.Empty), SnapshotsGroup.WriteOnceNotices(Text.SettingsWriteOnceNotOpened, Text.SettingsWriteOnceNotOpened));
@@ -394,7 +474,7 @@ public sealed class SettingsPageTests : IAsyncDisposable
     public async Task CancellingAShorterRetentionPutsTheCurrentChoiceBack()
     {
         using var settings = await SettingsAsync(new StubPlatform(directory));
-        settings.Model.SetRetention(RetentionPreset.Never.Retention());
+        await settings.Model.SetRetentionAsync(RetentionPreset.Never.Retention());
         using var bindings = new Bindings();
         var combo = Bound(bindings, settings, nameof(SettingsViewModel.RetentionIndex), () => settings.RetentionIndex, value => settings.RetentionIndex = value, reapplyAlways: true);
         var never = Array.IndexOf(RetentionPresets.All, RetentionPreset.Never);
@@ -415,7 +495,7 @@ public sealed class SettingsPageTests : IAsyncDisposable
     public async Task ConfirmingAShorterRetentionKeepsTheNewChoice()
     {
         using var settings = await SettingsAsync(new StubPlatform(directory));
-        settings.Model.SetRetention(RetentionPreset.Never.Retention());
+        await settings.Model.SetRetentionAsync(RetentionPreset.Never.Retention());
         using var bindings = new Bindings();
         var combo = Bound(bindings, settings, nameof(SettingsViewModel.RetentionIndex), () => settings.RetentionIndex, value => settings.RetentionIndex = value, reapplyAlways: true);
         var shorter = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days15);

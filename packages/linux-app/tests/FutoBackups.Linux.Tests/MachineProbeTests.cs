@@ -190,6 +190,23 @@ public sealed class MachineProbeTests
         Assert.True(probe.Recheck(await probe.ReadAsync()).OnEthernet);
     }
 
+    [Fact]
+    public async Task OnlyAnAsynchronousRefreshRescansUsbDevices()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var bus = await PrivateBus.StartAsync();
+        using var client = await bus.ConnectAsync();
+        IReadOnlyList<AttachedUsbDevice> attached = [new(0x0bda, 0x8153, "USB dock")];
+        var probe = new MachineProbe(new UPower(client), new NetworkManager(client), () => true, () => attached);
+
+        var before = await probe.ReadAsync();
+        Assert.Single(before.UsbDevices);
+        attached = [];
+
+        Assert.Equal(before.UsbDevices, probe.Recheck(before).UsbDevices);
+        Assert.Empty((await probe.ReadAsync()).UsbDevices);
+    }
+
     private sealed class FakeProperties(string path, string @interface, Dictionary<string, object> values) : IPathMethodHandler
     {
         public string Path => path;

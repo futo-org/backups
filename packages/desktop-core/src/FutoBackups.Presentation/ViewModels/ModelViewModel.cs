@@ -51,6 +51,11 @@ public abstract class ModelViewModel : ObservableObject, IDisposable
     protected void NotifyChanges()
     {
         OnModelChanged();
+        NotifyDerivedChanges();
+    }
+
+    protected void NotifyDerivedChanges()
+    {
         foreach (var property in derived)
         {
             var value = property.GetValue(this);

@@ -127,7 +127,9 @@ public class FoldersAndOverviewTests
     public async Task ASavedCustomScheduleSaysWhenItNeverRunsOrRunsTooOftenAfterARestart(string cron, string key)
     {
         var world = new AppWorld();
-        (await world.SignedInAsync()).SetSchedule(Schedule.Custom(cron));
+        var saved = await world.SignedInAsync();
+        saved.SetSchedule(Schedule.Custom(cron));
+        await saved.FlushConfigAsync();
 
         using var overview = new OverviewViewModel(await world.SignedInAsync(), dialogs);
 
@@ -138,7 +140,9 @@ public class FoldersAndOverviewTests
     public async Task ACustomScheduleThatNeverRunsListsNoRunsAndItsNextBackupIsNever()
     {
         var world = new AppWorld();
-        (await world.SignedInAsync()).SetSchedule(Schedule.Custom("0 0 30 2 *"));
+        var saved = await world.SignedInAsync();
+        saved.SetSchedule(Schedule.Custom("0 0 30 2 *"));
+        await saved.FlushConfigAsync();
         var model = await world.SignedInAsync();
 
         using var overview = new OverviewViewModel(model, dialogs);

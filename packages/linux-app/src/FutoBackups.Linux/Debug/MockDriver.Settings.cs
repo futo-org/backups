@@ -147,6 +147,7 @@ public sealed partial class MockDriver
             $"window-active={services.Host.Window?.GetIsActive() == true}",
             $"scrolled={Scrolled(page)}",
             $"page-minimum-width={MinimumWidth(page)}",
+            $"usb-watch={services.Platform.WatchesUsbDevices}",
             $"last-error={model.LastError}");
         File.AppendAllText(path, line + "\n");
     }
