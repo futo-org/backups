@@ -546,19 +546,28 @@ describe(ScheduleService.name, () => {
   describe('reporting schedules', () => {
     let reports: [string, RepositoryScheduleRequestDto][];
     let failing: Set<string>;
+    let held: PromiseWithResolvers<void> | undefined;
+    let inFlight: number;
+    let mostInFlight: number;
     let reporter: ScheduleService;
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
     const backend = {
       isMetricsCapable: () => true,
       isSignedOut: () => false,
-      reportSchedule: (remoteId: string, schedule: RepositoryScheduleRequestDto) => {
-        if (failing.delete(remoteId)) {
-          return Promise.reject(new Error('backend unavailable'));
-        }
+      reportSchedule: async (remoteId: string, schedule: RepositoryScheduleRequestDto) => {
+        inFlight += 1;
+        mostInFlight = Math.max(mostInFlight, inFlight);
+        try {
+          await held?.promise;
+          if (failing.delete(remoteId)) {
+            throw new Error('backend unavailable');
+          }
 
-        reports.push([remoteId, schedule]);
-        return Promise.resolve();
+          reports.push([remoteId, schedule]);
+        } finally {
+          inFlight -= 1;
+        }
       },
     };
     const backendRepository = { getBackend: () => Promise.resolve({ backend } as never) };
@@ -568,6 +577,9 @@ describe(ScheduleService.name, () => {
     beforeEach(() => {
       reports = [];
       failing = new Set();
+      held = undefined;
+      inFlight = 0;
+      mostInFlight = 0;
       reporter = createService(db, registry, noEvents, backendRepository);
     });
 
@@ -683,6 +695,53 @@ describe(ScheduleService.name, () => {
       } finally {
         jest.useRealTimers();
       }
+    });
+
+    it('sends one report at a time so the latest schedule lands last', async () => {
+      const repository = await createReportedRepository();
+      const { schedule } = await reporter.createSchedule({
+        name: 'Daily',
+        paused: false,
+        cron: '0 2 * * *',
+        repositories: [repository.id],
+      });
+      held = Promise.withResolvers();
+
+      const first = reporter.updateSchedule(schedule.id, { cron: '0 4 * * *' });
+      while (inFlight === 0) {
+        await new Promise(setImmediate);
+      }
+      const second = reporter.updateSchedule(schedule.id, { cron: '0 5 * * *' });
+      for (let tick = 0; tick < 20; tick++) {
+        await new Promise(setImmediate);
+      }
+      held.resolve();
+      await Promise.all([first, second]);
+
+      expect(mostInFlight).toBe(1);
+      expect(reportsFor(repository.remoteId).map(({ schedules }) => schedules[0]!.cron)).toEqual([
+        '0 2 * * *',
+        '0 4 * * *',
+        '0 5 * * *',
+      ]);
+    });
+
+    it('reports each expression once and no more than the server accepts', async () => {
+      const repository = await createReportedRepository();
+      await reporter.createSchedule({ name: 'Twin', paused: false, cron: '0 2 * * *', repositories: [repository.id] });
+      await reporter.createSchedule({ name: 'Twin', paused: false, cron: '0 2 * * *', repositories: [repository.id] });
+      expect(reportsFor(repository.remoteId).at(-1)!.schedules).toEqual([{ cron: '0 2 * * *', timezone }]);
+
+      for (let minute = 0; minute < 40; minute++) {
+        await reporter.createSchedule({
+          name: `Every ${minute}`,
+          paused: false,
+          cron: `${minute} 4 * * *`,
+          repositories: [repository.id],
+        });
+      }
+
+      expect(reportsFor(repository.remoteId).at(-1)!.schedules).toHaveLength(32);
     });
 
     it('only sends a schedule again once it changes', async () => {

@@ -27,6 +27,7 @@ import { getResumeDelay, RESUME_HISTORY_LIMIT } from '../utils/backupResume.js';
 import { TelemetryService } from './telemetry.service.js';
 
 const SCHEDULE_REPORT_RETRY_MS = 15 * 60_000;
+const MAX_REPORTED_SCHEDULES = 32;
 
 @Injectable()
 export class ScheduleService implements BeforeApplicationShutdown {
@@ -49,6 +50,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
   private readonly reportedSchedules = new Map<string, string>();
   private readonly schedulesToClear = new Set<string>();
   private reportRetry?: NodeJS.Timeout;
+  private scheduleReports: Promise<void> = Promise.resolve();
 
   beforeApplicationShutdown() {
     for (const timer of this.pendingResumes.values()) {
@@ -130,7 +132,13 @@ export class ScheduleService implements BeforeApplicationShutdown {
     }
   }
 
-  async reportSchedules() {
+  reportSchedules() {
+    const report = this.scheduleReports.then(() => this.reportAllSchedules());
+    this.scheduleReports = report;
+    return report;
+  }
+
+  private async reportAllSchedules() {
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (!this.moduleConfig.hasLock() || !timezone) {
       return;
@@ -218,11 +226,13 @@ export class ScheduleService implements BeforeApplicationShutdown {
     const linked = schedules.filter(({ repositories }) => repositories.includes(repository.id));
     const active = linked.filter(({ paused }) => !paused);
     const reported = active.length > 0 ? active : linked;
+    const crons = new Set(await Promise.all(reported.map(({ cron }) => this.resolveCron(cron))));
 
     return {
-      schedules: await Promise.all(
-        reported.map(async ({ cron }) => ({ cron: await this.resolveCron(cron), timezone })),
-      ),
+      schedules: [...crons]
+        .toSorted()
+        .slice(0, MAX_REPORTED_SCHEDULES)
+        .map((cron) => ({ cron, timezone })),
       paused: linked.length > 0 && active.length === 0,
     };
   }
