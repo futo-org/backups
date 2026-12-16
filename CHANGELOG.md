@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.37.0](https://github.com/futo-org/backups/compare/v1.36.0...v1.37.0) (2026-12-16)
+
+
+### Features
+
+* **web:** simplify billing pricing with a monthly cost estimate ([#585](https://github.com/futo-org/backups/issues/585)) ([cdf9960](https://github.com/futo-org/backups/commit/cdf996033aba91a1b93a05209c17a8b64a106822))
+* **yucca-api:** charge the minimum usage at its own price ([#583](https://github.com/futo-org/backups/issues/583)) ([382b3c4](https://github.com/futo-org/backups/commit/382b3c47648812961293c7ff47270fbee26072c8))
+
 ## [1.36.0](https://github.com/futo-org/backups/compare/v1.35.1...v1.36.0) (2026-12-16)
 
 
