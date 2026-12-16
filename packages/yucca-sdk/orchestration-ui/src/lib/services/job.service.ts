@@ -274,7 +274,10 @@ export const handleCancelJob = async (
   }
 };
 
-export const getJobActions = (job: JobDto, t: typeof gt) => {
+export const getJobActions = (
+  job: JobDto,
+  t: typeof gt,
+): Record<'ViewLog' | 'DownloadLog' | 'DownloadSupportLog', ActionItem> => {
   const ViewLog: ActionItem = {
     title: t(msg`View details`),
     icon: mdiInformationOutline,

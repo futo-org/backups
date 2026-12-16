@@ -36,7 +36,8 @@ const promptShown = () =>
 describe('family page', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    vi.spyOn(modalManager, 'showDialog').mockResolvedValue(false);
+    // @immich/ui >= 0.91 mistypes showDialog as Promise<never>; it resolves to a boolean
+    vi.spyOn(modalManager, 'showDialog').mockResolvedValue(false as never);
   });
 
   it('warns before leaving about the wait, and about needing a subscription to keep backing up', async () => {
