@@ -38,6 +38,45 @@ struct MainWindow: View {
   @AppStorage(SidebarItem.storageKey) private var selection: SidebarItem = .overview
 
   var body: some View {
+    VStack(spacing: 0) {
+      if showsTopBanners {
+        topBanners
+      }
+      screenContent
+    }
+    .background {
+      if showsOnboardingBackground {
+        OnboardingBackground()
+      }
+    }
+    .frame(minWidth: 820, minHeight: 580)
+  }
+
+  private var showsOnboardingBackground: Bool {
+    switch screen {
+    case .telemetryConsent, .onboarding, .recoveryKey, .welcome: true
+    case .launch, .dashboard: false
+    }
+  }
+
+  private var topBanners: some View {
+    VStack(spacing: 8) {
+      if showsTopAnnouncements {
+        AnnouncementBanners()
+      }
+      if showsConfigLoadFailure, let failure = model.configLoadFailure {
+        Banner(systemName: "exclamationmark.triangle.fill", tint: .orange, text: failure, copyable: true) {
+          model.configLoadFailure = nil
+        }
+      }
+    }
+    .frame(maxWidth: 640)
+    .padding(.horizontal, 28)
+    .padding(.top, 16)
+  }
+
+  @ViewBuilder
+  private var screenContent: some View {
     Group {
       switch screen {
       case .launch:
@@ -64,24 +103,6 @@ struct MainWindow: View {
           .fullWindow(reservingBanner: reservesTopBanners)
       }
     }
-    .safeAreaInset(edge: .top, spacing: 0) {
-      if showsTopBanners {
-        VStack(spacing: 8) {
-          if showsTopAnnouncements {
-            AnnouncementBanners()
-          }
-          if showsConfigLoadFailure, let failure = model.configLoadFailure {
-            Banner(systemName: "exclamationmark.triangle.fill", tint: .orange, text: failure, copyable: true) {
-              model.configLoadFailure = nil
-            }
-          }
-        }
-        .frame(maxWidth: 640)
-        .padding(.horizontal, 28)
-        .padding(.top, 16)
-      }
-    }
-    .frame(minWidth: 820, minHeight: 580)
   }
 
   private var screen: MainScreen {
