@@ -74,7 +74,7 @@
       <Stack gap={2}>
         {#if minimumMegabyteMonths > 0}
           <Text fontWeight="bold" class="text-3xl"
-            >{$t`Starts at ${formatMoney(minimumPrice, currency)} / ${formatMegabytes(minimumMegabyteMonths)}`}</Text
+            >{$t`${formatMoney(minimumPrice, currency)} for ${formatMegabytes(minimumMegabyteMonths)} included`}</Text
           >
           <Text
             >{$t`${formatUnitPrice(pricePerTerabyteMonth, currency)} per TB after that`}</Text

@@ -549,7 +549,7 @@ describe('billing page', () => {
     await render(BillingPage, { data: data() });
 
     await expect
-      .element(page.getByText(/Starts at \S*\$1\.68 \/ 125\.95 GB/))
+      .element(page.getByText(/\S*\$1\.68 for 125\.95 GB included/))
       .toBeVisible();
     await expect
       .element(page.getByText(/\$13\.37 per TB after that/))
@@ -579,7 +579,7 @@ describe('billing page', () => {
       .toBeVisible();
   });
 
-  it('starts at the flat charge for the minimum when there is one', async () => {
+  it('shows the flat charge for the included minimum when there is one', async () => {
     await render(BillingPage, {
       data: data({
         billing: billing({
@@ -591,7 +591,7 @@ describe('billing page', () => {
     });
 
     await expect
-      .element(page.getByText(/Starts at \S*\$3\.00 \/ 500 GB/))
+      .element(page.getByText(/\S*\$3\.00 for 500 GB included/))
       .toBeVisible();
     await expect
       .element(page.getByText(/\$6\.50 per TB after that/))
@@ -683,7 +683,9 @@ describe('billing page', () => {
     });
 
     await expect.element(page.getByText(/^\S*\$13\.37 per TB$/)).toBeVisible();
-    await expect.element(page.getByText(/Starts at/)).not.toBeInTheDocument();
+    await expect
+      .element(page.getByText(/ GB included/))
+      .not.toBeInTheDocument();
   });
 
   it.each([
