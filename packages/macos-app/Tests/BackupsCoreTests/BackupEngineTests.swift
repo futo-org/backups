@@ -2772,3 +2772,100 @@ private func waitUntil(_ condition: () -> Bool, timeout: Duration = .seconds(5))
   #expect(proxy.networkChangeCount == 1)
   #expect(proxy.stopCount == 1)
 }
+
+private let paris = TimeZone(identifier: "Europe/Paris")!
+
+private func scheduleCalls(_ fixture: EngineFixture, _ engine: BackupEngine) async -> [APICall] {
+  await fixture.deliveredCalls(engine).filter {
+    if case .schedule = $0 { return true }
+    return false
+  }
+}
+
+@Test func reportScheduleSendsTheScheduleOnceUntilItChanges() async throws {
+  let fixture = makeFixture()
+  let engine = BackupEngine(environment: fixture.environment)
+  var config = testConfig()
+  await engine.reportSchedule(config: config, timeZone: paris)
+  await engine.reportSchedule(config: config, timeZone: paris)
+  config.schedule = .hourly
+  await engine.reportSchedule(config: config, timeZone: paris)
+  let daily = testConfig().scheduleReport(timeZone: paris)
+  let hourly = config.scheduleReport(timeZone: paris)
+  #expect(
+    await scheduleCalls(fixture, engine) == [
+      .schedule(repositoryId: "repo-1", report: daily), .schedule(repositoryId: "repo-1", report: hourly),
+    ])
+}
+
+@Test func reportSchedulePausesAfterTheLastFolderIsRemovedAndResumesWhenOneIsAdded() async throws {
+  let fixture = makeFixture()
+  let engine = BackupEngine(environment: fixture.environment)
+  await engine.reportSchedule(config: testConfig(), timeZone: paris)
+  await engine.reportSchedule(config: testConfig(folders: []), timeZone: paris)
+  await engine.reportSchedule(config: testConfig(folders: ["/other"]), timeZone: paris)
+  let paused = await scheduleCalls(fixture, engine).map { call -> Bool? in
+    if case .schedule(_, let report) = call { return report.paused }
+    return nil
+  }
+  #expect(paused == [false, true, false])
+}
+
+@Test func overlappingScheduleReportsLeaveTheLatestScheduleOnTheServer() async throws {
+  let fixture = makeFixture()
+  let engine = BackupEngine(environment: fixture.environment)
+  let paused = testConfig(folders: [])
+  await fixture.api.blockSchedules()
+  let first = Task { await engine.reportSchedule(config: testConfig(), timeZone: paris) }
+  while await fixture.api.heldSchedules == 0 { await Task.yield() }
+  let second = Task { await engine.reportSchedule(config: paused, timeZone: paris) }
+  while await engine.desiredSchedule?.report.paused != true { await Task.yield() }
+  #expect(await fixture.api.heldSchedules == 1)
+  await fixture.api.releaseSchedules()
+  await first.value
+  await second.value
+  await engine.reportSchedule(config: paused, timeZone: paris)
+  let reports = await scheduleCalls(fixture, engine).map { call -> Bool? in
+    if case .schedule(_, let report) = call { return report.paused }
+    return nil
+  }
+  #expect(reports == [false, true])
+}
+
+@Test func queuedScheduleReportsKeepTheSessionTheyWereMadeIn() async throws {
+  let fixture = makeFixture()
+  let engine = BackupEngine(environment: fixture.environment)
+  await fixture.api.blockSchedules()
+  let first = Task { await engine.reportSchedule(config: testConfig(), timeZone: paris) }
+  while await fixture.api.heldSchedules == 0 { await Task.yield() }
+  let second = Task { await engine.reportSchedule(config: testConfig(folders: []), timeZone: paris) }
+  while await engine.desiredSchedule?.report.paused != true { await Task.yield() }
+  try fixture.secrets.set("other-session", for: .accessToken)
+  await fixture.api.releaseSchedules()
+  await first.value
+  await second.value
+  #expect(fixture.apiTokens.values == ["tok", "tok"])
+}
+
+@Test func reportScheduleSendsAgainAfterAFailure() async throws {
+  let fixture = makeFixture()
+  let engine = BackupEngine(environment: fixture.environment)
+  await fixture.api.setSubmitFailures(true)
+  await engine.reportSchedule(config: testConfig(), timeZone: paris)
+  await fixture.api.setSubmitFailures(false)
+  await engine.reportSchedule(config: testConfig(), timeZone: paris)
+  await engine.reportSchedule(config: testConfig(), timeZone: paris)
+  #expect(await scheduleCalls(fixture, engine).count == 2)
+}
+
+@Test func reportScheduleWaitsForARepositoryAndASession() async throws {
+  let signedOut = makeFixture(token: nil)
+  let signedOutEngine = BackupEngine(environment: signedOut.environment)
+  await signedOutEngine.reportSchedule(config: testConfig(), timeZone: paris)
+  #expect(await scheduleCalls(signedOut, signedOutEngine).isEmpty)
+
+  let fixture = makeFixture()
+  let engine = BackupEngine(environment: fixture.environment)
+  await engine.reportSchedule(config: testConfig(repositoryId: nil), timeZone: paris)
+  #expect(await scheduleCalls(fixture, engine).isEmpty)
+}

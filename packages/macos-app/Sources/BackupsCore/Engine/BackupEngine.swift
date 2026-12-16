@@ -51,6 +51,16 @@ public actor BackupEngine {
   private var staleCleanupTask: Task<Void, Never>?
   private var serverCache: [URL: ServerInfo] = [:]
   private var futoResticCache: Bool?
+  private var reportedSchedule: ReportedSchedule?
+  private(set) var desiredSchedule: ReportedSchedule?
+  private var scheduleDelivery: Task<Void, Never>?
+
+  struct ReportedSchedule: Equatable {
+    var serverURL: URL
+    var token: String
+    var repositoryId: String
+    var report: ScheduleReport
+  }
 
   public init(environment: EngineEnvironment) {
     self.environment = environment
@@ -90,6 +100,31 @@ public actor BackupEngine {
       try Task.checkCancellation()
     }
     return .ready(repositoryId: try await ensureRepository(config: config))
+  }
+
+  public func reportSchedule(config: AppConfig, timeZone: TimeZone) async {
+    guard let repositoryId = config.repositoryId, let token = try? accessToken() else { return }
+    desiredSchedule = ReportedSchedule(
+      serverURL: config.serverURL, token: token, repositoryId: repositoryId,
+      report: config.scheduleReport(timeZone: timeZone))
+    let previous = scheduleDelivery
+    let delivery = Task {
+      await previous?.value
+      await self.deliverDesiredSchedule()
+    }
+    scheduleDelivery = delivery
+    await delivery.value
+  }
+
+  private func deliverDesiredSchedule() async {
+    guard let desired = desiredSchedule, desired != reportedSchedule,
+      let server = try? await serverInfo(for: desired.serverURL)
+    else { return }
+    let api = environment.makeAPI(server.apiRoot, desired.token)
+    do {
+      try await api.reportSchedule(repositoryId: desired.repositoryId, report: desired.report)
+      reportedSchedule = desired
+    } catch {}
   }
 
   public func ensureRepository(config: AppConfig) async throws -> String {

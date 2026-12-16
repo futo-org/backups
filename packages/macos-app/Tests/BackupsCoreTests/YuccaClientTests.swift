@@ -456,3 +456,15 @@ private let announcementsBody = """
     }
   }
 }
+
+@Test func reportScheduleSendsTheReport() async throws {
+  let (client, transport) = makeClient([jsonResponse(status: 204, "")])
+  let report = ScheduleReport(
+    schedules: [ScheduleReport.Entry(cron: "0 12 * * *", timezone: "Europe/Paris")], paused: false, graceSeconds: 3600)
+  try await client.reportSchedule(repositoryId: "repo-7", report: report)
+  let request = try await singleRequest(transport)
+  #expect(request.method == "PUT")
+  #expect(request.url == URL(string: "https://server.example/api/repository/repo-7/schedule"))
+  #expect(request.headers["Content-Type"] == "application/json")
+  #expect(try JSONDecoder().decode(ScheduleReport.self, from: #require(request.body)) == report)
+}

@@ -293,6 +293,7 @@ final class AppModel {
 
   func tick() {
     recomputeNextRun()
+    reportSchedule()
     guard engine != nil, hasSession, signedIn, !isMissingRecoveryKey, config.repositoryId != nil,
       !config.folders.isEmpty, operationTask == nil
     else { return showWaiting(for: []) }
@@ -320,6 +321,12 @@ final class AppModel {
         ["unmet": .array(unmet.map { .string($0.telemetryName) })])
       backupNow(scheduled: true)
     }
+  }
+
+  private func reportSchedule() {
+    guard let engine, hasSession, signedIn, config.repositoryId != nil else { return }
+    let config = config
+    Task { await engine.reportSchedule(config: config, timeZone: .current) }
   }
 
   private func showWaiting(for conditions: [BackupCondition]) {
@@ -838,6 +845,7 @@ final class AppModel {
     config.scheduleAnchor = Date()
     saveConfig()
     recomputeNextRun()
+    reportSchedule()
     report("Updated schedule", ["schedule": .string(scheduleDescription(schedule))])
     Task { await failureNotifier.scheduleChanged(from: previous) }
   }
