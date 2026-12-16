@@ -31,6 +31,7 @@ public sealed class FlowViewModelTests : IDisposable
     {
         var model = world.Model();
         await model.StartAsync();
+        world.Platform.Posted = new();
         return new FlowViewModel(model, new FakeKnownFolders(home, style), pickers, dialogs, files, files, updater, shell);
     }
 
@@ -179,6 +180,59 @@ public sealed class FlowViewModelTests : IDisposable
         Assert.Single(dialogs.Shown);
         Assert.Equal([ConfirmKind.Destructive], dialogs.Kinds);
         Assert.True(model.NeedsOnboarding);
+    }
+
+    [Fact]
+    public async Task AWriteOnceBackupFinishesOnboardingKeepingEverySnapshotWithoutAsking()
+    {
+        var world = new AppWorld();
+        world.Engine.SnapshotList = [new Snapshot("snap-1", "snap-1", DateTimeOffset.Now, [@"C:\Data"], "test-pc", [], null, null, null)];
+        var model = world.Model();
+        model.UpdateConfig(config => config with { Folders = [], OnboardingCompletedAt = null });
+        await model.StartAsync();
+        model.UpdateConfig(config => config with { WriteOnce = true });
+        using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Windows), pickers, dialogs, files, files, updater, shell);
+        pickers.Results.Enqueue(@"C:\Data");
+        await flow.ChooseOtherFoldersCommand.ExecuteAsync(null);
+
+        flow.RetentionIndex = 0;
+        await flow.FinishLaterCommand.ExecuteAsync(null);
+
+        Assert.False(flow.CanChooseRetention);
+        Assert.Equal(Array.IndexOf(RetentionPresets.All, RetentionPreset.Never), flow.RetentionIndex);
+        Assert.Equal(Text.SettingsRetentionWriteOnce, flow.RetentionEffect);
+        Assert.Empty(dialogs.Shown);
+        Assert.False(model.NeedsOnboarding);
+        Assert.Equal(SnapshotRetention.KeepAll, model.Config.SnapshotRetention);
+    }
+
+    [Fact]
+    public async Task ContinuingAWriteOnceBackupLocksTheRetentionChoice()
+    {
+        var world = new AppWorld(withRepository: false);
+        var repository = new RemoteRepository("repo-2", "test-pc", true, "connection-1");
+        world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.ChooseExisting([repository], EngineFixture.MasterKey));
+        world.Engine.KeyOpens = (_, _) => true;
+        var posted = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+        world.Platform.Posted = posted;
+        var model = world.Model();
+        model.UpdateConfig(config => config with { Folders = [], OnboardingCompletedAt = null });
+        await model.StartAsync();
+        using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Windows), pickers, dialogs, files, files, updater, shell);
+        Assert.True(flow.CanChooseRetention);
+        var raised = new List<string?>();
+        flow.PropertyChanged += (_, args) => raised.Add(args.PropertyName);
+
+        Assert.Null(await model.ChooseRepositoryAsync(repository, [repository]));
+        while (posted.TryDequeue(out var action))
+        {
+            action();
+        }
+
+        Assert.False(flow.CanChooseRetention);
+        Assert.Contains(nameof(FlowViewModel.CanChooseRetention), raised);
+        Assert.Contains(nameof(FlowViewModel.RetentionIndex), raised);
+        Assert.Equal(Array.IndexOf(RetentionPresets.All, RetentionPreset.Never), flow.RetentionIndex);
     }
 
     [Fact]

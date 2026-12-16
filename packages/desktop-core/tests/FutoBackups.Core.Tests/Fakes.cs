@@ -109,7 +109,10 @@ public sealed class FakeApi : IYuccaRepositoryApi
 
     public List<StructuredLog> Logs { get; } = [];
 
-    public Task<IReadOnlyList<RemoteRepository>> ListRepositoriesAsync(CancellationToken cancellation = default) => Task.FromResult<IReadOnlyList<RemoteRepository>>(Repositories);
+    public Func<CancellationToken, Task<IReadOnlyList<RemoteRepository>>>? Listing { get; set; }
+
+    public Task<IReadOnlyList<RemoteRepository>> ListRepositoriesAsync(CancellationToken cancellation = default) =>
+        Listing?.Invoke(cancellation) ?? Task.FromResult<IReadOnlyList<RemoteRepository>>(Repositories);
 
     public Task<RemoteRepository> CreateRepositoryAsync(string name, CancellationToken cancellation = default)
     {

@@ -86,6 +86,44 @@ public class SettingsViewModelTests
         Assert.Equal(confirms ? RetentionPreset.Days15.Retention() : before, setup.Settings.Model.Config.SnapshotRetention);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AWriteOnceBackupShowsNeverAndRefusesEveryRetentionChange(bool custom)
+    {
+        var setup = await SettingsAsync();
+        var model = setup.Settings.Model;
+        var stored = custom ? new SnapshotRetention(new RetentionPolicy { KeepWithinDaily = "7d" }) : RetentionPreset.Days30.Retention();
+        model.SetRetention(stored);
+        Assert.Null(await model.EnableWriteOnceAsync());
+        using var settings = new SettingsViewModel(model, setup.Updater, setup.Dialogs, setup.Browser);
+
+        settings.RetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days15);
+        settings.Retention.Fields[0].Draft = "1";
+        await settings.Retention.ApplyCommand.ExecuteAsync(null);
+
+        Assert.Equal(Array.IndexOf(RetentionPresets.All, RetentionPreset.Never), settings.RetentionIndex);
+        Assert.False(settings.IsEditingCustomRetention);
+        Assert.False(settings.CanChangeRetention);
+        Assert.False(settings.Retention.IsSaved);
+        Assert.Empty(setup.Dialogs.Shown);
+        Assert.Equal(stored, model.Config.SnapshotRetention);
+    }
+
+    [Fact]
+    public async Task TurningOnWriteOnceMovesTheRetentionChoiceToNever()
+    {
+        var setup = await SettingsAsync();
+        var raised = new List<string?>();
+        setup.Settings.PropertyChanged += (_, args) => raised.Add(args.PropertyName);
+
+        setup.Settings.IsWriteOnce = true;
+
+        Assert.True(setup.Settings.Model.Config.IsWriteOnce);
+        Assert.Contains(nameof(SettingsViewModel.RetentionIndex), raised);
+        Assert.Equal(Array.IndexOf(RetentionPresets.All, RetentionPreset.Never), setup.Settings.RetentionIndex);
+    }
+
     [Fact]
     public async Task TurningOnWriteOnceAsksAsADestructiveChoice()
     {

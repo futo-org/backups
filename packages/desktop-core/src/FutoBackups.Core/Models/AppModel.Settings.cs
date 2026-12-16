@@ -129,7 +129,7 @@ public sealed partial class AppModel
 
     public void SetRetention(SnapshotRetention retention)
     {
-        if (retention == Config.SnapshotRetention) return;
+        if (Config.IsWriteOnce || retention == Config.SnapshotRetention) return;
         UpdateConfig(config => config with { Retention = retention });
         Report("Updated snapshot retention", new() { ["retentionPolicy"] = retention.TelemetryValue });
     }

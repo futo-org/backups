@@ -82,7 +82,10 @@ public sealed record RememberedRepository(
     [property: JsonPropertyName("scheduleAnchor")] DateTimeOffset? ScheduleAnchor = null,
     [property: JsonPropertyName("failureNotifiedAt")] DateTimeOffset? FailureNotifiedAt = null,
     [property: JsonPropertyName("schedule")] Schedule? Schedule = null,
-    [property: JsonPropertyName("accountId")] string? AccountId = null);
+    [property: JsonPropertyName("accountId")] string? AccountId = null)
+{
+    [JsonPropertyName("writeOnce")] public bool? WriteOnce { get; init; }
+}
 
 public sealed record AppConfig
 {
@@ -165,7 +168,10 @@ public sealed record AppConfig
         var remembered = new Dictionary<string, RememberedRepository>(RepositoriesByServer ?? new Dictionary<string, RememberedRepository>());
         if (RepositoryId is { } id)
         {
-            remembered[ServerUrl.AbsoluteUri] = new RememberedRepository(id, LastRun, ScheduleAnchor, FailureNotifiedAt, Schedule, AccountId);
+            remembered[ServerUrl.AbsoluteUri] = new RememberedRepository(id, LastRun, ScheduleAnchor, FailureNotifiedAt, Schedule, AccountId)
+            {
+                WriteOnce = WriteOnce,
+            };
         }
         else
         {
@@ -183,6 +189,7 @@ public sealed record AppConfig
             FailureNotifiedAt = restored?.FailureNotifiedAt,
             Schedule = restored?.Schedule ?? Schedule,
             RepositoriesByServer = remembered.Count == 0 ? null : remembered,
+            WriteOnce = restored?.WriteOnce,
         };
     }
 

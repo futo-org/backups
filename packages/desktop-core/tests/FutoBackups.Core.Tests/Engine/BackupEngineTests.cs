@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
@@ -300,6 +301,109 @@ public class BackupEngineTests
         var record = await fixture.Engine.BackupAsync(EngineFixture.Config with { WriteOnce = true }, _ => { }, cancellation: TestContext.Current.CancellationToken);
         Assert.DoesNotContain("forget", fixture.Restic.Commands);
         Assert.Equal(BackupStatus.Complete, record.Status);
+    }
+
+    [Fact]
+    public async Task ABackupTheServerCallsWriteOnceNeverRunsForgetBeforeTheAppKnows()
+    {
+        var fixture = new EngineFixture();
+        string[] commandsWhenChecking = [];
+        fixture.Api.Listing = _ =>
+        {
+            commandsWhenChecking = [.. fixture.Restic.Commands];
+            return Task.FromResult<IReadOnlyList<RemoteRepository>>([new RemoteRepository("repo-1", "test-pc", true)]);
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Contains("backup", commandsWhenChecking);
+        Assert.DoesNotContain("forget", commandsWhenChecking);
+        Assert.DoesNotContain("forget", fixture.Restic.Commands);
+        Assert.Contains("stats", fixture.Restic.Commands);
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Null(record.Message);
+    }
+
+    [Fact]
+    public async Task AnotherRepositoryBeingWriteOnceDoesNotStopForget()
+    {
+        var fixture = new EngineFixture();
+        fixture.Api.Repositories.AddRange([new RemoteRepository("repo-1", "test-pc", false), new RemoteRepository("repo-2", "laptop", true)]);
+
+        await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Contains("forget", fixture.Restic.Commands);
+    }
+
+    [Fact]
+    public async Task ForgetCanRunWhenTheServerHasTurnedWriteOnceOff()
+    {
+        var fixture = new EngineFixture();
+        fixture.Api.Repositories.Add(new RemoteRepository("repo-1", "test-pc", false));
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config with { WriteOnce = true }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Contains("forget", fixture.Restic.Commands);
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Null(record.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhenTheServerCannotSayWhetherTheBackupIsWriteOnceTheAppsOwnSettingDecides(bool writeOnce)
+    {
+        var fixture = new EngineFixture();
+        var checkedServer = false;
+        fixture.Api.Listing = _ =>
+        {
+            checkedServer = true;
+            return Task.FromException<IReadOnlyList<RemoteRepository>>(new HttpRequestException("offline"));
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config with { WriteOnce = writeOnce }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.True(checkedServer);
+        Assert.Equal(!writeOnce, fixture.Restic.Commands.Contains("forget"));
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Null(record.Message);
+    }
+
+    [Fact]
+    public async Task AServerThatNeverAnswersWhetherTheBackupIsWriteOnceLeavesTheDecisionToTheAppsOwnSetting()
+    {
+        var fixture = new EngineFixture(configure: environment => environment with { WriteOnceCheckTimeout = TimeSpan.FromMilliseconds(50) });
+        fixture.Api.Listing = async token =>
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            return [];
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Contains("forget", fixture.Restic.Commands);
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Null(record.Message);
+    }
+
+    [Fact]
+    public async Task CancellingWhileAskingWhetherTheBackupIsWriteOnceKeepsTheSavedBackupComplete()
+    {
+        var fixture = new EngineFixture();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        fixture.Api.Listing = async token =>
+        {
+            await cancellation.CancelAsync();
+            token.ThrowIfCancellationRequested();
+            return [];
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: cancellation.Token);
+
+        Assert.DoesNotContain("forget", fixture.Restic.Commands);
+        Assert.DoesNotContain("stats", fixture.Restic.Commands);
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Equal(Text.ErrorDeletingOldSnapshotsStopped, record.Message);
     }
 
     [Fact]

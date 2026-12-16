@@ -457,6 +457,7 @@
                                         Grid.Column="2"
                                         ItemsSource="{x:Bind vm:FlowViewModel.RetentionLabels}"
                                         SelectedIndex="{x:Bind Flow.RetentionIndex, Mode=TwoWay}"
+                                        IsEnabled="{x:Bind Flow.CanChooseRetention, Mode=OneWay}"
                                         VerticalAlignment="Center"
                                         AutomationProperties.Name="{x:Bind s:Text.FlowKeepSnapshots}" />
                                 </Grid>
