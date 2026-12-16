@@ -76,8 +76,13 @@ const supportModeTicketListSchema = z.object({
   items: z.array(z.object({ threadId: z.string() })),
 });
 
-const testerListSchema = z.object({
-  items: z.array(z.object({ discordUserId: z.string() })),
+const testerIdsSchema = z
+  .array(z.object({ discordUserId: z.string() }))
+  .transform((items) => items.map(({ discordUserId }) => discordUserId));
+
+const pendingTestersSchema = z.object({
+  grants: testerIdsSchema,
+  welcomes: testerIdsSchema,
 });
 
 const ticketMappingListSchema = z.object({
@@ -98,6 +103,7 @@ export type InviteResult =
   | ({ status: 'ok' } & z.infer<typeof inviteCreatedSchema>)
   | { status: 'already-linked' | 'invite-used' | 'exhausted' | 'cancelled' };
 export type InviteBatch = z.infer<typeof inviteBatchSchema>;
+export type PendingTesters = z.infer<typeof pendingTestersSchema>;
 export type SupportModeResult = z.infer<typeof supportModeSchema>['status'] | 'no-account';
 
 @Injectable()
@@ -210,7 +216,7 @@ export class YuccaApiRepository {
     return { status: 'ok', ...inviteCreatedSchema.parse(await response.json()) };
   }
 
-  async listPendingTesters(): Promise<string[]> {
+  async listPendingTesters(): Promise<PendingTesters> {
     const response = await this.request(
       'GET',
       '/api/internal/discord/testers/pending',
@@ -218,13 +224,23 @@ export class YuccaApiRepository {
       [],
       AbortSignal.timeout(TESTER_LIST_TIMEOUT_MS),
     );
-    return testerListSchema.parse(await response.json()).items.map(({ discordUserId }) => discordUserId);
+    return pendingTestersSchema.parse(await response.json());
   }
 
-  async markTesterRoleGranted(discordUserId: string): Promise<void> {
+  async markTesterRoleGranted(discordUserId: string, needsWelcome: boolean): Promise<void> {
     await this.request(
       'PUT',
       `/api/internal/discord/testers/${encodeURIComponent(discordUserId)}/granted`,
+      { needsWelcome },
+      [],
+      AbortSignal.timeout(TESTER_LIST_TIMEOUT_MS),
+    );
+  }
+
+  async markTesterWelcomed(discordUserId: string): Promise<void> {
+    await this.request(
+      'PUT',
+      `/api/internal/discord/testers/${encodeURIComponent(discordUserId)}/welcomed`,
       undefined,
       [],
       AbortSignal.timeout(TESTER_LIST_TIMEOUT_MS),

@@ -16,10 +16,11 @@ import {
   DiscordLinkRequestCreatedDto,
   DiscordLinkRequestResponseDto,
   DiscordLinkUsernameUpdateDto,
+  DiscordPendingTestersDto,
   DiscordSupportModeDto,
   DiscordSupportModeEnableDto,
   DiscordSupportModeTicketListDto,
-  DiscordTesterListDto,
+  DiscordTesterGrantDto,
   DiscordTicketCreateDto,
   DiscordTicketDto,
   DiscordTicketListDto,
@@ -213,13 +214,23 @@ export class DiscordService {
     return this.discord.revokeTicketFeature(threadId, FeatureFlags.supportLogStreaming.key);
   }
 
-  async listPendingTesters(): Promise<DiscordTesterListDto> {
-    const discordUserIds = await this.discord.listPendingTesters();
-    return { items: discordUserIds.map((discordUserId) => ({ discordUserId })) };
+  async listPendingTesters(): Promise<DiscordPendingTestersDto> {
+    const [grants, welcomes] = await Promise.all([
+      this.discord.listUngrantedTesters(),
+      this.discord.listUnwelcomedTesters(),
+    ]);
+    return {
+      grants: grants.map((discordUserId) => ({ discordUserId })),
+      welcomes: welcomes.map((discordUserId) => ({ discordUserId })),
+    };
   }
 
-  markTesterRoleGranted(discordUserId: string): Promise<void> {
-    return this.discord.markTesterRoleGranted(discordUserId);
+  markTesterRoleGranted(discordUserId: string, dto: DiscordTesterGrantDto): Promise<void> {
+    return this.discord.markTesterRoleGranted(discordUserId, dto.needsWelcome);
+  }
+
+  markTesterWelcomed(discordUserId: string): Promise<void> {
+    return this.discord.markTesterWelcomed(discordUserId);
   }
 
   async getUserSummary(userId: string): Promise<DiscordUserSummaryDto> {

@@ -100,8 +100,11 @@ export const newYuccaApiRepositoryMock = (): jest.Mocked<RepositoryInterface<Yuc
     enableSupportMode: jest.fn<YuccaApiRepository['enableSupportMode']>().mockResolvedValue('enabled'),
     listSupportModeTickets: jest.fn<YuccaApiRepository['listSupportModeTickets']>().mockResolvedValue([]),
     disableSupportMode: jest.fn<YuccaApiRepository['disableSupportMode']>().mockResolvedValue(void 0),
-    listPendingTesters: jest.fn<YuccaApiRepository['listPendingTesters']>().mockResolvedValue([]),
+    listPendingTesters: jest
+      .fn<YuccaApiRepository['listPendingTesters']>()
+      .mockResolvedValue({ grants: [], welcomes: [] }),
     markTesterRoleGranted: jest.fn<YuccaApiRepository['markTesterRoleGranted']>().mockResolvedValue(void 0),
+    markTesterWelcomed: jest.fn<YuccaApiRepository['markTesterWelcomed']>().mockResolvedValue(void 0),
   };
 };
 

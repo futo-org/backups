@@ -1,7 +1,9 @@
 import { INestApplication } from '@nestjs/common';
+import { APP_PIPE } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { Kysely, sql } from 'kysely';
 import { FileMigrationProvider, Migrator } from 'kysely/migration';
+import { ZodValidationPipe } from 'nestjs-zod';
 import { randomUUID } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -30,9 +32,16 @@ describe('Discord tester role (integration)', () => {
     return body as unknown;
   };
 
-  const markGranted = (discordUserId: string) =>
+  const markGranted = (discordUserId: string, needsWelcome = true) =>
     request(app.getHttpServer())
       .put(`/api/internal/discord/testers/${discordUserId}/granted`)
+      .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
+      .send({ needsWelcome })
+      .expect(204);
+
+  const markWelcomed = (discordUserId: string) =>
+    request(app.getHttpServer())
+      .put(`/api/internal/discord/testers/${discordUserId}/welcomed`)
       .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
       .expect(204);
 
@@ -86,6 +95,7 @@ describe('Discord tester role (integration)', () => {
       controllers: [DiscordInternalController],
       providers: [
         { provide: DiscordService, useValue: new DiscordService(new DiscordRepository(db), new CryptoRepository()) },
+        { provide: APP_PIPE, useClass: ZodValidationPipe },
       ],
     }).compile();
     app = module.createNestApplication();
@@ -112,11 +122,41 @@ describe('Discord tester role (integration)', () => {
     await createGroup('Discord testers', true, [tester, twice]);
     await createGroup('Also discord testers', true, [twice]);
 
-    expect(await listPending()).toEqual({ items: [{ discordUserId: '111' }, { discordUserId: '222' }] });
+    expect(await listPending()).toEqual({
+      grants: [{ discordUserId: '111' }, { discordUserId: '222' }],
+      welcomes: [],
+    });
 
     await markGranted('111');
 
-    expect(await listPending()).toEqual({ items: [{ discordUserId: '222' }] });
+    expect(await listPending()).toEqual({ grants: [{ discordUserId: '222' }], welcomes: [{ discordUserId: '111' }] });
+  });
+
+  it('keeps a granted tester pending a welcome until the welcome is recorded', async () => {
+    const tester = await createUser('tester', '111');
+    await createGroup('Discord testers', true, [tester]);
+
+    await markGranted('111');
+    await markWelcomed('111');
+
+    expect(await listPending()).toEqual({ grants: [], welcomes: [] });
+  });
+
+  it('owes no welcome to a member who already had the role', async () => {
+    const tester = await createUser('tester', '111');
+    await createGroup('Discord testers', true, [tester]);
+
+    await markGranted('111', false);
+
+    expect(await listPending()).toEqual({ grants: [], welcomes: [] });
+  });
+
+  it('rejects a grant without the welcome decision', async () => {
+    await request(app.getHttpServer())
+      .put('/api/internal/discord/testers/111/granted')
+      .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
+      .send({})
+      .expect(400);
   });
 
   it('skips unlinked users, disabled users and groups without the tester role', async () => {
@@ -126,10 +166,11 @@ describe('Discord tester role (integration)', () => {
     await createGroup('Discord testers', true, [unlinked, disabled]);
     await createGroup('Quiet testers', false, [plain]);
 
-    expect(await listPending()).toEqual({ items: [] });
+    expect(await listPending()).toEqual({ grants: [], welcomes: [] });
   });
 
-  it('accepts a grant for an unknown Discord user', async () => {
+  it('accepts a grant and a welcome for an unknown Discord user', async () => {
     await markGranted('999');
+    await markWelcomed('999');
   });
 });

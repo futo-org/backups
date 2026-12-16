@@ -15,7 +15,6 @@ const listFormat = new Intl.ListFormat('en', { type: 'conjunction' });
 @Injectable()
 export class TesterRoleService {
   private readonly absentUntil = new Map<string, number>();
-  private readonly unwelcomed = new Set<string>();
 
   constructor(
     private readonly logger: LoggerRepository,
@@ -30,12 +29,14 @@ export class TesterRoleService {
     }
     const pending = await this.api.listPendingTesters().catch((error: unknown) => {
       this.logger.warn(error, 'could not list the pending Discord testers');
-      return [];
+      return null;
     });
+    if (!pending) {
+      return;
+    }
 
-    const settled: string[] = [];
-    const newTesters: string[] = [];
-    for (const discordUserId of pending.filter((id) => (this.absentUntil.get(id) ?? 0) <= Date.now())) {
+    const unwelcomed = new Set(pending.welcomes);
+    for (const discordUserId of pending.grants.filter((id) => (this.absentUntil.get(id) ?? 0) <= Date.now())) {
       const grant = await this.grant(discordUserId);
       if (grant === 'not-member') {
         this.absentUntil.set(discordUserId, Date.now() + ABSENT_RETRY_MS);
@@ -45,17 +46,19 @@ export class TesterRoleService {
         continue;
       }
       this.absentUntil.delete(discordUserId);
-      if (grant === 'granted' || this.unwelcomed.has(discordUserId)) {
-        newTesters.push(discordUserId);
-      } else {
-        settled.push(discordUserId);
+      const needsWelcome = grant === 'granted';
+      await this.api
+        .markTesterRoleGranted(discordUserId, needsWelcome)
+        .catch((error: unknown) => this.logger.warn(error, `could not record the tester role for ${discordUserId}`));
+      if (needsWelcome) {
+        unwelcomed.add(discordUserId);
       }
     }
 
-    for (const discordUserId of [...settled, ...(await this.welcome(newTesters))]) {
+    for (const discordUserId of await this.welcome([...unwelcomed])) {
       await this.api
-        .markTesterRoleGranted(discordUserId)
-        .catch((error: unknown) => this.logger.warn(error, `could not record the tester role for ${discordUserId}`));
+        .markTesterWelcomed(discordUserId)
+        .catch((error: unknown) => this.logger.warn(error, `could not record the welcome for ${discordUserId}`));
     }
   }
 
@@ -81,14 +84,8 @@ export class TesterRoleService {
           allowedMentions: { users, parse: [] },
         });
         welcomed.push(...users);
-        for (const id of users) {
-          this.unwelcomed.delete(id);
-        }
       } catch (error) {
         this.logger.warn(error, 'could not welcome the new testers');
-        for (const id of users) {
-          this.unwelcomed.add(id);
-        }
       }
     }
     return welcomed;

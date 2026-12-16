@@ -18,6 +18,9 @@ export class DiscordLinkTable {
   @Column({ type: 'timestamp with time zone', nullable: true })
   testerRoleGrantedAt!: Date | null;
 
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  testerWelcomedAt!: Date | null;
+
   @Column({ type: 'timestamp with time zone', default: () => 'now()' })
   createdAt!: Generated<Date>;
 }

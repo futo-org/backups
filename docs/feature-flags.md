@@ -86,9 +86,10 @@ Early adopters and experimental testers are managed in admin-web under
   already in does not use up the link.
 - **Discord tester role** — on a group with it turned on, futo-backups-bot gives
   members with a linked Discord account the `DISCORD_TESTER_ROLE_ID` role within
-  a minute and welcomes them in `DISCORD_TESTER_CHANNEL_ID`. The grant is
-  recorded on `discordLinks.testerRoleGrantedAt`, so each user is welcomed once;
-  the bot never removes the role.
+  a minute and welcomes them in `DISCORD_TESTER_CHANNEL_ID`. The grant and the
+  welcome are recorded on `discordLinks.testerRoleGrantedAt` and
+  `testerWelcomedAt`, so a failed welcome is retried across bot restarts and each
+  user is welcomed once; the bot never removes the role.
 
 ## The boundary rule (why this isn't a config junk drawer)
 

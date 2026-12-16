@@ -25,10 +25,11 @@ import {
   DiscordLinkRequestCreateDto,
   DiscordLinkRequestCreatedDto,
   DiscordLinkUsernameUpdateDto,
+  DiscordPendingTestersDto,
   DiscordSupportModeDto,
   DiscordSupportModeEnableDto,
   DiscordSupportModeTicketListDto,
-  DiscordTesterListDto,
+  DiscordTesterGrantDto,
   DiscordTicketCreateDto,
   DiscordTicketDto,
   DiscordTicketListDto,
@@ -93,14 +94,23 @@ export class DiscordInternalController {
   }
 
   @Get('/testers/pending')
-  listPendingTesters(): Promise<DiscordTesterListDto> {
+  listPendingTesters(): Promise<DiscordPendingTestersDto> {
     return this.discord.listPendingTesters();
   }
 
   @Put('/testers/:discordUserId/granted')
   @HttpCode(HttpStatus.NO_CONTENT)
-  markTesterRoleGranted(@Param('discordUserId') discordUserId: string): Promise<void> {
-    return this.discord.markTesterRoleGranted(discordUserId);
+  markTesterRoleGranted(
+    @Param('discordUserId') discordUserId: string,
+    @Body() dto: DiscordTesterGrantDto,
+  ): Promise<void> {
+    return this.discord.markTesterRoleGranted(discordUserId, dto);
+  }
+
+  @Put('/testers/:discordUserId/welcomed')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  markTesterWelcomed(@Param('discordUserId') discordUserId: string): Promise<void> {
+    return this.discord.markTesterWelcomed(discordUserId);
   }
 
   @Get('/users/:userId/summary')
