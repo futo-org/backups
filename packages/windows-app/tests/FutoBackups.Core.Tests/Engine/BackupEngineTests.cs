@@ -465,6 +465,23 @@ public class BackupEngineTests
     }
 
     [Fact]
+    public async Task QueuedReportsKeepTheSessionTheyWereMadeIn()
+    {
+        var fixture = new EngineFixture();
+        var config = EngineFixture.Config;
+        var hold = new TaskCompletionSource();
+        fixture.Api.HoldSchedules = hold;
+
+        var first = fixture.Engine.ReportScheduleAsync(config, Paris, TestContext.Current.CancellationToken);
+        var second = fixture.Engine.ReportScheduleAsync(config with { SchedulePaused = true }, Paris, TestContext.Current.CancellationToken);
+        fixture.Secrets.Set(SecretKey.AccessToken, "other-session");
+        hold.SetResult();
+        await Task.WhenAll(first, second);
+
+        Assert.Equal(["token", "token"], fixture.ApiTokens);
+    }
+
+    [Fact]
     public async Task ReportsTheScheduleAgainAfterAFailure()
     {
         var fixture = new EngineFixture();

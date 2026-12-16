@@ -22,5 +22,5 @@ public sealed record ScheduleReport(IReadOnlyList<ScheduleEntry> Schedules, bool
         zone.HasIanaId ? zone.Id : TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out var iana) ? iana : null;
 
     private static int HeldBackSeconds(BackupConditions conditions) =>
-        conditions.Required.Count == 0 ? 0 : Math.Min((conditions.RunAnywayAfterDays ?? 30) * 86_400, MaximumGraceSeconds);
+        conditions.Required.Count == 0 ? 0 : Math.Clamp(conditions.RunAnywayAfterDays ?? 30, 0, MaximumGraceSeconds / 86_400) * 86_400;
 }

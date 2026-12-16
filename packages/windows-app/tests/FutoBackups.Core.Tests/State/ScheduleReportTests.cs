@@ -56,4 +56,15 @@ public class ScheduleReportTests
 
         Assert.Equal(0, ScheduleReport.For(config, Paris)!.GraceSeconds);
     }
+
+    [Theory]
+    [InlineData(30_000, ScheduleReport.MaximumGraceSeconds)]
+    [InlineData(int.MaxValue, ScheduleReport.MaximumGraceSeconds)]
+    [InlineData(-5, 0)]
+    public void ClampsTheRunAnywayDelayBeforeConvertingIt(int days, int expected)
+    {
+        var config = Config(Schedule.Hourly) with { Conditions = new BackupConditions { Power = true, RunAnywayAfterDays = days } };
+
+        Assert.Equal(expected, ScheduleReport.For(config, Paris)!.GraceSeconds);
+    }
 }

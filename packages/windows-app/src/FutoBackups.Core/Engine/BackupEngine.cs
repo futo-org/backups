@@ -33,7 +33,7 @@ public sealed partial class BackupEngine : IBackupEngine
     private ReportedSchedule? reportedSchedule;
     private ReportedSchedule? latestSchedule;
 
-    private sealed record ReportedSchedule(Uri ServerUrl, string RepositoryId, ScheduleReport Report);
+    private sealed record ReportedSchedule(Uri ServerUrl, string Token, string RepositoryId, ScheduleReport Report);
 
     public BackupEngine(EngineEnvironment environment)
     {
@@ -70,10 +70,10 @@ public sealed partial class BackupEngine : IBackupEngine
 
     public Task ReportScheduleAsync(AppConfig config, TimeZoneInfo zone, CancellationToken cancellation = default)
     {
-        if (config.RepositoryId is not { } repositoryId || ScheduleReport.For(config, zone) is not { } report) return Task.CompletedTask;
+        if (config.RepositoryId is not { } repositoryId || Environment.Secrets.Get(SecretKey.AccessToken) is not { } token || ScheduleReport.For(config, zone) is not { } report) return Task.CompletedTask;
         lock (gate)
         {
-            latestSchedule = new ReportedSchedule(config.ServerUrl, repositoryId, report);
+            latestSchedule = new ReportedSchedule(config.ServerUrl, token, repositoryId, report);
             return scheduleReports = ReportLatestScheduleAfterAsync(scheduleReports, cancellation);
         }
     }
@@ -87,9 +87,9 @@ public sealed partial class BackupEngine : IBackupEngine
             latest = latestSchedule;
         }
 
-        if (latest is null || latest == reportedSchedule || Environment.Secrets.Get(SecretKey.AccessToken) is not { } token) return;
+        if (latest is null || latest == reportedSchedule) return;
         var server = await ServerInfoAsync(latest.ServerUrl, cancellation);
-        await Environment.MakeApi(server.ApiRoot, token).ReportScheduleAsync(latest.RepositoryId, latest.Report, cancellation);
+        await Environment.MakeApi(server.ApiRoot, latest.Token).ReportScheduleAsync(latest.RepositoryId, latest.Report, cancellation);
         lock (gate)
         {
             reportedSchedule = latest;
