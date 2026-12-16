@@ -124,6 +124,7 @@ public interface IPlatform
 public sealed partial class AppModel : ObservableObject, IDisposable
 {
     private readonly IBackupEngine? engine;
+    private Task scheduleReport = Task.CompletedTask;
     private readonly IAccountService account;
     private readonly ConfigStore store;
     private readonly LocalFiles files;
@@ -381,6 +382,12 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         }
     }
 
+    private void ReportSchedule()
+    {
+        if (shuttingDown || engine is null || !HasSession) return;
+        scheduleReport = ReportScheduleAsync(engine, Config);
+    }
+
     private static async Task ReportScheduleAsync(IBackupEngine engine, AppConfig snapshot)
     {
         try
@@ -397,10 +404,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         Machine = platform.Machine();
         RecomputeNextRun();
         RefreshAnnouncementsWhenDue();
-        if (!shuttingDown && engine is not null && HasSession)
-        {
-            _ = ReportScheduleAsync(engine, Config);
-        }
+        ReportSchedule();
 
         if (shuttingDown || engine is null || Config.RepositoryId is null || Config.Folders.Count == 0 || operationTask is not null || Config.SchedulePaused)
         {

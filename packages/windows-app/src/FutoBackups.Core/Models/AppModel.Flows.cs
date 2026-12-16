@@ -787,6 +787,14 @@ public sealed partial class AppModel
     {
         shuttingDown = true;
         NotifyOperationChanged();
+        try
+        {
+            await scheduleReport.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        catch (TimeoutException)
+        {
+        }
+
         backupDeletion?.Cancel();
         storedKeyChecks?.Cancel();
         await StopRunningWorkAsync();

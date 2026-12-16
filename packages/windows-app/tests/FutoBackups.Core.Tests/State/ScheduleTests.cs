@@ -177,6 +177,10 @@ public class ScheduleTests
         { Schedule.Custom("0 0 15W * *"), null },
         { Schedule.Custom("0 0 * * 5L"), null },
         { Schedule.Custom("0 0 * * FRI#2"), null },
+        { Schedule.Custom("0 23-1 * * *"), null },
+        { Schedule.Custom("0 3 * NOV-FEB *"), null },
+        { Schedule.Custom("0 3 * * SAT-SUN"), null },
+        { Schedule.Custom("0 22-23,0-2/2 * * MON-FRI"), "0 22-23,0-2/2 * * MON-FRI" },
     };
 
     [Theory]
