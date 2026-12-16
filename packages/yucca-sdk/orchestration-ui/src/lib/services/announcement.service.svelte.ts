@@ -70,6 +70,9 @@ export const scheduleNextExpiry = (
   return () => clearTimeout(timer);
 };
 
+export const currentTime = (lastExpiry: number) =>
+  Math.max(lastExpiry, Date.now());
+
 export const useAnnouncements = () => {
   const query = createQuery(
     () => ({
@@ -81,15 +84,23 @@ export const useAnnouncements = () => {
     () => queryClient,
   );
 
-  let now = $state(Date.now());
+  let lastExpiry = $state(Date.now());
 
   $effect(() =>
-    scheduleNextExpiry(query.data ?? [], now, () => (now = Date.now())),
+    scheduleNextExpiry(
+      query.data ?? [],
+      currentTime(lastExpiry),
+      () => (lastExpiry = Date.now()),
+    ),
   );
 
   return {
     get visible() {
-      return visibleAnnouncements(query.data ?? [], dismissed, now);
+      return visibleAnnouncements(
+        query.data ?? [],
+        dismissed,
+        currentTime(lastExpiry),
+      );
     },
     dismiss(announcement: AnnouncementDto) {
       dismissed.add(announcement.id);

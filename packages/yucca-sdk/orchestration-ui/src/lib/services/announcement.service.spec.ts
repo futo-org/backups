@@ -1,5 +1,6 @@
 import type { AnnouncementDto } from '$lib/fetch-client';
 import {
+  currentTime,
   scheduleNextExpiry,
   visibleAnnouncements,
 } from '$lib/services/announcement.service.svelte';
@@ -97,5 +98,29 @@ describe('scheduleNextExpiry', () => {
         vi.fn(),
       ),
     ).toBeUndefined();
+  });
+});
+
+describe('currentTime', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('times an announcement fetched by a later refresh from when it arrived', () => {
+    vi.useFakeTimers({ now });
+    const lastExpiry = Date.now();
+    vi.advanceTimersByTime(15 * 60_000);
+    const onExpire = vi.fn();
+    const fetchedLater = [
+      announcement('later', true, '2026-12-16T12:20:00.000Z'),
+    ];
+
+    scheduleNextExpiry(fetchedLater, currentTime(lastExpiry), onExpire);
+    vi.advanceTimersByTime(5 * 60_000);
+
+    expect(onExpire).toHaveBeenCalledOnce();
+    expect(
+      visibleAnnouncements(fetchedLater, new Set(), currentTime(lastExpiry)),
+    ).toEqual([]);
   });
 });
