@@ -330,7 +330,11 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     public string ProtectedText => Snapshots is [{ TotalBytesProcessed: { } bytes }, ..] ? Format.Bytes(bytes) : "—";
 
     public StatusSummary Status => StatusSummary.For(new StatusInput(
-        Activity, IsCancelling, Progress, Restore, Config.Folders, Config.LastRun, Config.SchedulePaused, SessionExpired || (SessionLoaded && !HasSession), IsMissingRecoveryKey, ProtectedText, MissingOnService: MissingOnService, MissingHelper: engine is null ? missingHelperText ?? Text.ErrorMissingHelper : null, NextRun: NextRun, SessionUnavailable: SessionLoaded ? null : SessionLoadFailure));
+        Activity, IsCancelling, Progress, Restore, Config.Folders, Config.LastRun, Config.SchedulePaused, SessionExpired || (SessionLoaded && !HasSession), IsMissingRecoveryKey, ProtectedText, MissingOnService: MissingOnService, MissingHelper: engine is null ? missingHelperText ?? Text.ErrorMissingHelper : null, NextRun: NextRun, SessionUnavailable: SessionLoaded ? null : SessionLoadFailure, LastSuccess: LastBackupInThisRepository, NoBackupFinished: SnapshotsLoad == SnapshotsLoad.Loaded && Snapshots.Count == 0));
+
+    private DateTimeOffset? LastBackupInThisRepository => Snapshots is [var newest, ..] ? RunHistory.FinishOfBackupRunningAt(Config.Runs, newest.Time) ?? newest.Time : null;
+
+    public string? NextBackupBlocker => !HasSession ? Text.NextBackupSignInNeeded : IsMissingRecoveryKey ? Text.NextBackupKeyNeeded : null;
 
     public IReadOnlyList<UsbDevice> AttachedUsbDevices => Machine.UsbDevices;
 
@@ -338,6 +342,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     {
         get
         {
+            if (NextBackupBlocker is { } blocker) return blocker;
             if (Activity is not null) return Text.NextBackupRunningNow;
             if (Config.SchedulePaused) return Text.NextBackupPaused;
             if (WaitingFor.Count > 0) return BackupCondition.WaitingText(WaitingFor);
@@ -549,7 +554,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.PropertyName is nameof(Activity) or nameof(Progress) or nameof(Restore) or nameof(IsCancelling) or nameof(Snapshots) or nameof(SignedIn) or nameof(HasSession) or nameof(SessionLoaded) or nameof(SessionLoadFailure) or nameof(HasMasterKey) or nameof(SessionExpired) or nameof(MissingOnService) or nameof(NextRun))
+        if (e.PropertyName is nameof(Activity) or nameof(Progress) or nameof(Restore) or nameof(IsCancelling) or nameof(Snapshots) or nameof(SnapshotsLoad) or nameof(SignedIn) or nameof(HasSession) or nameof(SessionLoaded) or nameof(SessionLoadFailure) or nameof(HasMasterKey) or nameof(SessionExpired) or nameof(MissingOnService) or nameof(NextRun))
         {
             base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(Status)));
         }

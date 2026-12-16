@@ -74,6 +74,8 @@ public static partial class ConnectionFailures
 
     public static bool IsTransient(Exception error) => From(error) is ConnectionFailure.Unreachable;
 
+    public static bool IsOffline(string? message) => message is not null && Enum.GetValues<ConnectionFailure>().Any(failure => failure != ConnectionFailure.Insecure && failure.IsProducedBy(message));
+
     public static bool IsProducedBy(this ConnectionFailure failure, string message)
     {
         const string Marker = "\0";

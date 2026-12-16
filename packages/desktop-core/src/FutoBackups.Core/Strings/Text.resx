@@ -350,9 +350,11 @@
   <data name="ListAnd" xml:space="preserve"><value>{0} and {1}</value><comment>Joins the last two items of a list, such as conditions or times. {0} is the earlier items, already joined, and {1} is the last one.</comment></data>
   <data name="ListSeparator" xml:space="preserve"><value>, </value><comment>Separator between earlier items in a list, as in power, Ethernet and an external display.</comment></data>
   <data name="NextBackupDueNow" xml:space="preserve"><value>Due now</value><comment>Shown under NEXT BACKUP when the backup is overdue and about to start.</comment></data>
+  <data name="NextBackupKeyNeeded" xml:space="preserve"><value>Recovery key needed</value><comment>Shown under NEXT BACKUP when backups cannot run until the user enters the recovery key again.</comment></data>
   <data name="NextBackupNever" xml:space="preserve"><value>Never</value><comment>Shown under NEXT BACKUP when the custom schedule has no future times, such as 30 February.</comment></data>
   <data name="NextBackupPaused" xml:space="preserve"><value>Paused</value><comment>Shown under NEXT BACKUP when the schedule is paused.</comment></data>
   <data name="NextBackupRunningNow" xml:space="preserve"><value>Running now</value><comment>Shown under NEXT BACKUP while a backup is running.</comment></data>
+  <data name="NextBackupSignInNeeded" xml:space="preserve"><value>Sign-in needed</value><comment>Shown under NEXT BACKUP when backups cannot run until the user signs in again.</comment></data>
   <data name="NotificationCouldNotConnect" xml:space="preserve"><value>FUTO Backups could not connect to {0}.</value><comment>First sentence of a Windows notification. {0} is the server name. A sentence about when it will try again may follow.</comment></data>
   <data name="NotificationDefaultTitle" xml:space="preserve"><value>Backup did not finish</value><comment>Title of a Windows notification shown when a scheduled backup fails.</comment></data>
   <data name="NotificationMissingKey" xml:space="preserve"><value>This PC's recovery key is missing. To keep backing up this PC, enter the key again.</value></data>
@@ -742,6 +744,7 @@
   <data name="StatusItems" xml:space="preserve"><value>{0:N0} items</value><comment>{0:N0} is the number of items, 2 or more, with thousands separators.</comment></data>
   <data name="StatusItemsRestoredOfMany" xml:space="preserve"><value>{0:N0} of {1:N0} items</value><comment>{0:N0} is the number of items restored so far. {1:N0} is the total, 2 or more.</comment></data>
   <data name="StatusItemsRestoredOfOne" xml:space="preserve"><value>{0:N0} of {1:N0} item</value><comment>{0:N0} is the number of items restored so far. {1:N0} is the total, which is 1.</comment></data>
+  <data name="StatusLastBackupAt" xml:space="preserve"><value>Last backup {0}.</value><comment>Sentence after the time a backup was cancelled. {0} is when the last backup that finished was, written to fit in a sentence, such as today at 14:30.</comment></data>
   <data name="StatusLastBackupFailed" xml:space="preserve"><value>Last backup failed</value><comment>Title when the last backup failed.</comment></data>
   <data name="StatusLastBackupFailedSubtitle" xml:space="preserve"><value>{0} Your existing backups did not change. Last attempt {1}.</value><comment>{0} is a sentence saying why it failed. {1} is when the last attempt was, written to fit in a sentence, such as today at 14:30.</comment></data>
   <data name="StatusLastBackupProtected" xml:space="preserve"><value>Last backup {0} · {1} protected</value><comment>{0} is when the last backup was, written to fit in a sentence, such as today at 14:30. {1} is the amount of data protected, such as 1.2 GB.</comment></data>
@@ -749,6 +752,7 @@
   <data name="StatusLookingForCloudOnly" xml:space="preserve"><value>Looking for files kept only in the cloud</value><comment>Subtitle while a backup is finishing.</comment></data>
   <data name="StatusNever" xml:space="preserve"><value>Never</value><comment>Shown as the time of the last backup when there has not been one.</comment></data>
   <data name="StatusNewFiles" xml:space="preserve"><value>{0:N0} new files</value><comment>{0:N0} is the number of new files, 2 or more, with thousands separators.</comment></data>
+  <data name="StatusNoBackupFinishedYet" xml:space="preserve"><value>No backup has finished yet.</value><comment>Sentence after the time a backup was cancelled, when the backup has no snapshots yet.</comment></data>
   <data name="StatusNoChanges" xml:space="preserve"><value>No changes since the last backup.</value><comment>Shown as the result of a backup that found nothing new to back up.</comment></data>
   <data name="StatusOffline" xml:space="preserve"><value>Backups are offline</value><comment>Title when the last backup failed because this PC could not connect.</comment></data>
   <data name="StatusOneFolderSelected" xml:space="preserve"><value>1 folder selected. Everything is encrypted on this PC.</value><comment>Exactly one folder.</comment></data>

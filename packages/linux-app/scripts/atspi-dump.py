@@ -59,11 +59,15 @@ TEXT_INPUTS = {getattr(Atspi.Role, name) for name in ("TEXT", "ENTRY", "PASSWORD
 
 
 def input_detail(node, role):
-    if role not in TEXT_INPUTS:
+    if role not in TEXT_INPUTS and role != Atspi.Role.LABEL:
         return ""
     detail = ""
     if node.get_state_set().contains(Atspi.StateType.INVALID_ENTRY):
         detail += " [invalid]"
+    if role == Atspi.Role.LABEL and node.get_state_set().contains(Atspi.StateType.FOCUSED):
+        detail += " [focused]"
+    if role == Atspi.Role.LABEL and (text := node.get_text_iface()) and Atspi.Text.get_n_selections(text) > 0:
+        detail += " [selected]"
     if description := node.get_description():
         detail += f" description={description!r}"
     return detail

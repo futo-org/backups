@@ -24,6 +24,18 @@ public class ErrorMessageTests
         Assert.Equal(ErrorMessage.SessionExpired, ErrorMessage.ResticText("Fatal: unexpected HTTP response (401): 401 Unauthorized", Server));
     }
 
+    [Theory]
+    [InlineData(ConnectionFailure.Unreachable, true)]
+    [InlineData(ConnectionFailure.Unavailable, true)]
+    [InlineData(ConnectionFailure.Offline, true)]
+    [InlineData(ConnectionFailure.Insecure, false)]
+    public void OnlyFailuresToReachTheServerMeanOffline(ConnectionFailure failure, bool offline)
+    {
+        Assert.Equal(offline, ConnectionFailures.IsOffline(failure.Message(Server)));
+        Assert.False(ConnectionFailures.IsOffline("Disk full"));
+        Assert.False(ConnectionFailures.IsOffline(null));
+    }
+
     [Fact]
     public void ResticNetworkFailuresReadAsCouldNotConnect()
     {

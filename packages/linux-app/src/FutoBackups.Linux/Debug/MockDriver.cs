@@ -237,6 +237,12 @@ public sealed partial class MockDriver : IDisposable
             case "notify-hint":
                 model.SetFailureNotifications(false);
                 break;
+            case "paused":
+                model.SetSchedulePaused(true);
+                break;
+            case "last-run":
+                AddRun(argument);
+                break;
             case "missing-on-service":
                 model.UpdateConfig(config => config with { RepositoryId = MissingRepository });
                 _ = Guard.Task(model.RefreshStorageAsync());
@@ -379,6 +385,20 @@ public sealed partial class MockDriver : IDisposable
             $"login={flow.Model.Login.GetType().Name}",
             $"stack={string.Join(',', window.FlowView.Stack)}");
         File.AppendAllText(path, line + "\n");
+    }
+
+    private void AddRun(string argument)
+    {
+        var parts = argument.Split('-');
+        if (!Enum.TryParse<BackupStatus>(parts[0], true, out var status)) return;
+        var minutesAgo = parts.Length > 1 && int.TryParse(parts[1], CultureInfo.InvariantCulture, out var minutes) ? minutes : 0;
+        var finished = DateTimeOffset.Now.AddMinutes(-minutesAgo);
+        var started = finished.AddMinutes(-4);
+        services.Model.UpdateConfig(config => config with
+        {
+            LastRun = new RunRecord { StartedAt = started, FinishedAt = finished, Status = status },
+            Runs = RunHistory.Adding(config.Runs, new RunEntry(RunKind.Backup, status, started, finished)),
+        });
     }
 
     private void ReportHistory(string path)

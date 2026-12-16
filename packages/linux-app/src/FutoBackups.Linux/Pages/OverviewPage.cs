@@ -204,13 +204,25 @@ public sealed class OverviewPage : IPage
         var subtitle = StatusLabel();
         subtitle.AddCssClass("dim-label");
         subtitle.SetSelectable(true);
-        subtitle.SetFocusable(false);
         bindings.On(status, nameof(StatusViewModel.StatusSubtitle), () =>
         {
             subtitle.SetText(status.StatusSubtitle);
             subtitle.SetVisible(status.StatusSubtitle.Length > 0);
         });
-        bindings.Tooltip(subtitle, status, nameof(StatusViewModel.LastBackupTooltip), () => status.LastBackupTooltip);
+
+        SelectAllOnlyUnderKeyboardFocus(subtitle);
+
+        var absoluteTime = StatusLabel();
+        absoluteTime.AddCssClass("caption");
+        absoluteTime.AddCssClass("dim-label");
+        bindings.On(status, nameof(StatusViewModel.LastBackupTooltip), () =>
+        {
+            var absolute = status.LastBackupTooltip ?? string.Empty;
+            absoluteTime.SetText(absolute);
+            absoluteTime.SetVisible(absolute.Length > 0);
+            subtitle.SetTooltipText(status.LastBackupTooltip);
+            A11y.Description(subtitle, absolute);
+        });
 
         var busyHint = StatusLabel(Text.OverviewContinuesInBackground);
         busyHint.AddCssClass("caption");
@@ -237,6 +249,7 @@ public sealed class OverviewPage : IPage
         text.SetHexpand(true);
         text.Append(title);
         text.Append(subtitle);
+        text.Append(absoluteTime);
         text.Append(busyHint);
         text.Append(statusActions);
 
@@ -272,6 +285,31 @@ public sealed class OverviewPage : IPage
         statusLabels.Add(label);
         return label;
     }
+
+    private void SelectAllOnlyUnderKeyboardFocus(Gtk.Label label) =>
+        bindings.Signal<Gtk.Widget, Gtk.Widget.StateFlagsChangedSignalArgs>(handler => label.OnStateFlagsChanged += handler, handler => label.OnStateFlagsChanged -= handler, (_, args) =>
+        {
+            var now = label.GetStateFlags();
+            var focused = now.HasFlag(Gtk.StateFlags.Focused);
+            var keyboard = now.HasFlag(Gtk.StateFlags.FocusVisible);
+            var gainedFocus = focused && !args.Flags.HasFlag(Gtk.StateFlags.Focused);
+            var gainedKeyboardFocus = focused && keyboard && !args.Flags.HasFlag(Gtk.StateFlags.FocusVisible);
+            if (!(gainedFocus && !keyboard) && !gainedKeyboardFocus) return;
+            GLib.Functions.IdleAdd(GLib.Constants.PRIORITY_DEFAULT, Guard.Source(() =>
+            {
+                var selected = label.GetSelectionBounds(out var start, out var end) && start != end;
+                if (gainedKeyboardFocus && !selected)
+                {
+                    label.SelectRegion(0, -1);
+                }
+                else if (!gainedKeyboardFocus && selected && start == 0 && end == label.GetText().Length)
+                {
+                    label.SelectRegion(0, 0);
+                }
+
+                return false;
+            }));
+        });
 
     private Gtk.Button BackUpButton()
     {

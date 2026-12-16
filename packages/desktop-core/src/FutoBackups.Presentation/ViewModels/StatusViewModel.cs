@@ -132,7 +132,7 @@ public sealed partial class StatusViewModel(AppModel model, IDialogs dialogs, IA
 
     public string LastBackupText => RunHistory.LastSuccessfulBackup(Model.Config.Runs) is { } finished ? Format.Relative(finished) : Text.StatusNever;
 
-    public string? LastBackupTooltip => Model.Config.LastRun is { } run ? Format.Absolute(run.FinishedAt) : null;
+    public string? LastBackupTooltip => Summary.Time is { } time ? Format.Absolute(time) : null;
 
     public bool SignedIn => Model.SignedIn;
 }

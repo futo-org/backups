@@ -177,7 +177,7 @@ public sealed partial class OverviewViewModel(AppModel model, IDialogs dialogs) 
 
     public string SnapshotCountText => Model.SnapshotsLoad == SnapshotsLoad.Loaded ? Model.Snapshots.Count.ToString("N0", CultureInfo.CurrentCulture) : Text.CommonUnknown;
 
-    public string NextBackupTooltip => Model.NextRun is { } next ? Format.Absolute(next) : string.Empty;
+    public string NextBackupTooltip => Model.NextBackupBlocker is null && Model.NextRun is { } next ? Format.Absolute(next) : string.Empty;
 
     public BackupWarnings? Warnings => Model.Activity is null && Model.Config.LastRun is { Status: BackupStatus.Warn, Warnings: { Total: > 0 } warnings } ? warnings : null;
 
