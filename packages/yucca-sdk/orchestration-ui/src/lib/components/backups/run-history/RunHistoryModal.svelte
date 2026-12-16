@@ -16,7 +16,7 @@
 <Modal icon={modalIcon()} title={$t({
     message: "Run history for {name}",
     values: { name: repository.name },
-  })} size="giant" {onClose}>
+  })} size="giant" {onClose} closeOnBackdropClick>
   <ModalBody>
     <RepositoryRunHistoryPage {repository} />
   </ModalBody>

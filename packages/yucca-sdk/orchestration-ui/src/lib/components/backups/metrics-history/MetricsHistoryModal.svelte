@@ -152,6 +152,7 @@
   })}
   size="medium"
   {onClose}
+  closeOnBackdropClick
 >
   <ModalBody>
     {#if query.isLoading}

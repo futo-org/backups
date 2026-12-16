@@ -16,7 +16,7 @@
 <Modal icon={modalIcon()} title={$t({
     message: "Snapshots for {name}",
     values: { name: repository.name },
-  })} size="giant" {onClose}>
+  })} size="giant" {onClose} closeOnBackdropClick>
   <ModalBody>
     <RepositorySnapshotsPage {repository} />
   </ModalBody>

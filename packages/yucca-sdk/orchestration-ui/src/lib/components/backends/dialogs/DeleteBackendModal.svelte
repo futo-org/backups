@@ -60,6 +60,7 @@
   title={isAccount ? $t`Unlink FUTO Backups account` : $t`Remove storage`}
   size="small"
   onClose={() => onClose()}
+  closeOnBackdropClick
 >
   <ModalBody>
     <Suspense {query}>
