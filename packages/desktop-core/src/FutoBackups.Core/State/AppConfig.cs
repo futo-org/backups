@@ -72,6 +72,7 @@ public sealed record RunRecord
     [JsonPropertyName("message")] public string? Message { get; init; }
     [JsonPropertyName("cloudOnlySkipped")] public CloudOnlySkip? CloudOnlySkipped { get; init; }
     [JsonPropertyName("warnings")] public BackupWarnings? Warnings { get; init; }
+    [JsonIgnore] public CleanUpOutcome? CleanUp { get; init; }
 
     public BackupWarnings? WarningsForSnapshot(string snapshotId) => SnapshotId == snapshotId ? Warnings : null;
 }

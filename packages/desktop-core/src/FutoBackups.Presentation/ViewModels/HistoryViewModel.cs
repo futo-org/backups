@@ -60,10 +60,12 @@ public sealed record RunItem(string Title, string Detail, StatusIcon Icon, bool 
 
     public string SupportCodeText => SupportCode is { } code ? string.Format(CultureInfo.CurrentCulture, Text.HistorySupportCode, code) : string.Empty;
 
-    public static RunItem From(RunEntry run) => new(
+    public static RunItem From(RunEntry run) => From(run, run);
+
+    public static RunItem From(IListedRun run, RunEntry entry) => new(
         run.Title,
-        string.Join(" · ", new[] { Format.Absolute(run.StartedAt), RunHistory.DurationText(run.Duration), run.Message }.OfType<string>()),
-        run is { Kind: RunKind.Restore, Status: BackupStatus.Complete } ? StatusIcon.Download : run.Status switch
+        string.Join(" · ", new[] { Format.Absolute(run.StartedAt), run.Duration is { } duration ? RunHistory.DurationText(duration) : null, run.Message }.OfType<string>()),
+        run is RunEntry { Kind: RunKind.Restore, Result: BackupStatus.Complete } ? StatusIcon.Download : run.Result switch
         {
             BackupStatus.Complete => StatusIcon.Check,
             BackupStatus.Warn => StatusIcon.Warning,
@@ -71,8 +73,11 @@ public sealed record RunItem(string Title, string Detail, StatusIcon Icon, bool 
             _ => StatusIcon.Pause,
         },
         false,
-        run.SupportLog,
-        run.SupportCode);
+        entry.SupportLog,
+        entry.SupportCode);
+
+    public static RunItem Waiting(IReadOnlyList<BackupCondition> conditions, DateTimeOffset due) =>
+        new(BackupCondition.WaitingText(conditions), string.Format(CultureInfo.CurrentCulture, Text.HistoryDueSince, Format.Relative(due, true)), StatusIcon.Pause, false);
 }
 
 public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, IDialogs dialogs, IFileReveal files) : ModelViewModel(model)
@@ -220,13 +225,28 @@ public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, I
     {
         get
         {
-            var finished = RunHistory.Filtered(Model.Config.Runs, RunFilters[runFilterIndex], runQuery).Select(RunItem.From);
-            var running = Model.Activity is { } activity && runFilterIndex == 0
-                ? [new RunItem(Model.Status.Title, string.Format(CultureInfo.CurrentCulture, Text.HistoryStarted, Format.Relative(Model.Config.ActiveRunStartedAt ?? Model.RestoreStartedAt ?? activitySeenAt ?? DateTimeOffset.Now)), activity == ActivityPhase.Restoring ? StatusIcon.Download : StatusIcon.Upload, true)]
-                : Array.Empty<RunItem>();
-            return running.Concat(finished).ToList();
+            var finished = RunHistory.FilteredActivity(Model.Config.Runs, RunFilters[runFilterIndex], runQuery).Select(pair => RunItem.From(pair.Run, pair.Entry));
+            return runFilterIndex == 0 && CurrentRun() is { } current && Matches(current, runQuery.Trim())
+                ? [current, .. finished]
+                : finished.ToList();
         }
     }
+
+    private RunItem? CurrentRun()
+    {
+        if (Model.Activity is { } activity)
+        {
+            var started = Model.Config.ActiveRunStartedAt ?? Model.RestoreStartedAt ?? activitySeenAt ?? DateTimeOffset.Now;
+            return new RunItem(Model.Status.Title, string.Format(CultureInfo.CurrentCulture, Text.HistoryStarted, Format.Relative(started)), activity == ActivityPhase.Restoring ? StatusIcon.Download : StatusIcon.Upload, true);
+        }
+
+        return Model.WaitingFor.Count > 0 && Model.Config.ScheduleReference is { } reference && Model.Config.Schedule.FirstRunAfter(reference, TimeZoneInfo.Local) is { } due
+            ? RunItem.Waiting(Model.WaitingFor, due)
+            : null;
+    }
+
+    private static bool Matches(RunItem item, string query) =>
+        query.Length == 0 || item.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) || item.Detail.Contains(query, StringComparison.CurrentCultureIgnoreCase);
 
     public bool HasNoRuns => Runs.Count == 0;
 

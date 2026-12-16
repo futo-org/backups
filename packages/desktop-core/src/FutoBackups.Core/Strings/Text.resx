@@ -301,16 +301,20 @@
   <data name="FormatYesterdayAt" xml:space="preserve"><value>Yesterday at {0}</value><comment>{0} is a time of day such as 14:30. Starts a sentence or label, so it is capitalised.</comment></data>
   <data name="FormatYesterdayAtInSentence" xml:space="preserve"><value>yesterday at {0}</value><comment>{0} is a time of day such as 14:30. Used in the middle of a sentence, so it is in lower case.</comment></data>
   <data name="FormatZeroKb" xml:space="preserve"><value>Zero KB</value><comment>Shown for a size of zero. KB is kilobytes.</comment></data>
-  <data name="HistoryActivity" xml:space="preserve"><value>Activity</value><comment>Heading above the list of past backups and restores.</comment></data>
+  <data name="HistoryActivity" xml:space="preserve"><value>Activity</value><comment>Heading above the list of past backups, restores and clean-ups.</comment></data>
   <data name="HistoryBrowseFiles" xml:space="preserve"><value>Browse Files</value><comment>Button on a snapshot that opens a browser to choose single files to restore.</comment></data>
+  <data name="HistoryCleanUpCancelled" xml:space="preserve"><value>Clean-up cancelled</value><comment>Title of a clean-up that was stopped before it finished, in the activity list. A clean-up runs after a backup and deletes the snapshots the retention rule no longer keeps.</comment></data>
+  <data name="HistoryCleanUpComplete" xml:space="preserve"><value>Clean-up complete</value><comment>Title of a finished clean-up in the activity list. A clean-up runs after a backup and deletes the snapshots the retention rule no longer keeps.</comment></data>
+  <data name="HistoryCleanUpFailed" xml:space="preserve"><value>Clean-up failed</value><comment>Title of a failed clean-up in the activity list. A clean-up runs after a backup and deletes the snapshots the retention rule no longer keeps.</comment></data>
   <data name="HistoryCouldNotBackUpSome" xml:space="preserve"><value>FUTO Backups could not back up some files. Click to see which.</value></data>
   <data name="HistoryCouldNotLoad" xml:space="preserve"><value>Could not load snapshots</value><comment>Heading shown when the list of snapshots cannot be loaded. A snapshot is one saved version of a backup.</comment></data>
+  <data name="HistoryDueSince" xml:space="preserve"><value>Due since {0}</value><comment>Shown in the activity list under a scheduled backup that is waiting for its conditions, such as power. {0} is when it became due, such as today at 14:30 or Mon 14 Dec, 14:30.</comment></data>
   <data name="HistoryFiles" xml:space="preserve"><value>{0:N0} files</value><comment>{0:N0} is the number of files in a snapshot, 2 or more, with thousands separators.</comment></data>
   <data name="HistoryFilterAll" xml:space="preserve"><value>All results</value><comment>Option in the activity filter. Shows every kind of result.</comment></data>
   <data name="HistoryFilterComplete" xml:space="preserve"><value>Complete</value><comment>Option in the activity filter. Shows runs that finished without problems.</comment></data>
   <data name="HistoryFilterFailed" xml:space="preserve"><value>Failed</value><comment>Option in the activity filter. Shows runs that failed.</comment></data>
   <data name="HistoryFilterInterrupted" xml:space="preserve"><value>Interrupted</value><comment>Option in the activity filter. Shows runs that were stopped by closing the app or shutting down the PC.</comment></data>
-  <data name="HistoryFilterWarnings" xml:space="preserve"><value>With warnings</value><comment>Option in the activity filter. Shows runs that finished but could not read some files.</comment></data>
+  <data name="HistoryFilterWarnings" xml:space="preserve"><value>With warnings</value><comment>Option in the activity filter. Shows runs that finished with a problem, such as files they could not read.</comment></data>
   <data name="HistoryLatest" xml:space="preserve"><value>Latest</value><comment>Badge on the newest snapshot.</comment></data>
   <data name="HistoryLoadingSnapshots" xml:space="preserve"><value>Loading snapshots</value><comment>Accessible name of a progress ring.</comment></data>
   <data name="HistoryNewDataUploaded" xml:space="preserve"><value>New data uploaded by this backup</value><comment>Tooltip of the amount shown with a plus sign on a snapshot.</comment></data>
@@ -321,6 +325,7 @@
   <data name="HistoryRefresh" xml:space="preserve"><value>Refresh</value><comment>Accessible name of the icon button that reloads the list. Verb.</comment></data>
   <data name="HistoryRestoreAll" xml:space="preserve"><value>Restore All</value><comment>Button that restores a whole snapshot. Verb.</comment></data>
   <data name="HistoryRestoreComplete" xml:space="preserve"><value>Restore complete</value><comment>Title of a finished restore in the activity list.</comment></data>
+  <data name="HistoryRestoreCompleteWithWarnings" xml:space="preserve"><value>Restore complete with warnings</value><comment>Title of a restore that finished with a warning in the activity list.</comment></data>
   <data name="HistoryRestoreHere" xml:space="preserve"><value>Restore Here</value><comment>Title and confirm button of the folder picker used to choose where to restore to. &quot;Here&quot; means the folder being picked.</comment></data>
   <data name="HistoryRetentionLine" xml:space="preserve"><value>Restore a whole snapshot, or browse it for single files. Retention for this PC: {0}</value><comment>{0} is a summary of the retention rule, such as Keep all snapshots within 60 days.</comment></data>
   <data name="HistorySaveSupportLog" xml:space="preserve"><value>Save Support Log</value><comment>Link on a run in History that saves its support log to a file.</comment></data>

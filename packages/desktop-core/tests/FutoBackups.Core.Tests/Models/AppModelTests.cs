@@ -1735,6 +1735,41 @@ public class AppModelTests
     }
 
     [Fact]
+    public async Task ABackupsCleanUpIsKeptWithItInTheHistoryAcrossARestart()
+    {
+        var world = new AppWorld();
+        var started = DateTimeOffset.Now.AddMinutes(-6);
+        var cleanUp = new CleanUpOutcome(BackupStatus.Failed, started.AddMinutes(5), started.AddMinutes(5).AddSeconds(42), "Could not delete old snapshots: Fatal: repository is locked");
+        world.Engine.Backup = _ => Task.FromResult(new RunRecord { StartedAt = started, FinishedAt = started.AddMinutes(6), Status = BackupStatus.Complete, Message = cleanUp.Message, CleanUp = cleanUp });
+        var model = await world.SignedInAsync();
+
+        var finished = FinishedAsync(model);
+        model.BackUpNow();
+        await finished;
+
+        Assert.Equal(cleanUp.Message, model.Config.LastRun?.Message);
+        var restarted = world.Model();
+        var run = Assert.Single(restarted.Config.Runs!);
+        Assert.Equal(cleanUp, run.CleanUp);
+        Assert.Equal(cleanUp.Message, run.Message);
+        Assert.Equal([BackupStatus.Failed, BackupStatus.Warn], RunHistory.FilteredActivity(restarted.Config.Runs, null, "").Select(pair => pair.Run.Result));
+        Assert.Equal(model.Status.Title, run.Title);
+    }
+
+    [Fact]
+    public void ABackupInterruptedByClosingTheAppIsListedWithoutADuration()
+    {
+        var world = new AppWorld();
+        var config = new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows);
+        new ConfigStore(world.ConfigFile).Save(config with { ActiveRunStartedAt = DateTimeOffset.Now.AddHours(-1) });
+
+        var run = Assert.Single(RunHistory.FilteredActivity(world.Model().Config.Runs, null, "")).Run;
+
+        Assert.Equal(BackupStatus.Incomplete, run.Result);
+        Assert.Null(run.Duration);
+    }
+
+    [Fact]
     public void ABackupInterruptedByClosingTheAppIsReportedAtTheNextStart()
     {
         var world = new AppWorld();

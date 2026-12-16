@@ -122,6 +122,8 @@ public sealed record Schedule(
         return Enumerable.Range(0, 8).Select(offset => Slot(offset, now, zone)).OfType<DateTimeOffset>().First(slot => slot > now);
     }
 
+    public DateTimeOffset? FirstRunAfter(DateTimeOffset lastRun, TimeZoneInfo zone) => NextRun(lastRun, lastRun, zone);
+
     public IReadOnlyList<DateTimeOffset> UpcomingRuns(DateTimeOffset? lastRun, DateTimeOffset now, TimeZoneInfo zone, int count)
     {
         var runs = new List<DateTimeOffset>();

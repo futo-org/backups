@@ -1,12 +1,14 @@
 using System.Globalization;
 
 using FutoBackups.Core.Api;
+using FutoBackups.Core.Models;
 using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Tests.Models;
+using FutoBackups.Core.Util;
 using FutoBackups.Presentation.ViewModels;
 using FutoBackups.ResticWrapper;
 
@@ -43,6 +45,186 @@ public class HistoryViewModelTests
     [InlineData(RunKind.Backup, BackupStatus.Cancelled, StatusIcon.Pause)]
     public void ARunIsShownWithTheIconForItsKindAndOutcome(RunKind kind, BackupStatus status, StatusIcon icon) =>
         Assert.Equal(icon, RunItem.From(new RunEntry(kind, status, At, At)).Icon);
+
+    [Fact]
+    public void ABackupThatCompletedWithAMessageIsShownWithAWarning()
+    {
+        var item = RunItem.From(new RunEntry(RunKind.Backup, BackupStatus.Complete, At, At.AddMinutes(4), "Could not delete old snapshots: Fatal: repository is locked"));
+
+        Assert.Equal(StatusIcon.Warning, item.Icon);
+        Assert.Equal(Text.StatusBackedUpWithWarnings, item.Title);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(750)]
+    public void AnInterruptedBackupDoesNotClaimItTookNoTime(int milliseconds)
+    {
+        var item = RunItem.From(new RunEntry(RunKind.Backup, BackupStatus.Incomplete, At, At.AddMilliseconds(milliseconds)));
+
+        Assert.Equal(Format.Absolute(At), item.Detail);
+        Assert.DoesNotContain(string.Format(CultureInfo.CurrentCulture, Text.RunSeconds, 0), item.Detail);
+    }
+
+    [Fact]
+    public async Task ACleanUpIsListedAsASecondRowWithItsOwnResultAndDuration()
+    {
+        var message = string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotDeleteOldSnapshots, "Fatal: repository is locked");
+        var model = await new AppWorld().SignedInAsync();
+        model.UpdateConfig(config => config with
+        {
+            Runs = [new RunEntry(RunKind.Backup, BackupStatus.Complete, At, At.AddMinutes(5), message) { CleanUp = new CleanUpOutcome(BackupStatus.Failed, At.AddMinutes(4), At.AddMinutes(4).AddSeconds(42), message) }],
+        });
+        using var history = new HistoryViewModel(model, pickers, dialogs, files);
+
+        Assert.Equal([Text.HistoryCleanUpFailed, Text.StatusBackedUpWithWarnings], history.Runs.Select(run => run.Title));
+        Assert.Equal([StatusIcon.Cross, StatusIcon.Warning], history.Runs.Select(run => run.Icon));
+        Assert.Equal(string.Join(" · ", Format.Absolute(At.AddMinutes(4)), string.Format(CultureInfo.CurrentCulture, Text.RunSeconds, 42), message), history.Runs[0].Detail);
+        Assert.Equal(string.Join(" · ", Format.Absolute(At), string.Format(CultureInfo.CurrentCulture, Text.RunMinutes, 5)), history.Runs[1].Detail);
+
+        history.RunFilterIndex = 1;
+        Assert.True(history.HasNoRuns);
+        history.RunFilterIndex = 2;
+        Assert.Equal([Text.StatusBackedUpWithWarnings], history.Runs.Select(run => run.Title));
+        history.RunFilterIndex = 3;
+        Assert.Equal([Text.HistoryCleanUpFailed], history.Runs.Select(run => run.Title));
+    }
+
+    [Fact]
+    public async Task ACleanUpKeepsTheSupportLogAndCodeWhenFilteredOrSearched()
+    {
+        const string message = "Could not delete old snapshots: Fatal: repository is locked";
+        var world = new AppWorld();
+        var logPath = Path.Combine(Path.GetDirectoryName(world.ConfigFile)!, "run.ndjson");
+        await File.WriteAllTextAsync(logPath, "{}", TestContext.Current.CancellationToken);
+        var model = await world.SignedInAsync();
+        var backup = new RunEntry(RunKind.Backup, BackupStatus.Complete, At, At.AddMinutes(5), message, logPath, "ABC123")
+        {
+            CleanUp = new CleanUpOutcome(BackupStatus.Failed, At.AddMinutes(4), At.AddMinutes(4).AddSeconds(42), message),
+        };
+        model.UpdateConfig(config => config with { Runs = [backup] });
+        using var history = new HistoryViewModel(model, pickers, dialogs, files);
+
+        Assert.Equal([logPath, logPath], history.Runs.Select(run => run.SupportLog));
+
+        history.RunFilterIndex = 3;
+        var cleanUp = Assert.Single(history.Runs);
+        Assert.Equal(Text.HistoryCleanUpFailed, cleanUp.Title);
+        Assert.Equal(logPath, cleanUp.SupportLog);
+        Assert.True(cleanUp.HasSupportLog);
+        Assert.Equal("ABC123", cleanUp.SupportCode);
+
+        history.RunFilterIndex = 0;
+        history.RunQuery = message;
+        Assert.Equal(cleanUp, Assert.Single(history.Runs));
+    }
+
+    [Fact]
+    public async Task AScheduledBackupHeldBackByItsConditionsIsListedAsWaiting()
+    {
+        var world = new AppWorld();
+        world.Platform.MachineNow = new MachineState(false, true, OnMeteredConnection: false, true, []);
+        var model = await world.SignedInAsync();
+        var anchor = DateTimeOffset.Now.AddHours(-3);
+        model.UpdateConfig(config => config with { Conditions = new BackupConditions { Power = true }, Schedule = Schedule.Hourly, ScheduleAnchor = anchor, LastRun = null });
+        using var history = new HistoryViewModel(model, pickers, dialogs, files);
+
+        model.Tick();
+
+        var waiting = history.Runs[0];
+        Assert.Equal("Waiting for power", waiting.Title);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.HistoryDueSince, Format.Relative(anchor.AddHours(1), true)), waiting.Detail);
+        Assert.Equal(StatusIcon.Pause, waiting.Icon);
+        Assert.False(waiting.IsRunning);
+
+        history.RunFilterIndex = 3;
+        Assert.True(history.HasNoRuns);
+        history.RunFilterIndex = 0;
+
+        world.Platform.ChangeMachine(new MachineState(true, true, OnMeteredConnection: false, true, []));
+        await WaitUntilAsync(() => model.Activity is null);
+
+        Assert.DoesNotContain(history.Runs, run => run.Title == "Waiting for power");
+    }
+
+    [Fact]
+    public async Task AWaitingRowKeepsTheTimeTheBackupFirstBecameDueAndFollowsTheSearch()
+    {
+        var world = new AppWorld();
+        world.Platform.MachineNow = new MachineState(false, true, OnMeteredConnection: false, true, []);
+        var model = await world.SignedInAsync();
+        var anchor = new DateTimeOffset(DateTime.Today.AddDays(-3).AddHours(1));
+        model.UpdateConfig(config => config with { Conditions = new BackupConditions { Power = true }, Schedule = Schedule.Daily(12, 0), ScheduleAnchor = anchor, LastRun = null });
+        using var history = new HistoryViewModel(model, pickers, dialogs, files);
+
+        model.Tick();
+
+        var firstDue = new DateTimeOffset(DateTime.Today.AddDays(-3).AddHours(12));
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.HistoryDueSince, Format.Relative(firstDue, true)), history.Runs[0].Detail);
+        history.RunQuery = "POWER";
+        Assert.Equal("Waiting for power", history.Runs[0].Title);
+        history.RunQuery = "network";
+        Assert.DoesNotContain(history.Runs, run => run.Title == "Waiting for power");
+    }
+
+    [Fact]
+    public async Task TheWaitingRowComesBackAsSoonAsARestoreThatSpannedATickEnds()
+    {
+        var world = new AppWorld();
+        world.Platform.MachineNow = new MachineState(false, true, OnMeteredConnection: false, true, []);
+        var restoring = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Engine.Restore = () => restoring.Task;
+        var model = await world.SignedInAsync();
+        model.UpdateConfig(config => config with { Conditions = new BackupConditions { Power = true }, ScheduleAnchor = DateTimeOffset.Now.AddDays(-2), LastRun = null });
+        using var history = new HistoryViewModel(model, pickers, dialogs, files);
+        model.Tick();
+        Assert.Equal("Waiting for power", history.Runs[0].Title);
+
+        model.RestoreSnapshot(Snapshot, @"C:\Restored");
+        model.Tick();
+        Assert.Empty(model.WaitingFor);
+
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(AppModel.CanRestore) && model.CanRestore)
+            {
+                finished.TrySetResult();
+            }
+        };
+        restoring.SetResult([]);
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        Assert.Equal("Waiting for power", history.Runs[0].Title);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheWaitingRowGoesAsSoonAsTheScheduleIsPausedOrABackupRuns(bool pauses)
+    {
+        var world = new AppWorld();
+        world.Platform.MachineNow = new MachineState(false, true, OnMeteredConnection: false, true, []);
+        world.Engine.Backup = _ => Task.FromResult(new RunRecord { StartedAt = DateTimeOffset.Now, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Complete });
+        var model = await world.SignedInAsync();
+        model.UpdateConfig(config => config with { Conditions = new BackupConditions { Power = true }, ScheduleAnchor = DateTimeOffset.Now.AddDays(-2), LastRun = null });
+        using var history = new HistoryViewModel(model, pickers, dialogs, files);
+        model.Tick();
+        Assert.Equal("Waiting for power", history.Runs[0].Title);
+
+        if (pauses)
+        {
+            model.SetSchedulePaused(true);
+        }
+        else
+        {
+            model.BackUpNow();
+            await WaitUntilAsync(() => model.Activity is null && model.Config.Runs is [_, ..]);
+        }
+
+        Assert.DoesNotContain(history.Runs, run => run.Title == "Waiting for power");
+        Assert.Empty(model.WaitingFor);
+    }
 
     [Theory]
     [InlineData(false, StatusTint.Success)]

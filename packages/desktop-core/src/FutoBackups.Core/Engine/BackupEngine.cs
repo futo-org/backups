@@ -169,6 +169,7 @@ public sealed partial class BackupEngine : IBackupEngine
         TagCorrection? correction = null;
         string? predictedTag = null;
         string? actualTag = null;
+        CleanUpOutcome? cleanUp = null;
         IYuccaRepositoryApi? api = null;
         Task<CloudOnlySkip?>? cloudOnlyScan = null;
         using var scanCancellation = new CancellationTokenSource();
@@ -354,27 +355,32 @@ public sealed partial class BackupEngine : IBackupEngine
                 onActivity(new EngineActivity.Pruning());
                 Report(madeApi, config, "Running repository prune", new() { ["repositoryId"] = repositoryId, ["retentionPolicy"] = retention.TelemetryValue });
                 string? pruneError = null;
+                string? cleanUpMessage = null;
+                var pruneStartedAt = Environment.Now();
                 try
                 {
                     var forgot = await Restic.RunAsync(forget, null, cancellation);
                     if (forgot.ExitCode != ResticExitCode.Success)
                     {
                         pruneError = ResticCommand.FailureMessage(forgot);
-                        message = Joined(message, string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotDeleteOldSnapshots, pruneError));
+                        cleanUpMessage = string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotDeleteOldSnapshots, pruneError);
                     }
                 }
                 catch (OperationCanceledException)
                 {
                     pruneInterrupted = true;
                     pruneError = "cancelled";
-                    message = Joined(message, Text.ErrorDeletingOldSnapshotsStopped);
+                    cleanUpMessage = Text.ErrorDeletingOldSnapshotsStopped;
                 }
                 catch (Exception error)
                 {
                     pruneError = error.ToString();
-                    message = Joined(message, string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotDeleteOldSnapshots, error.Message));
+                    cleanUpMessage = string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotDeleteOldSnapshots, error.Message);
                 }
 
+                message = Joined(message, cleanUpMessage);
+                var cleanUpStatus = pruneError is null ? BackupStatus.Complete : pruneInterrupted ? BackupStatus.Cancelled : BackupStatus.Failed;
+                cleanUp = new CleanUpOutcome(cleanUpStatus, pruneStartedAt, Environment.Now(), cleanUpMessage);
                 var pruneData = new Dictionary<string, object?> { ["repositoryId"] = repositoryId };
                 if (pruneError is not null)
                 {
@@ -524,6 +530,7 @@ public sealed partial class BackupEngine : IBackupEngine
             Message = message,
             CloudOnlySkipped = cloudOnlySkipped is { Count: > 0 } ? cloudOnlySkipped : null,
             Warnings = keptWarnings,
+            CleanUp = cleanUp,
         };
     }
 

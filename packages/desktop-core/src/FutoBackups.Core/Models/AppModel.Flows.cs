@@ -842,7 +842,7 @@ public sealed partial class AppModel
             }
 
             if (generation != sessionGeneration) return;
-            UpdateConfig(config => config with { LastRun = record, ActiveRunStartedAt = null, Runs = RunHistory.Adding(config.Runs, new RunEntry(RunKind.Backup, record.Status, record.StartedAt, record.FinishedAt, record.Message, supportLog?.Path, supportLog?.Code)) });
+            UpdateConfig(config => config with { LastRun = record, ActiveRunStartedAt = null, Runs = RunHistory.Adding(config.Runs, RunEntry.FromBackup(record, supportLog?.Path, supportLog?.Code)) });
             if (record.Status is BackupStatus.Failed)
             {
                 if (BackupFailureReasons.FromMessage(record.Message) == BackupFailureReason.SignedOut)
@@ -1456,6 +1456,7 @@ public sealed partial class AppModel
         operation = null;
         operationTask = null;
         IsCancelling = false;
+        RefreshWaiting();
         NotifyOperationChanged();
     }
 
