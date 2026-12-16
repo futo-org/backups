@@ -307,7 +307,7 @@
               </li>
               <li>
                 <Text
-                  >{$t`Except for Immich, each object stored in a backup counts as at least 1 MiB. Backups pack your files into larger objects, so this rarely adds anything.`}</Text
+                  >{$t`Except for Immich, each object stored in a backup counts as at least 1 MB. Backups pack your files into larger objects, so this rarely adds anything.`}</Text
                 >
               </li>
               <li>

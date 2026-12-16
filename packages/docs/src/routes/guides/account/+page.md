@@ -41,7 +41,7 @@ Connections appear on their own when you connect a machine. A Mac or PC is named
 
 FUTO Backups is free while it is in beta. There is no plan, no quota and no charge, and nothing in the app will ask you for payment.
 
-The dashboard still shows what your usage would be billed as, so the figures mean something later. One detail worth knowing: for the standalone app, each stored object counts as at least 1 MiB. Immich backups are counted at their real size. Very small files therefore look larger in the billed figure than they are on disk.
+The dashboard still shows what your usage would be billed as, so the figures mean something later. One detail worth knowing: for the standalone app, each stored object counts as at least 1 MB. Immich backups are counted at their real size. Very small files therefore look larger in the billed figure than they are on disk.
 
 ## Where your data is stored
 

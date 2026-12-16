@@ -553,7 +553,7 @@ describe('billing page', () => {
     await expect
       .element(
         page.getByText(
-          /Except for Immich, each object stored in a backup counts as at least 1 MiB/,
+          /Except for Immich, each object stored in a backup counts as at least 1 MB/,
         ),
       )
       .toBeVisible();
