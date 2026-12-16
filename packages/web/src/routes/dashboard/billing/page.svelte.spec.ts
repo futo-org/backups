@@ -649,6 +649,26 @@ describe('billing page', () => {
       .toBeVisible();
   });
 
+  it('rounds the estimate once, like the bill, when the minimum has no charge of its own', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          pricePerTerabyteMonth: '1337',
+          minimumMegabyteMonths: 125_952,
+          minimumMegabyteMonthsCharge: null,
+          billableBytes: 200_100_000_000,
+        }),
+      }),
+    });
+
+    await expect
+      .element(page.getByText('For the 200.1 GB you store now'))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/^Estimated \S*\$2\.68 per month$/))
+      .toBeVisible();
+  });
+
   it('leaves out the estimate for storage in use when there is none', async () => {
     await render(BillingPage, { data: data() });
 

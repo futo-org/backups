@@ -35,10 +35,21 @@
     Number(pricePerTerabyteMonth) / MEGABYTES_PER_TERABYTE,
   );
 
-  const minimumPrice = $derived(
-    minimumMegabyteMonthsCharge ??
-      Math.round(pricePerMegabyte * minimumMegabyteMonths),
-  );
+  // Mirrors yucca-api's chargedMegabyteMonths and amountForMegabyteMonths, so
+  // the estimate rounds exactly like the bill.
+  const costOf = (megabytes: number) => {
+    const billed = Math.max(megabytes, minimumMegabyteMonths);
+    const charged =
+      minimumMegabyteMonthsCharge === null || !(pricePerMegabyte > 0)
+        ? billed
+        : billed -
+          minimumMegabyteMonths +
+          Math.round(minimumMegabyteMonthsCharge / pricePerMegabyte);
+
+    return Math.round(charged * pricePerMegabyte);
+  };
+
+  const minimumPrice = $derived(costOf(minimumMegabyteMonths));
 
   const sizes = [
     1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10_000, 20_000,
@@ -46,12 +57,6 @@
   ].map((gigabytes) => gigabytes * MEGABYTES_PER_GIGABYTE);
 
   let sizeIndex = $state(0);
-
-  const costOf = (megabytes: number) =>
-    minimumPrice +
-    Math.round(
-      pricePerMegabyte * Math.max(megabytes - minimumMegabyteMonths, 0),
-    );
 
   const size = $derived(sizes[sizeIndex]);
   const currentMegabytes = $derived(billableBytes / BYTES_PER_MEGABYTE);
