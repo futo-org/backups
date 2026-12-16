@@ -1,14 +1,19 @@
 <script lang="ts">
+  import { invalidateAll } from "$app/navigation";
   import FutoBackupsLogo from "$lib/components/FutoBackupsLogo.svelte";
   import { handleError } from "$lib/utils/handle-error";
-  import { defaults, joinTestingGroup } from "@futo-org/backups-api-client";
+  import {
+    defaults,
+    joinTestingGroup,
+    type TestingGroupInvitePreviewDto,
+  } from "@futo-org/backups-api-client";
   import { Alert, Button, Card, CardBody, Heading, VStack } from "@immich/ui";
   import { t } from "svelte-i18n-lingui";
 
   let { data } = $props();
 
   let busy = $state(false);
-  let joined = $state<{ alreadyMember: boolean } | null>(null);
+  let joined = $state<{ name: string; alreadyMember: boolean } | null>(null);
 
   const signInUrl = $derived(
     defaults.baseUrl +
@@ -18,10 +23,12 @@
       }).toString(),
   );
 
-  const join = async () => {
+  const join = async (invite: TestingGroupInvitePreviewDto) => {
     busy = true;
     try {
-      joined = await joinTestingGroup({ token: data.token });
+      const { alreadyMember } = await joinTestingGroup({ token: data.token });
+      joined = { name: invite.name, alreadyMember };
+      await invalidateAll();
     } catch (error) {
       handleError(error, $t`Unable to join this testing group.`);
     } finally {
@@ -40,11 +47,11 @@
       <CardBody>
         <VStack>
           <Heading tag="h1"><FutoBackupsLogo class="h-12" /></Heading>
-          {#if joined && data.invite}
+          {#if joined}
             <Alert color="success"
               >{joined.alreadyMember
-                ? $t`You are already part of ${data.invite.name}.`
-                : $t`You joined ${data.invite.name}. The features it unlocks are turned on for your account.`}</Alert
+                ? $t`You are already part of ${joined.name}.`
+                : $t`You joined ${joined.name}. The features it unlocks are turned on for your account.`}</Alert
             >
             <Button href="/dashboard">{$t`Go to your dashboard`}</Button>
           {:else if !data.invite}
@@ -55,6 +62,7 @@
               <Button href="/dashboard">{$t`Go to your dashboard`}</Button>
             {/if}
           {:else}
+            {@const invite = data.invite}
             <p>
               {$t`You're invited to ${data.invite.name}, a FUTO Backups testing group. Members get early access to features that are still being tested.`}
             </p>
@@ -65,7 +73,7 @@
               <p class="text-sm">
                 {$t`You are signed in as ${data.user.email}.`}
               </p>
-              <Button onclick={join} disabled={busy}
+              <Button onclick={() => join(invite)} disabled={busy}
                 >{$t`Join the group`}</Button
               >
             {:else}

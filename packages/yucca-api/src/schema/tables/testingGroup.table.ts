@@ -1,11 +1,12 @@
-import { Column, type Generated, Table } from '@immich/sql-tools';
+import { Column, type Generated, Index, Table } from '@immich/sql-tools';
 
 @Table({ name: 'testingGroups' })
+@Index({ name: 'testingGroups_lower_name_uq', unique: true, expression: 'lower("name")' })
 export class TestingGroupTable {
   @Column({ primary: true, type: 'uuid', default: () => 'gen_random_uuid()' })
   id!: Generated<string>;
 
-  @Column({ unique: true })
+  @Column()
   name!: string;
 
   @Column({ nullable: true })

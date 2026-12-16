@@ -23,6 +23,7 @@ import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.re
 import { TestingGroupRepository } from 'src/repositories/testingGroup.repository.js';
 import { TestingGroupTable } from 'src/schema/tables/testingGroup.table.js';
 import { TestingGroupInviteLinkTable } from 'src/schema/tables/testingGroupInviteLink.table.js';
+import { isUniqueViolation } from 'src/utils/database.js';
 import { generateInviteToken } from 'src/utils/invite-token.js';
 
 type TestingGroupRow = Selectable<TestingGroupTable> & { memberCount?: string | number | null };
@@ -58,13 +59,14 @@ export class TestingGroupService {
   async create(auth: AuthDto, dto: TestingGroupCreateRequestDto): Promise<TestingGroupResponseDto> {
     const name = dto.name.trim();
     const scope = validScope(dto.stage ?? null, dto.flags ?? []);
-    await this.assertNameFree(name);
 
-    const group = await this.testingGroups.create({
-      name,
-      description: dto.description?.trim() || null,
-      ...scope,
-    });
+    const group = await withUniqueName(() =>
+      this.testingGroups.create({
+        name,
+        description: dto.description?.trim() || null,
+        ...scope,
+      }),
+    );
     this.logger.info(`Testing group '${group.name}' created by ${auth.sub}`);
     return { group: toGroupDto({ ...group, memberCount: 0 }) };
   }
@@ -72,19 +74,18 @@ export class TestingGroupService {
   async update(auth: AuthDto, id: string, dto: TestingGroupUpdateRequestDto): Promise<TestingGroupResponseDto> {
     const current = await this.getOrThrow(id);
     const name = dto.name?.trim() ?? current.name;
-    if (name !== current.name) {
-      await this.assertNameFree(name, id);
-    }
     const scope = validScope(
       dto.stage === undefined ? current.stage : dto.stage,
       dto.flags === undefined ? current.flags : dto.flags,
     );
 
-    const group = await this.testingGroups.update(id, {
-      name,
-      description: dto.description === undefined ? current.description : dto.description?.trim() || null,
-      ...scope,
-    });
+    const group = await withUniqueName(() =>
+      this.testingGroups.update(id, {
+        name,
+        description: dto.description === undefined ? current.description : dto.description?.trim() || null,
+        ...scope,
+      }),
+    );
     if (!group) {
       throw new NotFoundException(`No testing group with id ${id}`);
     }
@@ -184,12 +185,6 @@ export class TestingGroupService {
     return results.filter((result) => result.errorCode === 0).length;
   }
 
-  private async assertNameFree(name: string, exceptId?: string) {
-    if (await this.testingGroups.isNameTaken(name, exceptId)) {
-      throw new ConflictException('A testing group with this name already exists');
-    }
-  }
-
   private async getOrThrow(id: string) {
     const group = await this.testingGroups.get(id);
     if (!group) {
@@ -198,6 +193,17 @@ export class TestingGroupService {
     return group;
   }
 }
+
+const withUniqueName = async <T>(write: () => Promise<T>): Promise<T> => {
+  try {
+    return await write();
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new ConflictException('A testing group with this name already exists');
+    }
+    throw error;
+  }
+};
 
 const validScope = (stage: string | null, flags: string[]) => {
   const unknown = flags.filter((flag) => !featureFlagByKey(flag));

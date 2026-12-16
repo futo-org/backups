@@ -9,9 +9,9 @@ export async function up(db: Kysely<any>): Promise<void> {
   "flags" character varying[] NOT NULL DEFAULT '{}',
   "createdAt" timestamp with time zone NOT NULL DEFAULT now(),
   "updatedAt" timestamp with time zone NOT NULL DEFAULT now(),
-  CONSTRAINT "testingGroups_name_uq" UNIQUE ("name"),
   CONSTRAINT "testingGroups_pkey" PRIMARY KEY ("id")
 );`.execute(db);
+  await sql`CREATE UNIQUE INDEX "testingGroups_lower_name_uq" ON "testingGroups" (lower("name"));`.execute(db);
   await sql`CREATE TABLE "testingGroupInviteLinks" (
   "id" uuid NOT NULL DEFAULT gen_random_uuid(),
   "testingGroupId" uuid NOT NULL,
@@ -45,10 +45,14 @@ export async function up(db: Kysely<any>): Promise<void> {
 );`.execute(db);
   await sql`CREATE INDEX "testingGroupMembers_userId_idx" ON "testingGroupMembers" ("userId");`.execute(db);
   await sql`CREATE INDEX "testingGroupMembers_inviteLinkId_idx" ON "testingGroupMembers" ("inviteLinkId");`.execute(db);
+  await sql`INSERT INTO "migration_overrides" ("name", "value") VALUES ('index_testingGroups_lower_name_uq', '{"type":"index","name":"testingGroups_lower_name_uq","sql":"CREATE UNIQUE INDEX \\"testingGroups_lower_name_uq\\" ON \\"testingGroups\\" (lower(\\"name\\"));"}'::jsonb);`.execute(
+    db,
+  );
 }
 
 export async function down(db: Kysely<any>): Promise<void> {
   await sql`DROP TABLE "testingGroupMembers";`.execute(db);
   await sql`DROP TABLE "testingGroupInviteLinks";`.execute(db);
   await sql`DROP TABLE "testingGroups";`.execute(db);
+  await sql`DELETE FROM "migration_overrides" WHERE "name" = 'index_testingGroups_lower_name_uq';`.execute(db);
 }

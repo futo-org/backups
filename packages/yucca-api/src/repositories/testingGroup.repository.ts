@@ -48,16 +48,6 @@ export class TestingGroupRepository {
       .executeTakeFirst();
   }
 
-  async isNameTaken(name: string, exceptId?: string) {
-    const row = await this.db
-      .selectFrom('testingGroups')
-      .select('id')
-      .where(sql<string>`lower("name")`, '=', name.toLowerCase())
-      .$if(exceptId !== undefined, (qb) => qb.where('id', '!=', sql<string>`${exceptId}::uuid`))
-      .executeTakeFirst();
-    return row !== undefined;
-  }
-
   create(group: Insertable<TestingGroupTable>) {
     return this.db.insertInto('testingGroups').values(group).returningAll().executeTakeFirstOrThrow();
   }

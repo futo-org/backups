@@ -97,6 +97,26 @@ describe('TestingGroupController (e2e)', () => {
     });
   });
 
+  it('lets only one of two concurrent case-variant names through', async () => {
+    const statuses = await Promise.all([
+      create({ name: 'Early adopters', stage: 'beta' }),
+      create({ name: 'EARLY ADOPTERS', stage: 'beta' }),
+    ]).then((responses) => responses.map((response) => response.status).sort());
+
+    expect(statuses).toEqual([201, 409]);
+  });
+
+  it('refuses to rename a group onto another one', async () => {
+    await createGroup({ name: 'Early adopters', stage: 'beta' });
+    const other = await createGroup({ name: 'Other', stage: 'beta' });
+
+    await api()
+      .patch(`/api/testing-groups/${other.id}`)
+      .set('Cookie', authCookie)
+      .send({ name: 'early adopters' })
+      .expect(409);
+  });
+
   describe('PATCH /testing-groups/:id', () => {
     it('changes the scope', async () => {
       const group = await createGroup();

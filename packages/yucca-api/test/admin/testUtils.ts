@@ -122,6 +122,18 @@ export const testUtils = {
       .executeTakeFirstOrThrow();
   },
 
+  createTestingGroup: (name: string, { stage = null, flags = [] }: { stage?: string | null; flags?: string[] }) => {
+    return getDb().insertInto('testingGroups').values({ name, stage, flags }).returningAll().executeTakeFirstOrThrow();
+  },
+
+  addTestingGroupMember: (testingGroupId: string, userId: string) => {
+    return getDb()
+      .insertInto('testingGroupMembers')
+      .values({ testingGroupId, userId, addedBy: 'test' })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  },
+
   addEmailSuppression: (email: string, reason: 'bounced' | 'complained') => {
     return getDb()
       .insertInto('emailSuppressions')

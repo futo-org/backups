@@ -24,9 +24,10 @@ of flags is code, the state of flags is data.**
   default. Overrides and group flags no longer in the registry are ignored.
 
 Adding a flag is a one-object change in the registry — no migration. Clearing a
-user's override reverts them to the registry default, which is **not** the same
-as setting an override to `false` (a `false` override is a deliberate opt-out /
-kill-switch that survives a GA default flip).
+user's override falls back to their testing groups' grants, then the registry
+default, which is **not** the same as setting an override to `false` (a `false`
+override is a deliberate opt-out / kill-switch that beats both a group grant and
+a GA default flip).
 
 ## Where it's enforced and surfaced
 
