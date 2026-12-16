@@ -82,7 +82,7 @@ public sealed record Schedule(
     {
         var fields = cron.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(field => field == "?" ? "*" : field).ToArray();
         if (fields.Length != 5) return null;
-        var (dayOfMonth, dayOfWeek) = (fields[2], fields[4]);
+        var (dayOfMonth, dayOfWeek) = (fields[2].ToUpperInvariant(), fields[4].ToUpperInvariant());
         if (dayOfMonth.IndexOfAny(['L', 'W']) >= 0 || dayOfWeek.IndexOfAny(['L', '#']) >= 0) return null;
         if (HasReversedRange(fields[3], MonthNames, 1) || HasReversedRange(dayOfWeek, DayNames, 0) || fields.Take(3).Any(field => HasReversedRange(field, [], 0))) return null;
         return dayOfMonth != "*" && dayOfWeek != "*" ? null : string.Join(' ', fields);
