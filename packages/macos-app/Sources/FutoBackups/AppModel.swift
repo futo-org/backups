@@ -293,10 +293,12 @@ final class AppModel {
 
   func tick() {
     recomputeNextRun()
+    if hasSession, signedIn, config.repositoryId != nil {
+      reportSchedule()
+    }
     guard engine != nil, hasSession, signedIn, !isMissingRecoveryKey, config.repositoryId != nil,
       !config.folders.isEmpty, operationTask == nil
     else { return showWaiting(for: []) }
-    reportSchedule()
     if config.scheduleReference == nil {
       config.scheduleAnchor = Date()
       saveConfig()

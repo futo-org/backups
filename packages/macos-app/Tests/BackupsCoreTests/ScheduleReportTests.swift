@@ -5,10 +5,12 @@ import Testing
 
 private let paris = TimeZone(identifier: "Europe/Paris")!
 
-private func config(schedule: Schedule, conditions: BackupConditions? = nil) -> AppConfig {
+private func config(schedule: Schedule, conditions: BackupConditions? = nil, folders: [String] = ["/data"]) -> AppConfig
+{
   var config = AppConfig.defaults(host: "test-host", home: "/Users/test")
   config.schedule = schedule
   config.conditions = conditions
+  config.folders = folders
   return config
 }
 
@@ -40,4 +42,9 @@ private func config(schedule: Schedule, conditions: BackupConditions? = nil) -> 
 @Test func ignoresTheRunAnywayDelayWithoutConditions() {
   let conditions = BackupConditions(runAnywayAfterDays: 14)
   #expect(config(schedule: .hourly, conditions: conditions).scheduleReport(timeZone: paris).graceSeconds == 0)
+}
+
+@Test func reportsThePausedStateWithoutFolders() {
+  #expect(config(schedule: .daily(hour: 12, minute: 0), folders: []).scheduleReport(timeZone: paris).paused)
+  #expect(!config(schedule: .daily(hour: 12, minute: 0)).scheduleReport(timeZone: paris).paused)
 }

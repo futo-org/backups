@@ -28,7 +28,7 @@ extension AppConfig {
   public func scheduleReport(timeZone: TimeZone) -> ScheduleReport {
     ScheduleReport(
       schedules: schedule.cronExpression.map { [ScheduleReport.Entry(cron: $0, timezone: timeZone.identifier)] } ?? [],
-      paused: false,
+      paused: folders.isEmpty,
       graceSeconds: backupConditions.heldBackSeconds)
   }
 }

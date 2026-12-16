@@ -2798,6 +2798,19 @@ private func scheduleCalls(_ fixture: EngineFixture, _ engine: BackupEngine) asy
     ])
 }
 
+@Test func reportSchedulePausesAfterTheLastFolderIsRemovedAndResumesWhenOneIsAdded() async throws {
+  let fixture = makeFixture()
+  let engine = BackupEngine(environment: fixture.environment)
+  await engine.reportSchedule(config: testConfig(), timeZone: paris)
+  await engine.reportSchedule(config: testConfig(folders: []), timeZone: paris)
+  await engine.reportSchedule(config: testConfig(folders: ["/other"]), timeZone: paris)
+  let paused = await scheduleCalls(fixture, engine).map { call -> Bool? in
+    if case .schedule(_, let report) = call { return report.paused }
+    return nil
+  }
+  #expect(paused == [false, true, false])
+}
+
 @Test func reportScheduleSendsAgainAfterAFailure() async throws {
   let fixture = makeFixture()
   let engine = BackupEngine(environment: fixture.environment)
