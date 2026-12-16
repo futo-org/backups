@@ -4,6 +4,7 @@ import {
 } from '$lib/fetch-client';
 import { configureYucca } from '$lib/providers';
 import { queryClient } from '$lib/query-client';
+import { resetFeatures } from '$lib/services/feature.service.svelte';
 import FeatureFlagHarness from '../../../test-mocks/FeatureFlagHarness.svelte';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -21,6 +22,7 @@ const bitUnits = (enabled: boolean) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   queryClient.clear();
+  resetFeatures();
   configureYucca({ api: 'orchestrator', language: 'en' });
   vi.mocked(futoBackupsCreateSession).mockResolvedValue(undefined as never);
 });

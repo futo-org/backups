@@ -12,6 +12,10 @@ const features = $state({ bitUnits: false });
 
 export const isBitUnitsEnabled = () => features.bitUnits;
 
+export const resetFeatures = () => {
+  features.bitUnits = false;
+};
+
 const loadFeatures = async () => {
   const flags = await getProvider().getFeatures();
   features.bitUnits = flags[BIT_UNITS_FEATURE] === true;
