@@ -683,7 +683,9 @@ describe('billing page', () => {
     });
 
     await expect.element(page.getByText(/^\S*\$13\.37 per TB$/)).toBeVisible();
-    await expect.element(page.getByText(/ GB included/)).not.toBeInTheDocument();
+    await expect
+      .element(page.getByText(/ GB included/))
+      .not.toBeInTheDocument();
   });
 
   it.each([
