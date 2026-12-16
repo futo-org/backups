@@ -129,11 +129,12 @@ public sealed partial class AppModel
         Report("Updated parallelism", new() { ["readConcurrency"] = concurrency?.ToString(CultureInfo.InvariantCulture) ?? "auto" });
     }
 
-    public void SetRetention(SnapshotRetention retention)
+    public string? SetRetention(SnapshotRetention retention)
     {
-        if (Config.IsWriteOnce || retention == Config.SnapshotRetention) return;
-        UpdateConfig(config => config with { Retention = retention });
+        if (Config.IsWriteOnce || retention == Config.SnapshotRetention) return null;
+        if (UpdateConfig(config => config with { Retention = retention }, requireWrite: true) is { } error) return error;
         Report("Updated snapshot retention", new() { ["retentionPolicy"] = retention.TelemetryValue });
+        return null;
     }
 
     public void SetFailureNotifications(bool enabled)
@@ -249,14 +250,16 @@ public sealed partial class AppModel
 
     public void AcknowledgeAlpha() => UpdateConfig(config => config with { AlphaAcknowledgedAt = DateTimeOffset.Now });
 
-    public void SetThrottle(Throttle throttle)
+    public string? SetThrottle(Throttle throttle)
     {
-        if (throttle == Config.Throttle) return;
-        UpdateConfig(config => config with { Throttle = throttle });
+        if (throttle == Config.Throttle) return null;
+        if (UpdateConfig(config => config with { Throttle = throttle }, requireWrite: true) is { } error) return error;
         if (engine is not null)
         {
             _ = engine.UpdateThrottleAsync(throttle);
         }
+
+        return null;
     }
 
     public void SetServerUrl(Uri url)

@@ -40,6 +40,8 @@ public sealed partial class TextSetting : ObservableObject
     [ObservableProperty]
     public partial bool IsSaved { get; private set; }
 
+    public bool IsUnsaved() => pendingApplies > 0 || draft != committed || HasError;
+
     public void Refresh()
     {
         var current = read();
@@ -62,7 +64,11 @@ public sealed partial class TextSetting : ObservableObject
         {
             await previous;
             var submitted = draft;
-            if (submitted == committed) return;
+            if (submitted == committed)
+            {
+                Error = null;
+                return;
+            }
             var error = await write(submitted);
             if (error is null)
             {

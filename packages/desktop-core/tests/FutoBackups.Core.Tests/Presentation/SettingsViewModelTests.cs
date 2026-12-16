@@ -13,6 +13,8 @@ public class SettingsViewModelTests
 {
     private sealed record Setup(SettingsViewModel Settings, FakeUpdater Updater, FakeDialogs Dialogs, FakeFiles Browser);
 
+    private static AppConfig Stored(AppWorld world) => new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows);
+
     private static async Task<Setup> SettingsAsync()
     {
         var model = await new AppWorld().SignedInAsync();
@@ -122,6 +124,223 @@ public class SettingsViewModelTests
         Assert.True(setup.Settings.Model.Config.IsWriteOnce);
         Assert.Contains(nameof(SettingsViewModel.RetentionIndex), raised);
         Assert.Equal(Array.IndexOf(RetentionPresets.All, RetentionPreset.Never), setup.Settings.RetentionIndex);
+    }
+
+    [Fact]
+    public async Task AnUploadLimitThatCouldNotBeWrittenIsNotShownAsSavedAndIsWrittenOnTheNextApply()
+    {
+        var world = new AppWorld();
+        using var settings = new SettingsViewModel(await world.SignedInAsync(), new FakeUpdater(), new FakeDialogs(), new FakeFiles());
+        var blocker = Directory.CreateDirectory(world.ConfigFile + ".tmp");
+
+        settings.Limit.Draft = "700";
+        await settings.Limit.ApplyCommand.ExecuteAsync(null);
+
+        Assert.False(settings.Limit.IsSaved);
+        Assert.NotNull(settings.Limit.Error);
+        Assert.Equal(settings.Model.LastError, settings.Limit.Error);
+        Assert.Equal("700", settings.Limit.Draft);
+        Assert.True(settings.Limit.IsUnsaved());
+        Assert.Equal(0, settings.Model.Config.Throttle.BytesPerSec);
+
+        settings.Limit.Draft = "70";
+        settings.Limit.Draft = "700";
+        blocker.Delete();
+        await settings.Limit.ApplyCommand.ExecuteAsync(null);
+
+        Assert.True(settings.Limit.IsSaved);
+        Assert.Null(settings.Limit.Error);
+        Assert.False(settings.Limit.IsUnsaved());
+        Assert.Equal(UploadLimit.BytesPerSecond("700"), Stored(world).Throttle.BytesPerSec);
+    }
+
+    [Fact]
+    public async Task CustomRetentionRulesThatCouldNotBeWrittenAreNotShownAsSavedAndAreWrittenOnTheNextApply()
+    {
+        var world = new AppWorld();
+        using var settings = new SettingsViewModel(await world.SignedInAsync(), new FakeUpdater(), new FakeDialogs(), new FakeFiles());
+        settings.RetentionIndex = RetentionPresets.All.Length;
+        var within = settings.Retention.Fields.Single(field => field.Field == RetentionField.Within);
+        within.Draft = " 90d";
+        var blocker = Directory.CreateDirectory(world.ConfigFile + ".tmp");
+
+        await settings.Retention.ApplyCommand.ExecuteAsync(null);
+
+        Assert.False(settings.Retention.IsSaved);
+        Assert.NotNull(settings.Retention.Error);
+        Assert.Equal(settings.Model.LastError, settings.Retention.Error);
+        Assert.Equal(" 90d", within.Draft);
+        Assert.True(settings.Retention.IsDirty);
+        Assert.True(settings.Retention.ResetCommand.CanExecute(null));
+        Assert.Equal(SnapshotRetention.Standard, settings.Model.Config.SnapshotRetention);
+
+        blocker.Delete();
+        await settings.Retention.ApplyCommand.ExecuteAsync(null);
+
+        Assert.True(settings.Retention.IsSaved);
+        Assert.Null(settings.Retention.Error);
+        Assert.Equal("90d", within.Draft);
+        Assert.False(settings.Retention.IsDirty);
+        Assert.Equal("90d", Stored(world).SnapshotRetention.Policy?.KeepWithin);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("The settings could not be written.")]
+    public async Task EditingCustomRetentionDuringAWriteKeepsTheNewDraft(string? failure)
+    {
+        var stored = SnapshotRetention.Standard;
+        var write = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var retention = new RetentionEditor(() => stored, async submitted =>
+        {
+            await write.Task;
+            if (failure is null) stored = submitted;
+            return failure;
+        });
+        var within = retention.Fields.Single(field => field.Field == RetentionField.Within);
+        within.Draft = "90d";
+
+        var saving = retention.ApplyCommand.ExecuteAsync(null);
+        within.Draft = "120d";
+        write.SetResult();
+        await saving;
+
+        Assert.Equal(failure is null ? "90d" : "60d", stored.Policy?.KeepWithin);
+        Assert.Equal("120d", within.Draft);
+        Assert.Equal(failure, retention.Error);
+        Assert.False(retention.IsSaved);
+        Assert.True(retention.IsDirty);
+    }
+
+    [Fact]
+    public async Task PublishingSavedRetentionKeepsEditsMadeWhileApplyWasPending()
+    {
+        var world = new AppWorld();
+        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var settings = new SettingsViewModel(await world.SignedInAsync(), new FakeUpdater(), new FakeDialogs { Answer = answer }, new FakeFiles());
+        settings.RetentionIndex = RetentionPresets.All.Length;
+        var within = settings.Retention.Fields.Single(field => field.Field == RetentionField.Within);
+        within.Draft = "30d";
+
+        var saving = settings.Retention.ApplyCommand.ExecuteAsync(null);
+        Assert.False(saving.IsCompleted);
+        within.Draft = "90d";
+        answer.SetResult(true);
+        await saving;
+
+        Assert.Equal("30d", Stored(world).SnapshotRetention.Policy?.KeepWithin);
+        Assert.Equal("90d", within.Draft);
+        Assert.False(settings.Retention.IsSaved);
+        Assert.True(settings.Retention.IsDirty);
+        Assert.True(settings.Retention.ResetCommand.CanExecute(null));
+
+        await settings.Retention.ApplyCommand.ExecuteAsync(null);
+
+        Assert.Equal("90d", Stored(world).SnapshotRetention.Policy?.KeepWithin);
+        Assert.True(settings.Retention.IsSaved);
+        Assert.False(settings.Retention.IsDirty);
+    }
+
+    [Fact]
+    public async Task ARetentionChoiceThatCouldNotBeWrittenPutsTheStoredChoiceBack()
+    {
+        var world = new AppWorld();
+        using var settings = new SettingsViewModel(await world.SignedInAsync(), new FakeUpdater(), new FakeDialogs(), new FakeFiles());
+        var before = settings.RetentionIndex;
+        var raised = 0;
+        settings.PropertyChanged += (_, args) => raised += args.PropertyName == nameof(SettingsViewModel.RetentionIndex) ? 1 : 0;
+        Directory.CreateDirectory(world.ConfigFile + ".tmp");
+
+        settings.RetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days90);
+
+        Assert.Equal(before, settings.RetentionIndex);
+        Assert.Equal(SnapshotRetention.Standard, settings.Model.Config.SnapshotRetention);
+        Assert.NotNull(settings.Model.LastError);
+        Assert.True(raised > 0);
+    }
+
+    [Fact]
+    public async Task APresetThatCouldNotBeWrittenGoesBackToTheCustomRulesBeingEdited()
+    {
+        var world = new AppWorld();
+        using var settings = new SettingsViewModel(await world.SignedInAsync(), new FakeUpdater(), new FakeDialogs(), new FakeFiles());
+        settings.RetentionIndex = RetentionPresets.All.Length;
+        var within = settings.Retention.Fields.Single(field => field.Field == RetentionField.Within);
+        within.Draft = "120d";
+        Directory.CreateDirectory(world.ConfigFile + ".tmp");
+
+        settings.RetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days90);
+
+        Assert.True(settings.IsEditingCustomRetention);
+        Assert.Equal(RetentionPresets.All.Length, settings.RetentionIndex);
+        Assert.Equal("120d", within.Draft);
+        Assert.True(settings.Retention.IsDirty);
+        Assert.Equal(SnapshotRetention.Standard, settings.Model.Config.SnapshotRetention);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CustomRulesStayBeingEditedUntilAShorterPresetIsConfirmed(bool confirms)
+    {
+        var setup = await SettingsAsync();
+        var settings = setup.Settings;
+        var answer = new TaskCompletionSource<bool>();
+        setup.Dialogs.Answer = answer;
+        settings.RetentionIndex = RetentionPresets.All.Length;
+        var within = settings.Retention.Fields.Single(field => field.Field == RetentionField.Within);
+        within.Draft = "120d";
+        var days15 = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days15);
+
+        settings.RetentionIndex = days15;
+
+        Assert.True(settings.IsEditingCustomRetention);
+        Assert.True(settings.Retention.IsDirty);
+
+        answer.SetResult(confirms);
+        await Task.Yield();
+
+        Assert.Equal(confirms ? RetentionPreset.Days15.Retention() : SnapshotRetention.Standard, settings.Model.Config.SnapshotRetention);
+        Assert.Equal(confirms ? days15 : RetentionPresets.All.Length, settings.RetentionIndex);
+        Assert.Equal(!confirms, settings.IsEditingCustomRetention);
+        Assert.Equal(confirms ? "15d" : "120d", within.Draft);
+    }
+
+    [Fact]
+    public async Task ChoosingTheSavedPresetDropsTheCustomRulesBeingEdited()
+    {
+        var settings = (await SettingsAsync()).Settings;
+        settings.RetentionIndex = RetentionPresets.All.Length;
+        var within = settings.Retention.Fields.Single(field => field.Field == RetentionField.Within);
+        var stored = within.Draft;
+        within.Draft = "120d";
+
+        settings.RetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPresets.Standard);
+
+        Assert.False(settings.IsEditingCustomRetention);
+        Assert.False(settings.Retention.IsDirty);
+        Assert.Equal(stored, within.Draft);
+        Assert.Equal(SnapshotRetention.Standard, settings.Model.Config.SnapshotRetention);
+    }
+
+    [Fact]
+    public async Task QuietHoursThatCouldNotBeWrittenSaySoUntilTheyAre()
+    {
+        var world = new AppWorld();
+        using var settings = new SettingsViewModel(await world.SignedInAsync(), new FakeUpdater(), new FakeDialogs(), new FakeFiles());
+        var blocker = Directory.CreateDirectory(world.ConfigFile + ".tmp");
+
+        settings.FullSpeedAtNight = true;
+
+        Assert.NotNull(settings.QuietError);
+        Assert.Equal(settings.Model.LastError, settings.QuietError);
+        Assert.False(settings.FullSpeedAtNight);
+
+        blocker.Delete();
+        settings.FullSpeedAtNight = true;
+
+        Assert.Null(settings.QuietError);
+        Assert.Equal(QuietHours.Default.Text, Stored(world).Throttle.QuietHours);
     }
 
     [Fact]

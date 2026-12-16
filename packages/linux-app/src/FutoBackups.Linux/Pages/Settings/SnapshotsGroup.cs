@@ -10,6 +10,8 @@ public static class SnapshotsGroup
     public const string RetentionRow = "settings-retention";
     public const string WriteOnceRow = "settings-write-once";
     public const string FieldEntryPrefix = "settings-retention-";
+    public const string ResetButton = "settings-retention-reset";
+    public const string ApplyButton = "settings-retention-apply";
 
     public static (string Error, string Notice) WriteOnceNotices(string text, string? error) =>
         error is not null && text == error ? (error, string.Empty) : (string.Empty, text);
@@ -50,6 +52,7 @@ public static class SnapshotsGroup
             bindings.CssClass(entry, "error", field, nameof(RetentionFieldItem.HasError), () => field.HasError);
             context.OnEnter(entry, () => retention.ApplyCommand.ExecuteAsync(null));
             first ??= entry;
+            bindings.Sensitive(row, settings, nameof(SettingsViewModel.CanChangeRetention), () => settings.CanChangeRetention);
             rows.Add(row);
             group.Add(row);
             AddError(Rows.Error(), field, nameof(RetentionFieldItem.Error), () => field.Error);
@@ -61,32 +64,43 @@ public static class SnapshotsGroup
         hint.SetWrap(true);
         hint.SetXalign(0);
         hint.SetHexpand(true);
+        var reset = SettingsContext.Button(Text.SettingsRetentionReset);
+        reset.SetName(ResetButton);
+        bindings.Command(reset, retention.ResetCommand);
         var apply = SettingsContext.Button(Text.CommonApply);
-        bindings.Command(apply, retention.ApplyCommand);
+        apply.SetName(ApplyButton);
+        bindings.Command(apply, retention.ApplyCommand, extra: () => settings.CanChangeRetention,
+            extraSource: settings, extraNames: [nameof(SettingsViewModel.CanChangeRetention)]);
         var applyBox = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
         applyBox.SetMarginTop(8);
         applyBox.SetMarginBottom(8);
         applyBox.SetMarginStart(12);
         applyBox.SetMarginEnd(12);
         applyBox.Append(hint);
+        applyBox.Append(reset);
         applyBox.Append(apply);
         var applyRow = Adw.PreferencesRow.New();
         applyRow.SetActivatable(false);
         applyRow.SetFocusable(false);
         applyRow.SetChild(applyBox);
-        rows.Add(applyRow);
         group.Add(applyRow);
         AddError(Rows.Error(), retention, nameof(RetentionEditor.Error), () => retention.Error);
         context.ToastWhenSaved(apply, retention, nameof(RetentionEditor.IsSaved), () => retention.IsSaved);
-        foreach (var row in rows)
-        {
-            bindings.Sensitive(row, settings, nameof(SettingsViewModel.CanChangeRetention), () => settings.CanChangeRetention);
-        }
 
         var editing = settings.IsEditingCustomRetention;
+        void ShowActions()
+        {
+            var custom = settings.IsEditingCustomRetention;
+            applyRow.SetVisible(custom || retention.IsDirty);
+            hint.SetVisible(custom);
+            apply.SetVisible(custom);
+        }
+
+        bindings.On(retention, nameof(RetentionEditor.IsDirty), ShowActions);
         bindings.On(settings, nameof(SettingsViewModel.IsEditingCustomRetention), () =>
         {
             var now = settings.IsEditingCustomRetention;
+            ShowActions();
             foreach (var row in rows)
             {
                 row.SetVisible(now);

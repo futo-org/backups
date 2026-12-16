@@ -125,6 +125,10 @@ public sealed class SettingsPageTests : IAsyncDisposable
         name.Draft = "desk";
         var quitting = LinuxApp.ShutDownAfterSavingAsync(drafts.LeaveAsync(), () =>
         {
+            steps.Add("unsaved checked");
+            return drafts.Unsaved();
+        }, () =>
+        {
             steps.Add("shut down");
             return Task.CompletedTask;
         }, LinuxApp.DraftSaveLimit);
@@ -133,7 +137,7 @@ public sealed class SettingsPageTests : IAsyncDisposable
         reply.SetResult(null);
         await quitting;
 
-        Assert.Equal(["rename sent", "rename confirmed", "shut down"], steps);
+        Assert.Equal(["rename sent", "rename confirmed", "unsaved checked", "shut down"], steps);
         Assert.Equal("desk", stored);
     }
 
@@ -145,13 +149,164 @@ public sealed class SettingsPageTests : IAsyncDisposable
         var shutDown = 0;
 
         name.Draft = "desk";
-        await LinuxApp.ShutDownAfterSavingAsync(drafts.LeaveAsync(), () =>
+        await LinuxApp.ShutDownAfterSavingAsync(drafts.LeaveAsync(), drafts.Unsaved, () =>
         {
             shutDown++;
             return Task.CompletedTask;
         }, TimeSpan.FromMilliseconds(50));
 
         Assert.Equal(1, shutDown);
+    }
+
+    [Fact]
+    public async Task AnInvalidLimitAndRetentionRulesNotYetAppliedAreUnsavedUntilFixedOrReset()
+    {
+        using var settings = await SettingsAsync(new StubPlatform(directory));
+        var drafts = SettingsDrafts.For(settings);
+        settings.RetentionIndex = RetentionPresets.All.Length;
+        var within = settings.Retention.Fields.Single(field => field.Field == RetentionField.Within);
+
+        settings.Limit.Draft = "lots";
+        within.Draft = "90d";
+        await drafts.LeaveAsync();
+
+        Assert.Equal(["upload limit", "retention rules"], drafts.Unsaved());
+
+        settings.Limit.Draft = "700";
+        settings.Retention.ResetCommand.Execute(null);
+        await drafts.LeaveAsync();
+
+        Assert.Empty(drafts.Unsaved());
+        Assert.Equal(UploadLimit.BytesPerSecond("700"), settings.Model.Config.Throttle.BytesPerSec);
+
+        within.Draft = "90d";
+        settings.RetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPresets.Standard);
+
+        Assert.Empty(drafts.Unsaved());
+
+        settings.Name.Draft = "desk";
+        settings.QuietStart = settings.QuietEnd;
+
+        Assert.Equal(["backup name", "quiet hours"], drafts.Unsaved());
+    }
+
+    [Fact]
+    public async Task RetentionRulesThatWriteOnceLocksAreStillUnsavedUntilReset()
+    {
+        using var settings = await SettingsAsync(new StubPlatform(directory));
+        var drafts = SettingsDrafts.For(settings);
+        settings.RetentionIndex = RetentionPresets.All.Length;
+        settings.Retention.Fields.Single(field => field.Field == RetentionField.Within).Draft = "90d";
+        Assert.Equal(["retention rules"], drafts.Unsaved());
+
+        settings.Model.UpdateConfig(config => config with { WriteOnce = true });
+
+        Assert.True(settings.Retention.IsDirty);
+        Assert.Equal(["retention rules"], drafts.Unsaved());
+
+        settings.Retention.ResetCommand.Execute(null);
+
+        Assert.Empty(drafts.Unsaved());
+    }
+
+    [Fact]
+    public async Task RetentionRulesThatMatchTheSavedOnesAreNotAskedAboutAtQuitEvenWithAnError()
+    {
+        using var settings = await SettingsAsync(new StubPlatform(directory));
+        settings.Model.SetRetention(RetentionPreset.Never.Retention());
+        var drafts = SettingsDrafts.For(settings);
+        settings.RetentionIndex = RetentionPresets.All.Length;
+
+        await settings.Retention.ApplyCommand.ExecuteAsync(null);
+
+        Assert.True(settings.Retention.HasError);
+        Assert.False(settings.Retention.ResetCommand.CanExecute(null));
+        Assert.Empty(drafts.Unsaved());
+    }
+
+    [Fact]
+    public async Task AnUploadLimitThatCouldNotBeWrittenIsUnsavedAndIsWrittenWhenThePageIsLeftAgain()
+    {
+        using var settings = await SettingsAsync(new StubPlatform(directory));
+        var drafts = SettingsDrafts.For(settings);
+        var blocker = Directory.CreateDirectory(Path.Combine(MockServices.Folder, "config.json.tmp"));
+
+        settings.Limit.Draft = "700";
+        await drafts.LeaveAsync();
+
+        Assert.False(settings.Limit.IsSaved);
+        Assert.Equal(settings.Model.LastError, settings.Limit.Error);
+        Assert.Equal(["upload limit"], drafts.Unsaved());
+
+        blocker.Delete();
+        await drafts.LeaveAsync();
+
+        Assert.True(settings.Limit.IsSaved);
+        Assert.Empty(drafts.Unsaved());
+    }
+
+    [Fact]
+    public async Task CommittingTheDraftsBeforeQuittingKeepsTheShownPageAndItsRecoveryKey()
+    {
+        var written = new List<string>();
+        var limit = new TextSetting(() => string.Empty, text =>
+        {
+            written.Add(text);
+            return Task.FromResult<string?>(null);
+        });
+        var hidden = 0;
+        var drafts = new SettingsDrafts([limit], () => hidden++);
+        drafts.Shown();
+
+        limit.Draft = "700";
+        await drafts.CommitAllAsync();
+        drafts.RevealedKeyChanged(true, visible: true);
+
+        Assert.Equal(["700"], written);
+        Assert.Equal(0, hidden);
+    }
+
+    [Fact]
+    public async Task QuittingAsksOnlyWhenASettingIsUnsavedAfterTheDraftsWereCommitted()
+    {
+        var steps = new List<string>();
+        var saving = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        IReadOnlyList<string> unsaved = ["upload limit"];
+        var answer = false;
+        Task<bool> Ask()
+        {
+            steps.Add("asked");
+            return Task.FromResult(answer);
+        }
+
+        IReadOnlyList<string> Unsaved()
+        {
+            steps.Add("checked");
+            return unsaved;
+        }
+
+        var deciding = LinuxApp.MayQuitAsync(saving.Task, Unsaved, Ask, LinuxApp.DraftSaveLimit);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.Empty(steps);
+        saving.SetResult();
+
+        Assert.False(await deciding);
+        Assert.Equal(["checked", "asked"], steps);
+
+        answer = true;
+        Assert.True(await LinuxApp.MayQuitAsync(Task.CompletedTask, Unsaved, Ask, LinuxApp.DraftSaveLimit));
+
+        steps.Clear();
+        unsaved = [];
+        Assert.True(await LinuxApp.MayQuitAsync(new TaskCompletionSource().Task, Unsaved, Ask, TimeSpan.FromMilliseconds(50)));
+        Assert.Equal(["checked"], steps);
+    }
+
+    [Fact]
+    public void QuittingNamesTheSettingsItCouldNotSaveInTheLog()
+    {
+        Assert.Equal("quitting without saving the upload limit, retention rules", LinuxApp.UnsavedWarning(["upload limit", "retention rules"]));
+        Assert.Null(LinuxApp.UnsavedWarning([]));
     }
 
     [Fact]

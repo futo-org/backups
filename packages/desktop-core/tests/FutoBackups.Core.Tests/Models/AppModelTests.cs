@@ -2974,6 +2974,51 @@ public class AppModelTests
     }
 
     [Fact]
+    public void ConfigUpdatesReturnTheWriteError()
+    {
+        var world = new AppWorld();
+        var model = world.Model();
+        var blocker = Directory.CreateDirectory(world.ConfigFile + ".tmp");
+
+        var error = model.UpdateConfig(config => config with { KeepAwake = false });
+
+        Assert.NotNull(error);
+        Assert.Equal(model.LastError, error);
+        Assert.False(model.Config.KeepsAwake);
+
+        blocker.Delete();
+
+        Assert.Null(model.UpdateConfig(config => config with { KeepAwake = false }));
+        Assert.False(new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).KeepsAwake);
+    }
+
+    [Fact]
+    public async Task AnUploadLimitOrRetentionThatCouldNotBeWrittenSaysSoAndIsNotApplied()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        var before = (model.Config.Throttle, model.Config.SnapshotRetention);
+        var throttle = model.Config.Throttle with { BytesPerSec = 87_500 };
+        var retention = new SnapshotRetention(new RetentionPolicy { KeepWithin = "90d" });
+        var blocker = Directory.CreateDirectory(world.ConfigFile + ".tmp");
+
+        var refused = model.SetThrottle(throttle);
+
+        Assert.NotNull(refused);
+        Assert.Equal(model.LastError, refused);
+        Assert.Equal(refused, model.SetRetention(retention));
+        Assert.Equal(before, (model.Config.Throttle, model.Config.SnapshotRetention));
+
+        blocker.Delete();
+
+        Assert.Null(model.SetThrottle(throttle));
+        Assert.Null(model.SetRetention(retention));
+        Assert.Equal((throttle, retention), (model.Config.Throttle, model.Config.SnapshotRetention));
+        var stored = new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows);
+        Assert.Equal((throttle, retention), (stored.Throttle, stored.SnapshotRetention));
+    }
+
+    [Fact]
     public async Task TurningDiskSnapshotsOffIsSavedAndReported()
     {
         var world = new AppWorld();

@@ -16,6 +16,7 @@ public static class Alerts
     public const string Keep = "keep";
     public const string Quit = "quit";
     public const string Close = "close";
+    public const string Back = "back";
 
     public static Task<string> Show(WindowHost host, string heading, string body, IReadOnlyList<AlertResponse> responses, string defaultResponse, string closeResponse)
     {
@@ -68,6 +69,17 @@ public static class Alerts
             [new(Keep, Text.OverviewKeepGoing), new(Quit, Text.TrayQuit, Adw.ResponseAppearance.Destructive)],
             Keep,
             Keep);
+        return answer == Quit;
+    }
+
+    public static async Task<bool> QuitWithUnsavedSettingsAsync(LinuxDialogs dialogs)
+    {
+        var answer = await dialogs.AlertAsync(
+            Text.QuitUnsavedSettingsTitle,
+            Text.QuitUnsavedSettingsBody,
+            [new(Back, Text.QuitGoBack), new(Quit, Text.QuitAnyway, Adw.ResponseAppearance.Destructive)],
+            Back,
+            Back);
         return answer == Quit;
     }
 

@@ -18,11 +18,13 @@ internal sealed class FakeDialogs : IDialogs
 
     public List<ConfirmKind> Kinds { get; } = [];
 
+    public TaskCompletionSource<bool>? Answer { get; set; }
+
     public Task<bool> ConfirmAsync(string title, string body, string confirm, string cancel, ConfirmKind kind = ConfirmKind.Normal)
     {
         Shown.Add($"confirm {title}");
         Kinds.Add(kind);
-        return Task.FromResult(Confirms);
+        return Answer?.Task ?? Task.FromResult(Confirms);
     }
 
     public Task ShowWarningsAsync(BackupWarnings warnings) => Show($"warnings {warnings.Total}");

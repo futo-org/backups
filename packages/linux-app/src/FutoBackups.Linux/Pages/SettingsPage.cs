@@ -87,6 +87,10 @@ public sealed class SettingsPage : IPage
 
     public Task SaveDraftsAsync() => drafts.LeaveAsync();
 
+    public Task CommitDraftsAsync() => drafts.CommitAllAsync();
+
+    public IReadOnlyList<string> UnsavedSettings() => drafts.Unsaved();
+
     public void Dispose()
     {
         bindings.Dispose();

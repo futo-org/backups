@@ -114,7 +114,7 @@ public class DialogViewModelTests
         var editor = new RetentionEditor(() => SnapshotRetention.Standard, retention =>
         {
             requested.Add(retention);
-            return Task.CompletedTask;
+            return Task.FromResult<string?>(null);
         });
 
         editor.Fields.Single(field => field.Field == RetentionField.Last).Draft = "lots";
@@ -122,6 +122,95 @@ public class DialogViewModelTests
 
         Assert.True(editor.Fields.Single(field => field.Field == RetentionField.Last).HasError);
         Assert.Empty(requested);
+    }
+
+    [Fact]
+    public async Task ResettingCustomRetentionRulesPutsTheSavedRulesBack()
+    {
+        var editor = new RetentionEditor(() => SnapshotRetention.Standard, _ => Task.FromResult<string?>(null));
+        var within = editor.Fields.Single(field => field.Field == RetentionField.Within);
+        var last = editor.Fields.Single(field => field.Field == RetentionField.Last);
+        Assert.False(editor.IsDirty);
+        Assert.False(editor.ResetCommand.CanExecute(null));
+
+        within.Draft = " 60d ";
+        Assert.False(editor.IsDirty);
+        last.Draft = "lots";
+        await editor.ApplyCommand.ExecuteAsync(null);
+
+        Assert.True(last.HasError);
+        Assert.True(editor.IsDirty);
+        Assert.True(editor.ResetCommand.CanExecute(null));
+
+        editor.ResetCommand.Execute(null);
+
+        Assert.Equal(("60d", string.Empty), (within.Draft, last.Draft));
+        Assert.False(last.HasError);
+        Assert.False(editor.IsDirty);
+        Assert.False(editor.ResetCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void SavedRulesWithSurroundingWhitespaceAreNotUnsaved()
+    {
+        var stored = new SnapshotRetention(new RetentionPolicy { KeepWithinDaily = " 7d " });
+        var editor = new RetentionEditor(() => stored, _ => Task.FromResult<string?>(null));
+        var daily = editor.Fields.Single(field => field.Field == RetentionField.Daily);
+        Assert.False(editor.IsDirty);
+
+        daily.Draft = "8d";
+        Assert.True(editor.IsDirty);
+
+        editor.ResetCommand.Execute(null);
+
+        Assert.False(editor.IsDirty);
+        Assert.False(editor.ResetCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task RetentionRulesThatWereNotAppliedStayUnsaved()
+    {
+        var editor = new RetentionEditor(() => SnapshotRetention.Standard, _ => Task.FromResult<string?>(null));
+        editor.Fields.Single(field => field.Field == RetentionField.Within).Draft = "7d";
+
+        await editor.ApplyCommand.ExecuteAsync(null);
+
+        Assert.False(editor.IsSaved);
+        Assert.False(editor.HasError);
+        Assert.True(editor.IsDirty);
+    }
+
+    [Fact]
+    public async Task ATextChangeIsUnsavedWhileItIsBeingWrittenAndAfterItFails()
+    {
+        var stored = "Office";
+        var reply = new TaskCompletionSource<string?>();
+        var setting = new TextSetting(() => stored, async text =>
+        {
+            var error = await reply.Task;
+            stored = error is null ? text : stored;
+            return error;
+        });
+        Assert.False(setting.IsUnsaved());
+
+        setting.Draft = "Study";
+        Assert.True(setting.IsUnsaved());
+        var applying = setting.ApplyCommand.ExecuteAsync(null);
+        setting.Draft = "Office";
+        Assert.True(setting.IsUnsaved());
+        setting.Draft = "Study";
+        reply.SetResult("refused");
+        await applying;
+
+        Assert.True(setting.IsUnsaved());
+        Assert.Equal(("Study", "refused"), (setting.Draft, setting.Error));
+
+        reply = new TaskCompletionSource<string?>();
+        reply.SetResult(null);
+        await setting.ApplyCommand.ExecuteAsync(null);
+
+        Assert.False(setting.IsUnsaved());
+        Assert.True(setting.IsSaved);
     }
 
     [Fact]

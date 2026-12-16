@@ -529,15 +529,27 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         UpdateConfig(config => config with { WaitingForConditionsSince = since });
     }
 
-    public void UpdateConfig(Func<AppConfig, AppConfig> change)
+    public string? UpdateConfig(Func<AppConfig, AppConfig> change, bool requireWrite = false)
     {
-        if (IsResetting && platform.Desktop.ConnectionType == DesktopPlatform.Linux.ConnectionType) return;
-        Config = change(Config);
-        SaveConfig();
+        if (IsResetting && platform.Desktop.ConnectionType == DesktopPlatform.Linux.ConnectionType)
+        {
+            return requireWrite ? Text.SettingsUnlinking : null;
+        }
+
+        var config = change(Config);
+        if (!requireWrite) Config = config;
+        var error = SaveConfig(requireWrite ? config : Config);
+        if (requireWrite)
+        {
+            if (error is not null) return error;
+            Config = config;
+        }
+
         OnPropertyChanged(nameof(Status));
+        return error;
     }
 
-    private void SaveConfig()
+    private string? SaveConfig(AppConfig config)
     {
         try
         {
@@ -551,11 +563,14 @@ public sealed partial class AppModel : ObservableObject, IDisposable
                 configNeedsMovingAside = false;
             }
 
-            store.Save(Config);
+            store.Save(config);
+            return null;
         }
         catch (Exception error)
         {
-            LastError = string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotSaveSettings, error.Message);
+            var message = string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotSaveSettings, error.Message);
+            LastError = message;
+            return message;
         }
     }
 
