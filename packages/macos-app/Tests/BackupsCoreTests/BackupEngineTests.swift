@@ -2772,3 +2772,51 @@ private func waitUntil(_ condition: () -> Bool, timeout: Duration = .seconds(5))
   #expect(proxy.networkChangeCount == 1)
   #expect(proxy.stopCount == 1)
 }
+
+private let paris = TimeZone(identifier: "Europe/Paris")!
+
+private func scheduleCalls(_ fixture: EngineFixture, _ engine: BackupEngine) async -> [APICall] {
+  await fixture.deliveredCalls(engine).filter {
+    if case .schedule = $0 { return true }
+    return false
+  }
+}
+
+@Test func reportScheduleSendsTheScheduleOnceUntilItChanges() async throws {
+  let fixture = makeFixture()
+  let engine = BackupEngine(environment: fixture.environment)
+  var config = testConfig()
+  await engine.reportSchedule(config: config, timeZone: paris)
+  await engine.reportSchedule(config: config, timeZone: paris)
+  config.schedule = .hourly
+  await engine.reportSchedule(config: config, timeZone: paris)
+  let daily = testConfig().scheduleReport(timeZone: paris)
+  let hourly = config.scheduleReport(timeZone: paris)
+  #expect(
+    await scheduleCalls(fixture, engine) == [
+      .schedule(repositoryId: "repo-1", report: daily), .schedule(repositoryId: "repo-1", report: hourly),
+    ])
+}
+
+@Test func reportScheduleSendsAgainAfterAFailure() async throws {
+  let fixture = makeFixture()
+  let engine = BackupEngine(environment: fixture.environment)
+  await fixture.api.setSubmitFailures(true)
+  await engine.reportSchedule(config: testConfig(), timeZone: paris)
+  await fixture.api.setSubmitFailures(false)
+  await engine.reportSchedule(config: testConfig(), timeZone: paris)
+  await engine.reportSchedule(config: testConfig(), timeZone: paris)
+  #expect(await scheduleCalls(fixture, engine).count == 2)
+}
+
+@Test func reportScheduleWaitsForARepositoryAndASession() async throws {
+  let signedOut = makeFixture(token: nil)
+  let signedOutEngine = BackupEngine(environment: signedOut.environment)
+  await signedOutEngine.reportSchedule(config: testConfig(), timeZone: paris)
+  #expect(await scheduleCalls(signedOut, signedOutEngine).isEmpty)
+
+  let fixture = makeFixture()
+  let engine = BackupEngine(environment: fixture.environment)
+  await engine.reportSchedule(config: testConfig(repositoryId: nil), timeZone: paris)
+  #expect(await scheduleCalls(fixture, engine).isEmpty)
+}

@@ -124,3 +124,18 @@ extension Schedule {
       matchingPolicy: .nextTime, direction: .forward)
   }
 }
+
+extension Schedule {
+  public var cronExpression: String? {
+    switch self {
+    case .manual:
+      nil
+    case .hourly:
+      "0 * * * *"
+    case .daily(let hour, let minute):
+      "\(minute) \(hour) * * *"
+    case .weekly(let weekday, let hour, let minute):
+      "\(minute) \(hour) * * \(weekday - 1)"
+    }
+  }
+}

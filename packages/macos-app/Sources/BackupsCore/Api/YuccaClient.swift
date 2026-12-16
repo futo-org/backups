@@ -122,6 +122,7 @@ public protocol YuccaRepositoryAPI: Sendable {
   func submitBackupEnd(repositoryId: String, status: BackupStatus, durationMs: Int) async throws
   func submitRepositorySize(repositoryId: String, sizeBytes: Int64) async throws
   func submitStructuredLog(_ log: StructuredLog) async throws
+  func reportSchedule(repositoryId: String, report: ScheduleReport) async throws
 }
 
 public struct YuccaClient: YuccaRepositoryAPI {
@@ -227,6 +228,11 @@ public struct YuccaClient: YuccaRepositoryAPI {
   public func submitStructuredLog(_ log: StructuredLog) async throws {
     let body = try encodeJSON(log)
     _ = try await send(method: "POST", path: "metrics/submit/log", body: body)
+  }
+
+  public func reportSchedule(repositoryId: String, report: ScheduleReport) async throws {
+    let body = try encodeJSON(report)
+    _ = try await send(method: "PUT", path: "repository/\(repositoryId)/schedule", body: body)
   }
 
   private func send(

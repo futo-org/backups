@@ -274,3 +274,16 @@ func unknownKindThrows(json: String) {
     _ = try JSONDecoder().decode(Schedule.self, from: Data(json.utf8))
   }
 }
+
+@Test(
+  "maps each schedule to the cron expression it runs on",
+  arguments: [
+    (Schedule.manual, nil),
+    (Schedule.hourly, "0 * * * *"),
+    (Schedule.daily(hour: 12, minute: 5), "5 12 * * *"),
+    (Schedule.weekly(weekday: sunday, hour: 3, minute: 30), "30 3 * * 0"),
+    (Schedule.weekly(weekday: 7, hour: 23, minute: 59), "59 23 * * 6"),
+  ] as [(Schedule, String?)])
+func cronExpression(schedule: Schedule, expected: String?) {
+  #expect(schedule.cronExpression == expected)
+}

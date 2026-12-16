@@ -8,6 +8,7 @@ enum APICall: Equatable {
   case start(repositoryId: String)
   case end(repositoryId: String, status: BackupStatus, durationMs: Int)
   case size(repositoryId: String, sizeBytes: Int64)
+  case schedule(repositoryId: String, report: ScheduleReport)
 }
 
 actor FakeAPI: YuccaRepositoryAPI {
@@ -78,6 +79,13 @@ actor FakeAPI: YuccaRepositoryAPI {
 
   func submitRepositorySize(repositoryId: String, sizeBytes: Int64) async throws {
     calls.append(.size(repositoryId: repositoryId, sizeBytes: sizeBytes))
+    if submitFailures {
+      throw APIError.submit
+    }
+  }
+
+  func reportSchedule(repositoryId: String, report: ScheduleReport) async throws {
+    calls.append(.schedule(repositoryId: repositoryId, report: report))
     if submitFailures {
       throw APIError.submit
     }

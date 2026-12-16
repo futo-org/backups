@@ -296,6 +296,7 @@ final class AppModel {
     guard engine != nil, hasSession, signedIn, !isMissingRecoveryKey, config.repositoryId != nil,
       !config.folders.isEmpty, operationTask == nil
     else { return showWaiting(for: []) }
+    reportSchedule()
     if config.scheduleReference == nil {
       config.scheduleAnchor = Date()
       saveConfig()
@@ -320,6 +321,12 @@ final class AppModel {
         ["unmet": .array(unmet.map { .string($0.telemetryName) })])
       backupNow(scheduled: true)
     }
+  }
+
+  private func reportSchedule() {
+    guard let engine else { return }
+    let config = config
+    Task { await engine.reportSchedule(config: config, timeZone: .current) }
   }
 
   private func showWaiting(for conditions: [BackupCondition]) {
