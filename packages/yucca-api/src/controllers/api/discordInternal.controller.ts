@@ -28,6 +28,7 @@ import {
   DiscordSupportModeDto,
   DiscordSupportModeEnableDto,
   DiscordSupportModeTicketListDto,
+  DiscordTesterListDto,
   DiscordTicketCreateDto,
   DiscordTicketDto,
   DiscordTicketListDto,
@@ -89,6 +90,17 @@ export class DiscordInternalController {
   @Post('/invites')
   createInvite(@Body() dto: DiscordInviteCreateDto): Promise<DiscordInviteCreatedDto> {
     return this.discord.createInvite(dto);
+  }
+
+  @Get('/testers/pending')
+  listPendingTesters(): Promise<DiscordTesterListDto> {
+    return this.discord.listPendingTesters();
+  }
+
+  @Put('/testers/:discordUserId/granted')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  markTesterRoleGranted(@Param('discordUserId') discordUserId: string): Promise<void> {
+    return this.discord.markTesterRoleGranted(discordUserId);
   }
 
   @Get('/users/:userId/summary')

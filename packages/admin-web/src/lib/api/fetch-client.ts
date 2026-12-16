@@ -439,6 +439,8 @@ export type TestingGroupDto = {
     flags: string[];
     /** Registered flags the group turns on right now */
     grantedFlags: string[];
+    /** Members with a linked Discord account get the tester role */
+    discordTesterRole: boolean;
     memberCount: number;
     createdAt: string;
     updatedAt: string;
@@ -451,6 +453,7 @@ export type TestingGroupCreateRequestDto = {
     description?: string | null;
     stage?: ("experimental" | "beta" | "ga" | null) | null;
     flags?: string[];
+    discordTesterRole?: boolean;
 };
 export type TestingGroupResponseDto = {
     group: TestingGroupDto;
@@ -486,6 +489,7 @@ export type TestingGroupUpdateRequestDto = {
     description?: string | null;
     stage?: ("experimental" | "beta" | "ga" | null) | null;
     flags?: string[];
+    discordTesterRole?: boolean;
 };
 export type TestingGroupMembersAddRequestDto = {
     userIds: string[];

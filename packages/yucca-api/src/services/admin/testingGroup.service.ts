@@ -64,6 +64,7 @@ export class TestingGroupService {
       this.testingGroups.create({
         name,
         description: dto.description?.trim() || null,
+        discordTesterRole: dto.discordTesterRole ?? false,
         ...scope,
       }),
     );
@@ -83,13 +84,16 @@ export class TestingGroupService {
       this.testingGroups.update(id, {
         name,
         description: dto.description === undefined ? current.description : dto.description?.trim() || null,
+        discordTesterRole: dto.discordTesterRole ?? current.discordTesterRole,
         ...scope,
       }),
     );
     if (!group) {
       throw new NotFoundException(`No testing group with id ${id}`);
     }
-    this.wideContext.assignContext({ testingGroup: { id, ...scope, updatedBy: auth.sub } });
+    this.wideContext.assignContext({
+      testingGroup: { id, ...scope, discordTesterRole: group.discordTesterRole, updatedBy: auth.sub },
+    });
     this.logger.info(`Testing group '${group.name}' updated by ${auth.sub}`);
     return { group: toGroupDto({ ...group, memberCount: await this.testingGroups.countMembers(id) }) };
   }
@@ -225,6 +229,7 @@ const toGroupDto = (group: TestingGroupRow): TestingGroupDto => ({
   grantedFlags: featureFlagDefs()
     .filter((flag) => testingGroupGrants(group, flag))
     .map((flag) => flag.key),
+  discordTesterRole: group.discordTesterRole,
   memberCount: Number(group.memberCount ?? 0),
   createdAt: group.createdAt,
   updatedAt: group.updatedAt,

@@ -1,0 +1,99 @@
+import { env } from 'src/env.js';
+import { Messages } from 'src/messages.js';
+import { TesterRoleService } from 'src/services/testerRole.service.js';
+import { Mocks, newMocks } from '../../test/mocks.js';
+
+const sentContent = (mocks: Mocks) => (mocks.discord.sendMessage.mock.calls[0][1] as { content: string }).content;
+
+describe(TesterRoleService.name, () => {
+  let sut: TesterRoleService;
+  let mocks: Mocks;
+
+  beforeEach(() => {
+    mocks = newMocks();
+    sut = new TesterRoleService(mocks.logger as never, mocks.discord as never, mocks.api as never);
+    env.INTERNAL_SECRET = 'internal-test-secret';
+    env.DISCORD_TESTER_ROLE_ID = 'tester-role';
+    env.DISCORD_TESTER_CHANNEL_ID = 'tester-channel';
+    mocks.discord.sendMessage.mockResolvedValue({ id: 'message-1' } as never);
+  });
+
+  it('does nothing without a tester role', async () => {
+    env.DISCORD_TESTER_ROLE_ID = '';
+
+    await sut.syncTesters();
+
+    expect(mocks.api.listPendingTesters).not.toHaveBeenCalled();
+  });
+
+  it('grants the role, welcomes the tester and records the grant', async () => {
+    mocks.api.listPendingTesters.mockResolvedValue(['111']);
+
+    await sut.syncTesters();
+
+    expect(mocks.discord.grantRoleToMember).toHaveBeenCalledWith('111', 'tester-role');
+    expect(mocks.discord.sendMessage).toHaveBeenCalledWith('tester-channel', {
+      content: expect.any(String),
+      allowedMentions: { users: ['111'], parse: [] },
+    });
+    expect(Messages.testerWelcomes.map((welcome) => welcome('<@111>'))).toContain(sentContent(mocks));
+    expect(mocks.api.markTesterRoleGranted).toHaveBeenCalledWith('111');
+  });
+
+  it('welcomes several new testers in one message', async () => {
+    mocks.api.listPendingTesters.mockResolvedValue(['111', '222', '333']);
+
+    await sut.syncTesters();
+
+    expect(mocks.discord.sendMessage).toHaveBeenCalledTimes(1);
+    expect(mocks.discord.sendMessage).toHaveBeenCalledWith('tester-channel', {
+      content: expect.any(String),
+      allowedMentions: { users: ['111', '222', '333'], parse: [] },
+    });
+    expect(Messages.testerGroupWelcomes.map((welcome) => welcome('<@111>, <@222>, and <@333>'))).toContain(
+      sentContent(mocks),
+    );
+  });
+
+  it('records a member who already had the role without welcoming them', async () => {
+    mocks.api.listPendingTesters.mockResolvedValue(['111']);
+    mocks.discord.grantRoleToMember.mockResolvedValue('already-granted');
+
+    await sut.syncTesters();
+
+    expect(mocks.discord.sendMessage).not.toHaveBeenCalled();
+    expect(mocks.api.markTesterRoleGranted).toHaveBeenCalledWith('111');
+  });
+
+  it('retries a tester who is not in the guild an hour later', async () => {
+    mocks.api.listPendingTesters.mockResolvedValue(['111']);
+    mocks.discord.grantRoleToMember.mockResolvedValue('not-member');
+
+    await sut.syncTesters();
+    await sut.syncTesters();
+
+    expect(mocks.discord.grantRoleToMember).toHaveBeenCalledTimes(1);
+    expect(mocks.api.markTesterRoleGranted).not.toHaveBeenCalled();
+    expect(mocks.discord.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('leaves the tester pending when granting fails', async () => {
+    mocks.api.listPendingTesters.mockResolvedValue(['111']);
+    mocks.discord.grantRoleToMember.mockRejectedValue(new Error('Missing Permissions'));
+
+    await sut.syncTesters();
+
+    expect(mocks.api.markTesterRoleGranted).not.toHaveBeenCalled();
+    expect(mocks.logger.warn).toHaveBeenCalled();
+  });
+
+  it('still records the grant when the tester channel is not configured', async () => {
+    env.DISCORD_TESTER_CHANNEL_ID = '';
+    mocks.api.listPendingTesters.mockResolvedValue(['111']);
+
+    await sut.syncTesters();
+
+    expect(mocks.discord.sendMessage).not.toHaveBeenCalled();
+    expect(mocks.api.markTesterRoleGranted).toHaveBeenCalledWith('111');
+  });
+});

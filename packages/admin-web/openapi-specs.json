@@ -4459,6 +4459,10 @@
             },
             "description": "Registered flags the group turns on right now"
           },
+          "discordTesterRole": {
+            "type": "boolean",
+            "description": "Members with a linked Discord account get the tester role"
+          },
           "memberCount": {
             "type": "number"
           },
@@ -4482,6 +4486,7 @@
           "stage",
           "flags",
           "grantedFlags",
+          "discordTesterRole",
           "memberCount",
           "createdAt",
           "updatedAt"
@@ -4530,6 +4535,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "discordTesterRole": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -4698,6 +4706,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "discordTesterRole": {
+            "type": "boolean"
           }
         }
       },

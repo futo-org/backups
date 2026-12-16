@@ -19,6 +19,7 @@ import {
   DiscordSupportModeDto,
   DiscordSupportModeEnableDto,
   DiscordSupportModeTicketListDto,
+  DiscordTesterListDto,
   DiscordTicketCreateDto,
   DiscordTicketDto,
   DiscordTicketListDto,
@@ -210,6 +211,15 @@ export class DiscordService {
 
   disableSupportMode(threadId: string): Promise<void> {
     return this.discord.revokeTicketFeature(threadId, FeatureFlags.supportLogStreaming.key);
+  }
+
+  async listPendingTesters(): Promise<DiscordTesterListDto> {
+    const discordUserIds = await this.discord.listPendingTesters();
+    return { items: discordUserIds.map((discordUserId) => ({ discordUserId })) };
+  }
+
+  markTesterRoleGranted(discordUserId: string): Promise<void> {
+    return this.discord.markTesterRoleGranted(discordUserId);
   }
 
   async getUserSummary(userId: string): Promise<DiscordUserSummaryDto> {

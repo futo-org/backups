@@ -403,6 +403,36 @@ export class DiscordRepository {
     });
   }
 
+  async listPendingTesters(): Promise<string[]> {
+    const testers = await this.db
+      .selectFrom('discordLinks')
+      .innerJoin('users', 'users.id', 'discordLinks.userId')
+      .select('discordLinks.discordUserId')
+      .where('discordLinks.testerRoleGrantedAt', 'is', null)
+      .where('users.disabled', '=', false)
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('testingGroupMembers')
+            .innerJoin('testingGroups', 'testingGroups.id', 'testingGroupMembers.testingGroupId')
+            .whereRef('testingGroupMembers.userId', '=', 'discordLinks.userId')
+            .where('testingGroups.discordTesterRole', '=', true),
+        ),
+      )
+      .orderBy('discordLinks.discordUserId')
+      .execute();
+    return testers.map(({ discordUserId }) => discordUserId);
+  }
+
+  async markTesterRoleGranted(discordUserId: string): Promise<void> {
+    await this.db
+      .updateTable('discordLinks')
+      .set({ testerRoleGrantedAt: new Date() })
+      .where('discordUserId', '=', discordUserId)
+      .where('testerRoleGrantedAt', 'is', null)
+      .execute();
+  }
+
   async listTicketFeatureGrants(flag: string): Promise<string[]> {
     const grants = await this.db
       .selectFrom('discordTicketFeatureGrants')

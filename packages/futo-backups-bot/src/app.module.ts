@@ -13,6 +13,7 @@ import { FreshdeskSyncService } from './services/freshdeskSync.service.js';
 import { InviteService } from './services/invite.service.js';
 import { SupportService } from './services/support.service.js';
 import { SweepService } from './services/sweep.service.js';
+import { TesterRoleService } from './services/testerRole.service.js';
 
 export const imports = [ScheduleModule.forRoot()];
 
@@ -28,6 +29,7 @@ export const providers = [
   InviteService,
   SupportService,
   SweepService,
+  TesterRoleService,
   { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
 ];
 

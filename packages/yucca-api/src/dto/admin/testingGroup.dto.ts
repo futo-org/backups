@@ -10,6 +10,7 @@ const TestingGroupSchema = z
     stage: z.enum(TESTING_GROUP_STAGES).nullable().describe('Grants every flag at this stage or a riper one'),
     flags: z.array(z.string()).describe('Flags granted on top of the stage'),
     grantedFlags: z.array(z.string()).describe('Registered flags the group turns on right now'),
+    discordTesterRole: z.boolean().describe('Members with a linked Discord account get the tester role'),
     memberCount: z.number(),
     createdAt: isoDatetimeToDate,
     updatedAt: isoDatetimeToDate,
@@ -59,6 +60,7 @@ const TestingGroupGetResponseSchema = z
 const scopeFields = {
   stage: z.enum(TESTING_GROUP_STAGES).nullable().optional(),
   flags: z.array(z.string()).max(100).optional(),
+  discordTesterRole: z.boolean().optional(),
 };
 
 const TestingGroupCreateRequestSchema = z

@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 const INVITE_BATCH_LOOKUP_TIMEOUT_MS = 10_000;
 const SUPPORT_MODE_TIMEOUT_MS = 10_000;
+const TESTER_LIST_TIMEOUT_MS = 10_000;
 
 const linkRequestCreatedSchema = z.object({
   code: z.string(),
@@ -73,6 +74,10 @@ const supportModeSchema = z.object({
 
 const supportModeTicketListSchema = z.object({
   items: z.array(z.object({ threadId: z.string() })),
+});
+
+const testerListSchema = z.object({
+  items: z.array(z.object({ discordUserId: z.string() })),
 });
 
 const ticketMappingListSchema = z.object({
@@ -203,6 +208,27 @@ export class YuccaApiRepository {
       throw new Error(`Unexpected invite conflict: ${message}`);
     }
     return { status: 'ok', ...inviteCreatedSchema.parse(await response.json()) };
+  }
+
+  async listPendingTesters(): Promise<string[]> {
+    const response = await this.request(
+      'GET',
+      '/api/internal/discord/testers/pending',
+      undefined,
+      [],
+      AbortSignal.timeout(TESTER_LIST_TIMEOUT_MS),
+    );
+    return testerListSchema.parse(await response.json()).items.map(({ discordUserId }) => discordUserId);
+  }
+
+  async markTesterRoleGranted(discordUserId: string): Promise<void> {
+    await this.request(
+      'PUT',
+      `/api/internal/discord/testers/${encodeURIComponent(discordUserId)}/granted`,
+      undefined,
+      [],
+      AbortSignal.timeout(TESTER_LIST_TIMEOUT_MS),
+    );
   }
 
   async getUserSummary(userId: string): Promise<UserSummary> {

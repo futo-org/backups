@@ -142,6 +142,10 @@ const DiscordSupportModeTicketListSchema = z
   .object({ items: z.array(z.object({ threadId: z.string() })) })
   .meta({ id: 'DiscordSupportModeTicketListDto' });
 
+const DiscordTesterListSchema = z
+  .object({ items: z.array(z.object({ discordUserId: z.string() })) })
+  .meta({ id: 'DiscordTesterListDto' });
+
 const DiscordUserSummarySchema = z
   .object({
     id: z.string(),
@@ -174,4 +178,5 @@ export class DiscordTicketListDto extends createZodDto(DiscordTicketListSchema) 
 export class DiscordSupportModeEnableDto extends createZodDto(DiscordSupportModeEnableSchema) {}
 export class DiscordSupportModeDto extends createZodDto(DiscordSupportModeSchema) {}
 export class DiscordSupportModeTicketListDto extends createZodDto(DiscordSupportModeTicketListSchema) {}
+export class DiscordTesterListDto extends createZodDto(DiscordTesterListSchema) {}
 export class DiscordUserSummaryDto extends createZodDto(DiscordUserSummarySchema) {}

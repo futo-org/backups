@@ -30,6 +30,7 @@ import {
 import { TranscriptMessage } from 'src/utils/transcript.js';
 
 const THREAD_AUTO_ARCHIVE_MINUTES = 10_080;
+const UNKNOWN_MEMBER = 10_007;
 const CANNOT_MESSAGE_USER = 50_007;
 const MISSING_PERMISSIONS = 50_013;
 const MAX_MESSAGE_LENGTH = 2000;
@@ -39,6 +40,7 @@ const TICKET_CONTEXT_SCAN_LIMIT = 500;
 const MESSAGE_FETCH_LIMIT = 100;
 
 export type TicketOpening = { discordUserId: string; description: string };
+export type RoleGrant = 'granted' | 'already-granted' | 'not-member';
 
 export class TicketAttachmentPermissionError extends Error {
   override name = TicketAttachmentPermissionError.name;
@@ -168,6 +170,24 @@ export class DiscordRepository {
     const guild = await this.guild();
     const member = await guild.members.fetch(discordUserId);
     await member.roles.add(roleId);
+  }
+
+  async grantRoleToMember(discordUserId: string, roleId: string): Promise<RoleGrant> {
+    const guild = await this.guild();
+    const member = await guild.members.fetch({ user: discordUserId, force: true }).catch((error: unknown) => {
+      if (error instanceof DiscordAPIError && error.code === UNKNOWN_MEMBER) {
+        return null;
+      }
+      throw error;
+    });
+    if (!member) {
+      return 'not-member';
+    }
+    if (member.roles.cache.has(roleId)) {
+      return 'already-granted';
+    }
+    await member.roles.add(roleId);
+    return 'granted';
   }
 
   async ensurePinnedMessage(channelId: string, message: MessageCreateOptions, buttonId: string): Promise<void> {

@@ -84,6 +84,11 @@ Early adopters and experimental testers are managed in admin-web under
   past the allowlist or an invite code. A join takes a row lock on the link, so
   concurrent joins cannot overshoot `maxUses`, and joining a group you are
   already in does not use up the link.
+- **Discord tester role** — on a group with it turned on, futo-backups-bot gives
+  members with a linked Discord account the `DISCORD_TESTER_ROLE_ID` role within
+  a minute and welcomes them in `DISCORD_TESTER_CHANNEL_ID`. The grant is
+  recorded on `discordLinks.testerRoleGrantedAt`, so each user is welcomed once;
+  the bot never removes the role.
 
 ## The boundary rule (why this isn't a config junk drawer)
 
