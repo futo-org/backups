@@ -21,6 +21,10 @@ msgstr ""
 msgid "{0} {1}-months"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+msgid "{0} for {1} included"
+msgstr ""
+
 #: ../../web/src/routes/family/join/+page.svelte
 msgid "{0} invited you to their FUTO Backups family. They will pay for the storage your backups use."
 msgstr ""
@@ -3746,8 +3750,8 @@ msgstr ""
 #~ msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/PricingCard.svelte
-msgid "Starts at {0} / {1}"
-msgstr ""
+#~ msgid "Starts at {0} / {1}"
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "Statements"
