@@ -75,8 +75,17 @@ public sealed record Schedule(
         ScheduleKind.Hourly => "0 * * * *",
         ScheduleKind.Daily => string.Create(CultureInfo.InvariantCulture, $"{Minute} {Hour} * * *"),
         ScheduleKind.Weekly => string.Create(CultureInfo.InvariantCulture, $"{Minute} {Hour} * * {(int)Weekday}"),
-        _ => Cron?.Trim(),
+        _ => Cron is { } cron ? PortableCron(cron) : null,
     };
+
+    private static string? PortableCron(string cron)
+    {
+        var fields = cron.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(field => field == "?" ? "*" : field).ToArray();
+        if (fields.Length != 5) return null;
+        var (dayOfMonth, dayOfWeek) = (fields[2], fields[4]);
+        if (dayOfMonth.IndexOfAny(['L', 'W']) >= 0 || dayOfWeek.IndexOfAny(['L', '#']) >= 0) return null;
+        return dayOfMonth != "*" && dayOfWeek != "*" ? null : string.Join(' ', fields);
+    }
 
     private string TimeText => Format.Time(DateTimeOffset.Now.Date.AddHours(Hour).AddMinutes(Minute));
 

@@ -29,7 +29,9 @@ public sealed partial class BackupEngine : IBackupEngine
     private ISupportLogSink? support;
     private bool? futoRestic;
     private IResticProxyHandle? liveProxy;
+    private Task scheduleReports = Task.CompletedTask;
     private ReportedSchedule? reportedSchedule;
+    private ReportedSchedule? latestSchedule;
 
     private sealed record ReportedSchedule(Uri ServerUrl, string RepositoryId, ScheduleReport Report);
 
@@ -66,20 +68,31 @@ public sealed partial class BackupEngine : IBackupEngine
         }
     }
 
-    public async Task ReportScheduleAsync(AppConfig config, TimeZoneInfo zone, CancellationToken cancellation = default)
+    public Task ReportScheduleAsync(AppConfig config, TimeZoneInfo zone, CancellationToken cancellation = default)
     {
-        if (config.RepositoryId is not { } repositoryId || Environment.Secrets.Get(SecretKey.AccessToken) is not { } token || ScheduleReport.For(config, zone) is not { } report) return;
-        var reported = new ReportedSchedule(config.ServerUrl, repositoryId, report);
+        if (config.RepositoryId is not { } repositoryId || ScheduleReport.For(config, zone) is not { } report) return Task.CompletedTask;
         lock (gate)
         {
-            if (reported == reportedSchedule) return;
+            latestSchedule = new ReportedSchedule(config.ServerUrl, repositoryId, report);
+            return scheduleReports = ReportLatestScheduleAfterAsync(scheduleReports, cancellation);
+        }
+    }
+
+    private async Task ReportLatestScheduleAfterAsync(Task previous, CancellationToken cancellation)
+    {
+        await Task.WhenAny(previous);
+        ReportedSchedule? latest;
+        lock (gate)
+        {
+            latest = latestSchedule;
         }
 
-        var server = await ServerInfoAsync(config.ServerUrl, cancellation);
-        await Environment.MakeApi(server.ApiRoot, token).ReportScheduleAsync(repositoryId, report, cancellation);
+        if (latest is null || latest == reportedSchedule || Environment.Secrets.Get(SecretKey.AccessToken) is not { } token) return;
+        var server = await ServerInfoAsync(latest.ServerUrl, cancellation);
+        await Environment.MakeApi(server.ApiRoot, token).ReportScheduleAsync(latest.RepositoryId, latest.Report, cancellation);
         lock (gate)
         {
-            reportedSchedule = reported;
+            reportedSchedule = latest;
         }
     }
 

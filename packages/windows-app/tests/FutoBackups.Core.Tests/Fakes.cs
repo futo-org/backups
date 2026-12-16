@@ -145,11 +145,13 @@ public sealed class FakeApi : IYuccaRepositoryApi
 
     public bool FailSchedules { get; set; }
 
-    public Task ReportScheduleAsync(string repositoryId, ScheduleReport report, CancellationToken cancellation = default)
+    public TaskCompletionSource? HoldSchedules { get; set; }
+
+    public async Task ReportScheduleAsync(string repositoryId, ScheduleReport report, CancellationToken cancellation = default)
     {
-        if (FailSchedules) return Task.FromException(new HttpRequestException("unreachable"));
+        if (HoldSchedules is { } hold) await hold.Task;
+        if (FailSchedules) throw new HttpRequestException("unreachable");
         Schedules.Add((repositoryId, report));
-        return Task.CompletedTask;
     }
 }
 

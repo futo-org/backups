@@ -171,6 +171,12 @@ public class ScheduleTests
         { Schedule.Weekly(DayOfWeek.Sunday, 3, 30), "30 3 * * 0" },
         { Schedule.Weekly(DayOfWeek.Saturday, 23, 59), "59 23 * * 6" },
         { Schedule.Custom(" 17 4 * * 4 "), "17 4 * * 4" },
+        { Schedule.Custom("0 3 ? * MON-FRI"), "0 3 * * MON-FRI" },
+        { Schedule.Custom("0 0 13 * 5"), null },
+        { Schedule.Custom("0 0 L * *"), null },
+        { Schedule.Custom("0 0 15W * *"), null },
+        { Schedule.Custom("0 0 * * 5L"), null },
+        { Schedule.Custom("0 0 * * FRI#2"), null },
     };
 
     [Theory]

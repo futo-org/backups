@@ -448,6 +448,23 @@ public class BackupEngineTests
     }
 
     [Fact]
+    public async Task OverlappingReportsLeaveTheLatestScheduleOnTheServer()
+    {
+        var fixture = new EngineFixture();
+        var config = EngineFixture.Config;
+        var hold = new TaskCompletionSource();
+        fixture.Api.HoldSchedules = hold;
+
+        var first = fixture.Engine.ReportScheduleAsync(config, Paris, TestContext.Current.CancellationToken);
+        var second = fixture.Engine.ReportScheduleAsync(config with { SchedulePaused = true }, Paris, TestContext.Current.CancellationToken);
+        hold.SetResult();
+        await Task.WhenAll(first, second);
+        await fixture.Engine.ReportScheduleAsync(config with { SchedulePaused = true }, Paris, TestContext.Current.CancellationToken);
+
+        Assert.Equal([false, true], fixture.Api.Schedules.Select(schedule => schedule.Report.Paused));
+    }
+
+    [Fact]
     public async Task ReportsTheScheduleAgainAfterAFailure()
     {
         var fixture = new EngineFixture();
