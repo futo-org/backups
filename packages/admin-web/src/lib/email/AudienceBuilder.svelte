@@ -9,16 +9,10 @@
     type FeatureFlagDefDto,
     type UserDto,
   } from '$lib/api/fetch-client';
-  import {
-    connectionTypes,
-    isAudienceEmpty,
-    isValidEmail,
-    parseEmails,
-    type Audience,
-    type ConnectionType,
-  } from '$lib/email/audience';
+  import { isAudienceEmpty, isValidEmail, parseEmails, type Audience, type ConnectionType } from '$lib/email/audience';
   import { formatNumber } from '$lib/utils/format';
   import { errorMessage, handleError } from '$lib/utils/handle-error';
+  import { ConnectionTypes } from '@common/server/connections';
   import {
     Alert,
     Badge,
@@ -201,7 +195,7 @@
     </Field>
     <Field label="Users with a connection of type">
       <MultiSelect
-        options={connectionTypes.map((type) => ({ value: type, label: type }))}
+        options={ConnectionTypes.map((type) => ({ value: type, label: type }))}
         values={audience.connectionTypes}
         onChange={(values: string[]) => (audience.connectionTypes = values as ConnectionType[])}
         placeholder="Any type"

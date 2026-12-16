@@ -15,6 +15,7 @@
   import { CursorList } from '$lib/utils/cursor-list.svelte';
   import { formatBytes, formatDateTime, formatRelative } from '$lib/utils/format';
   import { pickParam, setSearchParams } from '$lib/utils/search-params';
+  import { ConnectionTypes } from '@common/server/connections';
   import {
     Badge,
     Button,
@@ -41,7 +42,6 @@
   const SEARCH_DEBOUNCE_MS = 300;
   const ANY = 'any';
 
-  const connectionTypes = ['immich', 'standalone', 'restic', 'macos', 'windows', 'linux'] as const;
   const statuses = ['complete', 'warn', 'failed', 'incomplete', 'cancelled', 'skipped', 'none'] as const;
   const wormValues = ['true', 'false'] as const;
   const sortOptions = [
@@ -58,7 +58,7 @@
   const params = $derived(page.url.searchParams);
   const userId = $derived(params.get('userId') ?? undefined);
   const urlQuery = $derived((params.get('q') ?? '').trim());
-  const connectionType = $derived(pickParam(params.get('connectionType'), connectionTypes));
+  const connectionType = $derived(pickParam(params.get('connectionType'), ConnectionTypes));
   const siteCode = $derived(params.get('siteCode') || undefined);
   const status = $derived(pickParam(params.get('status'), statuses));
   const worm = $derived(pickParam(params.get('worm'), wormValues));
@@ -163,7 +163,7 @@
   <div class="w-40">
     <Select
       title="Connection type"
-      options={[{ value: ANY, label: 'Any type' }, ...connectionTypes.map((value) => ({ value }))]}
+      options={[{ value: ANY, label: 'Any type' }, ...ConnectionTypes.map((value) => ({ value }))]}
       value={connectionType ?? ANY}
       onChange={setFilter('connectionType')}
     />

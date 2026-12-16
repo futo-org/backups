@@ -7,6 +7,7 @@
     type UserDto,
   } from '$lib/api/fetch-client';
   import { handleError } from '$lib/utils/handle-error';
+  import { ConnectionTypes } from '@common/server/connections';
   import { Field, FormModal, Input, ListButton, Select, Switch, Text } from '@immich/ui';
   import { mdiDatabasePlusOutline, mdiMagnify } from '@mdi/js';
   import { onDestroy, untrack } from 'svelte';
@@ -21,8 +22,6 @@
   const { userId: initialUserId, onClose }: Props = $props();
 
   const SEARCH_DEBOUNCE_MS = 300;
-
-  const connectionTypes: ConnectionType[] = ['restic', 'immich', 'standalone', 'macos', 'windows', 'linux'];
 
   let name = $state('');
   let ownerId = $state(untrack(() => initialUserId ?? ''));
@@ -141,7 +140,7 @@
         label="Connection type"
         description="The repository joins the owner's existing connection of this type, which is created if missing."
       >
-        <Select bind:value={connectionType} options={connectionTypes} />
+        <Select bind:value={connectionType} options={[...ConnectionTypes]} />
       </Field>
     {/if}
 
