@@ -167,6 +167,9 @@ const BillingSchema = z
       .describe(
         "Backups this user pays for, or must pay for to keep, including their family members'. 0 when someone else pays.",
       ),
+    billableBytes: z
+      .int()
+      .describe("Storage this user pays for now, in bytes, including their family members'. 0 when someone else pays."),
     payer: z
       .object({
         name: z.string(),

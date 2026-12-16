@@ -2207,6 +2207,24 @@ describe('Billing (e2e)', () => {
         expect(member.body).toMatchObject({ activeBackups: 0 });
       });
 
+      it('sums the storage the owner pays for now, and none for a member', async () => {
+        const [owned, members, others] = await Promise.all(
+          [userId, memberId, otherId].map((id) =>
+            db.selectFrom('connections').select('id').where('userId', '=', id).executeTakeFirstOrThrow(),
+          ),
+        );
+        await testUtils.setConnectionBillableBytes(owned.id, 100);
+        await testUtils.setConnectionBillableBytes(members.id, 50);
+        await testUtils.setConnectionBillableBytes(others.id, 25);
+        expect(await getBilling()).toMatchObject({ billableBytes: 100 });
+
+        await testUtils.joinFamily(memberId, userId);
+
+        expect(await getBilling()).toMatchObject({ billableBytes: 150 });
+        const member = await request(app.getHttpServer()).get('/api/billing').set('Cookie', memberCookie).expect(200);
+        expect(member.body).toMatchObject({ billableBytes: 0 });
+      });
+
       it('bills the owner for the highest total its members reached together', async () => {
         await testUtils.createFamilyStay(memberId, userId, longAgo);
         await store(userId, [

@@ -49,9 +49,21 @@ msgstr "{0} pays for your storage."
 msgid "{0} pays for your storage. Your backups stay encrypted with your own key, and nobody else in the family can see them."
 msgstr "{0} pays for your storage. Your backups stay encrypted with your own key, and nobody else in the family can see them."
 
+#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+msgid "{0} per month"
+msgstr "{0} per month"
+
+#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+msgid "{0} per TB"
+msgstr "{0} per TB"
+
+#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+msgid "{0} per TB after that"
+msgstr "{0} per TB after that"
+
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "{0} per TB-month"
-msgstr "{0} per TB-month"
+#~ msgid "{0} per TB-month"
+#~ msgstr "{0} per TB-month"
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #~ msgid "{0} per TiB-month"
@@ -349,8 +361,8 @@ msgid "A payment failed, so we paused your backups and restores. Your data is ke
 msgstr "A payment failed, so we paused your backups and restores. Your data is kept for {0} days without payment. Update your payment details to resume."
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "A period in which you store anything is charged for at least #."
-msgstr "A period in which you store anything is charged for at least #."
+#~ msgid "A period in which you store anything is charged for at least #."
+#~ msgstr "A period in which you store anything is charged for at least #."
 
 #: src/lib/services/job.service.ts
 msgid "About {duration} remaining"
@@ -779,6 +791,10 @@ msgstr "Billable storage"
 msgid "billed"
 msgstr "billed"
 
+#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+msgid "Billed monthly, per MB"
+msgstr "Billed monthly, per MB"
+
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #: ../../web/src/routes/dashboard/billing/usage/+page.svelte
@@ -877,11 +893,11 @@ msgid "Cancel restore"
 msgstr "Cancel restore"
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: ../../web/src/routes/dashboard/billing/CancelSubscriptionModal.svelte
 msgid "Cancel subscription"
 msgstr "Cancel subscription"
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: ../../web/src/routes/dashboard/billing/CancelSubscriptionModal.svelte
 msgid "Cancel subscription?"
 msgstr "Cancel subscription?"
 
@@ -990,6 +1006,7 @@ msgstr "Clients using the current secret will stop working until they are given 
 msgid "Clients will no longer be able to reach this endpoint. Its repository and the data in it stay in your FUTO Backups account."
 msgstr "Clients will no longer be able to reach this endpoint. Its repository and the data in it stay in your FUTO Backups account."
 
+#: ../../web/src/routes/dashboard/billing/CancelSubscriptionModal.svelte
 #: src/lib/components/onboarding/dialogs/BackupsRecoveryKeyModal.svelte
 msgid "Close"
 msgstr "Close"
@@ -1415,16 +1432,16 @@ msgid "Duration: {duration}"
 msgstr "Duration: {duration}"
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "Each day adds its share of a month: keeping 1 TB for a whole month (30.44 days on average) is 1 TB-month."
-msgstr "Each day adds its share of a month: keeping 1 TB for a whole month (30.44 days on average) is 1 TB-month."
+#~ msgid "Each day adds its share of a month: keeping 1 TB for a whole month (30.44 days on average) is 1 TB-month."
+#~ msgstr "Each day adds its share of a month: keeping 1 TB for a whole month (30.44 days on average) is 1 TB-month."
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #~ msgid "Each day adds its share of a month: keeping 1 TiB for a whole month (30.44 days on average) is 1 TiB-month."
 #~ msgstr "Each day adds its share of a month: keeping 1 TiB for a whole month (30.44 days on average) is 1 TiB-month."
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "Each day, we count the most storage your backups used that day, after deduplication and compression. If you pay for a family, their backups count too."
-msgstr "Each day, we count the most storage your backups used that day, after deduplication and compression. If you pay for a family, their backups count too."
+#~ msgid "Each day, we count the most storage your backups used that day, after deduplication and compression. If you pay for a family, their backups count too."
+#~ msgstr "Each day, we count the most storage your backups used that day, after deduplication and compression. If you pay for a family, their backups count too."
 
 #: src/lib/components/schedules/dialogs/ConfigureScheduleModal.svelte
 msgid "Edit {name}"
@@ -1502,9 +1519,21 @@ msgstr "Enter your recovery key to confirm you saved it correctly."
 #~ msgid "Estimated"
 #~ msgstr "Estimated"
 
+#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+msgid "Estimated {0} per month"
+msgstr "Estimated {0} per month"
+
 #: src/lib/components/dashboard/DashboardTotalStored.svelte
 #~ msgid "Estimated {size}"
 #~ msgstr "Estimated {size}"
+
+#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+msgid "Estimated cost"
+msgstr "Estimated cost"
+
+#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+msgid "Estimated size"
+msgstr "Estimated size"
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "Estimated so far"
@@ -1519,8 +1548,8 @@ msgid "Everything added or changed since {date} will be lost."
 msgstr "Everything added or changed since {date} will be lost."
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "Except for Immich, each object stored in a backup counts as at least 1 MB. Backups pack your files into larger objects, so this rarely adds anything."
-msgstr "Except for Immich, each object stored in a backup counts as at least 1 MB. Backups pack your files into larger objects, so this rarely adds anything."
+#~ msgid "Except for Immich, each object stored in a backup counts as at least 1 MB. Backups pack your files into larger objects, so this rarely adds anything."
+#~ msgstr "Except for Immich, each object stored in a backup counts as at least 1 MB. Backups pack your files into larger objects, so this rarely adds anything."
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #~ msgid "Except for Immich, each object stored in a backup counts as at least 1 MiB. Backups pack your files into larger objects, so this rarely adds anything."
@@ -1803,6 +1832,10 @@ msgstr "Finished, but reported problems such as skipped files."
 msgid "Fix payment details"
 msgstr "Fix payment details"
 
+#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+msgid "For the {0} you store now"
+msgstr "For the {0} you store now"
+
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 msgid "Found a bug? Let us know through Discord or the public GitHub issue tracker."
 msgstr "Found a bug? Let us know through Discord or the public GitHub issue tracker."
@@ -1999,8 +2032,8 @@ msgid "How this backup is labelled across FUTO Backups."
 msgstr "How this backup is labelled across FUTO Backups."
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "How your bill is calculated"
-msgstr "How your bill is calculated"
+#~ msgid "How your bill is calculated"
+#~ msgstr "How your bill is calculated"
 
 #: src/lib/components/onboarding/steps/OnboardingStep3SaveRecoveryKey.svelte
 msgid "I saved my recovery key somewhere safe."
@@ -2019,8 +2052,8 @@ msgid "ID {id}"
 msgstr "ID {id}"
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "If a bill comes to less than {0}, we don't charge it yet and carry the usage to the next period. We always charge the period your subscription ends in."
-msgstr "If a bill comes to less than {0}, we don't charge it yet and carry the usage to the next period. We always charge the period your subscription ends in."
+#~ msgid "If a bill comes to less than {0}, we don't charge it yet and carry the usage to the next period. We always charge the period your subscription ends in."
+#~ msgstr "If a bill comes to less than {0}, we don't charge it yet and carry the usage to the next period. We always charge the period your subscription ends in."
 
 #: src/lib/components/integrations/immich/ImmichDatabaseDumpAlert.svelte
 #~ msgid "Ignore"
@@ -2961,7 +2994,7 @@ msgstr "Preview"
 msgid "Previous page"
 msgstr "Previous page"
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
 msgid "Pricing"
 msgstr "Pricing"
 
@@ -3712,6 +3745,10 @@ msgstr "Started {date}"
 #~ msgid "Started backup"
 #~ msgstr "Started backup"
 
+#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+msgid "Starts at {0} / {1}"
+msgstr "Starts at {0} / {1}"
+
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "Statements"
 msgstr "Statements"
@@ -4105,7 +4142,7 @@ msgstr "Thursday"
 #~ msgid "Times are in {tz}."
 #~ msgstr "Times are in {tz}."
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: ../../web/src/routes/dashboard/billing/CancelSubscriptionModal.svelte
 msgid "To avoid extra charges, stop and delete your backups."
 msgstr "To avoid extra charges, stop and delete your backups."
 
@@ -4616,8 +4653,8 @@ msgid "Your backups stay yours: they are encrypted with a key only you control, 
 msgstr "Your backups stay yours: they are encrypted with a key only you control, and nobody else in the family can see them."
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "Your bill is your usage in TB-months multiplied by the price."
-msgstr "Your bill is your usage in TB-months multiplied by the price."
+#~ msgid "Your bill is your usage in TB-months multiplied by the price."
+#~ msgstr "Your bill is your usage in TB-months multiplied by the price."
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #~ msgid "Your bill is your usage in TiB-months multiplied by the price."
@@ -4739,6 +4776,6 @@ msgstr "Your subscription is active. Finish setup to create your recovery key an
 #~ msgid "Your subscription is paused, so your backups and restores have stopped. Your data is kept for {0} days without payment. Manage your subscription to resume."
 #~ msgstr "Your subscription is paused, so your backups and restores have stopped. Your data is kept for {0} days without payment. Manage your subscription to resume."
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: ../../web/src/routes/dashboard/billing/CancelSubscriptionModal.svelte
 msgid "Your subscription stays active until the end of this billing period."
 msgstr "Your subscription stays active until the end of this billing period."

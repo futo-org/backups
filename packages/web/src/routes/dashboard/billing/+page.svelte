@@ -42,17 +42,14 @@
   import FormatStorageMonths from "$lib/components/FormatStorageMonths.svelte";
   import { useBilling } from "$lib/services/billing.service";
   import { FUTO_PAYMENTS_URL, PRIVACY_URL, TERMS_URL } from "$lib/constants";
-  import {
-    formatDate,
-    formatMoney,
-    formatShortDate,
-    formatUnitPrice,
-  } from "$lib/utils/format";
+  import { formatDate, formatMoney, formatShortDate } from "$lib/utils/format";
   import { handleError } from "$lib/utils/handle-error";
   import { mdiCreditCardOutline, mdiDownload, mdiOpenInNew } from "@mdi/js";
   import { onMount, untrack } from "svelte";
   import { plural, T, t } from "svelte-i18n-lingui";
+  import CancelSubscriptionModal from "./CancelSubscriptionModal.svelte";
   import PaymentForm from "./PaymentForm.svelte";
+  import PricingCard from "./PricingCard.svelte";
 
   type Action =
     "subscribe" | "manage" | "fixPayment" | "retry" | "keep" | "cancel";
@@ -76,6 +73,15 @@
   const isOpen = $derived(
     billing.status === "active" ||
       (!billing.payer && billing.inactiveReason === "payment_failed"),
+  );
+
+  const price = $derived(
+    !billing.payer && billing.pricePerTerabyteMonth && billing.currency
+      ? {
+          pricePerTerabyteMonth: billing.pricePerTerabyteMonth,
+          currency: billing.currency,
+        }
+      : null,
   );
 
   const isPaymentFailing = $derived(
@@ -243,12 +249,7 @@
   });
 
   const onCancel = async () => {
-    const confirmed = await modalManager.showDialog({
-      title: $t`Cancel subscription?`,
-      prompt: cancelPrompt,
-      confirmText: $t`Cancel subscription`,
-      confirmColor: "danger",
-    });
+    const confirmed = await modalManager.show(CancelSubscriptionModal, {});
 
     if (!confirmed) {
       return;
@@ -274,84 +275,6 @@
         >{$t`Fix payment details`}</Button
       >
     </div>
-  {/if}
-{/snippet}
-
-{#snippet cancelPrompt()}
-  <p>
-    {$t`Your subscription stays active until the end of this billing period.`}
-    <strong>{$t`To avoid extra charges, stop and delete your backups.`}</strong>
-  </p>
-{/snippet}
-
-{#snippet pricing()}
-  {#if !billing.payer && billing.pricePerTerabyteMonth && billing.currency}
-    <Card>
-      <CardHeader>
-        <CardTitle>{$t`Pricing`}</CardTitle>
-      </CardHeader>
-      <CardBody>
-        <Stack gap={4}>
-          <Text fontWeight="bold" class="text-3xl"
-            >{$t`${formatUnitPrice(billing.pricePerTerabyteMonth, billing.currency)} per TB-month`}</Text
-          >
-          <Stack gap={2}>
-            <Heading tag="h2" size="tiny"
-              >{$t`How your bill is calculated`}</Heading
-            >
-            <ol class="list-decimal space-y-2 ps-6">
-              <li>
-                <Text
-                  >{$t`Each day, we count the most storage your backups used that day, after deduplication and compression. If you pay for a family, their backups count too.`}</Text
-                >
-              </li>
-              <li>
-                <Text
-                  >{$t`Except for Immich, each object stored in a backup counts as at least 1 MB. Backups pack your files into larger objects, so this rarely adds anything.`}</Text
-                >
-              </li>
-              <li>
-                <Text
-                  >{$t`Each day adds its share of a month: keeping 1 TB for a whole month (30.44 days on average) is 1 TB-month.`}</Text
-                >
-              </li>
-              {#if billing.minimumMegabyteMonths > 0}
-                <li>
-                  <Text
-                    ><T
-                      msg="A period in which you store anything is charged for at least #."
-                      ><FormatStorageMonths
-                        megabyteMonths={billing.minimumMegabyteMonths}
-                      /></T
-                    ></Text
-                  >
-                </li>
-              {/if}
-              {#if billing.minimumMegabyteMonths > 0 && billing.minimumMegabyteMonthsCharge !== null}
-                <li>
-                  <Text
-                    >{$t`That minimum costs ${formatMoney(billing.minimumMegabyteMonthsCharge, billing.currency)}. Usage above it costs the price per TB-month.`}</Text
-                  >
-                </li>
-              {:else}
-                <li>
-                  <Text
-                    >{$t`Your bill is your usage in TB-months multiplied by the price.`}</Text
-                  >
-                </li>
-              {/if}
-              {#if billing.minimumCharge}
-                <li>
-                  <Text
-                    >{$t`If a bill comes to less than ${formatMoney(billing.minimumCharge, billing.currency)}, we don't charge it yet and carry the usage to the next period. We always charge the period your subscription ends in.`}</Text
-                  >
-                </li>
-              {/if}
-            </ol>
-          </Stack>
-        </Stack>
-      </CardBody>
-    </Card>
   {/if}
 {/snippet}
 
@@ -446,120 +369,7 @@
       </Alert>
     {/if}
 
-    {#if newCard && isPaymentFailing}
-      <Card>
-        <CardHeader>
-          <CardTitle>{$t`New card`}</CardTitle>
-        </CardHeader>
-        <CardBody>
-          <PaymentForm
-            {...newCard}
-            countryName={nameOf(newCard.country)}
-            submitLabel={$t`Pay and save card`}
-            note={$t`We charge your overdue payment to this card now, and use it for future payments.`}
-            onCard={onNewCard}
-            onPaid={onCardReplaced}
-          />
-        </CardBody>
-      </Card>
-    {/if}
-
-    {#if isOpen}
-      <Card>
-        <CardHeader>
-          <CardTitle>{$t`This period`}</CardTitle>
-          {#if billing.currentPeriodStart && billing.currentPeriodEnd}
-            <CardDescription
-              >{$t`${formatDate(billing.currentPeriodStart)} to ${formatDate(billing.currentPeriodEnd)} (UTC)`}</CardDescription
-            >
-          {/if}
-        </CardHeader>
-        <CardBody>
-          <Stack gap={4}>
-            {#if billing.estimate}
-              <Stack gap={1}>
-                <Text size="small" color="muted">{$t`Estimated so far`}</Text>
-                <Text fontWeight="bold" class="text-3xl"
-                  >{formatMoney(
-                    billing.estimate.amount,
-                    billing.estimate.currency,
-                  )}</Text
-                >
-                <HStack wrap class="gap-x-4 gap-y-1">
-                  <Text size="small" color="muted"
-                    ><FormatStorageMonths
-                      megabyteMonths={billing.estimate.megabyteMonths}
-                    /></Text
-                  >
-                  {#if billing.estimate.megabyteMonths > 0}
-                    <Link href="/dashboard/billing/usage" class="text-sm"
-                      >{$t`Usage by day`}</Link
-                    >
-                  {/if}
-                </HStack>
-                {#if billing.estimate.carriedOverMegabyteMonths > 0}
-                  <Text size="small" color="muted"
-                    >{$t`Includes usage from earlier periods, not charged yet:`}
-                    <FormatStorageMonths
-                      megabyteMonths={billing.estimate
-                        .carriedOverMegabyteMonths}
-                    /></Text
-                  >
-                {/if}
-              </Stack>
-            {/if}
-
-            {#if billing.cancelAt}
-              <Alert
-                color={billing.activeBackups > 0 ? "warning" : "info"}
-                title={$t`Your subscription ends on ${formatDate(billing.cancelAt)} (UTC).`}
-              >
-                {#if billing.activeBackups > 0}
-                  <Text
-                    >{$plural(billing.activeBackups, {
-                      one: "You are still being charged for # active backup, delete it to avoid extra charges.",
-                      other:
-                        "You are still being charged for # active backups, delete them to avoid extra charges.",
-                    })}</Text
-                  >
-                {/if}
-                {#if billing.required && !billing.payer}
-                  <Text
-                    >{$t`Backups and restores stop when your subscription ends.`}</Text
-                  >
-                {/if}
-              </Alert>
-            {/if}
-
-            <HStack wrap>
-              {#if billing.cancelAt}
-                <Button onclick={onKeep} loading={running === "keep"}
-                  >{$t`Keep subscription`}</Button
-                >
-              {/if}
-              <Button
-                leadingIcon={mdiCreditCardOutline}
-                variant={billing.cancelAt || isPaymentFailing
-                  ? "ghost"
-                  : "filled"}
-                onclick={onManage}
-                loading={running === "manage"}>{$t`Manage subscription`}</Button
-              >
-              {#if !billing.cancelAt && billing.currentPeriodEnd}
-                <Button
-                  color="danger"
-                  variant="ghost"
-                  onclick={onCancel}
-                  loading={running === "cancel"}
-                  >{$t`Cancel subscription`}</Button
-                >
-              {/if}
-            </HStack>
-          </Stack>
-        </CardBody>
-      </Card>
-      {@render pricing()}
-    {:else if checkout !== "pending" && !billing.payer}
+    {#if !isOpen && checkout !== "pending" && !billing.payer}
       {#if billing.required && billing.activeBackups > 0}
         <Alert
           color="danger"
@@ -575,80 +385,212 @@
           >
         </Alert>
       {/if}
-      {@render pricing()}
-      <Card>
-        <CardHeader>
-          <CardTitle>{$t`Subscribe`}</CardTitle>
-        </CardHeader>
-        <CardBody>
-          <Stack gap={4}>
-            <form onsubmit={onSubscribe}>
-              <Stack gap={4}>
-                <Field
-                  label={$t`Billing country`}
-                  description={route === "provider_merchant"
-                    ? $t`Sold through Link, by Stripe. You can pay in your currency.`
-                    : $t`The country of your billing address.`}
-                  invalid={countryError !== undefined}
-                >
-                  <div bind:this={countryControl}>
-                    <Select
-                      options={countries}
-                      value={country}
-                      onChange={onCountryChange}
-                      placeholder={$t`Select a country`}
-                    />
-                  </div>
-                  {#if countryError}
-                    <HelperText color="danger">{countryError}</HelperText>
-                  {/if}
-                </Field>
-                {#if isUnavailable}
-                  <Alert
-                    color="info"
-                    title={$t`FUTO Backups cannot take payments from ${nameOf(country!)} yet.`}
-                  />
-                {:else if !payment}
-                  <div>
-                    <Button type="submit" loading={running === "subscribe"}
-                      >{$t`Continue to payment`}</Button
-                    >
-                  </div>
-                {/if}
-              </Stack>
-            </form>
-            {#if payment && country}
-              {#if data.user}
-                <Stack gap={1}>
-                  <Text size="small" color="muted">{$t`Email`}</Text>
-                  <Text>{data.user.email}</Text>
-                </Stack>
-              {/if}
-              {#key payment.customerSessionClientSecret}
+    {/if}
+
+    {#if isOpen || (checkout !== "pending" && !billing.payer)}
+      <div class="grid gap-6 {price ? 'lg:grid-cols-2' : ''}">
+        {#if price}
+          <PricingCard
+            {...price}
+            minimumMegabyteMonths={billing.minimumMegabyteMonths}
+            minimumMegabyteMonthsCharge={billing.minimumMegabyteMonthsCharge}
+            billableBytes={billing.billableBytes}
+          />
+        {/if}
+        <Stack gap={6} class="h-full">
+          {#if newCard && isPaymentFailing}
+            <Card>
+              <CardHeader>
+                <CardTitle>{$t`New card`}</CardTitle>
+              </CardHeader>
+              <CardBody>
                 <PaymentForm
-                  {...payment}
-                  {country}
-                  countryName={nameOf(country)}
-                  submitLabel={$t`Subscribe`}
-                  note={$t`You pay nothing today. Each month you pay for the storage you used.`}
-                  onCard={onFirstCard}
-                  {onPaid}
+                  {...newCard}
+                  countryName={nameOf(newCard.country)}
+                  submitLabel={$t`Pay and save card`}
+                  note={$t`We charge your overdue payment to this card now, and use it for future payments.`}
+                  onCard={onNewCard}
+                  onPaid={onCardReplaced}
                 />
-              {/key}
-            {/if}
-            <Text size="small" color="muted">
-              {$t`You pay each month for the storage you used, until you cancel. Stripe processes card payments. FUTO does not receive your card details.`}
-              <Link href={TERMS_URL} target="_blank" rel="noreferrer"
-                >{$t`Terms`}</Link
-              >
-              &middot;
-              <Link href={PRIVACY_URL} target="_blank" rel="noreferrer"
-                >{$t`Privacy`}</Link
-              >
-            </Text>
-          </Stack>
-        </CardBody>
-      </Card>
+              </CardBody>
+            </Card>
+          {/if}
+          {#if isOpen}
+            <Card class="grow">
+              <CardHeader>
+                <CardTitle>{$t`This period`}</CardTitle>
+                {#if billing.currentPeriodStart && billing.currentPeriodEnd}
+                  <CardDescription
+                    >{$t`${formatDate(billing.currentPeriodStart)} to ${formatDate(billing.currentPeriodEnd)} (UTC)`}</CardDescription
+                  >
+                {/if}
+              </CardHeader>
+              <CardBody>
+                <Stack gap={4}>
+                  {#if billing.estimate}
+                    <Stack gap={1}>
+                      <Text size="small" color="muted"
+                        >{$t`Estimated so far`}</Text
+                      >
+                      <Text fontWeight="bold" class="text-3xl"
+                        >{formatMoney(
+                          billing.estimate.amount,
+                          billing.estimate.currency,
+                        )}</Text
+                      >
+                      <HStack wrap class="gap-x-4 gap-y-1">
+                        <Text size="small" color="muted"
+                          ><FormatStorageMonths
+                            megabyteMonths={billing.estimate.megabyteMonths}
+                          /></Text
+                        >
+                        {#if billing.estimate.megabyteMonths > 0}
+                          <Link href="/dashboard/billing/usage" class="text-sm"
+                            >{$t`Usage by day`}</Link
+                          >
+                        {/if}
+                      </HStack>
+                      {#if billing.estimate.carriedOverMegabyteMonths > 0}
+                        <Text size="small" color="muted"
+                          >{$t`Includes usage from earlier periods, not charged yet:`}
+                          <FormatStorageMonths
+                            megabyteMonths={billing.estimate
+                              .carriedOverMegabyteMonths}
+                          /></Text
+                        >
+                      {/if}
+                    </Stack>
+                  {/if}
+
+                  {#if billing.cancelAt}
+                    <Alert
+                      color={billing.activeBackups > 0 ? "warning" : "info"}
+                      title={$t`Your subscription ends on ${formatDate(billing.cancelAt)} (UTC).`}
+                    >
+                      {#if billing.activeBackups > 0}
+                        <Text
+                          >{$plural(billing.activeBackups, {
+                            one: "You are still being charged for # active backup, delete it to avoid extra charges.",
+                            other:
+                              "You are still being charged for # active backups, delete them to avoid extra charges.",
+                          })}</Text
+                        >
+                      {/if}
+                      {#if billing.required && !billing.payer}
+                        <Text
+                          >{$t`Backups and restores stop when your subscription ends.`}</Text
+                        >
+                      {/if}
+                    </Alert>
+                  {/if}
+
+                  <HStack wrap>
+                    {#if billing.cancelAt}
+                      <Button onclick={onKeep} loading={running === "keep"}
+                        >{$t`Keep subscription`}</Button
+                      >
+                    {/if}
+                    <Button
+                      leadingIcon={mdiCreditCardOutline}
+                      variant={billing.cancelAt || isPaymentFailing
+                        ? "ghost"
+                        : "filled"}
+                      onclick={onManage}
+                      loading={running === "manage"}
+                      >{$t`Manage subscription`}</Button
+                    >
+                    {#if !billing.cancelAt && billing.currentPeriodEnd}
+                      <Button
+                        color="danger"
+                        variant="ghost"
+                        onclick={onCancel}
+                        loading={running === "cancel"}
+                        >{$t`Cancel subscription`}</Button
+                      >
+                    {/if}
+                  </HStack>
+                </Stack>
+              </CardBody>
+            </Card>
+          {:else}
+            <Card class="grow">
+              <CardHeader>
+                <CardTitle>{$t`Subscribe`}</CardTitle>
+              </CardHeader>
+              <CardBody>
+                <Stack gap={4} class="h-full">
+                  <form onsubmit={onSubscribe}>
+                    <Stack gap={4}>
+                      <Field
+                        label={$t`Billing country`}
+                        description={route === "provider_merchant"
+                          ? $t`Sold through Link, by Stripe. You can pay in your currency.`
+                          : $t`The country of your billing address.`}
+                        invalid={countryError !== undefined}
+                      >
+                        <div bind:this={countryControl}>
+                          <Select
+                            options={countries}
+                            value={country}
+                            onChange={onCountryChange}
+                            placeholder={$t`Select a country`}
+                          />
+                        </div>
+                        {#if countryError}
+                          <HelperText color="danger">{countryError}</HelperText>
+                        {/if}
+                      </Field>
+                      {#if isUnavailable}
+                        <Alert
+                          color="info"
+                          title={$t`FUTO Backups cannot take payments from ${nameOf(country!)} yet.`}
+                        />
+                      {:else if !payment}
+                        <div>
+                          <Button
+                            type="submit"
+                            loading={running === "subscribe"}
+                            >{$t`Continue to payment`}</Button
+                          >
+                        </div>
+                      {/if}
+                    </Stack>
+                  </form>
+                  {#if payment && country}
+                    {#if data.user}
+                      <Stack gap={1}>
+                        <Text size="small" color="muted">{$t`Email`}</Text>
+                        <Text>{data.user.email}</Text>
+                      </Stack>
+                    {/if}
+                    {#key payment.customerSessionClientSecret}
+                      <PaymentForm
+                        {...payment}
+                        {country}
+                        countryName={nameOf(country)}
+                        submitLabel={$t`Subscribe`}
+                        note={$t`You pay nothing today. Each month you pay for the storage you used.`}
+                        onCard={onFirstCard}
+                        {onPaid}
+                      />
+                    {/key}
+                  {/if}
+                  <Text size="small" color="muted" class="mt-auto">
+                    {$t`You pay each month for the storage you used, until you cancel. Stripe processes card payments. FUTO does not receive your card details.`}
+                    <Link href={TERMS_URL} target="_blank" rel="noreferrer"
+                      >{$t`Terms`}</Link
+                    >
+                    &middot;
+                    <Link href={PRIVACY_URL} target="_blank" rel="noreferrer"
+                      >{$t`Privacy`}</Link
+                    >
+                  </Text>
+                </Stack>
+              </CardBody>
+            </Card>
+          {/if}
+        </Stack>
+      </div>
     {/if}
   {/if}
 
