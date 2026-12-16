@@ -2,6 +2,7 @@ import { MB, SECONDS_PER_MONTH } from 'src/constants.js';
 import {
   addUtcDays,
   amountForMegabyteMonths,
+  chargedMegabyteMonths,
   dayMegabyteMonths,
   firstUsageDayFrom,
   toUtcDay,
@@ -9,6 +10,7 @@ import {
 } from 'src/utils/usageMath.js';
 
 const daysPerMonth = SECONDS_PER_MONTH / 86_400;
+const usage = (megabyteMonths: number) => [{ megabyteMonths }];
 
 describe('dayMegabyteMonths', () => {
   it('charges one day of storage as a 30.4375th of a month', () => {
@@ -44,6 +46,32 @@ describe('amountForMegabyteMonths', () => {
   it('rounds to the nearest minor unit', () => {
     expect(amountForMegabyteMonths(1000, '0.0006')).toBe(1);
     expect(amountForMegabyteMonths(500, '0.0006')).toBe(0);
+  });
+});
+
+describe('chargedMegabyteMonths', () => {
+  it('charges the minimum usage at the price without a minimum usage charge', () => {
+    expect(chargedMegabyteMonths(usage(100_000), 500_000, null, '0.00065')).toBe(500_000);
+    expect(chargedMegabyteMonths(usage(1_000_000), 500_000, null, '0.00065')).toBe(1_000_000);
+  });
+
+  it('charges the minimum usage as the usage its charge buys', () => {
+    expect(amountForMegabyteMonths(chargedMegabyteMonths(usage(100_000), 500_000, 300, '0.00065'), '0.00065')).toBe(
+      300,
+    );
+  });
+
+  it('charges usage above the minimum at the price', () => {
+    expect(chargedMegabyteMonths(usage(1_000_000), 500_000, 300, '0.00065')).toBe(961_538);
+    expect(amountForMegabyteMonths(961_538, '0.00065')).toBe(625);
+  });
+
+  it('charges nothing for a period without usage', () => {
+    expect(chargedMegabyteMonths([], 500_000, 300, '0.00065')).toBe(0);
+  });
+
+  it('falls back to the minimum usage without a price', () => {
+    expect(chargedMegabyteMonths(usage(100_000), 500_000, 300, undefined)).toBe(500_000);
   });
 });
 

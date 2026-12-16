@@ -132,6 +132,8 @@ export type BillingDto = {
     minimumCharge: number | null;
     /** The least usage a period with any usage is charged for */
     minimumMegabyteMonths: number;
+    /** What the least usage costs, in cents/minor unit. Null charges it at the price. */
+    minimumMegabyteMonthsCharge: number | null;
     /** How long backups continue after a failed payment */
     gracePeriodDays: number;
     /** How long data is kept after a subscription ends */

@@ -327,11 +327,19 @@
                   >
                 </li>
               {/if}
-              <li>
-                <Text
-                  >{$t`Your bill is your usage in TB-months multiplied by the price.`}</Text
-                >
-              </li>
+              {#if billing.minimumMegabyteMonths > 0 && billing.minimumMegabyteMonthsCharge !== null}
+                <li>
+                  <Text
+                    >{$t`That minimum costs ${formatMoney(billing.minimumMegabyteMonthsCharge, billing.currency)}. Usage above it costs the price per TB-month.`}</Text
+                  >
+                </li>
+              {:else}
+                <li>
+                  <Text
+                    >{$t`Your bill is your usage in TB-months multiplied by the price.`}</Text
+                  >
+                </li>
+              {/if}
               {#if billing.minimumCharge}
                 <li>
                   <Text

@@ -14,7 +14,7 @@ import { isEndingPeriod } from 'src/utils/billing.js';
 import {
   addUtcDays,
   amountForMegabyteMonths,
-  billedMegabyteMonths,
+  chargedMegabyteMonths,
   dayMegabyteMonths,
   firstUsageDayFrom,
   startOfUtcDay,
@@ -210,7 +210,12 @@ export class BillingUsageService {
 
         const carriedOver = await this.billing.getCarriedOver(record.billingSubscriptionId, periodStart);
         const total =
-          billedMegabyteMonths(periodUsage, env.BILLING_MINIMUM_MEGABYTE_MONTHS) + carriedOver.megabyteMonths;
+          chargedMegabyteMonths(
+            periodUsage,
+            env.BILLING_MINIMUM_MEGABYTE_MONTHS,
+            env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE,
+            record.unitAmountDecimal,
+          ) + carriedOver.chargedMegabyteMonths;
         const ending = isEndingPeriod(periodStart, record);
         const due = amountForMegabyteMonths(total, record.unitAmountDecimal) >= env.BILLING_MINIMUM_CHARGE;
 

@@ -104,6 +104,7 @@ const billing = (overrides: Partial<BillingDto> = {}): BillingDto => ({
   currency: 'usd',
   minimumCharge: 4200,
   minimumMegabyteMonths: 125_952,
+  minimumMegabyteMonthsCharge: null,
   gracePeriodDays: 7,
   retentionDays: 90,
   rejoinWaitDays: 30,
@@ -581,6 +582,21 @@ describe('billing page', () => {
     await expect
       .element(page.getByText(/\$13\.375 per TB-month/))
       .toBeVisible();
+  });
+
+  it('says what the minimum usage costs when it has its own charge', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({ minimumMegabyteMonthsCharge: 300 }),
+      }),
+    });
+
+    await expect
+      .element(page.getByText(/That minimum costs \S*\$3\.00/))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/multiplied by the price/))
+      .not.toBeInTheDocument();
   });
 
   it('leaves out the steps that do not apply when there is no minimum', async () => {

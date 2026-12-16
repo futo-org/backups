@@ -2338,6 +2338,13 @@
             "maximum": 9007199254740991,
             "description": "The least usage a period with any usage is charged for"
           },
+          "minimumMegabyteMonthsCharge": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "What the least usage costs, in cents/minor unit. Null charges it at the price.",
+            "nullable": true
+          },
           "gracePeriodDays": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -2564,6 +2571,7 @@
           "currency",
           "minimumCharge",
           "minimumMegabyteMonths",
+          "minimumMegabyteMonthsCharge",
           "gracePeriodDays",
           "retentionDays",
           "rejoinWaitDays",

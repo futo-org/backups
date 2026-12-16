@@ -17,6 +17,7 @@ import {
   addUtcDays,
   amountForMegabyteMonths,
   billedMegabyteMonths,
+  chargedMegabyteMonths,
   firstUsageDayFrom,
   startOfUtcDay,
   toUtcDay,
@@ -72,6 +73,7 @@ export class BillingService {
       currency: price?.currency ?? null,
       minimumCharge: price ? env.BILLING_MINIMUM_CHARGE : null,
       minimumMegabyteMonths: env.BILLING_MINIMUM_MEGABYTE_MONTHS,
+      minimumMegabyteMonthsCharge: price ? env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE : null,
       gracePeriodDays: BILLING_GRACE_PERIOD_DAYS,
       retentionDays: BILLING_RETENTION_DAYS,
       rejoinWaitDays: FAMILY_REJOIN_WAIT_DAYS,
@@ -194,7 +196,7 @@ export class BillingService {
       const ordered = statements
         .filter((statement) => statement.billingSubscriptionId === billingSubscriptionId)
         .toSorted((a, b) => a.periodStart.getTime() - b.periodStart.getTime());
-      let carriedOver: CarriedOver = { megabyteMonths: 0 };
+      let carriedOver: CarriedOver = { megabyteMonths: 0, chargedMegabyteMonths: 0 };
       let counted = 0;
 
       for (const statement of ordered) {
@@ -212,7 +214,7 @@ export class BillingService {
 
   async getCarriedOver(billingSubscriptionId: string, periodStart: Date) {
     const statements = await this.subscriptions.getStatementPeriodsBefore(billingSubscriptionId, periodStart);
-    let carriedOver: CarriedOver = { megabyteMonths: 0 };
+    let carriedOver: CarriedOver = { megabyteMonths: 0, chargedMegabyteMonths: 0 };
 
     for (const statement of statements) {
       const usage = await this.usage.getUsageRecords(
@@ -231,24 +233,39 @@ export class BillingService {
     const megabyteMonths = billedMegabyteMonths(usage, env.BILLING_MINIMUM_MEGABYTE_MONTHS);
     const unitAmountDecimal = usage.at(-1)?.unitAmountDecimal ?? carriedOver.unitAmountDecimal;
     const amount = unitAmountDecimal
-      ? amountForMegabyteMonths(megabyteMonths + carriedOver.megabyteMonths, unitAmountDecimal)
+      ? amountForMegabyteMonths(
+          this.charged(usage, unitAmountDecimal) + carriedOver.chargedMegabyteMonths,
+          unitAmountDecimal,
+        )
       : 0;
 
     return { megabyteMonths, carriedOverMegabyteMonths: carriedOver.megabyteMonths, amount };
   }
 
   private carry(carriedOver: CarriedOver, statement: StatementPeriod, usage: UsageRecord[]): CarriedOver {
-    const megabyteMonths =
-      carriedOver.megabyteMonths + billedMegabyteMonths(usage, env.BILLING_MINIMUM_MEGABYTE_MONTHS);
     const price = usage.at(-1);
     const unitAmountDecimal = price?.unitAmountDecimal ?? carriedOver.unitAmountDecimal;
+    const megabyteMonths =
+      carriedOver.megabyteMonths + billedMegabyteMonths(usage, env.BILLING_MINIMUM_MEGABYTE_MONTHS);
+    const chargedTotal = carriedOver.chargedMegabyteMonths + this.charged(usage, unitAmountDecimal);
     const charged =
       statement.status === 'draft'
         ? price !== undefined &&
-          amountForMegabyteMonths(megabyteMonths, price.unitAmountDecimal) >= env.BILLING_MINIMUM_CHARGE
+          amountForMegabyteMonths(chargedTotal, price.unitAmountDecimal) >= env.BILLING_MINIMUM_CHARGE
         : statement.total > 0;
 
-    return { megabyteMonths: charged ? 0 : megabyteMonths, unitAmountDecimal };
+    return charged
+      ? { megabyteMonths: 0, chargedMegabyteMonths: 0, unitAmountDecimal }
+      : { megabyteMonths, chargedMegabyteMonths: chargedTotal, unitAmountDecimal };
+  }
+
+  private charged(usage: UsageRecord[], unitAmountDecimal: string | undefined) {
+    return chargedMegabyteMonths(
+      usage,
+      env.BILLING_MINIMUM_MEGABYTE_MONTHS,
+      env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE,
+      unitAmountDecimal,
+    );
   }
 
   async reportFinalUsage(subscription: BillingSubscription, endedAt: Date) {

@@ -5885,6 +5885,12 @@ namespace FutoBackups.YuccaApi
         public long MinimumMegabyteMonths { get; set; } = default!;
 
         /// <summary>
+        /// What the least usage costs, in cents/minor unit. Null charges it at the price.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("minimumMegabyteMonthsCharge")]
+        public long? MinimumMegabyteMonthsCharge { get; set; } = default!;
+
+        /// <summary>
         /// How long backups continue after a failed payment
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("gracePeriodDays")]
