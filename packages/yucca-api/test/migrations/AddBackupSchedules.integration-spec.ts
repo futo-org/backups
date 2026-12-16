@@ -27,7 +27,7 @@ describe('AddBackupSchedules migration', () => {
 
   beforeAll(async () => {
     ({ db, migrator, drop } = await createMigrationSchema());
-    const before = await migrator.migrateTo('20261215120000-AddTestingGroups');
+    const before = await migrator.migrateTo('20261216120000-AddTestingGroupDiscordTesterRole');
     expect(before.error).toBeUndefined();
   });
 
