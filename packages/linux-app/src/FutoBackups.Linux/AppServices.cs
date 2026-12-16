@@ -11,7 +11,7 @@ namespace FutoBackups.Linux;
 
 public sealed class AppServices
 {
-    private AppServices(AppModel model, LinuxPlatform platform, Adw.Application application, WindowHost host, LinuxKnownFolders knownFolders, SecretStorage secretStorage, Action<string> revealPage, Action quit, Func<Task> startAgain, Uri? updateFeed, DiskSnapshotSources disks)
+    private AppServices(AppModel model, LinuxPlatform platform, Adw.Application application, WindowHost host, LinuxKnownFolders knownFolders, SecretStorage secretStorage, Action<string> revealPage, Action quit, Func<Task> startAgain, Uri? updateFeed, DiskSnapshotSources disks, DesktopAutostart autostart)
     {
         Model = model;
         Platform = platform;
@@ -19,6 +19,7 @@ public sealed class AppServices
         Host = host;
         KnownFolders = knownFolders;
         SecretStorage = secretStorage;
+        Autostart = autostart;
         Dialogs = new LinuxDialogs(host);
         Pickers = new GtkPickers(host, knownFolders);
         Clipboard = new GdkClipboard();
@@ -87,6 +88,8 @@ public sealed class AppServices
 
     public event Action? SecretStorageChanged;
 
+    public DesktopAutostart Autostart { get; }
+
     public TrayController? Tray { get; set; }
 
     public event Action? HelperVersionChanged;
@@ -102,8 +105,8 @@ public sealed class AppServices
         }
     }
 
-    public static AppServices Create(AppModel model, LinuxPlatform platform, Adw.Application application, WindowHost host, LinuxKnownFolders knownFolders, SecretStorage secretStorage, Action<string> revealPage, Action quit, Func<Task> startAgain, Uri? updateFeed, DiskSnapshotSources disks) =>
-        new(model, platform, application, host, knownFolders, secretStorage, revealPage, quit, startAgain, updateFeed, disks);
+    public static AppServices Create(AppModel model, LinuxPlatform platform, Adw.Application application, WindowHost host, LinuxKnownFolders knownFolders, SecretStorage secretStorage, Action<string> revealPage, Action quit, Func<Task> startAgain, Uri? updateFeed, DiskSnapshotSources disks, DesktopAutostart autostart) =>
+        new(model, platform, application, host, knownFolders, secretStorage, revealPage, quit, startAgain, updateFeed, disks, autostart);
 }
 
 public sealed record DiskSnapshotSources(IDiskSnapshotBackups Snapshots, ISkippedMounts Mounts);

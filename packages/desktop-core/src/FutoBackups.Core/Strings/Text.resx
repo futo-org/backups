@@ -637,6 +637,7 @@
   <data name="SettingsOnlyWithUsbHint" xml:space="preserve"><value>Choose your dock, or another device that is only attached at your desk.</value><comment>Description under Only with a USB device.</comment></data>
   <data name="SettingsOpenAtLogin" xml:space="preserve"><value>Open at login</value><comment>Title of a Settings row.</comment></data>
   <data name="SettingsOpenAtLoginHint" xml:space="preserve"><value>Keeps scheduled backups running from the system tray.</value></data>
+  <data name="SettingsOpenAtLoginSkipped" xml:space="preserve"><value>Your desktop may not open FUTO Backups when you log in, so scheduled backups can stop after a restart.</value><comment>Linux</comment></data>
   <data name="SettingsOpenHelp" xml:space="preserve"><value>Open Help</value><comment>Button that opens the help website. Verb.</comment></data>
   <data name="SettingsOtherDevices" xml:space="preserve"><value>Other devices</value><comment>Section heading in Settings listing backups on the same account made by other devices.</comment></data>
   <data name="SettingsPerformance" xml:space="preserve"><value>Performance</value><comment>Expandable group under Advanced with the settings that set how much work runs at the same time.</comment></data>
