@@ -2819,7 +2819,7 @@ private func scheduleCalls(_ fixture: EngineFixture, _ engine: BackupEngine) asy
   let first = Task { await engine.reportSchedule(config: testConfig(), timeZone: paris) }
   while await fixture.api.heldSchedules == 0 { await Task.yield() }
   let second = Task { await engine.reportSchedule(config: paused, timeZone: paris) }
-  for _ in 0..<10 { await Task.yield() }
+  while await engine.desiredSchedule?.report.paused != true { await Task.yield() }
   #expect(await fixture.api.heldSchedules == 1)
   await fixture.api.releaseSchedules()
   await first.value

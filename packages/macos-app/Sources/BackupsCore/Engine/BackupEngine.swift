@@ -52,10 +52,10 @@ public actor BackupEngine {
   private var serverCache: [URL: ServerInfo] = [:]
   private var futoResticCache: Bool?
   private var reportedSchedule: ReportedSchedule?
-  private var desiredSchedule: ReportedSchedule?
+  private(set) var desiredSchedule: ReportedSchedule?
   private var scheduleDelivery: Task<Void, Never>?
 
-  private struct ReportedSchedule: Equatable {
+  struct ReportedSchedule: Equatable {
     var serverURL: URL
     var repositoryId: String
     var report: ScheduleReport
