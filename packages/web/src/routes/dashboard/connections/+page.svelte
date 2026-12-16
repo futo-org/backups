@@ -78,6 +78,9 @@
     return map;
   });
 
+  const isOverdue = (repository: RepositoryWithMetricsDto) =>
+    Boolean(repository.schedule?.overdueSince);
+
   const connectionsByType = $derived.by(() => {
     const map = new Map<string, ConnectionDto[]>();
     for (const connection of data.connections) {
@@ -152,7 +155,12 @@
             {$t`billed`}
 
             {#snippet trailing()}
-              <Badge size="small" color="primary">{meta.label}</Badge>
+              <HStack gap={2}>
+                {#if repositories.some(isOverdue)}
+                  <Badge size="small" color="danger">{$t`Backup missed`}</Badge>
+                {/if}
+                <Badge size="small" color="primary">{meta.label}</Badge>
+              </HStack>
             {/snippet}
           </StackListItem>
 
@@ -175,6 +183,14 @@
                   {:else}
                     {$t`Never backed up`}
                   {/if}
+
+                  {#snippet trailing()}
+                    {#if isOverdue(repository)}
+                      <Badge size="small" color="danger"
+                        >{$t`Backup missed`}</Badge
+                      >
+                    {/if}
+                  {/snippet}
                 </StackListItem>
               {/each}
             </div>

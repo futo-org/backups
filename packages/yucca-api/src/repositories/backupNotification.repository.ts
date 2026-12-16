@@ -9,9 +9,18 @@ export interface BackupNotificationPreferences {
   onWarning: boolean;
   onFailure: boolean;
   frequency: BackupNotificationFrequency;
+  onOverdue: boolean;
+  overdueGraceHours: number;
 }
 
-const preferenceColumns = ['onSuccess', 'onWarning', 'onFailure', 'frequency'] as const;
+const preferenceColumns = [
+  'onSuccess',
+  'onWarning',
+  'onFailure',
+  'frequency',
+  'onOverdue',
+  'overdueGraceHours',
+] as const;
 
 @Injectable()
 export class BackupNotificationRepository {
@@ -38,7 +47,25 @@ export class BackupNotificationRepository {
       .selectFrom('connections')
       .leftJoin('connectionBackupNotificationPreferences as overrides', 'overrides.connectionId', 'connections.id')
       .select(['connections.id', 'connections.name', 'connections.type'])
-      .select(['overrides.onSuccess', 'overrides.onWarning', 'overrides.onFailure', 'overrides.frequency'])
+      .select([
+        'overrides.onSuccess',
+        'overrides.onWarning',
+        'overrides.onFailure',
+        'overrides.frequency',
+        'overrides.onOverdue',
+        'overrides.overdueGraceHours',
+      ])
+      .select((eb) =>
+        eb
+          .exists(
+            eb
+              .selectFrom('repositories')
+              .innerJoin('repositorySchedules', 'repositorySchedules.repositoryId', 'repositories.id')
+              .whereRef('repositories.connectionId', '=', 'connections.id'),
+          )
+          .$castTo<boolean>()
+          .as('reportsSchedule'),
+      )
       .where('connections.userId', '=', userId)
       .orderBy('connections.createdAt', 'asc')
       .orderBy('connections.id', 'asc')
@@ -78,6 +105,7 @@ export class BackupNotificationRepository {
         eb.fn.coalesce('overrides.onWarning', 'defaults.onWarning').as('onWarning'),
         eb.fn.coalesce('overrides.onFailure', 'defaults.onFailure').as('onFailure'),
         eb.fn.coalesce('overrides.frequency', 'defaults.frequency').as('frequency'),
+        eb.fn.coalesce('overrides.onOverdue', 'defaults.onOverdue').as('onOverdue'),
       ])
       .where('repositories.id', '=', repositoryId)
       .executeTakeFirst();

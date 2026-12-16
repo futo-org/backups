@@ -12,6 +12,12 @@ const BackupNotificationPreferencesSchema = z
       .enum(BackupNotificationFrequency)
       .meta({ id: 'BackupNotificationFrequency' })
       .describe('`every`: email each matching result. `change`: only when a result differs from the previous one.'),
+    onOverdue: z.boolean().describe('Email when no backup succeeds by the time the reported schedule expects one.'),
+    overdueGraceHours: z
+      .int()
+      .min(1)
+      .max(336)
+      .describe('How long after a scheduled run to wait for a successful backup before emailing.'),
   })
   .meta({ id: 'BackupNotificationPreferencesDto' });
 
@@ -21,6 +27,9 @@ const ConnectionBackupNotificationsSchema = z
     connectionName: z.string(),
     connectionType: z.string().meta({ enum: ConnectionTypes }),
     override: BackupNotificationPreferencesSchema.nullable().describe('Null when the connection uses the defaults.'),
+    reportsSchedule: z
+      .boolean()
+      .describe('A repository of this connection reported its backup schedule, so missed backups are detected.'),
   })
   .meta({ id: 'ConnectionBackupNotificationsDto' });
 

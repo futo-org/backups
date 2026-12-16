@@ -7,7 +7,7 @@ import { CryptoRepository } from 'src/repositories/crypto.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { SessionRepository } from 'src/repositories/session.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
-import { TicketAction } from 'src/schema/enum.js';
+import { BackupNotificationFrequency, BackupStatus, TicketAction } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { AnnouncementTable } from 'src/schema/tables/announcement.table.js';
 import { getKyselyConfig } from 'src/utils/database.js';
@@ -398,6 +398,67 @@ export const testUtils = {
 
   getRepository: (id: string) => {
     return getDb().selectFrom('repositories').selectAll().where('id', '=', id).executeTakeFirst();
+  },
+
+  getRepositorySchedule: (repositoryId: string) => {
+    return getDb()
+      .selectFrom('repositorySchedules')
+      .selectAll()
+      .where('repositoryId', '=', repositoryId)
+      .executeTakeFirst();
+  },
+
+  setRepositorySchedule: async (
+    repositoryId: string,
+    schedule: { cron: string; timezone: string; updatedAt: Date; paused?: boolean; overdueSince?: Date | null },
+  ) => {
+    const { cron, timezone, paused = false, ...rest } = schedule;
+    await getDb()
+      .insertInto('repositorySchedules')
+      .values({
+        repositoryId,
+        schedules: [{ cron, timezone }],
+        paused,
+        graceSeconds: 0,
+        ...rest,
+      })
+      .execute();
+  },
+
+  setRepositoryMetrics: async (
+    repositoryId: string,
+    metrics: {
+      lastStarted?: Date;
+      lastBackup?: Date;
+      lastSuccessfulBackup?: Date;
+      lastBackupStatus?: BackupStatus;
+    },
+  ) => {
+    await getDb()
+      .insertInto('repositoryMetrics')
+      .values({ id: repositoryId, sizeBytes: 0, ...metrics })
+      .execute();
+  },
+
+  setBackupNotificationDefaults: async (
+    userId: string,
+    preferences: { onOverdue: boolean; overdueGraceHours: number },
+  ) => {
+    await getDb()
+      .insertInto('backupNotificationPreferences')
+      .values({
+        userId,
+        onSuccess: false,
+        onWarning: false,
+        onFailure: true,
+        frequency: BackupNotificationFrequency.StatusChange,
+        ...preferences,
+      })
+      .execute();
+  },
+
+  addBackupHistory: async (repositoryId: string, backupStatus: BackupStatus, createdAt: Date) => {
+    await getDb().insertInto('repositoryMetricsHistory').values({ repositoryId, backupStatus, createdAt }).execute();
   },
 
   createRepository: async (userId: string, name = 'My Repository', worm = false) => {

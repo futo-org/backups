@@ -48,6 +48,7 @@ import { OidcRepository } from 'src/repositories/oidc.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { RepositoryMetricsRepository } from 'src/repositories/repositoryMetrics.repository.js';
 import { RepositoryMetricsHistoryRepository } from 'src/repositories/repositoryMetricsHistory.repository.js';
+import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedule.repository.js';
 import { SessionRepository } from 'src/repositories/session.repository.js';
 import { SettingsRepository } from 'src/repositories/settings.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
@@ -129,6 +130,7 @@ export const providers: Provider[] = [
   RepositoryRepository,
   RepositoryMetricsRepository,
   RepositoryMetricsHistoryRepository,
+  RepositoryScheduleRepository,
   SessionRepository,
   SupportLogSessionRepository,
   TestingGroupRepository,

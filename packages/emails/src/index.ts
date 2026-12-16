@@ -1,6 +1,7 @@
 import { pixelBasedPreset, Renderer, toPlainText } from '@better-svelte-email/server';
 import { randomBytes } from 'node:crypto';
 import type { Component } from 'svelte';
+import BackupOverdue from './emails/backup-overdue.svelte';
 import BackupStatus from './emails/backup-status.svelte';
 import FamilyInvite from './emails/family-invite.svelte';
 import Invite from './emails/invite.svelte';
@@ -73,6 +74,32 @@ const backupStatusSubject = ({ outcome, recovered, repositoryName }: BackupStatu
 
 export const renderBackupStatusEmail = (props: BackupStatusEmailProps): Promise<RenderedEmail> =>
   renderEmail(backupStatusSubject(props), BackupStatus, { ...props });
+
+export type OverdueCause =
+  | { kind: 'silent'; lastSeen: string | null }
+  | { kind: 'running'; startedAt: string }
+  | { kind: 'failing'; failures: number }
+  | { kind: 'cancelled' }
+  | { kind: 'skipped'; skips: number };
+
+export interface OverdueRepository {
+  name: string;
+  lastSuccessfulBackup: string | null;
+  cause: OverdueCause;
+}
+
+export interface BackupOverdueEmailProps {
+  connectionName: string;
+  repositories: OverdueRepository[];
+  dashboardUrl: string;
+  settingsUrl: string;
+}
+
+const backupOverdueSubject = ({ connectionName, repositories }: BackupOverdueEmailProps) =>
+  repositories.length === 1 ? `Missed backup: ${repositories[0]!.name}` : `Missed backups on ${connectionName}`;
+
+export const renderBackupOverdueEmail = (props: BackupOverdueEmailProps): Promise<RenderedEmail> =>
+  renderEmail(backupOverdueSubject(props), BackupOverdue, { ...props });
 
 export const EMAIL_VARIABLES = ['name', 'email', 'inviteCode', 'inviteUrl'] as const;
 

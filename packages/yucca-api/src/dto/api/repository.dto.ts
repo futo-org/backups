@@ -38,9 +38,19 @@ export const RepositoryMeterSchema = z
   })
   .meta({ id: 'RepositoryMeterDto' });
 
+const RepositoryScheduleStatusSchema = z
+  .object({
+    paused: z.boolean(),
+    overdueSince: isoDatetimeToDate
+      .nullable()
+      .describe('When a successful backup was due by, while none has finished since.'),
+  })
+  .meta({ id: 'RepositoryScheduleStatusDto' });
+
 const RepositoryWithMetricsSchema = RepositorySchema.extend({
   metrics: RepositoryMetricsSchema,
   meter: RepositoryMeterSchema.optional(),
+  schedule: RepositoryScheduleStatusSchema.nullable().describe('Null until the client reports its backup schedule.'),
 }).meta({ id: 'RepositoryWithMetricsDto' });
 
 const RepositoryCreateRequestSchema = z

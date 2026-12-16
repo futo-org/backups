@@ -11,8 +11,10 @@ import { CursorPaginationDto } from 'src/dto/api/pagination.dto.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { RepositoryMetricsRepository } from 'src/repositories/repositoryMetrics.repository.js';
 import { RepositoryMetricsHistoryRepository } from 'src/repositories/repositoryMetricsHistory.repository.js';
+import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedule.repository.js';
 import { BackupStatus } from 'src/schema/enum.js';
 import { BackupNotificationService } from 'src/services/api/backupNotification.service.js';
+import { SUCCESSFUL_BACKUP_STATUSES } from 'src/utils/backupSchedule.js';
 import { resolveLimit } from 'src/utils/pagination.js';
 import { ensureOwned } from 'src/utils/repository.js';
 
@@ -32,6 +34,7 @@ export class MetricsService {
     private readonly repositories: RepositoryRepository,
     private readonly metrics: RepositoryMetricsRepository,
     private readonly history: RepositoryMetricsHistoryRepository,
+    private readonly schedules: RepositoryScheduleRepository,
     private readonly notifications: BackupNotificationService,
     metricService: MetricService,
   ) {
@@ -83,11 +86,14 @@ export class MetricsService {
     }
 
     const now = new Date();
+    const succeeded = SUCCESSFUL_BACKUP_STATUSES.has(status);
     await this.metrics.save(repositoryId, {
       lastBackup: now,
       lastBackupDuration: durationMs,
       lastBackupStatus: status,
+      ...(succeeded && { lastSuccessfulBackup: now }),
     });
+    const overdueSince = succeeded ? await this.schedules.clearOverdue(repositoryId) : undefined;
 
     const previousStatus = await this.history.recordOutcome({
       repositoryId,
@@ -104,7 +110,14 @@ export class MetricsService {
     }
 
     // Not awaited: Resend sends are rate limited per process, and the client should not wait on them.
-    void this.notifications.notifyBackupEnd({ repositoryId, status, previousStatus, finishedAt: now, durationMs });
+    void this.notifications.notifyBackupEnd({
+      repositoryId,
+      status,
+      previousStatus,
+      overdueSince,
+      finishedAt: now,
+      durationMs,
+    });
   }
 
   async submitRepositorySize(auth: AuthDto, repositoryId: string, dto: SubmitUpdateSizeRequestDto) {

@@ -407,6 +407,10 @@ export type BackupNotificationPreferencesDto = {
     onFailure: boolean;
     /** `every`: email each matching result. `change`: only when a result differs from the previous one. */
     frequency: BackupNotificationFrequency;
+    /** Email when no backup succeeds by the time the reported schedule expects one. */
+    onOverdue: boolean;
+    /** How long after a scheduled run to wait for a successful backup before emailing. */
+    overdueGraceHours: number;
 };
 export type ConnectionBackupNotificationsDto = {
     connectionId: string;
@@ -414,6 +418,8 @@ export type ConnectionBackupNotificationsDto = {
     connectionType: "immich" | "standalone" | "restic" | "macos" | "windows";
     /** Null when the connection uses the defaults. */
     "override": (BackupNotificationPreferencesDto) | null;
+    /** A repository of this connection reported its backup schedule, so missed backups are detected. */
+    reportsSchedule: boolean;
 };
 export type BackupNotificationSettingsDto = {
     /** Where notifications are sent. */
@@ -429,6 +435,11 @@ export type RepositoryCreateRequestDto = {
     /** Internal site code from /meta; defaults to default_site */
     site?: string;
 };
+export type RepositoryScheduleStatusDto = {
+    paused: boolean;
+    /** When a successful backup was due by, while none has finished since. */
+    overdueSince: string | null;
+};
 export type RepositoryWithMetricsDto = {
     id: string;
     worm: boolean;
@@ -441,6 +452,8 @@ export type RepositoryWithMetricsDto = {
     connectionType: string;
     metrics: RepositoryMetricsDto;
     meter?: RepositoryMeterDto;
+    /** Null until the client reports its backup schedule. */
+    schedule: (RepositoryScheduleStatusDto) | null;
 };
 export type RepositoryCreateResponseDto = {
     repository: RepositoryWithMetricsDto;
@@ -457,6 +470,19 @@ export type RepositoryUpdateRequestDto = {
 };
 export type RepositoryUpdateResponseDto = {
     repository: RepositoryWithMetricsDto;
+};
+export type BackupScheduleDto = {
+    /** Cron expression, with an optional leading seconds field. */
+    cron: string;
+    /** IANA time zone the cron expression is evaluated in. */
+    timezone: string;
+};
+export type RepositoryScheduleRequestDto = {
+    /** Empty when backups only run manually. */
+    schedules: BackupScheduleDto[];
+    paused: boolean;
+    /** How long the client may hold a scheduled run back, such as while waiting for power or Wi-Fi. */
+    graceSeconds?: number;
 };
 export type RepositoryCreateResticUrlDto = {
     url: string;
@@ -996,6 +1022,13 @@ export function deleteRepository(id: string, ticketId: string, opts?: Oazapfts.R
         ...opts,
         method: "DELETE"
     }));
+}
+export function updateRepositorySchedule(id: string, repositoryScheduleRequestDto: RepositoryScheduleRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/repository/${encodeURIComponent(id)}/schedule`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: repositoryScheduleRequestDto
+    })));
 }
 export function createResticUrl(id: string, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
