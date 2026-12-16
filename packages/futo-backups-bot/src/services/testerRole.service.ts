@@ -15,6 +15,7 @@ const listFormat = new Intl.ListFormat('en', { type: 'conjunction' });
 @Injectable()
 export class TesterRoleService {
   private readonly absentUntil = new Map<string, number>();
+  private readonly unwelcomed = new Set<string>();
 
   constructor(
     private readonly logger: LoggerRepository,
@@ -33,7 +34,7 @@ export class TesterRoleService {
     });
 
     const settled: string[] = [];
-    const granted: string[] = [];
+    const newTesters: string[] = [];
     for (const discordUserId of pending.filter((id) => (this.absentUntil.get(id) ?? 0) <= Date.now())) {
       const grant = await this.grant(discordUserId);
       if (grant === 'not-member') {
@@ -44,14 +45,14 @@ export class TesterRoleService {
         continue;
       }
       this.absentUntil.delete(discordUserId);
-      settled.push(discordUserId);
-      if (grant === 'granted') {
-        granted.push(discordUserId);
+      if (grant === 'granted' || this.unwelcomed.has(discordUserId)) {
+        newTesters.push(discordUserId);
+      } else {
+        settled.push(discordUserId);
       }
     }
 
-    await this.welcome(granted);
-    for (const discordUserId of settled) {
+    for (const discordUserId of [...settled, ...(await this.welcome(newTesters))]) {
       await this.api
         .markTesterRoleGranted(discordUserId)
         .catch((error: unknown) => this.logger.warn(error, `could not record the tester role for ${discordUserId}`));
@@ -65,17 +66,31 @@ export class TesterRoleService {
     });
   }
 
-  private async welcome(discordUserIds: string[]): Promise<void> {
+  private async welcome(discordUserIds: string[]): Promise<string[]> {
     if (!env.DISCORD_TESTER_CHANNEL_ID) {
-      return;
+      return discordUserIds;
     }
+    const welcomed: string[] = [];
     for (let start = 0; start < discordUserIds.length; start += WELCOME_MENTION_LIMIT) {
       const users = discordUserIds.slice(start, start + WELCOME_MENTION_LIMIT);
       const who = listFormat.format(users.map((id) => `<@${id}>`));
       const content = pick(users.length === 1 ? Messages.testerWelcomes : Messages.testerGroupWelcomes)(who);
-      await this.discord
-        .sendMessage(env.DISCORD_TESTER_CHANNEL_ID, { content, allowedMentions: { users, parse: [] } })
-        .catch((error: unknown) => this.logger.warn(error, 'could not welcome the new testers'));
+      try {
+        await this.discord.sendMessage(env.DISCORD_TESTER_CHANNEL_ID, {
+          content,
+          allowedMentions: { users, parse: [] },
+        });
+        welcomed.push(...users);
+        for (const id of users) {
+          this.unwelcomed.delete(id);
+        }
+      } catch (error) {
+        this.logger.warn(error, 'could not welcome the new testers');
+        for (const id of users) {
+          this.unwelcomed.add(id);
+        }
+      }
     }
+    return welcomed;
   }
 }

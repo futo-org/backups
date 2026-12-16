@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { env } from 'src/env.js';
 import { Messages } from 'src/messages.js';
 import { TesterRoleService } from 'src/services/testerRole.service.js';
@@ -66,15 +67,43 @@ describe(TesterRoleService.name, () => {
   });
 
   it('retries a tester who is not in the guild an hour later', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(0);
     mocks.api.listPendingTesters.mockResolvedValue(['111']);
     mocks.discord.grantRoleToMember.mockResolvedValue('not-member');
 
-    await sut.syncTesters();
-    await sut.syncTesters();
+    try {
+      await sut.syncTesters();
+      now.mockReturnValue(60 * 60 * 1000 - 1);
+      await sut.syncTesters();
+      expect(mocks.discord.grantRoleToMember).toHaveBeenCalledTimes(1);
 
-    expect(mocks.discord.grantRoleToMember).toHaveBeenCalledTimes(1);
+      now.mockReturnValue(60 * 60 * 1000);
+      await sut.syncTesters();
+      expect(mocks.discord.grantRoleToMember).toHaveBeenCalledTimes(2);
+    } finally {
+      now.mockRestore();
+    }
     expect(mocks.api.markTesterRoleGranted).not.toHaveBeenCalled();
     expect(mocks.discord.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('retries a failed welcome before recording the grant', async () => {
+    mocks.api.listPendingTesters.mockResolvedValue(['111']);
+    mocks.discord.sendMessage.mockRejectedValueOnce(new Error('Service Unavailable'));
+
+    await sut.syncTesters();
+
+    expect(mocks.api.markTesterRoleGranted).not.toHaveBeenCalled();
+
+    mocks.discord.grantRoleToMember.mockResolvedValue('already-granted');
+    await sut.syncTesters();
+
+    expect(mocks.discord.sendMessage).toHaveBeenCalledTimes(2);
+    expect(mocks.discord.sendMessage).toHaveBeenLastCalledWith('tester-channel', {
+      content: expect.any(String),
+      allowedMentions: { users: ['111'], parse: [] },
+    });
+    expect(mocks.api.markTesterRoleGranted).toHaveBeenCalledWith('111');
   });
 
   it('leaves the tester pending when granting fails', async () => {
