@@ -114,6 +114,7 @@
                 </Grid.RowDefinitions>
                 <StackPanel>
                     <controls:StartupFailureBar Margin="36,20,36,0" MaxWidth="1040" />
+                    <controls:AnnouncementsBar Margin="36,20,36,0" MaxWidth="1040" />
                     <InfoBar
                         Title="{x:Bind s:Text.ErrorSomethingWentWrong}"
                         Message="{x:Bind Status.ErrorText, Mode=OneWay}"

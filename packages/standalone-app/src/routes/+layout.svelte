@@ -1,7 +1,7 @@
 <script lang="ts">
   import { beforeNavigate } from '$app/navigation';
   import { page } from '$app/state';
-  import { configureYucca, OnboardingGate, YuccaContext } from '@futo-org/backups-orchestrator-ui';
+  import { AnnouncementAlerts, configureYucca, OnboardingGate, YuccaContext } from '@futo-org/backups-orchestrator-ui';
   import {
     AppShell,
     AppShellHeader,
@@ -83,6 +83,7 @@
       {/if}
 
       <main class="m-auto flex max-w-6xl flex-col gap-2 p-4">
+        <AnnouncementAlerts />
         <OnboardingGate onExit={() => location.reload()}>
           {@render children()}
         </OnboardingGate>

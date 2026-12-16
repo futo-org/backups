@@ -32,13 +32,13 @@ struct MainWindow: View {
     Group {
       if !model.sessionLoaded {
         LaunchView()
-          .fullWindow(reservingBanner: model.configLoadFailure != nil)
+          .fullWindow(reservingBanner: reservesTopBanners)
       } else if model.config.telemetryConsentedAt == nil {
         TelemetryConsentView()
-          .fullWindow(reservingBanner: model.configLoadFailure != nil)
+          .fullWindow(reservingBanner: reservesTopBanners)
       } else if model.signedIn && model.needsOnboarding {
         FirstRunOnboarding()
-          .fullWindow(reservingBanner: model.configLoadFailure != nil)
+          .fullWindow(reservingBanner: reservesTopBanners)
       } else if model.signedIn {
         NavigationSplitView {
           sidebar
@@ -48,16 +48,21 @@ struct MainWindow: View {
         }
       } else if model.recoveryKeyStep != nil {
         RecoveryKeyOnboarding()
-          .fullWindow(reservingBanner: model.configLoadFailure != nil)
+          .fullWindow(reservingBanner: reservesTopBanners)
       } else {
         WelcomeView()
-          .fullWindow(reservingBanner: model.configLoadFailure != nil)
+          .fullWindow(reservingBanner: reservesTopBanners)
       }
     }
     .safeAreaInset(edge: .top, spacing: 0) {
-      if model.sessionLoaded && !model.signedIn, let failure = model.configLoadFailure {
-        Banner(systemName: "exclamationmark.triangle.fill", tint: .orange, text: failure, copyable: true) {
-          model.configLoadFailure = nil
+      if showsSignedOutBanners {
+        VStack(spacing: 8) {
+          AnnouncementBanners()
+          if let failure = model.configLoadFailure {
+            Banner(systemName: "exclamationmark.triangle.fill", tint: .orange, text: failure, copyable: true) {
+              model.configLoadFailure = nil
+            }
+          }
         }
         .frame(maxWidth: 640)
         .padding(.horizontal, 28)
@@ -65,6 +70,15 @@ struct MainWindow: View {
       }
     }
     .frame(minWidth: 820, minHeight: 580)
+  }
+
+  private var showsSignedOutBanners: Bool {
+    model.sessionLoaded && !model.signedIn
+      && (model.configLoadFailure != nil || !model.visibleAnnouncements.isEmpty)
+  }
+
+  private var reservesTopBanners: Bool {
+    model.configLoadFailure != nil || showsSignedOutBanners
   }
 
   private var sidebar: some View {
@@ -97,6 +111,11 @@ struct MainWindow: View {
   @ViewBuilder
   private var detail: some View {
     VStack(spacing: 0) {
+      if !model.visibleAnnouncements.isEmpty {
+        AnnouncementBanners()
+          .padding(.horizontal, 28)
+          .padding(.top, 16)
+      }
       if let text = model.setupError ?? model.lastError {
         Banner(systemName: "exclamationmark.triangle.fill", tint: .orange, text: text, copyable: true) {
           model.setupError = nil

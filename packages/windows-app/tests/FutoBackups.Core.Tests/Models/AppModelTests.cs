@@ -177,8 +177,6 @@ public class AppModelTests
 
         public Task<string> WaitForTokenAsync(Uri server, DeviceAuthorization authorization, string connectionName, CancellationToken cancellation = default) => Task.FromResult("token");
 
-        public Task<IAccountApi> ClientAsync(Uri server, string? token, CancellationToken cancellation = default) => Task.FromResult<IAccountApi>(this);
-
         public Task OpenBrowserAsync(Uri url) => Task.CompletedTask;
 
         public Func<Task<AuthInfo>> Me { get; set; } = () => Task.FromResult(new AuthInfo("user-1", "Sam", "sam@example.com", "connection-1"));
@@ -244,6 +242,24 @@ public class AppModelTests
             if (FailsLogs) return Task.FromException(new HttpRequestException("offline"));
             Logs.Add(log);
             return Task.CompletedTask;
+        }
+
+        public List<string?> AnnouncementTokens { get; } = [];
+
+        public Func<string?, Task<IReadOnlyList<Announcement>>> AnnouncementsFor { get; set; } = _ => Task.FromResult<IReadOnlyList<Announcement>>([]);
+
+        private string? token;
+
+        public Task<IAccountApi> ClientAsync(Uri server, string? token, CancellationToken cancellation = default)
+        {
+            this.token = token;
+            return Task.FromResult<IAccountApi>(this);
+        }
+
+        public Task<IReadOnlyList<Announcement>> ListAnnouncementsAsync(CancellationToken cancellation = default)
+        {
+            AnnouncementTokens.Add(token);
+            return AnnouncementsFor(token);
         }
     }
 
@@ -1432,5 +1448,126 @@ public class AppModelTests
         finish.SetResult(new RunRecord { Status = BackupStatus.Cancelled });
 
         await world.Account.FinalBatchSent.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+    private static Announcement Notice(string id, bool dismissable = true) =>
+        new(id, $"Title {id}", "Body", AnnouncementSeverity.Info, dismissable, null, DateTimeOffset.Now.AddDays(1));
+
+    private static Func<string?, Task<IReadOnlyList<Announcement>>> Returning(params Announcement[] announcements) =>
+        _ => Task.FromResult<IReadOnlyList<Announcement>>(announcements);
+
+    private static IEnumerable<string> Shown(AppModel model) => model.Announcements.Select(announcement => announcement.Id);
+
+    [Fact]
+    public async Task AnnouncementsLoadAtStartWithTheSession()
+    {
+        var world = new World();
+        world.Account.AnnouncementsFor = Returning(Notice("a"));
+
+        var model = await world.SignedInAsync();
+
+        Assert.Equal(["a"], Shown(model));
+        Assert.Equal(["token"], world.Account.AnnouncementTokens);
+    }
+
+    [Fact]
+    public async Task AnnouncementsLoadWithoutASessionBeforeSigningIn()
+    {
+        var world = new World();
+        world.Account.Secrets.Delete(SecretKey.AccessToken);
+        world.Account.AnnouncementsFor = Returning(Notice("everyone"));
+
+        var model = world.Model();
+        await model.StartAsync();
+
+        Assert.Equal(["everyone"], Shown(model));
+        Assert.Equal([null], world.Account.AnnouncementTokens);
+    }
+
+    [Fact]
+    public async Task SigningOutAndInAgainReloadsTheAnnouncementsForTheSession()
+    {
+        var world = new World();
+        world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.Ready(RepositoryId));
+        world.Account.AnnouncementsFor = token => Task.FromResult<IReadOnlyList<Announcement>>(token is null ? [Notice("everyone")] : [Notice("everyone"), Notice("targeted")]);
+        var model = await world.SignedInAsync();
+
+        model.Logout();
+        var signedOut = Shown(model).ToList();
+        await model.StartLoginAsync();
+
+        Assert.Equal(["everyone"], signedOut);
+        Assert.Equal(["everyone", "targeted"], Shown(model));
+        Assert.Equal(["token", null, "token"], world.Account.AnnouncementTokens);
+    }
+
+    [Fact]
+    public async Task ADismissedAnnouncementStaysHiddenAfterARestart()
+    {
+        var world = new World();
+        world.Account.AnnouncementsFor = Returning(Notice("a"), Notice("b"));
+        var model = await world.SignedInAsync();
+
+        model.DismissAnnouncement("a");
+        var restarted = await world.SignedInAsync();
+
+        Assert.Equal(["b"], Shown(model));
+        Assert.Equal(["b"], Shown(restarted));
+        Assert.Equal(["a"], restarted.Config.DismissedAnnouncementIds);
+    }
+
+    [Fact]
+    public async Task AnAnnouncementThatCannotBeDismissedStays()
+    {
+        var world = new World();
+        world.Account.AnnouncementsFor = Returning(Notice("a", dismissable: false));
+        var model = await world.SignedInAsync();
+
+        model.DismissAnnouncement("a");
+
+        Assert.Equal(["a"], Shown(model));
+        Assert.Null(model.Config.DismissedAnnouncements);
+    }
+
+    [Fact]
+    public async Task DismissalsOfAnnouncementsTheServerNoLongerReturnsAreForgotten()
+    {
+        var world = new World();
+        world.Account.AnnouncementsFor = Returning(Notice("a"), Notice("b"));
+        var model = await world.SignedInAsync();
+        model.DismissAnnouncement("a");
+        model.DismissAnnouncement("b");
+
+        world.Account.AnnouncementsFor = Returning(Notice("b"));
+        await model.RefreshAnnouncementsAsync();
+
+        Assert.Empty(Shown(model));
+        Assert.Equal(["b"], model.Config.DismissedAnnouncementIds);
+        Assert.Equal(["b"], world.Model().Config.DismissedAnnouncementIds);
+    }
+
+    [Fact]
+    public async Task AFailedAnnouncementRefreshKeepsTheLastAnnouncementsWithoutAnError()
+    {
+        var world = new World();
+        world.Account.AnnouncementsFor = Returning(Notice("a"));
+        var model = await world.SignedInAsync();
+
+        world.Account.AnnouncementsFor = _ => Task.FromException<IReadOnlyList<Announcement>>(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
+        await model.RefreshAnnouncementsAsync();
+
+        Assert.Equal(["a"], Shown(model));
+        Assert.Null(model.LastError);
+        Assert.True(model.HasSession);
+    }
+
+    [Fact]
+    public async Task TheSchedulerTickWaitsBeforeFetchingAnnouncementsAgain()
+    {
+        var world = new World();
+        var model = await world.SignedInAsync();
+
+        model.Tick();
+
+        Assert.Single(world.Account.AnnouncementTokens);
     }
 }

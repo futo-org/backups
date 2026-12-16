@@ -73,6 +73,7 @@ final class AppModel {
   var configLoadFailure: String?
   var backupDeletion: BackupDeletionState = .idle
   var isResetting = false
+  var announcements = AnnouncementBoard(dismissedIds: AnnouncementDismissalStore().load())
   let activityProgress = ActivityProgressStore()
 
   private let store = ConfigStore.standard()
@@ -99,6 +100,10 @@ final class AppModel {
   private var backupDeletionTask: Task<Void, Never>?
   private let failureNotifier = FailureNotifier(center: FailureNotifications.shared)
   private let machineProbe = MachineProbe()
+  private let announcementDismissals = AnnouncementDismissalStore()
+  private var announcementsTask: Task<Void, Never>?
+
+  static let announcementRefreshInterval: Duration = .seconds(15 * 60)
 
   static let allowsServerSelection =
     Bundle.main.object(forInfoDictionaryKey: "FUTOServerSelection") as? Bool ?? true
@@ -212,6 +217,7 @@ final class AppModel {
         continueSetup()
       }
       sessionLoaded = true
+      restartAnnouncements()
       if hasSession {
         await refreshAccount()
       }
@@ -379,6 +385,7 @@ final class AppModel {
         }
         self.sessionToken = token
         self.hasSession = true
+        self.restartAnnouncements()
         self.login = .finishing
         let accountClient = YuccaClient(apiRoot: server.apiRoot, transport: self.transport, accessToken: token)
         self.account = try await accountClient.me()
@@ -725,6 +732,7 @@ final class AppModel {
     loginTask?.cancel()
     loginTask = nil
     login = .idle
+    restartAnnouncements()
     Task {
       if let token {
         _ = try? await self.vault.delete(.accessToken, ifEquals: token)
@@ -887,6 +895,7 @@ final class AppModel {
     failureNotifier.cancelPendingNotice()
     config.switchServer(to: url)
     saveConfig()
+    restartAnnouncements()
   }
 
   func backupNow(scheduled: Bool = false) {
@@ -1114,6 +1123,34 @@ final class AppModel {
     UserDefaults.standard.removeObject(forKey: SidebarItem.storageKey)
     recomputeNextRun()
     failureNotifier.endStreak()
+    restartAnnouncements()
+  }
+
+  var visibleAnnouncements: [Announcement] {
+    announcements.visible(at: .now)
+  }
+
+  func dismissAnnouncement(_ id: String) {
+    guard announcements.dismiss(id) else { return }
+    announcementDismissals.save(announcements.dismissedIds)
+  }
+
+  private func restartAnnouncements() {
+    announcementsTask?.cancel()
+    announcementsTask = Task { [weak self] in
+      while !Task.isCancelled {
+        await self?.loadAnnouncements()
+        try? await Task.sleep(for: Self.announcementRefreshInterval)
+      }
+    }
+  }
+
+  private func loadAnnouncements() async {
+    guard let server = try? await discovery.resolve(config.serverURL), !Task.isCancelled else { return }
+    let client = YuccaClient(apiRoot: server.apiRoot, transport: transport, accessToken: sessionToken)
+    guard let items = try? await client.announcements(for: .macos), !Task.isCancelled else { return }
+    announcements.receive(items)
+    announcementDismissals.save(announcements.dismissedIds)
   }
 
   func restore(snapshot: Snapshot, to url: URL) {

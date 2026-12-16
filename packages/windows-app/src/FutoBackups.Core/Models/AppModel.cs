@@ -368,6 +368,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         }
 
         SessionLoaded = true;
+        _ = RefreshAnnouncementsAsync();
         if (HasSession)
         {
             await RefreshAccountAsync();
@@ -384,6 +385,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     {
         Machine = platform.Machine();
         RecomputeNextRun();
+        RefreshAnnouncementsWhenDue();
         if (shuttingDown || engine is null || Config.RepositoryId is null || Config.Folders.Count == 0 || operationTask is not null || Config.SchedulePaused)
         {
             ShowWaiting([]);
@@ -497,6 +499,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         SessionExpired = true;
         sessionToken = null;
         HasSession = false;
+        _ = RefreshAnnouncementsAsync();
         try
         {
             account.Secrets.Delete(SecretKey.AccessToken);

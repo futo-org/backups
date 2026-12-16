@@ -487,6 +487,26 @@ export type TestingGroupJoinResponseDto = {
     /** The link was not used up because the user was already in the group */
     alreadyMember: boolean;
 };
+export type AnnouncementApp = "web" | "immich" | "standalone" | "macos" | "windows";
+export type AnnouncementSeverity = "info" | "success" | "warning" | "danger";
+export type AnnouncementDto = {
+    id: string;
+    title: string;
+    /** Plain text; may contain line breaks */
+    body: string;
+    severity: AnnouncementSeverity;
+    /** Clients remember dismissals locally, keyed by id */
+    dismissable: boolean;
+    link: {
+        label: string;
+        url: string;
+    } | null;
+    expiresAt: string;
+};
+export type AnnouncementListDto = {
+    /** Most severe first, then newest first */
+    items: AnnouncementDto[];
+};
 export type EmailSubscriptionDto = {
     email: string;
     /** Whether marketing email reaches this address */
@@ -1032,6 +1052,16 @@ export function joinTestingGroup(testingGroupJoinRequestDto: TestingGroupJoinReq
         method: "POST",
         body: testingGroupJoinRequestDto
     })));
+}
+export function listAnnouncements(app: AnnouncementApp, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AnnouncementListDto;
+    }>(`/api/announcements${QS.query(QS.explode({
+        app
+    }))}`, {
+        ...opts
+    }));
 }
 export function openUnsubscribePage(token: string, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchText(`/api/email/unsubscribe${QS.query(QS.explode({

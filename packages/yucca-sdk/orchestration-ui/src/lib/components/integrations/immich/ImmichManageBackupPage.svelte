@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+  import AnnouncementAlerts from "$lib/components/announcements/AnnouncementAlerts.svelte";
   import BackendsList from "$lib/components/backends/BackendsList.svelte";
   import BackupTaskMonitor from "$lib/components/backups/BackupTaskMonitor.svelte";
   import RepositoryRunHistory from "$lib/components/backups/run-history/RepositoryRunHistory.svelte";
@@ -50,6 +51,7 @@
   <Container size="medium" center>
     {#if repository && schedule}
       <Stack class="mt-4" gap={6}>
+        <AnnouncementAlerts />
         <ImmichResticMissingAlert />
         <Alert color="info" title={$t`FUTO Backups is in beta`}>
           <Stack gap={3}>

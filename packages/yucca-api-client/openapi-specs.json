@@ -1706,6 +1706,37 @@
         ]
       }
     },
+    "/api/announcements": {
+      "get": {
+        "operationId": "listAnnouncements",
+        "parameters": [
+          {
+            "name": "app",
+            "required": true,
+            "in": "query",
+            "description": "The app asking, matched against the targeted apps",
+            "schema": {
+              "$ref": "#/components/schemas/AnnouncementApp"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementListDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Announcement"
+        ]
+      }
+    },
     "/api/email/unsubscribe": {
       "get": {
         "operationId": "openUnsubscribePage",
@@ -3724,6 +3755,83 @@
           "alreadyMember"
         ]
       },
+      "AnnouncementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "Plain text; may contain line breaks"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/AnnouncementSeverity"
+          },
+          "dismissable": {
+            "type": "boolean",
+            "description": "Clients remember dismissals locally, keyed by id"
+          },
+          "link": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "url"
+            ],
+            "nullable": true
+          },
+          "expiresAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "body",
+          "severity",
+          "dismissable",
+          "link",
+          "expiresAt"
+        ]
+      },
+      "AnnouncementSeverity": {
+        "type": "string",
+        "enum": [
+          "info",
+          "success",
+          "warning",
+          "danger"
+        ]
+      },
+      "AnnouncementListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnnouncementDto"
+            },
+            "description": "Most severe first, then newest first"
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "EmailSubscriptionDto": {
         "type": "object",
         "properties": {
@@ -3743,6 +3851,16 @@
           "email",
           "subscribed",
           "bounced"
+        ]
+      },
+      "AnnouncementApp": {
+        "type": "string",
+        "enum": [
+          "web",
+          "immich",
+          "standalone",
+          "macos",
+          "windows"
         ]
       }
     }

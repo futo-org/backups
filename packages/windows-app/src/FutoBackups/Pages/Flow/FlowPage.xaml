@@ -49,6 +49,7 @@
                 </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="1" Spacing="0">
                 <controls:StartupFailureBar MaxWidth="460" Margin="0,0,0,20" />
+                <controls:AnnouncementsBar MaxWidth="460" Margin="0,0,0,20" />
                 <StackPanel Spacing="0" Visibility="{x:Bind Flow.IsTelemetryConsent, Mode=OneWay}">
                     <Image Source="ms-appx:///Assets/AppIcon.png" Width="96" Height="96" Margin="0,0,0,26" AutomationProperties.AccessibilityView="Raw" />
                     <TextBlock Text="{x:Bind s:Text.FlowTelemetryTitle}" Style="{StaticResource SubtitleTextBlockStyle}" FontSize="22" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,0,0,22" />

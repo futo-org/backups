@@ -1,6 +1,7 @@
 import { Database } from '@immich/sql-tools';
 import { audit_action_enum, ticket_action_enum } from './enums.js';
 import { connections_default_client_name } from './functions.js';
+import { AnnouncementTable } from './tables/announcement.table.js';
 import { AuditLogTable } from './tables/auditLog.table.js';
 import { BackupNotificationPreferencesTable } from './tables/backupNotificationPreferences.table.js';
 import { BillingAccountTable } from './tables/billingAccount.table.js';
@@ -68,6 +69,7 @@ export class ImmichDatabase {
     TestingGroupTable,
     TestingGroupInviteLinkTable,
     TestingGroupMemberTable,
+    AnnouncementTable,
     TicketTable,
     AuditLogTable,
     DiscordLinkTable,
@@ -119,6 +121,7 @@ export interface DB {
   testingGroups: TestingGroupTable;
   testingGroupInviteLinks: TestingGroupInviteLinkTable;
   testingGroupMembers: TestingGroupMemberTable;
+  announcements: AnnouncementTable;
   tickets: TicketTable;
   auditLog: AuditLogTable;
   discordLinks: DiscordLinkTable;

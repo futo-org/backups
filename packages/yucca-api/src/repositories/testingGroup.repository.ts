@@ -119,6 +119,14 @@ export class TestingGroupRepository {
     return result.numDeletedRows > 0n;
   }
 
+  async existingIds(ids: string[]): Promise<string[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    const rows = await this.db.selectFrom('testingGroups').select('id').where('id', 'in', ids).execute();
+    return rows.map((row) => row.id);
+  }
+
   getUsers(ids: string[]) {
     return this.db.selectFrom('users').select(['id', 'email', 'disabled']).where('id', 'in', ids).execute();
   }

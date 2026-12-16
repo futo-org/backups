@@ -123,6 +123,7 @@ public sealed record AppConfig
     [JsonPropertyName("keepAwake")] public bool? KeepAwake { get; init; }
     [JsonPropertyName("writeOnce")] public bool? WriteOnce { get; init; }
     [JsonPropertyName("waitingForConditionsSince")] public DateTimeOffset? WaitingForConditionsSince { get; init; }
+    [JsonPropertyName("dismissedAnnouncements")] public IReadOnlyList<string>? DismissedAnnouncements { get; init; }
 
     [JsonIgnore] public SnapshotRetention SnapshotRetention => Retention ?? SnapshotRetention.Standard;
 
@@ -131,6 +132,8 @@ public sealed record AppConfig
     [JsonIgnore] public bool KeepsAwake => KeepAwake ?? true;
 
     [JsonIgnore] public bool IsWriteOnce => WriteOnce ?? false;
+
+    [JsonIgnore] public IReadOnlyList<string> DismissedAnnouncementIds => DismissedAnnouncements ?? [];
 
     [JsonIgnore] public DateTimeOffset? ScheduleReference => LastRun?.StartedAt is { } started && ScheduleAnchor is { } anchor ? (started > anchor ? started : anchor) : LastRun?.StartedAt ?? ScheduleAnchor;
 

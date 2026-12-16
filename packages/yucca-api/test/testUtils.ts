@@ -1,4 +1,4 @@
-import { Kysely, sql } from 'kysely';
+import { Insertable, Kysely, sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
@@ -9,6 +9,7 @@ import { SessionRepository } from 'src/repositories/session.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { TicketAction } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
+import { AnnouncementTable } from 'src/schema/tables/announcement.table.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 
 let db: Kysely<DB>;
@@ -24,6 +25,7 @@ function getDb() {
 export const testUtils = {
   resetDatabase: async () => {
     const db = getDb();
+    await db.deleteFrom('announcements').execute();
     await db.deleteFrom('emailSuppressions').execute();
     await db.deleteFrom('billingUsageRecords').execute();
     await db.deleteFrom('billingStatements').execute();
@@ -93,6 +95,30 @@ export const testUtils = {
     flags = [],
   }: Partial<{ name: string; stage: string | null; flags: string[] }> = {}) => {
     return getDb().insertInto('testingGroups').values({ name, stage, flags }).returningAll().executeTakeFirstOrThrow();
+  },
+
+  addTestingGroupMember: (testingGroupId: string, userId: string) => {
+    return getDb()
+      .insertInto('testingGroupMembers')
+      .values({ testingGroupId, userId, addedBy: 'test' })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  },
+
+  createAnnouncement: (announcement: Partial<Insertable<AnnouncementTable>> = {}) => {
+    return getDb()
+      .insertInto('announcements')
+      .values({
+        title: 'Scheduled maintenance',
+        body: 'Backups pause for an hour.',
+        severity: 'info',
+        dismissable: true,
+        expiresAt: new Date(Date.now() + 3_600_000),
+        createdBy: 'test-admin',
+        ...announcement,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
   },
 
   createTestingGroupInviteLink: (

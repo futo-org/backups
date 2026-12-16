@@ -291,6 +291,50 @@ func createTicketRejectsNonWebRedirects(json: String) async throws {
   }
 }
 
+private let announcementsBody = """
+  {"items":[
+    {"id":"a1","title":"Outage","body":"Uploads are paused.","severity":"danger","dismissable":false,
+     "link":{"label":"Status","url":"https://status.example/"},"expiresAt":"2026-12-31T23:59:59.000Z"},
+    {"id":"a2","title":"New","body":"","severity":"sparkly","dismissable":true,"link":null,
+     "expiresAt":"2026-12-31T23:59:59.000Z"}
+  ]}
+  """
+
+@Test func announcementsRequestAndDecodeWhenSignedIn() async throws {
+  let (client, transport) = makeClient([jsonResponse(announcementsBody)])
+  let announcements = try await client.announcements(for: .macos)
+  let expiresAt = Date(timeIntervalSince1970: 1_798_761_599)
+  #expect(
+    announcements
+      == [
+        Announcement(
+          id: "a1", title: "Outage", body: "Uploads are paused.", severity: .danger, dismissable: false,
+          link: AnnouncementLink(label: "Status", url: "https://status.example/"), expiresAt: expiresAt),
+        Announcement(id: "a2", title: "New", body: "", severity: .info, dismissable: true, expiresAt: expiresAt),
+      ])
+  let request = try await singleRequest(transport)
+  #expect(request.method == "GET")
+  #expect(request.url == URL(string: "https://server.example/api/announcements?app=macos"))
+  #expect(request.headers == ["Cookie": "yucca-access-token=tok-1"])
+  #expect(request.body == nil)
+}
+
+@Test func announcementsOmitCookieWhenSignedOut() async throws {
+  let (client, transport) = makeClient([jsonResponse(#"{"items":[]}"#)], accessToken: nil)
+  #expect(try await client.announcements(for: .macos).isEmpty)
+  let request = try await singleRequest(transport)
+  #expect(request.url == URL(string: "https://server.example/api/announcements?app=macos"))
+  #expect(request.headers.isEmpty)
+}
+
+@Test func announcementsMapBadRequestToHttpError() async throws {
+  let body = #"{"message":"Invalid app","statusCode":400}"#
+  let (client, _) = makeClient([jsonResponse(status: 400, body)])
+  await #expect(throws: YuccaError.http(status: 400, body: body)) {
+    _ = try await client.announcements(for: .macos)
+  }
+}
+
 @Test func submitBackupStartRequest() async throws {
   let (client, transport) = makeClient([jsonResponse(status: 204, "")])
   try await client.submitBackupStart(repositoryId: "repo-7")
