@@ -84,7 +84,15 @@ export class BillingService {
       cancelAt: subscription?.cancelAt ?? null,
       inactiveReason: subscription?.inactiveReason ?? null,
       paymentFailedAt: subscription?.paymentFailedAt ?? null,
-      estimate: subscription && estimate ? { ...estimate, currency: subscription.currency } : null,
+      estimate:
+        subscription && estimate
+          ? {
+              megabyteMonths: estimate.megabyteMonths,
+              carriedOverMegabyteMonths: estimate.carriedOverMegabyteMonths,
+              amount: estimate.amount,
+              currency: subscription.currency,
+            }
+          : null,
       statements: statementBreakdowns.map(({ statement, breakdown }) => {
         const { id, status, periodStart, periodEnd, currency, documentUrl } = statement;
         const period = { id, status, periodStart, periodEnd, currency, documentUrl };
@@ -232,14 +240,15 @@ export class BillingService {
   private price(usage: UsageRecord[], carriedOver: CarriedOver) {
     const megabyteMonths = billedMegabyteMonths(usage, env.BILLING_MINIMUM_MEGABYTE_MONTHS);
     const unitAmountDecimal = usage.at(-1)?.unitAmountDecimal ?? carriedOver.unitAmountDecimal;
-    const amount = unitAmountDecimal
-      ? amountForMegabyteMonths(
-          this.charged(usage, unitAmountDecimal) + carriedOver.chargedMegabyteMonths,
-          unitAmountDecimal,
-        )
-      : 0;
+    const chargedTotal = this.charged(usage, unitAmountDecimal) + carriedOver.chargedMegabyteMonths;
+    const amount = unitAmountDecimal ? amountForMegabyteMonths(chargedTotal, unitAmountDecimal) : 0;
 
-    return { megabyteMonths, carriedOverMegabyteMonths: carriedOver.megabyteMonths, amount };
+    return {
+      megabyteMonths,
+      carriedOverMegabyteMonths: carriedOver.megabyteMonths,
+      chargedMegabyteMonths: chargedTotal,
+      amount,
+    };
   }
 
   private carry(carriedOver: CarriedOver, statement: StatementPeriod, usage: UsageRecord[]): CarriedOver {
@@ -277,7 +286,7 @@ export class BillingService {
       return;
     }
 
-    const { megabyteMonths, carriedOverMegabyteMonths } = await this.estimate(
+    const estimate = await this.estimate(
       subscription.id,
       subscription.currentPeriodStart,
       subscription.currentPeriodEnd,
@@ -287,7 +296,7 @@ export class BillingService {
     await this.provider.reportUsage({
       providerCustomerId: customer.providerCustomerId,
       key: `${subscription.id}:final:${subscription.currentPeriodStart.toISOString()}`,
-      megabyteMonths: megabyteMonths + carriedOverMegabyteMonths,
+      megabyteMonths: estimate.chargedMegabyteMonths,
       timestamp: new Date(endedAt.getTime() - 1000),
     });
   }

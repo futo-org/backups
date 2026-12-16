@@ -1690,6 +1690,17 @@ describe('Billing (e2e)', () => {
         expect(provider.meterEvents.at(-1)?.timestamp).toEqual(new Date(endedAt.getTime() - 1000));
       });
 
+      it('charges held-back minimum usage at its own charge on the final invoice', async () => {
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+        env.BILLING_MINIMUM_MEGABYTE_MONTHS = 100;
+        env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE = 3;
+        expect(await reportOneDay()).toEqual([0]);
+
+        expect(await endWithFinalInvoice(new Date(startOfUtcDay(toUtcDay(new Date())).getTime() + 3_600_000))).toEqual([
+          0, 5000,
+        ]);
+      });
+
       it('waits for the last day to be recorded before charging held-back usage on the final invoice', async () => {
         env.BILLING_MINIMUM_CHARGE = 1_000_000;
         expect(await reportOneDay()).toEqual([0]);
