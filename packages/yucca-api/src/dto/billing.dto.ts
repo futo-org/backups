@@ -28,9 +28,7 @@ const BillingPaymentFormSchema = z.object({
   ipConfirmationUrl: z
     .url()
     .nullable()
-    .describe(
-      'Where the browser POSTs, with no body, so its IP is kept as tax evidence, when it pays through a connection',
-    ),
+    .describe("POST this URL from client to confirm the client's IP for billing purposes"),
 });
 
 const BillingCheckoutSchema = z

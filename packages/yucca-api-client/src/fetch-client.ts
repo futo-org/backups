@@ -203,7 +203,7 @@ export type BillingCheckoutDto = {
     payment: {
         publishableKey: string;
         customerSessionClientSecret: string;
-        /** Where the browser POSTs, with no body, so its IP is kept as tax evidence, when it pays through a connection */
+        /** POST this URL from client to confirm the client's IP for billing purposes */
         ipConfirmationUrl: string | null;
     } | null;
 };
@@ -233,7 +233,7 @@ export type BillingPaymentMethodDto = {
     form: {
         publishableKey: string;
         customerSessionClientSecret: string;
-        /** Where the browser POSTs, with no body, so its IP is kept as tax evidence, when it pays through a connection */
+        /** POST this URL from client to confirm the client's IP for billing purposes */
         ipConfirmationUrl: string | null;
         country: string;
     } | null;

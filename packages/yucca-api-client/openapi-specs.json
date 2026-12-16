@@ -2578,7 +2578,7 @@
               "ipConfirmationUrl": {
                 "type": "string",
                 "format": "uri",
-                "description": "Where the browser POSTs, with no body, so its IP is kept as tax evidence, when it pays through a connection",
+                "description": "POST this URL from client to confirm the client's IP for billing purposes",
                 "nullable": true
               }
             },
@@ -2686,7 +2686,7 @@
               "ipConfirmationUrl": {
                 "type": "string",
                 "format": "uri",
-                "description": "Where the browser POSTs, with no body, so its IP is kept as tax evidence, when it pays through a connection",
+                "description": "POST this URL from client to confirm the client's IP for billing purposes",
                 "nullable": true
               },
               "country": {
