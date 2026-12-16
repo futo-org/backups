@@ -62,6 +62,7 @@ describe('RepositoryController (e2e)', () => {
           storageClusterCode: 'local-dev',
           metrics: expect.any(Object),
           meter: expect.any(Object),
+          schedule: null,
         },
       });
     });
@@ -86,6 +87,7 @@ describe('RepositoryController (e2e)', () => {
           storageClusterCode: 'local-dev',
           metrics: expect.any(Object),
           meter: expect.any(Object),
+          schedule: null,
         },
       });
     });
@@ -128,6 +130,7 @@ describe('RepositoryController (e2e)', () => {
           storageClusterCode: 'local-dev',
           metrics: expect.any(Object),
           meter: expect.any(Object),
+          schedule: null,
         },
       });
     });

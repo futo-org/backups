@@ -54,6 +54,26 @@ export const meterJson = (eb: ExpressionBuilder<DB, 'repositories' | 'repository
     .$castTo<RepositoryMeterJson>()
     .as('meter');
 
+type RepositoryScheduleJson = {
+  paused: boolean;
+  overdueSince: Date | null;
+};
+
+const scheduleJson = (eb: ExpressionBuilder<DB, 'repositorySchedules'>) =>
+  eb
+    .case()
+    .when('repositorySchedules.repositoryId', 'is not', null)
+    .then(
+      jsonBuildObject({
+        paused: eb.ref('repositorySchedules.paused'),
+        overdueSince: eb.ref('repositorySchedules.overdueSince'),
+      }),
+    )
+    .else(null)
+    .end()
+    .$castTo<RepositoryScheduleJson | null>()
+    .as('schedule');
+
 const ownerJson = (eb: ExpressionBuilder<DB, 'repositories' | 'users'>) =>
   jsonBuildObject({
     id: eb.ref('users.id'),
@@ -100,10 +120,12 @@ export class RepositoryRepository {
       .innerJoin('connections', 'connections.id', 'repositories.connectionId')
       .leftJoin('repositoryMetrics', 'repositoryMetrics.id', 'repositories.id')
       .leftJoin('repositoryMeter', 'repositoryMeter.repositoryId', 'repositories.id')
+      .leftJoin('repositorySchedules', 'repositorySchedules.repositoryId', 'repositories.id')
       .selectAll('repositories')
       .select('connections.type as connectionType')
       .select(metricsJson)
-      .select(meterJson);
+      .select(meterJson)
+      .select(scheduleJson);
   }
 
   getAll() {

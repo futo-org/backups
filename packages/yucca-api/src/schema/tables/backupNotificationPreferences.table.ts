@@ -19,6 +19,12 @@ export class BackupNotificationPreferencesTable {
   @Column()
   frequency!: BackupNotificationFrequency;
 
+  @Column({ type: 'boolean', default: true })
+  onOverdue!: Generated<boolean>;
+
+  @Column({ type: 'integer', default: 24 })
+  overdueGraceHours!: Generated<number>;
+
   @Column({ type: 'timestamp with time zone', default: () => 'now()' })
   updatedAt!: Generated<Date>;
 }

@@ -279,6 +279,38 @@ msgstr "# to #"
 msgid "+ # carried over"
 msgstr "+ # carried over"
 
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "1 day"
+msgstr "1 day"
+
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "1 hour"
+msgstr "1 hour"
+
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "1 week"
+msgstr "1 week"
+
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "12 hours"
+msgstr "12 hours"
+
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "2 days"
+msgstr "2 days"
+
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "2 weeks"
+msgstr "2 weeks"
+
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "3 days"
+msgstr "3 days"
+
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "6 hours"
+msgstr "6 hours"
+
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 #~ msgid "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
 #~ msgstr "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
@@ -617,6 +649,11 @@ msgstr "Backup is missing on the service."
 #: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
 msgid "Backup is yet to run."
 msgstr "Backup is yet to run."
+
+#: ../../web/src/routes/dashboard/connections/+page.svelte
+#: ../../web/src/routes/dashboard/connections/+page.svelte
+msgid "Backup missed"
+msgstr "Backup missed"
 
 #: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
 msgid "Backup missing on service"
@@ -1933,6 +1970,10 @@ msgstr "Hosted cloud backup storage from FUTO."
 msgid "How it works"
 msgstr "How it works"
 
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "How long a backup can be late before it counts as missed."
+msgstr "How long a backup can be late before it counts as missed."
+
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "How much storage your backups are using."
 msgstr "How much storage your backups are using."
@@ -2438,6 +2479,10 @@ msgstr "Metrics sync"
 msgid "Metrics synced"
 msgstr "Metrics synced"
 
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "Missed backups"
+msgstr "Missed backups"
+
 #: src/lib/components/backends/BackendItem.svelte
 msgid "Missing on service"
 msgstr "Missing on service"
@@ -2543,6 +2588,10 @@ msgstr "Next scheduled backup: tomorrow at {0}"
 #: src/lib/components/settings/SettingsApiKeys.svelte
 msgid "No API keys yet."
 msgstr "No API keys yet."
+
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "No backup succeeded by the time the app's schedule expected one."
+msgstr "No backup succeeded by the time the app's schedule expected one."
 
 #: src/lib/components/backups/run-history/RepositoryRunHistoryPage.svelte
 msgid "No backups found"
@@ -3890,6 +3939,10 @@ msgstr "These backups will also be taken out of the schedules that use them: {sc
 msgid "They get a link to join your family, and can create a FUTO account if they don't have one."
 msgstr "They get a link to join your family, and can create a FUTO account if they don't have one."
 
+#: ../../web/src/routes/dashboard/notifications/+page.svelte
+msgid "This app doesn't report its backup schedule yet, so missed backups can't be detected. Updating the app turns this on."
+msgstr "This app doesn't report its backup schedule yet, so missed backups can't be detected. Updating the app turns this on."
+
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
 msgid "This backup uses a different recovery key"
 msgstr "This backup uses a different recovery key"
@@ -4270,6 +4323,11 @@ msgstr "View progress"
 #: src/lib/services/immich.integration.service.ts
 msgid "View recovery key"
 msgstr "View recovery key"
+
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+#: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
+msgid "Wait after a scheduled run"
+msgstr "Wait after a scheduled run"
 
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
 msgid "Waiting for other tasks to finish"

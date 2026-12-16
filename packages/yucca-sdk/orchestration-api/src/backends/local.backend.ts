@@ -71,6 +71,7 @@ export class LocalBackend extends Backend {
       metrics: {
         sizeBytes: 0,
       },
+      schedule: null,
     };
   }
 

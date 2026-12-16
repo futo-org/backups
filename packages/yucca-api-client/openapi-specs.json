@@ -1288,7 +1288,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BackupNotificationPreferencesDto"
+                "$ref": "#/components/schemas/BackupNotificationPreferencesUpdateDto"
               }
             }
           }
@@ -1328,7 +1328,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BackupNotificationPreferencesDto"
+                "$ref": "#/components/schemas/BackupNotificationPreferencesUpdateDto"
               }
             }
           }
@@ -1517,6 +1517,39 @@
         ],
         "responses": {
           "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Repository"
+        ]
+      }
+    },
+    "/api/repository/{id}/schedule": {
+      "put": {
+        "operationId": "updateRepositorySchedule",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepositoryScheduleRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
             "description": ""
           }
         },
@@ -3439,13 +3472,25 @@
           "frequency": {
             "description": "`every`: email each matching result. `change`: only when a result differs from the previous one.",
             "$ref": "#/components/schemas/BackupNotificationFrequency"
+          },
+          "onOverdue": {
+            "type": "boolean",
+            "description": "Email when no backup succeeds by the time the reported schedule expects one."
+          },
+          "overdueGraceHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 336,
+            "description": "How long after a scheduled run to wait for a successful backup before emailing."
           }
         },
         "required": [
           "onSuccess",
           "onWarning",
           "onFailure",
-          "frequency"
+          "frequency",
+          "onOverdue",
+          "overdueGraceHours"
         ]
       },
       "BackupNotificationFrequency": {
@@ -3482,13 +3527,18 @@
             ],
             "nullable": true,
             "description": "Null when the connection uses the defaults."
+          },
+          "reportsSchedule": {
+            "type": "boolean",
+            "description": "A repository of this connection reported its backup schedule, so missed backups are detected."
           }
         },
         "required": [
           "connectionId",
           "connectionName",
           "connectionType",
-          "override"
+          "override",
+          "reportsSchedule"
         ]
       },
       "BackupNotificationSettingsDto": {
@@ -3517,6 +3567,40 @@
           "emailEnabled",
           "defaults",
           "connections"
+        ]
+      },
+      "BackupNotificationPreferencesUpdateDto": {
+        "type": "object",
+        "properties": {
+          "onSuccess": {
+            "type": "boolean"
+          },
+          "onWarning": {
+            "type": "boolean"
+          },
+          "onFailure": {
+            "type": "boolean"
+          },
+          "frequency": {
+            "description": "`every`: email each matching result. `change`: only when a result differs from the previous one.",
+            "$ref": "#/components/schemas/BackupNotificationFrequency"
+          },
+          "onOverdue": {
+            "type": "boolean",
+            "description": "Email when no backup succeeds by the time the reported schedule expects one."
+          },
+          "overdueGraceHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 336,
+            "description": "How long after a scheduled run to wait for a successful backup before emailing."
+          }
+        },
+        "required": [
+          "onSuccess",
+          "onWarning",
+          "onFailure",
+          "frequency"
         ]
       },
       "RepositoryCreateRequestDto": {
@@ -3572,6 +3656,15 @@
           },
           "meter": {
             "$ref": "#/components/schemas/RepositoryMeterDto"
+          },
+          "schedule": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryScheduleStatusDto"
+              }
+            ],
+            "nullable": true,
+            "description": "Null until the client reports its backup schedule."
           }
         },
         "required": [
@@ -3582,7 +3675,28 @@
           "storageClusterCode",
           "connectionId",
           "connectionType",
-          "metrics"
+          "metrics",
+          "schedule"
+        ]
+      },
+      "RepositoryScheduleStatusDto": {
+        "type": "object",
+        "properties": {
+          "paused": {
+            "type": "boolean"
+          },
+          "overdueSince": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "description": "When a successful backup was due by, while none has finished since.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "paused",
+          "overdueSince"
         ]
       },
       "RepositoryCreateResponseDto": {
@@ -3642,6 +3756,52 @@
         },
         "required": [
           "repository"
+        ]
+      },
+      "BackupScheduleDto": {
+        "type": "object",
+        "properties": {
+          "cron": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Cron expression, with an optional leading seconds field."
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "IANA time zone the cron expression is evaluated in."
+          }
+        },
+        "required": [
+          "cron",
+          "timezone"
+        ]
+      },
+      "RepositoryScheduleRequestDto": {
+        "type": "object",
+        "properties": {
+          "schedules": {
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupScheduleDto"
+            },
+            "description": "Empty when backups only run manually."
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "graceSeconds": {
+            "default": 0,
+            "description": "How long the client may hold a scheduled run back, such as while waiting for power or Wi-Fi.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2592000
+          }
+        },
+        "required": [
+          "schedules",
+          "paused"
         ]
       },
       "RepositoryCreateResticUrlDto": {

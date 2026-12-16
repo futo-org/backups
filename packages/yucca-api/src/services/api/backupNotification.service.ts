@@ -2,27 +2,22 @@ import { type BackupOutcome, renderBackupStatusEmail } from '@common/emails';
 import { EmailRepository } from '@common/server/email';
 import { LoggerRepository } from '@common/server/otel';
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { DateTime, Duration } from 'luxon';
+import { Duration } from 'luxon';
+import { DEFAULT_BACKUP_NOTIFICATIONS } from 'src/constants.js';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
-import { BackupNotificationPreferencesDto, BackupNotificationSettingsDto } from 'src/dto/api/backupNotification.dto.js';
-import { apiEnv } from 'src/env.api.js';
 import {
-  BackupNotificationPreferences,
-  BackupNotificationRepository,
-} from 'src/repositories/backupNotification.repository.js';
+  BackupNotificationPreferencesUpdateDto,
+  BackupNotificationSettingsDto,
+} from 'src/dto/api/backupNotification.dto.js';
+import { apiEnv } from 'src/env.api.js';
+import { BackupNotificationRepository } from 'src/repositories/backupNotification.repository.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
 import { BackupNotificationFrequency, BackupStatus } from 'src/schema/enum.js';
-
-export const DEFAULT_BACKUP_NOTIFICATIONS: BackupNotificationPreferences = {
-  onSuccess: false,
-  onWarning: false,
-  onFailure: true,
-  frequency: BackupNotificationFrequency.StatusChange,
-};
+import { formatEmailTimestamp } from 'src/utils/email.js';
 
 const OUTCOMES: Partial<
-  Record<BackupStatus, { outcome: BackupOutcome; enabled: keyof BackupNotificationPreferences }>
+  Record<BackupStatus, { outcome: BackupOutcome; enabled: 'onSuccess' | 'onWarning' | 'onFailure' }>
 > = {
   [BackupStatus.Complete]: { outcome: 'success', enabled: 'onSuccess' },
   [BackupStatus.Warn]: { outcome: 'warning', enabled: 'onWarning' },
@@ -33,6 +28,7 @@ export interface BackupEnd {
   repositoryId: string;
   status: BackupStatus;
   previousStatus: BackupStatus | undefined;
+  missedBackupAnnounced: boolean;
   finishedAt: Date;
   durationMs: number;
 }
@@ -64,19 +60,30 @@ export class BackupNotificationService {
       email: auth.email,
       emailEnabled: this.email.isEnabled(),
       defaults: defaults ?? DEFAULT_BACKUP_NOTIFICATIONS,
-      connections: connections.map(({ id, name, type, onSuccess, onWarning, onFailure, frequency }) => ({
+      connections: connections.map(({ id, name, type, reportsSchedule, frequency, ...override }) => ({
         connectionId: id,
         connectionName: name,
         connectionType: type,
+        reportsSchedule,
         override:
           frequency === null
             ? null
-            : { onSuccess: onSuccess!, onWarning: onWarning!, onFailure: onFailure!, frequency },
+            : {
+                onSuccess: override.onSuccess!,
+                onWarning: override.onWarning!,
+                onFailure: override.onFailure!,
+                frequency,
+                onOverdue: override.onOverdue!,
+                overdueGraceHours: override.overdueGraceHours!,
+              },
       })),
     };
   }
 
-  async updateDefaults(auth: AuthDto, dto: BackupNotificationPreferencesDto): Promise<BackupNotificationSettingsDto> {
+  async updateDefaults(
+    auth: AuthDto,
+    dto: BackupNotificationPreferencesUpdateDto,
+  ): Promise<BackupNotificationSettingsDto> {
     await this.notifications.saveDefaults(auth.id, dto);
     return this.getSettings(auth);
   }
@@ -84,7 +91,7 @@ export class BackupNotificationService {
   async updateConnection(
     auth: AuthDto,
     connectionId: string,
-    dto: BackupNotificationPreferencesDto,
+    dto: BackupNotificationPreferencesUpdateDto,
   ): Promise<BackupNotificationSettingsDto> {
     await this.ensureConnectionOwned(auth, connectionId);
     await this.notifications.saveConnectionOverride(connectionId, dto);
@@ -105,7 +112,14 @@ export class BackupNotificationService {
     }
   }
 
-  private async sendBackupEmail({ repositoryId, status, previousStatus, finishedAt, durationMs }: BackupEnd) {
+  private async sendBackupEmail({
+    repositoryId,
+    status,
+    previousStatus,
+    missedBackupAnnounced,
+    finishedAt,
+    durationMs,
+  }: BackupEnd) {
     const mapping = OUTCOMES[status];
     if (!mapping || !this.email.isEnabled()) {
       return;
@@ -121,11 +135,11 @@ export class BackupNotificationService {
       onWarning: recipient.onWarning ?? DEFAULT_BACKUP_NOTIFICATIONS.onWarning,
       onFailure: recipient.onFailure ?? DEFAULT_BACKUP_NOTIFICATIONS.onFailure,
       frequency: recipient.frequency ?? DEFAULT_BACKUP_NOTIFICATIONS.frequency,
+      onOverdue: recipient.onOverdue ?? DEFAULT_BACKUP_NOTIFICATIONS.onOverdue,
     };
-    if (!preferences[mapping.enabled]) {
-      return;
-    }
-    if (preferences.frequency === BackupNotificationFrequency.StatusChange && previousStatus === status) {
+    const resolvesOverdue = missedBackupAnnounced && preferences.onOverdue;
+    const repeated = preferences.frequency === BackupNotificationFrequency.StatusChange && previousStatus === status;
+    if (!resolvesOverdue && (!preferences[mapping.enabled] || repeated)) {
       return;
     }
 
@@ -138,10 +152,10 @@ export class BackupNotificationService {
       outcome: mapping.outcome,
       recovered:
         status === BackupStatus.Complete &&
-        (previousStatus === BackupStatus.Failed || previousStatus === BackupStatus.Warn),
+        (resolvesOverdue || previousStatus === BackupStatus.Failed || previousStatus === BackupStatus.Warn),
       repositoryName: recipient.repositoryName,
       connectionName: recipient.connectionName,
-      finishedAt: DateTime.fromJSDate(finishedAt).toUTC().toFormat("d LLL yyyy, HH:mm 'UTC'"),
+      finishedAt: formatEmailTimestamp(finishedAt),
       duration: formatDuration(durationMs),
       dashboardUrl: webUrl('/dashboard/backups'),
       settingsUrl: webUrl('/dashboard/notifications'),

@@ -2,7 +2,10 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Put } from '@nestj
 import { ApiOkResponse } from '@nestjs/swagger';
 import { ZodSerializerDto } from 'nestjs-zod';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
-import { BackupNotificationPreferencesDto, BackupNotificationSettingsDto } from 'src/dto/api/backupNotification.dto.js';
+import {
+  BackupNotificationPreferencesUpdateDto,
+  BackupNotificationSettingsDto,
+} from 'src/dto/api/backupNotification.dto.js';
 import { Auth, AuthRoute } from 'src/middleware/auth.guard.js';
 import { BackupNotificationService } from 'src/services/api/backupNotification.service.js';
 
@@ -24,7 +27,7 @@ export class BackupNotificationController {
   @ZodSerializerDto(BackupNotificationSettingsDto)
   updateBackupNotificationDefaults(
     @Auth() auth: AuthDto,
-    @Body() dto: BackupNotificationPreferencesDto,
+    @Body() dto: BackupNotificationPreferencesUpdateDto,
   ): Promise<BackupNotificationSettingsDto> {
     return this.notifications.updateDefaults(auth, dto);
   }
@@ -36,7 +39,7 @@ export class BackupNotificationController {
   updateConnectionBackupNotifications(
     @Auth() auth: AuthDto,
     @Param('connectionId', ParseUUIDPipe) connectionId: string,
-    @Body() dto: BackupNotificationPreferencesDto,
+    @Body() dto: BackupNotificationPreferencesUpdateDto,
   ): Promise<BackupNotificationSettingsDto> {
     return this.notifications.updateConnection(auth, connectionId, dto);
   }

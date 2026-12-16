@@ -34,6 +34,7 @@ import { RepositoryMeterTable } from './tables/repositoryMeter.table.js';
 import { RepositoryMeterHistoryTable } from './tables/repositoryMeterHistory.table.js';
 import { RepositoryMetricsTable } from './tables/repositoryMetrics.table.js';
 import { RepositoryMetricsHistoryTable } from './tables/repositoryMetricsHistory.table.js';
+import { RepositoryScheduleTable } from './tables/repositorySchedule.table.js';
 import { SessionTable } from './tables/session.table.js';
 import { SettingsTable } from './tables/settings.table.js';
 import { SupportLogSessionTable } from './tables/supportLogSession.table.js';
@@ -59,6 +60,7 @@ export class ImmichDatabase {
     RepositoryTable,
     RepositoryMetricsTable,
     RepositoryMetricsHistoryTable,
+    RepositoryScheduleTable,
     RepositoryMeterTable,
     RepositoryMeterHistoryTable,
     UserAllowlistTable,
@@ -111,6 +113,7 @@ export interface DB {
   repositories: RepositoryTable;
   repositoryMetrics: RepositoryMetricsTable;
   repositoryMetricsHistory: RepositoryMetricsHistoryTable;
+  repositorySchedules: RepositoryScheduleTable;
   repositoryMeter: RepositoryMeterTable;
   repositoryMeterHistory: RepositoryMeterHistoryTable;
   userAllowlist: UserAllowlistTable;

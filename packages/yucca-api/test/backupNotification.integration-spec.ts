@@ -37,6 +37,8 @@ describe('BackupNotificationController (e2e)', () => {
     onWarning: false,
     onFailure: true,
     frequency: 'change',
+    onOverdue: true,
+    overdueGraceHours: 24,
     ...overrides,
   });
 
@@ -91,7 +93,13 @@ describe('BackupNotificationController (e2e)', () => {
         emailEnabled: true,
         defaults: preferences(),
         connections: [
-          { connectionId: owner.connection.id, connectionName: 'Immich', connectionType: 'immich', override: null },
+          {
+            connectionId: owner.connection.id,
+            connectionName: 'Immich',
+            connectionType: 'immich',
+            override: null,
+            reportsSchedule: false,
+          },
         ],
       });
     });
@@ -121,6 +129,61 @@ describe('BackupNotificationController (e2e)', () => {
         .send(preferences({ frequency: 'hourly' }))
         .expect(400);
     });
+
+    it('accepts preferences from clients that predate missed backup alerts', async () => {
+      const {
+        onOverdue: _onOverdue,
+        overdueGraceHours: _overdueGraceHours,
+        ...legacy
+      } = preferences({ onSuccess: true });
+
+      await request(app.getHttpServer())
+        .put('/api/notifications/backups/defaults')
+        .set('Cookie', as(owner))
+        .send(legacy)
+        .expect(200);
+
+      await expect(settings(owner)).resolves.toMatchObject({ defaults: preferences({ onSuccess: true }) });
+    });
+
+    it('keeps the missed backup settings an older client leaves out', async () => {
+      await request(app.getHttpServer())
+        .put('/api/notifications/backups/defaults')
+        .set('Cookie', as(owner))
+        .send(preferences({ onOverdue: false, overdueGraceHours: 72 }))
+        .expect(200);
+      const {
+        onOverdue: _onOverdue,
+        overdueGraceHours: _overdueGraceHours,
+        ...legacy
+      } = preferences({ onWarning: true });
+
+      await request(app.getHttpServer())
+        .put('/api/notifications/backups/defaults')
+        .set('Cookie', as(owner))
+        .send(legacy)
+        .expect(200);
+      await request(app.getHttpServer())
+        .put(`/api/notifications/backups/connections/${owner.connection.id}`)
+        .set('Cookie', as(owner))
+        .send(legacy)
+        .expect(200);
+
+      await expect(settings(owner)).resolves.toMatchObject({
+        defaults: preferences({ onWarning: true, onOverdue: false, overdueGraceHours: 72 }),
+        connections: [{ override: preferences({ onWarning: true }) }],
+      });
+    });
+
+    it('rejects a missed backup grace outside one hour to two weeks', async () => {
+      for (const overdueGraceHours of [0, 337]) {
+        await request(app.getHttpServer())
+          .put('/api/notifications/backups/defaults')
+          .set('Cookie', as(owner))
+          .send(preferences({ overdueGraceHours }))
+          .expect(400);
+      }
+    });
   });
 
   describe('/notifications/backups/connections/:connectionId', () => {
@@ -138,6 +201,16 @@ describe('BackupNotificationController (e2e)', () => {
         .set('Cookie', as(owner))
         .expect(200);
       await expect(settings(owner)).resolves.toMatchObject({ connections: [{ override: null }] });
+    });
+
+    it('flags the connections that report a schedule', async () => {
+      await request(app.getHttpServer())
+        .put(`/api/repository/${repository.id}/schedule`)
+        .set('Cookie', as(owner))
+        .send({ schedules: [{ cron: '0 12 * * *', timezone: 'UTC' }], paused: false })
+        .expect(204);
+
+      await expect(settings(owner)).resolves.toMatchObject({ connections: [{ reportsSchedule: true }] });
     });
 
     it("refuses another user's connection", async () => {
@@ -237,6 +310,69 @@ describe('BackupNotificationController (e2e)', () => {
       await Promise.all(notifyBackupEnd.mock.results.map(({ value }) => value));
 
       expect(sentSubjects()).toEqual(['Backup failed: Photos']);
+    });
+
+    it('announces the first success after a missed backup', async () => {
+      await testUtils.setRepositorySchedule(repository.id, {
+        cron: '0 12 * * *',
+        timezone: 'UTC',
+        updatedAt: new Date('2026-12-01T00:00:00Z'),
+        overdueSince: new Date('2026-12-03T12:00:00Z'),
+        overdueNotifiedAt: new Date('2026-12-03T12:10:00Z'),
+      });
+
+      await finishBackup('complete');
+      await finishBackup('complete');
+
+      expect(sentSubjects()).toEqual(['Backups are working again: Photos']);
+      await expect(testUtils.getRepositorySchedule(repository.id)).resolves.toMatchObject({ overdueSince: null });
+    });
+
+    it('stays quiet about a recovery from a missed backup that was never announced', async () => {
+      await testUtils.setRepositorySchedule(repository.id, {
+        cron: '0 12 * * *',
+        timezone: 'UTC',
+        updatedAt: new Date('2026-12-01T00:00:00Z'),
+        overdueSince: new Date('2026-12-03T12:00:00Z'),
+      });
+
+      await finishBackup('complete');
+
+      expect(email.send).not.toHaveBeenCalled();
+      await expect(testUtils.getRepositorySchedule(repository.id)).resolves.toMatchObject({ overdueSince: null });
+    });
+
+    it('keeps a missed backup open through failures', async () => {
+      const overdueSince = new Date('2026-12-03T12:00:00Z');
+      await testUtils.setRepositorySchedule(repository.id, {
+        cron: '0 12 * * *',
+        timezone: 'UTC',
+        updatedAt: new Date('2026-12-01T00:00:00Z'),
+        overdueSince,
+      });
+
+      await finishBackup('failed');
+
+      await expect(testUtils.getRepositorySchedule(repository.id)).resolves.toMatchObject({ overdueSince });
+    });
+
+    it('stays quiet about the recovery when missed backup emails are off', async () => {
+      await request(app.getHttpServer())
+        .put('/api/notifications/backups/defaults')
+        .set('Cookie', as(owner))
+        .send(preferences({ onOverdue: false }))
+        .expect(200);
+      await testUtils.setRepositorySchedule(repository.id, {
+        cron: '0 12 * * *',
+        timezone: 'UTC',
+        updatedAt: new Date('2026-12-01T00:00:00Z'),
+        overdueSince: new Date('2026-12-03T12:00:00Z'),
+        overdueNotifiedAt: new Date('2026-12-03T12:10:00Z'),
+      });
+
+      await finishBackup('complete');
+
+      expect(email.send).not.toHaveBeenCalled();
     });
 
     it('still records the backup when the email fails', async () => {
