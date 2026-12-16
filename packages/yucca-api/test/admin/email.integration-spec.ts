@@ -161,6 +161,33 @@ describe('EmailController (e2e)', () => {
     });
   });
 
+  describe('POST /email/audience with testing groups', () => {
+    it('counts members a group grants the flag to, unless they opted out', async () => {
+      const explicit = await testUtils.createTestingGroup('Billing pilots', { flags: ['billing'] });
+      const experimental = await testUtils.createTestingGroup('Early adopters', { stage: 'experimental' });
+      const beta = await testUtils.createTestingGroup('Beta testers', { stage: 'beta' });
+      const flagged = await testUtils.createUser({ email: 'flagged@example.com' });
+      const early = await testUtils.createUser({ email: 'early@example.com' });
+      const betaOnly = await testUtils.createUser({ email: 'beta@example.com' });
+      const optedOut = await testUtils.createUser({ email: 'opted-out@example.com' });
+      await testUtils.createUser({ email: 'outsider@example.com' });
+      await testUtils.addTestingGroupMember(explicit.id, flagged.id);
+      await testUtils.addTestingGroupMember(experimental.id, early.id);
+      await testUtils.addTestingGroupMember(beta.id, betaOnly.id);
+      await testUtils.addTestingGroupMember(experimental.id, optedOut.id);
+      await testUtils.setFeatureOverride(optedOut.id, 'billing', false);
+
+      expect((await resolveAudience({ featureFlags: ['billing'] })).sort()).toEqual([
+        'early@example.com',
+        'flagged@example.com',
+      ]);
+      expect((await resolveAudience({ featureFlags: ['families'] })).sort()).toEqual([
+        'early@example.com',
+        'opted-out@example.com',
+      ]);
+    });
+  });
+
   describe('campaigns', () => {
     it('refuses a send whose audience no longer matches the confirmed count', async () => {
       await server()

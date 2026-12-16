@@ -27,10 +27,21 @@ const FeatureOverrideSchema = z
   })
   .meta({ id: 'FeatureOverrideDto' });
 
+const UserTestingGroupSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    grantedFlags: z.array(z.string()).describe('Registered flags this group turns on'),
+  })
+  .meta({ id: 'UserTestingGroupDto' });
+
 const UserFeaturesResponseSchema = z
   .object({
-    features: z.record(z.string(), z.boolean()).describe('Resolved flags: override, else registry default'),
+    features: z
+      .record(z.string(), z.boolean())
+      .describe('Resolved flags: override, else on when a testing group grants it, else registry default'),
     overrides: z.array(FeatureOverrideSchema),
+    testingGroups: z.array(UserTestingGroupSchema),
   })
   .meta({ id: 'UserFeaturesResponseDto' });
 
@@ -69,6 +80,7 @@ const FeatureEnableBatchResponseSchema = z
 export class FeatureFlagDefDto extends createZodDto(FeatureFlagDefSchema) {}
 export class FeatureFlagListResponseDto extends createZodDto(FeatureFlagListResponseSchema) {}
 export class FeatureOverrideDto extends createZodDto(FeatureOverrideSchema) {}
+export class UserTestingGroupDto extends createZodDto(UserTestingGroupSchema) {}
 export class UserFeaturesResponseDto extends createZodDto(UserFeaturesResponseSchema) {}
 export class FeatureOverrideSetRequestDto extends createZodDto(FeatureOverrideSetRequestSchema) {}
 export class FeatureEnableBatchRequestDto extends createZodDto(FeatureEnableBatchRequestSchema) {}

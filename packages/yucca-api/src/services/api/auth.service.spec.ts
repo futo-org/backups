@@ -76,7 +76,7 @@ describe(AuthService.name, () => {
     });
 
     it('should return user if one is found', async () => {
-      mocks.user.getByAccessToken.mockResolvedValue({ ...mockUser, featureOverrides: [] });
+      mocks.user.getByAccessToken.mockResolvedValue({ ...mockUser, featureOverrides: [], testingGroups: [] });
       await expect(
         sut.authenticate({
           cookie: 'yucca-access-token=my-token',
@@ -98,6 +98,7 @@ describe(AuthService.name, () => {
       mocks.user.getByAccessToken.mockResolvedValue({
         ...mockUser,
         featureOverrides: [{ flag: 'connection-restic', value: true }],
+        testingGroups: [],
       });
       await expect(
         sut.authenticate({
@@ -120,6 +121,7 @@ describe(AuthService.name, () => {
       mocks.user.getByAccessToken.mockResolvedValue({
         ...mockUser,
         featureOverrides: [{ flag: 'no-longer-a-flag', value: true }],
+        testingGroups: [],
       });
       await expect(
         sut.authenticate({
@@ -132,6 +134,28 @@ describe(AuthService.name, () => {
             'support-log-streaming': false,
             'immich-database-dump-alert': false,
             families: false,
+            billing: false,
+          },
+        }),
+      );
+    });
+    it('should enable flags granted by a testing group unless an override says otherwise', async () => {
+      mocks.user.getByAccessToken.mockResolvedValue({
+        ...mockUser,
+        featureOverrides: [{ flag: 'billing', value: false }],
+        testingGroups: [{ stage: 'experimental', flags: [] }],
+      });
+      await expect(
+        sut.authenticate({
+          cookie: 'yucca-access-token=my-token',
+        }),
+      ).resolves.toEqual(
+        expect.objectContaining({
+          features: {
+            'connection-restic': true,
+            'support-log-streaming': true,
+            'immich-database-dump-alert': true,
+            families: true,
             billing: false,
           },
         }),

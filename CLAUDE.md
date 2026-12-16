@@ -138,7 +138,8 @@ Full detail: `docs/connections.md`. The essentials:
   instance attribution is client-driven (`POST /connections/:id/adopt`), never guessed
   server-side. The `/connections` surface is open to every authenticated user.
 - **Feature flags**: registry in code (`@common/server` `FeatureFlags`) + strict-boolean per-user
-  overrides; resolution `override ?? registry default`. Flags gate non-default connection *types*
+  overrides + testing groups (stage- or flag-scoped, joinable through use-limited invite links); resolution
+  `override ?? (granted by a testing group || registry default)`. Flags gate non-default connection *types*
   (`connection-restic`); admin-provisioned connections bypass. Boundary rule:
   env/deployment settings = deployment config (ops-owned); feature flags = per-user product gating
   (admin-owned, runtime).

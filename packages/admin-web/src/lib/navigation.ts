@@ -7,6 +7,7 @@ import {
   mdiEmailMultipleOutline,
   mdiEmailOffOutline,
   mdiFlagOutline,
+  mdiFlaskOutline,
   mdiForumOutline,
   mdiMagnify,
   mdiTicketConfirmationOutline,
@@ -52,6 +53,7 @@ export const navigation: NavGroup[] = [
         icon: mdiForumOutline,
       },
       { title: 'Feature flags', href: '/features', icon: mdiFlagOutline },
+      { title: 'Testing groups', href: '/testing-groups', icon: mdiFlaskOutline },
     ],
   },
   {

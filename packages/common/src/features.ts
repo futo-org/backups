@@ -1,5 +1,14 @@
 export type FeatureFlagStage = 'experimental' | 'beta' | 'ga' | 'retired';
 
+export const TESTING_GROUP_STAGES = ['experimental', 'beta', 'ga'] as const;
+
+export type TestingGroupStage = (typeof TESTING_GROUP_STAGES)[number];
+
+export interface TestingGroupScope {
+  stage: string | null;
+  flags: string[];
+}
+
 export interface FeatureFlagDefinition {
   key: string;
   default: boolean;
@@ -53,12 +62,22 @@ export const featureFlagDefs = (): FeatureFlagDefinition[] => Object.values(Feat
 export const featureFlagByKey = (key: string): FeatureFlagDefinition | undefined =>
   featureFlagDefs().find((flag) => flag.key === key);
 
+const stageRank = (stage: string) => TESTING_GROUP_STAGES.indexOf(stage as TestingGroupStage);
+
+export const stagesGranting = (flagStage: string): TestingGroupStage[] =>
+  TESTING_GROUP_STAGES.slice(0, stageRank(flagStage) + 1);
+
+export const testingGroupGrants = (group: TestingGroupScope, flag: FeatureFlagDefinition): boolean =>
+  group.flags.includes(flag.key) ||
+  (group.stage !== null && stagesGranting(flag.stage).includes(group.stage as TestingGroupStage));
+
 export const resolveFeatures = (
   overrides: ReadonlyArray<{ flag: string; value: boolean }>,
+  testingGroups: ReadonlyArray<TestingGroupScope> = [],
 ): Record<string, boolean> => {
   const features: Record<string, boolean> = {};
   for (const flag of featureFlagDefs()) {
-    features[flag.key] = flag.default;
+    features[flag.key] = flag.default || testingGroups.some((group) => testingGroupGrants(group, flag));
   }
   for (const override of overrides) {
     if (override.flag in features) {

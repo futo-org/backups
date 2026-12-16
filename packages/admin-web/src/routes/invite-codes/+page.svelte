@@ -3,6 +3,7 @@
   import { listInviteCodes, type InviteCodeDto } from '$lib/api/fetch-client';
   import CopyButton from '$lib/components/CopyButton.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
+  import InviteStatusBadge from '$lib/components/InviteStatusBadge.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import { formatDateTime, formatNumber, formatRelative } from '$lib/utils/format';
   import { handleError } from '$lib/utils/handle-error';
@@ -22,7 +23,6 @@
   import { mdiCancel, mdiPlus } from '@mdi/js';
   import { onMount } from 'svelte';
   import InviteCodeCreateModal from './InviteCodeCreateModal.svelte';
-  import InviteCodeStatusBadge from './InviteCodeStatusBadge.svelte';
   import { confirmRevokeInviteCode } from './revoke';
 
   let inviteCodes = $state<InviteCodeDto[]>([]);
@@ -97,7 +97,7 @@
               {inviteCode.expiresAt ? formatRelative(inviteCode.expiresAt) : 'Never'}
             </TableCell>
             <TableCell title={formatDateTime(inviteCode.revokedAt)}>
-              <InviteCodeStatusBadge {inviteCode} />
+              <InviteStatusBadge invite={inviteCode} />
             </TableCell>
             <TableCell title={formatDateTime(inviteCode.createdAt)}>{formatRelative(inviteCode.createdAt)}</TableCell>
             <TableCell>

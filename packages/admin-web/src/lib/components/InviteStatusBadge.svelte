@@ -1,17 +1,18 @@
 <script lang="ts">
-  import type { InviteCodeDto } from '$lib/api/fetch-client';
   import { Badge, type Color } from '@immich/ui';
 
-  type Props = { inviteCode: InviteCodeDto };
+  type Invite = { revokedAt: string | null; expiresAt: string | null; maxUses: number | null; uses: number };
 
-  const { inviteCode }: Props = $props();
+  type Props = { invite: Invite };
+
+  const { invite }: Props = $props();
 
   const MAX_TIMEOUT_MS = 2_147_483_647;
 
   let now = $state(Date.now());
 
   $effect(() => {
-    const expiresAt = inviteCode.expiresAt ? Date.parse(inviteCode.expiresAt) : null;
+    const expiresAt = invite.expiresAt ? Date.parse(invite.expiresAt) : null;
     const current = now;
     if (expiresAt === null || expiresAt <= current) {
       return;
@@ -21,13 +22,13 @@
   });
 
   const status = $derived.by((): { label: string; color: Color } => {
-    if (inviteCode.revokedAt) {
+    if (invite.revokedAt) {
       return { label: 'Revoked', color: 'danger' };
     }
-    if (inviteCode.expiresAt && Date.parse(inviteCode.expiresAt) <= now) {
+    if (invite.expiresAt && Date.parse(invite.expiresAt) <= now) {
       return { label: 'Expired', color: 'secondary' };
     }
-    if (inviteCode.maxUses !== null && inviteCode.uses >= inviteCode.maxUses) {
+    if (invite.maxUses !== null && invite.uses >= invite.maxUses) {
       return { label: 'Used up', color: 'warning' };
     }
     return { label: 'Active', color: 'success' };

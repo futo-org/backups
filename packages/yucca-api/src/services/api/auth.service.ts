@@ -75,13 +75,13 @@ export class AuthService {
 
     this.wideContext.addContext('customerId', row.id);
 
-    const { connectionLastSeenAt, featureOverrides, ...user } = row;
+    const { connectionLastSeenAt, featureOverrides, testingGroups, ...user } = row;
 
     if (user.connectionId && (!connectionLastSeenAt || Date.now() - connectionLastSeenAt.getTime() > 300_000)) {
       await this.connection.touchLastSeen(user.connectionId);
     }
 
-    return { ...user, features: resolveFeatures(featureOverrides) };
+    return { ...user, features: resolveFeatures(featureOverrides, testingGroups) };
   }
 
   async logout(auth: AuthDto): Promise<URL | void> {
@@ -423,10 +423,13 @@ export class AuthService {
   }
 
   private async createDeviceSession(userId: string, connectionType?: string, connectionName?: string) {
-    const overrides = await this.user.getFeatureOverrides(userId);
+    const [overrides, testingGroups] = await Promise.all([
+      this.user.getFeatureOverrides(userId),
+      this.user.getTestingGroupScopes(userId),
+    ]);
     const connectionId = await this.resolveDeviceConnection(
       userId,
-      resolveFeatures(overrides),
+      resolveFeatures(overrides, testingGroups),
       connectionType,
       connectionName,
     );

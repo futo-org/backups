@@ -12,7 +12,7 @@ The build refuses to publish a repository containing secret-bearing paths in any
 
 The tools list releases and files, read line ranges, perform bounded literal searches, compare a file between exact revisions, and read first-parent history. A read-only adapter bridges `embed.FS` into `go-git`; object hashes and decoded size limits are verified while loading an isolated in-memory repository. The in-memory store supports Git mutations internally without changing the embedded packfiles; LLM tools expose only read operations. Missing versions are reported as unavailable, with no substitution of HEAD. The release index shows at most 128 tags; full embedded commit hashes remain readable outside that index. Search results and file excerpts carry revision and line evidence.
 
-Decoded Git objects are capped at 128 MiB, with a 4 MiB temporary decode cache. The image defaults to `GOMEMLIMIT=160MiB` to leave headroom within the chart’s 256 MiB container limit.
+Decoded Git objects are capped at 256 MiB, with a 4 MiB temporary decode cache. The image defaults to `GOMEMLIMIT=320MiB` to leave headroom within the chart’s 512 MiB container limit.
 
 Direct `go build` uses the last generated repository, or reports source unavailable if none exists. To refresh it manually from the repository root:
 
@@ -32,7 +32,7 @@ Attachments are fetched only from canonical HTTPS Discord CDN attachment URLs, w
 
 ## Built-artifact test
 
-The opt-in test runs the actual container with a 256 MiB memory limit and local bot, telemetry, model, and HTTPS CDN fixtures. It checks the default minute of inactivity, a timer reset, a script attachment read without execution, exact Git versions, arbitrary commit reads, search, comparisons, history, and unavailable-version handling. It mounts only a public test CA; the repository comes from the binary.
+The opt-in test runs the actual container with a 512 MiB memory limit and local bot, telemetry, model, and HTTPS CDN fixtures. It checks the default minute of inactivity, a timer reset, a script attachment read without execution, exact Git versions, arbitrary commit reads, search, comparisons, history, and unavailable-version handling. It mounts only a public test CA; the repository comes from the binary.
 
 ```sh
 docker build -f packages/columbo/Dockerfile -t columbo-support-context:e2e .

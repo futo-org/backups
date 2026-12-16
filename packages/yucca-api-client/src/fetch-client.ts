@@ -476,6 +476,17 @@ export type SupportLogSessionTokenDto = {
     url: string;
     expiresAt: string;
 };
+export type TestingGroupInvitePreviewDto = {
+    name: string;
+    description: string | null;
+};
+export type TestingGroupJoinRequestDto = {
+    token: string;
+};
+export type TestingGroupJoinResponseDto = {
+    /** The link was not used up because the user was already in the group */
+    alreadyMember: boolean;
+};
 export type EmailSubscriptionDto = {
     email: string;
     /** Whether marketing email reaches this address */
@@ -1001,6 +1012,26 @@ export function refreshSupportLogSessionToken(id: string, opts?: Oazapfts.Reques
         ...opts,
         method: "POST"
     }));
+}
+export function getTestingGroupInvitePreview(token: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: TestingGroupInvitePreviewDto;
+    }>(`/api/testing-groups/join${QS.query(QS.explode({
+        token
+    }))}`, {
+        ...opts
+    }));
+}
+export function joinTestingGroup(testingGroupJoinRequestDto: TestingGroupJoinRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: TestingGroupJoinResponseDto;
+    }>("/api/testing-groups/join", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: testingGroupJoinRequestDto
+    })));
 }
 export function openUnsubscribePage(token: string, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchText(`/api/email/unsubscribe${QS.query(QS.explode({

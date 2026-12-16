@@ -26,6 +26,7 @@ import { RepositoryController } from 'src/controllers/api/repository.controller.
 import { ResendWebhookController } from 'src/controllers/api/resendWebhook.controller.js';
 import { SupportLogController } from 'src/controllers/api/supportLog.controller.js';
 import { SupportLogInternalController } from 'src/controllers/api/supportLogInternal.controller.js';
+import { TestingGroupController } from 'src/controllers/api/testingGroup.controller.js';
 import { apiEnv } from 'src/env.api.js';
 import { AuthGuard } from 'src/middleware/auth.guard.js';
 import { BackupNotificationRepository } from 'src/repositories/backupNotification.repository.js';
@@ -49,6 +50,7 @@ import { SessionRepository } from 'src/repositories/session.repository.js';
 import { SettingsRepository } from 'src/repositories/settings.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
 import { SupportLogSessionRepository } from 'src/repositories/supportLogSession.repository.js';
+import { TestingGroupRepository } from 'src/repositories/testingGroup.repository.js';
 import { TicketRepository } from 'src/repositories/ticket.repository.js';
 import { TopologyRepository } from 'src/repositories/topology.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
@@ -64,6 +66,7 @@ import { MetaService } from 'src/services/api/meta.service.js';
 import { MetricsService } from 'src/services/api/metrics.service.js';
 import { RepositoryService } from 'src/services/api/repository.service.js';
 import { SupportLogService } from 'src/services/api/supportLog.service.js';
+import { TestingGroupService } from 'src/services/api/testingGroup.service.js';
 import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
 import { BillingUsageService } from 'src/services/billingUsage.service.js';
@@ -86,6 +89,7 @@ export const controllers = [
   RepositoryController,
   SupportLogController,
   SupportLogInternalController,
+  TestingGroupController,
   EmailPreferencesController,
   ResendWebhookController,
 ];
@@ -123,6 +127,7 @@ export const providers: Provider[] = [
   RepositoryMetricsHistoryRepository,
   SessionRepository,
   SupportLogSessionRepository,
+  TestingGroupRepository,
   BillingCustomerRepository,
   BillingSubscriptionRepository,
   BillingUsageRepository,
@@ -138,6 +143,7 @@ export const providers: Provider[] = [
   FamilyService,
   DiscordService,
   SupportLogService,
+  TestingGroupService,
   EmailPreferencesService,
   BillingService,
   BillingCheckoutService,

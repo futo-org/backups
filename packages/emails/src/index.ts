@@ -5,6 +5,7 @@ import BackupStatus from './emails/backup-status.svelte';
 import FamilyInvite from './emails/family-invite.svelte';
 import Invite from './emails/invite.svelte';
 import MarkdownEmail from './emails/markdown.svelte';
+import TestingGroupAdded from './emails/testing-group-added.svelte';
 import { markdownToEmailHtml } from './markdown';
 import { theme } from './theme';
 
@@ -38,6 +39,14 @@ export interface FamilyInviteEmailProps {
 
 export const renderFamilyInviteEmail = (props: FamilyInviteEmailProps): Promise<RenderedEmail> =>
   renderEmail(`${props.ownerName} invited you to their FUTO Backups family`, FamilyInvite, { ...props });
+
+export interface TestingGroupAddedEmailProps {
+  groupName: string;
+  dashboardUrl: string;
+}
+
+export const renderTestingGroupAddedEmail = (props: TestingGroupAddedEmailProps): Promise<RenderedEmail> =>
+  renderEmail(`You're now part of ${props.groupName} on FUTO Backups`, TestingGroupAdded, { ...props });
 
 export type BackupOutcome = 'success' | 'warning' | 'failure';
 
