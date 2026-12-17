@@ -22,6 +22,7 @@ struct FoldersView: View {
             ForEach(model.config.folders, id: \.self) { folder in
               FolderCard(path: folder) { model.removeFolder(folder) }
             }
+            AddFolderTile(action: addFolders)
           }
         }
         skipped
@@ -33,11 +34,6 @@ struct FoldersView: View {
     }
     .navigationTitle("Folders")
     .navigationSubtitle("FUTO Backups encrypts and backs up everything inside these folders.")
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        Button("Add Folder") { addFolders() }
-      }
-    }
     .dropDestination(for: URL.self) { urls, _ in
       let folders = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
       model.addFolders(folders)
@@ -54,8 +50,8 @@ struct FoldersView: View {
         .foregroundStyle(Brand.symbolGradient)
       Text("Drop folders here")
         .font(.system(size: 17, weight: .semibold, design: .rounded))
-      Text("or click Add Folder to choose them")
-        .foregroundStyle(.secondary)
+      Button("Add Folder", action: addFolders)
+        .buttonStyle(.bordered)
     }
     .frame(maxWidth: .infinity)
     .padding(.vertical, 48)
@@ -409,6 +405,31 @@ private struct FolderPresetButton: View {
       .opacity(isEnabled ? 1 : 0.45)
     }
     .buttonStyle(.plain)
+  }
+}
+
+private struct AddFolderTile: View {
+  let action: () -> Void
+  @State private var hovering = false
+
+  var body: some View {
+    Button(action: action) {
+      Label("Add Folder", systemImage: "plus")
+        .font(.system(size: 13, weight: .semibold))
+        .foregroundStyle(Brand.blue)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .padding(14)
+        .background(
+          RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .fill(Brand.blue.opacity(hovering ? 0.1 : 0.04))
+            .overlay(
+              RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Brand.blue.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [7, 5])))
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+    .buttonStyle(.plain)
+    .onHover { hovering = $0 }
   }
 }
 
