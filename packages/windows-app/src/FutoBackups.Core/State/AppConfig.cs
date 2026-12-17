@@ -81,7 +81,8 @@ public sealed record RememberedRepository(
     [property: JsonPropertyName("lastRun")] RunRecord? LastRun = null,
     [property: JsonPropertyName("scheduleAnchor")] DateTimeOffset? ScheduleAnchor = null,
     [property: JsonPropertyName("failureNotifiedAt")] DateTimeOffset? FailureNotifiedAt = null,
-    [property: JsonPropertyName("schedule")] Schedule? Schedule = null);
+    [property: JsonPropertyName("schedule")] Schedule? Schedule = null,
+    [property: JsonPropertyName("stopped")] bool? Stopped = null);
 
 public sealed record AppConfig
 {
@@ -190,6 +191,9 @@ public sealed record AppConfig
     public IReadOnlyList<BackupDestination> DestinationsWithRepositories =>
         [.. Enum.GetValues<BackupDestination>().Where(destination => KeptRepositoryFor(destination) is not null)];
 
+    [JsonIgnore]
+    public bool HasStoppedS3Backup => S3 is null && RepositoriesByServer?.Keys.Any(key => key.StartsWith(S3Storage.DestinationKeyPrefix, StringComparison.Ordinal)) == true;
+
     public RunRecord? LastRunFor(BackupDestination destination) => destination == BackupDestination.S3 ? S3Repository?.LastRun : LastRun;
 
     public DateTimeOffset? FailureNotifiedAtFor(BackupDestination destination) => destination == BackupDestination.S3 ? S3Repository?.FailureNotifiedAt : FailureNotifiedAt;
@@ -235,8 +239,10 @@ public sealed record AppConfig
     public AppConfig SwitchingServer(Uri url)
     {
         if (url == ServerUrl) return this;
-        var remembered = Remembering(ServerUrl.AbsoluteUri, RepositoryId is { } id ? new RememberedRepository(id, LastRun, ScheduleAnchor, FailureNotifiedAt, Schedule) : null);
-        var restored = remembered.GetValueOrDefault(url.AbsoluteUri);
+        var remembered = RepositoryId is { } id
+            ? Remembering(ServerUrl.AbsoluteUri, new RememberedRepository(id, LastRun, ScheduleAnchor, FailureNotifiedAt, Schedule))
+            : Remembering(null, null);
+        var restored = remembered.GetValueOrDefault(url.AbsoluteUri) is { Stopped: not true } kept ? kept : null;
         return this with
         {
             ServerUrl = url,
@@ -251,7 +257,7 @@ public sealed record AppConfig
 
     public AppConfig StoppingFuto()
     {
-        var remembered = Remembering(ServerUrl.AbsoluteUri, RepositoryId is { } id ? new RememberedRepository(id, LastRun, null, FailureNotifiedAt) : null);
+        var remembered = Remembering(ServerUrl.AbsoluteUri, RepositoryId is { } id ? new RememberedRepository(id, LastRun, null, FailureNotifiedAt, Stopped: true) : null);
         return this with { RepositoryId = null, LastRun = null, FailureNotifiedAt = null, WriteOnce = null, RepositoriesByServer = remembered.Count == 0 ? null : remembered };
     }
 

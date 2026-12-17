@@ -36,6 +36,54 @@ public class S3StorageTests
         Assert.Equal("a/b", S3Storage.Create("s3.example.com", "", "bucket", " /a/b/ ", "key").Prefix);
     }
 
+    [Theory]
+    [InlineData("a//b", "a/b")]
+    [InlineData("/a///b/", "a/b")]
+    [InlineData("photos.2026", "photos.2026")]
+    [InlineData("a/.hidden/b..c", "a/.hidden/b..c")]
+    public void TheFolderIsCanonical(string entered, string expected)
+    {
+        var storage = S3Storage.Create("s3.example.com", "", "bucket", entered, "key");
+
+        Assert.Equal(expected, storage.Prefix);
+        Assert.Equal($"{expected}/", storage.ListPrefix);
+        Assert.Equal($"{expected}/repo-1/", storage.RepositoryPrefix("repo-1"));
+        Assert.Equal($"s3:https://s3.example.com/bucket/{expected}", storage.DestinationKey);
+        Assert.Equal($"s3:https://s3.example.com/bucket/{expected}/repo-1", storage.ResticRepository("repo-1"));
+    }
+
+    [Theory]
+    [InlineData("a/./b")]
+    [InlineData("a/../b")]
+    [InlineData(".")]
+    [InlineData("a/..")]
+    public void AFolderWithDotSegmentsIsRefused(string entered)
+    {
+        var error = Assert.Throws<S3SettingsException>(() => S3Storage.Create("s3.example.com", "", "bucket", entered, "key"));
+
+        Assert.Equal(S3SettingsProblem.FolderDotSegment, error.Problem);
+        Assert.Equal("The folder cannot contain . or .. as a part of its path.", error.Message);
+    }
+
+    [Theory]
+    [InlineData("a//b", "a/b")]
+    [InlineData("a/./b", "a/b")]
+    [InlineData("a/../b", "b")]
+    [InlineData("backups", "backups")]
+    public void AFolderSavedByAnOlderBuildLoadsAndAddressesWhereResticWrote(string saved, string expected)
+    {
+        var json = $$"""{"endpoint":"https://s3.example.com","region":"","bucket":"bucket","prefix":"{{saved}}","accessKeyId":"key"}""";
+
+        var storage = JsonSerializer.Deserialize<S3Storage>(json, ConfigStore.JsonOptions)!;
+        using var resaved = JsonDocument.Parse(JsonSerializer.Serialize(storage, ConfigStore.JsonOptions));
+
+        Assert.Equal(expected, storage.Prefix);
+        Assert.Equal($"{expected}/repo-1/", storage.RepositoryPrefix("repo-1"));
+        Assert.Equal($"s3:https://s3.example.com/bucket/{expected}/repo-1", storage.ResticRepository("repo-1"));
+        Assert.Equal($"s3:https://s3.example.com/bucket/{expected}", storage.DestinationKey);
+        Assert.Equal(expected, resaved.RootElement.GetProperty("prefix").GetString());
+    }
+
     [Fact]
     public void AnEmptySecretKeepsTheSavedOne()
     {

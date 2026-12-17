@@ -79,7 +79,7 @@ public sealed partial class AppModel
         }
 
         ShowSnapshotSourceChange(source);
-        if (SnapshotSource == BackupDestination.S3 && SnapshotsLoad == SnapshotsLoad.NotLoaded)
+        if (SnapshotSource == BackupDestination.S3)
         {
             _ = RefreshSnapshotsAsync();
         }

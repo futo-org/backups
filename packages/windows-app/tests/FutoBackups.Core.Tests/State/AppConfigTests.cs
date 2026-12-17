@@ -24,6 +24,20 @@ public class AppConfigTests
     }
 
     [Fact]
+    public void AStoppedBackupSurvivesSwitchingServerAndResumesOnTheWayBack()
+    {
+        var run = new RunRecord { StartedAt = Noon, Status = BackupStatus.Complete };
+        var stopped = (AppConfig.Defaults("pc", Home) with { RepositoryId = "repo-1", LastRun = run }).StoppingFuto();
+
+        var back = stopped.SwitchingServer(OtherServer).SwitchingServer(AppConfig.ProductionServerUrl);
+        var resumed = back.ResumingFuto();
+
+        Assert.Null(back.RepositoryId);
+        Assert.Equal("repo-1", resumed.RepositoryId);
+        Assert.Equal(run, resumed.LastRun);
+    }
+
+    [Fact]
     public void SwitchingToTheSameServerChangesNothing()
     {
         var config = AppConfig.Defaults("pc", Home) with { RepositoryId = "repo-1" };

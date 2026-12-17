@@ -412,7 +412,9 @@ public sealed class S3CompatibilityTests : IDisposable
 
     private sealed class SplitRestic(IResticExecuting s3) : IResticExecuting
     {
-        private readonly TaskCompletionSource s3BackupStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(60);
+        private readonly TaskCompletionSource s3BackupEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource futoBackupEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly Lock gate = new();
 
         public List<ResticInvocation> S3Invocations { get; } = [];
@@ -431,7 +433,8 @@ public sealed class S3CompatibilityTests : IDisposable
 
                 if (invocation.Arguments[0] == "backup")
                 {
-                    s3BackupStarted.TrySetResult();
+                    s3BackupEntered.TrySetResult();
+                    await futoBackupEntered.Task.WaitAsync(HandshakeTimeout, cancellation);
                 }
 
                 return await s3.RunAsync(invocation, onLine, cancellation);
@@ -440,7 +443,8 @@ public sealed class S3CompatibilityTests : IDisposable
             switch (invocation.Arguments[0])
             {
                 case "backup":
-                    await s3BackupStarted.Task.WaitAsync(TimeSpan.FromSeconds(60), cancellation);
+                    futoBackupEntered.TrySetResult();
+                    await s3BackupEntered.Task.WaitAsync(HandshakeTimeout, cancellation);
                     FutoSawS3Running = true;
                     onLine?.Invoke("""{"message_type":"summary","files_new":1,"data_added":5,"total_files_processed":1,"total_bytes_processed":5,"snapshot_id":"futo-snapshot"}""");
                     return new ResticResult(0, string.Empty, string.Empty);

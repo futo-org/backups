@@ -2258,6 +2258,37 @@ public class AppModelTests
     }
 
     [Fact]
+    public async Task NewS3CredentialsWhileSnapshotsLoadReloadThemWithTheNewOnes()
+    {
+        var world = new World(s3: EngineFixture.S3Storage, signedIn: false);
+        var model = await world.SignedInAsync();
+        var repositoryId = Assert.IsType<string>(model.Config.S3Repository?.RepositoryId);
+        var rekeyed = EngineFixture.S3Storage with { AccessKeyId = "NEWKEY", Region = "us-west-2" };
+        var withOldKeys = new TaskCompletionSource<IReadOnlyList<Snapshot>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var withNewKeys = new TaskCompletionSource<IReadOnlyList<Snapshot>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fresh = Snapshot with { Id = "snap-2", ShortId = "snap-2" };
+        world.Engine.SnapshotsFor = config => config.S3?.AccessKeyId == rekeyed.AccessKeyId ? withNewKeys.Task : withOldKeys.Task;
+        var refreshing = model.RefreshSnapshotsAsync();
+
+        Assert.Null(model.UseS3Storage(Draft(rekeyed, " ")));
+        withOldKeys.SetException(new S3Exception(S3Error.AccessDenied, 403));
+        await refreshing;
+
+        Assert.Equal(repositoryId, model.Config.S3Repository?.RepositoryId);
+        Assert.Equal(SnapshotsLoad.Loading, model.SnapshotsLoad);
+
+        withNewKeys.SetResult([fresh]);
+        for (var attempt = 0; attempt < 100 && model.SnapshotsLoad == SnapshotsLoad.Loading; attempt++)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(SnapshotsLoad.Loaded, model.SnapshotsLoad);
+        Assert.Equal([fresh], model.Snapshots);
+        Assert.Null(model.SnapshotsError);
+    }
+
+    [Fact]
     public async Task ImportingTheKeyWhileSignedOutOfFutoChecksItAgainstTheS3Backup()
     {
         var world = new World(s3: EngineFixture.S3Storage, both: true, signedIn: false);
@@ -2384,6 +2415,28 @@ public class AppModelTests
         var world = new World(s3: EngineFixture.S3Storage, signedIn: false);
         var model = await world.SignedInAsync();
 
+        Assert.Null(model.RecoveryKeyChangeBlocker);
+        Assert.True(model.CanChangeRecoveryKey);
+    }
+
+    [Fact]
+    public async Task AStoppedS3BackupBlocksTheKeyChangeUntilItIsTurnedBackOn()
+    {
+        var world = new World(s3: EngineFixture.S3Storage, both: true);
+        var model = await world.SignedInAsync();
+
+        Assert.Null(model.RemoveS3Storage());
+        var blocker = model.RecoveryKeyChangeBlocker;
+        var change = await model.ChangeRecoveryKeyAsync(RepositoryKeys.GenerateMasterKey());
+
+        Assert.Equal("Turn your own S3 storage back on to change the recovery key. Your backup there uses it too.", blocker);
+        Assert.False(model.CanChangeRecoveryKey);
+        Assert.IsType<KeyChange.Failed>(change);
+        Assert.Equal(0, world.Engine.KeyChanges);
+
+        Assert.Null(model.UseS3Storage(Draft(EngineFixture.S3Storage, "secret")));
+
+        Assert.Equal(S3RepositoryId, model.Config.S3Repository?.RepositoryId);
         Assert.Null(model.RecoveryKeyChangeBlocker);
         Assert.True(model.CanChangeRecoveryKey);
     }

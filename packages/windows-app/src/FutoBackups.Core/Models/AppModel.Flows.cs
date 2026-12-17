@@ -1097,19 +1097,21 @@ public sealed partial class AppModel
         }
 
         var generation = sessionGeneration;
-        var previous = SnapshotsLoad;
+        var storage = Config.S3;
+        bool Superseded() => generation != sessionGeneration || source != SnapshotSource || (source == BackupDestination.S3 && !ReferenceEquals(storage, Config.S3));
+        var previous = SnapshotsLoad == SnapshotsLoad.Loading ? SnapshotsLoad.NotLoaded : SnapshotsLoad;
         SnapshotsLoad = SnapshotsLoad.Loading;
         try
         {
             var result = await engine.SnapshotsAsync(Config.For(source));
-            if (generation != sessionGeneration || source != SnapshotSource) return;
+            if (Superseded()) return;
             Snapshots = result;
             SnapshotsLoad = SnapshotsLoad.Loaded;
             SnapshotsError = null;
         }
         catch (Exception error)
         {
-            if (generation != sessionGeneration || source != SnapshotSource) return;
+            if (Superseded()) return;
             if (Message(error, source) is not { } text)
             {
                 SnapshotsLoad = previous;

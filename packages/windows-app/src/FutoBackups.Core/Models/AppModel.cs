@@ -338,7 +338,9 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     public bool CanRestore => Activity is null && operationTask is null && SignedIn && HasDestinations && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && !shuttingDown;
 
     public string? RecoveryKeyChangeBlocker =>
-        Config.KeptRepositoryFor(BackupDestination.Futo) is not null && !HasSession && Config.KeptRepositoryFor(BackupDestination.S3) is not null ? Text.SettingsChangeKeySignInFirst : null;
+        Config.KeptRepositoryFor(BackupDestination.Futo) is not null && !HasSession && Config.KeptRepositoryFor(BackupDestination.S3) is not null ? Text.SettingsChangeKeySignInFirst
+        : Config.HasStoppedS3Backup ? Text.SettingsChangeKeyTurnOnS3First
+        : null;
 
     public bool CanChangeRecoveryKey => engine is not null && SignedIn && HasDestinations && HasMasterKey && RecoveryKeyChangeBlocker is null && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !shuttingDown;
 

@@ -489,6 +489,7 @@
   <data name="S3EndpointInvalid" xml:space="preserve"><value>Enter the endpoint as a web address, such as https://s3.example.com.</value><comment>Keep the example address unchanged.</comment></data>
   <data name="S3EndpointPlaceholder" xml:space="preserve"><value>https://s3.example.com</value><comment>Example address shown in the empty endpoint field. Keep it unchanged.</comment></data>
   <data name="S3Folder" xml:space="preserve"><value>Folder</value><comment>Label of the optional field for the folder inside the bucket where backups go. Noun.</comment></data>
+  <data name="S3FolderDotSegment" xml:space="preserve"><value>The folder cannot contain . or .. as a part of its path.</value></data>
   <data name="S3Intro" xml:space="preserve"><value>Back up to any S3-compatible bucket, such as Backblaze B2, Cloudflare R2 or MinIO.</value><comment>Keep the product names unchanged.</comment></data>
   <data name="S3InvalidResponse" xml:space="preserve"><value>FUTO Backups could not read the response from the storage.</value></data>
   <data name="S3NotDeleted" xml:space="preserve"><value>The storage did not delete {0} ({1}).</value><comment>{0} is the name of a file in the bucket. {1} is the error code the storage returned.</comment></data>
@@ -550,6 +551,7 @@
   <data name="SettingsChangeKeyNoReencrypt" xml:space="preserve"><value>FUTO Backups does not re-encrypt your backup. Anyone who already opened it with the old key can still read it.</value></data>
   <data name="SettingsChangeKeyOnlyThisPc" xml:space="preserve"><value>Only this PC's backup changes. Other PCs and the FUTO Backups standalone app keep the key they use now.</value></data>
   <data name="SettingsChangeKeySignInFirst" xml:space="preserve"><value>Sign in to FUTO Backups to change the recovery key. Your backup there uses it too.</value><comment>Shown under the disabled Change Recovery Key button while signed out of FUTO Backups but still backing up to the user's own S3 storage.</comment></data>
+  <data name="SettingsChangeKeyTurnOnS3First" xml:space="preserve"><value>Turn your own S3 storage back on to change the recovery key. Your backup there uses it too.</value><comment>Shown under the disabled Change Recovery Key button after the user stopped backing up to their own S3 storage, whose backup still uses the current recovery key.</comment></data>
   <data name="SettingsChangeKeySaveSubtitle" xml:space="preserve"><value>You need it to restore this PC's backup. If you lose it, FUTO cannot recover it.</value></data>
   <data name="SettingsChangeKeySaveTitle" xml:space="preserve"><value>Save your new recovery key</value></data>
   <data name="SettingsChangeKeySavedCheck" xml:space="preserve"><value>I saved my new recovery key somewhere safe.</value></data>

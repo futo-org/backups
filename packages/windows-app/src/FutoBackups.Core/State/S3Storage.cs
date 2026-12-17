@@ -33,6 +33,7 @@ public enum S3SettingsProblem
     BucketMissing,
     AccessKeyMissing,
     SecretMissing,
+    FolderDotSegment,
 }
 
 public sealed class S3SettingsException(S3SettingsProblem problem) : Exception(problem switch
@@ -41,6 +42,7 @@ public sealed class S3SettingsException(S3SettingsProblem problem) : Exception(p
     S3SettingsProblem.EndpointInsecure => Text.S3EndpointInsecure,
     S3SettingsProblem.BucketMissing => Text.S3BucketRequired,
     S3SettingsProblem.AccessKeyMissing => Text.S3AccessKeyRequired,
+    S3SettingsProblem.FolderDotSegment => Text.S3FolderDotSegment,
     _ => Text.S3SecretRequired,
 })
 {
@@ -51,12 +53,17 @@ public sealed record S3Storage(
     [property: JsonPropertyName("endpoint")] string Endpoint,
     [property: JsonPropertyName("region")] string Region,
     [property: JsonPropertyName("bucket")] string Bucket,
-    [property: JsonPropertyName("prefix")] string Prefix,
+    string Prefix,
     [property: JsonPropertyName("accessKeyId")] string AccessKeyId)
 {
+    [JsonPropertyName("prefix")]
+    public string Prefix { get; init => field = CleanedPrefix(value); } = CleanedPrefix(Prefix);
+
     public const string DefaultRegion = "us-east-1";
 
     public const string MetadataFile = "futo-backups.json";
+
+    public const string DestinationKeyPrefix = "s3:";
 
     [JsonIgnore] public string SigningRegion => Region.Length == 0 ? DefaultRegion : Region;
 
@@ -64,7 +71,7 @@ public sealed record S3Storage(
 
     [JsonIgnore] public string ListPrefix => Prefix.Length == 0 ? string.Empty : Prefix + "/";
 
-    [JsonIgnore] public string DestinationKey => "s3:" + Location;
+    [JsonIgnore] public string DestinationKey => DestinationKeyPrefix + Location;
 
     [JsonIgnore] public string Location => Prefix.Length == 0 ? $"{Endpoint}/{Bucket}" : $"{Endpoint}/{Bucket}/{Prefix}";
 
@@ -97,7 +104,22 @@ public sealed record S3Storage(
         if (trimmedBucket.Length == 0) throw new S3SettingsException(S3SettingsProblem.BucketMissing);
         var trimmedKey = accessKeyId.Trim();
         if (trimmedKey.Length == 0) throw new S3SettingsException(S3SettingsProblem.AccessKeyMissing);
-        return new S3Storage(normalisedEndpoint, region.Trim(), trimmedBucket, prefix.Trim().Trim('/').Trim(), trimmedKey);
+        var segments = prefix.Trim().Trim('/').Trim().Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Any(segment => segment is "." or "..")) throw new S3SettingsException(S3SettingsProblem.FolderDotSegment);
+        return new S3Storage(normalisedEndpoint, region.Trim(), trimmedBucket, string.Join('/', segments), trimmedKey);
+    }
+
+    private static string CleanedPrefix(string prefix)
+    {
+        var segments = new List<string>();
+        foreach (var segment in prefix.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment == ".") continue;
+            if (segment == ".." && segments.Count > 0 && segments[^1] != "..") segments.RemoveAt(segments.Count - 1);
+            else segments.Add(segment);
+        }
+
+        return string.Join('/', segments);
     }
 
     public static string Secret(string? entered, string? stored)
