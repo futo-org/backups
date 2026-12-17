@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.39.1](https://github.com/futo-org/backups/compare/v1.39.0...v1.39.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **macos-app:** use Brand.accent on the Add Folder tile ([#607](https://github.com/futo-org/backups/issues/607)) ([6788bf3](https://github.com/futo-org/backups/commit/6788bf369472a79c6847d148abfd6463fb676cda))
+* **windows app:** list the nupkg with python since the runner has no unzip ([#606](https://github.com/futo-org/backups/issues/606)) ([83eda17](https://github.com/futo-org/backups/commit/83eda177e2506afac0da2ccecf22f960970f2c9c))
+
 ## [1.39.0](https://github.com/futo-org/backups/compare/v1.38.0...v1.39.0) (2026-12-17)
 
 
