@@ -46,6 +46,15 @@ export enum BillingStatus {
   Inactive = 'inactive',
 }
 
+export enum BillingNoticeKind {
+  Enabled = 'enabled',
+  Reminder = 'reminder',
+  PaymentFailed = 'payment_failed',
+  PaymentPaused = 'payment_paused',
+  CancellationScheduled = 'cancellation_scheduled',
+  CancellationEnded = 'cancellation_ended',
+}
+
 export enum BillingEvidenceSource {
   Customer = 'customer',
   Provider = 'provider',

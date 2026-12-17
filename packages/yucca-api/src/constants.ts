@@ -5,6 +5,8 @@ import { BackupNotificationFrequency } from 'src/schema/enum.js';
 
 export const BILLING_GRACE_PERIOD_DAYS = 7;
 export const BILLING_RETENTION_DAYS = 30;
+export const BILLING_REMINDER_DAYS = [14, 7, 3, 1];
+export const BILLING_NOTICE_LOOKBACK_DAYS = 7;
 export const PAYMENT_PENDING_MS = 15 * 60_000;
 export const RECONCILE_DAYS = 35;
 export const NEVER_METERED = new Date(0);

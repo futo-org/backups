@@ -1,0 +1,316 @@
+import {
+  renderBillingCancelledEmail,
+  renderBillingEnabledEmail,
+  renderBillingPaymentEmail,
+  renderBillingReminderEmail,
+  type RenderedEmail,
+} from '@common/emails';
+import { FeatureFlags, MS_PER_DAY, stagesGranting } from '@common/server';
+import { EmailRepository } from '@common/server/email';
+import { LoggerRepository } from '@common/server/otel';
+import { Injectable } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { BILLING_GRACE_PERIOD_DAYS, BILLING_NOTICE_LOOKBACK_DAYS, BILLING_RETENTION_DAYS } from 'src/constants.js';
+import { DatabaseLock } from 'src/enum.js';
+import { env } from 'src/env.js';
+import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
+import { BillingNoticeRepository } from 'src/repositories/billingNotice.repository.js';
+import { BillingProviderRepository, ProviderCurrentPrice } from 'src/repositories/billingProvider.repository.js';
+import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
+import { DatabaseRepository } from 'src/repositories/database.repository.js';
+import { EmailAudienceRepository } from 'src/repositories/emailAudience.repository.js';
+import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
+import { BillingInactiveReason, BillingNoticeKind, BillingStatus } from 'src/schema/enum.js';
+import { dueBillingReminder, estimateMonthlyCost } from 'src/utils/billing.js';
+import { formatEmailBytes, formatEmailCard, formatEmailMoney } from 'src/utils/email.js';
+import { formatUtcDay, toUtcDay } from 'src/utils/usageMath.js';
+
+type Recipient = { userId: string; email: string };
+
+type Notice = { kind: BillingNoticeKind; reference: string; render: () => Promise<RenderedEmail> };
+
+type SubscriptionToNotify = Awaited<ReturnType<BillingNoticeRepository['getSubscriptionsToNotify']>>[number];
+
+const PAYER_NOTICES = [BillingNoticeKind.Enabled, BillingNoticeKind.Reminder];
+
+const SUBSCRIPTION_NOTICES = [
+  BillingNoticeKind.PaymentFailed,
+  BillingNoticeKind.PaymentPaused,
+  BillingNoticeKind.CancellationScheduled,
+  BillingNoticeKind.CancellationEnded,
+];
+
+const noticeKey = (userId: string, kind: BillingNoticeKind, reference: string) => `${userId}/${kind}/${reference}`;
+
+const webUrl = (path: string) => new URL(path, env.WEB_BASE_URL).href;
+
+const billingUrl = () => env.BILLING_RETURN_URL || webUrl('/dashboard/billing');
+
+const daysAfter = (at: Date, days: number) => new Date(at.getTime() + days * MS_PER_DAY);
+
+@Injectable()
+export class BillingNoticeService {
+  constructor(
+    private readonly notices: BillingNoticeRepository,
+    private readonly audience: EmailAudienceRepository,
+    private readonly billingAccounts: BillingAccountRepository,
+    private readonly subscriptions: BillingSubscriptionRepository,
+    private readonly provider: BillingProviderRepository,
+    private readonly suppressions: EmailSuppressionRepository,
+    private readonly database: DatabaseRepository,
+    private readonly email: EmailRepository,
+    private readonly logger: LoggerRepository,
+  ) {}
+
+  @Cron(CronExpression.EVERY_10_MINUTES)
+  async sendNotices() {
+    if (!this.provider.isEnabled() || !this.email.isEnabled()) {
+      return;
+    }
+
+    await this.database.tryWithLock(DatabaseLock.BillingNotices, () => this.notify(new Date()));
+  }
+
+  async notify(now: Date) {
+    await this.notifyPayers(now);
+    await this.notifySubscribers(now);
+  }
+
+  private async notifyPayers(now: Date) {
+    const startsAt = env.BILLING_STARTS_AT;
+
+    if (!startsAt) {
+      return;
+    }
+
+    const flag = FeatureFlags.billing;
+    const users = await this.audience.usersWithFlag(flag.key, flag.default, stagesGranting(flag.stage), false);
+    const familyMembers = await this.billingAccounts.getFamilyMemberIds();
+    const sent = await this.notices.getNotices(PAYER_NOTICES);
+    let price: Promise<ProviderCurrentPrice> | undefined;
+    const currentPrice = () => (price ??= this.provider.getCurrentPrice());
+
+    for (const { userId, email } of users) {
+      if (!userId || familyMembers.has(userId)) {
+        continue;
+      }
+
+      const notices = sent.filter((notice) => notice.userId === userId);
+
+      try {
+        await this.notifyPayer({ userId, email }, notices, startsAt, now, currentPrice);
+      } catch (error) {
+        this.logger.error(error, `Failed to send a billing notice to user ${userId}`);
+      }
+    }
+  }
+
+  private async notifyPayer(
+    recipient: Recipient,
+    notices: Awaited<ReturnType<BillingNoticeRepository['getNotices']>>,
+    startsAt: Date,
+    now: Date,
+    currentPrice: () => Promise<ProviderCurrentPrice>,
+  ) {
+    const enabled = notices.find(({ kind }) => kind === BillingNoticeKind.Enabled);
+    const subscription = await this.subscriptions.getLatestSubscriptionByUser(recipient.userId);
+    const subscribed = subscription?.status === BillingStatus.Active;
+    const common = {
+      startsAt: formatUtcDay(startsAt),
+      retentionDays: BILLING_RETENTION_DAYS,
+      billingUrl: billingUrl(),
+      backupsUrl: webUrl('/dashboard/backups'),
+    };
+
+    if (!enabled) {
+      if (subscribed) {
+        await this.notices.record(recipient.userId, BillingNoticeKind.Enabled, FeatureFlags.billing.key, now);
+        return;
+      }
+
+      const usage = await this.getUsage(recipient.userId, currentPrice);
+      await this.send(now, recipient, {
+        kind: BillingNoticeKind.Enabled,
+        reference: FeatureFlags.billing.key,
+        render: () =>
+          renderBillingEnabledEmail({ ...common, started: startsAt <= now, usage: usage.backups > 0 ? usage : null }),
+      });
+      return;
+    }
+
+    const daysLeft = subscribed ? undefined : dueBillingReminder(startsAt, enabled.createdAt, now);
+    const reference = `${toUtcDay(startsAt)}:${daysLeft}`;
+
+    if (
+      daysLeft === undefined ||
+      notices.some((notice) => notice.kind === BillingNoticeKind.Reminder && notice.reference === reference)
+    ) {
+      return;
+    }
+
+    const usage = await this.getUsage(recipient.userId, currentPrice);
+
+    if (usage.storedBytes === 0) {
+      return;
+    }
+
+    await this.send(now, recipient, {
+      kind: BillingNoticeKind.Reminder,
+      reference,
+      render: () => renderBillingReminderEmail({ ...common, daysLeft, usage }),
+    });
+  }
+
+  private async notifySubscribers(now: Date) {
+    const subscriptions = await this.notices.getSubscriptionsToNotify(daysAfter(now, -BILLING_NOTICE_LOOKBACK_DAYS));
+    const notices = await this.notices.getNotices(SUBSCRIPTION_NOTICES);
+    const sent = new Set(notices.map(({ userId, kind, reference }) => noticeKey(userId, kind, reference)));
+
+    for (const subscription of subscriptions) {
+      for (const notice of this.subscriptionNotices(subscription, now)) {
+        if (sent.has(noticeKey(subscription.userId, notice.kind, notice.reference))) {
+          continue;
+        }
+
+        try {
+          await this.send(now, subscription, notice);
+        } catch (error) {
+          this.logger.error(error, `Failed to send a billing notice for subscription ${subscription.id}`);
+        }
+      }
+    }
+  }
+
+  private subscriptionNotices(subscription: SubscriptionToNotify, now: Date): Notice[] {
+    const {
+      id,
+      providerSubscriptionId,
+      status,
+      inactiveReason,
+      cancelAt,
+      endedAt,
+      paymentFailedAt,
+      inactiveSince,
+      wasActive,
+      userId,
+    } = subscription;
+    const common = { retentionDays: BILLING_RETENTION_DAYS, billingUrl: billingUrl() };
+    const cancellation = (stage: 'scheduled' | 'ended', endsAt: Date) => async () => {
+      const [backups, billableBytes] = await Promise.all([
+        this.billingAccounts.countBackups(userId),
+        this.billingAccounts.sumBillableBytes(userId),
+      ]);
+
+      return renderBillingCancelledEmail({
+        ...common,
+        stage,
+        endsAt: formatUtcDay(endsAt),
+        backups,
+        billableData: formatEmailBytes(billableBytes),
+      });
+    };
+
+    if (endedAt) {
+      return inactiveReason === BillingInactiveReason.Cancelled && wasActive
+        ? [{ kind: BillingNoticeKind.CancellationEnded, reference: id, render: cancellation('ended', endedAt) }]
+        : [];
+    }
+
+    const notices: Notice[] = [];
+
+    if (status === BillingStatus.Active && paymentFailedAt) {
+      notices.push({
+        kind: BillingNoticeKind.PaymentFailed,
+        reference: `${id}:${paymentFailedAt.toISOString()}`,
+        render: async () =>
+          renderBillingPaymentEmail({
+            ...common,
+            stage: 'failed',
+            pausesOn: formatUtcDay(daysAfter(paymentFailedAt, BILLING_GRACE_PERIOD_DAYS)),
+            payment: await this.getPaymentDetails(providerSubscriptionId),
+          }),
+      });
+    }
+
+    if (
+      status === BillingStatus.Inactive &&
+      inactiveReason === BillingInactiveReason.PaymentFailed &&
+      inactiveSince &&
+      inactiveSince >= daysAfter(now, -BILLING_NOTICE_LOOKBACK_DAYS)
+    ) {
+      notices.push({
+        kind: BillingNoticeKind.PaymentPaused,
+        reference: `${id}:${inactiveSince.toISOString()}`,
+        render: async () =>
+          renderBillingPaymentEmail({
+            ...common,
+            stage: 'paused',
+            pausesOn: formatUtcDay(inactiveSince),
+            payment: await this.getPaymentDetails(providerSubscriptionId),
+          }),
+      });
+    }
+
+    if (status === BillingStatus.Active && cancelAt && cancelAt > now) {
+      notices.push({
+        kind: BillingNoticeKind.CancellationScheduled,
+        reference: `${id}:${cancelAt.toISOString()}`,
+        render: cancellation('scheduled', cancelAt),
+      });
+    }
+
+    return notices;
+  }
+
+  private async getPaymentDetails(providerSubscriptionId: string) {
+    let failure;
+
+    try {
+      failure = await this.provider.getPaymentFailure(providerSubscriptionId);
+    } catch (error) {
+      this.logger.error(error, `Sending the payment email for ${providerSubscriptionId} without its payment details`);
+      return null;
+    }
+
+    return failure
+      ? {
+          amountDue: formatEmailMoney(failure.amountDue, failure.currency),
+          card: failure.card && formatEmailCard(failure.card),
+          reason: failure.reason,
+          paymentUrl: failure.paymentUrl,
+          needsAuthentication: failure.needsAuthentication,
+        }
+      : null;
+  }
+
+  private async getUsage(ownerId: string, currentPrice: () => Promise<ProviderCurrentPrice>) {
+    const [storedBytes, billableBytes, backups] = await Promise.all([
+      this.billingAccounts.sumStoredBytes(ownerId),
+      this.billingAccounts.sumBillableBytes(ownerId),
+      this.billingAccounts.countBackups(ownerId),
+    ]);
+    const { perTerabyteMonth, currency } = await currentPrice();
+
+    return {
+      storedBytes,
+      storedData: formatEmailBytes(storedBytes),
+      backups,
+      monthlyCost: formatEmailMoney(estimateMonthlyCost(billableBytes, perTerabyteMonth), currency),
+    };
+  }
+
+  private async send(now: Date, { userId, email }: Recipient, { kind, reference, render }: Notice) {
+    const suppressed = await this.suppressions.reasons(email);
+
+    if (suppressed.includes('bounced') || suppressed.includes('complained')) {
+      return;
+    }
+
+    const rendered = await render();
+    await this.email.send(
+      { to: email, tag: `billing-${kind.replaceAll('_', '-')}`, ...rendered },
+      { idempotencyKey: `billing-notice/${noticeKey(userId, kind, reference)}` },
+    );
+    await this.notices.record(userId, kind, reference, now);
+  }
+}

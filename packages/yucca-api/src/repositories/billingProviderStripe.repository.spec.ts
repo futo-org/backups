@@ -535,4 +535,72 @@ describe(BillingProviderStripeRepository.name, () => {
     });
     expect(new URL(String(fetch.mock.calls[0][0])).pathname).toBe('/v1/prices/price_old');
   });
+
+  it("reads what is owed on the subscription's open invoice, the card it tried and why it failed", async () => {
+    respondTo({
+      '/v1/invoices': {
+        object: 'list',
+        data: [
+          { id: 'in_1', amount_remaining: 1528, currency: 'usd', hosted_invoice_url: 'https://invoice.stripe.com/i/1' },
+        ],
+      },
+      '/v1/invoice_payments': {
+        object: 'list',
+        data: [
+          {
+            payment: {
+              type: 'payment_intent',
+              payment_intent: {
+                status: 'requires_payment_method',
+                last_payment_error: {
+                  code: 'expired_card',
+                  message: 'Your card has expired.',
+                  payment_method: { card: { brand: 'visa', last4: '4242' } },
+                },
+              },
+            },
+          },
+        ],
+      },
+    });
+
+    await expect(new BillingProviderStripeRepository().getPaymentFailure('sub_1')).resolves.toEqual({
+      amountDue: 1528,
+      currency: 'usd',
+      paymentUrl: 'https://invoice.stripe.com/i/1',
+      card: { brand: 'visa', last4: '4242' },
+      reason: 'Your card has expired.',
+      needsAuthentication: false,
+    });
+  });
+
+  it('says when the bank wants the customer to authenticate the payment', async () => {
+    respondTo({
+      '/v1/invoices': { object: 'list', data: [{ id: 'in_1', amount_remaining: 1528, currency: 'usd' }] },
+      '/v1/invoice_payments': {
+        object: 'list',
+        data: [
+          {
+            payment: {
+              type: 'payment_intent',
+              payment_intent: { status: 'requires_action', last_payment_error: null },
+            },
+          },
+        ],
+      },
+    });
+
+    await expect(new BillingProviderStripeRepository().getPaymentFailure('sub_1')).resolves.toMatchObject({
+      paymentUrl: null,
+      card: null,
+      reason: null,
+      needsAuthentication: true,
+    });
+  });
+
+  it('reports no payment failure without an open invoice', async () => {
+    respondTo({ '/v1/invoices': { object: 'list', data: [] } });
+
+    await expect(new BillingProviderStripeRepository().getPaymentFailure('sub_1')).resolves.toBeNull();
+  });
 });

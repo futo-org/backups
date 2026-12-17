@@ -1,6 +1,9 @@
+import { MS_PER_DAY } from '@common/server';
+import { BILLING_REMINDER_DAYS, MB } from 'src/constants.js';
 import { env } from 'src/env.js';
 import { BillingInactiveReason, BillingRoute, BillingStatus } from 'src/schema/enum.js';
 import { BillingSubscription } from 'src/types/billing.js';
+import { amountForMegabyteMonths, chargedMegabyteMonths, pricePerMegabyteMonth } from 'src/utils/usageMath.js';
 
 export const routeForCountry = (country: string): BillingRoute | null => {
   if (env.BILLING_SELF_MANAGED_COUNTRIES.includes(country)) {
@@ -24,7 +27,28 @@ export const isPaymentFailed = (subscription?: BillingSubscription) =>
   subscription?.status === BillingStatus.Inactive &&
   subscription.inactiveReason === BillingInactiveReason.PaymentFailed;
 
-export const isBillingRequired = () => env.BILLING_STARTS_AT !== null;
+export const isBillingRequired = (now = new Date()) => env.BILLING_STARTS_AT !== null && env.BILLING_STARTS_AT <= now;
+
+export const estimateMonthlyCost = (billableBytes: number, perTerabyteMonth: string) => {
+  const unitAmountDecimal = pricePerMegabyteMonth(Number(perTerabyteMonth));
+  const megabyteMonths = chargedMegabyteMonths(
+    [{ megabyteMonths: Math.round(billableBytes / MB) }],
+    env.BILLING_MINIMUM_MEGABYTE_MONTHS,
+    env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE,
+    unitAmountDecimal,
+  );
+
+  return amountForMegabyteMonths(megabyteMonths, unitAmountDecimal);
+};
 
 export const isBackupAllowed = (subscription?: BillingSubscription) =>
   !isPaymentFailed(subscription) && (!isBillingRequired() || subscription?.status === BillingStatus.Active);
+
+export const dueBillingReminder = (startsAt: Date, noticedAt: Date, now: Date) =>
+  now < startsAt
+    ? BILLING_REMINDER_DAYS.toSorted((a, b) => a - b).find((days) => {
+        const opensAt = startsAt.getTime() - days * MS_PER_DAY;
+
+        return opensAt <= now.getTime() && opensAt > noticedAt.getTime();
+      })
+    : undefined;

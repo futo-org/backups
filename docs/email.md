@@ -2,7 +2,7 @@
 
 Yucca sends email through [Resend](https://resend.com/). Two senders live in the yucca-api admin entrypoint: the
 invite flow and admin-composed campaigns. yucca-api sends family invites (see
-[families.md](families.md)) and backup notifications. Anything that later needs to email a user builds on the same three
+[families.md](families.md)) and backup notifications, and its worker sends billing emails. Anything that later needs to email a user builds on the same three
 pieces.
 
 ## Architecture
@@ -81,6 +81,12 @@ the `/notifications/backups` API.
   unsubscribe does not stop them. The send is not awaited by the metrics request, so a Resend outage
   or rate limit never fails or slows a client's report; an email lost to a process restart is not
   retried.
+
+## Billing emails
+
+The yucca-api worker sends billing emails: billing turned on, countdown reminders, failed payments,
+paused backups and cancellations. They are transactional and tagged `billing-<kind>`. See
+[billing.md](billing.md#emails).
 
 ## Transactional vs marketing
 
