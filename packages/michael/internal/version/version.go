@@ -2,4 +2,4 @@
 // by release-please (extra-files in release-please-config.json).
 package version
 
-const Version = "1.38.0" // x-release-please-version
+const Version = "1.39.0" // x-release-please-version

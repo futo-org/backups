@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.39.0](https://github.com/futo-org/backups/compare/v1.38.0...v1.39.0) (2026-12-17)
+
+
+### Features
+
+* free storage entitlements for users and email domains ([#599](https://github.com/futo-org/backups/issues/599)) ([2847223](https://github.com/futo-org/backups/commit/2847223431de80c479e89a43ad3a1339e4f2126c))
+* **macos-app:** icon toolbar button and Add Folder tile on the Folders page ([#605](https://github.com/futo-org/backups/issues/605)) ([94ade0d](https://github.com/futo-org/backups/commit/94ade0db68cf28d8c61821ced0e7e26a74ee2791))
+* make billing and families ga ([#603](https://github.com/futo-org/backups/issues/603)) ([10dbe41](https://github.com/futo-org/backups/commit/10dbe413e7ae67935345f3e57de1c19a37799e01))
+* switch branding to the Ember logo and palette ([#604](https://github.com/futo-org/backups/issues/604)) ([ccfaa5d](https://github.com/futo-org/backups/commit/ccfaa5d716516fbb4009ceeb3b08ce5438c61e0e))
+* **yucca sdk:** billing from integration ([#601](https://github.com/futo-org/backups/issues/601)) ([2483198](https://github.com/futo-org/backups/commit/248319856300603070af90135c62cc7cba4f43d4))
+* **yucca-api:** email users about billing start, failed payments and cancellations ([#598](https://github.com/futo-org/backups/issues/598)) ([990c1fa](https://github.com/futo-org/backups/commit/990c1fa2d4775cb5e881926f9d65b2b1146a03fc))
+
+
+### Bug Fixes
+
+* **web:** clarify when storage billing is charged ([#602](https://github.com/futo-org/backups/issues/602)) ([126289d](https://github.com/futo-org/backups/commit/126289d489287edd9c707aa09b00d5dc979dcfb3))
+
 ## [1.38.0](https://github.com/futo-org/backups/compare/v1.37.0...v1.38.0) (2026-12-17)
 
 
