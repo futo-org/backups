@@ -5,8 +5,8 @@ jest.unstable_mockModule('@futo-org/backups-api-client', () => import('../../tes
 const { getAuth, getBilling, listConnections } = await import('@futo-org/backups-api-client');
 const { YuccaBackend } = await import('../backends/yucca.backend.js');
 const { BackendType } = await import('../enum.js');
-const { BackendService, explainS3Error } = await import('./backend.service.js');
-const { S3RequestError } = await import('../backends/s3.client.js');
+const { BackendService } = await import('./backend.service.js');
+const { explainS3Error, S3RequestError } = await import('../backends/s3.client.js');
 const { LoggingRepository } = await import('../repositories/logging.repository.js');
 const { CloudSignedOutError } = await import('../utils/errors.js');
 

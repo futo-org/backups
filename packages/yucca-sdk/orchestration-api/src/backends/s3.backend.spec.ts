@@ -218,6 +218,48 @@ describe(S3Backend.name, () => {
     ).rejects.toMatchObject({ status: 403, code: 'InvalidAccessKeyId', message: 'Bad key' });
   });
 
+  it('lets a backup start when the storage answers', async () => {
+    await expect(new S3Backend(configuration(), fakeS3('backups').fetcher).verifySession()).resolves.toBeUndefined();
+  });
+
+  it('stops a backup before restic runs when the storage cannot be reached', async () => {
+    const unreachable = (() => Promise.reject(new TypeError('fetch failed'))) as typeof fetch;
+
+    await expect(new S3Backend(configuration(), unreachable).verifySession()).rejects.toThrow(
+      'https://s3.example.com/backups/futo: Could not reach that endpoint. Check the address.',
+    );
+  });
+
+  it('stops waiting for storage that never answers', async () => {
+    const hanging = ((_: RequestInfo | URL, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        if (init?.signal?.aborted) {
+          reject(init.signal.reason);
+        }
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      })) as typeof fetch;
+
+    await expect(new S3Backend(configuration(), hanging, undefined, 50).verifySession()).rejects.toThrow(
+      'Could not reach that endpoint',
+    );
+  });
+
+  it('gives up quietly when the backup is cancelled', async () => {
+    const controller = new AbortController();
+    const hanging = ((_: RequestInfo | URL, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        if (init?.signal?.aborted) {
+          reject(init.signal.reason);
+        }
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      })) as typeof fetch;
+    const verified = new S3Backend(configuration(), hanging).verifySession(controller.signal);
+
+    controller.abort(new Error('cancelled'));
+
+    await expect(verified).rejects.toThrow('cancelled');
+  });
+
   it('describes the backend by where it stores repositories', () => {
     expect(describeS3Backend(configuration())).toBe('https://s3.example.com/backups/futo');
     expect(describeS3Backend(configuration({ prefix: '' }))).toBe('https://s3.example.com/backups');

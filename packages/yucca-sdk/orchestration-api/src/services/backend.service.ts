@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { Backend } from '../backends/backend.js';
 import { createBackend } from '../backends/createBackend.js';
 import { describeS3Backend, S3Backend, S3BackendConfiguration } from '../backends/s3.backend.js';
-import { assertS3Endpoint, normalizeS3Endpoint, normalizeS3Prefix, S3RequestError } from '../backends/s3.client.js';
+import { assertS3Endpoint, explainS3Error, normalizeS3Endpoint, normalizeS3Prefix } from '../backends/s3.client.js';
 import { YuccaBackend } from '../backends/yucca.backend.js';
 import { REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
 import {
@@ -300,28 +300,3 @@ export class BackendService {
     return { backend: result.backend, repositories, references };
   }
 }
-
-const S3_REGION_ERRORS = new Set([
-  'AuthorizationHeaderMalformed',
-  'PermanentRedirect',
-  'IllegalLocationConstraintException',
-]);
-
-export const explainS3Error = (error: unknown) => {
-  if (error instanceof S3RequestError) {
-    if (error.status === 404 || error.code === 'NoSuchBucket') {
-      return 'That bucket does not exist. Check the bucket name.';
-    }
-    if (error.code && S3_REGION_ERRORS.has(error.code)) {
-      return 'The bucket is in a different region. Check the region.';
-    }
-    if (error.status === 401 || error.status === 403) {
-      return 'Those keys were not accepted. Check the access key ID and secret access key.';
-    }
-    return `The storage returned an error (HTTP ${error.status}).`;
-  }
-  if (error instanceof TypeError) {
-    return 'Could not reach that endpoint. Check the address.';
-  }
-  return error instanceof Error ? error.message : String(error);
-};

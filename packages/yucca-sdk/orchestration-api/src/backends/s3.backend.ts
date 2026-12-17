@@ -19,6 +19,7 @@ import { BackendConfiguration } from '../schema/tables/backend.table.js';
 import { Backend, ResticEndpoint } from './backend.js';
 import { LOCAL_METADATA_FILE_NAME } from './local.metadata.js';
 import {
+  explainS3Error,
   normalizeS3Endpoint,
   S3_DEFAULT_REGION,
   S3Client,
@@ -28,6 +29,7 @@ import {
 } from './s3.client.js';
 
 const UNKNOWN_REPOSITORY_NAME = 'Unknown';
+const S3_REACHABLE_TIMEOUT_MS = 15_000;
 
 const S3MetadataSchema = z.object({
   name: z.string().optional().catch(undefined),
@@ -50,6 +52,7 @@ export class S3Backend extends Backend {
     protected readonly configuration: S3BackendConfiguration,
     fetcher: typeof fetch = fetch,
     pageSize?: number,
+    private readonly reachableTimeoutMs = S3_REACHABLE_TIMEOUT_MS,
   ) {
     super(configuration);
     this.client = new S3Client(configuration, fetcher, pageSize);
@@ -69,6 +72,16 @@ export class S3Backend extends Backend {
 
   async checkOnline(): Promise<void> {
     await this.client.check();
+  }
+
+  async verifySession(signal?: AbortSignal): Promise<void> {
+    const timeout = AbortSignal.timeout(this.reachableTimeoutMs);
+    try {
+      await this.client.check(signal ? AbortSignal.any([signal, timeout]) : timeout);
+    } catch (error) {
+      signal?.throwIfAborted();
+      throw new Error(`${describeS3Backend(this.configuration)}: ${explainS3Error(error)}`, { cause: error });
+    }
   }
 
   private repositoryKey(id: string) {

@@ -114,9 +114,9 @@ export class S3Client {
     return url.toString();
   }
 
-  private async send(method: string, url: string, body?: string) {
+  private async send(method: string, url: string, body?: string, signal?: AbortSignal) {
     const request = await this.aws.sign(url, { method, body });
-    const response = await this.fetcher(request);
+    const response = await this.fetcher(request, { signal });
     if (!response.ok && response.status !== 404) {
       const text = await response.text();
       const code = xmlValues(text, 'Code')[0];
@@ -126,7 +126,10 @@ export class S3Client {
     return response;
   }
 
-  async listPage(prefix: string, options: { delimiter?: string; startAfter?: string; maxKeys?: number } = {}) {
+  async listPage(
+    prefix: string,
+    options: { delimiter?: string; startAfter?: string; maxKeys?: number; signal?: AbortSignal } = {},
+  ) {
     const response = await this.send(
       'GET',
       this.url('', {
@@ -136,6 +139,8 @@ export class S3Client {
         'start-after': options.startAfter,
         'max-keys': options.maxKeys?.toString(),
       }),
+      undefined,
+      options.signal,
     );
     if (response.status === 404) {
       throw new S3RequestError(404, 'NoSuchBucket', `Bucket ${this.location.bucket} does not exist`);
@@ -216,7 +221,32 @@ export class S3Client {
     );
   }
 
-  async check() {
-    await this.listPage(s3DirectoryKey(this.location), { maxKeys: 1 });
+  async check(signal?: AbortSignal) {
+    await this.listPage(s3DirectoryKey(this.location), { maxKeys: 1, signal });
   }
 }
+
+const S3_REGION_ERRORS = new Set([
+  'AuthorizationHeaderMalformed',
+  'PermanentRedirect',
+  'IllegalLocationConstraintException',
+]);
+
+export const explainS3Error = (error: unknown) => {
+  if (error instanceof S3RequestError) {
+    if (error.status === 404 || error.code === 'NoSuchBucket') {
+      return 'That bucket does not exist. Check the bucket name.';
+    }
+    if (error.code && S3_REGION_ERRORS.has(error.code)) {
+      return 'The bucket is in a different region. Check the region.';
+    }
+    if (error.status === 401 || error.status === 403) {
+      return 'Those keys were not accepted. Check the access key ID and secret access key.';
+    }
+    return `The storage returned an error (HTTP ${error.status}).`;
+  }
+  if (error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError')) {
+    return 'Could not reach that endpoint. Check the address.';
+  }
+  return error instanceof Error ? error.message : String(error);
+};
