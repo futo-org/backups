@@ -11,8 +11,15 @@
     <PackageReference Include="xunit.v3" Version="4.0.3" />
   </ItemGroup>
 
+  <ItemDefinitionGroup>
+    <ProjectReference>
+      <GlobalPropertiesToRemove>DesktopPlatform</GlobalPropertiesToRemove>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\FutoBackups.Core\FutoBackups.Core.csproj" />
+    <ProjectReference Include="..\..\src\FutoBackups.Core\FutoBackups.Core.csproj" AdditionalProperties="DesktopPlatform=Linux" GlobalPropertiesToRemove="" ReferenceOutputAssembly="false" OutputItemType="LinuxCore" />
     <ProjectReference Include="..\..\src\FutoBackups.Presentation\FutoBackups.Presentation.csproj" />
     <ProjectReference Include="..\..\src\FutoBackups.ResticWrapper\FutoBackups.ResticWrapper.csproj" />
     <ProjectReference Include="..\..\src\FutoBackups.UpdateSigning\FutoBackups.UpdateSigning.csproj" />
@@ -22,6 +29,16 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\src\FutoBackups.Core\Strings\Text*.resx" Link="Strings\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="CopyLinuxCore" AfterTargets="CopyFilesToOutputDirectory">
+    <Copy SourceFiles="@(LinuxCore)" DestinationFolder="$(OutDir)Linux" SkipUnchangedFiles="true">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
 
   <Import Project="..\..\Helpers.targets" />
 </Project>

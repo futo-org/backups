@@ -1,0 +1,71 @@
+<Project>
+  <ItemGroup>
+    <EmbeddedResource Remove="Strings\Text.*.resx" />
+    <None Include="Strings\Text.*.resx" />
+  </ItemGroup>
+
+  <UsingTask TaskName="MergePlatformResx" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <BaseFile ParameterType="System.String" Required="true" />
+      <OverrideFile ParameterType="System.String" Required="true" />
+      <OutputFile ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.Xml.Linq" />
+      <Code Type="Method" Language="cs"><![CDATA[
+        public override bool Execute()
+        {
+          var merged = XDocument.Load(BaseFile);
+          var values = merged.Root.Elements("data").ToDictionary(data => (string)data.Attribute("name"), data => data.Element("value"));
+          foreach (var replacement in XDocument.Load(OverrideFile).Root.Elements("data"))
+          {
+            var name = (string)replacement.Attribute("name");
+            if (!values.TryGetValue(name, out var value))
+            {
+              Log.LogError("{0} overrides {1}, which {2} does not define", OverrideFile, name, BaseFile);
+              continue;
+            }
+
+            value.Value = (string)replacement.Element("value");
+          }
+
+          if (Log.HasLoggedErrors)
+          {
+            return false;
+          }
+
+          Directory.CreateDirectory(Path.GetDirectoryName(OutputFile));
+          merged.Save(OutputFile);
+          return true;
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target
+    Name="MergePlatformText"
+    Inputs="Strings\Text.resx;Strings\Text.$(DesktopPlatform).resx"
+    Outputs="$(IntermediateOutputPath)Text.resx">
+    <MergePlatformResx BaseFile="Strings\Text.resx" OverrideFile="Strings\Text.$(DesktopPlatform).resx" OutputFile="$(IntermediateOutputPath)Text.resx" />
+  </Target>
+
+  <Target
+    Name="UsePlatformText"
+    BeforeTargets="PrepareResourceNames"
+    DependsOnTargets="MergePlatformText"
+    Condition="Exists('Strings\Text.$(DesktopPlatform).resx')">
+    <ItemGroup>
+      <EmbeddedResource Remove="Strings\Text.resx" />
+      <EmbeddedResource
+        Include="$(IntermediateOutputPath)Text.resx"
+        ManifestResourceName="FutoBackups.Core.Strings.Text"
+        StronglyTypedLanguage="CSharp"
+        StronglyTypedNamespace="FutoBackups.Core.Strings"
+        StronglyTypedClassName="Text"
+        StronglyTypedFileName="$(IntermediateOutputPath)Text.Designer.cs"
+        PublicClass="true"
+        WithCulture="false"
+        Type="Resx" />
+    </ItemGroup>
+  </Target>
+</Project>

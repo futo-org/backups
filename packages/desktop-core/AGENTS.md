@@ -32,7 +32,8 @@ src/FutoBackups.Core/          library, all logic, fully unit-tested, no UI
   Engine/                      backup, restore, key rotation, deletion and reset orchestration
   Status/                      the status summary every surface shows
   Models/                      AppModel: app state and flows, the port of the macOS AppModel
-  Strings/Text.resx            every interface string
+  Strings/Text.resx            every interface string, in the Windows wording
+  Strings/Text.Linux.resx      the strings whose Linux wording differs (this computer, the keyring, the Trash…)
   DesktopPlatform.cs           what differs between desktop platforms: connection type, paths, default exclusions, helpers
 src/FutoBackups.Presentation/  view models every front end binds to, the services they ask the front end for, and --mock
 src/FutoBackups.ResticWrapper/ builders for the restic commands the app runs, the process runner, restic's JSON output, path styles
@@ -40,6 +41,8 @@ src/FutoBackups.YuccaApi/      yucca-api client generated from the OpenAPI spec 
 src/FutoBackups.UpdateSigning/ update feed signatures
 tests/FutoBackups.Core.Tests/
 Helpers.targets                builds restic (root restic:install task) and restic-proxy for this system before each build
+DesktopPlatform.props          the DesktopPlatform build property and the per-platform obj/ and bin/ folders
+PlatformText.targets           merges Strings/Text.<DesktopPlatform>.resx over Text.resx before Core embeds it
 ```
 
 ## Rules
@@ -47,6 +50,13 @@ Helpers.targets                builds restic (root restic:install task) and rest
 - `YuccaApiClient.g.cs` is generated: never edit it. After a yucca-api contract change, run `mise run core:api` (after
   `mise //packages/yucca-api:sync-openapi`) and commit the result.
 - Interface text matches the macOS app word for word, with only platform nouns changed and British spelling.
+- Core and Presentation build once per desktop platform, chosen by the `DesktopPlatform` MSBuild property (default
+  `Windows`; the Linux app sets `AdditionalProperties="DesktopPlatform=Linux"` on its project references). When
+  `Strings/Text.<platform>.resx` exists, its values replace the matching `Text.resx` values in that build, so call sites
+  keep using `Text`. Override only keys `Text.resx` defines (the build fails otherwise), keep the same `{0}` placeholders,
+  and give every string that names a Windows thing, or means something only Windows does, a Linux wording in
+  `Text.Linux.resx`. `PlatformTextTests` checks these rules and the text the Linux build of Core embeds. Core's own
+  project references drop the property, so ResticWrapper and YuccaApi build once.
 - No UI framework types here. Front ends reach the platform through `IPlatform` and the other interfaces Core defines,
   and give view models the Presentation services (`IDialogs`, `IPickers`, `IClipboard`, `IBrowser`, `IFileReveal`,
   `IUpdater`, `IAppShell`) through their constructors.

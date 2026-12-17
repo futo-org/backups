@@ -1,0 +1,25 @@
+<Project>
+  <PropertyGroup>
+    <DesktopPlatform Condition="'$(DesktopPlatform)' == ''">Windows</DesktopPlatform>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(DesktopPlatform)' != 'Windows'">
+    <DesktopPlatformFolder>$(DesktopPlatform)\$(Configuration)\</DesktopPlatformFolder>
+    <DesktopPlatformFolder Condition="'$(Platform)' != '' And '$(Platform)' != 'AnyCPU'">$(DesktopPlatform)\$(Platform)\$(Configuration)\</DesktopPlatformFolder>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(DesktopPlatform)' != 'Windows' And '$(UseArtifactsOutput)' == 'true'">
+    <DesktopPlatformPivots>$(Configuration.ToLowerInvariant())</DesktopPlatformPivots>
+    <DesktopPlatformPivots Condition="'$(RuntimeIdentifier)' != ''">$(DesktopPlatformPivots)_$(RuntimeIdentifier.ToLowerInvariant())</DesktopPlatformPivots>
+    <ArtifactsPivots>$(DesktopPlatform.ToLowerInvariant())_$([MSBuild]::ValueOrDefault('$(ArtifactsPivots)', '$(DesktopPlatformPivots)'))</ArtifactsPivots>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(DesktopPlatform)' != 'Windows' And '$(UseArtifactsOutput)' != 'true'">
+    <BaseOutputPath Condition="'$(BaseOutputPath)' == ''">bin\</BaseOutputPath>
+    <OutputPath>$([MSBuild]::EnsureTrailingSlash('$(BaseOutputPath)'))$(DesktopPlatformFolder)</OutputPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(DesktopPlatform)' != 'Windows' And '$(UseArtifactsIntermediateOutput)' != 'true'">
+    <IntermediateOutputPath>$([MSBuild]::EnsureTrailingSlash('$(BaseIntermediateOutputPath)'))$(DesktopPlatformFolder)</IntermediateOutputPath>
+  </PropertyGroup>
+</Project>
