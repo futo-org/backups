@@ -15,57 +15,54 @@ import {
   BillingPaymentRequestDto,
 } from '../dto/billing.dto.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
+import { explainUpstreamError } from '../utils/errors.js';
 
 @Injectable()
 export class BillingService {
   constructor(private readonly backends: BackendRepository) {}
 
-  async getBilling(): Promise<BillingDto> {
-    const cloud = await this.getCloudBackend();
-    return cloud.getBilling() as Promise<BillingDto>;
+  getBilling(): Promise<BillingDto> {
+    return this.proxy((cloud) => cloud.getBilling() as Promise<BillingDto>);
   }
 
-  async getBillingCountries(): Promise<BillingCountriesDto> {
-    const cloud = await this.getCloudBackend();
-    return cloud.getBillingCountries() as Promise<BillingCountriesDto>;
+  getBillingCountries(): Promise<BillingCountriesDto> {
+    return this.proxy((cloud) => cloud.getBillingCountries() as Promise<BillingCountriesDto>);
   }
 
-  async startCheckout(dto: BillingCheckoutRequestDto): Promise<BillingCheckoutDto> {
-    const cloud = await this.getCloudBackend();
-    return cloud.startCheckout(dto);
+  startCheckout(dto: BillingCheckoutRequestDto): Promise<BillingCheckoutDto> {
+    return this.proxy((cloud) => cloud.startCheckout(dto));
   }
 
-  async createSubscription(dto: BillingPaymentRequestDto): Promise<BillingPaymentDto> {
-    const cloud = await this.getCloudBackend();
-    return cloud.createSubscription(dto) as Promise<BillingPaymentDto>;
+  createSubscription(dto: BillingPaymentRequestDto): Promise<BillingPaymentDto> {
+    return this.proxy((cloud) => cloud.createSubscription(dto) as Promise<BillingPaymentDto>);
   }
 
-  async confirmSubscription(dto: BillingPaymentFinishRequestDto): Promise<BillingPaymentDto> {
-    const cloud = await this.getCloudBackend();
-    return cloud.confirmSubscription(dto) as Promise<BillingPaymentDto>;
+  confirmSubscription(dto: BillingPaymentFinishRequestDto): Promise<BillingPaymentDto> {
+    return this.proxy((cloud) => cloud.confirmSubscription(dto) as Promise<BillingPaymentDto>);
   }
 
-  async startPaymentMethod(): Promise<BillingPaymentMethodDto> {
-    const cloud = await this.getCloudBackend();
-    return cloud.startPaymentMethod();
+  startPaymentMethod(): Promise<BillingPaymentMethodDto> {
+    return this.proxy((cloud) => cloud.startPaymentMethod());
   }
 
-  async replacePaymentMethod(dto: BillingPaymentMethodReplaceRequestDto): Promise<BillingPaymentMethodResultDto> {
-    const cloud = await this.getCloudBackend();
-    return cloud.replacePaymentMethod(dto) as Promise<BillingPaymentMethodResultDto>;
+  replacePaymentMethod(dto: BillingPaymentMethodReplaceRequestDto): Promise<BillingPaymentMethodResultDto> {
+    return this.proxy((cloud) => cloud.replacePaymentMethod(dto) as Promise<BillingPaymentMethodResultDto>);
   }
 
-  async finishPaymentMethod(dto: BillingPaymentMethodFinishRequestDto): Promise<BillingPaymentMethodResultDto> {
-    const cloud = await this.getCloudBackend();
-    return cloud.finishPaymentMethod(dto) as Promise<BillingPaymentMethodResultDto>;
+  finishPaymentMethod(dto: BillingPaymentMethodFinishRequestDto): Promise<BillingPaymentMethodResultDto> {
+    return this.proxy((cloud) => cloud.finishPaymentMethod(dto) as Promise<BillingPaymentMethodResultDto>);
   }
 
-  private async getCloudBackend() {
+  private async proxy<T>(call: (cloud: YuccaBackend) => Promise<T>): Promise<T> {
     const cloud = await this.backends.getBackend(REPOSITORY_DEFAULT_CLOUD_UUID);
     if (!(cloud?.backend instanceof YuccaBackend)) {
       throw new NotFoundException('No FUTO Backups account is connected');
     }
 
-    return cloud.backend;
+    try {
+      return await call(cloud.backend);
+    } catch (error) {
+      explainUpstreamError(error);
+    }
   }
 }
