@@ -25,6 +25,7 @@ import {
   S3Client,
   s3DirectoryKey,
   s3ObjectKey,
+  s3Path,
   S3RequestError,
 } from './s3.client.js';
 
@@ -70,14 +71,14 @@ export class S3Backend extends Backend {
     return true;
   }
 
-  async checkOnline(): Promise<void> {
-    await this.client.check();
+  async checkOnline(signal?: AbortSignal): Promise<void> {
+    const timeout = AbortSignal.timeout(this.reachableTimeoutMs);
+    await this.client.check(signal ? AbortSignal.any([signal, timeout]) : timeout);
   }
 
   async verifySession(signal?: AbortSignal): Promise<void> {
-    const timeout = AbortSignal.timeout(this.reachableTimeoutMs);
     try {
-      await this.client.check(signal ? AbortSignal.any([signal, timeout]) : timeout);
+      await this.checkOnline(signal);
     } catch (error) {
       signal?.throwIfAborted();
       throw new Error(`${describeS3Backend(this.configuration)}: ${explainS3Error(error)}`, { cause: error });
@@ -190,7 +191,7 @@ export class S3Backend extends Backend {
   async getResticEndpoint(id: string): Promise<ResticEndpoint> {
     const { endpoint, bucket, region, accessKeyId, secretAccessKey } = this.configuration;
     return {
-      repository: `s3:${normalizeS3Endpoint(endpoint)}/${bucket}/${this.repositoryKey(id)}`,
+      repository: `s3:${normalizeS3Endpoint(endpoint)}/${s3Path(bucket, this.repositoryKey(id))}`,
       environment: {
         AWS_ACCESS_KEY_ID: accessKeyId,
         AWS_SECRET_ACCESS_KEY: secretAccessKey,

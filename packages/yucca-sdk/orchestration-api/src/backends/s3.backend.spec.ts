@@ -1,6 +1,6 @@
 import { BackendType } from '../enum.js';
 import { describeS3Backend, S3Backend, type S3BackendConfiguration } from './s3.backend.js';
-import { nextStartAfter, parseListObjects, S3RequestError } from './s3.client.js';
+import { assertS3Endpoint, nextStartAfter, parseListObjects, S3Client, S3RequestError } from './s3.client.js';
 
 const escapeXml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
@@ -260,6 +260,37 @@ describe(S3Backend.name, () => {
     await expect(verified).rejects.toThrow('cancelled');
   });
 
+  it('reports a rename the storage did not store', async () => {
+    const backend = new S3Backend(configuration({ bucket: 'gone' }), fakeS3('backups').fetcher);
+
+    await expect(backend.updateRepository('a', { name: 'New' })).rejects.toMatchObject({
+      status: 404,
+      code: 'NoSuchBucket',
+    });
+  });
+
+  it('stops checking storage that never answers', async () => {
+    const hanging = ((_: RequestInfo | URL, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      })) as typeof fetch;
+
+    await expect(new S3Backend(configuration(), hanging, undefined, 50).checkOnline()).rejects.toMatchObject({
+      name: 'TimeoutError',
+    });
+  });
+
+  it('points restic at the same keys the client writes when the prefix has URL characters', async () => {
+    const backend = new S3Backend(configuration({ prefix: 'a#b?c%2Fd e' }), fakeS3('backups').fetcher);
+
+    const { repository } = (await backend.getResticEndpoint('id')) as { repository: string };
+    const url = new URL(repository.slice('s3:'.length));
+
+    expect(url.hash).toBe('');
+    expect(url.search).toBe('');
+    expect(decodeURIComponent(url.pathname)).toBe('/backups/a#b?c%2Fd e/id');
+  });
+
   it('describes the backend by where it stores repositories', () => {
     expect(describeS3Backend(configuration())).toBe('https://s3.example.com/backups/futo');
     expect(describeS3Backend(configuration({ prefix: '' }))).toBe('https://s3.example.com/backups');
@@ -288,5 +319,69 @@ describe(nextStartAfter.name, () => {
 
   it('has nothing to continue from an empty page', () => {
     expect(nextStartAfter({ keys: [], prefixes: [] }, '/')).toBeUndefined();
+  });
+});
+
+describe(S3Client.name, () => {
+  const htmlPage = (() => Promise.resolve(new Response('<html><body>Sign in</body></html>'))) as typeof fetch;
+
+  it('rejects an answer that is not a bucket listing', async () => {
+    const client = new S3Client(configuration(), htmlPage);
+
+    await expect(client.check()).rejects.toMatchObject({ code: 'InvalidResponse' });
+    await expect(client.deleteAll('futo/a/')).rejects.toMatchObject({ code: 'InvalidResponse' });
+  });
+
+  it('rejects a listing that keeps returning the same page', async () => {
+    const stuck = (() =>
+      Promise.resolve(
+        new Response(
+          '<ListBucketResult><Contents><Key>futo/a/1</Key></Contents><IsTruncated>true</IsTruncated></ListBucketResult>',
+        ),
+      )) as typeof fetch;
+    const client = new S3Client(configuration(), stuck);
+
+    await expect(client.listPrefixes('futo/')).rejects.toMatchObject({ code: 'InvalidResponse' });
+  });
+
+  it('rejects a truncated listing it cannot continue', async () => {
+    const empty = (() =>
+      Promise.resolve(
+        new Response('<ListBucketResult><IsTruncated>true</IsTruncated></ListBucketResult>'),
+      )) as typeof fetch;
+
+    await expect(new S3Client(configuration(), empty).listPrefixes('futo/')).rejects.toMatchObject({
+      code: 'InvalidResponse',
+    });
+  });
+
+  it('round-trips keys and prefixes that contain XML entities', async () => {
+    const s3 = fakeS3('backups');
+    s3.objects.set('futo/a&amp;b/config', 'x');
+    s3.objects.set('futo/c&lt;d', 'x');
+    const client = new S3Client(configuration(), s3.fetcher);
+
+    await expect(client.listPrefixes('futo/')).resolves.toEqual(['futo/a&amp;b/']);
+    const keys = [];
+    for await (const page of client.list('futo/')) {
+      keys.push(...page.keys);
+    }
+    expect(keys).toEqual(['futo/a&amp;b/config', 'futo/c&lt;d']);
+  });
+});
+
+describe(assertS3Endpoint.name, () => {
+  it.each(['https://s3.example.com', 'https://s3.example.com/', 'http://localhost:9000'])('accepts %s', (endpoint) => {
+    expect(() => assertS3Endpoint(endpoint)).not.toThrow();
+  });
+
+  it.each([
+    'http://s3.example.com',
+    'https://s3.example.com/s3',
+    'https://s3.example.com/?x=1',
+    'https://s3.example.com/#x',
+    'https://user:pass@s3.example.com',
+  ])('rejects %s', (endpoint) => {
+    expect(() => assertS3Endpoint(endpoint)).toThrow();
   });
 });

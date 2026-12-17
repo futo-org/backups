@@ -17,6 +17,8 @@ export type S3ListPage = {
   truncated: boolean;
 };
 
+type S3SendOptions = { body?: string; signal?: AbortSignal; allowMissing?: boolean };
+
 export class S3RequestError extends Error {
   constructor(
     readonly status: number,
@@ -40,21 +42,28 @@ const decodeXml = (value: string) =>
     return XML_ENTITIES[name] ?? entity;
   });
 
-const xmlValues = (xml: string, tag: string) =>
-  [...xml.matchAll(new RegExp(String.raw`<${tag}>([\s\S]*?)</${tag}>`, 'g'))].map((match) => decodeXml(match[1]));
+const xmlElements = (xml: string, tag: string) =>
+  [...xml.matchAll(new RegExp(String.raw`<${tag}(?:\s[^>]*)?>([\s\S]*?)</${tag}>`, 'g'))].map((match) => match[1]);
+
+const xmlValues = (xml: string, tag: string) => xmlElements(xml, tag).map((value) => decodeXml(value));
+
+const invalidResponse = (message: string) => new S3RequestError(502, 'InvalidResponse', message);
 
 export const parseListObjects = (xml: string): S3ListPage => {
-  const contents = xmlValues(xml, 'Contents');
-  const commonPrefixes = xmlValues(xml, 'CommonPrefixes');
+  if (!/<ListBucketResult[\s>]/.test(xml)) {
+    throw invalidResponse('The storage did not answer with a bucket listing');
+  }
   return {
-    keys: contents.flatMap((entry) => xmlValues(entry, 'Key')),
-    prefixes: commonPrefixes.flatMap((entry) => xmlValues(entry, 'Prefix')),
+    keys: xmlElements(xml, 'Contents').flatMap((entry) => xmlValues(entry, 'Key')),
+    prefixes: xmlElements(xml, 'CommonPrefixes').flatMap((entry) => xmlValues(entry, 'Prefix')),
     truncated: xmlValues(xml, 'IsTruncated')[0] === 'true',
   };
 };
 
+export const compareS3Keys = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+
 export const nextStartAfter = ({ keys, prefixes }: Pick<S3ListPage, 'keys' | 'prefixes'>, delimiter?: string) => {
-  const last = [...keys, ...prefixes].toSorted().at(-1);
+  const last = [...keys, ...prefixes].toSorted(compareS3Keys).at(-1);
   if (last === undefined || !delimiter || !last.endsWith(delimiter)) {
     return last;
   }
@@ -71,9 +80,12 @@ export const assertS3Endpoint = (endpoint: string) => {
   if (!URL.canParse(endpoint)) {
     throw new Error(`${endpoint} is not a URL`);
   }
-  const { protocol, hostname } = new URL(endpoint);
+  const { protocol, hostname, pathname, search, hash, username, password } = new URL(endpoint);
   if (protocol !== 'https:' && !(protocol === 'http:' && LOOPBACK_HOSTS.has(hostname))) {
     throw new Error('The S3 endpoint must use https');
+  }
+  if (pathname !== '/' || search || hash || username || password) {
+    throw new Error('The S3 endpoint must be only the server address, like https://s3.example.com');
   }
 };
 
@@ -84,6 +96,9 @@ export const s3DirectoryKey = (location: Pick<S3Location, 'prefix'>, ...parts: s
   const key = s3ObjectKey(location, ...parts);
   return key ? `${key}/` : '';
 };
+
+export const s3Path = (bucket: string, key: string) =>
+  [bucket, ...key.split('/')].map((part) => encodeURIComponent(part)).join('/');
 
 export class S3Client {
   private readonly aws: AwsClient;
@@ -104,8 +119,7 @@ export class S3Client {
   }
 
   private url(key = '', query: Record<string, string | undefined> = {}) {
-    const path = [this.location.bucket, ...key.split('/')].map((part) => encodeURIComponent(part)).join('/');
-    const url = new URL(`${this.endpoint}/${path}`);
+    const url = new URL(`${this.endpoint}/${s3Path(this.location.bucket, key)}`);
     for (const [name, value] of Object.entries(query)) {
       if (value !== undefined) {
         url.searchParams.set(name, value);
@@ -114,10 +128,10 @@ export class S3Client {
     return url.toString();
   }
 
-  private async send(method: string, url: string, body?: string, signal?: AbortSignal) {
+  private async send(method: string, url: string, { body, signal, allowMissing = false }: S3SendOptions = {}) {
     const request = await this.aws.sign(url, { method, body });
     const response = await this.fetcher(request, { signal });
-    if (!response.ok && response.status !== 404) {
+    if (!response.ok && !(allowMissing && response.status === 404)) {
       const text = await response.text();
       const code = xmlValues(text, 'Code')[0];
       const message = xmlValues(text, 'Message')[0];
@@ -139,30 +153,33 @@ export class S3Client {
         'start-after': options.startAfter,
         'max-keys': options.maxKeys?.toString(),
       }),
-      undefined,
-      options.signal,
+      { signal: options.signal, allowMissing: true },
     );
     if (response.status === 404) {
       throw new S3RequestError(404, 'NoSuchBucket', `Bucket ${this.location.bucket} does not exist`);
     }
     const page = parseListObjects(await response.text());
+    const next = page.truncated ? nextStartAfter(page, options.delimiter) : undefined;
+    if (
+      page.truncated &&
+      (next === undefined || (options.startAfter !== undefined && compareS3Keys(next, options.startAfter) <= 0))
+    ) {
+      throw invalidResponse('The storage kept returning the same page of its bucket listing');
+    }
     return {
       keys: page.keys.filter((key) => key.startsWith(prefix)),
       prefixes: page.prefixes.filter((listed) => listed.startsWith(prefix) && listed !== prefix),
-      next: page.truncated ? nextStartAfter(page, options.delimiter) : undefined,
+      next,
     };
   }
 
   async *list(prefix: string, delimiter?: string) {
     let startAfter: string | undefined;
-    for (;;) {
+    do {
       const page = await this.listPage(prefix, { delimiter, startAfter, maxKeys: this.pageSize });
       yield page;
-      if (page.next === undefined || page.next === startAfter) {
-        return;
-      }
       startAfter = page.next;
-    }
+    } while (startAfter !== undefined);
   }
 
   async listPrefixes(prefix: string) {
@@ -179,16 +196,16 @@ export class S3Client {
   }
 
   async getText(key: string) {
-    const response = await this.send('GET', this.url(key));
+    const response = await this.send('GET', this.url(key), { allowMissing: true });
     return response.status === 404 ? undefined : await response.text();
   }
 
   async putText(key: string, body: string) {
-    await this.send('PUT', this.url(key), body);
+    await this.send('PUT', this.url(key), { body });
   }
 
   async delete(key: string) {
-    await this.send('DELETE', this.url(key));
+    await this.send('DELETE', this.url(key), { allowMissing: true });
   }
 
   async deleteAll(prefix: string) {
