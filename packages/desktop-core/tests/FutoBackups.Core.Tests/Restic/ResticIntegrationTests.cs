@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using FutoBackups.Core.Engine;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
 using FutoBackups.ResticWrapper;
@@ -103,6 +104,81 @@ public sealed class ResticIntegrationTests : IDisposable
         var restored = Directory.EnumerateFiles(target).Select(Path.GetFileName).ToHashSet();
         Assert.Equal(["Draft.txt", "reportA.txt", @"report\a.txt"], restored.Order(StringComparer.Ordinal));
         Assert.All(names, name => Assert.Equal(!restored.Contains(name), Exclusions.IsExcluded(Path.Combine(source, name), excludes, PathStyle.Unix)));
+    }
+
+    [Fact]
+    public async Task SnapshotExcludeFilesPreservePatternOrderAndLiteralCharacters()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The fixture uses Linux file names.");
+        const string excluded = "drop$\r\n ";
+        const string kept = "keep$\r\n ";
+        var source = Source((excluded, "excluded"), (kept, "kept"), ("other", "excluded"));
+        var style = PathStyle.Unix;
+        var invocation = ResticCommand.Backup(context, [source], [], "test-pc", DesktopPlatform.Linux);
+        List<string> patterns = [source + "/*", "!" + Exclusions.PatternForPath(Path.Combine(source, kept), style)];
+        string filePath;
+
+        await Run(ResticCommand.Initialize(context));
+        using (var file = await DiskSnapshotRestic.WriteExcludeFileAsync(patterns, root, TestContext.Current.CancellationToken))
+        {
+            filePath = file.Name;
+            var backup = await Run(DiskSnapshotRestic.WithExcludeFile(invocation, filePath, style));
+            Assert.True(backup.ExitCode == ResticExitCode.Success, backup.Stderr);
+        }
+
+        Assert.False(File.Exists(filePath));
+        var snapshots = await Run(ResticCommand.Snapshots(context));
+        var snapshot = Assert.Single(ResticOutput.ParseSnapshots(snapshots.Stdout));
+        var listing = await Run(ResticCommand.Ls(context, snapshot.Id, source));
+        Assert.Equal(kept, Assert.Single(SnapshotListing.Parse(listing.Stdout, source)).Name);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task ResticReadsAnExcludeFileLineExactlyWhenTheFileCanHoldIt(int pastLongest)
+    {
+        var source = Source(("a.txt", "a"));
+        var style = DesktopPlatform.Current.PathStyle;
+        string Pattern(int length) => Exclusions.PatternForPath(source, style) + style.Separator + new string('x', length);
+        var longest = 64 * 1024;
+        while (!DiskSnapshotRestic.CanExcludeFileHold(Pattern(longest)))
+        {
+            longest--;
+        }
+
+        var pattern = Pattern(longest + pastLongest);
+        await Run(ResticCommand.Initialize(context));
+        using var file = await DiskSnapshotRestic.WriteExcludeFileAsync([pattern], root, TestContext.Current.CancellationToken);
+
+        var backup = await Run(DiskSnapshotRestic.WithExcludeFile(ResticCommand.Backup(context, [source], [], "test-pc", DesktopPlatform.Current), file.Name, style));
+
+        var held = DiskSnapshotRestic.CanExcludeFileHold(pattern);
+        Assert.Equal(pastLongest == 0, held);
+        Assert.True(held == (backup.ExitCode == ResticExitCode.Success), backup.Stderr);
+        Assert.Equal(!held, backup.Stderr.Contains("token too long", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ExcludesSplitBetweenArgumentsAndAnExcludeFileApplyInTheirOriginalOrder()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Disk snapshot backups run on Linux, whose arguments hold a pattern longer than an exclude file line.");
+        var source = Source(("keep.txt", "kept"), ("drop.txt", "dropped"));
+        var style = PathStyle.Unix;
+        var folder = Exclusions.PatternForPath(source, style) + "/";
+        List<string> patterns = [folder + new string('*', 64 * 1024) + ".txt", "!" + folder + "keep.txt"];
+        var (lines, arguments) = DiskSnapshotRestic.SplitExcludes(patterns);
+        await Run(ResticCommand.Initialize(context));
+        using var file = await DiskSnapshotRestic.WriteExcludeFileAsync(lines, root, TestContext.Current.CancellationToken);
+
+        var backup = await Run(DiskSnapshotRestic.WithExcludeFile(ResticCommand.Backup(context, [source], arguments, "test-pc", DesktopPlatform.Linux), file.Name, style));
+
+        Assert.True(backup.ExitCode == ResticExitCode.Success, backup.Stderr);
+        Assert.Equal([patterns[0]], arguments);
+        var snapshots = await Run(ResticCommand.Snapshots(context));
+        var snapshot = Assert.Single(ResticOutput.ParseSnapshots(snapshots.Stdout));
+        var listing = await Run(ResticCommand.Ls(context, snapshot.Id, source));
+        Assert.Equal("keep.txt", Assert.Single(SnapshotListing.Parse(listing.Stdout, source)).Name);
     }
 
     [Fact]

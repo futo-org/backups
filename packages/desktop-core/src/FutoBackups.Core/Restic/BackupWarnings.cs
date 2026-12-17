@@ -12,7 +12,8 @@ public sealed record BackupWarning(
 
 public sealed record BackupWarnings(
     [property: JsonPropertyName("items")] IReadOnlyList<BackupWarning> Items,
-    [property: JsonPropertyName("total")] int Total)
+    [property: JsonPropertyName("total")] int Total,
+    [property: JsonPropertyName("skippedFolders"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SkippedFolders = 0)
 {
     public const int ItemLimit = 500;
 
@@ -20,14 +21,30 @@ public sealed record BackupWarnings(
 
     public bool IsTruncated => Total > Items.Count;
 
-    public string? Summary => Total switch
+    public string? Summary => (Total, Share) switch
     {
-        0 => null,
-        1 => Text.StatusCouldNotBackUpOneFile,
+        (0, _) => null,
+        (_, SkippedFolderShare.All) => string.Format(CultureInfo.CurrentCulture, Text.StatusFoldersNotBackedUp, Total),
+        (_, SkippedFolderShare.Some) => string.Format(CultureInfo.CurrentCulture, Text.StatusItemsNotBackedUp, Total),
+        (1, _) => Text.StatusCouldNotBackUpOneFile,
         _ => string.Format(CultureInfo.CurrentCulture, Text.StatusCouldNotBackUpFiles, Total),
     };
 
-    public string Headline => Total == 1 ? Text.StatusHeadlineOneFile : string.Format(CultureInfo.CurrentCulture, Text.StatusHeadlineFiles, Total);
+    public string Headline => (Total, Share) switch
+    {
+        (1, SkippedFolderShare.All) => Text.StatusHeadlineOneFolderNotBackedUp,
+        (_, SkippedFolderShare.All) => string.Format(CultureInfo.CurrentCulture, Text.StatusHeadlineFoldersNotBackedUp, Total),
+        (_, SkippedFolderShare.Some) => string.Format(CultureInfo.CurrentCulture, Text.StatusHeadlineItemsNotBackedUp, Total),
+        (1, _) => Text.StatusHeadlineOneFile,
+        _ => string.Format(CultureInfo.CurrentCulture, Text.StatusHeadlineFiles, Total),
+    };
+
+    public string Intro => Share switch
+    {
+        SkippedFolderShare.All => Text.OverviewWarningsIntroSkipped,
+        SkippedFolderShare.Some => Text.OverviewWarningsIntroMixed,
+        _ => Text.OverviewWarningsIntro,
+    };
 
     public string ListTitle => IsTruncated ? string.Format(CultureInfo.CurrentCulture, Text.StatusShowingFirstOf, Items.Count, Total) : string.Format(CultureInfo.CurrentCulture, Text.StatusAllCount, Total);
 
@@ -46,6 +63,13 @@ public sealed record BackupWarnings(
         return collector.Warnings;
     }
 
+    private SkippedFolderShare Share => SkippedFolders switch
+    {
+        <= 0 => SkippedFolderShare.None,
+        var skipped when skipped >= Total => SkippedFolderShare.All,
+        _ => SkippedFolderShare.Some,
+    };
+
     private static string Reason(ResticItemProblem problem) => problem.Kind switch
     {
         ResticProblemKind.Missing => Text.StatusDoesNotExist,
@@ -53,6 +77,13 @@ public sealed record BackupWarnings(
         _ when problem.Message.Length == 0 => problem.Message,
         _ => char.ToUpperInvariant(problem.Message[0]) + problem.Message[1..],
     };
+
+    private enum SkippedFolderShare
+    {
+        None,
+        Some,
+        All,
+    }
 
     private sealed class Collector(int limit, PathStyle style)
     {

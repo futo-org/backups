@@ -5,6 +5,8 @@ using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Platform;
 using FutoBackups.Linux.Platform.Helper;
 
+using Microsoft.Win32.SafeHandles;
+
 using Tmds.DBus.Protocol;
 
 namespace FutoBackups.Linux.Tests;
@@ -36,7 +38,7 @@ public sealed class SnapshotHelperTests
         var data = session.Folder("data");
         var missing = Path.Combine(session.Root, "missing");
 
-        var probes = await Bounded(session.Helper.ProbeAsync([home, missing, data]));
+        var probes = await Bounded(session.Helper.ProbeAsync([home, missing, data], TestContext.Current.CancellationToken));
 
         Assert.Equal([home, data], session.Fake.Probed.Select(folder => folder.Path));
         Assert.All(session.Fake.Probed, folder => Assert.NotEqual(0, folder.Flags & PathOnlyFlag));
@@ -58,12 +60,56 @@ public sealed class SnapshotHelperTests
         string[] cluster = [parent, .. children];
         string[] folders = [.. unrelated.Zip(children).SelectMany(pair => new[] { pair.First, pair.Second }), parent, .. unrelated.Skip(children.Length)];
 
-        var probes = await Bounded(session.Helper.ProbeAsync(folders));
+        var probes = await Bounded(session.Helper.ProbeAsync(folders, TestContext.Current.CancellationToken));
 
         Assert.Equal(3, session.Fake.ProbeBatches.Count);
         Assert.All(session.Fake.ProbeBatches, batch => Assert.InRange(batch.Count, 1, SnapshotHelper.MaxDescriptorsPerCall));
         Assert.Contains(session.Fake.ProbeBatches, batch => cluster.All(batch.Contains));
         Assert.Equal(folders, probes.Select(probe => probe.Path));
+    }
+
+    [Fact]
+    public async Task ProbeCanOpenMoreFoldersThanFitInItsOpenDescriptorBudget()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper());
+        const int budget = SnapshotHelper.MaxDescriptorsPerCall;
+        var folders = Enumerable.Range(0, budget + 2).Select(index => session.Folder($"folder-{index}")).ToArray();
+        var open = new List<SafeFileHandle>();
+        var helper = new SnapshotHelper(session.Client) { OpenDirectory = OpenWithinBudget };
+
+        var probes = await Bounded(helper.ProbeAsync(folders, TestContext.Current.CancellationToken));
+
+        Assert.Equal(folders, probes.Select(probe => probe.Path));
+        Assert.All(probes, probe => Assert.Equal("no-snapshots", probe.Reason));
+        Assert.All(open, handle => Assert.True(handle.IsClosed));
+
+        SafeFileHandle OpenWithinBudget(string path)
+        {
+            open.RemoveAll(handle => handle.IsClosed);
+            if (open.Count == budget) throw new IOException("Too many open files");
+            var handle = Descriptors.OpenDirectory(path);
+            open.Add(handle);
+            return handle;
+        }
+    }
+
+    [Fact]
+    public async Task ProbeRejectsAFolderThatResolvesDifferentlyWhenReopened()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper());
+        var first = session.Folder("first");
+        var second = session.Folder("second");
+        var opens = 0;
+        var helper = new SnapshotHelper(session.Client)
+        {
+            OpenDirectory = path => Descriptors.OpenDirectory(++opens == 1 ? path : second),
+        };
+
+        await Assert.ThrowsAsync<SnapshotHelperUnavailableException>(() => Bounded(helper.ProbeAsync([first], TestContext.Current.CancellationToken)));
+
+        Assert.Empty(session.Fake.ProbeBatches);
     }
 
     [Fact]
@@ -74,7 +120,7 @@ public sealed class SnapshotHelperTests
         var parent = session.Folder("parent");
         var children = Enumerable.Range(0, SnapshotHelper.MaxDescriptorsPerCall).Select(index => session.Folder(Path.Combine("parent", $"child-{index}")));
 
-        await Assert.ThrowsAsync<SnapshotHelperUnavailableException>(() => Bounded(session.Helper.ProbeAsync([parent, .. children])));
+        await Assert.ThrowsAsync<SnapshotHelperUnavailableException>(() => Bounded(session.Helper.ProbeAsync([parent, .. children], TestContext.Current.CancellationToken)));
 
         Assert.Empty(session.Fake.ProbeBatches);
         Assert.True(await Bounded(session.Helper.IsAvailableAsync()));
@@ -87,7 +133,7 @@ public sealed class SnapshotHelperTests
         await using var session = await Session.StartAsync(new FakeSnapshotHelper());
         var folders = Enumerable.Range(0, SnapshotHelper.MaxDescriptorsPerCall).Select(index => session.Folder($"folder-{index}"));
 
-        await Assert.ThrowsAsync<SnapshotHelperUnavailableException>(() => Bounded(session.Helper.ProbeAsync(["/", .. folders])));
+        await Assert.ThrowsAsync<SnapshotHelperUnavailableException>(() => Bounded(session.Helper.ProbeAsync(["/", .. folders], TestContext.Current.CancellationToken)));
 
         Assert.Empty(session.Fake.ProbeBatches);
     }
@@ -101,7 +147,7 @@ public sealed class SnapshotHelperTests
         var children = Enumerable.Range(0, SnapshotHelper.MaxDescriptorsPerCall - 1).Select(index => session.Folder(Path.Combine("parent", $"child-{index}")));
         var linked = Directory.CreateSymbolicLink(Path.Combine(session.Root, "linked"), session.Folder(Path.Combine("parent", "linked"))).FullName;
 
-        await Assert.ThrowsAsync<SnapshotHelperUnavailableException>(() => Bounded(session.Helper.ProbeAsync([parent, .. children, linked])));
+        await Assert.ThrowsAsync<SnapshotHelperUnavailableException>(() => Bounded(session.Helper.ProbeAsync([parent, .. children, linked], TestContext.Current.CancellationToken)));
 
         Assert.Empty(session.Fake.ProbeBatches);
     }
@@ -117,6 +163,21 @@ public sealed class SnapshotHelperTests
 
         Assert.Empty(session.Fake.Folders);
         Assert.True(await Bounded(session.Helper.IsAvailableAsync()));
+    }
+
+    [Theory]
+    [InlineData(SnapshotHelper.MaxArguments + 1, 1)]
+    [InlineData(2, SnapshotHelper.MaxArgumentBytes)]
+    public async Task ABackupWithMoreArgumentsThanTheHelperTakesIsUnavailableBeforeAnythingIsSent(int count, int length)
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper());
+        var request = session.Request();
+        string[] arguments = ["backup", .. Enumerable.Repeat(new string('x', length), count - 1)];
+
+        await Assert.ThrowsAsync<SnapshotHelperUnavailableException>(() => Bounded(session.Helper.StartBackupAsync(request with { Arguments = arguments }, TestContext.Current.CancellationToken)));
+
+        Assert.Equal(0, session.Fake.StartCalls);
     }
 
     [Fact]
@@ -324,7 +385,7 @@ public sealed class SnapshotHelperTests
 
         Assert.NotSame(backup.Completion, await Task.WhenAny(backup.Completion, Task.Delay(WindDownWatch, TestContext.Current.CancellationToken)));
         session.Fake.FinishNow();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Bounded(backup.Completion));
+        Assert.Equal(130, (await Bounded(backup.Completion)).ExitCode);
         Assert.Equal(1, session.Fake.Cancels);
         Assert.Equal([FakeSnapshotHelper.InterruptedLine], stderr.All);
     }
@@ -488,7 +549,7 @@ public sealed class SnapshotHelperTests
 
         Assert.False(await Bounded(session.Helper.IsAvailableAsync()));
         Assert.Null(await Bounded(session.Helper.VersionAsync()));
-        var probe = await Assert.ThrowsAsync<SnapshotHelperUnavailableException>(() => Bounded(session.Helper.ProbeAsync([folder])));
+        var probe = await Assert.ThrowsAsync<SnapshotHelperUnavailableException>(() => Bounded(session.Helper.ProbeAsync([folder], TestContext.Current.CancellationToken)));
         await Assert.ThrowsAsync<SnapshotHelperUnavailableException>(() => Bounded(session.Helper.StartBackupAsync(session.Request(), TestContext.Current.CancellationToken)));
         await Assert.ThrowsAsync<SnapshotHelperUnavailableException>(() => Bounded(session.Helper.ConfirmOwnerAsync(string.Empty)));
         Assert.Equal("org.freedesktop.DBus.Error.ServiceUnknown", probe.ErrorName);

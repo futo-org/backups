@@ -43,6 +43,7 @@ public sealed class SettingsPage : IPage
             SnapshotsGroup.Create(context),
             GeneralGroup.Create(context),
             SecurityGroup.Create(context, revealedKey, XdgDirectories.Current().SecretsFile),
+            DiskSnapshotsGroup.Create(context),
             DiagnosticsGroup.Create(context),
             HelpGroup.Create(context, page),
             UpdatesGroup.Create(context),
@@ -76,7 +77,11 @@ public sealed class SettingsPage : IPage
         set => context.Compact = value;
     }
 
-    public void Shown() => drafts.Shown();
+    public void Shown()
+    {
+        drafts.Shown();
+        context.Services.Snapshots.Refresh();
+    }
 
     public void Hidden() => _ = Guard.Task(drafts.LeaveAsync());
 

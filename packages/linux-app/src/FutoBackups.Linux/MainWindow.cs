@@ -60,7 +60,7 @@ public sealed class MainWindow : IDisposable
     {
         this.services = services;
         Account = new AccountViewModel(services.Model);
-        Flow = new FlowViewModel(services.Model, services.KnownFolders, services.Pickers, services.Dialogs, services.Clipboard, services.Browser, services.Updater, services.AppShell);
+        Flow = new FlowViewModel(services.Model, services.KnownFolders, services.Pickers, services.Dialogs, services.Clipboard, services.Browser, services.Updater, services.AppShell, services.Mounts);
         FlowFailure = new StartupFailureViewModel(services.Model);
         MainFailure = new StartupFailureViewModel(services.Model);
 

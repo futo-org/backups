@@ -1,10 +1,12 @@
 using System.Globalization;
+using System.Text;
 
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
+using FutoBackups.Core.Util;
 using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Tests.Engine;
@@ -24,18 +26,59 @@ public sealed class DiskSnapshotBackupTests : IDisposable
 
     private static AppConfig Config => EngineFixture.Config with { Folders = [Documents, Photos], Excludes = [] };
 
+    private readonly FakeSkippedMounts mounts = new();
+
+    // Read while each direct backup runs, since its exclude file is deleted once restic exits
+    private readonly List<IReadOnlyList<string>> backupExcludes = [];
+
     private EngineFixture Fixture(DesktopPlatform? platform = null, bool withSnapshots = true, TimeSpan? tagCorrectionTimeout = null) =>
         new(platform: platform ?? DesktopPlatform.Linux, configure: environment => environment with
         {
+            Restic = new ExcludeReadingRestic(environment.Restic, backupExcludes),
             CacheDirectory = Cache,
             DiskSnapshots = withSnapshots ? snapshots : null,
+            SkippedMounts = mounts,
             TagCorrectionTimeout = tagCorrectionTimeout ?? environment.TagCorrectionTimeout,
         });
+
+    private static List<string> ExcludesOf(IReadOnlyList<string> arguments) =>
+        arguments.Select((argument, index) => argument == "--exclude" ? arguments[index + 1] : null).OfType<string>().ToList();
+
+    private static DiskSnapshotUnit Rclone => new(Documents + "/drive", "fuse.rclone", DiskSnapshotSource.Skipped, DiskSnapshotReasons.Fuse);
 
     private static DiskSnapshotProbe Probe(string path, DiskSnapshotSource source, params DiskSnapshotUnit[] nested) =>
         new(new DiskSnapshotUnit(path, source == DiskSnapshotSource.Snapshot ? "btrfs" : "ext4", source, source == DiskSnapshotSource.Snapshot ? string.Empty : "no-snapshots"), nested);
 
     private static string? TagOf(IReadOnlyList<string> arguments) => arguments.Select((argument, index) => (argument, index)).Where(pair => pair.argument == "--tag").Select(pair => arguments[pair.index + 1]).SingleOrDefault();
+
+    private static string ExcludeFileOf(IReadOnlyList<string> arguments) => arguments[arguments.Select((argument, index) => (argument, index)).Single(pair => pair.argument == "--exclude-file").index + 1];
+
+    // restic expands $$ and ${NAME} on each line of an exclude file
+    private static List<string> ExcludesIn(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> environment) =>
+        File.ReadLines(ExcludeFileOf(arguments))
+            .Select(line => string.Join('$', line.Split("$$").Select(part => environment.Aggregate(part, (text, variable) => text.Replace("${" + variable.Key + "}", variable.Value, StringComparison.Ordinal)))))
+            .ToList();
+
+    // restic applies --exclude arguments before the lines of an exclude file
+    private static List<string> ExcludesRead(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> environment) =>
+        [.. ExcludesOf(arguments), .. arguments.Contains("--exclude-file") ? ExcludesIn(arguments, environment) : []];
+
+    // restic reads an exclude file with a bufio.Scanner, which stops at a line longer than its 64 KiB buffer
+    private static bool HasExcludeLineTooLongForRestic(IReadOnlyList<string> arguments) =>
+        arguments.Contains("--exclude-file") && File.ReadLines(ExcludeFileOf(arguments)).Any(line => Encoding.UTF8.GetByteCount(line) + System.Environment.NewLine.Length > 64 * 1024);
+
+    private static DiskSnapshotUnit FeedsMount(string path) =>
+        new(path + string.Concat(Enumerable.Repeat("/" + new string('\n', 250), 16)), "fuse.sshfs", DiskSnapshotSource.Skipped, DiskSnapshotReasons.Fuse);
+
+    [Fact]
+    public async Task TheExcludeFileIsClosedBeforeResticReadsIt()
+    {
+        using var excludeFile = await DiskSnapshotRestic.WriteExcludeFileAsync(["*.tmp"], directory, TestContext.Current.CancellationToken);
+
+        await using var exclusive = new FileStream(excludeFile.Name, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        Assert.NotEqual(0, exclusive.Length);
+    }
 
     [Fact]
     public async Task FoldersThatAreAllSnapshottedAreBackedUpThroughTheHelperAndTaggedAsSuch()
@@ -52,8 +95,10 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         Assert.Equal(DiskSnapshotTags.Full, TagOf(request.Arguments));
         Assert.Equal([Documents, Photos], request.Folders);
         Assert.Equal([Cache, Cache + "-tmp"], request.Writable);
+        Assert.Equal(DiskSnapshotCapacity.Writable, request.Writable.Count);
         Assert.All(request.Writable, writable => Assert.True(Directory.Exists(writable)));
         Assert.Equal(Cache + "-tmp", request.Environment["TMPDIR"]);
+        Assert.Equal("Signature: 8a477f597d28d172789f06886806bc55", File.ReadLines(Path.Combine(request.Environment["TMPDIR"], "CACHEDIR.TAG")).First());
         Assert.Equal("device-id-for-hardlinks", request.Environment["RESTIC_FEATURES"]);
         Assert.True(request.Environment.ContainsKey("RESTIC_PASSWORD"));
         Assert.DoesNotContain("backup", fixture.Restic.Commands);
@@ -136,6 +181,459 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         Assert.Null(TagOf(fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup").Arguments));
         Assert.Equal("unsupported", fixture.Api.Logs.Single(log => log.Summary == "Failed to create disk snapshot").Data["error"]);
         Assert.Equal("disk snapshot: unsupported", fixture.Api.Logs.Single(log => log.Summary == "Backup finished").Data["error"]);
+        Assert.Equal(Text.DiskSnapshotUnsupported, record.Message);
+        Assert.Contains("forget", fixture.Restic.Commands);
+    }
+
+    public static TheoryData<string, string> ReadLiveReasons => new()
+    {
+        { DiskSnapshotFailures.HelperMissing, Text.DiskSnapshotHelperMissing },
+        { DiskSnapshotFailures.HelperOutdated, Text.DiskSnapshotHelperOutdated },
+        { DiskSnapshotFailures.Unsupported, Text.DiskSnapshotUnsupported },
+        { DiskSnapshotFailures.NotAllowed, string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotCreateFailed, "polkit said no") },
+        { DiskSnapshotFailures.CreateFailed, string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotCreateFailed, "polkit said no") },
+    };
+
+    [Theory]
+    [MemberData(nameof(ReadLiveReasons))]
+    public async Task ARunThatFellBackToReadingLiveSaysWhyAndStillPrunes(string code, string message)
+    {
+        var fixture = Fixture();
+        snapshots.Backup = (_, _) => throw new DiskSnapshotsUnavailableException(code, "polkit said no");
+
+        var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal((BackupStatus.Complete, message), (record.Status, record.Message));
+        Assert.Contains("forget", fixture.Restic.Commands);
+    }
+
+    [Fact]
+    public async Task APruneFailureAfterALiveFallbackKeepsTheReasonBesideIt()
+    {
+        var fixture = Fixture();
+        snapshots.Probe = _ => throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.HelperMissing, "no helper");
+        fixture.Restic.Handler = (invocation, _, _) => Task.FromResult(invocation.Arguments[0] == "forget" ? new ResticResult(1, string.Empty, "repository is locked") : new ResticResult(0, string.Empty, string.Empty));
+
+        var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var pruneFailure = string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotDeleteOldSnapshots, ResticCommand.FailureMessage(new ResticResult(1, string.Empty, "repository is locked")));
+        Assert.Equal((BackupStatus.Complete, Text.DiskSnapshotHelperMissing + " · " + pruneFailure), (record.Status, record.Message));
+    }
+
+    [Fact]
+    public async Task ASkippedMountBesideALiveFallbackListsBothReasons()
+    {
+        var fixture = Fixture();
+        snapshots.Probe = _ => throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.HelperOutdated, "old helper");
+        mounts.Units = [Rclone];
+
+        var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Warn, record.Status);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotSkippedFuse, Rclone.Path) + " · " + Text.DiskSnapshotHelperOutdated, record.Message);
+    }
+
+    [Fact]
+    public async Task ACacheInsideAMountTheSnapshotWouldMaskIsReadLiveWithItsReason()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux runs the snapshot helper with native Linux paths.");
+        var fixture = Fixture();
+        var cacheMount = new DiskSnapshotUnit(directory, "tmpfs", DiskSnapshotSource.Skipped, "no-snapshots");
+        snapshots.Probe = folders => [Probe(folders[0], DiskSnapshotSource.Snapshot, cacheMount), Probe(folders[1], DiskSnapshotSource.Snapshot)];
+
+        var record = await fixture.Engine.BackupAsync(Config with { Excludes = [directory] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.FlushOutboxAsync();
+
+        Assert.Empty(snapshots.Requests);
+        Assert.Contains("backup", fixture.Restic.Commands);
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotCreateFailed, string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotWritableSkipped, Cache)), record.Message);
+        Assert.Equal(DiskSnapshotFailures.WritableSkipped, fixture.Api.Logs.Single(log => log.Summary == "Failed to create disk snapshot").Data["error"]);
+    }
+
+    [Fact]
+    public async Task ARuleThatIncludesAgainBesideAChosenFolderInsideASkippedMountCannotReopenIt()
+    {
+        var fixture = Fixture(withSnapshots: false);
+        var nas = new DiskSnapshotUnit(Documents + "/nas", "nfs4", DiskSnapshotSource.Skipped, DiskSnapshotReasons.Network);
+        var photos = nas.Path + "/photos";
+        mounts.Units = [nas];
+
+        await fixture.Engine.BackupAsync(Config with { Folders = [Documents, photos], Excludes = ["!" + nas.Path + "/videos", photos + "/private"] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var excludes = Assert.Single(backupExcludes);
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/videos/film.mkv", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(photos + "/private/diary.txt", excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded(photos + "/holiday.jpg", excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded(Documents + "/notes.txt", excludes, PathStyle.Unix));
+    }
+
+    [Theory]
+    [InlineData("*.jpg", "!keep.jpg", "keep.jpg", "x.jpg")]
+    [InlineData("*.txt", "!keep.txt", "keep.txt", "a.txt")]
+    public async Task AnExceptionToARuleKeepsApplyingInsideAndBesideAChosenFolderOnASkippedMount(string rule, string exception, string kept, string dropped)
+    {
+        var fixture = Fixture(withSnapshots: false);
+        var nas = new DiskSnapshotUnit(Documents + "/nas", "nfs4", DiskSnapshotSource.Skipped, DiskSnapshotReasons.Network);
+        var photos = nas.Path + "/photos";
+        mounts.Units = [nas];
+
+        await fixture.Engine.BackupAsync(Config with { Folders = [Documents, photos], Excludes = [rule, exception] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var excludes = Assert.Single(backupExcludes);
+        Assert.False(Exclusions.IsExcluded(photos + "/" + kept, excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded(Documents + "/" + kept, excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(photos + "/" + dropped, excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(Documents + "/" + dropped, excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/" + kept, excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/videos/" + kept, excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/photosX/a", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/p", excludes, PathStyle.Unix));
+    }
+
+    [Fact]
+    public async Task AnExceptionToARootedRuleKeepsApplyingBesideAChosenFolderOnASkippedMount()
+    {
+        var fixture = Fixture(withSnapshots: false);
+        var nas = new DiskSnapshotUnit(Documents + "/nas", "nfs4", DiskSnapshotSource.Skipped, DiskSnapshotReasons.Network);
+        mounts.Units = [nas];
+
+        await fixture.Engine.BackupAsync(Config with { Folders = [Documents, nas.Path + "/photos"], Excludes = [Documents + "/*", "!" + Documents + "/keep"] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var excludes = Assert.Single(backupExcludes);
+        Assert.False(Exclusions.IsExcluded(Documents + "/keep/f", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(Documents + "/other", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/other", excludes, PathStyle.Unix));
+    }
+
+    [Fact]
+    public async Task ChosenFoldersAtDifferentDepthsOnASkippedMountKeepTheirOddNamesAndNothingBesideThem()
+    {
+        var fixture = Fixture(withSnapshots: false);
+        var nas = new DiskSnapshotUnit(Documents + "/nas", "nfs4", DiskSnapshotSource.Skipped, DiskSnapshotReasons.Network);
+        var odd = nas.Path + "/a-]b";
+        var deep = nas.Path + "/docs/w[\U0001F600]rk";
+        mounts.Units = [nas];
+
+        await fixture.Engine.BackupAsync(Config with { Folders = [Documents, odd, deep] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var excludes = Assert.Single(backupExcludes);
+        Assert.All(excludes, pattern => Assert.NotNull(ExcludePattern.Parse(pattern, PathStyle.Unix)));
+        Assert.False(Exclusions.IsExcluded(odd + "/file", excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded(deep + "/file", excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded(nas.Path + "/docs", excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded(Documents + "/notes.txt", excludes, PathStyle.Unix));
+        string[] beside =
+        [
+            "a", "a-", "a-]", "a-]bc", "a_]b", "a-]c", "b", "-", "]", "[", "docs/w", "docs/w[", "docs/w[\U0001F601]rk", "docs/w[\U0001F600]rkX", "docs/other", "docs/x/y", "\U0001F600",
+        ];
+        Assert.All(beside, name => Assert.True(Exclusions.IsExcluded(nas.Path + "/" + name, excludes, PathStyle.Unix), name));
+    }
+
+    [Fact]
+    public async Task ChosenFoldersOnASkippedMountWhoseNamesStartWithDotsKeepTheirFilesAndTheMountsParent()
+    {
+        var fixture = Fixture(withSnapshots: false);
+        var nas = new DiskSnapshotUnit(Documents + "/nas", "nfs4", DiskSnapshotSource.Skipped, DiskSnapshotReasons.Network);
+        var hidden = nas.Path + "/.photos";
+        var dotted = nas.Path + "/..archive";
+        mounts.Units = [nas];
+
+        await fixture.Engine.BackupAsync(Config with { Folders = [Documents, hidden, dotted] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var excludes = Assert.Single(backupExcludes);
+        Assert.DoesNotContain(excludes, pattern => pattern.EndsWith("/.", StringComparison.Ordinal) || pattern.EndsWith("/..", StringComparison.Ordinal));
+        Assert.False(Exclusions.IsExcluded(hidden + "/f", excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded(dotted + "/f", excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded(nas.Path, excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded(Documents + "/notes.txt", excludes, PathStyle.Unix));
+        Assert.All(["other", ".x", "..x", ".photosX", "..archiveX", "..."], name => Assert.True(Exclusions.IsExcluded(nas.Path + "/" + name, excludes, PathStyle.Unix), name));
+    }
+
+    [Fact]
+    public async Task LongChosenNamesOnASkippedMountExcludeAllSiblings()
+    {
+        var fixture = Fixture(withSnapshots: false);
+        var nas = new DiskSnapshotUnit(Documents + "/nas", "nfs4", DiskSnapshotSource.Skipped, DiskSnapshotReasons.Network);
+        var spelled = new string('l', 32);
+        var deep = "/" + new string('a', 250) + "/" + new string('b', 250);
+        mounts.Units = [nas];
+
+        await fixture.Engine.BackupAsync(Config with { Folders = [Documents, nas.Path + "/" + spelled + "-chosen", nas.Path + deep] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var excludes = Assert.Single(backupExcludes);
+        Assert.InRange(excludes.Sum(Encoding.UTF8.GetByteCount), 0, (1 << 20) / 2);
+        Assert.False(Exclusions.IsExcluded(nas.Path + "/" + spelled + "-chosen/f", excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded(nas.Path + deep + "/f", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/" + spelled[..^1] + "x", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/other", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/" + spelled + "-sibling/file", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/" + spelled + "-chosen-extra/file", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + deep + "x/file", excludes, PathStyle.Unix));
+    }
+
+    [Fact]
+    public async Task FiveLongChosenNamesOnASkippedMountFitInTheSnapshotHelperArguments()
+    {
+        var fixture = Fixture();
+        var nas = new DiskSnapshotUnit(Documents + "/nas", "nfs4", DiskSnapshotSource.Skipped, DiskSnapshotReasons.Network);
+        var chosen = "abcde".Select(initial => nas.Path + "/" + new string(initial, 250)).ToList();
+        snapshots.Probe = _ => [Probe(Documents, DiskSnapshotSource.Snapshot, nas), .. chosen.Select(folder => Probe(folder, DiskSnapshotSource.Live))];
+        snapshots.Outcome = folder => folder == Documents ? DiskSnapshotSource.Snapshot : DiskSnapshotSource.Live;
+        snapshots.Nested = [nas];
+
+        await fixture.Engine.BackupAsync(Config with { Folders = [Documents, .. chosen] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(snapshots.Requests);
+        var excludes = Assert.Single(snapshots.Excludes);
+        Assert.DoesNotContain("--exclude", request.Arguments);
+        Assert.False(File.Exists(ExcludeFileOf(request.Arguments)));
+        Assert.All(chosen, folder => Assert.False(Exclusions.IsExcluded(folder + "/f", excludes, PathStyle.Unix)));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/other", excludes, PathStyle.Unix));
+        Assert.Equal([Documents, .. chosen], request.Folders);
+        Assert.Equal(DiskSnapshotTags.Partial, TagOf(request.Arguments));
+        Assert.DoesNotContain("backup", fixture.Restic.Commands);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ADirectRunKeepingADeepFolderOnASkippedMountReadsItsExcludesFromAFile(bool helperFailsDuringBackup)
+    {
+        var fixture = Fixture();
+        var nas = new DiskSnapshotUnit(Documents + "/nas", "nfs4", DiskSnapshotSource.Skipped, DiskSnapshotReasons.Network);
+        var deep = nas.Path + string.Concat(Enumerable.Range(0, 10).Select(index => "/" + new string((char)('a' + index), 250)));
+        mounts.Units = [nas];
+        if (helperFailsDuringBackup)
+        {
+            snapshots.Backup = (_, _) => throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.CreateFailed, "no space left");
+        }
+
+        var record = await fixture.Engine.BackupAsync(Config with { Folders = [Documents, deep], UsesDiskSnapshots = helperFailsDuringBackup }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var backup = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup");
+        var excludes = Assert.Single(backupExcludes);
+        Assert.Equal(helperFailsDuringBackup ? 1 : 0, snapshots.Requests.Count);
+        Assert.DoesNotContain("--exclude", backup.Arguments);
+        Assert.InRange(backup.Arguments.Sum(Encoding.UTF8.GetByteCount), 0, 64 * 1024);
+        Assert.False(File.Exists(ExcludeFileOf(backup.Arguments)));
+        Assert.False(Exclusions.IsExcluded(deep + "/f", excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded(Documents + "/notes.txt", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/other", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(deep[..^1] + "x/f", excludes, PathStyle.Unix));
+        Assert.Equal(BackupStatus.Warn, record.Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ADirectRunWhoseExcludesFitInArgumentsLeavesOutTheMountsWithoutATemporaryFolder(bool withSnapshots)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || System.Environment.IsPrivilegedProcess, "needs a folder this user cannot write to");
+        if (OperatingSystem.IsWindows()) return;
+        var fixture = Fixture(withSnapshots: withSnapshots);
+        mounts.Units = [Rclone];
+        Directory.CreateDirectory(Cache);
+        File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+            var backup = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup");
+            Assert.Empty(snapshots.Requests);
+            Assert.DoesNotContain("--exclude-file", backup.Arguments);
+            Assert.True(Exclusions.IsExcluded(Rclone.Path + "/film.mkv", ExcludesOf(backup.Arguments), PathStyle.Unix));
+            Assert.False(Exclusions.IsExcluded(Documents + "/notes.txt", ExcludesOf(backup.Arguments), PathStyle.Unix));
+            Assert.Equal(BackupStatus.Warn, record.Status);
+        }
+        finally
+        {
+            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
+    public async Task ADirectRunWithMoreExcludesThanArgumentsHoldFailsWhenItCannotWriteThemToAFile()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || System.Environment.IsPrivilegedProcess, "needs a folder this user cannot write to");
+        if (OperatingSystem.IsWindows()) return;
+        var fixture = Fixture(withSnapshots: false);
+        var nas = new DiskSnapshotUnit(Documents + "/nas", "nfs4", DiskSnapshotSource.Skipped, DiskSnapshotReasons.Network);
+        mounts.Units = [nas];
+        Directory.CreateDirectory(Cache);
+        File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var record = await fixture.Engine.BackupAsync(Config with { Folders = [Documents, nas.Path + "/" + new string('a', 250) + "/" + new string('b', 250)] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+            Assert.Equal(BackupStatus.Failed, record.Status);
+            Assert.StartsWith(string.Format(CultureInfo.CurrentCulture, Text.ErrorLocalAccessDenied, string.Empty), record.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("backup", fixture.Restic.Commands);
+        }
+        finally
+        {
+            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AMountPathTooLongForAnExcludeFileLineIsLeftOutThroughArguments(bool keepsALongFolderOnAnotherMount)
+    {
+        var fixture = Fixture(withSnapshots: false);
+        var feeds = new DiskSnapshotUnit(Documents + string.Concat(Enumerable.Repeat("/" + new string('\n', 250), 12)), "fuse.sshfs", DiskSnapshotSource.Skipped, DiskSnapshotReasons.Fuse);
+        var nas = new DiskSnapshotUnit(Documents + "/nas", "nfs4", DiskSnapshotSource.Skipped, DiskSnapshotReasons.Network);
+        var chosen = nas.Path + "/" + new string('a', 250) + "/" + new string('b', 250);
+        mounts.Units = [feeds, nas];
+
+        var record = await fixture.Engine.BackupAsync(Config with { Folders = keepsALongFolderOnAnotherMount ? [Documents, chosen] : [Documents] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var backup = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup");
+        var excludes = Assert.Single(backupExcludes);
+        Assert.Equal(keepsALongFolderOnAnotherMount, backup.Arguments.Contains("--exclude-file"));
+        Assert.InRange(backup.Arguments.Sum(Encoding.UTF8.GetByteCount), 0, 64 * 1024);
+        Assert.True(Exclusions.IsExcluded(feeds.Path + "/f", ExcludesOf(backup.Arguments), PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/other", excludes, PathStyle.Unix));
+        Assert.Equal(keepsALongFolderOnAnotherMount, !Exclusions.IsExcluded(chosen + "/f", excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded(Documents + "/notes.txt", excludes, PathStyle.Unix));
+        Assert.Equal(BackupStatus.Warn, record.Status);
+    }
+
+    [Fact]
+    public async Task ASnapshotRunWithAMountPathTooLongForAnExcludeFileLineLeavesItOutThroughArguments()
+    {
+        var fixture = Fixture();
+        var feeds = FeedsMount(Documents + "/feeds");
+        mounts.Units = [feeds];
+
+        var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(snapshots.Requests);
+        var excludes = Assert.Single(snapshots.Excludes);
+        Assert.Equal(BackupStatus.Warn, record.Status);
+        Assert.Contains("--exclude-file", request.Arguments);
+        Assert.True(Exclusions.IsExcluded(feeds.Path + "/f", ExcludesOf(request.Arguments), PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded(Documents + "/notes.txt", excludes, PathStyle.Unix));
+        Assert.DoesNotContain("backup", fixture.Restic.Commands);
+    }
+
+    [Fact]
+    public async Task ANegatedExcludeDoesNotTakeBackAMountPathLeftOutThroughArguments()
+    {
+        var fixture = Fixture();
+        var feeds = FeedsMount(Documents + "/feeds");
+        mounts.Units = [feeds];
+
+        var record = await fixture.Engine.BackupAsync(Config with { Excludes = ["**/*.iso", "!**/keep.iso"] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var excludes = Assert.Single(snapshots.Excludes);
+        Assert.Equal(BackupStatus.Warn, record.Status);
+        Assert.True(Exclusions.IsExcluded(feeds.Path + "/keep.iso", excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded(Documents + "/keep.iso", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(Documents + "/other.iso", excludes, PathStyle.Unix));
+    }
+
+    [Fact]
+    public async Task MountPathsTooLongForAnExcludeFileAndForArgumentsAreReadLiveWithTheReason()
+    {
+        var fixture = Fixture();
+        var feeds = Enumerable.Range(0, 20).Select(index => FeedsMount(Documents + "/feeds" + index)).ToList();
+        mounts.Units = feeds;
+
+        var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.FlushOutboxAsync();
+
+        var excludes = Assert.Single(backupExcludes);
+        Assert.Empty(snapshots.Requests);
+        Assert.All(feeds, unit => Assert.True(Exclusions.IsExcluded(unit.Path + "/f", excludes, PathStyle.Unix)));
+        Assert.False(Exclusions.IsExcluded(Documents + "/notes.txt", excludes, PathStyle.Unix));
+        Assert.Equal(BackupStatus.Warn, record.Status);
+        Assert.EndsWith(string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotCreateFailed, Text.DiskSnapshotExcludesTooLong), record.Message, StringComparison.Ordinal);
+        Assert.Equal(DiskSnapshotFailures.ExcludesTooLong, fixture.Api.Logs.Single(log => log.Summary == "Failed to create disk snapshot").Data["error"]);
+    }
+
+    [Fact]
+    public async Task MoreFoldersThanASnapshotBackupTakesAreReadLiveWithTheReason()
+    {
+        var fixture = Fixture();
+        var folders = Enumerable.Range(0, 13).Select(index => $"/home/test/Folder{index}").ToList();
+
+        var record = await fixture.Engine.BackupAsync(Config with { Folders = folders }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.FlushOutboxAsync();
+
+        Assert.Equal(1, snapshots.Probes);
+        Assert.Empty(snapshots.Requests);
+        Assert.Contains("backup", fixture.Restic.Commands);
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotTooManyFolders, 12), record.Message);
+        Assert.Equal(DiskSnapshotFailures.TooManyFolders, fixture.Api.Logs.Single(log => log.Summary == "Failed to create disk snapshot").Data["error"]);
+    }
+
+    [Fact]
+    public async Task AsManyFoldersAsASnapshotBackupTakesAreBackedUpFromSnapshots()
+    {
+        var fixture = Fixture();
+        var folders = Enumerable.Range(0, 12).Select(index => $"/home/test/Folder{index}").ToList();
+
+        await fixture.Engine.BackupAsync(Config with { Folders = folders }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(folders, Assert.Single(snapshots.Requests).Folders);
+    }
+
+    [Fact]
+    public async Task ASnapshotTemporaryFolderThatCannotBeMadeReadsLiveWithItsReason()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || System.Environment.IsPrivilegedProcess, "needs a folder this user cannot write to");
+        if (OperatingSystem.IsWindows()) return;
+        var fixture = Fixture();
+        Directory.CreateDirectory(Cache);
+        File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+            Assert.Empty(snapshots.Requests);
+            Assert.Contains("backup", fixture.Restic.Commands);
+            Assert.Equal(BackupStatus.Complete, record.Status);
+            Assert.StartsWith(string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotCreateFailed, string.Empty), record.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
+    public async Task WithoutAHelperTheMountsFoundOnThisComputerAreExcludedAndListed()
+    {
+        var fixture = Fixture(withSnapshots: false);
+        mounts.Units = [Rclone];
+
+        var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.True(Exclusions.IsExcluded(Rclone.Path + "/film.mkv", Assert.Single(backupExcludes), PathStyle.Unix));
+        Assert.Equal(BackupStatus.Warn, record.Status);
+        Assert.Equal(new BackupWarning(Rclone.Path, Text.WarningSkippedFuse), Assert.Single(record.Warnings!.Items));
+        Assert.Equal(1, record.Warnings.SkippedFolders);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotSkippedFuse, Rclone.Path), record.Message);
+        Assert.Equal([Documents, Photos], Assert.Single(mounts.Asked));
+    }
+
+    [Fact]
+    public async Task AProbedPlanAlsoSkipsTheMountsThisComputerShowsAndListsEachOnce()
+    {
+        var fixture = Fixture();
+        var nas = new DiskSnapshotUnit(Documents + "/nas", "nfs4", DiskSnapshotSource.Skipped, DiskSnapshotReasons.Network);
+        snapshots.Probe = folders => [Probe(folders[0], DiskSnapshotSource.Live, nas), Probe(folders[1], DiskSnapshotSource.Live)];
+        mounts.Units = [nas, Rclone];
+
+        var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var excludes = Assert.Single(backupExcludes);
+        Assert.True(Exclusions.IsExcluded(Rclone.Path + "/film.mkv", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/film.mkv", excludes, PathStyle.Unix));
+        Assert.Equal([nas.Path, Rclone.Path], record.Warnings!.Items.Select(item => item.Path));
     }
 
     [Theory]
@@ -190,7 +688,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
     }
 
     [Fact]
-    public async Task NetworkMountsTheHelperSkipsAreExcludedAndListedAsWarningsAndKeepOldSnapshots()
+    public async Task NetworkMountsTheHelperSkipsAreExcludedAndPreventPruning()
     {
         var fixture = Fixture();
         var nas = new DiskSnapshotUnit(Documents + "/nas", "nfs4", DiskSnapshotSource.Skipped, "network");
@@ -201,25 +699,25 @@ public sealed class DiskSnapshotBackupTests : IDisposable
 
         var request = Assert.Single(snapshots.Requests);
         Assert.Equal(DiskSnapshotTags.Full, TagOf(request.Arguments));
-        Assert.Contains(nas.Path, request.Arguments.Select((argument, index) => argument == "--exclude" ? request.Arguments[index + 1] : null));
+        Assert.Contains(nas.Path, Assert.Single(snapshots.Excludes));
         Assert.Equal(BackupStatus.Warn, record.Status);
         var warning = Assert.Single(record.Warnings!.Items);
-        Assert.Equal(new BackupWarning(nas.Path, string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotSkipped, nas.Path)), warning);
-        Assert.Equal(warning.Reason, record.Message);
+        Assert.Equal(new BackupWarning(nas.Path, Text.WarningSkippedNetwork), warning);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotSkipped, nas.Path), record.Message);
         Assert.DoesNotContain("forget", fixture.Restic.Commands);
     }
 
-    public static TheoryData<string, string, string, string> LocalUnitsTheHelperSkips => new()
+    public static TheoryData<string, string, string, string, string> LocalUnitsTheHelperSkips => new()
     {
-        { "drive", "fuse.rclone", DiskSnapshotReasons.Fuse, nameof(Text.FolderSnapshotSkippedFuse) },
-        { "windows", "fuseblk", DiskSnapshotReasons.Fuse, nameof(Text.FolderSnapshotSkippedFuse) },
-        { "cache", "tmpfs", "no-snapshots", nameof(Text.FolderSnapshotSkippedUnread) },
-        { "games", "ext4", "error", nameof(Text.FolderSnapshotSkippedUnread) },
+        { "drive", "fuse.rclone", DiskSnapshotReasons.Fuse, nameof(Text.FolderSnapshotSkippedFuse), nameof(Text.WarningSkippedFuse) },
+        { "windows", "fuseblk", DiskSnapshotReasons.Fuse, nameof(Text.FolderSnapshotSkippedFuse), nameof(Text.WarningSkippedFuse) },
+        { "cache", "tmpfs", "no-snapshots", nameof(Text.FolderSnapshotSkippedUnread), nameof(Text.WarningSkippedUnread) },
+        { "games", "ext4", "error", nameof(Text.FolderSnapshotSkippedUnread), nameof(Text.WarningSkippedUnread) },
     };
 
     [Theory]
     [MemberData(nameof(LocalUnitsTheHelperSkips))]
-    public async Task ASkippedUnitThatIsNotOnTheNetworkIsNotCalledANetworkFolder(string name, string filesystem, string reason, string key)
+    public async Task ASkippedUnitThatIsNotOnTheNetworkIsNotCalledANetworkFolder(string name, string filesystem, string reason, string key, string warningKey)
     {
         var fixture = Fixture();
         var unit = new DiskSnapshotUnit(Documents + "/" + name, filesystem, DiskSnapshotSource.Skipped, reason);
@@ -228,13 +726,14 @@ public sealed class DiskSnapshotBackupTests : IDisposable
 
         var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
-        var request = Assert.Single(snapshots.Requests);
-        Assert.Contains(unit.Path, request.Arguments.Select((argument, index) => argument == "--exclude" ? request.Arguments[index + 1] : null));
+        Assert.Contains(unit.Path, Assert.Single(snapshots.Excludes));
         Assert.Equal(BackupStatus.Warn, record.Status);
         var warning = Assert.Single(record.Warnings!.Items);
-        Assert.Equal(new BackupWarning(unit.Path, string.Format(CultureInfo.CurrentCulture, Text.ResourceManager.GetString(key, CultureInfo.CurrentCulture)!, unit.Path)), warning);
-        Assert.Equal(warning.Reason, record.Message);
-        Assert.NotEqual(string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotSkipped, unit.Path), warning.Reason);
+        Assert.Equal(new BackupWarning(unit.Path, Text.ResourceManager.GetString(warningKey, CultureInfo.CurrentCulture)!), warning);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.ResourceManager.GetString(key, CultureInfo.CurrentCulture)!, unit.Path), record.Message);
+        Assert.NotEqual(Text.WarningSkippedNetwork, warning.Reason);
+        Assert.Equal(reason == DiskSnapshotReasons.Fuse ? 1 : 0, record.Warnings.SkippedFolders);
+        Assert.DoesNotContain("forget", fixture.Restic.Commands);
     }
 
     public static TheoryData<string, string, string, string, string> LocalMountsInsideRemoteMounts => new()
@@ -245,8 +744,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
 
     private static DiskSnapshotUnit LocalMountInside(DiskSnapshotUnit remote) => new(remote.Path + "/disk", "ext4", DiskSnapshotSource.Skipped, remote.Reason);
 
-    private static BackupWarning SkippedWarning(string key, string path) =>
-        new(path, string.Format(CultureInfo.CurrentCulture, Text.ResourceManager.GetString(key, CultureInfo.CurrentCulture)!, path));
+    private static string SkippedMessage(string key, string path) => string.Format(CultureInfo.CurrentCulture, Text.ResourceManager.GetString(key, CultureInfo.CurrentCulture)!, path);
 
     [Theory]
     [MemberData(nameof(LocalMountsInsideRemoteMounts))]
@@ -260,15 +758,16 @@ public sealed class DiskSnapshotBackupTests : IDisposable
 
         var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
-        var request = Assert.Single(snapshots.Requests);
-        var excludes = request.Arguments.Select((argument, index) => argument == "--exclude" ? request.Arguments[index + 1] : null).OfType<string>().ToList();
+        var excludes = Assert.Single(snapshots.Excludes);
         Assert.Equal([remote.Path], excludes);
         Assert.True(Exclusions.IsExcluded(local.Path, excludes, PathStyle.Unix));
         Assert.Equal(BackupStatus.Warn, record.Status);
         Assert.Equal([remote.Path, local.Path], record.Warnings!.Items.Select(warning => warning.Path).ToList());
         var warning = Assert.Single(record.Warnings.Items, warning => warning.Path == local.Path);
-        Assert.Equal(SkippedWarning(key, local.Path), warning);
-        Assert.Equal("Not backed up: " + local.Path + " is a " + kind + " folder or is inside one.", warning.Reason);
+        Assert.Equal(2, record.Warnings.SkippedFolders);
+        Assert.Equal("Not backed up: this is a " + kind + " folder or is inside one.", warning.Reason);
+        Assert.Equal(SkippedMessage(key, local.Path), DiskSnapshotReasons.SkippedMessage(local));
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.StatusFoldersNotBackedUp, 2), record.Message);
     }
 
     [Theory]
@@ -284,15 +783,14 @@ public sealed class DiskSnapshotBackupTests : IDisposable
 
         var record = await fixture.Engine.BackupAsync(Config with { Folders = [Documents, remote.Path] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
-        var request = Assert.Single(snapshots.Requests);
-        var excludes = request.Arguments.Select((argument, index) => argument == "--exclude" ? request.Arguments[index + 1] : null).OfType<string>().ToList();
+        var excludes = Assert.Single(snapshots.Excludes);
         Assert.Contains(local.Path, excludes);
         Assert.DoesNotContain(remote.Path, excludes);
         Assert.Equal(BackupStatus.Warn, record.Status);
         var warning = Assert.Single(record.Warnings!.Items);
-        Assert.Equal(SkippedWarning(key, local.Path), warning);
-        Assert.Equal("Not backed up: " + local.Path + " is a " + kind + " folder or is inside one.", warning.Reason);
-        Assert.Equal(warning.Reason, record.Message);
+        Assert.Equal("Not backed up: this is a " + kind + " folder or is inside one.", warning.Reason);
+        Assert.Equal(SkippedMessage(key, local.Path), record.Message);
+        Assert.Equal("Not backed up: " + local.Path + " is a " + kind + " folder or is inside one.", record.Message);
     }
 
     [Fact]
@@ -306,7 +804,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
         Assert.Equal(BackupStatus.Warn, record.Status);
-        Assert.Equal(new BackupWarning(usb.Path, string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotSkippedUnread, usb.Path)), Assert.Single(record.Warnings!.Items));
+        Assert.Equal(new BackupWarning(usb.Path, Text.WarningSkippedUnread), Assert.Single(record.Warnings!.Items));
     }
 
     [Fact]
@@ -317,7 +815,9 @@ public sealed class DiskSnapshotBackupTests : IDisposable
 
         var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
-        Assert.Equal(new BackupWarning(Photos, string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotSkippedUnread, Photos)), Assert.Single(record.Warnings!.Items));
+        Assert.Equal(new BackupWarning(Photos, Text.WarningSkippedUnread), Assert.Single(record.Warnings!.Items));
+        Assert.Equal(0, record.Warnings.SkippedFolders);
+        Assert.Equal(Text.OverviewWarningsIntro, record.Warnings.Intro);
     }
 
     [Fact]
@@ -346,11 +846,17 @@ public sealed class DiskSnapshotBackupTests : IDisposable
 
         var record = await fixture.Engine.BackupAsync(Config with { Folders = [Documents, photos.Path] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
-        var request = Assert.Single(snapshots.Requests);
-        var excludes = request.Arguments.Select((argument, index) => argument == "--exclude" ? request.Arguments[index + 1] : null).OfType<string>().ToList();
-        Assert.Equal([nas.Path + "/*", "!" + photos.Path], excludes);
+        var excludes = Assert.Single(snapshots.Excludes);
+        Assert.DoesNotContain(excludes, pattern => pattern.StartsWith('!'));
+        Assert.False(Exclusions.IsExcluded(nas.Path, excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded(photos.Path, excludes, PathStyle.Unix));
         Assert.False(Exclusions.IsExcluded(photos.Path + "/holiday.jpg", excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded(Documents + "/notes.txt", excludes, PathStyle.Unix));
         Assert.True(Exclusions.IsExcluded(nas.Path + "/other", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/p", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/photo", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/photosX/a", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/film.mkv", excludes, PathStyle.Unix));
         Assert.Equal(BackupStatus.Warn, record.Status);
         Assert.Equal(nas.Path, Assert.Single(record.Warnings!.Items).Path);
     }
@@ -391,8 +897,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
 
         var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
-        var backup = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup");
-        Assert.Contains(nas.Path, backup.Arguments.Select((argument, index) => argument == "--exclude" ? backup.Arguments[index + 1] : null));
+        Assert.Contains(nas.Path, Assert.Single(backupExcludes));
         Assert.Equal(BackupStatus.Warn, record.Status);
         Assert.Equal(nas.Path, Assert.Single(record.Warnings!.Items).Path);
     }
@@ -412,15 +917,89 @@ public sealed class DiskSnapshotBackupTests : IDisposable
     }
 
     [Fact]
+    public async Task LaterBackupsThatSkipAMountDoNotPruneEarlierBackupsThatIncludedIt()
+    {
+        var fixture = Fixture();
+        var config = Config with { UsesDiskSnapshots = false, Retention = RetentionPreset.LatestTwo.Retention() };
+        var cancellation = TestContext.Current.CancellationToken;
+        fixture.Restic.Handler = (invocation, onLine, _) =>
+        {
+            if (invocation.Arguments[0] == "backup") onLine!(Summary);
+            return Task.FromResult(new ResticResult(0, string.Empty, string.Empty));
+        };
+
+        var before = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: cancellation);
+        Assert.Equal(BackupStatus.Complete, before.Status);
+        Assert.NotNull(before.SnapshotId);
+        Assert.False(Exclusions.IsExcluded(Rclone.Path + "/film.mkv", Assert.Single(backupExcludes), PathStyle.Unix));
+        backupExcludes.Clear();
+        fixture.Restic.Invocations.Clear();
+
+        mounts.Units = [Rclone];
+        for (var run = 0; run < 2; run++)
+        {
+            var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: cancellation);
+            Assert.Equal(BackupStatus.Warn, record.Status);
+            Assert.Equal(Rclone.Path, Assert.Single(record.Warnings!.Items).Path);
+        }
+
+        Assert.All(backupExcludes, excludes => Assert.True(Exclusions.IsExcluded(Rclone.Path + "/film.mkv", excludes, PathStyle.Unix)));
+        Assert.DoesNotContain("forget", fixture.Restic.Commands);
+    }
+
+    [Fact]
     public async Task TurningDiskSnapshotsOffBacksUpDirectlyWithoutAskingTheHelper()
     {
         var fixture = Fixture();
+        mounts.Units = [Rclone];
 
-        await fixture.Engine.BackupAsync(Config with { UsesDiskSnapshots = false }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var record = await fixture.Engine.BackupAsync(Config with { UsesDiskSnapshots = false }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.FlushOutboxAsync();
 
         Assert.Equal(0, snapshots.Probes);
         Assert.Empty(snapshots.Requests);
-        Assert.Contains("backup", fixture.Restic.Commands);
+        Assert.True(Exclusions.IsExcluded(Rclone.Path + "/film.mkv", Assert.Single(backupExcludes), PathStyle.Unix));
+        Assert.Equal(Rclone.Path, Assert.Single(record.Warnings!.Items).Path);
+        Assert.DoesNotContain(fixture.Api.Logs, log => log.Summary == "Failed to create disk snapshot");
+    }
+
+    [Fact]
+    public async Task AHelperUnavailableAtTheProbeStillExcludesAndListsTheMountsFoundOnThisComputer()
+    {
+        var fixture = Fixture();
+        snapshots.Probe = _ => throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.HelperMissing, "no helper");
+        mounts.Units = [Rclone];
+
+        var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var excludes = Assert.Single(backupExcludes);
+        Assert.True(Exclusions.IsExcluded(Rclone.Path + "/film.mkv", excludes, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded(Documents + "/notes.txt", excludes, PathStyle.Unix));
+        Assert.Equal(Rclone.Path, Assert.Single(record.Warnings!.Items).Path);
+        Assert.DoesNotContain("forget", fixture.Restic.Commands);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ABackupReadLiveAfterAllReadsTheMountsOnlyASnapshotWouldHideAndStillSkipsNetworkMounts(bool tooManyFolders)
+    {
+        var fixture = Fixture();
+        var scratch = new DiskSnapshotUnit(Documents + "/scratch", "tmpfs", DiskSnapshotSource.Skipped, "no-snapshots");
+        var nas = new DiskSnapshotUnit(Documents + "/nas", "nfs4", DiskSnapshotSource.Skipped, DiskSnapshotReasons.Network);
+        snapshots.Probe = folders => [.. folders.Select(folder => Probe(folder, DiskSnapshotSource.Snapshot, folder == Documents ? [scratch, nas] : []))];
+        snapshots.Backup = (_, _) => throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.CreateFailed, "no space left");
+        List<string> folders = tooManyFolders ? [Documents, .. Enumerable.Range(0, 12).Select(index => $"/home/test/Folder{index}")] : [Documents, Photos];
+
+        var record = await fixture.Engine.BackupAsync(Config with { Folders = folders }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var excludes = Assert.Single(backupExcludes);
+        Assert.Equal(tooManyFolders ? 0 : 1, snapshots.Requests.Count);
+        Assert.False(Exclusions.IsExcluded(scratch.Path + "/notes.txt", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded(nas.Path + "/film.mkv", excludes, PathStyle.Unix));
+        Assert.Equal(BackupStatus.Warn, record.Status);
+        Assert.Equal(nas.Path, Assert.Single(record.Warnings!.Items).Path);
+        Assert.DoesNotContain("forget", fixture.Restic.Commands);
     }
 
     [Fact]
@@ -458,7 +1037,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
         Assert.Equal(2, record.Warnings!.Total);
-        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.StatusCouldNotBackUpFiles, 2), record.Message);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.StatusItemsNotBackedUp, 2), record.Message);
     }
 
     [Fact]
@@ -470,8 +1049,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
 
         var record = await fixture.Engine.BackupAsync(Config with { Excludes = [nas.Path, "!" + nas.Path] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
-        var backup = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup");
-        var excludes = backup.Arguments.Select((argument, index) => argument == "--exclude" ? backup.Arguments[index + 1] : null).OfType<string>().ToList();
+        var excludes = Assert.Single(backupExcludes);
         Assert.True(Exclusions.IsExcluded(nas.Path, excludes, PathStyle.Unix));
         Assert.Equal(nas.Path, Assert.Single(record.Warnings!.Items).Path);
     }
@@ -723,6 +1301,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         snapshots.Probe = folders => [Probe(Documents, DiskSnapshotSource.Snapshot, nas), Probe(folders[1], DiskSnapshotSource.Live)];
         snapshots.Nested = [nas];
         snapshots.Outcome = folder => folder == nas.Path ? DiskSnapshotSource.Skipped : DiskSnapshotSource.Snapshot;
+        snapshots.Reason = folder => folder == nas.Path ? DiskSnapshotReasons.Network : string.Empty;
 
         var record = await fixture.Engine.BackupAsync(Config with { Folders = [Documents, nas.Path] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
@@ -800,8 +1379,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
 
         await fixture.Engine.BackupAsync(Config with { Folders = [Documents, photos], Excludes = [photos + "/private"] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
-        var request = Assert.Single(snapshots.Requests);
-        var excludes = request.Arguments.Select((argument, index) => argument == "--exclude" ? request.Arguments[index + 1] : null).OfType<string>().ToList();
+        var excludes = Assert.Single(snapshots.Excludes);
         Assert.True(Exclusions.IsExcluded(photos + "/private/diary.txt", excludes, PathStyle.Unix));
         Assert.False(Exclusions.IsExcluded(photos + "/holiday.jpg", excludes, PathStyle.Unix));
     }
@@ -841,11 +1419,41 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         Assert.Equal(BackupStatus.Cancelled, record.Status);
     }
 
+    private sealed class ExcludeReadingRestic(IResticExecuting restic, List<IReadOnlyList<string>> excludes) : IResticExecuting
+    {
+        public Task<ResticResult> RunAsync(ResticInvocation invocation, Action<string>? onLine = null, CancellationToken cancellation = default)
+        {
+            if (invocation.Arguments[0] == "backup")
+            {
+                excludes.Add(ExcludesRead(invocation.Arguments, invocation.Environment));
+            }
+
+            return restic.RunAsync(invocation, onLine, cancellation);
+        }
+    }
+
+    private sealed class FakeSkippedMounts : ISkippedMounts
+    {
+        public IReadOnlyList<DiskSnapshotUnit> Units { get; set; } = [];
+
+        public List<IReadOnlyList<string>> Asked { get; } = [];
+
+        public Task<IReadOnlyList<DiskSnapshotUnit>> FindAsync(IReadOnlyList<string> folders, CancellationToken cancellation)
+        {
+            Asked.Add(folders);
+            return Task.FromResult(Units);
+        }
+    }
+
     private sealed class FakeDiskSnapshots : IDiskSnapshotBackups
     {
+        public int MostDirectories { get; set; } = 14;
+
         public int Probes { get; private set; }
 
         public List<DiskSnapshotRequest> Requests { get; } = [];
+
+        public List<IReadOnlyList<string>> Excludes { get; } = [];
 
         public Func<IReadOnlyList<string>, IReadOnlyList<DiskSnapshotProbe>> Probe { get; set; } =
             folders => folders.Select(folder => DiskSnapshotBackupTests.Probe(folder, DiskSnapshotSource.Snapshot)).ToList();
@@ -860,6 +1468,8 @@ public sealed class DiskSnapshotBackupTests : IDisposable
 
         public Func<string, DiskSnapshotSource> Outcome { get; set; } = _ => DiskSnapshotSource.Snapshot;
 
+        public Func<string, string> Reason { get; set; } = _ => string.Empty;
+
         public Task<IReadOnlyList<DiskSnapshotProbe>> ProbeAsync(IReadOnlyList<string> folders, CancellationToken cancellation)
         {
             Probes++;
@@ -869,6 +1479,13 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         public Task<DiskSnapshotRun> BackUpAsync(DiskSnapshotRequest request, CancellationToken cancellation)
         {
             Requests.Add(request);
+            Excludes.Add(ExcludesRead(request.Arguments, request.Environment));
+            if (HasExcludeLineTooLongForRestic(request.Arguments))
+            {
+                request.OnStderrLine("Fatal: bufio.Scanner: token too long");
+                return Task.FromResult(new DiskSnapshotRun(1, request.Folders.Select(folder => new DiskSnapshotUnit(folder, "btrfs", DiskSnapshotSource.Snapshot)).ToList(), []));
+            }
+
             if (Backup is { } backup) return backup(request, cancellation);
             request.OnStdoutLine("""{"message_type":"status","percent_done":0.5,"total_bytes":10,"bytes_done":5}""");
             request.OnStdoutLine(Summary);
@@ -878,7 +1495,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
             }
 
             request.OnCleanupStarted();
-            return Task.FromResult(new DiskSnapshotRun(ExitCode, request.Folders.Select(folder => new DiskSnapshotUnit(folder, "btrfs", Outcome(folder))).ToList(), Nested));
+            return Task.FromResult(new DiskSnapshotRun(ExitCode, request.Folders.Select(folder => new DiskSnapshotUnit(folder, "btrfs", Outcome(folder), Reason(folder))).ToList(), Nested));
         }
     }
 }

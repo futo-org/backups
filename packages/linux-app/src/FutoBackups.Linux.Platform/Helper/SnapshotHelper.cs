@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using System.Text;
 
 using FutoBackups.Linux.Platform.DBus;
 
@@ -23,6 +24,8 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
     public const string NoAgentError = ErrorPrefix + "NoAgent";
     public const int MaxDescriptorsPerCall = 16;
     public const int MaxDirectoriesPerBackup = MaxDescriptorsPerCall - 2;
+    public const int MaxArguments = 4096;
+    public const int MaxArgumentBytes = 1 << 20;
 
     private const string ErrorPrefix = "org.futo.Backups.Helper1.Error.";
     private const string NoReplyError = "org.freedesktop.DBus.Error.NoReply";
@@ -34,6 +37,8 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
     private static readonly TimeSpan HelperCancelGrace = TimeSpan.FromSeconds(10);
 
     private readonly TimeSpan timeout = callTimeout ?? DefaultCallTimeout;
+
+    internal Func<string, SafeFileHandle> OpenDirectory { get; init; } = Descriptors.OpenDirectory;
 
     public async Task<bool> IsAvailableAsync()
     {
@@ -62,9 +67,16 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
         }
     }
 
-    public async Task<IReadOnlyList<FolderProbe>> ProbeAsync(IReadOnlyList<string> folders)
+    public Task<IReadOnlyList<FolderProbe>> ProbeAsync(IReadOnlyList<string> folders, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(folders);
+        var probing = Task.Run(() => ProbeOpenedAsync(folders, cancellation), CancellationToken.None);
+        Observe(probing);
+        return probing.WaitAsync(cancellation);
+    }
+
+    private async Task<IReadOnlyList<FolderProbe>> ProbeOpenedAsync(IReadOnlyList<string> folders, CancellationToken cancellation)
+    {
         var probes = new FolderProbe[folders.Count];
         var canonical = new List<(int Index, string Key)>();
         for (var index = 0; index < folders.Count; index++)
@@ -88,7 +100,8 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
                     }
                 }
 
-                var replies = await CallAsync(Probe(opened.Select(folder => folder.Handle).ToArray()), HelperWire.ReadProbes, timeout, CancellationToken.None).ConfigureAwait(false);
+                cancellation.ThrowIfCancellationRequested();
+                var replies = await CallAsync(Probe(opened.Select(folder => folder.Handle).ToArray()), HelperWire.ReadProbes, timeout, cancellation).ConfigureAwait(false);
                 if (replies.Length != opened.Count) throw new SnapshotHelperUnavailableException(null, $"The snapshot helper answered for {replies.Length} of {opened.Count} folders");
                 for (var reply = 0; reply < replies.Length; reply++)
                 {
@@ -108,9 +121,10 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
 
         SafeFileHandle? OpenProbeDirectory(int index)
         {
+            cancellation.ThrowIfCancellationRequested();
             try
             {
-                return Descriptors.OpenDirectory(folders[index]);
+                return OpenDirectory(folders[index]);
             }
             catch (IOException error)
             {
@@ -129,6 +143,11 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
             throw new SnapshotHelperUnavailableException(null, $"A snapshot backup takes at most {MaxDirectoriesPerBackup} folders and writable paths together");
         }
 
+        if (request.Arguments.Count > MaxArguments || request.Arguments.Sum(Encoding.UTF8.GetByteCount) > MaxArgumentBytes)
+        {
+            throw new SnapshotHelperUnavailableException(null, $"A snapshot backup takes at most {MaxArguments} restic arguments of {MaxArgumentBytes} bytes together");
+        }
+
         var watch = new JobWatch(system, timeout);
         BackupOutput? output = null;
         try
@@ -136,10 +155,18 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
             await Translated(watch.WatchFinishedAsync()).ConfigureAwait(false);
             cancellation.ThrowIfCancellationRequested();
             output = new BackupOutput(request.OnStdoutLine, request.OnStderrLine);
+            var stdout = output.StdoutWriter;
+            var stderr = output.StderrWriter;
+            var issuing = Task.Factory.StartNew(() => IssueStart(request, stdout, stderr, cancellation), CancellationToken.None, TaskCreationOptions.DenyChildAttach, TaskScheduler.Default);
             Task<StartedJob> call;
             try
             {
-                call = IssueStart(request, output.StdoutWriter, output.StderrWriter, cancellation);
+                call = await issuing.WaitAsync(cancellation).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                _ = AbandonStartAsync(issuing);
+                throw;
             }
             finally
             {
@@ -158,7 +185,7 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
                 throw new SnapshotHelperLostException("The snapshot helper started the backup but could not be watched", error);
             }
 
-            return new HelperBackup(started.Job, CompleteAsync(started, watch, output, cancellation));
+            return new HelperBackup(started.Job, CompleteAsync(started, watch, output, cancellation), output.Ended);
         }
         catch
         {
@@ -212,7 +239,8 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
             batches[^1].AddRange(cluster);
         }
 
-        return batches.Where(batch => batch.Count > 0).Select(batch => batch.OrderBy(folder => folder.Index).ToArray()).ToList();
+        var sent = batches.Where(batch => batch.Count > 0).Select(batch => batch.OrderBy(folder => folder.Index).ToArray()).ToList();
+        return sent.Count > 0 ? sent : [[]];
     }
 
     private Task<StartedJob> IssueStart(BackupRequest request, SafeFileHandle stdout, SafeFileHandle stderr, CancellationToken cancellation)
@@ -221,8 +249,18 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
         var writable = new List<SafeFileHandle>();
         try
         {
-            folders.AddRange(request.Folders.Select(Descriptors.OpenDirectory));
-            writable.AddRange(request.Writable.Select(Descriptors.OpenDirectory));
+            foreach (var folder in request.Folders)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                folders.Add(OpenDirectory(folder));
+            }
+
+            foreach (var directory in request.Writable)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                writable.Add(OpenDirectory(directory));
+            }
+
             cancellation.ThrowIfCancellationRequested();
             return system.CallMethodAsync(StartBackup(request, folders, writable, stdout, stderr), HelperWire.ReadStarted, null);
         }
@@ -254,6 +292,20 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
         {
             _ = CancelOnceStartedAsync(call);
             throw new SnapshotHelperLostException("The answer to StartBackup was lost, so the backup may have started; it is cancelled if it did", error);
+        }
+    }
+
+    private static void Observe(Task task) =>
+        _ = task.ContinueWith(static faulted => faulted.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+
+    private async Task AbandonStartAsync(Task<Task<StartedJob>> issuing)
+    {
+        try
+        {
+            await CancelOnceStartedAsync(await issuing.ConfigureAwait(false)).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is IOException or OperationCanceledException or ObjectDisposedException or DBusExceptionBase)
+        {
         }
     }
 
@@ -308,6 +360,7 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
             await CancelJobAsync(job).ConfigureAwait(false);
             await Task.WhenAny(Task.WhenAll(watch.Finished, output.Drained), Task.Delay(HelperCancelGrace + timeout, CancellationToken.None)).ConfigureAwait(false);
             if (output.Failure is { } failure) ExceptionDispatchInfo.Throw(failure);
+            if (watch.Finished.IsCompletedSuccessfully && output.Drained.IsCompletedSuccessfully) return await watch.Finished.ConfigureAwait(false);
             throw new OperationCanceledException(cancellation);
         }
     }

@@ -52,7 +52,7 @@ public static class MockServices
 
     public static AppModel Model(IPlatform platform) => Model(platform, usePlatformInteractions: false);
 
-    public static AppModel Model(IPlatform platform, bool usePlatformInteractions)
+    public static AppModel Model(IPlatform platform, bool usePlatformInteractions, ISkippedMounts? mounts = null)
     {
         var directory = Folder;
         Directory.CreateDirectory(directory);
@@ -60,7 +60,8 @@ public static class MockServices
         var account = new MockAccount(secrets);
         var config = Path.Combine(directory, "config.json");
         var files = new LocalFiles(config, Path.Combine(directory, "Cache"));
-        return new AppModel(new MockEngine(secrets, platform.Home, platform.Desktop, account.RepositoryCreated), account, new ConfigStore(config), files, new MockPlatform(platform, usePlatformInteractions), null);
+        var engine = new MockEngine(secrets, platform.Home, platform.Desktop, account.RepositoryCreated, mounts ?? new NoSkippedMounts());
+        return new AppModel(engine, account, new ConfigStore(config), files, new MockPlatform(platform, usePlatformInteractions), null);
     }
 }
 
@@ -222,13 +223,13 @@ internal sealed class MockAccount(ISecretStore secrets) : IAccountService, IAcco
     public Task<IReadOnlyList<Announcement>> ListAnnouncementsAsync(CancellationToken cancellation = default) => Task.FromResult(Announcements);
 }
 
-internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatform desktop, Action repositoryCreated) : IBackupEngine
+internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatform desktop, Action repositoryCreated, ISkippedMounts mounts) : IBackupEngine
 {
     public const string RepositoryId = "0b6a1f6e-3c1d-4c2a-9f7e-5d4b3a2c1e0f";
 
     private const long TotalBytes = 48_213_000_000;
     private readonly List<Snapshot> snapshots = Enumerable.Range(1, 8)
-        .Select(index => Snapshot(home, DateTimeOffset.Now.AddHours(-index * 19), index == 8 ? null : 40_000_000L * index))
+        .Select(index => Snapshot(home, DateTimeOffset.Now.AddHours(-index * 19), index == 8 ? null : 40_000_000L * index, index == 2 ? [DiskSnapshotTags.Partial] : null))
         .ToList();
 
     private int backups;
@@ -303,9 +304,13 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
             var snapshot = Snapshot(home, DateTimeOffset.Now, 120_000_000);
             snapshots.Insert(0, snapshot);
             var record = new RunRecord { StartedAt = started, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Complete, SnapshotId = snapshot.Id, FilesNew = 37, DataAdded = snapshot.DataAdded, FilesProcessed = 182_340, BytesProcessed = TotalBytes };
-            if (++backups % 2 == 0) return record;
-            var warnings = new BackupWarnings(desktop.PathStyle == PathStyle.Windows ? WindowsWarnings() : LinuxWarnings(), 2);
-            var cloudOnly = desktop.ExcludesCloudFiles
+            var units = await mounts.FindAsync(config.Folders, cancellation);
+            var skipped = units.Select(DiskSnapshotReasons.Warning).ToList();
+            var unreadable = ++backups % 2 != 0;
+            if (!unreadable && skipped.Count == 0) return record;
+            BackupWarning[] unread = unreadable ? desktop.PathStyle == PathStyle.Windows ? WindowsWarnings() : LinuxWarnings() : [];
+            var warnings = new BackupWarnings([.. skipped, .. unread], skipped.Count + unread.Length, units.Count(unit => DiskSnapshotReasons.IsSkippedEveryRun(unit.Reason)));
+            var cloudOnly = unreadable && desktop.ExcludesCloudFiles
                 ? new CloudOnlySkip(2, 3_420_000_000, [Path.Combine(home, "OneDrive", "Photos", "2019") + "\\", Path.Combine(home, "OneDrive", "Documents", "Lease.pdf")])
                 : null;
             return record with { Status = BackupStatus.Warn, Message = warnings.Summary, Warnings = warnings, CloudOnlySkipped = cloudOnly };
@@ -426,10 +431,10 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
         return targets;
     }
 
-    private static Snapshot Snapshot(string home, DateTimeOffset time, long? added) => new(
+    private static Snapshot Snapshot(string home, DateTimeOffset time, long? added, IReadOnlyList<string>? tags = null) => new(
         Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N")[..8], time,
         [Path.Combine(home, "Documents"), Path.Combine(home, "Pictures"), Path.Combine(home, "Desktop")],
-        Environment.MachineName, [], 182_340, TotalBytes, added);
+        Environment.MachineName, tags ?? [], 182_340, TotalBytes, added);
 }
 
 internal sealed class MockSecretStore : ISecretStore

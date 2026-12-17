@@ -1,3 +1,5 @@
+using System.Reflection;
+
 using FutoBackups.Core.Status;
 using FutoBackups.Linux.Platform;
 
@@ -17,6 +19,17 @@ public sealed class LinuxIconsTests
         var bundled = Resources.Bundled().Select(Path.GetFileNameWithoutExtension).ToHashSet(StringComparer.Ordinal);
 
         var missing = LinuxIcons.All.Where(list => !list.Any(name => names.Contains(name) || bundled.Contains(name))).Select(list => string.Join(", ", list));
+
+        Assert.Empty(missing);
+    }
+
+    [Fact]
+    public void EveryIconListIsInTheInventoryTheThemeChecksCover()
+    {
+        var inventory = LinuxIcons.All;
+        var lists = typeof(LinuxIcons).GetFields(BindingFlags.Public | BindingFlags.Static).Where(field => field.FieldType == typeof(string[]));
+
+        var missing = lists.Where(field => !inventory.Any(list => ReferenceEquals(list, field.GetValue(null)))).Select(field => field.Name);
 
         Assert.Empty(missing);
     }

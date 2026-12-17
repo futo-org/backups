@@ -1,7 +1,14 @@
+using System.Globalization;
+
+using FutoBackups.Core.Restic;
+using FutoBackups.Core.Strings;
+
 namespace FutoBackups.Core.Engine;
 
 public interface IDiskSnapshotBackups
 {
+    int MostDirectories { get; }
+
     Task<IReadOnlyList<DiskSnapshotProbe>> ProbeAsync(IReadOnlyList<string> folders, CancellationToken cancellation);
 
     Task<DiskSnapshotRun> BackUpAsync(DiskSnapshotRequest request, CancellationToken cancellation);
@@ -41,6 +48,17 @@ public sealed class DiskSnapshotBackupRefusedException(string message, bool isBu
 
 public sealed class DiskSnapshotBackupLostException(string message, Exception? innerException = null) : Exception(message, innerException);
 
+public static class DiskSnapshotCapacity
+{
+    public const int Writable = 2;
+
+    public static int MostFolders(IDiskSnapshotBackups backups)
+    {
+        ArgumentNullException.ThrowIfNull(backups);
+        return backups.MostDirectories - Writable;
+    }
+}
+
 public static class DiskSnapshotTags
 {
     public const string Full = "disk-snapshot";
@@ -48,9 +66,75 @@ public static class DiskSnapshotTags
     public const string Partial = "disk-snapshot-partial";
 }
 
+public interface ISkippedMounts
+{
+    Task<IReadOnlyList<DiskSnapshotUnit>> FindAsync(IReadOnlyList<string> folders, CancellationToken cancellation);
+}
+
+public sealed class NoSkippedMounts : ISkippedMounts
+{
+    public Task<IReadOnlyList<DiskSnapshotUnit>> FindAsync(IReadOnlyList<string> folders, CancellationToken cancellation) => Task.FromResult<IReadOnlyList<DiskSnapshotUnit>>([]);
+}
+
 public static class DiskSnapshotReasons
 {
     public const string Network = "network";
 
     public const string Fuse = "fuse";
+
+    public static string SkippedText(string reason) => reason switch
+    {
+        Network => Text.FolderSnapshotSkipped,
+        Fuse => Text.FolderSnapshotSkippedFuse,
+        _ => Text.FolderSnapshotSkippedUnread,
+    };
+
+    public static bool IsSkippedEveryRun(string reason) => reason is Network or Fuse;
+
+    public static string WarningText(string reason) => reason switch
+    {
+        Network => Text.WarningSkippedNetwork,
+        Fuse => Text.WarningSkippedFuse,
+        _ => Text.WarningSkippedUnread,
+    };
+
+    public static string SkippedMessage(DiskSnapshotUnit unit)
+    {
+        ArgumentNullException.ThrowIfNull(unit);
+        return string.Format(CultureInfo.CurrentCulture, SkippedText(unit.Reason), unit.Path);
+    }
+
+    public static BackupWarning Warning(DiskSnapshotUnit unit)
+    {
+        ArgumentNullException.ThrowIfNull(unit);
+        return new BackupWarning(unit.Path, WarningText(unit.Reason));
+    }
+}
+
+public static class DiskSnapshotFailures
+{
+    public const string HelperMissing = "helper-missing";
+
+    public const string HelperOutdated = "helper-outdated";
+
+    public const string Unsupported = "unsupported";
+
+    public const string NotAllowed = "not-allowed";
+
+    public const string CreateFailed = "create-failed";
+
+    public const string WritableSkipped = "writable-skipped";
+
+    public const string TooManyFolders = "too-many-folders";
+
+    public const string ExcludesTooLong = "excludes-too-long";
+
+    public static string ReadLiveText(string code, string detail) => code switch
+    {
+        HelperMissing => Text.DiskSnapshotHelperMissing,
+        HelperOutdated => Text.DiskSnapshotHelperOutdated,
+        Unsupported => Text.DiskSnapshotUnsupported,
+        TooManyFolders => string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotTooManyFolders, detail),
+        _ => string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotCreateFailed, detail),
+    };
 }

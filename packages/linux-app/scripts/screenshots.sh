@@ -82,7 +82,7 @@ run_step() {
   argument=${argument//@OUT@/$out}
   argument=${argument//@VARIANT@/$variant}
   case $verb in
-    goto | flow | dialog | state | scroll | folders | settings)
+    goto | flow | dialog | state | scroll | folders | settings | snapshots)
       call "debug-$verb" "[<'$argument'>]" || return 1
       pause "$settle"
       ;;
@@ -173,7 +173,7 @@ log_warning() {
 
 session() {
   local out=$1 name=$2 settings=$3 steps=$4
-  local size=wide scheme=light contrast='' icons=${DEFAULT_ICONS:-} accent='' tray='' files='' arguments='' scale=1 text='' animations='' state='' token
+  local size=wide scheme=light contrast='' icons=${DEFAULT_ICONS:-} accent='' tray='' files='' helper='' arguments='' scale=1 text='' animations='' state='' token
   local -a extra=()
   for token in $settings; do
     case $token in
@@ -184,6 +184,7 @@ session() {
       accent=*) accent=${token#*=} ;;
       tray=*) tray=${token#*=} ;;
       files=*) files=${token#*=} ;;
+      helper=*) helper=${token#*=} ;;
       args=*) arguments=${token#*=} ;;
       scale=*) scale=${token#*=} ;;
       text=*) text=${token#*=} ;;
@@ -247,7 +248,7 @@ session() {
   [ -n "$accent" ] && environment+=("ADW_DEBUG_ACCENT_COLOR=$accent")
   [ -n "${DOTNET_ROOT:-}" ] && environment+=("DOTNET_ROOT=$DOTNET_ROOT")
   local log="$out/$name-$variant.log"
-  if ! env -i "${environment[@]}" dbus-run-session -- "$0" --session "$root" "$out" "$variant" "$log" "$tray" "$files" "$arguments" "$steps" "${extra[@]}" 2>"$root/session.log"; then
+  if ! env -i "${environment[@]}" dbus-run-session -- "$0" --session "$root" "$out" "$variant" "$log" "$tray" "$files" "$helper" "$arguments" "$steps" "${extra[@]}" 2>"$root/session.log"; then
     echo "FAIL $name-$variant: $(grep -v dbus-daemon "$root/session.log" | tail -3)" >&2
     return 1
   fi
@@ -261,7 +262,7 @@ session() {
 
 cleanup() {
   local pid
-  for pid in ${app:-} ${listener:-} ${holder:-} ${watcher:-} ${file_manager:-} ${registry:-} ${bus:-}; do
+  for pid in ${app:-} ${listener:-} ${holder:-} ${watcher:-} ${file_manager:-} ${snapshot_helper:-} ${registry:-} ${bus:-}; do
     kill "$pid" 2>/dev/null || true
   done
   if [ -n "${app:-}" ]; then
@@ -274,8 +275,8 @@ cleanup() {
 }
 
 inside() {
-  local root=$1 out=$2 variant=$3 log=$4 tray=$5 files=$6 arguments=$7 steps=$8
-  shift 8
+  local root=$1 out=$2 variant=$3 log=$4 tray=$5 files=$6 helper=$7 arguments=$8 steps=$9
+  shift 9
   local directory
   trap cleanup EXIT
   for directory in /usr/libexec /usr/lib/at-spi2-core /usr/lib; do
@@ -307,6 +308,12 @@ inside() {
     file_manager=$!
     wait_for test -e "$root/file-manager-calls"
     export FILE_MANAGER_CALLS="$root/file-manager-calls"
+  fi
+  if [ -n "$helper" ]; then
+    /usr/bin/python3 "$here/fake-snapshot-helper.py" "$root/helper-calls" "$helper" >"$root/snapshot-helper.log" 2>&1 &
+    snapshot_helper=$!
+    wait_for test -e "$root/helper-calls"
+    export HELPER_CALLS="$root/helper-calls" FUTO_BACKUPS_MOCK_HELPER_BUS=session
   fi
   env "$@" "$bin" --mock $arguments >"$log" 2>&1 &
   app=$!

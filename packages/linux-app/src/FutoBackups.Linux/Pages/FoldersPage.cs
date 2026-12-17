@@ -61,6 +61,7 @@ public sealed class FoldersPage : IPage
 
         folderRows = Reconciler.ForListBox<FolderItem, string>(folderList, folder => folder.Path, CreateRow, (_, folder) => shownRows[folder.Path].Update(folder), fallbackFocus: () => addFolder);
         bindings.On(ViewModel, nameof(FoldersViewModel.Folders), ShowFolders);
+        bindings.On(services.Snapshots, nameof(DiskSnapshotStatus.Revision), ShowSnapshotLines);
     }
 
     public FoldersViewModel ViewModel { get; }
@@ -104,9 +105,7 @@ public sealed class FoldersPage : IPage
 
     public FolderRow? Row(string name) => shownRows.Values.FirstOrDefault(row => row.Item.Name == name);
 
-    public void Shown()
-    {
-    }
+    public void Shown() => services.Snapshots.Refresh();
 
     public void Hidden() => PatternPopover.Popdown();
 
@@ -516,6 +515,7 @@ public sealed class FoldersPage : IPage
     private Gtk.ListBoxRow CreateRow(FolderItem folder)
     {
         var row = new FolderRow(folder, ViewModel, services.KnownFolders, ActionGroup);
+        row.ShowSnapshotLines(services.Snapshots.LinesFor(folder.Path));
         shownRows[folder.Path] = row;
         return row.Root;
     }
@@ -527,6 +527,14 @@ public sealed class FoldersPage : IPage
         {
             shownRows.Remove(gone, out var row);
             row?.Dispose();
+        }
+    }
+
+    private void ShowSnapshotLines()
+    {
+        foreach (var (path, row) in shownRows)
+        {
+            row.ShowSnapshotLines(services.Snapshots.LinesFor(path));
         }
     }
 

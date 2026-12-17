@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Threading.Channels;
 
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
@@ -306,6 +307,8 @@ internal sealed class FakeAccount(ISecretStore secrets) : IAccountService, IAcco
 
 internal sealed class FakePlatform : IPlatform
 {
+    private ChannelWriter<Action>? capturedPosts;
+
     public OwnerCheck Owner { get; set; } = OwnerCheck.Confirmed;
 
     public Func<Task<OwnerCheck>>? OwnerReply { get; set; }
@@ -324,8 +327,21 @@ internal sealed class FakePlatform : IPlatform
 
     public System.Collections.Concurrent.ConcurrentQueue<Action>? Posted { get; set; }
 
+    public ChannelReader<Action> CapturePosts()
+    {
+        var channel = Channel.CreateUnbounded<Action>();
+        capturedPosts = channel.Writer;
+        return channel.Reader;
+    }
+
     public void Post(Action action)
     {
+        if (capturedPosts is { } writer)
+        {
+            writer.TryWrite(action);
+            return;
+        }
+
         if (Posted is { } queue)
         {
             queue.Enqueue(action);

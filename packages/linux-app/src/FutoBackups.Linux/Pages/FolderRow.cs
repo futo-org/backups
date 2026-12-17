@@ -12,6 +12,9 @@ public sealed class FolderRow : IDisposable
     public const string ShowFolderAction = "show-folder";
     public const string RemoveFolderAction = "remove-folder";
 
+    private const int LineIconSize = 16;
+    private const int LineSpacing = 6;
+
     private readonly Bindings bindings = new();
     private readonly Gtk.Label name;
     private readonly Gtk.Label path;
@@ -19,6 +22,7 @@ public sealed class FolderRow : IDisposable
     private readonly Gtk.Button remove;
     private readonly Gtk.PopoverMenu menu;
     private readonly string home;
+    private IReadOnlyList<SnapshotLine> snapshotLines = [];
 
     public FolderRow(FolderItem folder, FoldersViewModel folders, LinuxKnownFolders known, string actionGroup)
     {
@@ -90,9 +94,27 @@ public sealed class FolderRow : IDisposable
         show.SetName("show:" + folder.Name);
         remove.SetName("remove:" + folder.Name);
         A11y.Label(Root, folder.Name);
-        A11y.Description(Root, abbreviated);
+        Describe();
         A11y.Label(show, folder.RevealLabel);
         A11y.Label(remove, folder.RemoveLabel);
+    }
+
+    public void ShowSnapshotLines(IReadOnlyList<SnapshotLine> lines)
+    {
+        if (lines.SequenceEqual(snapshotLines)) return;
+        snapshotLines = lines;
+        while (SnapshotStatus.GetFirstChild() is { } child)
+        {
+            SnapshotStatus.Remove(child);
+        }
+
+        foreach (var line in lines)
+        {
+            SnapshotStatus.Append(Line(line));
+        }
+
+        SnapshotStatus.SetVisible(lines.Count > 0);
+        Describe();
     }
 
     public void OpenMenu()
@@ -107,6 +129,43 @@ public sealed class FolderRow : IDisposable
         menu.Popdown();
         menu.Unparent();
     }
+
+    private static Gtk.Box Line(SnapshotLine line)
+    {
+        var box = Gtk.Box.New(Gtk.Orientation.Horizontal, LineSpacing);
+        var css = line.Kind == SnapshotLineKind.Skipped ? "warning" : "dim-label";
+        if (line.HasIcon)
+        {
+            var icon = LinuxIcons.Image(line.Kind switch
+            {
+                SnapshotLineKind.Snapshot => LinuxIcons.ReadFromSnapshot,
+                SnapshotLineKind.Live => LinuxIcons.ReadLive,
+                _ => LinuxIcons.NotBackedUp,
+            }, LineIconSize);
+            icon.SetValign(Gtk.Align.Start);
+            icon.AddCssClass(css);
+            A11y.Hidden(icon);
+            box.Append(icon);
+        }
+
+        var text = Gtk.Label.New(line.Text);
+        text.AddCssClass("caption");
+        text.AddCssClass(css);
+        text.SetXalign(0);
+        if (!line.HasIcon)
+        {
+            text.SetMarginStart(LineIconSize + LineSpacing);
+        }
+
+        text.SetWrap(true);
+        text.SetWrapMode(Pango.WrapMode.WordChar);
+        text.SetHexpand(true);
+        box.Append(text);
+        return box;
+    }
+
+    private void Describe() =>
+        A11y.Description(Root, string.Join("\n", [Format.AbbreviatedPath(Item.Path, home, PathStyle.Unix), .. snapshotLines.Select(line => line.Text)]));
 
     private static Gtk.Button Button(string[] icon, string tooltip)
     {

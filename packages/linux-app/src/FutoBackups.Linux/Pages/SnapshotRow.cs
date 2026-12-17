@@ -172,6 +172,8 @@ public sealed class SnapshotRow : ISnapshotRowView
     private void ShowDetails(SnapshotItem item)
     {
         A11y.Label(Root, item.TimeTooltip);
+        Root.SetTooltipText(item.IsPartialDiskSnapshot ? item.DiskSnapshotTooltip : null);
+        A11y.Description(Root, item.DiskSnapshotTooltip);
         badge.SetFromGicon(LinuxIcons.Themed(item.IsLatest ? LinuxIcons.Done : LinuxIcons.SnapshotsTile));
         if (item.IsLatest)
         {
