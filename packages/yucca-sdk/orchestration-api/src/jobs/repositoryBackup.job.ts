@@ -15,6 +15,7 @@ import { TelemetryService } from '../services/telemetry.service.js';
 import { assertWritable, getTaskStatus, ScopedExcludesUnsupportedError, TaskWarningsError } from '../utils/errors.js';
 import { buildExcludeScopes, hasExclusions, isWithin } from '../utils/exclude.js';
 import { getSelectedImmichLibraries } from '../utils/immich.js';
+import { Mutex } from '../utils/mutex.js';
 import type { JobHandler } from '../utils/types.js';
 import { JobContext } from './jobContext.js';
 
@@ -25,6 +26,8 @@ type RepositoryBackupData = {
 
 @Job({ name: JobName.RepositoryBackup })
 export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
+  private readonly stateDumps = new Mutex();
+
   constructor(
     private readonly repositoryService: RepositoryService,
     private readonly repository: RepositoryRepository,
@@ -102,73 +105,78 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
         includedStatePath: pathsIncludeState ? statePath : undefined,
         skipKnownDirectories: scopedExcludes,
       });
-      if (databaseHooks && dumpDatabase) {
-        this.telemetry.submitStructuredLog('Creating database backup', {
+      const releaseState = databaseHooks && dumpDatabase ? await this.stateDumps.acquire(ctx.signal) : undefined;
+      try {
+        if (databaseHooks && dumpDatabase) {
+          this.telemetry.submitStructuredLog('Creating database backup', {
+            repositoryId,
+          });
+
+          try {
+            const backupFileName = await databaseHooks.dump(ctx.signal);
+            tags.push(`${databaseHooks.tagName}=${backupFileName}`);
+
+            this.telemetry.submitStructuredLog('Created database backup', {
+              repositoryId,
+            });
+          } catch (error) {
+            this.telemetry.submitStructuredLog('Failed to create database backup', {
+              repositoryId,
+              error,
+            });
+
+            warnings.push(new Error(`Database dump failed: ${error}`, { cause: error }));
+          }
+        }
+
+        await this.restic.unlockAll(endpoint, key, placement);
+        const parent = await this.findParentSnapshot(repositoryId, endpoint, key, placement, ctx.signal);
+        const previousBytes = parent?.totalBytes || undefined;
+        if (previousBytes !== undefined) {
+          ctx.expectTotalBytes(previousBytes);
+        }
+
+        let summary;
+        try {
+          summary = await this.restic.backup(
+            endpoint,
+            key,
+            placement,
+            paths,
+            (event) => ctx.log(event),
+            ctx.signal,
+            tags,
+            parent?.id,
+            previousBytes !== undefined,
+            excludeScopes,
+          );
+        } catch (backupError) {
+          if (!(backupError instanceof ResticBackupCommandCouldNotReadSourceDataError)) {
+            throw backupError;
+          }
+
+          warnings.push(backupError);
+        }
+
+        this.telemetry.submitStructuredLog('Finished backup to primary backend', {
           repositoryId,
+          summary,
         });
 
-        try {
-          const backupFileName = await databaseHooks.dump(ctx.signal);
-          tags.push(`${databaseHooks.tagName}=${backupFileName}`);
+        if (databaseHooks?.cleanup && dumpDatabase) {
+          try {
+            await databaseHooks.cleanup();
+          } catch (error) {
+            this.telemetry.submitStructuredLog('Failed to clean up database backups', {
+              repositoryId,
+              error,
+            });
 
-          this.telemetry.submitStructuredLog('Created database backup', {
-            repositoryId,
-          });
-        } catch (error) {
-          this.telemetry.submitStructuredLog('Failed to create database backup', {
-            repositoryId,
-            error,
-          });
-
-          warnings.push(new Error(`Database dump failed: ${error}`, { cause: error }));
+            warnings.push(new Error(`Database backup cleanup failed: ${error}`, { cause: error }));
+          }
         }
-      }
-
-      await this.restic.unlockAll(endpoint, key, placement);
-      const parent = await this.findParentSnapshot(repositoryId, endpoint, key, placement, ctx.signal);
-      const previousBytes = parent?.totalBytes || undefined;
-      if (previousBytes !== undefined) {
-        ctx.expectTotalBytes(previousBytes);
-      }
-
-      let summary;
-      try {
-        summary = await this.restic.backup(
-          endpoint,
-          key,
-          placement,
-          paths,
-          (event) => ctx.log(event),
-          ctx.signal,
-          tags,
-          parent?.id,
-          previousBytes !== undefined,
-          excludeScopes,
-        );
-      } catch (backupError) {
-        if (!(backupError instanceof ResticBackupCommandCouldNotReadSourceDataError)) {
-          throw backupError;
-        }
-
-        warnings.push(backupError);
-      }
-
-      this.telemetry.submitStructuredLog('Finished backup to primary backend', {
-        repositoryId,
-        summary,
-      });
-
-      if (databaseHooks?.cleanup && dumpDatabase) {
-        try {
-          await databaseHooks.cleanup();
-        } catch (error) {
-          this.telemetry.submitStructuredLog('Failed to clean up database backups', {
-            repositoryId,
-            error,
-          });
-
-          warnings.push(new Error(`Database backup cleanup failed: ${error}`, { cause: error }));
-        }
+      } finally {
+        releaseState?.();
       }
 
       if (retentionPolicy && warnings.length === 0) {
