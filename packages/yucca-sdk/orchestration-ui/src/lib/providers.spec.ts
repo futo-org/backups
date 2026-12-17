@@ -115,11 +115,25 @@ describe('getBilling', () => {
     });
   });
 
-  it('reads the account billing from the orchestrator', async () => {
-    vi.mocked(futoBackupsGetBilling).mockResolvedValue({ billing: null });
+  it('reads the account billing from the orchestrator the same way', async () => {
+    vi.mocked(futoBackupsGetBilling).mockResolvedValue({
+      enabled: true,
+      startsAt: '2027-01-01T00:00:00.000Z',
+      started: true,
+      estimate: {
+        megabyteMonths: 10,
+        carriedOverMegabyteMonths: 0,
+        amount: 320,
+        currency: 'eur',
+      },
+    } as never);
 
     const provider = configureYucca({ api: 'orchestrator', language: 'en' });
 
-    await expect(provider.getBilling()).resolves.toBeNull();
+    await expect(provider.getBilling()).resolves.toEqual({
+      startsAt: '2027-01-01T00:00:00.000Z',
+      started: true,
+      estimate: { amount: 320, currency: 'eur' },
+    });
   });
 });

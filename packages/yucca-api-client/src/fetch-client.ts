@@ -222,6 +222,8 @@ export type BillingCheckoutDto = {
     payment: {
         publishableKey: string;
         customerSessionClientSecret: string;
+        /** POST this URL from client to confirm the client's IP for billing purposes */
+        ipConfirmationUrl: string | null;
     } | null;
 };
 export type BillingPaymentRequestDto = {
@@ -250,6 +252,8 @@ export type BillingPaymentMethodDto = {
     form: {
         publishableKey: string;
         customerSessionClientSecret: string;
+        /** POST this URL from client to confirm the client's IP for billing purposes */
+        ipConfirmationUrl: string | null;
         country: string;
     } | null;
 };
@@ -766,6 +770,14 @@ export function finishBillingPaymentMethod(billingPaymentMethodFinishRequestDto:
         method: "POST",
         body: billingPaymentMethodFinishRequestDto
     })));
+}
+export function confirmBillingIp(token: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/billing/ip-confirmation${QS.query(QS.explode({
+        token
+    }))}`, {
+        ...opts,
+        method: "POST"
+    }));
 }
 export function retryBillingPayment(opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{

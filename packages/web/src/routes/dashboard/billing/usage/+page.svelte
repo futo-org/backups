@@ -1,6 +1,8 @@
 <script lang="ts">
-  import FormatStorageMonths from "$lib/components/FormatStorageMonths.svelte";
-  import { formatDate } from "$lib/utils/format";
+  import {
+    formatDate,
+    FormatStorageMonths,
+  } from "@futo-org/backups-orchestrator-ui";
   import {
     Breadcrumbs,
     Field,

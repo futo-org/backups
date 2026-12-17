@@ -11,6 +11,7 @@
     retryBillingPayment,
     startBillingCheckout,
     startBillingPaymentMethod,
+    type BillingPaymentMethodDto,
   } from "@futo-org/backups-api-client";
   import {
     Alert,
@@ -21,15 +22,11 @@
     CardDescription,
     CardHeader,
     CardTitle,
-    Field,
-    getLocale,
     Heading,
-    HelperText,
     HStack,
     Icon,
     Link,
     modalManager,
-    Select,
     Stack,
     Table,
     TableBody,
@@ -39,20 +36,29 @@
     TableRow,
     Text,
   } from "@immich/ui";
-  import FormatStorageMonths from "$lib/components/FormatStorageMonths.svelte";
   import { useBilling } from "$lib/services/billing.service";
-  import { FUTO_PAYMENTS_URL, PRIVACY_URL, TERMS_URL } from "$lib/constants";
-  import { formatDate, formatMoney, formatShortDate } from "$lib/utils/format";
+  import { FUTO_PAYMENTS_URL } from "$lib/constants";
+  import {
+    BillingAlerts,
+    BillingEndsAlert,
+    BillingNewCard,
+    BillingSubscribe,
+    checkoutState,
+    formatDate,
+    formatMoney,
+    formatShortDate,
+    FormatStorageMonths,
+    isBillingOpen,
+    isPaymentFailing,
+  } from "@futo-org/backups-orchestrator-ui";
   import { handleError } from "$lib/utils/handle-error";
   import { mdiCreditCardOutline, mdiDownload, mdiOpenInNew } from "@mdi/js";
   import { onMount, untrack } from "svelte";
-  import { plural, T, t } from "svelte-i18n-lingui";
+  import { T, t } from "svelte-i18n-lingui";
   import CancelSubscriptionModal from "./CancelSubscriptionModal.svelte";
-  import PaymentForm from "./PaymentForm.svelte";
   import PricingCard from "./PricingCard.svelte";
 
-  type Action =
-    "subscribe" | "manage" | "fixPayment" | "retry" | "keep" | "cancel";
+  type Action = "manage" | "fixPayment" | "retry" | "keep" | "cancel";
 
   const { data } = $props();
 
@@ -62,18 +68,11 @@
     () => data.isReturningFromCheckout || paid,
   );
   const billing = $derived(billingQuery.data);
-  const checkout = $derived.by(() => {
-    if (!data.isReturningFromCheckout && !paid) {
-      return null;
-    }
-
-    return billing.status === "active" ? "complete" : "pending";
-  });
-
-  const isOpen = $derived(
-    billing.status === "active" ||
-      (!billing.payer && billing.inactiveReason === "payment_failed"),
+  const checkout = $derived(
+    checkoutState(data.isReturningFromCheckout || paid, billing),
   );
+  const isOpen = $derived(isBillingOpen(billing));
+  const isFailing = $derived(isPaymentFailing(billing));
 
   const price = $derived(
     !billing.payer && billing.pricePerTerabyteMonth && billing.currency
@@ -84,71 +83,9 @@
       : null,
   );
 
-  const isEntitled = $derived(billing.entitlement !== null);
-
-  const freeStorage = $derived.by(() => {
-    if (!billing.entitlement) {
-      return null;
-    }
-
-    const { endsAt } = billing.entitlement;
-
-    if (billing.payer) {
-      return endsAt === null
-        ? $t`All of your family's storage is free.`
-        : $t`All of your family's storage is free until ${formatDate(endsAt)} (UTC).`;
-    }
-
-    return endsAt === null
-      ? $t`All of your storage is free.`
-      : $t`All of your storage is free until ${formatDate(endsAt)} (UTC).`;
-  });
-
-  const isPaymentFailing = $derived(
-    !billing.payer &&
-      ((billing.status === "active" && billing.paymentFailedAt !== null) ||
-        billing.inactiveReason === "payment_failed"),
-  );
-
-  const regionNames = new Intl.DisplayNames(getLocale(), {
-    type: "region",
-    fallback: "code",
-  });
-
-  const nameOf = (code: string) => regionNames.of(code) ?? code;
-  const countries = $derived(
-    data.countries
-      .map(({ code }) => ({ value: code, label: nameOf(code) }))
-      .toSorted((a, b) => a.label.localeCompare(b.label)),
-  );
-
-  const routeOf = (code?: string) =>
-    data.countries.find((entry) => entry.code === code)?.route ?? null;
-
-  let country = $state<string | undefined>(
-    untrack(
-      () => data.countries.find((entry) => entry.code === data.country)?.code,
-    ) ??
-      navigator.languages
-        .map((tag) => new Intl.Locale(tag).region)
-        .find((region) => region && routeOf(region) !== null),
-  );
-
-  let countryError = $state<string>();
-  let countryControl = $state<HTMLElement>();
   let running = $state<Action>();
-  let payment = $state<{
-    publishableKey: string;
-    customerSessionClientSecret: string;
-  }>();
   let isPaymentFixed = $state(false);
-  let newCard = $state<{
-    publishableKey: string;
-    customerSessionClientSecret: string;
-    country: string;
-  }>();
-  const route = $derived(routeOf(country));
-  const isUnavailable = $derived(country !== undefined && route === null);
+  let newCard = $state<BillingPaymentMethodDto["form"]>(null);
 
   const run = async (action: Action, work: () => Promise<void>) => {
     running = action;
@@ -161,51 +98,7 @@
     }
   };
 
-  const startPayment = (chosen: string) =>
-    run("subscribe", async () => {
-      const started = await startBillingCheckout({ country: chosen });
-
-      if (country === chosen) {
-        payment = started.payment ?? undefined;
-      }
-    });
-
-  const onCountryChange = (value: string) => {
-    country = value;
-    countryError = undefined;
-    payment = undefined;
-    if (routeOf(value) === "self_managed") {
-      void startPayment(value);
-    }
-  };
-
-  const onSubscribe = (event: SubmitEvent) => {
-    event.preventDefault();
-    countryError = country
-      ? undefined
-      : $t`Select the country of your billing address`;
-    if (!country) {
-      countryControl?.querySelector("button")?.focus();
-      return;
-    }
-
-    if (route === "self_managed") {
-      void startPayment(country);
-      return;
-    }
-
-    const chosen = country;
-    void run("subscribe", async () => {
-      const { url } = await startBillingCheckout({ country: chosen });
-
-      if (url) {
-        location.href = url;
-      }
-    });
-  };
-
   const onPaid = async () => {
-    payment = undefined;
     paid = true;
     await billingQuery.refetch();
   };
@@ -219,39 +112,16 @@
   const onFixPayment = () =>
     run("fixPayment", async () => {
       const { url, form } = await startBillingPaymentMethod();
-      newCard = form ?? undefined;
+      newCard = form;
       if (url) {
         location.href = url;
       }
     });
 
-  const onNewCard = async (confirmationToken: string) => {
-    const { clientSecret, setupIntent } = await replaceBillingPaymentMethod({
-      confirmationToken,
-    });
-
-    return {
-      clientSecret,
-      finish: () => finishBillingPaymentMethod({ setupIntent }),
-    };
-  };
-
   const onCardReplaced = async () => {
-    newCard = undefined;
+    newCard = null;
     isPaymentFixed = true;
     await billingQuery.refetch();
-  };
-
-  const onFirstCard = async (confirmationToken: string) => {
-    const { clientSecret, subscription } = await createBillingSubscription({
-      country: country!,
-      confirmationToken,
-    });
-
-    return {
-      clientSecret,
-      finish: () => confirmBillingSubscription({ subscription }),
-    };
   };
 
   onMount(() => {
@@ -290,12 +160,28 @@
 
 {#snippet fixPayment()}
   {#if !newCard}
-    <div class="mt-2">
+    <div class="mt-2 flex">
       <Button onclick={onFixPayment} loading={running === "fixPayment"}
         >{$t`Fix payment details`}</Button
       >
     </div>
   {/if}
+{/snippet}
+
+{#snippet reloadFallback()}
+  <Alert
+    color="danger"
+    title={$t`The payment form could not load. Reload the page to try again.`}
+  >
+    <div class="flex">
+      <Button
+        type="button"
+        size="small"
+        color="danger"
+        onclick={() => location.reload()}>{$t`Reload page`}</Button
+      >
+    </div>
+  </Alert>
 {/snippet}
 
 <svelte:head><title>{$t`Billing`} &middot; FUTO Backups</title></svelte:head>
@@ -319,49 +205,15 @@
     >
   </Stack>
 
-  {#if !billing.enabled}
-    <Alert color="info" title={$t`Your storage isn't charged.`} />
-  {:else}
-    {#if billing.startsAt && new Date(billing.startsAt) > new Date()}
-      <Alert
-        color="info"
-        title={$t`Your storage is free until ${formatDate(billing.startsAt)} (UTC).`}
-      >
-        <Text
-          >{$t`From then on, we count the storage you use and charge for it at the end of each monthly billing period.`}</Text
-        >
-        {#if billing.minimumCharge && billing.currency}
-          <Text
-            >{$t`If you owe less than ${formatMoney(billing.minimumCharge, billing.currency)}, we wait and add it to a later bill, unless your subscription is ending.`}</Text
-          >
-        {/if}
-      </Alert>
-    {/if}
-    {#if freeStorage}
-      <Alert color="success" title={freeStorage} />
-    {/if}
-    {#if isPaymentFixed && !isPaymentFailing}
-      <Alert color="success" title={$t`Payment received`}>
-        <Text>{$t`Your backups can continue.`}</Text>
-      </Alert>
-    {:else if checkout === "complete"}
-      <Alert color="success" title={$t`You're subscribed`}>
-        <Text>{$t`Thank you. You can back up now.`}</Text>
-      </Alert>
-    {:else if checkout === "pending"}
-      <Alert
-        color="info"
-        title={$t`Stripe is confirming your payment. Checking again in a few seconds…`}
-      />
-    {/if}
+  <BillingAlerts
+    {billing}
+    {checkout}
+    {isPaymentFixed}
+    paymentAction={fixPayment}
+  />
 
+  {#if billing.enabled}
     {#if billing.payer}
-      {#if !billing.payer.backupsAllowed}
-        <Alert
-          color="danger"
-          title={$t`We paused your backups and restores, and kept your data. Ask ${billing.payer.name} to fix billing for your family.`}
-        />
-      {/if}
       <Card>
         <CardHeader>
           <CardTitle
@@ -381,49 +233,6 @@
           </Stack>
         </CardBody>
       </Card>
-    {:else if isPaymentFailing && isEntitled}
-      <Alert
-        color="warning"
-        title={$t`A payment failed. Your storage is free for now, so your backups continue. Update your payment details to pay what you owe.`}
-      >
-        {@render fixPayment()}
-      </Alert>
-    {:else if billing.status === "active" && billing.paymentFailedAt}
-      <Alert
-        color="warning"
-        title={$plural(billing.gracePeriodDays, {
-          one: "Your last payment failed. We pause backups # day after a failed payment. Update your payment details to keep backing up.",
-          other:
-            "Your last payment failed. We pause backups # days after a failed payment. Update your payment details to keep backing up.",
-        })}
-      >
-        {@render fixPayment()}
-      </Alert>
-    {:else if billing.inactiveReason === "payment_failed"}
-      <Alert
-        color="danger"
-        title={$t`A payment failed, so we paused your backups and restores. Your data is kept for ${billing.retentionDays} days without payment. Update your payment details to resume.`}
-      >
-        {@render fixPayment()}
-      </Alert>
-    {/if}
-
-    {#if !isOpen && checkout !== "pending" && !billing.payer}
-      {#if billing.required && billing.activeBackups > 0 && !isEntitled}
-        <Alert
-          color="danger"
-          title={$plural(billing.activeBackups, {
-            one: "Your # backup is at risk",
-            other: "Your # backups are at risk",
-          })}
-        >
-          <Text
-            >{billing.coveredUntil
-              ? $t`Nobody is paying for your storage, your backups will continue until 00:00 UTC. After that, backups and restores will stop. We keep your data for ${billing.retentionDays} days without payment. Subscribe to keep your data.`
-              : $t`Nobody is paying for your storage, so backups and restores have stopped. We keep your data for ${billing.retentionDays} days without payment. Subscribe to keep your data.`}</Text
-          >
-        </Alert>
-      {/if}
     {/if}
 
     {#if isOpen || (checkout !== "pending" && !billing.payer)}
@@ -437,19 +246,18 @@
           />
         {/if}
         <Stack gap={6} class="h-full">
-          {#if newCard && isPaymentFailing}
+          {#if newCard && isFailing}
             <Card>
               <CardHeader>
                 <CardTitle>{$t`New card`}</CardTitle>
               </CardHeader>
               <CardBody>
-                <PaymentForm
-                  {...newCard}
-                  countryName={nameOf(newCard.country)}
-                  submitLabel={$t`Pay and save card`}
-                  note={$t`We charge your overdue payment to this card now, and use it for future payments.`}
-                  onCard={onNewCard}
-                  onPaid={onCardReplaced}
+                <BillingNewCard
+                  form={newCard}
+                  replacePaymentMethod={replaceBillingPaymentMethod}
+                  finishPaymentMethod={finishBillingPaymentMethod}
+                  onReplaced={onCardReplaced}
+                  fallback={reloadFallback}
                 />
               </CardBody>
             </Card>
@@ -501,29 +309,7 @@
                     </Stack>
                   {/if}
 
-                  {#if billing.cancelAt}
-                    <Alert
-                      color={billing.activeBackups > 0 && !isEntitled
-                        ? "warning"
-                        : "info"}
-                      title={$t`Your subscription ends on ${formatDate(billing.cancelAt)} (UTC).`}
-                    >
-                      {#if billing.activeBackups > 0 && !isEntitled}
-                        <Text
-                          >{$plural(billing.activeBackups, {
-                            one: "You are still being charged for # active backup, delete it to avoid extra charges.",
-                            other:
-                              "You are still being charged for # active backups, delete them to avoid extra charges.",
-                          })}</Text
-                        >
-                      {/if}
-                      {#if billing.required && !billing.payer && !isEntitled}
-                        <Text
-                          >{$t`Backups and restores stop when your subscription ends.`}</Text
-                        >
-                      {/if}
-                    </Alert>
-                  {/if}
+                  <BillingEndsAlert {billing} />
 
                   <HStack wrap>
                     {#if billing.cancelAt}
@@ -533,7 +319,7 @@
                     {/if}
                     <Button
                       leadingIcon={mdiCreditCardOutline}
-                      variant={billing.cancelAt || isPaymentFailing
+                      variant={billing.cancelAt || isFailing
                         ? "ghost"
                         : "filled"}
                       onclick={onManage}
@@ -559,74 +345,17 @@
                 <CardTitle>{$t`Subscribe`}</CardTitle>
               </CardHeader>
               <CardBody>
-                <Stack gap={4} class="h-full">
-                  <form onsubmit={onSubscribe}>
-                    <Stack gap={4}>
-                      <Field
-                        label={$t`Billing country`}
-                        description={route === "provider_merchant"
-                          ? $t`Sold through Link, by Stripe. You can pay in your currency.`
-                          : $t`The country of your billing address.`}
-                        invalid={countryError !== undefined}
-                      >
-                        <div bind:this={countryControl}>
-                          <Select
-                            options={countries}
-                            value={country}
-                            onChange={onCountryChange}
-                            placeholder={$t`Select a country`}
-                          />
-                        </div>
-                        {#if countryError}
-                          <HelperText color="danger">{countryError}</HelperText>
-                        {/if}
-                      </Field>
-                      {#if isUnavailable}
-                        <Alert
-                          color="info"
-                          title={$t`FUTO Backups cannot take payments from ${nameOf(country!)} yet.`}
-                        />
-                      {:else if !payment}
-                        <div>
-                          <Button
-                            type="submit"
-                            loading={running === "subscribe"}
-                            >{$t`Continue to payment`}</Button
-                          >
-                        </div>
-                      {/if}
-                    </Stack>
-                  </form>
-                  {#if payment && country}
-                    {#if data.user}
-                      <Stack gap={1}>
-                        <Text size="small" color="muted">{$t`Email`}</Text>
-                        <Text>{data.user.email}</Text>
-                      </Stack>
-                    {/if}
-                    {#key payment.customerSessionClientSecret}
-                      <PaymentForm
-                        {...payment}
-                        {country}
-                        countryName={nameOf(country)}
-                        submitLabel={$t`Subscribe`}
-                        note={$t`You pay nothing today. Each month you pay for the storage you used.`}
-                        onCard={onFirstCard}
-                        {onPaid}
-                      />
-                    {/key}
-                  {/if}
-                  <Text size="small" color="muted" class="mt-auto">
-                    {$t`You pay each month for the storage you used, until you cancel. Stripe processes card payments. FUTO does not receive your card details.`}
-                    <Link href={TERMS_URL} target="_blank" rel="noreferrer"
-                      >{$t`Terms`}</Link
-                    >
-                    &middot;
-                    <Link href={PRIVACY_URL} target="_blank" rel="noreferrer"
-                      >{$t`Privacy`}</Link
-                    >
-                  </Text>
-                </Stack>
+                <BillingSubscribe
+                  countries={data.countries}
+                  initialCountry={data.country}
+                  email={data.user?.email}
+                  startCheckout={startBillingCheckout}
+                  createSubscription={createBillingSubscription}
+                  confirmSubscription={confirmBillingSubscription}
+                  onRedirect={(url) => (location.href = url)}
+                  {onPaid}
+                  fallback={reloadFallback}
+                />
               </CardBody>
             </Card>
           {/if}

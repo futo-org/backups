@@ -1,17 +1,18 @@
 <script lang="ts">
-  import { Alert, Button, Stack, Text } from "@immich/ui";
+  import { Alert, Button, Stack, Text, type Shape } from "@immich/ui";
   import { handleError } from "$lib/utils/handle-error";
   import {
     loadStripe,
     type Stripe,
     type StripeElements,
   } from "@stripe/stripe-js";
-  import { onMount } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import { t } from "svelte-i18n-lingui";
 
   type Props = {
     publishableKey: string;
     customerSessionClientSecret: string;
+    ipConfirmationUrl: string | null;
     country: string;
     countryName: string;
     submitLabel: string;
@@ -21,30 +22,46 @@
       finish: () => Promise<{ status: string }>;
     }>;
     onPaid: () => Promise<void>;
+    buttonShape?: Shape;
+    fallback: Snippet;
   };
 
   const {
     publishableKey,
     customerSessionClientSecret,
+    ipConfirmationUrl,
     country,
     countryName,
     submitLabel,
     note,
     onCard,
     onPaid,
+    buttonShape,
+    fallback,
   }: Props = $props();
 
   let paymentNode = $state<HTMLElement>();
   let stripe = $state<Stripe>();
   let elements = $state<StripeElements>();
   let formCountry = $state<string>();
-  let loadError = $state<string>();
+  let isUnavailable = $state(false);
   let busy = $state(false);
+  let ipConfirmed = Promise.resolve();
   const isOtherCountry = $derived(
     formCountry !== undefined && formCountry !== country,
   );
 
   onMount(() => {
+    if (ipConfirmationUrl) {
+      ipConfirmed = fetch(ipConfirmationUrl, { method: "POST" })
+        .then(({ ok }) => {
+          isUnavailable ||= !ok;
+        })
+        .catch(() => {
+          isUnavailable = true;
+        });
+    }
+
     let destroy = () => {};
     (async () => {
       const loaded = await loadStripe(publishableKey);
@@ -134,7 +151,7 @@
       stripe = loaded;
       elements = created;
     })().catch(() => {
-      loadError = $t`The payment form could not load. Reload the page to try again.`;
+      isUnavailable = true;
     });
 
     return () => destroy();
@@ -164,6 +181,12 @@
         throw made.error;
       }
 
+      await ipConfirmed;
+
+      if (isUnavailable) {
+        return;
+      }
+
       const { clientSecret, finish } = await onCard(made.confirmationToken.id);
 
       if (clientSecret) {
@@ -189,34 +212,27 @@
   };
 </script>
 
-<form onsubmit={onSubmit}>
-  <Stack gap={4}>
-    <div bind:this={paymentNode}></div>
-    {#if isOtherCountry}
-      <Alert
-        color="danger"
-        title={$t`The billing country must be ${countryName}, the one you chose. Choose another country above to pay from there.`}
-      />
-    {/if}
-    {#if loadError}
-      <Alert color="danger" title={loadError}>
-        <div>
-          <Button
-            type="button"
-            size="small"
-            color="danger"
-            onclick={() => location.reload()}>{$t`Reload page`}</Button
-          >
-        </div>
-      </Alert>
-    {/if}
-    <Text size="small" color="muted">{note}</Text>
-    <div>
-      <Button
-        type="submit"
-        loading={busy || (!elements && !loadError)}
-        disabled={isOtherCountry}>{submitLabel}</Button
-      >
-    </div>
-  </Stack>
-</form>
+{#if isUnavailable}
+  {@render fallback()}
+{:else}
+  <form onsubmit={onSubmit}>
+    <Stack gap={4}>
+      <div bind:this={paymentNode}></div>
+      {#if isOtherCountry}
+        <Alert
+          color="danger"
+          title={$t`The billing country must be ${countryName}, the one you chose. Choose another country above to pay from there.`}
+        />
+      {/if}
+      <Text size="small" color="muted">{note}</Text>
+      <div>
+        <Button
+          type="submit"
+          shape={buttonShape}
+          loading={busy || !elements}
+          disabled={isOtherCountry}>{submitLabel}</Button
+        >
+      </div>
+    </Stack>
+  </form>
+{/if}

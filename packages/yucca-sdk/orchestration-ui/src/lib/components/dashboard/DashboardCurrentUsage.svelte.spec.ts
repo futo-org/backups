@@ -1,10 +1,10 @@
 import {
   futoBackupsGetBilling,
   futoBackupsGetFeatures,
-  type BackendBillingDto,
 } from '$lib/fetch-client';
-import { configureYucca } from '$lib/providers';
+import { configureYucca, type YuccaBilling } from '$lib/providers';
 import { queryClient } from '$lib/query-client';
+import { setLocale } from '@immich/ui';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
@@ -12,13 +12,22 @@ import DashboardCurrentUsage from './DashboardCurrentUsage.svelte';
 
 vi.mock('$lib/fetch-client', { spy: true });
 
-const show = async (billing: BackendBillingDto | null) => {
-  vi.mocked(futoBackupsGetBilling).mockResolvedValue({ billing });
+const show = async (billing: YuccaBilling | null) => {
+  if (billing) {
+    vi.mocked(futoBackupsGetBilling).mockResolvedValue({
+      enabled: true,
+      ...billing,
+    } as never);
+  } else {
+    vi.mocked(futoBackupsGetBilling).mockRejectedValue({ status: 404 });
+  }
+
   await render(DashboardCurrentUsage);
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  setLocale('en-US');
   queryClient.clear();
   configureYucca({ api: 'orchestrator', language: 'en' });
   vi.mocked(futoBackupsGetFeatures).mockResolvedValue({

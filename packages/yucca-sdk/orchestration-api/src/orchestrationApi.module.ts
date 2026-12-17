@@ -10,6 +10,7 @@ import { AnnouncementController } from './controllers/announcement.controller.js
 import { ApiKeyController } from './controllers/apiKey.controller.js';
 import { AuthController } from './controllers/auth.controller.js';
 import { BackendController } from './controllers/backend.controller.js';
+import { BillingController } from './controllers/billing.controller.js';
 import { ConfigController } from './controllers/config.controller.js';
 import { DevelopmentController } from './controllers/development.controller.js';
 import { FilesystemController } from './controllers/filesystem.controller.js';
@@ -54,6 +55,7 @@ import { AnnouncementService } from './services/announcement.service.js';
 import { ApiKeyService } from './services/apiKey.service.js';
 import { AuthService } from './services/auth.service.js';
 import { BackendService } from './services/backend.service.js';
+import { BillingService } from './services/billing.service.js';
 import { BootstrapService } from './services/bootstrap.service.js';
 import { ConfigService } from './services/config.service.js';
 import { DevelopmentService } from './services/development.service.js';
@@ -74,6 +76,7 @@ export const controllers = [
   ApiKeyController,
   AuthController,
   BackendController,
+  BillingController,
   ConfigController,
   DevelopmentController,
   FilesystemController,
@@ -113,6 +116,7 @@ export const services = [
   ApiKeyService,
   AuthService,
   BackendService,
+  BillingService,
   BootstrapService,
   ConfigService,
   DevelopmentService,

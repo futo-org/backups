@@ -1,6 +1,6 @@
 <script lang="ts">
   import { useBilling } from "$lib/services/backend.service";
-  import { formatMoney, formatUtcDate } from "$lib/utils/format";
+  import { formatDate, formatMoney } from "$lib/utils/format";
   import { Card, CardBody } from "@immich/ui";
   import { mdiChartBar } from "@mdi/js";
   import { t } from "svelte-i18n-lingui";
@@ -18,7 +18,7 @@
       return estimate ? formatMoney(estimate.amount, estimate.currency) : "—";
     }
 
-    return startsAt ? $t`Free until ${formatUtcDate(startsAt)}` : $t`Free`;
+    return startsAt ? $t`Free until ${formatDate(startsAt)}` : $t`Free`;
   });
 </script>
 

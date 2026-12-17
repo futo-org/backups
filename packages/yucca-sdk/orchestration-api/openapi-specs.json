@@ -322,29 +322,6 @@
         ]
       }
     },
-    "/api/futo-backups/backend/billing": {
-      "get": {
-        "description": "Get when the connected FUTO Backups account starts being charged, and its current estimate.",
-        "operationId": "futoBackupsGetBilling",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BackendBillingResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Get billing",
-        "tags": [
-          "Backend"
-        ]
-      }
-    },
     "/api/futo-backups/backend/local": {
       "post": {
         "description": "Add a storage backend that writes to a local path on this server.",
@@ -446,6 +423,240 @@
         "summary": "Remove a backend",
         "tags": [
           "Backend"
+        ]
+      }
+    },
+    "/api/futo-backups/backend/billing": {
+      "get": {
+        "description": "Get the subscription, current estimate and statements of the connected FUTO Backups account. Fails with 404 when no account is connected.",
+        "operationId": "futoBackupsGetBilling",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get billing",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/futo-backups/backend/billing/countries": {
+      "get": {
+        "description": "List the countries the connected FUTO Backups account can pay from, and how each pays.",
+        "operationId": "futoBackupsGetBillingCountries",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingCountriesDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List billing countries",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/futo-backups/backend/billing/checkout": {
+      "post": {
+        "description": "Start paying from a country: either a card form for this page or a link to Stripe's page.",
+        "operationId": "futoBackupsStartCheckout",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingCheckoutRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingCheckoutDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Start a checkout",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/futo-backups/backend/billing/subscription": {
+      "post": {
+        "description": "Subscribe with the card the card form confirmed.",
+        "operationId": "futoBackupsCreateSubscription",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingPaymentRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPaymentDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Subscribe",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/futo-backups/backend/billing/subscription/confirm": {
+      "post": {
+        "description": "Finish subscribing once the bank check has passed.",
+        "operationId": "futoBackupsConfirmSubscription",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingPaymentFinishRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPaymentDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Confirm a subscription",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/futo-backups/backend/billing/payment-method/start": {
+      "post": {
+        "description": "Start replacing the card: either a card form for this page or a link to Stripe's page.",
+        "operationId": "futoBackupsStartPaymentMethod",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPaymentMethodDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Start changing the card",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/futo-backups/backend/billing/payment-method/replace": {
+      "post": {
+        "description": "Replace the card with the one the card form confirmed, and charge any overdue payment to it.",
+        "operationId": "futoBackupsReplacePaymentMethod",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingPaymentMethodReplaceRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPaymentMethodResultDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Replace the card",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/futo-backups/backend/billing/payment-method/finish": {
+      "post": {
+        "description": "Finish replacing the card once the bank check has passed.",
+        "operationId": "futoBackupsFinishPaymentMethod",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingPaymentMethodFinishRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPaymentMethodResultDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Finish changing the card",
+        "tags": [
+          "Billing"
         ]
       }
     },
@@ -2295,64 +2506,6 @@
           "features"
         ]
       },
-      "BackendBillingDto": {
-        "type": "object",
-        "properties": {
-          "startsAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
-            "description": "When usage starts being charged, in UTC",
-            "nullable": true
-          },
-          "started": {
-            "type": "boolean",
-            "description": "Whether usage is being charged"
-          },
-          "estimate": {
-            "type": "object",
-            "properties": {
-              "amount": {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991,
-                "description": "In the minor unit of the currency"
-              },
-              "currency": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "amount",
-              "currency"
-            ],
-            "description": "Estimated bill of the current period, including usage carried over from earlier periods. Null without a subscription",
-            "nullable": true
-          }
-        },
-        "required": [
-          "startsAt",
-          "started",
-          "estimate"
-        ]
-      },
-      "BackendBillingResponseDto": {
-        "type": "object",
-        "properties": {
-          "billing": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/BackendBillingDto"
-              }
-            ],
-            "nullable": true,
-            "description": "Billing of the connected FUTO Backups account, null when none is connected"
-          }
-        },
-        "required": [
-          "billing"
-        ]
-      },
       "CreateLocalBackendRequestDto": {
         "type": "object",
         "properties": {
@@ -2437,6 +2590,527 @@
             "type": "boolean"
           }
         }
+      },
+      "BillingStatus": {
+        "type": "string",
+        "enum": [
+          "new",
+          "active",
+          "inactive"
+        ]
+      },
+      "BillingRoute": {
+        "type": "string",
+        "enum": [
+          "provider_merchant",
+          "self_managed"
+        ]
+      },
+      "BillingInactiveReason": {
+        "type": "string",
+        "enum": [
+          "payment_failed",
+          "cancelled"
+        ]
+      },
+      "BillingStatementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "periodStart": {
+            "type": "string"
+          },
+          "periodEnd": {
+            "type": "string"
+          },
+          "megabyteMonths": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Usage in this period"
+          },
+          "carriedOverMegabyteMonths": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Usage from earlier periods charged in this statement"
+          },
+          "carriedForward": {
+            "type": "boolean",
+            "description": "Whether this period was not charged and its usage carried to a later period"
+          },
+          "subtotal": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "tax": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string"
+          },
+          "documentUrl": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "periodStart",
+          "periodEnd",
+          "megabyteMonths",
+          "carriedOverMegabyteMonths",
+          "carriedForward",
+          "subtotal",
+          "tax",
+          "total",
+          "currency",
+          "documentUrl"
+        ]
+      },
+      "BillingDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether FUTO Backups takes payments"
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Whether new backups need an active subscription"
+          },
+          "startsAt": {
+            "type": "string",
+            "description": "When usage starts being charged, in UTC",
+            "nullable": true
+          },
+          "started": {
+            "type": "boolean",
+            "description": "Whether usage is being charged"
+          },
+          "gracePeriodDays": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How long backups continue after a failed payment"
+          },
+          "retentionDays": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How long data is kept after a subscription ends"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingStatus"
+              }
+            ],
+            "nullable": true
+          },
+          "route": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingRoute"
+              }
+            ],
+            "nullable": true
+          },
+          "currentPeriodStart": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentPeriodEnd": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "inactiveReason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingInactiveReason"
+              }
+            ],
+            "nullable": true,
+            "description": "Why the subscription is inactive, when it is"
+          },
+          "paymentFailedAt": {
+            "type": "string",
+            "description": "When the current payment failure started",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "description": "Currency of the price and the minimum charge",
+            "nullable": true
+          },
+          "minimumCharge": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Minimum required charge, in cents/minor unit.",
+            "nullable": true
+          },
+          "estimate": {
+            "type": "object",
+            "properties": {
+              "megabyteMonths": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "carriedOverMegabyteMonths": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Usage from earlier periods not charged yet"
+              },
+              "amount": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "In the minor unit of the currency, including carried-over usage"
+              },
+              "currency": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "megabyteMonths",
+              "carriedOverMegabyteMonths",
+              "amount",
+              "currency"
+            ],
+            "nullable": true
+          },
+          "statements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillingStatementDto"
+            }
+          },
+          "activeBackups": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Backups this account pays for, or must pay for to keep. 0 when someone else pays."
+          },
+          "payer": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "backupsAllowed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "backupsAllowed"
+            ],
+            "description": "The family's owner, when someone else pays for this account",
+            "nullable": true
+          },
+          "coveredUntil": {
+            "type": "string",
+            "description": "When the family this account left today stops paying for its backups",
+            "nullable": true
+          },
+          "entitlement": {
+            "type": "object",
+            "properties": {
+              "endsAt": {
+                "type": "string",
+                "description": "When storage stops being free. Null when it never does.",
+                "nullable": true
+              }
+            },
+            "required": [
+              "endsAt"
+            ],
+            "description": "Free storage granted to this account, or to the family's owner when someone else pays",
+            "nullable": true
+          }
+        },
+        "required": [
+          "enabled",
+          "required",
+          "startsAt",
+          "started",
+          "gracePeriodDays",
+          "retentionDays",
+          "status",
+          "route",
+          "currentPeriodStart",
+          "currentPeriodEnd",
+          "cancelAt",
+          "inactiveReason",
+          "paymentFailedAt",
+          "currency",
+          "minimumCharge",
+          "estimate",
+          "statements",
+          "activeBackups",
+          "payer",
+          "coveredUntil",
+          "entitlement"
+        ]
+      },
+      "BillingCountriesDto": {
+        "type": "object",
+        "properties": {
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "ISO 3166-1 alpha-2 code checkout accepts"
+                },
+                "supported": {
+                  "type": "boolean",
+                  "description": "Whether FUTO Backups can take payments from this country"
+                },
+                "route": {
+                  "type": "string",
+                  "enum": [
+                    "provider_merchant",
+                    "self_managed",
+                    null
+                  ],
+                  "description": "Where this country pays, when it can",
+                  "nullable": true
+                }
+              },
+              "required": [
+                "code",
+                "supported",
+                "route"
+              ]
+            }
+          }
+        },
+        "required": [
+          "countries"
+        ]
+      },
+      "BillingCheckoutRequestDto": {
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "country"
+        ]
+      },
+      "BillingCheckoutDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Where to send the browser to pay on Stripe's page",
+            "nullable": true
+          },
+          "payment": {
+            "type": "object",
+            "properties": {
+              "publishableKey": {
+                "type": "string"
+              },
+              "customerSessionClientSecret": {
+                "type": "string"
+              },
+              "ipConfirmationUrl": {
+                "type": "string",
+                "format": "uri",
+                "description": "POST this URL from client to confirm the client's IP for billing purposes",
+                "nullable": true
+              }
+            },
+            "required": [
+              "publishableKey",
+              "customerSessionClientSecret",
+              "ipConfirmationUrl"
+            ],
+            "description": "What the card form needs, for countries paid there",
+            "nullable": true
+          }
+        },
+        "required": [
+          "url",
+          "payment"
+        ]
+      },
+      "BillingPaymentRequestDto": {
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string"
+          },
+          "confirmationToken": {
+            "type": "string",
+            "description": "The ConfirmationToken the card form made"
+          }
+        },
+        "required": [
+          "country",
+          "confirmationToken"
+        ]
+      },
+      "BillingPaymentStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "requires_action"
+        ]
+      },
+      "BillingPaymentDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/BillingPaymentStatus"
+          },
+          "subscription": {
+            "type": "string"
+          },
+          "clientSecret": {
+            "type": "string",
+            "description": "For the bank check the browser must show, when one is needed",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "subscription",
+          "clientSecret"
+        ]
+      },
+      "BillingPaymentFinishRequestDto": {
+        "type": "object",
+        "properties": {
+          "subscription": {
+            "type": "string",
+            "description": "The subscription whose bank check just finished"
+          }
+        },
+        "required": [
+          "subscription"
+        ]
+      },
+      "BillingPaymentMethodDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Where to send the browser to change the card on Stripe's page",
+            "nullable": true
+          },
+          "form": {
+            "type": "object",
+            "properties": {
+              "publishableKey": {
+                "type": "string"
+              },
+              "customerSessionClientSecret": {
+                "type": "string"
+              },
+              "ipConfirmationUrl": {
+                "type": "string",
+                "format": "uri",
+                "description": "POST this URL from client to confirm the client's IP for billing purposes",
+                "nullable": true
+              },
+              "country": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "publishableKey",
+              "customerSessionClientSecret",
+              "ipConfirmationUrl",
+              "country"
+            ],
+            "description": "What the card form needs, for subscriptions paid there",
+            "nullable": true
+          }
+        },
+        "required": [
+          "url",
+          "form"
+        ]
+      },
+      "BillingPaymentMethodReplaceRequestDto": {
+        "type": "object",
+        "properties": {
+          "confirmationToken": {
+            "type": "string",
+            "description": "The ConfirmationToken the card form made"
+          }
+        },
+        "required": [
+          "confirmationToken"
+        ]
+      },
+      "BillingPaymentMethodStatus": {
+        "type": "string",
+        "enum": [
+          "replaced",
+          "requires_action"
+        ]
+      },
+      "BillingPaymentMethodResultDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/BillingPaymentMethodStatus"
+          },
+          "setupIntent": {
+            "type": "string"
+          },
+          "clientSecret": {
+            "type": "string",
+            "description": "For the bank check the browser must show, when one is needed",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "setupIntent",
+          "clientSecret"
+        ]
+      },
+      "BillingPaymentMethodFinishRequestDto": {
+        "type": "object",
+        "properties": {
+          "setupIntent": {
+            "type": "string",
+            "description": "The card setup whose bank check just finished"
+          }
+        },
+        "required": [
+          "setupIntent"
+        ]
       },
       "BandwidthDto": {
         "type": "object",

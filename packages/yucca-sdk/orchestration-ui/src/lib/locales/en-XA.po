@@ -17,7 +17,7 @@ msgstr ""
 #~ msgid "\"When the result changes\" skips repeats, such as a second failure in a row."
 #~ msgstr ""
 
-#: ../../web/src/lib/components/FormatStorageMonths.svelte
+#: src/lib/components/util/FormatStorageMonths.svelte
 msgid "{0} {1}-months"
 msgstr ""
 
@@ -46,6 +46,7 @@ msgid "{0} no longer receives FUTO Backups news."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/settings/SettingsBilling.svelte
 msgid "{0} pays for your storage."
 msgstr ""
 
@@ -64,14 +65,6 @@ msgstr ""
 #: ../../web/src/routes/dashboard/billing/PricingCard.svelte
 msgid "{0} per TB after that"
 msgstr ""
-
-#: ../../web/src/routes/dashboard/billing/+page.svelte
-#~ msgid "{0} per TB-month"
-#~ msgstr ""
-
-#: ../../web/src/routes/dashboard/billing/+page.svelte
-#~ msgid "{0} per TiB-month"
-#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/usage/+page.svelte
 msgid "{0} to {1}"
@@ -246,15 +239,15 @@ msgstr ""
 msgid "{num, plural, one {This server will forget this storage and the # backup it holds.} other {This server will forget this storage and the # backups it holds.}}"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingEndsAlert.svelte
 msgid "{num, plural, one {You are still being charged for # active backup, delete it to avoid extra charges.} other {You are still being charged for # active backups, delete them to avoid extra charges.}}"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "{num, plural, one {Your # backup is at risk} other {Your # backups are at risk}}"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "{num, plural, one {Your last payment failed. We pause backups # day after a failed payment. Update your payment details to keep backing up.} other {Your last payment failed. We pause backups # days after a failed payment. Update your payment details to keep backing up.}}"
 msgstr ""
 
@@ -360,17 +353,13 @@ msgstr ""
 #~ msgid "A payment failed, so we paused your backups and restores. We kept your data. Update your payment details to resume."
 #~ msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "A payment failed, so we paused your backups and restores. Your data is kept for {0} days without payment. Update your payment details to resume."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "A payment failed. Your storage is free for now, so your backups continue. Update your payment details to pay what you owe."
 msgstr ""
-
-#: ../../web/src/routes/dashboard/billing/+page.svelte
-#~ msgid "A period in which you store anything is charged for at least #."
-#~ msgstr ""
 
 #: src/lib/services/job.service.ts
 msgid "About {duration} remaining"
@@ -389,7 +378,6 @@ msgstr ""
 #~ msgstr ""
 
 #: src/lib/components/backends/BackendItem.svelte
-#: src/lib/components/settings/SettingsBilling.svelte
 msgid "Active"
 msgstr ""
 
@@ -463,19 +451,19 @@ msgstr ""
 msgid "All libraries"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "All of your family's storage is free until {0} (UTC)."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "All of your family's storage is free."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "All of your storage is free until {0} (UTC)."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "All of your storage is free."
 msgstr ""
 
@@ -748,7 +736,7 @@ msgstr ""
 msgid "Backups"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingEndsAlert.svelte
 msgid "Backups and restores stop when your subscription ends."
 msgstr ""
 
@@ -826,7 +814,8 @@ msgstr ""
 msgid "Billing"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
+#: src/lib/components/settings/SettingsBilling.svelte
 msgid "Billing country"
 msgstr ""
 
@@ -838,7 +827,7 @@ msgstr ""
 msgid "Billing period (UTC)"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 #~ msgid "Billing starts on {0} (UTC). Your storage is free until then."
 #~ msgstr ""
 
@@ -1113,8 +1102,8 @@ msgid "Connecting…"
 msgstr ""
 
 #: src/lib/components/settings/SettingsBilling.svelte
-msgid "Connection state for your backup storage."
-msgstr ""
+#~ msgid "Connection state for your backup storage."
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 #: ../../web/src/routes/dashboard/connections/+page.svelte
@@ -1129,6 +1118,7 @@ msgstr ""
 #: src/lib/components/onboarding/steps/OnboardingStep1FinishSetup.svelte
 #: src/lib/components/onboarding/steps/OnboardingStep3SaveRecoveryKey.svelte
 #: src/lib/components/onboarding/steps/OnboardingStepTelemetry.svelte
+#: src/lib/components/settings/SettingsBilling.svelte
 msgid "Continue"
 msgstr ""
 
@@ -1140,7 +1130,7 @@ msgstr ""
 #~ msgid "Continue to login"
 #~ msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Continue to payment"
 msgstr ""
 
@@ -1455,24 +1445,12 @@ msgstr ""
 msgid "Duration: {duration}"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
-#~ msgid "Each day adds its share of a month: keeping 1 TB for a whole month (30.44 days on average) is 1 TB-month."
-#~ msgstr ""
-
-#: ../../web/src/routes/dashboard/billing/+page.svelte
-#~ msgid "Each day adds its share of a month: keeping 1 TiB for a whole month (30.44 days on average) is 1 TiB-month."
-#~ msgstr ""
-
-#: ../../web/src/routes/dashboard/billing/+page.svelte
-#~ msgid "Each day, we count the most storage your backups used that day, after deduplication and compression. If you pay for a family, their backups count too."
-#~ msgstr ""
-
 #: src/lib/components/schedules/dialogs/ConfigureScheduleModal.svelte
 msgid "Edit {name}"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
 #: ../../web/src/routes/dashboard/family/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Email"
 msgstr ""
 
@@ -1564,6 +1542,7 @@ msgid "Estimated size"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/settings/SettingsBilling.svelte
 msgid "Estimated so far"
 msgstr ""
 
@@ -1574,14 +1553,6 @@ msgstr ""
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
 msgid "Everything added or changed since {date} will be lost."
 msgstr ""
-
-#: ../../web/src/routes/dashboard/billing/+page.svelte
-#~ msgid "Except for Immich, each object stored in a backup counts as at least 1 MB. Backups pack your files into larger objects, so this rarely adds anything."
-#~ msgstr ""
-
-#: ../../web/src/routes/dashboard/billing/+page.svelte
-#~ msgid "Except for Immich, each object stored in a backup counts as at least 1 MiB. Backups pack your files into larger objects, so this rarely adds anything."
-#~ msgstr ""
 
 #: src/lib/components/backups/ExcludeField.svelte
 #: src/lib/components/backups/ExcludeField.svelte
@@ -1857,6 +1828,7 @@ msgid "Finished, but reported problems such as skipped files."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/settings/SettingsBilling.svelte
 msgid "Fix payment details"
 msgstr ""
 
@@ -1885,15 +1857,6 @@ msgstr ""
 #~ msgstr ""
 
 #: src/lib/components/dashboard/DashboardCurrentUsage.svelte
-#: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
-#~ msgid "Free for now"
-#~ msgstr ""
-
-#: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
-#~ msgid "Free for now, and billing starts soon. We will never wipe your backups, including when the beta ends."
-#~ msgstr ""
-
-#: src/lib/components/dashboard/DashboardCurrentUsage.svelte
 #~ msgid "Free in beta"
 #~ msgstr ""
 
@@ -1918,7 +1881,7 @@ msgstr ""
 msgid "From"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "From then on, we count the storage you use and charge for it at the end of each monthly billing period."
 msgstr ""
 
@@ -1936,7 +1899,6 @@ msgstr ""
 #: src/lib/components/onboarding/steps/OnboardingStepBackupServices.svelte
 #: src/lib/components/onboarding/upsell/UpsellExplainFutoBackups.svelte
 #: src/lib/components/onboarding/upsell/UpsellFutoBackupsBadge.svelte
-#: src/lib/components/settings/SettingsBilling.svelte
 msgid "FUTO Backups"
 msgstr ""
 
@@ -1948,11 +1910,11 @@ msgstr ""
 #~ msgid "FUTO Backups already creates the same database backups as Immich."
 #~ msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "FUTO Backups cannot take payments from {0} yet."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/settings/SettingsBilling.svelte
 #~ msgid "FUTO Backups is free during the beta."
 #~ msgstr ""
 
@@ -1962,14 +1924,6 @@ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 #~ msgid "FUTO Backups is free during the closed beta. You won't be charged for any usage."
-#~ msgstr ""
-
-#: ../../web/src/routes/dashboard/billing/+page.svelte
-#~ msgid "FUTO Backups is free for now. Billing starts soon."
-#~ msgstr ""
-
-#: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
-#~ msgid "FUTO Backups is free for now. We will start charging for storage soon."
 #~ msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichManageBackupPage.svelte
@@ -2041,6 +1995,7 @@ msgstr ""
 #~ msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/settings/SettingsBilling.svelte
 msgid "Go to Family"
 msgstr ""
 
@@ -2066,8 +2021,8 @@ msgid "Hosted cloud backup storage"
 msgstr ""
 
 #: src/lib/components/settings/SettingsBilling.svelte
-msgid "Hosted cloud backup storage for your Immich library."
-msgstr ""
+#~ msgid "Hosted cloud backup storage for your Immich library."
+#~ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
 msgid "Hosted cloud backup storage from FUTO."
@@ -2093,10 +2048,6 @@ msgstr ""
 msgid "How this backup is labelled across FUTO Backups."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
-#~ msgid "How your bill is calculated"
-#~ msgstr ""
-
 #: src/lib/components/onboarding/steps/OnboardingStep3SaveRecoveryKey.svelte
 msgid "I saved my recovery key somewhere safe."
 msgstr ""
@@ -2117,15 +2068,10 @@ msgstr ""
 msgid "ID {id}"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
-#~ msgid "If a bill comes to less than {0}, we don't charge it yet and carry the usage to the next period. We always charge the period your subscription ends in."
-#~ msgstr ""
-
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "If you owe less than {0}, we wait and add it to a later bill, unless your subscription is ending."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
 #: src/lib/components/integrations/immich/ImmichDatabaseDumpAlert.svelte
 #~ msgid "Ignore"
 #~ msgstr ""
@@ -2209,6 +2155,7 @@ msgid "Included: {names}"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/settings/SettingsBilling.svelte
 msgid "Includes usage from earlier periods, not charged yet:"
 msgstr ""
 
@@ -2815,11 +2762,11 @@ msgstr ""
 #~ msgid "Nobody is paying for your storage, so backups and restores have stopped. We keep your data for {0} days without payment. Subscribe to keep it."
 #~ msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "Nobody is paying for your storage, so backups and restores have stopped. We keep your data for {0} days without payment. Subscribe to keep your data."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "Nobody is paying for your storage, your backups will continue until 00:00 UTC. After that, backups and restores will stop. We keep your data for {0} days without payment. Subscribe to keep your data."
 msgstr ""
 
@@ -2992,11 +2939,11 @@ msgstr ""
 msgid "Paused schedule \"{name}\""
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingNewCard.svelte
 msgid "Pay and save card"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "Payment received"
 msgstr ""
 
@@ -3077,7 +3024,7 @@ msgstr ""
 msgid "Print"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Privacy"
 msgstr ""
 
@@ -3170,7 +3117,7 @@ msgstr ""
 msgid "Recovery key does not match. Check you entered it exactly as saved."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PaymentForm.svelte
+#: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "Reload page"
 msgstr ""
 
@@ -3619,7 +3566,7 @@ msgstr ""
 msgid "Select {name}"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Select a country"
 msgstr ""
 
@@ -3652,7 +3599,7 @@ msgstr ""
 msgid "Select new service"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Select the country of your billing address"
 msgstr ""
 
@@ -3768,7 +3715,11 @@ msgstr ""
 msgid "Snapshots for {name}"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
+#~ msgid "Sold through Link, by Stripe, which adds any sales tax or VAT due in your country. You can pay in your currency."
+#~ msgstr ""
+
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Sold through Link, by Stripe. You can pay in your currency."
 msgstr ""
 
@@ -3781,6 +3732,8 @@ msgid "Something went wrong"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
+#: src/lib/components/settings/SettingsBilling.svelte
 msgid "Something went wrong. Try again in a few minutes."
 msgstr ""
 
@@ -3820,17 +3773,13 @@ msgstr ""
 #~ msgid "Started backup"
 #~ msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
-#~ msgid "Starts at {0} / {1}"
-#~ msgstr ""
-
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "Statements"
 msgstr ""
 
 #: src/lib/components/settings/SettingsBilling.svelte
-msgid "Status"
-msgstr ""
+#~ msgid "Status"
+#~ msgstr ""
 
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
 #~ msgid "Status across all of your backups"
@@ -3896,12 +3845,12 @@ msgstr ""
 msgid "Stream the detailed logs to FUTO while each run happens, so support can read them. Runs with a lot of files produce a lot of logs."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "Stripe is confirming your payment. Checking again in a few seconds…"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Subscribe"
 msgstr ""
 
@@ -3966,11 +3915,11 @@ msgstr ""
 #~ msgid "Temporary beta access"
 #~ msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Terms"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "Thank you. You can back up now."
 msgstr ""
 
@@ -3994,11 +3943,12 @@ msgstr ""
 msgid "The backup was stopped before it finished."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PaymentForm.svelte
+#: src/lib/components/billing/PaymentForm.svelte
 msgid "The billing country must be {0}, the one you chose. Choose another country above to pay from there."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
+#: src/lib/components/settings/SettingsBilling.svelte
 msgid "The country of your billing address."
 msgstr ""
 
@@ -4014,11 +3964,11 @@ msgstr ""
 msgid "The next backups, cleanups and restores record detailed logs, which you can download from their history. Support mode turns itself off once they have run."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PaymentForm.svelte
+#: src/lib/components/billing/PaymentForm.svelte
 msgid "The payment did not go through. Try again."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PaymentForm.svelte
+#: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "The payment form could not load. Reload the page to try again."
 msgstr ""
 
@@ -4485,7 +4435,7 @@ msgstr ""
 msgid "Warnings"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingNewCard.svelte
 msgid "We charge your overdue payment to this card now, and use it for future payments."
 msgstr ""
 
@@ -4501,7 +4451,7 @@ msgstr ""
 #~ msgid "We pause your backups and restores until you subscribe."
 #~ msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "We paused your backups and restores, and kept your data. Ask {0} to fix billing for your family."
 msgstr ""
 
@@ -4611,6 +4561,10 @@ msgstr ""
 msgid "You can close this window and the restore will continue in the background."
 msgstr ""
 
+#: src/lib/components/settings/SettingsBilling.svelte
+msgid "You can finish paying on the FUTO Backups website."
+msgstr ""
+
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #~ msgid "You cannot join a family again for 30 days."
 #~ msgstr ""
@@ -4647,7 +4601,7 @@ msgstr ""
 #~ msgid "You pay each month for the storage you used, after deduplication and compression. Restores are free."
 #~ msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "You pay each month for the storage you used, until you cancel. Stripe processes card payments. FUTO does not receive your card details."
 msgstr ""
 
@@ -4659,7 +4613,7 @@ msgstr ""
 msgid "You pay for the storage of everyone in your family. You see how much each member stores, never what: their backups stay encrypted with their own keys."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "You pay nothing today. Each month you pay for the storage you used."
 msgstr ""
 
@@ -4680,7 +4634,7 @@ msgstr ""
 msgid "You're invited to {0}, a FUTO Backups testing group. Members get early access to features that are still being tested."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "You're subscribed"
 msgstr ""
 
@@ -4725,6 +4679,7 @@ msgid "Your backups are kept"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/settings/SettingsBilling.svelte
 msgid "Your backups are part of {0}'s family plan."
 msgstr ""
 
@@ -4732,7 +4687,7 @@ msgstr ""
 msgid "Your backups are untouched — nothing was lost."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "Your backups can continue."
 msgstr ""
 
@@ -4748,13 +4703,9 @@ msgstr ""
 msgid "Your backups stay yours: they are encrypted with a key only you control, and nobody else in the family can see them."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
-#~ msgid "Your bill is your usage in TB-months multiplied by the price."
-#~ msgstr ""
-
-#: ../../web/src/routes/dashboard/billing/+page.svelte
-#~ msgid "Your bill is your usage in TiB-months multiplied by the price."
-#~ msgstr ""
+#: src/lib/components/settings/SettingsBilling.svelte
+msgid "Your browser blocked the payment page."
+msgstr ""
 
 #: ../../web/src/routes/login/invite/+page.svelte
 #~ msgid "Your email isn't part of the beta yet."
@@ -4852,7 +4803,7 @@ msgstr ""
 msgid "Your restore was interrupted"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 msgid "Your storage is free until {0} (UTC)."
 msgstr ""
@@ -4861,11 +4812,11 @@ msgstr ""
 msgid "Your storage isn't charged yet."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "Your storage isn't charged."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingEndsAlert.svelte
 msgid "Your subscription ends on {0} (UTC)."
 msgstr ""
 

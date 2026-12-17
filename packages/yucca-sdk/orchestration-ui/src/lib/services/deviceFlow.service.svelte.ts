@@ -7,7 +7,7 @@ import {
   deviceFlowEndpoints,
   type DeviceFlowKind,
 } from '$lib/services/session.service';
-import { toOpenableUrl } from '$lib/utils/url';
+import { openUrl, toOpenableUrl } from '$lib/utils/url';
 import { createQuery } from '@tanstack/svelte-query';
 import { gt, msg } from 'svelte-i18n-lingui';
 
@@ -185,7 +185,7 @@ export function createDeviceFlow(
       return;
     }
 
-    loginTab = window.open(state.verificationUri, '_blank');
+    loginTab = openUrl(state.verificationUri, '_blank');
     state.opened = loginTab !== null;
   };
 

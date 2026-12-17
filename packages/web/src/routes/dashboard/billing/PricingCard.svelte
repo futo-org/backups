@@ -1,10 +1,14 @@
 <script lang="ts">
   import {
-    BYTES_PER_MEGABYTE,
     MEGABYTES_PER_GIGABYTE,
     MEGABYTES_PER_TERABYTE,
   } from "$lib/constants";
-  import { formatBytes, formatMoney, formatUnitPrice } from "$lib/utils/format";
+  import { formatBytes } from "$lib/utils/format";
+  import {
+    BYTES_PER_MEGABYTE,
+    formatMoney,
+    formatUnitPrice,
+  } from "@futo-org/backups-orchestrator-ui";
   import {
     Card,
     CardBody,

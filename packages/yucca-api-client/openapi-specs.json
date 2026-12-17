@@ -601,6 +601,30 @@
         ]
       }
     },
+    "/api/billing/ip-confirmation": {
+      "post": {
+        "operationId": "confirmBillingIp",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "billing"
+        ]
+      }
+    },
     "/api/billing/payment/retry": {
       "post": {
         "operationId": "retryBillingPayment",
@@ -2739,11 +2763,18 @@
               },
               "customerSessionClientSecret": {
                 "type": "string"
+              },
+              "ipConfirmationUrl": {
+                "type": "string",
+                "format": "uri",
+                "description": "POST this URL from client to confirm the client's IP for billing purposes",
+                "nullable": true
               }
             },
             "required": [
               "publishableKey",
-              "customerSessionClientSecret"
+              "customerSessionClientSecret",
+              "ipConfirmationUrl"
             ],
             "description": "What the card form on the billing page needs, for countries paid there",
             "nullable": true
@@ -2841,6 +2872,12 @@
               "customerSessionClientSecret": {
                 "type": "string"
               },
+              "ipConfirmationUrl": {
+                "type": "string",
+                "format": "uri",
+                "description": "POST this URL from client to confirm the client's IP for billing purposes",
+                "nullable": true
+              },
               "country": {
                 "type": "string"
               }
@@ -2848,6 +2885,7 @@
             "required": [
               "publishableKey",
               "customerSessionClientSecret",
+              "ipConfirmationUrl",
               "country"
             ],
             "description": "What the card form on the billing page needs, for subscriptions paid there",

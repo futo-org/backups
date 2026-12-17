@@ -44,6 +44,7 @@ describe('handleDeleteRepository', () => {
       addEventListener: focus.addEventListener.bind(focus),
       removeEventListener: focus.removeEventListener.bind(focus),
     });
+    vi.stubGlobal('location', { href: 'http://immich.test/' });
   });
 
   afterEach(() => {
@@ -215,6 +216,7 @@ describe('getRepositoryActions', () => {
 
   beforeEach(() => {
     vi.stubGlobal('window', { open: vi.fn() });
+    vi.stubGlobal('location', { href: 'http://immich.test/' });
   });
 
   afterEach(() => {

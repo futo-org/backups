@@ -652,7 +652,7 @@
     <ImmichSettingsSchedule />
     <ImmichSettingsStorage />
     <SettingsNotifications onSave={() => void 0} />
-    <SettingsBilling onManageBilling={() => void 0} />
+    <SettingsBilling />
   </Container>
 
   <div class="h-screen"></div>
