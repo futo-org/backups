@@ -10,6 +10,12 @@ import { WideContextRepository } from './wideContext.repository.js';
 
 export const interceptedRequests = new WeakSet<object>();
 
+export const clientIdentity = (request: Request) => ({
+  sdk_version: request.headers['x-sdk-version'],
+  host_app: request.headers['x-host-app'],
+  host_version: request.headers['x-host-version'],
+});
+
 export const getRequestCounter = (metricService: MetricService) =>
   metricService.getCounter('api_request_count', {
     description: 'API requests by handler, status, and customer',
@@ -56,9 +62,7 @@ export class LoggingInterceptor implements NestInterceptor {
       timestamp: new Date().toISOString(),
       method: request.method,
       path: request.path,
-      sdk_version: request.headers['x-sdk-version'],
-      host_app: request.headers['x-host-app'],
-      host_version: request.headers['x-host-version'],
+      ...clientIdentity(request),
       _msg: `${request.method} ${handler}`,
     };
 
