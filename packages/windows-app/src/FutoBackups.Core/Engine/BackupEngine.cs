@@ -220,19 +220,37 @@ public sealed partial class BackupEngine : IBackupEngine
         var excludes = config.Excludes.ToList();
         using var scanCancellation = new CancellationTokenSource();
         var cloudOnlyScan = new Lazy<Task<CloudOnlySkip?>>(() => Task.Run(() => Environment.CloudOnlyScanner.Scan(folders, excludes, scanCancellation.Token), CancellationToken.None));
+        var order = config.BackupOrder;
+        var sequential = order.IsSequential() && destinations.Count > 1;
+        var shares = sequential ? 1 : destinations.Count;
         lock (gate)
         {
-            liveShares = destinations.Count;
+            liveShares = shares;
         }
 
         try
         {
-            var throttle = config.Throttle.SharedBy(destinations.Count);
-            var runs = await Task.WhenAll(destinations.Select(async destination =>
+            var throttle = config.Throttle.SharedBy(shares);
+            Task<RunRecord> Run(BackupDestination destination) =>
+                BackupDestinationAsync(config.For(destination) with { Throttle = throttle }, masterKey, cloudOnlyScan, activity => onActivity(destination, activity), cancellation);
+            if (!sequential)
             {
-                var record = await BackupDestinationAsync(config.For(destination) with { Throttle = throttle }, masterKey, cloudOnlyScan, activity => onActivity(destination, activity), cancellation);
-                return new DestinationRun(destination, record);
-            }));
+                return new BackupRun(await Task.WhenAll(destinations.Select(async destination => new DestinationRun(destination, await Run(destination)))));
+            }
+
+            var ordered = order.Arrange(destinations);
+            foreach (var waiting in ordered.Skip(1))
+            {
+                onActivity(waiting, new EngineActivity.Waiting());
+            }
+
+            var runs = new List<DestinationRun>();
+            foreach (var destination in ordered)
+            {
+                var record = cancellation.IsCancellationRequested ? SkippedByCancel() : await Run(destination);
+                runs.Add(new DestinationRun(destination, record));
+            }
+
             return new BackupRun(runs);
         }
         finally
@@ -243,6 +261,12 @@ public sealed partial class BackupEngine : IBackupEngine
                 liveShares = 1;
             }
         }
+    }
+
+    private RunRecord SkippedByCancel()
+    {
+        var now = Environment.Now();
+        return new RunRecord { StartedAt = now, FinishedAt = now, Status = BackupStatus.Cancelled };
     }
 
     private async Task<RunRecord> BackupDestinationAsync(AppConfig config, string masterKey, Lazy<Task<CloudOnlySkip?>> cloudOnlyScan, Action<EngineActivity> onActivity, CancellationToken cancellation)

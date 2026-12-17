@@ -10,9 +10,11 @@ public class BothDestinationsEngineTests
 {
     private static readonly string Summary = """{"message_type":"summary","files_new":3,"data_added":1200,"total_files_processed":10,"total_bytes_processed":5000,"snapshot_id":"abc123"}""";
 
-    private static readonly ResticResult Success = new(0, string.Empty, string.Empty);
+    internal static readonly ResticResult Success = new(0, string.Empty, string.Empty);
 
-    private static EngineFixture BothFixture(Func<ResticInvocation, Task<ResticResult>>? backup = null)
+    private static readonly AppConfig Together = EngineFixture.Both with { DestinationOrder = DestinationOrder.Together };
+
+    internal static EngineFixture BothFixture(Func<ResticInvocation, Task<ResticResult>>? backup = null)
     {
         var fixture = new EngineFixture();
         fixture.Secrets.Set(SecretKey.S3SecretAccessKey, "s3-secret");
@@ -30,11 +32,11 @@ public class BothDestinationsEngineTests
         return fixture;
     }
 
-    private static bool IsS3(ResticInvocation invocation) => invocation.Environment.TryGetValue("RESTIC_REPOSITORY", out var repository) && repository.StartsWith("s3:", StringComparison.Ordinal);
+    internal static bool IsS3(ResticInvocation invocation) => invocation.Environment.TryGetValue("RESTIC_REPOSITORY", out var repository) && repository.StartsWith("s3:", StringComparison.Ordinal);
 
-    private static IEnumerable<ResticInvocation> Backups(EngineFixture fixture) => fixture.Restic.Invocations.Where(invocation => invocation.Arguments[0] == "backup");
+    internal static IEnumerable<ResticInvocation> Backups(EngineFixture fixture) => fixture.Restic.Invocations.Where(invocation => invocation.Arguments[0] == "backup");
 
-    private static string? ArgumentAfter(ResticInvocation invocation, string flag)
+    internal static string? ArgumentAfter(ResticInvocation invocation, string flag)
     {
         var index = invocation.Arguments.ToList().IndexOf(flag);
         return index < 0 ? null : invocation.Arguments[index + 1];
@@ -57,7 +59,7 @@ public class BothDestinationsEngineTests
         });
         var activities = new List<(BackupDestination, EngineActivity)>();
 
-        var run = await fixture.Engine.BackupAsync(EngineFixture.Both, (destination, activity) =>
+        var run = await fixture.Engine.BackupAsync(Together, (destination, activity) =>
         {
             lock (activities)
             {
@@ -80,7 +82,7 @@ public class BothDestinationsEngineTests
     {
         var fixture = BothFixture(invocation => Task.FromResult(IsS3(invocation) ? new ResticResult(1, string.Empty, "Fatal: unable to open repository") : Success));
 
-        var run = await fixture.Engine.BackupAsync(EngineFixture.Both, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
+        var run = await fixture.Engine.BackupAsync(Together, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
 
         var futo = run.For(BackupDestination.Futo)!;
         var s3 = run.For(BackupDestination.S3)!;
@@ -101,7 +103,7 @@ public class BothDestinationsEngineTests
         var fixture = BothFixture();
         fixture.Secrets.Delete(SecretKey.S3SecretAccessKey);
 
-        var run = await fixture.Engine.BackupAsync(EngineFixture.Both, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
+        var run = await fixture.Engine.BackupAsync(Together, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
 
         Assert.Equal(BackupStatus.Complete, run.For(BackupDestination.Futo)?.Status);
         Assert.Equal(BackupStatus.Failed, run.For(BackupDestination.S3)?.Status);
@@ -114,7 +116,7 @@ public class BothDestinationsEngineTests
         var fixture = BothFixture();
         var limit = new Throttle(1024 * 1024);
 
-        await fixture.Engine.BackupAsync(EngineFixture.Both with { Throttle = limit }, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.BackupAsync(Together with { Throttle = limit }, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
 
         Assert.Equal([new Throttle(512 * 1024)], fixture.Proxy.StartThrottles);
         Assert.Equal("512", ArgumentAfter(Backups(fixture).Single(IsS3), "--limit-upload"));
@@ -152,7 +154,7 @@ public class BothDestinationsEngineTests
             return Success;
         });
 
-        var backup = fixture.Engine.BackupAsync(EngineFixture.Both, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
+        var backup = fixture.Engine.BackupAsync(Together, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
         await futoBackingUp.Task;
         await fixture.Engine.UpdateThrottleAsync(new Throttle(2 * 1024 * 1024));
         release.SetResult();
@@ -166,8 +168,8 @@ public class BothDestinationsEngineTests
     {
         var fixture = BothFixture();
 
-        await fixture.Engine.BackupAsync(EngineFixture.Both, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
-        await fixture.Engine.ReportScheduleAsync(EngineFixture.Both, TimeZoneInfo.Utc, TestContext.Current.CancellationToken);
+        await fixture.Engine.BackupAsync(Together, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.ReportScheduleAsync(Together, TimeZoneInfo.Utc, TestContext.Current.CancellationToken);
         await fixture.Engine.FlushOutboxAsync();
 
         Assert.Equal(1, fixture.Api.Calls.Count(call => call == "start"));

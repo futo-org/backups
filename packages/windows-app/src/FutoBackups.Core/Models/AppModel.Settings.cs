@@ -150,6 +150,12 @@ public sealed partial class AppModel
         Tick();
     }
 
+    public void SetDestinationOrder(DestinationOrder order)
+    {
+        if (order == Config.BackupOrder) return;
+        UpdateConfig(config => config with { DestinationOrder = order });
+    }
+
     public void SetKeepAwake(bool enabled)
     {
         if (enabled == Config.KeepsAwake) return;

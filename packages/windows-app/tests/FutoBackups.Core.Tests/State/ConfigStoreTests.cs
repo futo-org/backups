@@ -90,6 +90,8 @@ public sealed class ConfigStoreTests : IDisposable
         Assert.Null(config.S3);
         Assert.Null(config.S3Repository);
         Assert.False(config.UsesS3);
+        Assert.Null(config.DestinationOrder);
+        Assert.Equal(DestinationOrder.FutoFirst, config.BackupOrder);
         Assert.Equal("repo-1", config.RepositoryFor(BackupDestination.Futo));
         Assert.Equal(BackupStatus.Failed, config.LastRunFor(BackupDestination.Futo)?.Status);
         Assert.Equal(config.LastRun, config.CombinedLastRun(config.Destinations(true)));
@@ -103,6 +105,41 @@ public sealed class ConfigStoreTests : IDisposable
         Assert.DoesNotContain("\"s3", saved, StringComparison.Ordinal);
         Assert.DoesNotContain("destination", saved, StringComparison.Ordinal);
         Assert.Equal(saved, JsonSerializer.Serialize(store.Load("other", Home), ConfigStore.JsonOptions));
+    }
+
+    [Fact]
+    public void AConfigWithBothDestinationsButNoOrderBacksUpToFutoFirst()
+    {
+        Directory.CreateDirectory(directory);
+        var withS3 = ReleasedFutoConfig.TrimEnd().TrimEnd('}') + """
+            ,
+              "s3": { "endpoint": "https://s3.example.com", "region": "", "bucket": "bucket", "prefix": "", "accessKeyId": "AKID" },
+              "s3Repository": { "repositoryId": "s3-repo" }
+            }
+            """;
+        File.WriteAllText(FilePath, withS3);
+
+        var config = new ConfigStore(FilePath).Load("other", Home);
+
+        Assert.Equal([BackupDestination.Futo, BackupDestination.S3], config.Destinations(true));
+        Assert.Null(config.DestinationOrder);
+        Assert.Equal(DestinationOrder.FutoFirst, config.BackupOrder);
+        Assert.True(config.BackupOrder.IsSequential());
+        Assert.Equal([BackupDestination.Futo, BackupDestination.S3], config.BackupOrder.Arrange(config.Destinations(true)));
+    }
+
+    [Theory]
+    [InlineData(DestinationOrder.FutoFirst, "futoFirst")]
+    [InlineData(DestinationOrder.S3First, "s3First")]
+    [InlineData(DestinationOrder.Together, "together")]
+    public void TheChosenOrderIsSavedAndLoadsBack(DestinationOrder order, string stored)
+    {
+        var store = new ConfigStore(FilePath);
+
+        store.Save(AppConfig.Defaults("pc", Home) with { DestinationOrder = order });
+
+        Assert.Contains($"\"destinationOrder\": \"{stored}\"", File.ReadAllText(FilePath), StringComparison.Ordinal);
+        Assert.Equal(order, store.Load("pc", Home).BackupOrder);
     }
 
     [Fact]

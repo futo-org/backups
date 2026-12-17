@@ -42,6 +42,8 @@ public sealed partial class SettingsViewModel : ModelViewModel
         _ => string.Format(CultureInfo.CurrentCulture, Text.SettingsSupportRuns, runs),
     }).ToList();
 
+    public static IReadOnlyList<string> BackupOrderLabels => [.. DestinationOrders.All.Select(order => order.Label())];
+
     public static IReadOnlyList<string> RunAnywayLabels =>
         [Text.SettingsRunAnywayNever, .. BackupConditions.RunAnywayChoices.Select(days => days == 1 ? Text.SettingsRunAnywayOneDay : string.Format(CultureInfo.CurrentCulture, Text.SettingsRunAnywayDays, days))];
 
@@ -116,7 +118,21 @@ public sealed partial class SettingsViewModel : ModelViewModel
 
     public string UnlinkHint => Model.HasSession && Model.Config.S3 is not null ? Text.SettingsUnlinkHintBoth : BacksUpOnlyToS3 ? Text.SettingsUnlinkHintStorage : Text.SettingsUnlinkHint;
 
-    public string BandwidthNote => Model.HasBothDestinations ? Text.SettingsBandwidthBoth : Text.SettingsBandwidthNextBackup;
+    public bool ShowsBackupOrder => Model.HasBothDestinations;
+
+    public int BackupOrderIndex
+    {
+        get => DestinationOrders.All.ToList().IndexOf(Model.Config.BackupOrder);
+        set
+        {
+            if (value < 0 || value == BackupOrderIndex) return;
+            Model.SetDestinationOrder(DestinationOrders.All[value]);
+        }
+    }
+
+    public string BandwidthNote => !Model.HasBothDestinations ? Text.SettingsBandwidthNextBackup
+        : Model.Config.BackupOrder.IsSequential() ? Text.SettingsBandwidthOneAfterAnother
+        : Text.SettingsBandwidthBoth;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasStorageError))]

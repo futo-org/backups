@@ -1827,6 +1827,58 @@ public class AppModelTests
     }
 
     [Fact]
+    public async Task OneAfterAnotherShowsTheCurrentDestinationAndWhichWaits()
+    {
+        var world = new World(s3: EngineFixture.S3Storage, both: true);
+        var running = new TaskCompletionSource<RunRecord>();
+        world.Engine.Backup = _ => running.Task;
+        var model = await world.SignedInAsync();
+        model.BackUpNow();
+
+        world.Engine.Activities!(BackupDestination.S3, new EngineActivity.Waiting());
+        world.Engine.Activities!(BackupDestination.Futo, new EngineActivity.Preparing());
+        world.Engine.Activities!(BackupDestination.Futo, new EngineActivity.BackingUp(new BackupProgress(0.4), new UploadSpeed(1000)));
+
+        Assert.Equal(ActivityPhase.BackingUp, model.Activity);
+        Assert.Equal(0.4, model.Progress?.PercentDone);
+        Assert.Equal([BackupDestination.S3], model.WaitingDestinations);
+        Assert.Equal([BackupDestination.Futo], model.DestinationProgress.Keys);
+
+        world.Engine.Activities!(BackupDestination.Futo, new EngineActivity.Pruning());
+        world.Engine.Activities!(BackupDestination.S3, new EngineActivity.Preparing());
+
+        Assert.Equal(ActivityPhase.Preparing, model.Activity);
+        Assert.Null(model.Progress);
+        Assert.Null(model.Speed);
+        Assert.Empty(model.WaitingDestinations);
+        Assert.Empty(model.DestinationProgress);
+
+        world.Engine.Activities!(BackupDestination.S3, new EngineActivity.BackingUp(new BackupProgress(0.1), null));
+
+        Assert.Equal(0.1, model.Progress?.PercentDone);
+        Assert.Equal([BackupDestination.S3], model.DestinationProgress.Keys);
+        running.SetResult(new RunRecord { Status = BackupStatus.Complete });
+        await Task.Yield();
+
+        Assert.Empty(model.WaitingDestinations);
+    }
+
+    [Fact]
+    public async Task TheBackupOrderIsSavedOnlyWhenItChanges()
+    {
+        var world = new World(s3: EngineFixture.S3Storage, both: true);
+        var model = await world.SignedInAsync();
+
+        model.SetDestinationOrder(DestinationOrder.FutoFirst);
+
+        Assert.Null(model.Config.DestinationOrder);
+
+        model.SetDestinationOrder(DestinationOrder.Together);
+
+        Assert.Equal(DestinationOrder.Together, model.Config.DestinationOrder);
+    }
+
+    [Fact]
     public async Task SigningOutKeepsS3BackupsRunning()
     {
         var world = new World(s3: EngineFixture.S3Storage, both: true);

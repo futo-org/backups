@@ -741,6 +741,7 @@ public sealed partial class AppModel
         UpdateConfig(config => config with { ActiveRunStartedAt = DateTimeOffset.Now });
         var destinations = Destinations;
         DestinationProgress = new Dictionary<BackupDestination, BackupProgress>();
+        WaitingDestinations = [];
         destinationActivities.Clear();
         if (scheduled && destinations.Contains(BackupDestination.Futo))
         {
@@ -1393,6 +1394,7 @@ public sealed partial class AppModel
         SetupDestination = BackupDestination.Futo;
         BrowseDestination = BackupDestination.Futo;
         DestinationProgress = new Dictionary<BackupDestination, BackupProgress>();
+        WaitingDestinations = [];
         RecomputeNextRun();
         ResetAnnouncements();
     }
@@ -1413,6 +1415,7 @@ public sealed partial class AppModel
         Speed = null;
         Restore = null;
         DestinationProgress = new Dictionary<BackupDestination, BackupProgress>();
+        WaitingDestinations = [];
         destinationActivities.Clear();
         operation = null;
         operationTask = null;
@@ -1433,8 +1436,24 @@ public sealed partial class AppModel
     private void Show(BackupDestination destination, EngineActivity activity, int generation)
     {
         if (operationTask is null || generation != sessionGeneration) return;
-        destinationActivities[destination] = activity;
-        Show(BackupActivity.Combined(destinationActivities), generation);
+        if (activity is EngineActivity.Waiting)
+        {
+            destinationActivities.Remove(destination);
+            WaitingDestinations = [.. WaitingDestinations.Where(waiting => waiting != destination), destination];
+        }
+        else
+        {
+            if (WaitingDestinations.Contains(destination))
+            {
+                destinationActivities.Clear();
+                Progress = null;
+                WaitingDestinations = [.. WaitingDestinations.Where(waiting => waiting != destination)];
+            }
+
+            destinationActivities[destination] = activity;
+            Show(BackupActivity.Combined(destinationActivities), generation);
+        }
+
         DestinationProgress = destinationActivities
             .Where(pair => pair.Value is EngineActivity.BackingUp)
             .ToDictionary(pair => pair.Key, pair => ((EngineActivity.BackingUp)pair.Value).Progress);

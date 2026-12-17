@@ -56,6 +56,7 @@
   <data name="DestinationFailed" xml:space="preserve"><value>Failed {0}</value><comment>{0} is a relative time, such as 5 minutes ago.</comment></data>
   <data name="DestinationLabelled" xml:space="preserve"><value>{0}: {1}</value><comment>{0} is where backups go, such as FUTO Backups or Your own S3 storage. {1} is a message about it.</comment></data>
   <data name="DestinationNotBackedUp" xml:space="preserve"><value>Not backed up yet</value></data>
+  <data name="DestinationThen" xml:space="preserve"><value>Then: {0}</value><comment>Shown while a backup runs, naming the place that backs up after the current one. {0} is where backups go, such as FUTO Backups or Your own S3 storage.</comment></data>
   <data name="ErrorAlreadyExcluded" xml:space="preserve"><value>That is already excluded.</value><comment>Shown when the user adds an exclusion that is already in the list.</comment></data>
   <data name="ErrorAlreadyHasBackup" xml:space="preserve"><value>This PC already has a backup.</value></data>
   <data name="ErrorAlreadyHasRecoveryKey" xml:space="preserve"><value>This PC already has a recovery key.</value></data>
@@ -524,9 +525,15 @@
   <data name="SettingsBackupName" xml:space="preserve"><value>Backup name</value><comment>Setting title. The name of this PC's backup.</comment></data>
   <data name="SettingsBackupNameHint" xml:space="preserve"><value>Shown on the FUTO Backups dashboard.</value><comment>Description under Backup name.</comment></data>
   <data name="SettingsBackupNameRequired" xml:space="preserve"><value>Enter a backup name.</value><comment>Error when the backup name is empty.</comment></data>
+  <data name="SettingsBackupOrder" xml:space="preserve"><value>Back up</value><comment>Setting title. Whether this PC backs up to each place one after another or to both at the same time.</comment></data>
+  <data name="SettingsBackupOrderFutoFirst" xml:space="preserve"><value>FUTO Backups first, then your own S3 storage</value><comment>Choice in the Back up setting.</comment></data>
+  <data name="SettingsBackupOrderHint" xml:space="preserve"><value>One after another uses your full upload speed for each.</value><comment>Caption under the Back up setting.</comment></data>
+  <data name="SettingsBackupOrderS3First" xml:space="preserve"><value>Your own S3 storage first, then FUTO Backups</value><comment>Choice in the Back up setting.</comment></data>
+  <data name="SettingsBackupOrderTogether" xml:space="preserve"><value>Both at the same time</value><comment>Choice in the Back up setting.</comment></data>
   <data name="SettingsBandwidth" xml:space="preserve"><value>Bandwidth</value><comment>Section heading.</comment></data>
   <data name="SettingsBandwidthBoth" xml:space="preserve"><value>Each place gets half of the limit while both back up. Changes to your own S3 storage apply from the next backup.</value></data>
   <data name="SettingsBandwidthNextBackup" xml:space="preserve"><value>Changes apply from the next backup.</value><comment>Note under the upload limit when backups go to the user&apos;s own S3 storage.</comment></data>
+  <data name="SettingsBandwidthOneAfterAnother" xml:space="preserve"><value>Changes to your own S3 storage apply from the next backup.</value><comment>Note under the upload limit when this PC backs up to both places one after another.</comment></data>
   <data name="SettingsChangeKeyButton" xml:space="preserve"><value>Change Key</value><comment>Button in a dialog that changes the recovery key. Verb.</comment></data>
   <data name="SettingsChangeKeyChangedComplete" xml:space="preserve"><value>This PC's backup now uses your new key. The old key no longer opens it.</value></data>
   <data name="SettingsChangeKeyChangedPending" xml:space="preserve"><value>This PC's backup now uses your new key. The old key will stop working after the next backup.</value></data>

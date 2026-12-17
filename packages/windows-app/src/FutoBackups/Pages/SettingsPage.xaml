@@ -104,6 +104,13 @@
                 </controls:SettingRow>
                 <TextBlock Text="{x:Bind ViewModel.StorageError, Mode=OneWay}" Style="{StaticResource InlineErrorStyle}" AutomationProperties.LiveSetting="Assertive" Visibility="{x:Bind ViewModel.HasStorageError, Mode=OneWay}" />
                 <TextBlock Text="{x:Bind s:Text.StorageEachKeepsOwn}" Style="{StaticResource SecondaryTextStyle}" Margin="2,0,0,4" />
+                <controls:SettingRow Glyph="{x:Bind i:Icons.Sync}" Header="{x:Bind s:Text.SettingsBackupOrder}" Description="{x:Bind s:Text.SettingsBackupOrderHint}" Visibility="{x:Bind ViewModel.ShowsBackupOrder, Mode=OneWay}">
+                    <RadioButtons
+                        ItemsSource="{x:Bind vm:SettingsViewModel.BackupOrderLabels}"
+                        SelectedIndex="{x:Bind ViewModel.BackupOrderIndex, Mode=TwoWay}"
+                        IsEnabled="{x:Bind ViewModel.CanChangeStorage, Mode=OneWay}"
+                        AutomationProperties.Name="{x:Bind s:Text.SettingsBackupOrder}" />
+                </controls:SettingRow>
                 <controls:SettingRow Glyph="{x:Bind i:Icons.Rename}" Header="{x:Bind s:Text.SettingsBackupName}" Description="{x:Bind s:Text.SettingsBackupNameHint}">
                     <TextBox
                         Text="{x:Bind ViewModel.Name.Draft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"

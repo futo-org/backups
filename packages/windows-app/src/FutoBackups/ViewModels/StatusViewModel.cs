@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 using CommunityToolkit.Mvvm.Input;
 
@@ -94,8 +94,11 @@ public sealed partial class StatusViewModel(AppModel model) : ModelViewModel(mod
 
     public string? SidebarProgress => HasProgress ? ProgressText : null;
 
-    public string DestinationProgressText => Model.DestinationProgress.Count > 1
-        ? string.Join(", ", Model.DestinationProgress.OrderBy(pair => pair.Key).Select(pair => string.Format(CultureInfo.CurrentCulture, Text.DestinationLabelled, pair.Key.Title(), $"{(int)(pair.Value.PercentDone * 100)}%")))
+    public string DestinationProgressText => Model.DestinationProgress.Count > 0
+        ? string.Join(" · ", [
+            string.Join(", ", Model.DestinationProgress.OrderBy(pair => pair.Key).Select(pair => string.Format(CultureInfo.CurrentCulture, Text.DestinationLabelled, pair.Key.Title(), $"{(int)(pair.Value.PercentDone * 100)}%"))),
+            .. Model.WaitingDestinations.Select(waiting => string.Format(CultureInfo.CurrentCulture, Text.DestinationThen, waiting.Title())),
+        ])
         : string.Empty;
 
     public bool HasDestinationProgress => DestinationProgressText.Length > 0;

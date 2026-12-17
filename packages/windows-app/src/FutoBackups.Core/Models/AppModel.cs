@@ -290,6 +290,8 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     [ObservableProperty] public partial IReadOnlyDictionary<BackupDestination, BackupProgress> DestinationProgress { get; private set; } = new Dictionary<BackupDestination, BackupProgress>();
 
+    [ObservableProperty] public partial IReadOnlyList<BackupDestination> WaitingDestinations { get; private set; } = [];
+
     public IReadOnlyList<BackupDestination> Destinations => Config.Destinations(HasSession);
 
     public bool HasDestinations => Destinations.Count > 0;

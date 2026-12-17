@@ -3,7 +3,7 @@
 Native Windows client for FUTO Backups (alpha): a WinUI 3 app that signs in with the device flow and backs up chosen
 folders with the bundled FUTO restic through the bundled restic-proxy, on a schedule. It can also back up straight to the
 user's own S3-compatible bucket, alongside FUTO Backups or without signing in; each run backs up to every place that is
-on at once. It mirrors `packages/macos-app`.
+on, one after another (FUTO Backups first by default) or at the same time. It mirrors `packages/macos-app`.
 
 ## Zero comments
 

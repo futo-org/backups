@@ -93,6 +93,8 @@ public enum FinishingStep
 
 public abstract record EngineActivity
 {
+    public sealed record Waiting : EngineActivity;
+
     public sealed record Preparing : EngineActivity;
 
     public sealed record BackingUp(BackupProgress Progress, UploadSpeed? Speed) : EngineActivity;

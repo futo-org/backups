@@ -127,6 +127,7 @@ public sealed record AppConfig
     [JsonPropertyName("s3")] public S3Storage? S3 { get; init; }
     [JsonPropertyName("s3Repository")] public DestinationState? S3Repository { get; init; }
     [JsonPropertyName("offersOtherDestination")] public bool? OffersOtherDestination { get; init; }
+    [JsonPropertyName("destinationOrder")] public DestinationOrder? DestinationOrder { get; init; }
 
     [JsonIgnore] public BackupDestination Target { get; init; }
 
@@ -141,6 +142,8 @@ public sealed record AppConfig
     [JsonIgnore] public BackupConditions BackupConditions => Conditions ?? BackupConditions.None;
 
     [JsonIgnore] public bool KeepsAwake => KeepAwake ?? true;
+
+    [JsonIgnore] public DestinationOrder BackupOrder => DestinationOrder ?? State.DestinationOrder.FutoFirst;
 
     [JsonIgnore] public bool IsWriteOnce => !UsesS3 && (WriteOnce ?? false);
 

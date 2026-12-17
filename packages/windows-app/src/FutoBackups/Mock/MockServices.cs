@@ -197,7 +197,7 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
         IsRunning = true;
         try
         {
-            var records = await Task.WhenAll(destinations.Select(async destination =>
+            async Task<DestinationRun> Simulate(BackupDestination destination)
             {
                 var view = config.For(destination);
                 try
@@ -211,7 +211,23 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
                 {
                     return new DestinationRun(destination, new RunRecord { StartedAt = DateTimeOffset.Now, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Failed, Message = ErrorMessage.Text(error, view.DestinationDisplayName) });
                 }
-            }));
+            }
+
+            if (!config.BackupOrder.IsSequential() || destinations.Count < 2) return new BackupRun(await Task.WhenAll(destinations.Select(Simulate)));
+            var ordered = config.BackupOrder.Arrange(destinations);
+            foreach (var waiting in ordered.Skip(1))
+            {
+                onActivity(waiting, new EngineActivity.Waiting());
+            }
+
+            var records = new List<DestinationRun>();
+            foreach (var destination in ordered)
+            {
+                records.Add(cancellation.IsCancellationRequested
+                    ? new DestinationRun(destination, new RunRecord { StartedAt = DateTimeOffset.Now, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Cancelled })
+                    : await Simulate(destination));
+            }
+
             return new BackupRun(records);
         }
         finally

@@ -175,7 +175,7 @@ public static class ActivityPhases
 {
     public static ActivityPhase Phase(this EngineActivity activity) => activity switch
     {
-        EngineActivity.Preparing => ActivityPhase.Preparing,
+        EngineActivity.Waiting or EngineActivity.Preparing => ActivityPhase.Preparing,
         EngineActivity.BackingUp => ActivityPhase.BackingUp,
         EngineActivity.Finishing => ActivityPhase.Finishing,
         EngineActivity.Pruning => ActivityPhase.Pruning,
