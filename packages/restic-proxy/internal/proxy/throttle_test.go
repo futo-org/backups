@@ -1,8 +1,9 @@
 package proxy
 
 import (
-	"bytes"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -59,18 +60,117 @@ func TestThrottle_AppliesOnlyOutsideTheQuietHours(t *testing.T) {
 	}
 }
 
-func TestPace_LeavesTheBodyAloneWithoutALimit(t *testing.T) {
-	body := io.NopCloser(bytes.NewReader([]byte("payload")))
+func TestServeHTTP_SlowsAnUploadInFlightWhenALimitIsSet(t *testing.T) {
+	const bytesPerSec = 200_000
+	const head = 2 * copyBufferSize
+	const rest = 6 * copyBufferSize
 
-	if pace(t.Context(), body, throttled(t, 0, "")) != body {
-		t.Error("expected an unthrottled body to be passed through untouched")
+	received := make(chan int64, 1)
+	backend := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		read, _ := io.Copy(io.Discard, request.Body)
+		received <- read
+		writer.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(backend.Close)
+
+	handler, proxy := newProxy(t, newAPI(t, backend.URL, http.StatusCreated, nil))
+	body, writer := io.Pipe()
+	t.Cleanup(func() { _ = writer.Close() })
+	statuses := uploadInBackground(proxy, body)
+
+	if _, err := writer.Write(make([]byte, head)); err != nil {
+		t.Fatalf("write before the limit: %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for handler.Uploaded() < head {
+		if time.Now().After(deadline) {
+			t.Fatalf("the proxy read only %d bytes of the upload before the limit, expected %d", handler.Uploaded(), head)
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	if err := handler.Throttle(bytesPerSec, ""); err != nil {
+		t.Fatalf("throttle: %v", err)
+	}
+	burst := handler.throttle.Load().limiter.Burst()
+	expected := time.Duration(rest-burst-copyBufferSize) * time.Second / bytesPerSec
+
+	started := time.Now()
+	go func() {
+		_, _ = writer.Write(make([]byte, rest))
+		_ = writer.Close()
+	}()
+	status := <-statuses
+	elapsed := time.Since(started)
+
+	if status != http.StatusOK {
+		t.Fatalf("expected 200, got %d", status)
+	}
+	if read := <-received; read != head+rest {
+		t.Fatalf("expected the backend to receive %d bytes, got %d", head+rest, read)
+	}
+	if elapsed < expected*8/10 {
+		t.Errorf("expected the new limit to pace the rest of the upload for about %s, took %s", expected, elapsed)
 	}
 }
 
-func TestPace_LeavesTheBodyAloneInsideTheQuietHours(t *testing.T) {
-	body := io.NopCloser(bytes.NewReader([]byte("payload")))
+func TestServeHTTP_ReleasesAWaitingUploadWhenTheLimitIsLifted(t *testing.T) {
+	const head = copyBufferSize
+	const rest = 4 * copyBufferSize
 
-	if pace(t.Context(), body, throttled(t, 1024, "00:00-00:00")) != body {
-		t.Error("expected a body inside the quiet hours to be passed through untouched")
+	received := make(chan int64, 1)
+	backend := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		read, _ := io.Copy(io.Discard, request.Body)
+		received <- read
+		writer.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(backend.Close)
+
+	handler, proxy := newProxy(t, newAPI(t, backend.URL, http.StatusCreated, nil))
+	body, writer := io.Pipe()
+	t.Cleanup(func() { _ = writer.Close() })
+	statuses := uploadInBackground(proxy, body)
+
+	if _, err := writer.Write(make([]byte, head)); err != nil {
+		t.Fatalf("write before the limit: %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for handler.Uploaded() < head {
+		if time.Now().After(deadline) {
+			t.Fatalf("the proxy read only %d bytes of the upload before the limit, expected %d", handler.Uploaded(), head)
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	if err := handler.Throttle(1024, ""); err != nil {
+		t.Fatalf("throttle: %v", err)
+	}
+	limit := handler.throttle.Load()
+	go func() {
+		_, _ = writer.Write(make([]byte, rest))
+		_ = writer.Close()
+	}()
+
+	for limit.limiter.Tokens() >= 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("expected the upload past the burst to wait for the limiter")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	if err := handler.Throttle(0, ""); err != nil {
+		t.Fatalf("lift the throttle: %v", err)
+	}
+
+	select {
+	case status := <-statuses:
+		if status != http.StatusOK {
+			t.Fatalf("expected 200, got %d", status)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected lifting the limit to let the waiting upload finish within two seconds")
+	}
+	if read := <-received; read != head+rest {
+		t.Errorf("expected the backend to receive %d bytes, got %d", head+rest, read)
 	}
 }
