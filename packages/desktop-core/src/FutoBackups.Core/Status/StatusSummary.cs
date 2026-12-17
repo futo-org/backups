@@ -68,7 +68,8 @@ public sealed record StatusInput(
     string? AttentionMessage = null,
     bool MissingOnService = false,
     string? MissingHelper = null,
-    DateTimeOffset? NextRun = null);
+    DateTimeOffset? NextRun = null,
+    string? SessionUnavailable = null);
 
 public sealed record StatusSummary(
     string Title,
@@ -105,6 +106,11 @@ public sealed record StatusSummary(
         if (input.MissingHelper is { } missingHelper)
         {
             return new(Text.StatusCannotBackUp, missingHelper, StatusIcon.Cross, StatusTint.Critical, StatusAction.None, NeedsAttention: true);
+        }
+
+        if (input.SessionUnavailable is { } sessionUnavailable)
+        {
+            return new(Text.StatusCannotBackUp, sessionUnavailable, StatusIcon.Cross, StatusTint.Critical, StatusAction.None, NeedsAttention: true);
         }
 
         if (input.SignedOut)

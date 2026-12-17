@@ -2,14 +2,15 @@ using FutoBackups.Core;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
+using FutoBackups.Core.Strings;
 using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Tests.Status;
 
 public class StatusSummaryTests
 {
-    private static StatusInput Input(ActivityPhase? activity = null, RunRecord? lastRun = null, bool paused = false, bool signedOut = false, bool missingKey = false, string[]? folders = null, bool cancelling = false, BackupProgress? progress = null) =>
-        new(activity, cancelling, progress, null, folders ?? [@"C:\Users\test\Documents"], lastRun, paused, signedOut, missingKey, "48 GB");
+    private static StatusInput Input(ActivityPhase? activity = null, RunRecord? lastRun = null, bool paused = false, bool signedOut = false, bool missingKey = false, string[]? folders = null, bool cancelling = false, BackupProgress? progress = null, string? sessionUnavailable = null) =>
+        new(activity, cancelling, progress, null, folders ?? [@"C:\Users\test\Documents"], lastRun, paused, signedOut, missingKey, "48 GB", SessionUnavailable: sessionUnavailable);
 
     private static RunRecord Run(BackupStatus status, string? message = null) =>
         new() { StartedAt = DateTimeOffset.Now.AddMinutes(-20), FinishedAt = DateTimeOffset.Now.AddMinutes(-10), Status = status, Message = message };
@@ -158,5 +159,37 @@ public class StatusSummaryTests
         var subtitle = StatusSummary.For(Input(lastRun: Run(BackupStatus.Failed, "Disk full")) with { NextRun = DateTimeOffset.Now.AddHours(1) }).Subtitle;
 
         Assert.DoesNotContain("try again", subtitle);
+    }
+
+    [Fact]
+    public void ASignedOutPcSaysSoInsteadOfItsLastBackup()
+    {
+        var summary = StatusSummary.For(Input(lastRun: Run(BackupStatus.Complete), signedOut: true));
+
+        Assert.Equal(new StatusSummary(Text.StatusSignedOut, Text.StatusSignedOutSubtitle, StatusIcon.Person, StatusTint.Critical, StatusAction.SignIn, NeedsAttention: true), summary);
+    }
+
+    [Fact]
+    public void AMissingRecoveryKeySaysSoInsteadOfTheLastBackup()
+    {
+        var summary = StatusSummary.For(Input(lastRun: Run(BackupStatus.Complete), missingKey: true));
+
+        Assert.Equal(new StatusSummary(Text.KeyMissingTitle, Text.KeyMissingSubtitle, StatusIcon.Key, StatusTint.Critical, StatusAction.EnterRecoveryKey, NeedsAttention: true), summary);
+    }
+
+    [Fact]
+    public void ASignInThatCannotBeReadMeansBackupsCannotRun()
+    {
+        var summary = StatusSummary.For(Input(lastRun: Run(BackupStatus.Complete), sessionUnavailable: "The keyring is locked."));
+
+        Assert.Equal(new StatusSummary(Text.StatusCannotBackUp, "The keyring is locked.", StatusIcon.Cross, StatusTint.Critical, StatusAction.None, NeedsAttention: true), summary);
+    }
+
+    [Fact]
+    public void SigningInComesBeforeTheRecoveryKeyAndAReadableSignInBeforeBoth()
+    {
+        Assert.Equal(StatusAction.SignIn, StatusSummary.For(Input(lastRun: Run(BackupStatus.Complete), signedOut: true, missingKey: true)).Action);
+        Assert.Equal(Text.StatusCannotBackUp, StatusSummary.For(Input(lastRun: Run(BackupStatus.Complete), signedOut: true, missingKey: true, sessionUnavailable: "locked")).Title);
+        Assert.Equal(StatusAction.Cancel, StatusSummary.For(Input(ActivityPhase.BackingUp, signedOut: true)).Action);
     }
 }

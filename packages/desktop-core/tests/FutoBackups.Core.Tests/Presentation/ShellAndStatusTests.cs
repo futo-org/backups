@@ -1,8 +1,11 @@
+using FutoBackups.Core.Api;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Status;
+using FutoBackups.Core.Strings;
 using FutoBackups.Core.Tests.Models;
 using FutoBackups.Presentation;
 using FutoBackups.Presentation.ViewModels;
+using FutoBackups.YuccaApi;
 
 namespace FutoBackups.Core.Tests.Presentation;
 
@@ -113,5 +116,25 @@ public class ShellAndStatusTests
         Assert.IsType<RecoveryKeyStep.ImportKey>(model.RecoveryKeyStep);
         Assert.False(shell.IsKeyEntryOverMain);
         Assert.True(shell.ShowsFlowPage);
+    }
+
+    [Fact]
+    public async Task TheTrayNamesAnExpiredSessionAndAsksASignedOutPcToSignIn()
+    {
+        var world = new AppWorld();
+        world.Account.Me = () => Task.FromException<AuthInfo>(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
+        var expired = world.Model();
+        await expired.StartAsync();
+        using var expiredStatus = new StatusViewModel(expired, new FakeDialogs(), new FakeShell());
+        var signedOut = await new AppWorld().SignedInAsync();
+        using var signedOutStatus = new StatusViewModel(signedOut, new FakeDialogs(), new FakeShell());
+
+        signedOut.Logout();
+
+        Assert.Equal((Text.StatusSignedOut, Text.StatusSignedOutSubtitle), (expiredStatus.CompactTitle, expiredStatus.CompactSubtitle));
+        Assert.Equal((Text.CommonNotSignedIn, Text.TraySignInHint), (signedOutStatus.CompactTitle, signedOutStatus.CompactSubtitle));
+        Assert.True(expiredStatus.ShowsSignInAction);
+        Assert.False(expiredStatus.CanBackUp);
+        Assert.False(signedOutStatus.CanBackUp);
     }
 }
