@@ -147,7 +147,10 @@ public sealed partial class OverviewViewModel(AppModel model) : ModelViewModel(m
 
     private IEnumerable<RunRecord> LastRuns => Model.Destinations.DefaultIfEmpty(BackupDestination.Futo).Select(Model.Config.LastRunFor).OfType<RunRecord>();
 
-    public BackupWarnings? Warnings => Model.Activity is null && LastRuns.FirstOrDefault(run => run is { Status: BackupStatus.Warn, Warnings.Total: > 0 }) is { Warnings: { } warnings } ? warnings : null;
+    public BackupWarnings? Warnings =>
+        Model.Activity is null && LastRuns.Where(run => run is { Status: BackupStatus.Warn, Warnings.Total: > 0 }).Select(run => run.Warnings!).ToList() is { Count: > 0 } all
+            ? BackupWarnings.Merging(all)
+            : null;
 
     public bool HasWarnings => Warnings is not null;
 

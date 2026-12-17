@@ -231,8 +231,18 @@ public sealed partial class BackupEngine : IBackupEngine
         try
         {
             var throttle = config.Throttle.SharedBy(shares);
-            Task<RunRecord> Run(BackupDestination destination) =>
-                BackupDestinationAsync(config.For(destination) with { Throttle = throttle }, masterKey, cloudOnlyScan, activity => onActivity(destination, activity), cancellation);
+            async Task<RunRecord> Run(BackupDestination destination)
+            {
+                try
+                {
+                    return await BackupDestinationAsync(config.For(destination) with { Throttle = throttle }, masterKey, cloudOnlyScan, activity => onActivity(destination, activity), cancellation);
+                }
+                finally
+                {
+                    onActivity(destination, new EngineActivity.Done());
+                }
+            }
+
             if (!sequential)
             {
                 return new BackupRun(await Task.WhenAll(destinations.Select(async destination => new DestinationRun(destination, await Run(destination)))));

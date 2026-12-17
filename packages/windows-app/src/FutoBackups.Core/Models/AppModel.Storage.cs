@@ -58,6 +58,11 @@ public sealed partial class AppModel
 
         var source = SnapshotSource;
         var previousRepository = Config.S3Repository?.RepositoryId;
+        if (Config.S3?.DestinationKey != storage.DestinationKey)
+        {
+            sessionGeneration++;
+        }
+
         UpdateConfig(config => config.UsingS3Storage(storage));
         if (Config.S3Repository?.RepositoryId != previousRepository && SnapshotSource == BackupDestination.S3)
         {

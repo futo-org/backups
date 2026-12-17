@@ -59,6 +59,19 @@ public class S3StorageTests
         Assert.Equal(string.Empty, root.ListPrefix);
     }
 
+    [Theory]
+    [InlineData("a#b", "s3:https://s3.example.com/bucket/a%23b/repo-1")]
+    [InlineData("a?b/c", "s3:https://s3.example.com/bucket/a%3Fb/c/repo-1")]
+    [InlineData("a%2Fb", "s3:https://s3.example.com/bucket/a%252Fb/repo-1")]
+    public void ResticDecodesTheRepositoryPathBackToTheFolderTheAppWritesTo(string prefix, string expected)
+    {
+        var storage = Storage with { Prefix = prefix };
+
+        Assert.Equal(expected, storage.ResticRepository("repo-1"));
+        Assert.Equal($"{prefix}/repo-1/", storage.RepositoryPrefix("repo-1"));
+        Assert.Equal($"s3:https://s3.example.com/bucket/{prefix}", storage.DestinationKey);
+    }
+
     [Fact]
     public void AnS3ContextPassesKeysInTheEnvironmentAndUsesS3Options()
     {

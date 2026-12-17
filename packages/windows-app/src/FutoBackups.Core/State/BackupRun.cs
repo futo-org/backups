@@ -24,7 +24,7 @@ public sealed record BackupRun(IReadOnlyList<DestinationRun> Destinations)
             if (Destinations.Count == 1) return Destinations[0].Record;
             var worst = Destinations.OrderByDescending(run => BackupStatuses.Severity(run.Record.Status)).First().Record;
             var problems = Destinations
-                .Where(run => run.Record is { Status: BackupStatus.Failed or BackupStatus.Warn, Message: not null })
+                .Where(run => run.Record is { Status: BackupStatus.Failed or BackupStatus.Warn or BackupStatus.Complete, Message.Length: > 0 })
                 .Select(run => string.Format(CultureInfo.CurrentCulture, Text.DestinationLabelled, run.Destination.Title(), run.Record.Message))
                 .ToList();
             return worst with

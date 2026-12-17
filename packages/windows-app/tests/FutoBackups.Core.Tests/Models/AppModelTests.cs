@@ -82,10 +82,12 @@ public class AppModelTests
 
         public IReadOnlyList<Snapshot> SnapshotList { get; set; } = [];
 
+        public Func<AppConfig, Task<IReadOnlyList<Snapshot>>>? SnapshotsFor { get; set; }
+
         public Task<IReadOnlyList<Snapshot>> SnapshotsAsync(AppConfig config, CancellationToken cancellation = default)
         {
             SnapshotRepositories.Add(config.RepositoryId);
-            return Task.FromResult(SnapshotList);
+            return SnapshotsFor?.Invoke(config) ?? Task.FromResult(SnapshotList);
         }
 
         public Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(AppConfig config, string snapshotId, string path, CancellationToken cancellation = default) => throw new NotSupportedException();
@@ -1827,6 +1829,47 @@ public class AppModelTests
     }
 
     [Fact]
+    public async Task ADestinationThatFinishedStopsShowingWhileTheOtherStillBacksUp()
+    {
+        var world = new World(s3: EngineFixture.S3Storage, both: true);
+        var running = new TaskCompletionSource<RunRecord>();
+        world.Engine.Backup = _ => running.Task;
+        var model = await world.SignedInAsync();
+        model.BackUpNow();
+
+        world.Engine.Activities!(BackupDestination.Futo, new EngineActivity.BackingUp(new BackupProgress(0.3), new UploadSpeed(1000)));
+        world.Engine.Activities!(BackupDestination.S3, new EngineActivity.BackingUp(new BackupProgress(0.6), null));
+        world.Engine.Activities!(BackupDestination.Futo, new EngineActivity.Done());
+
+        Assert.Equal(ActivityPhase.BackingUp, model.Activity);
+        Assert.Equal(0.6, model.Progress?.PercentDone);
+        Assert.Null(model.Speed);
+        Assert.Equal([BackupDestination.S3], model.DestinationProgress.Keys);
+
+        running.SetResult(new RunRecord { Status = BackupStatus.Complete });
+    }
+
+    [Fact]
+    public async Task ADestinationThatFinishedStopsShowingWhileTheOtherStillTidiesUp()
+    {
+        var world = new World(s3: EngineFixture.S3Storage, both: true);
+        var running = new TaskCompletionSource<RunRecord>();
+        world.Engine.Backup = _ => running.Task;
+        var model = await world.SignedInAsync();
+        model.BackUpNow();
+
+        world.Engine.Activities!(BackupDestination.Futo, new EngineActivity.BackingUp(new BackupProgress(0.3), null));
+        world.Engine.Activities!(BackupDestination.S3, new EngineActivity.BackingUp(new BackupProgress(0.6), null));
+        world.Engine.Activities!(BackupDestination.Futo, new EngineActivity.Pruning());
+        world.Engine.Activities!(BackupDestination.S3, new EngineActivity.Done());
+
+        Assert.Equal(ActivityPhase.Pruning, model.Activity);
+        Assert.Null(model.Progress);
+        Assert.Empty(model.DestinationProgress);
+        running.SetResult(new RunRecord { Status = BackupStatus.Complete });
+    }
+
+    [Fact]
     public async Task OneAfterAnotherShowsTheCurrentDestinationAndWhichWaits()
     {
         var world = new World(s3: EngineFixture.S3Storage, both: true);
@@ -2082,6 +2125,48 @@ public class AppModelTests
         Assert.True(model.SignedIn);
         Assert.Equal(S3RepositoryId, model.Config.S3Repository?.RepositoryId);
         Assert.Equal(2, world.Engine.SetUps);
+    }
+
+    [Fact]
+    public async Task MovingS3StorageDropsSnapshotsStillLoadingFromTheOldPlace()
+    {
+        var world = new World(s3: EngineFixture.S3Storage, signedIn: false);
+        world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.Ready(S3RepositoryId));
+        var model = await world.SignedInAsync();
+        var moved = EngineFixture.S3Storage with { Bucket = "moved" };
+        var fromOldPlace = new TaskCompletionSource<IReadOnlyList<Snapshot>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fromNewPlace = Snapshot with { Id = "snap-2", ShortId = "snap-2" };
+        world.Engine.SnapshotsFor = config => config.S3?.Bucket == moved.Bucket ? Task.FromResult<IReadOnlyList<Snapshot>>([fromNewPlace]) : fromOldPlace.Task;
+        var refreshing = model.RefreshSnapshotsAsync();
+
+        Assert.Null(model.UseS3Storage(Draft(moved, " ")));
+        await model.RefreshSnapshotsAsync();
+        fromOldPlace.SetResult([Snapshot]);
+        await refreshing;
+
+        Assert.Equal(S3RepositoryId, model.Config.S3Repository?.RepositoryId);
+        Assert.Equal([fromNewPlace], model.Snapshots);
+    }
+
+    [Fact]
+    public async Task ImportingTheKeyWhileSignedOutOfFutoChecksItAgainstTheS3Backup()
+    {
+        var world = new World(s3: EngineFixture.S3Storage, both: true, signedIn: false);
+        world.Engine.StoredKey = null;
+        world.Account.Secrets.Delete(SecretKey.MasterKey);
+        var checkedRepositories = new List<string>();
+        world.Engine.KeyOpens = (repositoryId, key) =>
+        {
+            checkedRepositories.Add(repositoryId);
+            return key == EngineFixture.MasterKey;
+        };
+        var model = await world.SignedInAsync();
+        Assert.True(model.IsRecoveringLostKey);
+
+        Assert.Null(await model.ImportRecoveryKeyAsync(EngineFixture.MasterKey));
+
+        Assert.Equal([S3RepositoryId], checkedRepositories);
+        Assert.True(model.HasMasterKey);
     }
 
     [Fact]

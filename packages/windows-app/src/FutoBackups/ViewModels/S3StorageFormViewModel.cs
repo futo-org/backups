@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -147,9 +149,9 @@ public sealed partial class S3StorageFormViewModel : ObservableObject
     [RelayCommand]
     private void Cancel() => cancel();
 
-    private void Edit(ref string field, string value)
+    private void Edit(ref string field, string value, [CallerMemberName] string? propertyName = null)
     {
-        if (!SetProperty(ref field, value) || loading) return;
+        if (!SetProperty(ref field, value, propertyName) || loading) return;
         checkedDraft = null;
         Error = null;
         Refresh();

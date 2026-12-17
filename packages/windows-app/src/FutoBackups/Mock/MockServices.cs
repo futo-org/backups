@@ -211,6 +211,10 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
                 {
                     return new DestinationRun(destination, new RunRecord { StartedAt = DateTimeOffset.Now, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Failed, Message = ErrorMessage.Text(error, view.DestinationDisplayName) });
                 }
+                finally
+                {
+                    onActivity(destination, new EngineActivity.Done());
+                }
             }
 
             if (!config.BackupOrder.IsSequential() || destinations.Count < 2) return new BackupRun(await Task.WhenAll(destinations.Select(Simulate)));

@@ -86,10 +86,20 @@ public sealed class S3CompatBucket(S3CompatTarget target, string name, HttpClien
             foreach (var key in keys)
             {
                 using var deleted = await SendAsync(HttpMethod.Delete, key, [], null, CancellationToken.None);
+                EnsureGone(deleted);
             }
         }
 
         using var response = await SendAsync(HttpMethod.Delete, null, [], null, CancellationToken.None);
+        EnsureGone(response);
+    }
+
+    private static void EnsureGone(HttpResponseMessage response)
+    {
+        if (response.StatusCode != System.Net.HttpStatusCode.NotFound)
+        {
+            response.EnsureSuccessStatusCode();
+        }
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string? key, IReadOnlyList<KeyValuePair<string, string>> query, byte[]? body, CancellationToken cancellation)

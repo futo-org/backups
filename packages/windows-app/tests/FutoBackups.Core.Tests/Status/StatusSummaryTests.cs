@@ -43,6 +43,18 @@ public class StatusSummaryTests
     }
 
     [Fact]
+    public void ATidyUpFailureAtOneDestinationShowsAsAWarningForTheWholeRun()
+    {
+        var run = new BackupRun([new DestinationRun(BackupDestination.Futo, Run(BackupStatus.Complete)), new DestinationRun(BackupDestination.S3, Run(BackupStatus.Complete, "Could not delete old snapshots: repository is locked"))]);
+
+        var summary = StatusSummary.For(Input(lastRun: run.Combined));
+
+        Assert.Equal("Backed up with warnings", summary.Title);
+        Assert.Equal("Your own S3 storage: Could not delete old snapshots: repository is locked", summary.Subtitle);
+        Assert.Equal(StatusTint.Caution, summary.Tint);
+    }
+
+    [Fact]
     public void ACompletedBackupWithoutAMessageStaysProtected()
     {
         var summary = StatusSummary.For(Input(lastRun: Run(BackupStatus.Complete, string.Empty)));

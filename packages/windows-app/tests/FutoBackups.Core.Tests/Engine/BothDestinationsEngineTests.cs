@@ -82,8 +82,18 @@ public class BothDestinationsEngineTests
     {
         var fixture = BothFixture(invocation => Task.FromResult(IsS3(invocation) ? new ResticResult(1, string.Empty, "Fatal: unable to open repository") : Success));
 
-        var run = await fixture.Engine.BackupAsync(Together, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
+        var finished = new List<BackupDestination>();
 
+        var run = await fixture.Engine.BackupAsync(Together, (destination, activity) =>
+        {
+            if (activity is not EngineActivity.Done) return;
+            lock (finished)
+            {
+                finished.Add(destination);
+            }
+        }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal([BackupDestination.Futo, BackupDestination.S3], finished.Order());
         var futo = run.For(BackupDestination.Futo)!;
         var s3 = run.For(BackupDestination.S3)!;
         Assert.Equal(BackupStatus.Complete, futo.Status);

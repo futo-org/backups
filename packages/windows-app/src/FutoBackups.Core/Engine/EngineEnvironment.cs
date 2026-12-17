@@ -103,6 +103,8 @@ public abstract record EngineActivity
 
     public sealed record Pruning : EngineActivity;
 
+    public sealed record Done : EngineActivity;
+
     public sealed record Restoring(RestoreStep Step) : EngineActivity;
 
     public sealed record ChangingRecoveryKey : EngineActivity;

@@ -534,6 +534,7 @@
   <data name="SettingsBandwidthBoth" xml:space="preserve"><value>Each place gets half of the limit while both back up. Changes to your own S3 storage apply from the next backup.</value></data>
   <data name="SettingsBandwidthNextBackup" xml:space="preserve"><value>Changes apply from the next backup.</value><comment>Note under the upload limit when backups go to the user&apos;s own S3 storage.</comment></data>
   <data name="SettingsBandwidthOneAfterAnother" xml:space="preserve"><value>Changes to your own S3 storage apply from the next backup.</value><comment>Note under the upload limit when this PC backs up to both places one after another.</comment></data>
+  <data name="SettingsBandwidthS3AtStart" xml:space="preserve"><value>Your own S3 storage uses the limit in effect when its backup starts.</value><comment>Note under the quiet hours when backups go to the user&apos;s own S3 storage, which cannot change its upload limit while a backup runs.</comment></data>
   <data name="SettingsChangeKeyButton" xml:space="preserve"><value>Change Key</value><comment>Button in a dialog that changes the recovery key. Verb.</comment></data>
   <data name="SettingsChangeKeyChangedComplete" xml:space="preserve"><value>This PC's backup now uses your new key. The old key no longer opens it.</value></data>
   <data name="SettingsChangeKeyChangedPending" xml:space="preserve"><value>This PC's backup now uses your new key. The old key will stop working after the next backup.</value></data>

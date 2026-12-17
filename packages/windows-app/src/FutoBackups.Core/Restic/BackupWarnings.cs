@@ -35,6 +35,14 @@ public sealed record BackupWarnings(
 
     internal static string EscapingLineBreaks(string text) => text.Replace("\n", "\\n").Replace("\r", "\\r");
 
+    public static BackupWarnings Merging(IReadOnlyList<BackupWarnings> all)
+    {
+        if (all is [var only]) return only;
+        var items = all.SelectMany(warnings => warnings.Items).DistinctBy(item => item.Path, StringComparer.OrdinalIgnoreCase).ToList();
+        var repeated = all.Sum(warnings => warnings.Items.Count) - items.Count;
+        return new BackupWarnings([.. items.Take(ItemLimit)], all.Sum(warnings => warnings.Total) - repeated);
+    }
+
     public static BackupWarnings Collect(string stderr, int limit = ItemLimit)
     {
         var collector = new Collector(limit);

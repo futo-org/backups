@@ -231,7 +231,7 @@ public sealed partial class AppModel
 
     public async Task<string?> ImportRecoveryKeyAsync(string input)
     {
-        var destination = Config.RepositoryId is not null ? BackupDestination.Futo : BackupDestination.S3;
+        var destination = (HasSession && Config.RepositoryId is not null) || Config.RepositoryFor(BackupDestination.S3) is null ? BackupDestination.Futo : BackupDestination.S3;
         if (!IsRecoveringLostKey || Config.RepositoryFor(destination) is not { } repositoryId) return Text.ErrorAlreadyHasRecoveryKey;
         if (RepositoryKeys.NormalizedMasterKey(input) is not { } normalized) return Text.ErrorInvalidRecoveryKey;
         var attempt = await UnlockRepositoryAsync(destination, repositoryId, normalized, false);
@@ -1440,6 +1440,14 @@ public sealed partial class AppModel
         {
             destinationActivities.Remove(destination);
             WaitingDestinations = [.. WaitingDestinations.Where(waiting => waiting != destination), destination];
+        }
+        else if (activity is EngineActivity.Done)
+        {
+            if (destinationActivities.Remove(destination) && destinationActivities.Count > 0)
+            {
+                Progress = null;
+                Show(BackupActivity.Combined(destinationActivities), generation);
+            }
         }
         else
         {

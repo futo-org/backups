@@ -155,10 +155,20 @@ public class S3EngineTests
         var fixture = S3Fixture();
         fixture.Restic.Handler = (_, _, _) => Task.FromResult(new ResticResult(0, "[]", string.Empty));
 
+        var target = Directory.CreateTempSubdirectory("futo-restore-").FullName;
+        var items = RestorePlan.Items([@"C:\Users\test\Documents"], target);
+
         var snapshots = await fixture.Engine.SnapshotsAsync(EngineFixture.S3Config, TestContext.Current.CancellationToken);
+        var restored = await fixture.Engine.RestoreAsync(EngineFixture.S3Config, "snap", items, _ => { }, cancellation: TestContext.Current.CancellationToken);
         await fixture.Engine.FlushOutboxAsync();
+        Directory.Delete(target, true);
 
         Assert.Empty(snapshots);
+        Assert.Equal([Path.Combine(target, "Documents")], restored);
+        var restore = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "restore");
+        Assert.Equal("snap:/C/Users/test/Documents", restore.Arguments[^1]);
+        Assert.Equal(EngineFixture.S3Storage.ResticRepository(EngineFixture.S3Config.RepositoryId!), restore.Environment["RESTIC_REPOSITORY"]);
+        Assert.Equal("AKIDEXAMPLE", restore.Environment["AWS_ACCESS_KEY_ID"]);
         Assert.Empty(fixture.ApiTokens);
         Assert.Equal(0, fixture.Proxy.Started);
     }

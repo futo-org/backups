@@ -178,6 +178,7 @@
                     </StackPanel>
                 </controls:SettingRow>
                 <TextBlock Text="{x:Bind ViewModel.QuietError, Mode=OneWay}" Style="{StaticResource InlineErrorStyle}" AutomationProperties.LiveSetting="Assertive" Visibility="{x:Bind ViewModel.HasQuietError, Mode=OneWay}" />
+                <TextBlock Text="{x:Bind s:Text.SettingsBandwidthS3AtStart}" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.IsS3On, Mode=OneWay}" />
 
                 <TextBlock Text="{x:Bind s:Text.SettingsSnapshots}" Style="{StaticResource SectionHeaderStyle}" />
                 <controls:SettingRow Glyph="{x:Bind i:Icons.History}" Header="{x:Bind s:Text.SettingsDeleteOldSnapshots}" Description="{x:Bind ViewModel.RetentionDescription, Mode=OneWay}">

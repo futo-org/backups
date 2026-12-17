@@ -84,7 +84,11 @@ public sealed record S3Storage(
 
     public string MetadataKey(string repositoryId) => RepositoryPrefix(repositoryId) + MetadataFile;
 
-    public string ResticRepository(string repositoryId) => $"s3:{Location}/{repositoryId}";
+    public string ResticRepository(string repositoryId)
+    {
+        var segments = Prefix.Split('/', StringSplitOptions.RemoveEmptyEntries).Prepend(Bucket).Append(repositoryId);
+        return $"s3:{Endpoint}/{string.Join('/', segments.Select(Uri.EscapeDataString))}";
+    }
 
     public static S3Storage Create(string endpoint, string region, string bucket, string prefix, string accessKeyId)
     {
