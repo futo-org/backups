@@ -6,6 +6,10 @@ enum Brand {
   static let accent = Color(
     standard: appearanceAware(light: (0.659, 0.29, 0.024), dark: (1.0, 0.718, 0.482)),
     increasedContrast: appearanceAware(light: (0.478, 0.192, 0.0), dark: (1.0, 0.843, 0.718)))
+  static let controlTint = Color(
+    standard: appearanceAware(light: (0.659, 0.29, 0.024), dark: (0.808, 0.416, 0.129)),
+    increasedContrast: appearanceAware(light: (0.478, 0.192, 0.0), dark: (0.725, 0.322, 0.004)))
+  static let destructive = Color(nsColor: .systemRed)
   static let accentTileFill = Color(
     standard: standardFill,
     increasedContrast: appearanceAware(light: (0.478, 0.192, 0.0), dark: (0.592, 0.251, 0.004)))
