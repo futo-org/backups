@@ -77,8 +77,8 @@ describe('FeaturesController (e2e)', () => {
         'connection-restic': true,
         'support-log-streaming': false,
         'immich-database-dump-alert': false,
-        families: false,
-        billing: false,
+        families: true,
+        billing: true,
         'bit-units': false,
       });
       expect(body.overrides).toEqual([
@@ -98,8 +98,8 @@ describe('FeaturesController (e2e)', () => {
         'connection-restic': false,
         'support-log-streaming': false,
         'immich-database-dump-alert': false,
-        families: false,
-        billing: false,
+        families: true,
+        billing: true,
         'bit-units': false,
       });
       expect(body.overrides).toEqual([]);

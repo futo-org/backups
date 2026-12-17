@@ -153,7 +153,7 @@ describe('TestingGroupController (e2e)', () => {
 
   describe('members', () => {
     it('adds users, emails the new ones and reflects the grant on their flags', async () => {
-      const group = await createGroup({ name: 'Billing pilots', flags: ['billing'] });
+      const group = await createGroup({ name: 'Bit-units pilots', flags: ['bit-units'] });
       const alice = await testUtils.createUser({ email: 'alice@example.com' });
       const bob = await testUtils.createUser({ email: 'bob@example.com' });
 
@@ -170,14 +170,14 @@ describe('TestingGroupController (e2e)', () => {
           expect.objectContaining({
             to: 'alice@example.com',
             tag: 'testing-group-added',
-            subject: expect.stringContaining('Billing pilots'),
+            subject: expect.stringContaining('Bit-units pilots'),
           }),
         ]),
       );
       await expect(userFeatures(alice.id)).resolves.toEqual(
         expect.objectContaining({
-          features: expect.objectContaining({ billing: true }),
-          testingGroups: [{ id: group.id, name: 'Billing pilots', grantedFlags: ['billing'] }],
+          features: expect.objectContaining({ 'bit-units': true }),
+          testingGroups: [{ id: group.id, name: 'Bit-units pilots', grantedFlags: ['bit-units'] }],
         }),
       );
     });
@@ -230,7 +230,7 @@ describe('TestingGroupController (e2e)', () => {
     });
 
     it('removes a member', async () => {
-      const group = await createGroup({ name: 'Billing pilots', flags: ['billing'] });
+      const group = await createGroup({ name: 'Bit-units pilots', flags: ['bit-units'] });
       const user = await testUtils.createUser();
       await api()
         .post(`/api/testing-groups/${group.id}/members`)
@@ -241,7 +241,7 @@ describe('TestingGroupController (e2e)', () => {
       await api().delete(`/api/testing-groups/${group.id}/members/${user.id}`).set('Cookie', authCookie).expect(204);
 
       await expect(userFeatures(user.id)).resolves.toEqual(
-        expect.objectContaining({ features: expect.objectContaining({ billing: false }), testingGroups: [] }),
+        expect.objectContaining({ features: expect.objectContaining({ 'bit-units': false }), testingGroups: [] }),
       );
       await api().delete(`/api/testing-groups/${group.id}/members/${user.id}`).set('Cookie', authCookie).expect(404);
     });
@@ -290,7 +290,7 @@ describe('TestingGroupController (e2e)', () => {
 
   describe('DELETE /testing-groups/:id', () => {
     it('removes the group and its grants', async () => {
-      const group = await createGroup({ name: 'Billing pilots', flags: ['billing'] });
+      const group = await createGroup({ name: 'Bit-units pilots', flags: ['bit-units'] });
       const user = await testUtils.createUser();
       await api()
         .post(`/api/testing-groups/${group.id}/members`)
@@ -302,7 +302,7 @@ describe('TestingGroupController (e2e)', () => {
 
       await api().get(`/api/testing-groups/${group.id}`).set('Cookie', authCookie).expect(404);
       await expect(userFeatures(user.id)).resolves.toEqual(
-        expect.objectContaining({ features: expect.objectContaining({ billing: false }) }),
+        expect.objectContaining({ features: expect.objectContaining({ 'bit-units': false }) }),
       );
     });
   });
