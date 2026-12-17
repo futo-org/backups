@@ -70,7 +70,14 @@ export const nextStartAfter = ({ keys, prefixes }: Pick<S3ListPage, 'keys' | 'pr
   return last.slice(0, -1) + String.fromCodePoint(delimiter.codePointAt(0)! + 1);
 };
 
-export const normalizeS3Prefix = (prefix: string | undefined) => (prefix ?? '').replaceAll(/^\/+|\/+$/g, '');
+export const normalizeS3Prefix = (prefix: string | undefined) =>
+  (prefix ?? '').replaceAll(/\/{2,}/g, '/').replaceAll(/^\/|\/$/g, '');
+
+export const assertS3Prefix = (prefix: string) => {
+  if (prefix.split('/').some((segment) => segment === '.' || segment === '..')) {
+    throw new Error('The folder cannot contain . or .. as a part of its path.');
+  }
+};
 
 export const normalizeS3Endpoint = (endpoint: string) => endpoint.trim().replace(/\/+$/, '');
 

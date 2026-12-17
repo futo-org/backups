@@ -9,7 +9,13 @@ import { randomUUID } from 'node:crypto';
 import { Backend } from '../backends/backend.js';
 import { createBackend } from '../backends/createBackend.js';
 import { describeS3Backend, S3Backend, S3BackendConfiguration } from '../backends/s3.backend.js';
-import { assertS3Endpoint, explainS3Error, normalizeS3Endpoint, normalizeS3Prefix } from '../backends/s3.client.js';
+import {
+  assertS3Endpoint,
+  assertS3Prefix,
+  explainS3Error,
+  normalizeS3Endpoint,
+  normalizeS3Prefix,
+} from '../backends/s3.client.js';
 import { YuccaBackend } from '../backends/yucca.backend.js';
 import { REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
 import {
@@ -181,6 +187,7 @@ export class BackendService {
 
     try {
       assertS3Endpoint(configuration.endpoint);
+      assertS3Prefix(configuration.prefix ?? '');
       await new S3Backend(configuration).checkOnline();
     } catch (error) {
       throw new BadRequestException(explainS3Error(error));

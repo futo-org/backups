@@ -1,6 +1,14 @@
 import { BackendType } from '../enum.js';
 import { describeS3Backend, S3Backend, type S3BackendConfiguration } from './s3.backend.js';
-import { assertS3Endpoint, nextStartAfter, parseListObjects, S3Client, S3RequestError } from './s3.client.js';
+import {
+  assertS3Endpoint,
+  assertS3Prefix,
+  nextStartAfter,
+  normalizeS3Prefix,
+  parseListObjects,
+  S3Client,
+  S3RequestError,
+} from './s3.client.js';
 
 const escapeXml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
@@ -383,5 +391,26 @@ describe(assertS3Endpoint.name, () => {
     'https://user:pass@s3.example.com',
   ])('rejects %s', (endpoint) => {
     expect(() => assertS3Endpoint(endpoint)).toThrow();
+  });
+});
+
+describe(normalizeS3Prefix.name, () => {
+  it.each([
+    ['/a//b/', 'a/b'],
+    ['a///b', 'a/b'],
+    ['', ''],
+    [undefined, ''],
+  ])('normalizes %s to %s', (prefix, expected) => {
+    expect(normalizeS3Prefix(prefix)).toBe(expected);
+  });
+});
+
+describe(assertS3Prefix.name, () => {
+  it.each(['', 'photos.2026', 'a/.hidden', 'a/b..c'])('accepts %s', (prefix) => {
+    expect(() => assertS3Prefix(prefix)).not.toThrow();
+  });
+
+  it.each(['photos/../archive', 'photos/./archive', '..', '.'])('rejects %s', (prefix) => {
+    expect(() => assertS3Prefix(prefix)).toThrow('The folder cannot contain . or .. as a part of its path.');
   });
 });
