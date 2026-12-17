@@ -4,7 +4,7 @@ import { INestApplication } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Kysely, sql } from 'kysely';
-import { MB, MB_PER_TB } from 'src/constants.js';
+import { AVERAGE_MONTH_DAYS, MB, MB_PER_TB } from 'src/constants.js';
 import { DatabaseLock } from 'src/enum.js';
 import { env } from 'src/env.js';
 import { BillingProviderRepository, ProviderSubscription } from 'src/repositories/billingProvider.repository.js';
@@ -25,7 +25,7 @@ import { BillingUsageJobService } from 'src/services/worker/billingUsageJob.serv
 import { InviteMetricsService } from 'src/services/worker/inviteMetrics.service.js';
 import { MetricsService } from 'src/services/worker/metrics.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
-import { addUtcDays, dayMegabyteMonths, startOfUtcDay, toUtcDay } from 'src/utils/usageMath.js';
+import { addUtcDays, dayMegabyteMonths, startOfUtcDay, toUtcDay, utcDaysBetween } from 'src/utils/usageMath.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { controllers, imports, providers } from '../src/modules/api.module.js';
@@ -42,6 +42,10 @@ const unpaid = {
 };
 
 const pastDue = { status: BillingStatus.Active, inactiveReason: null, paymentFailing: true };
+
+const TB = MB * MB_PER_TB;
+const renewalOn = (day: string) => new Date(`${day}T10:00:00.000Z`);
+const noonOf = (day: string) => new Date(startOfUtcDay(day).getTime() + DAY / 2);
 
 describe('Billing (e2e)', () => {
   let app: INestApplication<App>;
@@ -228,6 +232,31 @@ describe('Billing (e2e)', () => {
 
     return provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths);
   };
+
+  const holdThroughPeriod = async (
+    periodStart: string,
+    periodEnd: string,
+    bytesOn: (index: number) => number,
+    overrides: Partial<ProviderSubscription> = {},
+  ) => {
+    await subscribe({
+      startedAt: renewalOn(periodStart),
+      currentPeriodStart: renewalOn(periodStart),
+      currentPeriodEnd: renewalOn(periodEnd),
+      ...overrides,
+    });
+    await testUtils.createRepository(userId);
+    const days = utcDaysBetween(periodStart, addUtcDays(periodEnd, 1));
+    for (const [index, day] of days.entries()) {
+      await recordMeter(day, bytesOn(index), 10);
+    }
+
+    await usage.runJobs(noonOf(periodEnd));
+
+    return getUsageRecords();
+  };
+
+  const reportedTotal = () => provider.meterEvents.at(-1)?.megabyteMonths;
 
   const getUsageRecords = async () => {
     const records = await db.selectFrom('billingUsageRecords').selectAll().orderBy('day').execute();
@@ -1725,6 +1754,165 @@ describe('Billing (e2e)', () => {
   });
 
   describe('usage', () => {
+    describe('prorating by billing period', () => {
+      it.each([
+        { name: '28-day', periodStart: '2026-02-15', periodEnd: '2026-03-15', days: 28, billed: 999_992 },
+        { name: 'leap-year 29-day', periodStart: '2024-02-15', periodEnd: '2024-03-15', days: 29, billed: 1_000_007 },
+        { name: '30-day', periodStart: '2026-04-15', periodEnd: '2026-05-15', days: 30, billed: 999_990 },
+        { name: '31-day', periodStart: '2026-01-15', periodEnd: '2026-02-15', days: 31, billed: 999_998 },
+      ])('bills 1 TB held through a $name period as one TB-month', async ({ periodStart, periodEnd, days, billed }) => {
+        const records = await holdThroughPeriod(periodStart, periodEnd, () => TB);
+
+        expect(records.map(({ day }) => day)).toEqual(utcDaysBetween(periodStart, periodEnd));
+        expect(records.every(({ megabyteMonths }) => megabyteMonths === Math.round(MB_PER_TB / days))).toBe(true);
+        expect(reportedTotal()).toBe(billed);
+        expect(Math.abs(billed - MB_PER_TB)).toBeLessThanOrEqual(days * 0.5);
+      });
+
+      it.each([
+        { name: '28-day', periodStart: '2026-02-15', periodEnd: '2026-03-15', daily: 31_000 },
+        { name: '31-day', periodStart: '2026-01-15', periodEnd: '2026-02-15', daily: 28_000 },
+      ])('bills the same constant usage the same over a $name period', async ({ periodStart, periodEnd, daily }) => {
+        const records = await holdThroughPeriod(periodStart, periodEnd, () => 868_000 * MB);
+
+        expect(records.every(({ megabyteMonths }) => megabyteMonths === daily)).toBe(true);
+        expect(reportedTotal()).toBe(868_000);
+      });
+
+      it('prorates a change in storage part-way through a period by the days of that period', async () => {
+        const records = await holdThroughPeriod('2026-01-15', '2026-02-15', (index) => (index < 10 ? TB : 3 * TB));
+
+        expect(records.slice(0, 10).every(({ megabyteMonths }) => megabyteMonths === 32_258)).toBe(true);
+        expect(records.slice(10).every(({ megabyteMonths }) => megabyteMonths === 96_774)).toBe(true);
+        const total = reportedTotal() ?? 0;
+        expect(total).toBe(10 * 32_258 + 21 * 96_774);
+        expect(Math.abs(total - (73 * MB_PER_TB) / 31)).toBeLessThanOrEqual(31 * 0.5);
+      });
+
+      it('bills a subscription cancelled part-way through a period for its days at that period’s rate', async () => {
+        const records = await holdThroughPeriod('2026-01-15', '2026-02-15', () => 868_000 * MB, {
+          status: BillingStatus.Inactive,
+          inactiveReason: BillingInactiveReason.Cancelled,
+          cancelAt: renewalOn('2026-01-25'),
+          endedAt: renewalOn('2026-01-25'),
+        });
+
+        expect(records).toEqual(
+          utcDaysBetween('2026-01-15', '2026-01-25').map((day) => ({ day, megabyteMonths: 28_000 })),
+        );
+      });
+
+      it('bills a day of a period cut short by a cancellation over an average month', async () => {
+        const records = await holdThroughPeriod('2026-01-15', '2026-01-25', () => 868_000 * MB, {
+          status: BillingStatus.Inactive,
+          inactiveReason: BillingInactiveReason.Cancelled,
+          cancelAt: renewalOn('2026-01-25'),
+          endedAt: renewalOn('2026-01-25'),
+        });
+
+        expect(records).toEqual(
+          utcDaysBetween('2026-01-15', '2026-01-25').map((day) => ({ day, megabyteMonths: 28_517 })),
+        );
+      });
+
+      it('bills each day by the period it falls in when a renewal has passed', async () => {
+        await subscribe({
+          startedAt: renewalOn('2026-01-15'),
+          currentPeriodStart: renewalOn('2026-02-15'),
+          currentPeriodEnd: renewalOn('2026-03-15'),
+        });
+        provider.invoices.set('in_january', {
+          providerInvoiceId: 'in_january',
+          providerSubscriptionId: 'sub_1',
+          status: 'paid',
+          periodStart: renewalOn('2026-01-15'),
+          periodEnd: renewalOn('2026-02-15'),
+          subtotal: 0,
+          tax: 0,
+          total: 0,
+          megabyteMonths: 0,
+          currency: 'usd',
+          documentUrl: null,
+        });
+        await deliver({
+          id: 'evt_january',
+          type: 'invoice.paid',
+          subscriptionId: 'sub_1',
+          invoiceId: 'in_january',
+        }).expect(204);
+        await testUtils.createRepository(userId);
+        for (const day of utcDaysBetween('2026-01-15', '2026-02-18')) {
+          await recordMeter(day, 868_000 * MB, 10);
+        }
+
+        await usage.runJobs(noonOf('2026-02-17'));
+
+        expect(await getUsageRecords()).toEqual([
+          ...utcDaysBetween('2026-01-15', '2026-02-15').map((day) => ({ day, megabyteMonths: 28_000 })),
+          ...utcDaysBetween('2026-02-15', '2026-02-17').map((day) => ({ day, megabyteMonths: 31_000 })),
+        ]);
+      });
+
+      it('bills a day whose billing period is not known yet over an average month', async () => {
+        const records = await holdThroughPeriod('2026-01-15', '2026-01-15', () => 868_000 * MB, {
+          currentPeriodEnd: renewalOn('2026-02-15'),
+        });
+        expect(records).toEqual([]);
+
+        for (const day of utcDaysBetween('2026-01-16', '2026-02-18')) {
+          await recordMeter(day, 868_000 * MB, 10);
+        }
+
+        await usage.runJobs(noonOf('2026-02-17'));
+
+        expect(await getUsageRecords()).toEqual([
+          ...utcDaysBetween('2026-01-15', '2026-02-15').map((day) => ({ day, megabyteMonths: 28_000 })),
+          ...utcDaysBetween('2026-02-15', '2026-02-17').map((day) => ({ day, megabyteMonths: 28_517 })),
+        ]);
+      });
+
+      it('keeps days already recorded under the average-month rule, and counts each day once', async () => {
+        await subscribe({
+          startedAt: renewalOn('2026-01-15'),
+          currentPeriodStart: renewalOn('2026-01-15'),
+          currentPeriodEnd: renewalOn('2026-02-15'),
+        });
+        await testUtils.createRepository(userId);
+        const { id: billingSubscriptionId } = await db
+          .selectFrom('billingSubscriptions')
+          .select('id')
+          .executeTakeFirstOrThrow();
+        for (const day of utcDaysBetween('2026-01-15', '2026-01-20')) {
+          await db
+            .insertInto('billingUsageRecords')
+            .values({
+              billingSubscriptionId,
+              day: startOfUtcDay(day),
+              userIds: [userId],
+              billableBytes: 868_000 * MB,
+              entitled: false,
+              megabyteMonths: 28_517,
+              unitAmountDecimal: '0.0006',
+              currency: 'usd',
+            })
+            .execute();
+        }
+
+        for (const day of utcDaysBetween('2026-01-15', '2026-02-16')) {
+          await recordMeter(day, 868_000 * MB, 10);
+        }
+
+        await usage.runJobs(noonOf('2026-02-15'));
+        await usage.runJobs(noonOf('2026-02-15'));
+
+        expect(await getUsageRecords()).toEqual([
+          ...utcDaysBetween('2026-01-15', '2026-01-20').map((day) => ({ day, megabyteMonths: 28_517 })),
+          ...utcDaysBetween('2026-01-20', '2026-02-15').map((day) => ({ day, megabyteMonths: 28_000 })),
+        ]);
+        expect(reportedTotal()).toBe(5 * 28_517 + 26 * 28_000);
+      });
+    });
+
     describe('minimum billing', () => {
       it('charges at least the minimum for a period', async () => {
         env.BILLING_MINIMUM_MEGABYTE_MONTHS = 100;
@@ -2119,17 +2307,17 @@ describe('Billing (e2e)', () => {
         records.map(({ day, megabyteMonths }) => ({ day: toUtcDay(day), megabyteMonths: Number(megabyteMonths) })),
       ).toEqual([
         { day: addUtcDays(today, -2), megabyteMonths: 33 },
-        { day: yesterday, megabyteMonths: 66 },
+        { day: yesterday, megabyteMonths: 67 },
       ]);
 
       expect(provider.meterEvents.map(({ key, megabyteMonths }) => ({ key, megabyteMonths }))).toEqual([
-        { key: `${records[1].billingSubscriptionId}:${yesterday}`, megabyteMonths: 99 },
+        { key: `${records[1].billingSubscriptionId}:${yesterday}`, megabyteMonths: 100 },
       ]);
 
       expect(records.every((record) => record.reportedAt)).toBe(true);
       expect(await getBilling()).toEqual(
         expect.objectContaining({
-          estimate: { megabyteMonths: 99, carriedOverMegabyteMonths: 0, amount: 0, currency: 'usd' },
+          estimate: { megabyteMonths: 100, carriedOverMegabyteMonths: 0, amount: 0, currency: 'usd' },
         }),
       );
     });
@@ -2480,7 +2668,7 @@ describe('Billing (e2e)', () => {
 
       await usage.runJobs(new Date());
 
-      expect(await getUsageRecords()).toEqual([{ day: yesterday, megabyteMonths: 66 }]);
+      expect(await getUsageRecords()).toEqual([{ day: yesterday, megabyteMonths: 67 }]);
     });
 
     it('counts the storage a day starts with for a repository deleted before the job runs', async () => {
@@ -2496,7 +2684,7 @@ describe('Billing (e2e)', () => {
       await deleteRepository(deleted.id);
       await usage.runJobs(new Date());
 
-      expect(await getUsageRecords()).toEqual([{ day: yesterday, megabyteMonths: 66 }]);
+      expect(await getUsageRecords()).toEqual([{ day: yesterday, megabyteMonths: 67 }]);
     });
 
     it('bills a deleted repository on the day it was deleted, and not on later days', async () => {
@@ -2573,9 +2761,9 @@ describe('Billing (e2e)', () => {
 
       await usage.runJobs(new Date());
 
-      expect(provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths)).toEqual([33, 99]);
+      expect(provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths)).toEqual([33, 100]);
       const customer = provider.customers.get('foo')!;
-      expect(await provider.getUsageTotal(customer, new Date(Date.now() - 10 * DAY), new Date())).toBe(99);
+      expect(await provider.getUsageTotal(customer, new Date(Date.now() - 10 * DAY), new Date())).toBe(100);
     });
 
     it('reports the last days of a finished period as that period’s total, apart from the new period', async () => {
@@ -2661,8 +2849,8 @@ describe('Billing (e2e)', () => {
       await recordMeterAt(lagging.id, noon(today), 1000 * MB, 10);
       await usage.runJobs(new Date());
       expect(await getUsageRecords()).toEqual([
-        { day: addUtcDays(today, -2), megabyteMonths: 66 },
-        { day: addUtcDays(today, -1), megabyteMonths: 66 },
+        { day: addUtcDays(today, -2), megabyteMonths: 67 },
+        { day: addUtcDays(today, -1), megabyteMonths: 67 },
       ]);
     });
 
@@ -2681,7 +2869,7 @@ describe('Billing (e2e)', () => {
 
       await usage.runJobs(new Date());
 
-      expect(await getUsageRecords()).toEqual([{ day: yesterday, megabyteMonths: 115 }]);
+      expect(await getUsageRecords()).toEqual([{ day: yesterday, megabyteMonths: 117 }]);
     });
 
     it('resumes recording from the last recorded day after a long outage', async () => {
@@ -2704,7 +2892,7 @@ describe('Billing (e2e)', () => {
       await usage.runJobs(new Date());
 
       expect(await getUsageRecords()).toEqual(
-        days.map((day, index) => ({ day, megabyteMonths: dayMegabyteMonths(sizeOn(index)) })),
+        days.map((day, index) => ({ day, megabyteMonths: dayMegabyteMonths(sizeOn(index), AVERAGE_MONTH_DAYS) })),
       );
     });
 

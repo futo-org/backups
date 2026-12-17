@@ -41,6 +41,8 @@ Connections appear on their own when you connect a machine. A Mac or PC is named
 
 You pay for the storage you actually use, and there is no quota. **Current Usage** on the dashboard shows whether your storage is charged yet: until when it is free or, once it is charged, your estimated bill for the current period, including usage carried over from earlier periods.
 
+Storage is billed by the day. Each UTC day, the most you stored at any point that day counts for 1/N of a month, where N is the number of days in that billing period, so keeping the same amount of storage for a whole period costs exactly the list price whether the period has 28, 29, 30 or 31 days.
+
 One detail worth knowing: for the standalone app, each stored object counts as at least 1 MB. Immich backups are counted at their real size. Very small files therefore look larger in the billed figure than they are on disk.
 
 ## Where your data is stored
