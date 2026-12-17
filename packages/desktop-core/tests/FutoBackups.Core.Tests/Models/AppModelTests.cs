@@ -2043,6 +2043,170 @@ public class AppModelTests
     }
 
     [Fact]
+    public async Task ASessionRejectedWhileListingBackupsShowsOnlyTheSignedOutState()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        world.Engine.PendingSnapshots.Enqueue(AppWorld.FailedListing(AppWorld.Unauthorized()));
+
+        await model.RefreshSnapshotsAsync();
+
+        Assert.True(model.SessionExpired);
+        Assert.Equal(StatusAction.SignIn, model.Status.Action);
+        Assert.Equal(SnapshotsLoad.Failed, model.SnapshotsLoad);
+        Assert.Null(model.LastError);
+    }
+
+    [Fact]
+    public async Task ASessionRejectedWhileListingBackupsStillSaysWhenTheSignInCouldNotBeRemoved()
+    {
+        var world = new AppWorld(secrets => new RefusingDeleteStore(secrets));
+        var model = await world.SignedInAsync();
+        world.Engine.PendingSnapshots.Enqueue(AppWorld.FailedListing(AppWorld.Unauthorized()));
+
+        await model.RefreshSnapshotsAsync();
+
+        Assert.False(model.HasSession);
+        Assert.Equal(Text.ErrorCouldNotRemoveSignIn, model.LastError);
+    }
+
+    [Fact]
+    public async Task ASessionRejectedAfterAFailedListingClearsTheEarlierError()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        world.Engine.PendingSnapshots.Enqueue(AppWorld.FailedListing(new HttpRequestException("offline")));
+        await model.RefreshSnapshotsAsync();
+        Assert.NotNull(model.LastError);
+        world.Engine.PendingSnapshots.Enqueue(AppWorld.FailedListing(AppWorld.Unauthorized()));
+
+        await model.RefreshSnapshotsAsync();
+
+        Assert.True(model.SessionExpired);
+        Assert.Equal(StatusAction.SignIn, model.Status.Action);
+        Assert.Null(model.LastError);
+    }
+
+    [Fact]
+    public async Task ASessionRejectedAfterAFailedListingStillSaysWhenTheSignInCouldNotBeRemoved()
+    {
+        var world = new AppWorld(secrets => new RefusingDeleteStore(secrets));
+        var model = await world.SignedInAsync();
+        world.Engine.PendingSnapshots.Enqueue(AppWorld.FailedListing(new HttpRequestException("offline")));
+        await model.RefreshSnapshotsAsync();
+        world.Engine.PendingSnapshots.Enqueue(AppWorld.FailedListing(AppWorld.Unauthorized()));
+
+        await model.RefreshSnapshotsAsync();
+
+        Assert.False(model.HasSession);
+        Assert.Equal(Text.ErrorCouldNotRemoveSignIn, model.LastError);
+    }
+
+    [Fact]
+    public async Task AListingTheBackupServerRefusesShowsOnlyTheSignedOutStateWhenTheAccountIsRejected()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        world.Account.Me = () => Task.FromException<AuthInfo>(AppWorld.Unauthorized());
+        world.Engine.PendingSnapshots.Enqueue(AppWorld.FailedListing(AppWorld.ResticRejected()));
+
+        await model.RefreshSnapshotsAsync();
+
+        Assert.True(model.SessionExpired);
+        Assert.Equal(StatusAction.SignIn, model.Status.Action);
+        Assert.Equal(SnapshotsLoad.Failed, model.SnapshotsLoad);
+        Assert.Null(model.LastError);
+    }
+
+    [Fact]
+    public async Task AListingTheBackupServerRefusesKeepsTheSessionWhileTheAccountIsAccepted()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        world.Engine.PendingSnapshots.Enqueue(AppWorld.FailedListing(AppWorld.ResticRejected()));
+
+        await model.RefreshSnapshotsAsync();
+
+        Assert.True(model.HasSession);
+        Assert.False(model.SessionExpired);
+        Assert.Equal(ErrorMessage.SessionExpired, model.LastError);
+    }
+
+    [Fact]
+    public async Task StartingWithAnExpiredSessionShowsOnlyTheSignedOutStateWithoutListingBackups()
+    {
+        var world = new AppWorld();
+        world.Account.Me = () => Task.FromException<AuthInfo>(AppWorld.Unauthorized());
+        world.Engine.PendingSnapshots.Enqueue(AppWorld.FailedListing(new EngineException(EngineError.NotLoggedIn)));
+        var model = world.Model();
+
+        await model.StartAsync();
+
+        Assert.True(model.SessionExpired);
+        Assert.Equal(StatusAction.SignIn, model.Status.Action);
+        Assert.Null(model.LastError);
+        Assert.Single(world.Engine.PendingSnapshots);
+    }
+
+    [Fact]
+    public async Task ABackupThatFindsTheSessionRevokedShowsOnlyTheSignedOutState()
+    {
+        var world = new AppWorld();
+        world.Engine.Backup = _ => Task.FromResult(new RunRecord { Status = BackupStatus.Failed, Message = "Fatal: unexpected HTTP response (401): 401 Unauthorized" });
+        var model = await world.SignedInAsync();
+        world.Account.Me = () => Task.FromException<AuthInfo>(AppWorld.Unauthorized());
+        world.Engine.PendingSnapshots.Enqueue(AppWorld.FailedListing(new EngineException(EngineError.NotLoggedIn)));
+
+        model.BackUpNow();
+        await Task.Yield();
+
+        Assert.True(model.SessionExpired);
+        Assert.Empty(world.Engine.PendingSnapshots);
+        Assert.Null(model.LastError);
+    }
+
+    [Fact]
+    public async Task ARestoreThatEndsTheSessionShowsOnlyTheSignedOutStateAndKeepsItsFailureInHistory()
+    {
+        var world = new AppWorld();
+        world.Engine.Restore = () => Task.FromException<IReadOnlyList<string>>(AppWorld.Unauthorized());
+        var model = await world.SignedInAsync();
+
+        model.RestoreSnapshot(Snapshot, @"C:\Users\test\Restored");
+
+        Assert.Null(model.Activity);
+        Assert.True(model.SessionExpired);
+        Assert.Equal(StatusAction.SignIn, model.Status.Action);
+        Assert.Null(model.LastError);
+        var run = Assert.Single(model.Config.Runs!, entry => entry.Kind == RunKind.Restore);
+        Assert.Equal(BackupStatus.Failed, run.Status);
+        Assert.Equal(ErrorMessage.SessionExpired, run.Message);
+    }
+
+    [Theory]
+    [InlineData(true, BackupStatus.Incomplete)]
+    [InlineData(false, BackupStatus.Failed)]
+    public async Task ARestoreTheBackupServerRefusesShowsOnlyTheSignedOutStateWhenTheAccountIsRejected(bool stoppedPartWay, BackupStatus status)
+    {
+        var world = new AppWorld();
+        Exception refused = stoppedPartWay ? new RestoreIncompleteException(AppWorld.ResticRejected(), [], null) : AppWorld.ResticRejected();
+        world.Engine.Restore = () => Task.FromException<IReadOnlyList<string>>(refused);
+        var model = await world.SignedInAsync();
+        world.Account.Me = () => Task.FromException<AuthInfo>(AppWorld.Unauthorized());
+
+        model.RestoreSnapshot(Snapshot, @"C:\Users\test\Restored");
+        await Task.Yield();
+
+        Assert.Null(model.Activity);
+        Assert.True(model.SessionExpired);
+        Assert.Equal(StatusAction.SignIn, model.Status.Action);
+        Assert.Null(model.LastError);
+        var run = Assert.Single(model.Config.Runs!, entry => entry.Kind == RunKind.Restore);
+        Assert.Equal(status, run.Status);
+        Assert.Equal(ErrorMessage.SessionExpired, run.Message);
+    }
+
+    [Fact]
     public async Task ARefreshThatFailsWhileTheListIsBeingShownKeepsItsError()
     {
         var world = new AppWorld();

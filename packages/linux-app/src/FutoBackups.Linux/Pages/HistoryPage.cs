@@ -39,6 +39,7 @@ public sealed class HistoryPage : IPage
     private const string LoadingChild = "loading";
     private const string EmptyChild = "empty";
     private const string FailedChild = "failed";
+    private const string SignedOutChild = "signed-out";
     private const uint WindowReturnMs = 1000;
     private static readonly string[] TintClasses = ["success", "warning", "error", "dim-label"];
 
@@ -111,6 +112,7 @@ public sealed class HistoryPage : IPage
         snapshotsStack.AddNamed(Loading(), LoadingChild);
         snapshotsStack.AddNamed(Empty(), EmptyChild);
         snapshotsStack.AddNamed(Failed(history), FailedChild);
+        snapshotsStack.AddNamed(SignedOut(), SignedOutChild);
 
         var heading = Gtk.Label.NewWithProperties([A11y.Role(Gtk.AccessibleRole.Heading)]);
         heading.SetText(Text.HistoryActivity);
@@ -188,7 +190,7 @@ public sealed class HistoryPage : IPage
         });
         bindings.Text(retention, history, nameof(HistoryViewModel.RetentionLine), () => history.RetentionLine);
         bindings.On(history, nameof(HistoryViewModel.SnapshotDays), () => snapshots.Show(history.SnapshotDays));
-        bindings.On(history, [nameof(HistoryViewModel.HasSnapshots), nameof(HistoryViewModel.ShowsSnapshotsLoading), nameof(HistoryViewModel.ShowsSnapshotsEmpty), nameof(HistoryViewModel.ShowsSnapshotsFailed)], ShowSnapshotsState);
+        bindings.On(history, [nameof(HistoryViewModel.HasSnapshots), nameof(HistoryViewModel.ShowsSnapshotsLoading), nameof(HistoryViewModel.ShowsSnapshotsEmpty), nameof(HistoryViewModel.ShowsSnapshotsFailed), nameof(HistoryViewModel.ShowsSignedOut)], ShowSnapshotsState);
         bindings.On(history, nameof(HistoryViewModel.CanRefreshSnapshots), actionsChanged);
         bindings.Selected(filter, history, nameof(HistoryViewModel.RunFilterIndex), () => history.RunFilterIndex, index => history.RunFilterIndex = index);
         bindings.On(history, nameof(HistoryViewModel.RunQuery), () =>
@@ -351,6 +353,22 @@ public sealed class HistoryPage : IPage
         return failed;
     }
 
+    private Adw.StatusPage SignedOut()
+    {
+        var signIn = Gtk.Button.NewWithLabel(Text.CommonSignIn);
+        signIn.AddCssClass("pill");
+        signIn.AddCssClass("suggested-action");
+        signIn.SetHalign(Gtk.Align.Center);
+        bindings.Command(signIn, services.Status.SignInCommand);
+        var signedOut = Adw.StatusPage.New();
+        signedOut.AddCssClass("compact");
+        signedOut.SetIconName(LinuxIcons.StatusNames(StatusIcon.Person)[0]);
+        signedOut.SetTitle(Text.StatusSignedOut);
+        signedOut.SetDescription(Markup.Plain(Text.StatusSignedOutSubtitle));
+        signedOut.SetChild(signIn);
+        return signedOut;
+    }
+
     private static Gtk.ListBox BoxedList(params Gtk.ListBoxRow[] rows)
     {
         var list = Gtk.ListBox.New();
@@ -488,7 +506,7 @@ public sealed class HistoryPage : IPage
     private void ShowSnapshotsState()
     {
         var history = History;
-        snapshotsStack.SetVisibleChildName(history.HasSnapshots ? ListChild : history.ShowsSnapshotsLoading ? LoadingChild : history.ShowsSnapshotsEmpty ? EmptyChild : FailedChild);
+        snapshotsStack.SetVisibleChildName(history.HasSnapshots ? ListChild : history.ShowsSignedOut ? SignedOutChild : history.ShowsSnapshotsLoading ? LoadingChild : history.ShowsSnapshotsEmpty ? EmptyChild : FailedChild);
     }
 
     private void SetCompact(bool narrow)

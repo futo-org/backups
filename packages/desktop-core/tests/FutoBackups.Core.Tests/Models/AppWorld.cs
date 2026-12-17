@@ -482,4 +482,15 @@ internal sealed class AppWorld
         Assert.True(model.SignedIn);
         return model;
     }
+
+    public static YuccaApiException Unauthorized() => new("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null);
+
+    public static EngineException ResticRejected() => new(EngineError.Restic, "Fatal: unable to open config file: Stat: unexpected HTTP response (401): 401 Unauthorized", 1);
+
+    public static TaskCompletionSource<IReadOnlyList<Snapshot>> FailedListing(Exception error)
+    {
+        var listing = new TaskCompletionSource<IReadOnlyList<Snapshot>>();
+        listing.SetException(error);
+        return listing;
+    }
 }
