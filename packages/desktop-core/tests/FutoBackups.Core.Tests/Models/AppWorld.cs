@@ -473,6 +473,17 @@ internal sealed class FakePlatform : IPlatform
         return new Hold(this);
     }
 
+    public Dictionary<string, string> LinkTargets { get; } = [];
+
+    public IReadOnlyList<string> MandatoryExclusions { get; set; } = [];
+
+    public Func<IEnumerable<string>, IReadOnlyList<string>>? NormalizeFolders { get; set; }
+
+    public IReadOnlyList<string> NormalizedFolders(IEnumerable<string> paths) =>
+        NormalizeFolders?.Invoke(paths) ?? [.. paths.Select(path => LinkTargets.GetValueOrDefault(path, path))];
+
+    public IReadOnlyList<string> MandatoryExcludedPaths(IReadOnlyList<string> folders) => MandatoryExclusions;
+
     public event Action? MachineChanged;
 
     public void ChangeMachine(MachineState machine)

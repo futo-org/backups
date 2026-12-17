@@ -61,7 +61,7 @@ public static partial class NativePath
 
     private static string? FinalTarget(string path)
     {
-        var current = path;
+        var current = Path.TrimEndingDirectorySeparator(path);
         for (var followed = 0; new FileInfo(current).LinkTarget is { } target; followed++)
         {
             if (followed == MostLinksFollowed || Followed(current, target) is not { } next) return null;
@@ -74,13 +74,13 @@ public static partial class NativePath
     // A ".." after a linked folder climbs out of that link's target, so the tidied path is kept only when it is the same folder.
     private static string? Followed(string link, string target)
     {
-        var joined = Path.Combine(Path.GetDirectoryName(link) ?? "/", target);
+        var joined = Path.TrimEndingDirectorySeparator(Path.Combine(Path.GetDirectoryName(link) ?? "/", target));
         if (RealPath(joined) is not { } real) return null;
         var tidied = Path.GetFullPath(joined);
         return RealPath(tidied) == real ? tidied : real;
     }
 
-    private static string? RealPath(string path)
+    internal static string? RealPath(string path)
     {
         var resolved = RealPath(path, 0);
         if (resolved == 0) return null;

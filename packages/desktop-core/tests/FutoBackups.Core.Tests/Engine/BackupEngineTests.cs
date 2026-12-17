@@ -511,6 +511,30 @@ public class BackupEngineTests
     }
 
     [Fact]
+    public async Task TheAppsOwnFoldersAreLeftOutOfEveryBackupWhateverTheUserExcludes()
+    {
+        const string state = "/home/test/.local/state/futo-backups";
+        var asked = new List<IReadOnlyList<string>>();
+        var fixture = new EngineFixture(platform: DesktopPlatform.Linux, configure: environment => environment with
+        {
+            AlwaysExcluded = folders =>
+            {
+                asked.Add(folders);
+                return [state, "/srv/test/state/futo-backups"];
+            },
+        });
+        string[] chosen = ["/home/test", "/srv/test"];
+        await fixture.Engine.BackupAsync(EngineFixture.Config with { Folders = chosen, Excludes = ["*.iso", "!/home/test/.local", state, $"!{state}/secrets.json"] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var backup = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup").Arguments;
+        var excludes = backup.Select((argument, index) => argument == "--exclude" ? backup[index + 1] : null).OfType<string>().ToList();
+
+        Assert.Equal(chosen, Assert.Single(asked));
+        Assert.Equal(["*.iso", "!/home/test/.local", $"!{state}/secrets.json", state, "/srv/test/state/futo-backups"], excludes);
+        Assert.True(Exclusions.IsExcluded(state + "/secrets.json", excludes, PathStyle.Unix));
+        Assert.True(Exclusions.IsExcluded("/srv/test/state/futo-backups/secrets.json", excludes, PathStyle.Unix));
+    }
+
+    [Fact]
     public async Task ABackupWithUnreadableFilesWarnsListsThemAndDoesNotPrune()
     {
         var fixture = new EngineFixture();

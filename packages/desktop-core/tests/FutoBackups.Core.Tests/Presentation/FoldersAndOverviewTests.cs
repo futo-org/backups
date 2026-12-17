@@ -40,6 +40,78 @@ public class FoldersAndOverviewTests
     }
 
     [Fact]
+    public async Task PickedFoldersAreNormalizedOnceWithoutTheCallingSynchronizationContext()
+    {
+        var world = new AppWorld();
+        world.Platform.Desktop = DesktopPlatform.Linux;
+        var calls = 0;
+        SynchronizationContext? normalizationContext = null;
+        world.Platform.NormalizeFolders = paths =>
+        {
+            calls++;
+            normalizationContext = SynchronizationContext.Current;
+            Assert.Equal("/home/test/Music", Assert.Single(paths));
+            return ["/mnt/data/Music"];
+        };
+
+        using var folders = await FoldersAsync(world);
+        pickers.FolderBatches.Enqueue(["/home/test/Music"]);
+        var originalContext = SynchronizationContext.Current;
+        Task adding;
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(new SynchronizationContext());
+            adding = folders.AddFolderCommand.ExecuteAsync(null);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(originalContext);
+        }
+
+        await adding;
+
+        Assert.Equal(1, calls);
+        Assert.Null(normalizationContext);
+        Assert.Contains("/mnt/data/Music", folders.Model.Config.Folders);
+    }
+
+    [Fact]
+    public async Task AFolderExcludedDuringNormalizationIsNotAdded()
+    {
+        const string music = @"C:\Users\test\Music";
+        var world = new AppWorld();
+        using var folders = await FoldersAsync(world);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        var timeout = TimeSpan.FromSeconds(10);
+        var cancellation = TestContext.Current.CancellationToken;
+        world.Platform.NormalizeFolders = paths =>
+        {
+            started.SetResult();
+            if (!release.Wait(timeout, cancellation)) throw new TimeoutException();
+            return [.. paths];
+        };
+        pickers.FolderBatches.Enqueue([music]);
+        pickers.Results.Enqueue(music);
+
+        var adding = folders.AddFolderCommand.ExecuteAsync(null);
+        try
+        {
+            await started.Task.WaitAsync(timeout, cancellation);
+            await folders.ExcludeFolderCommand.ExecuteAsync(null).WaitAsync(timeout, cancellation);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        await adding.WaitAsync(timeout, cancellation);
+        Assert.True(folders.Model.IsExcludedPath(music));
+        Assert.DoesNotContain(music, folders.Model.Config.Folders);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.ErrorFolderExcluded, music), folders.Model.LastError);
+    }
+
+    [Fact]
     public async Task APickedExclusionIsAddedInEverySpellingTheFrontEndGivesForTheBackedUpFolders()
     {
         var world = new AppWorld();

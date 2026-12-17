@@ -122,6 +122,10 @@ public interface IPlatform
 
     IDisposable KeepAwake();
 
+    IReadOnlyList<string> NormalizedFolders(IEnumerable<string> paths) => [.. paths];
+
+    IReadOnlyList<string> MandatoryExcludedPaths(IReadOnlyList<string> folders) => [];
+
     event Action? MachineChanged;
 }
 

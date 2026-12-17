@@ -392,10 +392,11 @@
                             <TextBlock Text="{x:Bind s:Text.FlowAlwaysSkips}" Style="{StaticResource SecondaryTextStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" TextAlignment="Right" />
                         </Grid>
                         <TextBlock
-                            Text="{x:Bind s:Text.FlowChooseAtLeastOneFolder}"
+                            Text="{x:Bind Flow.FolderError, Mode=OneWay}"
                             Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                            TextWrapping="Wrap"
                             AutomationProperties.LiveSetting="Assertive"
-                            Visibility="{x:Bind Flow.ShowsFolderError, Mode=OneWay}" />
+                            Visibility="{x:Bind Flow.HasFolderError, Mode=OneWay}" />
                         <Button Content="{x:Bind s:Text.CommonContinue}" Style="{StaticResource AccentButtonStyle}" Padding="20,8" Command="{x:Bind Flow.FoldersContinueCommand}" />
                     </StackPanel>
 

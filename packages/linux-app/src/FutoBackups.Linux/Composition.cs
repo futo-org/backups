@@ -52,6 +52,7 @@ public static class Composition
                 AppVersion = platform.AppVersion,
                 DiskSnapshots = disks.Snapshots,
                 SkippedMounts = disks.Mounts,
+                AlwaysExcluded = platform.MandatoryExcludedPaths,
             });
         }
         else

@@ -12,9 +12,13 @@ public sealed class ExcludePattern
 
     private sealed record Literal(string Text) : Part;
 
-    private sealed record Glob(string Pattern, bool Escapes) : Part;
+    private sealed record Glob(int[] Pattern, bool Escapes, bool MatchesAnyName) : Part;
 
     private const string RootComponent = "/";
+
+    private const string AnyEntry = "\0";
+
+    private const string PossibleEntry = "\0\0";
 
     private readonly Part[] parts;
     private readonly PathStyle style;
@@ -41,12 +45,12 @@ public sealed class ExcludePattern
             }
             else if (component == "**")
             {
-                parts.Add(new AnyDepth());
+                if (parts.LastOrDefault() is not AnyDepth) parts.Add(new AnyDepth());
             }
             else if (component.IndexOfAny(special) >= 0)
             {
-                if (!IsValidGlob(component, escapes)) return null;
-                parts.Add(new Glob(component, escapes));
+                if (ParseGlob(component, escapes, style) is not { } glob) return null;
+                parts.Add(glob);
             }
             else
             {
@@ -54,10 +58,15 @@ public sealed class ExcludePattern
             }
         }
 
+        if (parts is [AnyDepth]) parts[0] = new Glob(['*'], escapes, true);
         return new ExcludePattern(parts.ToArray(), style);
     }
 
     public bool Matches(string path) => Match(parts, Components(path, style), false);
+
+    public bool MatchesEverythingIn(string folder) => Match(parts, [.. Components(folder, style), AnyEntry], false);
+
+    internal bool MayMatchChildOf(string folder) => Match(parts, [.. Components(folder, style), PossibleEntry], false);
 
     internal bool Matches(IReadOnlyList<string> components, bool endAnchored)
     {
@@ -118,56 +127,53 @@ public sealed class ExcludePattern
 
     private static bool Match(IReadOnlyList<Part> parts, IReadOnlyList<string> path, bool endAnchored)
     {
-        var wildcard = parts.ToList().FindIndex(part => part is AnyDepth);
-        if (wildcard >= 0)
+        var current = new bool[parts.Count + 1];
+        var next = new bool[current.Length];
+        var rooted = parts[0] is Root;
+        for (var offset = 0; offset < path.Count; offset++)
         {
-            var maxStars = path.Count - parts.Count + 1;
-            if (maxStars < 0) return false;
-            for (var stars = 0; stars <= maxStars; stars++)
+            var component = path[offset];
+            if (rooted ? offset == 0 : component != RootComponent) current[0] = true;
+            for (var index = 0; index < parts.Count; index++)
             {
-                var expanded = parts.Take(wildcard).Concat(Enumerable.Repeat<Part>(new Glob("*", false), stars)).Concat(parts.Skip(wildcard + 1)).ToList();
-                if (Match(expanded, path, endAnchored)) return true;
+                if (!current[index]) continue;
+                if (parts[index] is AnyDepth)
+                {
+                    current[index + 1] = true;
+                    next[index] = component != RootComponent;
+                }
+                else if (PartMatches(parts[index], component))
+                {
+                    next[index + 1] = true;
+                }
             }
 
-            return false;
+            if (!endAnchored && (current[^1] || next[^1])) return true;
+            (current, next) = (next, current);
+            Array.Clear(next);
         }
 
-        if (parts.Count == 0 || path.Count == 0 || parts.Count > path.Count) return false;
-        var minOffset = 0;
-        var maxOffset = path.Count - parts.Count;
-        if (parts[0] is Root)
+        for (var index = 0; index < parts.Count; index++)
         {
-            maxOffset = 0;
-        }
-        else if (path[0] == RootComponent)
-        {
-            minOffset = 1;
+            if (current[index] && parts[index] is AnyDepth) current[index + 1] = true;
         }
 
-        if (endAnchored)
-        {
-            minOffset = Math.Max(minOffset, path.Count - parts.Count);
-        }
-
-        for (var offset = maxOffset; offset >= minOffset; offset--)
-        {
-            if (parts.Select((part, index) => PartMatches(part, path[offset + index])).All(matched => matched)) return true;
-        }
-
-        return false;
+        return current[^1];
     }
 
     private static bool PartMatches(Part part, string component) => part switch
     {
         Root => component == RootComponent,
+        _ when component == RootComponent => false,
+        _ when component == AnyEntry => part is Glob { MatchesAnyName: true },
+        _ when component == PossibleEntry => part is Literal or Glob,
         Literal literal => literal.Text == component,
         Glob glob => GlobMatches(glob.Pattern, component, glob.Escapes),
         _ => false,
     };
 
-    private static bool GlobMatches(string glob, string text, bool escapes)
+    private static bool GlobMatches(int[] pattern, string text, bool escapes)
     {
-        var pattern = Scalars(glob);
         var name = Scalars(text);
         var patternIndex = 0;
         var nameIndex = 0;
@@ -265,29 +271,64 @@ public sealed class ExcludePattern
         return pattern[index++];
     }
 
-    private static bool IsValidGlob(string glob, bool escapes)
+    private static Glob? ParseGlob(string glob, bool escapes, PathStyle style)
     {
         var pattern = Scalars(glob);
         var index = 0;
+        var hasStar = false;
+        var required = 0;
+        var anyCharacter = true;
         while (index < pattern.Length)
         {
-            if (escapes && pattern[index] == '\\')
+            switch (pattern[index])
             {
-                if (index + 1 >= pattern.Length) return false;
-                index += 2;
-                continue;
+                case '*':
+                    hasStar = true;
+                    index++;
+                    break;
+                case '?':
+                    required++;
+                    index++;
+                    break;
+                case '[':
+                    if (ParseClass(pattern, index, escapes) is not { } parsed) return null;
+                    anyCharacter &= ClassMatchesAnyCharacter(parsed.Ranges, parsed.Negated, style);
+                    required++;
+                    index = parsed.End;
+                    break;
+                default:
+                    if (escapes && pattern[index] == '\\' && ++index == pattern.Length) return null;
+                    anyCharacter = false;
+                    index++;
+                    break;
             }
-
-            if (pattern[index] != '[')
-            {
-                index++;
-                continue;
-            }
-
-            if (ParseClass(pattern, index, escapes) is not { } parsed) return false;
-            index = parsed.End;
         }
 
-        return true;
+        return new Glob(pattern, escapes, hasStar && required <= 1 && anyCharacter);
+    }
+
+    private static bool ClassMatchesAnyCharacter(List<(int Low, int High)> ranges, bool negated, PathStyle style)
+    {
+        if (negated) return ranges.All(range => !HasNameCharacter(range.Low, range.High, style));
+        var firstUncovered = 0;
+        foreach (var (low, high) in ranges.OrderBy(range => range.Low))
+        {
+            if (HasNameCharacter(firstUncovered, low - 1, style)) return false;
+            firstUncovered = Math.Max(firstUncovered, high + 1);
+        }
+
+        return !HasNameCharacter(firstUncovered, 0x10ffff, style);
+    }
+
+    private static bool HasNameCharacter(int low, int high, PathStyle style)
+    {
+        for (var value = low; value <= high; value++)
+        {
+            if (value is 0 or '/' or (>= 0xd800 and <= 0xdfff)) continue;
+            if (style.HasDriveLetters && value is (< 32) or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|') continue;
+            return true;
+        }
+
+        return false;
     }
 }

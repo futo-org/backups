@@ -81,10 +81,13 @@ public sealed partial class FoldersViewModel(AppModel model, IKnownFolders known
     }
 
     [RelayCommand]
-    private void AddPattern()
+    private async Task AddPatternAsync()
     {
-        PatternError = Model.AddExclusionPattern(PatternDraft);
-        if (PatternError is null)
+        var draft = PatternDraft;
+        var error = await Model.AddExclusionPatternAsync(draft);
+        if (draft != PatternDraft) return;
+        PatternError = error;
+        if (error is null)
         {
             PatternAdded?.Invoke();
         }
@@ -96,12 +99,12 @@ public sealed partial class FoldersViewModel(AppModel model, IKnownFolders known
         var paths = await pickers.PickFoldersAsync();
         if (paths.Count > 0)
         {
-            Model.AddFolders(paths);
+            Model.AddNormalizedFolders(await Model.NormalizedFoldersAsync(paths));
         }
     }
 
     [RelayCommand]
-    private void AddPreset(BundleItem bundle) => Model.AddFolders(bundle.Paths);
+    private async Task AddPresetAsync(BundleItem bundle) => Model.AddNormalizedFolders(await Model.NormalizedFoldersAsync(bundle.Paths));
 
     [RelayCommand]
     private void RemoveFolder(FolderItem folder) => Model.RemoveFolder(folder.Path);

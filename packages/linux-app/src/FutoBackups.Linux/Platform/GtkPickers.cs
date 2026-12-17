@@ -12,6 +12,7 @@ public sealed class GtkPickers(WindowHost host, IKnownFolders known) : IPickers
 
     public Task<string?> PickFolderAsync(string? commitText = null, StandardFolder? startIn = null)
     {
+        if (answers.TryDequeue(out var answer)) return Task.FromResult<string?>(answer.Count > 0 ? answer[0] : null);
         var dialog = Dialog(commitText, startIn);
         return LocalPathAsync(() => dialog.SelectFolderAsync(host.Window));
     }
@@ -33,7 +34,7 @@ public sealed class GtkPickers(WindowHost host, IKnownFolders known) : IPickers
             }
         }
 
-        return await Task.Run(() => NativePath.Folders(paths, runtime));
+        return paths;
     }
 
     public Task<string?> PickFileAsync()

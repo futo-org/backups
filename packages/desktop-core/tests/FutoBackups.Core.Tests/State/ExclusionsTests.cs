@@ -121,10 +121,98 @@ public class ExclusionsTests
     public void RestoringDefaultsPutsMissingOnesBackFirst()
     {
         string[] custom = ["*.iso", @"C:\Users\test\AppData\Local\Temp"];
-        var restored = Exclusions.RestoringDefaults(custom, Home, DesktopPlatform.Windows);
+        var restored = Exclusions.RestoringDefaults(custom, [@"C:\Users\test\Documents"], Home, DesktopPlatform.Windows);
         Assert.Equal(Exclusions.Defaults(Home, DesktopPlatform.Windows).Length + 1, restored.Count);
         Assert.Equal(custom, restored[^2..]);
     }
+
+    [Fact]
+    public void RestoringDefaultsLeavesOutADefaultThatWouldCoverAChosenFolder()
+    {
+        var restored = Exclusions.RestoringDefaults(["*.iso"], [@"C:\Users\test\AppData\Local\Temp\Keep", @"D:\Code\web\node_modules"], Home, DesktopPlatform.Windows);
+
+        Assert.DoesNotContain(@"C:\Users\test\AppData\Local\Temp", restored);
+        Assert.DoesNotContain(@"**\node_modules", restored);
+        Assert.Contains(@"C:\Users\test\AppData\Local\CrashDumps", restored);
+        Assert.Equal(Exclusions.Defaults(Home, DesktopPlatform.Windows).Length - 1, restored.Count);
+    }
+
+    [Fact]
+    public void RestoringLinuxDefaultsLeavesOutADefaultThatWouldCoverAChosenFolder()
+    {
+        var restored = Exclusions.RestoringDefaults([], ["/home/test/.cache/thumbnails", "/home/test/Documents"], UnixHome, DesktopPlatform.Linux);
+
+        Assert.DoesNotContain("/home/test/.cache", restored);
+        Assert.Contains("/home/test/.local/share/Trash", restored);
+        Assert.Equal(Exclusions.Defaults(UnixHome, DesktopPlatform.Linux).Length - 1, restored.Count);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\test", true)]
+    [InlineData(@"C:\Users\test\Documents", true)]
+    [InlineData(@"c:\users\TEST\documents", true)]
+    [InlineData("Documents", true)]
+    [InlineData("*", true)]
+    [InlineData(@"C:\Users\*", true)]
+    [InlineData(@"**\Taxes", true)]
+    [InlineData("*.iso", false)]
+    [InlineData(@"C:\Users\test\Documents\Taxes\2025", false)]
+    [InlineData(@"C:\Users\test\Docs", false)]
+    [InlineData(@"!C:\Users\test", false)]
+    [InlineData(@"D:\Photos\*", true)]
+    [InlineData(@"D:\Photos\**", true)]
+    [InlineData(@"D:\Photos\[^:]*", true)]
+    [InlineData(@"D:\Photos\*[^<>:]*", true)]
+    [InlineData(@"D:\Photos\[^a]*", false)]
+    [InlineData(@"D:\Photos\[a-z]*", false)]
+    [InlineData(@"D:\Photos\[^:]?*", false)]
+    [InlineData(@"D:\Photos\*.raw", false)]
+    [InlineData(@"D:\Photos\?", false)]
+    public void APatternCoversAChosenFolderWhenResticWouldExcludeTheFolderOrEverythingInIt(string pattern, bool expected) =>
+        Assert.Equal(expected, Exclusions.CoversAnyFolder(pattern, [@"C:\Users\test\Documents\Taxes", @"D:\Photos"], Windows));
+
+    [Theory]
+    [InlineData("/home/test", true)]
+    [InlineData("/home/test/Documents", true)]
+    [InlineData("/home/test/documents", false)]
+    [InlineData("Documents", true)]
+    [InlineData("*", true)]
+    [InlineData("/home/*", true)]
+    [InlineData("**/Taxes", true)]
+    [InlineData("*.iso", false)]
+    [InlineData("/home/test/Documents/Taxes/2025", false)]
+    [InlineData("!/home/test", false)]
+    [InlineData("/srv/photos/*", true)]
+    [InlineData("/srv/photos/?*", true)]
+    [InlineData("/srv/photos/*?", true)]
+    [InlineData("/srv/photos/?", false)]
+    [InlineData("/srv/photos/??*", false)]
+    [InlineData("/srv/photos/[*]", false)]
+    [InlineData(@"/srv/photos/\*", false)]
+    public void AUnixPatternCoversAChosenFolderOnlyWithTheSameCase(string pattern, bool expected) =>
+        Assert.Equal(expected, Exclusions.CoversAnyFolder(pattern, ["/home/test/Documents/Taxes", "/srv/photos"], PathStyle.Unix));
+
+    [Fact]
+    public void SeveralDepthWildcardsCanCheckADeepFolderForCoverage()
+    {
+        var folder = "/home/" + string.Join('/', Enumerable.Repeat("photos", 200));
+
+        Assert.False(Exclusions.CoversAnyFolder("/home/**/**/photos/**/**/**/missing/*", [folder], PathStyle.Unix));
+        Assert.True(Exclusions.CoversAnyFolder("/home/**/**/photos/**/**/**/?*", [folder], PathStyle.Unix));
+    }
+
+    [Theory]
+    [InlineData("/", true)]
+    [InlineData("*", true)]
+    [InlineData("**", true)]
+    [InlineData("/*", true)]
+    [InlineData("**/*", true)]
+    [InlineData("?*", true)]
+    [InlineData("*.iso", false)]
+    [InlineData("?", false)]
+    [InlineData("/home", false)]
+    public void APatternCoversTheFileSystemRootWhenItWouldExcludeEverythingInIt(string pattern, bool expected) =>
+        Assert.Equal(expected, Exclusions.CoversAnyFolder(pattern, ["/"], PathStyle.Unix));
 
     [Theory]
     [InlineData(new[] { @"C:\Users\test\Videos" }, true)]
@@ -147,6 +235,16 @@ public class ExclusionsTests
     [InlineData(new[] { "Videos" }, true)]
     public void UnixExclusionsMatchCase(string[] excludes, bool expected) =>
         Assert.Equal(expected, Exclusions.IsExcluded("/home/test/Videos", excludes, PathStyle.Unix));
+
+    [Fact]
+    public void PathsThatMustAlwaysBeExcludedComeAfterEveryPatternTheUserChose()
+    {
+        Assert.Equal(
+            [@"!C:\Users\test\App\keep.json", "*.iso", @"C:\Users\test\App", @"D:\Old [[]1]"],
+            Exclusions.EndingWith([@"C:\Users\test\App", @"D:\Old [1]", @"c:\users\test\app"], [@"c:\users\test\app", @"!C:\Users\test\App\keep.json", "*.iso"], Windows));
+        Assert.Equal(["*.iso", @"/home/a[*]b"], Exclusions.EndingWith(["/home/a*b"], ["*.iso"], PathStyle.Unix));
+        Assert.Equal(["*.iso"], Exclusions.EndingWith([], ["*.iso"], PathStyle.Unix));
+    }
 
     [Fact]
     public void ExcludingMovesAnOverriddenPathAfterItsNegation()

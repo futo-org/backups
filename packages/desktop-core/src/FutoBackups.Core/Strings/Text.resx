@@ -100,6 +100,7 @@
   <data name="ErrorDeletingOldSnapshotsStopped" xml:space="preserve"><value>Deleting old snapshots stopped early</value><comment>Shown as part of a backup result when removing old snapshots did not finish.</comment></data>
   <data name="ErrorDiskFull" xml:space="preserve"><value>This PC's disk is full. Free up some space, then try again.</value><comment>Error when the local disk has no free space.</comment></data>
   <data name="ErrorEnterFolderFilePattern" xml:space="preserve"><value>Enter a folder, file or pattern.</value></data>
+  <data name="ErrorFolderExcluded" xml:space="preserve"><value>{0} is excluded from backups. Choose another folder or remove the exclusion.</value></data>
   <data name="ErrorFeatureNotEnabled" xml:space="preserve"><value>Windows backups are not enabled for this account. Contact FUTO support to turn them on.</value></data>
   <data name="ErrorFinishSetupFirst" xml:space="preserve"><value>Finish setting up FUTO Backups first</value></data>
   <data name="ErrorHelperCouldNotStart" xml:space="preserve"><value>The backup helper could not start. Try again, or reinstall FUTO Backups.</value></data>

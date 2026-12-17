@@ -26,12 +26,72 @@ public sealed partial class AppModel
         }
     }
 
-    public void AddFolders(IEnumerable<string> paths)
+    public IReadOnlyList<string> NormalizedFolders(IEnumerable<string> paths, Action<string>? onExcluded = null) =>
+        ReportExcludedFolder(CheckFolderExclusions(NormalizeEligibleFolders(paths), Config.Excludes), onExcluded);
+
+    public async Task<IReadOnlyList<string>> NormalizedFoldersAsync(IEnumerable<string> paths, Action<string>? onExcluded = null)
     {
+        var folders = await Task.Run(() => NormalizeEligibleFolders(paths));
+        IReadOnlyList<string> excludes;
+        (IReadOnlyList<string> Folders, string? Excluded) checkedFolders;
+        do
+        {
+            excludes = Config.Excludes;
+            checkedFolders = await Task.Run(() => CheckFolderExclusions(folders, excludes));
+        }
+        while (!ReferenceEquals(excludes, Config.Excludes));
+
+        return ReportExcludedFolder(checkedFolders, onExcluded);
+    }
+
+    private IReadOnlyList<string> NormalizeEligibleFolders(IEnumerable<string> paths)
+    {
+        var folders = platform.NormalizedFolders(paths);
+        if (folders.Count == 0) return folders;
+
+        var mandatory = Exclusions.EndingWith(platform.MandatoryExcludedPaths(folders), [], Style);
+        return folders.Where(folder => !Exclusions.IsExcluded(folder, mandatory, Style)).ToList();
+    }
+
+    private (IReadOnlyList<string> Folders, string? Excluded) CheckFolderExclusions(IReadOnlyList<string> folders, IReadOnlyList<string> excludes)
+    {
+        var accepted = new List<string>();
+        string? excluded = null;
+        foreach (var folder in folders)
+        {
+            if (Exclusions.ExcludesFolderContents(folder, excludes, Style))
+            {
+                excluded ??= folder;
+                continue;
+            }
+
+            accepted.Add(folder);
+        }
+
+        return (accepted, excluded);
+    }
+
+    private IReadOnlyList<string> ReportExcludedFolder((IReadOnlyList<string> Folders, string? Excluded) result, Action<string>? onExcluded)
+    {
+        if (result.Excluded is { } excluded)
+        {
+            var message = string.Format(CultureInfo.CurrentCulture, Text.ErrorFolderExcluded, excluded);
+            if (onExcluded is null) LastError = message;
+            else onExcluded(message);
+        }
+
+        return result.Folders;
+    }
+
+    public void AddFolders(IEnumerable<string> paths) => AddNormalizedFolders(NormalizedFolders(paths));
+
+    public void AddNormalizedFolders(IReadOnlyList<string> added)
+    {
+        if (added.Count == 0) return;
         UpdateConfig(config =>
         {
             var folders = config.Folders.ToList();
-            folders.AddRange(paths.Where(path => !folders.Contains(path, Style.Comparer)));
+            folders.AddRange(added.Where(path => !folders.Contains(path, Style.Comparer)));
             return config with { Folders = folders, ScheduleAnchor = config.ScheduleAnchor ?? DateTimeOffset.Now };
         });
         ReportRepositoryChange();
@@ -51,11 +111,20 @@ public sealed partial class AppModel
         ReportRepositoryChange();
     }
 
-    public bool HasAllDefaultExclusions => Exclusions.Defaults(platform.Home, platform.Desktop).All(pattern => Config.Excludes.Contains(pattern, Style.Comparer));
+    public bool HasAllDefaultExclusions => Exclusions.RestorableDefaults(Config.Folders, platform.Home, platform.Desktop).All(pattern => Config.Excludes.Contains(pattern, Style.Comparer));
 
     public bool IsDefaultExclusion(string pattern) => Exclusions.IsDefault(pattern, platform.Home, platform.Desktop);
 
-    public void AddExcludedPaths(IReadOnlyList<string> paths) => UpdateExclusions(Exclusions.Excluding(paths, Config.Excludes, Style));
+    public void AddExcludedPaths(IReadOnlyList<string> paths)
+    {
+        if (!paths.All(CanExcludePath))
+        {
+            LastError = Text.OverviewInFoldersToolTip;
+            return;
+        }
+
+        UpdateExclusions(Exclusions.Excluding(paths, Config.Excludes, Style));
+    }
 
     public bool IsExcludedPath(string path) => Exclusions.IsExcluded(path, Config.Excludes, Style);
 
@@ -64,6 +133,28 @@ public sealed partial class AppModel
     public string? AddExclusionPattern(string input)
     {
         if (Exclusions.NormalizedPattern(input, platform.Home, Style) is not { } pattern) return Text.ErrorEnterFolderFilePattern;
+        return AddCheckedExclusionPattern(pattern, Exclusions.CoversAnyFolder(pattern, Config.Folders, Style));
+    }
+
+    public async Task<string?> AddExclusionPatternAsync(string input)
+    {
+        if (Exclusions.NormalizedPattern(input, platform.Home, Style) is not { } pattern) return Text.ErrorEnterFolderFilePattern;
+        var style = Style;
+        IReadOnlyList<string> folders;
+        bool coversFolder;
+        do
+        {
+            folders = Config.Folders;
+            coversFolder = await Task.Run(() => Exclusions.CoversAnyFolder(pattern, folders, style));
+        }
+        while (!ReferenceEquals(folders, Config.Folders));
+
+        return AddCheckedExclusionPattern(pattern, coversFolder);
+    }
+
+    private string? AddCheckedExclusionPattern(string pattern, bool coversFolder)
+    {
+        if (coversFolder) return Text.OverviewInFoldersToolTip;
         try
         {
             UpdateExclusions(Exclusions.Adding([pattern], Config.Excludes, Style));
@@ -85,7 +176,7 @@ public sealed partial class AppModel
 
     public void RemoveExclusions(IReadOnlyCollection<string> patterns) => UpdateExclusions(Config.Excludes.Where(exclude => !patterns.Contains(exclude)).ToList());
 
-    public void RestoreDefaultExclusions() => UpdateExclusions(Exclusions.RestoringDefaults(Config.Excludes, platform.Home, platform.Desktop));
+    public void RestoreDefaultExclusions() => UpdateExclusions(Exclusions.RestoringDefaults(Config.Excludes, Config.Folders, platform.Home, platform.Desktop));
 
     private void UpdateExclusions(IReadOnlyList<string> excludes)
     {

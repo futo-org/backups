@@ -116,6 +116,18 @@ public sealed class FoldersPageTests : IAsyncDisposable
     }
 
     [Fact]
+    public void ALinkWhoseTargetEndsInASlashIsStillFollowedToTheFolderAtTheEndOfTheChain()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(directory, "Projects")).FullName;
+        var second = Path.Combine(directory, "Second");
+        Directory.CreateSymbolicLink(second, folder + "/");
+        var first = Path.Combine(directory, "First");
+        Directory.CreateSymbolicLink(first, "Second/");
+
+        Assert.Equal([folder], NativePath.Folders([first + "/", folder + "/"], null));
+    }
+
+    [Fact]
     public void ALinkWhoseTargetClimbsOutOfALinkedFolderIsFollowedTheWayTheKernelDoes()
     {
         var disk = Directory.CreateDirectory(Path.Combine(directory, "srv", "disk")).FullName;
@@ -214,7 +226,7 @@ public sealed class FoldersPageTests : IAsyncDisposable
         folders.PatternAdded += () => added++;
 
         folders.PatternDraft = "   ";
-        folders.AddPatternCommand.Execute(null);
+        await folders.AddPatternCommand.ExecuteAsync(null);
 
         Assert.Equal(0, added);
         Assert.Equal(Text.ErrorEnterFolderFilePattern, folders.PatternError);
@@ -231,7 +243,7 @@ public sealed class FoldersPageTests : IAsyncDisposable
         folders.PatternAdded += () => added++;
 
         folders.PatternDraft = "~/Downloads/Old";
-        folders.AddPatternCommand.Execute(null);
+        await folders.AddPatternCommand.ExecuteAsync(null);
 
         Assert.Equal(1, added);
         Assert.Null(folders.PatternError);
@@ -246,11 +258,11 @@ public sealed class FoldersPageTests : IAsyncDisposable
         var added = 0;
         folders.PatternAdded += () => added++;
         folders.PatternDraft = "*.iso";
-        folders.AddPatternCommand.Execute(null);
+        await folders.AddPatternCommand.ExecuteAsync(null);
 
         folders.ResetPattern();
         folders.PatternDraft = "*.iso";
-        folders.AddPatternCommand.Execute(null);
+        await folders.AddPatternCommand.ExecuteAsync(null);
 
         Assert.Equal(1, added);
         Assert.Equal(Text.ErrorAlreadyExcluded, folders.PatternError);
@@ -264,7 +276,7 @@ public sealed class FoldersPageTests : IAsyncDisposable
     {
         using var folders = await FoldersAsync();
         folders.PatternDraft = "   ";
-        folders.AddPatternCommand.Execute(null);
+        await folders.AddPatternCommand.ExecuteAsync(null);
         Assert.NotNull(folders.PatternError);
 
         folders.ResetPattern();

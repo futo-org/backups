@@ -242,7 +242,7 @@ public sealed partial class BackupEngine : IBackupEngine
             await Restic.RunAsync(ResticCommand.Unlock(session.Context), null, cancellation);
             cancellation.ThrowIfCancellationRequested();
             var folders = config.Folders.ToList();
-            var excludes = config.Excludes.ToList();
+            var excludes = Exclusions.EndingWith(await Task.Run(() => Environment.AlwaysExcluded(folders), cancellation), config.Excludes, Style);
             cloudOnlyScan = Task.Run(() => Environment.CloudOnlyScanner.Scan(folders, excludes, scanCancellation.Token), CancellationToken.None);
             DiskSnapshotPlan? plan = null;
             void ReadLive(string code, string text)
