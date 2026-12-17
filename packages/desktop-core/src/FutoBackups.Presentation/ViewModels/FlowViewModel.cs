@@ -100,6 +100,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     private string? shownSaveKey;
     private RecoveryKeyStep? saveKeyReadFor;
     private RecoveryKeyStep? entryErrorStep;
+    private int chosenRetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPresets.Standard);
 
     public FlowViewModel(AppModel model, IKnownFolders known, IPickers pickers, IDialogs dialogs, IClipboard clipboard, IBrowser browser, IUpdater updater, IAppShell shell, ISkippedMounts? mounts = null)
         : base(model)
@@ -287,13 +288,24 @@ public sealed partial class FlowViewModel : ModelViewModel
 
     public string ReadySchedule => Model.Config.Schedule.Summary;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RetentionEffect))]
-    public partial int RetentionIndex { get; set; } = 2;
+    public bool CanChooseRetention => !Model.Config.IsWriteOnce;
+
+    public int RetentionIndex
+    {
+        get => CanChooseRetention ? chosenRetentionIndex : Array.IndexOf(RetentionPresets.All, RetentionPreset.Never);
+        set
+        {
+            if (!CanChooseRetention || value == chosenRetentionIndex) return;
+            chosenRetentionIndex = value;
+            NotifyChanges();
+        }
+    }
 
     private RetentionPreset ChosenRetention => RetentionPresets.All[Math.Max(0, RetentionIndex)];
 
-    public string RetentionEffect => (ChosenRetention.Retention().IsKeepAll ? Text.FlowRetentionKeepsEverything : Text.FlowRetentionDeletesOlder) + " " + Text.FlowRetentionCustomRules;
+    public string RetentionEffect => !CanChooseRetention
+        ? Text.SettingsRetentionWriteOnce
+        : (ChosenRetention.Retention().IsKeepAll ? Text.FlowRetentionKeepsEverything : Text.FlowRetentionDeletesOlder) + " " + Text.FlowRetentionCustomRules;
 
     [ObservableProperty]
     public partial bool OpenAtLogin { get; set; } = true;

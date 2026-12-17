@@ -27,6 +27,8 @@ public sealed record EngineEnvironment(
 
     public TimeSpan TagCorrectionTimeout { get; init; } = TimeSpan.FromMinutes(1);
 
+    public TimeSpan WriteOnceCheckTimeout { get; init; } = TimeSpan.FromSeconds(30);
+
     public ICloudOnlyScanner CloudOnlyScanner { get; init; } = new NoCloudOnlyScan();
 
     public IDiskSnapshotBackups? DiskSnapshots { get; init; }

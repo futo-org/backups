@@ -266,7 +266,7 @@ public sealed partial class MockDriver : IDisposable
             case "loses-key":
                 MockServices.Arm(MockServices.LosesKey);
                 break;
-            case MockServices.ManySnapshots or MockServices.NoSnapshots or MockServices.SlowSnapshots or MockServices.SnapshotsFail or MockServices.ListingFails:
+            case MockServices.ManySnapshots or MockServices.NoSnapshots or MockServices.SlowSnapshots or MockServices.SnapshotsFail or MockServices.ListingFails or MockServices.WriteOnceRepository:
                 MockServices.Arm(name);
                 break;
             case "refresh":
@@ -383,7 +383,10 @@ public sealed partial class MockDriver : IDisposable
             $"step={flow.Model.RecoveryKeyStep?.GetType().Name ?? "none"}",
             $"onboarding={flow.OnboardingIndex}",
             $"login={flow.Model.Login.GetType().Name}",
-            $"stack={string.Join(',', window.FlowView.Stack)}");
+            $"stack={string.Join(',', window.FlowView.Stack)}",
+            $"write-once={flow.Model.Config.IsWriteOnce}",
+            $"retention-index={flow.RetentionIndex}",
+            $"retention-combo={(services.Host.Window is { } shown && Find<Adw.ComboRow>(shown, row => row.GetName() == ReadyPage.RetentionRow) is { } combo ? $"{combo.GetSelected().ToString(CultureInfo.InvariantCulture)}/{combo.IsSensitive()}" : "none")}");
         File.AppendAllText(path, line + "\n");
     }
 

@@ -101,10 +101,15 @@ public sealed partial class AppModel
             {
                 var repositories = await client.ListRepositoriesAsync(cancellation.Token);
                 if (generation != loginGeneration) return;
-                MissingOnService = repositories.All(repository => repository.Id != repositoryId);
-                if (!MissingOnService)
+                var current = repositories.FirstOrDefault(repository => repository.Id == repositoryId);
+                MissingOnService = current is null;
+                if (current is not null)
                 {
                     RememberAccountOwningBackup(signedIn);
+                    if (current.Worm != Config.IsWriteOnce)
+                    {
+                        UpdateConfig(config => config with { WriteOnce = current.Worm });
+                    }
                 }
             }
 
@@ -447,7 +452,13 @@ public sealed partial class AppModel
     {
         HasMasterKey = true;
         HoldRecoveryKey(null);
-        UpdateConfig(config => config with { RepositoryId = repository.Id, AccountId = Account?.Id ?? config.AccountId, RecoveryKeyConfirmedAt = DateTimeOffset.Now });
+        UpdateConfig(config => config with
+        {
+            RepositoryId = repository.Id,
+            AccountId = Account?.Id ?? config.AccountId,
+            RecoveryKeyConfirmedAt = DateTimeOffset.Now,
+            WriteOnce = repository.Worm,
+        });
         RecoveryKeyStep = null;
         SignedIn = true;
         RecomputeNextRun();
@@ -642,7 +653,12 @@ public sealed partial class AppModel
                     ShowRecoveryKeyStep(new RecoveryKeyStep.ChooseRepository(existing.Repositories));
                     break;
                 case RepositorySetup.Ready ready:
-                    UpdateConfig(config => config with { RepositoryId = ready.RepositoryId, AccountId = config.RepositoryId == ready.RepositoryId ? config.AccountId : Account?.Id ?? config.AccountId });
+                    UpdateConfig(config => config with
+                    {
+                        RepositoryId = ready.RepositoryId,
+                        AccountId = config.RepositoryId == ready.RepositoryId ? config.AccountId : Account?.Id ?? config.AccountId,
+                        WriteOnce = config.RepositoryId == ready.RepositoryId ? config.WriteOnce : null,
+                    });
                     SignedIn = true;
                     RecomputeNextRun();
                     await RefreshSnapshotsAsync();
@@ -722,7 +738,7 @@ public sealed partial class AppModel
 
     public void FinishOnboarding(IReadOnlyList<string> folders, RetentionPreset retention, bool backUpNow)
     {
-        UpdateConfig(config => config.CompletingOnboarding(folders, DateTimeOffset.Now, Style) with { Retention = retention.Retention() });
+        UpdateConfig(config => config.CompletingOnboarding(folders, DateTimeOffset.Now, Style) with { Retention = config.IsWriteOnce ? SnapshotRetention.KeepAll : retention.Retention() });
         RecomputeNextRun();
         ReportRepositoryChange();
         if (backUpNow)
@@ -737,7 +753,7 @@ public sealed partial class AppModel
         MissingOnService = false;
         SignedIn = false;
         Snapshots = [];
-        UpdateConfig(config => config with { RepositoryId = null, LastRun = null, ScheduleAnchor = DateTimeOffset.Now });
+        UpdateConfig(config => config with { RepositoryId = null, LastRun = null, ScheduleAnchor = DateTimeOffset.Now, WriteOnce = null });
         Login = new LoginState.Finishing();
         _ = SetUpRepositoryAsync(false, loginGeneration);
     }

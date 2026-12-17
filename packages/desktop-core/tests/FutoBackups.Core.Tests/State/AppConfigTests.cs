@@ -40,6 +40,19 @@ public class AppConfigTests
     }
 
     [Fact]
+    public void WriteOnceStaysWithTheBackupOfItsServer()
+    {
+        var original = AppConfig.Defaults("pc", Home, DesktopPlatform.Windows) with { RepositoryId = "repo-1", WriteOnce = true };
+
+        var switched = original.SwitchingServer(OtherServer);
+        var back = switched.SwitchingServer(AppConfig.ProductionServerUrl);
+
+        Assert.False(switched.IsWriteOnce);
+        Assert.Equal("repo-1", back.RepositoryId);
+        Assert.True(back.IsWriteOnce);
+    }
+
+    [Fact]
     public void SwitchingToTheSameServerChangesNothing()
     {
         var config = AppConfig.Defaults("pc", Home, DesktopPlatform.Windows) with { RepositoryId = "repo-1" };

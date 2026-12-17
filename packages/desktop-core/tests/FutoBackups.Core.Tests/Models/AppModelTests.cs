@@ -2380,6 +2380,108 @@ public class AppModelTests
     }
 
     [Fact]
+    public async Task RetentionCannotChangeWhileTheBackupIsWriteOnce()
+    {
+        var model = await new AppWorld().SignedInAsync();
+        Assert.Null(await model.EnableWriteOnceAsync());
+        var before = model.Config.SnapshotRetention;
+
+        model.SetRetention(RetentionPreset.Days15.Retention());
+
+        Assert.Equal(before, model.Config.SnapshotRetention);
+    }
+
+    [Fact]
+    public async Task FinishingOnboardingOnAWriteOnceBackupKeepsEverySnapshot()
+    {
+        var model = await new AppWorld().SignedInAsync();
+        model.UpdateConfig(config => config with { WriteOnce = true, OnboardingCompletedAt = null });
+
+        model.FinishOnboarding([@"C:\Users\test\Documents"], RetentionPreset.Days15, false);
+
+        Assert.False(model.NeedsOnboarding);
+        Assert.Equal(SnapshotRetention.KeepAll, model.Config.SnapshotRetention);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ContinuingABackupTakesWriteOnceFromTheService(bool worm)
+    {
+        var world = new AppWorld(withRepository: false);
+        var repository = new RemoteRepository("repo-2", "test-pc", worm, "connection-1");
+        world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.ChooseExisting([repository], EngineFixture.MasterKey));
+        world.Engine.KeyOpens = (_, _) => true;
+        var model = world.Model();
+        model.UpdateConfig(config => config with { WriteOnce = !worm });
+        await model.StartAsync();
+
+        Assert.Null(await model.ChooseRepositoryAsync(repository, [repository]));
+
+        Assert.Equal(repository.Id, model.Config.RepositoryId);
+        Assert.Equal(worm, model.Config.IsWriteOnce);
+    }
+
+    [Fact]
+    public async Task ANewBackupIsNotWriteOnce()
+    {
+        var world = new AppWorld(withRepository: false);
+        world.Account.Repositories = () => new TaskCompletionSource<IReadOnlyList<RemoteRepository>>().Task;
+        world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.Ready(RepositoryId));
+        var model = world.Model();
+        model.UpdateConfig(config => config with { WriteOnce = true });
+
+        await model.StartAsync();
+        await Task.Yield();
+
+        Assert.True(model.SignedIn);
+        Assert.Equal(RepositoryId, model.Config.RepositoryId);
+        Assert.False(model.Config.IsWriteOnce);
+    }
+
+    [Fact]
+    public async Task SigningInAgainTakesWriteOnceFromTheServiceAndKeepsIt()
+    {
+        var world = new AppWorld();
+        world.Account.Secrets.Delete(SecretKey.AccessToken);
+        var listings = 0;
+        world.Account.Repositories = () => listings++ == 0
+            ? Task.FromResult<IReadOnlyList<RemoteRepository>>([new RemoteRepository(RepositoryId, "test-pc", true, "connection-1")])
+            : new TaskCompletionSource<IReadOnlyList<RemoteRepository>>().Task;
+        world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.Ready(RepositoryId));
+        var model = world.Model();
+        await model.StartAsync();
+
+        await model.StartLoginAsync();
+        await Task.Yield();
+
+        Assert.True(model.SignedIn);
+        Assert.True(model.Config.IsWriteOnce);
+    }
+
+    [Fact]
+    public async Task AReplacementBackupIsNotWriteOnce()
+    {
+        var world = new AppWorld();
+        world.Account.Repositories = () => Task.FromResult<IReadOnlyList<RemoteRepository>>([]);
+        var model = await world.SignedInAsync();
+        await model.RefreshStorageAsync();
+        Assert.True(model.MissingOnService);
+        model.UpdateConfig(config => config with { WriteOnce = true });
+        var setUp = new TaskCompletionSource<RepositorySetup>();
+        world.Engine.SetUp = () => setUp.Task;
+
+        model.StartReplacementBackup();
+
+        Assert.Null(model.Config.RepositoryId);
+        Assert.False(model.Config.IsWriteOnce);
+        setUp.SetResult(new RepositorySetup.Ready("repo-2"));
+        await Task.Yield();
+        Assert.Equal("repo-2", model.Config.RepositoryId);
+        Assert.False(model.Config.IsWriteOnce);
+    }
+
+    [Fact]
     public async Task AWriteOnceReplyFromBeforeSwitchingServerChangesNothing()
     {
         var world = new AppWorld();

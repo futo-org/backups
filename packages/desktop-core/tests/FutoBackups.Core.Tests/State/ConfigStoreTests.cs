@@ -64,6 +64,21 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void ABackupRememberedForAnotherServerKeepsWhetherItIsWriteOnce()
+    {
+        var store = new ConfigStore(FilePath);
+        var server = new Uri("https://other.example/");
+
+        store.Save((AppConfig.Defaults("pc", Home, DesktopPlatform.Windows) with { RepositoryId = "repo-1", WriteOnce = true }).SwitchingServer(server));
+        var other = store.Load("pc", Home, DesktopPlatform.Windows);
+        var back = other.SwitchingServer(AppConfig.ProductionServerUrl);
+
+        Assert.False(other.IsWriteOnce);
+        Assert.Equal("repo-1", back.RepositoryId);
+        Assert.True(back.IsWriteOnce);
+    }
+
+    [Fact]
     public void AFileHoldingNullFailsToLoad()
     {
         Directory.CreateDirectory(directory);

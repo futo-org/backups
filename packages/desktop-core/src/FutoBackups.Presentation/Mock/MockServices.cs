@@ -35,6 +35,7 @@ public static class MockServices
     public const string DeleteConnectionFails = "delete-connection-fails";
     public const string DeleteTimesOut = "delete-times-out";
     public const string DeleteSessionExpired = "delete-session-expired";
+    public const string WriteOnceRepository = "write-once-repository";
 
     public static string Folder => Path.Combine(Path.GetTempPath(), "FUTO Backups Mock");
 
@@ -148,12 +149,14 @@ internal sealed class MockAccount(ISecretStore secrets) : IAccountService, IAcco
     private bool worm;
     private DateTimeOffset? wormOffAt;
 
+    private bool Worm => (worm || MockServices.IsArmed(MockServices.WriteOnceRepository)) && (wormOffAt is not { } off || DateTimeOffset.Now < off);
+
     public void RepositoryCreated() => deletion = null;
 
     public Task<IReadOnlyList<RemoteRepository>> ListRepositoriesAsync(CancellationToken cancellation = default) =>
         Task.FromResult<IReadOnlyList<RemoteRepository>>(new RemoteRepository[]
         {
-            new RemoteRepository(MockEngine.RepositoryId, name, worm && (wormOffAt is not { } off || DateTimeOffset.Now < off), "mock-connection", "windows", 48_213_000_000),
+            new RemoteRepository(MockEngine.RepositoryId, name, Worm, "mock-connection", "windows", 48_213_000_000),
             new RemoteRepository("mock-laptop", "sam-laptop", false, "mock-laptop-connection", "windows", 112_000_000_000),
             new RemoteRepository("mock-old-desktop", "old-desktop", false, "mock-connection", "linux", 31_000_000_000),
         }.Where(repository => repository.Id != "mock-old-desktop" || MockServices.IsArmed(MockServices.DeleteKeepsConnection))
@@ -169,7 +172,7 @@ internal sealed class MockAccount(ISecretStore secrets) : IAccountService, IAcco
             wormOffAt = null;
         }
 
-        return Task.FromResult(new RemoteRepository(repositoryId, this.name, this.worm, "mock-connection", "windows"));
+        return Task.FromResult(new RemoteRepository(repositoryId, this.name, Worm, "mock-connection", "windows"));
     }
 
     public async Task<Uri> CreateTicketAsync(string action, string repositoryId, CancellationToken cancellation = default)
@@ -381,7 +384,7 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
 
     public Task<IReadOnlyList<RemoteRepository>> RepositoriesOfThisTypeAsync(AppConfig config, CancellationToken cancellation = default) =>
         Task.FromResult<IReadOnlyList<RemoteRepository>>([
-            new RemoteRepository(RepositoryId, config.Host, false, null, "windows", 48_213_000_000, DateTimeOffset.Now.AddHours(-3)),
+            new RemoteRepository(RepositoryId, config.Host, MockServices.IsArmed(MockServices.WriteOnceRepository), null, "windows", 48_213_000_000, DateTimeOffset.Now.AddHours(-3)),
             new RemoteRepository("mock-laptop", "sam-laptop", false, null, "windows", 112_000_000_000, DateTimeOffset.Now.AddDays(-2)),
         ]);
 

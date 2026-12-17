@@ -67,6 +67,21 @@ public class HistoryViewModelTests
     }
 
     [Fact]
+    public async Task AWriteOnceBackupSaysItKeepsEverySnapshot()
+    {
+        using var history = await HistoryAsync(new AppWorld());
+        history.Model.SetRetention(RetentionPreset.Days15.Retention());
+        var raised = new List<string?>();
+        history.PropertyChanged += (_, args) => raised.Add(args.PropertyName);
+
+        history.Model.UpdateConfig(config => config with { WriteOnce = true });
+
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.HistoryRetentionLine, Text.RetentionKeepAllSnapshots), history.RetentionLine);
+        Assert.Contains(nameof(HistoryViewModel.RetentionLine), raised);
+        Assert.Equal(RetentionPreset.Days15.Retention(), history.Model.Config.SnapshotRetention);
+    }
+
+    [Fact]
     public async Task ABrowseThatIsCancelledRestoresNothing()
     {
         using var history = await HistoryAsync(new AppWorld());

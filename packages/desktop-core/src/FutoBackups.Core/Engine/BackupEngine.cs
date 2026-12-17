@@ -326,14 +326,30 @@ public sealed partial class BackupEngine : IBackupEngine
             var pruneInterrupted = false;
             var prunes = result.ExitCode == ResticExitCode.Success && skipped.Count == 0;
             var retention = config.SnapshotRetention;
-            var forget = config.IsWriteOnce ? null : ResticCommand.Forget(session.Context, config.Host, retention);
-            if (prunes && !retention.IsKeepAll && !config.IsWriteOnce && forget is null)
+            ResticInvocation? forget = null;
+            if (prunes && !retention.IsKeepAll)
             {
-                message = Joined(message, Text.ErrorKeptOldSnapshots);
-                Report(madeApi, config, "Skipped repository prune", new() { ["repositoryId"] = repositoryId, ["error"] = "invalid retention policy" });
+                try
+                {
+                    var writeOnce = await IsWriteOnceOnServerAsync(madeApi, repositoryId, Environment.WriteOnceCheckTimeout, cancellation) ?? config.IsWriteOnce;
+                    if (!writeOnce)
+                    {
+                        forget = ResticCommand.Forget(session.Context, config.Host, retention);
+                        if (forget is null)
+                        {
+                            message = Joined(message, Text.ErrorKeptOldSnapshots);
+                            Report(madeApi, config, "Skipped repository prune", new() { ["repositoryId"] = repositoryId, ["error"] = "invalid retention policy" });
+                        }
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    pruneInterrupted = true;
+                    message = Joined(message, Text.ErrorDeletingOldSnapshotsStopped);
+                }
             }
 
-            if (prunes && forget is not null)
+            if (forget is not null)
             {
                 onActivity(new EngineActivity.Pruning());
                 Report(madeApi, config, "Running repository prune", new() { ["repositoryId"] = repositoryId, ["retentionPolicy"] = retention.TelemetryValue });
@@ -517,6 +533,23 @@ public sealed partial class BackupEngine : IBackupEngine
         await using var session = await StartSessionAsync(config, repositoryId, RequireMasterKey(), AccessToken(), cancellation);
         var stats = await Restic.RunAsync(ResticCommand.Stats(session.Context), null, cancellation);
         return stats.ExitCode == ResticExitCode.Success ? ResticOutput.ParseStatsTotalSize(stats.Stdout) : null;
+    }
+
+    private static async Task<bool?> IsWriteOnceOnServerAsync(IYuccaRepositoryApi api, string repositoryId, TimeSpan timeout, CancellationToken cancellation)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        deadline.CancelAfter(timeout);
+        try
+        {
+            var repositories = await api.ListRepositoriesAsync(deadline.Token);
+            cancellation.ThrowIfCancellationRequested();
+            return repositories.FirstOrDefault(repository => repository.Id == repositoryId)?.Worm;
+        }
+        catch (Exception)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            return null;
+        }
     }
 
     private async Task ReportSizeAsync(Session session, IYuccaRepositoryApi api, AppConfig config, string repositoryId, CancellationToken cancellation)

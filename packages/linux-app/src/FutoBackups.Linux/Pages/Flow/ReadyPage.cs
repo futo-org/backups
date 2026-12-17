@@ -9,6 +9,8 @@ namespace FutoBackups.Linux.Pages.Flow;
 
 public sealed class ReadyPage : IFlowPage
 {
+    public const string RetentionRow = "flow-retention";
+
     private readonly FormPage scaffold;
     private readonly Gtk.Button backUpNow;
 
@@ -48,6 +50,7 @@ public sealed class ReadyPage : IFlowPage
 
         var labels = Gtk.StringList.New([.. FlowViewModel.RetentionLabels]);
         var retention = Rows.Combo(Text.FlowKeepSnapshots, null, labels);
+        retention.SetName(RetentionRow);
         retention.SetUseSubtitle(false);
         retention.AddPrefix(Prefix(LinuxIcons.SnapshotsTile));
         var retentionEffect = Gtk.Label.New(null);
@@ -63,6 +66,7 @@ public sealed class ReadyPage : IFlowPage
             A11y.Description(retention, flow.RetentionEffect);
         });
         bindings.Selected(retention, flow, nameof(FlowViewModel.RetentionIndex), () => flow.RetentionIndex, value => flow.RetentionIndex = value);
+        bindings.Sensitive(retention, flow, nameof(FlowViewModel.CanChooseRetention), () => flow.CanChooseRetention);
 
         var summary = Gtk.Box.New(Gtk.Orientation.Vertical, 6);
         summary.Append(List(folders, size, schedule, retention));

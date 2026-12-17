@@ -232,7 +232,7 @@ public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, I
 
     public bool HasRuns => !HasNoRuns;
 
-    public string RetentionLine => string.Format(CultureInfo.CurrentCulture, Text.HistoryRetentionLine, Model.Config.SnapshotRetention.Summary);
+    public string RetentionLine => string.Format(CultureInfo.CurrentCulture, Text.HistoryRetentionLine, (Model.Config.IsWriteOnce ? SnapshotRetention.KeepAll : Model.Config.SnapshotRetention).Summary);
 
     public IReadOnlyList<SnapshotDay> SnapshotDays
     {

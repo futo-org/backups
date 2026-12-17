@@ -179,12 +179,17 @@ public sealed partial class SettingsViewModel : ModelViewModel
 
     public int RetentionIndex
     {
-        get => !editingCustomRetention && RetentionPresets.Matching(Model.Config.SnapshotRetention) is { } preset
-            ? Array.IndexOf(RetentionPresets.All, preset)
-            : RetentionPresets.All.Length;
+        get
+        {
+            if (Model.Config.IsWriteOnce) return Array.IndexOf(RetentionPresets.All, RetentionPreset.Never);
+            return !editingCustomRetention && RetentionPresets.Matching(Model.Config.SnapshotRetention) is { } preset
+                ? Array.IndexOf(RetentionPresets.All, preset)
+                : RetentionPresets.All.Length;
+        }
+
         set
         {
-            if (value < 0 || value == RetentionIndex) return;
+            if (Model.Config.IsWriteOnce || value < 0 || value == RetentionIndex) return;
             editingCustomRetention = value == RetentionPresets.All.Length;
             if (editingCustomRetention)
             {
@@ -434,6 +439,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
 
     private async Task RequestRetentionAsync(SnapshotRetention retention)
     {
+        if (Model.Config.IsWriteOnce) return;
         if (retention == Model.Config.SnapshotRetention)
         {
             NotifyChanges();
