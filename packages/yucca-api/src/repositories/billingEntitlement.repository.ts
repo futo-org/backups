@@ -28,7 +28,7 @@ export class BillingEntitlementRepository {
   }
 
   list() {
-    return this.select().orderBy('billingEntitlements.createdAt', 'desc').limit(1000).execute();
+    return this.select().orderBy('billingEntitlements.createdAt', 'desc').execute();
   }
 
   getForUser(userId: string) {

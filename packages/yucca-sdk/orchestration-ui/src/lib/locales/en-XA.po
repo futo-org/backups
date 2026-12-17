@@ -365,6 +365,10 @@ msgid "A payment failed, so we paused your backups and restores. Your data is ke
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "A payment failed. Your storage is free for now, so your backups continue. Update your payment details to pay what you owe."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
 #~ msgid "A period in which you store anything is charged for at least #."
 #~ msgstr ""
 

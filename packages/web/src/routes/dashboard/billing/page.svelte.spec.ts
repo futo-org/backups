@@ -1012,6 +1012,56 @@ describe('billing page', () => {
     await expect.element(page.getByText(text)).toBeVisible();
   });
 
+  it.each([
+    {
+      status: 'active' as const,
+      paymentFailedAt: '2026-12-03T12:00:00Z',
+    },
+    {
+      status: 'inactive' as const,
+      inactiveReason: 'payment_failed' as const,
+      paymentFailedAt: '2026-12-01T12:00:00Z',
+    },
+  ])(
+    'keeps backups going after a failed payment while storage is free and the subscription is $status',
+    async (failure) => {
+      await render(BillingPage, {
+        data: data({
+          billing: billing({ ...failure, entitlement: { endsAt: null } }),
+        }),
+      });
+
+      await expect
+        .element(page.getByText(/so your backups continue/))
+        .toBeVisible();
+      await expect
+        .element(page.getByRole('button', { name: 'Fix payment details' }))
+        .toBeVisible();
+      await expect.element(page.getByText(/pause/)).not.toBeInTheDocument();
+    },
+  );
+
+  it('does not tell a cancelling subscriber to delete backups while storage is free', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          status: 'active',
+          currentPeriodEnd: '2026-12-31T12:00:00Z',
+          cancelAt: '2026-12-31T12:00:00Z',
+          activeBackups: 3,
+          entitlement: { endsAt: null },
+        }),
+      }),
+    });
+
+    await expect
+      .element(page.getByText(/Your subscription ends on/))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/still being charged/))
+      .not.toBeInTheDocument();
+  });
+
   it("words free storage as the family's when someone else pays", async () => {
     await render(BillingPage, {
       data: data({

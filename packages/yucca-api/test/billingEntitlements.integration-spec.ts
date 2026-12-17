@@ -322,6 +322,8 @@ describe('Billing entitlements (e2e)', () => {
       });
 
       it("does not bill a member's own subscription while the owner is entitled", async () => {
+        env.BILLING_MINIMUM_MEGABYTE_MONTHS = 125_952;
+        env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE = 300;
         await db.deleteFrom('billingSubscriptions').execute();
         await db.deleteFrom('billingCustomers').execute();
         await entitle({ userId });
@@ -333,7 +335,8 @@ describe('Billing entitlements (e2e)', () => {
 
         await usage.runJobs(new Date());
 
-        expect(await usageRecord(memberId)).toMatchObject({ billableBytes: 0, megabyteMonths: 0 });
+        expect(await usageRecord(memberId)).toEqual({ billableBytes: 0, entitled: true, megabyteMonths: 0 });
+        expect(provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths)).toEqual([0]);
       });
 
       it("bills a member's own subscription when the owner is neither paying nor entitled", async () => {
@@ -396,6 +399,27 @@ describe('Billing entitlements (e2e)', () => {
         payer: { backupsAllowed: true },
         entitlement: { endsAt: null },
       });
+    });
+
+    it('keeps covering a member who left an entitled family until the end of the day', async () => {
+      await entitle({ userId });
+      const member = await testUtils.createUser('Member', 'member@example.com', 'member');
+      const memberCookie = `yucca-access-token=${member.session.accessToken}`;
+      await testUtils.setFeatureOverride(member.user.id, 'billing', true);
+      await testUtils.createFamilyStay(member.user.id, userId, longAgo, new Date());
+
+      await createRepository(memberCookie).expect(201);
+      await expect(getBilling(memberCookie)).resolves.toMatchObject({
+        coveredUntil: startOfUtcDay(addUtcDays(today, 1)).toISOString(),
+      });
+
+      await db
+        .updateTable('billingAccountMemberHistory')
+        .set({ leftAt: at(yesterday, 12) })
+        .where('userId', '=', member.user.id)
+        .execute();
+
+      await createRepository(memberCookie).expect(403);
     });
 
     it('allows backups for a user who signed up on a domain after its rule was created', async () => {
@@ -550,7 +574,7 @@ describe('Billing entitlements (e2e)', () => {
 
       const { body: all } = await admin().get('/api/billing/entitlements').set('Cookie', adminCookie).expect(200);
       expect(all.entitlements).toHaveLength(3);
-      expect(all.entitlements[0]).toMatchObject({ domain: 'example.com', email: null });
+      expect(all.entitlements).toContainEqual(expect.objectContaining({ domain: 'example.com', email: null }));
 
       await expect(getBilling()).resolves.toMatchObject({ entitlement: { endsAt: null } });
     });

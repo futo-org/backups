@@ -365,7 +365,7 @@ export class BillingService {
     for (const ownerId of ownersLeftToday) {
       const ownerSubscription = await this.subscriptions.getLatestSubscriptionByUser(ownerId);
 
-      if (isBackupAllowed(ownerSubscription)) {
+      if (isBackupAllowed(ownerSubscription) || (await this.getEntitlement(ownerId)) !== null) {
         return startOfUtcDay(addUtcDays(today, 1));
       }
     }

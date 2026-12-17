@@ -372,6 +372,13 @@
           </Stack>
         </CardBody>
       </Card>
+    {:else if isPaymentFailing && isEntitled}
+      <Alert
+        color="warning"
+        title={$t`A payment failed. Your storage is free for now, so your backups continue. Update your payment details to pay what you owe.`}
+      >
+        {@render fixPayment()}
+      </Alert>
     {:else if billing.status === "active" && billing.paymentFailedAt}
       <Alert
         color="warning"
@@ -487,10 +494,12 @@
 
                   {#if billing.cancelAt}
                     <Alert
-                      color={billing.activeBackups > 0 ? "warning" : "info"}
+                      color={billing.activeBackups > 0 && !isEntitled
+                        ? "warning"
+                        : "info"}
                       title={$t`Your subscription ends on ${formatDate(billing.cancelAt)} (UTC).`}
                     >
-                      {#if billing.activeBackups > 0}
+                      {#if billing.activeBackups > 0 && !isEntitled}
                         <Text
                           >{$plural(billing.activeBackups, {
                             one: "You are still being charged for # active backup, delete it to avoid extra charges.",

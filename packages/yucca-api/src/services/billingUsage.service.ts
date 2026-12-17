@@ -113,18 +113,20 @@ export class BillingUsageService {
         const dayStart = startOfUtcDay(day);
         const dayEnd = startOfUtcDay(addUtcDays(day, 1));
         const alreadyBilled = await this.usage.getBilledUserIds(day);
-        const userIds = familyIds.filter((userId) => {
+        const isEntitled = (userId: string) => this.isEntitledOn(grants.get(userId), day);
+        const payerOf = (userId: string) => {
           const owners = stays
             .filter((stay) => stay.userId === userId && stay.joinedAt < dayEnd)
             .filter(({ leftAt }) => leftAt === null || leftAt > dayStart)
             .map((stay) => stay.ownerId);
-          const payerId = [...owners, userId].find((id) => isPaying(id, day) || this.isEntitledOn(grants.get(id), day));
 
-          return payerId === ownerId && !alreadyBilled.has(userId);
-        });
+          return [...owners, userId].find((id) => isPaying(id, day) || isEntitled(id));
+        };
+        const userIds = familyIds.filter((userId) => payerOf(userId) === ownerId && !alreadyBilled.has(userId));
+        const ownerPayerId = payerOf(ownerId);
 
         const bytes = userIds.length > 0 ? await this.billableBytesForDay(userIds, dayStart, dayEnd) : 0;
-        const entitled = this.isEntitledOn(grants.get(ownerId), day);
+        const entitled = isEntitled(ownerId) || (ownerPayerId !== undefined && isEntitled(ownerPayerId));
         await this.usage.createUsageRecord({
           billingSubscriptionId: subscription.id,
           day,
