@@ -61,6 +61,7 @@ const billing = (overrides: Partial<BillingDto> = {}): BillingDto => ({
   activeBackups: 1,
   payer: null,
   coveredUntil: null,
+  entitlement: null,
   ...overrides,
 });
 
@@ -251,6 +252,24 @@ describe('without a subscription', () => {
     await expect
       .element(page.getByText('Your 2 backups are at risk'))
       .toBeVisible();
+  });
+
+  it('says the storage is free and does not put backups at risk', async () => {
+    await open(
+      unsubscribed({
+        activeBackups: 2,
+        entitlement: { endsAt: '2027-06-01T00:00:00.000Z' },
+      }),
+    );
+
+    await expect
+      .element(
+        page.getByText('All of your storage is free until 1 June 2027 (UTC).'),
+      )
+      .toBeVisible();
+    await expect
+      .element(page.getByText('Your 2 backups are at risk'))
+      .not.toBeInTheDocument();
   });
 });
 

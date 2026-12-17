@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+export const defaults: { headers: Record<string, string | undefined> } = { headers: {} };
 export const createRepository = jest.fn();
 export const createResticUrl = jest.fn();
 export const createSupportLogSession = jest.fn();

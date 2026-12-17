@@ -2821,6 +2821,21 @@
             "type": "string",
             "description": "When the family this account left today stops paying for its backups",
             "nullable": true
+          },
+          "entitlement": {
+            "type": "object",
+            "properties": {
+              "endsAt": {
+                "type": "string",
+                "description": "When storage stops being free. Null when it never does.",
+                "nullable": true
+              }
+            },
+            "required": [
+              "endsAt"
+            ],
+            "description": "Free storage granted to this account, or to the family's owner when someone else pays",
+            "nullable": true
           }
         },
         "required": [
@@ -2841,7 +2856,8 @@
           "statements",
           "activeBackups",
           "payer",
-          "coveredUntil"
+          "coveredUntil",
+          "entitlement"
         ]
       },
       "BillingCountriesDto": {

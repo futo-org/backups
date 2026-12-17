@@ -11,6 +11,7 @@ import (
 
 	"restic-proxy/internal/client"
 	"restic-proxy/internal/config"
+	"restic-proxy/internal/headers"
 	"restic-proxy/internal/ipc"
 	"restic-proxy/internal/meta"
 	"restic-proxy/internal/proxy"
@@ -37,6 +38,8 @@ func main() {
 	}
 
 	log.Info().Str("wellknown", cfg.WellKnown).Msg("Loaded config for restic proxy")
+
+	http.DefaultTransport = headers.Wrap(http.DefaultTransport, cfg.Headers)
 
 	api, err := meta.ApiFromConfig(cfg)
 	if err != nil {
@@ -73,6 +76,7 @@ func main() {
 
 	client := client.New(api)
 	proxy := proxy.New(client, cfg.SessionToken, cfg.SmartAutoRepository)
+	proxy.AddHeaders(cfg.Headers)
 	if err := proxy.Throttle(cfg.ThrottleBytesPerSec, cfg.ThrottleQuietHours); err != nil {
 		log.Error().Err(err).Msg("failed to apply the configured throttle")
 		os.Exit(5)

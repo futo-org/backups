@@ -18,6 +18,26 @@
   };
 
   const { billing, checkout, isPaymentFixed, paymentAction }: Props = $props();
+
+  const isEntitled = $derived(billing.entitlement !== null);
+
+  const freeStorage = $derived.by(() => {
+    if (!billing.entitlement) {
+      return null;
+    }
+
+    const { endsAt } = billing.entitlement;
+
+    if (billing.payer) {
+      return endsAt === null
+        ? $t`All of your family's storage is free.`
+        : $t`All of your family's storage is free until ${formatDate(endsAt)} (UTC).`;
+    }
+
+    return endsAt === null
+      ? $t`All of your storage is free.`
+      : $t`All of your storage is free until ${formatDate(endsAt)} (UTC).`;
+  });
 </script>
 
 {#if !billing.enabled}
@@ -28,6 +48,9 @@
       color="info"
       title={$t`Billing starts on ${formatDate(billing.startsAt)} (UTC). Your storage is free until then.`}
     />
+  {/if}
+  {#if freeStorage}
+    <Alert color="success" title={freeStorage} />
   {/if}
 
   {#if isPaymentFixed && !isPaymentFailing(billing)}
@@ -52,6 +75,13 @@
         title={$t`We paused your backups and restores, and kept your data. Ask ${billing.payer.name} to fix billing for your family.`}
       />
     {/if}
+  {:else if isPaymentFailing(billing) && isEntitled}
+    <Alert
+      color="warning"
+      title={$t`A payment failed. Your storage is free for now, so your backups continue. Update your payment details to pay what you owe.`}
+    >
+      {@render paymentAction?.()}
+    </Alert>
   {:else if billing.status === "active" && billing.paymentFailedAt}
     <Alert
       color="warning"
@@ -70,7 +100,7 @@
     >
       {@render paymentAction?.()}
     </Alert>
-  {:else if checkout !== "pending" && !isBillingOpen(billing) && billing.required && billing.activeBackups > 0}
+  {:else if checkout !== "pending" && !isBillingOpen(billing) && billing.required && billing.activeBackups > 0 && !isEntitled}
     <Alert
       color="danger"
       title={$plural(billing.activeBackups, {

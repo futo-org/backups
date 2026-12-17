@@ -21,6 +21,7 @@ export const testUtils = {
     await db.deleteFrom('announcements').execute();
     await db.deleteFrom('emailCampaigns').execute();
     await db.deleteFrom('emailSuppressions').execute();
+    await db.deleteFrom('billingEntitlements').execute();
     await db.deleteFrom('billingUsageRecords').execute();
     await db.deleteFrom('billingStatements').execute();
     await db.deleteFrom('billingStatusChanges').execute();

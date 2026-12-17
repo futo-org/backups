@@ -13,7 +13,12 @@ const makeRequest = () => ({
   method: 'GET',
   path: '/api/repositories/abc',
   route: { path: '/api/repositories/:id' },
-  headers: { 'x-request-id': 'request-id' },
+  headers: {
+    'x-request-id': 'request-id',
+    'x-sdk-version': '1.37.0',
+    'x-host-app': 'immich',
+    'x-host-version': '2.4.0',
+  },
 });
 
 const makeHost = (request: object) =>
@@ -49,6 +54,9 @@ describe(LoggingExceptionFilter.name, () => {
         request_id: 'request-id',
         method: 'GET',
         path: '/api/repositories/abc',
+        sdk_version: '1.37.0',
+        host_app: 'immich',
+        host_version: '2.4.0',
         status_code: 401,
         outcome: 'error',
         error: expect.objectContaining({ type: 'UnauthorizedException', message: 'Invalid access token' }),

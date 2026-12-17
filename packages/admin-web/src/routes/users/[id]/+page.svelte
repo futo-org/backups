@@ -8,6 +8,7 @@
   import { mdiAccountCancelOutline, mdiAccountCheckOutline, mdiDeleteOutline, mdiEmailOutline } from '@mdi/js';
   import { HttpError } from '@oazapfts/runtime';
   import type { PageProps } from './$types';
+  import UserFreeStorageSection from './UserFreeStorageSection.svelte';
   import UserBillingSection from './UserBillingSection.svelte';
   import UserConnectionsSection from './UserConnectionsSection.svelte';
   import UserDiscordSection from './UserDiscordSection.svelte';
@@ -155,6 +156,7 @@
       <UserConnectionsSection userId={user.id} />
       <UserFamilySection userId={user.id} />
       <UserBillingSection userId={user.id} />
+      <UserFreeStorageSection userId={user.id} />
       <UserFeaturesSection userId={user.id} class="lg:col-span-2" />
       <UserRepositoriesSection userId={user.id} class="lg:col-span-2" />
       <UserSupportLogsSection userId={user.id} class="lg:col-span-2" />

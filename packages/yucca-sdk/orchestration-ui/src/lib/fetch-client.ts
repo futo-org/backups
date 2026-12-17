@@ -188,6 +188,11 @@ export type BillingDto = {
     } | null;
     /** When the family this account left today stops paying for its backups */
     coveredUntil: string | null;
+    /** Free storage granted to this account, or to the family's owner when someone else pays */
+    entitlement: {
+        /** When storage stops being free. Null when it never does. */
+        endsAt: string | null;
+    } | null;
 };
 export type BillingCountriesDto = {
     countries: {

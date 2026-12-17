@@ -5,7 +5,7 @@ import { type Request } from 'express';
 import { MetricService } from 'nestjs-otel';
 import { randomUUID } from 'node:crypto';
 import { LoggerRepository } from './logger.repository.js';
-import { getRequestCounter, interceptedRequests, recordRequest } from './logging.interceptor.js';
+import { clientIdentity, getRequestCounter, interceptedRequests, recordRequest } from './logging.interceptor.js';
 import { WideContextRepository } from './wideContext.repository.js';
 
 // Guards run before interceptors, so a request a guard rejects never reaches
@@ -42,6 +42,7 @@ export class LoggingExceptionFilter extends BaseExceptionFilter {
       timestamp: new Date(this.startTime).toISOString(),
       method: request.method,
       path: request.path,
+      ...clientIdentity(request),
       status_code: status,
       outcome: 'error',
       error: {

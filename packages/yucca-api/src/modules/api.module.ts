@@ -34,6 +34,7 @@ import { AnnouncementRepository } from 'src/repositories/announcement.repository
 import { BackupNotificationRepository } from 'src/repositories/backupNotification.repository.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
+import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
 import { BillingProviderStripeRepository } from 'src/repositories/billingProviderStripe.repository.js';
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
@@ -136,6 +137,7 @@ export const providers: Provider[] = [
   TestingGroupRepository,
   AnnouncementRepository,
   BillingCustomerRepository,
+  BillingEntitlementRepository,
   BillingSubscriptionRepository,
   BillingUsageRepository,
   { provide: BillingProviderRepository, useClass: BillingProviderStripeRepository },

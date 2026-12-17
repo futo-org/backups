@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"restic-proxy/internal/client"
+	"restic-proxy/internal/headers"
 	"restic-proxy/internal/ipc"
 	"strings"
 	"sync/atomic"
@@ -50,6 +51,10 @@ type Handler struct {
 type traffic struct {
 	uploaded   atomic.Int64
 	downloaded atomic.Int64
+}
+
+func (handler *Handler) AddHeaders(extra map[string]string) {
+	handler.reverse.Transport = headers.Wrap(handler.reverse.Transport, extra)
 }
 
 func New(cl client.Client, sessionToken string, smartAutoRepository bool) *Handler {
