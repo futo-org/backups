@@ -253,6 +253,10 @@ struct DeleteBackupSheet: View {
     model.activeDestinations.first { $0 != destination }
   }
 
+  private var keepsOtherBackup: Bool {
+    model.config.keepsBackup(besides: destination)
+  }
+
   var body: some View {
     VStack(spacing: 18) {
       switch model.backupDeletion {
@@ -292,9 +296,11 @@ struct DeleteBackupSheet: View {
       SheetHeader(systemName: "trash.fill", tint: .red, title: "Delete this Mac's backup?")
       SheetText(
         "FUTO Backups will permanently delete the backup that \(model.config.host) uses from \(model.config.displayName(for: .s3)), and all its history. You cannot undo this. "
-          + (otherDestination == nil
-            ? "Then FUTO Backups clears this Mac's settings, recovery key and cache."
-            : "Then FUTO Backups stops backing up to your storage. Backups to FUTO Backups continue.")
+          + (otherDestination != nil
+            ? "Then FUTO Backups stops backing up to your storage. Backups to FUTO Backups continue."
+            : keepsOtherBackup
+              ? "Then FUTO Backups stops backing up to your storage. The recovery key stays on this Mac for your other backup."
+              : "Then FUTO Backups clears this Mac's settings, recovery key and cache.")
       )
       Toggle(isOn: $understood) {
         Text("I understand that FUTO Backups will permanently delete this Mac's backup history.")
@@ -325,9 +331,11 @@ struct DeleteBackupSheet: View {
       SheetHeader(systemName: "trash.fill", tint: .red, title: "Delete this Mac's backup?")
       SheetText(
         "FUTO Cloud will permanently delete the backup that \(model.config.host) uses, and all its history. You cannot undo this. The backups of your other Macs do not change. "
-          + (otherDestination == nil
-            ? "Then FUTO Backups removes this Mac from your account and clears its settings, sign-in, recovery key and cache."
-            : "Then FUTO Backups removes this Mac from your account and signs out. Backups to your own S3 storage continue.")
+          + (otherDestination != nil
+            ? "Then FUTO Backups removes this Mac from your account and signs out. Backups to your own S3 storage continue."
+            : keepsOtherBackup
+              ? "Then FUTO Backups removes this Mac from your account and signs out. The recovery key stays on this Mac for your other backup."
+              : "Then FUTO Backups removes this Mac from your account and clears its settings, sign-in, recovery key and cache.")
       )
       SheetText("Your browser opens. Sign in again, then click Permanently Delete.")
       Toggle(isOn: $understood) {

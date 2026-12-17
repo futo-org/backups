@@ -31,11 +31,15 @@ public sealed partial class DeleteBackupViewModel(AppModel model, BackupDestinat
 
     public bool IsIntroducing => State is BackupDeletionState.Idle;
 
-    public string Explanation => (IsS3, KeptDestination) switch
+    private bool RetainsOtherBackup => Model.Config.RetainsBackupBesides(destination);
+
+    public string Explanation => (IsS3, KeptDestination, RetainsOtherBackup) switch
     {
-        (true, not null) => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainStorageKeeps, Model.Config.Host, Model.Config.For(BackupDestination.S3).DestinationDisplayName),
-        (true, null) => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainStorage, Model.Config.Host, Model.Config.For(BackupDestination.S3).DestinationDisplayName),
-        (false, not null) => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainKeeps, Model.Config.Host),
+        (true, not null, _) => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainStorageKeeps, Model.Config.Host, Model.Config.For(BackupDestination.S3).DestinationDisplayName),
+        (true, null, true) => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainStorageRetains, Model.Config.Host, Model.Config.For(BackupDestination.S3).DestinationDisplayName),
+        (true, null, false) => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainStorage, Model.Config.Host, Model.Config.For(BackupDestination.S3).DestinationDisplayName),
+        (false, not null, _) => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainKeeps, Model.Config.Host),
+        (false, null, true) => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainRetains, Model.Config.Host),
         _ => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplain, Model.Config.Host),
     };
 
