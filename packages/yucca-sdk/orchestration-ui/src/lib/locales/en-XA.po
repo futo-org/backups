@@ -4305,7 +4305,11 @@ msgid "Until"
 msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
-msgid "Update Immich to v3.4.0"
+#~ msgid "Update Immich to v3.4.0"
+#~ msgstr ""
+
+#: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
+msgid "Update Immich to v3.4.0 or later"
 msgstr ""
 
 #: src/lib/components/settings/SettingsBandwidth.svelte

@@ -17,7 +17,7 @@ Update your Immich server to v3.4.0 or later. With the official Docker Compose s
 
 ```bash
 # .env
-IMMICH_VERSION=v3.4.0
+IMMICH_VERSION=v3
 ```
 
 Then pull and restart:

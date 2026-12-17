@@ -61,7 +61,7 @@
 
   <StackListItem
     stackOnMobile
-    title={$t`Update Immich to v3.4.0`}
+    title={$t`Update Immich to v3.4.0 or later`}
     color={progress.connected ? "success" : "primary"}
   >
     {#snippet icon()}
@@ -74,7 +74,7 @@
       {$t`Done`}
     {:else}
       {$t`Set`}
-      <Code>IMMICH_VERSION=v3.4.0</Code>
+      <Code>IMMICH_VERSION=v3</Code>
       {$t`in your Immich .env, then pull and restart. You need to be an Immich admin.`}
     {/if}
 
