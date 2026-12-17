@@ -9,6 +9,7 @@ public sealed class Logind(DBusConnection system, TimeSpan? replyTimeout = null)
     private const string Destination = "org.freedesktop.login1";
     private const string ManagerPath = "/org/freedesktop/login1";
     private const string ManagerInterface = "org.freedesktop.login1.Manager";
+    private const string InvalidArgsError = "org.freedesktop.DBus.Error.InvalidArgs";
 
     private static readonly TimeSpan DefaultReplyTimeout = TimeSpan.FromSeconds(3);
 
@@ -16,7 +17,7 @@ public sealed class Logind(DBusConnection system, TimeSpan? replyTimeout = null)
 
     private Task<SafeFileHandle>? unanswered;
 
-    public async Task<SafeFileHandle?> InhibitAsync(string what, string who, string why, string mode)
+    public async Task<SafeFileHandle?> InhibitAsync(string what, string who, string why, string mode, string? modeIfUnsupported = null)
     {
         if (Volatile.Read(ref unanswered) is { IsCompleted: false }) return null;
         var call = system.CallMethodAsync(Inhibit(what, who, why, mode), static (message, _) => message.GetBodyReader().ReadHandle<SafeFileHandle>(), null);
@@ -29,6 +30,10 @@ public sealed class Logind(DBusConnection system, TimeSpan? replyTimeout = null)
             Volatile.Write(ref unanswered, call);
             _ = ReleaseWhenAnsweredAsync(call);
             return null;
+        }
+        catch (DBusErrorReplyException error) when (error.ErrorName == InvalidArgsError && modeIfUnsupported is not null)
+        {
+            return await InhibitAsync(what, who, why, modeIfUnsupported).ConfigureAwait(false);
         }
         catch (DBusExceptionBase)
         {

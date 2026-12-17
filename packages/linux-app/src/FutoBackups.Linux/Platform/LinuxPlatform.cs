@@ -38,7 +38,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
     private bool reportsMachineChanges;
     private bool disposed;
 
-    public LinuxPlatform(SynchronizationContext main, Adw.Application application, WindowHost host, Func<string> keepAwakeReason, XdgDirectories directories, DBusConnection system)
+    public LinuxPlatform(SynchronizationContext main, Adw.Application application, WindowHost host, Func<string> keepAwakeReason, XdgDirectories directories, DBusConnection system, DBusConnection session)
     {
         this.main = main;
         this.application = application;
@@ -48,7 +48,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
         appState = directories.AppState;
         autostart = new AutostartEntry(directories.Autostart, LinuxApp.Id, Environment.ProcessPath ?? "futo-backups");
         probe = new MachineProbe(new UPower(system), new NetworkManager(system));
-        inhibitor = new SleepInhibitor(new Logind(system));
+        inhibitor = new SleepInhibitor(new Logind(system), new PowerManagement(session), new GnomeSession(session, LinuxApp.Id));
         helper = new SnapshotHelper(system);
         OwnerHelper = helper.ConfirmOwnerAsync;
         ComputerName = Bounded(() => new Hostname1(system).ComputerNameAsync(), Environment.MachineName);
@@ -147,20 +147,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
         return state;
     }
 
-    public IDisposable KeepAwake()
-    {
-        var reason = keepAwakeReason();
-        var sleep = inhibitor.Inhibit(Core.Strings.Text.CommonAppName, reason);
-        var cookie = application.Inhibit(host.Window, Gtk.ApplicationInhibitFlags.Suspend, reason);
-        return new Release(() =>
-        {
-            sleep.Dispose();
-            if (cookie != 0)
-            {
-                application.Uninhibit(cookie);
-            }
-        });
-    }
+    public IDisposable KeepAwake() => inhibitor.Inhibit(Core.Strings.Text.CommonAppName, keepAwakeReason());
 
     public void Dispose()
     {
@@ -351,10 +338,5 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
         }
 
         return connectors;
-    }
-
-    private sealed class Release(Action release) : IDisposable
-    {
-        public void Dispose() => release();
     }
 }

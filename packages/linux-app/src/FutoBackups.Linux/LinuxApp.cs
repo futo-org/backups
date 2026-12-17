@@ -235,7 +235,7 @@ public sealed class LinuxApp : IDisposable
         Bindings.MainThreadId = Environment.CurrentManagedThreadId;
         Gtk.Window.SetDefaultIconName(Id);
         AppIcons.Register();
-        platform = new LinuxPlatform(main, application, host, () => services?.Status.StatusTitle ?? Text.CommonAppName, directories, DBusConnection.System);
+        platform = new LinuxPlatform(main, application, host, () => services?.Status.StatusTitle ?? Text.CommonAppName, directories, DBusConnection.System, DBusConnection.Session);
         LinuxSecretStore? secrets = null;
         AppModel model;
         DiskSnapshotSources disks;
