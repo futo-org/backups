@@ -171,9 +171,9 @@ public sealed class EngineFixture
 
     public BackupEngine Engine { get; }
 
-    public EngineFixture(string? temporaryDirectory = null, DesktopPlatform? platform = null)
+    public EngineFixture(string? temporaryDirectory = null, DesktopPlatform? platform = null, Func<EngineEnvironment, EngineEnvironment>? configure = null)
     {
-        Engine = new BackupEngine(new EngineEnvironment(
+        var environment = new EngineEnvironment(
             Secrets,
             (_, _) => Task.FromResult(new ServerInfo(new Uri("https://api.example/"), 16, "8")),
             (_, token) =>
@@ -190,7 +190,8 @@ public sealed class EngineFixture
             Platform = platform ?? DesktopPlatform.Windows,
             WatchNetworkChanges = _ => new NoWatch(),
             UploadTickInterval = TimeSpan.FromMilliseconds(10),
-        })
+        };
+        Engine = new BackupEngine(configure?.Invoke(environment) ?? environment)
         {
             TemporaryDirectory = temporaryDirectory ?? Path.GetTempPath(),
         };

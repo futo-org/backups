@@ -161,6 +161,11 @@ public sealed partial class BackupEngine : IBackupEngine
         Exception? caughtFailure = null;
         BackupSummary? summary = null;
         BackupWarnings? warnings = null;
+        string? snapshotFailure = null;
+        DiskSnapshotRun? snapshotRun = null;
+        TagCorrection? correction = null;
+        string? predictedTag = null;
+        string? actualTag = null;
         IYuccaRepositoryApi? api = null;
         Task<CloudOnlySkip?>? cloudOnlyScan = null;
         using var scanCancellation = new CancellationTokenSource();
@@ -178,19 +183,80 @@ public sealed partial class BackupEngine : IBackupEngine
             var folders = config.Folders.ToList();
             var excludes = config.Excludes.ToList();
             cloudOnlyScan = Task.Run(() => Environment.CloudOnlyScanner.Scan(folders, excludes, scanCancellation.Token), CancellationToken.None);
+            DiskSnapshotPlan? plan = null;
+            if (config.UsesDiskSnapshots && Environment.DiskSnapshots is { } probing)
+            {
+                try
+                {
+                    plan = new DiskSnapshotPlan(await probing.ProbeAsync(folders, cancellation));
+                }
+                catch (DiskSnapshotsUnavailableException unavailable)
+                {
+                    snapshotFailure = unavailable.Code;
+                    Report(madeApi, config, "Failed to create disk snapshot", new() { ["repositoryId"] = repositoryId, ["error"] = snapshotFailure });
+                }
+            }
+
+            var skipped = plan is null ? [] : DiskSnapshotPlan.NotBackedUp(plan.Skipped, folders, excludes, Style);
+            var backupExcludes = DiskSnapshotPlan.Excluding(excludes, skipped, folders, Style);
             var output = new BackupOutput();
-            var result = await RunBackupCommandAsync(
-                ResticCommand.Backup(session.Context, folders, excludes, config.Host, Environment.Platform),
-                session.Proxy, config.Throttle, output, onActivity, cancellation);
+            ResticResult result;
+            if (plan?.Tag(backupExcludes, Style) is { } tag && Environment.DiskSnapshots is { } backups)
+            {
+                predictedTag = config.IsWriteOnce ? null : tag;
+                try
+                {
+                    var fromSnapshots = new DiskSnapshotRestic(backups, folders, SnapshotWritableDirectories(), SnapshotEnvironment(), () => onActivity(new EngineActivity.Finishing(FinishingStep.RemovingDiskSnapshot)));
+                    result = await RunBackupCommandAsync(
+                        ResticCommand.Backup(session.Context, folders, backupExcludes, config.Host, Environment.Platform, predictedTag is null ? [] : [predictedTag]),
+                        Wrapped(fromSnapshots), session.Proxy, config.Throttle, output, onActivity, cancellation, fromSnapshots);
+                    snapshotRun = fromSnapshots.Run;
+                    if (snapshotRun is not null)
+                    {
+                        var readFolders = snapshotRun.Folders.Where(unit => unit.Source != DiskSnapshotSource.Skipped).Select(unit => unit.Path);
+                        var skippedInRun = snapshotRun.Folders.Concat(snapshotRun.Nested).Where(unit => unit.Source == DiskSnapshotSource.Skipped);
+                        skipped = DiskSnapshotPlan.NotBackedUp(skipped.Concat(skippedInRun), readFolders, excludes, Style);
+                        actualTag = DiskSnapshotPlan.TagFor(snapshotRun.Folders, snapshotRun.Nested, backupExcludes, Style);
+                        if (predictedTag is not null && actualTag != predictedTag && output.Summary?.SnapshotId is { } snapshotId)
+                        {
+                            correction = await CorrectTagAsync(session, madeApi, config, repositoryId, snapshotId, predictedTag, actualTag, cancellation);
+                        }
+                    }
+                }
+                catch (DiskSnapshotsUnavailableException unavailable)
+                {
+                    snapshotFailure = unavailable.Code;
+                    Report(madeApi, config, "Failed to create disk snapshot", new() { ["repositoryId"] = repositoryId, ["error"] = snapshotFailure });
+                    output = new BackupOutput();
+                    result = await RunBackupCommandAsync(
+                        ResticCommand.Backup(session.Context, folders, backupExcludes, config.Host, Environment.Platform),
+                        Restic, session.Proxy, config.Throttle, output, onActivity, cancellation);
+                }
+            }
+            else
+            {
+                result = await RunBackupCommandAsync(
+                    ResticCommand.Backup(session.Context, folders, backupExcludes, config.Host, Environment.Platform),
+                    Restic, session.Proxy, config.Throttle, output, onActivity, cancellation);
+            }
+
             summary = output.Summary;
-            if (result.ExitCode == ResticExitCode.Success)
+            var skippedWarnings = DiskSnapshotPlan.Warnings(skipped);
+            if (result.ExitCode == ResticExitCode.Success && skippedWarnings.Count == 0)
             {
                 status = BackupStatus.Complete;
+            }
+            else if (result.ExitCode == ResticExitCode.Success)
+            {
+                status = BackupStatus.Warn;
+                warnings = new BackupWarnings([.. skippedWarnings.Take(BackupWarnings.ItemLimit)], skippedWarnings.Count);
+                message = skippedWarnings.Count == 1 ? skippedWarnings[0].Reason : warnings.Summary;
             }
             else if (result.ExitCode == ResticExitCode.CouldNotReadSource)
             {
                 status = BackupStatus.Warn;
-                warnings = BackupWarnings.Collect(result.Stderr, Environment.Platform.PathStyle);
+                var unread = BackupWarnings.Collect(result.Stderr, Environment.Platform.PathStyle);
+                warnings = new BackupWarnings([.. skippedWarnings.Concat(unread.Items).Take(BackupWarnings.ItemLimit)], skippedWarnings.Count + unread.Total);
                 message = warnings.Summary ?? ResticOutput.LastItemError(result.Stderr) ?? output.LastError ?? ResticCommand.FailureMessage(result);
             }
             else
@@ -254,6 +320,20 @@ public sealed partial class BackupEngine : IBackupEngine
         {
             status = BackupStatus.Cancelled;
         }
+        catch (DiskSnapshotBackupRefusedException refused)
+        {
+            status = BackupStatus.Failed;
+            message = refused.IsBusy ? Text.DiskSnapshotBusy : string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotCreateFailed, refused.Message);
+            failureDetail = refused.ToString();
+            caughtFailure = refused;
+        }
+        catch (DiskSnapshotBackupLostException lost)
+        {
+            status = BackupStatus.Failed;
+            message = Text.DiskSnapshotLost;
+            failureDetail = lost.ToString();
+            caughtFailure = lost;
+        }
         catch (Exception error)
         {
             status = BackupStatus.Failed;
@@ -264,6 +344,11 @@ public sealed partial class BackupEngine : IBackupEngine
         finally
         {
             liveProxy = null;
+        }
+
+        if (status is BackupStatus.Complete or BackupStatus.Warn)
+        {
+            message = WithTagCorrectionNote(message, correction);
         }
 
         CloudOnlySkip? cloudOnlySkipped = null;
@@ -319,9 +404,31 @@ public sealed partial class BackupEngine : IBackupEngine
                 data["warningCount"] = keptWarnings.Total;
             }
 
+            if (snapshotRun is not null)
+            {
+                data["snapshotFolders"] = snapshotRun.Folders.Count(unit => unit.Source == DiskSnapshotSource.Snapshot);
+                data["liveFolders"] = snapshotRun.Folders.Count(unit => unit.Source == DiskSnapshotSource.Live);
+                data["liveReasons"] = snapshotRun.Folders.Concat(snapshotRun.Nested).Where(unit => unit.Source != DiskSnapshotSource.Snapshot).Select(unit => unit.Reason).Distinct().Order(StringComparer.Ordinal).ToArray();
+                data["nestedUnits"] = snapshotRun.Nested.Count;
+                data["snapshotTag"] = correction switch
+                {
+                    TagCorrection.NotCorrected => predictedTag,
+                    TagCorrection.Unconfirmed => "unconfirmed",
+                    _ => actualTag ?? "none",
+                };
+                if (actualTag != predictedTag)
+                {
+                    data["predictedSnapshotTag"] = predictedTag;
+                }
+            }
+
             if (status is BackupStatus.Failed or BackupStatus.Warn && message is not null)
             {
                 data["error"] = failureDetail ?? message;
+            }
+            else if (snapshotFailure is not null)
+            {
+                data["error"] = $"disk snapshot: {snapshotFailure}";
             }
 
             Report(endApi, config, "Backup finished", data);
@@ -336,7 +443,7 @@ public sealed partial class BackupEngine : IBackupEngine
             StartedAt = startedAt,
             FinishedAt = finishedAt,
             Status = status,
-            SnapshotId = summary?.SnapshotId,
+            SnapshotId = (correction as TagCorrection.Corrected)?.NewId ?? summary?.SnapshotId,
             FilesNew = summary?.FilesNew,
             DataAdded = summary?.DataAdded,
             FilesProcessed = summary?.TotalFilesProcessed,
@@ -396,9 +503,92 @@ public sealed partial class BackupEngine : IBackupEngine
         }
     }
 
-    private async Task<ResticResult> RunBackupCommandAsync(
-        ResticInvocation invocation, IResticProxyHandle proxy, Throttle throttle, BackupOutput output, Action<EngineActivity> onActivity, CancellationToken cancellation)
+    private abstract record TagCorrection
     {
+        public sealed record Corrected(string NewId) : TagCorrection;
+
+        public sealed record NotCorrected : TagCorrection;
+
+        public sealed record Unconfirmed : TagCorrection;
+    }
+
+    private static string? WithTagCorrectionNote(string? message, TagCorrection? correction) => correction switch
+    {
+        TagCorrection.NotCorrected => message is null ? Text.DiskSnapshotTagNotCorrected : string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotTagAlsoNotCorrected, message),
+        TagCorrection.Unconfirmed => message is null ? Text.DiskSnapshotTagUnconfirmed : string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotTagAlsoUnconfirmed, message),
+        _ => message,
+    };
+
+    private async Task<TagCorrection> CorrectTagAsync(Session session, IYuccaRepositoryApi api, AppConfig config, string repositoryId, string snapshotId, string predicted, string? actual, CancellationToken cancellation)
+    {
+        object failure;
+        using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
+        {
+            deadline.CancelAfter(Environment.TagCorrectionTimeout);
+            try
+            {
+                var result = await Restic.RunAsync(ResticCommand.Retag(session.Context, snapshotId, predicted, actual), null, deadline.Token);
+                if (result.ExitCode == ResticExitCode.Success && ResticOutput.ChangedSnapshotId(result.Stdout) is { } changed) return new TagCorrection.Corrected(changed);
+                failure = ResticCommand.FailureMessage(result);
+            }
+            catch (Exception error)
+            {
+                failure = error is OperationCanceledException ? "cancelled" : error;
+            }
+        }
+
+        var listing = await ListAfterTagCorrectionAsync(session, cancellation);
+        if (listing.Snapshots is { } listed)
+        {
+            var original = listed.FirstOrDefault(snapshot => snapshot.Id == snapshotId);
+            var corrected = listed.FirstOrDefault(snapshot => snapshot.Original == snapshotId && (actual is null ? !snapshot.Tags.Contains(predicted) : snapshot.Tags.Contains(actual)));
+            if (corrected is not null)
+            {
+                if (original is not null)
+                {
+                    Report(api, config, "Disk snapshot tag correction left the original snapshot", new() { ["repositoryId"] = repositoryId, ["error"] = failure });
+                }
+
+                return new TagCorrection.Corrected(corrected.Id);
+            }
+
+            if (original is not null && original.Tags.Contains(predicted))
+            {
+                Report(api, config, "Failed to correct disk snapshot tag", new() { ["repositoryId"] = repositoryId, ["error"] = failure });
+                return new TagCorrection.NotCorrected();
+            }
+        }
+
+        Report(api, config, "Failed to correct disk snapshot tag", new() { ["repositoryId"] = repositoryId, ["error"] = failure, ["check"] = listing.Failure ?? "no matching snapshot" });
+        return new TagCorrection.Unconfirmed();
+    }
+
+    private async Task<(IReadOnlyList<Snapshot>? Snapshots, object? Failure)> ListAfterTagCorrectionAsync(Session session, CancellationToken cancellation)
+    {
+        using var check = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        check.CancelAfter(Environment.TagCorrectionTimeout);
+        try
+        {
+            var result = await Restic.RunAsync(ResticCommand.Snapshots(session.Context), null, check.Token);
+            return result.ExitCode == ResticExitCode.Success ? (ResticOutput.ParseSnapshots(result.Stdout), null) : (null, ResticCommand.FailureMessage(result));
+        }
+        catch (Exception error)
+        {
+            return (null, error is OperationCanceledException ? "cancelled" : error);
+        }
+    }
+
+    private async Task<ResticResult> RunBackupCommandAsync(
+        ResticInvocation invocation, IResticExecuting restic, IResticProxyHandle proxy, Throttle throttle, BackupOutput output, Action<EngineActivity> onActivity, CancellationToken cancellation, DiskSnapshotRestic? snapshots = null)
+    {
+        void Show(EngineActivity activity)
+        {
+            if (snapshots?.IsCleaningUp != true)
+            {
+                onActivity(activity);
+            }
+        }
+
         var tracker = new BackingUpActivity(throttle);
         using var sampling = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         var clock = Stopwatch.StartNew();
@@ -408,7 +598,7 @@ public sealed partial class BackupEngine : IBackupEngine
             {
                 if (tracker.Sampled(proxy.UploadedBytes, clock.Elapsed.TotalSeconds) is { } activity)
                 {
-                    onActivity(activity);
+                    Show(activity);
                 }
 
                 try
@@ -423,12 +613,12 @@ public sealed partial class BackupEngine : IBackupEngine
         }, CancellationToken.None);
         try
         {
-            return await Restic.RunAsync(invocation, line =>
+            return await restic.RunAsync(invocation, line =>
             {
                 var message = ResticOutput.ParseLine(line);
                 if (message is ResticMessage.Status status)
                 {
-                    onActivity(tracker.Progressed(status.Progress, clock.Elapsed.TotalSeconds));
+                    Show(tracker.Progressed(status.Progress, clock.Elapsed.TotalSeconds));
                 }
                 else
                 {
@@ -731,7 +921,41 @@ public sealed partial class BackupEngine : IBackupEngine
         outbox.Enqueue(submit);
     }
 
-    private IResticExecuting Restic => support is { } sink ? new RecordingRestic(Environment.Restic, sink) : Environment.Restic;
+    private IResticExecuting Restic => Wrapped(Environment.Restic);
+
+    private string SnapshotTemporaryDirectory => Path.TrimEndingDirectorySeparator(Environment.CacheDirectory) + "-tmp";
+
+    private IResticExecuting Wrapped(IResticExecuting restic)
+    {
+        var featured = Environment.Platform.ResticFeatures.Count > 0 ? new FeaturedRestic(restic, Environment.Platform.ResticFeatures) : restic;
+        return support is { } sink ? new RecordingRestic(featured, sink) : featured;
+    }
+
+    private List<string> SnapshotWritableDirectories()
+    {
+        List<string> writable = [Environment.CacheDirectory, SnapshotTemporaryDirectory];
+        foreach (var directory in writable)
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        return writable;
+    }
+
+    private Dictionary<string, string> SnapshotEnvironment()
+    {
+        var variables = new Dictionary<string, string>();
+        foreach (var name in Environment.Platform.ResticVariables)
+        {
+            if (System.Environment.GetEnvironmentVariable(name) is { } value)
+            {
+                variables[name] = value;
+            }
+        }
+
+        variables["TMPDIR"] = SnapshotTemporaryDirectory;
+        return variables;
+    }
 
     private PathStyle Style => Environment.Platform.PathStyle;
 

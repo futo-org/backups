@@ -1,4 +1,5 @@
 using FutoBackups.Core;
+using FutoBackups.Core.Engine;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
@@ -191,5 +192,15 @@ public class StatusSummaryTests
         Assert.Equal(StatusAction.SignIn, StatusSummary.For(Input(lastRun: Run(BackupStatus.Complete), signedOut: true, missingKey: true)).Action);
         Assert.Equal(Text.StatusCannotBackUp, StatusSummary.For(Input(lastRun: Run(BackupStatus.Complete), signedOut: true, missingKey: true, sessionUnavailable: "locked")).Title);
         Assert.Equal(StatusAction.Cancel, StatusSummary.For(Input(ActivityPhase.BackingUp, signedOut: true)).Action);
+    }
+
+    [Fact]
+    public void RemovingTheDiskSnapshotIsAFinishingStepOfItsOwn()
+    {
+        var summary = StatusSummary.For(Input(ActivityPhase.RemovingDiskSnapshot));
+
+        Assert.Equal((Text.StatusFinishingBackup, Text.StatusRemovingDiskSnapshot, StatusAction.None, true), (summary.Title, summary.Subtitle, summary.Action, summary.Busy));
+        Assert.Equal(ActivityPhase.RemovingDiskSnapshot, new EngineActivity.Finishing(FinishingStep.RemovingDiskSnapshot).Phase());
+        Assert.Equal(ActivityPhase.Finishing, new EngineActivity.Finishing(FinishingStep.CheckingCloudOnlyFiles).Phase());
     }
 }

@@ -1420,4 +1420,23 @@ public class AppModelTests
         Assert.Equal(Text.StatusProtected, model.Status.Title);
         Assert.Equal(Text.StatusProtected, status.CompactTitle);
     }
+
+    [Fact]
+    public async Task TurningDiskSnapshotsOffIsSavedAndReported()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+
+        model.SetDiskSnapshots(false);
+        model.SetDiskSnapshots(false);
+
+        Assert.False(model.Config.UsesDiskSnapshots);
+        Assert.False(new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).UsesDiskSnapshots);
+        for (var attempt = 0; attempt < 200 && !world.Account.Logs.Any(log => log.Summary == "Updated disk snapshots"); attempt++)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(false, Assert.Single(world.Account.Logs, log => log.Summary == "Updated disk snapshots").Data["enabled"]);
+    }
 }

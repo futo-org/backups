@@ -84,6 +84,9 @@ public static class ResticCommand
 
     public static ResticInvocation KeyRemove(ResticContext context, string id) => ResticCli.KeyRemove().In(context).Key(id).ToInvocation();
 
+    public static ResticInvocation Retag(ResticContext context, string snapshotId, string remove, string? add) =>
+        ResticCli.Tag().In(context).Remove(remove).Add(add is null ? [] : [add]).Snapshot(snapshotId).ToInvocation();
+
     public static string FailureMessage(ResticResult result) =>
         ResticOutput.LastError(result.Stderr) ?? string.Format(CultureInfo.CurrentCulture, Text.ErrorResticExited, result.ExitCode);
 

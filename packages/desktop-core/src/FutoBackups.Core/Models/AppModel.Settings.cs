@@ -157,6 +157,13 @@ public sealed partial class AppModel
         Report("Updated keep awake", new() { ["enabled"] = enabled });
     }
 
+    public void SetDiskSnapshots(bool enabled)
+    {
+        if (enabled == Config.UsesDiskSnapshots) return;
+        UpdateConfig(config => config with { UsesDiskSnapshots = enabled });
+        Report("Updated disk snapshots", new() { ["enabled"] = enabled });
+    }
+
     public async Task<string?> RenameRepositoryAsync(string name)
     {
         var trimmed = name.Trim();

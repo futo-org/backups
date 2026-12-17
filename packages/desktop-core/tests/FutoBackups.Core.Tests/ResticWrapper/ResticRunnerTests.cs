@@ -60,6 +60,21 @@ public sealed class ResticRunnerTests
     }
 
     [Fact(Timeout = 30_000)]
+    public async Task ACommandThatExitedBeforeTheCancellationKeepsItsResult()
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var result = await Shell.RunAsync(
+            Command("start /b cmd /d /c ping -n 2 127.0.0.1 ^>nul ^& echo late", "(sleep 1; echo late) & exit 0"),
+            line => cancellation.Cancel(),
+            cancellation.Token);
+
+        Assert.True(cancellation.IsCancellationRequested);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("late", result.Stdout, StringComparison.Ordinal);
+    }
+
+    [Fact(Timeout = 30_000)]
     public async Task ACallbackThatThrowsStopsTheCommandAndSurfacesTheError()
     {
         var run = Shell.RunAsync(

@@ -123,6 +123,7 @@ public sealed record AppConfig
     [JsonPropertyName("conditions")] public BackupConditions? Conditions { get; init; }
     [JsonPropertyName("keepAwake")] public bool? KeepAwake { get; init; }
     [JsonPropertyName("writeOnce")] public bool? WriteOnce { get; init; }
+    [JsonPropertyName("usesDiskSnapshots")] public bool UsesDiskSnapshots { get; init; } = true;
     [JsonPropertyName("waitingForConditionsSince")] public DateTimeOffset? WaitingForConditionsSince { get; init; }
     [JsonPropertyName("dismissedAnnouncements")] public IReadOnlyList<string>? DismissedAnnouncements { get; init; }
 

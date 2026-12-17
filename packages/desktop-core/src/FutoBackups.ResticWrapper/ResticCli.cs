@@ -27,6 +27,8 @@ public static class ResticCli
     public static KeyAddCommand KeyAdd() => new();
 
     public static KeyRemoveCommand KeyRemove() => new();
+
+    public static TagCommand Tag() => new();
 }
 
 public sealed class SimpleCommand(params string[] command) : ResticCommandBuilder<SimpleCommand>(command);
@@ -114,4 +116,13 @@ public sealed class KeyAddCommand() : ResticCommandBuilder<KeyAddCommand>("key",
 public sealed class KeyRemoveCommand() : ResticCommandBuilder<KeyRemoveCommand>("key", "remove")
 {
     public KeyRemoveCommand Key(string id) => Positional(id);
+}
+
+public sealed class TagCommand() : ResticCommandBuilder<TagCommand>("tag")
+{
+    public TagCommand Add(params IEnumerable<string> tags) => Repeated("--add", tags);
+
+    public TagCommand Remove(params IEnumerable<string> tags) => Repeated("--remove", tags);
+
+    public TagCommand Snapshot(string snapshotId) => Positional(snapshotId);
 }

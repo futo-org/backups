@@ -66,6 +66,8 @@ public sealed record DesktopPlatform
 
     public required bool ExcludesCloudFiles { get; init; }
 
+    public IReadOnlyList<string> ResticFeatures { get; init; } = [];
+
     public required string ConfigDirectory { get; init; }
 
     public required string CacheDirectory { get; init; }
@@ -96,6 +98,7 @@ public sealed record DesktopPlatform
         ResticVariables = LinuxVariables,
         ResticProxyVariables = LinuxVariables,
         ExcludesCloudFiles = false,
+        ResticFeatures = ["device-id-for-hardlinks"],
         ConfigDirectory = XdgDirectory(variable("XDG_CONFIG_HOME"), home, ".config"),
         CacheDirectory = XdgDirectory(variable("XDG_CACHE_HOME"), home, ".cache"),
     };
