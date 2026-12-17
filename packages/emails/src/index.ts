@@ -3,10 +3,15 @@ import { randomBytes } from 'node:crypto';
 import type { Component } from 'svelte';
 import BackupOverdue from './emails/backup-overdue.svelte';
 import BackupStatus from './emails/backup-status.svelte';
+import BillingCancelled from './emails/billing-cancelled.svelte';
+import BillingEnabled from './emails/billing-enabled.svelte';
+import BillingPayment from './emails/billing-payment.svelte';
+import BillingReminder from './emails/billing-reminder.svelte';
 import FamilyInvite from './emails/family-invite.svelte';
 import Invite from './emails/invite.svelte';
 import MarkdownEmail from './emails/markdown.svelte';
 import TestingGroupAdded from './emails/testing-group-added.svelte';
+import { billingReminderHeadline } from './lib/text';
 import { markdownToEmailHtml } from './markdown';
 import { theme } from './theme';
 
@@ -100,6 +105,99 @@ const backupOverdueSubject = ({ connectionName, repositories }: BackupOverdueEma
 
 export const renderBackupOverdueEmail = (props: BackupOverdueEmailProps): Promise<RenderedEmail> =>
   renderEmail(backupOverdueSubject(props), BackupOverdue, { ...props });
+
+export interface BillingRetention {
+  keptUntil: string;
+  deletedBy: string;
+}
+
+export interface BillingUsage {
+  storedData: string;
+  backups: number;
+  monthlyCost: string;
+}
+
+export interface BillingEnabledEmailProps {
+  startsAt: string;
+  started: boolean;
+  usage: BillingUsage | null;
+  retention: BillingRetention;
+  billingUrl: string;
+  backupsUrl: string;
+}
+
+const billingEnabledSubject = ({ started, usage, startsAt }: BillingEnabledEmailProps) => {
+  if (!started) {
+    return `FUTO Backups billing starts on ${startsAt}`;
+  }
+  return usage
+    ? 'Action needed: your backups have stopped and your data is at risk'
+    : 'Billing is now on for your FUTO Backups account';
+};
+
+export const renderBillingEnabledEmail = (props: BillingEnabledEmailProps): Promise<RenderedEmail> =>
+  renderEmail(billingEnabledSubject(props), BillingEnabled, { ...props });
+
+export interface BillingReminderEmailProps {
+  daysLeft: number;
+  startsAt: string;
+  usage: BillingUsage;
+  retention: BillingRetention;
+  billingUrl: string;
+  backupsUrl: string;
+}
+
+export const renderBillingReminderEmail = (props: BillingReminderEmailProps): Promise<RenderedEmail> =>
+  renderEmail(billingReminderHeadline(props.daysLeft, props.startsAt), BillingReminder, { ...props });
+
+export type BillingPaymentStage = 'failed' | 'paused';
+
+export interface BillingPaymentDetails {
+  amountDue: string;
+  card: string | null;
+  reason: string | null;
+  paymentUrl: string | null;
+  needsAuthentication: boolean;
+}
+
+export interface BillingPaymentEmailProps {
+  stage: BillingPaymentStage;
+  pausesOn: string;
+  payment: BillingPaymentDetails | null;
+  retention: BillingRetention;
+  billingUrl: string;
+}
+
+export const renderBillingPaymentEmail = (props: BillingPaymentEmailProps): Promise<RenderedEmail> =>
+  renderEmail(
+    props.stage === 'failed'
+      ? 'Action needed: your FUTO Backups payment failed'
+      : 'Your FUTO Backups are paused: payment needed',
+    BillingPayment,
+    { ...props },
+  );
+
+export type BillingCancellationStage = 'scheduled' | 'ended';
+
+export interface BillingCancelledEmailProps {
+  stage: BillingCancellationStage;
+  endsAt: string;
+  accessEndsAt: string | null;
+  stopped: boolean;
+  backups: number;
+  billableData: string;
+  retention: BillingRetention | null;
+  billingUrl: string;
+}
+
+export const renderBillingCancelledEmail = (props: BillingCancelledEmailProps): Promise<RenderedEmail> =>
+  renderEmail(
+    props.stage === 'scheduled'
+      ? 'You cancelled your FUTO Backups subscription'
+      : 'Your FUTO Backups subscription has ended',
+    BillingCancelled,
+    { ...props },
+  );
 
 export const EMAIL_VARIABLES = ['name', 'email', 'inviteCode', 'inviteUrl'] as const;
 

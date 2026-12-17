@@ -59,6 +59,7 @@ export enum DatabaseLock {
   BillingSubscriptionSync = 1337,
   BillingStatementSync = 150_526,
   BackupOverdue = 4242,
+  BillingNotices = 1984,
 }
 
 export enum BillingStaffAction {

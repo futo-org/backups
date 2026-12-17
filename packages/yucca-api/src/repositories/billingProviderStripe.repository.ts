@@ -15,6 +15,7 @@ import {
   ProviderCustomerSubscription,
   ProviderEvent,
   ProviderInvoice,
+  ProviderPaymentFailure,
   ProviderPaymentForm,
   ProviderPaymentMethodRequest,
   ProviderPaymentMethodResult,
@@ -403,6 +404,37 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
     }
 
     return invoices;
+  }
+
+  async getPaymentFailure(providerSubscriptionId: string): Promise<ProviderPaymentFailure | null> {
+    const {
+      data: [invoice],
+    } = await this.stripe.invoices.list({ subscription: providerSubscriptionId, status: 'open', limit: 1 });
+
+    if (!invoice) {
+      return null;
+    }
+
+    const {
+      data: [payment],
+    } = await this.stripe.invoicePayments.list({
+      invoice: invoice.id,
+      limit: 1,
+      expand: ['data.payment.payment_intent'],
+    });
+    const paymentIntent = payment?.payment.payment_intent;
+    const intent = typeof paymentIntent === 'object' ? paymentIntent : undefined;
+    const error = intent?.last_payment_error;
+    const card = error?.payment_method?.card;
+
+    return {
+      amountDue: invoice.amount_remaining,
+      currency: invoice.currency,
+      paymentUrl: invoice.hosted_invoice_url ?? null,
+      card: card ? { brand: card.brand, last4: card.last4 } : null,
+      reason: error?.message ?? null,
+      needsAuthentication: intent?.status === 'requires_action' || error?.code === 'authentication_required',
+    };
   }
 
   async cancel(providerSubscriptionId: string): Promise<void> {

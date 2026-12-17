@@ -15,9 +15,9 @@ FUTO Outline. This file covers the API settings it needs.
   and the customer portal. Required with `STRIPE_SECRET_KEY`.
 - `STRIPE_PUBLISHABLE_KEY`: the `pk_` key the card form loads Stripe with. Required when
   `BILLING_SELF_MANAGED_COUNTRIES` is not empty.
-- `BILLING_STARTS_AT`: the date billing starts, as a UTC date such as `2027-02-01`. Setting it,
-  even to a future date, turns on the subscription requirement straight away. Leave it unset to
-  require no subscription.
+- `BILLING_STARTS_AT`: the date billing starts, as a UTC date such as `2027-02-01`. From that date,
+  users with the `billing` flag need a subscription to back up and restore; before it, their storage
+  is free and the billing emails count down to it. Leave it unset to require no subscription.
 - `BILLING_SELF_MANAGED_COUNTRIES`: the self-payment countries. `US` by default. An unknown code
   stops the API from starting.
 - `BILLING_REFUSED_COUNTRIES`: the countries checkout refuses. `AC,CN,CU,IR,KP,RU,SY,TA,XK` by
@@ -45,3 +45,24 @@ users who sign up later.
 - While it is in force, backups need no subscription.
 - Days it covers are recorded with `entitled` set and no usage, so a subscriber pays nothing for
   them. A period in which every day is covered is not charged the minimum.
+
+## Emails
+
+The yucca-api worker checks every 10 minutes for billing emails to send. `billingNotices` records each
+one, so a user never gets the same email twice. Nothing is sent without Stripe or Resend.
+
+| Email | Sent to | When |
+|---|---|---|
+| Billing is on | Users with the `billing` flag who pay for themselves (not covered by a family owner) and have no active subscription | Once, after `BILLING_STARTS_AT` is set. Shows the start date and, for users with backups, their usage and estimated monthly cost |
+| Reminder | The same users, if they have stored data | 14, 7, 3 and 1 days before `BILLING_STARTS_AT`. Only the most urgent reminder whose window opened after the first email is sent, and moving the start date starts the countdown again |
+| Payment failed | The subscription owner | When a payment fails, with the date backups pause (`BILLING_GRACE_PERIOD_DAYS` later). Shows the amount due, the card and Stripe's decline reason from the open invoice; when the bank asks for authentication, the button opens Stripe's hosted invoice page |
+| Backups paused | The subscription owner | When the grace period ends and the subscription becomes inactive, with the same payment details |
+| Cancelled | The subscription owner | When a cancellation is scheduled, with the backups and billable data it covers |
+| Subscription ended | The subscription owner | When a subscription that was once active ends as cancelled |
+
+Every email that mentions retention says the data is kept until at least `BILLING_RETENTION_DAYS` (30)
+days after backups stop, may be deleted any time after that, and is deleted by `BILLING_DELETION_DAYS` (90)
+days after at the latest, with both dates spelled out.
+
+Users with free storage get none of these emails while it lasts. Disabled accounts and addresses that bounced or complained are skipped; a skipped email is tried again
+on the next run. Backups-paused and subscription-ended emails are not sent for events more than 7 days old.
