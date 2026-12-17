@@ -802,7 +802,7 @@ describe('billing page', () => {
     await expect
       .element(
         page.getByText(
-          /If you owe less than \S*\$42\.00, we wait and add it to a later bill\./,
+          /If you owe less than \S*\$42\.00, we wait and add it to a later bill, unless your subscription is ending\./,
         ),
       )
       .toBeVisible();

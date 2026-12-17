@@ -312,7 +312,7 @@
         >
         {#if billing.minimumCharge && billing.currency}
           <Text
-            >{$t`If you owe less than ${formatMoney(billing.minimumCharge, billing.currency)}, we wait and add it to a later bill.`}</Text
+            >{$t`If you owe less than ${formatMoney(billing.minimumCharge, billing.currency)}, we wait and add it to a later bill, unless your subscription is ending.`}</Text
           >
         {/if}
       </Alert>

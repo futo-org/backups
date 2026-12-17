@@ -2102,9 +2102,10 @@ msgstr ""
 #~ msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "If you owe less than {0}, we wait and add it to a later bill."
+msgid "If you owe less than {0}, we wait and add it to a later bill, unless your subscription is ending."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/billing/+page.svelte
 #: src/lib/components/integrations/immich/ImmichDatabaseDumpAlert.svelte
 #~ msgid "Ignore"
 #~ msgstr ""

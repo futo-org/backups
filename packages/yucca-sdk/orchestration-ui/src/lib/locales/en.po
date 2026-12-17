@@ -2102,9 +2102,10 @@ msgstr "ID {id}"
 #~ msgstr "If a bill comes to less than {0}, we don't charge it yet and carry the usage to the next period. We always charge the period your subscription ends in."
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "If you owe less than {0}, we wait and add it to a later bill."
-msgstr "If you owe less than {0}, we wait and add it to a later bill."
+msgid "If you owe less than {0}, we wait and add it to a later bill, unless your subscription is ending."
+msgstr "If you owe less than {0}, we wait and add it to a later bill, unless your subscription is ending."
 
+#: ../../web/src/routes/dashboard/billing/+page.svelte
 #: src/lib/components/integrations/immich/ImmichDatabaseDumpAlert.svelte
 #~ msgid "Ignore"
 #~ msgstr "Ignore"
