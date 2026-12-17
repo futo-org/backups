@@ -6,6 +6,7 @@ using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.S3;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Support;
 using FutoBackups.ResticWrapper;
@@ -268,6 +269,30 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
 
     public Task<IReadOnlyList<RemoteRepository>> OtherRepositoriesAsync(AppConfig config, CancellationToken cancellation = default) =>
         Task.FromResult<IReadOnlyList<RemoteRepository>>([]);
+
+    private string s3Name = Environment.MachineName;
+
+    public Task<IReadOnlyList<RemoteRepository>> RepositoriesAsync(AppConfig config, CancellationToken cancellation = default) =>
+        Task.FromResult<IReadOnlyList<RemoteRepository>>([
+            new RemoteRepository(RepositoryId, s3Name, false, ConnectionType: "windows"),
+            new RemoteRepository("mock-mac", "sam-mac", false, ConnectionType: "macos"),
+        ]);
+
+    public async Task CheckS3Async(S3Storage storage, string secretAccessKey, CancellationToken cancellation = default)
+    {
+        await Task.Delay(800, cancellation);
+        if (storage.Bucket.Contains("missing", StringComparison.OrdinalIgnoreCase)) throw new S3Exception(S3Error.BucketNotFound, 404);
+        if (secretAccessKey.Contains("wrong", StringComparison.OrdinalIgnoreCase)) throw new S3Exception(S3Error.AccessDenied, 403);
+        if (storage.Endpoint.Contains("offline", StringComparison.OrdinalIgnoreCase)) throw new HttpRequestException(HttpRequestError.ConnectionError, "connect failed");
+    }
+
+    public async Task DeleteS3RepositoryAsync(AppConfig config, CancellationToken cancellation = default) => await Task.Delay(1500, cancellation);
+
+    public Task<RemoteRepository> RenameS3RepositoryAsync(AppConfig config, string name, CancellationToken cancellation = default)
+    {
+        s3Name = name;
+        return Task.FromResult(new RemoteRepository(config.RepositoryId ?? RepositoryId, name, false, ConnectionType: "windows"));
+    }
 
     public Task<ExistingBackupUnlock> UnlockExistingRepositoryAsync(string repositoryId, string key, bool isStored, AppConfig config, CancellationToken cancellation = default)
     {

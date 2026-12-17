@@ -42,12 +42,11 @@ extension BackupEngine {
     guard let repositoryId = config.repositoryId else {
       throw EngineError.noRepository
     }
-    let token = try accessToken()
+    let token = try accessToken(for: config)
     _ = try requireMasterKey()
     running = true
     defer { running = false }
-    let server = try await serverInfo(for: config.serverURL)
-    let api = environment.makeAPI(server.apiRoot, token)
+    let api = try await repositoryAPI(config: config, token: token)
     removeStalePasswordDirectories()
     var stage = KeyRotationStage.resume
     do {
@@ -67,10 +66,10 @@ extension BackupEngine {
           oldSession.context,
           password: try RepositoryKeys.password(masterKey: newMasterKey, repositoryId: repositoryId))
       } catch {
-        await oldSession.proxy.stop()
+        await oldSession.stop()
         throw error
       }
-      await oldSession.proxy.stop()
+      await oldSession.stop()
       stage = .verify
       let newSession = try await startSession(
         config: config, repositoryId: repositoryId, masterKey: newMasterKey, token: token)
@@ -90,10 +89,10 @@ extension BackupEngine {
           removalError = error
         }
       } catch {
-        await newSession.proxy.stop()
+        await newSession.stop()
         throw error
       }
-      await newSession.proxy.stop()
+      await newSession.stop()
       var data: [String: TelemetryValue] = [
         "repositoryId": .string(repositoryId),
         "oldKeyRemoved": .bool(removalError == nil),
@@ -123,11 +122,10 @@ extension BackupEngine {
     if running {
       throw EngineError.busy
     }
-    let token = try accessToken()
+    let token = try accessToken(for: config)
     running = true
     defer { running = false }
-    let server = try await serverInfo(for: config.serverURL)
-    let api = environment.makeAPI(server.apiRoot, token)
+    let api = try await repositoryAPI(config: config, token: token)
     removeStalePasswordDirectories()
     do {
       guard try await completePendingKeyRotation(config: config, token: token) else {
@@ -145,7 +143,7 @@ extension BackupEngine {
   }
 
   @discardableResult
-  private func completePendingKeyRotation(config: AppConfig, token: String) async throws -> Bool {
+  private func completePendingKeyRotation(config: AppConfig, token: String?) async throws -> Bool {
     guard let pending = try loadPendingKeyRotation() else {
       return false
     }
@@ -163,10 +161,10 @@ extension BackupEngine {
     do {
       try await removeKey(pending.oldKeyId, context: session.context)
     } catch {
-      await session.proxy.stop()
+      await session.stop()
       throw error
     }
-    await session.proxy.stop()
+    await session.stop()
     try environment.secrets.delete(.pendingKeyRotation)
     return true
   }

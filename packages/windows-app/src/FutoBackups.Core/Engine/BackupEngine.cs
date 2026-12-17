@@ -3,6 +3,7 @@ using System.Globalization;
 
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.S3;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Support;
@@ -13,12 +14,24 @@ namespace FutoBackups.Core.Engine;
 
 public sealed partial class BackupEngine : IBackupEngine
 {
-    internal sealed record Session(IResticProxyHandle Proxy, ResticContext Context, IDisposable NetworkWatch) : IAsyncDisposable
+    public const int S3DefaultConnections = 5;
+
+    internal sealed record Session(IResticProxyHandle? Proxy, ResticContext Context, IDisposable NetworkWatch) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
             NetworkWatch.Dispose();
-            await Proxy.DisposeAsync();
+            if (Proxy is not null)
+            {
+                await Proxy.DisposeAsync();
+            }
+        }
+    }
+
+    private sealed class Unwatched : IDisposable
+    {
+        public void Dispose()
+        {
         }
     }
 
@@ -70,7 +83,7 @@ public sealed partial class BackupEngine : IBackupEngine
 
     public Task ReportScheduleAsync(AppConfig config, TimeZoneInfo zone, CancellationToken cancellation = default)
     {
-        if (config.RepositoryId is not { } repositoryId || Environment.Secrets.Get(SecretKey.AccessToken) is not { } token || ScheduleReport.For(config, zone) is not { } report) return Task.CompletedTask;
+        if (config.UsesS3 || config.RepositoryId is not { } repositoryId || Environment.Secrets.Get(SecretKey.AccessToken) is not { } token || ScheduleReport.For(config, zone) is not { } report) return Task.CompletedTask;
         lock (gate)
         {
             latestSchedule = new ReportedSchedule(config.ServerUrl, token, repositoryId, report);
@@ -125,6 +138,7 @@ public sealed partial class BackupEngine : IBackupEngine
     {
         using var claim = Claim();
         if (config.RepositoryId is { } existing) return existing;
+        if (config.UsesS3) return await CreateS3RepositoryAsync(config, cancellation);
         var token = AccessToken();
         var server = await ServerInfoAsync(config.ServerUrl, cancellation);
         var api = Environment.MakeApi(server.ApiRoot, token);
@@ -143,11 +157,47 @@ public sealed partial class BackupEngine : IBackupEngine
         return created.Id;
     }
 
+    private async Task<string> CreateS3RepositoryAsync(AppConfig config, CancellationToken cancellation)
+    {
+        var storage = S3For(config);
+        var masterKey = RequireMasterKey();
+        var repositoryId = Environment.NewRepositoryId();
+        await using (var session = await StartSessionAsync(config, repositoryId, masterKey, null, cancellation))
+        {
+            var result = await Restic.RunAsync(ResticCommand.Initialize(session.Context), null, cancellation);
+            if (result.ExitCode != ResticExitCode.Success)
+            {
+                throw new EngineException(EngineError.Restic, ResticCommand.FailureMessage(result), result.ExitCode);
+            }
+        }
+
+        await storage.WriteMetadataAsync(repositoryId, config.Host, YuccaClient.ConnectionType, cancellation);
+        return repositoryId;
+    }
+
+    public async Task CheckS3Async(S3Storage storage, string secretAccessKey, CancellationToken cancellation = default) =>
+        await Environment.MakeS3(storage, secretAccessKey).CheckAsync(cancellation);
+
+    public async Task DeleteS3RepositoryAsync(AppConfig config, CancellationToken cancellation = default)
+    {
+        var repositoryId = config.RepositoryId ?? throw new EngineException(EngineError.NoRepository);
+        var storage = S3For(config);
+        using var claim = Claim();
+        await storage.DeleteRepositoryAsync(repositoryId, cancellation);
+    }
+
+    public async Task<RemoteRepository> RenameS3RepositoryAsync(AppConfig config, string name, CancellationToken cancellation = default)
+    {
+        var repositoryId = config.RepositoryId ?? throw new EngineException(EngineError.NoRepository);
+        await S3For(config).WriteMetadataAsync(repositoryId, name, YuccaClient.ConnectionType, cancellation);
+        return new RemoteRepository(repositoryId, name, false, ConnectionType: YuccaClient.ConnectionType);
+    }
+
     public async Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default)
     {
         var repositoryId = config.RepositoryId ?? throw new EngineException(EngineError.NoRepository);
         if (config.Folders.Count == 0) throw new EngineException(EngineError.NoFolders);
-        var token = AccessToken();
+        var token = StorageToken(config);
         var masterKey = RequireMasterKey();
         using var claim = Claim(support);
         var startedAt = Environment.Now();
@@ -164,11 +214,13 @@ public sealed partial class BackupEngine : IBackupEngine
         using var scanCancellation = new CancellationTokenSource();
         try
         {
-            var server = await ServerInfoAsync(config.ServerUrl, cancellation);
-            var madeApi = Environment.MakeApi(server.ApiRoot, token);
-            api = madeApi;
-            Report(madeApi, config, "Running backup", new() { ["repositoryId"] = repositoryId });
-            Measure(config, deadline => madeApi.SubmitBackupStartAsync(repositoryId, deadline));
+            api = await ReportingApiAsync(config, token, cancellation);
+            if (api is { } madeApi)
+            {
+                Report(madeApi, config, "Running backup", new() { ["repositoryId"] = repositoryId });
+                Measure(config, deadline => madeApi.SubmitBackupStartAsync(repositoryId, deadline));
+            }
+
             await using var session = await StartSessionAsync(config, repositoryId, masterKey, token, cancellation);
             liveProxy = session.Proxy;
             await Restic.RunAsync(ResticCommand.Unlock(session.Context), null, cancellation);
@@ -195,7 +247,7 @@ public sealed partial class BackupEngine : IBackupEngine
             {
                 status = BackupStatus.Failed;
                 var detail = ResticCommand.FailureMessage(result);
-                message = ErrorMessage.ResticText(detail, config.ServerDisplayName);
+                message = ErrorMessage.ResticText(detail, config.DestinationDisplayName);
                 failureDetail = detail;
             }
 
@@ -205,13 +257,13 @@ public sealed partial class BackupEngine : IBackupEngine
             if (status == BackupStatus.Complete && !retention.IsKeepAll && !config.IsWriteOnce && forget is null)
             {
                 message = Text.ErrorKeptOldSnapshots;
-                Report(madeApi, config, "Skipped repository prune", new() { ["repositoryId"] = repositoryId, ["error"] = "invalid retention policy" });
+                Report(api, config, "Skipped repository prune", new() { ["repositoryId"] = repositoryId, ["error"] = "invalid retention policy" });
             }
 
             if (status == BackupStatus.Complete && forget is not null)
             {
                 onActivity(new EngineActivity.Pruning());
-                Report(madeApi, config, "Running repository prune", new() { ["repositoryId"] = repositoryId, ["retentionPolicy"] = retention.TelemetryValue });
+                Report(api, config, "Running repository prune", new() { ["repositoryId"] = repositoryId, ["retentionPolicy"] = retention.TelemetryValue });
                 string? pruneError = null;
                 try
                 {
@@ -240,12 +292,12 @@ public sealed partial class BackupEngine : IBackupEngine
                     pruneData["error"] = pruneError;
                 }
 
-                Report(madeApi, config, "Finished repository prune", pruneData);
+                Report(api, config, "Finished repository prune", pruneData);
             }
 
-            if (status is BackupStatus.Complete or BackupStatus.Warn && !pruneInterrupted)
+            if (api is not null && status is BackupStatus.Complete or BackupStatus.Warn && !pruneInterrupted)
             {
-                await ReportSizeAsync(session, madeApi, config, repositoryId, cancellation);
+                await ReportSizeAsync(session, api, config, repositoryId, cancellation);
             }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -255,7 +307,7 @@ public sealed partial class BackupEngine : IBackupEngine
         catch (Exception error)
         {
             status = BackupStatus.Failed;
-            message = ErrorMessage.Text(error, config.ServerDisplayName) ?? ConnectionFailure.Unreachable.Message(config.ServerDisplayName);
+            message = ErrorMessage.Text(error, config.DestinationDisplayName) ?? ConnectionFailure.Unreachable.Message(config.DestinationDisplayName);
             failureDetail = error.ToString();
             caughtFailure = error;
         }
@@ -348,7 +400,7 @@ public sealed partial class BackupEngine : IBackupEngine
     public async Task<long?> RepositorySizeAsync(AppConfig config, CancellationToken cancellation = default)
     {
         var repositoryId = config.RepositoryId ?? throw new EngineException(EngineError.NoRepository);
-        await using var session = await StartSessionAsync(config, repositoryId, RequireMasterKey(), AccessToken(), cancellation);
+        await using var session = await StartSessionAsync(config, repositoryId, RequireMasterKey(), StorageToken(config), cancellation);
         var stats = await Restic.RunAsync(ResticCommand.Stats(session.Context), null, cancellation);
         return stats.ExitCode == ResticExitCode.Success ? ResticOutput.ParseStatsTotalSize(stats.Stdout) : null;
     }
@@ -395,12 +447,12 @@ public sealed partial class BackupEngine : IBackupEngine
     }
 
     private async Task<ResticResult> RunBackupCommandAsync(
-        ResticInvocation invocation, IResticProxyHandle proxy, Throttle throttle, BackupOutput output, Action<EngineActivity> onActivity, CancellationToken cancellation)
+        ResticInvocation invocation, IResticProxyHandle? proxy, Throttle throttle, BackupOutput output, Action<EngineActivity> onActivity, CancellationToken cancellation)
     {
-        var tracker = new BackingUpActivity(throttle);
+        var tracker = new BackingUpActivity(throttle, proxy is not null);
         using var sampling = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         var clock = Stopwatch.StartNew();
-        var sampler = Task.Run(async () =>
+        var sampler = proxy is null ? Task.CompletedTask : Task.Run(async () =>
         {
             while (!sampling.IsCancellationRequested)
             {
@@ -444,10 +496,9 @@ public sealed partial class BackupEngine : IBackupEngine
     public async Task<IReadOnlyList<Snapshot>> SnapshotsAsync(AppConfig config, CancellationToken cancellation = default)
     {
         var repositoryId = config.RepositoryId ?? throw new EngineException(EngineError.NoRepository);
-        var token = AccessToken();
+        var token = StorageToken(config);
         await using var session = await StartSessionAsync(config, repositoryId, RequireMasterKey(), token, cancellation);
-        var server = await ServerInfoAsync(config.ServerUrl, cancellation);
-        var api = Environment.MakeApi(server.ApiRoot, token);
+        var api = await ReportingApiAsync(config, token, cancellation);
         ResticResult result;
         try
         {
@@ -479,14 +530,13 @@ public sealed partial class BackupEngine : IBackupEngine
     public async Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(AppConfig config, string snapshotId, string path, CancellationToken cancellation = default)
     {
         var repositoryId = config.RepositoryId ?? throw new EngineException(EngineError.NoRepository);
-        var token = AccessToken();
+        var token = StorageToken(config);
         await using var session = await StartSessionAsync(config, repositoryId, RequireMasterKey(), token, cancellation);
         var result = await Restic.RunAsync(ResticCommand.Ls(session.Context, snapshotId, path), null, cancellation);
         if (result.ExitCode != ResticExitCode.Success)
         {
             var detail = ResticCommand.FailureMessage(result);
-            var server = await ServerInfoAsync(config.ServerUrl, cancellation);
-            var api = Environment.MakeApi(server.ApiRoot, token);
+            var api = await ReportingApiAsync(config, token, cancellation);
             Report(api, config, "Failed to list snapshot files", new() { ["repositoryId"] = repositoryId, ["snapshotId"] = snapshotId, ["error"] = detail });
             throw new EngineException(EngineError.Restic, detail, result.ExitCode);
         }
@@ -528,12 +578,11 @@ public sealed partial class BackupEngine : IBackupEngine
     {
         var repositoryId = config.RepositoryId ?? throw new EngineException(EngineError.NoRepository);
         if (isEmpty) throw new EngineException(EngineError.NoFolders);
-        var token = AccessToken();
+        var token = StorageToken(config);
         var masterKey = RequireMasterKey();
         using var claim = Claim(support);
         await using var session = await StartSessionAsync(config, repositoryId, masterKey, token, cancellation);
-        var server = await ServerInfoAsync(config.ServerUrl, cancellation);
-        var api = Environment.MakeApi(server.ApiRoot, token);
+        var api = await ReportingApiAsync(config, token, cancellation);
         var data = new Dictionary<string, object?>(extraData) { ["repositoryId"] = repositoryId, ["snapshotId"] = snapshotId };
         Report(api, config, "Running repository snapshot restore", data);
         var restored = new RestoredItems();
@@ -625,11 +674,22 @@ public sealed partial class BackupEngine : IBackupEngine
         }
     }
 
-    public async Task<IReadOnlyList<RemoteRepository>> WindowsRepositoriesAsync(AppConfig config, CancellationToken cancellation = default)
+    public async Task<IReadOnlyList<RemoteRepository>> RepositoriesAsync(AppConfig config, CancellationToken cancellation = default)
     {
+        if (config.UsesS3)
+        {
+            var stored = await S3For(config).ListRepositoriesAsync(cancellation);
+            return stored.Select(repository => new RemoteRepository(repository.Id, repository.Name ?? repository.Id, false, ConnectionType: repository.ConnectionType)).ToList();
+        }
+
         var token = AccessToken();
         var server = await ServerInfoAsync(config.ServerUrl, cancellation);
-        var repositories = await Environment.MakeApi(server.ApiRoot, token).ListRepositoriesAsync(cancellation);
+        return await Environment.MakeApi(server.ApiRoot, token).ListRepositoriesAsync(cancellation);
+    }
+
+    public async Task<IReadOnlyList<RemoteRepository>> WindowsRepositoriesAsync(AppConfig config, CancellationToken cancellation = default)
+    {
+        var repositories = await RepositoriesAsync(config, cancellation);
         return repositories
             .Where(repository => repository.ConnectionType == YuccaClient.ConnectionType)
             .OrderByDescending(repository => string.Equals(repository.Name, config.Host, StringComparison.OrdinalIgnoreCase))
@@ -641,16 +701,14 @@ public sealed partial class BackupEngine : IBackupEngine
 
     public async Task<IReadOnlyList<RemoteRepository>> OtherRepositoriesAsync(AppConfig config, CancellationToken cancellation = default)
     {
-        var token = AccessToken();
-        var server = await ServerInfoAsync(config.ServerUrl, cancellation);
-        var repositories = await Environment.MakeApi(server.ApiRoot, token).ListRepositoriesAsync(cancellation);
+        var repositories = await RepositoriesAsync(config, cancellation);
         return repositories.Where(repository => repository.Id != config.RepositoryId).OrderBy(repository => repository.Name).ToList();
     }
 
     public async Task<bool> VerifyMasterKeyAsync(string masterKey, AppConfig config, string repositoryId, CancellationToken cancellation = default)
     {
         var normalized = RepositoryKeys.NormalizedMasterKey(masterKey) ?? throw new InvalidMasterKeyException();
-        var token = AccessToken();
+        var token = StorageToken(config);
         using var claim = Claim();
         await using var session = await StartSessionAsync(config, repositoryId, normalized, token, cancellation);
         var result = await Restic.RunAsync(ResticCommand.CatConfig(session.Context), null, cancellation);
@@ -698,6 +756,24 @@ public sealed partial class BackupEngine : IBackupEngine
 
     internal string AccessToken() => Environment.Secrets.Get(SecretKey.AccessToken) ?? throw new EngineException(EngineError.NotLoggedIn);
 
+    internal string? StorageToken(AppConfig config)
+    {
+        if (!config.UsesS3) return AccessToken();
+        S3Secret();
+        return null;
+    }
+
+    internal string S3Secret() => Environment.Secrets.Get(SecretKey.S3SecretAccessKey) ?? throw new EngineException(EngineError.MissingStorageKey);
+
+    private IS3Storage S3For(AppConfig config) => Environment.MakeS3(config.ActiveS3 ?? throw new EngineException(EngineError.NoRepository), S3Secret());
+
+    internal async Task<IYuccaRepositoryApi?> ReportingApiAsync(AppConfig config, string? token, CancellationToken cancellation)
+    {
+        if (config.UsesS3 || token is null) return null;
+        var server = await ServerInfoAsync(config.ServerUrl, cancellation);
+        return Environment.MakeApi(server.ApiRoot, token);
+    }
+
     internal string RequireMasterKey() => StoredMasterKey() ?? throw new EngineException(EngineError.MissingMasterKey);
 
     internal async Task<ServerInfo> ServerInfoAsync(Uri url, CancellationToken cancellation)
@@ -716,9 +792,9 @@ public sealed partial class BackupEngine : IBackupEngine
         return server;
     }
 
-    internal void Report(IYuccaRepositoryApi api, AppConfig config, string summary, Dictionary<string, object?> data)
+    internal void Report(IYuccaRepositoryApi? api, AppConfig config, string summary, Dictionary<string, object?> data)
     {
-        if (config.TelemetryConsentedAt is null) return;
+        if (api is null || config.TelemetryConsentedAt is null) return;
         var log = Environment.Telemetry.Log(summary, data, Environment.AppVersion);
         outbox.Enqueue(deadline => api.SubmitStructuredLogAsync(log, deadline));
     }
@@ -771,8 +847,10 @@ public sealed partial class BackupEngine : IBackupEngine
         return futoRestic.Value;
     }
 
-    internal async Task<Session> StartSessionAsync(AppConfig config, string repositoryId, string masterKey, string token, CancellationToken cancellation)
+    internal async Task<Session> StartSessionAsync(AppConfig config, string repositoryId, string masterKey, string? token, CancellationToken cancellation)
     {
+        if (config.ActiveS3 is { } s3) return await StartS3SessionAsync(config, s3, repositoryId, masterKey);
+        var accessToken = token ?? throw new EngineException(EngineError.NotLoggedIn);
         var server = await ServerInfoAsync(config.ServerUrl, cancellation);
         var proxy = await Environment.ProxyLauncher.StartAsync(server.ApiRoot, config.Throttle, cancellation);
         try
@@ -780,7 +858,7 @@ public sealed partial class BackupEngine : IBackupEngine
             var connections = ResolvedConnections(config, server, Environment.ProcessorCount);
             var isFutoRestic = await IsFutoResticAsync();
             var context = new ResticContext(
-                ResticProxyUrls.Repository(proxy.Address, repositoryId, token),
+                ResticProxyUrls.Repository(proxy.Address, repositoryId, accessToken),
                 RepositoryKeys.Password(masterKey, repositoryId),
                 Environment.CacheDirectory,
                 connections,
@@ -797,13 +875,36 @@ public sealed partial class BackupEngine : IBackupEngine
         }
     }
 
+    private async Task<Session> StartS3SessionAsync(AppConfig config, S3Storage s3, string repositoryId, string masterKey)
+    {
+        var access = new ResticS3Access(s3.AccessKeyId, S3Secret(), s3.SigningRegion);
+        var isFutoRestic = await IsFutoResticAsync();
+        var context = new ResticContext(
+            s3.ResticRepository(repositoryId),
+            RepositoryKeys.Password(masterKey, repositoryId),
+            Environment.CacheDirectory,
+            ResolvedConnections(config, null, Environment.ProcessorCount),
+            null,
+            isFutoRestic ? 64 : null,
+            config.ReadConcurrency is { } read ? Math.Max(1, read) : null)
+        {
+            S3 = access,
+            UploadLimitKiB = UploadLimitKiB(config.Throttle, TimeZoneInfo.ConvertTime(Environment.Now(), Environment.TimeZone).DateTime),
+        };
+        return new Session(null, context, new Unwatched());
+    }
+
+    public static int? UploadLimitKiB(Throttle throttle, DateTime localTime) =>
+        throttle.ActiveLimit(localTime) is { } bytesPerSecond ? (int)Math.Clamp(bytesPerSecond / 1024, 1, int.MaxValue) : null;
+
     public static int ResolvedConnections(AppConfig config, ServerInfo? server, int processorCount) =>
         config.UploadConnections is { } chosen ? Math.Max(1, chosen)
+        : config.UsesS3 ? S3DefaultConnections
         : server is not null && int.TryParse(server.ConnectionsMath.Trim(), out var math) ? Math.Max(1, math)
         : Math.Max(1, processorCount);
 }
 
-internal sealed class BackingUpActivity(Throttle throttle)
+internal sealed class BackingUpActivity(Throttle throttle, bool measuresUpload)
 {
     private readonly Lock gate = new();
     private readonly UploadSpeedMeter meter = new(throttle);
@@ -816,7 +917,7 @@ internal sealed class BackingUpActivity(Throttle throttle)
         {
             var estimated = reported with { SecondsRemaining = estimate.SecondsLeft(reported, atSeconds) };
             progress = estimated;
-            return new EngineActivity.BackingUp(estimated, meter.Speed);
+            return new EngineActivity.BackingUp(estimated, measuresUpload ? meter.Speed : null);
         }
     }
 

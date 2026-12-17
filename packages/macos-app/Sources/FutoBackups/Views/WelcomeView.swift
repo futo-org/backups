@@ -5,6 +5,7 @@ import SwiftUI
 struct WelcomeView: View {
   @Environment(AppModel.self) private var model
   @State private var showServer = false
+  @State private var choosingS3 = false
 
   var body: some View {
     ZStack {
@@ -26,9 +27,21 @@ struct WelcomeView: View {
             .foregroundStyle(.secondary)
         }
         .padding(.top, 14)
-        loginState
-          .padding(.top, 34)
-          .frame(minHeight: 200, alignment: .top)
+        Group {
+          if choosingS3 {
+            VStack(spacing: 16) {
+              S3StorageIntro()
+              S3StorageForm(
+                cancelTitle: "Back", confirmTitle: "Continue", cancel: { choosingS3 = false },
+                saved: { choosingS3 = false })
+            }
+            .frame(maxWidth: 460)
+          } else {
+            loginState
+          }
+        }
+        .padding(.top, 34)
+        .frame(minHeight: 200, alignment: .top)
         Spacer(minLength: 24)
         if AppModel.allowsServerSelection {
           Button {
@@ -67,6 +80,10 @@ struct WelcomeView: View {
         Text("You will approve this Mac in your browser.")
           .font(.system(size: 12))
           .foregroundStyle(.secondary)
+        Button("Use Your Own S3 Storage") { choosingS3 = true }
+          .buttonStyle(.link)
+          .font(.system(size: 12))
+          .padding(.top, 6)
       }
     case .waiting(let userCode, let url):
       VStack(spacing: 18) {
@@ -115,10 +132,17 @@ struct WelcomeView: View {
         .multilineTextAlignment(.center)
         .copyable(message)
         .frame(maxWidth: 420)
-        Button("Try Again") { model.startLogin() }
-          .buttonStyle(.borderedProminent)
-          .tint(Brand.fill)
-          .controlSize(.extraLarge)
+        Button("Try Again") {
+          if model.config.usesS3Storage { model.retrySetup() } else { model.startLogin() }
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Brand.fill)
+        .controlSize(.extraLarge)
+        if model.config.usesS3Storage {
+          Button("Change S3 Settings") { choosingS3 = true }
+            .buttonStyle(.link)
+            .font(.system(size: 12))
+        }
       }
     }
   }

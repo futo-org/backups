@@ -9,6 +9,7 @@ import {
   BackendsResponseDto,
   BackendUsageResponseDto,
   CreateLocalBackendRequestDto,
+  CreateS3BackendRequestDto,
 } from '../dto/backend.dto.js';
 import { UUIDParamDto } from '../dto/param.dto.js';
 import { type SessionRequest } from '../middleware/session.guard.js';
@@ -71,6 +72,17 @@ export class BackendController {
   })
   createLocalBackend(@Body() dto: CreateLocalBackendRequestDto): Promise<BackendResponseDto> {
     return this.service.createLocalBackend(dto);
+  }
+
+  @Post('s3')
+  @ApiCreatedResponse({ type: BackendResponseDto })
+  @ApiOperation({
+    operationId: 'futoBackupsCreateS3Backend',
+    summary: 'Create an S3 backend',
+    description: 'Add a storage backend that writes to a bucket on an S3-compatible service, after checking access.',
+  })
+  createS3Backend(@Body() dto: CreateS3BackendRequestDto): Promise<BackendResponseDto> {
+    return this.service.createS3Backend(dto);
   }
 
   @Get('/:id/references')

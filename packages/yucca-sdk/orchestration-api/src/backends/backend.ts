@@ -13,6 +13,8 @@ import {
 import type { TrafficCounter } from '../proxy/resticProxy.js';
 import { BackendConfiguration } from '../schema/tables/backend.table.js';
 
+export type ResticEndpoint = string | { repository: string; environment: Record<string, string> };
+
 export abstract class Backend {
   constructor(protected readonly configuration: BackendConfiguration) {}
 
@@ -34,7 +36,7 @@ export abstract class Backend {
   abstract deleteRepository(id: string): Promise<void>;
   abstract createTicket(dto: TicketCreateRequestDto): Promise<TicketCreateResponseDto>;
 
-  abstract getResticEndpoint(id: string): Promise<string>;
+  abstract getResticEndpoint(id: string): Promise<ResticEndpoint>;
   abstract getTrafficCounter(id: string): Promise<TrafficCounter | undefined>;
 
   abstract submitMetricBackupStart(id: string): void;

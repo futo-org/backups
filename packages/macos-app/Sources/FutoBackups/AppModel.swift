@@ -208,8 +208,8 @@ final class AppModel {
         }
       }
       hasMasterKey = ((try? await engine?.storedMasterKey()) ?? nil) != nil
-      signedIn = hasSession && config.repositoryId != nil && config.recoveryKeyConfirmedAt != nil
-      if hasSession && !signedIn {
+      signedIn = isReadyToBackUp
+      if hasDestination && !signedIn {
         continueSetup()
       }
       sessionLoaded = true
@@ -233,6 +233,12 @@ final class AppModel {
       }
     }
     refreshNotificationAuthorization()
+  }
+
+  var hasDestination: Bool { hasSession || config.usesS3Storage }
+
+  private var isReadyToBackUp: Bool {
+    hasDestination && config.repositoryId != nil && config.recoveryKeyConfirmedAt != nil
   }
 
   func refreshFullDiskAccess() {
@@ -294,7 +300,7 @@ final class AppModel {
   func tick() {
     recomputeNextRun()
     reportSchedule()
-    guard engine != nil, hasSession, signedIn, !isMissingRecoveryKey, config.repositoryId != nil,
+    guard engine != nil, hasDestination, signedIn, !isMissingRecoveryKey, config.repositoryId != nil,
       !config.folders.isEmpty, operationTask == nil
     else { return showWaiting(for: []) }
     if config.scheduleReference == nil {
@@ -324,7 +330,7 @@ final class AppModel {
   }
 
   private func reportSchedule() {
-    guard let engine, hasSession, signedIn, config.repositoryId != nil else { return }
+    guard let engine, hasSession, signedIn, !config.usesS3Storage, config.repositoryId != nil else { return }
     let config = config
     Task { await engine.reportSchedule(config: config, timeZone: .current) }
   }
@@ -393,7 +399,7 @@ final class AppModel {
         let accountClient = YuccaClient(apiRoot: server.apiRoot, transport: self.transport, accessToken: token)
         self.account = try await accountClient.me()
         guard generation == self.loginGeneration else { return }
-        if self.config.repositoryId != nil {
+        if self.config.repositoryId != nil, !self.config.usesS3Storage {
           let repositories = try await accountClient.listRepositories()
           guard generation == self.loginGeneration else { return }
           if self.config.forgetRepository(unlessListedIn: repositories) {
@@ -408,7 +414,9 @@ final class AppModel {
         }
         self.loginTask = nil
         self.login = .idle
-        self.continueSetup()
+        if !self.signedIn {
+          self.continueSetup()
+        }
       } catch {
         guard generation == self.loginGeneration else { return }
         self.loginTask = nil
@@ -447,7 +455,7 @@ final class AppModel {
     do {
       let repositories = try await engine.macRepositories(config: config)
       let storedKey = hasMasterKey ? ((try? await engine.storedMasterKey()) ?? nil) : nil
-      guard generation == onboardingGeneration, hasSession else { return nil }
+      guard generation == onboardingGeneration, hasDestination else { return nil }
       guard !repositories.isEmpty else {
         holdRecoveryKey(nil)
         showRecoveryKeyStep(.newBackupKey([]))
@@ -457,7 +465,7 @@ final class AppModel {
       showRecoveryKeyStep(.chooseRepository(repositories))
       return nil
     } catch {
-      guard generation == onboardingGeneration, hasSession else { return nil }
+      guard generation == onboardingGeneration, hasDestination else { return nil }
       return message(for: error)
     }
   }
@@ -466,7 +474,7 @@ final class AppModel {
     onboardingGeneration += 1
     let generation = onboardingGeneration
     guard let key = await recoveryKey() else { return false }
-    guard generation == onboardingGeneration, hasSession else { return false }
+    guard generation == onboardingGeneration, hasDestination else { return false }
     guard RepositoryKeys.matches(input, masterKey: key) else { return false }
     hasMasterKey = true
     markRecoveryKeyConfirmed()
@@ -536,12 +544,12 @@ final class AppModel {
       return nil
     }
     await stopStoredKeyChecks()
-    guard generation == onboardingGeneration, hasSession else { return nil }
+    guard generation == onboardingGeneration, hasDestination else { return nil }
     do {
       try await engine.importMasterKey(key)
-      guard generation == onboardingGeneration, hasSession else { return nil }
+      guard generation == onboardingGeneration, hasDestination else { return nil }
     } catch {
-      guard generation == onboardingGeneration, hasSession else { return nil }
+      guard generation == onboardingGeneration, hasDestination else { return nil }
       return message(for: error)
     }
     hasMasterKey = true
@@ -556,12 +564,12 @@ final class AppModel {
     guard config.repositoryId == nil else { return "This Mac already has a backup." }
     guard let engine else { return missingHelperText ?? "Setup incomplete" }
     await stopStoredKeyChecks()
-    guard generation == onboardingGeneration, hasSession else { return nil }
+    guard generation == onboardingGeneration, hasDestination else { return nil }
     do {
       try await engine.importMasterKey(input)
-      guard generation == onboardingGeneration, hasSession else { return nil }
+      guard generation == onboardingGeneration, hasDestination else { return nil }
     } catch {
-      guard generation == onboardingGeneration, hasSession else { return nil }
+      guard generation == onboardingGeneration, hasDestination else { return nil }
       return message(for: error)
     }
     hasMasterKey = true
@@ -575,11 +583,11 @@ final class AppModel {
     let generation = onboardingGeneration
     guard let engine else { return .failed(missingHelperText ?? "Setup incomplete") }
     await stopStoredKeyChecks()
-    guard generation == onboardingGeneration, hasSession else { return .superseded }
+    guard generation == onboardingGeneration, hasDestination else { return .superseded }
     report("Running repository import", ["repositoryId": .string(repositoryId)])
     do {
       let unlock = try await engine.unlockExistingRepository(repositoryId, with: key, config: config)
-      guard generation == onboardingGeneration, hasSession else { return .superseded }
+      guard generation == onboardingGeneration, hasDestination else { return .superseded }
       if case .stored = key {
         storedKeyChecks[repositoryId] = unlock == .unlocked ? .opens : .doesNotOpen
       }
@@ -592,7 +600,7 @@ final class AppModel {
       }
       return .finished(unlock)
     } catch {
-      guard generation == onboardingGeneration, hasSession else { return .superseded }
+      guard generation == onboardingGeneration, hasDestination else { return .superseded }
       report(
         "Finished repository import",
         ["repositoryId": .string(repositoryId), "error": .string(String(describing: error))])
@@ -720,17 +728,19 @@ final class AppModel {
     let serverURL = config.serverURL
     let token = sessionToken
     sessionToken = nil
-    sessionGeneration += 1
-    onboardingGeneration += 1
-    operationTask?.cancel()
     account = nil
-    snapshots = []
-    snapshotsLoad = .notLoaded
-    signedIn = false
     hasSession = false
-    restoredFolders = []
-    recoveryKeyStep = nil
-    holdRecoveryKey(nil)
+    if !config.usesS3Storage {
+      sessionGeneration += 1
+      onboardingGeneration += 1
+      operationTask?.cancel()
+      snapshots = []
+      snapshotsLoad = .notLoaded
+      signedIn = false
+      restoredFolders = []
+      recoveryKeyStep = nil
+      holdRecoveryKey(nil)
+    }
     loginGeneration += 1
     loginTask?.cancel()
     loginTask = nil
@@ -908,7 +918,7 @@ final class AppModel {
       lastError = missingHelperText
       return
     }
-    guard hasSession else {
+    guard hasDestination else {
       lastError = "Not signed in"
       return
     }
@@ -938,7 +948,7 @@ final class AppModel {
         ? ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled, reason: "Backing up") : nil
       defer {
         if let wakeLock { ProcessInfo.processInfo.endActivity(wakeLock) }
-        if scheduled {
+        if scheduled, !configSnapshot.usesS3Storage {
           report(
             "Finished running schedule for 1 repositories",
             ["lastFinished": .date(Date())],
@@ -979,7 +989,7 @@ final class AppModel {
         self.failureNotifier.backupFinished(BackupRunOutcome(error: error), scheduled: scheduled)
       }
     }
-    if scheduled, let repositoryId = config.repositoryId {
+    if scheduled, !config.usesS3Storage, let repositoryId = config.repositoryId {
       report(
         "Running schedule for 1 repositories",
         [
@@ -1011,6 +1021,7 @@ final class AppModel {
 
   func startBackupDeletion() {
     guard backupDeletionTask == nil, !isResetting, let repositoryId = config.repositoryId else { return }
+    guard !config.usesS3Storage else { return startStorageBackupDeletion() }
     backupDeletion = .starting
     let telemetryVersion = config.telemetryConsentedAt != nil ? appVersion : nil
     backupDeletionTask = Task {
@@ -1033,6 +1044,26 @@ final class AppModel {
       } catch {
         backupDeletionTask = nil
         backupDeletion = BackupDeletionState(error: error, server: config.serverDisplayName)
+      }
+    }
+  }
+
+  private func startStorageBackupDeletion() {
+    guard let engine else {
+      backupDeletion = .failed(missingHelperText ?? "Setup incomplete")
+      return
+    }
+    backupDeletion = .deletingFromStorage
+    let config = config
+    backupDeletionTask = Task {
+      await stopRunningWork()
+      do {
+        try await engine.deleteS3Repository(config: config)
+        backupDeletionTask = nil
+        await resetLocally(signingOut: false)
+      } catch {
+        backupDeletionTask = nil
+        backupDeletion = BackupDeletionState(error: error, server: config.storageDisplayName)
       }
     }
   }
@@ -1080,7 +1111,7 @@ final class AppModel {
     var log: StructuredLog?
     if config.telemetryConsentedAt != nil {
       var data: [String: TelemetryValue] = [:]
-      data["repositoryId"] = config.repositoryId.map { .string($0) }
+      data["repositoryId"] = config.usesS3Storage ? nil : config.repositoryId.map { .string($0) }
       log = StructuredLog(summary: "Unlink this Mac", data: data, version: appVersion)
     }
     let engine = engine
@@ -1365,6 +1396,7 @@ final class AppModel {
   ) {
     if let generation, generation != sessionGeneration { return }
     guard force || config.telemetryConsentedAt != nil, let token = sessionToken else { return }
+    if config.usesS3Storage, data["repositoryId"] != nil || data["repositories"] != nil { return }
     let serverURL = config.serverURL
     let capturedGeneration = sessionGeneration
     let version = appVersion
@@ -1441,7 +1473,86 @@ final class AppModel {
     if ErrorMessage.signsOut(error) {
       logout()
     }
-    return ErrorMessage.text(for: error, server: config.serverDisplayName)
+    return ErrorMessage.text(for: error, server: config.storageDisplayName)
+  }
+
+  func storedS3Secret() async -> String? {
+    (try? await vault.get(.s3SecretAccessKey)) ?? nil
+  }
+
+  func checkS3Storage(_ draft: S3StorageDraft) async -> String? {
+    guard let engine else { return missingHelperText ?? "Setup incomplete" }
+    let storage: S3Storage
+    let secret: String
+    do {
+      storage = try draft.storage()
+      secret = try draft.secret(stored: await storedS3Secret())
+    } catch {
+      return error.message
+    }
+    do {
+      try await engine.checkS3Storage(storage, secretAccessKey: secret)
+      return nil
+    } catch {
+      return ErrorMessage.text(for: error, server: storage.hostDisplayName)
+    }
+  }
+
+  func useS3Storage(_ draft: S3StorageDraft) async -> String? {
+    let storage: S3Storage
+    let secret: String
+    do {
+      storage = try draft.storage()
+      secret = try draft.secret(stored: await storedS3Secret())
+      try await vault.set(secret, for: .s3SecretAccessKey)
+    } catch let error as S3SettingsError {
+      return error.message
+    } catch {
+      return error.localizedDescription
+    }
+    await switchStorage(to: storage)
+    return nil
+  }
+
+  func useFutoStorage() async {
+    await switchStorage(to: nil)
+  }
+
+  private func switchStorage(to storage: S3Storage?) async {
+    let changesRepository = storage?.destinationKey != config.s3Storage?.destinationKey
+    guard changesRepository || storage != config.s3Storage || !signedIn else {
+      return
+    }
+    if changesRepository {
+      await stopRunningWork()
+      failureNotifier.cancelPendingNotice()
+    }
+    config.switchStorage(to: storage)
+    saveConfig()
+    if changesRepository {
+      sessionGeneration += 1
+      onboardingGeneration += 1
+      snapshots = []
+      snapshotsLoad = .notLoaded
+      lastError = nil
+      restoredFolders = []
+      recoveryKeyStep = nil
+      holdRecoveryKey(nil)
+      failureNotifier.endStreak()
+      signedIn = isReadyToBackUp
+      recomputeNextRun()
+    }
+    if signedIn {
+      if changesRepository { await refreshSnapshots() }
+    } else if hasDestination {
+      retrySetup()
+    }
+  }
+
+  func retrySetup() {
+    guard hasDestination else { return }
+    cancelLogin()
+    continueSetup()
   }
 }
 

@@ -284,3 +284,40 @@ func forgetFlagsForPresets(preset: RetentionPreset, flags: [String]) throws {
 func forgetRefusesUnprunableRetention(retention: SnapshotRetention) {
   #expect(ResticCommand.forget(plainContext, host: "host-a", retention: retention) == nil)
 }
+
+private let s3Context = ResticContext(
+  repository: "s3:https://s3.test/bucket/backups/repo-id",
+  password: "secret",
+  cacheDirectory: URL(fileURLWithPath: "/cache"),
+  home: "/home/user",
+  connections: 5,
+  backend: .s3(S3Access(accessKeyId: "AKID", secretAccessKey: "s3-secret", region: "eu-test-1")),
+  uploadLimitKiB: 512)
+
+@Test func s3RepositoriesUseAwsEnvironmentAndS3Options() {
+  let invocation = ResticCommand.initialize(s3Context)
+  #expect(
+    invocation.arguments == [
+      "init", "--json", "--option", "s3.connections=5", "--cache-dir", "/cache", "--limit-upload", "512",
+    ])
+  #expect(
+    invocation.environment == [
+      "RESTIC_REPOSITORY": "s3:https://s3.test/bucket/backups/repo-id",
+      "RESTIC_PASSWORD": "secret",
+      "HOME": "/home/user",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "AWS_ACCESS_KEY_ID": "AKID",
+      "AWS_SECRET_ACCESS_KEY": "s3-secret",
+      "AWS_DEFAULT_REGION": "eu-test-1",
+    ])
+  #expect(!invocation.arguments.contains { $0.contains("s3-secret") || $0.contains("AKID") })
+}
+
+@Test func s3BackupWithoutALimitHasNoLimitUploadFlag() {
+  var unlimited = s3Context
+  unlimited.uploadLimitKiB = nil
+  let backup = ResticCommand.backup(unlimited, paths: ["/data"], excludes: [], host: "mac")
+  #expect(!backup.arguments.contains("--limit-upload"))
+  #expect(argumentAfter(backup.arguments, "--option") == "s3.connections=5")
+  #expect(backup.environment["AWS_DEFAULT_REGION"] == "eu-test-1")
+}

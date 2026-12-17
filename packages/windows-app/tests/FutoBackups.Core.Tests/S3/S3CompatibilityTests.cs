@@ -1,0 +1,255 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
+
+using FutoBackups.Core.Api;
+using FutoBackups.Core.Engine;
+using FutoBackups.Core.Restic;
+using FutoBackups.Core.S3;
+using FutoBackups.Core.State;
+using FutoBackups.ResticWrapper;
+using FutoBackups.YuccaApi;
+
+namespace FutoBackups.Core.Tests.S3;
+
+public sealed class S3CompatibilityTests : IDisposable
+{
+    private const string NotConfigured = "not configured";
+    private const string Invalid = "invalid";
+    private const int PageSize = 2;
+
+    private static readonly Lazy<(IReadOnlyList<S3CompatTarget>? Targets, Exception? Problem)> Configuration = new(() =>
+    {
+        try
+        {
+            return (S3CompatTarget.Configured(Environment.GetEnvironmentVariable(S3CompatTarget.Variable)), null);
+        }
+        catch (InvalidOperationException problem)
+        {
+            return (null, problem);
+        }
+    });
+
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
+
+    private readonly string root = Directory.CreateTempSubdirectory("futo-s3-compat-").FullName;
+
+    public static TheoryData<string> Targets()
+    {
+        var (targets, problem) = Configuration.Value;
+        if (problem is not null) return [Invalid];
+        return targets is null ? [NotConfigured] : [.. targets.Select(target => target.Name)];
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(root, true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    private static S3CompatTarget Target(string name)
+    {
+        var (targets, problem) = Configuration.Value;
+        if (problem is not null) throw problem;
+        Assert.SkipWhen(targets is null, $"Set {S3CompatTarget.Variable} to run against real S3-compatible servers.");
+        return targets!.Single(target => target.Name == name);
+    }
+
+    private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
+
+    private static S3Storage Storage(S3CompatTarget target, string bucket, string prefix = "nested/backups") =>
+        S3Storage.Create(target.Endpoint, target.Region ?? string.Empty, bucket, prefix, target.AccessKeyId);
+
+    private static AppConfig Config(S3Storage storage, string? repositoryId = null) =>
+        AppConfig.Defaults("compat-pc", Path.GetTempPath()) with { Storage = BackupStorage.S3, S3 = storage, RepositoryId = repositoryId };
+
+    private BackupEngine Engine(S3CompatTarget target, IResticExecuting? restic = null) => new(new EngineEnvironment(
+        new InMemorySecretStore(new() { [SecretKey.S3SecretAccessKey] = target.SecretAccessKey, [SecretKey.MasterKey] = EngineFixture.MasterKey }),
+        (_, _) => Task.FromException<ServerInfo>(new InvalidOperationException("S3 storage never discovers a FUTO server.")),
+        (_, _) => throw new InvalidOperationException("S3 storage never calls the FUTO API."),
+        restic ?? new FakeRestic(),
+        new FakeProxy(),
+        Path.Combine(root, "cache"),
+        Environment.ProcessorCount,
+        () => DateTimeOffset.UtcNow)
+    {
+        WatchNetworkChanges = _ => new NoWatch(),
+        MakeS3 = (storage, secret) => new S3Client(storage, secret, Http, () => DateTimeOffset.UtcNow, PageSize),
+        TimeZone = TimeZoneInfo.Utc,
+    })
+    {
+        TemporaryDirectory = root,
+    };
+
+    private static string? ResticExecutable()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var arch = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64";
+            var helper = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "build", "helpers", arch, "restic.exe"));
+            return File.Exists(helper) ? helper : null;
+        }
+
+        return (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Select(directory => Path.Combine(directory, "restic"))
+            .FirstOrDefault(File.Exists);
+    }
+
+    [Theory]
+    [MemberData(nameof(Targets))]
+    public async Task TheSettingsCheckTellsWorkingRejectedAndMissingBucketsApart(string name)
+    {
+        var target = Target(name);
+        await using var bucket = await S3CompatBucket.CreateAsync(target, Http, Cancellation);
+        var engine = Engine(target);
+        var storage = Storage(target, bucket.Name);
+
+        await engine.CheckS3Async(storage, target.SecretAccessKey, Cancellation);
+        var rejected = await Assert.ThrowsAsync<S3Exception>(() => engine.CheckS3Async(storage, "not-the-secret", Cancellation));
+        var missing = await Assert.ThrowsAsync<S3Exception>(() => engine.CheckS3Async(storage with { Bucket = bucket.Name + "-missing" }, target.SecretAccessKey, Cancellation));
+
+        Assert.Equal((S3Error.AccessDenied, 403), (rejected.Error, rejected.Status));
+        Assert.Equal((S3Error.BucketNotFound, 404), (missing.Error, missing.Status));
+    }
+
+    [Theory]
+    [MemberData(nameof(Targets))]
+    public async Task ListingFindsEveryRepositoryAcrossPagesAndOffersOnlyWindowsOnes(string name)
+    {
+        var target = Target(name);
+        await using var bucket = await S3CompatBucket.CreateAsync(target, Http, Cancellation);
+        var storage = Storage(target, bucket.Name);
+        var client = new S3Client(storage, target.SecretAccessKey, Http, () => DateTimeOffset.UtcNow, PageSize);
+        foreach (var (id, host) in new[] { ("desk", "Desk PC"), ("laptop", "compat-pc"), ("tower", "Tower") })
+        {
+            await client.WriteMetadataAsync(id, host, YuccaClient.ConnectionType, Cancellation);
+            await bucket.PutAsync(storage.RepositoryPrefix(id) + "config", "restic", Cancellation);
+        }
+
+        await bucket.PutAsync(storage.MetadataKey("8c4d0e2a-sdk"), """{"name":"Immich","connectionType":"standalone"}""", Cancellation);
+        await bucket.PutAsync(storage.RepositoryPrefix("8c4d0e2a-sdk") + "config", "restic", Cancellation);
+        await bucket.PutAsync(storage.MetadataKey("mac"), """{"name":"MacBook","connectionType":"macos"}""", Cancellation);
+        await bucket.PutAsync(storage.RepositoryPrefix("unnamed") + "config", "restic", Cancellation);
+        await bucket.PutAsync(storage.ListPrefix + "loose-object", "x", Cancellation);
+        await bucket.PutAsync($"{storage.Prefix}-sibling/elsewhere/{S3Storage.MetadataFile}", """{"name":"Elsewhere","connectionType":"windows"}""", Cancellation);
+        var engine = Engine(target);
+
+        var all = await engine.RepositoriesAsync(Config(storage), Cancellation);
+        var offered = await engine.WindowsRepositoriesAsync(Config(storage), Cancellation);
+
+        Assert.Equal(
+            [("8c4d0e2a-sdk", "Immich", "standalone"), ("desk", "Desk PC", "windows"), ("laptop", "compat-pc", "windows"), ("mac", "MacBook", "macos"), ("tower", "Tower", "windows"), ("unnamed", "unnamed", null)],
+            all.Select(repository => (repository.Id, repository.Name, repository.ConnectionType)).OrderBy(repository => repository.Id, StringComparer.Ordinal));
+        Assert.Equal(["laptop", "desk", "tower"], offered.Select(repository => repository.Id));
+    }
+
+    [Theory]
+    [MemberData(nameof(Targets))]
+    public async Task RenamingKeepsMetadataAnotherClientWrote(string name)
+    {
+        var target = Target(name);
+        await using var bucket = await S3CompatBucket.CreateAsync(target, Http, Cancellation);
+        var storage = Storage(target, bucket.Name);
+        await bucket.PutAsync(storage.MetadataKey("shared"), """{"name":"Old","connectionType":"windows","addedByAnotherClient":true,"nested":{"a":1}}""", Cancellation);
+
+        await Engine(target).RenameS3RepositoryAsync(Config(storage, "shared"), "New", Cancellation);
+
+        var written = JsonElement.Parse((await bucket.GetAsync(storage.MetadataKey("shared"), Cancellation))!);
+        Assert.Equal("New", written.GetProperty("name").GetString());
+        Assert.Equal("windows", written.GetProperty("connectionType").GetString());
+        Assert.True(written.GetProperty("addedByAnotherClient").GetBoolean());
+        Assert.Equal(1, written.GetProperty("nested").GetProperty("a").GetInt32());
+    }
+
+    [Theory]
+    [MemberData(nameof(Targets))]
+    public async Task DeletingABackupRemovesEveryPageOfItAndLeavesItsNeighbours(string name)
+    {
+        var target = Target(name);
+        await using var bucket = await S3CompatBucket.CreateAsync(target, Http, Cancellation);
+        var storage = Storage(target, bucket.Name);
+        var doomed = Enumerable.Range(0, 7).Select(index => $"{storage.RepositoryPrefix("doomed")}data/{index:00}").Append(storage.MetadataKey("doomed")).ToList();
+        foreach (var key in doomed.Append(storage.RepositoryPrefix("doomed-x") + "config").Append(storage.ListPrefix + "doomed.txt"))
+        {
+            await bucket.PutAsync(key, "x", Cancellation);
+        }
+
+        await Engine(target).DeleteS3RepositoryAsync(Config(storage, "doomed"), Cancellation);
+
+        Assert.Empty(await bucket.KeysAsync(storage.RepositoryPrefix("doomed"), Cancellation));
+        Assert.Equal([storage.RepositoryPrefix("doomed-x") + "config"], await bucket.KeysAsync(storage.RepositoryPrefix("doomed-x"), Cancellation));
+        Assert.Equal([storage.ListPrefix + "doomed.txt"], await bucket.KeysAsync(storage.ListPrefix + "doomed.", Cancellation));
+    }
+
+    [Theory]
+    [MemberData(nameof(Targets))]
+    public async Task RepositoriesCanLiveAtTheBucketRoot(string name)
+    {
+        var target = Target(name);
+        await using var bucket = await S3CompatBucket.CreateAsync(target, Http, Cancellation);
+        var storage = Storage(target, bucket.Name, string.Empty);
+        var client = new S3Client(storage, target.SecretAccessKey, Http, () => DateTimeOffset.UtcNow, PageSize);
+        await client.WriteMetadataAsync("root-pc", "compat-pc", YuccaClient.ConnectionType, Cancellation);
+        await bucket.PutAsync(storage.MetadataKey("root-mac"), """{"name":"MacBook","connectionType":"macos"}""", Cancellation);
+        await bucket.PutAsync("readme.txt", "x", Cancellation);
+        var engine = Engine(target);
+
+        await engine.CheckS3Async(storage, target.SecretAccessKey, Cancellation);
+        var all = await engine.RepositoriesAsync(Config(storage), Cancellation);
+        var offered = await engine.WindowsRepositoriesAsync(Config(storage), Cancellation);
+        await engine.DeleteS3RepositoryAsync(Config(storage, "root-pc"), Cancellation);
+
+        Assert.Equal(["root-mac", "root-pc"], all.Select(repository => repository.Id).Order(StringComparer.Ordinal));
+        Assert.Equal("root-pc", Assert.Single(offered).Id);
+        Assert.Equal(["readme.txt", storage.MetadataKey("root-mac")], await bucket.KeysAsync(string.Empty, Cancellation));
+    }
+
+    [Theory]
+    [MemberData(nameof(Targets))]
+    public async Task ResticBacksUpListsAndRestoresThroughTheBucket(string name)
+    {
+        var target = Target(name);
+        var executable = ResticExecutable();
+        Assert.SkipWhen(executable is null, "Build the test project on Windows, or put restic on PATH elsewhere, to run restic against the bucket.");
+        await using var bucket = await S3CompatBucket.CreateAsync(target, Http, Cancellation);
+        var storage = Storage(target, bucket.Name);
+        var engine = Engine(target, new ResticRunner(executable!));
+        var source = Path.Combine(root, "Source Folder");
+        Directory.CreateDirectory(Path.Combine(source, "Albums"));
+        await File.WriteAllTextAsync(Path.Combine(source, "Albums", "summer.txt"), "sunny", Cancellation);
+        await File.WriteAllTextAsync(Path.Combine(source, "notes.txt"), "hello", Cancellation);
+
+        var repositoryId = await engine.EnsureRepositoryAsync(Config(storage), Cancellation);
+        var config = Config(storage, repositoryId) with { Folders = [source] };
+        var record = await engine.BackupAsync(config, _ => { }, cancellation: Cancellation);
+        var snapshot = Assert.Single(await engine.SnapshotsAsync(config, Cancellation));
+        var destination = Path.Combine(root, "Restored");
+        var restored = await engine.RestoreAsync(config, snapshot.Id, [new RestoreItem(ResticTreePath.FromLocal(source), destination)], _ => { }, cancellation: Cancellation);
+        var offered = Assert.Single(await engine.WindowsRepositoriesAsync(config, Cancellation));
+        await engine.DeleteS3RepositoryAsync(config, Cancellation);
+        var left = await bucket.KeysAsync(storage.RepositoryPrefix(repositoryId), Cancellation);
+        var offeredAfterDeleting = await engine.WindowsRepositoriesAsync(config, Cancellation);
+
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Equal(record.SnapshotId, snapshot.Id);
+        Assert.Equal("compat-pc", snapshot.Hostname);
+        Assert.Equal([destination], restored);
+        Assert.Equal("sunny", await File.ReadAllTextAsync(Path.Combine(destination, "Albums", "summer.txt"), Cancellation));
+        Assert.Equal("hello", await File.ReadAllTextAsync(Path.Combine(destination, "notes.txt"), Cancellation));
+        Assert.Equal((repositoryId, "compat-pc"), (offered.Id, offered.Name));
+        Assert.Empty(left);
+        Assert.Empty(offeredAfterDeleting);
+    }
+
+    private sealed class NoWatch : IDisposable
+    {
+        public void Dispose()
+        {
+        }
+    }
+}

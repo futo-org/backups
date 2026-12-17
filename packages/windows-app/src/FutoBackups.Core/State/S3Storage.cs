@@ -1,0 +1,136 @@
+using System.Text.Json.Serialization;
+
+using FutoBackups.Core.Strings;
+
+namespace FutoBackups.Core.State;
+
+[JsonConverter(typeof(JsonStringEnumConverter<BackupStorage>))]
+public enum BackupStorage
+{
+    [JsonStringEnumMemberName("futo")]
+    Futo,
+
+    [JsonStringEnumMemberName("s3")]
+    S3,
+}
+
+public enum S3SettingsProblem
+{
+    EndpointInvalid,
+    EndpointInsecure,
+    BucketMissing,
+    AccessKeyMissing,
+    SecretMissing,
+}
+
+public sealed class S3SettingsException(S3SettingsProblem problem) : Exception(problem switch
+{
+    S3SettingsProblem.EndpointInvalid => Text.S3EndpointInvalid,
+    S3SettingsProblem.EndpointInsecure => Text.S3EndpointInsecure,
+    S3SettingsProblem.BucketMissing => Text.S3BucketRequired,
+    S3SettingsProblem.AccessKeyMissing => Text.S3AccessKeyRequired,
+    _ => Text.S3SecretRequired,
+})
+{
+    public S3SettingsProblem Problem { get; } = problem;
+}
+
+public sealed record S3Storage(
+    [property: JsonPropertyName("endpoint")] string Endpoint,
+    [property: JsonPropertyName("region")] string Region,
+    [property: JsonPropertyName("bucket")] string Bucket,
+    [property: JsonPropertyName("prefix")] string Prefix,
+    [property: JsonPropertyName("accessKeyId")] string AccessKeyId)
+{
+    public const string DefaultRegion = "us-east-1";
+
+    public const string MetadataFile = "futo-backups.json";
+
+    [JsonIgnore] public string SigningRegion => Region.Length == 0 ? DefaultRegion : Region;
+
+    [JsonIgnore] public Uri EndpointUri => new(Endpoint);
+
+    [JsonIgnore] public string ListPrefix => Prefix.Length == 0 ? string.Empty : Prefix + "/";
+
+    [JsonIgnore] public string DestinationKey => "s3:" + Location;
+
+    [JsonIgnore] public string Location => Prefix.Length == 0 ? $"{Endpoint}/{Bucket}" : $"{Endpoint}/{Bucket}/{Prefix}";
+
+    [JsonIgnore] public string BucketLocation => Prefix.Length == 0 ? Bucket : $"{Bucket}/{Prefix}";
+
+    [JsonIgnore]
+    public string HostDisplayName
+    {
+        get
+        {
+            var endpoint = EndpointUri;
+            return endpoint.IsDefaultPort ? endpoint.Host : $"{endpoint.Host}:{endpoint.Port}";
+        }
+    }
+
+    public string RepositoryPrefix(string repositoryId) => $"{ListPrefix}{repositoryId}/";
+
+    public string MetadataKey(string repositoryId) => RepositoryPrefix(repositoryId) + MetadataFile;
+
+    public string ResticRepository(string repositoryId) => $"s3:{Location}/{repositoryId}";
+
+    public static S3Storage Create(string endpoint, string region, string bucket, string prefix, string accessKeyId)
+    {
+        var normalisedEndpoint = NormalisedEndpoint(endpoint);
+        var trimmedBucket = bucket.Trim();
+        if (trimmedBucket.Length == 0) throw new S3SettingsException(S3SettingsProblem.BucketMissing);
+        var trimmedKey = accessKeyId.Trim();
+        if (trimmedKey.Length == 0) throw new S3SettingsException(S3SettingsProblem.AccessKeyMissing);
+        return new S3Storage(normalisedEndpoint, region.Trim(), trimmedBucket, prefix.Trim().Trim('/').Trim(), trimmedKey);
+    }
+
+    public static string Secret(string? entered, string? stored)
+    {
+        var trimmed = entered?.Trim() ?? string.Empty;
+        if (trimmed.Length > 0) return trimmed;
+        return stored is { Length: > 0 } ? stored : throw new S3SettingsException(S3SettingsProblem.SecretMissing);
+    }
+
+    internal static string NormalisedEndpoint(string input)
+    {
+        var text = input.Trim().TrimEnd('/');
+        if (text.Length > 0 && !text.Contains("://", StringComparison.Ordinal))
+        {
+            text = "https://" + text;
+        }
+
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var url)
+            || url.Scheme is not ("http" or "https")
+            || url.Host.Length == 0
+            || url.AbsolutePath != "/"
+            || url.Query.Length > 0
+            || url.Fragment.Length > 0
+            || url.UserInfo.Length > 0)
+        {
+            throw new S3SettingsException(S3SettingsProblem.EndpointInvalid);
+        }
+
+        var host = url.Host.ToLowerInvariant();
+        if (url.Scheme != "https" && !IsLoopback(host)) throw new S3SettingsException(S3SettingsProblem.EndpointInsecure);
+        return url.IsDefaultPort ? $"{url.Scheme}://{host}" : $"{url.Scheme}://{host}:{url.Port}";
+    }
+
+    private static bool IsLoopback(string host) => host is "localhost" or "127.0.0.1";
+}
+
+public sealed record S3StorageDraft(
+    string Endpoint = "",
+    string Region = "",
+    string Bucket = "",
+    string Prefix = "",
+    string AccessKeyId = "",
+    string SecretAccessKey = "")
+{
+    public static S3StorageDraft From(S3Storage? storage) => storage is null
+        ? new S3StorageDraft()
+        : new S3StorageDraft(storage.Endpoint, storage.Region, storage.Bucket, storage.Prefix, storage.AccessKeyId);
+
+    public S3Storage Storage() => S3Storage.Create(Endpoint, Region, Bucket, Prefix, AccessKeyId);
+
+    public string Secret(string? stored) => S3Storage.Secret(SecretAccessKey, stored);
+}

@@ -19,29 +19,10 @@ struct SettingsView: View {
 
   var body: some View {
     Form {
-      Section {
-        HStack(spacing: 12) {
-          Circle()
-            .fill(Brand.gradient)
-            .frame(width: 40, height: 40)
-            .overlay(
-              Text(String(model.account?.email.first ?? "F").uppercased())
-                .font(.system(size: 17, weight: .bold, design: .rounded))
-                .foregroundStyle(.white))
-          VStack(alignment: .leading, spacing: 2) {
-            Text(model.account?.email ?? "Signed in")
-              .font(.system(size: 13, weight: .semibold))
-            Text("\(model.config.host) · \(model.config.serverDisplayName)")
-              .font(.system(size: 12))
-              .foregroundStyle(.secondary)
-          }
-          Spacer()
-          Button("Sign Out", role: .destructive) { model.logout() }
-            .buttonStyle(.bordered)
-            .tint(.red)
-        }
-        .padding(.vertical, 4)
+      if model.hasSession {
+        accountSection
       }
+      StorageSection()
       BackupConditionsSection()
       Section("Bandwidth") {
         TextField(text: $limitDraft, prompt: Text("Unlimited")) {
@@ -57,6 +38,11 @@ struct SettingsView: View {
         .onChange(of: limitDraft) { _, _ in limitError = nil }
         if let limitError {
           InlineError(text: limitError)
+        }
+        if model.config.usesS3Storage {
+          Text("Changes apply from the next backup.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
         Toggle(isOn: $quietEnabled) {
           SettingLabel(
@@ -178,7 +164,9 @@ struct SettingsView: View {
           } label: {
             SettingLabel(
               systemName: "arrow.up.arrow.down", tint: .blue, title: "Simultaneous uploads",
-              detail: "Connections to FUTO Cloud at once. Automatic follows the server's recommendation.")
+              detail: model.config.usesS3Storage
+                ? "Connections to your storage at once."
+                : "Connections to FUTO Cloud at once. Automatic follows the server's recommendation.")
           }
           .padding(.top, 6)
           Picker(selection: readConcurrencyBinding) {
@@ -211,6 +199,32 @@ struct SettingsView: View {
     .onAppear(perform: syncDrafts)
     .onDisappear {
       if model.signedIn { applyChangedLimit() }
+    }
+  }
+
+  private var accountSection: some View {
+    Section {
+      HStack(spacing: 12) {
+        Circle()
+          .fill(Brand.gradient)
+          .frame(width: 40, height: 40)
+          .overlay(
+            Text(String(model.account?.email.first ?? "F").uppercased())
+              .font(.system(size: 17, weight: .bold, design: .rounded))
+              .foregroundStyle(.white))
+        VStack(alignment: .leading, spacing: 2) {
+          Text(model.account?.email ?? "Signed in")
+            .font(.system(size: 13, weight: .semibold))
+          Text("\(model.config.host) · \(model.config.serverDisplayName)")
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+        }
+        Spacer()
+        Button("Sign Out", role: .destructive) { model.logout() }
+          .buttonStyle(.bordered)
+          .tint(.red)
+      }
+      .padding(.vertical, 4)
     }
   }
 

@@ -5,7 +5,8 @@ jest.unstable_mockModule('@futo-org/backups-api-client', () => import('../../tes
 const { getAuth, getBilling, listConnections } = await import('@futo-org/backups-api-client');
 const { YuccaBackend } = await import('../backends/yucca.backend.js');
 const { BackendType } = await import('../enum.js');
-const { BackendService } = await import('./backend.service.js');
+const { BackendService, explainS3Error } = await import('./backend.service.js');
+const { S3RequestError } = await import('../backends/s3.client.js');
 const { LoggingRepository } = await import('../repositories/logging.repository.js');
 const { CloudSignedOutError } = await import('../utils/errors.js');
 
@@ -159,5 +160,23 @@ describe(BackendService.name, () => {
       await expect(makeService().getBilling()).resolves.toEqual({ billing: null });
       expect(getBilling).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('explainS3Error', () => {
+  it.each([
+    [new S3RequestError(404, 'NoSuchBucket', 'raw'), 'That bucket does not exist. Check the bucket name.'],
+    [
+      new S3RequestError(400, 'AuthorizationHeaderMalformed', 'raw'),
+      'The bucket is in a different region. Check the region.',
+    ],
+    [
+      new S3RequestError(403, 'SignatureDoesNotMatch', 'raw'),
+      'Those keys were not accepted. Check the access key ID and secret access key.',
+    ],
+    [new S3RequestError(500, 'InternalError', 'raw'), 'The storage returned an error (HTTP 500).'],
+    [new TypeError('fetch failed'), 'Could not reach that endpoint. Check the address.'],
+  ])('explains %p', (error, message) => {
+    expect(explainS3Error(error)).toBe(message);
   });
 });

@@ -1,5 +1,6 @@
 import { ResticBackupCommandCouldNotReadSourceDataError } from '@futo-org/restic-wrapper';
 import { NotFoundException } from '@nestjs/common';
+import type { ResticEndpoint } from '../backends/backend.js';
 import { Job } from '../decorators.js';
 import { JobName, TaskStatus } from '../enum.js';
 import type { ResticKey, ResticPlacement } from '../repositories/config.repository.js';
@@ -221,7 +222,7 @@ export class RepositoryBackupJob implements JobHandler<RepositoryBackupData> {
 
   private async findParentSnapshot(
     repositoryId: string,
-    endpoint: string,
+    endpoint: ResticEndpoint,
     key: ResticKey,
     placement: ResticPlacement,
     signal: AbortSignal,

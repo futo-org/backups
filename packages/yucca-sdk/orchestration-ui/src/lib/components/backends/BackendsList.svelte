@@ -4,6 +4,7 @@
   import {
     handleDeleteBackend,
     handleSetupLocalStorage,
+    handleSetupS3Storage,
     handleStartYuccaLogin,
     useBackendEventHandler,
     useBackends,
@@ -91,7 +92,13 @@
       shape="round"
       size="tiny"
       variant="outline"
-      onclick={() => handleSetupLocalStorage()}>{$t`Add local storage`}</Button
+      onclick={() => void handleSetupLocalStorage()}>{$t`Add local storage`}</Button
+    >
+    <Button
+      shape="round"
+      size="tiny"
+      variant="outline"
+      onclick={() => void handleSetupS3Storage()}>{$t`Add S3 storage`}</Button
     >
   </HStack>
 {/if}

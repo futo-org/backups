@@ -5,6 +5,7 @@ import SwiftUI
 enum BackupDeletionState: Equatable {
   case idle
   case starting
+  case deletingFromStorage
   case confirmingInBrowser(URL)
   case removingThisMac
   case macStillLinked(otherRepositories: [RemoteRepository], detail: String?)
@@ -30,7 +31,7 @@ enum BackupDeletionState: Equatable {
 
   var isRunning: Bool {
     switch self {
-    case .starting, .confirmingInBrowser, .removingThisMac: true
+    case .starting, .deletingFromStorage, .confirmingInBrowser, .removingThisMac: true
     default: false
     }
   }
@@ -56,8 +57,9 @@ struct ThisMacSection: View {
       } label: {
         SettingLabel(
           systemName: "arrow.counterclockwise", tint: .orange, title: "Unlink this Mac",
-          detail:
-            "Remove FUTO Backups' settings, sign-in and recovery key from this Mac. Its backup stays on FUTO Cloud and this Mac stays listed in your account."
+          detail: model.config.usesS3Storage
+            ? "Remove FUTO Backups' settings and recovery key from this Mac. Its backup stays in your storage."
+            : "Remove FUTO Backups' settings, sign-in and recovery key from this Mac. Its backup stays on FUTO Cloud and this Mac stays listed in your account."
         )
       }
       .labeledContentStyle(.centered)
@@ -69,8 +71,9 @@ struct ThisMacSection: View {
       } label: {
         SettingLabel(
           systemName: "trash.fill", tint: .red, title: "Delete this Mac's backup",
-          detail:
-            "Permanently delete this Mac's backup and its history from FUTO Cloud, and remove this Mac from your account."
+          detail: model.config.usesS3Storage
+            ? "Permanently delete this Mac's backup and its history from your storage."
+            : "Permanently delete this Mac's backup and its history from FUTO Cloud, and remove this Mac from your account."
         )
       }
       .labeledContentStyle(.centered)
@@ -129,7 +132,9 @@ private struct ResetThisMacSheet: View {
     VStack(spacing: 18) {
       SheetHeader(systemName: "arrow.counterclockwise", tint: .orange, title: "Unlink this Mac?")
       SheetText(
-        "This removes FUTO Backups' settings, sign-in, recovery key and cache from this Mac. Your backup stays on FUTO Cloud and this Mac stays listed in your account. To continue it later, sign in and enter your recovery key."
+        model.config.usesS3Storage
+          ? "This removes FUTO Backups' settings, recovery key and cache from this Mac. Your backup stays in your storage. To continue it later, enter your storage settings and your recovery key."
+          : "This removes FUTO Backups' settings, sign-in, recovery key and cache from this Mac. Your backup stays on FUTO Cloud and this Mac stays listed in your account. To continue it later, sign in and enter your recovery key."
       )
       if let recoveryKey {
         RecoveryKeyCard(key: recoveryKey)
@@ -193,6 +198,8 @@ private struct DeleteBackupSheet: View {
         confirmation
       case .starting:
         progress("Opening your browser")
+      case .deletingFromStorage:
+        progress("Deleting the backup")
       case .confirmingInBrowser(let url):
         waiting(url)
       case .removingThisMac:
@@ -209,7 +216,46 @@ private struct DeleteBackupSheet: View {
     .onDisappear { model.dismissBackupDeletion() }
   }
 
+  @ViewBuilder
   private var confirmation: some View {
+    if model.config.usesS3Storage {
+      storageConfirmation
+    } else {
+      futoConfirmation
+    }
+  }
+
+  private var storageConfirmation: some View {
+    Group {
+      SheetHeader(systemName: "trash.fill", tint: .red, title: "Delete this Mac's backup?")
+      SheetText(
+        "FUTO Backups will permanently delete the backup that \(model.config.host) uses from \(model.config.storageDisplayName), and all its history. You cannot undo this. Then FUTO Backups clears this Mac's settings, recovery key and cache."
+      )
+      Toggle(isOn: $understood) {
+        Text("I understand that FUTO Backups will permanently delete this Mac's backup history.")
+          .font(.system(size: 13, weight: .medium))
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      .toggleStyle(.checkbox)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      confirmationButtons
+    }
+  }
+
+  private var confirmationButtons: some View {
+    HStack(spacing: 12) {
+      Button("Cancel", action: dismiss)
+        .buttonStyle(.bordered)
+        .keyboardShortcut(.cancelAction)
+      Spacer()
+      Button("Delete Backup", role: .destructive) { model.startBackupDeletion() }
+        .buttonStyle(.bordered)
+        .tint(.red)
+        .disabled(!understood)
+    }
+  }
+
+  private var futoConfirmation: some View {
     Group {
       SheetHeader(systemName: "trash.fill", tint: .red, title: "Delete this Mac's backup?")
       SheetText(
@@ -223,16 +269,7 @@ private struct DeleteBackupSheet: View {
       }
       .toggleStyle(.checkbox)
       .frame(maxWidth: .infinity, alignment: .leading)
-      HStack(spacing: 12) {
-        Button("Cancel", action: dismiss)
-          .buttonStyle(.bordered)
-          .keyboardShortcut(.cancelAction)
-        Spacer()
-        Button("Delete Backup", role: .destructive) { model.startBackupDeletion() }
-          .buttonStyle(.bordered)
-          .tint(.red)
-          .disabled(!understood)
-      }
+      confirmationButtons
     }
   }
 

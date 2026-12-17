@@ -5,8 +5,10 @@ using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.S3;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
+using FutoBackups.Core.Strings;
 using FutoBackups.Core.Support;
 using FutoBackups.ResticWrapper;
 using FutoBackups.YuccaApi;
@@ -83,6 +85,31 @@ public class AppModelTests
         public Task<IReadOnlyList<RemoteRepository>> WindowsRepositoriesAsync(AppConfig config, CancellationToken cancellation = default) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<RemoteRepository>> OtherRepositoriesAsync(AppConfig config, CancellationToken cancellation = default) => throw new NotSupportedException();
+
+        public IReadOnlyList<RemoteRepository> StoredRepositories { get; set; } = [new RemoteRepository(RepositoryId, "test-pc", false, ConnectionType: "windows")];
+
+        public Task<IReadOnlyList<RemoteRepository>> RepositoriesAsync(AppConfig config, CancellationToken cancellation = default) => Task.FromResult(StoredRepositories);
+
+        public List<(S3Storage Storage, string Secret)> S3Checks { get; } = [];
+
+        public Func<Task> CheckS3 { get; set; } = () => Task.CompletedTask;
+
+        public Task CheckS3Async(S3Storage storage, string secretAccessKey, CancellationToken cancellation = default)
+        {
+            S3Checks.Add((storage, secretAccessKey));
+            return CheckS3();
+        }
+
+        public List<string?> S3Deletions { get; } = [];
+
+        public Task DeleteS3RepositoryAsync(AppConfig config, CancellationToken cancellation = default)
+        {
+            S3Deletions.Add(config.RepositoryId);
+            return Task.CompletedTask;
+        }
+
+        public Task<RemoteRepository> RenameS3RepositoryAsync(AppConfig config, string name, CancellationToken cancellation = default) =>
+            Task.FromResult(new RemoteRepository(config.RepositoryId!, name, false, ConnectionType: "windows"));
 
         public Func<string, string, bool>? KeyOpens { get; set; }
 
@@ -359,12 +386,25 @@ public class AppModelTests
 
         public Platform Platform { get; } = new();
 
-        public World(Func<ISecretStore, ISecretStore>? wrapSecrets = null, Uri? server = null, bool withRepository = true)
+        public World(Func<ISecretStore, ISecretStore>? wrapSecrets = null, Uri? server = null, bool withRepository = true, S3Storage? s3 = null, bool signedIn = true)
         {
-            ISecretStore secrets = new InMemorySecretStore(new() { [SecretKey.AccessToken] = "token", [SecretKey.MasterKey] = EngineFixture.MasterKey });
+            var stored = new Dictionary<SecretKey, string> { [SecretKey.MasterKey] = EngineFixture.MasterKey };
+            if (signedIn)
+            {
+                stored[SecretKey.AccessToken] = "token";
+            }
+
+            if (s3 is not null)
+            {
+                stored[SecretKey.S3SecretAccessKey] = "secret";
+            }
+
+            ISecretStore secrets = new InMemorySecretStore(stored);
             Account = new Account(wrapSecrets?.Invoke(secrets) ?? secrets);
             new ConfigStore(ConfigFile).Save(AppConfig.Defaults("test-pc", @"C:\Users\test") with
             {
+                Storage = s3 is null ? null : BackupStorage.S3,
+                S3 = s3,
                 ServerUrl = server ?? AppConfig.ProductionServerUrl,
                 RepositoryId = withRepository ? RepositoryId : null,
                 Folders = [@"C:\Users\test\Documents"],
@@ -1673,5 +1713,169 @@ public class AppModelTests
         model.Tick();
 
         Assert.Single(world.Account.AnnouncementTokens);
+    }
+    private static S3StorageDraft Draft(S3Storage storage, string secret) => S3StorageDraft.From(storage) with { SecretAccessKey = secret };
+
+    [Fact]
+    public async Task WithS3StorageTheAppBacksUpWithoutSigningIn()
+    {
+        var world = new World(s3: EngineFixture.S3Storage, signedIn: false);
+        var model = world.Model();
+
+        await model.StartAsync();
+        model.BackUpNow();
+
+        Assert.True(model.SignedIn);
+        Assert.False(model.HasSession);
+        Assert.NotEqual(Text.StatusSignedOut, model.Status.Title);
+        Assert.Equal(BackupStatus.Complete, model.Config.LastRun?.Status);
+        Assert.Empty(world.Account.AnnouncementTokens.OfType<string>());
+    }
+
+    [Fact]
+    public async Task SigningOutKeepsS3BackupsRunning()
+    {
+        var world = new World(s3: EngineFixture.S3Storage);
+        var model = await world.SignedInAsync();
+
+        model.Logout();
+
+        Assert.True(model.SignedIn);
+        Assert.False(model.HasSession);
+        Assert.True(model.CanBackUpNow);
+        Assert.Null(world.Account.Secrets.Get(SecretKey.AccessToken));
+        Assert.Equal("secret", world.Account.Secrets.Get(SecretKey.S3SecretAccessKey));
+        Assert.Equal(RepositoryId, model.Config.RepositoryId);
+    }
+
+    [Fact]
+    public async Task ChoosingS3ChecksItThenSetsUpThereAndSwitchingBackRestoresTheFutoBackup()
+    {
+        var world = new World();
+        world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.Ready("s3-repo"));
+        var model = await world.SignedInAsync();
+
+        var draft = Draft(EngineFixture.S3Storage, "entered");
+
+        Assert.Null(await model.CheckS3StorageAsync(draft));
+        Assert.False(model.Config.UsesS3);
+        Assert.Null(model.UseS3Storage(draft));
+
+        Assert.Equal([(EngineFixture.S3Storage, "entered")], world.Engine.S3Checks);
+        Assert.Equal("entered", world.Account.Secrets.Get(SecretKey.S3SecretAccessKey));
+        Assert.True(model.Config.UsesS3);
+        Assert.Equal("s3-repo", model.Config.RepositoryId);
+        Assert.True(model.SignedIn);
+
+        Assert.Null(model.UseFutoStorage());
+
+        Assert.False(model.Config.UsesS3);
+        Assert.Equal(RepositoryId, model.Config.RepositoryId);
+        Assert.True(model.SignedIn);
+    }
+
+    [Fact]
+    public async Task ChangingS3KeysKeepsTheSavedSecretWhenNoneIsEntered()
+    {
+        var world = new World(s3: EngineFixture.S3Storage, signedIn: false);
+        var model = await world.SignedInAsync();
+
+        var draft = Draft(EngineFixture.S3Storage with { Region = "us-west-2" }, " ");
+
+        Assert.Null(await model.CheckS3StorageAsync(draft));
+        Assert.Null(model.UseS3Storage(draft));
+
+        Assert.Equal("secret", world.Engine.S3Checks.Single().Secret);
+        Assert.Equal("secret", world.Account.Secrets.Get(SecretKey.S3SecretAccessKey));
+        Assert.True(model.SignedIn);
+        Assert.Equal("us-west-2", model.Config.S3?.Region);
+        Assert.Equal(RepositoryId, model.Config.RepositoryId);
+    }
+
+    [Fact]
+    public async Task ARefusedS3CheckChangesNothing()
+    {
+        var world = new World();
+        world.Engine.CheckS3 = () => Task.FromException(new S3Exception(S3Error.AccessDenied, 403));
+        var model = await world.SignedInAsync();
+
+        var error = await model.CheckS3StorageAsync(Draft(EngineFixture.S3Storage, "wrong"));
+
+        Assert.Equal(Text.S3AccessDenied, error);
+        Assert.False(model.Config.UsesS3);
+        Assert.Equal(RepositoryId, model.Config.RepositoryId);
+        Assert.Null(world.Account.Secrets.Get(SecretKey.S3SecretAccessKey));
+    }
+
+    [Fact]
+    public async Task ChoosingS3WithoutASecretAsksForIt()
+    {
+        var world = new World();
+        var model = await world.SignedInAsync();
+
+        Assert.Equal(Text.S3SecretRequired, await model.CheckS3StorageAsync(Draft(EngineFixture.S3Storage, "")));
+        Assert.Equal(Text.S3EndpointInsecure, await model.CheckS3StorageAsync(Draft(EngineFixture.S3Storage with { Endpoint = "http://s3.example.com" }, "secret")));
+        Assert.Empty(world.Engine.S3Checks);
+    }
+
+    [Fact]
+    public async Task DeletingAnS3BackupDeletesItFromTheBucketAndResetsThisPc()
+    {
+        var world = new World(s3: EngineFixture.S3Storage, signedIn: false);
+        var model = await world.SignedInAsync();
+
+        model.StartBackupDeletion();
+        for (var attempt = 0; attempt < 100 && model.SignedIn; attempt++)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal([RepositoryId], world.Engine.S3Deletions);
+        Assert.False(model.SignedIn);
+        Assert.False(model.Config.UsesS3);
+        Assert.Null(world.Account.Secrets.Get(SecretKey.S3SecretAccessKey));
+    }
+
+    [Fact]
+    public async Task RenamingAnS3BackupWritesItsName()
+    {
+        var world = new World(s3: EngineFixture.S3Storage, signedIn: false);
+        var model = await world.SignedInAsync();
+
+        Assert.Null(await model.RenameRepositoryAsync(" Desk "));
+
+        Assert.Equal("Desk", model.ThisRepository?.Name);
+        Assert.Empty(world.Account.Updates);
+    }
+
+    [Fact]
+    public async Task ASetupFailureOnS3IsRetriedWithoutSigningIn()
+    {
+        var world = new World(s3: EngineFixture.S3Storage, signedIn: false, withRepository: false);
+        var model = world.Model();
+        await model.StartAsync();
+        Assert.IsType<LoginState.Failed>(model.Login);
+        world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.Ready("s3-repo"));
+
+        model.RetrySetup();
+
+        Assert.True(model.SignedIn);
+        Assert.Equal("s3-repo", model.Config.RepositoryId);
+        Assert.Equal(2, world.Engine.SetUps);
+    }
+
+    [Fact]
+    public async Task StorageCannotChangeWhileABackupRuns()
+    {
+        var world = new World();
+        var running = new TaskCompletionSource<RunRecord>();
+        world.Engine.Backup = _ => running.Task;
+        var model = await world.SignedInAsync();
+        model.BackUpNow();
+
+        Assert.False(model.CanChangeStorage);
+        Assert.Equal(Text.ErrorBackupRunning, model.UseS3Storage(Draft(EngineFixture.S3Storage, "secret")));
+        Assert.False(model.Config.UsesS3);
+        running.SetResult(new RunRecord { Status = BackupStatus.Complete });
     }
 }

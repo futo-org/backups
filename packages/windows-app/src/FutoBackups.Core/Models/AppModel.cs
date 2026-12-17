@@ -58,11 +58,13 @@ public abstract record BackupDeletionState
 
     public sealed record RemovingThisPc : BackupDeletionState;
 
+    public sealed record DeletingFromStorage : BackupDeletionState;
+
     public sealed record PcStillLinked(IReadOnlyList<RemoteRepository> OtherRepositories, string? Detail) : BackupDeletionState;
 
     public sealed record Failed(string Message) : BackupDeletionState;
 
-    public bool IsRunning => this is Starting or ConfirmingInBrowser or RemovingThisPc;
+    public bool IsRunning => this is Starting or ConfirmingInBrowser or RemovingThisPc or DeletingFromStorage;
 }
 
 public sealed record Completion(string Title, string Message, StatusTint Tint);
@@ -288,6 +290,8 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public bool AllowsServerSelection => platform.AllowsServerSelection;
 
+    public bool HasStorageAccess => Config.UsesS3 || HasSession;
+
     public bool IsMissingRecoveryKey => SignedIn && IsRecoveringLostKey;
 
     public bool IsRecoveringLostKey => Config.RepositoryId is not null && !HasMasterKey;
@@ -296,13 +300,13 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public bool NeedsOnboarding => Core.Onboarding.OnboardingConfig.NeedsOnboarding(Config);
 
-    public bool CanBackUpNow => SignedIn && HasSession && Config.Folders.Count > 0 && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && engine is not null && !shuttingDown;
+    public bool CanBackUpNow => SignedIn && HasStorageAccess && Config.Folders.Count > 0 && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && engine is not null && !shuttingDown;
 
     public bool CanCancelActivity => operationTask is not null && !IsCancelling && Activity?.IsCancellable() == true;
 
-    public bool CanRestore => Activity is null && operationTask is null && SignedIn && HasSession && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && !shuttingDown;
+    public bool CanRestore => Activity is null && operationTask is null && SignedIn && HasStorageAccess && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && !shuttingDown;
 
-    public bool CanChangeRecoveryKey => engine is not null && SignedIn && HasSession && HasMasterKey && Config.RepositoryId is not null && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !shuttingDown;
+    public bool CanChangeRecoveryKey => engine is not null && SignedIn && HasStorageAccess && HasMasterKey && Config.RepositoryId is not null && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !shuttingDown;
 
     private string BusyText => Activity switch
     {
@@ -315,7 +319,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     public string ProtectedText => Snapshots is [{ TotalBytesProcessed: { } bytes }, ..] ? Format.Bytes(bytes) : "—";
 
     public StatusSummary Status => StatusSummary.For(new StatusInput(
-        Activity, IsCancelling, Progress, Restore, Config.Folders, Config.LastRun, Config.SchedulePaused, SessionExpired || (SessionLoaded && !HasSession), IsMissingRecoveryKey, ProtectedText, MissingOnService: MissingOnService, MissingHelper: engine is null ? missingHelperText ?? Text.ErrorMissingHelper : null, NextRun: NextRun));
+        Activity, IsCancelling, Progress, Restore, Config.Folders, Config.LastRun, Config.SchedulePaused, !Config.UsesS3 && (SessionExpired || (SessionLoaded && !HasSession)), IsMissingRecoveryKey, ProtectedText, MissingOnService: MissingOnService, MissingHelper: engine is null ? missingHelperText ?? Text.ErrorMissingHelper : null, NextRun: NextRun));
 
     public IReadOnlyList<UsbDevice> AttachedUsbDevices => Machine.UsbDevices;
 
@@ -362,8 +366,8 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         sessionToken = storedToken;
         HasSession = sessionToken is not null;
         HasMasterKey = storedMasterKey;
-        SignedIn = HasSession && Config.RepositoryId is not null && Config.RecoveryKeyConfirmedAt is not null;
-        if (HasSession && !SignedIn)
+        SignedIn = HasStorageAccess && Config.RepositoryId is not null && Config.RecoveryKeyConfirmedAt is not null;
+        if (HasStorageAccess && !SignedIn)
         {
             ContinueSetup();
         }
@@ -412,10 +416,10 @@ public sealed partial class AppModel : ObservableObject, IDisposable
             return;
         }
 
-        if (!HasSession || !SignedIn || IsMissingRecoveryKey)
+        if (!HasStorageAccess || !SignedIn || IsMissingRecoveryKey)
         {
             ShowWaiting([]);
-            BackupFailureReason? blocked = !HasSession ? BackupFailureReason.SignedOut : IsMissingRecoveryKey ? BackupFailureReason.MissingRecoveryKey : null;
+            BackupFailureReason? blocked = !HasStorageAccess ? BackupFailureReason.SignedOut : IsMissingRecoveryKey ? BackupFailureReason.MissingRecoveryKey : null;
             if (blocked is { } reason && Config.Schedule.IsDue(Config.ScheduleReference, DateTimeOffset.Now, TimeZoneInfo.Local))
             {
                 AfterBackup(new BackupRunOutcome.Failed(reason), true);
@@ -510,7 +514,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
             ExpireSession();
         }
 
-        return ErrorMessage.Text(error, Config.ServerDisplayName);
+        return ErrorMessage.Text(error, Config.DestinationDisplayName);
     }
 
     private void ExpireSession()
@@ -548,7 +552,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     internal void Report(string summary, Dictionary<string, object?>? data = null, bool force = false)
     {
-        if ((!force && Config.TelemetryConsentedAt is null) || sessionToken is not { } token) return;
+        if ((!force && (Config.TelemetryConsentedAt is null || Config.UsesS3)) || sessionToken is not { } token) return;
         var serverUrl = Config.ServerUrl;
         var log = new Telemetry().Log(summary, data ?? [], platform.AppVersion);
         _ = Task.Run(async () =>
@@ -613,7 +617,14 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public async Task RefreshStorageAsync()
     {
-        if (!SignedIn || Config.RepositoryId is not { } repositoryId || sessionToken is null) return;
+        if (!SignedIn || Config.RepositoryId is not { } repositoryId) return;
+        if (Config.UsesS3)
+        {
+            await RefreshS3StorageAsync(repositoryId);
+            return;
+        }
+
+        if (sessionToken is null) return;
         var generation = sessionGeneration;
         try
         {
@@ -643,6 +654,33 @@ public sealed partial class AppModel : ObservableObject, IDisposable
                 return;
             }
 
+            var estimate = await engine.RepositorySizeAsync(Config);
+            if (generation != sessionGeneration || Config.RepositoryId != repositoryId) return;
+            RepositorySize = estimate;
+            RepositorySizeEstimated = estimate is not null;
+        }
+        catch (Exception error)
+        {
+            if (generation == sessionGeneration)
+            {
+                Message(error);
+            }
+        }
+    }
+
+    private async Task RefreshS3StorageAsync(string repositoryId)
+    {
+        if (engine is null) return;
+        var generation = sessionGeneration;
+        try
+        {
+            AutomaticConnections = Core.Engine.BackupEngine.ResolvedConnections(Config with { UploadConnections = null }, null, Environment.ProcessorCount);
+            MissingOnService = false;
+            var repositories = await engine.RepositoriesAsync(Config);
+            if (generation != sessionGeneration || Config.RepositoryId != repositoryId) return;
+            ThisRepository = repositories.FirstOrDefault(repository => repository.Id == repositoryId);
+            OtherDevices = repositories.Where(repository => repository.Id != repositoryId).ToList();
+            if (operationTask is not null) return;
             var estimate = await engine.RepositorySizeAsync(Config);
             if (generation != sessionGeneration || Config.RepositoryId != repositoryId) return;
             RepositorySize = estimate;

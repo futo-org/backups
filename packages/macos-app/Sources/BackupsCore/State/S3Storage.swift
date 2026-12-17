@@ -1,0 +1,133 @@
+import Foundation
+
+public struct S3Storage: Codable, Equatable, Hashable, Sendable {
+  public static let defaultRegion = "us-east-1"
+  public static let defaultConnections = 5
+  public static let metadataFileName = "futo-backups.json"
+
+  public var endpoint: URL
+  public var region: String
+  public var bucket: String
+  public var prefix: String
+  public var accessKeyId: String
+
+  public init(endpoint: URL, region: String = "", bucket: String, prefix: String = "", accessKeyId: String) {
+    self.endpoint = endpoint
+    self.region = region
+    self.bucket = bucket
+    self.prefix = prefix
+    self.accessKeyId = accessKeyId
+  }
+
+  public var signingRegion: String { region.isEmpty ? Self.defaultRegion : region }
+
+  public var listPrefix: String { prefix.isEmpty ? "" : prefix + "/" }
+
+  public func repositoryPrefix(_ repositoryId: String) -> String { listPrefix + repositoryId + "/" }
+
+  public func metadataKey(_ repositoryId: String) -> String {
+    repositoryPrefix(repositoryId) + Self.metadataFileName
+  }
+
+  public func resticRepository(_ repositoryId: String) -> String {
+    "s3:" + (locationParts + [repositoryId]).joined(separator: "/")
+  }
+
+  public var destinationKey: String { "s3:" + locationParts.joined(separator: "/") }
+
+  public var location: String { prefix.isEmpty ? bucket : bucket + "/" + prefix }
+
+  public var hostDisplayName: String {
+    guard let host = endpoint.host() else { return endpoint.absoluteString }
+    return endpoint.port.map { "\(host):\($0)" } ?? host
+  }
+
+  private var locationParts: [String] {
+    [endpoint.absoluteString, bucket] + (prefix.isEmpty ? [] : [prefix])
+  }
+}
+
+public enum S3SettingsError: Error, Equatable, Sendable {
+  case invalidEndpoint
+  case insecureEndpoint
+  case missingBucket
+  case missingAccessKeyId
+  case missingSecretAccessKey
+
+  public var message: String {
+    switch self {
+    case .invalidEndpoint: "Enter the endpoint as a web address, such as https://s3.example.com."
+    case .insecureEndpoint: "The endpoint must use HTTPS."
+    case .missingBucket: "Enter a bucket name."
+    case .missingAccessKeyId: "Enter an access key ID."
+    case .missingSecretAccessKey: "Enter a secret access key."
+    }
+  }
+}
+
+public struct S3StorageDraft: Equatable, Sendable {
+  public var endpoint = ""
+  public var region = ""
+  public var bucket = ""
+  public var prefix = ""
+  public var accessKeyId = ""
+  public var secretAccessKey = ""
+
+  public init() {}
+
+  public init(_ storage: S3Storage) {
+    endpoint = storage.endpoint.absoluteString
+    region = storage.region
+    bucket = storage.bucket
+    prefix = storage.prefix
+    accessKeyId = storage.accessKeyId
+  }
+
+  public func storage() throws(S3SettingsError) -> S3Storage {
+    let endpoint = try Self.normalizedEndpoint(endpoint)
+    let bucket = bucket.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !bucket.isEmpty else { throw .missingBucket }
+    let accessKeyId = accessKeyId.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !accessKeyId.isEmpty else { throw .missingAccessKeyId }
+    return S3Storage(
+      endpoint: endpoint,
+      region: region.trimmingCharacters(in: .whitespacesAndNewlines),
+      bucket: bucket,
+      prefix: prefix.trimmingCharacters(in: CharacterSet(charactersIn: "/").union(.whitespacesAndNewlines)),
+      accessKeyId: accessKeyId)
+  }
+
+  public func secret(stored: String?) throws(S3SettingsError) -> String {
+    let entered = secretAccessKey.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !entered.isEmpty {
+      return entered
+    }
+    guard let stored, !stored.isEmpty else { throw .missingSecretAccessKey }
+    return stored
+  }
+
+  private static let loopbackHosts: Set<String> = ["localhost", "127.0.0.1"]
+
+  static func normalizedEndpoint(_ input: String) throws(S3SettingsError) -> URL {
+    var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    while text.hasSuffix("/") {
+      text.removeLast()
+    }
+    if !text.isEmpty, !text.contains("://") {
+      text = "https://" + text
+    }
+    guard let components = URLComponents(string: text),
+      let scheme = components.scheme?.lowercased(), scheme == "https" || scheme == "http",
+      let host = components.host?.lowercased(), !host.isEmpty,
+      components.path.isEmpty, components.query == nil, components.fragment == nil,
+      components.user == nil, components.password == nil
+    else { throw .invalidEndpoint }
+    guard scheme == "https" || loopbackHosts.contains(host) else { throw .insecureEndpoint }
+    var normalized = URLComponents()
+    normalized.scheme = scheme
+    normalized.host = host
+    normalized.port = components.port
+    guard let url = normalized.url else { throw .invalidEndpoint }
+    return url
+  }
+}

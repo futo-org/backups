@@ -110,7 +110,7 @@ public sealed partial class StatusViewModel(AppModel model) : ModelViewModel(mod
 
     public bool CanBackUp => Model.CanBackUpNow;
 
-    public bool IsUploading => Model.Activity == ActivityPhase.BackingUp && !Model.IsCancelling;
+    public bool IsUploading => Model.Activity == ActivityPhase.BackingUp && !Model.IsCancelling && Model.Speed is not null;
 
     public UploadSpeed? Speed => Model.Speed;
 

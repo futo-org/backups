@@ -111,6 +111,7 @@ public static partial class ErrorMessage
             EngineException engine => EngineText(engine.Error, engine.ResticMessage, server),
             DeviceLoginException login => DeviceLoginText(login.Reason, server),
             RestoreIncompleteException incomplete => RestoreIncompleteText(incomplete, server),
+            S3.S3Exception or State.S3SettingsException => error.Message,
             DiscoveryException { Problem: DiscoveryProblem.Insecure } => Strings.Text.ErrorServerMustUseHttps,
             DiscoveryException => Strings.Text.ErrorNotAFutoBackupsServer,
             UnexpectedResponseException or YuccaApiException { StatusCode: >= 200 and < 300 } => Strings.Text.ErrorCouldNotReadResponse,
@@ -158,6 +159,7 @@ public static partial class ErrorMessage
         EngineError.NoFolders => Strings.Text.ErrorNoFolders,
         EngineError.Busy => Strings.Text.ErrorBusy,
         EngineError.MissingMasterKey => Strings.Text.ErrorMissingKey,
+        EngineError.MissingStorageKey => Strings.Text.ErrorMissingStorageKey,
         EngineError.MissingHelper => Strings.Text.ErrorMissingHelper,
         _ => ResticText(resticMessage ?? string.Empty, server),
     };
@@ -187,6 +189,7 @@ public enum EngineError
     NoRepository,
     NoFolders,
     MissingMasterKey,
+    MissingStorageKey,
     Busy,
     MissingHelper,
     Restic,

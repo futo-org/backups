@@ -1,0 +1,39 @@
+[
+  {
+    "name": "MinIO",
+    "endpoint": "http://127.0.0.1:19101",
+    "accessKeyId": "compat",
+    "secretAccessKey": "compat-secret-key"
+  },
+  {
+    "name": "SeaweedFS",
+    "endpoint": "http://127.0.0.1:19102",
+    "accessKeyId": "compat",
+    "secretAccessKey": "compat-secret-key"
+  },
+  {
+    "name": "Garage",
+    "endpoint": "http://127.0.0.1:19103",
+    "region": "garage",
+    "accessKeyId": "GK0123456789abcdef01234567",
+    "secretAccessKey": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  },
+  {
+    "name": "VersityGW",
+    "endpoint": "http://127.0.0.1:19104",
+    "accessKeyId": "compat",
+    "secretAccessKey": "compat-secret-key"
+  },
+  {
+    "name": "CloudServer",
+    "endpoint": "http://127.0.0.1:19105",
+    "accessKeyId": "compat",
+    "secretAccessKey": "compat-secret-key"
+  },
+  {
+    "name": "RustFS",
+    "endpoint": "http://127.0.0.1:19106",
+    "accessKeyId": "compat",
+    "secretAccessKey": "compat-secret-key"
+  }
+]

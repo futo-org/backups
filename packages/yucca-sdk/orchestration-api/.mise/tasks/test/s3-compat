@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+#MISE description="Run the S3 storage backend against MinIO, SeaweedFS, Garage, VersityGW, CloudServer and RustFS"
+#MISE depends=["//:restic:install"]
+# With S3_COMPAT_TARGETS already set (a JSON list shaped like test/s3-compat/targets.json),
+# the suite runs against those servers instead and nothing is started here.
+set -euo pipefail
+
+if [ -z "${S3_COMPAT_TARGETS:-}" ]; then
+  compose=(docker compose -f test/s3-compat/compose.yml)
+  "${compose[@]}" down -v >/dev/null 2>&1 || true
+  trap '"${compose[@]}" down -v >/dev/null 2>&1' EXIT
+  "${compose[@]}" up -d
+
+  for port in 19101 19102 19103 19104 19105 19106; do
+    for _ in $(seq 1 90); do
+      [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/")" != 000 ] && break
+      sleep 2
+    done
+  done
+  test/s3-compat/bootstrap-garage >/dev/null 2>&1
+
+  S3_COMPAT_TARGETS="$(cat test/s3-compat/targets.json)"
+  export S3_COMPAT_TARGETS
+fi
+
+NODE_OPTIONS='--experimental-vm-modules' pnpm exec jest --config test/s3-compat/jest.json --runInBand "$@"

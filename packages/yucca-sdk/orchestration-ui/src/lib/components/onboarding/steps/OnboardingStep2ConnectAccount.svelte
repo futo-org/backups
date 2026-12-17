@@ -9,9 +9,10 @@
   type Props = {
     onConnect: () => void;
     onLocalStorage?: () => void;
+    onS3Storage?: () => void;
   };
 
-  const { onConnect, onLocalStorage }: Props = $props();
+  const { onConnect, onLocalStorage, onS3Storage }: Props = $props();
 
   const outcomes = $derived([
     $t`Link this server to your FUTO Backups account`,
@@ -26,11 +27,18 @@
       onClick: () => onLocalStorage?.(),
       $if: () => !!onLocalStorage,
     },
+    {
+      label: $t`Use S3 storage`,
+      onClick: () => onS3Storage?.(),
+      $if: () => !!onS3Storage,
+    },
   ]);
 </script>
 
 <OnboardingStepLayout
-  description={$t`Log in with your FUTO Backups account to store backups in the cloud, or keep them in a folder on this server.`}
+  description={onS3Storage
+    ? $t`Log in with your FUTO Backups account to store backups in the cloud, or keep them in a folder on this server or in your own S3 bucket.`
+    : $t`Log in with your FUTO Backups account to store backups in the cloud, or keep them in a folder on this server.`}
   {actions}
   badge={false}
 >

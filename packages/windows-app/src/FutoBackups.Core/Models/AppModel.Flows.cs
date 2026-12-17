@@ -50,7 +50,7 @@ public sealed partial class AppModel
             return;
         }
 
-        if (HasSession && !SignedIn && Login is LoginState.Failed)
+        if (HasStorageAccess && !SignedIn && Login is LoginState.Failed)
         {
             ContinueSetup();
             return;
@@ -78,7 +78,7 @@ public sealed partial class AppModel
             var client = await account.ClientAsync(server, token, cancellation.Token);
             Account = await client.MeAsync(cancellation.Token);
             if (generation != loginGeneration) return;
-            if (Config.RepositoryId is { } repositoryId)
+            if (!Config.UsesS3 && Config.RepositoryId is { } repositoryId)
             {
                 var repositories = await client.ListRepositoriesAsync(cancellation.Token);
                 if (generation != loginGeneration) return;
@@ -161,7 +161,7 @@ public sealed partial class AppModel
         {
             var repositories = await engine.WindowsRepositoriesAsync(Config);
             var storedKey = HasMasterKey ? engine.StoredMasterKey() : null;
-            if (generation != onboardingGeneration || !HasSession) return null;
+            if (generation != onboardingGeneration || !HasStorageAccess) return null;
             if (repositories.Count == 0)
             {
                 HoldRecoveryKey(null);
@@ -175,7 +175,7 @@ public sealed partial class AppModel
         }
         catch (Exception error)
         {
-            if (generation != onboardingGeneration || !HasSession) return null;
+            if (generation != onboardingGeneration || !HasStorageAccess) return null;
             return Message(error);
         }
     }
@@ -207,7 +207,7 @@ public sealed partial class AppModel
     public bool ConfirmRecoveryKey(string input)
     {
         onboardingGeneration++;
-        if (RecoveryKey() is not { } key || !HasSession) return false;
+        if (RecoveryKey() is not { } key || !HasStorageAccess) return false;
         if (!RepositoryKeys.Matches(input, key)) return false;
         HasMasterKey = true;
         MarkRecoveryKeyConfirmed();
@@ -319,7 +319,7 @@ public sealed partial class AppModel
     private async Task<string?> ImportKeyAndStartAsync(string key, int generation)
     {
         await StopStoredKeyChecksAsync();
-        if (generation != onboardingGeneration || !HasSession) return null;
+        if (generation != onboardingGeneration || !HasStorageAccess) return null;
         try
         {
             engine!.ImportMasterKey(key);
@@ -340,7 +340,7 @@ public sealed partial class AppModel
         var generation = ++onboardingGeneration;
         if (engine is null) return new UnlockAttempt(UnlockKind.Failed, Message: missingHelperText ?? SetupIncomplete);
         await StopStoredKeyChecksAsync();
-        if (generation != onboardingGeneration || !HasSession) return new UnlockAttempt(UnlockKind.Superseded);
+        if (generation != onboardingGeneration || !HasStorageAccess) return new UnlockAttempt(UnlockKind.Superseded);
         Report("Running repository import", new() { ["repositoryId"] = repositoryId });
         try
         {
@@ -348,7 +348,7 @@ public sealed partial class AppModel
             var unlocking = engine.UnlockExistingRepositoryAsync(repositoryId, key, isStored, Config, cancellation.Token);
             unlocksSettled = Task.WhenAll(unlocksSettled, unlocking);
             var unlock = await unlocking;
-            if (generation != onboardingGeneration || !HasSession) return new UnlockAttempt(UnlockKind.Superseded);
+            if (generation != onboardingGeneration || !HasStorageAccess) return new UnlockAttempt(UnlockKind.Superseded);
             if (isStored)
             {
                 SetStoredKeyCheck(repositoryId, unlock == ExistingBackupUnlock.Unlocked ? StoredKeyCheck.Opens : StoredKeyCheck.DoesNotOpen);
@@ -361,7 +361,7 @@ public sealed partial class AppModel
         }
         catch (Exception error)
         {
-            if (generation != onboardingGeneration || !HasSession) return new UnlockAttempt(UnlockKind.Superseded);
+            if (generation != onboardingGeneration || !HasStorageAccess) return new UnlockAttempt(UnlockKind.Superseded);
             Report("Finished repository import", new() { ["repositoryId"] = repositoryId, ["error"] = error });
             return Message(error) is { } text ? new UnlockAttempt(UnlockKind.Failed, Message: text) : new UnlockAttempt(UnlockKind.Superseded);
         }
@@ -536,6 +536,12 @@ public sealed partial class AppModel
 
     public void Logout()
     {
+        if (Config.UsesS3)
+        {
+            SignOutOfAccount();
+            return;
+        }
+
         var serverUrl = Config.ServerUrl;
         var token = sessionToken;
         sessionToken = null;
@@ -563,6 +569,42 @@ public sealed partial class AppModel
             UpdateConfig(config => config with { ActiveRunStartedAt = null });
         }
 
+        ResetAnnouncements();
+        if (token is null) return;
+        try
+        {
+            account.Secrets.Delete(SecretKey.AccessToken);
+        }
+        catch (Exception)
+        {
+            LastError = Text.ErrorCouldNotRemoveSignIn;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var client = await account.ClientAsync(serverUrl, token);
+                await client.LogoutAsync();
+            }
+            catch (Exception)
+            {
+            }
+        });
+    }
+
+    private void SignOutOfAccount()
+    {
+        var serverUrl = Config.ServerUrl;
+        var token = sessionToken;
+        sessionToken = null;
+        loginGeneration++;
+        login?.Cancel();
+        login = null;
+        Login = new LoginState.Idle();
+        Account = null;
+        HasSession = false;
+        SessionExpired = false;
         ResetAnnouncements();
         if (token is null) return;
         try
@@ -617,7 +659,7 @@ public sealed partial class AppModel
         {
             refusal = missingHelperText;
         }
-        else if (!HasSession)
+        else if (!HasStorageAccess)
         {
             refusal = Text.CommonNotSignedIn;
         }
@@ -829,7 +871,7 @@ public sealed partial class AppModel
         {
             refusal = missingHelperText;
         }
-        else if (!HasSession)
+        else if (!HasStorageAccess)
         {
             refusal = Text.CommonNotSignedIn;
         }
@@ -1046,6 +1088,12 @@ public sealed partial class AppModel
     private async Task RunBackupDeletionAsync(string repositoryId, CancellationTokenSource cancellation)
     {
         await StopRunningWorkAsync();
+        if (Config.UsesS3)
+        {
+            await RunS3BackupDeletionAsync(cancellation);
+            return;
+        }
+
         try
         {
             var api = await account.ClientAsync(Config.ServerUrl, sessionToken, cancellation.Token);
@@ -1086,6 +1134,23 @@ public sealed partial class AppModel
                 YuccaApiException { StatusCode: 401 } => new BackupDeletionState.Failed(Text.ErrorDeleteSessionExpired),
                 _ => Message(error) is { } text ? new BackupDeletionState.Failed(text) : new BackupDeletionState.Idle(),
             };
+        }
+    }
+
+    private async Task RunS3BackupDeletionAsync(CancellationTokenSource cancellation)
+    {
+        try
+        {
+            if (engine is null) throw new EngineException(EngineError.MissingHelper);
+            BackupDeletion = new BackupDeletionState.DeletingFromStorage();
+            await engine.DeleteS3RepositoryAsync(Config, cancellation.Token);
+            backupDeletion = null;
+            await ResetLocallyAsync(false);
+        }
+        catch (Exception error)
+        {
+            backupDeletion = null;
+            BackupDeletion = error is OperationCanceledException || Message(error) is not { } text ? new BackupDeletionState.Idle() : new BackupDeletionState.Failed(text);
         }
     }
 
@@ -1143,7 +1208,7 @@ public sealed partial class AppModel
         }
 
         StructuredLog? log = null;
-        if (Config.TelemetryConsentedAt is not null)
+        if (Config.TelemetryConsentedAt is not null && !Config.UsesS3)
         {
             log = new Telemetry().Log("Unlink this PC", Config.RepositoryId is { } id ? new Dictionary<string, object?> { ["repositoryId"] = id } : [], platform.AppVersion);
         }

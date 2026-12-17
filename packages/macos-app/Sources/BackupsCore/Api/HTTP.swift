@@ -31,10 +31,15 @@ public protocol HTTPTransport: Sendable {
 public struct URLSessionTransport: HTTPTransport {
   private let session: URLSession
   private let timeout: TimeInterval
+  let cachePolicy: URLRequest.CachePolicy
 
-  public init(session: URLSession = .shared, timeout: TimeInterval = 30) {
+  public init(
+    session: URLSession = .shared, timeout: TimeInterval = 30,
+    cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy
+  ) {
     self.session = session
     self.timeout = timeout
+    self.cachePolicy = cachePolicy
   }
 
   public func send(_ request: HTTPRequest) async throws -> HTTPResponse {
@@ -43,6 +48,7 @@ public struct URLSessionTransport: HTTPTransport {
     urlRequest.allHTTPHeaderFields = request.headers
     urlRequest.httpBody = request.body
     urlRequest.timeoutInterval = timeout
+    urlRequest.cachePolicy = cachePolicy
     let (body, response) = try await session.data(for: urlRequest)
     guard let httpResponse = response as? HTTPURLResponse else {
       throw YuccaError.http(status: -1, body: "")

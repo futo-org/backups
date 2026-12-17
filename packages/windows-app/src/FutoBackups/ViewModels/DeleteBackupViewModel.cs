@@ -26,7 +26,13 @@ public sealed partial class DeleteBackupViewModel(AppModel model) : ModelViewMod
 
     public bool IsIntroducing => State is BackupDeletionState.Idle;
 
-    public string Explanation => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplain, Model.Config.Host);
+    public string Explanation => Model.Config.UsesS3
+        ? string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainStorage, Model.Config.Host, Model.Config.DestinationDisplayName)
+        : string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplain, Model.Config.Host);
+
+    public bool ShowsBrowserNote => !Model.Config.UsesS3;
+
+    public string UnderstoodText => Model.Config.UsesS3 ? Text.SettingsDeleteBackupUnderstoodStorage : Text.SettingsDeleteBackupUnderstood;
 
     [ObservableProperty]
     public partial bool Understood { get; set; }
@@ -35,6 +41,7 @@ public sealed partial class DeleteBackupViewModel(AppModel model) : ModelViewMod
     {
         BackupDeletionState.Starting => Text.SettingsDeleteBackupOpeningBrowser,
         BackupDeletionState.RemovingThisPc => Text.SettingsDeleteBackupRemovingPc,
+        BackupDeletionState.DeletingFromStorage => Text.SettingsDeleteBackupDeleting,
         _ => null,
     };
 
@@ -83,7 +90,7 @@ public sealed partial class DeleteBackupViewModel(AppModel model) : ModelViewMod
 
     public string CloseText => State switch
     {
-        BackupDeletionState.RemovingThisPc => string.Empty,
+        BackupDeletionState.RemovingThisPc or BackupDeletionState.DeletingFromStorage => string.Empty,
         BackupDeletionState.PcStillLinked or BackupDeletionState.Failed => Text.CommonClose,
         _ => Text.CommonCancel,
     };

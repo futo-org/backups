@@ -803,6 +803,7 @@ struct EngineFixture {
   var apiTokens: TokenLog
   var diskSnapshots: FakeDiskSnapshots
   var restoreDirectories: FakeRestoreDirectories
+  var s3: FakeS3Bucket
 }
 
 extension EngineFixture {
@@ -825,7 +826,8 @@ func makeFixture(
   dataVolumePath: @escaping @Sendable (String) -> String? = { _ in nil },
   cloudOnlyScanner: any CloudOnlyScanning = NoCloudOnlyScan(),
   uploadTicks: @escaping @Sendable () -> AsyncStream<ContinuousClock.Instant> = { AsyncStream { $0.finish() } },
-  networkChanges: @escaping @Sendable () -> AsyncStream<Void> = { AsyncStream { $0.finish() } }
+  networkChanges: @escaping @Sendable () -> AsyncStream<Void> = { AsyncStream { $0.finish() } },
+  s3Secret: String? = nil, s3: FakeS3Bucket = FakeS3Bucket()
 ) -> EngineFixture {
   let api = FakeAPI()
   let restic = FakeRestic()
@@ -836,6 +838,9 @@ func makeFixture(
   }
   if let masterKey {
     secretValues[.masterKey] = masterKey
+  }
+  if let s3Secret {
+    secretValues[.s3SecretAccessKey] = s3Secret
   }
   let secrets = InMemorySecretStore(secretValues)
   let discoverCount = Counter()
@@ -872,11 +877,13 @@ func makeFixture(
     cloudOnlyScanner: cloudOnlyScanner,
     cloudOnlyScanPriority: .medium,
     uploadTicks: uploadTicks,
-    networkChanges: networkChanges)
+    networkChanges: networkChanges,
+    s3Transport: s3,
+    newRepositoryId: { "s3-new-repo" })
   return EngineFixture(
     environment: environment, api: api, restic: restic, proxy: proxy, secrets: secrets,
     discoverCount: discoverCount, apiTokens: apiTokens, diskSnapshots: diskSnapshots,
-    restoreDirectories: restoreDirectories)
+    restoreDirectories: restoreDirectories, s3: s3)
 }
 
 func testConfig(
@@ -890,6 +897,13 @@ func testConfig(
   if consented {
     config.telemetryConsentedAt = Date(timeIntervalSince1970: 1_690_000_000)
   }
+  return config
+}
+
+func testS3Config(repositoryId: String? = "s3-repo", folders: [String] = ["/data"]) -> AppConfig {
+  var config = testConfig(repositoryId: nil, folders: folders)
+  config.switchStorage(to: testS3Storage)
+  config.repositoryId = repositoryId
   return config
 }
 

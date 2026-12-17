@@ -2869,3 +2869,123 @@ private func scheduleCalls(_ fixture: EngineFixture, _ engine: BackupEngine) asy
   await engine.reportSchedule(config: testConfig(repositoryId: nil), timeZone: paris)
   #expect(await scheduleCalls(fixture, engine).isEmpty)
 }
+
+@Test func s3RepositoryIsCreatedWithoutSigningInOrTheProxy() async throws {
+  let fixture = makeFixture(token: nil, s3Secret: testS3Secret)
+  let engine = BackupEngine(environment: fixture.environment)
+  #expect(try await engine.ensureRepository(config: testS3Config(repositoryId: nil)) == "s3-new-repo")
+  #expect(fixture.proxy.starts.isEmpty)
+  #expect(fixture.discoverCount.value == 0)
+  #expect(await fixture.deliveredCalls(engine).isEmpty)
+  #expect(await fixture.deliveredLogs(engine).isEmpty)
+  let initInvocation = try #require(fixture.restic.invocations().first { $0.arguments.first == "init" })
+  #expect(initInvocation.environment["RESTIC_REPOSITORY"] == "s3:https://s3.test/bucket/backups/s3-new-repo")
+  #expect(initInvocation.environment["AWS_ACCESS_KEY_ID"] == "AKIDTEST")
+  #expect(initInvocation.environment["AWS_SECRET_ACCESS_KEY"] == testS3Secret)
+  #expect(initInvocation.environment["AWS_DEFAULT_REGION"] == "eu-test-1")
+  #expect(
+    initInvocation.environment["RESTIC_PASSWORD"]
+      == (try RepositoryKeys.password(masterKey: testMasterKey, repositoryId: "s3-new-repo")))
+  #expect(argumentAfter(initInvocation.arguments, "--option") == "s3.connections=5")
+  let metadata = try #require(fixture.s3.object("backups/s3-new-repo/futo-backups.json"))
+  #expect(S3RepositoryMetadata(parsing: metadata) == S3RepositoryMetadata(name: "test-host", connectionType: "macos"))
+}
+
+@Test func s3RepositoryIsNotRecordedWhenInitFails() async throws {
+  let fixture = makeFixture(token: nil, s3Secret: testS3Secret)
+  fixture.restic.set(
+    ResticScript(exitCode: 1, stderr: #"{"message_type":"exit_error","code":1,"message":"boom"}"#), for: "init")
+  let engine = BackupEngine(environment: fixture.environment)
+  await #expect(throws: EngineError.restic(code: 1, message: "boom")) {
+    _ = try await engine.ensureRepository(config: testS3Config(repositoryId: nil))
+  }
+  #expect(fixture.s3.keys.isEmpty)
+}
+
+@Test func s3BackupRunsWithoutTheProxyAndReportsNothingToFuto() async throws {
+  let fixture = makeFixture(s3Secret: testS3Secret)
+  fixture.restic.set(ResticScript(lines: backupLines), for: "backup")
+  fixture.restic.set(ResticScript(stdout: statsStdout), for: "stats")
+  let engine = BackupEngine(environment: fixture.environment)
+  var config = testS3Config()
+  config.throttle = Throttle(bytesPerSec: 2 * 1024 * 1024)
+  config.uploadConnections = 12
+  let record = try await engine.backup(config: config) { _ in }
+  #expect(record.status == .complete)
+  #expect(record.snapshotId == "snapshot-abc")
+  #expect(fixture.proxy.starts.isEmpty)
+  #expect(fixture.discoverCount.value == 0)
+  #expect(fixture.apiTokens.values.isEmpty)
+  #expect(await fixture.deliveredCalls(engine).isEmpty)
+  #expect(await fixture.deliveredLogs(engine).isEmpty)
+  let backup = try #require(fixture.restic.invocations().first { $0.arguments.first == "backup" })
+  #expect(argumentAfter(backup.arguments, "--limit-upload") == "2048")
+  #expect(argumentAfter(backup.arguments, "--option") == "s3.connections=12")
+  #expect(backup.environment["RESTIC_REPOSITORY"] == "s3:https://s3.test/bucket/backups/s3-repo")
+  #expect(!backup.arguments.contains("--pack-size"))
+}
+
+@Test func s3BackupHasNoUploadLimitDuringQuietHours() async throws {
+  let fixture = makeFixture(token: nil, s3Secret: testS3Secret)
+  fixture.restic.set(ResticScript(lines: backupLines), for: "backup")
+  let engine = BackupEngine(environment: fixture.environment)
+  var config = testS3Config()
+  config.throttle = Throttle(bytesPerSec: 2 * 1024 * 1024, quietHours: "03:00-03:00")
+  _ = try await engine.backup(config: config) { _ in }
+  #expect(fixture.restic.invocations().allSatisfy { !$0.arguments.contains("--limit-upload") })
+}
+
+@Test func s3BackupWithoutTheSecretFailsClearly() async throws {
+  let fixture = makeFixture(token: nil)
+  let engine = BackupEngine(environment: fixture.environment)
+  let record = try await engine.backup(config: testS3Config()) { _ in }
+  #expect(record.status == .failed)
+  #expect(record.message == "The secret access key for your storage is missing. Enter it again in Settings.")
+  #expect(fixture.restic.commands().isEmpty)
+}
+
+@Test func s3RepositoriesListOnlyThisPlatformsBackups() async throws {
+  let fixture = makeFixture(token: nil, s3Secret: testS3Secret)
+  fixture.s3.put("backups/mac-1/futo-backups.json", #"{"name":"Studio","connectionType":"macos"}"#)
+  fixture.s3.put("backups/mac-2/futo-backups.json", #"{"name":"test-host","connectionType":"macos"}"#)
+  fixture.s3.put("backups/pc-1/futo-backups.json", #"{"name":"PC","connectionType":"windows"}"#)
+  fixture.s3.put("backups/unknown/config", "x")
+  let engine = BackupEngine(environment: fixture.environment)
+  let listed = try await engine.macRepositories(config: testS3Config(repositoryId: nil))
+  #expect(listed.map(\.id) == ["mac-2", "mac-1"])
+  let setup = try await engine.setUpRepository(config: testS3Config(repositoryId: nil), offeringExisting: true)
+  #expect(setup == .chooseExisting(listed, masterKey: testMasterKey))
+}
+
+@Test func s3SnapshotsAndScheduleSkipFuto() async throws {
+  let fixture = makeFixture(s3Secret: testS3Secret)
+  fixture.restic.set(ResticScript(stdout: "[]"), for: "snapshots")
+  let engine = BackupEngine(environment: fixture.environment)
+  #expect(try await engine.snapshots(config: testS3Config()).isEmpty)
+  await engine.reportSchedule(config: testS3Config(), timeZone: .gmt)
+  #expect(fixture.proxy.starts.isEmpty)
+  #expect(fixture.discoverCount.value == 0)
+  #expect(await fixture.deliveredCalls(engine).isEmpty)
+}
+
+@Test func deletingAnS3RepositoryRemovesItsObjects() async throws {
+  let fixture = makeFixture(token: nil, s3Secret: testS3Secret)
+  fixture.s3.put("backups/s3-repo/config", "x")
+  fixture.s3.put("backups/s3-repo/data/aa/aabb", "x")
+  fixture.s3.put("backups/other/config", "x")
+  let engine = BackupEngine(environment: fixture.environment)
+  try await engine.deleteS3Repository(config: testS3Config())
+  #expect(fixture.s3.keys == ["backups/other/config"])
+  await #expect(throws: EngineError.noRepository) {
+    try await engine.deleteS3Repository(config: testConfig())
+  }
+}
+
+@Test func checkingS3StorageUsesTheEnteredSecret() async throws {
+  let fixture = makeFixture(token: nil)
+  let engine = BackupEngine(environment: fixture.environment)
+  try await engine.checkS3Storage(testS3Storage, secretAccessKey: "typed")
+  let request = try #require(fixture.s3.requests.first)
+  #expect(request.url.query()?.contains("max-keys=1") == true)
+  #expect(request.headers["Authorization"]?.hasPrefix("AWS4-HMAC-SHA256 Credential=AKIDTEST/") == true)
+}

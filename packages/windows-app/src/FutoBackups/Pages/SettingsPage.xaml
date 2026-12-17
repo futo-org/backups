@@ -33,7 +33,7 @@
             <StackPanel Padding="36,20,36,36" Spacing="4">
                 <controls:PageHeader Title="{x:Bind s:Text.SettingsTitle}" />
 
-                <Border Style="{StaticResource CardStyle}">
+                <Border Style="{StaticResource CardStyle}" Visibility="{x:Bind ViewModel.HasSession, Mode=OneWay}">
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -50,8 +50,29 @@
                 </Border>
 
                 <controls:SettingRow Glyph="{x:Bind i:Icons.HardDrive}" Header="{x:Bind s:Text.SettingsStorage}" Description="{x:Bind ViewModel.StorageText, Mode=OneWay}">
-                    <Button Content="{x:Bind s:Text.SettingsManageAccount}" Command="{x:Bind ViewModel.OpenAccountCommand}" />
+                    <Button Content="{x:Bind s:Text.SettingsManageAccount}" Command="{x:Bind ViewModel.OpenAccountCommand}" Visibility="{x:Bind ViewModel.ShowsManageAccount, Mode=OneWay}" />
                 </controls:SettingRow>
+                <controls:SettingRow Glyph="{x:Bind ViewModel.StorageGlyph, Mode=OneWay}" Header="{x:Bind ViewModel.StorageTitle, Mode=OneWay}" Description="{x:Bind ViewModel.StorageDetail, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button
+                            Content="{x:Bind s:Text.S3Change}"
+                            Command="{x:Bind ViewModel.EditS3StorageCommand}"
+                            IsEnabled="{x:Bind ViewModel.CanChangeStorage, Mode=OneWay}"
+                            Visibility="{x:Bind ViewModel.UsesS3, Mode=OneWay}" />
+                        <Button
+                            Content="{x:Bind s:Text.S3UseFuto}"
+                            Command="{x:Bind ViewModel.UseFutoStorageCommand}"
+                            IsEnabled="{x:Bind ViewModel.CanChangeStorage, Mode=OneWay}"
+                            Visibility="{x:Bind ViewModel.UsesS3, Mode=OneWay}" />
+                        <Button
+                            Content="{x:Bind s:Text.S3UseOwn}"
+                            Command="{x:Bind ViewModel.EditS3StorageCommand}"
+                            IsEnabled="{x:Bind ViewModel.CanChangeStorage, Mode=OneWay}"
+                            Visibility="{x:Bind ViewModel.UsesFutoStorage, Mode=OneWay}" />
+                    </StackPanel>
+                </controls:SettingRow>
+                <TextBlock Text="{x:Bind ViewModel.StorageError, Mode=OneWay}" Style="{StaticResource InlineErrorStyle}" AutomationProperties.LiveSetting="Assertive" Visibility="{x:Bind ViewModel.HasStorageError, Mode=OneWay}" />
+                <TextBlock Text="{x:Bind s:Text.StorageSwitchNote}" Style="{StaticResource SecondaryTextStyle}" Margin="2,0,0,4" />
                 <controls:SettingRow Glyph="{x:Bind i:Icons.Rename}" Header="{x:Bind s:Text.SettingsBackupName}" Description="{x:Bind s:Text.SettingsBackupNameHint}">
                     <TextBox
                         Text="{x:Bind ViewModel.Name.Draft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -107,6 +128,7 @@
                 </controls:SettingRow>
                 <TextBlock Text="{x:Bind ViewModel.Limit.Error, Mode=OneWay}" Style="{StaticResource InlineErrorStyle}" AutomationProperties.LiveSetting="Assertive" Visibility="{x:Bind ViewModel.Limit.HasError, Mode=OneWay}" />
                 <TextBlock Text="{x:Bind s:Text.CommonSaved}" Style="{StaticResource SecondaryTextStyle}" AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind ViewModel.Limit.IsSaved, Mode=OneWay}" />
+                <TextBlock Text="{x:Bind s:Text.SettingsBandwidthNextBackup}" Style="{StaticResource SecondaryTextStyle}" Visibility="{x:Bind ViewModel.UsesS3, Mode=OneWay}" />
                 <controls:SettingRow Visibility="{x:Bind ViewModel.HasUploadLimit, Mode=OneWay}" Glyph="{x:Bind i:Icons.QuietHours}" Header="{x:Bind s:Text.SettingsFullSpeedAtNight}" Description="{x:Bind s:Text.SettingsFullSpeedAtNightHint}">
                     <ToggleSwitch IsOn="{x:Bind ViewModel.FullSpeedAtNight, Mode=TwoWay}" AutomationProperties.Name="{x:Bind s:Text.SettingsFullSpeedAtNight}" />
                 </controls:SettingRow>
@@ -176,7 +198,7 @@
                     Text="{x:Bind s:Text.SettingsRetentionWarning}"
                     Style="{StaticResource SecondaryTextStyle}"
                     Margin="2,4,0,0" />
-                <controls:SettingRow Glyph="{x:Bind i:Icons.Lock}" Header="{x:Bind s:Text.SettingsWriteOnce}" Description="{x:Bind s:Text.SettingsWriteOnceHint}">
+                <controls:SettingRow Glyph="{x:Bind i:Icons.Lock}" Header="{x:Bind s:Text.SettingsWriteOnce}" Description="{x:Bind s:Text.SettingsWriteOnceHint}" Visibility="{x:Bind ViewModel.UsesFutoStorage, Mode=OneWay}">
                     <ToggleSwitch IsOn="{x:Bind ViewModel.IsWriteOnce, Mode=TwoWay}" AutomationProperties.Name="{x:Bind s:Text.SettingsWriteOnce}" />
                 </controls:SettingRow>
                 <TextBlock Text="{x:Bind ViewModel.WriteOnceText, Mode=OneWay}" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind ViewModel.HasWriteOnceText, Mode=OneWay}" />
@@ -266,7 +288,7 @@
                 <TextBlock Text="{x:Bind s:Text.SettingsAdvanced}" Style="{StaticResource SectionHeaderStyle}" />
                 <Expander Header="{x:Bind s:Text.SettingsPerformance}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                     <StackPanel Spacing="4">
-                        <controls:SettingRow Glyph="{x:Bind i:Icons.Sort}" Header="{x:Bind s:Text.SettingsSimultaneousUploads}" Description="{x:Bind s:Text.SettingsSimultaneousUploadsHint}">
+                        <controls:SettingRow Glyph="{x:Bind i:Icons.Sort}" Header="{x:Bind s:Text.SettingsSimultaneousUploads}" Description="{x:Bind ViewModel.SimultaneousUploadsHint, Mode=OneWay}">
                             <ComboBox ItemsSource="{x:Bind ViewModel.UploadLabels, Mode=OneWay}" SelectedIndex="{x:Bind ViewModel.UploadConnectionsIndex, Mode=TwoWay}" Width="{StaticResource SettingControlWidth}" AutomationProperties.Name="{x:Bind s:Text.SettingsSimultaneousUploads}" />
                         </controls:SettingRow>
                         <controls:SettingRow Glyph="{x:Bind i:Icons.NewFolder}" Header="{x:Bind s:Text.SettingsFilesReadAtOnce}" Description="{x:Bind s:Text.SettingsFilesReadAtOnceHint}">
@@ -280,13 +302,13 @@
                 <controls:SettingRow
                     Glyph="{x:Bind i:Icons.Undo}"
                     Header="{x:Bind s:Text.SettingsUnlinkTitle}"
-                    Description="{x:Bind s:Text.SettingsUnlinkHint}">
+                    Description="{x:Bind ViewModel.UnlinkHint, Mode=OneWay}">
                     <Button Content="{x:Bind s:Text.SettingsUnlinkButton}" Style="{StaticResource CautionButtonStyle}" Command="{x:Bind ViewModel.UnlinkCommand}" />
                 </controls:SettingRow>
                 <controls:SettingRow
                     Glyph="{x:Bind i:Icons.Delete}"
                     Header="{x:Bind s:Text.SettingsDeleteBackupTitle}"
-                    Description="{x:Bind s:Text.SettingsDeleteBackupHint}">
+                    Description="{x:Bind ViewModel.DeleteBackupHint, Mode=OneWay}">
                     <Button Content="{x:Bind s:Text.SettingsDeleteBackupButton}" Style="{StaticResource DestructiveButtonStyle}" Command="{x:Bind ViewModel.DeleteBackupCommand}" />
                 </controls:SettingRow>
                 <TextBlock Text="{x:Bind s:Text.SettingsAbout}" Style="{StaticResource SectionHeaderStyle}" />

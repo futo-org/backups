@@ -2,8 +2,12 @@ import Foundation
 
 public actor BackupEngine {
   struct Session {
-    var proxy: any ResticProxyHandle
+    var proxy: (any ResticProxyHandle)?
     var context: ResticContext
+
+    func stop() async {
+      await proxy?.stop()
+    }
   }
 
   private struct SnapshotRemoval {
@@ -103,7 +107,9 @@ public actor BackupEngine {
   }
 
   public func reportSchedule(config: AppConfig, timeZone: TimeZone) async {
-    guard let repositoryId = config.repositoryId, let token = try? accessToken() else { return }
+    guard !config.usesS3Storage, let repositoryId = config.repositoryId, let token = try? accessToken() else {
+      return
+    }
     desiredSchedule = ReportedSchedule(
       serverURL: config.serverURL, token: token, repositoryId: repositoryId,
       report: config.scheduleReport(timeZone: timeZone))
@@ -136,29 +142,38 @@ public actor BackupEngine {
     if let repositoryId = config.repositoryId {
       return repositoryId
     }
-    let token = try accessToken()
-    let server = try await serverInfo(for: config.serverURL)
-    let api = environment.makeAPI(server.apiRoot, token)
+    let token = try accessToken(for: config)
+    let api = try await repositoryAPI(config: config, token: token)
     let masterKey = try requireMasterKey()
-    let created = try await api.createRepository(name: config.host)
+    let createdId = try await createRepositoryId(config: config, api: api)
     let session = try await startSession(
-      config: config, repositoryId: created.id, masterKey: masterKey, token: token)
+      config: config, repositoryId: createdId, masterKey: masterKey, token: token)
     let result: ResticResult
     do {
       result = try await environment.restic.run(ResticCommand.initialize(session.context), onLine: { _ in })
     } catch {
-      await session.proxy.stop()
+      await session.stop()
       throw error
     }
-    await session.proxy.stop()
+    await session.stop()
     guard result.exitCode == ResticExitCode.success else {
       throw EngineError.restic(
         code: result.exitCode,
         message: ResticOutput.errorMessage(stderr: result.stderr, exitCode: result.exitCode))
     }
+    if let storage = config.s3Storage {
+      try await S3Repositories(client: try s3Client(storage)).writeMetadata(
+        repositoryId: createdId, name: config.host, connectionType: Self.connectionType)
+    }
     await report(
-      api, config: config, "Created repository", ["repositoryId": .string(created.id)])
-    return created.id
+      api, config: config, "Created repository", ["repositoryId": .string(createdId)])
+    return createdId
+  }
+
+  private func createRepositoryId(config: AppConfig, api: (any YuccaRepositoryAPI)?) async throws -> String {
+    guard config.s3Storage == nil else { return environment.newRepositoryId() }
+    guard let api else { throw EngineError.notLoggedIn }
+    return try await api.createRepository(name: config.host).id
   }
 
   public func backup(config: AppConfig, onActivity: @escaping @Sendable (EngineActivity) -> Void) async throws
@@ -173,7 +188,7 @@ public actor BackupEngine {
     guard !config.folders.isEmpty else {
       throw EngineError.noFolders
     }
-    let token = try accessToken()
+    let token = try accessToken(for: config)
     let masterKey = try requireMasterKey()
     running = true
     defer { running = false }
@@ -193,13 +208,14 @@ public actor BackupEngine {
     let cloudOnlyScanFinished = OnceFlag()
     var everyFolderCloudOnly = false
     do {
-      let server = try await serverInfo(for: config.serverURL)
-      let madeAPI = environment.makeAPI(server.apiRoot, token)
+      let madeAPI = try await repositoryAPI(config: config, token: token)
       api = madeAPI
       await report(
         madeAPI, config: config, "Running backup", ["repositoryId": .string(repositoryId)])
-      outbox.enqueue {
-        try? await madeAPI.submitBackupStart(repositoryId: repositoryId)
+      if let madeAPI {
+        outbox.enqueue {
+          try? await madeAPI.submitBackupStart(repositoryId: repositoryId)
+        }
       }
       let session = try await startSession(
         config: config, repositoryId: repositoryId, masterKey: masterKey, token: token)
@@ -383,7 +399,7 @@ public actor BackupEngine {
         } else {
           status = .failed
           let detail = ResticOutput.errorMessage(stderr: result.stderr, exitCode: result.exitCode)
-          message = ErrorMessage.resticText(detail, server: config.serverDisplayName)
+          message = ErrorMessage.resticText(detail, server: config.storageDisplayName)
           failureDetail = detail
         }
         var pruneInterrupted = false
@@ -456,7 +472,7 @@ public actor BackupEngine {
               madeAPI, config: config, "Failed to read repository stats",
               ["repositoryId": .string(repositoryId), "error": .string(statsError)])
           }
-          if let totalSize {
+          if let totalSize, let madeAPI {
             outbox.enqueue {
               try? await madeAPI.submitRepositorySize(
                 repositoryId: repositoryId, sizeBytes: totalSize)
@@ -464,18 +480,18 @@ public actor BackupEngine {
           }
         }
       } catch {
-        await session.proxy.stop()
+        await session.stop()
         throw error
       }
-      await session.proxy.stop()
+      await session.stop()
     } catch {
       if error is CancellationError || (Task.isCancelled && ErrorMessage.isCancellation(error)) {
         status = .cancelled
       } else {
         status = .failed
         message =
-          ErrorMessage.text(for: error, server: config.serverDisplayName)
-          ?? ConnectionFailure.unreachable.message(server: config.serverDisplayName)
+          ErrorMessage.text(for: error, server: config.storageDisplayName)
+          ?? ConnectionFailure.unreachable.message(server: config.storageDisplayName)
         failureDetail = String(describing: error)
         caughtFailure = error
       }
@@ -534,15 +550,17 @@ public actor BackupEngine {
   }
 
   private func runBackupCommand(
-    _ invocation: ResticInvocation, proxy: any ResticProxyHandle, throttle: Throttle, output: BackupOutput,
+    _ invocation: ResticInvocation, proxy: (any ResticProxyHandle)?, throttle: Throttle, output: BackupOutput,
     onActivity: @escaping @Sendable (EngineActivity) -> Void
   ) async throws -> ResticResult {
     let tracker = BackingUpActivity(throttle: throttle)
-    let ticks = environment.uploadTicks()
-    let sampler = Task.detached {
-      for await instant in ticks {
-        if let activity = tracker.sampled(proxy.uploadedBytes, at: instant) {
-          onActivity(activity)
+    let sampler = proxy.map { proxy in
+      let ticks = environment.uploadTicks()
+      return Task.detached {
+        for await instant in ticks {
+          if let activity = tracker.sampled(proxy.uploadedBytes, at: instant) {
+            onActivity(activity)
+          }
         }
       }
     }
@@ -557,25 +575,25 @@ public actor BackupEngine {
             output.record(message)
           }
         })
-      sampler.cancel()
-      await sampler.value
+      sampler?.cancel()
+      await sampler?.value
       return result
     } catch {
-      sampler.cancel()
-      await sampler.value
+      sampler?.cancel()
+      await sampler?.value
       throw error
     }
   }
 
   private func runRestic(
-    _ invocation: ResticInvocation, interrupting proxy: any ResticProxyHandle,
+    _ invocation: ResticInvocation, interrupting proxy: (any ResticProxyHandle)?,
     onLine: @escaping @Sendable (String) -> Void = { _ in }
   ) async throws -> ResticResult {
     let restic = environment.restic
     return try await withTaskCancellationHandler {
       try await restic.run(invocation, onLine: onLine)
     } onCancel: {
-      try? proxy.networkChanged()
+      try? proxy?.networkChanged()
     }
   }
 
@@ -729,16 +747,15 @@ public actor BackupEngine {
     guard let repositoryId = config.repositoryId else {
       throw EngineError.noRepository
     }
-    let token = try accessToken()
+    let token = try accessToken(for: config)
     let session = try await startSession(
       config: config, repositoryId: repositoryId, masterKey: try requireMasterKey(), token: token)
-    let server = try await serverInfo(for: config.serverURL)
-    let api = environment.makeAPI(server.apiRoot, token)
+    let api = try await repositoryAPI(config: config, token: token)
     let result: ResticResult
     do {
       result = try await environment.restic.run(ResticCommand.snapshots(session.context), onLine: { _ in })
     } catch {
-      await session.proxy.stop()
+      await session.stop()
       if !(error is CancellationError) {
         await report(
           api, config: config, "Failed to get repository snapshot listing",
@@ -746,7 +763,7 @@ public actor BackupEngine {
       }
       throw error
     }
-    await session.proxy.stop()
+    await session.stop()
     guard result.exitCode == ResticExitCode.success else {
       let detail = ResticOutput.errorMessage(stderr: result.stderr, exitCode: result.exitCode)
       await report(
@@ -768,11 +785,10 @@ public actor BackupEngine {
     guard let repositoryId = config.repositoryId else {
       throw EngineError.noRepository
     }
-    let token = try accessToken()
+    let token = try accessToken(for: config)
     let session = try await startSession(
       config: config, repositoryId: repositoryId, masterKey: try requireMasterKey(), token: token)
-    let server = try await serverInfo(for: config.serverURL)
-    let api = environment.makeAPI(server.apiRoot, token)
+    let api = try await repositoryAPI(config: config, token: token)
     do {
       let result = try await runRestic(
         ResticCommand.ls(session.context, snapshotId: snapshotId, directory: path), interrupting: session.proxy)
@@ -781,10 +797,10 @@ public actor BackupEngine {
           code: result.exitCode, message: ResticOutput.errorMessage(stderr: result.stderr, exitCode: result.exitCode))
       }
       let entries = try SnapshotListing.parse(result.stdout, directory: path)
-      await session.proxy.stop()
+      await session.stop()
       return entries
     } catch {
-      await session.proxy.stop()
+      await session.stop()
       if !(error is CancellationError) {
         await report(
           api, config: config, "Failed to list snapshot files",
@@ -870,14 +886,13 @@ public actor BackupEngine {
     guard !isEmpty else {
       throw EngineError.noFolders
     }
-    let token = try accessToken()
+    let token = try accessToken(for: config)
     let masterKey = try requireMasterKey()
     running = true
     defer { running = false }
     let session = try await startSession(
       config: config, repositoryId: repositoryId, masterKey: masterKey, token: token)
-    let server = try await serverInfo(for: config.serverURL)
-    let api = environment.makeAPI(server.apiRoot, token)
+    let api = try await repositoryAPI(config: config, token: token)
     var restoreData: [String: TelemetryValue] = [
       "repositoryId": .string(repositoryId),
       "snapshotId": .string(snapshotId),
@@ -887,12 +902,12 @@ public actor BackupEngine {
     do {
       restored = try await body(session)
     } catch {
-      await session.proxy.stop()
+      await session.stop()
       restoreData["error"] = .string(telemetryDescription(error))
       await report(api, config: config, "Finished repository snapshot restore", restoreData)
       throw error
     }
-    await session.proxy.stop()
+    await session.stop()
     await report(api, config: config, "Finished repository snapshot restore", restoreData)
     return restored
   }
@@ -966,11 +981,13 @@ public actor BackupEngine {
   }
 
   public func macRepositories(config: AppConfig) async throws -> [RemoteRepository] {
-    let token = try accessToken()
-    let server = try await serverInfo(for: config.serverURL)
-    let api = environment.makeAPI(server.apiRoot, token)
-    let repositories = try await api.listRepositories()
-    return repositories.filter { $0.connectionType == "macos" }.sorted { lhs, rhs in
+    let repositories: [RemoteRepository]
+    if let storage = config.s3Storage {
+      repositories = try await S3Repositories(client: try s3Client(storage)).list()
+    } else {
+      repositories = try await makeAPI(config: config, token: try accessToken()).listRepositories()
+    }
+    return repositories.filter { $0.connectionType == Self.connectionType }.sorted { lhs, rhs in
       let lhsIsThisMac = lhs.name == config.host
       if lhsIsThisMac != (rhs.name == config.host) {
         return lhsIsThisMac
@@ -1000,7 +1017,7 @@ public actor BackupEngine {
     guard let normalized = RepositoryKeys.normalizedMasterKey(masterKey) else {
       throw RepositoryKeysError.invalidMasterKey
     }
-    let token = try accessToken()
+    let token = try accessToken(for: config)
     running = true
     defer { running = false }
     let session = try await startSession(
@@ -1009,10 +1026,10 @@ public actor BackupEngine {
     do {
       result = try await environment.restic.run(ResticCommand.catConfig(session.context), onLine: { _ in })
     } catch {
-      await session.proxy.stop()
+      await session.stop()
       throw error
     }
-    await session.proxy.stop()
+    await session.stop()
     switch result.exitCode {
     case ResticExitCode.success:
       return true
@@ -1059,11 +1076,54 @@ public actor BackupEngine {
     }
   }
 
+  static let connectionType = "macos"
+
   func accessToken() throws -> String {
     guard let token = try environment.secrets.get(.accessToken) else {
       throw EngineError.notLoggedIn
     }
     return token
+  }
+
+  func accessToken(for config: AppConfig) throws -> String? {
+    config.usesS3Storage ? nil : try accessToken()
+  }
+
+  func makeAPI(config: AppConfig, token: String) async throws -> any YuccaRepositoryAPI {
+    let server = try await serverInfo(for: config.serverURL)
+    return environment.makeAPI(server.apiRoot, token)
+  }
+
+  func repositoryAPI(config: AppConfig, token: String?) async throws -> (any YuccaRepositoryAPI)? {
+    guard let token else { return nil }
+    return try await makeAPI(config: config, token: token)
+  }
+
+  func s3Client(_ storage: S3Storage) throws -> S3Client {
+    guard let secret = try environment.secrets.get(.s3SecretAccessKey) else {
+      throw EngineError.missingStorageKey
+    }
+    return S3Client(
+      storage: storage, secretAccessKey: secret, transport: environment.s3Transport, now: environment.now,
+      pageSize: environment.s3PageSize)
+  }
+
+  public func checkS3Storage(_ storage: S3Storage, secretAccessKey: String) async throws {
+    try await S3Client(
+      storage: storage, secretAccessKey: secretAccessKey, transport: environment.s3Transport, now: environment.now
+    ).checkAccess()
+  }
+
+  public func deleteS3Repository(config: AppConfig) async throws {
+    if running {
+      throw EngineError.busy
+    }
+    guard let storage = config.s3Storage, let repositoryId = config.repositoryId else {
+      throw EngineError.noRepository
+    }
+    running = true
+    defer { running = false }
+    try await S3Repositories(client: try s3Client(storage)).delete(repositoryId: repositoryId)
   }
 
   func requireMasterKey() throws -> String {
@@ -1083,10 +1143,10 @@ public actor BackupEngine {
   }
 
   func report(
-    _ api: any YuccaRepositoryAPI, config: AppConfig, _ summary: String,
+    _ api: (any YuccaRepositoryAPI)?, config: AppConfig, _ summary: String,
     _ data: [String: TelemetryValue]
   ) async {
-    guard config.telemetryConsentedAt != nil else {
+    guard let api, config.telemetryConsentedAt != nil else {
       return
     }
     let log = StructuredLog(summary: summary, data: data, version: environment.appVersion)
@@ -1113,8 +1173,17 @@ public actor BackupEngine {
   }
 
   func startSession(
-    config: AppConfig, repositoryId: String, masterKey: String, token: String
+    config: AppConfig, repositoryId: String, masterKey: String, token: String?
   ) async throws -> Session {
+    if let storage = config.s3Storage {
+      return Session(
+        proxy: nil,
+        context: try await s3Context(config: config, storage: storage, repositoryId: repositoryId, masterKey: masterKey)
+      )
+    }
+    guard let token else {
+      throw EngineError.notLoggedIn
+    }
     let server = try await serverInfo(for: config.serverURL)
     let proxy = NetworkWatchedProxy(
       try await environment.proxyLauncher.start(apiRoot: server.apiRoot, throttle: config.throttle),
@@ -1138,6 +1207,25 @@ public actor BackupEngine {
       await proxy.stop()
       throw error
     }
+  }
+
+  private func s3Context(
+    config: AppConfig, storage: S3Storage, repositoryId: String, masterKey: String
+  ) async throws -> ResticContext {
+    guard let secret = try environment.secrets.get(.s3SecretAccessKey) else {
+      throw EngineError.missingStorageKey
+    }
+    return ResticContext(
+      repository: storage.resticRepository(repositoryId),
+      password: try RepositoryKeys.password(masterKey: masterKey, repositoryId: repositoryId),
+      cacheDirectory: environment.cacheDirectory,
+      home: environment.home,
+      connections: config.uploadConnections.map { max(1, $0) } ?? S3Storage.defaultConnections,
+      walkConcurrency: await isFutoRestic() ? 64 : nil,
+      readConcurrency: config.readConcurrency.map { max(1, $0) },
+      backend: .s3(
+        S3Access(accessKeyId: storage.accessKeyId, secretAccessKey: secret, region: storage.signingRegion)),
+      uploadLimitKiB: config.throttle.activeLimit(at: environment.now()).map { max(1, $0 / 1024) })
   }
 }
 

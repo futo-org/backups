@@ -91,6 +91,28 @@ jobs:
       - name: Run integration tests against the cluster
         run: mise test:integration:k3d
 
+  s3-compat:
+    name: S3 Compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+
+      - name: Install deps and build the API client
+        run: |
+          mise run install:frozen
+          mise run //packages/yucca-api-client:build
+
+      # MinIO, SeaweedFS, Garage, VersityGW, CloudServer and RustFS, each with
+      # real restic; Ceph RGW runs in the e2e job, which already hosts it.
+      - name: Run the S3 storage backend against every S3-compatible server
+        run: mise run //packages/yucca-sdk/orchestration-api:test:s3-compat
+
   e2e:
     name: End-to-end Tests
     # This job hosts the whole k3d stack — Ceph, postgres, michael, a vite dev
@@ -256,6 +278,14 @@ jobs:
         # install compiles from source on macOS.
         run: FUTO_BACKUPS_RESTIC="$GITHUB_WORKSPACE/.mise/bin/restic" mise run mac:check
 
+      # macOS runners have no Docker, so the gateway runs natively from the release
+      # binary packages/macos-app/mise.toml pins.
+      - name: Run the S3 compatibility suite against VersityGW
+        working-directory: packages/macos-app
+        run: |
+          mise install github:versity/versitygw
+          FUTO_BACKUPS_RESTIC="$GITHUB_WORKSPACE/.mise/bin/restic" mise run mac:test:s3-compat:versitygw
+
   windows:
     name: Windows app
     needs: desktop-changes
@@ -280,3 +310,9 @@ jobs:
       - name: Run win:check
         working-directory: packages/windows-app
         run: mise run win:check
+
+      # windows-latest has no Linux containers, so the S3 tests run against a
+      # native VersityGW (pinned in packages/windows-app/mise.toml) with restic.exe.
+      - name: Run the S3 storage tests against VersityGW
+        working-directory: packages/windows-app
+        run: mise run win:test:s3-compat

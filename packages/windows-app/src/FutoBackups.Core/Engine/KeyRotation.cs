@@ -43,11 +43,10 @@ public sealed partial class BackupEngine
     {
         var newMasterKey = RepositoryKeys.NormalizedMasterKey(input) ?? throw new InvalidMasterKeyException();
         var repositoryId = config.RepositoryId ?? throw new EngineException(EngineError.NoRepository);
-        var token = AccessToken();
+        var token = StorageToken(config);
         RequireMasterKey();
         using var claim = Claim();
-        var server = await ServerInfoAsync(config.ServerUrl, cancellation);
-        var api = Environment.MakeApi(server.ApiRoot, token);
+        var api = await ReportingApiAsync(config, token, cancellation);
         RemoveStalePasswordDirectories();
         var stage = "resume";
         var addedKeyUnverified = false;
@@ -121,9 +120,8 @@ public sealed partial class BackupEngine
         using var claim = Claim();
         RemoveStalePasswordDirectories();
         if (LoadPendingKeyRotation() is not { } pending) return false;
-        var token = AccessToken();
-        var server = await ServerInfoAsync(config.ServerUrl, cancellation);
-        var api = Environment.MakeApi(server.ApiRoot, token);
+        var token = StorageToken(config);
+        var api = await ReportingApiAsync(config, token, cancellation);
         try
         {
             var completed = await CompletePendingKeyRotationAsync(config, token, cancellation);
@@ -141,7 +139,7 @@ public sealed partial class BackupEngine
 
     public bool HasPendingKeyRotation => Environment.Secrets.Get(SecretKey.PendingKeyRotation) is not null;
 
-    private async Task<bool> CompletePendingKeyRotationAsync(AppConfig config, string token, CancellationToken cancellation)
+    private async Task<bool> CompletePendingKeyRotationAsync(AppConfig config, string? token, CancellationToken cancellation)
     {
         if (LoadPendingKeyRotation() is not { } pending) return false;
         var stored = Environment.Secrets.Get(SecretKey.MasterKey);

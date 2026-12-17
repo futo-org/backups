@@ -161,7 +161,25 @@ public sealed partial class AppModel
     {
         var trimmed = name.Trim();
         if (trimmed.Length == 0) return Text.SettingsBackupNameRequired;
-        return await UpdateThisRepositoryAsync(trimmed, null);
+        return Config.UsesS3 ? await RenameS3RepositoryAsync(trimmed) : await UpdateThisRepositoryAsync(trimmed, null);
+    }
+
+    private async Task<string?> RenameS3RepositoryAsync(string name)
+    {
+        if (engine is null) return missingHelperText ?? SetupIncomplete;
+        if (Config.RepositoryId is not { } repositoryId) return Text.ErrorNoRepositoryYet;
+        var generation = sessionGeneration;
+        try
+        {
+            var renamed = await engine.RenameS3RepositoryAsync(Config, name);
+            if (generation != sessionGeneration || Config.RepositoryId != repositoryId) return null;
+            ThisRepository = renamed;
+            return null;
+        }
+        catch (Exception error)
+        {
+            return Message(error) ?? error.Message;
+        }
     }
 
     public async Task<string?> EnableWriteOnceAsync()

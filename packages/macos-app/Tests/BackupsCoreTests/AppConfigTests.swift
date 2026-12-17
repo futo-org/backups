@@ -477,3 +477,67 @@ func forgetRepositoryWithoutRepository() {
   #expect(config.excludes.contains("/Users/t/Library/Application Support/FileProvider"))
   #expect(config.excludes.contains("/Users/t/Library/DuetExpertCenter"))
 }
+
+private let s3Destination = S3Storage(
+  endpoint: URL(string: "https://s3.test")!, bucket: "bucket", prefix: "macs", accessKeyId: "AKID")
+
+@Test func switchingToS3RemembersTheFutoRepositoryAndBack() throws {
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let store = ConfigStore(fileURL: root.appendingPathComponent("config.json"))
+  let futoRun = RunRecord(
+    startedAt: Date(timeIntervalSince1970: 1_700_000_000), finishedAt: Date(timeIntervalSince1970: 1_700_000_600),
+    status: .complete)
+  var config = AppConfig.defaults(host: "mac", home: "/Users/t")
+  config.repositoryId = "futo-repo"
+  config.lastRun = futoRun
+  config.switchStorage(to: s3Destination)
+  #expect(config.usesS3Storage)
+  #expect(config.repositoryId == nil)
+  #expect(config.lastRun == nil)
+  #expect(config.storageDisplayName == "s3.test")
+  #expect(config.destinationKey == "s3:https://s3.test/bucket/macs")
+  config.repositoryId = "s3-repo"
+  try store.save(config)
+  var reloaded = try store.load(defaultHost: "ignored", home: "/ignored")
+  #expect(reloaded.s3Storage == s3Destination)
+  reloaded.switchStorage(to: nil)
+  #expect(!reloaded.usesS3Storage)
+  #expect(reloaded.repositoryId == "futo-repo")
+  #expect(reloaded.lastRun == futoRun)
+  #expect(reloaded.previousS3Storage == s3Destination)
+  reloaded.switchStorage(to: s3Destination)
+  #expect(reloaded.repositoryId == "s3-repo")
+  #expect(reloaded.previousS3Storage == nil)
+}
+
+@Test func changingS3CredentialsKeepsTheRepositoryButAnotherBucketDoesNot() {
+  var config = AppConfig.defaults(host: "mac", home: "/Users/t")
+  config.switchStorage(to: s3Destination)
+  config.repositoryId = "s3-repo"
+  var rotated = s3Destination
+  rotated.accessKeyId = "AKID-2"
+  config.switchStorage(to: rotated)
+  #expect(config.repositoryId == "s3-repo")
+  #expect(config.s3Storage == rotated)
+  var otherBucket = rotated
+  otherBucket.bucket = "other"
+  config.switchStorage(to: otherBucket)
+  #expect(config.repositoryId == nil)
+  config.switchStorage(to: rotated)
+  #expect(config.repositoryId == "s3-repo")
+}
+
+@Test func changingTheServerOnS3StorageKeepsTheS3Repository() {
+  var config = AppConfig.defaults(host: "mac", home: "/Users/t")
+  config.repositoryId = "prod-repo"
+  config.switchStorage(to: s3Destination)
+  config.repositoryId = "s3-repo"
+  config.switchServer(to: AppConfig.devServerURL)
+  #expect(config.serverURL == AppConfig.devServerURL)
+  #expect(config.repositoryId == "s3-repo")
+  config.switchStorage(to: nil)
+  #expect(config.repositoryId == nil)
+  config.switchServer(to: AppConfig.productionServerURL)
+  #expect(config.repositoryId == "prod-repo")
+}

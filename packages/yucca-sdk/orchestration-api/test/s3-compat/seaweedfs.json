@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "compat",
+      "credentials": [{ "accessKey": "compat", "secretKey": "compat-secret-key" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

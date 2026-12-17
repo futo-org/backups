@@ -9,6 +9,7 @@ public enum SecretKey
     AccessToken,
     MasterKey,
     PendingKeyRotation,
+    S3SecretAccessKey,
 }
 
 public interface ISecretStore
@@ -26,6 +27,7 @@ public static class SecretKeys
     {
         SecretKey.AccessToken => "access-token",
         SecretKey.MasterKey => "master-key",
+        SecretKey.S3SecretAccessKey => "s3-secret-access-key",
         _ => "pending-key-rotation",
     };
 }

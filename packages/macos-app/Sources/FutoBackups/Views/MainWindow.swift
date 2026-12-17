@@ -217,11 +217,11 @@ struct AccountChip: View {
             .font(.system(size: 13, weight: .bold, design: .rounded))
             .foregroundStyle(.white))
       VStack(alignment: .leading, spacing: 1) {
-        Text(model.account?.email ?? "Signed in")
+        Text(title)
           .font(.system(size: 12, weight: .semibold))
           .lineLimit(1)
           .truncationMode(.middle)
-        Text(model.config.serverDisplayName)
+        Text(model.config.storageDisplayName)
           .font(.system(size: 11))
           .foregroundStyle(.secondary)
           .lineLimit(1)
@@ -232,6 +232,10 @@ struct AccountChip: View {
     .background(
       RoundedRectangle(cornerRadius: 10, style: .continuous)
         .fill(Color.primary.opacity(0.05)))
+  }
+
+  private var title: String {
+    model.hasSession ? model.account?.email ?? "Signed in" : "Your own S3 storage"
   }
 
   private var initial: String {

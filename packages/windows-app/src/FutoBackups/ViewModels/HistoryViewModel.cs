@@ -139,7 +139,7 @@ public sealed partial class HistoryViewModel(AppModel model) : ModelViewModel(mo
         }
         catch (Exception error)
         {
-            Model.LastError = ErrorMessage.Text(error, Model.Config.ServerDisplayName);
+            Model.LastError = ErrorMessage.Text(error, Model.Config.DestinationDisplayName);
         }
     }
 

@@ -13,7 +13,7 @@
     PrimaryButtonClick="Unlink_Click">
     <Grid Width="440">
         <StackPanel Spacing="16" Visibility="{x:Bind IsAsking, Mode=OneWay}">
-            <TextBlock Text="{x:Bind s:Text.SettingsUnlinkExplain}" TextWrapping="Wrap" />
+            <TextBlock Text="{x:Bind Explanation}" TextWrapping="Wrap" />
             <controls:RecoveryKeyCard Key="{x:Bind RevealedKey, Mode=OneWay}" Visibility="{x:Bind IsKeyRevealed, Mode=OneWay}" />
             <Button Content="{x:Bind s:Text.KeyShowRecoveryKey}" Command="{x:Bind RevealKeyCommand}" Visibility="{x:Bind IsKeyHidden, Mode=OneWay}" />
             <CheckBox Content="{x:Bind s:Text.SettingsUnlinkConfirm}" IsChecked="{x:Bind Confirmed, Mode=TwoWay}" />

@@ -3,10 +3,11 @@
   import StackListOption from "$lib/components/ui/StackListOption.svelte";
   import {
     handleSetupLocalStorage,
+    handleSetupS3Storage,
     handleStartYuccaLogin,
   } from "$lib/services/backend.service";
   import { Icon } from "@immich/ui";
-  import { mdiHarddisk, mdiShieldCheck } from "@mdi/js";
+  import { mdiCloudOutline, mdiHarddisk, mdiShieldCheck } from "@mdi/js";
   import { t } from "svelte-i18n-lingui";
   import OnboardingStepLayout, {
     type OnboardingStepAction,
@@ -40,13 +41,23 @@
     </StackListOption>
     <StackListOption
       title={$t`Local storage`}
-      onclick={() => handleSetupLocalStorage(onNext)}
+      onclick={() => void handleSetupLocalStorage(onNext)}
     >
       {#snippet icon()}
         <Icon icon={mdiHarddisk} />
       {/snippet}
 
       {$t`A folder on this computer.`}
+    </StackListOption>
+    <StackListOption
+      title={$t`S3 storage`}
+      onclick={() => void handleSetupS3Storage(onNext)}
+    >
+      {#snippet icon()}
+        <Icon icon={mdiCloudOutline} />
+      {/snippet}
+
+      {$t`A bucket on any S3-compatible service.`}
     </StackListOption>
   </StackList>
 </OnboardingStepLayout>

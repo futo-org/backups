@@ -2,6 +2,7 @@
 dotnet = "11.0.100"
 "dotnet:vpk" = "1.2.161"
 "dotnet:NSwag.ConsoleCore" = "14.8.0"
+"github:versity/versitygw" = "1.11.0"
 
 [tasks."win:build"]
 description = "Build the Windows app (debug) for this machine's architecture"
@@ -18,6 +19,10 @@ run = "bash scripts/format.sh"
 [tasks."win:test"]
 description = "Run the Windows engine unit tests"
 run = "dotnet test --project tests/FutoBackups.Core.Tests"
+
+[tasks."win:test:s3-compat"]
+description = "Run the S3 storage tests against a local VersityGW, or against the servers S3_COMPAT_TARGETS lists (JSON shaped like packages/yucca-sdk/orchestration-api/test/s3-compat/targets.json)"
+run = "bash scripts/s3-compat.sh"
 
 [tasks."win:check"]
 description = "Build and test the Windows app"

@@ -1,3 +1,6 @@
+[tools]
+"github:versity/versitygw" = "1.11.0"
+
 [env]
 # The Command Line Tools toolchain intermittently fails to load the Swift Testing macro plugin; Xcode's does not.
 DEVELOPER_DIR = "{{ get_env(name='DEVELOPER_DIR', default='/Applications/Xcode.app/Contents/Developer') }}"
@@ -11,6 +14,18 @@ run = "swift build"
 [tasks."mac:test"]
 description = "Run the macOS app unit tests"
 run = "swift test"
+
+[tasks."mac:test:s3-compat"]
+description = "Run the S3 compatibility suite against S3_COMPAT_TARGETS, by default the SDK's running s3-compat servers"
+run = """
+export S3_COMPAT_TARGETS="${S3_COMPAT_TARGETS:-$(cat ../yucca-sdk/orchestration-api/test/s3-compat/targets.json)}"
+export FUTO_BACKUPS_RESTIC="${FUTO_BACKUPS_RESTIC:-$(cd ../.. && pwd)/.mise/bin/restic}"
+swift test --filter S3CompatibilityTests
+"""
+
+[tasks."mac:test:s3-compat:versitygw"]
+description = "Run the S3 compatibility suite against a VersityGW started natively, no Docker needed"
+run = "scripts/s3-compat-versitygw.sh"
 
 [tasks."mac:lint"]
 description = "Lint Swift sources"

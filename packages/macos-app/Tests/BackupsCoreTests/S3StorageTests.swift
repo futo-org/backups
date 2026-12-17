@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+
+@testable import BackupsCore
+
+@Test(arguments: [
+  ("https://s3.eu-central-003.backblazeb2.com", "https://s3.eu-central-003.backblazeb2.com"),
+  ("  https://S3.Example.com/  ", "https://s3.example.com"),
+  ("s3.example.com", "https://s3.example.com"),
+  ("https://minio.example.com:9000", "https://minio.example.com:9000"),
+  ("http://localhost:9000", "http://localhost:9000"),
+  ("http://127.0.0.1:9000/", "http://127.0.0.1:9000"),
+])
+func endpointIsNormalised(input: String, expected: String) throws {
+  #expect(try S3StorageDraft.normalizedEndpoint(input).absoluteString == expected)
+}
+
+@Test(arguments: [
+  ("", S3SettingsError.invalidEndpoint),
+  ("ftp://s3.example.com", .invalidEndpoint),
+  ("https://s3.example.com/bucket", .invalidEndpoint),
+  ("https://s3.example.com?x=1", .invalidEndpoint),
+  ("https://key:secret@s3.example.com", .invalidEndpoint),
+  ("http://s3.example.com", .insecureEndpoint),
+  ("http://192.168.1.10:9000", .insecureEndpoint),
+])
+func endpointIsRejected(input: String, error: S3SettingsError) {
+  #expect(throws: error) { try S3StorageDraft.normalizedEndpoint(input) }
+}
+
+@Test func draftTrimsFieldsAndPrefixSlashes() throws {
+  var draft = S3StorageDraft()
+  draft.endpoint = "https://s3.example.com/"
+  draft.region = "  "
+  draft.bucket = " photos "
+  draft.prefix = " /macs/office/ "
+  draft.accessKeyId = " AKID "
+  let storage = try draft.storage()
+  #expect(
+    storage
+      == S3Storage(
+        endpoint: URL(string: "https://s3.example.com")!, region: "", bucket: "photos", prefix: "macs/office",
+        accessKeyId: "AKID"))
+  #expect(storage.signingRegion == "us-east-1")
+  #expect(try S3StorageDraft(storage).storage() == storage)
+}
+
+@Test func draftRequiresBucketAndAccessKeyId() {
+  var draft = S3StorageDraft()
+  draft.endpoint = "https://s3.example.com"
+  #expect(throws: S3SettingsError.missingBucket) { try draft.storage() }
+  draft.bucket = "bucket"
+  #expect(throws: S3SettingsError.missingAccessKeyId) { try draft.storage() }
+}
+
+@Test func secretFallsBackToTheStoredOne() throws {
+  var draft = S3StorageDraft()
+  #expect(throws: S3SettingsError.missingSecretAccessKey) { try draft.secret(stored: nil) }
+  #expect(try draft.secret(stored: "kept") == "kept")
+  draft.secretAccessKey = " typed "
+  #expect(try draft.secret(stored: "kept") == "typed")
+}
+
+@Test func repositoryLocationsFollowThePrefix() {
+  #expect(testS3Storage.resticRepository("abc") == "s3:https://s3.test/bucket/backups/abc")
+  #expect(testS3Storage.listPrefix == "backups/")
+  #expect(testS3Storage.repositoryPrefix("abc") == "backups/abc/")
+  #expect(testS3Storage.metadataKey("abc") == "backups/abc/futo-backups.json")
+  #expect(testS3Storage.destinationKey == "s3:https://s3.test/bucket/backups")
+  #expect(testS3Storage.location == "bucket/backups")
+  #expect(testS3Storage.signingRegion == "eu-test-1")
+
+  var root = testS3Storage
+  root.prefix = ""
+  root.endpoint = URL(string: "http://localhost:9000")!
+  #expect(root.resticRepository("abc") == "s3:http://localhost:9000/bucket/abc")
+  #expect(root.listPrefix == "")
+  #expect(root.metadataKey("abc") == "abc/futo-backups.json")
+  #expect(root.location == "bucket")
+  #expect(root.hostDisplayName == "localhost:9000")
+}

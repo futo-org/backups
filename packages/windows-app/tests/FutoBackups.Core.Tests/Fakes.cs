@@ -6,6 +6,7 @@ using System.Text.Json;
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.S3;
 using FutoBackups.Core.State;
 using FutoBackups.ResticWrapper;
 using FutoBackups.YuccaApi;
@@ -17,6 +18,7 @@ public sealed record RecordedRequest(HttpMethod Method, Uri Url, IReadOnlyDictio
 public sealed class FakeHttp : HttpMessageHandler
 {
     private readonly Queue<Func<HttpResponseMessage>> responses = new();
+    private readonly Lock gate = new();
 
     public List<RecordedRequest> Requests { get; } = [];
 
@@ -39,8 +41,14 @@ public sealed class FakeHttp : HttpMessageHandler
     {
         var headers = request.Headers.Concat(request.Content?.Headers.AsEnumerable() ?? []).ToDictionary(header => header.Key, header => string.Join(", ", header.Value), StringComparer.OrdinalIgnoreCase);
         var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
-        Requests.Add(new RecordedRequest(request.Method, request.RequestUri!, headers, body));
-        return responses.Dequeue()();
+        Func<HttpResponseMessage> respond;
+        lock (gate)
+        {
+            Requests.Add(new RecordedRequest(request.Method, request.RequestUri!, headers, body));
+            respond = responses.Dequeue();
+        }
+
+        return respond();
     }
 }
 
@@ -155,8 +163,43 @@ public sealed class FakeApi : IYuccaRepositoryApi
     }
 }
 
+public sealed class FakeS3 : IS3Storage
+{
+    public List<string> Calls { get; } = [];
+
+    public List<S3Repository> Repositories { get; } = [];
+
+    public Exception? Failure { get; set; }
+
+    public Task CheckAsync(CancellationToken cancellation = default)
+    {
+        Calls.Add("check");
+        return Failure is { } failure ? Task.FromException(failure) : Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<S3Repository>> ListRepositoriesAsync(CancellationToken cancellation = default)
+    {
+        Calls.Add("list");
+        return Task.FromResult<IReadOnlyList<S3Repository>>(Repositories);
+    }
+
+    public Task WriteMetadataAsync(string repositoryId, string name, string connectionType, CancellationToken cancellation = default)
+    {
+        Calls.Add($"metadata {repositoryId} {name} {connectionType}");
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteRepositoryAsync(string repositoryId, CancellationToken cancellation = default)
+    {
+        Calls.Add($"delete {repositoryId}");
+        return Task.CompletedTask;
+    }
+}
+
 public sealed class EngineFixture
 {
+    public static readonly S3Storage S3Storage = new("https://s3.example.com", "eu-central-1", "bucket", "backups", "AKIDEXAMPLE");
+
     public const string MasterKey = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
     public FakeRestic Restic { get; } = new();
@@ -164,6 +207,10 @@ public sealed class EngineFixture
     public FakeProxy Proxy { get; } = new();
 
     public FakeApi Api { get; } = new();
+
+    public FakeS3 S3 { get; } = new();
+
+    public List<(S3Storage Storage, string Secret)> S3Clients { get; } = [];
 
     public List<string> ApiTokens { get; } = [];
 
@@ -189,6 +236,13 @@ public sealed class EngineFixture
         {
             WatchNetworkChanges = _ => new NoWatch(),
             UploadTickInterval = TimeSpan.FromMilliseconds(10),
+            MakeS3 = (storage, secret) =>
+            {
+                S3Clients.Add((storage, secret));
+                return S3;
+            },
+            NewRepositoryId = () => "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+            TimeZone = TimeZoneInfo.Utc,
         })
         {
             TemporaryDirectory = temporaryDirectory ?? Path.GetTempPath(),
@@ -201,6 +255,14 @@ public sealed class EngineFixture
         Folders = [@"C:\Users\test\Documents"],
         TelemetryConsentedAt = DateTimeOffset.Parse("2026-11-01T00:00:00Z", CultureInfo.InvariantCulture),
     };
+
+    public static AppConfig S3Config => Config with { Storage = BackupStorage.S3, S3 = S3Storage };
+
+    public void UseS3()
+    {
+        Secrets.Delete(SecretKey.AccessToken);
+        Secrets.Set(SecretKey.S3SecretAccessKey, "s3-secret");
+    }
 
     private sealed class NoWatch : IDisposable
     {

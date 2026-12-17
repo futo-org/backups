@@ -5,6 +5,7 @@ public enum SecretKey: String, Sendable, CaseIterable {
   case accessToken = "access-token"
   case masterKey = "master-key"
   case pendingKeyRotation = "pending-key-rotation"
+  case s3SecretAccessKey = "s3-secret-access-key"
 }
 
 public protocol SecretStore: Sendable {

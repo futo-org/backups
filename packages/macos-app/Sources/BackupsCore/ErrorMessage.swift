@@ -104,6 +104,7 @@ public enum ErrorMessage {
     case .noFolders: "No folders selected"
     case .busy: "Another operation is running"
     case .missingMasterKey: "This Mac's recovery key is missing"
+    case .missingStorageKey: "The secret access key for your storage is missing. Enter it again in Settings."
     case .restic(_, let message): resticText(message, server: server)
     }
   }

@@ -8,6 +8,8 @@ import {
 import { randomUUID } from 'node:crypto';
 import { Backend } from '../backends/backend.js';
 import { createBackend } from '../backends/createBackend.js';
+import { describeS3Backend, S3Backend, S3BackendConfiguration } from '../backends/s3.backend.js';
+import { assertS3Endpoint, normalizeS3Endpoint, normalizeS3Prefix, S3RequestError } from '../backends/s3.client.js';
 import { YuccaBackend } from '../backends/yucca.backend.js';
 import { REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
 import {
@@ -19,11 +21,13 @@ import {
   BackendsResponseDto,
   BackendUsageResponseDto,
   CreateLocalBackendRequestDto,
+  CreateS3BackendRequestDto,
 } from '../dto/backend.dto.js';
 import { BackendType } from '../enum.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
 import { JobRepository } from '../repositories/job.repository.js';
+import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.js';
 import { RepositoryRepository } from '../repositories/repository.repository.js';
 import { RepositoryIntegrationImmichRepository } from '../repositories/repositoryIntegrationImmich.repository.js';
 import { ScheduleRepository } from '../repositories/schedule.repository.js';
@@ -44,6 +48,7 @@ export class BackendService {
     private readonly scheduleService: ScheduleService,
     private readonly integrationImmich: RepositoryIntegrationImmichRepository,
     private readonly jobs: JobRepository,
+    private readonly moduleConfig: ModuleConfigRepository,
   ) {}
 
   async getBackends(): Promise<BackendsResponseDto> {
@@ -70,7 +75,7 @@ export class BackendService {
             ? backend.configuration.url || 'FUTO Backups'
             : backend.configuration.type === BackendType.Local
               ? backend.configuration.path
-              : backend.configuration.endpoint,
+              : describeS3Backend(backend.configuration),
         isOnline: statuses[idx].error === undefined,
         signedOut: instances[idx].isSignedOut(),
         error: statuses[idx].error,
@@ -152,6 +157,46 @@ export class BackendService {
     this.telemetry.submitStructuredLog('Created backend', {
       backendId: id,
       type: BackendType.Local,
+    });
+
+    this.events.publish({
+      type: 'BackendCreate',
+      backend,
+    });
+
+    return { backend };
+  }
+
+  async createS3Backend(dto: CreateS3BackendRequestDto): Promise<BackendResponseDto> {
+    const configuration: S3BackendConfiguration = {
+      type: BackendType.S3,
+      endpoint: normalizeS3Endpoint(dto.endpoint),
+      region: dto.region,
+      bucket: dto.bucket,
+      prefix: normalizeS3Prefix(dto.prefix),
+      accessKeyId: dto.accessKeyId,
+      secretAccessKey: dto.secretAccessKey,
+      connectionType: this.moduleConfig.get().immichIntegration ? 'immich' : 'standalone',
+    };
+
+    try {
+      assertS3Endpoint(configuration.endpoint);
+      await new S3Backend(configuration).checkOnline();
+    } catch (error) {
+      throw new BadRequestException(explainS3Error(error));
+    }
+
+    const { id } = await this.repository.updateBackend(randomUUID(), configuration);
+    const backend = {
+      type: BackendType.S3,
+      id,
+      description: describeS3Backend(configuration),
+      isOnline: true,
+    };
+
+    this.telemetry.submitStructuredLog('Created backend', {
+      backendId: id,
+      type: BackendType.S3,
     });
 
     this.events.publish({
@@ -255,3 +300,28 @@ export class BackendService {
     return { backend: result.backend, repositories, references };
   }
 }
+
+const S3_REGION_ERRORS = new Set([
+  'AuthorizationHeaderMalformed',
+  'PermanentRedirect',
+  'IllegalLocationConstraintException',
+]);
+
+export const explainS3Error = (error: unknown) => {
+  if (error instanceof S3RequestError) {
+    if (error.status === 404 || error.code === 'NoSuchBucket') {
+      return 'That bucket does not exist. Check the bucket name.';
+    }
+    if (error.code && S3_REGION_ERRORS.has(error.code)) {
+      return 'The bucket is in a different region. Check the region.';
+    }
+    if (error.status === 401 || error.status === 403) {
+      return 'Those keys were not accepted. Check the access key ID and secret access key.';
+    }
+    return `The storage returned an error (HTTP ${error.status}).`;
+  }
+  if (error instanceof TypeError) {
+    return 'Could not reach that endpoint. Check the address.';
+  }
+  return error instanceof Error ? error.message : String(error);
+};

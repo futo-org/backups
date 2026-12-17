@@ -1,7 +1,8 @@
 # AGENTS.md — packages/windows-app
 
 Native Windows client for FUTO Backups (alpha): a WinUI 3 app that signs in with the device flow and backs up chosen
-folders with the bundled FUTO restic through the bundled restic-proxy, on a schedule. It mirrors `packages/macos-app`.
+folders with the bundled FUTO restic through the bundled restic-proxy, on a schedule. It can instead back up, without
+signing in, straight to the user's own S3-compatible bucket. It mirrors `packages/macos-app`.
 
 ## Zero comments
 
@@ -20,6 +21,10 @@ reader would otherwise miss; these are rare. Re-read your diff and delete every 
 - .NET 11, WinUI 3 (Windows App SDK), unpackaged and self-contained, for win-arm64 and win-x64.
 - Tests: xUnit v3 on Microsoft.Testing.Platform (`global.json`). `ResticIntegrationTests` run against the real
   restic.exe from `build/helpers` and skip when it has not been built.
+- `S3CompatibilityTests` run the S3 storage against real servers listed in `S3_COMPAT_TARGETS` and skip without it.
+  `mise run win:test:s3-compat` runs them against a local VersityGW (pinned in `mise.toml`), or against the SDK's
+  servers: start `packages/yucca-sdk/orchestration-api/test/s3-compat/compose.yml`, run its `bootstrap-garage`, and set
+  `S3_COMPAT_TARGETS` to its `targets.json`. Away from Windows they use the `restic` on PATH.
 
 ## Layout
 
@@ -27,6 +32,7 @@ reader would otherwise miss; these are rare. Re-read your diff and delete every 
 src/FutoBackups.Core/       library, all logic, fully unit-tested, no UI
   Api/                      the account and repository calls the app makes, over the generated client
   Restic/                   how the app calls restic, restic-proxy over a named pipe, snapshot listings, warnings
+  S3/                       SigV4 client for backing up to the user's own S3-compatible bucket instead of FUTO Backups
   Util/                     display formatting, and restic's exclude matching for checks outside a backup run
   State/                    config, secrets (Credential Manager), keys, schedule, retention, exclusions, run history
   Engine/                   backup, restore, key rotation, deletion and reset orchestration

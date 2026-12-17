@@ -124,6 +124,14 @@ public sealed record AppConfig
     [JsonPropertyName("writeOnce")] public bool? WriteOnce { get; init; }
     [JsonPropertyName("waitingForConditionsSince")] public DateTimeOffset? WaitingForConditionsSince { get; init; }
     [JsonPropertyName("dismissedAnnouncements")] public IReadOnlyList<string>? DismissedAnnouncements { get; init; }
+    [JsonPropertyName("storage")] public BackupStorage? Storage { get; init; }
+    [JsonPropertyName("s3")] public S3Storage? S3 { get; init; }
+
+    [JsonIgnore] public S3Storage? ActiveS3 => Storage == BackupStorage.S3 ? S3 : null;
+
+    [JsonIgnore] public bool UsesS3 => ActiveS3 is not null;
+
+    [JsonIgnore] public string DestinationKey => ActiveS3?.DestinationKey ?? ServerUrl.AbsoluteUri;
 
     [JsonIgnore] public SnapshotRetention SnapshotRetention => Retention ?? SnapshotRetention.Standard;
 
@@ -131,7 +139,7 @@ public sealed record AppConfig
 
     [JsonIgnore] public bool KeepsAwake => KeepAwake ?? true;
 
-    [JsonIgnore] public bool IsWriteOnce => WriteOnce ?? false;
+    [JsonIgnore] public bool IsWriteOnce => !UsesS3 && (WriteOnce ?? false);
 
     [JsonIgnore] public IReadOnlyList<string> DismissedAnnouncementIds => DismissedAnnouncements ?? [];
 
@@ -146,6 +154,8 @@ public sealed record AppConfig
         ? "futo.cloud"
         : ServerUrl.IsDefaultPort ? ServerUrl.Host : $"{ServerUrl.Host}:{ServerUrl.Port}";
 
+    [JsonIgnore] public string DestinationDisplayName => ActiveS3?.HostDisplayName ?? ServerDisplayName;
+
     public static AppConfig Defaults(string host, string home) => new()
     {
         Excludes = Exclusions.Defaults(home),
@@ -155,23 +165,28 @@ public sealed record AppConfig
         Schedule = Schedule.SpreadDefault(Random.Shared),
     };
 
-    public AppConfig SwitchingServer(Uri url)
+    public AppConfig SwitchingServer(Uri url) => url == ServerUrl ? this : SwitchingDestination(this with { ServerUrl = url });
+
+    public AppConfig UsingFutoStorage() => SwitchingDestination(this with { Storage = null });
+
+    public AppConfig UsingS3Storage(S3Storage storage) => SwitchingDestination(this with { Storage = BackupStorage.S3, S3 = storage });
+
+    private AppConfig SwitchingDestination(AppConfig target)
     {
-        if (url == ServerUrl) return this;
+        if (target.DestinationKey == DestinationKey) return target;
         var remembered = new Dictionary<string, RememberedRepository>(RepositoriesByServer ?? new Dictionary<string, RememberedRepository>());
         if (RepositoryId is { } id)
         {
-            remembered[ServerUrl.AbsoluteUri] = new RememberedRepository(id, LastRun, ScheduleAnchor, FailureNotifiedAt, Schedule);
+            remembered[DestinationKey] = new RememberedRepository(id, LastRun, ScheduleAnchor, FailureNotifiedAt, Schedule);
         }
         else
         {
-            remembered.Remove(ServerUrl.AbsoluteUri);
+            remembered.Remove(DestinationKey);
         }
 
-        var restored = remembered.GetValueOrDefault(url.AbsoluteUri);
-        return this with
+        var restored = remembered.GetValueOrDefault(target.DestinationKey);
+        return target with
         {
-            ServerUrl = url,
             RepositoryId = restored?.Id,
             LastRun = restored?.LastRun,
             ScheduleAnchor = restored?.ScheduleAnchor,

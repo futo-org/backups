@@ -1,0 +1,250 @@
+import { BackendType } from '../enum.js';
+import { describeS3Backend, S3Backend, type S3BackendConfiguration } from './s3.backend.js';
+import { nextStartAfter, parseListObjects, S3RequestError } from './s3.client.js';
+
+const escapeXml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
+const fakeS3 = (bucket: string, pageSize = 1000) => {
+  const objects = new Map<string, string>();
+  const requests: Request[] = [];
+
+  const list = (url: URL) => {
+    const prefix = url.searchParams.get('prefix') ?? '';
+    const delimiter = url.searchParams.get('delimiter');
+    const after = url.searchParams.get('start-after') ?? '';
+    const maxKeys = Math.min(Number(url.searchParams.get('max-keys') ?? pageSize), pageSize);
+    const entries = new Map<string, 'key' | 'prefix'>();
+    for (const key of [...objects.keys()].toSorted()) {
+      if (!key.startsWith(prefix) || key <= after) {
+        continue;
+      }
+      const rest = key.slice(prefix.length);
+      const cut = delimiter ? rest.indexOf(delimiter) : -1;
+      entries.set(cut === -1 ? key : prefix + rest.slice(0, cut + 1), cut === -1 ? 'key' : 'prefix');
+    }
+    const page = [...entries].slice(0, maxKeys);
+    const truncated = entries.size > page.length;
+    return [
+      '<ListBucketResult>',
+      ...page.map(([name, kind]) =>
+        kind === 'key'
+          ? `<Contents><Key>${escapeXml(name)}</Key></Contents>`
+          : `<CommonPrefixes><Prefix>${escapeXml(name)}</Prefix></CommonPrefixes>`,
+      ),
+      `<IsTruncated>${truncated}</IsTruncated>`,
+      '</ListBucketResult>',
+    ].join('');
+  };
+
+  const fetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    requests.push(request);
+    const url = new URL(request.url);
+    const [, requestedBucket, ...parts] = url.pathname.split('/').map((part) => decodeURIComponent(part));
+    if (requestedBucket !== bucket) {
+      return new Response('<Error><Code>NoSuchBucket</Code></Error>', { status: 404 });
+    }
+    if (request.headers.get('authorization')?.includes('Credential=wrong/')) {
+      return new Response('<Error><Code>InvalidAccessKeyId</Code><Message>Bad key</Message></Error>', { status: 403 });
+    }
+    const key = parts.join('/');
+    switch (request.method) {
+      case 'GET': {
+        if (url.searchParams.get('list-type') === '2') {
+          return new Response(list(url));
+        }
+        const body = objects.get(key);
+        return body === undefined ? new Response('', { status: 404 }) : new Response(body);
+      }
+      case 'PUT': {
+        objects.set(key, await request.text());
+        return new Response('');
+      }
+      case 'DELETE': {
+        objects.delete(key);
+        return new Response(null, { status: 204 });
+      }
+    }
+    return new Response('', { status: 405 });
+  };
+
+  return { objects, requests, fetcher: fetcher as typeof fetch };
+};
+
+const configuration = (overrides: Partial<S3BackendConfiguration> = {}): S3BackendConfiguration => ({
+  type: BackendType.S3,
+  endpoint: 'https://s3.example.com/',
+  region: 'eu-central-1',
+  bucket: 'backups',
+  prefix: 'futo',
+  accessKeyId: 'key-id',
+  secretAccessKey: 'secret',
+  connectionType: 'immich',
+  ...overrides,
+});
+
+describe(S3Backend.name, () => {
+  it('stores each repository under the prefix with its name and connection type', async () => {
+    const s3 = fakeS3('backups');
+    const backend = new S3Backend(configuration(), s3.fetcher);
+
+    const { repository } = await backend.createRepository({ name: 'Immich', worm: false });
+
+    expect(JSON.parse(s3.objects.get(`futo/${repository.id}/futo-backups.json`)!)).toEqual({
+      name: 'Immich',
+      connectionType: 'immich',
+    });
+    expect(repository).toEqual(expect.objectContaining({ name: 'Immich', connectionType: 'immich' }));
+  });
+
+  it('lists every repository in the prefix across pages', async () => {
+    const s3 = fakeS3('backups', 2);
+    s3.objects.set('futo/a/config', 'x');
+    s3.objects.set('futo/a/futo-backups.json', JSON.stringify({ name: 'A', connectionType: 'macos' }));
+    s3.objects.set('futo/b/config', 'x');
+    s3.objects.set('futo/c/config', 'x');
+    s3.objects.set('elsewhere/d/config', 'x');
+
+    const { repositories } = await new S3Backend(configuration(), s3.fetcher).getRepositories();
+
+    expect(repositories.map(({ id, name, connectionType }) => ({ id, name, connectionType }))).toEqual([
+      { id: 'a', name: 'A', connectionType: 'macos' },
+      { id: 'b', name: 'Unknown', connectionType: 's3' },
+      { id: 'c', name: 'Unknown', connectionType: 's3' },
+    ]);
+  });
+
+  it('lists repositories at the bucket root without a prefix', async () => {
+    const s3 = fakeS3('backups');
+    s3.objects.set('a/config', 'x');
+
+    const { repositories } = await new S3Backend(configuration({ prefix: '' }), s3.fetcher).getRepositories();
+
+    expect(repositories.map(({ id }) => id)).toEqual(['a']);
+  });
+
+  it('leaves out folders the storage keeps after their objects are deleted', async () => {
+    const s3 = fakeS3('backups');
+    s3.objects.set('futo/kept/config', 'x');
+    const backend = new S3Backend(configuration(), s3.fetcher);
+    const listPrefixes = backend['client'].listPrefixes.bind(backend['client']);
+    backend['client'].listPrefixes = async (prefix: string) => [...(await listPrefixes(prefix)), 'futo/emptied/'];
+
+    const { repositories } = await backend.getRepositories();
+
+    expect(repositories.map(({ id }) => id)).toEqual(['kept']);
+  });
+
+  it('keeps unknown metadata keys when renaming', async () => {
+    const s3 = fakeS3('backups');
+    s3.objects.set('futo/a/futo-backups.json', JSON.stringify({ name: 'Old', connectionType: 'macos', extra: 1 }));
+
+    await new S3Backend(configuration(), s3.fetcher).updateRepository('a', { name: 'New' });
+
+    expect(JSON.parse(s3.objects.get('futo/a/futo-backups.json')!)).toEqual({
+      name: 'New',
+      connectionType: 'macos',
+      extra: 1,
+    });
+  });
+
+  it('deletes every object of a repository and nothing else', async () => {
+    const s3 = fakeS3('backups', 2);
+    for (const name of ['config', 'keys/1', 'data/00/1', 'data/01/2', 'futo-backups.json']) {
+      s3.objects.set(`futo/a/${name}`, 'x');
+    }
+    s3.objects.set('futo/ab/config', 'x');
+
+    await new S3Backend(configuration(), s3.fetcher).deleteRepository('a');
+
+    expect([...s3.objects.keys()]).toEqual(['futo/ab/config']);
+  });
+
+  it('rejects repository ids that escape the prefix', async () => {
+    const backend = new S3Backend(configuration(), fakeS3('backups').fetcher);
+
+    await expect(backend.getResticEndpoint('..')).rejects.toThrow('Invalid repository id ..');
+    await expect(backend.getResticEndpoint('a/b')).rejects.toThrow('Invalid repository id a/b');
+  });
+
+  it('reports a missing repository', async () => {
+    const backend = new S3Backend(configuration(), fakeS3('backups').fetcher);
+
+    await expect(backend.getRepository('missing')).rejects.toThrow(S3RequestError);
+  });
+
+  it('points restic at the repository with the credentials in its environment', async () => {
+    const backend = new S3Backend(configuration(), fakeS3('backups').fetcher);
+
+    await expect(backend.getResticEndpoint('a')).resolves.toEqual({
+      repository: 's3:https://s3.example.com/backups/futo/a',
+      environment: {
+        AWS_ACCESS_KEY_ID: 'key-id',
+        AWS_SECRET_ACCESS_KEY: 'secret',
+        AWS_DEFAULT_REGION: 'eu-central-1',
+      },
+    });
+  });
+
+  it('defaults the region', async () => {
+    const backend = new S3Backend(configuration({ region: '' }), fakeS3('backups').fetcher);
+
+    const endpoint = await backend.getResticEndpoint('a');
+
+    expect(endpoint).toEqual(
+      expect.objectContaining({ environment: expect.objectContaining({ AWS_DEFAULT_REGION: 'us-east-1' }) }),
+    );
+  });
+
+  it('signs requests for the configured region', async () => {
+    const s3 = fakeS3('backups');
+
+    await new S3Backend(configuration(), s3.fetcher).checkOnline();
+
+    expect(s3.requests[0].headers.get('authorization')).toMatch(
+      /^AWS4-HMAC-SHA256 Credential=key-id\/\d{8}\/eu-central-1\/s3\/aws4_request/,
+    );
+    expect(s3.requests[0].url).toBe('https://s3.example.com/backups/?list-type=2&prefix=futo%2F&max-keys=1');
+  });
+
+  it('fails the check for a missing bucket or rejected keys', async () => {
+    const s3 = fakeS3('backups');
+
+    await expect(new S3Backend(configuration({ bucket: 'other' }), s3.fetcher).checkOnline()).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(
+      new S3Backend(configuration({ accessKeyId: 'wrong' }), s3.fetcher).checkOnline(),
+    ).rejects.toMatchObject({ status: 403, code: 'InvalidAccessKeyId', message: 'Bad key' });
+  });
+
+  it('describes the backend by where it stores repositories', () => {
+    expect(describeS3Backend(configuration())).toBe('https://s3.example.com/backups/futo');
+    expect(describeS3Backend(configuration({ prefix: '' }))).toBe('https://s3.example.com/backups');
+  });
+});
+
+describe(parseListObjects.name, () => {
+  it('decodes keys, prefixes and whether more pages follow', () => {
+    expect(
+      parseListObjects(
+        '<ListBucketResult><Contents><Key>a&amp;b</Key></Contents><CommonPrefixes><Prefix>p&#43;/</Prefix></CommonPrefixes>' +
+          '<IsTruncated>true</IsTruncated></ListBucketResult>',
+      ),
+    ).toEqual({ keys: ['a&b'], prefixes: ['p+/'], truncated: true });
+  });
+});
+
+describe(nextStartAfter.name, () => {
+  it('continues after the last key', () => {
+    expect(nextStartAfter({ keys: ['a/1', 'a/2'], prefixes: [] })).toBe('a/2');
+  });
+
+  it('skips everything inside the last folder', () => {
+    expect(nextStartAfter({ keys: ['a/0'], prefixes: ['a/b/', 'a/c/'] }, '/')).toBe('a/c0');
+  });
+
+  it('has nothing to continue from an empty page', () => {
+    expect(nextStartAfter({ keys: [], prefixes: [] }, '/')).toBeUndefined();
+  });
+});

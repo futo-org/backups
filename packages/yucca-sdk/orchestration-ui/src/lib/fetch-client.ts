@@ -124,6 +124,17 @@ export type CreateLocalBackendRequestDto = {
 export type BackendResponseDto = {
     backend: BackendDto;
 };
+export type CreateS3BackendRequestDto = {
+    /** Base URL of the S3-compatible service, e.g. https://s3.amazonaws.com */
+    endpoint: string;
+    /** Signing region; us-east-1 when empty */
+    region?: string;
+    bucket: string;
+    /** Folder in the bucket that holds the repositories */
+    prefix?: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+};
 export type BackendReferenceDto = {
     id: string;
     name: string;
@@ -781,6 +792,19 @@ export function futoBackupsCreateLocalBackend(createLocalBackendRequestDto: Crea
         ...opts,
         method: "POST",
         body: createLocalBackendRequestDto
+    })));
+}
+/**
+ * Create an S3 backend
+ */
+export function futoBackupsCreateS3Backend(createS3BackendRequestDto: CreateS3BackendRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: BackendResponseDto;
+    }>("/api/futo-backups/backend/s3", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: createS3BackendRequestDto
     })));
 }
 /**

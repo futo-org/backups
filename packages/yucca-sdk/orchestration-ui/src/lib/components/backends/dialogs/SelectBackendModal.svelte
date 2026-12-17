@@ -4,6 +4,7 @@
   import Suspense from "$lib/components/util/Suspense.svelte";
   import {
     handleSetupLocalStorage,
+    handleSetupS3Storage,
     handleStartYuccaLogin,
     useBackends,
   } from "$lib/services/backend.service";
@@ -16,7 +17,7 @@
     ModalFooter,
     Stack,
   } from "@immich/ui";
-  import { mdiHarddisk, mdiShieldCheck } from "@mdi/js";
+  import { mdiCloudOutline, mdiHarddisk, mdiShieldCheck } from "@mdi/js";
   import type { Snippet } from "svelte";
   import { t } from "svelte-i18n-lingui";
 
@@ -51,7 +52,12 @@
   };
 
   const onLocalBackups = () => {
-    handleSetupLocalStorage(onSelect);
+    void handleSetupLocalStorage(onSelect);
+    onCancel();
+  };
+
+  const onS3Backups = () => {
+    void handleSetupS3Storage(onSelect);
     onCancel();
   };
 </script>
@@ -83,6 +89,17 @@
           {/snippet}
 
           {$t`A folder on this computer.`}
+        </StackListOption>
+        <StackListOption
+          {disabled}
+          title={$t`S3 storage`}
+          onclick={onS3Backups}
+        >
+          {#snippet icon()}
+            <Icon icon={mdiCloudOutline} />
+          {/snippet}
+
+          {$t`A bucket on any S3-compatible service.`}
         </StackListOption>
 
         <Suspense query={backends}>

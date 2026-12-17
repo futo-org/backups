@@ -57,6 +57,34 @@ public sealed partial class SettingsViewModel : ModelViewModel
 
     public string ServerLine => $"{Model.Config.Host} · {Model.Config.ServerDisplayName}";
 
+    public bool HasSession => Model.HasSession;
+
+    public bool UsesS3 => Model.Config.UsesS3;
+
+    public bool UsesFutoStorage => !Model.Config.UsesS3;
+
+    public bool ShowsManageAccount => Model.HasSession && !Model.Config.UsesS3;
+
+    public bool CanChangeStorage => Model.CanChangeStorage;
+
+    public string StorageGlyph => UsesS3 ? Icons.HardDrive : Icons.Cloud;
+
+    public string StorageTitle => UsesS3 ? Text.StorageS3 : Text.CommonAppName;
+
+    public string StorageDetail => Model.Config.ActiveS3 is { } s3 ? $"{s3.BucketLocation} · {s3.HostDisplayName}" : Model.Config.ServerDisplayName;
+
+    public string SimultaneousUploadsHint => UsesS3 ? Text.SettingsSimultaneousUploadsStorageHint : Text.SettingsSimultaneousUploadsHint;
+
+    public string UnlinkHint => UsesS3 ? Text.SettingsUnlinkHintStorage : Text.SettingsUnlinkHint;
+
+    public string DeleteBackupHint => UsesS3 ? Text.SettingsDeleteBackupHintStorage : Text.SettingsDeleteBackupHint;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStorageError))]
+    public partial string? StorageError { get; private set; }
+
+    public bool HasStorageError => StorageError is not null;
+
     public bool LaunchAtLogin
     {
         get => Model.LaunchAtLogin;
@@ -363,6 +391,21 @@ public sealed partial class SettingsViewModel : ModelViewModel
     {
         await DialogHost.ShowAsync(new ChangeRecoveryKeyDialog());
         HideRecoveryKey();
+    }
+
+    [RelayCommand]
+    private async Task EditS3StorageAsync()
+    {
+        StorageError = null;
+        await DialogHost.ShowAsync(new S3StorageDialog());
+    }
+
+    [RelayCommand]
+    private async Task UseFutoStorageAsync()
+    {
+        StorageError = null;
+        if (!await DialogHost.ConfirmAsync(Text.StorageUseFutoTitle, Text.StorageSwitchNote, Text.S3UseFuto, Text.CommonCancel)) return;
+        StorageError = Model.UseFutoStorage();
     }
 
     [RelayCommand]

@@ -7,17 +7,52 @@ import {
   RepositoryListResponseDto,
   RepositoryUpdateRequestDto,
   RepositoryUpdateResponseDto,
+  RepositoryWithMetricsDto,
   TicketCreateRequestDto,
   TicketCreateResponseDto,
 } from '@futo-org/backups-api-client';
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import { BackendType } from '../enum.js';
 import type { TrafficCounter } from '../proxy/resticProxy.js';
 import { BackendConfiguration } from '../schema/tables/backend.table.js';
-import { Backend } from './backend.js';
+import { Backend, ResticEndpoint } from './backend.js';
+import { LOCAL_METADATA_FILE_NAME } from './local.metadata.js';
+import {
+  normalizeS3Endpoint,
+  S3_DEFAULT_REGION,
+  S3Client,
+  s3DirectoryKey,
+  s3ObjectKey,
+  S3RequestError,
+} from './s3.client.js';
+
+const UNKNOWN_REPOSITORY_NAME = 'Unknown';
+
+const S3MetadataSchema = z.object({
+  name: z.string().optional().catch(undefined),
+  connectionType: z.string().optional().catch(undefined),
+});
+
+const S3MetadataContentSchema = z.record(z.string(), z.unknown());
+
+type S3Metadata = z.infer<typeof S3MetadataSchema>;
+
+export type S3BackendConfiguration = BackendConfiguration & { type: BackendType.S3 };
+
+export const describeS3Backend = ({ endpoint, bucket, prefix }: S3BackendConfiguration) =>
+  [normalizeS3Endpoint(endpoint), bucket, s3ObjectKey({ prefix })].filter((part) => part.length > 0).join('/');
 
 export class S3Backend extends Backend {
-  constructor(protected readonly configuration: BackendConfiguration & { type: BackendType.S3 }) {
+  private readonly client: S3Client;
+
+  constructor(
+    protected readonly configuration: S3BackendConfiguration,
+    fetcher: typeof fetch = fetch,
+    pageSize?: number,
+  ) {
     super(configuration);
+    this.client = new S3Client(configuration, fetcher, pageSize);
   }
 
   isBackupCapable(): boolean {
@@ -29,38 +64,126 @@ export class S3Backend extends Backend {
   }
 
   isDeleteCapable(): boolean {
-    return false;
+    return true;
   }
 
-  async checkOnline(): Promise<void> {}
-
-  createRepository(_dto: RepositoryCreateRequestDto): Promise<RepositoryCreateResponseDto> {
-    throw new Error('Method not implemented.');
+  async checkOnline(): Promise<void> {
+    await this.client.check();
   }
 
-  updateRepository(_id: string, _dto: RepositoryUpdateRequestDto): Promise<RepositoryUpdateResponseDto> {
-    throw new Error('Method not implemented.');
+  private repositoryKey(id: string) {
+    if (id.length === 0 || id.includes('/') || id === '.' || id === '..') {
+      throw new Error(`Invalid repository id ${id}`);
+    }
+    return s3ObjectKey(this.configuration, id);
   }
 
-  getRepository(_id: string): Promise<RepositoryGetResponseDto> {
-    throw new Error('Method not implemented.');
+  private metadataKey(id: string) {
+    return `${this.repositoryKey(id)}/${LOCAL_METADATA_FILE_NAME}`;
   }
 
-  getRepositories(): Promise<RepositoryListResponseDto> {
-    throw new Error('Method not implemented.');
+  private async readMetadataContent(id: string): Promise<Record<string, unknown> | undefined> {
+    const text = await this.client.getText(this.metadataKey(id));
+    if (text === undefined) {
+      return;
+    }
+    try {
+      return S3MetadataContentSchema.parse(JSON.parse(text));
+    } catch {
+      return {};
+    }
   }
 
-  async deleteRepository(_id: string): Promise<void> {
-    throw new Error('Method not implemented.');
+  private async readMetadata(id: string): Promise<S3Metadata> {
+    return S3MetadataSchema.parse((await this.readMetadataContent(id)) ?? {});
+  }
+
+  private async updateMetadata(id: string, changes: S3Metadata) {
+    const content = { ...(await this.readMetadataContent(id)), ...changes };
+    await this.client.putText(this.metadataKey(id), JSON.stringify(content));
+  }
+
+  private toRepository(id: string, { name, connectionType }: S3Metadata, worm = false): RepositoryWithMetricsDto {
+    return {
+      id,
+      name: name ?? UNKNOWN_REPOSITORY_NAME,
+      worm,
+      siteCode: null,
+      storageClusterCode: null,
+      connectionId: '',
+      connectionType: connectionType ?? BackendType.S3,
+      metrics: {
+        sizeBytes: 0,
+      },
+      schedule: null,
+    };
+  }
+
+  async createRepository(dto: RepositoryCreateRequestDto): Promise<RepositoryCreateResponseDto> {
+    const id = randomUUID();
+    const metadata = { name: dto.name, connectionType: this.configuration.connectionType };
+    await this.updateMetadata(id, metadata);
+
+    return {
+      repository: this.toRepository(id, metadata, dto.worm),
+    };
+  }
+
+  async updateRepository(id: string, dto: RepositoryUpdateRequestDto): Promise<RepositoryUpdateResponseDto> {
+    if (dto.name !== undefined) {
+      await this.updateMetadata(id, { name: dto.name });
+    }
+
+    return {
+      repository: this.toRepository(id, await this.readMetadata(id), dto.worm),
+    };
+  }
+
+  async getRepository(id: string): Promise<RepositoryGetResponseDto> {
+    if (!(await this.client.exists(`${this.repositoryKey(id)}/`))) {
+      throw new S3RequestError(404, 'NoSuchRepository', `Repository ${id} does not exist`);
+    }
+
+    return {
+      repository: this.toRepository(id, await this.readMetadata(id)),
+    };
+  }
+
+  async getRepositories(): Promise<RepositoryListResponseDto> {
+    const directory = s3DirectoryKey(this.configuration);
+    const prefixes = await this.client.listPrefixes(directory);
+    const ids = prefixes.map((prefix) => prefix.slice(directory.length).replace(/\/$/, '')).filter(Boolean);
+
+    const found = await Promise.all(ids.map(async (id) => this.findRepository(id)));
+    return { repositories: found.filter((repository) => repository !== undefined) };
+  }
+
+  private async findRepository(id: string) {
+    const content = await this.readMetadataContent(id);
+    if (content === undefined && !(await this.client.exists(`${this.repositoryKey(id)}/`))) {
+      return;
+    }
+    return this.toRepository(id, S3MetadataSchema.parse(content ?? {}));
+  }
+
+  async deleteRepository(id: string): Promise<void> {
+    await this.client.deleteAll(`${this.repositoryKey(id)}/`);
   }
 
   async createTicket(_dto: TicketCreateRequestDto): Promise<TicketCreateResponseDto> {
     throw new Error('Invalid backend for method');
   }
 
-  async getResticEndpoint(id: string): Promise<string> {
-    // TODO: requires additional auth parameters for restic
-    return `s3:${this.configuration.endpoint}/${id}`;
+  async getResticEndpoint(id: string): Promise<ResticEndpoint> {
+    const { endpoint, bucket, region, accessKeyId, secretAccessKey } = this.configuration;
+    return {
+      repository: `s3:${normalizeS3Endpoint(endpoint)}/${bucket}/${this.repositoryKey(id)}`,
+      environment: {
+        AWS_ACCESS_KEY_ID: accessKeyId,
+        AWS_SECRET_ACCESS_KEY: secretAccessKey,
+        AWS_DEFAULT_REGION: region || S3_DEFAULT_REGION,
+      },
+    };
   }
 
   async getTrafficCounter(): Promise<TrafficCounter | undefined> {

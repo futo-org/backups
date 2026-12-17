@@ -101,6 +101,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     {
         Bundles = FolderBundles.All.Select(bundle => new BundleChoice(new BundleItem(bundle, new FolderSelection(Known, bundle).Paths))).ToList();
         ChooseBundle(Bundles[1]);
+        S3Form = new S3StorageFormViewModel(model, Text.CommonBack, Text.CommonContinue, () => IsChoosingS3 = false, () => IsChoosingS3 = false);
     }
 
     public static IReadOnlyList<string> RetentionLabels =>
@@ -119,6 +120,15 @@ public sealed partial class FlowViewModel : ModelViewModel
     public bool ShowsSteps => Stage is AppStage.RecoveryKey or AppStage.Onboarding;
 
     public bool AllowsServerSelection => Model.AllowsServerSelection;
+
+    public S3StorageFormViewModel S3Form { get; }
+
+    [ObservableProperty]
+    public partial bool IsChoosingS3 { get; private set; }
+
+    public bool ShowsLoginState => !IsChoosingS3;
+
+    public bool UsesS3 => Model.Config.UsesS3;
 
     public bool IsLoginIdle => Model.Login is LoginState.Idle;
 
@@ -298,7 +308,11 @@ public sealed partial class FlowViewModel : ModelViewModel
 
     public bool GoBack()
     {
-        if (IsWelcome && IsLoginWaiting)
+        if (IsWelcome && IsChoosingS3)
+        {
+            IsChoosingS3 = false;
+        }
+        else if (IsWelcome && IsLoginWaiting)
         {
             Model.CancelLogin();
         }
@@ -340,6 +354,8 @@ public sealed partial class FlowViewModel : ModelViewModel
     }
 
     partial void OnOnboardingIndexChanged(int value) => NotifyChanges();
+
+    partial void OnIsChoosingS3Changed(bool value) => NotifyChanges();
 
     private static List<StepItem> StepsFor(string[] titles, int current) => titles.Select((title, index) => new StepItem(title, index, current)).ToList();
 
@@ -401,6 +417,21 @@ public sealed partial class FlowViewModel : ModelViewModel
 
     [RelayCommand]
     private void CancelLogin() => Model.CancelLogin();
+
+    [RelayCommand]
+    private void ChooseS3()
+    {
+        S3Form.Load();
+        IsChoosingS3 = true;
+    }
+
+    [RelayCommand]
+    private Task TryAgainAsync()
+    {
+        if (!Model.Config.UsesS3) return Model.StartLoginAsync();
+        Model.RetrySetup();
+        return Task.CompletedTask;
+    }
 
     [RelayCommand]
     private void OpenBrowser()
