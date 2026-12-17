@@ -1505,6 +1505,10 @@ msgstr ""
 msgid "Enter a name for this backup"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+msgid "Enter a size of 0 or more, like 1.5"
+msgstr ""
+
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "Enter a valid cron expression, for example 0 3 * * *"
 msgstr ""
@@ -4294,6 +4298,10 @@ msgstr ""
 
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "Unable to update your email preferences."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+msgid "Unit"
 msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
