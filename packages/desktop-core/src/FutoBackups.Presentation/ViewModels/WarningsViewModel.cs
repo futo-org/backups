@@ -7,7 +7,7 @@ using FutoBackups.Core.Models;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.Strings;
 
-namespace FutoBackups.ViewModels;
+namespace FutoBackups.Presentation.ViewModels;
 
 public sealed partial class WarningRow(BackupWarning warning, Action<string> exclude) : ObservableObject
 {
@@ -34,11 +34,13 @@ public sealed partial class WarningRow(BackupWarning warning, Action<string> exc
 public sealed partial class WarningsViewModel : ModelViewModel
 {
     private readonly BackupWarnings warnings;
+    private readonly IClipboard clipboard;
 
-    public WarningsViewModel(AppModel model, BackupWarnings warnings)
+    public WarningsViewModel(AppModel model, BackupWarnings warnings, IClipboard clipboard)
         : base(model)
     {
         this.warnings = warnings;
+        this.clipboard = clipboard;
         Rows = warnings.Items.Select(warning => new WarningRow(warning, path => model.AddExcludedPaths([path]))).ToList();
         OnModelChanged();
     }
@@ -69,6 +71,6 @@ public sealed partial class WarningsViewModel : ModelViewModel
     [RelayCommand]
     private void Copy()
     {
-        CopyLabel = Platform.FileExplorer.Copy(warnings.ListText()) ? Text.CommonCopied : Text.CommonCopyFailed;
+        CopyLabel = clipboard.Copy(warnings.ListText()) ? Text.CommonCopied : Text.CommonCopyFailed;
     }
 }

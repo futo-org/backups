@@ -4,7 +4,8 @@ using System.Runtime.InteropServices;
 using CommunityToolkit.Mvvm.Input;
 
 using FutoBackups.Core.Strings;
-using FutoBackups.ViewModels;
+using FutoBackups.Presentation;
+using FutoBackups.Presentation.ViewModels;
 
 using H.NotifyIcon;
 using H.NotifyIcon.Core;
@@ -30,7 +31,7 @@ public sealed class TrayIcon : IDisposable
     {
         var openItem = NativeMenuItem(Text.TrayOpen, open);
         var quitItem = NativeMenuItem(Text.TrayQuit, quit);
-        var helpItem = NativeMenuItem(Text.CommonAppHelp, () => Platform.FileExplorer.OpenUrl(Platform.FileExplorer.HelpUrl));
+        var helpItem = NativeMenuItem(Text.CommonAppHelp, () => Platform.FileExplorer.OpenUrl(Links.Help));
         backUpOrCancel.Command = new RelayCommand(() =>
         {
             if (!State.ShowsCancelAction)

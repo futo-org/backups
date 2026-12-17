@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
@@ -211,13 +212,13 @@ public sealed class ResticProxyLauncher(
         public long UploadedBytes => Interlocked.Read(ref uploaded);
 
         public Task SetThrottleAsync(Throttle throttle) =>
-            SendAsync(new { type = "throttle", throttle = new { bytesPerSec = throttle.BytesPerSec, quietHours = throttle.QuietHours } });
+            SendAsync(new ProxyControl("throttle", new ProxyThrottle(throttle.BytesPerSec, throttle.QuietHours)));
 
-        public Task NetworkChangedAsync() => SendAsync(new { type = "network-changed" });
+        public Task NetworkChangedAsync() => SendAsync(new ProxyControl("network-changed"));
 
-        private async Task SendAsync(object control)
+        private async Task SendAsync(ProxyControl control)
         {
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(control).Append((byte)'\n').ToArray();
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(control, CompactJsonContext.Default.ProxyControl).Append((byte)'\n').ToArray();
             await writing.WaitAsync();
             try
             {
@@ -239,6 +240,14 @@ public sealed class ResticProxyLauncher(
         }
     }
 }
+
+internal sealed record ProxyThrottle(
+    [property: JsonPropertyName("bytesPerSec")] long BytesPerSec,
+    [property: JsonPropertyName("quietHours")] string QuietHours);
+
+internal sealed record ProxyControl(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("throttle"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProxyThrottle? Throttle = null);
 
 internal static class ProxyMessages
 {

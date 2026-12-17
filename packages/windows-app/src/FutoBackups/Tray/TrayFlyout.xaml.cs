@@ -1,7 +1,8 @@
 using System.Runtime.InteropServices;
 
 using FutoBackups.Core.Strings;
-using FutoBackups.ViewModels;
+using FutoBackups.Presentation;
+using FutoBackups.Presentation.ViewModels;
 
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
@@ -135,16 +136,13 @@ public sealed partial class TrayFlyout : Window
     {
         Dismiss();
         open();
-        if (App.Window?.Content.XamlRoot is { } root)
-        {
-            _ = App.Updater.CheckNowAsync(root);
-        }
+        _ = App.Updater.CheckNowAsync();
     }
 
     private void Help_Click(object sender, RoutedEventArgs e)
     {
         Dismiss();
-        Platform.FileExplorer.OpenUrl(Platform.FileExplorer.HelpUrl);
+        Platform.FileExplorer.OpenUrl(Links.Help);
     }
 
     private void Quit_Click(object sender, RoutedEventArgs e) => quit();

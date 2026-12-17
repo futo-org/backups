@@ -11,12 +11,9 @@ using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Util;
-using FutoBackups.Platform;
 using FutoBackups.ResticWrapper;
 
-using Microsoft.UI.Dispatching;
-
-namespace FutoBackups.ViewModels;
+namespace FutoBackups.Presentation.ViewModels;
 
 public enum AppStage
 {
@@ -89,18 +86,30 @@ public sealed partial class BundleChoice(BundleItem bundle) : ObservableObject
 
 public sealed partial class FlowViewModel : ModelViewModel
 {
-    private static readonly WindowsKnownFolders Known = new();
-
-    private readonly Dictionary<string, FolderSize> sizes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly IKnownFolders known;
+    private readonly IPickers pickers;
+    private readonly IDialogs dialogs;
+    private readonly IClipboard clipboard;
+    private readonly IBrowser browser;
+    private readonly IUpdater updater;
+    private readonly IAppShell shell;
+    private readonly Dictionary<string, FolderSize> sizes;
     private readonly List<string> chosenFolders = [];
-    private readonly DispatcherQueue dispatcher = DispatcherQueue.GetForCurrentThread();
     private CancellationTokenSource? sizing;
     private string? shownSaveKey;
 
-    public FlowViewModel(AppModel model)
+    public FlowViewModel(AppModel model, IKnownFolders known, IPickers pickers, IDialogs dialogs, IClipboard clipboard, IBrowser browser, IUpdater updater, IAppShell shell)
         : base(model)
     {
-        Bundles = FolderBundles.All.Select(bundle => new BundleChoice(new BundleItem(bundle, new FolderSelection(Known, PathStyle.Windows, bundle).Paths))).ToList();
+        this.known = known;
+        this.pickers = pickers;
+        this.dialogs = dialogs;
+        this.clipboard = clipboard;
+        this.browser = browser;
+        this.updater = updater;
+        this.shell = shell;
+        sizes = new Dictionary<string, FolderSize>(Style.Comparer);
+        Bundles = FolderBundles.All.Select(bundle => new BundleChoice(new BundleItem(bundle, new FolderSelection(known, Style, bundle).Paths))).ToList();
         ChooseBundle(Bundles[1]);
     }
 
@@ -280,7 +289,9 @@ public sealed partial class FlowViewModel : ModelViewModel
     [ObservableProperty]
     public partial bool CheckForUpdates { get; set; } = true;
 
-    public bool UpdatesAvailable => App.Updater.IsAvailable;
+    public bool UpdatesAvailable => updater.IsAvailable;
+
+    private PathStyle Style => Model.Desktop.PathStyle;
 
     public static AppStage StageOf(AppModel model)
     {
@@ -349,7 +360,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     private void ShowChoices()
     {
         ChosenFolders = chosenFolders.Select(path => new ChosenFolder(
-            string.Equals(path.TrimEnd('\\'), Known.Home.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) ? Text.FlowEntireUserFolder : Path.GetFileName(path.TrimEnd('\\')),
+            Style.PathEquals(Style.TrimTrailingSeparators(path), Style.TrimTrailingSeparators(known.Home)) ? Text.FlowEntireUserFolder : Style.FolderName(path),
             path,
             SizeOf(path).Text)).ToList();
         NotifyChanges();
@@ -370,18 +381,32 @@ public sealed partial class FlowViewModel : ModelViewModel
             foreach (var path in chosenFolders.Where(path => SizeOf(path) is FolderSize.Calculating).ToList())
             {
                 sizes[path] = new FolderSize.Calculating();
-                _ = Task.Run(() => FolderSizer.Measure(path, excludes, PathStyle.Windows, cancellation.Token), cancellation.Token).ContinueWith(
-                    task => dispatcher.TryEnqueue(() =>
-                    {
-                        if (cancellation.IsCancellationRequested) return;
-                        sizes[path] = task.IsCompletedSuccessfully ? task.Result : new FolderSize.Unavailable();
-                        ShowChoices();
-                    }),
-                    TaskScheduler.Default);
+                _ = MeasureAsync(path, excludes, cancellation.Token);
             }
         }
 
         ShowChoices();
+    }
+
+    private async Task MeasureAsync(string path, IReadOnlyList<string> excludes, CancellationToken cancellation)
+    {
+        var style = Style;
+        FolderSize size;
+        try
+        {
+            size = await Task.Run(() => FolderSizer.Measure(path, excludes, style, cancellation), cancellation).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            size = new FolderSize.Unavailable();
+        }
+
+        Model.Post(() =>
+        {
+            if (cancellation.IsCancellationRequested) return;
+            sizes[path] = size;
+            ShowChoices();
+        });
     }
 
     private void StopMeasuring()
@@ -395,7 +420,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     private void ConsentContinue() => Model.GrantTelemetryConsent();
 
     [RelayCommand]
-    private static void Quit() => App.Quit();
+    private void Quit() => shell.Quit();
 
     [RelayCommand]
     private Task SignInAsync() => Model.StartLoginAsync();
@@ -408,7 +433,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     {
         if (Model.Login is LoginState.Waiting waiting)
         {
-            FileExplorer.OpenUrl(waiting.Url);
+            browser.Open(waiting.Url);
         }
     }
 
@@ -417,7 +442,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     {
         if (Model.Login is LoginState.Waiting waiting)
         {
-            FileExplorer.Copy(waiting.UserCode);
+            clipboard.Copy(waiting.UserCode);
         }
     }
 
@@ -511,8 +536,8 @@ public sealed partial class FlowViewModel : ModelViewModel
     [RelayCommand]
     private async Task ChooseOtherFoldersAsync()
     {
-        var path = await Pickers.PickFolderAsync(App.Window!);
-        if (path is null || chosenFolders.Contains(path, StringComparer.OrdinalIgnoreCase)) return;
+        var path = await pickers.PickFolderAsync();
+        if (path is null || chosenFolders.Contains(path, Style.Comparer)) return;
         chosenFolders.Add(path);
         MeasureFolders();
     }
@@ -520,7 +545,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     [RelayCommand]
     private void RemoveChosenFolder(ChosenFolder folder)
     {
-        chosenFolders.RemoveAll(path => string.Equals(path, folder.Path, StringComparison.OrdinalIgnoreCase));
+        chosenFolders.RemoveAll(path => Style.PathEquals(path, folder.Path));
         ShowChoices();
     }
 
@@ -549,7 +574,7 @@ public sealed partial class FlowViewModel : ModelViewModel
         var hostnames = Model.SnapshotsLoad == SnapshotsLoad.Loaded ? Model.Snapshots.Select(snapshot => snapshot.Hostname).ToList() : null;
         if (retention.MayDeleteResumedSnapshots(hostnames, Model.Config.Host))
         {
-            var confirmed = await DialogHost.ConfirmAsync(
+            var confirmed = await dialogs.ConfirmAsync(
                 Text.FlowDeleteOldSnapshotsTitle,
                 string.Format(CultureInfo.CurrentCulture, Text.FlowDeleteOldSnapshotsBody, retention.Summary),
                 Text.SettingsDeleteOldSnapshotsButton,

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 using FutoBackups.Core.Strings;
 using FutoBackups.ResticWrapper;
@@ -346,7 +347,7 @@ public sealed class SnapshotRetentionConverter : JsonConverter<SnapshotRetention
     {
         using var document = JsonDocument.ParseValue(ref reader);
         if (document.RootElement.TryGetProperty("keepAll", out var keepAll) && keepAll.ValueKind == JsonValueKind.True) return SnapshotRetention.KeepAll;
-        return new SnapshotRetention(document.RootElement.Deserialize<RetentionPolicy>(options)!);
+        return new SnapshotRetention(document.RootElement.Deserialize(PolicyType(options))!);
     }
 
     public override void Write(Utf8JsonWriter writer, SnapshotRetention value, JsonSerializerOptions options)
@@ -359,8 +360,10 @@ public sealed class SnapshotRetentionConverter : JsonConverter<SnapshotRetention
             return;
         }
 
-        JsonSerializer.Serialize(writer, value.Policy, options);
+        JsonSerializer.Serialize(writer, value.Policy, PolicyType(options));
     }
+
+    private static JsonTypeInfo<RetentionPolicy> PolicyType(JsonSerializerOptions options) => options.GetTypeInfo<RetentionPolicy>();
 }
 
 public enum RetentionPreset

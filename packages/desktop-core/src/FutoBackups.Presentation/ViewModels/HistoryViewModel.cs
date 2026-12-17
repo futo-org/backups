@@ -5,20 +5,15 @@ using CommunityToolkit.Mvvm.Input;
 
 using FutoBackups.Core;
 using FutoBackups.Core.Models;
+using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Util;
-using FutoBackups.Pages.History;
-using FutoBackups.Pages.Overview;
-using FutoBackups.Platform;
 using FutoBackups.ResticWrapper;
 
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-
-namespace FutoBackups.ViewModels;
+namespace FutoBackups.Presentation.ViewModels;
 
 public sealed record SnapshotItem(Snapshot Snapshot, bool IsLatest, bool IsFirstInDay, BackupWarnings? Warnings, bool CanRestore)
 {
@@ -43,8 +38,6 @@ public sealed record SnapshotItem(Snapshot Snapshot, bool IsLatest, bool IsFirst
     public string WarningsText => Warnings?.Total == 1 ? Text.HistoryOneWarning : string.Format(CultureInfo.CurrentCulture, Text.HistoryWarnings, Warnings?.Total);
 
     public string ShortId => Snapshot.ShortId;
-
-    public Thickness Divider => IsFirstInDay ? new Thickness(0) : new Thickness(0, 1, 0, 0);
 }
 
 public sealed record SnapshotDay(string Title, IReadOnlyList<SnapshotItem> Snapshots)
@@ -54,7 +47,7 @@ public sealed record SnapshotDay(string Title, IReadOnlyList<SnapshotItem> Snaps
     public override int GetHashCode() => HashCode.Combine(Title, Snapshots.Count);
 }
 
-public sealed record RunItem(string Title, string Detail, string Glyph, bool IsRunning, string? SupportLog = null, string? SupportCode = null)
+public sealed record RunItem(string Title, string Detail, StatusIcon Icon, bool IsRunning, string? SupportLog = null, string? SupportCode = null)
 {
     public bool HasSupportLog => SupportLog is not null && File.Exists(SupportLog);
 
@@ -65,19 +58,19 @@ public sealed record RunItem(string Title, string Detail, string Glyph, bool IsR
     public static RunItem From(RunEntry run) => new(
         run.Title,
         string.Join(" · ", new[] { Format.Absolute(run.StartedAt), RunHistory.DurationText(run.Duration), run.Message }.OfType<string>()),
-        run.Kind == RunKind.Restore ? Icons.Download : run.Status switch
+        run.Kind == RunKind.Restore ? StatusIcon.Download : run.Status switch
         {
-            BackupStatus.Complete => Icons.CheckMark,
-            BackupStatus.Warn => Icons.Warning,
-            BackupStatus.Failed => Icons.Cancel,
-            _ => Icons.Pause,
+            BackupStatus.Complete => StatusIcon.Check,
+            BackupStatus.Warn => StatusIcon.Warning,
+            BackupStatus.Failed => StatusIcon.Cross,
+            _ => StatusIcon.Pause,
         },
         false,
         run.SupportLog,
         run.SupportCode);
 }
 
-public sealed partial class HistoryViewModel(AppModel model) : ModelViewModel(model)
+public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, IDialogs dialogs, IFileReveal files) : ModelViewModel(model)
 {
     private bool awaitingRestore;
     private DateTimeOffset? activitySeenAt;
@@ -89,7 +82,7 @@ public sealed partial class HistoryViewModel(AppModel model) : ModelViewModel(mo
     public partial string RestoreResultMessage { get; private set; } = string.Empty;
 
     [ObservableProperty]
-    public partial InfoBarSeverity RestoreResultSeverity { get; private set; }
+    public partial StatusTint RestoreResultTint { get; private set; }
 
     [ObservableProperty]
     public partial bool CanRevealRestored { get; private set; }
@@ -104,12 +97,12 @@ public sealed partial class HistoryViewModel(AppModel model) : ModelViewModel(mo
         awaitingRestore = false;
         if (Model.Config.Runs is not [{ Kind: RunKind.Restore } run, ..]) return;
         CanRevealRestored = Model.RestoredFolders.Count > 0;
-        RestoreResultSeverity = run.Status switch
+        RestoreResultTint = run.Status switch
         {
-            BackupStatus.Complete => InfoBarSeverity.Success,
-            BackupStatus.Cancelled => InfoBarSeverity.Informational,
-            BackupStatus.Failed => InfoBarSeverity.Error,
-            _ => InfoBarSeverity.Warning,
+            BackupStatus.Complete => StatusTint.Success,
+            BackupStatus.Cancelled => StatusTint.Neutral,
+            BackupStatus.Failed => StatusTint.Critical,
+            _ => StatusTint.Caution,
         };
         RestoreResultTitle = run.Title;
         RestoreResultMessage = CanRevealRestored ? string.Join(", ", Model.RestoredFolders) : run.Message ?? string.Empty;
@@ -124,14 +117,14 @@ public sealed partial class HistoryViewModel(AppModel model) : ModelViewModel(mo
     {
         if (Model.RestoredFolders is [{ } folder, ..])
         {
-            await FileExplorer.RevealAsync(folder);
+            await files.RevealAsync(folder);
         }
     }
 
     [RelayCommand]
     private async Task SaveSupportLogAsync(string source)
     {
-        var target = await Pickers.PickSaveFileAsync(App.Window!, Path.GetFileName(source), Text.HistorySupportLogFileType, ".ndjson");
+        var target = await pickers.PickSaveFileAsync(Path.GetFileName(source), Text.HistorySupportLogFileType, ".ndjson");
         if (target is null) return;
         try
         {
@@ -144,23 +137,21 @@ public sealed partial class HistoryViewModel(AppModel model) : ModelViewModel(mo
     }
 
     [RelayCommand]
-    private static async Task ShowWarningsAsync(SnapshotItem item)
+    private async Task ShowWarningsAsync(SnapshotItem item)
     {
         if (item.Warnings is { } warnings)
         {
-            await DialogHost.ShowAsync(new WarningsDialog(warnings));
+            await dialogs.ShowWarningsAsync(warnings);
         }
     }
 
     [RelayCommand]
     private async Task BrowseAsync(SnapshotItem item)
     {
-        var browser = new SnapshotBrowser(item.Snapshot, Model);
-        var result = await DialogHost.ShowAsync(browser);
-        if (result != ContentDialogResult.Primary) return;
+        if (await dialogs.BrowseSnapshotAsync(item.Snapshot) is not { } selection) return;
         var target = await PickTargetAsync();
         if (target is null) return;
-        Model.RestoreSelection(item.Snapshot, browser.ViewModel.SelectedEntries, target);
+        Model.RestoreSelection(item.Snapshot, selection, target);
     }
 
     [RelayCommand]
@@ -173,7 +164,7 @@ public sealed partial class HistoryViewModel(AppModel model) : ModelViewModel(mo
 
     private async Task<string?> PickTargetAsync()
     {
-        var path = await Pickers.PickFolderAsync(App.Window!, Text.HistoryRestoreHere, Pickers.DownloadsFolder);
+        var path = await pickers.PickFolderAsync(Text.HistoryRestoreHere, StandardFolder.Downloads);
         if (path is null) return null;
         IsRestoreResultOpen = false;
         awaitingRestore = true;
@@ -217,7 +208,7 @@ public sealed partial class HistoryViewModel(AppModel model) : ModelViewModel(mo
         {
             var finished = RunHistory.Filtered(Model.Config.Runs, RunFilters[runFilterIndex], runQuery).Select(RunItem.From);
             var running = Model.Activity is { } activity && runFilterIndex == 0
-                ? [new RunItem(App.Status.StatusTitle, string.Format(CultureInfo.CurrentCulture, Text.HistoryStarted, Format.Relative(Model.Config.ActiveRunStartedAt ?? Model.RestoreStartedAt ?? activitySeenAt ?? DateTimeOffset.Now)), activity == ActivityPhase.Restoring ? Icons.Download : Icons.Upload, true)]
+                ? [new RunItem(Model.Status.Title, string.Format(CultureInfo.CurrentCulture, Text.HistoryStarted, Format.Relative(Model.Config.ActiveRunStartedAt ?? Model.RestoreStartedAt ?? activitySeenAt ?? DateTimeOffset.Now)), activity == ActivityPhase.Restoring ? StatusIcon.Download : StatusIcon.Upload, true)]
                 : Array.Empty<RunItem>();
             return running.Concat(finished).ToList();
         }

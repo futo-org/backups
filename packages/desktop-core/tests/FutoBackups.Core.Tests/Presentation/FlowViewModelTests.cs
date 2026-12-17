@@ -1,0 +1,148 @@
+using FutoBackups.Core.Onboarding;
+using FutoBackups.Core.Strings;
+using FutoBackups.Core.Tests.Models;
+using FutoBackups.Presentation.ViewModels;
+using FutoBackups.ResticWrapper;
+
+namespace FutoBackups.Core.Tests.Presentation;
+
+public sealed class FlowViewModelTests : IDisposable
+{
+    private readonly string home = Directory.CreateTempSubdirectory("futo-flow-").FullName;
+    private readonly FakePickers pickers = new();
+    private readonly FakeDialogs dialogs = new();
+    private readonly FakeFiles files = new();
+    private readonly FakeUpdater updater = new();
+    private readonly FakeShell shell = new();
+
+    public void Dispose() => Directory.Delete(home, true);
+
+    private FlowViewModel Flow(AppWorld world, PathStyle style, string? userFolder = null) =>
+        new(world.Model(), new FakeKnownFolders(userFolder ?? home, style), pickers, dialogs, files, files, updater, shell);
+
+    private async Task<FlowViewModel> SignedInFlowAsync(AppWorld world, PathStyle style)
+    {
+        var model = world.Model();
+        await model.StartAsync();
+        return new FlowViewModel(model, new FakeKnownFolders(home, style), pickers, dialogs, files, files, updater, shell);
+    }
+
+    [Fact]
+    public async Task OnboardingMeasuresTheChosenFoldersOnThisSystem()
+    {
+        var documents = Directory.CreateDirectory(Path.Combine(home, nameof(StandardFolder.Documents))).FullName;
+        await File.WriteAllBytesAsync(Path.Combine(documents, "notes.txt"), new byte[10], TestContext.Current.CancellationToken);
+        var world = new AppWorld();
+        world.Platform.Desktop = DesktopPlatform.Current;
+        var model = world.Model();
+        model.UpdateConfig(config => config with { Folders = [], OnboardingCompletedAt = null });
+        await model.StartAsync();
+
+        using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Current), pickers, dialogs, files, files, updater, shell);
+        var calculating = new FolderSize.Calculating().Text;
+        for (var attempt = 0; attempt < 200 && flow.ChosenFolders.Any(folder => folder.SizeText == calculating); attempt++)
+        {
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+        }
+
+        var chosen = Assert.Single(flow.ChosenFolders);
+        Assert.True(flow.IsFoldersStep);
+        Assert.Equal((nameof(StandardFolder.Documents), documents, new FolderSize.Bytes(10).Text), (chosen.Name, chosen.Path, chosen.SizeText));
+    }
+
+    [Fact]
+    public async Task MeasuredSizesReachTheViewOnlyThroughThePlatformsThread()
+    {
+        foreach (var (folder, bytes) in new[] { (StandardFolder.Documents, 10), (StandardFolder.Desktop, 20) })
+        {
+            var path = Directory.CreateDirectory(Path.Combine(home, folder.ToString())).FullName;
+            await File.WriteAllBytesAsync(Path.Combine(path, "file.bin"), new byte[bytes], TestContext.Current.CancellationToken);
+        }
+
+        var world = new AppWorld();
+        world.Platform.Desktop = DesktopPlatform.Current;
+        var model = world.Model();
+        model.UpdateConfig(config => config with { Folders = [], OnboardingCompletedAt = null });
+        await model.StartAsync();
+        var posted = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+        world.Platform.Posted = posted;
+
+        using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Current), pickers, dialogs, files, files, updater, shell);
+        for (var attempt = 0; attempt < 200 && posted.Count < 2; attempt++)
+        {
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+        }
+
+        var calculating = new FolderSize.Calculating().Text;
+        Assert.All(flow.ChosenFolders, folder => Assert.Equal(calculating, folder.SizeText));
+        while (posted.TryDequeue(out var action))
+        {
+            action();
+        }
+
+        Assert.Equal([new FolderSize.Bytes(10).Text, new FolderSize.Bytes(20).Text], flow.ChosenFolders.Select(folder => folder.SizeText));
+    }
+
+    [Theory]
+    [InlineData("windows", @"C:\Data", @"c:\data", 1)]
+    [InlineData("unix", "/data", "/Data", 2)]
+    public async Task AnotherFolderIsAddedOnceMatchingTheSystemsCaseRules(string style, string first, string second, int count)
+    {
+        var world = new AppWorld();
+        world.Platform.Desktop = style == "windows" ? DesktopPlatform.Windows : DesktopPlatform.Linux;
+        using var flow = await SignedInFlowAsync(world, world.Platform.Desktop.PathStyle);
+        var before = flow.ChosenFolders.Count;
+        pickers.Results.Enqueue(first);
+        pickers.Results.Enqueue(second);
+
+        await flow.ChooseOtherFoldersCommand.ExecuteAsync(null);
+        await flow.ChooseOtherFoldersCommand.ExecuteAsync(null);
+
+        Assert.Equal(before + count, flow.ChosenFolders.Count);
+        Assert.Equal(["folder", "folder"], pickers.Requests);
+    }
+
+    [Fact]
+    public async Task TheUserFolderIsNamedAsTheWholeUserFolder()
+    {
+        var world = new AppWorld();
+        using var flow = await SignedInFlowAsync(world, PathStyle.Windows);
+        pickers.Results.Enqueue(home);
+
+        await flow.ChooseOtherFoldersCommand.ExecuteAsync(null);
+
+        Assert.Equal(Text.FlowEntireUserFolder, flow.ChosenFolders[^1].Name);
+    }
+
+    [Fact]
+    public void QuittingAsksTheShellAndUpdateChoicesFollowTheUpdater()
+    {
+        updater.IsAvailable = false;
+        using var flow = Flow(new AppWorld(), PathStyle.Windows);
+
+        flow.QuitCommand.Execute(null);
+
+        Assert.Equal(["quit"], shell.Calls);
+        Assert.False(flow.UpdatesAvailable);
+    }
+
+    [Fact]
+    public async Task FinishingWithARetentionThatDeletesResumedSnapshotsAsksFirst()
+    {
+        var world = new AppWorld();
+        world.Engine.SnapshotList = [new Snapshot("snap-1", "snap-1", DateTimeOffset.Now, [@"C:\Data"], "test-pc", [], null, null, null)];
+        var model = world.Model();
+        model.UpdateConfig(config => config with { Folders = [], OnboardingCompletedAt = null });
+        await model.StartAsync();
+        dialogs.Confirms = false;
+        using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Windows), pickers, dialogs, files, files, updater, shell);
+        pickers.Results.Enqueue(@"C:\Data");
+        await flow.ChooseOtherFoldersCommand.ExecuteAsync(null);
+        flow.RetentionIndex = 0;
+
+        await flow.FinishLaterCommand.ExecuteAsync(null);
+
+        Assert.Single(dialogs.Shown);
+        Assert.True(model.NeedsOnboarding);
+    }
+}

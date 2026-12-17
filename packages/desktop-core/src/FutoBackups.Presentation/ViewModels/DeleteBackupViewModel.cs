@@ -5,11 +5,10 @@ using CommunityToolkit.Mvvm.Input;
 
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Strings;
-using FutoBackups.Platform;
 
-namespace FutoBackups.ViewModels;
+namespace FutoBackups.Presentation.ViewModels;
 
-public sealed partial class DeleteBackupViewModel(AppModel model) : ModelViewModel(model)
+public sealed partial class DeleteBackupViewModel(AppModel model, IBrowser browser) : ModelViewModel(model)
 {
     private BackupDeletionState State => Model.BackupDeletion;
 
@@ -110,7 +109,7 @@ public sealed partial class DeleteBackupViewModel(AppModel model) : ModelViewMod
         switch (State)
         {
             case BackupDeletionState.ConfirmingInBrowser confirming:
-                FileExplorer.OpenUrl(confirming.Url);
+                browser.Open(confirming.Url);
                 break;
             case BackupDeletionState.PcStillLinked or BackupDeletionState.Failed:
                 Model.DismissBackupDeletion();

@@ -1,0 +1,391 @@
+using System.ComponentModel;
+using System.Globalization;
+
+using FutoBackups.Core.Api;
+using FutoBackups.Core.Engine;
+using FutoBackups.Core.Models;
+using FutoBackups.Core.Restic;
+using FutoBackups.Core.State;
+using FutoBackups.Core.Status;
+using FutoBackups.Core.Support;
+using FutoBackups.ResticWrapper;
+using FutoBackups.YuccaApi;
+
+namespace FutoBackups.Core.Tests.Models;
+
+internal sealed class FakeEngine : IBackupEngine
+{
+    public Func<CancellationToken, Task<RunRecord>> Backup { get; set; } = _ => Task.FromResult(new RunRecord { Status = BackupStatus.Complete });
+
+    public Func<Task<IReadOnlyList<string>>> Restore { get; set; } = () => Task.FromResult<IReadOnlyList<string>>([]);
+
+    public Func<Task<KeyRotationOutcome>> ChangeKey { get; set; } = () => Task.FromResult(KeyRotationOutcome.Complete);
+
+    public int KeyChanges { get; private set; }
+
+    public bool IsRunning => false;
+
+    public string MasterKey() => EngineFixture.MasterKey;
+
+    public string? StoredKey { get; set; } = EngineFixture.MasterKey;
+
+    public string? StoredMasterKey() => StoredKey;
+
+    public void ImportMasterKey(string input) => throw new NotSupportedException();
+
+    public int SetUps { get; private set; }
+
+    public Func<Task<RepositorySetup>> SetUp { get; set; } =
+        () => Task.FromException<RepositorySetup>(new HttpRequestException("server error", null, System.Net.HttpStatusCode.InternalServerError));
+
+    public TaskCompletionSource KeyCheckStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public TaskCompletionSource KeyCheckReleased { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private bool checkingKey;
+
+    public Task<RepositorySetup> SetUpRepositoryAsync(AppConfig config, bool offeringExisting, CancellationToken cancellation = default)
+    {
+        SetUps++;
+        return SetUp();
+    }
+
+    public ISupportLogSink? Support { get; private set; }
+
+    public Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default)
+    {
+        Support = support;
+        support?.Add("stdout", "backup", @"open C:\Users\test\Documents\taxes.pdf");
+        return Backup(cancellation);
+    }
+
+    public IReadOnlyList<Snapshot> SnapshotList { get; set; } = [];
+
+    public Task<IReadOnlyList<Snapshot>> SnapshotsAsync(AppConfig config, CancellationToken cancellation = default) => Task.FromResult(SnapshotList);
+
+    public Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(AppConfig config, string snapshotId, string path, CancellationToken cancellation = default) => throw new NotSupportedException();
+
+    public List<(string SnapshotId, IReadOnlyList<RestoreItem> Items)> FolderRestores { get; } = [];
+
+    public List<(string SnapshotId, IReadOnlyList<SnapshotEntry> Selection, string Target)> SelectionRestores { get; } = [];
+
+    public Task<IReadOnlyList<string>> RestoreAsync(AppConfig config, string snapshotId, IReadOnlyList<RestoreItem> items, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default)
+    {
+        FolderRestores.Add((snapshotId, items));
+        return Restoring(support);
+    }
+
+    public Task<IReadOnlyList<string>> RestoreAsync(AppConfig config, string snapshotId, IReadOnlyList<SnapshotEntry> selection, string target, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default)
+    {
+        SelectionRestores.Add((snapshotId, selection, target));
+        return Restoring(support);
+    }
+
+    private Task<IReadOnlyList<string>> Restoring(ISupportLogSink? support)
+    {
+        Support = support;
+        support?.Add("stdout", "restore", @"restored C:\Users\test\Documents\taxes.pdf");
+        return Restore();
+    }
+
+    public Task<IReadOnlyList<RemoteRepository>> RepositoriesOfThisTypeAsync(AppConfig config, CancellationToken cancellation = default) => throw new NotSupportedException();
+
+    public Task<IReadOnlyList<RemoteRepository>> OtherRepositoriesAsync(AppConfig config, CancellationToken cancellation = default) => throw new NotSupportedException();
+
+    public Func<string, string, bool>? KeyOpens { get; set; }
+
+    public TaskCompletionSource KeyChecksDone { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public Func<string, CancellationToken, Task<ExistingBackupUnlock>>? Unlock { get; set; }
+
+    public Task<ExistingBackupUnlock> UnlockExistingRepositoryAsync(string repositoryId, string key, bool isStored, AppConfig config, CancellationToken cancellation = default)
+    {
+        if (Unlock is { } unlock) return unlock(key, cancellation);
+        if (KeyOpens is { } opens) return Task.FromResult(opens(repositoryId, key) ? ExistingBackupUnlock.Unlocked : ExistingBackupUnlock.WrongKey);
+        return checkingKey ? throw new EngineException(EngineError.Busy) : Task.FromResult(ExistingBackupUnlock.Unlocked);
+    }
+
+    public async Task CheckKeyAsync(string key, IReadOnlyList<string> repositoryIds, AppConfig config, Action<string, StoredKeyCheck> onCheck, CancellationToken cancellation = default)
+    {
+        if (KeyOpens is { } opens)
+        {
+            foreach (var id in repositoryIds)
+            {
+                onCheck(id, opens(id, key) ? StoredKeyCheck.Opens : StoredKeyCheck.DoesNotOpen);
+            }
+
+            if (key != EngineFixture.MasterKey)
+            {
+                KeyChecksDone.TrySetResult();
+            }
+
+            return;
+        }
+
+        checkingKey = true;
+        KeyCheckStarted.TrySetResult();
+        try
+        {
+            await Task.Delay(Timeout.Infinite, cancellation);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        await KeyCheckReleased.Task;
+        checkingKey = false;
+    }
+
+    public Task<KeyRotationOutcome> ChangeMasterKeyAsync(string input, AppConfig config, CancellationToken cancellation = default)
+    {
+        KeyChanges++;
+        return ChangeKey();
+    }
+
+    public Task<bool> FinishPendingKeyRotationAsync(AppConfig config, CancellationToken cancellation = default) => Task.FromResult(false);
+
+    public long? LocalSize { get; set; }
+
+    public Task<long?> RepositorySizeAsync(AppConfig config, CancellationToken cancellation = default) => Task.FromResult(LocalSize);
+
+    public Task UpdateThrottleAsync(Throttle throttle) => Task.CompletedTask;
+
+    public List<AppConfig> ScheduleReports { get; } = [];
+
+    public TaskCompletionSource? HoldScheduleReports { get; set; }
+
+    public async Task ReportScheduleAsync(AppConfig config, TimeZoneInfo zone, CancellationToken cancellation = default)
+    {
+        ScheduleReports.Add(config);
+        if (HoldScheduleReports is { } hold) await hold.Task;
+    }
+}
+
+internal sealed class FakeAccount(ISecretStore secrets) : IAccountService, IAccountApi
+{
+    public Func<Task<IReadOnlyList<RemoteRepository>>> Repositories { get; set; } =
+        () => Task.FromResult<IReadOnlyList<RemoteRepository>>([new RemoteRepository(AppWorld.RepositoryId, "test-pc", false, "connection-1")]);
+
+    public ISecretStore Secrets { get; } = secrets;
+
+    public Task<ServerInfo> ResolveAsync(Uri server, CancellationToken cancellation = default) => Task.FromResult(new ServerInfo(new Uri("https://api.example/")));
+
+    public Task<DeviceAuthorization> StartDeviceAuthorizationAsync(Uri server, CancellationToken cancellation = default) =>
+        Task.FromResult(new DeviceAuthorization("device", "BXKR-TQLM", "https://futo.cloud/device", null, 900, 5));
+
+    public Task<string> WaitForTokenAsync(Uri server, DeviceAuthorization authorization, string connectionName, CancellationToken cancellation = default) => Task.FromResult("token");
+
+    public Task OpenBrowserAsync(Uri url) => Task.CompletedTask;
+
+    public Func<Task<AuthInfo>> Me { get; set; } = () => Task.FromResult(new AuthInfo("user-1", "Sam", "sam@example.com", "connection-1"));
+
+    public Task<AuthInfo> MeAsync(CancellationToken cancellation = default) => Me();
+
+    public Func<Task> Logout { get; set; } = () => Task.CompletedTask;
+
+    public Task LogoutAsync(CancellationToken cancellation = default) => Logout();
+
+    public Task<IReadOnlyList<RemoteRepository>> ListRepositoriesAsync(CancellationToken cancellation = default) => Repositories();
+
+    public List<(string Action, string RepositoryId)> Tickets { get; } = [];
+
+    public List<(string? Name, bool? Worm)> Updates { get; } = [];
+
+    public Func<RemoteRepository, Task<RemoteRepository>> UpdateReply { get; set; } = Task.FromResult;
+
+    public Task<RemoteRepository> UpdateRepositoryAsync(string repositoryId, string? name = null, bool? worm = null, CancellationToken cancellation = default)
+    {
+        Updates.Add((name, worm));
+        return UpdateReply(new RemoteRepository(repositoryId, name ?? "test-pc", worm ?? false, "connection-1"));
+    }
+
+    public Task<Uri> CreateTicketAsync(string action, string repositoryId, CancellationToken cancellation = default)
+    {
+        Tickets.Add((action, repositoryId));
+        return Task.FromResult(new Uri("https://futo.cloud/ticket"));
+    }
+
+    public Task DeleteConnectionAsync(string id, CancellationToken cancellation = default) => throw new NotSupportedException();
+
+    public List<string> SupportBatches { get; } = [];
+
+    public Func<Task<int>> BatchReply { get; set; } = () => Task.FromResult(200);
+
+    public TaskCompletionSource FinalBatchSent { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public Task<SupportSession> CreateSupportSessionAsync(string jobId, string jobName, bool includesPaths, string clientVersion, CancellationToken cancellation = default) =>
+        Task.FromResult(new SupportSession("session-1", "stream-token", "https://logs.example/batches", DateTimeOffset.Now.AddHours(1)));
+
+    public Task<SupportSession> RefreshSupportSessionAsync(string sessionId, CancellationToken cancellation = default) => CreateSupportSessionAsync(sessionId, "backup", false, "0", cancellation);
+
+    public Task<int> SendSupportBatchAsync(Uri url, string token, byte[] gzippedLines, int sequence, int droppedLines, bool final, CancellationToken cancellation = default)
+    {
+        using var input = new System.IO.Compression.GZipStream(new MemoryStream(gzippedLines), System.IO.Compression.CompressionMode.Decompress);
+        using var reader = new StreamReader(input);
+        SupportBatches.Add(reader.ReadToEnd());
+        if (final)
+        {
+            FinalBatchSent.TrySetResult();
+        }
+
+        return BatchReply();
+    }
+
+    public List<StructuredLog> Logs { get; } = [];
+
+    public bool FailsLogs { get; set; }
+
+    public Task SubmitStructuredLogAsync(StructuredLog log, CancellationToken cancellation = default)
+    {
+        if (FailsLogs) return Task.FromException(new HttpRequestException("offline"));
+        Logs.Add(log);
+        return Task.CompletedTask;
+    }
+
+    public List<string?> AnnouncementTokens { get; } = [];
+
+    public List<Uri> AnnouncementServers { get; } = [];
+
+    public Func<string?, Task<IReadOnlyList<Announcement>>> AnnouncementsFor { get; set; } = _ => Task.FromResult<IReadOnlyList<Announcement>>([]);
+
+    private string? token;
+
+    private Uri? server;
+
+    public Task<IAccountApi> ClientAsync(Uri server, string? token, CancellationToken cancellation = default)
+    {
+        this.token = token;
+        this.server = server;
+        return Task.FromResult<IAccountApi>(this);
+    }
+
+    public Task<IReadOnlyList<Announcement>> ListAnnouncementsAsync(CancellationToken cancellation = default)
+    {
+        AnnouncementTokens.Add(token);
+        if (server is not null)
+        {
+            AnnouncementServers.Add(server);
+        }
+
+        return AnnouncementsFor(token);
+    }
+}
+
+internal sealed class FakePlatform : IPlatform
+{
+    public OwnerCheck Owner { get; set; } = OwnerCheck.Confirmed;
+
+    public DesktopPlatform Desktop { get; set; } = DesktopPlatform.Windows;
+
+    public string ComputerName => "test-pc";
+
+    public string Home { get; set; } = @"C:\Users\test";
+
+    public string AppVersion => "0.0.0";
+
+    public bool AllowsServerSelection { get; set; } = true;
+
+    public bool LaunchAtLogin { get; set; }
+
+    public System.Collections.Concurrent.ConcurrentQueue<Action>? Posted { get; set; }
+
+    public void Post(Action action)
+    {
+        if (Posted is { } queue)
+        {
+            queue.Enqueue(action);
+            return;
+        }
+
+        action();
+    }
+
+    public Task OpenAsync(Uri url) => Task.CompletedTask;
+
+    public List<FailureNotice> Notices { get; } = [];
+
+    public void ShowFailureNotification(FailureNotice notice) => Notices.Add(notice);
+
+    public void WithdrawFailureNotifications()
+    {
+    }
+
+    public int OwnerChecks { get; private set; }
+
+    public Task<OwnerCheck> ConfirmOwnerAsync(string reason)
+    {
+        OwnerChecks++;
+        return Task.FromResult(Owner);
+    }
+
+    public MachineState MachineNow { get; set; } = new(true, true, false, true, []);
+
+    public int AwakeHolds { get; private set; }
+
+    public int Probes { get; private set; }
+
+    public MachineState Machine()
+    {
+        Probes++;
+        return MachineNow;
+    }
+
+    public IDisposable KeepAwake()
+    {
+        AwakeHolds++;
+        return new Hold(this);
+    }
+
+    public event Action? MachineChanged;
+
+    public void ChangeMachine(MachineState machine)
+    {
+        MachineNow = machine;
+        MachineChanged?.Invoke();
+    }
+
+    private sealed class Hold(FakePlatform owner) : IDisposable
+    {
+        public void Dispose() => owner.AwakeHolds--;
+    }
+}
+
+internal sealed class AppWorld
+{
+    public const string RepositoryId = "repo-1";
+
+    private readonly string directory = Directory.CreateTempSubdirectory("futo-app-").FullName;
+
+    public FakeEngine Engine { get; } = new();
+
+    public FakeAccount Account { get; }
+
+    public FakePlatform Platform { get; } = new();
+
+    public AppWorld(Func<ISecretStore, ISecretStore>? wrapSecrets = null, Uri? server = null, bool withRepository = true)
+    {
+        ISecretStore secrets = new InMemorySecretStore(new() { [SecretKey.AccessToken] = "token", [SecretKey.MasterKey] = EngineFixture.MasterKey });
+        Account = new FakeAccount(wrapSecrets?.Invoke(secrets) ?? secrets);
+        new ConfigStore(ConfigFile).Save(AppConfig.Defaults("test-pc", @"C:\Users\test", DesktopPlatform.Windows) with
+        {
+            ServerUrl = server ?? AppConfig.ProductionServerUrl,
+            RepositoryId = withRepository ? RepositoryId : null,
+            Folders = [@"C:\Users\test\Documents"],
+            RecoveryKeyConfirmedAt = DateTimeOffset.Parse("2026-11-01T00:00:00Z", CultureInfo.InvariantCulture),
+            TelemetryConsentedAt = DateTimeOffset.Parse("2026-11-01T00:00:00Z", CultureInfo.InvariantCulture),
+            OnboardingCompletedAt = DateTimeOffset.Parse("2026-11-01T00:00:00Z", CultureInfo.InvariantCulture),
+        });
+    }
+
+    public string ConfigFile => Path.Combine(directory, "config.json");
+
+    public AppModel Model(string? missingHelper = null) => new(missingHelper is null ? Engine : null, Account, new ConfigStore(ConfigFile), new LocalFiles(ConfigFile, Path.Combine(directory, "Cache")), Platform, missingHelper);
+
+    public async Task<AppModel> SignedInAsync()
+    {
+        var model = Model();
+        await model.StartAsync();
+        Assert.True(model.SignedIn);
+        return model;
+    }
+}

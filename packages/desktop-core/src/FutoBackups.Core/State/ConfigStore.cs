@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 using FutoBackups.Core.Strings;
 
@@ -11,8 +12,17 @@ public sealed class ConfigStore(string filePath)
     {
         WriteIndented = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        Converters =
+        {
+            new JsonStringEnumConverter<ScheduleKind>(JsonNamingPolicy.CamelCase),
+            new JsonStringEnumConverter<DayOfWeek>(JsonNamingPolicy.CamelCase),
+            new JsonStringEnumConverter<BackupStatus>(JsonNamingPolicy.CamelCase),
+            new JsonStringEnumConverter<RunKind>(JsonNamingPolicy.CamelCase),
+        },
+        TypeInfoResolver = ConfigJsonContext.Default,
     };
+
+    private static JsonTypeInfo<AppConfig> ConfigType => JsonOptions.GetTypeInfo<AppConfig>();
 
     public string FilePath { get; } = filePath;
 
@@ -21,7 +31,7 @@ public sealed class ConfigStore(string filePath)
     public AppConfig Load(string defaultHost, string home, DesktopPlatform platform)
     {
         if (!File.Exists(FilePath)) return AppConfig.Defaults(defaultHost, home, platform);
-        return JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(FilePath), JsonOptions)
+        return JsonSerializer.Deserialize(File.ReadAllText(FilePath), ConfigType)
             ?? throw new JsonException(Text.ErrorConfigFileEmpty);
     }
 
@@ -37,7 +47,7 @@ public sealed class ConfigStore(string filePath)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
         var temporary = FilePath + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(config, JsonOptions));
+        File.WriteAllText(temporary, JsonSerializer.Serialize(config, ConfigType));
         File.Move(temporary, FilePath, true);
     }
 }

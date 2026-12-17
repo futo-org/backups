@@ -1,8 +1,8 @@
 # AGENTS.md — packages/desktop-core
 
 The .NET engine shared by the FUTO Backups desktop apps: backup, restore, key rotation and deletion orchestration,
-app state and flows (AppModel), the restic wrapper and the yucca-api client. `packages/windows-app` builds its WinUI
-front end on it. It mirrors `packages/macos-app`'s BackupsCore.
+app state and flows (AppModel), the view models every front end binds to, the restic wrapper and the yucca-api client.
+`packages/windows-app` builds its WinUI front end on it. It mirrors `packages/macos-app`'s BackupsCore.
 
 ## Zero comments
 
@@ -34,6 +34,7 @@ src/FutoBackups.Core/          library, all logic, fully unit-tested, no UI
   Models/                      AppModel: app state and flows, the port of the macOS AppModel
   Strings/Text.resx            every interface string
   DesktopPlatform.cs           what differs between desktop platforms: connection type, paths, default exclusions, helpers
+src/FutoBackups.Presentation/  view models every front end binds to, the services they ask the front end for, and --mock
 src/FutoBackups.ResticWrapper/ builders for the restic commands the app runs, the process runner, restic's JSON output, path styles
 src/FutoBackups.YuccaApi/      yucca-api client generated from the OpenAPI spec (mise run core:api), server discovery, device sign-in polling
 src/FutoBackups.UpdateSigning/ update feed signatures
@@ -46,7 +47,12 @@ Helpers.targets                builds restic (root restic:install task) and rest
 - `YuccaApiClient.g.cs` is generated: never edit it. After a yucca-api contract change, run `mise run core:api` (after
   `mise //packages/yucca-api:sync-openapi`) and commit the result.
 - Interface text matches the macOS app word for word, with only platform nouns changed and British spelling.
-- No UI framework types here. Front ends reach the platform through `IPlatform` and the other interfaces Core defines.
+- No UI framework types here. Front ends reach the platform through `IPlatform` and the other interfaces Core defines,
+  and give view models the Presentation services (`IDialogs`, `IPickers`, `IClipboard`, `IBrowser`, `IFileReveal`,
+  `IUpdater`, `IAppShell`) through their constructors.
+- Core, Presentation and ResticWrapper are `IsAotCompatible`: the Linux app publishes with Native AOT, so JSON goes through
+  source-generated contexts and reflection only through annotated members.
+- View models derive from `ModelViewModel`, which raises a change only for properties whose value changed.
 - Code only one platform can run lives in that platform's app; the restic-proxy channels (`NamedPipeChannel`,
   `SocketPairChannel`) are the exception, so the launcher stays shared. What differs between platforms is a
   `DesktopPlatform` value, paths through its `PathStyle`: take it from the owner (`IPlatform.Desktop`,

@@ -1,5 +1,6 @@
 using System.Collections;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Windows.Input;
 
@@ -7,8 +8,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 using FutoBackups.Core.Models;
 
-namespace FutoBackups.ViewModels;
+namespace FutoBackups.Presentation.ViewModels;
 
+[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)]
 public abstract class ModelViewModel : ObservableObject, IDisposable
 {
     private readonly List<INotifyPropertyChanged> sources = [];

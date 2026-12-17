@@ -4,7 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.State;
 
-namespace FutoBackups.ViewModels;
+namespace FutoBackups.Presentation.ViewModels;
 
 public sealed partial class ServerEditorViewModel(AppModel model) : ObservableObject
 {

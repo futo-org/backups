@@ -10,9 +10,7 @@ using FutoBackups.Core.Strings;
 using FutoBackups.Core.Util;
 using FutoBackups.ResticWrapper;
 
-using Microsoft.UI.Xaml.Controls;
-
-namespace FutoBackups.ViewModels;
+namespace FutoBackups.Presentation.ViewModels;
 
 public sealed partial class Crumb(string title, int depth, Action<int> open)
 {
@@ -30,9 +28,7 @@ public sealed partial class EntryRow(SnapshotEntry entry, bool showsPath, Snapsh
 
     public bool ShowsPath => showsPath;
 
-    public string DisplayPath => PathStyle.Windows.FromTreePath(entry.Path);
-
-    public string Glyph => entry.IsDirectory ? Icons.Folder : Icons.Document;
+    public string DisplayPath => browser.Style.FromTreePath(entry.Path);
 
     public string ModifiedText => entry.Modified is { } modified ? Format.Absolute(modified) : Text.RestoreNoValue;
 
@@ -97,6 +93,8 @@ public sealed partial class SnapshotBrowserViewModel : ObservableObject, IDispos
 
     public Snapshot Snapshot { get; }
 
+    internal PathStyle Style => model.Desktop.PathStyle;
+
     public string Subtitle => string.Format(CultureInfo.CurrentCulture, Text.RestorePickFiles, Format.Relative(Snapshot.Time, true));
 
     public IReadOnlyList<SnapshotEntry> SelectedEntries => selected.Values.ToList();
@@ -134,7 +132,7 @@ public sealed partial class SnapshotBrowserViewModel : ObservableObject, IDispos
 
     public bool CanRestore => HasSelection && model.CanRestore;
 
-    public ContentDialogButton DefaultButton => CanRestore ? ContentDialogButton.Primary : ContentDialogButton.None;
+    public DialogButton DefaultButton => CanRestore ? DialogButton.Primary : DialogButton.None;
 
     public string SelectionText => selected.Count switch
     {
@@ -251,7 +249,7 @@ public sealed partial class SnapshotBrowserViewModel : ObservableObject, IDispos
         IReadOnlyList<SnapshotEntry> entries;
         try
         {
-            entries = atRoot ? SnapshotListing.Roots(Snapshot.Paths, PathStyle.Windows) : await model.ListDirectoryAsync(Snapshot, trail[^1].Path, cancellation.Token);
+            entries = atRoot ? SnapshotListing.Roots(Snapshot.Paths, Style) : await model.ListDirectoryAsync(Snapshot, trail[^1].Path, cancellation.Token);
         }
         catch (Exception error) when (!cancellation.IsCancellationRequested)
         {

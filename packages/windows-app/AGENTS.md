@@ -24,12 +24,11 @@ reader would otherwise miss; these are rare. Re-read your diff and delete every 
 ## Layout
 
 ```
-src/FutoBackups/            WinUI app (thin; logic stays in packages/desktop-core)
-  ViewModels/               one view model per page, built on AppModel
-  Pages/, Controls/         XAML views
+src/FutoBackups/            WinUI app (thin; logic and view models stay in packages/desktop-core)
+  Pages/, Controls/         XAML views over the shared view models in FutoBackups.Presentation
   Platform/                 notifications, start at login, Windows Hello and password checks, pickers, Credential Manager,
-                            known folders, OneDrive placeholders, the update feed
-  Mock/                     simulated engine and account for --mock
+                            known folders, OneDrive placeholders, the update feed, and the Presentation services they back
+  Icons.cs, Converters.cs   glyphs, brushes, InfoBar severities and dialog buttons for the view models' neutral values
 tests/FutoBackups.Windows.Tests/  xUnit v3 tests of the Platform/ classes that need no WinUI, compiled from linked sources
 packaging/                  the update feed's public key
 scripts/                    release, signing, update keys, formatting
@@ -43,8 +42,9 @@ scripts/                    release, signing, update keys, formatting
   spelling.
 - Keyboard access everywhere, with accessible names on every control. No emoji or text glyphs as icons.
 - Icons are Segoe Fluent Icons glyphs, named once in `src/FutoBackups/Icons.cs` and bound by name (`{x:Bind i:Icons.CheckMark}`).
-  Core says what an icon means (`StatusIcon`), never which glyph draws it.
-- Pages and dialogs are XAML bound with `{x:Bind}` to view models; actions are `[RelayCommand]`s and dialogs are
-  `ContentDialog`s defined in XAML. View models derive from `ModelViewModel`, which raises a change only for properties
-  whose value changed. Code-behind keeps only what binding cannot do: window placement, gestures, drag and drop,
-  keyboard accelerators and keeping a dialog open.
+  View models say what an icon or colour means (`StatusIcon`, `StatusTint`, a state flag), never which glyph or brush
+  draws it; XAML maps the meaning with `{x:Bind i:Icons.ForStatus(...)}` or `{x:Bind i:Converters.TintBrush(...)}`.
+- Pages and dialogs are XAML bound with `{x:Bind}` to the view models in `packages/desktop-core/src/FutoBackups.Presentation`;
+  actions are `[RelayCommand]`s and dialogs are `ContentDialog`s defined in XAML. The app hands each view model its
+  Presentation services (`App.Dialogs`, `App.Pickers`, `App.Files`, `App.Browser`, `App.Shell`, `App.Updater`). Code-behind keeps only
+  what binding cannot do: window placement, gestures, drag and drop, keyboard accelerators and keeping a dialog open.

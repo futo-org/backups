@@ -1,16 +1,16 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
-namespace FutoBackups.ViewModels;
+namespace FutoBackups.Presentation.ViewModels;
 
 public sealed partial class TextSetting : ObservableObject
 {
     private readonly Func<string> read;
     private readonly Func<string, Task<string?>> write;
-    private readonly SemaphoreSlim applying = new(1, 1);
     private string committed;
     private string draft;
     private int pendingApplies;
+    private Task applying = Task.CompletedTask;
 
     public TextSetting(Func<string> read, Func<string, Task<string?>> write)
     {
@@ -55,9 +55,12 @@ public sealed partial class TextSetting : ObservableObject
     private async Task ApplyAsync()
     {
         pendingApplies++;
-        await applying.WaitAsync();
+        var previous = applying;
+        var done = new TaskCompletionSource();
+        applying = done.Task;
         try
         {
+            await previous;
             var submitted = draft;
             if (submitted == committed) return;
             var error = await write(submitted);
@@ -74,7 +77,7 @@ public sealed partial class TextSetting : ObservableObject
         }
         finally
         {
-            applying.Release();
+            done.SetResult();
             pendingApplies--;
         }
     }

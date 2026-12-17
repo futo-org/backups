@@ -15,143 +15,7 @@ namespace FutoBackups.Core.Tests.Models;
 
 public class AppModelTests
 {
-    private const string RepositoryId = "repo-1";
-
-    private sealed class Engine : IBackupEngine
-    {
-        public Func<CancellationToken, Task<RunRecord>> Backup { get; set; } = _ => Task.FromResult(new RunRecord { Status = BackupStatus.Complete });
-
-        public Func<Task<IReadOnlyList<string>>> Restore { get; set; } = () => Task.FromResult<IReadOnlyList<string>>([]);
-
-        public Func<Task<KeyRotationOutcome>> ChangeKey { get; set; } = () => Task.FromResult(KeyRotationOutcome.Complete);
-
-        public int KeyChanges { get; private set; }
-
-        public bool IsRunning => false;
-
-        public string MasterKey() => EngineFixture.MasterKey;
-
-        public string? StoredKey { get; set; } = EngineFixture.MasterKey;
-
-        public string? StoredMasterKey() => StoredKey;
-
-        public void ImportMasterKey(string input) => throw new NotSupportedException();
-
-        public int SetUps { get; private set; }
-
-        public Func<Task<RepositorySetup>> SetUp { get; set; } =
-            () => Task.FromException<RepositorySetup>(new HttpRequestException("server error", null, System.Net.HttpStatusCode.InternalServerError));
-
-        public TaskCompletionSource KeyCheckStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public TaskCompletionSource KeyCheckReleased { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        private bool checkingKey;
-
-        public Task<RepositorySetup> SetUpRepositoryAsync(AppConfig config, bool offeringExisting, CancellationToken cancellation = default)
-        {
-            SetUps++;
-            return SetUp();
-        }
-
-        public ISupportLogSink? Support { get; private set; }
-
-        public Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default)
-        {
-            Support = support;
-            support?.Add("stdout", "backup", @"open C:\Users\test\Documents\taxes.pdf");
-            return Backup(cancellation);
-        }
-
-        public IReadOnlyList<Snapshot> SnapshotList { get; set; } = [];
-
-        public Task<IReadOnlyList<Snapshot>> SnapshotsAsync(AppConfig config, CancellationToken cancellation = default) => Task.FromResult(SnapshotList);
-
-        public Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(AppConfig config, string snapshotId, string path, CancellationToken cancellation = default) => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<string>> RestoreAsync(AppConfig config, string snapshotId, IReadOnlyList<RestoreItem> items, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default) => Restoring(support);
-
-        public Task<IReadOnlyList<string>> RestoreAsync(AppConfig config, string snapshotId, IReadOnlyList<SnapshotEntry> selection, string target, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default) => Restoring(support);
-
-        private Task<IReadOnlyList<string>> Restoring(ISupportLogSink? support)
-        {
-            Support = support;
-            support?.Add("stdout", "restore", @"restored C:\Users\test\Documents\taxes.pdf");
-            return Restore();
-        }
-
-        public Task<IReadOnlyList<RemoteRepository>> RepositoriesOfThisTypeAsync(AppConfig config, CancellationToken cancellation = default) => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<RemoteRepository>> OtherRepositoriesAsync(AppConfig config, CancellationToken cancellation = default) => throw new NotSupportedException();
-
-        public Func<string, string, bool>? KeyOpens { get; set; }
-
-        public TaskCompletionSource KeyChecksDone { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public Func<string, CancellationToken, Task<ExistingBackupUnlock>>? Unlock { get; set; }
-
-        public Task<ExistingBackupUnlock> UnlockExistingRepositoryAsync(string repositoryId, string key, bool isStored, AppConfig config, CancellationToken cancellation = default)
-        {
-            if (Unlock is { } unlock) return unlock(key, cancellation);
-            if (KeyOpens is { } opens) return Task.FromResult(opens(repositoryId, key) ? ExistingBackupUnlock.Unlocked : ExistingBackupUnlock.WrongKey);
-            return checkingKey ? throw new EngineException(EngineError.Busy) : Task.FromResult(ExistingBackupUnlock.Unlocked);
-        }
-
-        public async Task CheckKeyAsync(string key, IReadOnlyList<string> repositoryIds, AppConfig config, Action<string, StoredKeyCheck> onCheck, CancellationToken cancellation = default)
-        {
-            if (KeyOpens is { } opens)
-            {
-                foreach (var id in repositoryIds)
-                {
-                    onCheck(id, opens(id, key) ? StoredKeyCheck.Opens : StoredKeyCheck.DoesNotOpen);
-                }
-
-                if (key != EngineFixture.MasterKey)
-                {
-                    KeyChecksDone.TrySetResult();
-                }
-
-                return;
-            }
-
-            checkingKey = true;
-            KeyCheckStarted.TrySetResult();
-            try
-            {
-                await Task.Delay(Timeout.Infinite, cancellation);
-            }
-            catch (OperationCanceledException)
-            {
-            }
-
-            await KeyCheckReleased.Task;
-            checkingKey = false;
-        }
-
-        public Task<KeyRotationOutcome> ChangeMasterKeyAsync(string input, AppConfig config, CancellationToken cancellation = default)
-        {
-            KeyChanges++;
-            return ChangeKey();
-        }
-
-        public Task<bool> FinishPendingKeyRotationAsync(AppConfig config, CancellationToken cancellation = default) => Task.FromResult(false);
-
-        public long? LocalSize { get; set; }
-
-        public Task<long?> RepositorySizeAsync(AppConfig config, CancellationToken cancellation = default) => Task.FromResult(LocalSize);
-
-        public Task UpdateThrottleAsync(Throttle throttle) => Task.CompletedTask;
-
-        public List<AppConfig> ScheduleReports { get; } = [];
-
-        public TaskCompletionSource? HoldScheduleReports { get; set; }
-
-        public async Task ReportScheduleAsync(AppConfig config, TimeZoneInfo zone, CancellationToken cancellation = default)
-        {
-            ScheduleReports.Add(config);
-            if (HoldScheduleReports is { } hold) await hold.Task;
-        }
-    }
+    private const string RepositoryId = AppWorld.RepositoryId;
 
     private sealed class RefusingDeleteStore(ISecretStore inner) : ISecretStore
     {
@@ -177,228 +41,12 @@ public class AppModelTests
         public string FailureMessage(Exception error) => $"The secret store failed with {((Win32Exception)error).NativeErrorCode}.";
     }
 
-    private sealed class Account(ISecretStore secrets) : IAccountService, IAccountApi
-    {
-        public Func<Task<IReadOnlyList<RemoteRepository>>> Repositories { get; set; } =
-            () => Task.FromResult<IReadOnlyList<RemoteRepository>>([new RemoteRepository(RepositoryId, "test-pc", false, "connection-1")]);
-
-        public ISecretStore Secrets { get; } = secrets;
-
-        public Task<ServerInfo> ResolveAsync(Uri server, CancellationToken cancellation = default) => Task.FromResult(new ServerInfo(new Uri("https://api.example/")));
-
-        public Task<DeviceAuthorization> StartDeviceAuthorizationAsync(Uri server, CancellationToken cancellation = default) =>
-            Task.FromResult(new DeviceAuthorization("device", "BXKR-TQLM", "https://futo.cloud/device", null, 900, 5));
-
-        public Task<string> WaitForTokenAsync(Uri server, DeviceAuthorization authorization, string connectionName, CancellationToken cancellation = default) => Task.FromResult("token");
-
-        public Task OpenBrowserAsync(Uri url) => Task.CompletedTask;
-
-        public Func<Task<AuthInfo>> Me { get; set; } = () => Task.FromResult(new AuthInfo("user-1", "Sam", "sam@example.com", "connection-1"));
-
-        public Task<AuthInfo> MeAsync(CancellationToken cancellation = default) => Me();
-
-        public Func<Task> Logout { get; set; } = () => Task.CompletedTask;
-
-        public Task LogoutAsync(CancellationToken cancellation = default) => Logout();
-
-        public Task<IReadOnlyList<RemoteRepository>> ListRepositoriesAsync(CancellationToken cancellation = default) => Repositories();
-
-        public List<(string Action, string RepositoryId)> Tickets { get; } = [];
-
-        public List<(string? Name, bool? Worm)> Updates { get; } = [];
-
-        public Func<RemoteRepository, Task<RemoteRepository>> UpdateReply { get; set; } = Task.FromResult;
-
-        public Task<RemoteRepository> UpdateRepositoryAsync(string repositoryId, string? name = null, bool? worm = null, CancellationToken cancellation = default)
-        {
-            Updates.Add((name, worm));
-            return UpdateReply(new RemoteRepository(repositoryId, name ?? "test-pc", worm ?? false, "connection-1"));
-        }
-
-        public Task<Uri> CreateTicketAsync(string action, string repositoryId, CancellationToken cancellation = default)
-        {
-            Tickets.Add((action, repositoryId));
-            return Task.FromResult(new Uri("https://futo.cloud/ticket"));
-        }
-
-        public Task DeleteConnectionAsync(string id, CancellationToken cancellation = default) => throw new NotSupportedException();
-
-        public List<string> SupportBatches { get; } = [];
-
-        public Func<Task<int>> BatchReply { get; set; } = () => Task.FromResult(200);
-
-        public TaskCompletionSource FinalBatchSent { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public Task<SupportSession> CreateSupportSessionAsync(string jobId, string jobName, bool includesPaths, string clientVersion, CancellationToken cancellation = default) =>
-            Task.FromResult(new SupportSession("session-1", "stream-token", "https://logs.example/batches", DateTimeOffset.Now.AddHours(1)));
-
-        public Task<SupportSession> RefreshSupportSessionAsync(string sessionId, CancellationToken cancellation = default) => CreateSupportSessionAsync(sessionId, "backup", false, "0", cancellation);
-
-        public Task<int> SendSupportBatchAsync(Uri url, string token, byte[] gzippedLines, int sequence, int droppedLines, bool final, CancellationToken cancellation = default)
-        {
-            using var input = new System.IO.Compression.GZipStream(new MemoryStream(gzippedLines), System.IO.Compression.CompressionMode.Decompress);
-            using var reader = new StreamReader(input);
-            SupportBatches.Add(reader.ReadToEnd());
-            if (final)
-            {
-                FinalBatchSent.TrySetResult();
-            }
-
-            return BatchReply();
-        }
-
-        public List<StructuredLog> Logs { get; } = [];
-
-        public bool FailsLogs { get; set; }
-
-        public Task SubmitStructuredLogAsync(StructuredLog log, CancellationToken cancellation = default)
-        {
-            if (FailsLogs) return Task.FromException(new HttpRequestException("offline"));
-            Logs.Add(log);
-            return Task.CompletedTask;
-        }
-
-        public List<string?> AnnouncementTokens { get; } = [];
-
-        public List<Uri> AnnouncementServers { get; } = [];
-
-        public Func<string?, Task<IReadOnlyList<Announcement>>> AnnouncementsFor { get; set; } = _ => Task.FromResult<IReadOnlyList<Announcement>>([]);
-
-        private string? token;
-
-        private Uri? server;
-
-        public Task<IAccountApi> ClientAsync(Uri server, string? token, CancellationToken cancellation = default)
-        {
-            this.token = token;
-            this.server = server;
-            return Task.FromResult<IAccountApi>(this);
-        }
-
-        public Task<IReadOnlyList<Announcement>> ListAnnouncementsAsync(CancellationToken cancellation = default)
-        {
-            AnnouncementTokens.Add(token);
-            if (server is not null)
-            {
-                AnnouncementServers.Add(server);
-            }
-
-            return AnnouncementsFor(token);
-        }
-    }
-
-    private sealed class Platform : IPlatform
-    {
-        public OwnerCheck Owner { get; set; } = OwnerCheck.Confirmed;
-
-        public DesktopPlatform Desktop { get; set; } = DesktopPlatform.Windows;
-
-        public string ComputerName => "test-pc";
-
-        public string Home { get; set; } = @"C:\Users\test";
-
-        public string AppVersion => "0.0.0";
-
-        public bool AllowsServerSelection { get; set; } = true;
-
-        public bool LaunchAtLogin { get; set; }
-
-        public void Post(Action action) => action();
-
-        public Task OpenAsync(Uri url) => Task.CompletedTask;
-
-        public List<FailureNotice> Notices { get; } = [];
-
-        public void ShowFailureNotification(FailureNotice notice) => Notices.Add(notice);
-
-        public void WithdrawFailureNotifications()
-        {
-        }
-
-        public int OwnerChecks { get; private set; }
-
-        public Task<OwnerCheck> ConfirmOwnerAsync(string reason)
-        {
-            OwnerChecks++;
-            return Task.FromResult(Owner);
-        }
-
-        public MachineState MachineNow { get; set; } = new(true, true, false, true, []);
-
-        public int AwakeHolds { get; private set; }
-
-        public int Probes { get; private set; }
-
-        public MachineState Machine()
-        {
-            Probes++;
-            return MachineNow;
-        }
-
-        public IDisposable KeepAwake()
-        {
-            AwakeHolds++;
-            return new Hold(this);
-        }
-
-        public event Action? MachineChanged;
-
-        public void ChangeMachine(MachineState machine)
-        {
-            MachineNow = machine;
-            MachineChanged?.Invoke();
-        }
-
-        private sealed class Hold(Platform owner) : IDisposable
-        {
-            public void Dispose() => owner.AwakeHolds--;
-        }
-    }
-
-    private sealed class World
-    {
-        private readonly string directory = Directory.CreateTempSubdirectory("futo-app-").FullName;
-
-        public Engine Engine { get; } = new();
-
-        public Account Account { get; }
-
-        public Platform Platform { get; } = new();
-
-        public World(Func<ISecretStore, ISecretStore>? wrapSecrets = null, Uri? server = null, bool withRepository = true)
-        {
-            ISecretStore secrets = new InMemorySecretStore(new() { [SecretKey.AccessToken] = "token", [SecretKey.MasterKey] = EngineFixture.MasterKey });
-            Account = new Account(wrapSecrets?.Invoke(secrets) ?? secrets);
-            new ConfigStore(ConfigFile).Save(AppConfig.Defaults("test-pc", @"C:\Users\test", DesktopPlatform.Windows) with
-            {
-                ServerUrl = server ?? AppConfig.ProductionServerUrl,
-                RepositoryId = withRepository ? RepositoryId : null,
-                Folders = [@"C:\Users\test\Documents"],
-                RecoveryKeyConfirmedAt = DateTimeOffset.Parse("2026-11-01T00:00:00Z", CultureInfo.InvariantCulture),
-                TelemetryConsentedAt = DateTimeOffset.Parse("2026-11-01T00:00:00Z", CultureInfo.InvariantCulture),
-                OnboardingCompletedAt = DateTimeOffset.Parse("2026-11-01T00:00:00Z", CultureInfo.InvariantCulture),
-            });
-        }
-
-        public string ConfigFile => Path.Combine(directory, "config.json");
-
-        public AppModel Model(string? missingHelper = null) => new(missingHelper is null ? Engine : null, Account, new ConfigStore(ConfigFile), new LocalFiles(ConfigFile, Path.Combine(directory, "Cache")), Platform, missingHelper);
-
-        public async Task<AppModel> SignedInAsync()
-        {
-            var model = Model();
-            await model.StartAsync();
-            Assert.True(model.SignedIn);
-            return model;
-        }
-    }
-
     private static readonly Snapshot Snapshot = new("snap-1", "snap-1", DateTimeOffset.Parse("2026-11-20T12:00:00Z", CultureInfo.InvariantCulture), [@"C:\Users\test\Documents"], "test-pc", [], null, null, null);
 
     [Fact]
     public async Task PausingOrSwitchingToManualReportsTheScheduleRightAway()
     {
-        var world = new World();
+        var world = new AppWorld();
         var model = await world.SignedInAsync();
 
         model.SetSchedulePaused(true);
@@ -410,7 +58,7 @@ public class AppModelTests
     [Fact]
     public async Task ShuttingDownWaitsForThePendingScheduleReport()
     {
-        var world = new World();
+        var world = new AppWorld();
         var model = await world.SignedInAsync();
         var hold = new TaskCompletionSource();
         world.Engine.HoldScheduleReports = hold;
@@ -427,7 +75,7 @@ public class AppModelTests
     [Fact]
     public void AFirstStartOnLinuxExcludesTheLinuxDefaults()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Platform.Desktop = DesktopPlatform.Linux;
         world.Platform.Home = "/home/test";
         File.Delete(world.ConfigFile);
@@ -443,7 +91,7 @@ public class AppModelTests
     [Fact]
     public void AModelOnLinuxMatchesFolderAndExclusionCase()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Platform.Desktop = DesktopPlatform.Linux;
         world.Platform.Home = "/home/test";
         var model = world.Model();
@@ -459,7 +107,7 @@ public class AppModelTests
     [Fact]
     public async Task ABackupThatFailsAtOnceLeavesTheAppReadyForTheNextOne()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.Backup = _ => Task.FromException<RunRecord>(new UnauthorizedAccessException("denied"));
         var model = await world.SignedInAsync();
 
@@ -473,7 +121,7 @@ public class AppModelTests
     [Fact]
     public async Task ARestoreThatFailsAtOnceLeavesTheAppReadyForTheNextOne()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.Restore = () => Task.FromException<IReadOnlyList<string>>(new UnauthorizedAccessException("denied"));
         var model = await world.SignedInAsync();
 
@@ -487,7 +135,7 @@ public class AppModelTests
     [Fact]
     public async Task ARestoreIsRefusedWhileTheBackupIsBeingDeleted()
     {
-        var world = new World();
+        var world = new AppWorld();
         var restores = 0;
         world.Engine.Restore = () =>
         {
@@ -508,7 +156,7 @@ public class AppModelTests
     [Fact]
     public async Task ARestoreIsRefusedOnceTheSessionHasExpired()
     {
-        var world = new World();
+        var world = new AppWorld();
         var restores = 0;
         world.Engine.Restore = () =>
         {
@@ -531,7 +179,7 @@ public class AppModelTests
     [Fact]
     public async Task BackingUpAndChangingTheRecoveryKeyAreUnavailableOnceTheSessionHasExpired()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.Backup = _ => Task.FromResult(new RunRecord { Status = BackupStatus.Failed, Message = "Fatal: unexpected HTTP response (401): 401 Unauthorized" });
         var model = await world.SignedInAsync();
         world.Account.Me = () => Task.FromException<AuthInfo>(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
@@ -550,7 +198,7 @@ public class AppModelTests
     [Fact]
     public async Task TheRecoveryKeyCannotBeChangedWhileTheBackupIsBeingDeleted()
     {
-        var world = new World();
+        var world = new AppWorld();
         var model = await world.SignedInAsync();
         world.Account.Me = () => new TaskCompletionSource<AuthInfo>().Task;
 
@@ -565,7 +213,7 @@ public class AppModelTests
     [Fact]
     public async Task TheRecoveryKeyCannotBeChangedWhileThisPcIsBeingReset()
     {
-        var world = new World();
+        var world = new AppWorld();
         var signedOut = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         world.Account.Logout = () => signedOut.Task;
         var model = await world.SignedInAsync();
@@ -582,7 +230,7 @@ public class AppModelTests
     [Fact]
     public async Task SigningOutWhileARecoveryKeyIsCheckedLeavesNoKeyBehind()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.StoredKey = null;
         world.Account.Secrets.Delete(SecretKey.MasterKey);
         var verified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -606,7 +254,7 @@ public class AppModelTests
     [Fact]
     public async Task SigningOutDuringABackupDoesNotReportAnInterruptedBackupOnTheNextLaunch()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.Backup = async cancellation =>
         {
             await Task.Delay(Timeout.Infinite, cancellation);
@@ -624,7 +272,7 @@ public class AppModelTests
     [Fact]
     public async Task AStorageReplyFromBeforeSignOutDoesNotOfferToReplaceTheBackup()
     {
-        var world = new World();
+        var world = new AppWorld();
         var reply = new TaskCompletionSource<IReadOnlyList<RemoteRepository>>();
         world.Account.Repositories = () => reply.Task;
         var model = await world.SignedInAsync();
@@ -639,7 +287,7 @@ public class AppModelTests
     [Fact]
     public async Task ABackupMissingFromTheServiceIsOfferedForReplacement()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.Repositories = () => Task.FromResult<IReadOnlyList<RemoteRepository>>([]);
         var model = await world.SignedInAsync();
 
@@ -651,7 +299,7 @@ public class AppModelTests
     [Fact]
     public async Task SigningOutWhenWindowsRefusesToForgetTheSignInStillSignsOutAndSaysWhatToDo()
     {
-        var world = new World(secrets => new RefusingDeleteStore(secrets));
+        var world = new AppWorld(secrets => new RefusingDeleteStore(secrets));
         var model = await world.SignedInAsync();
 
         model.Logout();
@@ -663,7 +311,7 @@ public class AppModelTests
     [Fact]
     public async Task AnExpiredSessionSignsOutEvenWhenWindowsRefusesToForgetTheSignIn()
     {
-        var world = new World(secrets => new RefusingDeleteStore(secrets));
+        var world = new AppWorld(secrets => new RefusingDeleteStore(secrets));
         world.Account.Me = () => Task.FromException<AuthInfo>(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
         var model = world.Model();
 
@@ -678,7 +326,7 @@ public class AppModelTests
     [Fact]
     public async Task SigningOutShowsSignedOutInsteadOfTheLastBackup()
     {
-        var world = new World();
+        var world = new AppWorld();
         var model = await world.SignedInAsync();
         model.UpdateConfig(config => config with { LastRun = new RunRecord { StartedAt = DateTimeOffset.Now.AddHours(-1), FinishedAt = DateTimeOffset.Now.AddHours(-1), Status = BackupStatus.Complete } });
 
@@ -690,7 +338,7 @@ public class AppModelTests
     [Fact]
     public async Task StartingWithoutAStoredSignInShowsSignedOut()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.Secrets.Delete(SecretKey.AccessToken);
         var model = world.Model();
 
@@ -702,7 +350,7 @@ public class AppModelTests
     [Fact]
     public async Task DecliningTheOwnerCheckLeavesTheKeyUnchanged()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Platform.Owner = OwnerCheck.Declined;
         var model = await world.SignedInAsync();
 
@@ -715,7 +363,7 @@ public class AppModelTests
     [Fact]
     public async Task WithoutAWayToConfirmTheOwnerTheKeyStaysHidden()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Platform.Owner = OwnerCheck.Unavailable;
         var model = await world.SignedInAsync();
 
@@ -731,7 +379,7 @@ public class AppModelTests
     [Fact]
     public async Task AKeyChangeThatCouldNotRemoveTheOldKeySaysSo()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.ChangeKey = () => Task.FromResult(KeyRotationOutcome.OldKeyRemovalPending);
         var model = await world.SignedInAsync();
 
@@ -743,7 +391,7 @@ public class AppModelTests
     [Fact]
     public async Task PinningAReleaseBuildToProductionForgetsTheTestServerSignIn()
     {
-        var world = new World(server: new Uri("http://localhost:3020/"));
+        var world = new AppWorld(server: new Uri("http://localhost:3020/"));
         world.Platform.AllowsServerSelection = false;
         var model = world.Model();
 
@@ -757,7 +405,7 @@ public class AppModelTests
     [Fact]
     public void BackgroundUpdateChecksWaitForOnboardingAndTheUsersAgreement()
     {
-        var model = new World().Model();
+        var model = new AppWorld().Model();
         model.UpdateConfig(config => config with { Folders = [], OnboardingCompletedAt = null });
 
         model.SetAutomaticUpdateChecks(true);
@@ -773,7 +421,7 @@ public class AppModelTests
     [Fact]
     public async Task ACompletedBackupWithANoteShowsTheNote()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.Backup = _ => Task.FromResult(new RunRecord { Status = BackupStatus.Complete, Message = "Could not delete old snapshots: the backup is locked" });
         var model = await world.SignedInAsync();
 
@@ -786,7 +434,7 @@ public class AppModelTests
     [Fact]
     public async Task ACompletedBackupShowsItemsBackedUpNewItemsAndAmountProcessed()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.Backup = _ => Task.FromResult(new RunRecord { Status = BackupStatus.Complete, FilesProcessed = 12, BytesProcessed = 5000, FilesNew = 3, DataAdded = 1200 });
         var model = await world.SignedInAsync();
 
@@ -803,7 +451,7 @@ public class AppModelTests
     [Fact]
     public async Task SigningInAndOutTellsObserversWhichActionsAreAvailable()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.Secrets.Delete(SecretKey.AccessToken);
         world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.Ready(RepositoryId));
         var model = world.Model();
@@ -836,7 +484,7 @@ public class AppModelTests
     [Fact]
     public async Task ResettingThisPcWhileARecoveryKeyIsCheckedLeavesNoKeyBehind()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.StoredKey = null;
         world.Account.Secrets.Delete(SecretKey.MasterKey);
         var verified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -861,7 +509,7 @@ public class AppModelTests
     [Fact]
     public async Task TryingAgainAfterAFailedSetupKeepsTheSignIn()
     {
-        var world = new World(withRepository: false);
+        var world = new AppWorld(withRepository: false);
         var model = world.Model();
         await model.StartAsync();
         await Task.Yield();
@@ -877,7 +525,7 @@ public class AppModelTests
     [Fact]
     public async Task ChoosingABackupTwiceWhileTheKeyIsCheckedDoesNotReportBusy()
     {
-        var world = new World(withRepository: false);
+        var world = new AppWorld(withRepository: false);
         var repository = new RemoteRepository("repo-2", "test-pc", false, "connection-1");
         world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.ChooseExisting([repository], EngineFixture.MasterKey));
         var model = world.Model();
@@ -895,7 +543,7 @@ public class AppModelTests
     [Fact]
     public async Task RemovingTheLastFolderIsRefusedWithAMessage()
     {
-        var model = await new World().SignedInAsync();
+        var model = await new AppWorld().SignedInAsync();
 
         model.RemoveFolder(@"C:\Users\test\Documents");
 
@@ -906,7 +554,7 @@ public class AppModelTests
     [Fact]
     public async Task ARestoreRefusedDuringABackupSaysABackupIsRunning()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.Backup = async cancellation =>
         {
             await Task.Delay(Timeout.Infinite, cancellation);
@@ -924,7 +572,7 @@ public class AppModelTests
     [Fact]
     public async Task AScheduledBackupWaitsForItsConditionsAndRunsWhenTheyAreMet()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Platform.MachineNow = new MachineState(false, true, false, true, []);
         var started = 0;
         world.Engine.Backup = _ =>
@@ -951,7 +599,7 @@ public class AppModelTests
     [Fact]
     public async Task ChangingASettingDoesNotProbeTheMachine()
     {
-        var world = new World();
+        var world = new AppWorld();
         var model = await world.SignedInAsync();
         model.PropertyChanged += (_, _) => _ = model.AttachedUsbDevices;
         var probes = world.Platform.Probes;
@@ -964,7 +612,7 @@ public class AppModelTests
     [Fact]
     public async Task AMachineChangeShowsTheAttachedUsbDevices()
     {
-        var world = new World();
+        var world = new AppWorld();
         var model = await world.SignedInAsync();
         var dock = new UsbDevice(0x17EF, 0x3082, "Dock");
 
@@ -976,7 +624,7 @@ public class AppModelTests
     [Fact]
     public async Task AMachineEventThatChangesNothingRaisesNoChange()
     {
-        var world = new World();
+        var world = new AppWorld();
         var model = await world.SignedInAsync();
         world.Platform.ChangeMachine(new MachineState(true, true, false, true, [new UsbDevice(0x17EF, 0x3082, "Dock")]));
         var changed = new List<string?>();
@@ -990,7 +638,7 @@ public class AppModelTests
     [Fact]
     public async Task BackUpNowDoesNotWaitForConditions()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Platform.MachineNow = new MachineState(false, false, false, false, []);
         var started = 0;
         world.Engine.Backup = _ =>
@@ -1011,7 +659,7 @@ public class AppModelTests
     [InlineData(false, 0)]
     public async Task ABackupKeepsThePcAwakeUnlessTurnedOff(bool? keepAwake, int heldDuringBackup)
     {
-        var world = new World();
+        var world = new AppWorld();
         var finish = new TaskCompletionSource<RunRecord>();
         world.Engine.Backup = _ => finish.Task;
         var model = await world.SignedInAsync();
@@ -1031,7 +679,7 @@ public class AppModelTests
     [Fact]
     public async Task AScheduledBackupBlockedByAMissingKeyNotifiesOnceWithItsCause()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.StoredKey = null;
         var model = await world.SignedInAsync();
         model.UpdateConfig(config => config with { ScheduleAnchor = DateTimeOffset.Now.AddDays(-2), LastRun = null });
@@ -1047,7 +695,7 @@ public class AppModelTests
     [Fact]
     public async Task ResticRejectingTheTokenSignsOutWhenTheServerRejectsTheSessionToo()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.Backup = _ => Task.FromResult(new RunRecord { Status = BackupStatus.Failed, Message = "Fatal: unexpected HTTP response (401): 401 Unauthorized" });
         var model = await world.SignedInAsync();
         world.Account.Me = () => Task.FromException<AuthInfo>(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
@@ -1062,7 +710,7 @@ public class AppModelTests
     [Fact]
     public async Task ResticRejectingTheTokenKeepsTheSessionWhenTheServerStillAcceptsIt()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.Backup = _ => Task.FromResult(new RunRecord { Status = BackupStatus.Failed, Message = "Fatal: unexpected HTTP response (401): 401 Unauthorized" });
         var model = await world.SignedInAsync();
 
@@ -1075,7 +723,7 @@ public class AppModelTests
     [Fact]
     public async Task SigningInWhenThisPcsBackupIsGoneShowsItAsMissingInsteadOfForgettingIt()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.Secrets.Delete(SecretKey.AccessToken);
         world.Account.Repositories = () => Task.FromResult<IReadOnlyList<RemoteRepository>>([]);
         var model = world.Model();
@@ -1092,7 +740,7 @@ public class AppModelTests
     [Fact]
     public async Task ChangingTheScheduleWaitsForItsNextSlotInsteadOfBackingUpAtOnce()
     {
-        var world = new World();
+        var world = new AppWorld();
         var started = 0;
         world.Engine.Backup = _ =>
         {
@@ -1116,7 +764,7 @@ public class AppModelTests
     [InlineData(BackupStatus.Complete, "Backup complete", StatusTint.Success)]
     public async Task EveryBackupResultHasItsOwnMessage(BackupStatus status, string title, StatusTint tint)
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.Backup = _ => Task.FromResult(new RunRecord { Status = status, Message = status == BackupStatus.Failed ? "Disk full" : null });
         var model = await world.SignedInAsync();
 
@@ -1130,7 +778,7 @@ public class AppModelTests
     [Fact]
     public void ABackupInterruptedByClosingTheAppIsReportedAtTheNextStart()
     {
-        var world = new World();
+        var world = new AppWorld();
         var config = new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows);
         new ConfigStore(world.ConfigFile).Save(config with { ActiveRunStartedAt = DateTimeOffset.Now.AddHours(-1) });
 
@@ -1142,7 +790,7 @@ public class AppModelTests
     [Fact]
     public async Task AStartupFailureIsSentToFutoOnlyWhenTheUserAsks()
     {
-        var world = new World();
+        var world = new AppWorld();
         var model = world.Model("restic.exe is missing from FUTO Backups.");
         await model.StartAsync();
         Assert.DoesNotContain(world.Account.Logs, log => log.Summary == "Bootstrap error");
@@ -1157,7 +805,7 @@ public class AppModelTests
     [Fact]
     public async Task AStartupReportThatCannotBeSentSaysSo()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.FailsLogs = true;
         var model = world.Model("restic.exe is missing from FUTO Backups.");
         await model.StartAsync();
@@ -1170,7 +818,7 @@ public class AppModelTests
     [Fact]
     public async Task AStartupReportNeedsASignedInAccount()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.Secrets.Delete(SecretKey.AccessToken);
         var model = world.Model("restic.exe is missing from FUTO Backups.");
         await model.StartAsync();
@@ -1183,7 +831,7 @@ public class AppModelTests
     [Fact]
     public async Task AStartWhereTheSecretStoreCannotReadTheSignInShowsItsFailureAndCanBeTriedAgain()
     {
-        var world = new World(secrets => new FailingReadStore(secrets));
+        var world = new AppWorld(secrets => new FailingReadStore(secrets));
         var store = (FailingReadStore)world.Account.Secrets;
         var model = world.Model();
 
@@ -1202,7 +850,7 @@ public class AppModelTests
     [Fact]
     public async Task QuittingDuringARecoveryKeyChangeWaitsForTheChangeToFinish()
     {
-        var world = new World();
+        var world = new AppWorld();
         var rotation = new TaskCompletionSource<KeyRotationOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
         world.Engine.ChangeKey = () => rotation.Task;
         var model = await world.SignedInAsync();
@@ -1219,7 +867,7 @@ public class AppModelTests
     [Fact]
     public async Task QuittingDuringABackupCancelsItAndRecordsTheRunBeforeFinishing()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.Backup = async cancellation =>
         {
             await Task.Delay(Timeout.Infinite, cancellation);
@@ -1237,7 +885,7 @@ public class AppModelTests
     [Fact]
     public async Task NoBackupStartsOnceQuittingHasBegun()
     {
-        var world = new World();
+        var world = new AppWorld();
         var model = await world.SignedInAsync();
 
         await model.ShutDownAsync();
@@ -1253,7 +901,7 @@ public class AppModelTests
         var typed = RepositoryKeys.GenerateMasterKey();
         var desktop = new RemoteRepository("repo-a", "test-pc", false, "connection-1");
         var laptop = new RemoteRepository("repo-b", "laptop", false, "connection-1");
-        var world = new World(withRepository: false);
+        var world = new AppWorld(withRepository: false);
         world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.ChooseExisting([desktop, laptop], EngineFixture.MasterKey));
         world.Engine.KeyOpens = (id, key) => key == typed && id == laptop.Id;
         var model = world.Model();
@@ -1275,7 +923,7 @@ public class AppModelTests
         var kept = Directory.CreateTempSubdirectory("futo-kept-").FullName;
         var gone = Path.Combine(Path.GetTempPath(), "futo-gone-" + Guid.NewGuid());
         var repository = new RemoteRepository("repo-2", "test-pc", false, "connection-1");
-        var world = new World(withRepository: false);
+        var world = new AppWorld(withRepository: false);
         world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.ChooseExisting([repository], EngineFixture.MasterKey));
         world.Engine.KeyOpens = (_, _) => true;
         world.Engine.SnapshotList = [new Snapshot("s1", "s1", DateTimeOffset.Now, [kept, gone], "test-pc", [], null, null, null)];
@@ -1293,7 +941,7 @@ public class AppModelTests
     [Fact]
     public async Task WithoutAServerMeasurementTheStorageIsAnEstimateMadeOnThisPc()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.LocalSize = 5_000_000_000;
         var model = await world.SignedInAsync();
 
@@ -1306,7 +954,7 @@ public class AppModelTests
     [Fact]
     public async Task TheServerMeasurementIsShownWhenThereIsOne()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.LocalSize = 5_000_000_000;
         world.Account.Repositories = () => Task.FromResult<IReadOnlyList<RemoteRepository>>([new RemoteRepository(RepositoryId, "test-pc", false, "connection-1", SizeBytes: 7_000_000_000)]);
         var model = await world.SignedInAsync();
@@ -1320,7 +968,7 @@ public class AppModelTests
     [Fact]
     public async Task AnEmptyBackupNameIsRejected()
     {
-        var world = new World();
+        var world = new AppWorld();
         var model = await world.SignedInAsync();
 
         Assert.Equal("Enter a backup name.", await model.RenameRepositoryAsync("   "));
@@ -1330,7 +978,7 @@ public class AppModelTests
     [Fact]
     public async Task RenamingSendsTheTrimmedNameToTheService()
     {
-        var world = new World();
+        var world = new AppWorld();
         var model = await world.SignedInAsync();
 
         Assert.Null(await model.RenameRepositoryAsync("  Study PC "));
@@ -1342,7 +990,7 @@ public class AppModelTests
     [Fact]
     public async Task WriteOnceIsTurnedOnDirectlyButTurningItOffGoesThroughTheBrowser()
     {
-        var world = new World();
+        var world = new AppWorld();
         var model = await world.SignedInAsync();
 
         Assert.Null(await model.EnableWriteOnceAsync());
@@ -1357,7 +1005,7 @@ public class AppModelTests
     [Fact]
     public async Task AWriteOnceReplyFromBeforeSwitchingServerChangesNothing()
     {
-        var world = new World();
+        var world = new AppWorld();
         var model = await world.SignedInAsync();
         var shown = model.ThisRepository;
         var reply = new TaskCompletionSource<RemoteRepository>();
@@ -1388,7 +1036,7 @@ public class AppModelTests
     [Fact]
     public async Task SupportModeRecordsTheRunLocallyWithFileNamesHiddenAndUsesUpOneRun()
     {
-        var world = new World();
+        var world = new AppWorld();
         var model = await world.SignedInAsync();
         model.SetSupportMode(2, false, false);
 
@@ -1408,7 +1056,7 @@ public class AppModelTests
     [Fact]
     public async Task SupportModeSendsTheRunToFutoAndGivesASupportCodeWhenTheUserAgrees()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.Me = StreamingAccount;
         var model = await world.SignedInAsync();
         model.SetSupportMode(1, true, true);
@@ -1425,7 +1073,7 @@ public class AppModelTests
     [Fact]
     public async Task ARunningRestoreShowsWhenItStartedAndRecordsThatTime()
     {
-        var world = new World();
+        var world = new AppWorld();
         var finish = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
         world.Engine.Restore = () => finish.Task;
         var model = await world.SignedInAsync();
@@ -1450,7 +1098,7 @@ public class AppModelTests
     [Fact]
     public async Task SupportModeRecordsARestoreWithoutUsingUpABackupRun()
     {
-        var world = new World();
+        var world = new AppWorld();
         var model = await world.SignedInAsync();
         model.SetSupportMode(1, false, false);
         var recorded = new TaskCompletionSource();
@@ -1479,7 +1127,7 @@ public class AppModelTests
     [Fact]
     public async Task ASupportLogThatCannotBeWrittenFailsTheBackupAndLeavesTheAppReady()
     {
-        var world = new World();
+        var world = new AppWorld();
         var model = await world.SignedInAsync();
         model.SetSupportMode(1, false, false);
         await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(world.ConfigFile)!, "Support Logs"), string.Empty, TestContext.Current.CancellationToken);
@@ -1495,7 +1143,7 @@ public class AppModelTests
     [Fact]
     public async Task ABackupStaysRunningUntilItsSupportLogIsSent()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.Me = StreamingAccount;
         var model = await world.SignedInAsync();
         model.SetSupportMode(1, true, false);
@@ -1523,7 +1171,7 @@ public class AppModelTests
     [Fact]
     public async Task SigningOutDuringASupportModeBackupStillFinishesItsSupportLog()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.Me = StreamingAccount;
         var finish = new TaskCompletionSource<RunRecord>();
         world.Engine.Backup = _ => finish.Task;
@@ -1536,6 +1184,7 @@ public class AppModelTests
 
         await world.Account.FinalBatchSent.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
+
     private static Announcement Notice(string id, bool dismissable = true) =>
         new(id, $"Title {id}", "Body", AnnouncementSeverity.Info, dismissable, null, DateTimeOffset.Now.AddDays(1));
 
@@ -1547,7 +1196,7 @@ public class AppModelTests
     [Fact]
     public async Task AnnouncementsLoadAtStartWithTheSession()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.AnnouncementsFor = Returning(Notice("a"));
 
         var model = await world.SignedInAsync();
@@ -1559,7 +1208,7 @@ public class AppModelTests
     [Fact]
     public async Task AnnouncementsLoadWithoutASessionBeforeSigningIn()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.Secrets.Delete(SecretKey.AccessToken);
         world.Account.AnnouncementsFor = Returning(Notice("everyone"));
 
@@ -1573,7 +1222,7 @@ public class AppModelTests
     [Fact]
     public async Task SigningOutAndInAgainReloadsTheAnnouncementsForTheSession()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.Ready(RepositoryId));
         world.Account.AnnouncementsFor = token => Task.FromResult<IReadOnlyList<Announcement>>(token is null ? [Notice("everyone")] : [Notice("everyone"), Notice("targeted")]);
         var model = await world.SignedInAsync();
@@ -1590,7 +1239,7 @@ public class AppModelTests
     [Fact]
     public async Task ADismissedAnnouncementStaysHiddenAfterARestart()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.AnnouncementsFor = Returning(Notice("a"), Notice("b"));
         var model = await world.SignedInAsync();
 
@@ -1605,7 +1254,7 @@ public class AppModelTests
     [Fact]
     public async Task AnAnnouncementThatCannotBeDismissedStays()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.AnnouncementsFor = Returning(Notice("a", dismissable: false));
         var model = await world.SignedInAsync();
 
@@ -1618,7 +1267,7 @@ public class AppModelTests
     [Fact]
     public async Task DismissalsOfAnnouncementsTheServerNoLongerReturnsAreForgotten()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.AnnouncementsFor = Returning(Notice("a"), Notice("b"));
         var model = await world.SignedInAsync();
         model.DismissAnnouncement("a");
@@ -1635,7 +1284,7 @@ public class AppModelTests
     [Fact]
     public async Task AFailedAnnouncementRefreshKeepsTheLastAnnouncementsWithoutAnError()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.AnnouncementsFor = Returning(Notice("a"));
         var model = await world.SignedInAsync();
 
@@ -1653,7 +1302,7 @@ public class AppModelTests
     [Fact]
     public async Task SigningOutHidesTheSessionsAnnouncementsEvenWhenTheSignedOutRefreshFails()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.AnnouncementsFor = Returning(Notice("targeted"));
         var model = await world.SignedInAsync();
         var signedIn = Shown(model).ToList();
@@ -1670,7 +1319,7 @@ public class AppModelTests
     [Fact]
     public async Task AnExpiredSessionHidesItsAnnouncementsEvenWhenTheSignedOutRefreshFails()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.AnnouncementsFor = token => token is null ? AnnouncementsUnavailable() : Task.FromResult<IReadOnlyList<Announcement>>([Notice("targeted")]);
         world.Account.Me = () => Task.FromException<AuthInfo>(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
         var model = world.Model();
@@ -1685,7 +1334,7 @@ public class AppModelTests
     [Fact]
     public async Task SwitchingServerShowsTheNewServersAnnouncementsAndIgnoresALateReplyFromTheOldOne()
     {
-        var world = new World();
+        var world = new AppWorld();
         world.Account.AnnouncementsFor = Returning(Notice("old-targeted"));
         var model = await world.SignedInAsync();
         var oldServer = model.Config.ServerUrl;
@@ -1705,7 +1354,7 @@ public class AppModelTests
     [Fact]
     public async Task TheSchedulerTickWaitsBeforeFetchingAnnouncementsAgain()
     {
-        var world = new World();
+        var world = new AppWorld();
         var model = await world.SignedInAsync();
 
         model.Tick();

@@ -6,7 +6,7 @@ using FutoBackups.Core.Models;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 
-namespace FutoBackups.ViewModels;
+namespace FutoBackups.Presentation.ViewModels;
 
 public enum ChangeKeyStep
 {

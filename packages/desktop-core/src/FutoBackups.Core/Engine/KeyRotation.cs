@@ -195,7 +195,7 @@ public sealed partial class BackupEngine
         if (Environment.Secrets.Get(SecretKey.PendingKeyRotation) is not { } stored) return null;
         try
         {
-            return JsonSerializer.Deserialize<PendingKeyRotation>(stored) ?? throw new KeyRotationException(KeyRotationError.PendingRotationUnreadable);
+            return JsonSerializer.Deserialize(stored, CompactJsonContext.Default.PendingKeyRotation) ?? throw new KeyRotationException(KeyRotationError.PendingRotationUnreadable);
         }
         catch (JsonException)
         {
@@ -203,7 +203,7 @@ public sealed partial class BackupEngine
         }
     }
 
-    private void Save(PendingKeyRotation pending) => Environment.Secrets.Set(SecretKey.PendingKeyRotation, JsonSerializer.Serialize(pending));
+    private void Save(PendingKeyRotation pending) => Environment.Secrets.Set(SecretKey.PendingKeyRotation, JsonSerializer.Serialize(pending, CompactJsonContext.Default.PendingKeyRotation));
 
     private void Commit(PendingKeyRotation staged)
     {

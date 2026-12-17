@@ -10,11 +10,8 @@ using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Util;
-using FutoBackups.Pages;
-using FutoBackups.Platform;
-using FutoBackups.ResticWrapper;
 
-namespace FutoBackups.ViewModels;
+namespace FutoBackups.Presentation.ViewModels;
 
 public sealed record ExclusionItem(string Pattern, ICommand Remove)
 {
@@ -26,22 +23,18 @@ public sealed record BundleItem(FolderBundle Bundle, IReadOnlyList<string> Paths
     public string Title => Bundle.Title();
 
     public string Detail => Bundle.Detail();
-
-    public string Glyph => Icons.For(Bundle);
 }
 
-public sealed partial class FoldersViewModel(AppModel model) : ModelViewModel(model)
+public sealed partial class FoldersViewModel(AppModel model, IKnownFolders known, IPickers pickers, IDialogs dialogs, IFileReveal files) : ModelViewModel(model)
 {
-    private static readonly WindowsKnownFolders Known = new();
-
     public event Action? PatternAdded;
 
-    public IReadOnlyList<FolderItem> Folders => Model.Config.Folders.Select(path => new FolderItem(path)).ToList();
+    public IReadOnlyList<FolderItem> Folders => Model.Config.Folders.Select(path => new FolderItem(path, Model.Desktop.PathStyle)).ToList();
 
     public IReadOnlyList<ExclusionItem> BuiltInExclusions => Model.Config.Excludes.Where(Model.IsDefaultExclusion).Select(pattern => new ExclusionItem(pattern, RemoveExclusionCommand)).ToList();
 
     public IReadOnlyList<BundleItem> FolderBundles { get; } = Core.Onboarding.FolderBundles.All
-        .Select(bundle => new BundleItem(bundle, new FolderSelection(Known, PathStyle.Windows, bundle).Paths))
+        .Select(bundle => new BundleItem(bundle, new FolderSelection(known, model.Desktop.PathStyle, bundle).Paths))
         .ToList();
 
     public bool HasNoFolders => Model.Config.Folders.Count == 0;
@@ -57,10 +50,7 @@ public sealed partial class FoldersViewModel(AppModel model) : ModelViewModel(mo
     public bool IsMissingBuiltIns => !Model.HasAllDefaultExclusions;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BuiltInChevron))]
     public partial bool IsBuiltInExpanded { get; private set; }
-
-    public string BuiltInChevron => IsBuiltInExpanded ? Icons.ChevronDown : Icons.ChevronRight;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPatternError), nameof(ShowsPatternHint))]
@@ -103,7 +93,7 @@ public sealed partial class FoldersViewModel(AppModel model) : ModelViewModel(mo
     [RelayCommand]
     private async Task AddFolderAsync()
     {
-        var path = await Pickers.PickFolderAsync(App.Window!);
+        var path = await pickers.PickFolderAsync();
         if (path is not null)
         {
             Model.AddFolders([path]);
@@ -117,12 +107,12 @@ public sealed partial class FoldersViewModel(AppModel model) : ModelViewModel(mo
     private void RemoveFolder(FolderItem folder) => Model.RemoveFolder(folder.Path);
 
     [RelayCommand]
-    private static Task ShowInExplorerAsync(FolderItem folder) => FileExplorer.OpenAsync(folder.Path);
+    private Task ShowInExplorerAsync(FolderItem folder) => files.OpenFolderAsync(folder.Path);
 
     [RelayCommand]
     private async Task ExcludeFolderAsync()
     {
-        var path = await Pickers.PickFolderAsync(App.Window!);
+        var path = await pickers.PickFolderAsync();
         if (path is not null)
         {
             Model.AddExcludedPaths([path]);
@@ -132,7 +122,7 @@ public sealed partial class FoldersViewModel(AppModel model) : ModelViewModel(mo
     [RelayCommand]
     private async Task ExcludeFileAsync()
     {
-        var path = await Pickers.PickFileAsync(App.Window!);
+        var path = await pickers.PickFileAsync();
         if (path is not null)
         {
             Model.AddExcludedPaths([path]);
@@ -140,7 +130,7 @@ public sealed partial class FoldersViewModel(AppModel model) : ModelViewModel(mo
     }
 
     [RelayCommand]
-    private Task ShowExclusionsAsync() => DialogHost.ShowAsync(new ExclusionListDialog(Model));
+    private Task ShowExclusionsAsync() => dialogs.ShowExclusionsAsync();
 
     [RelayCommand]
     private void RemoveExclusion(string pattern) => Model.RemoveExclusion(pattern);

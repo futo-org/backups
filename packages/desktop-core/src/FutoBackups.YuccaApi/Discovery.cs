@@ -60,7 +60,7 @@ public sealed class Discovery(HttpClient http, IReadOnlyList<TimeSpan>? retryDel
 
         try
         {
-            var document = JsonSerializer.Deserialize<JsonElement>(body);
+            var document = JsonElement.Parse(body);
             if (document.ValueKind != JsonValueKind.Object) throw new UnexpectedResponseException("discovery document is not an object");
             return document;
         }

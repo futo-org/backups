@@ -6,7 +6,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:s="using:FutoBackups.Core.Strings"
     xmlns:i="using:FutoBackups"
-    xmlns:vm="using:FutoBackups.ViewModels"
+    xmlns:vm="using:FutoBackups.Presentation.ViewModels"
     xmlns:controls="using:FutoBackups.Controls"
     KeyboardAcceleratorPlacementMode="Hidden">
     <Page.KeyboardAccelerators>
@@ -333,7 +333,7 @@
                                         HorizontalAlignment="Stretch"
                                         AutomationProperties.Name="{x:Bind Bundle.Title}">
                                         <StackPanel Spacing="6" Padding="0,4">
-                                            <FontIcon Glyph="{x:Bind Bundle.Glyph}" HorizontalAlignment="Left" FontSize="20" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                            <FontIcon Glyph="{x:Bind i:Icons.ForBundle(Bundle.Bundle)}" HorizontalAlignment="Left" FontSize="20" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                             <TextBlock Text="{x:Bind Bundle.Title}" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                             <TextBlock Text="{x:Bind Bundle.Detail}" Style="{StaticResource SecondaryTextStyle}" />
                                         </StackPanel>
