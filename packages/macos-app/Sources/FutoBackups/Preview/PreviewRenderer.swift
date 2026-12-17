@@ -15,6 +15,7 @@ enum PreviewRenderer {
 
   static func render(into directory: URL) -> Never {
     NSApplication.shared.setActivationPolicy(.accessory)
+    NSApplication.shared.applicationIconImage = appIcon()
     let suiteName = "org.futo.backups.mac.preview.\(UUID().uuidString)"
     guard let defaults = UserDefaults(suiteName: suiteName) else { fail("Could not create preview defaults") }
     do {
@@ -22,7 +23,9 @@ enum PreviewRenderer {
       for scene in PreviewScene.allCases {
         for appearance in appearances {
           let url = directory.appendingPathComponent("\(scene.rawValue)-\(appearance.suffix).png")
-          try capture(scene.view(defaults: defaults), size: scene.size, appearance: appearance.name, to: url)
+          try capture(
+            scene.view(defaults: defaults), size: scene.size, windowButtons: scene.showsWindowButtons,
+            appearance: appearance.name, to: url)
           print(url.path)
         }
       }
@@ -34,30 +37,51 @@ enum PreviewRenderer {
     exit(0)
   }
 
-  private static func capture(_ view: AnyView, size: CGSize, appearance name: NSAppearance.Name, to url: URL) throws {
+  private static func capture(
+    _ view: AnyView, size: CGSize?, windowButtons: Bool, appearance name: NSAppearance.Name, to url: URL
+  ) throws {
     let origin = NSPoint(x: -20_000, y: -20_000)
+    let hosting = NSHostingView(rootView: view)
+    let frameSize = size ?? hosting.fittingSize
     let window = NSWindow(
-      contentRect: NSRect(origin: origin, size: size),
-      styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+      contentRect: NSRect(origin: origin, size: frameSize),
+      styleMask: windowButtons ? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView] : .borderless,
       backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.appearance = NSAppearance(named: name)
+    window.backgroundColor = .windowBackgroundColor
     window.titlebarAppearsTransparent = true
     window.titleVisibility = .hidden
-    let hosting = NSHostingView(rootView: view)
     hosting.sizingOptions = []
     hosting.sceneBridgingOptions = [.toolbars]
     window.contentView = hosting
-    window.setFrame(NSRect(origin: origin, size: size), display: false)
+    window.setFrame(NSRect(origin: origin, size: frameSize), display: false)
     window.orderFrontRegardless()
     settle()
+    let bitmap = try snapshot(window, appearance: name)
+    if let sheet = window.attachedSheet {
+      settle()
+      let sheetBitmap = try snapshot(sheet, appearance: name)
+      let offset = NSPoint(x: sheet.frame.minX - window.frame.minX, y: sheet.frame.minY - window.frame.minY)
+      NSAppearance(named: name)?.performAsCurrentDrawingAppearance {
+        draw(sheetBitmap, at: offset, onto: bitmap)
+      }
+      window.endSheet(sheet)
+    }
+    guard let png = bitmap.representation(using: .png, properties: [:]) else { throw PreviewError.noBitmap }
+    try png.write(to: url)
+    window.orderOut(nil)
+    window.close()
+  }
+
+  private static func snapshot(_ window: NSWindow, appearance name: NSAppearance.Name) throws -> NSBitmapImageRep {
+    guard let frame = window.contentView?.superview else { throw PreviewError.noWindowFrame }
     let plain = NSAppearance(named: name)
-    for view in descendants(of: window.contentView?.superview ?? hosting)
+    for view in descendants(of: frame)
     where view.appearance?.name == .vibrantDark || view.appearance?.name == .vibrantLight {
       view.appearance = plain
     }
     settle()
-    guard let frame = window.contentView?.superview else { throw PreviewError.noWindowFrame }
     frame.layoutSubtreeIfNeeded()
     window.displayIfNeeded()
     settle()
@@ -71,10 +95,33 @@ enum PreviewRenderer {
       drawGlassPanels(in: frame, onto: bitmap)
       drawRecolored(vibrant, in: frame, onto: bitmap)
     }
-    guard let png = bitmap.representation(using: .png, properties: [:]) else { throw PreviewError.noBitmap }
-    try png.write(to: url)
-    window.orderOut(nil)
-    window.close()
+    return bitmap
+  }
+
+  private static func draw(_ sheet: NSBitmapImageRep, at offset: NSPoint, onto bitmap: NSBitmapImageRep) {
+    guard let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return }
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = context
+    let rect = NSRect(origin: offset, size: sheet.size)
+    let panel = NSBezierPath(roundedRect: rect, xRadius: 20, yRadius: 20)
+    let shadow = NSShadow()
+    shadow.shadowColor = NSColor.black.withAlphaComponent(0.35)
+    shadow.shadowBlurRadius = 24
+    shadow.shadowOffset = NSSize(width: 0, height: -6)
+    NSGraphicsContext.saveGraphicsState()
+    shadow.set()
+    NSColor.windowBackgroundColor.setFill()
+    panel.fill()
+    NSGraphicsContext.restoreGraphicsState()
+    panel.addClip()
+    sheet.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    NSGraphicsContext.restoreGraphicsState()
+  }
+
+  private static func appIcon() -> NSImage? {
+    let renderer = ImageRenderer(content: AppGlyph(size: 104).padding(12))
+    renderer.scale = 2
+    return renderer.nsImage
   }
 
   // Liquid Glass panels show their content through portals, and sidebar text through colour-matrix filters, none of

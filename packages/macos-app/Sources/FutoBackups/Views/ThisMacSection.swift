@@ -170,7 +170,7 @@ private struct SheetText: View {
   }
 }
 
-private struct ResetThisMacSheet: View {
+struct ResetThisMacSheet: View {
   @Environment(AppModel.self) private var model
   let close: () -> Void
 
@@ -243,7 +243,7 @@ private struct ResetThisMacSheet: View {
   }
 }
 
-private struct DeleteBackupSheet: View {
+struct DeleteBackupSheet: View {
   @Environment(AppModel.self) private var model
   let destination: Destination
   let close: () -> Void

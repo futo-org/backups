@@ -209,19 +209,7 @@ struct StorageSection: View {
     .sheet(isPresented: $signingIn) {
       FutoSignInSheet { signingIn = false }
     }
-    .confirmationDialog(
-      "Stop backing up to \(stopping?.titleInSentence ?? "")?", isPresented: stoppingBinding,
-      presenting: stopping
-    ) { destination in
-      Button("Stop Backing Up Here", role: .destructive) {
-        switch destination {
-        case .futo: model.stopFuto()
-        case .s3: model.stopS3Storage()
-        }
-      }
-    } message: { destination in
-      Text(stopMessage(destination))
-    }
+    .modifier(StopDestinationDialog(stopping: $stopping))
   }
 
   private var futoRow: some View {
@@ -280,6 +268,29 @@ struct StorageSection: View {
     guard let storage = model.config.s3Storage else { return "Back up to any S3-compatible bucket." }
     guard model.activeDestinations.contains(.s3) else { return "Setting up" }
     return "\(storage.location) · \(storage.hostDisplayName)"
+  }
+
+}
+
+struct StopDestinationDialog: ViewModifier {
+  @Environment(AppModel.self) private var model
+  @Binding var stopping: Destination?
+
+  func body(content: Content) -> some View {
+    content
+      .confirmationDialog(
+        "Stop backing up to \(stopping?.titleInSentence ?? "")?", isPresented: stoppingBinding,
+        presenting: stopping
+      ) { destination in
+        Button("Stop Backing Up Here", role: .destructive) {
+          switch destination {
+          case .futo: model.stopFuto()
+          case .s3: model.stopS3Storage()
+          }
+        }
+      } message: { destination in
+        Text(stopMessage(destination))
+      }
   }
 
   private var stoppingBinding: Binding<Bool> {

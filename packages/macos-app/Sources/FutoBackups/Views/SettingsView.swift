@@ -16,6 +16,11 @@ struct SettingsView: View {
   @State private var quietEnd = SettingsView.clockDate(ClockTime(hour: 7, minute: 0))
   @State private var recoveryKey: String?
   @State private var changingRecoveryKey = false
+  @State private var performanceExpanded: Bool
+
+  init(expandsPerformance: Bool = false) {
+    _performanceExpanded = State(initialValue: expandsPerformance)
+  }
 
   var body: some View {
     Form {
@@ -162,7 +167,7 @@ struct SettingsView: View {
         }
       }
       Section("Advanced") {
-        DisclosureGroup("Performance") {
+        DisclosureGroup("Performance", isExpanded: $performanceExpanded) {
           Picker(selection: uploadConnectionsBinding) {
             Text("Automatic").tag(Int?.none)
             ForEach(AppConfig.parallelismChoices, id: \.self) { Text("\($0)").tag(Int?.some($0)) }

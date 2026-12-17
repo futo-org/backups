@@ -2,9 +2,19 @@ import AppKit
 import BackupsCore
 import SwiftUI
 
+struct RepositoryChoiceFailure: Equatable {
+  var repositoryId: String
+  var message: String
+}
+
 struct RecoveryKeyOnboarding: View {
   @Environment(AppModel.self) private var model
   @State private var key: String?
+  private let choiceFailure: RepositoryChoiceFailure?
+
+  init(choiceFailure: RepositoryChoiceFailure? = nil) {
+    self.choiceFailure = choiceFailure
+  }
 
   var body: some View {
     ZStack {
@@ -22,7 +32,7 @@ struct RecoveryKeyOnboarding: View {
           case .importKey:
             ImportRecoveryKeyStep()
           case .chooseRepository(let list):
-            ChooseRepositoryStep(repositories: list)
+            ChooseRepositoryStep(repositories: list, failure: choiceFailure)
           case .repositoryKey(let repository, let list, let storedKeyFailed):
             RepositoryKeyStep(repository: repository, repositories: list, storedKeyFailed: storedKeyFailed)
               .id(repository.id)
@@ -393,6 +403,12 @@ private struct ChooseRepositoryStep: View {
   @State private var failedId: String?
   @State private var errorMessage: String?
   @State private var starting = false
+
+  init(repositories: [RemoteRepository], failure: RepositoryChoiceFailure?) {
+    self.repositories = repositories
+    _failedId = State(initialValue: failure?.repositoryId)
+    _errorMessage = State(initialValue: failure?.message)
+  }
 
   var body: some View {
     VStack(spacing: 22) {

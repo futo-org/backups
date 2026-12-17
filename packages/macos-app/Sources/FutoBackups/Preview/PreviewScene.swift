@@ -5,21 +5,72 @@ import SwiftUI
 @MainActor
 enum PreviewScene: String, CaseIterable {
   case welcome
+  case welcomeBackupsOff = "welcome-backups-off"
   case s3FormEmpty = "s3-form-empty"
   case s3FormError = "s3-form-error"
   case s3FormChecked = "s3-form-checked"
   case addDestination = "add-destination"
+  case addFutoDestination = "add-futo-destination"
+  case chooseS3Backup = "choose-s3-backup"
+  case chooseS3BackupDifferentKey = "choose-s3-backup-different-key"
+  case s3OnlyOverview = "s3-only-overview"
+  case s3OnlySettingsStorage = "s3-only-settings-storage"
+  case s3OnlyMenuBar = "s3-only-menu-bar"
   case settingsStorage = "settings-storage-both"
+  case settingsStorageFutoStopped = "settings-storage-futo-stopped"
+  case settingsStorageS3Stopped = "settings-storage-s3-stopped"
+  case settingsStorageNothingSetUp = "settings-storage-nothing-set-up"
+  case stopFutoConfirmation = "stop-futo-confirmation"
+  case stopS3Confirmation = "stop-s3-confirmation"
+  case stopLastDestinationConfirmation = "stop-last-destination-confirmation"
+  case s3SettingsSheet = "s3-settings-sheet"
+  case futoSignInSheet = "futo-sign-in-sheet"
+  case settingsFullBoth = "settings-full-both"
+  case settingsFullS3Only = "settings-full-s3-only"
+  case settingsRecoveryKeyBlocked = "settings-recovery-key-blocked"
+  case unlinkSheetBoth = "unlink-sheet-both"
+  case unlinkSheetS3Only = "unlink-sheet-s3-only"
+  case deleteFutoSheet = "delete-futo-sheet"
+  case deleteS3Sheet = "delete-s3-sheet"
+  case deleteS3OnlySheet = "delete-s3-only-sheet"
   case backingUpToBoth = "backing-up-to-both"
+  case bothSucceeded = "after-run-both-succeeded"
+  case futoFailed = "after-run-futo-failed"
   case s3Failed = "after-run-s3-failed"
+  case bothFailed = "after-run-both-failed"
+  case menuBarS3Failed = "menu-bar-s3-failed"
   case historySourcePicker = "history-source-picker"
+  case historyS3 = "history-s3"
+  case historyS3BrowseFiles = "history-s3-browse-files"
 
-  var size: CGSize { CGSize(width: 980, height: 680) }
+  var size: CGSize? {
+    switch self {
+    case .s3OnlyMenuBar, .menuBarS3Failed: nil
+    case .settingsStorageNothingSetUp: CGSize(width: 760, height: 680)
+    case .settingsFullBoth: CGSize(width: 760, height: 2360)
+    case .settingsFullS3Only, .settingsRecoveryKeyBlocked: CGSize(width: 760, height: 2210)
+    default: CGSize(width: 980, height: 680)
+    }
+  }
+
+  var showsWindowButtons: Bool {
+    switch self {
+    case .s3OnlyMenuBar, .menuBarS3Failed, .settingsStorageNothingSetUp, .settingsFullBoth, .settingsFullS3Only,
+      .settingsRecoveryKeyBlocked:
+      false
+    default: true
+    }
+  }
 
   func view(defaults: UserDefaults) -> AnyView {
     switch self {
     case .welcome:
       return window(PreviewFixture.model(PreviewFixture.newConfig(), signedIn: false), defaults: defaults)
+    case .welcomeBackupsOff:
+      var config = PreviewFixture.bothConfig()
+      config.futoStopped = true
+      config.stopS3Storage()
+      return window(PreviewFixture.model(config, signedIn: true), defaults: defaults)
     case .s3FormEmpty:
       return s3Form(S3StorageFormSeed(), defaults: defaults)
     case .s3FormError:
@@ -34,12 +85,74 @@ enum PreviewScene: String, CaseIterable {
       config.recoveryKeyConfirmedAt = PreviewFixture.daysAgo(0)
       config.repositoryId = PreviewFixture.futoRepositoryId
       return window(PreviewFixture.model(config, signedIn: true), defaults: defaults)
+    case .addFutoDestination:
+      var config = PreviewFixture.newConfig()
+      config.recoveryKeyConfirmedAt = PreviewFixture.daysAgo(0)
+      config.useS3Storage(PreviewFixture.storage)
+      config.setRepositoryId(PreviewFixture.s3RepositoryId, for: .s3)
+      return window(PreviewFixture.model(config, signedIn: false), defaults: defaults)
+    case .chooseS3Backup:
+      return window(PreviewFixture.choosingS3Backup(), defaults: defaults)
+    case .chooseS3BackupDifferentKey:
+      let failure = RepositoryChoiceFailure(
+        repositoryId: PreviewFixture.s3Repositories[0].id, message: AppModel.differentRecoveryKeyText)
+      return onboardingPage(RecoveryKeyOnboarding(choiceFailure: failure), PreviewFixture.choosingS3Backup(), defaults)
+    case .s3OnlyOverview:
+      return window(PreviewFixture.s3OnlyModel(), defaults: defaults)
+    case .s3OnlySettingsStorage:
+      return window(PreviewFixture.s3OnlyModel(), page: .settings, defaults: defaults)
+    case .s3OnlyMenuBar:
+      return hosted(MenuBarContent(), model: PreviewFixture.s3OnlyModel(), defaults: defaults)
     case .settingsStorage:
-      return window(
-        PreviewFixture.model(PreviewFixture.bothConfig(), signedIn: true), page: .settings, defaults: defaults)
+      return window(PreviewFixture.bothModel(), page: .settings, defaults: defaults)
+    case .settingsStorageFutoStopped:
+      var config = PreviewFixture.bothConfig()
+      config.futoStopped = true
+      return window(PreviewFixture.model(config, signedIn: true), page: .settings, defaults: defaults)
+    case .settingsStorageS3Stopped:
+      var config = PreviewFixture.bothConfig()
+      config.stopS3Storage()
+      return window(PreviewFixture.model(config, signedIn: true), page: .settings, defaults: defaults)
+    case .settingsStorageNothingSetUp:
+      return hosted(
+        SettingsView(), model: PreviewFixture.model(PreviewFixture.newConfig(), signedIn: false), defaults: defaults)
+    case .stopFutoConfirmation:
+      return stopping(.futo, PreviewFixture.bothModel(), defaults: defaults)
+    case .stopS3Confirmation:
+      return stopping(.s3, PreviewFixture.bothModel(), defaults: defaults)
+    case .stopLastDestinationConfirmation:
+      return stopping(.s3, PreviewFixture.s3OnlyModel(), defaults: defaults)
+    case .s3SettingsSheet:
+      return window(PreviewFixture.bothModel(), page: .settings, defaults: defaults) { S3StorageSheet {} }
+    case .futoSignInSheet:
+      let model = PreviewFixture.s3OnlyModel()
+      model.login = .waiting(userCode: "WDJB-MJHT", url: "https://futo.cloud/device")
+      return window(model, page: .settings, defaults: defaults) { FutoSignInSheet {} }
+    case .settingsFullBoth:
+      return hosted(SettingsView(expandsPerformance: true), model: PreviewFixture.bothModel(), defaults: defaults)
+    case .settingsFullS3Only:
+      return hosted(SettingsView(expandsPerformance: true), model: PreviewFixture.s3OnlyModel(), defaults: defaults)
+    case .settingsRecoveryKeyBlocked:
+      let model = PreviewFixture.model(PreviewFixture.bothConfig(), signedIn: false)
+      return hosted(SettingsView(expandsPerformance: true), model: model, defaults: defaults)
+    case .unlinkSheetBoth:
+      return window(PreviewFixture.bothModel(), page: .settings, defaults: defaults) { ResetThisMacSheet {} }
+    case .unlinkSheetS3Only:
+      return window(PreviewFixture.s3OnlyModel(), page: .settings, defaults: defaults) { ResetThisMacSheet {} }
+    case .deleteFutoSheet:
+      return window(PreviewFixture.bothModel(), page: .settings, defaults: defaults) {
+        DeleteBackupSheet(destination: .futo) {}
+      }
+    case .deleteS3Sheet:
+      return window(PreviewFixture.bothModel(), page: .settings, defaults: defaults) {
+        DeleteBackupSheet(destination: .s3) {}
+      }
+    case .deleteS3OnlySheet:
+      return window(PreviewFixture.s3OnlyModel(), page: .settings, defaults: defaults) {
+        DeleteBackupSheet(destination: .s3) {}
+      }
     case .backingUpToBoth:
-      let model = PreviewFixture.model(PreviewFixture.bothConfig(), signedIn: true)
-      model.snapshotsByDestination = PreviewFixture.snapshots
+      let model = PreviewFixture.bothModel()
       model.activity = .backingUp
       model.activityProgress.receive(
         .backup(
@@ -53,41 +166,71 @@ enum PreviewScene: String, CaseIterable {
               DestinationProgress(destination: .s3, percentDone: 0.55),
             ])))
       return window(model, defaults: defaults)
+    case .bothSucceeded:
+      return window(PreviewFixture.bothModel(after: PreviewFixture.bothSucceeded), defaults: defaults)
+    case .futoFailed:
+      return window(PreviewFixture.bothModel(after: PreviewFixture.futoFailedS3Succeeded), defaults: defaults)
     case .s3Failed:
-      var config = PreviewFixture.bothConfig()
-      let run = PreviewFixture.futoSucceededS3Failed
-      config.record(run)
-      let model = PreviewFixture.model(config, signedIn: true)
-      model.snapshotsByDestination = PreviewFixture.snapshots
-      model.lastError = AppModel.problemText(of: run)
-      return window(model, defaults: defaults)
+      return window(PreviewFixture.bothModel(after: PreviewFixture.futoSucceededS3Failed), defaults: defaults)
+    case .bothFailed:
+      return window(PreviewFixture.bothModel(after: PreviewFixture.bothFailed), defaults: defaults)
+    case .menuBarS3Failed:
+      let model = PreviewFixture.bothModel(after: PreviewFixture.futoSucceededS3Failed)
+      return hosted(MenuBarContent(), model: model, defaults: defaults)
     case .historySourcePicker:
-      var config = PreviewFixture.bothConfig()
-      config.record(PreviewFixture.bothSucceeded)
-      let model = PreviewFixture.model(config, signedIn: true)
-      model.snapshotsByDestination = PreviewFixture.snapshots
-      model.snapshotsLoads = [.futo: .loaded, .s3: .loaded]
+      return window(PreviewFixture.bothModel(after: PreviewFixture.bothSucceeded), page: .history, defaults: defaults)
+    case .historyS3:
+      let model = PreviewFixture.bothModel(after: PreviewFixture.bothSucceeded)
+      model.historyDestination = .s3
       return window(model, page: .history, defaults: defaults)
+    case .historyS3BrowseFiles:
+      let model = PreviewFixture.bothModel(after: PreviewFixture.bothSucceeded)
+      model.historyDestination = .s3
+      let browser = model.snapshotBrowser(for: model.snapshots(for: .s3)[0], in: .s3)
+      return window(model, page: .history, defaults: defaults) {
+        SnapshotBrowserView(browser: browser, canRestore: true, restore: { _ in }, close: {})
+      }
     }
   }
 
   private func window(_ model: AppModel, page: SidebarItem = .overview, defaults: UserDefaults) -> AnyView {
     defaults.set(page.rawValue, forKey: SidebarItem.storageKey)
-    return AnyView(
-      MainWindow()
-        .environment(model)
-        .environment(Updater(startingUpdater: false))
-        .tint(Brand.blue)
-        .defaultAppStorage(defaults))
+    return hosted(MainWindow(), model: model, defaults: defaults)
+  }
+
+  private func window(
+    _ model: AppModel, page: SidebarItem, defaults: UserDefaults, @ViewBuilder sheet: () -> some View
+  ) -> AnyView {
+    defaults.set(page.rawValue, forKey: SidebarItem.storageKey)
+    let content = sheet()
+    return hosted(MainWindow().sheet(isPresented: .constant(true)) { content }, model: model, defaults: defaults)
+  }
+
+  private func stopping(_ destination: Destination, _ model: AppModel, defaults: UserDefaults) -> AnyView {
+    defaults.set(SidebarItem.settings.rawValue, forKey: SidebarItem.storageKey)
+    return hosted(
+      MainWindow().modifier(StopDestinationDialog(stopping: .constant(destination))), model: model,
+      defaults: defaults)
   }
 
   private func s3Form(_ seed: S3StorageFormSeed, defaults: UserDefaults) -> AnyView {
-    AnyView(
-      WelcomeView(s3Form: seed)
+    onboardingPage(
+      WelcomeView(s3Form: seed), PreviewFixture.model(PreviewFixture.newConfig(), signedIn: false), defaults)
+  }
+
+  private func onboardingPage(_ page: some View, _ model: AppModel, _ defaults: UserDefaults) -> AnyView {
+    hosted(
+      page
         .fullWindow(reservingBanner: false)
         .background(OnboardingBackground())
-        .frame(minWidth: 820, minHeight: 580)
-        .environment(PreviewFixture.model(PreviewFixture.newConfig(), signedIn: false))
+        .frame(minWidth: 820, minHeight: 580),
+      model: model, defaults: defaults)
+  }
+
+  private func hosted(_ content: some View, model: AppModel, defaults: UserDefaults) -> AnyView {
+    AnyView(
+      content
+        .environment(model)
         .environment(Updater(startingUpdater: false))
         .tint(Brand.blue)
         .defaultAppStorage(defaults))
@@ -97,6 +240,7 @@ enum PreviewScene: String, CaseIterable {
 @MainActor
 enum PreviewFixture {
   static let host = "s3.us-west-004.backblazeb2.com"
+  static let futoServer = "futo.cloud"
   static let futoRepositoryId = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
   static let s3RepositoryId = "f47ac10b-58cc-4372-a567-0e02b2c3d479"
 
@@ -120,18 +264,59 @@ enum PreviewFixture {
     return config
   }
 
-  static func bothConfig() -> AppConfig {
+  static func s3OnlyConfig() -> AppConfig {
     var config = newConfig()
     let home = NSHomeDirectory()
     config.folders = [home + "/Documents", home + "/Pictures", home + "/Desktop"]
     config.recoveryKeyConfirmedAt = daysAgo(40)
     config.onboardingCompletedAt = daysAgo(40)
-    config.repositoryId = futoRepositoryId
     config.useS3Storage(storage)
     config.setRepositoryId(s3RepositoryId, for: .s3)
     config.throttle = Throttle(bytesPerSec: 4 * 1024 * 1024)
     return config
   }
+
+  static func bothConfig() -> AppConfig {
+    var config = s3OnlyConfig()
+    config.repositoryId = futoRepositoryId
+    return config
+  }
+
+  static func bothModel(after run: BackupRun? = nil) -> AppModel {
+    var config = bothConfig()
+    if let run {
+      config.record(run)
+    }
+    let model = model(config, signedIn: true)
+    model.snapshotsByDestination = snapshots
+    model.snapshotsLoads = [.futo: .loaded, .s3: .loaded]
+    model.lastError = run.flatMap(AppModel.problemText(of:))
+    return model
+  }
+
+  static func s3OnlyModel() -> AppModel {
+    var config = s3OnlyConfig()
+    config.record(BackupRun(records: [.s3: record(.complete, hoursAgo: 1)]))
+    let model = model(config, signedIn: false)
+    model.snapshotsByDestination = [.s3: snapshots[.s3] ?? []]
+    model.snapshotsLoads = [.s3: .loaded]
+    return model
+  }
+
+  static func choosingS3Backup() -> AppModel {
+    var config = bothConfig()
+    config.setRepositoryId(nil, for: .s3)
+    let model = model(config, signedIn: true)
+    model.setupDestination = .s3
+    model.recoveryKeyStep = .chooseRepository(s3Repositories)
+    return model
+  }
+
+  static let s3Repositories = [
+    RemoteRepository(id: s3RepositoryId, name: "Studio MacBook Pro", worm: false, connectionType: "restic"),
+    RemoteRepository(
+      id: "9b2d4e7a-1c3f-4a5b-8d6e-0f1a2b3c4d5e", name: "Office iMac", worm: false, connectionType: "restic"),
+  ]
 
   static func model(_ config: AppConfig, signedIn: Bool) -> AppModel {
     let model = AppModel(
@@ -157,6 +342,20 @@ enum PreviewFixture {
   static var futoSucceededS3Failed: BackupRun {
     BackupRun(records: [
       .futo: record(.complete, hoursAgo: 1),
+      .s3: record(.failed, hoursAgo: 1, message: ConnectionFailure.unreachable.message(server: host)),
+    ])
+  }
+
+  static var futoFailedS3Succeeded: BackupRun {
+    BackupRun(records: [
+      .futo: record(.failed, hoursAgo: 1, message: ConnectionFailure.unavailable.message(server: futoServer)),
+      .s3: record(.complete, hoursAgo: 1),
+    ])
+  }
+
+  static var bothFailed: BackupRun {
+    BackupRun(records: [
+      .futo: record(.failed, hoursAgo: 1, message: ConnectionFailure.unavailable.message(server: futoServer)),
       .s3: record(.failed, hoursAgo: 1, message: ConnectionFailure.unreachable.message(server: host)),
     ])
   }

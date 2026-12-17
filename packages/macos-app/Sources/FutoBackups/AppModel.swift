@@ -593,6 +593,9 @@ final class AppModel {
     }
   }
 
+  static let differentRecoveryKeyText =
+    "That backup uses a different recovery key than this Mac's other backup. Choose another backup, or start a new one."
+
   func chooseRepository(_ repository: RemoteRepository, among repositories: [RemoteRepository]) async -> String? {
     guard let storedKey = pendingRecoveryKey else {
       showRecoveryKeyStep(.repositoryKey(repository, among: repositories, storedKeyFailed: false))
@@ -607,8 +610,7 @@ final class AppModel {
       await continueRepository(repository)
       return nil
     case .finished where isAddingDestination:
-      return
-        "That backup uses a different recovery key than this Mac's other backup. Choose another backup, or start a new one."
+      return Self.differentRecoveryKeyText
     case .finished:
       showRecoveryKeyStep(.repositoryKey(repository, among: repositories, storedKeyFailed: true))
       return nil
