@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 
 using FutoBackups.Core.State;
@@ -13,17 +14,26 @@ public enum BackupFailureReason
     Unreachable,
     SignedOut,
     MissingRecoveryKey,
+    Server,
+    Local,
     Other,
 }
 
 public static class BackupFailureReasons
 {
+    private static string[] ServerMessages => [Text.ErrorServerReturnedTryLater, Text.ErrorServerReturnedTryAgain, Text.ErrorCouldNotReadResponse, Text.ErrorNotAFutoBackupsServer, Text.ErrorServerMustUseHttps];
+
+    private static string[] LocalMessages => [Text.ErrorDiskFull, Text.ErrorLocalAccessDenied, Text.ErrorLocalProblem, Text.ErrorHelperCouldNotStart, Text.DiskSnapshotCreateFailed, Text.DiskSnapshotLost, Text.DiskSnapshotBusy];
+
     public static BackupFailureReason From(Exception error) => error switch
     {
         EngineException { Error: EngineError.NotLoggedIn } or YuccaApiException { StatusCode: 401 } => BackupFailureReason.SignedOut,
         EngineException { Error: EngineError.MissingMasterKey } => BackupFailureReason.MissingRecoveryKey,
         _ when ConnectionFailures.From(error) is not null => BackupFailureReason.Unreachable,
         EngineException { Error: EngineError.Restic } restic => FromMessage(restic.ResticMessage),
+        UnexpectedResponseException or YuccaApiException or DiscoveryException => BackupFailureReason.Server,
+        _ when ErrorMessage.IsUnreadableResponse(error) => BackupFailureReason.Server,
+        UnauthorizedAccessException or IOException or Win32Exception => BackupFailureReason.Local,
         _ => FromMessage(error.Message),
     };
 
@@ -33,9 +43,21 @@ public static class BackupFailureReasons
         if (message == ErrorMessage.SessionExpired || message.Contains(ConnectionFailures.RejectedCredentialsPhrase)) return BackupFailureReason.SignedOut;
         if (message == Text.ErrorNotSignedIn) return BackupFailureReason.SignedOut;
         if (message == Text.ErrorMissingKey) return BackupFailureReason.MissingRecoveryKey;
+        if (ConnectionFailure.Unavailable.IsProducedBy(message)) return BackupFailureReason.Server;
         if (Enum.GetValues<ConnectionFailure>().Any(failure => failure.IsProducedBy(message))) return BackupFailureReason.Unreachable;
-        return ConnectionFailures.FromRestic(message) is not null ? BackupFailureReason.Unreachable : BackupFailureReason.Other;
+        if (ServerMessages.Any(template => ErrorMessage.IsFormattedFrom(message, template))) return BackupFailureReason.Server;
+        if (LocalMessages.Any(template => ErrorMessage.IsFormattedFrom(message, template))) return BackupFailureReason.Local;
+        return FromRestic(message);
     }
+
+    private static BackupFailureReason FromRestic(string message) => ConnectionFailures.FromRestic(message) switch
+    {
+        ConnectionFailure.Unavailable => BackupFailureReason.Server,
+        not null => BackupFailureReason.Unreachable,
+        _ when ErrorMessage.IsResticServerError(message) => BackupFailureReason.Server,
+        _ when ErrorMessage.IsResticLocalProblem(message) => BackupFailureReason.Local,
+        _ => BackupFailureReason.Other,
+    };
 }
 
 public abstract record BackupRunOutcome
@@ -83,6 +105,8 @@ public sealed record FailureNotice(string Title, string Body)
         var body = reason switch
         {
             BackupFailureReason.Unreachable => Join(string.Format(CultureInfo.CurrentCulture, Text.NotificationCouldNotConnect, server), retry),
+            BackupFailureReason.Server => Join(string.Format(CultureInfo.CurrentCulture, Text.NotificationServerProblem, server), retry),
+            BackupFailureReason.Local => Join(Text.NotificationLocalProblem, retry),
             BackupFailureReason.SignedOut => Text.NotificationSignedOut,
             BackupFailureReason.MissingRecoveryKey => Text.NotificationMissingKey,
             _ => Join(Text.NotificationStopped, retry),

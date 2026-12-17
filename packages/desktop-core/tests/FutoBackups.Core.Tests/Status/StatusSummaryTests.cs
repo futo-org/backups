@@ -226,7 +226,6 @@ public class StatusSummaryTests
 
     [Theory]
     [InlineData(ConnectionFailure.Unreachable)]
-    [InlineData(ConnectionFailure.Unavailable)]
     [InlineData(ConnectionFailure.Offline)]
     public void AFailureToReachTheServerIsShownAsOffline(ConnectionFailure failure)
     {
@@ -235,6 +234,17 @@ public class StatusSummaryTests
         Assert.Equal("Backups are offline", summary.Title);
         Assert.Equal(StatusAction.TryAgain, summary.Action);
         Assert.True(summary.NeedsAttention);
+    }
+
+    [Fact]
+    public void AServerThatReturnedServiceUnavailableIsAFailedBackupNotOffline()
+    {
+        var message = ErrorMessage.ResticText("Fatal: unable to open config file: unexpected HTTP response (503): 503 Service Unavailable", "futo.cloud");
+
+        var summary = StatusSummary.For(Input(lastRun: Run(BackupStatus.Failed, message)));
+
+        Assert.Equal(Text.StatusLastBackupFailed, summary.Title);
+        Assert.Equal(StatusAction.TryAgain, summary.Action);
     }
 
     [Fact]

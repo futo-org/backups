@@ -1,7 +1,9 @@
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
+using FutoBackups.Core.Strings;
 using FutoBackups.ResticWrapper;
+using FutoBackups.YuccaApi;
 
 namespace FutoBackups.Core.Tests.Engine;
 
@@ -196,6 +198,30 @@ public class BackupEngineTests
         Assert.Equal(BackupStatus.Failed, record.Status);
         Assert.Contains("did not respond", record.Message);
         Assert.DoesNotContain("forget", fixture.Restic.Commands);
+    }
+
+    [Fact]
+    public async Task AServerResponseThatCannotBeReadFailsTheBackupAsAServerProblem()
+    {
+        var fixture = new EngineFixture(configure: environment => environment with { Discover = (_, _) => throw new HttpRequestException(HttpRequestError.InvalidResponse, "Received an invalid status code: '2x0'.") });
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Failed, record.Status);
+        Assert.Equal(Text.ErrorCouldNotReadResponse, record.Message);
+        Assert.Equal(new BackupRunOutcome.Failed(BackupFailureReason.Server), BackupRunOutcome.From(record));
+    }
+
+    [Fact]
+    public async Task AServerWithNoDiscoveryDocumentFailsTheBackupAsAServerProblem()
+    {
+        var fixture = new EngineFixture(configure: environment => environment with { Discover = new Discovery(new FakeHttp().Respond(404).Client()).ResolveAsync });
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Failed, record.Status);
+        Assert.Equal(Text.ErrorNotAFutoBackupsServer, record.Message);
+        Assert.Equal(BackupFailureReason.Server, BackupFailureReasons.FromMessage(record.Message));
     }
 
     [Fact]

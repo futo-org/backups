@@ -1,5 +1,6 @@
 using System.ComponentModel;
 
+using FutoBackups.Core.Strings;
 using FutoBackups.YuccaApi;
 
 namespace FutoBackups.Core.Tests;
@@ -26,7 +27,7 @@ public class ErrorMessageTests
 
     [Theory]
     [InlineData(ConnectionFailure.Unreachable, true)]
-    [InlineData(ConnectionFailure.Unavailable, true)]
+    [InlineData(ConnectionFailure.Unavailable, false)]
     [InlineData(ConnectionFailure.Offline, true)]
     [InlineData(ConnectionFailure.Insecure, false)]
     public void OnlyFailuresToReachTheServerMeanOffline(ConnectionFailure failure, bool offline)
@@ -71,6 +72,22 @@ public class ErrorMessageTests
         Assert.Equal("FUTO Backups could not read the response from the server. Try again later.", ErrorMessage.Text(ApiError(200), Server));
         Assert.True(ErrorMessage.SignsOut(ApiError(401)));
         Assert.False(ErrorMessage.SignsOut(ApiError(500)));
+    }
+
+    public static TheoryData<Exception> UnreadableResponses => new()
+    {
+        new HttpRequestException(HttpRequestError.InvalidResponse, "Received an invalid status code: '2x0'."),
+        new HttpIOException(HttpRequestError.ResponseEnded, "The response ended prematurely."),
+    };
+
+    [Theory]
+    [MemberData(nameof(UnreadableResponses))]
+    public void AResponseThatCannotBeReadSaysSoAndIsNotALocalProblem(Exception error)
+    {
+        var text = ErrorMessage.Text(error, Server)!;
+
+        Assert.Equal(Text.ErrorCouldNotReadResponse, text);
+        Assert.False(ErrorMessage.IsFormattedFrom(text, Text.ErrorLocalProblem));
     }
 
     [Fact]
