@@ -137,6 +137,11 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private bool configNeedsMovingAside;
     private readonly bool pinnedToProduction;
     private int sessionGeneration;
+    private int snapshotsGeneration;
+    private int snapshotsRequest;
+    private int snapshotsShown;
+    private readonly HashSet<int> snapshotsPending = [];
+    private SnapshotsLoad snapshotsSettled;
     private string? sessionToken;
     private CancellationTokenSource? operation;
     private Task? operationTask;

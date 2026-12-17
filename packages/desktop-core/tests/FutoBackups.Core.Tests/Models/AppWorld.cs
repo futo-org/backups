@@ -87,7 +87,10 @@ internal sealed class FakeEngine : IBackupEngine
 
     public IReadOnlyList<Snapshot> SnapshotList { get; set; } = [];
 
-    public Task<IReadOnlyList<Snapshot>> SnapshotsAsync(AppConfig config, CancellationToken cancellation = default) => Task.FromResult(SnapshotList);
+    public Queue<TaskCompletionSource<IReadOnlyList<Snapshot>>> PendingSnapshots { get; } = new();
+
+    public Task<IReadOnlyList<Snapshot>> SnapshotsAsync(AppConfig config, CancellationToken cancellation = default) =>
+        PendingSnapshots.TryDequeue(out var pending) ? pending.Task : Task.FromResult(SnapshotList);
 
     public Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(AppConfig config, string snapshotId, string path, CancellationToken cancellation = default) => throw new NotSupportedException();
 

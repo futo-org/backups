@@ -107,6 +107,54 @@ public sealed class ListBoxRows(Gtk.ListBox list, Func<Gtk.Widget?> fallbackFocu
     }
 }
 
+public sealed class BoxChildren<TView>(Gtk.Box box, Func<TView, Gtk.Widget> widget, Func<Gtk.Widget?> fallbackFocus) : IRowList<TView>
+    where TView : class
+{
+    public int IndexOf(TView view)
+    {
+        var target = widget(view);
+        var index = 0;
+        for (var child = box.GetFirstChild(); child is not null; child = child.GetNextSibling(), index++)
+        {
+            if (Same(child, target)) return index;
+        }
+
+        return -1;
+    }
+
+    public void Insert(TView view, int index)
+    {
+        Gtk.Widget? before = null;
+        for (var child = box.GetFirstChild(); child is not null && index > 0; child = child.GetNextSibling(), index--)
+        {
+            before = child;
+        }
+
+        box.InsertChildAfter(widget(view), before);
+    }
+
+    public void Remove(TView view)
+    {
+        var target = widget(view);
+        if (Same(target.GetParent(), box))
+        {
+            box.Remove(target);
+        }
+    }
+
+    public bool HasFocus(TView view) => widget(view) is var target && (target.HasFocus || target.GetFocusChild() is not null);
+
+    public void Focus(TView? view)
+    {
+        if (view is null || !widget(view).ChildFocus(Gtk.DirectionType.TabForward))
+        {
+            fallbackFocus()?.GrabFocus();
+        }
+    }
+
+    private static bool Same(Gtk.Widget? widget, Gtk.Widget other) => widget is not null && widget.Handle.DangerousGetHandle() == other.Handle.DangerousGetHandle();
+}
+
 public static class Reconciler
 {
     public static Reconciler<T, TKey, Gtk.ListBoxRow> ForListBox<T, TKey>(Gtk.ListBox list, Func<T, TKey> key, Func<T, Gtk.ListBoxRow> create, Action<Gtk.ListBoxRow, T> update, Gtk.ListBoxRow? trailing = null, Func<Gtk.Widget?>? fallbackFocus = null)

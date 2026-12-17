@@ -1291,6 +1291,245 @@ public class AppModelTests
         Assert.False(model.NeedsOnboarding);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheNewestSnapshotListIsKeptWhicheverRefreshFinishesLast(bool newestFinishesFirst)
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        var (older, newer) = (new TaskCompletionSource<IReadOnlyList<Snapshot>>(), new TaskCompletionSource<IReadOnlyList<Snapshot>>());
+        world.Engine.PendingSnapshots.Enqueue(older);
+        world.Engine.PendingSnapshots.Enqueue(newer);
+        IReadOnlyList<Snapshot> beforeBackup = [Snapshot];
+        IReadOnlyList<Snapshot> afterBackup = [Snapshot with { Id = "snap-2", ShortId = "snap-2" }, Snapshot];
+
+        var first = model.RefreshSnapshotsAsync();
+        var second = model.RefreshSnapshotsAsync();
+        if (newestFinishesFirst)
+        {
+            newer.SetResult(afterBackup);
+            await second;
+            older.SetResult(beforeBackup);
+            await first;
+        }
+        else
+        {
+            older.SetResult(beforeBackup);
+            await first;
+            Assert.Equal(SnapshotsLoad.Loading, model.SnapshotsLoad);
+            newer.SetResult(afterBackup);
+            await second;
+        }
+
+        Assert.Equal(afterBackup, model.Snapshots);
+        Assert.Equal(SnapshotsLoad.Loaded, model.SnapshotsLoad);
+    }
+
+    [Fact]
+    public async Task AnOlderRefreshThatFailsAfterANewerOneSucceededChangesNothing()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        var (older, newer) = (new TaskCompletionSource<IReadOnlyList<Snapshot>>(), new TaskCompletionSource<IReadOnlyList<Snapshot>>());
+        world.Engine.PendingSnapshots.Enqueue(older);
+        world.Engine.PendingSnapshots.Enqueue(newer);
+
+        var first = model.RefreshSnapshotsAsync();
+        var second = model.RefreshSnapshotsAsync();
+        newer.SetResult([Snapshot]);
+        await second;
+        older.SetException(new UnauthorizedAccessException("denied"));
+        await first;
+
+        Assert.Equal([Snapshot], model.Snapshots);
+        Assert.Equal(SnapshotsLoad.Loaded, model.SnapshotsLoad);
+        Assert.Null(model.SnapshotsError);
+        Assert.Null(model.LastError);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ACancelledNewestRefreshKeepsWhatAnOlderOneFound(bool olderFinishesFirst)
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        var (older, newer) = (new TaskCompletionSource<IReadOnlyList<Snapshot>>(), new TaskCompletionSource<IReadOnlyList<Snapshot>>());
+        world.Engine.PendingSnapshots.Enqueue(older);
+        world.Engine.PendingSnapshots.Enqueue(newer);
+
+        var first = model.RefreshSnapshotsAsync();
+        var second = model.RefreshSnapshotsAsync();
+        if (olderFinishesFirst)
+        {
+            older.SetResult([Snapshot]);
+            await first;
+            newer.SetException(new OperationCanceledException());
+            await second;
+        }
+        else
+        {
+            newer.SetException(new OperationCanceledException());
+            await second;
+            Assert.Equal(SnapshotsLoad.Loading, model.SnapshotsLoad);
+            older.SetResult([Snapshot]);
+            await first;
+        }
+
+        Assert.Equal([Snapshot], model.Snapshots);
+        Assert.Equal(SnapshotsLoad.Loaded, model.SnapshotsLoad);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnOlderFailureIsShownWhenTheNewestRefreshIsCancelled(bool olderFinishesFirst)
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        var (older, newer) = (new TaskCompletionSource<IReadOnlyList<Snapshot>>(), new TaskCompletionSource<IReadOnlyList<Snapshot>>());
+        world.Engine.PendingSnapshots.Enqueue(older);
+        world.Engine.PendingSnapshots.Enqueue(newer);
+
+        var first = model.RefreshSnapshotsAsync();
+        var second = model.RefreshSnapshotsAsync();
+        if (olderFinishesFirst)
+        {
+            older.SetException(new UnauthorizedAccessException("denied"));
+            await first;
+            Assert.Equal(SnapshotsLoad.Loading, model.SnapshotsLoad);
+            newer.SetException(new OperationCanceledException());
+            await second;
+        }
+        else
+        {
+            newer.SetException(new OperationCanceledException());
+            await second;
+            older.SetException(new UnauthorizedAccessException("denied"));
+            await first;
+        }
+
+        Assert.Equal(SnapshotsLoad.Failed, model.SnapshotsLoad);
+        Assert.NotNull(model.SnapshotsError);
+    }
+
+    [Fact]
+    public async Task AnOlderRefreshRejectedAfterANewerOneSucceededLeavesTheSessionAlone()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        var (older, newer) = (new TaskCompletionSource<IReadOnlyList<Snapshot>>(), new TaskCompletionSource<IReadOnlyList<Snapshot>>());
+        world.Engine.PendingSnapshots.Enqueue(older);
+        world.Engine.PendingSnapshots.Enqueue(newer);
+
+        var first = model.RefreshSnapshotsAsync();
+        var second = model.RefreshSnapshotsAsync();
+        newer.SetResult([Snapshot]);
+        await second;
+        older.SetException(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
+        await first;
+
+        Assert.True(model.HasSession);
+        Assert.False(model.SessionExpired);
+        Assert.Equal("token", world.Account.Secrets.Get(SecretKey.AccessToken));
+        Assert.Equal(SnapshotsLoad.Loaded, model.SnapshotsLoad);
+    }
+
+    [Fact]
+    public async Task ARefreshThatFailsWhileTheListIsBeingShownKeepsItsError()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        var (outer, inner) = (new TaskCompletionSource<IReadOnlyList<Snapshot>>(), new TaskCompletionSource<IReadOnlyList<Snapshot>>());
+        inner.SetException(new UnauthorizedAccessException("denied"));
+        world.Engine.PendingSnapshots.Enqueue(outer);
+        world.Engine.PendingSnapshots.Enqueue(inner);
+        Task? nested = null;
+        void Started(object? sender, PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName == nameof(AppModel.Snapshots) && nested is null)
+            {
+                nested = model.RefreshSnapshotsAsync();
+            }
+        }
+
+        model.PropertyChanged += Started;
+        var first = model.RefreshSnapshotsAsync();
+        outer.SetResult([Snapshot]);
+        await first;
+        model.PropertyChanged -= Started;
+        await nested!;
+
+        Assert.Equal(SnapshotsLoad.Failed, model.SnapshotsLoad);
+        Assert.NotNull(model.SnapshotsError);
+        Assert.Equal(model.SnapshotsError, model.LastError);
+    }
+
+    [Fact]
+    public async Task ARefreshStartedWhileTheListIsBeingShownKeepsTheListLoadingUntilItFinishes()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        var (outer, inner) = (new TaskCompletionSource<IReadOnlyList<Snapshot>>(), new TaskCompletionSource<IReadOnlyList<Snapshot>>());
+        world.Engine.PendingSnapshots.Enqueue(outer);
+        world.Engine.PendingSnapshots.Enqueue(inner);
+        IReadOnlyList<Snapshot> newest = [Snapshot with { Id = "snap-2", ShortId = "snap-2" }, Snapshot];
+        Task? nested = null;
+        void Started(object? sender, PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName == nameof(AppModel.Snapshots) && nested is null)
+            {
+                nested = model.RefreshSnapshotsAsync();
+            }
+        }
+
+        model.PropertyChanged += Started;
+        var first = model.RefreshSnapshotsAsync();
+        outer.SetResult([Snapshot]);
+        await first;
+        model.PropertyChanged -= Started;
+
+        Assert.NotNull(nested);
+        Assert.Equal(SnapshotsLoad.Loading, model.SnapshotsLoad);
+        inner.SetResult(newest);
+        await nested;
+        Assert.Equal(newest, model.Snapshots);
+        Assert.Equal(SnapshotsLoad.Loaded, model.SnapshotsLoad);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ARefreshStillRunningForAnOlderListDoesNotKeepTheNewerOneLoading(bool newerFails)
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        var (older, newer) = (new TaskCompletionSource<IReadOnlyList<Snapshot>>(), new TaskCompletionSource<IReadOnlyList<Snapshot>>());
+        world.Engine.PendingSnapshots.Enqueue(older);
+        world.Engine.PendingSnapshots.Enqueue(newer);
+        var settled = newerFails ? SnapshotsLoad.Failed : SnapshotsLoad.Loaded;
+
+        var first = model.RefreshSnapshotsAsync();
+        var second = model.RefreshSnapshotsAsync();
+        if (newerFails)
+        {
+            newer.SetException(new UnauthorizedAccessException("denied"));
+        }
+        else
+        {
+            newer.SetResult([]);
+        }
+
+        await second;
+        Assert.Equal(settled, model.SnapshotsLoad);
+        older.SetResult([Snapshot]);
+        await first;
+
+        Assert.Equal(settled, model.SnapshotsLoad);
+        Assert.Empty(model.Snapshots);
+    }
+
     [Fact]
     public async Task WithoutAServerMeasurementTheStorageIsAnEstimateMadeOnThisPc()
     {

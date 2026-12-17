@@ -63,7 +63,7 @@ public sealed record RunItem(string Title, string Detail, StatusIcon Icon, bool 
     public static RunItem From(RunEntry run) => new(
         run.Title,
         string.Join(" · ", new[] { Format.Absolute(run.StartedAt), RunHistory.DurationText(run.Duration), run.Message }.OfType<string>()),
-        run.Kind == RunKind.Restore ? StatusIcon.Download : run.Status switch
+        run is { Kind: RunKind.Restore, Status: BackupStatus.Complete } ? StatusIcon.Download : run.Status switch
         {
             BackupStatus.Complete => StatusIcon.Check,
             BackupStatus.Warn => StatusIcon.Warning,
@@ -168,7 +168,17 @@ public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, I
 
     private async Task<string?> PickTargetAsync()
     {
-        var path = await pickers.PickFolderAsync(Text.HistoryRestoreHere, StandardFolder.Downloads);
+        string? path;
+        try
+        {
+            path = await pickers.PickFolderAsync(Text.HistoryRestoreHere, StandardFolder.Downloads);
+        }
+        catch (Exception error)
+        {
+            Model.LastError = ErrorMessage.Text(error, Model.Config.ServerDisplayName);
+            return null;
+        }
+
         if (path is null) return null;
         IsRestoreResultOpen = false;
         awaitingRestore = true;

@@ -66,6 +66,23 @@ public class FoldersAndOverviewTests
     }
 
     [Fact]
+    public async Task AnExclusionPickerThatFailsShowsTheErrorInsteadOfFaultingTheCommand()
+    {
+        using var folders = await FoldersAsync(new AppWorld());
+        pickers.PickFailure = new IOException("sftp://nas/photos");
+
+        await folders.ExcludeFolderCommand.ExecuteAsync(null);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.ErrorLocalProblem, "sftp://nas/photos"), folders.Model.LastError);
+        folders.Model.LastError = null;
+        await folders.ExcludeFileCommand.ExecuteAsync(null);
+
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.ErrorLocalProblem, "sftp://nas/photos"), folders.Model.LastError);
+        Assert.Null(folders.ExcludeFolderCommand.ExecutionTask?.Exception);
+        Assert.Null(folders.ExcludeFileCommand.ExecutionTask?.Exception);
+        Assert.Equal(["folder", "file"], pickers.Requests);
+    }
+
+    [Fact]
     public async Task AFolderIsShownInTheFileManagerAndExclusionsInTheirDialog()
     {
         using var folders = await FoldersAsync(new AppWorld());

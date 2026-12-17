@@ -33,6 +33,9 @@ public class HistoryViewModelTests
 
     [Theory]
     [InlineData(RunKind.Restore, BackupStatus.Complete, StatusIcon.Download)]
+    [InlineData(RunKind.Restore, BackupStatus.Warn, StatusIcon.Warning)]
+    [InlineData(RunKind.Restore, BackupStatus.Failed, StatusIcon.Cross)]
+    [InlineData(RunKind.Restore, BackupStatus.Cancelled, StatusIcon.Pause)]
     [InlineData(RunKind.Backup, BackupStatus.Complete, StatusIcon.Check)]
     [InlineData(RunKind.Backup, BackupStatus.Warn, StatusIcon.Warning)]
     [InlineData(RunKind.Backup, BackupStatus.Failed, StatusIcon.Cross)]
@@ -125,6 +128,24 @@ public class HistoryViewModelTests
 
         Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.ErrorLocalProblem, "the chosen location has no local path"), model.LastError);
         Assert.Null(history.SaveSupportLogCommand.ExecutionTask?.Exception);
+    }
+
+    [Fact]
+    public async Task ARestoreTargetTheAppCannotUseShowsTheErrorAndRestoresNothing()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        using var history = new HistoryViewModel(model, pickers, dialogs, files) { IsRestoreResultOpen = true };
+        pickers.PickFailure = new IOException("file:///run/user/1000/doc/1a2b3c/Restored");
+
+        await history.RestoreCommand.ExecuteAsync(new SnapshotItem(Snapshot, true, true, null, true));
+
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.ErrorLocalProblem, "file:///run/user/1000/doc/1a2b3c/Restored"), model.LastError);
+        Assert.Null(history.RestoreCommand.ExecutionTask?.Exception);
+        Assert.Null(model.Activity);
+        Assert.Empty(world.Engine.FolderRestores);
+        Assert.Empty(world.Engine.SelectionRestores);
+        Assert.True(history.IsRestoreResultOpen);
     }
 
     [Fact]

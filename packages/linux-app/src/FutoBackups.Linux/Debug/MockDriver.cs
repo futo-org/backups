@@ -9,6 +9,7 @@ using FutoBackups.Linux.Binding;
 using FutoBackups.Linux.Pages.Flow;
 using FutoBackups.Linux.Platform.Keyring;
 using FutoBackups.Presentation.Mock;
+using FutoBackups.Presentation.ViewModels;
 
 namespace FutoBackups.Linux.Debug;
 
@@ -167,8 +168,16 @@ public sealed partial class MockDriver : IDisposable
             case "exclusions":
                 _ = Guard.Task(services.Dialogs.ShowExclusionsAsync());
                 break;
+            case "browse" when LatestSnapshot() is { } latest:
+                Execute(window.ShownHistory!.History.BrowseCommand, latest);
+                break;
+            case "restore" when LatestSnapshot() is { } latest:
+                Execute(window.ShownHistory!.History.RestoreCommand, latest);
+                break;
         }
     }
+
+    private SnapshotItem? LatestSnapshot() => window.ShownHistory?.History.SnapshotDays is [{ Snapshots: [var latest, ..] }, ..] ? latest : null;
 
     private void State(string state)
     {
@@ -239,6 +248,21 @@ public sealed partial class MockDriver : IDisposable
                 break;
             case "loses-key":
                 MockServices.Arm(MockServices.LosesKey);
+                break;
+            case MockServices.ManySnapshots or MockServices.NoSnapshots or MockServices.SlowSnapshots or MockServices.SnapshotsFail or MockServices.ListingFails:
+                MockServices.Arm(name);
+                break;
+            case "refresh":
+                _ = Guard.Task(model.RefreshSnapshotsAsync());
+                break;
+            case "report-history":
+                ReportHistory(argument);
+                break;
+            case "time-refresh":
+                _ = Guard.Task(TimeRefreshAsync(argument));
+                break;
+            case "scroll-test":
+                ScrollTest(argument);
                 break;
             case "start":
                 Execute(services.RetryStart);
@@ -341,6 +365,70 @@ public sealed partial class MockDriver : IDisposable
             $"login={flow.Model.Login.GetType().Name}",
             $"stack={string.Join(',', window.FlowView.Stack)}");
         File.AppendAllText(path, line + "\n");
+    }
+
+    private void ReportHistory(string path)
+    {
+        var shown = services.Host.Window;
+        var history = window.ShownHistory;
+        var rows = history?.SnapshotRows ?? [];
+        var line = string.Join(
+            ' ',
+            $"page={window.CurrentPage}",
+            $"dialog={shown?.GetVisibleDialog() is not null}",
+            $"refresh-enabled={shown?.LookupAction("refresh")?.GetEnabled() == true}",
+            $"find-enabled={shown?.LookupAction("find")?.GetEnabled() == true}",
+            $"focus-search={shown?.GetFocus()?.GetAncestor(Gtk.SearchEntry.GetGType()) is not null}",
+            $"search-has-focus={history?.SearchHasFocus == true}",
+            $"window-active={shown?.GetIsActive() == true}",
+            $"query={history?.RunQueryShown ?? string.Empty}",
+            $"widths={history?.ContentWidths.Pinned ?? 0}/{history?.ContentWidths.Snapshots ?? 0}",
+            $"load={services.Model.SnapshotsLoad}",
+            $"model-can-restore={services.Model.CanRestore}",
+            $"rows={rows.Count}",
+            $"created={history?.RowsCreated ?? 0}",
+            $"changed={history?.RowsChanged ?? 0}",
+            $"restorable={rows.Count(row => row.Item?.CanRestore == true)}");
+        File.AppendAllText(path, line + "\n");
+    }
+
+    private async Task TimeRefreshAsync(string path)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await services.Model.RefreshSnapshotsAsync();
+        var reconciled = watch.Elapsed.TotalMilliseconds;
+        if (window.ShownHistory is not { } history) return;
+        history.Root.AddTickCallback((_, _) =>
+        {
+            File.AppendAllText(path, string.Create(CultureInfo.InvariantCulture, $"refresh rows={history.SnapshotRows.Count} reconciled-ms={reconciled:F0} first-frame-ms={watch.Elapsed.TotalMilliseconds:F0}\n"));
+            return false;
+        });
+    }
+
+    private void ScrollTest(string path)
+    {
+        if (window.ShownHistory is not { } history) return;
+        var adjustment = history.Scroller.GetVadjustment();
+        adjustment.SetValue(adjustment.GetLower());
+        var frames = new List<long>();
+        history.Scroller.AddTickCallback((_, clock) =>
+        {
+            frames.Add(clock.GetFrameTime());
+            var next = adjustment.GetValue() + 160;
+            var end = adjustment.GetUpper() - adjustment.GetPageSize();
+            if (frames.Count < 600 && adjustment.GetValue() < end)
+            {
+                adjustment.SetValue(Math.Min(next, end));
+                return true;
+            }
+
+            var gaps = frames.Zip(frames.Skip(1), (before, after) => (after - before) / 1000.0).Order().ToList();
+            var line = gaps.Count == 0
+                ? "scroll frames=0"
+                : string.Create(CultureInfo.InvariantCulture, $"scroll frames={frames.Count} scrolled-px={adjustment.GetValue():F0} of={end:F0} mean-ms={gaps.Average():F1} p95-ms={gaps[(int)(gaps.Count * 0.95)]:F1} max-ms={gaps[^1]:F1} over-50ms={gaps.Count(gap => gap > 50)}");
+            File.AppendAllText(path, line + "\n");
+            return false;
+        });
     }
 
     private static (string Name, string Argument) Split(string value)

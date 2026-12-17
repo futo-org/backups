@@ -187,6 +187,7 @@ public sealed class LinuxApp : IDisposable
         };
         services.Dialogs.ShowAbout = ShowAbout;
         services.Dialogs.ShowExclusions = () => ExclusionListDialog.ShowAsync(services);
+        services.Dialogs.Browse = snapshot => SnapshotBrowserDialog.ShowAsync(services, snapshot);
         window = new MainWindow(application, services);
         host.Window = window.Window;
         host.Show = ShowWindow;

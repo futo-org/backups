@@ -62,10 +62,12 @@ internal sealed class FakePickers : IPickers
 
     public Exception? SaveFailure { get; set; }
 
+    public Exception? PickFailure { get; set; }
+
     public Task<string?> PickFolderAsync(string? commitText = null, StandardFolder? startIn = null)
     {
         Requests.Add($"folder {commitText} {startIn}".TrimEnd());
-        return Task.FromResult(Results.Dequeue());
+        return PickFailure is { } failure ? Task.FromException<string?>(failure) : Task.FromResult(Results.Dequeue());
     }
 
     public Task<IReadOnlyList<string>> PickFoldersAsync(string? commitText = null, StandardFolder? startIn = null)
@@ -78,7 +80,7 @@ internal sealed class FakePickers : IPickers
     public Task<string?> PickFileAsync()
     {
         Requests.Add("file");
-        return Task.FromResult(Results.Dequeue());
+        return PickFailure is { } failure ? Task.FromException<string?>(failure) : Task.FromResult(Results.Dequeue());
     }
 
     public Task<string?> PickSaveFileAsync(string suggestedName, string typeName, string extension)

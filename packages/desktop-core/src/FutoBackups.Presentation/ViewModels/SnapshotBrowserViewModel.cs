@@ -32,6 +32,8 @@ public sealed partial class EntryRow(SnapshotEntry entry, bool showsPath, Snapsh
 
     public string ModifiedText => entry.Modified is { } modified ? Format.Absolute(modified) : Text.RestoreNoValue;
 
+    public string ModifiedShortText => entry.Modified is { } modified ? Format.ShortAbsolute(modified) : Text.RestoreNoValue;
+
     public string SizeText => entry.IsDirectory || entry.Size is null ? Text.RestoreNoValue : Format.Bytes(entry.Size);
 
     public string OpenLabel => string.Format(CultureInfo.CurrentCulture, Text.RestoreOpen, entry.Name);

@@ -10,11 +10,10 @@ public sealed class GtkPickers(WindowHost host, IKnownFolders known) : IPickers
 
     public void AnswerNextFolderPick(IReadOnlyList<string> folders) => answers.Enqueue(folders);
 
-    public async Task<string?> PickFolderAsync(string? commitText = null, StandardFolder? startIn = null)
+    public Task<string?> PickFolderAsync(string? commitText = null, StandardFolder? startIn = null)
     {
         var dialog = Dialog(commitText, startIn);
-        var folder = await Run(() => dialog.SelectFolderAsync(host.Window));
-        return NativePath.Of(folder);
+        return LocalPathAsync(() => dialog.SelectFolderAsync(host.Window));
     }
 
     public async Task<IReadOnlyList<string>> PickFoldersAsync(string? commitText = null, StandardFolder? startIn = null)
@@ -37,14 +36,14 @@ public sealed class GtkPickers(WindowHost host, IKnownFolders known) : IPickers
         return await Task.Run(() => NativePath.Folders(paths, runtime));
     }
 
-    public async Task<string?> PickFileAsync()
+    public Task<string?> PickFileAsync()
     {
         var dialog = Gtk.FileDialog.New();
         dialog.SetModal(true);
-        return NativePath.Of(await Run(() => dialog.OpenAsync(host.Window)));
+        return LocalPathAsync(() => dialog.OpenAsync(host.Window));
     }
 
-    public async Task<string?> PickSaveFileAsync(string suggestedName, string typeName, string extension)
+    public Task<string?> PickSaveFileAsync(string suggestedName, string typeName, string extension)
     {
         var dialog = Gtk.FileDialog.New();
         dialog.SetModal(true);
@@ -57,12 +56,31 @@ public sealed class GtkPickers(WindowHost host, IKnownFolders known) : IPickers
         filters.Append(filter);
         dialog.SetFilters(filters);
         dialog.SetDefaultFilter(filter);
+        return LocalPathAsync(() => dialog.SaveAsync(host.Window));
+    }
+
+    private Gtk.FileDialog Dialog(string? commitText, StandardFolder? startIn)
+    {
+        var dialog = Gtk.FileDialog.New();
+        dialog.SetModal(true);
+        if (commitText is not null)
+        {
+            dialog.SetAcceptLabel(commitText);
+        }
+
+        var start = known.PathOf(startIn ?? StandardFolder.Documents);
+        dialog.SetInitialFolder(Gio.FileHelper.NewForPath(Directory.Exists(start) ? start : known.Home));
+        return dialog;
+    }
+
+    private static async Task<string?> LocalPathAsync(Func<Task<Gio.File?>> show)
+    {
         Gio.File? file;
         try
         {
-            file = await dialog.SaveAsync(host.Window);
+            file = await show();
         }
-        catch (GLib.GException error) when (error.Matches(Gtk.DialogError.Dismissed) || error.Matches(Gtk.DialogError.Cancelled))
+        catch (GLib.GException error) when (Dismissed(error))
         {
             return null;
         }
@@ -76,19 +94,6 @@ public sealed class GtkPickers(WindowHost host, IKnownFolders known) : IPickers
         return NativePath.Of(file) ?? throw new IOException(file.GetUri());
     }
 
-    private Gtk.FileDialog Dialog(string? commitText, StandardFolder? startIn)
-    {
-        var dialog = Gtk.FileDialog.New();
-        dialog.SetModal(true);
-        if (commitText is not null)
-        {
-            dialog.SetAcceptLabel(commitText);
-        }
-
-        dialog.SetInitialFolder(Gio.FileHelper.NewForPath(known.PathOf(startIn ?? StandardFolder.Documents)));
-        return dialog;
-    }
-
     private static async Task<T?> Run<T>(Func<Task<T?>> show)
         where T : class
     {
@@ -98,7 +103,7 @@ public sealed class GtkPickers(WindowHost host, IKnownFolders known) : IPickers
         }
         catch (GLib.GException error)
         {
-            if (!error.Matches(Gtk.DialogError.Dismissed) && !error.Matches(Gtk.DialogError.Cancelled))
+            if (!Dismissed(error))
             {
                 Log.Warn($"the file chooser failed: {error.Message}");
             }
@@ -106,4 +111,6 @@ public sealed class GtkPickers(WindowHost host, IKnownFolders known) : IPickers
             return null;
         }
     }
+
+    private static bool Dismissed(GLib.GException error) => error.Matches(Gtk.DialogError.Dismissed) || error.Matches(Gtk.DialogError.Cancelled);
 }

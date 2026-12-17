@@ -61,6 +61,8 @@ public static class Format
 
     public static string Absolute(DateTimeOffset date) => date.ToLocalTime().ToString("f", Culture);
 
+    public static string ShortAbsolute(DateTimeOffset date) => $"{date.ToLocalTime().ToString("d MMM yyyy", Culture)}, {Time(date)}";
+
     public static string Day(DateTime day)
     {
         if (day.Date == DateTime.Today) return Text.FormatToday;
