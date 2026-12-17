@@ -107,7 +107,7 @@ export type BackendBillingDto = {
     startsAt: string | null;
     /** Whether usage is being charged */
     started: boolean;
-    /** What the current billing period costs so far, null without a subscription */
+    /** Estimated bill of the current period, including usage carried over from earlier periods. Null without a subscription */
     estimate: {
         /** In the minor unit of the currency */
         amount: number;

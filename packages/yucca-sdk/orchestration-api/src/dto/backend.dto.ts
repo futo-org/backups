@@ -53,7 +53,9 @@ const BackendBillingSchema = z
         currency: z.string(),
       })
       .nullable()
-      .describe('What the current billing period costs so far, null without a subscription'),
+      .describe(
+        'Estimated bill of the current period, including usage carried over from earlier periods. Null without a subscription',
+      ),
   })
   .meta({ id: 'BackendBillingDto' });
 

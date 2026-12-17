@@ -142,6 +142,19 @@ describe(BackendService.name, () => {
       });
     });
 
+    it('reports nothing charged when the deployment takes no payments', async () => {
+      jest.mocked(getBilling).mockResolvedValue({
+        enabled: false,
+        startsAt: '2026-01-01T00:00:00.000Z',
+        started: true,
+        estimate: null,
+      } as never);
+
+      await expect(makeService(new YuccaBackend(cloudConfiguration)).getBilling()).resolves.toEqual({
+        billing: { startsAt: null, started: false, estimate: null },
+      });
+    });
+
     it('reports no billing without a FUTO Backups account', async () => {
       await expect(makeService().getBilling()).resolves.toEqual({ billing: null });
       expect(getBilling).not.toHaveBeenCalled();

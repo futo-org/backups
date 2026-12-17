@@ -122,7 +122,11 @@ export class BackendService {
       return { billing: null };
     }
 
-    const { startsAt, started, estimate } = await cloud.backend.getBilling();
+    const { enabled, startsAt, started, estimate } = await cloud.backend.getBilling();
+    if (!enabled) {
+      return { billing: { startsAt: null, started: false, estimate: null } };
+    }
+
     return {
       billing: {
         startsAt,

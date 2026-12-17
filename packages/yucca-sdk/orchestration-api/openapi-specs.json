@@ -2326,7 +2326,7 @@
               "amount",
               "currency"
             ],
-            "description": "What the current billing period costs so far, null without a subscription",
+            "description": "Estimated bill of the current period, including usage carried over from earlier periods. Null without a subscription",
             "nullable": true
           }
         },

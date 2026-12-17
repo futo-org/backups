@@ -87,14 +87,20 @@ const billingReaders: Record<YuccaApi, GetBilling> = {
       .futoBackupsGetBilling()
       .then(({ billing }) => billing),
   customer: () =>
-    yuccaApiClient.getBilling().then(({ startsAt, started, estimate }) => ({
-      startsAt,
-      started,
-      estimate: estimate && {
-        amount: estimate.amount,
-        currency: estimate.currency,
-      },
-    })),
+    yuccaApiClient
+      .getBilling()
+      .then(({ enabled, startsAt, started, estimate }) =>
+        enabled
+          ? {
+              startsAt,
+              started,
+              estimate: estimate && {
+                amount: estimate.amount,
+                currency: estimate.currency,
+              },
+            }
+          : { startsAt: null, started: false, estimate: null },
+      ),
 };
 
 const KEY = '__yucca_provider__';
