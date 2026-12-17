@@ -200,6 +200,7 @@ describe('Billing notices (e2e)', () => {
       provider.failCurrentPrice = true;
 
       await notify(before(30));
+      expect(sent()).toEqual([]);
       provider.failCurrentPrice = false;
       await notify(before(30));
 
@@ -240,7 +241,7 @@ describe('Billing notices (e2e)', () => {
       ]);
     });
 
-    it('sends only the most urgent reminder after a missed run', async () => {
+    it('sends only the most urgent reminder after a missed run, with the days actually left', async () => {
       await createPayer();
 
       await notify(before(30));
@@ -248,7 +249,21 @@ describe('Billing notices (e2e)', () => {
 
       expect(subjects()).toEqual([
         'FUTO Backups billing starts on 1 February 2027',
-        'Action needed: your backups stop in 3 days',
+        'Action needed: your backups stop in 2 days',
+      ]);
+    });
+
+    it('counts the days actually left when a reminder goes out late', async () => {
+      await createPayer();
+
+      await notify(before(30));
+      await notify(before(10));
+      await notify(before(1.5));
+
+      expect(subjects()).toEqual([
+        'FUTO Backups billing starts on 1 February 2027',
+        'Action needed: your backups stop in 10 days',
+        'Action needed: your backups stop on 1 February 2027 at 00:00 UTC',
       ]);
     });
 
@@ -418,6 +433,7 @@ describe('Billing notices (e2e)', () => {
         .execute();
 
       await notify(new Date('2027-03-01T10:05:00Z'));
+      expect(sent()).toEqual([]);
       await db.deleteFrom('emailSuppressions').execute();
       await notify(new Date('2027-03-01T10:15:00Z'));
 
@@ -431,6 +447,7 @@ describe('Billing notices (e2e)', () => {
     });
 
     it('emails when the subscription is cancelled and when it ends, with the backups it keeps', async () => {
+      env.BILLING_STARTS_AT = new Date('2027-01-01T00:00:00Z');
       const user = await createPayer();
       await testUtils.createRepository(user.id, 'documents');
       const cancelAt = new Date('2027-03-20T00:00:00Z');
@@ -459,6 +476,51 @@ describe('Billing notices (e2e)', () => {
       for (const { textBody } of sent()) {
         expect(textBody).toContain('2 backups with 2 TB of billable data');
         expect(textBody).toContain('20 March 2027');
+      }
+      expect(sent()[0].textBody).toContain('After 20 March 2027, backups and restores stop');
+      expect(sent()[1].textBody).toContain('so backups and restores have stopped');
+    });
+
+    it('does not claim backups stop while billing has no start date', async () => {
+      const user = await createPayer();
+      const cancelAt = new Date('2027-03-20T00:00:00Z');
+      const id = await subscribe(user.id, { cancelAt });
+
+      await notify(new Date('2027-03-05T00:00:00Z'));
+      await db
+        .updateTable('billingSubscriptions')
+        .set({ status: BillingStatus.Inactive, inactiveReason: BillingInactiveReason.Cancelled, endedAt: cancelAt })
+        .where('id', '=', id)
+        .execute();
+      await notify(new Date('2027-03-20T00:10:00Z'));
+
+      expect(sent()).toHaveLength(2);
+      for (const { textBody } of sent()) {
+        expect(textBody).toContain("Billing hasn't started yet, so backups and restores keep working.");
+        expect(textBody).not.toContain('stopped');
+      }
+    });
+
+    it('says backups keep working until billing starts when the subscription ends before it', async () => {
+      env.BILLING_STARTS_AT = new Date('2027-04-01T00:00:00Z');
+      const user = await createPayer();
+      const cancelAt = new Date('2027-03-20T00:00:00Z');
+      const id = await subscribe(user.id, { cancelAt });
+
+      await notify(new Date('2027-03-05T00:00:00Z'));
+      await db
+        .updateTable('billingSubscriptions')
+        .set({ status: BillingStatus.Inactive, inactiveReason: BillingInactiveReason.Cancelled, endedAt: cancelAt })
+        .where('id', '=', id)
+        .execute();
+      await notify(new Date('2027-03-20T00:10:00Z'));
+
+      const cancellations = sent().filter(({ tag }) => tag.startsWith('billing-cancellation'));
+      expect(cancellations).toHaveLength(2);
+      for (const { textBody } of cancellations) {
+        expect(textBody).toContain('keep working until it starts on 1 April 2027');
+        expect(textBody).not.toContain('After 20 March 2027');
+        expect(textBody).not.toContain('have stopped');
       }
     });
 

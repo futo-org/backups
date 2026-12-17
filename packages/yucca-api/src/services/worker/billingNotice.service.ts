@@ -48,6 +48,9 @@ const billingUrl = () => env.BILLING_RETURN_URL || webUrl('/dashboard/billing');
 
 const daysAfter = (at: Date, days: number) => new Date(at.getTime() + days * MS_PER_DAY);
 
+const accessEndsAfter = (endsAt: Date) =>
+  env.BILLING_STARTS_AT && (env.BILLING_STARTS_AT > endsAt ? env.BILLING_STARTS_AT : endsAt);
+
 @Injectable()
 export class BillingNoticeService {
   constructor(
@@ -138,11 +141,11 @@ export class BillingNoticeService {
       return;
     }
 
-    const daysLeft = subscribed ? undefined : dueBillingReminder(startsAt, enabled.createdAt, now);
-    const reference = `${toUtcDay(startsAt)}:${daysLeft}`;
+    const reminderWindow = subscribed ? undefined : dueBillingReminder(startsAt, enabled.createdAt, now);
+    const reference = `${toUtcDay(startsAt)}:${reminderWindow}`;
 
     if (
-      daysLeft === undefined ||
+      reminderWindow === undefined ||
       notices.some((notice) => notice.kind === BillingNoticeKind.Reminder && notice.reference === reference)
     ) {
       return;
@@ -157,7 +160,12 @@ export class BillingNoticeService {
     await this.send(now, recipient, {
       kind: BillingNoticeKind.Reminder,
       reference,
-      render: () => renderBillingReminderEmail({ ...common, daysLeft, usage }),
+      render: () =>
+        renderBillingReminderEmail({
+          ...common,
+          daysLeft: Math.floor((startsAt.getTime() - now.getTime()) / MS_PER_DAY),
+          usage,
+        }),
     });
   }
 
@@ -196,6 +204,7 @@ export class BillingNoticeService {
     } = subscription;
     const common = { retentionDays: BILLING_RETENTION_DAYS, billingUrl: billingUrl() };
     const cancellation = (stage: 'scheduled' | 'ended', endsAt: Date) => async () => {
+      const accessEndsAt = accessEndsAfter(endsAt);
       const [backups, billableBytes] = await Promise.all([
         this.billingAccounts.countBackups(userId),
         this.billingAccounts.sumBillableBytes(userId),
@@ -205,6 +214,8 @@ export class BillingNoticeService {
         ...common,
         stage,
         endsAt: formatUtcDay(endsAt),
+        accessEndsAt: accessEndsAt && formatUtcDay(accessEndsAt),
+        stopped: accessEndsAt !== null && accessEndsAt <= now,
         backups,
         billableData: formatEmailBytes(billableBytes),
       });

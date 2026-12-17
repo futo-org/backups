@@ -177,6 +177,8 @@ export type BillingCancellationStage = 'scheduled' | 'ended';
 export interface BillingCancelledEmailProps {
   stage: BillingCancellationStage;
   endsAt: string;
+  accessEndsAt: string | null;
+  stopped: boolean;
   backups: number;
   billableData: string;
   retentionDays: number;
