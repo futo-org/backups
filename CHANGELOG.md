@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.38.0](https://github.com/futo-org/backups/compare/v1.37.0...v1.38.0) (2026-12-17)
+
+
+### Features
+
+* drop beta wipe messaging and show billing-aware pricing ([#593](https://github.com/futo-org/backups/issues/593)) ([4de05bd](https://github.com/futo-org/backups/commit/4de05bd11417acb528bda533c2c6afe930efecc8))
+* send sdk and host version headers to every service ([#595](https://github.com/futo-org/backups/issues/595)) ([9138e60](https://github.com/futo-org/backups/commit/9138e605d3bfb3230c55e385fadf6ed321cf85b7))
+* **web:** finer pricing slider steps and free-form size entry ([#596](https://github.com/futo-org/backups/issues/596)) ([cddfa6b](https://github.com/futo-org/backups/commit/cddfa6b6df6b9448d0da080d5a90f9f7ab5b2c6d))
+
+
+### Bug Fixes
+
+* **ci:** pull buildkit from the GCR mirror instead of Docker Hub ([#588](https://github.com/futo-org/backups/issues/588)) ([b2e759c](https://github.com/futo-org/backups/commit/b2e759c0cb19a84e4beedbf0670f169a15e3c6cb))
+* **web:** show pricing minimum as price for size included ([#591](https://github.com/futo-org/backups/issues/591)) ([e25942c](https://github.com/futo-org/backups/commit/e25942c3d809d537313a06fcc65dd613cda27cd1))
+
 ## [1.37.0](https://github.com/futo-org/backups/compare/v1.36.0...v1.37.0) (2026-12-16)
 
 
