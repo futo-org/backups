@@ -71,7 +71,7 @@ public static class NetworkLinks
         {
             return File.Exists(path) ? File.ReadAllLines(path) : [];
         }
-        catch (IOException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             return [];
         }
@@ -83,7 +83,7 @@ public static class NetworkLinks
         {
             return File.Exists(path) ? File.ReadAllText(path).Trim() : null;
         }
-        catch (IOException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             return null;
         }

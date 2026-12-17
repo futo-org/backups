@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.futo.Backups</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary=https://github.com/futo-org/backups/blob/main/LICENSE</project_license>
+  <name>FUTO Backups</name>
+  <summary>Back up this computer to FUTO Cloud</summary>
+  <developer id="org.futo">
+    <name>FUTO</name>
+  </developer>
+  <description>
+    <p>FUTO Backups encrypts your files on this computer and backs them up to FUTO Cloud on a schedule.</p>
+  </description>
+  <launchable type="desktop-id">org.futo.Backups.desktop</launchable>
+  <url type="homepage">https://futo.cloud/</url>
+  <url type="help">https://docs.futo.cloud</url>
+  <url type="bugtracker">https://github.com/futo-org/backups/issues</url>
+  <url type="contact">https://docs.futo.cloud/help/support</url>
+  <content_rating type="oars-1.1" />
+</component>

@@ -13,6 +13,7 @@ public sealed class MachineProbeTests
     private const string NetworkManagerPath = "/org/freedesktop/NetworkManager";
 
     private static readonly TimeSpan Brief = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan StartupBound = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
 
     [Theory]
@@ -49,6 +50,7 @@ public sealed class MachineProbeTests
 
         Assert.True(machine.OnPower);
         Assert.True(machine.OnEthernet);
+        Assert.True(machine.EthernetFromNetworkManager);
     }
 
     [Fact]
@@ -66,6 +68,7 @@ public sealed class MachineProbeTests
 
         Assert.False(machine.OnPower);
         Assert.True(machine.OnEthernet);
+        Assert.False(machine.EthernetFromNetworkManager);
     }
 
     [Fact]
@@ -85,6 +88,44 @@ public sealed class MachineProbeTests
 
         Assert.False(machine.OnPower);
         Assert.True(machine.OnEthernet);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task AStartupReadKeepsUPowersAnswerWhileNetworkManagerIsSilent(bool onBattery, bool onPower)
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var bus = await PrivateBus.StartAsync();
+        using var stuck = await SilentService.ServeAsync(bus, NetworkManagerName, NetworkManagerPath);
+        using var services = await bus.ConnectAsync();
+        await FakeProperties.ServeAsync(services, UPowerName, UPowerPath, UPowerName, new() { ["OnBattery"] = onBattery });
+        using var client = await bus.ConnectAsync();
+        var probe = new MachineProbe(new UPower(client), new NetworkManager(client), () => true, () => []);
+
+        var machine = await ReadWithinOffTheBusThread(probe);
+
+        Assert.Equal(onPower, machine.OnPower);
+        Assert.True(machine.OnEthernet);
+        Assert.False(machine.EthernetFromNetworkManager);
+    }
+
+    [Fact]
+    public async Task AStartupReadTreatsAnUnansweredUPowerAsNotOnMains()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var bus = await PrivateBus.StartAsync();
+        using var stuck = await SilentService.ServeAsync(bus, UPowerName, UPowerPath);
+        using var services = await bus.ConnectAsync();
+        await FakeProperties.ServeAsync(services, NetworkManagerName, NetworkManagerPath, NetworkManagerName, new() { ["PrimaryConnectionType"] = "802-3-ethernet" });
+        using var client = await bus.ConnectAsync();
+        var probe = new MachineProbe(new UPower(client), new NetworkManager(client), () => false, () => []);
+
+        var machine = await ReadWithinOffTheBusThread(probe);
+
+        Assert.False(machine.OnPower);
+        Assert.True(machine.OnEthernet);
+        Assert.True(machine.EthernetFromNetworkManager);
     }
 
     [Fact]
@@ -118,6 +159,35 @@ public sealed class MachineProbeTests
         Assert.True(machine.OnPower);
         Assert.True(machine.OnEthernet);
         Assert.Equal("Dock", Assert.Single(machine.UsbDevices).Name);
+    }
+
+    [Fact]
+    public async Task RecheckAsksTheKernelAgainWithoutNetworkManager()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var bus = await PrivateBus.StartAsync();
+        using var client = await bus.ConnectAsync();
+        var wired = true;
+        var probe = new MachineProbe(new UPower(client), new NetworkManager(client), () => wired, () => []);
+
+        var before = await probe.ReadAsync();
+        Assert.True(before.OnEthernet);
+        wired = false;
+
+        Assert.False(probe.Recheck(before).OnEthernet);
+    }
+
+    [Fact]
+    public async Task RecheckKeepsNetworkManagersAnswer()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var bus = await PrivateBus.StartAsync();
+        using var services = await bus.ConnectAsync();
+        await FakeProperties.ServeAsync(services, "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", new() { ["PrimaryConnectionType"] = "802-3-ethernet" });
+        using var client = await bus.ConnectAsync();
+        var probe = new MachineProbe(new UPower(client), new NetworkManager(client), () => throw new InvalidOperationException("NetworkManager answered"), () => []);
+
+        Assert.True(probe.Recheck(await probe.ReadAsync()).OnEthernet);
     }
 
     private sealed class FakeProperties(string path, string @interface, Dictionary<string, object> values) : IPathMethodHandler
@@ -169,6 +239,8 @@ public sealed class MachineProbeTests
             return ValueTask.CompletedTask;
         }
     }
+
+    private static Task<MachineSnapshot> ReadWithinOffTheBusThread(MachineProbe probe) => Task.Run(() => probe.ReadWithin(StartupBound));
 
     private static void OnBattery(MethodContext context)
     {

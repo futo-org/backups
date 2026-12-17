@@ -44,6 +44,7 @@ public sealed class StatusNotifierTray : IAsyncDisposable
         [(MenuInterface, "GetProperty")] = "is",
         [(MenuInterface, "Event")] = "isvu",
         [(MenuInterface, "EventGroup")] = "a(isvu)",
+        [(ItemInterface, "ProvideXdgActivationToken")] = "s",
     };
 
     private readonly DBusConnection session;
@@ -52,6 +53,7 @@ public sealed class StatusNotifierTray : IAsyncDisposable
     private readonly string iconThemePath;
     private readonly Action activate;
     private readonly Action<int> menuClicked;
+    private readonly Action<string> activationToken;
     private readonly Lock gate = new();
     private TrayState state;
     private uint revision = 1;
@@ -61,7 +63,7 @@ public sealed class StatusNotifierTray : IAsyncDisposable
     private bool ownsName;
     private IDisposable? watcherWatch;
 
-    private StatusNotifierTray(DBusConnection session, string id, string iconThemePath, TrayState state, Action activate, Action<int> menuClicked)
+    private StatusNotifierTray(DBusConnection session, string id, string iconThemePath, TrayState state, Action activate, Action<int> menuClicked, Action<string>? activationToken)
     {
         this.session = session;
         this.id = id;
@@ -69,6 +71,7 @@ public sealed class StatusNotifierTray : IAsyncDisposable
         this.state = state;
         this.activate = activate;
         this.menuClicked = menuClicked;
+        this.activationToken = activationToken ?? (_ => { });
         serviceName = $"org.kde.StatusNotifierItem-{Environment.ProcessId}-1";
     }
 
@@ -85,9 +88,9 @@ public sealed class StatusNotifierTray : IAsyncDisposable
 
     public event Action? RegistrationChanged;
 
-    public static Task<StatusNotifierTray> StartAsync(DBusConnection session, string id, string iconThemePath, TrayState state, Action activate, Action<int> menuClicked, TimeSpan? registrationWait = null) => Task.Run(async () =>
+    public static Task<StatusNotifierTray> StartAsync(DBusConnection session, string id, string iconThemePath, TrayState state, Action activate, Action<int> menuClicked, TimeSpan? registrationWait = null, Action<string>? activationToken = null) => Task.Run(async () =>
     {
-        var tray = new StatusNotifierTray(session, id, iconThemePath, state, activate, menuClicked);
+        var tray = new StatusNotifierTray(session, id, iconThemePath, state, activate, menuClicked, activationToken);
         session.AddMethodHandlers([new ItemHandler(tray), new MenuHandler(tray)]);
         try
         {
@@ -542,6 +545,7 @@ public sealed class StatusNotifierTray : IAsyncDisposable
             <method name="SecondaryActivate"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
             <method name="ContextMenu"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
             <method name="Scroll"><arg name="delta" type="i" direction="in"/><arg name="orientation" type="s" direction="in"/></method>
+            <method name="ProvideXdgActivationToken"><arg name="token" type="s" direction="in"/></method>
             <signal name="NewTitle"/><signal name="NewIcon"/><signal name="NewToolTip"/><signal name="NewStatus"><arg name="status" type="s"/></signal>
             """);
 
@@ -567,6 +571,10 @@ public sealed class StatusNotifierTray : IAsyncDisposable
                 case (ItemInterface, "Activate"):
                 case (ItemInterface, "SecondaryActivate"):
                     tray.activate();
+                    ReplyEmpty(context);
+                    break;
+                case (ItemInterface, "ProvideXdgActivationToken"):
+                    tray.activationToken(request.GetBodyReader().ReadString());
                     ReplyEmpty(context);
                     break;
                 case (ItemInterface, "ContextMenu"):

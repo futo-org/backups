@@ -1,0 +1,123 @@
+using FutoBackups.Core.Models;
+using FutoBackups.Core.Onboarding;
+using FutoBackups.Core.State;
+using FutoBackups.Linux.Platform;
+using FutoBackups.Linux.Platform.Helper;
+using FutoBackups.Linux.Platform.Keyring;
+
+using Tmds.DBus.Protocol;
+
+namespace FutoBackups.Linux.Tests;
+
+public sealed class PlatformAdapterTests
+{
+    [Fact]
+    public void TheSecretStoreKeepsEachSecretUnderItsSharedName()
+    {
+        var secrets = new Named();
+        var store = KeyringStore(secrets);
+
+        store.Set(SecretKey.AccessToken, "token");
+        store.Set(SecretKey.MasterKey, "key");
+        store.Set(SecretKey.PendingKeyRotation, "pending");
+        Assert.Equal("pending", secrets.Values["pending-key-rotation"]);
+        store.Delete(SecretKey.PendingKeyRotation);
+
+        Assert.Equal(new Dictionary<string, string> { ["access-token"] = "token", ["master-key"] = "key" }, secrets.Values);
+        Assert.Equal("key", store.Get(SecretKey.MasterKey));
+        Assert.Null(store.Get(SecretKey.PendingKeyRotation));
+    }
+
+    [Fact]
+    public void KeyringFailuresNameTheDBusError()
+    {
+        var store = KeyringStore(new Named());
+
+        Assert.Equal("FUTO Backups could not use the keyring (error org.freedesktop.Secret.Error.IsLocked).", store.FailureMessage(new DBusErrorReplyException("org.freedesktop.Secret.Error.IsLocked", "locked")));
+        Assert.Equal("FUTO Backups could not use the keyring (error SecretLockedException).", store.FailureMessage(new SecretLockedException()));
+    }
+
+    [Fact]
+    public void ABrowserThatFailsToOpenASignInLinkLogsOnlyItsHost() =>
+        Assert.Equal("could not open a link to sign-in.example", GtkBrowser.LaunchFailure(new Uri("https://sam:secret@sign-in.example/device?user_code=WXYZ-2345#code")));
+
+    [Theory]
+    [InlineData(StandardFolder.Documents, "/home/sam/Dokumente")]
+    [InlineData(StandardFolder.Downloads, "/home/sam/Downloads")]
+    [InlineData(StandardFolder.Pictures, "/home/sam/Pictures")]
+    [InlineData(StandardFolder.Desktop, "/home/sam/Desktop")]
+    [InlineData(StandardFolder.Music, "/home/sam/Musik")]
+    [InlineData(StandardFolder.Videos, "/home/sam/Videos")]
+    public void KnownFoldersFollowTheXdgUserDirectories(StandardFolder folder, string expected)
+    {
+        var known = new LinuxKnownFolders("/home/sam", UserDirectories.Parse("/home/sam", "XDG_DOCUMENTS_DIR=\"$HOME/Dokumente\"\nXDG_MUSIC_DIR=\"$HOME/Musik\"\n"));
+
+        Assert.Equal(expected, known.PathOf(folder));
+        Assert.Equal("/home/sam", known.Home);
+    }
+
+    [Fact]
+    public async Task OwnerConfirmationMapsTheHelpersAnswer()
+    {
+        Assert.Equal(OwnerCheck.Confirmed, await OwnerConfirmation.CheckAsync(_ => Task.FromResult(true), "Show the recovery key"));
+        Assert.Equal(OwnerCheck.Declined, await OwnerConfirmation.CheckAsync(_ => Task.FromResult(false), "Show the recovery key"));
+        Assert.Equal(OwnerCheck.Unavailable, await OwnerConfirmation.CheckAsync(_ => throw new SnapshotHelperUnavailableException("org.freedesktop.DBus.Error.ServiceUnknown", "no helper"), "Show the recovery key"));
+        Assert.Equal(OwnerCheck.Unavailable, await OwnerConfirmation.CheckAsync(_ => throw new SnapshotHelperRefusedException(SnapshotHelper.BusyError, "busy"), "Show the recovery key"));
+        Assert.Equal(OwnerCheck.Unavailable, await OwnerConfirmation.CheckAsync(_ => throw new SnapshotHelperLostException("gone"), "Show the recovery key"));
+    }
+
+    [Fact]
+    public async Task OwnerConfirmationPassesTheReasonOn()
+    {
+        string? reason = null;
+
+        await OwnerConfirmation.CheckAsync(given =>
+        {
+            reason = given;
+            return Task.FromResult(true);
+        }, "Show the recovery key");
+
+        Assert.Equal("Show the recovery key", reason);
+    }
+
+    [Theory]
+    [InlineData(new[] { "eDP-1" }, false)]
+    [InlineData(new[] { "eDP-1", "DP-3" }, true)]
+    [InlineData(new[] { "LVDS-1", "DSI-1" }, false)]
+    [InlineData(new[] { "HDMI-A-1" }, true)]
+    [InlineData(new string[] { }, false)]
+    public void AnyMonitorButABuiltInPanelIsAnExternalDisplay(string[] connectors, bool external)
+    {
+        var state = MachineStates.From(new MachineSnapshot(true, false, []), connectors);
+
+        Assert.Equal(external, state.HasExternalDisplay);
+    }
+
+    [Fact]
+    public void MachineStateCarriesPowerNetworkAndUsbDevices()
+    {
+        var state = MachineStates.From(new MachineSnapshot(false, true, [new AttachedUsbDevice(0x1234, 0xabcd, "Disk")]), [null]);
+
+        Assert.False(state.OnPower);
+        Assert.True(state.OnEthernet);
+        Assert.False(state.HasExternalDisplay);
+        Assert.Equal([new UsbDevice(0x1234, 0xabcd, "Disk")], state.UsbDevices);
+    }
+
+    private static LinuxSecretStore KeyringStore(INamedSecrets keyring)
+    {
+        var unused = Path.Combine(Path.GetTempPath(), $"futo-unused-{Guid.NewGuid():N}");
+        return new(new PreferredSecrets(true, keyring, new FileSecrets(Path.Combine(unused, "secrets.json")), new FileSecrets(Path.Combine(unused, "keyring-leftovers.json"))));
+    }
+
+    private sealed class Named : INamedSecrets
+    {
+        public Dictionary<string, string> Values { get; } = [];
+
+        public string? Get(string name) => Values.GetValueOrDefault(name);
+
+        public void Set(string name, string value) => Values[name] = value;
+
+        public void Delete(string name) => Values.Remove(name);
+    }
+}

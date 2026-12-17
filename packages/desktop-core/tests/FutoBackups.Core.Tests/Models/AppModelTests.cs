@@ -42,6 +42,37 @@ public class AppModelTests
         public string FailureMessage(Exception error) => $"The secret store failed with {((Win32Exception)error).NativeErrorCode}.";
     }
 
+    private sealed class MarkedContext : SynchronizationContext
+    {
+        public Task RunAsync(Func<Task> start)
+        {
+            var previous = Current;
+            SetSynchronizationContext(this);
+            try
+            {
+                return start();
+            }
+            finally
+            {
+                SetSynchronizationContext(previous);
+            }
+        }
+
+        public override void Post(SendOrPostCallback d, object? state) => ThreadPool.QueueUserWorkItem(_ =>
+        {
+            var previous = Current;
+            SetSynchronizationContext(this);
+            try
+            {
+                d(state);
+            }
+            finally
+            {
+                SetSynchronizationContext(previous);
+            }
+        });
+    }
+
     private static readonly Snapshot Snapshot = new("snap-1", "snap-1", DateTimeOffset.Parse("2026-11-20T12:00:00Z", CultureInfo.InvariantCulture), [@"C:\Users\test\Documents"], "test-pc", [], null, null, null);
 
     [Fact]
@@ -387,6 +418,66 @@ public class AppModelTests
         var change = await model.ChangeRecoveryKeyAsync(RepositoryKeys.GenerateMasterKey());
 
         Assert.Equal(KeyRotationOutcome.OldKeyRemovalPending, Assert.IsType<KeyChange.Changed>(change).Outcome);
+    }
+
+    [Fact]
+    public async Task StartupFinishesAPendingKeyRotationAwayFromTheMainContext()
+    {
+        var world = new AppWorld();
+        world.Engine.StoredKey = null;
+        var main = new MarkedContext();
+        SynchronizationContext? rotationContext = main;
+        world.Engine.FinishRotation = _ =>
+        {
+            rotationContext = SynchronizationContext.Current;
+            world.Engine.StoredKey = EngineFixture.MasterKey;
+            return Task.FromResult(true);
+        };
+        var model = world.Model();
+        SynchronizationContext? flagContext = null;
+        model.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(AppModel.HasMasterKey))
+            {
+                flagContext = SynchronizationContext.Current;
+            }
+        };
+
+        await main.RunAsync(model.StartAsync);
+
+        Assert.Null(rotationContext);
+        Assert.Null(world.Engine.StoredKeyReadContext);
+        Assert.True(model.HasMasterKey);
+        Assert.Same(main, flagContext);
+    }
+
+    [Fact]
+    public async Task ResettingThisPcWhileStartupFinishesAKeyRotationLeavesNoKeyBehind()
+    {
+        var world = new AppWorld();
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = false;
+        world.Engine.FinishRotation = async cancellation =>
+        {
+            asked.SetResult();
+            await written.Task;
+            cancelled = cancellation.IsCancellationRequested;
+            world.Account.Secrets.Set(SecretKey.MasterKey, EngineFixture.MasterKey);
+            return true;
+        };
+        var model = world.Model();
+        var starting = model.StartAsync();
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        var resetting = model.ResetThisPcAsync();
+        Assert.False(resetting.IsCompleted);
+        written.SetResult();
+        await resetting;
+        await starting;
+
+        Assert.True(cancelled);
+        Assert.Null(world.Account.Secrets.Get(SecretKey.MasterKey));
     }
 
     [Fact]

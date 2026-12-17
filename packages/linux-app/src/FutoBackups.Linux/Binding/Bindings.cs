@@ -1,0 +1,261 @@
+using System.ComponentModel;
+using System.Windows.Input;
+
+using CommunityToolkit.Mvvm.Input;
+
+namespace FutoBackups.Linux.Binding;
+
+public sealed class Bindings : IDisposable
+{
+    private readonly List<IDisposable> handles = [];
+    private bool syncing;
+    private bool disposed;
+
+    public Bindings(Gtk.Widget owner)
+    {
+        owner.OnDestroy += OwnerDestroyed;
+        handles.Add(new Unsubscribe(() => owner.OnDestroy -= OwnerDestroyed));
+    }
+
+    public Bindings()
+    {
+    }
+
+    public static int MainThreadId { get; set; }
+
+    public void On(INotifyPropertyChanged source, string name, Action apply) => On(source, [name], apply);
+
+    public void On(INotifyPropertyChanged source, string[] names, Action apply)
+    {
+        apply();
+        void Changed(object? sender, PropertyChangedEventArgs args)
+        {
+            AssertMainThread();
+            if (disposed) return;
+            if (string.IsNullOrEmpty(args.PropertyName) || names.Contains(args.PropertyName))
+            {
+                apply();
+            }
+        }
+
+        source.PropertyChanged += Changed;
+        Add(new Unsubscribe(() => source.PropertyChanged -= Changed));
+    }
+
+    public void OnAny(INotifyPropertyChanged source, Action changed)
+    {
+        void Changed(object? sender, PropertyChangedEventArgs args)
+        {
+            AssertMainThread();
+            if (!disposed)
+            {
+                changed();
+            }
+        }
+
+        source.PropertyChanged += Changed;
+        Add(new Unsubscribe(() => source.PropertyChanged -= Changed));
+    }
+
+    public void Text(Gtk.Label label, INotifyPropertyChanged source, string property, Func<string?> get) =>
+        On(source, property, () => label.SetText(get() ?? string.Empty));
+
+    public void Visible(Gtk.Widget widget, INotifyPropertyChanged source, string property, Func<bool> get) =>
+        On(source, property, () => widget.SetVisible(get()));
+
+    public void Sensitive(Gtk.Widget widget, INotifyPropertyChanged source, string property, Func<bool> get) =>
+        On(source, property, () => widget.SetSensitive(get()));
+
+    public void Tooltip(Gtk.Widget widget, INotifyPropertyChanged source, string property, Func<string?> get) =>
+        On(source, property, () => widget.SetTooltipText(get() is { Length: > 0 } text ? text : null));
+
+    public void CssClass(Gtk.Widget widget, string cssClass, INotifyPropertyChanged source, string property, Func<bool> on) =>
+        On(source, property, () =>
+        {
+            if (on())
+            {
+                widget.AddCssClass(cssClass);
+            }
+            else
+            {
+                widget.RemoveCssClass(cssClass);
+            }
+        });
+
+    public void Revealed(Gtk.Revealer revealer, INotifyPropertyChanged source, string property, Func<bool> get) =>
+        On(source, property, () => revealer.SetRevealChild(get()));
+
+    public void Command(Gtk.Button button, ICommand command, Func<object?>? argument = null, Func<bool>? extra = null, INotifyPropertyChanged? extraSource = null, string[]? extraNames = null)
+    {
+        Enabling(command, argument, extra, extraSource, extraNames, button.SetSensitive);
+        void Clicked(Gtk.Button sender, EventArgs args) => Execute(command, argument);
+        button.OnClicked += Clicked;
+        Add(new Unsubscribe(() => button.OnClicked -= Clicked));
+    }
+
+    public void Clicked(Gtk.Button button, Action clicked)
+    {
+        void Handler(Gtk.Button sender, EventArgs args) => clicked();
+        button.OnClicked += Handler;
+        Add(new Unsubscribe(() => button.OnClicked -= Handler));
+    }
+
+    public void Activated(Gio.SimpleAction action, Action<GLib.Variant?> activated)
+    {
+        void Handler(Gio.SimpleAction sender, Gio.SimpleAction.ActivateSignalArgs args) => activated(args.Parameter);
+        action.OnActivate += Handler;
+        Add(new Unsubscribe(() => action.OnActivate -= Handler));
+    }
+
+    public void Action(Gio.SimpleAction action, ICommand command, Func<object?>? argument = null, Func<bool>? extra = null, INotifyPropertyChanged? extraSource = null, string[]? extraNames = null)
+    {
+        Enabling(command, argument, extra, extraSource, extraNames, action.SetEnabled);
+        void Activated(Gio.SimpleAction sender, Gio.SimpleAction.ActivateSignalArgs args) => Execute(command, argument);
+        action.OnActivate += Activated;
+        Add(new Unsubscribe(() => action.OnActivate -= Activated));
+    }
+
+    public void Notify(GObject.Object target, string property, Action changed)
+    {
+        void Changed(GObject.Object sender, GObject.Object.NotifySignalArgs args)
+        {
+            if (!disposed && args.Pspec.GetName() == property)
+            {
+                changed();
+            }
+        }
+
+        target.OnNotify += Changed;
+        Add(new Unsubscribe(() => target.OnNotify -= Changed));
+    }
+
+    public void Running(Gtk.Widget spinner, IAsyncRelayCommand command) =>
+        On(command, nameof(IAsyncRelayCommand.IsRunning), () => spinner.SetVisible(command.IsRunning));
+
+    public void Switch(Adw.SwitchRow row, INotifyPropertyChanged source, string property, Func<bool> get, Action<bool> set) =>
+        TwoWay(row.GetActive, row.SetActive, edited => Notify(row, "active", edited), source, [property], get, set);
+
+    public void Check(Gtk.CheckButton button, INotifyPropertyChanged source, string property, Func<bool> get, Action<bool> set) =>
+        TwoWay(button.GetActive, button.SetActive, edited => Notify(button, "active", edited), source, [property], get, set);
+
+    public void Entry(Gtk.Editable editable, INotifyPropertyChanged source, string property, Func<string> get, Action<string> set) =>
+        TwoWay(() => editable.GetText(), editable.SetText, edited => Notify((GObject.Object)editable, "text", edited), source, [property], get, set);
+
+    public void Buffer(Gtk.TextBuffer buffer, INotifyPropertyChanged source, string property, Func<string> get, Action<string> set) =>
+        TwoWay(() => buffer.Text ?? string.Empty, text => buffer.SetText(text, -1), edited => Notify(buffer, "text", edited), source, [property], get, set);
+
+    public void Selected(Adw.ComboRow row, INotifyPropertyChanged source, string property, Func<int> get, Action<int> set) =>
+        TwoWay(() => Index(row.GetSelected()), index => row.SetSelected(Position(index)), edited => Notify(row, "selected", edited), source, [property], get, set, reapplyAlways: true);
+
+    public void Selected(Gtk.DropDown dropDown, INotifyPropertyChanged source, string property, Func<int> get, Action<int> set) =>
+        TwoWay(() => Index(dropDown.GetSelected()), index => dropDown.SetSelected(Position(index)), edited => Notify(dropDown, "selected", edited), source, [property], get, set, reapplyAlways: true);
+
+    public void Strings(Gtk.StringList list, INotifyPropertyChanged source, string property, Func<IReadOnlyList<string>> get) =>
+        Guarded(source, [property], () => list.Splice(0, list.GetNItems(), [.. get()]));
+
+    public void Add(IDisposable handle)
+    {
+        if (disposed)
+        {
+            handle.Dispose();
+            return;
+        }
+
+        handles.Add(handle);
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        foreach (var handle in handles)
+        {
+            handle.Dispose();
+        }
+
+        handles.Clear();
+    }
+
+    internal void Guarded(INotifyPropertyChanged source, string[] names, Action apply) => On(source, names, () => WhileSyncing(apply));
+
+    internal void TwoWay<T>(Func<T> shown, Action<T> show, Action<Action> onEdited, INotifyPropertyChanged source, string[] names, Func<T> get, Action<T> set, bool reapplyAlways = false)
+    {
+        void Apply(T value)
+        {
+            if (!reapplyAlways && EqualityComparer<T>.Default.Equals(shown(), value)) return;
+            WhileSyncing(() => show(value));
+        }
+
+        On(source, names, () => Apply(get()));
+        onEdited(() =>
+        {
+            if (syncing || disposed) return;
+            set(shown());
+            var stored = get();
+            if (!EqualityComparer<T>.Default.Equals(shown(), stored))
+            {
+                WhileSyncing(() => show(stored));
+            }
+        });
+    }
+
+    internal static int Index(uint position) => position == Gtk.Constants.INVALID_LIST_POSITION ? -1 : (int)position;
+
+    internal static uint Position(int index) => index < 0 ? Gtk.Constants.INVALID_LIST_POSITION : (uint)index;
+
+    private void WhileSyncing(Action apply)
+    {
+        var outer = syncing;
+        syncing = true;
+        try
+        {
+            apply();
+        }
+        finally
+        {
+            syncing = outer;
+        }
+    }
+
+    private void Enabling(ICommand command, Func<object?>? argument, Func<bool>? extra, INotifyPropertyChanged? extraSource, string[]? extraNames, Action<bool> apply)
+    {
+        void Refresh()
+        {
+            if (!disposed)
+            {
+                apply(command.CanExecute(argument?.Invoke()) && (extra?.Invoke() ?? true));
+            }
+        }
+
+        void CanExecuteChanged(object? sender, EventArgs args) => Refresh();
+        command.CanExecuteChanged += CanExecuteChanged;
+        Add(new Unsubscribe(() => command.CanExecuteChanged -= CanExecuteChanged));
+        if (extraSource is not null && extraNames is not null)
+        {
+            On(extraSource, extraNames, Refresh);
+        }
+        else
+        {
+            Refresh();
+        }
+    }
+
+    private static void Execute(ICommand command, Func<object?>? argument)
+    {
+        var value = argument?.Invoke();
+        if (command.CanExecute(value))
+        {
+            command.Execute(value);
+        }
+    }
+
+    private void OwnerDestroyed(Gtk.Widget sender, EventArgs args) => Dispose();
+
+    [System.Diagnostics.Conditional("DEBUG")]
+    private static void AssertMainThread() => System.Diagnostics.Debug.Assert(MainThreadId == 0 || Environment.CurrentManagedThreadId == MainThreadId, "Bindings run on the GLib main thread");
+
+    private sealed class Unsubscribe(Action release) : IDisposable
+    {
+        public void Dispose() => release();
+    }
+}

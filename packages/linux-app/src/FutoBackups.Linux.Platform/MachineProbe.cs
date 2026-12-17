@@ -2,7 +2,7 @@ using FutoBackups.Linux.Platform.DBus;
 
 namespace FutoBackups.Linux.Platform;
 
-public sealed record MachineSnapshot(bool OnPower, bool OnEthernet, IReadOnlyList<AttachedUsbDevice> UsbDevices);
+public sealed record MachineSnapshot(bool OnPower, bool OnEthernet, IReadOnlyList<AttachedUsbDevice> UsbDevices, bool EthernetFromNetworkManager = false);
 
 public sealed class MachineProbe(UPower power, NetworkManager network, Func<bool>? ethernetWithoutNetworkManager = null, Func<IReadOnlyList<AttachedUsbDevice>>? usbDevices = null)
 {
@@ -12,11 +12,30 @@ public sealed class MachineProbe(UPower power, NetworkManager network, Func<bool
         var primaryType = network.PrimaryConnectionTypeAsync();
         var onBattery = await battery.ConfigureAwait(false);
         var primary = await primaryType.ConfigureAwait(false);
-        var onEthernet = primary is null
-            ? (ethernetWithoutNetworkManager ?? (() => NetworkLinks.DefaultRouteUsesEthernet()))()
-            : primary == NetworkManager.EthernetConnectionType;
-        return new MachineSnapshot(onBattery != true, onEthernet, (usbDevices ?? (() => UsbDevices.Scan()))());
+        var onEthernet = primary is null ? KernelSaysEthernet() : primary == NetworkManager.EthernetConnectionType;
+        return new MachineSnapshot(onBattery != true, onEthernet, (usbDevices ?? (() => UsbDevices.Scan()))(), primary is not null);
     }
 
-    public MachineSnapshot Read() => Task.Run(ReadAsync).GetAwaiter().GetResult();
+    public MachineSnapshot Recheck(MachineSnapshot previous) =>
+        previous.EthernetFromNetworkManager ? previous : previous with { OnEthernet = KernelSaysEthernet() };
+
+    public MachineSnapshot ReadWithin(TimeSpan limit)
+    {
+        var battery = Task.Run(power.OnBatteryAsync);
+        var primaryType = Task.Run(network.PrimaryConnectionTypeAsync);
+        try
+        {
+            Task.WhenAll(battery, primaryType).Wait(limit);
+        }
+        catch (AggregateException)
+        {
+        }
+
+        var onPower = battery.IsCompleted && !(battery.IsCompletedSuccessfully && battery.Result == true);
+        var primary = primaryType.IsCompletedSuccessfully ? primaryType.Result : null;
+        var onEthernet = primary is null ? KernelSaysEthernet() : primary == NetworkManager.EthernetConnectionType;
+        return new MachineSnapshot(onPower, onEthernet, (usbDevices ?? (() => UsbDevices.Scan()))(), primary is not null);
+    }
+
+    private bool KernelSaysEthernet() => (ethernetWithoutNetworkManager ?? (() => NetworkLinks.DefaultRouteUsesEthernet()))();
 }

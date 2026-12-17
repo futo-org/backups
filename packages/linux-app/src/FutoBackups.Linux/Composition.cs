@@ -1,0 +1,81 @@
+using System.Globalization;
+
+using FutoBackups.Core.Api;
+using FutoBackups.Core.Engine;
+using FutoBackups.Core.Models;
+using FutoBackups.Core.Restic;
+using FutoBackups.Core.State;
+using FutoBackups.Core.Strings;
+using FutoBackups.Linux.Platform;
+using FutoBackups.Linux.Platform.Keyring;
+using FutoBackups.ResticWrapper;
+using FutoBackups.YuccaApi;
+
+using Tmds.DBus.Protocol;
+
+namespace FutoBackups.Linux;
+
+public static class Composition
+{
+    private static readonly TimeSpan KeyringProbeLimit = TimeSpan.FromSeconds(5);
+
+    public static (AppModel Model, LinuxSecretStore Secrets) RealModel(LinuxPlatform platform, XdgDirectories directories, DBusConnection session)
+    {
+        var desktop = platform.Desktop;
+        var files = LocalFiles.Standard(desktop);
+        var secrets = Secrets(directories, session);
+        var discovery = new Discovery(new HttpClient { Timeout = TimeSpan.FromSeconds(8) });
+        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        var account = new AccountService(discovery, http, secrets, platform.OpenAsync, desktop);
+        var restic = HelperLocator.Locate(Helper.Restic, desktop);
+        var proxy = HelperLocator.Locate(Helper.ResticProxy, desktop);
+        IBackupEngine? engine = null;
+        string? missing = null;
+        if (restic is not null && proxy is not null)
+        {
+            Directory.CreateDirectory(files.ResticCacheDirectory);
+            engine = new BackupEngine(new EngineEnvironment(
+                secrets,
+                discovery.ResolveAsync,
+                (apiRoot, token) => new YuccaClient(apiRoot, http, token),
+                new ResticRunner(restic, desktop.ResticVariables),
+                new ResticProxyLauncher(proxy, desktop.ResticProxyVariables, SocketPairChannel.OpenAsync),
+                files.ResticCacheDirectory,
+                Environment.ProcessorCount,
+                () => DateTimeOffset.Now)
+            {
+                Platform = desktop,
+                AppVersion = platform.AppVersion,
+            });
+        }
+        else
+        {
+            var absent = restic is null ? Helper.Restic : Helper.ResticProxy;
+            missing = string.Format(CultureInfo.CurrentCulture, Text.ErrorMissingHelperNamed, absent.FileName(desktop));
+        }
+
+        return (new AppModel(engine, account, ConfigStore.Standard(desktop), files, platform, missing), secrets);
+    }
+
+    private static LinuxSecretStore Secrets(XdgDirectories directories, DBusConnection session)
+    {
+        var service = new SecretService(session);
+        var file = new FileSecrets(Path.Combine(directories.AppState, "secrets.json"));
+        var leftovers = new FileSecrets(Path.Combine(directories.AppState, "keyring-leftovers.json"));
+        var keyring = new KeyringSecrets(service, LinuxApp.Id);
+        return new LinuxSecretStore(new PreferredSecrets(() => KeyringAnswers(service), keyring, file, leftovers));
+    }
+
+    private static bool KeyringAnswers(SecretService service)
+    {
+        var probe = Task.Run(() => service.IsAvailableAsync());
+        try
+        {
+            return probe.Wait(KeyringProbeLimit) && probe.Result;
+        }
+        catch (AggregateException)
+        {
+            return false;
+        }
+    }
+}
