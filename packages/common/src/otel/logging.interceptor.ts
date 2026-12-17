@@ -56,6 +56,8 @@ export class LoggingInterceptor implements NestInterceptor {
       timestamp: new Date().toISOString(),
       method: request.method,
       path: request.path,
+      host_app: request.headers['x-host-app'],
+      host_version: request.headers['x-host-version'],
       _msg: `${request.method} ${handler}`,
     };
 
