@@ -2,7 +2,7 @@
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { useTicket, useTicketAction } from "$lib/services/ticket.service";
-  import { Suspense } from "@futo-org/backups-orchestrator-ui";
+  import { RelativeTime, Suspense } from "@futo-org/backups-orchestrator-ui";
   import FormatBytes from "$lib/components/FormatBytes.svelte";
   import {
     Button,
@@ -21,7 +21,7 @@
   const action = useTicketAction();
 
   const ACTION_STRINGS = {
-    "repository.delete": "You're about to irreversible delete this repository.",
+    "repository.delete": "You're about to irreversibly delete this repository.",
     "repository.disable-worm": "You are about to make the repository writable.",
     "connection.delete":
       "You're about to irreversibly delete this connection and every backup it holds. Devices signed in to it are signed out.",
@@ -74,8 +74,8 @@
                   bytes={ticket.meter?.sizeBytes ?? ticket.metrics.sizeBytes}
                 /></span
               >
-              {#if ticket.metrics.lastBackupStatus}
-                <i>Last backed up [time ago]</i>
+              {#if ticket.metrics.lastBackup}
+                <i>Last backed up <RelativeTime time={ticket.metrics.lastBackup} /></i>
               {:else}
                 <i>Never successfully backed up</i>
               {/if}
