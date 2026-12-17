@@ -54,6 +54,8 @@ public sealed class FakeHttp : HttpMessageHandler
 
 public sealed class FakeRestic : IResticExecuting
 {
+    private readonly Lock gate = new();
+
     public List<ResticInvocation> Invocations { get; } = [];
 
     public Func<ResticInvocation, Action<string>?, CancellationToken, Task<ResticResult>> Handler { get; set; } =
@@ -61,7 +63,11 @@ public sealed class FakeRestic : IResticExecuting
 
     public async Task<ResticResult> RunAsync(ResticInvocation invocation, Action<string>? onLine = null, CancellationToken cancellation = default)
     {
-        Invocations.Add(invocation);
+        lock (gate)
+        {
+            Invocations.Add(invocation);
+        }
+
         cancellation.ThrowIfCancellationRequested();
         return await Handler(invocation, onLine, cancellation);
     }
@@ -83,9 +89,12 @@ public sealed class FakeProxy : IResticProxyLaunching, IResticProxyHandle
 
     public List<FakeProxy> Launched { get; } = [];
 
+    public List<Throttle> StartThrottles { get; } = [];
+
     public Task<IResticProxyHandle> StartAsync(Uri apiRoot, Throttle throttle, CancellationToken cancellation = default)
     {
         Started++;
+        StartThrottles.Add(throttle);
         if (!LaunchesSeparateHandles) return Task.FromResult<IResticProxyHandle>(this);
         var handle = new FakeProxy();
         Launched.Add(handle);
@@ -125,20 +134,25 @@ public sealed class FakeApi : IYuccaRepositoryApi
         return Task.FromResult(new RemoteRepository("repo-1", name, false, ConnectionType: "windows"));
     }
 
+    public List<string> ReportedRepositories { get; } = [];
+
     public Task SubmitBackupStartAsync(string repositoryId, CancellationToken cancellation = default)
     {
+        ReportedRepositories.Add(repositoryId);
         Calls.Add("start");
         return Task.CompletedTask;
     }
 
     public Task SubmitBackupEndAsync(string repositoryId, BackupStatus status, long durationMs, CancellationToken cancellation = default)
     {
+        ReportedRepositories.Add(repositoryId);
         Calls.Add($"end {status}");
         return Task.CompletedTask;
     }
 
     public Task SubmitRepositorySizeAsync(string repositoryId, long sizeBytes, CancellationToken cancellation = default)
     {
+        ReportedRepositories.Add(repositoryId);
         Calls.Add($"size {sizeBytes}");
         return Task.CompletedTask;
     }
@@ -256,7 +270,13 @@ public sealed class EngineFixture
         TelemetryConsentedAt = DateTimeOffset.Parse("2026-11-01T00:00:00Z", CultureInfo.InvariantCulture),
     };
 
-    public static AppConfig S3Config => Config with { Storage = BackupStorage.S3, S3 = S3Storage };
+    public const string S3RepositoryId = "s3-repo";
+
+    public static AppConfig S3Only => Config with { RepositoryId = null, S3 = S3Storage, S3Repository = new DestinationState("repo-1") };
+
+    public static AppConfig S3Config => S3Only.For(BackupDestination.S3);
+
+    public static AppConfig Both => Config with { S3 = S3Storage, S3Repository = new DestinationState(S3RepositoryId) };
 
     public void UseS3()
     {

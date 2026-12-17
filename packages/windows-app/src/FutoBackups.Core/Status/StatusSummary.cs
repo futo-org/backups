@@ -68,7 +68,8 @@ public sealed record StatusInput(
     string? AttentionMessage = null,
     bool MissingOnService = false,
     string? MissingHelper = null,
-    DateTimeOffset? NextRun = null);
+    DateTimeOffset? NextRun = null,
+    BackupDestination? FailedDestination = null);
 
 public sealed record StatusSummary(
     string Title,
@@ -146,7 +147,7 @@ public sealed record StatusSummary(
         {
             BackupStatus.Complete => new StatusSummary(Text.StatusProtected, string.Format(CultureInfo.CurrentCulture, Text.StatusLastBackupProtected, when, input.ProtectedText), StatusIcon.Check, StatusTint.Success, StatusAction.BackUp),
             BackupStatus.Warn => new StatusSummary(Text.StatusBackedUpWithWarnings, lastRun.Message ?? Text.StatusCouldNotReadSome, StatusIcon.Warning, StatusTint.Caution, StatusAction.BackUp, NeedsAttention: true),
-            BackupStatus.Failed => new StatusSummary(offline ? Text.StatusOffline : Text.StatusLastBackupFailed, failedSubtitle, StatusIcon.Cross, StatusTint.Critical, StatusAction.TryAgain, NeedsAttention: true),
+            BackupStatus.Failed => new StatusSummary(input.FailedDestination is { } failedAt ? string.Format(CultureInfo.CurrentCulture, Text.StatusBackupToFailed, failedAt.InSentence()) : offline ? Text.StatusOffline : Text.StatusLastBackupFailed, failedSubtitle, StatusIcon.Cross, StatusTint.Critical, StatusAction.TryAgain, NeedsAttention: true),
             BackupStatus.Incomplete => new StatusSummary(Text.StatusBackupInterrupted, string.Format(CultureInfo.CurrentCulture, Text.StatusBackupInterruptedSubtitle, when), StatusIcon.Pause, StatusTint.Caution, StatusAction.BackUp, NeedsAttention: true),
             _ => new StatusSummary(Text.StatusBackupCancelled, string.Format(CultureInfo.CurrentCulture, Text.StatusStoppedAt, when), StatusIcon.Pause, StatusTint.Neutral, StatusAction.BackUp),
         };

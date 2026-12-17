@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using CommunityToolkit.Mvvm.Input;
 
 using FutoBackups.Core;
@@ -92,6 +94,32 @@ public sealed partial class StatusViewModel(AppModel model) : ModelViewModel(mod
 
     public string? SidebarProgress => HasProgress ? ProgressText : null;
 
+    public string DestinationProgressText => Model.DestinationProgress.Count > 1
+        ? string.Join(", ", Model.DestinationProgress.OrderBy(pair => pair.Key).Select(pair => string.Format(CultureInfo.CurrentCulture, Text.DestinationLabelled, pair.Key.Title(), $"{(int)(pair.Value.PercentDone * 100)}%")))
+        : string.Empty;
+
+    public bool HasDestinationProgress => DestinationProgressText.Length > 0;
+
+    public string DestinationResultsText => Model.Activity is null && Model.HasBothDestinations
+        ? string.Join("\n", Model.Destinations.Select(destination => string.Format(CultureInfo.CurrentCulture, Text.DestinationLabelled, destination.Title(), DestinationResult(Model.Config.LastRunFor(destination)))))
+        : string.Empty;
+
+    public bool HasDestinationResults => DestinationResultsText.Length > 0;
+
+    private static string DestinationResult(RunRecord? record)
+    {
+        if (record is null) return Text.DestinationNotBackedUp;
+        var when = Format.Relative(record.FinishedAt, true);
+        var format = record.Status switch
+        {
+            BackupStatus.Complete => Text.DestinationBackedUp,
+            BackupStatus.Warn => Text.DestinationBackedUpWithWarnings,
+            BackupStatus.Failed or BackupStatus.Incomplete => Text.DestinationFailed,
+            _ => Text.DestinationCancelled,
+        };
+        return string.Format(CultureInfo.CurrentCulture, format, when);
+    }
+
     public bool HasSidebarProgress => SidebarProgress is not null;
 
     public bool ShowsBackUpAction => Summary.Action is StatusAction.BackUp or StatusAction.TryAgain;
@@ -128,7 +156,7 @@ public sealed partial class StatusViewModel(AppModel model) : ModelViewModel(mod
 
     public string LastBackupText => RunHistory.LastSuccessfulBackup(Model.Config.Runs) is { } finished ? Format.Relative(finished) : Text.StatusNever;
 
-    public string? LastBackupTooltip => Model.Config.LastRun is { } run ? Format.Absolute(run.FinishedAt) : null;
+    public string? LastBackupTooltip => Model.Config.CombinedLastRun(Model.Destinations) is { } run ? Format.Absolute(run.FinishedAt) : null;
 
     public bool SignedIn => Model.SignedIn;
 

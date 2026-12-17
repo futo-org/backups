@@ -86,54 +86,92 @@ public class S3StorageTests
     }
 
     [Fact]
-    public void SwitchingBetweenFutoAndS3RemembersEachRepository()
+    public void AddingS3LeavesTheFutoBackupOnAndRemovingItRemembersTheS3Backup()
     {
         var futo = AppConfig.Defaults("pc", Home) with { RepositoryId = "futo-repo" };
 
-        var s3 = futo.UsingS3Storage(Storage);
-        Assert.True(s3.UsesS3);
-        Assert.Null(s3.RepositoryId);
-        var backOnFuto = (s3 with { RepositoryId = "s3-repo" }).UsingFutoStorage();
-        Assert.False(backOnFuto.UsesS3);
-        Assert.Equal("futo-repo", backOnFuto.RepositoryId);
-        Assert.Equal(Storage, backOnFuto.S3);
-        Assert.Equal("s3-repo", backOnFuto.UsingS3Storage(Storage).RepositoryId);
+        var both = futo.UsingS3Storage(Storage).WithRepository(BackupDestination.S3, "s3-repo");
+        Assert.Equal([BackupDestination.Futo, BackupDestination.S3], both.Destinations(true));
+        Assert.Equal([BackupDestination.S3], both.Destinations(false));
+        Assert.Equal("futo-repo", both.RepositoryId);
+
+        var removed = both.RemovingS3Storage();
+        Assert.Null(removed.S3);
+        Assert.Equal([BackupDestination.Futo], removed.Destinations(true));
+        Assert.Equal("s3-repo", removed.UsingS3Storage(Storage).S3Repository?.RepositoryId);
+    }
+
+    [Fact]
+    public void StoppingFutoRemembersItsBackupForLater()
+    {
+        var config = AppConfig.Defaults("pc", Home) with { RepositoryId = "futo-repo", LastRun = new RunRecord { Status = BackupStatus.Complete } };
+
+        var stopped = config.StoppingFuto();
+        Assert.Null(stopped.RepositoryId);
+        Assert.Empty(stopped.Destinations(true));
+
+        var resumed = stopped.ResumingFuto();
+        Assert.Equal("futo-repo", resumed.RepositoryId);
+        Assert.Equal(BackupStatus.Complete, resumed.LastRun?.Status);
+        Assert.Null(resumed.RepositoriesByServer);
+    }
+
+    [Fact]
+    public void AnS3ViewCarriesTheS3RepositoryAndItsHistory()
+    {
+        var run = new RunRecord { Status = BackupStatus.Warn };
+        var config = (AppConfig.Defaults("pc", Home) with { RepositoryId = "futo-repo", WriteOnce = true, LastRun = new RunRecord() })
+            .UsingS3Storage(Storage)
+            .WithRepository(BackupDestination.S3, "s3-repo")
+            .WithLastRun(BackupDestination.S3, run);
+
+        var view = config.For(BackupDestination.S3);
+
+        Assert.True(view.UsesS3);
+        Assert.Equal("s3-repo", view.RepositoryId);
+        Assert.Equal(run, view.LastRun);
+        Assert.False(view.IsWriteOnce);
+        Assert.Same(view, view.For(BackupDestination.S3));
+        Assert.Throws<InvalidOperationException>(() => view.For(BackupDestination.Futo));
+        Assert.False(config.UsesS3);
+        Assert.Equal("futo-repo", config.For(BackupDestination.Futo).RepositoryId);
     }
 
     [Fact]
     public void NewKeysForTheSameFolderKeepTheRepository()
     {
-        var config = AppConfig.Defaults("pc", Home).UsingS3Storage(Storage) with { RepositoryId = "s3-repo" };
+        var config = AppConfig.Defaults("pc", Home).UsingS3Storage(Storage).WithRepository(BackupDestination.S3, "s3-repo");
 
         var rekeyed = config.UsingS3Storage(Storage with { AccessKeyId = "NEWKEY", Region = "us-west-2" });
 
-        Assert.Equal("s3-repo", rekeyed.RepositoryId);
+        Assert.Equal("s3-repo", rekeyed.S3Repository?.RepositoryId);
         Assert.Equal("NEWKEY", rekeyed.S3?.AccessKeyId);
     }
 
     [Fact]
     public void AnotherFolderInTheSameBucketIsAnotherDestination()
     {
-        var config = AppConfig.Defaults("pc", Home).UsingS3Storage(Storage) with { RepositoryId = "s3-repo" };
+        var config = AppConfig.Defaults("pc", Home).UsingS3Storage(Storage).WithRepository(BackupDestination.S3, "s3-repo");
 
-        Assert.Null(config.UsingS3Storage(Storage with { Prefix = "other" }).RepositoryId);
+        Assert.Null(config.UsingS3Storage(Storage with { Prefix = "other" }).S3Repository?.RepositoryId);
     }
 
     [Fact]
-    public void ChangingTheServerWhileOnS3KeepsTheRepository()
+    public void ChangingTheServerKeepsTheS3Repository()
     {
-        var config = AppConfig.Defaults("pc", Home).UsingS3Storage(Storage) with { RepositoryId = "s3-repo" };
+        var config = AppConfig.Defaults("pc", Home).UsingS3Storage(Storage).WithRepository(BackupDestination.S3, "s3-repo") with { RepositoryId = "futo-repo" };
 
         var switched = config.SwitchingServer(AppConfig.DevServerUrl);
 
         Assert.Equal(AppConfig.DevServerUrl, switched.ServerUrl);
-        Assert.Equal("s3-repo", switched.RepositoryId);
+        Assert.Null(switched.RepositoryId);
+        Assert.Equal("s3-repo", switched.S3Repository?.RepositoryId);
     }
 
     [Fact]
     public void S3StorageIsNamedByItsHostAndIsNeverWriteOnce()
     {
-        var config = AppConfig.Defaults("pc", Home).UsingS3Storage(Storage with { Endpoint = "http://localhost:9000" }) with { WriteOnce = true };
+        var config = (AppConfig.Defaults("pc", Home).UsingS3Storage(Storage with { Endpoint = "http://localhost:9000" }) with { WriteOnce = true }).For(BackupDestination.S3);
 
         Assert.Equal("localhost:9000", config.DestinationDisplayName);
         Assert.Equal("localhost:9000", config.ServerName());
@@ -141,16 +179,19 @@ public class S3StorageTests
     }
 
     [Fact]
-    public void TheStorageChoiceSurvivesTheConfigFile()
+    public void BothDestinationsSurviveTheConfigFile()
     {
-        var config = AppConfig.Defaults("pc", Home).UsingS3Storage(Storage);
+        var config = AppConfig.Defaults("pc", Home).UsingS3Storage(Storage).WithRepository(BackupDestination.S3, "s3-repo") with { RepositoryId = "futo-repo" };
 
         var json = JsonSerializer.Serialize(config, ConfigStore.JsonOptions);
         var read = JsonSerializer.Deserialize<AppConfig>(json, ConfigStore.JsonOptions)!;
 
-        Assert.Contains("\"storage\": \"s3\"", json, StringComparison.Ordinal);
         Assert.Contains("\"accessKeyId\": \"AKIDEXAMPLE\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"s3Repository\": {", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"target\"", json, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(Storage, read.S3);
-        Assert.True(read.UsesS3);
+        Assert.Equal("s3-repo", read.S3Repository?.RepositoryId);
+        Assert.Equal("futo-repo", read.RepositoryId);
+        Assert.False(read.UsesS3);
     }
 }

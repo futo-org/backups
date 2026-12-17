@@ -30,7 +30,7 @@ public class BackupEngineTests
             }
         };
         var activities = new List<EngineActivity>();
-        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, activities.Add, cancellation: TestContext.Current.CancellationToken);
+        var record = (await fixture.Engine.BackupAsync(EngineFixture.Config, (_, activity) => activities.Add(activity), cancellation: TestContext.Current.CancellationToken)).Combined;
         await fixture.Engine.FlushOutboxAsync();
 
         Assert.Equal(BackupStatus.Complete, record.Status);
@@ -58,7 +58,7 @@ public class BackupEngineTests
             return Result(0, invocation.Arguments[0] == "stats" ? """{"total_size":4242}""" : "");
         };
 
-        await fixture.Engine.BackupAsync(EngineFixture.Config with { TelemetryConsentedAt = null }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.BackupAsync(EngineFixture.Config with { TelemetryConsentedAt = null }, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
         await fixture.Engine.FlushOutboxAsync();
 
         Assert.Empty(fixture.Api.Calls);
@@ -81,7 +81,7 @@ public class BackupEngineTests
             return new ResticResult(0, string.Empty, string.Empty);
         };
 
-        await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.BackupAsync(EngineFixture.Config, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
         await fixture.Engine.UpdateThrottleAsync(Throttle.Unthrottled);
 
         Assert.Equal([limited], fixture.Proxy.Throttles);
@@ -110,7 +110,7 @@ public class BackupEngineTests
             }
         };
 
-        var backup = fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var backup = fixture.Engine.BackupAsync(EngineFixture.Config, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
         await backingUp.Task;
         await fixture.Engine.SnapshotsAsync(EngineFixture.Config, TestContext.Current.CancellationToken);
         await fixture.Engine.UpdateThrottleAsync(limited);
@@ -136,7 +136,7 @@ public class BackupEngineTests
             return Result(0, invocation.Arguments[0] == "stats" ? """{"total_size":4242}""" : "");
         };
 
-        var record = await engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var record = (await engine.BackupAsync(EngineFixture.Config, (_, _) => { }, cancellation: TestContext.Current.CancellationToken)).Combined;
         await engine.FlushOutboxAsync();
 
         Assert.Equal(BackupStatus.Complete, record.Status);
@@ -149,7 +149,7 @@ public class BackupEngineTests
     public async Task BackupPassesCaseInsensitiveExcludesCloudFilesAndTheHost()
     {
         var fixture = new EngineFixture();
-        await fixture.Engine.BackupAsync(EngineFixture.Config with { Excludes = ["*.iso"] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.BackupAsync(EngineFixture.Config with { Excludes = ["*.iso"] }, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
         var backup = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup").Arguments;
         Assert.Contains("--exclude-cloud-files", backup);
         Assert.Equal("*.iso", backup[backup.ToList().IndexOf("--iexclude") + 1]);
@@ -165,7 +165,7 @@ public class BackupEngineTests
         fixture.Restic.Handler = (invocation, _, _) => invocation.Arguments[0] == "backup"
             ? Result(3, stderr: """{"message_type":"error","error":{"message":"open C:\\Users\\test\\Documents\\a.pst: The process cannot access the file because it is being used by another process."},"during":"archival","item":"C:\\Users\\test\\Documents\\a.pst"}""")
             : Result(0, """{"total_size":1}""");
-        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var record = (await fixture.Engine.BackupAsync(EngineFixture.Config, (_, _) => { }, cancellation: TestContext.Current.CancellationToken)).Combined;
         Assert.Equal(BackupStatus.Warn, record.Status);
         var warning = Assert.Single(record.Warnings!.Items);
         Assert.Equal(@"C:\Users\test\Documents\a.pst", warning.Path);
@@ -180,7 +180,7 @@ public class BackupEngineTests
         fixture.Restic.Handler = (invocation, _, _) => invocation.Arguments[0] == "backup"
             ? Result(1, stderr: """{"message_type":"exit_error","code":1,"message":"Fatal: unable to open config file: unexpected HTTP response (503)"}""")
             : Result(0);
-        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var record = (await fixture.Engine.BackupAsync(EngineFixture.Config, (_, _) => { }, cancellation: TestContext.Current.CancellationToken)).Combined;
         Assert.Equal(BackupStatus.Failed, record.Status);
         Assert.Contains("did not respond", record.Message);
         Assert.DoesNotContain("forget", fixture.Restic.Commands);
@@ -201,7 +201,7 @@ public class BackupEngineTests
 
             return new ResticResult(0, string.Empty, string.Empty);
         };
-        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: cancellation.Token);
+        var record = (await fixture.Engine.BackupAsync(EngineFixture.Config, (_, _) => { }, cancellation: cancellation.Token)).Combined;
         Assert.Equal(BackupStatus.Cancelled, record.Status);
     }
 
@@ -226,7 +226,7 @@ public class BackupEngineTests
             return new ResticResult(0, string.Empty, string.Empty);
         };
 
-        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: cancellation.Token);
+        var record = (await fixture.Engine.BackupAsync(EngineFixture.Config, (_, _) => { }, cancellation: cancellation.Token)).Combined;
 
         Assert.Equal(BackupStatus.Complete, record.Status);
         Assert.Equal("abc123", record.SnapshotId);
@@ -236,7 +236,7 @@ public class BackupEngineTests
     public async Task KeepAllNeverRunsForget()
     {
         var fixture = new EngineFixture();
-        await fixture.Engine.BackupAsync(EngineFixture.Config with { Retention = SnapshotRetention.KeepAll }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.BackupAsync(EngineFixture.Config with { Retention = SnapshotRetention.KeepAll }, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
         Assert.DoesNotContain("forget", fixture.Restic.Commands);
     }
 
@@ -244,7 +244,7 @@ public class BackupEngineTests
     public async Task AWriteOnceBackupNeverRunsForgetWhateverTheRetention()
     {
         var fixture = new EngineFixture();
-        var record = await fixture.Engine.BackupAsync(EngineFixture.Config with { WriteOnce = true }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var record = (await fixture.Engine.BackupAsync(EngineFixture.Config with { WriteOnce = true }, (_, _) => { }, cancellation: TestContext.Current.CancellationToken)).Combined;
         Assert.DoesNotContain("forget", fixture.Restic.Commands);
         Assert.Equal(BackupStatus.Complete, record.Status);
     }
@@ -253,7 +253,7 @@ public class BackupEngineTests
     public async Task AnInvalidRetentionPolicyKeepsEverySnapshotAndSaysSo()
     {
         var fixture = new EngineFixture();
-        var record = await fixture.Engine.BackupAsync(EngineFixture.Config with { Retention = new SnapshotRetention(new RetentionPolicy()) }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var record = (await fixture.Engine.BackupAsync(EngineFixture.Config with { Retention = new SnapshotRetention(new RetentionPolicy()) }, (_, _) => { }, cancellation: TestContext.Current.CancellationToken)).Combined;
         Assert.Equal(BackupStatus.Complete, record.Status);
         Assert.Contains("kept the old snapshots", record.Message);
     }
@@ -263,7 +263,7 @@ public class BackupEngineTests
     {
         var fixture = new EngineFixture();
         fixture.Restic.Handler = (invocation, _, _) => invocation.Arguments[0] == "forget" ? Result(1, stderr: "Fatal: repository is locked") : Result(0, """{"total_size":1}""");
-        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var record = (await fixture.Engine.BackupAsync(EngineFixture.Config, (_, _) => { }, cancellation: TestContext.Current.CancellationToken)).Combined;
         Assert.Equal(BackupStatus.Complete, record.Status);
         Assert.StartsWith("Could not delete old snapshots", record.Message);
     }
@@ -282,9 +282,9 @@ public class BackupEngineTests
 
             return new ResticResult(0, string.Empty, string.Empty);
         };
-        var first = fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var first = fixture.Engine.BackupAsync(EngineFixture.Config, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
         while (!fixture.Engine.IsRunning) await Task.Yield();
-        var busy = await Assert.ThrowsAsync<EngineException>(() => fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken));
+        var busy = await Assert.ThrowsAsync<EngineException>(() => fixture.Engine.BackupAsync(EngineFixture.Config, (_, _) => { }, cancellation: TestContext.Current.CancellationToken));
         Assert.Equal(EngineError.Busy, busy.Error);
         release.SetResult();
         await first;
@@ -296,10 +296,10 @@ public class BackupEngineTests
     {
         var fixture = new EngineFixture();
         fixture.Secrets.Delete(SecretKey.MasterKey);
-        var missing = await Assert.ThrowsAsync<EngineException>(() => fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken));
+        var missing = await Assert.ThrowsAsync<EngineException>(() => fixture.Engine.BackupAsync(EngineFixture.Config, (_, _) => { }, cancellation: TestContext.Current.CancellationToken));
         Assert.Equal(EngineError.MissingMasterKey, missing.Error);
         fixture.Secrets.Delete(SecretKey.AccessToken);
-        var notLoggedIn = await Assert.ThrowsAsync<EngineException>(() => fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken));
+        var notLoggedIn = await Assert.ThrowsAsync<EngineException>(() => fixture.Engine.BackupAsync(EngineFixture.Config, (_, _) => { }, cancellation: TestContext.Current.CancellationToken));
         Assert.Equal(EngineError.NotLoggedIn, notLoggedIn.Error);
         Assert.Empty(fixture.Restic.Invocations);
     }
@@ -308,11 +308,11 @@ public class BackupEngineTests
     public async Task TelemetryIsOnlySentAfterConsent()
     {
         var fixture = new EngineFixture();
-        await fixture.Engine.BackupAsync(EngineFixture.Config with { TelemetryConsentedAt = null }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.BackupAsync(EngineFixture.Config with { TelemetryConsentedAt = null }, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
         await fixture.Engine.FlushOutboxAsync();
         Assert.Empty(fixture.Api.Logs);
 
-        await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.BackupAsync(EngineFixture.Config, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
         await fixture.Engine.FlushOutboxAsync();
         var summaries = fixture.Api.Logs.Select(log => log.Summary).ToList();
         Assert.Contains("Running backup", summaries);

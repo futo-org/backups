@@ -20,7 +20,7 @@ public sealed partial class UnlinkDialog : ContentDialog, INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public string Explanation { get; } = App.Model.Config.UsesS3 ? Text.SettingsUnlinkExplainStorage : Text.SettingsUnlinkExplain;
+    public string Explanation { get; } = App.Model.Config.S3 is null ? Text.SettingsUnlinkExplain : App.Model.HasSession ? Text.SettingsUnlinkExplainBoth : Text.SettingsUnlinkExplainStorage;
 
     public string? RevealedKey { get; private set; }
 

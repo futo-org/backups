@@ -42,6 +42,7 @@ public sealed partial class BackupEngine : IBackupEngine
     private ISupportLogSink? support;
     private bool? futoRestic;
     private IResticProxyHandle? liveProxy;
+    private int liveShares = 1;
     private Task scheduleReports = Task.CompletedTask;
     private ReportedSchedule? reportedSchedule;
     private ReportedSchedule? latestSchedule;
@@ -72,9 +73,15 @@ public sealed partial class BackupEngine : IBackupEngine
     public async Task UpdateThrottleAsync(Throttle throttle)
     {
         if (!IsRunning || liveProxy is not { } proxy) return;
+        int shares;
+        lock (gate)
+        {
+            shares = liveShares;
+        }
+
         try
         {
-            await proxy.SetThrottleAsync(throttle);
+            await proxy.SetThrottleAsync(throttle.SharedBy(shares));
         }
         catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException)
         {
@@ -83,7 +90,7 @@ public sealed partial class BackupEngine : IBackupEngine
 
     public Task ReportScheduleAsync(AppConfig config, TimeZoneInfo zone, CancellationToken cancellation = default)
     {
-        if (config.UsesS3 || config.RepositoryId is not { } repositoryId || Environment.Secrets.Get(SecretKey.AccessToken) is not { } token || ScheduleReport.For(config, zone) is not { } report) return Task.CompletedTask;
+        if (config.Target != BackupDestination.Futo || config.RepositoryId is not { } repositoryId || Environment.Secrets.Get(SecretKey.AccessToken) is not { } token || ScheduleReport.For(config, zone) is not { } report) return Task.CompletedTask;
         lock (gate)
         {
             latestSchedule = new ReportedSchedule(config.ServerUrl, token, repositoryId, report);
@@ -193,13 +200,54 @@ public sealed partial class BackupEngine : IBackupEngine
         return new RemoteRepository(repositoryId, name, false, ConnectionType: YuccaClient.ConnectionType);
     }
 
-    public async Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default)
+    public IReadOnlyList<BackupDestination> Destinations(AppConfig config) =>
+        config.Target == BackupDestination.Futo ? config.Destinations(Environment.Secrets.Get(SecretKey.AccessToken) is not null) : [config.Target];
+
+    private IReadOnlyList<BackupDestination> RequireDestinations(AppConfig config)
     {
-        var repositoryId = config.RepositoryId ?? throw new EngineException(EngineError.NoRepository);
+        var destinations = Destinations(config);
+        if (destinations.Count > 0) return destinations;
+        throw new EngineException(config.RepositoryId is null ? EngineError.NoRepository : EngineError.NotLoggedIn);
+    }
+
+    public async Task<BackupRun> BackupAsync(AppConfig config, Action<BackupDestination, EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default)
+    {
+        var destinations = RequireDestinations(config);
         if (config.Folders.Count == 0) throw new EngineException(EngineError.NoFolders);
-        var token = StorageToken(config);
         var masterKey = RequireMasterKey();
         using var claim = Claim(support);
+        var folders = config.Folders.ToList();
+        var excludes = config.Excludes.ToList();
+        using var scanCancellation = new CancellationTokenSource();
+        var cloudOnlyScan = new Lazy<Task<CloudOnlySkip?>>(() => Task.Run(() => Environment.CloudOnlyScanner.Scan(folders, excludes, scanCancellation.Token), CancellationToken.None));
+        lock (gate)
+        {
+            liveShares = destinations.Count;
+        }
+
+        try
+        {
+            var throttle = config.Throttle.SharedBy(destinations.Count);
+            var runs = await Task.WhenAll(destinations.Select(async destination =>
+            {
+                var record = await BackupDestinationAsync(config.For(destination) with { Throttle = throttle }, masterKey, cloudOnlyScan, activity => onActivity(destination, activity), cancellation);
+                return new DestinationRun(destination, record);
+            }));
+            return new BackupRun(runs);
+        }
+        finally
+        {
+            await scanCancellation.CancelAsync();
+            lock (gate)
+            {
+                liveShares = 1;
+            }
+        }
+    }
+
+    private async Task<RunRecord> BackupDestinationAsync(AppConfig config, string masterKey, Lazy<Task<CloudOnlySkip?>> cloudOnlyScan, Action<EngineActivity> onActivity, CancellationToken cancellation)
+    {
+        var repositoryId = config.RepositoryId ?? throw new EngineException(EngineError.NoRepository);
         var startedAt = Environment.Now();
         var stopwatch = Stopwatch.StartNew();
         onActivity(new EngineActivity.Preparing());
@@ -210,10 +258,10 @@ public sealed partial class BackupEngine : IBackupEngine
         BackupSummary? summary = null;
         BackupWarnings? warnings = null;
         IYuccaRepositoryApi? api = null;
-        Task<CloudOnlySkip?>? cloudOnlyScan = null;
-        using var scanCancellation = new CancellationTokenSource();
+        var scanStarted = false;
         try
         {
+            var token = StorageToken(config);
             api = await ReportingApiAsync(config, token, cancellation);
             if (api is { } madeApi)
             {
@@ -222,15 +270,18 @@ public sealed partial class BackupEngine : IBackupEngine
             }
 
             await using var session = await StartSessionAsync(config, repositoryId, masterKey, token, cancellation);
-            liveProxy = session.Proxy;
+            if (session.Proxy is { } proxy)
+            {
+                liveProxy = proxy;
+            }
+
             await Restic.RunAsync(ResticCommand.Unlock(session.Context), null, cancellation);
             cancellation.ThrowIfCancellationRequested();
-            var folders = config.Folders.ToList();
-            var excludes = config.Excludes.ToList();
-            cloudOnlyScan = Task.Run(() => Environment.CloudOnlyScanner.Scan(folders, excludes, scanCancellation.Token), CancellationToken.None);
+            _ = cloudOnlyScan.Value;
+            scanStarted = true;
             var output = new BackupOutput();
             var result = await RunBackupCommandAsync(
-                ResticCommand.Backup(session.Context, folders, excludes, config.Host),
+                ResticCommand.Backup(session.Context, [.. config.Folders], [.. config.Excludes], config.Host),
                 session.Proxy, config.Throttle, output, onActivity, cancellation);
             summary = output.Summary;
             if (result.ExitCode == ResticExitCode.Success)
@@ -313,35 +364,30 @@ public sealed partial class BackupEngine : IBackupEngine
         }
         finally
         {
-            liveProxy = null;
+            if (!config.UsesS3)
+            {
+                liveProxy = null;
+            }
         }
 
         CloudOnlySkip? cloudOnlySkipped = null;
-        if (cloudOnlyScan is not null)
+        if (scanStarted && status is BackupStatus.Complete or BackupStatus.Warn)
         {
-            if (status is BackupStatus.Complete or BackupStatus.Warn)
+            if (!cloudOnlyScan.Value.IsCompleted)
             {
-                if (!cloudOnlyScan.IsCompleted)
-                {
-                    onActivity(new EngineActivity.Finishing(FinishingStep.CheckingCloudOnlyFiles));
-                }
-
-                try
-                {
-                    cloudOnlySkipped = await cloudOnlyScan.WaitAsync(cancellation);
-                }
-                catch (OperationCanceledException)
-                {
-                    await scanCancellation.CancelAsync();
-                }
-                catch (Exception error)
-                {
-                    Trace.TraceError(error.ToString());
-                }
+                onActivity(new EngineActivity.Finishing(FinishingStep.CheckingCloudOnlyFiles));
             }
-            else
+
+            try
             {
-                await scanCancellation.CancelAsync();
+                cloudOnlySkipped = await cloudOnlyScan.Value.WaitAsync(cancellation);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception error)
+            {
+                Trace.TraceError(error.ToString());
             }
         }
 
@@ -849,7 +895,7 @@ public sealed partial class BackupEngine : IBackupEngine
 
     internal async Task<Session> StartSessionAsync(AppConfig config, string repositoryId, string masterKey, string? token, CancellationToken cancellation)
     {
-        if (config.ActiveS3 is { } s3) return await StartS3SessionAsync(config, s3, repositoryId, masterKey);
+        if (config.UsesS3) return await StartS3SessionAsync(config, config.S3 ?? throw new EngineException(EngineError.NoRepository), repositoryId, masterKey);
         var accessToken = token ?? throw new EngineException(EngineError.NotLoggedIn);
         var server = await ServerInfoAsync(config.ServerUrl, cancellation);
         var proxy = await Environment.ProxyLauncher.StartAsync(server.ApiRoot, config.Throttle, cancellation);

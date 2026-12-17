@@ -56,16 +56,98 @@ public sealed partial class AppModel
             return string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotUseCredentialManager, code);
         }
 
-        SwitchStorage(config => config.UsingS3Storage(storage));
+        var source = SnapshotSource;
+        var previousRepository = Config.S3Repository?.RepositoryId;
+        UpdateConfig(config => config.UsingS3Storage(storage));
+        if (Config.S3Repository?.RepositoryId != previousRepository && SnapshotSource == BackupDestination.S3)
+        {
+            Snapshots = [];
+            SnapshotsLoad = SnapshotsLoad.NotLoaded;
+        }
+
+        RefreshSignedIn();
+        if (Config.S3Repository?.RepositoryId is null)
+        {
+            SetupDestination = BackupDestination.S3;
+            RetrySetup();
+            return null;
+        }
+
+        ShowSnapshotSourceChange(source);
+        if (SnapshotSource == BackupDestination.S3 && SnapshotsLoad == SnapshotsLoad.NotLoaded)
+        {
+            _ = RefreshSnapshotsAsync();
+        }
+
+        _ = RefreshStorageAsync();
         return null;
     }
 
-    public string? UseFutoStorage()
+    public string? RemoveS3Storage()
     {
-        if (!Config.UsesS3) return null;
+        if (Config.S3 is null) return null;
         if (!CanChangeStorage) return BusyText;
-        SwitchStorage(config => config.UsingFutoStorage());
+        var source = SnapshotSource;
+        CancelSetup(BackupDestination.S3);
+        UpdateConfig(config => config.RemovingS3Storage());
+        DeleteS3Secret();
+        TurnedOff(source);
         return null;
+    }
+
+    public string? StopBackingUpToFuto()
+    {
+        if (!IsOn(BackupDestination.Futo)) return null;
+        if (!CanChangeStorage) return BusyText;
+        var source = SnapshotSource;
+        CancelSetup(BackupDestination.Futo);
+        UpdateConfig(config => config.StoppingFuto());
+        WaitingForWriteOnceOff = false;
+        TurnedOff(source);
+        return null;
+    }
+
+    public string? BackUpToFuto()
+    {
+        if (!HasSession || IsOn(BackupDestination.Futo)) return null;
+        if (!CanChangeStorage) return BusyText;
+        SetupDestination = BackupDestination.Futo;
+        UpdateConfig(config => config.ResumingFuto());
+        RefreshSignedIn();
+        if (!IsOn(BackupDestination.Futo))
+        {
+            RetrySetup();
+            return null;
+        }
+
+        BrowseDestination = BackupDestination.Futo;
+        _ = RefreshSnapshotsAsync();
+        return null;
+    }
+
+    public bool OffersOtherDestination => Config.OffersOtherDestination == true && SignedIn && Destinations.Count == 1 && !NeedsOnboarding;
+
+    public BackupDestination OtherDestination => Destinations is [BackupDestination.Futo] ? BackupDestination.S3 : BackupDestination.Futo;
+
+    public void DismissOtherDestinationOffer()
+    {
+        if (Config.OffersOtherDestination is null) return;
+        UpdateConfig(config => config with { OffersOtherDestination = null });
+        OnPropertyChanged(nameof(OffersOtherDestination));
+    }
+
+    public void CancelSettingUpAnother()
+    {
+        if (!IsSettingUpAnother) return;
+        var destination = SetupDestination;
+        CancelSetup(destination);
+        if (destination == BackupDestination.S3)
+        {
+            UpdateConfig(config => config.RemovingS3Storage());
+            DeleteS3Secret();
+        }
+
+        SetupDestination = Destinations[0];
     }
 
     public void RetrySetup()
@@ -73,6 +155,53 @@ public sealed partial class AppModel
         if (!HasStorageAccess) return;
         CancelLogin();
         ContinueSetup();
+    }
+
+    private void TurnedOff(BackupDestination previousSource)
+    {
+        sessionGeneration++;
+        RefreshSignedIn();
+        ThisRepository = null;
+        OtherDevices = [];
+        RepositorySize = null;
+        RepositorySizeEstimated = false;
+        MissingOnService = false;
+        if (Enum.GetValues<BackupDestination>().All(destination => Config.FailureNotifiedAtFor(destination) is null))
+        {
+            platform.WithdrawFailureNotifications();
+        }
+
+        ShowSnapshotSourceChange(previousSource);
+        RecomputeNextRun();
+        _ = RefreshStorageAsync();
+    }
+
+    private void CancelSetup(BackupDestination destination)
+    {
+        if (SetupDestination != destination) return;
+        loginGeneration++;
+        onboardingGeneration++;
+        login?.Cancel();
+        login = null;
+        unlocks?.Cancel();
+        unlocks = null;
+        Login = new LoginState.Idle();
+        if (SignedIn)
+        {
+            RecoveryKeyStep = null;
+            HoldRecoveryKey(null);
+        }
+    }
+
+    private void DeleteS3Secret()
+    {
+        try
+        {
+            account.Secrets.Delete(SecretKey.S3SecretAccessKey);
+        }
+        catch (Exception)
+        {
+        }
     }
 
     private string? StoredS3Secret()
@@ -84,48 +213,6 @@ public sealed partial class AppModel
         catch (Exception)
         {
             return null;
-        }
-    }
-
-    private void SwitchStorage(Func<AppConfig, AppConfig> change)
-    {
-        var previousDestination = Config.DestinationKey;
-        UpdateConfig(change);
-        var changesRepository = Config.DestinationKey != previousDestination;
-        if (changesRepository)
-        {
-            sessionGeneration++;
-            onboardingGeneration++;
-            unlocks?.Cancel();
-            unlocks = null;
-            platform.WithdrawFailureNotifications();
-            Snapshots = [];
-            SnapshotsLoad = SnapshotsLoad.NotLoaded;
-            SnapshotsError = null;
-            LastError = null;
-            RestoredFolders = [];
-            ThisRepository = null;
-            OtherDevices = [];
-            MissingOnService = false;
-            RepositorySize = null;
-            RepositorySizeEstimated = false;
-            WaitingForWriteOnceOff = false;
-            RecoveryKeyStep = null;
-            HoldRecoveryKey(null);
-            SignedIn = HasStorageAccess && Config.RepositoryId is not null && Config.RecoveryKeyConfirmedAt is not null;
-            RecomputeNextRun();
-        }
-
-        if (SignedIn)
-        {
-            if (changesRepository)
-            {
-                _ = RefreshSnapshotsAsync();
-            }
-        }
-        else if (HasStorageAccess)
-        {
-            RetrySetup();
         }
     }
 }

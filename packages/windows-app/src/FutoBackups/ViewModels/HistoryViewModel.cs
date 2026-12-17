@@ -62,9 +62,9 @@ public sealed record RunItem(string Title, string Detail, string Glyph, bool IsR
 
     public string SupportCodeText => SupportCode is { } code ? string.Format(CultureInfo.CurrentCulture, Text.HistorySupportCode, code) : string.Empty;
 
-    public static RunItem From(RunEntry run) => new(
+    public static RunItem From(RunEntry run, bool labelled) => new(
         run.Title,
-        string.Join(" · ", new[] { Format.Absolute(run.StartedAt), RunHistory.DurationText(run.Duration), run.Message }.OfType<string>()),
+        string.Join(" · ", new[] { Format.Absolute(run.StartedAt), RunHistory.DurationText(run.Duration), labelled ? run.Target.Title() : null, run.Message }.OfType<string>()),
         run.Kind == RunKind.Restore ? Icons.Download : run.Status switch
         {
             BackupStatus.Complete => Icons.CheckMark,
@@ -139,7 +139,7 @@ public sealed partial class HistoryViewModel(AppModel model) : ModelViewModel(mo
         }
         catch (Exception error)
         {
-            Model.LastError = ErrorMessage.Text(error, Model.Config.DestinationDisplayName);
+            Model.LastError = ErrorMessage.Text(error, Model.Config.ServerDisplayName);
         }
     }
 
@@ -215,7 +215,8 @@ public sealed partial class HistoryViewModel(AppModel model) : ModelViewModel(mo
     {
         get
         {
-            var finished = RunHistory.Filtered(Model.Config.Runs, RunFilters[runFilterIndex], runQuery).Select(RunItem.From);
+            var labelled = Model.Config.S3 is not null || Model.Config.Runs?.Any(run => run.Target == BackupDestination.S3) == true;
+            var finished = RunHistory.Filtered(Model.Config.Runs, RunFilters[runFilterIndex], runQuery).Select(run => RunItem.From(run, labelled));
             var running = Model.Activity is { } activity && runFilterIndex == 0
                 ? [new RunItem(App.Status.StatusTitle, string.Format(CultureInfo.CurrentCulture, Text.HistoryStarted, Format.Relative(Model.Config.ActiveRunStartedAt ?? Model.RestoreStartedAt ?? activitySeenAt ?? DateTimeOffset.Now)), activity == ActivityPhase.Restoring ? Icons.Download : Icons.Upload, true)]
                 : Array.Empty<RunItem>();
@@ -238,8 +239,22 @@ public sealed partial class HistoryViewModel(AppModel model) : ModelViewModel(mo
             return snapshots
                 .GroupBy(snapshot => snapshot.Time.ToLocalTime().Date)
                 .Select(day => new SnapshotDay(Format.Day(day.Key), day.Select((snapshot, index) =>
-                    new SnapshotItem(snapshot, snapshot == latest, index == 0, Model.Config.LastRun?.WarningsForSnapshot(snapshot.Id), Model.CanRestore)).ToList()))
+                    new SnapshotItem(snapshot, snapshot == latest, index == 0, Model.Config.LastRunFor(Model.SnapshotSource)?.WarningsForSnapshot(snapshot.Id), Model.CanRestore)).ToList()))
                 .ToList();
+        }
+    }
+
+    public static IReadOnlyList<string> SnapshotSourceLabels => [.. Enum.GetValues<BackupDestination>().Select(destination => destination.Title())];
+
+    public bool ShowsSnapshotSource => Model.HasBothDestinations;
+
+    public int SnapshotSourceIndex
+    {
+        get => (int)Model.SnapshotSource;
+        set
+        {
+            if (value < 0 || value == SnapshotSourceIndex) return;
+            Model.ChooseSnapshotSource((BackupDestination)value);
         }
     }
 

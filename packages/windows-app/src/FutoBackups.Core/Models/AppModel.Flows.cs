@@ -30,6 +30,11 @@ public sealed partial class AppModel
     private Task storedKeyChecksSettled = Task.CompletedTask;
     private CancellationTokenSource? backupDeletion;
     private CancellationTokenSource? unlocks;
+    private readonly Dictionary<BackupDestination, EngineActivity> destinationActivities = [];
+
+    public BackupDestination DeletionTarget { get; private set; }
+
+    public bool IsSettingUpAnother => SignedIn && !IsOn(SetupDestination);
     private Task unlocksSettled = Task.CompletedTask;
 
     private enum UnlockKind
@@ -50,12 +55,19 @@ public sealed partial class AppModel
             return;
         }
 
-        if (HasStorageAccess && !SignedIn && Login is LoginState.Failed)
+        if (SetupDestination == BackupDestination.Futo && HasSession && Login is LoginState.Failed && (!SignedIn || IsSettingUpAnother))
         {
             ContinueSetup();
             return;
         }
 
+        if (HasSession && !IsOn(BackupDestination.Futo) && Login is not LoginState.Failed)
+        {
+            LastError = BackUpToFuto();
+            return;
+        }
+
+        SetupDestination = BackupDestination.Futo;
         var generation = ++loginGeneration;
         var cancellation = login = new CancellationTokenSource();
         try
@@ -78,7 +90,8 @@ public sealed partial class AppModel
             var client = await account.ClientAsync(server, token, cancellation.Token);
             Account = await client.MeAsync(cancellation.Token);
             if (generation != loginGeneration) return;
-            if (!Config.UsesS3 && Config.RepositoryId is { } repositoryId)
+            UpdateConfig(config => config.ResumingFuto());
+            if (Config.RepositoryId is { } repositoryId)
             {
                 var repositories = await client.ListRepositoriesAsync(cancellation.Token);
                 if (generation != loginGeneration) return;
@@ -93,9 +106,11 @@ public sealed partial class AppModel
 
             login = null;
             Login = new LoginState.Idle();
-            if (SignedIn)
+            var wasSignedIn = SignedIn;
+            RefreshSignedIn();
+            if (SignedIn && IsOn(BackupDestination.Futo))
             {
-                if (!MissingOnService)
+                if (!MissingOnService && (!wasSignedIn || SnapshotSource == BackupDestination.Futo))
                 {
                     await RefreshSnapshotsAsync();
                 }
@@ -159,7 +174,7 @@ public sealed partial class AppModel
         if (engine is null) return missingHelperText ?? SetupIncomplete;
         try
         {
-            var repositories = await engine.WindowsRepositoriesAsync(Config);
+            var repositories = await engine.WindowsRepositoriesAsync(Config.For(SetupDestination));
             var storedKey = HasMasterKey ? engine.StoredMasterKey() : null;
             if (generation != onboardingGeneration || !HasStorageAccess) return null;
             if (repositories.Count == 0)
@@ -176,7 +191,7 @@ public sealed partial class AppModel
         catch (Exception error)
         {
             if (generation != onboardingGeneration || !HasStorageAccess) return null;
-            return Message(error);
+            return Message(error, SetupDestination);
         }
     }
 
@@ -185,7 +200,7 @@ public sealed partial class AppModel
         if (engine is null) return null;
         try
         {
-            return Config.RepositoryId is not null ? engine.StoredMasterKey() : engine.MasterKey();
+            return Config.HasAnyRepository ? engine.StoredMasterKey() : engine.MasterKey();
         }
         catch (Exception)
         {
@@ -216,9 +231,10 @@ public sealed partial class AppModel
 
     public async Task<string?> ImportRecoveryKeyAsync(string input)
     {
-        if (!IsRecoveringLostKey || Config.RepositoryId is not { } repositoryId) return Text.ErrorAlreadyHasRecoveryKey;
+        var destination = Config.RepositoryId is not null ? BackupDestination.Futo : BackupDestination.S3;
+        if (!IsRecoveringLostKey || Config.RepositoryFor(destination) is not { } repositoryId) return Text.ErrorAlreadyHasRecoveryKey;
         if (RepositoryKeys.NormalizedMasterKey(input) is not { } normalized) return Text.ErrorInvalidRecoveryKey;
-        var attempt = await UnlockRepositoryAsync(repositoryId, normalized, false);
+        var attempt = await UnlockRepositoryAsync(destination, repositoryId, normalized, false);
         switch (attempt.Kind)
         {
             case UnlockKind.Superseded:
@@ -252,7 +268,7 @@ public sealed partial class AppModel
             return null;
         }
 
-        var attempt = await UnlockRepositoryAsync(repository.Id, storedKey, true);
+        var attempt = await UnlockRepositoryAsync(SetupDestination, repository.Id, storedKey, true);
         switch (attempt.Kind)
         {
             case UnlockKind.Superseded:
@@ -272,8 +288,9 @@ public sealed partial class AppModel
     public async Task<string?> EnterRepositoryKeyAsync(string input, RemoteRepository repository)
     {
         if (RepositoryKeys.NormalizedMasterKey(input) is not { } normalized) return Text.ErrorInvalidRecoveryKey;
+        if (IsSettingUpAnother && engine?.StoredMasterKey() is { } inUse && inUse != normalized) return Text.ErrorBackupUsesOtherKey;
         EnteredKeyChecks = new Dictionary<string, StoredKeyCheck>();
-        var attempt = await UnlockRepositoryAsync(repository.Id, normalized, false);
+        var attempt = await UnlockRepositoryAsync(SetupDestination, repository.Id, normalized, false);
         switch (attempt.Kind)
         {
             case UnlockKind.Superseded:
@@ -311,8 +328,9 @@ public sealed partial class AppModel
     public async Task<string?> StartNewBackupWithKeyAsync(string input)
     {
         var generation = ++onboardingGeneration;
-        if (Config.RepositoryId is not null) return Text.ErrorAlreadyHasBackup;
+        if (Config.RepositoryFor(SetupDestination) is not null) return Text.ErrorAlreadyHasBackup;
         if (engine is null) return missingHelperText ?? SetupIncomplete;
+        if (IsSettingUpAnother && engine.StoredMasterKey() is { } inUse && RepositoryKeys.NormalizedMasterKey(input) is { } entered && inUse != entered) return Text.ErrorBackupUsesOtherKey;
         return await ImportKeyAndStartAsync(input, generation);
     }
 
@@ -326,7 +344,7 @@ public sealed partial class AppModel
         }
         catch (Exception error)
         {
-            return Message(error);
+            return Message(error, SetupDestination);
         }
 
         HasMasterKey = true;
@@ -335,35 +353,48 @@ public sealed partial class AppModel
         return null;
     }
 
-    private async Task<UnlockAttempt> UnlockRepositoryAsync(string repositoryId, string key, bool isStored)
+    private async Task<UnlockAttempt> UnlockRepositoryAsync(BackupDestination destination, string repositoryId, string key, bool isStored)
     {
         var generation = ++onboardingGeneration;
         if (engine is null) return new UnlockAttempt(UnlockKind.Failed, Message: missingHelperText ?? SetupIncomplete);
         await StopStoredKeyChecksAsync();
-        if (generation != onboardingGeneration || !HasStorageAccess) return new UnlockAttempt(UnlockKind.Superseded);
-        Report("Running repository import", new() { ["repositoryId"] = repositoryId });
+        if (generation != onboardingGeneration || !HasAccess(destination)) return new UnlockAttempt(UnlockKind.Superseded);
+        var reported = destination == BackupDestination.Futo;
+        if (reported)
+        {
+            Report("Running repository import", new() { ["repositoryId"] = repositoryId });
+        }
+
         try
         {
             var cancellation = unlocks ??= new CancellationTokenSource();
-            var unlocking = engine.UnlockExistingRepositoryAsync(repositoryId, key, isStored, Config, cancellation.Token);
+            var unlocking = engine.UnlockExistingRepositoryAsync(repositoryId, key, isStored, Config.For(destination), cancellation.Token);
             unlocksSettled = Task.WhenAll(unlocksSettled, unlocking);
             var unlock = await unlocking;
-            if (generation != onboardingGeneration || !HasStorageAccess) return new UnlockAttempt(UnlockKind.Superseded);
+            if (generation != onboardingGeneration || !HasAccess(destination)) return new UnlockAttempt(UnlockKind.Superseded);
             if (isStored)
             {
                 SetStoredKeyCheck(repositoryId, unlock == ExistingBackupUnlock.Unlocked ? StoredKeyCheck.Opens : StoredKeyCheck.DoesNotOpen);
             }
 
-            Report("Finished repository import", unlock == ExistingBackupUnlock.Unlocked
-                ? new() { ["repositoryId"] = repositoryId }
-                : new() { ["repositoryId"] = repositoryId, ["error"] = "wrong recovery key" });
+            if (reported)
+            {
+                Report("Finished repository import", unlock == ExistingBackupUnlock.Unlocked
+                    ? new() { ["repositoryId"] = repositoryId }
+                    : new() { ["repositoryId"] = repositoryId, ["error"] = "wrong recovery key" });
+            }
+
             return new UnlockAttempt(UnlockKind.Finished, unlock);
         }
         catch (Exception error)
         {
-            if (generation != onboardingGeneration || !HasStorageAccess) return new UnlockAttempt(UnlockKind.Superseded);
-            Report("Finished repository import", new() { ["repositoryId"] = repositoryId, ["error"] = error });
-            return Message(error) is { } text ? new UnlockAttempt(UnlockKind.Failed, Message: text) : new UnlockAttempt(UnlockKind.Superseded);
+            if (generation != onboardingGeneration || !HasAccess(destination)) return new UnlockAttempt(UnlockKind.Superseded);
+            if (reported)
+            {
+                Report("Finished repository import", new() { ["repositoryId"] = repositoryId, ["error"] = error });
+            }
+
+            return Message(error, destination) is { } text ? new UnlockAttempt(UnlockKind.Failed, Message: text) : new UnlockAttempt(UnlockKind.Superseded);
         }
     }
 
@@ -371,9 +402,11 @@ public sealed partial class AppModel
     {
         HasMasterKey = true;
         HoldRecoveryKey(null);
-        UpdateConfig(config => config with { RepositoryId = repository.Id, RecoveryKeyConfirmedAt = DateTimeOffset.Now });
+        var destination = SetupDestination;
+        UpdateConfig(config => config.WithRepository(destination, repository.Id) with { RecoveryKeyConfirmedAt = DateTimeOffset.Now });
         RecoveryKeyStep = null;
-        SignedIn = true;
+        RefreshSignedIn();
+        BrowseDestination = destination;
         RecomputeNextRun();
         await RefreshSnapshotsAsync();
         if (Config.Folders.Count == 0 && Snapshots.MaxBy(snapshot => snapshot.Time) is { } latest)
@@ -423,7 +456,7 @@ public sealed partial class AppModel
             await previous;
             try
             {
-                await engine.CheckKeyAsync(key, repositoryIds, Config, (id, check) => platform.Post(() =>
+                await engine.CheckKeyAsync(key, repositoryIds, Config.For(SetupDestination), (id, check) => platform.Post(() =>
                 {
                     if (!cancellation.IsCancellationRequested)
                     {
@@ -470,7 +503,7 @@ public sealed partial class AppModel
             return;
         }
 
-        if (Config.RepositoryId is null && !HasMasterKey)
+        if (!Config.HasAnyRepository && !HasMasterKey)
         {
             UpdateConfig(config => config with { RecoveryKeyConfirmedAt = null });
             RecoveryKeyStep = new RecoveryKeyStep.Save();
@@ -497,9 +530,10 @@ public sealed partial class AppModel
     private async Task SetUpRepositoryAsync(bool offeringExisting, int generation)
     {
         var cancellation = login = new CancellationTokenSource();
+        var destination = SetupDestination;
         try
         {
-            var setup = await engine!.SetUpRepositoryAsync(Config, offeringExisting, cancellation.Token);
+            var setup = await engine!.SetUpRepositoryAsync(Config.For(destination), offeringExisting, cancellation.Token);
             if (generation != loginGeneration) return;
             login = null;
             Login = new LoginState.Idle();
@@ -510,8 +544,9 @@ public sealed partial class AppModel
                     ShowRecoveryKeyStep(new RecoveryKeyStep.ChooseRepository(existing.Repositories));
                     break;
                 case RepositorySetup.Ready ready:
-                    UpdateConfig(config => config with { RepositoryId = ready.RepositoryId });
-                    SignedIn = true;
+                    UpdateConfig(config => config.WithRepository(destination, ready.RepositoryId));
+                    RefreshSignedIn();
+                    BrowseDestination = destination;
                     RecomputeNextRun();
                     await RefreshSnapshotsAsync();
                     break;
@@ -530,13 +565,13 @@ public sealed partial class AppModel
                 return;
             }
 
-            Login = Message(error) is { } text ? new LoginState.Failed(text) : new LoginState.Idle();
+            Login = Message(error, destination) is { } text ? new LoginState.Failed(text) : new LoginState.Idle();
         }
     }
 
     public void Logout()
     {
-        if (Config.UsesS3)
+        if (Config.S3 is not null)
         {
             SignOutOfAccount();
             return;
@@ -597,14 +632,25 @@ public sealed partial class AppModel
     {
         var serverUrl = Config.ServerUrl;
         var token = sessionToken;
+        var source = SnapshotSource;
         sessionToken = null;
-        loginGeneration++;
-        login?.Cancel();
-        login = null;
-        Login = new LoginState.Idle();
+        if (SetupDestination == BackupDestination.Futo)
+        {
+            loginGeneration++;
+            onboardingGeneration++;
+            login?.Cancel();
+            login = null;
+            Login = new LoginState.Idle();
+            RecoveryKeyStep = null;
+            HoldRecoveryKey(null);
+        }
+
         Account = null;
         HasSession = false;
         SessionExpired = false;
+        MissingOnService = false;
+        RefreshSignedIn();
+        ShowSnapshotSourceChange(source);
         ResetAnnouncements();
         if (token is null) return;
         try
@@ -631,7 +677,7 @@ public sealed partial class AppModel
 
     public void FinishOnboarding(IReadOnlyList<string> folders, RetentionPreset retention, bool backUpNow)
     {
-        UpdateConfig(config => config.CompletingOnboarding(folders, DateTimeOffset.Now) with { Retention = retention.Retention() });
+        UpdateConfig(config => config.CompletingOnboarding(folders, DateTimeOffset.Now) with { Retention = retention.Retention(), OffersOtherDestination = Destinations.Count == 1 ? true : null });
         RecomputeNextRun();
         ReportRepositoryChange();
         if (backUpNow)
@@ -647,6 +693,8 @@ public sealed partial class AppModel
         SignedIn = false;
         Snapshots = [];
         UpdateConfig(config => config with { RepositoryId = null, LastRun = null, ScheduleAnchor = DateTimeOffset.Now });
+        SetupDestination = BackupDestination.Futo;
+        RefreshSignedIn();
         Login = new LoginState.Finishing();
         _ = SetUpRepositoryAsync(false, loginGeneration);
     }
@@ -659,7 +707,7 @@ public sealed partial class AppModel
         {
             refusal = missingHelperText;
         }
-        else if (!HasStorageAccess)
+        else if (!HasSession && Config.S3 is null)
         {
             refusal = Text.CommonNotSignedIn;
         }
@@ -671,7 +719,7 @@ public sealed partial class AppModel
         {
             refusal = Message(new EngineException(EngineError.MissingMasterKey));
         }
-        else if (Config.RepositoryId is null)
+        else if (!HasDestinations)
         {
             refusal = Text.ErrorNoRepositoryYet;
         }
@@ -691,22 +739,25 @@ public sealed partial class AppModel
         Activity = ActivityPhase.Preparing;
         LastError = null;
         UpdateConfig(config => config with { ActiveRunStartedAt = DateTimeOffset.Now });
-        if (scheduled)
+        var destinations = Destinations;
+        DestinationProgress = new Dictionary<BackupDestination, BackupProgress>();
+        destinationActivities.Clear();
+        if (scheduled && destinations.Contains(BackupDestination.Futo))
         {
             Report("Running schedule for 1 repositories", new() { ["lastRun"] = DateTimeOffset.Now, ["repositories"] = new[] { snapshot.RepositoryId } });
         }
 
-        StartOperation(cancellation => RunBackupAsync(engine, snapshot, generation, scheduled, cancellation));
+        StartOperation(cancellation => RunBackupAsync(engine, snapshot, destinations, generation, scheduled, cancellation));
     }
 
-    private async Task RunBackupAsync(IBackupEngine engine, AppConfig snapshot, int generation, bool scheduled, CancellationToken cancellation)
+    private async Task RunBackupAsync(IBackupEngine engine, AppConfig snapshot, IReadOnlyList<BackupDestination> destinations, int generation, bool scheduled, CancellationToken cancellation)
     {
         var started = DateTimeOffset.Now;
         SupportLog? supportLog = null;
         var completed = false;
         try
         {
-            RunRecord record;
+            BackupRun run;
             try
             {
                 using var wakeLock = snapshot.KeepsAwake ? platform.KeepAwake() : null;
@@ -724,7 +775,7 @@ public sealed partial class AppModel
                 {
                 }
 
-                record = await engine.BackupAsync(snapshot, activity => platform.Post(() => Show(activity, generation)), supportLog, cancellation);
+                run = await engine.BackupAsync(snapshot, (destination, activity) => platform.Post(() => Show(destination, activity, generation)), supportLog, cancellation);
             }
             finally
             {
@@ -735,18 +786,19 @@ public sealed partial class AppModel
             }
 
             if (generation != sessionGeneration) return;
-            UpdateConfig(config => config with { LastRun = record, ActiveRunStartedAt = null, Runs = RunHistory.Adding(config.Runs, new RunEntry(RunKind.Backup, record.Status, record.StartedAt, record.FinishedAt, record.Message, supportLog?.Path, supportLog?.Code)) });
-            if (record.Status is BackupStatus.Failed)
+            UpdateConfig(config => Recording(config, run, supportLog) with { ActiveRunStartedAt = null });
+            if (run.Destinations.Any(result => result.Destination == BackupDestination.Futo && result.Record.Status is BackupStatus.Failed && BackupFailureReasons.FromMessage(result.Record.Message) == BackupFailureReason.SignedOut))
             {
-                if (BackupFailureReasons.FromMessage(record.Message) == BackupFailureReason.SignedOut)
-                {
-                    await RefreshAccountAsync();
-                }
+                await RefreshAccountAsync();
             }
 
             RecomputeNextRun();
-            AfterBackup(BackupRunOutcome.From(record), scheduled);
-            ShowCompletion(record);
+            foreach (var result in run.Destinations)
+            {
+                AfterBackup(result.Destination, BackupRunOutcome.From(result.Record), scheduled);
+            }
+
+            ShowCompletion(run.Combined);
             completed = true;
         }
         catch (Exception error)
@@ -757,23 +809,23 @@ public sealed partial class AppModel
                 HasMasterKey = false;
             }
 
-            var text = Message(error);
+            var text = Message(error, destinations is [var only] ? only : BackupDestination.Futo);
             var status = ErrorMessage.IsCancellation(error) ? BackupStatus.Cancelled : BackupStatus.Failed;
             var finished = DateTimeOffset.Now;
             var failed = new RunRecord { StartedAt = started, FinishedAt = finished, Status = status, Message = text };
-            UpdateConfig(config => config with
+            var run = new BackupRun([.. destinations.DefaultIfEmpty(BackupDestination.Futo).Select(destination => new DestinationRun(destination, failed))]);
+            UpdateConfig(config => Recording(config, run, supportLog) with { ActiveRunStartedAt = null });
+            foreach (var result in run.Destinations)
             {
-                ActiveRunStartedAt = null,
-                LastRun = failed,
-                Runs = RunHistory.Adding(config.Runs, new RunEntry(RunKind.Backup, status, started, finished, text, supportLog?.Path, supportLog?.Code)),
-            });
-            AfterBackup(BackupRunOutcome.From(error), scheduled);
+                AfterBackup(result.Destination, BackupRunOutcome.From(error), scheduled);
+            }
+
             ShowCompletion(failed);
         }
         finally
         {
             FinishOperation();
-            if (scheduled)
+            if (scheduled && destinations.Contains(BackupDestination.Futo))
             {
                 Report("Finished running schedule for 1 repositories", new() { ["lastFinished"] = DateTimeOffset.Now });
             }
@@ -783,6 +835,20 @@ public sealed partial class AppModel
         {
             await RefreshSnapshotsAsync();
         }
+    }
+
+    private static AppConfig Recording(AppConfig config, BackupRun run, SupportLog? supportLog)
+    {
+        foreach (var result in run.Destinations)
+        {
+            var record = result.Record;
+            config = config.WithLastRun(result.Destination, record) with
+            {
+                Runs = RunHistory.Adding(config.Runs, new RunEntry(RunKind.Backup, record.Status, record.StartedAt, record.FinishedAt, record.Message, supportLog?.Path, supportLog?.Code, DestinationLabel(result.Destination))),
+            };
+        }
+
+        return config;
     }
 
     private void ShowCompletion(RunRecord record)
@@ -802,17 +868,22 @@ public sealed partial class AppModel
         };
     }
 
-    private void AfterBackup(BackupRunOutcome outcome, bool scheduled)
+    private void AfterBackup(BackupDestination destination, BackupRunOutcome outcome, bool scheduled)
     {
-        switch (FailureNoticeStep.After(outcome, scheduled, Config.SendsFailureNotifications, Config.FailureNotifiedAt is not null, false))
+        var view = Config.For(destination);
+        switch (FailureNoticeStep.After(outcome, scheduled, Config.SendsFailureNotifications, Config.FailureNotifiedAtFor(destination) is not null, false))
         {
             case FailureNoticeStep.Post post:
-                platform.ShowFailureNotification(FailureNotice.For(post.Reason, Config.ServerName(), NextRun, DateTimeOffset.Now));
-                UpdateConfig(config => config with { FailureNotifiedAt = DateTimeOffset.Now });
+                platform.ShowFailureNotification(FailureNotice.For(post.Reason, view.ServerName(), NextRun, DateTimeOffset.Now));
+                UpdateConfig(config => config.WithFailureNotifiedAt(destination, DateTimeOffset.Now));
                 break;
             case FailureNoticeStep.EndStreak:
-                platform.WithdrawFailureNotifications();
-                UpdateConfig(config => config with { FailureNotifiedAt = null });
+                UpdateConfig(config => config.WithFailureNotifiedAt(destination, null));
+                if (Enum.GetValues<BackupDestination>().All(other => Config.FailureNotifiedAtFor(other) is null))
+                {
+                    platform.WithdrawFailureNotifications();
+                }
+
                 break;
         }
     }
@@ -871,7 +942,7 @@ public sealed partial class AppModel
         {
             refusal = missingHelperText;
         }
-        else if (!HasStorageAccess)
+        else if (!HasSession && Config.S3 is null)
         {
             refusal = Text.CommonNotSignedIn;
         }
@@ -883,7 +954,7 @@ public sealed partial class AppModel
         {
             refusal = Message(new EngineException(EngineError.MissingMasterKey));
         }
-        else if (Config.RepositoryId is null)
+        else if (!IsOn(SnapshotSource))
         {
             refusal = Text.ErrorNoRepositoryYet;
         }
@@ -894,15 +965,16 @@ public sealed partial class AppModel
             return;
         }
 
-        var snapshot = Config;
+        var source = SnapshotSource;
+        var snapshot = Config.For(source);
         var generation = sessionGeneration;
         Activity = ActivityPhase.Restoring;
         RestoredFolders = [];
         RestoreStartedAt = DateTimeOffset.Now;
-        StartOperation(cancellation => RunRestoreAsync(engine, snapshot, generation, run, cancellation));
+        StartOperation(cancellation => RunRestoreAsync(engine, source, snapshot, generation, run, cancellation));
     }
 
-    private async Task RunRestoreAsync(IBackupEngine engine, AppConfig snapshot, int generation, Func<IBackupEngine, AppConfig, Action<EngineActivity>, ISupportLogSink?, CancellationToken, Task<IReadOnlyList<string>>> run, CancellationToken cancellation)
+    private async Task RunRestoreAsync(IBackupEngine engine, BackupDestination source, AppConfig snapshot, int generation, Func<IBackupEngine, AppConfig, Action<EngineActivity>, ISupportLogSink?, CancellationToken, Task<IReadOnlyList<string>>> run, CancellationToken cancellation)
     {
         var started = RestoreStartedAt ?? DateTimeOffset.Now;
         SupportLog? supportLog = null;
@@ -920,12 +992,12 @@ public sealed partial class AppModel
         {
             stoppedEarly = true;
             restored = incomplete.Restored;
-            message = Message(incomplete);
+            message = Message(incomplete, source);
             status = ErrorMessage.IsCancellation(incomplete.Cause) ? BackupStatus.Cancelled : BackupStatus.Incomplete;
         }
         catch (Exception error)
         {
-            message = Message(error);
+            message = Message(error, source);
             status = ErrorMessage.IsCancellation(error) ? BackupStatus.Cancelled : BackupStatus.Failed;
         }
 
@@ -943,7 +1015,7 @@ public sealed partial class AppModel
                 LastError = message;
             }
 
-            UpdateConfig(config => config with { Runs = RunHistory.Adding(config.Runs, new RunEntry(RunKind.Restore, status, started, DateTimeOffset.Now, message, supportLog?.Path, supportLog?.Code)) });
+            UpdateConfig(config => config with { Runs = RunHistory.Adding(config.Runs, new RunEntry(RunKind.Restore, status, started, DateTimeOffset.Now, message, supportLog?.Path, supportLog?.Code, DestinationLabel(source))) });
         }
 
         RestoreStartedAt = null;
@@ -975,14 +1047,35 @@ public sealed partial class AppModel
     public Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(Snapshot snapshot, string path, CancellationToken cancellation)
     {
         if (engine is null) throw new InvalidOperationException(missingHelperText ?? SetupIncomplete);
-        return engine.ListDirectoryAsync(Config, snapshot.Id, path, cancellation);
+        return engine.ListDirectoryAsync(Config.For(SnapshotSource), snapshot.Id, path, cancellation);
     }
 
-    public string Describe(Exception error) => Message(error) ?? error.Message;
+    public string Describe(Exception error) => Message(error, SnapshotSource) ?? error.Message;
+
+    public void ChooseSnapshotSource(BackupDestination destination)
+    {
+        if (destination == BrowseDestination || !IsOn(destination)) return;
+        var source = SnapshotSource;
+        BrowseDestination = destination;
+        ShowSnapshotSourceChange(source);
+    }
+
+    private void ShowSnapshotSourceChange(BackupDestination previous)
+    {
+        if (SnapshotSource == previous) return;
+        Snapshots = [];
+        SnapshotsLoad = SnapshotsLoad.NotLoaded;
+        SnapshotsError = null;
+        if (SignedIn)
+        {
+            _ = RefreshSnapshotsAsync();
+        }
+    }
 
     public async Task RefreshSnapshotsAsync()
     {
-        if (Config.RepositoryId is null) return;
+        var source = SnapshotSource;
+        if (Config.RepositoryFor(source) is null) return;
         if (engine is null)
         {
             SnapshotsLoad = SnapshotsLoad.Failed;
@@ -995,16 +1088,16 @@ public sealed partial class AppModel
         SnapshotsLoad = SnapshotsLoad.Loading;
         try
         {
-            var result = await engine.SnapshotsAsync(Config);
-            if (generation != sessionGeneration) return;
+            var result = await engine.SnapshotsAsync(Config.For(source));
+            if (generation != sessionGeneration || source != SnapshotSource) return;
             Snapshots = result;
             SnapshotsLoad = SnapshotsLoad.Loaded;
             SnapshotsError = null;
         }
         catch (Exception error)
         {
-            if (generation != sessionGeneration) return;
-            if (Message(error) is not { } text)
+            if (generation != sessionGeneration || source != SnapshotSource) return;
+            if (Message(error, source) is not { } text)
             {
                 SnapshotsLoad = previous;
                 return;
@@ -1044,19 +1137,26 @@ public sealed partial class AppModel
 
             return new KeyChange.Changed(outcome);
         }
+        catch (DestinationFailedException failed)
+        {
+            FinishOperation();
+            return new KeyChange.Failed(string.Format(CultureInfo.CurrentCulture, Text.DestinationLabelled, failed.Destination.Title(), KeyChangeFailure(failed.InnerException!, failed.Destination)));
+        }
         catch (Exception error)
         {
             FinishOperation();
-            return new KeyChange.Failed(error switch
-            {
-                KeyRotationException { Error: KeyRotationError.CurrentKeyNotFound } => Text.ErrorKeyNotFoundInBackup,
-                KeyRotationException { Error: KeyRotationError.NewKeyRejected } => Text.ErrorKeyNotAccepted,
-                KeyRotationException { Error: KeyRotationError.PasswordFileFailed } => Text.ErrorKeyPrepareFailed,
-                KeyRotationException => Text.ErrorKeyEarlierChange,
-                _ => Message(error) ?? Text.ErrorKeyChangeCancelled,
-            });
+            return new KeyChange.Failed(KeyChangeFailure(error, snapshot.DestinationsWithRepositories is [var only] ? only : BackupDestination.Futo));
         }
     }
+
+    private string KeyChangeFailure(Exception error, BackupDestination destination) => error switch
+    {
+        KeyRotationException { Error: KeyRotationError.CurrentKeyNotFound } => Text.ErrorKeyNotFoundInBackup,
+        KeyRotationException { Error: KeyRotationError.NewKeyRejected } => Text.ErrorKeyNotAccepted,
+        KeyRotationException { Error: KeyRotationError.PasswordFileFailed } => Text.ErrorKeyPrepareFailed,
+        KeyRotationException => Text.ErrorKeyEarlierChange,
+        _ => Message(error, destination) ?? Text.ErrorKeyChangeCancelled,
+    };
 
     private async Task FinishPendingKeyRotationAsync()
     {
@@ -1077,22 +1177,61 @@ public sealed partial class AppModel
         }
     }
 
-    public void StartBackupDeletion()
+    public void StartBackupDeletion(BackupDestination destination)
     {
-        if (backupDeletion is not null || IsResetting || Config.RepositoryId is not { } repositoryId) return;
+        if (backupDeletion is not null || IsResetting || Config.RepositoryFor(destination) is not { } repositoryId) return;
         BackupDeletion = new BackupDeletionState.Starting();
+        DeletionTarget = destination;
         var cancellation = backupDeletion = new CancellationTokenSource();
-        _ = RunBackupDeletionAsync(repositoryId, cancellation);
+        _ = destination == BackupDestination.S3 ? RunS3BackupDeletionAsync(cancellation) : RunBackupDeletionAsync(repositoryId, cancellation);
+    }
+
+    private async Task AfterDeletingAsync(BackupDestination destination)
+    {
+        var keepsOther = Enum.GetValues<BackupDestination>().Any(other => other != destination && IsOn(other));
+        if (!keepsOther)
+        {
+            await ResetLocallyAsync(false);
+            return;
+        }
+
+        var source = SnapshotSource;
+        if (destination == BackupDestination.S3)
+        {
+            DeleteS3Secret();
+        }
+        else
+        {
+            SignOutOfAccount();
+        }
+
+        UpdateConfig(config => config.Forgetting(destination));
+        sessionGeneration++;
+        RefreshSignedIn();
+        ThisRepository = null;
+        OtherDevices = [];
+        RepositorySize = null;
+        MissingOnService = false;
+        ShowSnapshotSourceChange(source);
+        _ = RefreshStorageAsync();
+        BackupDeletion = new BackupDeletionState.Deleted();
+    }
+
+    public async Task ClearDeletedBackupAsync()
+    {
+        if (IsResetting || backupDeletion is not null) return;
+        if (Enum.GetValues<BackupDestination>().Any(other => other != DeletionTarget && IsOn(other)))
+        {
+            await AfterDeletingAsync(DeletionTarget);
+            return;
+        }
+
+        await ResetThisPcAsync();
     }
 
     private async Task RunBackupDeletionAsync(string repositoryId, CancellationTokenSource cancellation)
     {
         await StopRunningWorkAsync();
-        if (Config.UsesS3)
-        {
-            await RunS3BackupDeletionAsync(cancellation);
-            return;
-        }
 
         try
         {
@@ -1119,7 +1258,7 @@ public sealed partial class AppModel
                     BackupDeletion = new BackupDeletionState.PcStillLinked(keeps.Repositories, null);
                     break;
                 default:
-                    await ResetLocallyAsync(false);
+                    await AfterDeletingAsync(BackupDestination.Futo);
                     break;
             }
         }
@@ -1139,18 +1278,19 @@ public sealed partial class AppModel
 
     private async Task RunS3BackupDeletionAsync(CancellationTokenSource cancellation)
     {
+        await StopRunningWorkAsync();
         try
         {
             if (engine is null) throw new EngineException(EngineError.MissingHelper);
             BackupDeletion = new BackupDeletionState.DeletingFromStorage();
-            await engine.DeleteS3RepositoryAsync(Config, cancellation.Token);
+            await engine.DeleteS3RepositoryAsync(Config.For(BackupDestination.S3), cancellation.Token);
             backupDeletion = null;
-            await ResetLocallyAsync(false);
+            await AfterDeletingAsync(BackupDestination.S3);
         }
         catch (Exception error)
         {
             backupDeletion = null;
-            BackupDeletion = error is OperationCanceledException || Message(error) is not { } text ? new BackupDeletionState.Idle() : new BackupDeletionState.Failed(text);
+            BackupDeletion = error is OperationCanceledException || Message(error, BackupDestination.S3) is not { } text ? new BackupDeletionState.Idle() : new BackupDeletionState.Failed(text);
         }
     }
 
@@ -1208,7 +1348,7 @@ public sealed partial class AppModel
         }
 
         StructuredLog? log = null;
-        if (Config.TelemetryConsentedAt is not null && !Config.UsesS3)
+        if (Config.TelemetryConsentedAt is not null)
         {
             log = new Telemetry().Log("Unlink this PC", Config.RepositoryId is { } id ? new Dictionary<string, object?> { ["repositoryId"] = id } : [], platform.AppVersion);
         }
@@ -1250,6 +1390,9 @@ public sealed partial class AppModel
         RepositorySizeEstimated = false;
         OtherDevices = [];
         MissingOnService = false;
+        SetupDestination = BackupDestination.Futo;
+        BrowseDestination = BackupDestination.Futo;
+        DestinationProgress = new Dictionary<BackupDestination, BackupProgress>();
         RecomputeNextRun();
         ResetAnnouncements();
     }
@@ -1269,6 +1412,8 @@ public sealed partial class AppModel
         Progress = null;
         Speed = null;
         Restore = null;
+        DestinationProgress = new Dictionary<BackupDestination, BackupProgress>();
+        destinationActivities.Clear();
         operation = null;
         operationTask = null;
         IsCancelling = false;
@@ -1281,7 +1426,18 @@ public sealed partial class AppModel
         OnPropertyChanged(nameof(CanCancelActivity));
         OnPropertyChanged(nameof(CanRestore));
         OnPropertyChanged(nameof(CanChangeRecoveryKey));
+        OnPropertyChanged(nameof(RecoveryKeyChangeBlocker));
         OnPropertyChanged(nameof(NextBackupText));
+    }
+
+    private void Show(BackupDestination destination, EngineActivity activity, int generation)
+    {
+        if (operationTask is null || generation != sessionGeneration) return;
+        destinationActivities[destination] = activity;
+        Show(BackupActivity.Combined(destinationActivities), generation);
+        DestinationProgress = destinationActivities
+            .Where(pair => pair.Value is EngineActivity.BackingUp)
+            .ToDictionary(pair => pair.Key, pair => ((EngineActivity.BackingUp)pair.Value).Progress);
     }
 
     private void Show(EngineActivity activity, int generation)
@@ -1311,7 +1467,7 @@ public sealed partial class AppModel
 
     private void ReportRepositoryChange()
     {
-        if (Config.RepositoryId is not { } repositoryId) return;
+        if (!IsOn(BackupDestination.Futo) || Config.RepositoryId is not { } repositoryId) return;
         Report("Updated repository", new() { ["repositoryId"] = repositoryId, ["pathCount"] = Config.Folders.Count });
     }
 }

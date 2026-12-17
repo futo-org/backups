@@ -16,6 +16,95 @@ public sealed class ConfigStoreTests : IDisposable
         if (Directory.Exists(directory)) Directory.Delete(directory, true);
     }
 
+    internal const string ReleasedFutoConfig = """
+        {
+          "serverURL": "https://meta.futo.cloud/.well-known/yucca.json",
+          "folders": [
+            "C:\\Users\\test\\Documents"
+          ],
+          "excludes": [
+            "C:\\Users\\test\\AppData\\Local\\Temp"
+          ],
+          "schedule": {
+            "kind": "daily",
+            "weekday": "sunday",
+            "hour": 13,
+            "minute": 20
+          },
+          "schedulePaused": false,
+          "throttle": {
+            "bytesPerSec": 1048576,
+            "quietHours": "22:00-06:00"
+          },
+          "host": "test-pc",
+          "repositoryId": "repo-1",
+          "lastRun": {
+            "startedAt": "2026-12-01T13:20:00+00:00",
+            "finishedAt": "2026-12-01T13:24:10+00:00",
+            "status": "failed",
+            "message": "Could not connect to futo.cloud."
+          },
+          "scheduleAnchor": "2026-11-01T10:00:00+00:00",
+          "recoveryKeyConfirmedAt": "2026-11-01T10:00:00+00:00",
+          "telemetryConsentedAt": "2026-11-01T10:00:00+00:00",
+          "alphaAcknowledgedAt": "2026-11-01T10:00:00+00:00",
+          "onboardingCompletedAt": "2026-11-01T10:05:00+00:00",
+          "excludeDefaultsVersion": 3,
+          "repositoriesByServer": {
+            "http://localhost:3020/api/meta": {
+              "id": "dev-repo"
+            }
+          },
+          "failureNotifiedAt": "2026-12-01T13:24:10+00:00",
+          "failureNotificationsEnabled": true,
+          "runs": [
+            {
+              "kind": "backup",
+              "status": "failed",
+              "startedAt": "2026-12-01T13:20:00+00:00",
+              "finishedAt": "2026-12-01T13:24:10+00:00",
+              "message": "Could not connect to futo.cloud."
+            }
+          ],
+          "conditions": {
+            "power": true,
+            "ethernet": false,
+            "externalDisplay": false
+          },
+          "keepAwake": true,
+          "writeOnce": false
+        }
+        """;
+
+    [Fact]
+    public void AConfigFromTheReleasedFutoOnlyAppLoadsWithFutoOnAndS3Off()
+    {
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(FilePath, ReleasedFutoConfig);
+        var store = new ConfigStore(FilePath);
+
+        var config = store.Load("other", Home);
+
+        Assert.Equal([BackupDestination.Futo], config.Destinations(true));
+        Assert.Empty(config.Destinations(false));
+        Assert.Null(config.S3);
+        Assert.Null(config.S3Repository);
+        Assert.False(config.UsesS3);
+        Assert.Equal("repo-1", config.RepositoryFor(BackupDestination.Futo));
+        Assert.Equal(BackupStatus.Failed, config.LastRunFor(BackupDestination.Futo)?.Status);
+        Assert.Equal(config.LastRun, config.CombinedLastRun(config.Destinations(true)));
+        Assert.NotNull(config.FailureNotifiedAtFor(BackupDestination.Futo));
+        Assert.Equal(BackupDestination.Futo, config.Runs!.Single().Target);
+        Assert.Equal("dev-repo", config.RepositoriesByServer!["http://localhost:3020/api/meta"].Id);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-01T13:20:00+00:00", System.Globalization.CultureInfo.InvariantCulture), config.ScheduleReference);
+
+        store.Save(config);
+        var saved = File.ReadAllText(FilePath);
+        Assert.DoesNotContain("\"s3", saved, StringComparison.Ordinal);
+        Assert.DoesNotContain("destination", saved, StringComparison.Ordinal);
+        Assert.Equal(saved, JsonSerializer.Serialize(store.Load("other", Home), ConfigStore.JsonOptions));
+    }
+
     [Fact]
     public void AMissingFileLoadsTheDefaults()
     {

@@ -4,8 +4,8 @@ using FutoBackups.Core.Strings;
 
 namespace FutoBackups.Core.State;
 
-[JsonConverter(typeof(JsonStringEnumConverter<BackupStorage>))]
-public enum BackupStorage
+[JsonConverter(typeof(JsonStringEnumConverter<BackupDestination>))]
+public enum BackupDestination
 {
     [JsonStringEnumMemberName("futo")]
     Futo,
@@ -13,6 +13,18 @@ public enum BackupStorage
     [JsonStringEnumMemberName("s3")]
     S3,
 }
+
+public static class BackupDestinations
+{
+    public static string Title(this BackupDestination destination) => destination == BackupDestination.S3 ? Text.StorageS3 : Text.CommonAppName;
+
+    public static string InSentence(this BackupDestination destination) => destination == BackupDestination.S3 ? Text.StorageS3InSentence : Text.CommonAppName;
+}
+
+public sealed record DestinationState(
+    [property: JsonPropertyName("repositoryId")] string? RepositoryId = null,
+    [property: JsonPropertyName("lastRun")] RunRecord? LastRun = null,
+    [property: JsonPropertyName("failureNotifiedAt")] DateTimeOffset? FailureNotifiedAt = null);
 
 public enum S3SettingsProblem
 {

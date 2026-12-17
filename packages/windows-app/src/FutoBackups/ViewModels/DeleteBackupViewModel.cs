@@ -4,16 +4,21 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using FutoBackups.Core.Models;
+using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Platform;
 
 namespace FutoBackups.ViewModels;
 
-public sealed partial class DeleteBackupViewModel(AppModel model) : ModelViewModel(model)
+public sealed partial class DeleteBackupViewModel(AppModel model, BackupDestination destination) : ModelViewModel(model)
 {
     private BackupDeletionState State => Model.BackupDeletion;
 
-    public bool IsFinished => Model.IsResetting && State is BackupDeletionState.Idle;
+    private bool IsS3 => destination == BackupDestination.S3;
+
+    private BackupDestination? KeptDestination => Model.Destinations.Where(other => other != destination).Cast<BackupDestination?>().FirstOrDefault();
+
+    public bool IsFinished => (Model.IsResetting && State is BackupDeletionState.Idle) || State is BackupDeletionState.Deleted;
 
     public string? Title => State switch
     {
@@ -26,13 +31,17 @@ public sealed partial class DeleteBackupViewModel(AppModel model) : ModelViewMod
 
     public bool IsIntroducing => State is BackupDeletionState.Idle;
 
-    public string Explanation => Model.Config.UsesS3
-        ? string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainStorage, Model.Config.Host, Model.Config.DestinationDisplayName)
-        : string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplain, Model.Config.Host);
+    public string Explanation => (IsS3, KeptDestination) switch
+    {
+        (true, not null) => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainStorageKeeps, Model.Config.Host, Model.Config.For(BackupDestination.S3).DestinationDisplayName),
+        (true, null) => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainStorage, Model.Config.Host, Model.Config.For(BackupDestination.S3).DestinationDisplayName),
+        (false, not null) => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainKeeps, Model.Config.Host),
+        _ => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplain, Model.Config.Host),
+    };
 
-    public bool ShowsBrowserNote => !Model.Config.UsesS3;
+    public bool ShowsBrowserNote => !IsS3;
 
-    public string UnderstoodText => Model.Config.UsesS3 ? Text.SettingsDeleteBackupUnderstoodStorage : Text.SettingsDeleteBackupUnderstood;
+    public string UnderstoodText => IsS3 ? Text.SettingsDeleteBackupUnderstoodStorage : Text.SettingsDeleteBackupUnderstood;
 
     [ObservableProperty]
     public partial bool Understood { get; set; }
@@ -103,10 +112,10 @@ public sealed partial class DeleteBackupViewModel(AppModel model) : ModelViewMod
         switch (State)
         {
             case BackupDeletionState.Idle:
-                Model.StartBackupDeletion();
+                Model.StartBackupDeletion(destination);
                 break;
             case BackupDeletionState.PcStillLinked:
-                await Model.ResetThisPcAsync();
+                await Model.ClearDeletedBackupAsync();
                 break;
         }
     }
@@ -121,7 +130,7 @@ public sealed partial class DeleteBackupViewModel(AppModel model) : ModelViewMod
                 break;
             case BackupDeletionState.PcStillLinked or BackupDeletionState.Failed:
                 Model.DismissBackupDeletion();
-                Model.StartBackupDeletion();
+                Model.StartBackupDeletion(destination);
                 break;
         }
     }

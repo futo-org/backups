@@ -128,7 +128,17 @@ public sealed partial class FlowViewModel : ModelViewModel
 
     public bool ShowsLoginState => !IsChoosingS3;
 
-    public bool UsesS3 => Model.Config.UsesS3;
+    public bool UsesS3 => Model.SetupDestination == BackupDestination.S3;
+
+    public string ContinueExistingSubtitle => UsesS3 ? Text.FlowContinueExistingS3Subtitle : Text.FlowContinueExistingSubtitle;
+
+    public bool AreBackupsOff => Model.Config.OnboardingCompletedAt is not null;
+
+    public bool IsSignedInWithoutBackups => Model.HasSession;
+
+    public bool IsSignedOutOnWelcome => !Model.HasSession;
+
+    public string WelcomeSignedInText => string.Format(CultureInfo.CurrentCulture, Text.WelcomeSignedInAs, Model.Account?.Email ?? Text.StorageYourAccount);
 
     public bool IsLoginIdle => Model.Login is LoginState.Idle;
 
@@ -165,7 +175,7 @@ public sealed partial class FlowViewModel : ModelViewModel
 
     public bool IsReadyStep => Stage == AppStage.Onboarding && OnboardingIndex == 1;
 
-    public bool ShowsStepIndicator => Stage == AppStage.Onboarding || (InRecovery && !Model.IsRecoveringLostKey);
+    public bool ShowsStepIndicator => Stage == AppStage.Onboarding || (InRecovery && !Model.IsRecoveringLostKey && !Model.IsSettingUpAnother);
 
     public IReadOnlyList<StepItem> Steps => Stage == AppStage.Onboarding
         ? StepsFor([Text.CommonFolders, Text.FlowStepReady], OnboardingIndex)
@@ -296,6 +306,7 @@ public sealed partial class FlowViewModel : ModelViewModel
         if (!model.SessionLoaded) return AppStage.Launching;
         if (model.Config.TelemetryConsentedAt is null) return AppStage.TelemetryConsent;
         if (model.SignedIn && model.RecoveryKeyStep is RecoveryKeyStep.ImportKey) return AppStage.RecoveryKey;
+        if (model.IsSettingUpAnother && model.RecoveryKeyStep is not null) return AppStage.RecoveryKey;
         if (model.SignedIn) return model.NeedsOnboarding ? AppStage.Onboarding : AppStage.Main;
         return model.RecoveryKeyStep is null ? AppStage.Welcome : AppStage.RecoveryKey;
     }
@@ -428,7 +439,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     [RelayCommand]
     private Task TryAgainAsync()
     {
-        if (!Model.Config.UsesS3) return Model.StartLoginAsync();
+        if (!UsesS3) return Model.StartLoginAsync();
         Model.RetrySetup();
         return Task.CompletedTask;
     }
@@ -523,7 +534,16 @@ public sealed partial class FlowViewModel : ModelViewModel
     }
 
     [RelayCommand]
-    private void ChooseBack() => Model.ShowRecoveryKeyStep(new RecoveryKeyStep.Save());
+    private void ChooseBack()
+    {
+        if (Model.IsSettingUpAnother)
+        {
+            Model.CancelSettingUpAnother();
+            return;
+        }
+
+        Model.ShowRecoveryKeyStep(new RecoveryKeyStep.Save());
+    }
 
     [RelayCommand]
     private void ChooseBundle(BundleChoice choice)

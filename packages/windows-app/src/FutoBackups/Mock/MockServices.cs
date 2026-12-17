@@ -157,6 +157,10 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
         .Select(index => Snapshot(home, DateTimeOffset.Now.AddHours(-index * 19), index == 8 ? null : 40_000_000L * index))
         .ToList();
 
+    private readonly List<Snapshot> s3Snapshots = Enumerable.Range(1, 3)
+        .Select(index => Snapshot(home, DateTimeOffset.Now.AddHours(-index * 23), 38_000_000L * index))
+        .ToList();
+
     private int backups;
     private int restores;
     private int keyChanges;
@@ -177,16 +181,48 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
     public void ImportMasterKey(string input) =>
         secrets.Set(SecretKey.MasterKey, RepositoryKeys.NormalizedMasterKey(input) ?? throw new InvalidMasterKeyException());
 
+    public const string S3RepositoryId = "6d2c8e41-7a3b-4f10-b5c9-2e8d1f4a7c63";
+
     public Task<RepositorySetup> SetUpRepositoryAsync(AppConfig config, bool offeringExisting, CancellationToken cancellation = default)
     {
+        if (config.UsesS3) return Task.FromResult<RepositorySetup>(new RepositorySetup.Ready(S3RepositoryId));
         repositoryCreated();
         return Task.FromResult<RepositorySetup>(new RepositorySetup.Ready(RepositoryId));
     }
 
-    public async Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default)
+    public async Task<BackupRun> BackupAsync(AppConfig config, Action<BackupDestination, EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default)
+    {
+        var destinations = config.Target == BackupDestination.Futo ? config.Destinations(secrets.Get(SecretKey.AccessToken) is not null) : [config.Target];
+        var run = ++backups;
+        IsRunning = true;
+        try
+        {
+            var records = await Task.WhenAll(destinations.Select(async destination =>
+            {
+                var view = config.For(destination);
+                try
+                {
+                    var record = destination == BackupDestination.S3
+                        ? await SimulateS3BackupAsync(view, run, activity => onActivity(destination, activity), cancellation)
+                        : await SimulateFutoBackupAsync(view, run, activity => onActivity(destination, activity), cancellation);
+                    return new DestinationRun(destination, record);
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    return new DestinationRun(destination, new RunRecord { StartedAt = DateTimeOffset.Now, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Failed, Message = ErrorMessage.Text(error, view.DestinationDisplayName) });
+                }
+            }));
+            return new BackupRun(records);
+        }
+        finally
+        {
+            IsRunning = false;
+        }
+    }
+
+    private async Task<RunRecord> SimulateFutoBackupAsync(AppConfig config, int run, Action<EngineActivity> onActivity, CancellationToken cancellation)
     {
         var started = DateTimeOffset.Now;
-        IsRunning = true;
         try
         {
             onActivity(new EngineActivity.Preparing());
@@ -213,7 +249,7 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
             var snapshot = Snapshot(home, DateTimeOffset.Now, 120_000_000);
             snapshots.Insert(0, snapshot);
             var record = new RunRecord { StartedAt = started, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Complete, SnapshotId = snapshot.Id, FilesNew = 37, DataAdded = snapshot.DataAdded, FilesProcessed = 182_340, BytesProcessed = TotalBytes };
-            if (++backups % 2 == 0) return record;
+            if (run % 2 == 0) return record;
             var warnings = new BackupWarnings(
                 [
                     new BackupWarning(Path.Combine(home, "Documents", "Outlook Files", "sam@example.com.pst"), "The process cannot access the file because it is being used by another process."),
@@ -227,14 +263,38 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
         {
             return new RunRecord { StartedAt = started, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Cancelled };
         }
-        finally
+    }
+
+    private async Task<RunRecord> SimulateS3BackupAsync(AppConfig config, int run, Action<EngineActivity> onActivity, CancellationToken cancellation)
+    {
+        var started = DateTimeOffset.Now;
+        try
         {
-            IsRunning = false;
+            onActivity(new EngineActivity.Preparing());
+            await Task.Delay(800, cancellation);
+            for (var step = 0; step <= 100; step++)
+            {
+                await Task.Delay(250, cancellation);
+                var fraction = step / 100.0;
+                onActivity(new EngineActivity.BackingUp(new BackupProgress(fraction, 182_340, (int)(182_340 * fraction), TotalBytes, (long)(TotalBytes * fraction), (int)((1 - fraction) * 25)), null));
+                if (run % 2 == 1 && step == 40) throw new S3Exception(S3Error.BucketNotFound, 404);
+            }
+
+            onActivity(new EngineActivity.Pruning());
+            await Task.Delay(800, cancellation);
+            var snapshot = Snapshot(home, DateTimeOffset.Now, 118_000_000);
+            s3Snapshots.Insert(0, snapshot);
+            return new RunRecord { StartedAt = started, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Complete, SnapshotId = snapshot.Id, FilesNew = 37, DataAdded = snapshot.DataAdded, FilesProcessed = 182_340, BytesProcessed = TotalBytes };
+        }
+        catch (OperationCanceledException)
+        {
+            return new RunRecord { StartedAt = started, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Cancelled };
         }
     }
 
     public Task<IReadOnlyList<Snapshot>> SnapshotsAsync(AppConfig config, CancellationToken cancellation = default)
     {
+        if (config.UsesS3) return Task.FromResult<IReadOnlyList<Snapshot>>(s3Snapshots.ToList());
         var expire = Path.Combine(Path.GetTempPath(), "FUTO Backups Mock", "expire");
         if (!File.Exists(expire)) return Task.FromResult<IReadOnlyList<Snapshot>>(snapshots.ToList());
         File.Delete(expire);
@@ -274,7 +334,7 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
 
     public Task<IReadOnlyList<RemoteRepository>> RepositoriesAsync(AppConfig config, CancellationToken cancellation = default) =>
         Task.FromResult<IReadOnlyList<RemoteRepository>>([
-            new RemoteRepository(RepositoryId, s3Name, false, ConnectionType: "windows"),
+            new RemoteRepository(S3RepositoryId, s3Name, false, ConnectionType: "windows"),
             new RemoteRepository("mock-mac", "sam-mac", false, ConnectionType: "macos"),
         ]);
 
@@ -291,7 +351,7 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
     public Task<RemoteRepository> RenameS3RepositoryAsync(AppConfig config, string name, CancellationToken cancellation = default)
     {
         s3Name = name;
-        return Task.FromResult(new RemoteRepository(config.RepositoryId ?? RepositoryId, name, false, ConnectionType: "windows"));
+        return Task.FromResult(new RemoteRepository(config.RepositoryId ?? S3RepositoryId, name, false, ConnectionType: "windows"));
     }
 
     public Task<ExistingBackupUnlock> UnlockExistingRepositoryAsync(string repositoryId, string key, bool isStored, AppConfig config, CancellationToken cancellation = default)

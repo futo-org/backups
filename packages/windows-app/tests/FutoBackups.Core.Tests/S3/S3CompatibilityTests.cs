@@ -65,25 +65,39 @@ public sealed class S3CompatibilityTests : IDisposable
         S3Storage.Create(target.Endpoint, target.Region ?? string.Empty, bucket, prefix, target.AccessKeyId);
 
     private static AppConfig Config(S3Storage storage, string? repositoryId = null) =>
-        AppConfig.Defaults("compat-pc", Path.GetTempPath()) with { Storage = BackupStorage.S3, S3 = storage, RepositoryId = repositoryId };
+        (AppConfig.Defaults("compat-pc", Path.GetTempPath()) with { S3 = storage, S3Repository = new DestinationState(repositoryId) }).For(BackupDestination.S3);
 
-    private BackupEngine Engine(S3CompatTarget target, IResticExecuting? restic = null) => new(new EngineEnvironment(
+    private BackupEngine Engine(S3CompatTarget target, IResticExecuting? restic = null) => Engine(
+        target,
+        restic ?? new FakeRestic(),
         new InMemorySecretStore(new() { [SecretKey.S3SecretAccessKey] = target.SecretAccessKey, [SecretKey.MasterKey] = EngineFixture.MasterKey }),
         (_, _) => Task.FromException<ServerInfo>(new InvalidOperationException("S3 storage never discovers a FUTO server.")),
         (_, _) => throw new InvalidOperationException("S3 storage never calls the FUTO API."),
-        restic ?? new FakeRestic(),
-        new FakeProxy(),
+        new FakeProxy());
+
+    private BackupEngine Engine(
+        S3CompatTarget target,
+        IResticExecuting restic,
+        ISecretStore secrets,
+        Func<Uri, CancellationToken, Task<ServerInfo>> discover,
+        Func<Uri, string, IYuccaRepositoryApi> makeApi,
+        FakeProxy proxy) => new(new EngineEnvironment(
+        secrets,
+        discover,
+        makeApi,
+        restic,
+        proxy,
         Path.Combine(root, "cache"),
         Environment.ProcessorCount,
         () => DateTimeOffset.UtcNow)
-    {
-        WatchNetworkChanges = _ => new NoWatch(),
-        MakeS3 = (storage, secret) => new S3Client(storage, secret, Http, () => DateTimeOffset.UtcNow, PageSize),
-        TimeZone = TimeZoneInfo.Utc,
-    })
-    {
-        TemporaryDirectory = root,
-    };
+        {
+            WatchNetworkChanges = _ => new NoWatch(),
+            MakeS3 = (storage, secret) => new S3Client(storage, secret, Http, () => DateTimeOffset.UtcNow, PageSize),
+            TimeZone = TimeZoneInfo.Utc,
+        })
+        {
+            TemporaryDirectory = root,
+        };
 
     private static string? ResticExecutable()
     {
@@ -226,7 +240,7 @@ public sealed class S3CompatibilityTests : IDisposable
 
         var repositoryId = await engine.EnsureRepositoryAsync(Config(storage), Cancellation);
         var config = Config(storage, repositoryId) with { Folders = [source] };
-        var record = await engine.BackupAsync(config, _ => { }, cancellation: Cancellation);
+        var record = (await engine.BackupAsync(config, (_, _) => { }, cancellation: Cancellation)).Combined;
         var snapshot = Assert.Single(await engine.SnapshotsAsync(config, Cancellation));
         var destination = Path.Combine(root, "Restored");
         var restored = await engine.RestoreAsync(config, snapshot.Id, [new RestoreItem(ResticTreePath.FromLocal(source), destination)], _ => { }, cancellation: Cancellation);
@@ -244,6 +258,94 @@ public sealed class S3CompatibilityTests : IDisposable
         Assert.Equal((repositoryId, "compat-pc"), (offered.Id, offered.Name));
         Assert.Empty(left);
         Assert.Empty(offeredAfterDeleting);
+    }
+
+    [Theory]
+    [MemberData(nameof(Targets))]
+    public async Task OneRunBacksUpToFutoAndTheBucketAtOnce(string name)
+    {
+        var target = Target(name);
+        var executable = ResticExecutable();
+        Assert.SkipWhen(executable is null, "Build the test project on Windows, or put restic on PATH elsewhere, to run restic against the bucket.");
+        await using var bucket = await S3CompatBucket.CreateAsync(target, Http, Cancellation);
+        var storage = Storage(target, bucket.Name);
+        var api = new FakeApi();
+        var proxy = new FakeProxy();
+        var restic = new SplitRestic(new ResticRunner(executable!));
+        var secrets = new InMemorySecretStore(new() { [SecretKey.S3SecretAccessKey] = target.SecretAccessKey, [SecretKey.MasterKey] = EngineFixture.MasterKey, [SecretKey.AccessToken] = "token" });
+        var engine = Engine(target, restic, secrets, (_, _) => Task.FromResult(new ServerInfo(new Uri("https://api.example/"), 16, "8")), (_, _) => api, proxy);
+        var source = Path.Combine(root, "Both");
+        Directory.CreateDirectory(source);
+        await File.WriteAllTextAsync(Path.Combine(source, "notes.txt"), "twice", Cancellation);
+
+        var s3RepositoryId = await engine.EnsureRepositoryAsync(Config(storage), Cancellation);
+        var config = AppConfig.Defaults("compat-pc", Path.GetTempPath()) with
+        {
+            RepositoryId = "futo-repo",
+            S3 = storage,
+            S3Repository = new DestinationState(s3RepositoryId),
+            Folders = [source],
+            Throttle = new Throttle(1024 * 1024),
+            TelemetryConsentedAt = DateTimeOffset.UtcNow,
+        };
+        var run = await engine.BackupAsync(config, (_, _) => { }, cancellation: Cancellation);
+        await engine.FlushOutboxAsync();
+        var snapshot = Assert.Single(await engine.SnapshotsAsync(config.For(BackupDestination.S3), Cancellation));
+        var s3Backup = restic.S3Invocations.Single(invocation => invocation.Arguments[0] == "backup");
+        await engine.DeleteS3RepositoryAsync(config.For(BackupDestination.S3), Cancellation);
+
+        Assert.True(restic.FutoSawS3Running);
+        Assert.Equal(BackupStatus.Complete, run.For(BackupDestination.Futo)?.Status);
+        Assert.Equal(BackupStatus.Complete, run.For(BackupDestination.S3)?.Status);
+        Assert.Equal(run.For(BackupDestination.S3)?.SnapshotId, snapshot.Id);
+        Assert.Equal("futo-snapshot", run.For(BackupDestination.Futo)?.SnapshotId);
+        Assert.Equal("512", s3Backup.Arguments[s3Backup.Arguments.ToList().IndexOf("--limit-upload") + 1]);
+        Assert.Equal([new Throttle(512 * 1024)], proxy.StartThrottles);
+        Assert.NotEmpty(api.ReportedRepositories);
+        Assert.All(api.ReportedRepositories, id => Assert.Equal("futo-repo", id));
+        Assert.DoesNotContain(s3RepositoryId, JsonSerializer.Serialize(api.Logs), StringComparison.Ordinal);
+    }
+
+    private sealed class SplitRestic(IResticExecuting s3) : IResticExecuting
+    {
+        private readonly TaskCompletionSource s3BackupStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly Lock gate = new();
+
+        public List<ResticInvocation> S3Invocations { get; } = [];
+
+        public bool FutoSawS3Running { get; private set; }
+
+        public async Task<ResticResult> RunAsync(ResticInvocation invocation, Action<string>? onLine = null, CancellationToken cancellation = default)
+        {
+            var isFuto = invocation.Environment.TryGetValue("RESTIC_REPOSITORY", out var repository) && !repository.StartsWith("s3:", StringComparison.Ordinal);
+            if (!isFuto)
+            {
+                lock (gate)
+                {
+                    S3Invocations.Add(invocation);
+                }
+
+                if (invocation.Arguments[0] == "backup")
+                {
+                    s3BackupStarted.TrySetResult();
+                }
+
+                return await s3.RunAsync(invocation, onLine, cancellation);
+            }
+
+            switch (invocation.Arguments[0])
+            {
+                case "backup":
+                    await s3BackupStarted.Task.WaitAsync(TimeSpan.FromSeconds(60), cancellation);
+                    FutoSawS3Running = true;
+                    onLine?.Invoke("""{"message_type":"summary","files_new":1,"data_added":5,"total_files_processed":1,"total_bytes_processed":5,"snapshot_id":"futo-snapshot"}""");
+                    return new ResticResult(0, string.Empty, string.Empty);
+                case "stats":
+                    return new ResticResult(0, """{"total_size":5}""", string.Empty);
+                default:
+                    return new ResticResult(0, string.Empty, string.Empty);
+            }
+        }
     }
 
     private sealed class NoWatch : IDisposable

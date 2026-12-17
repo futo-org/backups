@@ -20,8 +20,11 @@ public sealed record RunEntry(
     [property: JsonPropertyName("finishedAt")] DateTimeOffset FinishedAt,
     [property: JsonPropertyName("message")] string? Message = null,
     [property: JsonPropertyName("supportLog")] string? SupportLog = null,
-    [property: JsonPropertyName("supportCode")] string? SupportCode = null)
+    [property: JsonPropertyName("supportCode")] string? SupportCode = null,
+    [property: JsonPropertyName("destination")] BackupDestination? Destination = null)
 {
+    [JsonIgnore] public BackupDestination Target => Destination ?? BackupDestination.Futo;
+
     public TimeSpan Duration => FinishedAt - StartedAt;
 
     public string Title => (Kind, Status) switch

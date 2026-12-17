@@ -124,14 +124,17 @@ public sealed record AppConfig
     [JsonPropertyName("writeOnce")] public bool? WriteOnce { get; init; }
     [JsonPropertyName("waitingForConditionsSince")] public DateTimeOffset? WaitingForConditionsSince { get; init; }
     [JsonPropertyName("dismissedAnnouncements")] public IReadOnlyList<string>? DismissedAnnouncements { get; init; }
-    [JsonPropertyName("storage")] public BackupStorage? Storage { get; init; }
     [JsonPropertyName("s3")] public S3Storage? S3 { get; init; }
+    [JsonPropertyName("s3Repository")] public DestinationState? S3Repository { get; init; }
+    [JsonPropertyName("offersOtherDestination")] public bool? OffersOtherDestination { get; init; }
 
-    [JsonIgnore] public S3Storage? ActiveS3 => Storage == BackupStorage.S3 ? S3 : null;
+    [JsonIgnore] public BackupDestination Target { get; init; }
 
-    [JsonIgnore] public bool UsesS3 => ActiveS3 is not null;
+    [JsonIgnore] public bool UsesS3 => Target == BackupDestination.S3;
 
-    [JsonIgnore] public string DestinationKey => ActiveS3?.DestinationKey ?? ServerUrl.AbsoluteUri;
+    [JsonIgnore] public S3Storage? ActiveS3 => UsesS3 ? S3 : null;
+
+    [JsonIgnore] public bool HasAnyRepository => RepositoryId is not null || S3Repository?.RepositoryId is not null;
 
     [JsonIgnore] public SnapshotRetention SnapshotRetention => Retention ?? SnapshotRetention.Standard;
 
@@ -143,7 +146,9 @@ public sealed record AppConfig
 
     [JsonIgnore] public IReadOnlyList<string> DismissedAnnouncementIds => DismissedAnnouncements ?? [];
 
-    [JsonIgnore] public DateTimeOffset? ScheduleReference => LastRun?.StartedAt is { } started && ScheduleAnchor is { } anchor ? (started > anchor ? started : anchor) : LastRun?.StartedAt ?? ScheduleAnchor;
+    [JsonIgnore] public DateTimeOffset? LastStartedAt => new[] { LastRun?.StartedAt, S3Repository?.LastRun?.StartedAt }.Max();
+
+    [JsonIgnore] public DateTimeOffset? ScheduleReference => LastStartedAt is { } started && ScheduleAnchor is { } anchor ? (started > anchor ? started : anchor) : LastStartedAt ?? ScheduleAnchor;
 
     [JsonIgnore] public bool SendsFailureNotifications => FailureNotificationsEnabled ?? true;
 
@@ -165,28 +170,73 @@ public sealed record AppConfig
         Schedule = Schedule.SpreadDefault(Random.Shared),
     };
 
-    public AppConfig SwitchingServer(Uri url) => url == ServerUrl ? this : SwitchingDestination(this with { ServerUrl = url });
+    public bool IsOn(BackupDestination destination, bool signedIntoFuto) => destination == BackupDestination.S3
+        ? S3 is not null && S3Repository?.RepositoryId is not null
+        : signedIntoFuto && RepositoryId is not null;
 
-    public AppConfig UsingFutoStorage() => SwitchingDestination(this with { Storage = null });
+    public IReadOnlyList<BackupDestination> Destinations(bool signedIntoFuto) =>
+        [.. Enum.GetValues<BackupDestination>().Where(destination => IsOn(destination, signedIntoFuto))];
 
-    public AppConfig UsingS3Storage(S3Storage storage) => SwitchingDestination(this with { Storage = BackupStorage.S3, S3 = storage });
+    public string? RepositoryFor(BackupDestination destination) => destination == BackupDestination.S3 ? S3Repository?.RepositoryId : RepositoryId;
 
-    private AppConfig SwitchingDestination(AppConfig target)
+    public string? KeptRepositoryFor(BackupDestination destination) => destination == BackupDestination.S3
+        ? S3 is null ? null : S3Repository?.RepositoryId
+        : RepositoryId ?? RepositoriesByServer?.GetValueOrDefault(ServerUrl.AbsoluteUri)?.Id;
+
+    [JsonIgnore]
+    public IReadOnlyList<BackupDestination> DestinationsWithRepositories =>
+        [.. Enum.GetValues<BackupDestination>().Where(destination => KeptRepositoryFor(destination) is not null)];
+
+    public RunRecord? LastRunFor(BackupDestination destination) => destination == BackupDestination.S3 ? S3Repository?.LastRun : LastRun;
+
+    public DateTimeOffset? FailureNotifiedAtFor(BackupDestination destination) => destination == BackupDestination.S3 ? S3Repository?.FailureNotifiedAt : FailureNotifiedAt;
+
+    public RunRecord? CombinedLastRun(IReadOnlyList<BackupDestination> destinations) => LastRuns(destinations)?.Combined;
+
+    public BackupRun? LastRuns(IReadOnlyList<BackupDestination> destinations)
     {
-        if (target.DestinationKey == DestinationKey) return target;
-        var remembered = new Dictionary<string, RememberedRepository>(RepositoriesByServer ?? new Dictionary<string, RememberedRepository>());
-        if (RepositoryId is { } id)
-        {
-            remembered[DestinationKey] = new RememberedRepository(id, LastRun, ScheduleAnchor, FailureNotifiedAt, Schedule);
-        }
-        else
-        {
-            remembered.Remove(DestinationKey);
-        }
+        var runs = (destinations.Count == 0 ? [BackupDestination.Futo] : destinations)
+            .Select(destination => LastRunFor(destination) is { } record ? new DestinationRun(destination, record) : null)
+            .OfType<DestinationRun>()
+            .ToList();
+        return runs.Count == 0 ? null : new BackupRun(runs);
+    }
 
-        var restored = remembered.GetValueOrDefault(target.DestinationKey);
-        return target with
+    public AppConfig For(BackupDestination destination)
+    {
+        if (destination == Target) return this;
+        if (Target != BackupDestination.Futo) throw new InvalidOperationException("A destination's view cannot be viewed as another destination.");
+        return this with
         {
+            Target = destination,
+            RepositoryId = S3Repository?.RepositoryId,
+            LastRun = S3Repository?.LastRun,
+            FailureNotifiedAt = S3Repository?.FailureNotifiedAt,
+            WriteOnce = null,
+            RepositoriesByServer = null,
+        };
+    }
+
+    public AppConfig WithRepository(BackupDestination destination, string? repositoryId) => destination == BackupDestination.S3
+        ? this with { S3Repository = (S3Repository ?? new DestinationState()) with { RepositoryId = repositoryId } }
+        : this with { RepositoryId = repositoryId };
+
+    public AppConfig WithLastRun(BackupDestination destination, RunRecord? record) => destination == BackupDestination.S3
+        ? this with { S3Repository = (S3Repository ?? new DestinationState()) with { LastRun = record } }
+        : this with { LastRun = record };
+
+    public AppConfig WithFailureNotifiedAt(BackupDestination destination, DateTimeOffset? at) => destination == BackupDestination.S3
+        ? this with { S3Repository = (S3Repository ?? new DestinationState()) with { FailureNotifiedAt = at } }
+        : this with { FailureNotifiedAt = at };
+
+    public AppConfig SwitchingServer(Uri url)
+    {
+        if (url == ServerUrl) return this;
+        var remembered = Remembering(ServerUrl.AbsoluteUri, RepositoryId is { } id ? new RememberedRepository(id, LastRun, ScheduleAnchor, FailureNotifiedAt, Schedule) : null);
+        var restored = remembered.GetValueOrDefault(url.AbsoluteUri);
+        return this with
+        {
+            ServerUrl = url,
             RepositoryId = restored?.Id,
             LastRun = restored?.LastRun,
             ScheduleAnchor = restored?.ScheduleAnchor,
@@ -194,6 +244,65 @@ public sealed record AppConfig
             Schedule = restored?.Schedule ?? Schedule,
             RepositoriesByServer = remembered.Count == 0 ? null : remembered,
         };
+    }
+
+    public AppConfig StoppingFuto()
+    {
+        var remembered = Remembering(ServerUrl.AbsoluteUri, RepositoryId is { } id ? new RememberedRepository(id, LastRun, null, FailureNotifiedAt) : null);
+        return this with { RepositoryId = null, LastRun = null, FailureNotifiedAt = null, WriteOnce = null, RepositoriesByServer = remembered.Count == 0 ? null : remembered };
+    }
+
+    public AppConfig ResumingFuto()
+    {
+        if (RepositoryId is not null || RepositoriesByServer?.GetValueOrDefault(ServerUrl.AbsoluteUri) is not { } restored) return this;
+        var remembered = Remembering(ServerUrl.AbsoluteUri, null);
+        return this with { RepositoryId = restored.Id, LastRun = restored.LastRun, FailureNotifiedAt = restored.FailureNotifiedAt, RepositoriesByServer = remembered.Count == 0 ? null : remembered };
+    }
+
+    public AppConfig UsingS3Storage(S3Storage storage)
+    {
+        if (S3 is { } current && current.DestinationKey == storage.DestinationKey) return this with { S3 = storage };
+        var remembered = RememberingS3();
+        var restored = remembered.GetValueOrDefault(storage.DestinationKey);
+        remembered.Remove(storage.DestinationKey);
+        return this with
+        {
+            S3 = storage,
+            S3Repository = restored is null ? null : new DestinationState(restored.Id, restored.LastRun, restored.FailureNotifiedAt),
+            RepositoriesByServer = remembered.Count == 0 ? null : remembered,
+        };
+    }
+
+    public AppConfig RemovingS3Storage()
+    {
+        var remembered = RememberingS3();
+        return this with { S3 = null, S3Repository = null, RepositoriesByServer = remembered.Count == 0 ? null : remembered };
+    }
+
+    public AppConfig Forgetting(BackupDestination destination)
+    {
+        if (destination == BackupDestination.S3) return this with { S3 = null, S3Repository = null };
+        var remembered = Remembering(ServerUrl.AbsoluteUri, null);
+        return this with { RepositoryId = null, LastRun = null, FailureNotifiedAt = null, WriteOnce = null, RepositoriesByServer = remembered.Count == 0 ? null : remembered };
+    }
+
+    private Dictionary<string, RememberedRepository> RememberingS3() =>
+        S3 is { } current ? Remembering(current.DestinationKey, S3Repository?.RepositoryId is { } id ? new RememberedRepository(id, S3Repository.LastRun, null, S3Repository.FailureNotifiedAt) : null) : Remembering(null, null);
+
+    private Dictionary<string, RememberedRepository> Remembering(string? key, RememberedRepository? repository)
+    {
+        var remembered = new Dictionary<string, RememberedRepository>(RepositoriesByServer ?? new Dictionary<string, RememberedRepository>());
+        if (key is null) return remembered;
+        if (repository is null)
+        {
+            remembered.Remove(key);
+        }
+        else
+        {
+            remembered[key] = repository;
+        }
+
+        return remembered;
     }
 
     public AppConfig AddingNewDefaultExcludes(string home, out bool changed)

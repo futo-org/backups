@@ -39,7 +39,7 @@ public class S3EngineTests
         var fixture = S3Fixture();
         var activities = new List<EngineActivity>();
 
-        var record = await fixture.Engine.BackupAsync(EngineFixture.S3Config, activities.Add, cancellation: TestContext.Current.CancellationToken);
+        var record = (await fixture.Engine.BackupAsync(EngineFixture.S3Config, (_, activity) => activities.Add(activity), cancellation: TestContext.Current.CancellationToken)).Combined;
         await fixture.Engine.FlushOutboxAsync();
 
         Assert.Equal(BackupStatus.Complete, record.Status);
@@ -57,7 +57,7 @@ public class S3EngineTests
     {
         var fixture = S3Fixture();
 
-        await fixture.Engine.BackupAsync(EngineFixture.S3Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.BackupAsync(EngineFixture.S3Config, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
 
         var backup = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup");
         Assert.Equal("s3:https://s3.example.com/bucket/backups/repo-1", backup.Environment["RESTIC_REPOSITORY"]);
@@ -75,7 +75,7 @@ public class S3EngineTests
     {
         var fixture = S3Fixture();
 
-        await fixture.Engine.BackupAsync(EngineFixture.S3Config with { UploadConnections = 12 }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.BackupAsync(EngineFixture.S3Config with { UploadConnections = 12 }, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
 
         Assert.Equal("s3.connections=12", ArgumentAfter(fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup"), "--option"));
     }
@@ -90,7 +90,7 @@ public class S3EngineTests
     {
         var fixture = S3Fixture();
 
-        await fixture.Engine.BackupAsync(EngineFixture.S3Config with { Throttle = new Throttle(512 * 1024, quietHours) }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        await fixture.Engine.BackupAsync(EngineFixture.S3Config with { Throttle = new Throttle(512 * 1024, quietHours) }, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
 
         Assert.Equal(expected, ArgumentAfter(fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup"), "--limit-upload"));
     }
@@ -164,15 +164,15 @@ public class S3EngineTests
     }
 
     [Fact]
-    public async Task AMissingSecretAccessKeyStopsTheBackupBeforeItStarts()
+    public async Task AMissingSecretAccessKeyFailsTheS3BackupBeforeResticStarts()
     {
         var fixture = S3Fixture();
         fixture.Secrets.Delete(SecretKey.S3SecretAccessKey);
 
-        var error = await Assert.ThrowsAsync<EngineException>(() => fixture.Engine.BackupAsync(EngineFixture.S3Config, _ => { }, cancellation: TestContext.Current.CancellationToken));
+        var record = (await fixture.Engine.BackupAsync(EngineFixture.S3Config, (_, _) => { }, cancellation: TestContext.Current.CancellationToken)).Combined;
 
-        Assert.Equal(EngineError.MissingStorageKey, error.Error);
-        Assert.Equal("The secret access key for your storage is missing. Enter it again in Settings.", ErrorMessage.Text(error, "s3.example.com"));
+        Assert.Equal(BackupStatus.Failed, record.Status);
+        Assert.Equal("The secret access key for your storage is missing. Enter it again in Settings.", record.Message);
         Assert.Empty(fixture.Restic.Invocations);
     }
 

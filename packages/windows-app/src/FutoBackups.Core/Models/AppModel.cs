@@ -64,6 +64,8 @@ public abstract record BackupDeletionState
 
     public sealed record Failed(string Message) : BackupDeletionState;
 
+    public sealed record Deleted : BackupDeletionState;
+
     public bool IsRunning => this is Starting or ConfirmingInBrowser or RemovingThisPc or DeletingFromStorage;
 }
 
@@ -165,13 +167,17 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
             if (loaded.ActiveRunStartedAt is { } interrupted)
             {
-                loaded = loaded with
+                interruptedRun = new RunRecord { StartedAt = interrupted, FinishedAt = interrupted, Status = BackupStatus.Incomplete };
+                loaded = loaded with { ActiveRunStartedAt = null };
+                var stopped = Enum.GetValues<BackupDestination>().Where(destination => loaded.RepositoryFor(destination) is not null).DefaultIfEmpty(BackupDestination.Futo);
+                foreach (var destination in stopped)
                 {
-                    ActiveRunStartedAt = null,
-                    LastRun = new RunRecord { StartedAt = interrupted, FinishedAt = interrupted, Status = BackupStatus.Incomplete },
-                    Runs = RunHistory.Adding(loaded.Runs, new RunEntry(RunKind.Backup, BackupStatus.Incomplete, interrupted, interrupted)),
-                };
-                interruptedRun = loaded.LastRun;
+                    loaded = loaded.WithLastRun(destination, interruptedRun) with
+                    {
+                        Runs = RunHistory.Adding(loaded.Runs, new RunEntry(RunKind.Backup, BackupStatus.Incomplete, interrupted, interrupted, Destination: DestinationLabel(destination))),
+                    };
+                }
+
                 added = true;
             }
 
@@ -278,6 +284,28 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     [ObservableProperty] public partial int? AutomaticConnections { get; private set; }
 
+    [ObservableProperty] public partial BackupDestination SetupDestination { get; private set; }
+
+    [ObservableProperty] public partial BackupDestination BrowseDestination { get; private set; }
+
+    [ObservableProperty] public partial IReadOnlyDictionary<BackupDestination, BackupProgress> DestinationProgress { get; private set; } = new Dictionary<BackupDestination, BackupProgress>();
+
+    public IReadOnlyList<BackupDestination> Destinations => Config.Destinations(HasSession);
+
+    public bool HasDestinations => Destinations.Count > 0;
+
+    public bool HasBothDestinations => Destinations.Count > 1;
+
+    public bool IsOn(BackupDestination destination) => Config.IsOn(destination, HasSession);
+
+    public BackupDestination SnapshotSource => IsOn(BrowseDestination) || !HasDestinations ? BrowseDestination : Destinations[0];
+
+    public BackupDestination PrimaryDestination => IsOn(BackupDestination.Futo) || Config.S3 is null ? BackupDestination.Futo : BackupDestination.S3;
+
+    public bool HasAccess(BackupDestination destination) => destination == BackupDestination.S3 ? Config.S3 is not null : HasSession;
+
+    internal static BackupDestination? DestinationLabel(BackupDestination destination) => destination == BackupDestination.Futo ? null : destination;
+
     public string? MissingHelperText => missingHelperText;
 
     public string? StartupFailure => ConfigLoadFailure ?? SessionLoadFailure ?? missingHelperText;
@@ -290,23 +318,26 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public bool AllowsServerSelection => platform.AllowsServerSelection;
 
-    public bool HasStorageAccess => Config.UsesS3 || HasSession;
+    public bool HasStorageAccess => HasAccess(SetupDestination);
 
     public bool IsMissingRecoveryKey => SignedIn && IsRecoveringLostKey;
 
-    public bool IsRecoveringLostKey => Config.RepositoryId is not null && !HasMasterKey;
+    public bool IsRecoveringLostKey => Config.HasAnyRepository && !HasMasterKey;
 
-    public bool CanImportRecoveryKey => Config.RepositoryId is null || !HasMasterKey;
+    public bool CanImportRecoveryKey => !Config.HasAnyRepository || !HasMasterKey;
 
     public bool NeedsOnboarding => Core.Onboarding.OnboardingConfig.NeedsOnboarding(Config);
 
-    public bool CanBackUpNow => SignedIn && HasStorageAccess && Config.Folders.Count > 0 && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && engine is not null && !shuttingDown;
+    public bool CanBackUpNow => SignedIn && HasDestinations && Config.Folders.Count > 0 && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && engine is not null && !shuttingDown;
 
     public bool CanCancelActivity => operationTask is not null && !IsCancelling && Activity?.IsCancellable() == true;
 
-    public bool CanRestore => Activity is null && operationTask is null && SignedIn && HasStorageAccess && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && !shuttingDown;
+    public bool CanRestore => Activity is null && operationTask is null && SignedIn && HasDestinations && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && !shuttingDown;
 
-    public bool CanChangeRecoveryKey => engine is not null && SignedIn && HasStorageAccess && HasMasterKey && Config.RepositoryId is not null && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !shuttingDown;
+    public string? RecoveryKeyChangeBlocker =>
+        Config.KeptRepositoryFor(BackupDestination.Futo) is not null && !HasSession && Config.KeptRepositoryFor(BackupDestination.S3) is not null ? Text.SettingsChangeKeySignInFirst : null;
+
+    public bool CanChangeRecoveryKey => engine is not null && SignedIn && HasDestinations && HasMasterKey && RecoveryKeyChangeBlocker is null && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !shuttingDown;
 
     private string BusyText => Activity switch
     {
@@ -319,7 +350,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     public string ProtectedText => Snapshots is [{ TotalBytesProcessed: { } bytes }, ..] ? Format.Bytes(bytes) : "—";
 
     public StatusSummary Status => StatusSummary.For(new StatusInput(
-        Activity, IsCancelling, Progress, Restore, Config.Folders, Config.LastRun, Config.SchedulePaused, !Config.UsesS3 && (SessionExpired || (SessionLoaded && !HasSession)), IsMissingRecoveryKey, ProtectedText, MissingOnService: MissingOnService, MissingHelper: engine is null ? missingHelperText ?? Text.ErrorMissingHelper : null, NextRun: NextRun));
+        Activity, IsCancelling, Progress, Restore, Config.Folders, Config.CombinedLastRun(Destinations), Config.SchedulePaused, SessionExpired || (SessionLoaded && !HasSession && Config.S3 is null), IsMissingRecoveryKey, ProtectedText, MissingOnService: MissingOnService, MissingHelper: engine is null ? missingHelperText ?? Text.ErrorMissingHelper : null, NextRun: NextRun, FailedDestination: Config.LastRuns(Destinations)?.FailedWhileOthersSucceeded));
 
     public IReadOnlyList<UsbDevice> AttachedUsbDevices => Machine.UsbDevices;
 
@@ -366,9 +397,15 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         sessionToken = storedToken;
         HasSession = sessionToken is not null;
         HasMasterKey = storedMasterKey;
-        SignedIn = HasStorageAccess && Config.RepositoryId is not null && Config.RecoveryKeyConfirmedAt is not null;
-        if (HasStorageAccess && !SignedIn)
+        RefreshSignedIn();
+        if (!SignedIn && (HasSession || Config.S3 is not null))
         {
+            SetupDestination = HasSession ? BackupDestination.Futo : BackupDestination.S3;
+            ContinueSetup();
+        }
+        else if (SignedIn && Config.S3 is not null && Config.S3Repository?.RepositoryId is null)
+        {
+            SetupDestination = BackupDestination.S3;
             ContinueSetup();
         }
 
@@ -410,19 +447,19 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         RefreshAnnouncementsWhenDue();
         ReportSchedule();
 
-        if (shuttingDown || engine is null || Config.RepositoryId is null || Config.Folders.Count == 0 || operationTask is not null || Config.SchedulePaused)
+        if (shuttingDown || engine is null || !Config.HasAnyRepository || Config.Folders.Count == 0 || operationTask is not null || Config.SchedulePaused)
         {
             ShowWaiting([]);
             return;
         }
 
-        if (!HasStorageAccess || !SignedIn || IsMissingRecoveryKey)
+        if (!HasDestinations || !SignedIn || IsMissingRecoveryKey)
         {
             ShowWaiting([]);
-            BackupFailureReason? blocked = !HasStorageAccess ? BackupFailureReason.SignedOut : IsMissingRecoveryKey ? BackupFailureReason.MissingRecoveryKey : null;
+            BackupFailureReason? blocked = !HasDestinations ? (Config.RepositoryId is not null && !HasSession ? BackupFailureReason.SignedOut : null) : IsMissingRecoveryKey ? BackupFailureReason.MissingRecoveryKey : null;
             if (blocked is { } reason && Config.Schedule.IsDue(Config.ScheduleReference, DateTimeOffset.Now, TimeZoneInfo.Local))
             {
-                AfterBackup(new BackupRunOutcome.Failed(reason), true);
+                AfterBackup(Config.RepositoryId is not null ? BackupDestination.Futo : BackupDestination.S3, new BackupRunOutcome.Failed(reason), true);
             }
 
             return;
@@ -507,15 +544,19 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(NextBackupText));
     }
 
-    private string? Message(Exception error)
+    private string? Message(Exception error, BackupDestination destination = BackupDestination.Futo)
     {
-        if (ErrorMessage.SignsOut(error))
+        if (destination == BackupDestination.Futo && ErrorMessage.SignsOut(error))
         {
             ExpireSession();
         }
 
-        return ErrorMessage.Text(error, Config.DestinationDisplayName);
+        return ErrorMessage.Text(error, DisplayName(destination));
     }
+
+    private string DisplayName(BackupDestination destination) => destination == BackupDestination.S3 && Config.S3 is { } s3 ? s3.HostDisplayName : Config.ServerDisplayName;
+
+    private void RefreshSignedIn() => SignedIn = Config.RecoveryKeyConfirmedAt is not null && HasDestinations;
 
     private void ExpireSession()
     {
@@ -537,7 +578,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.PropertyName is nameof(Activity) or nameof(Progress) or nameof(Restore) or nameof(IsCancelling) or nameof(Snapshots) or nameof(SignedIn) or nameof(HasSession) or nameof(SessionLoaded) or nameof(HasMasterKey) or nameof(SessionExpired) or nameof(MissingOnService) or nameof(NextRun))
+        if (e.PropertyName is nameof(Activity) or nameof(Progress) or nameof(Restore) or nameof(IsCancelling) or nameof(Snapshots) or nameof(SignedIn) or nameof(HasSession) or nameof(SessionLoaded) or nameof(HasMasterKey) or nameof(SessionExpired) or nameof(MissingOnService) or nameof(NextRun) or nameof(Config))
         {
             base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(Status)));
         }
@@ -552,7 +593,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     internal void Report(string summary, Dictionary<string, object?>? data = null, bool force = false)
     {
-        if ((!force && (Config.TelemetryConsentedAt is null || Config.UsesS3)) || sessionToken is not { } token) return;
+        if ((!force && Config.TelemetryConsentedAt is null) || sessionToken is not { } token) return;
         var serverUrl = Config.ServerUrl;
         var log = new Telemetry().Log(summary, data ?? [], platform.AppVersion);
         _ = Task.Run(async () =>
@@ -617,14 +658,18 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public async Task RefreshStorageAsync()
     {
-        if (!SignedIn || Config.RepositoryId is not { } repositoryId) return;
-        if (Config.UsesS3)
+        if (!SignedIn) return;
+        if (PrimaryDestination == BackupDestination.S3)
         {
-            await RefreshS3StorageAsync(repositoryId);
+            if (Config.S3Repository?.RepositoryId is { } s3RepositoryId)
+            {
+                await RefreshS3StorageAsync(s3RepositoryId);
+            }
+
             return;
         }
 
-        if (sessionToken is null) return;
+        if (Config.RepositoryId is not { } repositoryId || sessionToken is null) return;
         var generation = sessionGeneration;
         try
         {
@@ -674,15 +719,16 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         var generation = sessionGeneration;
         try
         {
-            AutomaticConnections = Core.Engine.BackupEngine.ResolvedConnections(Config with { UploadConnections = null }, null, Environment.ProcessorCount);
+            var s3 = Config.For(BackupDestination.S3);
+            AutomaticConnections = Core.Engine.BackupEngine.ResolvedConnections(s3 with { UploadConnections = null }, null, Environment.ProcessorCount);
             MissingOnService = false;
-            var repositories = await engine.RepositoriesAsync(Config);
-            if (generation != sessionGeneration || Config.RepositoryId != repositoryId) return;
+            var repositories = await engine.RepositoriesAsync(s3);
+            if (generation != sessionGeneration || Config.S3Repository?.RepositoryId != repositoryId) return;
             ThisRepository = repositories.FirstOrDefault(repository => repository.Id == repositoryId);
             OtherDevices = repositories.Where(repository => repository.Id != repositoryId).ToList();
             if (operationTask is not null) return;
-            var estimate = await engine.RepositorySizeAsync(Config);
-            if (generation != sessionGeneration || Config.RepositoryId != repositoryId) return;
+            var estimate = await engine.RepositorySizeAsync(s3);
+            if (generation != sessionGeneration || Config.S3Repository?.RepositoryId != repositoryId) return;
             RepositorySize = estimate;
             RepositorySizeEstimated = estimate is not null;
         }
@@ -690,7 +736,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         {
             if (generation == sessionGeneration)
             {
-                Message(error);
+                Message(error, BackupDestination.S3);
             }
         }
     }

@@ -1,8 +1,9 @@
 # AGENTS.md — packages/windows-app
 
 Native Windows client for FUTO Backups (alpha): a WinUI 3 app that signs in with the device flow and backs up chosen
-folders with the bundled FUTO restic through the bundled restic-proxy, on a schedule. It can instead back up, without
-signing in, straight to the user's own S3-compatible bucket. It mirrors `packages/macos-app`.
+folders with the bundled FUTO restic through the bundled restic-proxy, on a schedule. It can also back up straight to the
+user's own S3-compatible bucket, alongside FUTO Backups or without signing in; each run backs up to every place that is
+on at once. It mirrors `packages/macos-app`.
 
 ## Zero comments
 
@@ -32,7 +33,7 @@ reader would otherwise miss; these are rare. Re-read your diff and delete every 
 src/FutoBackups.Core/       library, all logic, fully unit-tested, no UI
   Api/                      the account and repository calls the app makes, over the generated client
   Restic/                   how the app calls restic, restic-proxy over a named pipe, snapshot listings, warnings
-  S3/                       SigV4 client for backing up to the user's own S3-compatible bucket instead of FUTO Backups
+  S3/                       SigV4 client for backing up to the user's own S3-compatible bucket
   Util/                     display formatting, and restic's exclude matching for checks outside a backup run
   State/                    config, secrets (Credential Manager), keys, schedule, retention, exclusions, run history
   Engine/                   backup, restore, key rotation, deletion and reset orchestration

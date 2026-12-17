@@ -59,25 +59,64 @@ public sealed partial class SettingsViewModel : ModelViewModel
 
     public bool HasSession => Model.HasSession;
 
-    public bool UsesS3 => Model.Config.UsesS3;
-
-    public bool UsesFutoStorage => !Model.Config.UsesS3;
-
-    public bool ShowsManageAccount => Model.HasSession && !Model.Config.UsesS3;
+    public bool ShowsManageAccount => Model.HasSession;
 
     public bool CanChangeStorage => Model.CanChangeStorage;
 
-    public string StorageGlyph => UsesS3 ? Icons.HardDrive : Icons.Cloud;
+    private bool BacksUpOnlyToS3 => Model.Destinations is [BackupDestination.S3] || (!Model.HasSession && Model.Config.S3 is not null);
 
-    public string StorageTitle => UsesS3 ? Text.StorageS3 : Text.CommonAppName;
+    private bool IsSettingUp(BackupDestination destination) => Model.SetupDestination == destination && (Model.IsSettingUpAnother || !Model.SignedIn);
 
-    public string StorageDetail => Model.Config.ActiveS3 is { } s3 ? $"{s3.BucketLocation} · {s3.HostDisplayName}" : Model.Config.ServerDisplayName;
+    public bool IsFutoOn => Model.IsOn(BackupDestination.Futo);
 
-    public string SimultaneousUploadsHint => UsesS3 ? Text.SettingsSimultaneousUploadsStorageHint : Text.SettingsSimultaneousUploadsHint;
+    public bool ShowsFutoSignIn => !Model.HasSession && Model.Login is not LoginState.Waiting;
 
-    public string UnlinkHint => UsesS3 ? Text.SettingsUnlinkHintStorage : Text.SettingsUnlinkHint;
+    public bool ShowsFutoSetUp => Model.HasSession && !IsFutoOn && !IsSettingUpFuto;
 
-    public string DeleteBackupHint => UsesS3 ? Text.SettingsDeleteBackupHintStorage : Text.SettingsDeleteBackupHint;
+    public bool IsSettingUpFuto => IsSettingUp(BackupDestination.Futo) && Model.Login is LoginState.Waiting or LoginState.Finishing;
+
+    public string FutoDetail => Model.Login switch
+    {
+        LoginState.Waiting when Model.SetupDestination == BackupDestination.Futo => Text.FlowApproveInBrowser,
+        LoginState.Finishing when IsSettingUp(BackupDestination.Futo) => Text.StorageSettingUp,
+        LoginState.Failed failed when IsSettingUp(BackupDestination.Futo) => failed.Message,
+        _ when !Model.HasSession => Text.CommonNotSignedIn,
+        _ when !IsFutoOn => string.Format(CultureInfo.CurrentCulture, Text.StorageSignedInOff, AccountName),
+        _ => string.Format(CultureInfo.CurrentCulture, Text.StorageSignedInOn, AccountName, Model.Config.ServerDisplayName),
+    };
+
+    private string AccountName => Model.Account?.Email ?? Text.StorageYourAccount;
+
+    public bool HasS3 => Model.Config.S3 is not null;
+
+    public bool ShowsS3SetUp => !HasS3;
+
+    public bool IsSettingUpS3 => IsSettingUp(BackupDestination.S3) && Model.Login is LoginState.Finishing;
+
+    public string S3Detail => Model.Config.S3 is not { } s3
+        ? Text.StorageS3Hint
+        : Model.Login switch
+        {
+            LoginState.Finishing when IsSettingUp(BackupDestination.S3) => Text.StorageSettingUp,
+            LoginState.Failed failed when IsSettingUp(BackupDestination.S3) => failed.Message,
+            _ => $"{s3.BucketLocation} · {s3.HostDisplayName}",
+        };
+
+    public bool IsS3On => Model.IsOn(BackupDestination.S3);
+
+    public string DeleteFutoTitle => Model.HasBothDestinations ? Text.SettingsDeleteBackupTitleFuto : Text.SettingsDeleteBackupTitle;
+
+    public string DeleteFutoHint => Model.HasBothDestinations ? Text.SettingsDeleteBackupHintFutoKeeps : Text.SettingsDeleteBackupHint;
+
+    public string DeleteS3Title => Model.HasBothDestinations ? Text.SettingsDeleteBackupTitleStorage : Text.SettingsDeleteBackupTitle;
+
+    public string DeleteS3Hint => Model.HasBothDestinations ? Text.SettingsDeleteBackupHintStorageKeeps : Text.SettingsDeleteBackupHintStorage;
+
+    public string SimultaneousUploadsHint => Model.HasBothDestinations ? Text.SettingsSimultaneousUploadsBothHint : BacksUpOnlyToS3 ? Text.SettingsSimultaneousUploadsStorageHint : Text.SettingsSimultaneousUploadsHint;
+
+    public string UnlinkHint => Model.HasSession && Model.Config.S3 is not null ? Text.SettingsUnlinkHintBoth : BacksUpOnlyToS3 ? Text.SettingsUnlinkHintStorage : Text.SettingsUnlinkHint;
+
+    public string BandwidthNote => Model.HasBothDestinations ? Text.SettingsBandwidthBoth : Text.SettingsBandwidthNextBackup;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasStorageError))]
@@ -327,6 +366,10 @@ public sealed partial class SettingsViewModel : ModelViewModel
 
     public bool CanChangeRecoveryKey => Model.CanChangeRecoveryKey;
 
+    public string RecoveryKeyChangeBlocker => Model.RecoveryKeyChangeBlocker ?? string.Empty;
+
+    public bool IsRecoveryKeyChangeBlocked => Model.RecoveryKeyChangeBlocker is not null;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsKeyRevealed))]
     [NotifyPropertyChangedFor(nameof(IsKeyHidden))]
@@ -342,9 +385,11 @@ public sealed partial class SettingsViewModel : ModelViewModel
 
     public bool IsNotResetting => !Model.IsResetting;
 
+    private string PrimaryName => Model.Config.For(Model.PrimaryDestination).ServerName();
+
     public string StorageText => Model.RepositorySize is { } size
-        ? string.Format(CultureInfo.CurrentCulture, Model.RepositorySizeEstimated ? Text.SettingsStoredOnEstimated : Text.SettingsStoredOnSized, Core.Util.Format.Bytes(size), Model.Config.ServerName())
-        : string.Format(CultureInfo.CurrentCulture, Text.SettingsStoredOn, Model.Config.ServerName());
+        ? string.Format(CultureInfo.CurrentCulture, Model.RepositorySizeEstimated ? Text.SettingsStoredOnEstimated : Text.SettingsStoredOnSized, Core.Util.Format.Bytes(size), PrimaryName)
+        : string.Format(CultureInfo.CurrentCulture, Text.SettingsStoredOn, PrimaryName);
 
     public IReadOnlyList<RepositoryItem> OtherDevices => Model.OtherDevices.Select(repository => new RepositoryItem(repository, false, null)).ToList();
 
@@ -401,11 +446,43 @@ public sealed partial class SettingsViewModel : ModelViewModel
     }
 
     [RelayCommand]
-    private async Task UseFutoStorageAsync()
+    private Task SignInToFutoAsync()
     {
         StorageError = null;
-        if (!await DialogHost.ConfirmAsync(Text.StorageUseFutoTitle, Text.StorageSwitchNote, Text.S3UseFuto, Text.CommonCancel)) return;
-        StorageError = Model.UseFutoStorage();
+        return Model.StartLoginAsync();
+    }
+
+    [RelayCommand]
+    private void SetUpFuto()
+    {
+        StorageError = null;
+        StorageError = Model.BackUpToFuto();
+    }
+
+    [RelayCommand]
+    private async Task StopFutoAsync()
+    {
+        StorageError = null;
+        if (!await ConfirmStopAsync(BackupDestination.Futo)) return;
+        StorageError = Model.StopBackingUpToFuto();
+    }
+
+    [RelayCommand]
+    private async Task StopS3Async()
+    {
+        StorageError = null;
+        if (!await ConfirmStopAsync(BackupDestination.S3)) return;
+        StorageError = Model.RemoveS3Storage();
+    }
+
+    private Task<bool> ConfirmStopAsync(BackupDestination destination)
+    {
+        var other = Model.Destinations.Where(other => other != destination).Cast<BackupDestination?>().FirstOrDefault();
+        return DialogHost.ConfirmAsync(
+            string.Format(CultureInfo.CurrentCulture, Text.StorageStopTitle, destination.InSentence()),
+            other is { } kept ? string.Format(CultureInfo.CurrentCulture, Text.StorageStopBody, kept.InSentence()) : Text.StorageStopLastBody,
+            Text.StorageStop,
+            Text.CommonCancel);
     }
 
     [RelayCommand]
@@ -430,7 +507,10 @@ public sealed partial class SettingsViewModel : ModelViewModel
     private static Task UnlinkAsync() => DialogHost.ShowAsync(new UnlinkDialog());
 
     [RelayCommand]
-    private static Task DeleteBackupAsync() => DialogHost.ShowAsync(new DeleteBackupDialog());
+    private static Task DeleteFutoBackupAsync() => DialogHost.ShowAsync(new DeleteBackupDialog(BackupDestination.Futo));
+
+    [RelayCommand]
+    private static Task DeleteS3BackupAsync() => DialogHost.ShowAsync(new DeleteBackupDialog(BackupDestination.S3));
 
     private string? ApplyLimit(string text)
     {
