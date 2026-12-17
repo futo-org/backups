@@ -190,6 +190,7 @@ jobs:
       macos: ${{ steps.changes.outputs.macos }}
       windows: ${{ steps.changes.outputs.windows }}
       core: ${{ steps.changes.outputs.core }}
+      linux: ${{ steps.changes.outputs.linux }}
       linux-helper: ${{ steps.changes.outputs.linux-helper }}
     steps:
       - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
@@ -218,11 +219,12 @@ jobs:
             files=$(git diff --name-only "$base" HEAD)
           fi
           shared='^(packages/restic-proxy/|packages/standalone-app/Dockerfile$|\.mise/tasks/restic/|\.mise/config\.toml$|\.github/workflows/ci\.yml$)'
-          for app in macos windows core linux-helper; do
+          for app in macos windows core linux linux-helper; do
             case $app in
               macos) own='^packages/macos-app/' ;;
               windows) own='^packages/(windows-app|desktop-core)/' ;;
               core) own='^packages/desktop-core/' ;;
+              linux) own='^packages/(linux-app|desktop-core)/' ;;
               linux-helper) own='^packages/linux-helper/' ;;
             esac
             if [ "$unknown" = true ] || grep -Eq -e "$own" -e "$shared" <<< "$files"; then
@@ -310,6 +312,28 @@ jobs:
       - name: Run win:check
         working-directory: packages/windows-app
         run: mise run win:check
+
+  linux:
+    name: Linux app
+    needs: desktop-changes
+    if: needs.desktop-changes.outputs.linux == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          working_directory: packages/linux-app
+
+      - name: Run lin:check
+        working-directory: packages/linux-app
+        run: mise run lin:check
 
   linux-helper:
     name: Linux snapshot helper

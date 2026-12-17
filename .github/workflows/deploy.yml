@@ -9,6 +9,7 @@ on:
       - packages/macos-app/**
       - packages/windows-app/**
       - packages/desktop-core/**
+      - packages/linux-app/**
       - packages/docs/**
       - docs/**
       - .github/workflows/macos-release.yml
