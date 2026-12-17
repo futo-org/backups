@@ -416,15 +416,15 @@ private struct AddFolderTile: View {
     Button(action: action) {
       Label("Add Folder", systemImage: "plus")
         .font(.system(size: 13, weight: .semibold))
-        .foregroundStyle(Brand.blue)
+        .foregroundStyle(Brand.accent)
         .frame(maxWidth: .infinity, minHeight: 44)
         .padding(14)
         .background(
           RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .fill(Brand.blue.opacity(hovering ? 0.1 : 0.04))
+            .fill(Brand.accent.opacity(hovering ? 0.1 : 0.04))
             .overlay(
               RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Brand.blue.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [7, 5])))
+                .strokeBorder(Brand.accent.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [7, 5])))
         )
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
