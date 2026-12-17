@@ -1,0 +1,36 @@
+Package: futo-backups-helper
+Version: 1.37.0-1
+Architecture: amd64
+Maintainer: FUTO <support@futo.tech>
+Installed-Size: 2140
+Depends: polkitd, dbus
+Filename: pool/main/futo-backups-helper_1.37.0_amd64.deb
+Size: 812344
+SHA256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+SHA512: cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e
+Description: Disk snapshot helper for FUTO Backups
+ Reads folders from Btrfs, ZFS and LVM thin snapshots for FUTO Backups.
+
+Package: futo-backups
+Version: 1.36.0-1
+Architecture: amd64
+Maintainer: FUTO <support@futo.tech>
+Installed-Size: 98304
+Depends: libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), ca-certificates
+Recommends: futo-backups-helper, gnome-keyring | ksecretd | oo7
+Homepage: https://backups.futo.cloud
+Filename: pool/main/futo-backups_1.36.0_amd64.deb
+Size: 31457280
+SHA256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+SHA512: cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e
+Section: utils
+Priority: optional
+Description: Encrypted, off-site backups of your folders
+ FUTO Backups keeps a copy of your folders on storage that FUTO runs, encrypted on this computer before it is
+ uploaded. It backs up on a schedule in the background.
+
+Package: futo-backups
+Version: 1.35.1-1
+Architecture: amd64
+Filename: pool/main/futo-backups_1.35.1_amd64.deb
+Description: Encrypted, off-site backups of your folders

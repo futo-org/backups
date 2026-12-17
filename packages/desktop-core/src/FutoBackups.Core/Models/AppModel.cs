@@ -108,7 +108,7 @@ public interface IPlatform
 
     void Post(Action action);
 
-    Task OpenAsync(Uri url);
+    Task<bool> OpenAsync(Uri url);
 
     void ShowFailureNotification(FailureNotice notice);
 

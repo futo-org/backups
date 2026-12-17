@@ -25,5 +25,7 @@ public sealed record XdgDirectories(string Home, string Config, string Cache, st
 
     public string Autostart => Path.Combine(Config, "autostart");
 
+    public string SecretsFile => Path.Combine(AppState, "secrets.json");
+
     private static string Resolve(string? value, string fallback) => value is { Length: > 0 } && Path.IsPathRooted(value) ? value : fallback;
 }

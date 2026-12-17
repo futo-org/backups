@@ -6,11 +6,14 @@ using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Linux.Dialogs;
 
-public sealed class LinuxDialogs(WindowHost host) : IDialogs
+public sealed class LinuxDialogs(WindowHost host, AlertPresenter? presentAlert = null) : IDialogs
 {
+    private readonly HashSet<string> openAlerts = [];
+    private readonly AlertPresenter presentAlert = presentAlert ?? ((heading, body, responses, defaultResponse, closeResponse) => Alerts.Show(host, heading, body, responses, defaultResponse, closeResponse));
+
     public bool IsOpen { get; private set; }
 
-    public bool IsAlertOpen { get; private set; }
+    public bool IsAlertOpen => openAlerts.Count > 0;
 
     public bool IsBusy => IsOpen || IsAlertOpen;
 
@@ -68,15 +71,14 @@ public sealed class LinuxDialogs(WindowHost host) : IDialogs
 
     public async Task<string> AlertAsync(string heading, string body, IReadOnlyList<AlertResponse> responses, string defaultResponse, string closeResponse)
     {
-        if (IsAlertOpen) return closeResponse;
-        IsAlertOpen = true;
+        if (!openAlerts.Add(heading)) return closeResponse;
         try
         {
-            return await Alerts.Show(host, heading, body, responses, defaultResponse, closeResponse);
+            return await presentAlert(heading, body, responses, defaultResponse, closeResponse);
         }
         finally
         {
-            IsAlertOpen = false;
+            openAlerts.Remove(heading);
         }
     }
 

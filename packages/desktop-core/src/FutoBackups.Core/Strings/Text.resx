@@ -669,6 +669,7 @@
   <data name="SettingsWriteOnceHint" xml:space="preserve"><value>Once written, backups can't be removed. Turning this off needs confirmation in your browser.</value><comment>Description under Write-once backup.</comment></data>
   <data name="SettingsWriteOnceTurnOn" xml:space="preserve"><value>Turn On</value><comment>Button in the write-once dialog. Verb.</comment></data>
   <data name="SettingsWriteOnceWaiting" xml:space="preserve"><value>Confirm in your browser to turn off write-once.</value><comment>Shown after the browser opens to confirm turning off write-once.</comment></data>
+  <data name="SettingsWriteOnceNotOpened" xml:space="preserve"><value>The approval page didn't open, so write-once is still on. Check your default browser, then try again.</value><comment>Linux</comment></data>
   <data name="StartupReportFailed" xml:space="preserve"><value>The report could not be sent. Check your connection and try again.</value><comment>Shown on the start-up error bar when sending the report failed.</comment></data>
   <data name="StartupReportNeedsSignIn" xml:space="preserve"><value>Sign in to send this report to FUTO.</value><comment>Shown on the start-up error bar when the report cannot be sent because nobody is signed in.</comment></data>
   <data name="StartupReportSending" xml:space="preserve"><value>Sending the report.</value><comment>Shown on the start-up error bar while the report is being sent.</comment></data>

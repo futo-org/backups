@@ -7,6 +7,8 @@ namespace FutoBackups.Linux.Dialogs;
 
 public sealed record AlertResponse(string Id, string Label, Adw.ResponseAppearance Appearance = Adw.ResponseAppearance.Default);
 
+public delegate Task<string> AlertPresenter(string heading, string body, IReadOnlyList<AlertResponse> responses, string defaultResponse, string closeResponse);
+
 public static class Alerts
 {
     public const string Cancel = "cancel";

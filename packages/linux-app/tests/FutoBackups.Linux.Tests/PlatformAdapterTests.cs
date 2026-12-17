@@ -59,11 +59,11 @@ public sealed class PlatformAdapterTests
     [Fact]
     public async Task OwnerConfirmationMapsTheHelpersAnswer()
     {
-        Assert.Equal(OwnerCheck.Confirmed, await OwnerConfirmation.CheckAsync(_ => Task.FromResult(true), "Show the recovery key"));
-        Assert.Equal(OwnerCheck.Declined, await OwnerConfirmation.CheckAsync(_ => Task.FromResult(false), "Show the recovery key"));
-        Assert.Equal(OwnerCheck.Unavailable, await OwnerConfirmation.CheckAsync(_ => throw new SnapshotHelperUnavailableException("org.freedesktop.DBus.Error.ServiceUnknown", "no helper"), "Show the recovery key"));
-        Assert.Equal(OwnerCheck.Unavailable, await OwnerConfirmation.CheckAsync(_ => throw new SnapshotHelperRefusedException(SnapshotHelper.BusyError, "busy"), "Show the recovery key"));
-        Assert.Equal(OwnerCheck.Unavailable, await OwnerConfirmation.CheckAsync(_ => throw new SnapshotHelperLostException("gone"), "Show the recovery key"));
+        Assert.Equal(OwnerCheck.Confirmed, await OwnerConfirmation.CheckAsync(_ => Task.FromResult(true), "Show the recovery key", BackAtWindow));
+        Assert.Equal(OwnerCheck.Declined, await OwnerConfirmation.CheckAsync(_ => Task.FromResult(false), "Show the recovery key", BackAtWindow));
+        Assert.Equal(OwnerCheck.Unavailable, await OwnerConfirmation.CheckAsync(_ => throw new SnapshotHelperUnavailableException("org.freedesktop.DBus.Error.ServiceUnknown", "no helper"), "Show the recovery key", BackAtWindow));
+        Assert.Equal(OwnerCheck.Unavailable, await OwnerConfirmation.CheckAsync(_ => throw new SnapshotHelperRefusedException(SnapshotHelper.BusyError, "busy"), "Show the recovery key", BackAtWindow));
+        Assert.Equal(OwnerCheck.Unavailable, await OwnerConfirmation.CheckAsync(_ => throw new SnapshotHelperLostException("gone"), "Show the recovery key", BackAtWindow));
     }
 
     [Fact]
@@ -75,9 +75,26 @@ public sealed class PlatformAdapterTests
         {
             reason = given;
             return Task.FromResult(true);
-        }, "Show the recovery key");
+        }, "Show the recovery key", BackAtWindow);
 
         Assert.Equal("Show the recovery key", reason);
+    }
+
+    [Fact]
+    public async Task AnOwnerWhoDoesNotComeBackToTheWindowCountsAsDeclined()
+    {
+        var asked = 0;
+        Task<bool> Away()
+        {
+            asked++;
+            return Task.FromResult(false);
+        }
+
+        Assert.Equal(OwnerCheck.Declined, await OwnerConfirmation.CheckAsync(_ => Task.FromResult(true), "Show the recovery key", Away));
+        Assert.Equal(1, asked);
+        Assert.Equal(OwnerCheck.Declined, await OwnerConfirmation.CheckAsync(_ => Task.FromResult(false), "Show the recovery key", Away));
+        Assert.Equal(OwnerCheck.Unavailable, await OwnerConfirmation.CheckAsync(_ => throw new SnapshotHelperLostException("gone"), "Show the recovery key", Away));
+        Assert.Equal(1, asked);
     }
 
     [Theory]
@@ -103,6 +120,8 @@ public sealed class PlatformAdapterTests
         Assert.False(state.HasExternalDisplay);
         Assert.Equal([new UsbDevice(0x1234, 0xabcd, "Disk")], state.UsbDevices);
     }
+
+    private static Task<bool> BackAtWindow() => Task.FromResult(true);
 
     private static LinuxSecretStore KeyringStore(INamedSecrets keyring)
     {

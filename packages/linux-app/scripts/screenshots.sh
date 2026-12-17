@@ -82,7 +82,7 @@ run_step() {
   argument=${argument//@OUT@/$out}
   argument=${argument//@VARIANT@/$variant}
   case $verb in
-    goto | flow | dialog | state | scroll | folders)
+    goto | flow | dialog | state | scroll | folders | settings)
       call "debug-$verb" "[<'$argument'>]" || return 1
       pause "$settle"
       ;;
@@ -173,7 +173,7 @@ log_warning() {
 
 session() {
   local out=$1 name=$2 settings=$3 steps=$4
-  local size=wide scheme=light contrast='' icons=${DEFAULT_ICONS:-} accent='' tray='' files='' arguments='' scale=1 text='' animations='' token
+  local size=wide scheme=light contrast='' icons=${DEFAULT_ICONS:-} accent='' tray='' files='' arguments='' scale=1 text='' animations='' state='' token
   local -a extra=()
   for token in $settings; do
     case $token in
@@ -188,6 +188,7 @@ session() {
       scale=*) scale=${token#*=} ;;
       text=*) text=${token#*=} ;;
       animations=*) animations=${token#*=} ;;
+      state=*) state=${token#*=} ;;
       *=*) extra+=("$token") ;;
     esac
   done
@@ -199,7 +200,9 @@ session() {
   local root
   root=$(mktemp -d "$scratch/s.XXXXXX")
   mkdir -m 700 "$root/run"
-  mkdir -p "$root/home/"{Desktop,Documents,Downloads,Music,Pictures,Videos} "$root/config/gtk-4.0" "$root/state" "$root/cache" "$root/tmp"
+  local state_home=$root/state
+  [ "$state" = home ] && state_home=$root/home/.local/state
+  mkdir -p "$root/home/"{Desktop,Documents,Downloads,Music,Pictures,Videos} "$root/config/gtk-4.0" "$state_home" "$root/cache" "$root/tmp"
   if [ -n "$icons" ] || [ -n "$text" ] || [ -n "$animations" ]; then
     printf '[Settings]\n' >"$root/config/gtk-4.0/settings.ini"
   fi
@@ -234,7 +237,7 @@ session() {
   esac
   printf 'output HEADLESS-1 resolution %sx%s scale %s\ndefault_border none\n' "$((width * scale))" "$((height * scale))" "$scale" >"$root/sway.conf"
   local -a environment=(
-    "HOME=$root/home" "XDG_RUNTIME_DIR=$root/run" "XDG_CONFIG_HOME=$root/config" "XDG_STATE_HOME=$root/state"
+    "HOME=$root/home" "XDG_RUNTIME_DIR=$root/run" "XDG_CONFIG_HOME=$root/config" "XDG_STATE_HOME=$state_home"
     "XDG_CACHE_HOME=$root/cache" "TMPDIR=$root/tmp" "PATH=/usr/local/bin:/usr/bin:/bin" "LANG=${LANG:-C.UTF-8}"
     "FUTO_BACKUPS_BIN=$bin" "SETTLE=$settle" "SCRATCH=$scratch" "WTYPE=${WTYPE:-wtype}"
     WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 GSK_RENDERER=cairo GDK_DEBUG=no-portals GSETTINGS_BACKEND=keyfile

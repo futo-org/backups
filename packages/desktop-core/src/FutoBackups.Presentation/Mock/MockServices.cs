@@ -15,6 +15,7 @@ namespace FutoBackups.Presentation.Mock;
 
 public static class MockServices
 {
+    public const string RealAutostart = "real-autostart";
     public const string SignInFails = "sign-in-fails";
     public const string SetupWaits = "setup-waits";
     public const string LosesKey = "loses-key";
@@ -37,6 +38,8 @@ public static class MockServices
         return true;
     }
 
+    internal static bool IsArmed(string trigger) => File.Exists(Path.Combine(Folder, trigger));
+
     public static AppModel Model(IPlatform platform)
     {
         var directory = Folder;
@@ -51,6 +54,8 @@ public static class MockServices
 
 internal sealed class MockPlatform(IPlatform platform) : IPlatform
 {
+    private bool launchAtLogin;
+
     public DesktopPlatform Desktop => platform.Desktop;
 
     public string ComputerName => platform.ComputerName;
@@ -61,11 +66,25 @@ internal sealed class MockPlatform(IPlatform platform) : IPlatform
 
     public bool AllowsServerSelection => true;
 
-    public bool LaunchAtLogin { get; set; }
+    public bool LaunchAtLogin
+    {
+        get => MockServices.IsArmed(MockServices.RealAutostart) ? platform.LaunchAtLogin : launchAtLogin;
+        set
+        {
+            if (MockServices.IsArmed(MockServices.RealAutostart))
+            {
+                platform.LaunchAtLogin = value;
+            }
+            else
+            {
+                launchAtLogin = value;
+            }
+        }
+    }
 
     public void Post(Action action) => platform.Post(action);
 
-    public Task OpenAsync(Uri url) => Task.CompletedTask;
+    public Task<bool> OpenAsync(Uri url) => Task.FromResult(true);
 
     public void ShowFailureNotification(FailureNotice notice) => platform.ShowFailureNotification(notice);
 

@@ -1,0 +1,452 @@
+using System.ComponentModel;
+using System.Globalization;
+
+using FutoBackups.Core;
+using FutoBackups.Core.Models;
+using FutoBackups.Core.Restic;
+using FutoBackups.Core.State;
+using FutoBackups.Core.Strings;
+using FutoBackups.Linux.Binding;
+using FutoBackups.Linux.Pages.Settings;
+using FutoBackups.Linux.Platform;
+using FutoBackups.Linux.Widgets;
+using FutoBackups.Presentation;
+using FutoBackups.Presentation.Mock;
+using FutoBackups.Presentation.ViewModels;
+using FutoBackups.ResticWrapper;
+
+namespace FutoBackups.Linux.Tests;
+
+[Collection(nameof(MainLoop))]
+public sealed class SettingsPageTests : IDisposable
+{
+    private readonly string directory = Directory.CreateTempSubdirectory("futo-settings-").FullName;
+    private readonly string? temporary = Environment.GetEnvironmentVariable("TMPDIR");
+    private readonly Confirmations dialogs = new();
+
+    public SettingsPageTests() => Environment.SetEnvironmentVariable("TMPDIR", directory);
+
+    public void Dispose()
+    {
+        Environment.SetEnvironmentVariable("TMPDIR", temporary);
+        foreach (var folder in Directory.EnumerateDirectories(directory, "*", SearchOption.AllDirectories))
+        {
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        Directory.Delete(directory, true);
+    }
+
+    [Fact]
+    public async Task EnterAndLeavingTheEntryCommitAnEditOnce()
+    {
+        var written = new List<string>();
+        var stored = "first";
+        var setting = new TextSetting(() => stored, text =>
+        {
+            written.Add(text);
+            stored = text;
+            return Task.FromResult<string?>(null);
+        });
+
+        setting.Draft = "second";
+        await SettingsDrafts.CommitAsync(setting);
+        await SettingsDrafts.CommitAsync(setting);
+        setting.Draft = "third";
+        await SettingsDrafts.CommitAsync(setting);
+
+        Assert.Equal(["second", "third"], written);
+        Assert.True(setting.IsSaved);
+    }
+
+    [Fact]
+    public async Task LeavingThePageCommitsEveryDraftAndHidesTheRecoveryKey()
+    {
+        var written = new List<string>();
+        TextSetting Setting(string initial) => new(() => initial, text =>
+        {
+            written.Add(text);
+            return Task.FromResult<string?>(null);
+        });
+        var name = Setting("laptop");
+        var limit = Setting(string.Empty);
+        var hidden = 0;
+        var drafts = new SettingsDrafts([name, limit], () => hidden++);
+
+        name.Draft = "desk";
+        limit.Draft = "700";
+        await drafts.LeaveAsync();
+
+        Assert.Equal(["desk", "700"], written);
+        Assert.Equal(1, hidden);
+    }
+
+    [Fact]
+    public async Task ARecoveryKeyRevealedWhileThePageIsNotOnScreenIsHiddenAgain()
+    {
+        var hidden = 0;
+        var drafts = new SettingsDrafts([], () => hidden++);
+
+        drafts.Shown();
+        drafts.RevealedKeyChanged(true, visible: true);
+        Assert.Equal(0, hidden);
+        drafts.RevealedKeyChanged(true, visible: false);
+        Assert.Equal(1, hidden);
+
+        await drafts.LeaveAsync();
+        Assert.Equal(2, hidden);
+        drafts.RevealedKeyChanged(false, visible: true);
+        Assert.Equal(2, hidden);
+        drafts.RevealedKeyChanged(true, visible: true);
+        Assert.Equal(3, hidden);
+
+        drafts.Shown();
+        drafts.RevealedKeyChanged(true, visible: true);
+        Assert.Equal(3, hidden);
+    }
+
+    [Fact]
+    public async Task QuittingWaitsForARenameTheServerHasNotConfirmedYet()
+    {
+        var steps = new List<string>();
+        var reply = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stored = "laptop";
+        var name = new TextSetting(() => stored, async text =>
+        {
+            steps.Add("rename sent");
+            var error = await reply.Task;
+            stored = text;
+            steps.Add("rename confirmed");
+            return error;
+        });
+        var drafts = new SettingsDrafts([name], () => { });
+
+        name.Draft = "desk";
+        var quitting = LinuxApp.ShutDownAfterSavingAsync(drafts.LeaveAsync(), () =>
+        {
+            steps.Add("shut down");
+            return Task.CompletedTask;
+        }, LinuxApp.DraftSaveLimit);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Equal(["rename sent"], steps);
+        reply.SetResult(null);
+        await quitting;
+
+        Assert.Equal(["rename sent", "rename confirmed", "shut down"], steps);
+        Assert.Equal("desk", stored);
+    }
+
+    [Fact]
+    public async Task QuittingGivesUpOnARenameTheServerNeverAnswers()
+    {
+        var name = new TextSetting(() => "laptop", _ => new TaskCompletionSource<string?>().Task);
+        var drafts = new SettingsDrafts([name], () => { });
+        var shutDown = 0;
+
+        name.Draft = "desk";
+        await LinuxApp.ShutDownAfterSavingAsync(drafts.LeaveAsync(), () =>
+        {
+            shutDown++;
+            return Task.CompletedTask;
+        }, TimeSpan.FromMilliseconds(50));
+
+        Assert.Equal(1, shutDown);
+    }
+
+    [Fact]
+    public void PickingTheStoredQuietHoursStartAgainClearsARejectedTime()
+    {
+        var start = new TimeSpan(22, 0, 0);
+        var end = new TimeSpan(6, 0, 0);
+        string? error = null;
+        var sets = 0;
+        void Set(TimeSpan value)
+        {
+            sets++;
+            error = value == end ? Text.SettingsQuietHoursSame : null;
+            if (error is null)
+            {
+                start = value;
+            }
+        }
+
+        var draft = new TimeDraft(() => start, Set, () => error is not null);
+
+        draft.Open(twelve: false);
+        draft.SetHour(6);
+        draft.Close();
+        Assert.Equal(end, draft.Shown);
+        Assert.NotNull(error);
+
+        draft.Open(twelve: false);
+        Assert.True(draft.Close());
+        Assert.Equal(new TimeSpan(22, 0, 0), draft.Shown);
+        Assert.Null(error);
+        Assert.Equal(2, sets);
+
+        var unchanged = 0;
+        var plain = new TimeDraft(() => start, _ => unchanged++);
+        plain.Open(twelve: false);
+        Assert.False(plain.Close());
+        Assert.Equal(0, unchanged);
+    }
+
+    [Fact]
+    public void ABrowserThatDidNotOpenShowsAsAnErrorWithNoWaitingNotice()
+    {
+        Assert.Equal((Text.SettingsWriteOnceNotOpened, string.Empty), SnapshotsGroup.WriteOnceNotices(Text.SettingsWriteOnceNotOpened, Text.SettingsWriteOnceNotOpened));
+        Assert.Equal((string.Empty, Text.SettingsWriteOnceWaiting), SnapshotsGroup.WriteOnceNotices(Text.SettingsWriteOnceWaiting, Text.SettingsWriteOnceNotOpened));
+        Assert.Equal((string.Empty, string.Empty), SnapshotsGroup.WriteOnceNotices(string.Empty, null));
+    }
+
+    [Fact]
+    public async Task LeavingTheSettingsPageAppliesTheUploadLimitAndTriesTheName()
+    {
+        using var settings = await SettingsAsync(new StubPlatform(directory));
+
+        settings.Limit.Draft = "700";
+        settings.Name.Draft = "desk";
+        await SettingsDrafts.For(settings).LeaveAsync();
+
+        Assert.Equal(UploadLimit.BytesPerSecond("700"), settings.Model.Config.Throttle.BytesPerSec);
+        Assert.Equal("700", settings.Limit.Draft);
+        Assert.Equal(Text.CommonNotSignedIn, settings.Name.Error);
+    }
+
+    [Fact]
+    public async Task CancellingWriteOnceTurnsTheSwitchBackOff()
+    {
+        using var settings = await SettingsAsync(new StubPlatform(directory));
+        using var bindings = new Bindings();
+        var toggle = Bound(bindings, settings, nameof(SettingsViewModel.IsWriteOnce), () => settings.IsWriteOnce, value => settings.IsWriteOnce = value);
+
+        toggle.Edit(true);
+        var shownWhileAsking = toggle.Value;
+        var settled = Raised(settings, nameof(SettingsViewModel.IsWriteOnce));
+        dialogs.Answer(false);
+        await settled;
+
+        var request = Assert.Single(dialogs.Requests);
+        Assert.Equal((Text.SettingsWriteOnceConfirmTitle, Text.SettingsWriteOnceTurnOn, ConfirmKind.Destructive), (request.Title, request.Confirm, request.Kind));
+        Assert.False(shownWhileAsking);
+        Assert.False(toggle.Value);
+        Assert.False(settings.Model.Config.IsWriteOnce);
+        Assert.Null(settings.WriteOnceError);
+    }
+
+    [Fact]
+    public async Task CancellingAShorterRetentionPutsTheCurrentChoiceBack()
+    {
+        using var settings = await SettingsAsync(new StubPlatform(directory));
+        settings.Model.SetRetention(RetentionPreset.Never.Retention());
+        using var bindings = new Bindings();
+        var combo = Bound(bindings, settings, nameof(SettingsViewModel.RetentionIndex), () => settings.RetentionIndex, value => settings.RetentionIndex = value, reapplyAlways: true);
+        var never = Array.IndexOf(RetentionPresets.All, RetentionPreset.Never);
+
+        combo.Edit(Array.IndexOf(RetentionPresets.All, RetentionPreset.Days15));
+        var settled = Raised(settings, nameof(SettingsViewModel.RetentionIndex));
+        dialogs.Answer(false);
+        await settled;
+
+        var request = Assert.Single(dialogs.Requests);
+        Assert.Equal((Text.SettingsDeleteMoreTitle, ConfirmKind.Destructive), (request.Title, request.Kind));
+        Assert.Equal(never, combo.Value);
+        Assert.Equal(never, settings.RetentionIndex);
+        Assert.Equal(RetentionPreset.Never.Retention(), settings.Model.Config.SnapshotRetention);
+    }
+
+    [Fact]
+    public async Task ConfirmingAShorterRetentionKeepsTheNewChoice()
+    {
+        using var settings = await SettingsAsync(new StubPlatform(directory));
+        settings.Model.SetRetention(RetentionPreset.Never.Retention());
+        using var bindings = new Bindings();
+        var combo = Bound(bindings, settings, nameof(SettingsViewModel.RetentionIndex), () => settings.RetentionIndex, value => settings.RetentionIndex = value, reapplyAlways: true);
+        var shorter = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days15);
+
+        combo.Edit(shorter);
+        var settled = Raised(settings, nameof(SettingsViewModel.RetentionIndex));
+        dialogs.Answer(true);
+        await settled;
+
+        Assert.Equal(shorter, combo.Value);
+        Assert.Equal(RetentionPreset.Days15.Retention(), settings.Model.Config.SnapshotRetention);
+    }
+
+    [Fact]
+    public async Task AFailedAutostartWritePutsTheSwitchBackAndShowsTheError()
+    {
+        Assert.SkipWhen(Environment.UserName == "root", "root can write into a read-only directory");
+        var autostart = Path.Combine(directory, "config", "autostart");
+        Directory.CreateDirectory(autostart);
+        File.SetUnixFileMode(autostart, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var entry = new AutostartEntry(autostart, LinuxApp.Id, "/usr/bin/futo-backups");
+        using var settings = await SettingsAsync(new AutostartPlatform(directory, entry));
+        MockServices.Arm(MockServices.RealAutostart);
+        using var bindings = new Bindings();
+        var toggle = Bound(bindings, settings, nameof(SettingsViewModel.LaunchAtLogin), () => settings.LaunchAtLogin, value => settings.LaunchAtLogin = value);
+
+        toggle.Edit(true);
+
+        Assert.False(toggle.Value);
+        Assert.False(settings.LaunchAtLogin);
+        Assert.False(File.Exists(entry.FilePath));
+        var prefix = string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotChangeLaunchAtLogin, string.Empty);
+        Assert.StartsWith(prefix, settings.Model.LastError, StringComparison.Ordinal);
+        Assert.Contains(autostart, settings.Model.LastError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheKeyringRowNamesTheSecretsFileUnderHome()
+    {
+        var home = Path.Combine(directory, "home");
+        var hint = SecurityGroup.KeyringFileHint(XdgDirectories.FromEnvironment(name => name == "HOME" ? home : null).SecretsFile, home);
+
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.SettingsKeyringFileHint, "~/.local/state/futo-backups/secrets.json"), hint);
+        Assert.Equal("https://docs.futo.cloud/help/troubleshooting#keyring", SecurityGroup.KeyringHelp.AbsoluteUri);
+    }
+
+    private static Task Raised(INotifyPropertyChanged source, string property)
+    {
+        var raised = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Changed(object? sender, PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName != property) return;
+            source.PropertyChanged -= Changed;
+            raised.TrySetResult();
+        }
+
+        source.PropertyChanged += Changed;
+        return raised.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    private static Toggle<T> Bound<T>(Bindings bindings, SettingsViewModel settings, string property, Func<T> get, Action<T> set, bool reapplyAlways = false)
+    {
+        var widget = new Toggle<T>(get());
+        bindings.TwoWay(widget.Get, widget.Show, widget.OnEdited, settings, [property], get, set, reapplyAlways);
+        return widget;
+    }
+
+    private async Task<SettingsViewModel> SettingsAsync(IPlatform platform)
+    {
+        var model = MockServices.Model(platform);
+        await model.StartAsync();
+        var updater = new LinuxUpdater(model);
+        return new SettingsViewModel(model, updater, dialogs, new NoBrowser());
+    }
+
+    private sealed class Toggle<T>(T initial)
+    {
+        private readonly List<Action> edited = [];
+
+        public T Value { get; private set; } = initial;
+
+        public T Get() => Value;
+
+        public void Show(T value) => Value = value;
+
+        public void OnEdited(Action handler) => edited.Add(handler);
+
+        public void Edit(T value)
+        {
+            Value = value;
+            foreach (var handler in edited)
+            {
+                handler();
+            }
+        }
+    }
+
+    private sealed record Confirmation(string Title, string Body, string Confirm, ConfirmKind Kind);
+
+    private sealed class Confirmations : IDialogs
+    {
+        private readonly TaskCompletionSource<bool> answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public List<Confirmation> Requests { get; } = [];
+
+        public void Answer(bool confirmed) => answer.TrySetResult(confirmed);
+
+        public Task<bool> ConfirmAsync(string title, string body, string confirm, string cancel, ConfirmKind kind = ConfirmKind.Normal)
+        {
+            Requests.Add(new Confirmation(title, body, confirm, kind));
+            return answer.Task;
+        }
+
+        public Task ShowWarningsAsync(BackupWarnings warnings) => Task.CompletedTask;
+
+        public Task ShowCloudOnlyAsync(CloudOnlySkip skip) => Task.CompletedTask;
+
+        public Task ShowExclusionsAsync() => Task.CompletedTask;
+
+        public Task ShowChangeRecoveryKeyAsync() => Task.CompletedTask;
+
+        public Task ShowLicencesAsync() => Task.CompletedTask;
+
+        public Task ShowUnlinkAsync() => Task.CompletedTask;
+
+        public Task ShowDeleteBackupAsync() => Task.CompletedTask;
+
+        public Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot) => Task.FromResult<IReadOnlyList<SnapshotEntry>?>(null);
+    }
+
+    private sealed class NoBrowser : IBrowser
+    {
+        public void Open(Uri url)
+        {
+        }
+    }
+}
+
+internal sealed class AutostartPlatform(string home, AutostartEntry autostart) : IPlatform
+{
+    public DesktopPlatform Desktop => DesktopPlatform.Linux;
+
+    public string ComputerName => "this-computer";
+
+    public string Home => home;
+
+    public string AppVersion => "0.0.0";
+
+    public bool AllowsServerSelection => false;
+
+    public bool LaunchAtLogin
+    {
+        get => autostart.IsEnabled;
+        set
+        {
+            if (value)
+            {
+                autostart.Enable(LinuxApp.BackgroundArgument);
+            }
+            else
+            {
+                autostart.Disable();
+            }
+        }
+    }
+
+    public event Action? MachineChanged
+    {
+        add { }
+        remove { }
+    }
+
+    public void Post(Action action) => action();
+
+    public Task<bool> OpenAsync(Uri url) => Task.FromResult(true);
+
+    public void ShowFailureNotification(FailureNotice notice)
+    {
+    }
+
+    public void WithdrawFailureNotifications()
+    {
+    }
+
+    public Task<OwnerCheck> ConfirmOwnerAsync(string message) => Task.FromResult(OwnerCheck.Confirmed);
+
+    public MachineState Machine() => new(true, true, OnMeteredConnection: false, false, []);
+
+    public IDisposable KeepAwake() => new MemoryStream();
+}
