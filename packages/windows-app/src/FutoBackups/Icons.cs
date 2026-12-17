@@ -28,6 +28,7 @@ public static class Icons
     public const string Hide = "\uED1A";
     public const string History = "\uE81C";
     public const string Home = "\uE80F";
+    public const string InternetSharing = "\uE704";
     public const string KeepAwake = "\uEC32";
     public const string Laptop = "\uE7F8";
     public const string Lock = "\uE72E";

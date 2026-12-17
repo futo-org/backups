@@ -4,6 +4,7 @@ monorepo_root = true
 config_roots = [
   "packages/admin-web",
   "packages/common",
+  "packages/desktop-core",
   "packages/docs",
   "packages/emails",
   "packages/futo-backups-bot",

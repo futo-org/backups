@@ -146,7 +146,7 @@ jobs:
               skip "a newer version (v$previous) is already published"
             fi
             if git rev-parse -q --verify "refs/tags/v$previous" > /dev/null &&
-              git diff --quiet "v$previous" "$sha" -- packages/windows-app packages/restic-proxy .mise/config.toml .mise/tasks/restic &&
+              git diff --quiet "v$previous" "$sha" -- packages/windows-app packages/desktop-core packages/restic-proxy .mise/config.toml .mise/tasks/restic &&
               [ "$(restic_image "v$previous")" = "$(restic_image "$sha")" ]; then
               skip "Windows app inputs unchanged since v$previous"
             fi

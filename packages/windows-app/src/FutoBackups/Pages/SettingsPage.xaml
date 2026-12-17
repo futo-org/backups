@@ -83,6 +83,9 @@
                 <controls:SettingRow Glyph="{x:Bind i:Icons.Ethernet}" Header="{x:Bind s:Text.SettingsOnlyOnEthernet}" Description="{x:Bind s:Text.SettingsOnlyOnEthernetHint}">
                     <ToggleSwitch IsOn="{x:Bind ViewModel.OnlyOnEthernet, Mode=TwoWay}" AutomationProperties.Name="{x:Bind s:Text.SettingsOnlyOnEthernet}" />
                 </controls:SettingRow>
+                <controls:SettingRow Glyph="{x:Bind i:Icons.InternetSharing}" Header="{x:Bind s:Text.SettingsNotOnMeteredConnection}" Description="{x:Bind s:Text.SettingsNotOnMeteredConnectionHint}">
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.NotOnMeteredConnection, Mode=TwoWay}" AutomationProperties.Name="{x:Bind s:Text.SettingsNotOnMeteredConnection}" />
+                </controls:SettingRow>
                 <controls:SettingRow Glyph="{x:Bind i:Icons.Monitor}" Header="{x:Bind s:Text.SettingsOnlyWithDisplay}" Description="{x:Bind s:Text.SettingsOnlyWithDisplayHint}">
                     <ToggleSwitch IsOn="{x:Bind ViewModel.OnlyWithDisplay, Mode=TwoWay}" AutomationProperties.Name="{x:Bind s:Text.SettingsOnlyWithDisplay}" />
                 </controls:SettingRow>

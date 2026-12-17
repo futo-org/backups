@@ -1,0 +1,49 @@
+# AGENTS.md — packages/desktop-core
+
+The .NET engine shared by the FUTO Backups desktop apps: backup, restore, key rotation and deletion orchestration,
+app state and flows (AppModel), the restic wrapper and the yucca-api client. `packages/windows-app` builds its WinUI
+front end on it. It mirrors `packages/macos-app`'s BackupsCore.
+
+## Zero comments
+
+Never write code comments or doc comments. Names carry the meaning. The only exception is a non-obvious *why* a
+reader would otherwise miss; these are rare. Re-read your diff and delete every comment before committing.
+
+## Tooling
+
+- Run everything from `packages/desktop-core` through mise: `mise run core:test` runs the unit tests,
+  `core:format` fixes formatting and `core:api` regenerates the yucca-api client. mise pins the .NET SDK; building the
+  tests builds restic.exe and restic-proxy.exe first (`Helpers.targets`).
+- The .NET analyzers run at the Recommended level with warnings as errors, and formatting follows the .NET
+  defaults in `.editorconfig`, so the build fails on either. `mise run core:format` fixes what it can. A rule is turned
+  off only in `.editorconfig`, with the reason beside it. Keep `.editorconfig` the same as `packages/windows-app`'s.
+- Tests: xUnit v3 on Microsoft.Testing.Platform (`global.json`). `ResticIntegrationTests` run against the real
+  restic.exe from `build/helpers` and skip when it has not been built.
+
+## Layout
+
+```
+src/FutoBackups.Core/          library, all logic, fully unit-tested, no UI
+  Api/                         the account and repository calls the app makes, over the generated client
+  Restic/                      how the app calls restic, restic-proxy over a named pipe, snapshot listings, warnings
+  Util/                        display formatting, and restic's exclude matching for checks outside a backup run
+  State/                       config, secrets (Credential Manager), keys, schedule, retention, exclusions, run history
+  Engine/                      backup, restore, key rotation, deletion and reset orchestration
+  Status/                      the status summary every surface shows
+  Models/                      AppModel: app state and flows, the port of the macOS AppModel
+  Strings/Text.resx            every interface string
+src/FutoBackups.ResticWrapper/ builders for the restic commands the app runs, the process runner and restic's JSON output
+src/FutoBackups.YuccaApi/      yucca-api client generated from the OpenAPI spec (mise run core:api), server discovery, device sign-in polling
+src/FutoBackups.UpdateSigning/ update feed signatures
+tests/FutoBackups.Core.Tests/
+Helpers.targets                builds restic.exe (root restic:install task) and restic-proxy.exe before each build
+```
+
+## Rules
+
+- `YuccaApiClient.g.cs` is generated: never edit it. After a yucca-api contract change, run `mise run core:api` (after
+  `mise //packages/yucca-api:sync-openapi`) and commit the result.
+- Interface text matches the macOS app word for word, with only platform nouns changed and British spelling.
+- No UI framework types here. Front ends reach the platform through `IPlatform` and the other interfaces Core defines.
+- Inject time, sleep, transports, process launchers and file locations; tests never hit the network or the real
+  Credential Manager.

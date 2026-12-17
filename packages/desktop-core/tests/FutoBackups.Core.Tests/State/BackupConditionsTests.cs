@@ -9,8 +9,8 @@ public class BackupConditionsTests
     private static readonly TimeZoneInfo Paris = TimeZoneInfo.FindSystemTimeZoneById("Europe/Paris");
     private static readonly UsbDevice Dock = new(0x2188, 0x0610, "CalDigit TS4");
     private static readonly UsbDevice Keyboard = new(0x05ac, 0x029c, "Magic Keyboard");
-    private static readonly MachineState Desk = new(true, true, true, [Keyboard, Dock]);
-    private static readonly MachineState Couch = new(false, false, false, []);
+    private static readonly MachineState Desk = new(true, true, false, true, [Keyboard, Dock]);
+    private static readonly MachineState Couch = new(false, false, true, false, []);
 
     private static DateTimeOffset Date(int day, int hour = 0)
     {
@@ -47,6 +47,25 @@ public class BackupConditionsTests
         Assert.Empty(conditions.Unmet(Desk));
         Assert.Equal<BackupCondition>([new BackupCondition.Power(), new BackupCondition.Ethernet(), new BackupCondition.ExternalDisplay(), new BackupCondition.Usb(Dock)], conditions.Unmet(Couch));
         Assert.Equal<BackupCondition>([new BackupCondition.Ethernet(), new BackupCondition.ExternalDisplay()], conditions.Unmet(Couch with { OnPower = true, UsbDevices = [Dock] }));
+    }
+
+    [Fact]
+    public void UnmeteredConnectionIsUnmetOnlyOnAMeteredConnection()
+    {
+        var conditions = new BackupConditions { UnmeteredConnection = true };
+
+        Assert.Equal<BackupCondition>([new BackupCondition.UnmeteredConnection()], conditions.Required);
+        Assert.Empty(conditions.Unmet(Desk));
+        Assert.Equal<BackupCondition>([new BackupCondition.UnmeteredConnection()], conditions.Unmet(Couch));
+    }
+
+    [Fact]
+    public void ConditionsSavedBeforeTheMeteredOptionDoNotRequireAnUnmeteredConnection()
+    {
+        var decoded = JsonSerializer.Deserialize<BackupConditions>("""{"power":true,"ethernet":false,"externalDisplay":false,"runAnywayAfterDays":3}""", ConfigStore.JsonOptions)!;
+
+        Assert.False(decoded.UnmeteredConnection);
+        Assert.Equal<BackupCondition>([new BackupCondition.Power()], decoded.Required);
     }
 
     [Fact]
@@ -99,6 +118,7 @@ public class BackupConditionsTests
         Assert.Equal(
             "Waiting for Ethernet, an external display and CalDigit TS4",
             BackupCondition.WaitingText([new BackupCondition.Ethernet(), new BackupCondition.ExternalDisplay(), new BackupCondition.Usb(Dock)]));
+        Assert.Equal("Waiting for an unmetered connection", BackupCondition.WaitingText([new BackupCondition.UnmeteredConnection()]));
     }
 
     [Fact]

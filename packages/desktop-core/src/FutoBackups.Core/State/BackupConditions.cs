@@ -30,12 +30,12 @@ public sealed partial record UsbDevice(
     public bool IsSameModel(UsbDevice other) => VendorId == other.VendorId && ProductId == other.ProductId;
 }
 
-public sealed record MachineState(bool OnPower, bool OnEthernet, bool HasExternalDisplay, IReadOnlyList<UsbDevice> UsbDevices)
+public sealed record MachineState(bool OnPower, bool OnEthernet, bool OnMeteredConnection, bool HasExternalDisplay, IReadOnlyList<UsbDevice> UsbDevices)
 {
     public bool Equals(MachineState? other) =>
-        other is not null && OnPower == other.OnPower && OnEthernet == other.OnEthernet && HasExternalDisplay == other.HasExternalDisplay && UsbDevices.SequenceEqual(other.UsbDevices);
+        other is not null && OnPower == other.OnPower && OnEthernet == other.OnEthernet && OnMeteredConnection == other.OnMeteredConnection && HasExternalDisplay == other.HasExternalDisplay && UsbDevices.SequenceEqual(other.UsbDevices);
 
-    public override int GetHashCode() => HashCode.Combine(OnPower, OnEthernet, HasExternalDisplay, UsbDevices.Count);
+    public override int GetHashCode() => HashCode.Combine(OnPower, OnEthernet, OnMeteredConnection, HasExternalDisplay, UsbDevices.Count);
 }
 
 public abstract record BackupCondition
@@ -43,6 +43,8 @@ public abstract record BackupCondition
     public sealed record Power : BackupCondition;
 
     public sealed record Ethernet : BackupCondition;
+
+    public sealed record UnmeteredConnection : BackupCondition;
 
     public sealed record ExternalDisplay : BackupCondition;
 
@@ -52,6 +54,7 @@ public abstract record BackupCondition
     {
         Power => Text.ConditionPower,
         Ethernet => Text.ConditionEthernet,
+        UnmeteredConnection => Text.ConditionUnmeteredConnection,
         ExternalDisplay => Text.ConditionExternalDisplay,
         Usb usb => usb.Device.Name,
         _ => string.Empty,
@@ -61,6 +64,7 @@ public abstract record BackupCondition
     {
         Power => "power",
         Ethernet => "ethernet",
+        UnmeteredConnection => "unmeteredConnection",
         ExternalDisplay => "externalDisplay",
         _ => "usbDevice",
     };
@@ -69,6 +73,7 @@ public abstract record BackupCondition
     {
         Power => machine.OnPower,
         Ethernet => machine.OnEthernet,
+        UnmeteredConnection => !machine.OnMeteredConnection,
         ExternalDisplay => machine.HasExternalDisplay,
         Usb usb => machine.UsbDevices.Any(device => device.IsSameModel(usb.Device)),
         _ => true,
@@ -89,6 +94,7 @@ public sealed record BackupConditions
 
     [JsonPropertyName("power")] public bool Power { get; init; }
     [JsonPropertyName("ethernet")] public bool Ethernet { get; init; }
+    [JsonPropertyName("unmeteredConnection")] public bool UnmeteredConnection { get; init; }
     [JsonPropertyName("externalDisplay")] public bool ExternalDisplay { get; init; }
     [JsonPropertyName("usbDevice")] public UsbDevice? UsbDevice { get; init; }
     [JsonPropertyName("runAnywayAfterDays")]
@@ -109,6 +115,11 @@ public sealed record BackupConditions
             if (Ethernet)
             {
                 required.Add(new BackupCondition.Ethernet());
+            }
+
+            if (UnmeteredConnection)
+            {
+                required.Add(new BackupCondition.UnmeteredConnection());
             }
 
             if (ExternalDisplay)
