@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using FutoBackups.Core.State;
+using FutoBackups.Linux.Binding;
 using FutoBackups.Linux.Pages;
 using FutoBackups.Linux.Pages.Settings;
 using FutoBackups.Linux.Platform;
@@ -51,6 +52,13 @@ public sealed partial class MockDriver
                 break;
             case "autostart-real":
                 MockServices.Arm(MockServices.RealAutostart);
+                break;
+            case "login-items" when argument is "active" or "inactive":
+                app.SetMockLoginItemsTargetActive(argument == "active");
+                break;
+            case "login-items" when argument.Length == 0:
+                app.SetMockLoginItemsTargetActive(false);
+                _ = Guard.Task(app.ReadLoginItemsAsync());
                 break;
             case "feed":
                 WriteFeed(argument);
@@ -122,6 +130,8 @@ public sealed partial class MockDriver
             $"name-error={settings?.Name.Error}",
             $"launch-at-login={model.LaunchAtLogin}",
             $"launch-switch={Shown<Adw.SwitchRow>(GeneralGroup.OpenAtLoginRow, row => row.GetActive().ToString())}",
+            $"login-items-skipped={services.Autostart.LoginItemsSkipped}",
+            $"login-items-notice={Shown<Adw.ActionRow>(GeneralGroup.LoginItemsSkippedRow, row => row.GetVisible().ToString())}",
             $"write-once={model.Config.IsWriteOnce}",
             $"write-once-switch={Shown<Adw.SwitchRow>(SnapshotsGroup.WriteOnceRow, row => row.GetActive().ToString())}",
             $"retention={model.Config.SnapshotRetention.Summary}",

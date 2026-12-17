@@ -8,6 +8,7 @@ using FutoBackups.Linux.Binding;
 using FutoBackups.Linux.Debug;
 using FutoBackups.Linux.Dialogs;
 using FutoBackups.Linux.Platform;
+using FutoBackups.Linux.Platform.DBus;
 using FutoBackups.Linux.Platform.Helper;
 using FutoBackups.Linux.Platform.Keyring;
 using FutoBackups.Presentation.Mock;
@@ -30,6 +31,7 @@ public sealed class LinuxApp : IDisposable
     private readonly Adw.Application application;
     private readonly bool mock;
     private readonly WindowHost host = new();
+    private readonly DesktopAutostart autostart;
     private InstanceLock? instance;
     private LinuxPlatform? platform;
     private AppServices? services;
@@ -38,14 +40,16 @@ public sealed class LinuxApp : IDisposable
     private Actions? actions;
     private MockDriver? driver;
     private TextContrast? contrast;
+    private bool? mockLoginItemsTargetActive;
     private uint scheduler;
     private bool confirmingQuit;
     private bool quitting;
     private bool failedToStart;
 
-    private LinuxApp(bool mock)
+    private LinuxApp(bool mock, bool startedAtLogin)
     {
         this.mock = mock;
+        autostart = new DesktopAutostart(Environment.GetEnvironmentVariable(DesktopAutostart.CurrentDesktopVariable), startedAtLogin);
         application = Adw.Application.New(Id, Gio.ApplicationFlags.HandlesCommandLine);
         application.OnStartup += (_, _) => StartOrQuit();
         application.OnCommandLine += (_, args) =>
@@ -54,6 +58,10 @@ public sealed class LinuxApp : IDisposable
             if (!commandLine.GetArguments(out int _).Contains(BackgroundArgument))
             {
                 ShowWindow();
+            }
+            else if (commandLine.GetIsRemote())
+            {
+                autostart.MarkStartedAtLogin();
             }
 
             if (Versions.GLib(80))
@@ -73,7 +81,7 @@ public sealed class LinuxApp : IDisposable
     public static int Run(string[] args)
     {
         RegisterResources();
-        Current = new LinuxApp(args.Contains(MockArgument));
+        Current = new LinuxApp(args.Contains(MockArgument), args.Contains(BackgroundArgument));
         var status = Current.application.RunWithSynchronizationContext([Environment.ProcessPath ?? Id, .. args]);
         return Current.failedToStart ? 1 : status;
     }
@@ -111,6 +119,7 @@ public sealed class LinuxApp : IDisposable
 
         window.Window.Present();
         window.WindowShown();
+        RefreshLoginItemsIfSettingsShown();
     }
 
     public void ShowAbout()
@@ -141,6 +150,18 @@ public sealed class LinuxApp : IDisposable
         }
 
         return unsaved().Count == 0 || await quitAnyway();
+    }
+
+    internal void SetMockLoginItemsTargetActive(bool active) => mockLoginItemsTargetActive = active;
+
+    internal Task ReadLoginItemsAsync() => autostart.RefreshAsync(() => mockLoginItemsTargetActive is { } active
+        ? Task.FromResult(active)
+        : new SystemdUser(DBusConnection.Session).IsActiveAsync(DesktopAutostart.Target));
+
+    private void RefreshLoginItemsIfSettingsShown()
+    {
+        if (quitting || window?.CurrentPage != MainWindow.Settings || (mock && mockLoginItemsTargetActive is null)) return;
+        _ = Guard.Task(ReadLoginItemsAsync());
     }
 
     public static async Task ShutDownAfterSavingAsync(Task saving, Func<IReadOnlyList<string>> unsaved, Func<Task> shutDown, TimeSpan limit)
@@ -258,7 +279,7 @@ public sealed class LinuxApp : IDisposable
 
         Guard.Attach(model, main);
         var known = LinuxKnownFolders.Load(directories);
-        services = AppServices.Create(model, platform, application, host, known, secrets?.Storage ?? SecretStorage.Keyring, tag => window?.RevealPage(tag), RequestQuit, () => StartAsync(model, secrets), UpdateFeed.Configured(mock, MockServices.Folder), disks);
+        services = AppServices.Create(model, platform, application, host, known, secrets?.Storage ?? SecretStorage.Keyring, tag => window?.RevealPage(tag), RequestQuit, () => StartAsync(model, secrets), UpdateFeed.Configured(mock, MockServices.Folder), disks, autostart);
         platform.Open = services.Browser.LaunchAsync;
         services.Dialogs.ShowAbout = ShowAbout;
         services.Dialogs.ShowExclusions = () => ExclusionListDialog.ShowAsync(services);
@@ -275,6 +296,7 @@ public sealed class LinuxApp : IDisposable
 
         actions = Actions.Register(application, window, services, this);
         window.PageChanged += actions.Refresh;
+        window.PageChanged += RefreshLoginItemsIfSettingsShown;
         if (mock)
         {
             driver = MockDriver.Register(application, window, services, this);
@@ -289,6 +311,7 @@ public sealed class LinuxApp : IDisposable
         if (!mock)
         {
             _ = Guard.Task(ReadHelperVersionAsync(services));
+            _ = Guard.Task(ReadLoginItemsAsync());
         }
     }
 

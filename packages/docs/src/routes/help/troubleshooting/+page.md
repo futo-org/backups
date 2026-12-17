@@ -44,6 +44,12 @@ The app cannot decrypt that backup, which nearly always means the recovery key o
 **Every backup of a network share takes as long as the first one.**
 On SMB this usually means the share contains the same folder twice, for example a cloned dataset or a followed symlink, which makes every file look new on each run. See [known issues with SMB and NFS](/help/network-shares).
 
+### Backups do not run after a restart
+
+On Linux, FUTO Backups needs to be running in your desktop session to make scheduled backups. If **Open at login** is on but your desktop does not launch XDG autostart entries, add `futo-backups --background` to your desktop's startup applications. If your session uses a shell startup script, add `futo-backups --background &` so the script can continue while FUTO Backups runs.
+
+Sign out and back in, then check that FUTO Backups is running. You can also open the app manually after signing in to resume scheduled backups.
+
 ## Restoring
 
 **A restore fails with a permissions error.**

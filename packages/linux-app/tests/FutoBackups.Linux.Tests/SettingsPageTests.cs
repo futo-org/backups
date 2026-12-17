@@ -544,6 +544,10 @@ public sealed class SettingsPageTests : IAsyncDisposable
         Assert.Equal("https://docs.futo.cloud/help/troubleshooting#keyring", SecurityGroup.KeyringHelp.AbsoluteUri);
     }
 
+    [Fact]
+    public void TheLoginItemsNoticeLinksToTheRestartTroubleshootingEntry() =>
+        Assert.Equal("https://docs.futo.cloud/help/troubleshooting#backups-do-not-run-after-a-restart", GeneralGroup.LoginItemsHelp.AbsoluteUri);
+
     private static Task Raised(INotifyPropertyChanged source, string property)
     {
         var raised = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
