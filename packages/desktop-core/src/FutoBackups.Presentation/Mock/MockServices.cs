@@ -274,7 +274,10 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
         return new RepositorySetup.Ready(RepositoryId);
     }
 
-    public async Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default)
+    public Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default) =>
+        BackupAsync(config, onActivity, support, null, cancellation);
+
+    public async Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation)
     {
         var started = DateTimeOffset.Now;
         IsRunning = true;
@@ -340,7 +343,7 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
         }
         catch (OperationCanceledException)
         {
-            return new RunRecord { StartedAt = started, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Cancelled };
+            return new RunRecord { StartedAt = started, FinishedAt = DateTimeOffset.Now, Status = isInterrupted?.Invoke() == true ? BackupStatus.Incomplete : BackupStatus.Cancelled };
         }
         finally
         {

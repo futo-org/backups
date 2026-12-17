@@ -65,7 +65,7 @@ public static class Alerts
     {
         var answer = await dialogs.AlertAsync(
             restoring ? Text.QuitDuringRestoreTitle : Text.QuitDuringBackupTitle,
-            restoring ? Text.OverviewCancelRestoreBody : Text.OverviewCancelBackupBody,
+            (restoring ? Text.OverviewCancelRestoreBody : Text.OverviewCancelBackupBody) + "\n\n" + Text.TrayQuitHelp,
             [new(Keep, Text.OverviewKeepGoing), new(Quit, Text.TrayQuit, Adw.ResponseAppearance.Destructive)],
             Keep,
             Keep);
@@ -80,6 +80,17 @@ public static class Alerts
             [new(Back, Text.QuitGoBack), new(Quit, Text.QuitAnyway, Adw.ResponseAppearance.Destructive)],
             Back,
             Back);
+        return answer == Quit;
+    }
+
+    public static async Task<bool> QuitAsync(LinuxDialogs dialogs)
+    {
+        var answer = await dialogs.AlertAsync(
+            Text.TrayQuit,
+            Text.TrayQuitHelp,
+            [new(Cancel, Text.CommonCancel), new(Quit, Text.FlowQuit, Adw.ResponseAppearance.Destructive)],
+            Cancel,
+            Cancel);
         return answer == Quit;
     }
 

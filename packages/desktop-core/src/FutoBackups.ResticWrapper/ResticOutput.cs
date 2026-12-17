@@ -92,6 +92,7 @@ public static class ResticExitCode
     public const int RepositoryDoesNotExist = 10;
     public const int LockFailed = 11;
     public const int WrongPassword = 12;
+    public const int Interrupted = 130;
 }
 
 public static partial class ResticOutput

@@ -30,8 +30,11 @@ public sealed class LinuxApp : IDisposable
     private readonly Adw.Application application;
     private readonly bool mock;
     private readonly WindowHost host = new();
+    private InstanceLock? instance;
+    private LinuxPlatform? platform;
     private AppServices? services;
     private MainWindow? window;
+    private StartupCrashWindow? crash;
     private Actions? actions;
     private MockDriver? driver;
     private uint scheduler;
@@ -76,13 +79,28 @@ public sealed class LinuxApp : IDisposable
 
     public static void OnSignal(PosixSignalContext context)
     {
-        if (Current is not { Platform: { } platform } app) return;
+        if (Current is not { services: { } services } app) return;
         context.Cancel = true;
-        platform.Post(app.QuitApp);
+        services.Model.MarkShutDownInterrupted();
+        services.Platform.Post(() => app.QuitApp(interrupted: true));
     }
+
+    public static QuitPrompt QuitPromptFor(bool running, bool changingKey, bool showsFlowPage, bool scheduled) => (running, changingKey, showsFlowPage, scheduled) switch
+    {
+        (true, _, _, _) => QuitPrompt.WhileRunning,
+        (_, true, _, _) => QuitPrompt.WhileChangingKey,
+        (_, _, false, true) => QuitPrompt.StopsSchedule,
+        _ => QuitPrompt.None,
+    };
 
     public void ShowWindow()
     {
+        if (crash is not null)
+        {
+            crash.Window.Present();
+            return;
+        }
+
         if (window is null || quitting) return;
         if (services?.Tray is { ActivationToken: { } token } tray)
         {
@@ -108,7 +126,7 @@ public sealed class LinuxApp : IDisposable
 
     public void RequestQuit() => _ = Guard.Task(ConfirmQuitAsync());
 
-    public void QuitApp() => _ = Guard.Task(QuitAppAsync(saveDrafts: true));
+    public void QuitApp(bool interrupted = false) => _ = Guard.Task(QuitAppAsync(saveDrafts: true, interrupted));
 
     public static async Task<bool> MayQuitAsync(Task saving, Func<IReadOnlyList<string>> unsaved, Func<Task<bool>> quitAnyway, TimeSpan limit)
     {
@@ -152,6 +170,7 @@ public sealed class LinuxApp : IDisposable
         actions?.Dispose();
         driver?.Dispose();
         window?.Dispose();
+        crash?.Dispose();
     }
 
     private static void RegisterResources()
@@ -168,7 +187,18 @@ public sealed class LinuxApp : IDisposable
         application.Hold();
         try
         {
-            Start();
+            var directories = XdgDirectories.Current();
+            instance = InstanceLock.TryAcquire(directories.AppConfig);
+            if (instance is null)
+            {
+                quitting = true;
+                Log.Warn("FUTO Backups is already running for this user");
+                application.Release();
+                application.Quit();
+                return;
+            }
+
+            Start(directories);
         }
         catch (Exception error)
         {
@@ -176,20 +206,36 @@ public sealed class LinuxApp : IDisposable
             quitting = true;
             Guard.LogCrash(error);
             Console.Error.WriteLine($"futo-backups could not start: {error.Message}");
-            services?.Platform.Dispose();
-            application.Release();
-            application.Quit();
+            platform?.Dispose();
+            services = null;
+            ShowStartupCrash(error);
         }
     }
 
-    private void Start()
+    private void ShowStartupCrash(Exception error)
+    {
+        try
+        {
+            crash = StartupCrashWindow.Show(application, error);
+        }
+        catch (Exception unshown)
+        {
+            Guard.LogCrash(unshown);
+            application.Quit();
+        }
+        finally
+        {
+            application.Release();
+        }
+    }
+
+    private void Start(XdgDirectories directories)
     {
         var main = SynchronizationContext.Current ?? throw new InvalidOperationException("GirCore did not install the main-loop synchronization context");
         Bindings.MainThreadId = Environment.CurrentManagedThreadId;
         Gtk.Window.SetDefaultIconName(Id);
         AppIcons.Register();
-        var directories = XdgDirectories.Current();
-        var platform = new LinuxPlatform(main, application, host, () => services?.Status.StatusTitle ?? Text.CommonAppName, directories, DBusConnection.System);
+        platform = new LinuxPlatform(main, application, host, () => services?.Status.StatusTitle ?? Text.CommonAppName, directories, DBusConnection.System);
         LinuxSecretStore? secrets = null;
         AppModel model;
         DiskSnapshotSources disks;
@@ -219,6 +265,11 @@ public sealed class LinuxApp : IDisposable
         host.Window = window.Window;
         host.Show = ShowWindow;
         window.Window.OnCloseRequest += (_, _) => CloseRequested();
+        if (mock && Environment.GetEnvironmentVariable(MockLaunchVariable) == "crash")
+        {
+            throw new InvalidOperationException("A mock failure before the window is shown");
+        }
+
         actions = Actions.Register(application, window, services, this);
         window.PageChanged += actions.Refresh;
         if (mock)
@@ -313,6 +364,12 @@ public sealed class LinuxApp : IDisposable
         return false;
     }
 
+    private static QuitPrompt QuitPromptOf(AppServices services) => QuitPromptFor(
+        running: services.Status.ShowsCancelAction,
+        changingKey: services.Model.Activity == ActivityPhase.ChangingRecoveryKey,
+        showsFlowPage: services.Shell.ShowsFlowPage,
+        scheduled: !LocalReset.IsRunning(services.Model) && services.Model.NextRun is not null);
+
     private async Task ConfirmQuitAsync()
     {
         if (quitting || confirmingQuit || services is not { } current || window is not { } shown) return;
@@ -328,19 +385,29 @@ public sealed class LinuxApp : IDisposable
             }, DraftSaveLimit);
             if (!quit || quitting) return;
 
-            if (current.Status.ShowsCancelAction)
+            var prompt = QuitPromptOf(current);
+            if (prompt != QuitPrompt.None)
             {
                 ShowWindow();
-                if (!await Alerts.QuitWhileRunningAsync(current.Dialogs, current.Status.IsRestoring)) return;
-            }
-            else if (current.Model.Activity == ActivityPhase.ChangingRecoveryKey)
-            {
-                ShowWindow();
-                await Alerts.NoticeAsync(current.Dialogs, Text.CommonAppName, Text.ErrorKeyChangeRunning, Text.CommonClose);
-                return;
             }
 
-            await QuitAppAsync(saveDrafts: false);
+            if (prompt == QuitPrompt.StopsSchedule)
+            {
+                if (!await Alerts.QuitAsync(current.Dialogs) || quitting) return;
+                prompt = QuitPromptOf(current);
+            }
+
+            switch (prompt)
+            {
+                case QuitPrompt.WhileRunning:
+                    if (!await Alerts.QuitWhileRunningAsync(current.Dialogs, current.Status.IsRestoring)) return;
+                    break;
+                case QuitPrompt.WhileChangingKey:
+                    await Alerts.NoticeAsync(current.Dialogs, Text.CommonAppName, Text.ErrorKeyChangeRunning, Text.CommonClose);
+                    return;
+            }
+
+            await QuitAppAsync(saveDrafts: false, interrupted: false);
         }
         finally
         {
@@ -348,10 +415,12 @@ public sealed class LinuxApp : IDisposable
         }
     }
 
-    private async Task QuitAppAsync(bool saveDrafts)
+    private async Task QuitAppAsync(bool saveDrafts, bool interrupted)
     {
         if (quitting || services is null || window is null) return;
         quitting = true;
+        var model = services.Model;
+        model.BeginShutDown(interrupted);
         if (scheduler != 0)
         {
             GLib.Functions.SourceRemove(scheduler);
@@ -368,7 +437,7 @@ public sealed class LinuxApp : IDisposable
 
         try
         {
-            await ShutDownAfterSavingAsync(saveDrafts ? window.SaveDraftsAsync() : Task.CompletedTask, window.UnsavedSettings, services.Model.ShutDownAsync, DraftSaveLimit);
+            await ShutDownAfterSavingAsync(saveDrafts ? window.SaveDraftsAsync() : Task.CompletedTask, window.UnsavedSettings, () => model.ShutDownAsync(interrupted), DraftSaveLimit);
         }
         finally
         {

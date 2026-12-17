@@ -30,6 +30,18 @@ app_windows() {
   swaymsg -t get_tree | grep -c '"app_id": "org.futo.Backups"' || true
 }
 
+app_processes() {
+  local binary count=0 process
+  binary=$(realpath "$bin")
+  for process in /proc/[0-9]*; do
+    [ "$(readlink "$process/exe" 2>/dev/null)" = "$binary" ] || continue
+    if tr '\0' '\n' <"$process/environ" 2>/dev/null | grep -qxF "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"; then
+      count=$((count + 1))
+    fi
+  done
+  echo "$count"
+}
+
 expect() {
   if [ "$2" != "$3" ]; then
     echo "expected $1 to be $3, it was $2" >&2
@@ -41,12 +53,12 @@ reap() {
   local status=0
   wait "$APP_PID" || status=$?
   app=''
-  expect "the exit status of futo-backups" "$status" 0
+  expect "the exit status of futo-backups" "$status" "${1:-0}"
 }
 
 await_exit() {
   if wait_for sh -c "! kill -0 $APP_PID 2>/dev/null"; then
-    reap
+    reap "${2:-0}"
     return
   fi
   echo "futo-backups did not quit on $1" >&2
@@ -119,15 +131,19 @@ run_step() {
       /usr/bin/python3 "$here/tray-check.py" $argument >>"$out/checks-$variant.txt" || return 1
       pause "$settle"
       ;;
-    launch)
+    launch | solo)
       started=$SECONDS
-      launch_log=$(mktemp "${log%.log}-launch.XXXXXX.log") || return 1
-      timeout 10 "$bin" --mock $argument >"$launch_log" 2>&1 || return 1
+      launch_log=$(mktemp "${log%.log}-$verb.XXXXXX.log") || return 1
+      local -a command=(timeout 10)
+      if [ "$verb" = solo ]; then
+        command=(env -u DBUS_SESSION_BUS_ADDRESS "${command[@]}")
+      fi
+      "${command[@]}" "$bin" --mock $argument >"$launch_log" 2>&1 || return 1
       if warning=$(log_warning "$launch_log"); then
         echo "$launch_log: $warning" >&2
         return 1
       fi
-      echo "launch $argument: exited after $((SECONDS - started)) s" >>"$out/checks-$variant.txt"
+      echo "$verb $argument: exited after $((SECONDS - started)) s" >>"$out/checks-$variant.txt"
       pause "$settle"
       ;;
     exec)
@@ -137,6 +153,10 @@ run_step() {
     windows)
       expect windows "$(app_windows)" "$argument" || return 1
       echo "windows: $argument" >>"$out/checks-$variant.txt"
+      ;;
+    processes)
+      expect processes "$(app_processes)" "$argument" || return 1
+      echo "processes: $argument" >>"$out/checks-$variant.txt"
       ;;
     close)
       swaymsg '[app_id="org.futo.Backups"] kill' >/dev/null || return 1
@@ -156,6 +176,10 @@ run_step() {
       kill "-$argument" "$APP_PID" || return 1
       await_exit "SIG$argument" || return 1
       echo "signal $argument: exited after $((SECONDS - started)) s" >>"$out/checks-$variant.txt"
+      ;;
+    exits)
+      await_exit "its own" "$argument" || return 1
+      echo "exits: $argument" >>"$out/checks-$variant.txt"
       ;;
     *)
       echo "unknown step: $step" >&2
@@ -315,7 +339,7 @@ inside() {
     wait_for test -e "$root/helper-calls"
     export HELPER_CALLS="$root/helper-calls" FUTO_BACKUPS_MOCK_HELPER_BUS=session
   fi
-  env "$@" "$bin" --mock $arguments >"$log" 2>&1 &
+  env --default-signal=INT "$@" "$bin" --mock $arguments >"$log" 2>&1 &
   app=$!
   export APP_PID=$app
   if ! wait_for app_on_bus; then

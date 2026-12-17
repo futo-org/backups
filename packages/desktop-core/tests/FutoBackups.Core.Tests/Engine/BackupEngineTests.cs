@@ -587,6 +587,21 @@ public class BackupEngineTests
     }
 
     [Fact]
+    public async Task ResticStoppedByTheSystemsSignalIsRecordedAsInterruptedAndDoesNotPrune()
+    {
+        var fixture = new EngineFixture();
+        fixture.Restic.Handler = (invocation, _, _) => invocation.Arguments[0] == "backup"
+            ? Result(ResticExitCode.Interrupted, stderr: "signal terminated received, cleaning up\n")
+            : Result(0);
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Incomplete, record.Status);
+        Assert.Null(record.Message);
+        Assert.DoesNotContain("forget", fixture.Restic.Commands);
+    }
+
+    [Fact]
     public async Task CancellingABackupRecordsItAsCancelledNotFailed()
     {
         var fixture = new EngineFixture();
@@ -601,8 +616,120 @@ public class BackupEngineTests
 
             return new ResticResult(0, string.Empty, string.Empty);
         };
-        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: cancellation.Token);
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, null, cancellation.Token);
+        await fixture.Engine.FlushOutboxAsync();
         Assert.Equal(BackupStatus.Cancelled, record.Status);
+        Assert.Equal(["start", "end Cancelled"], fixture.Api.Calls);
+    }
+
+    [Fact]
+    public async Task ABackupCancelledByAnInterruptedShutDownIsPublishedAsIncomplete()
+    {
+        var fixture = new EngineFixture();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var interrupted = false;
+        fixture.Restic.Handler = async (invocation, _, token) =>
+        {
+            if (invocation.Arguments[0] == "backup")
+            {
+                interrupted = true;
+                await cancellation.CancelAsync();
+                token.ThrowIfCancellationRequested();
+            }
+
+            return new ResticResult(0, string.Empty, string.Empty);
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, null, () => interrupted, cancellation.Token);
+        await fixture.Engine.FlushOutboxAsync();
+
+        Assert.Equal(["start", "end Incomplete"], fixture.Api.Calls);
+        Assert.Equal("incomplete", fixture.Api.Logs.Single(log => log.Summary == "Backup finished").Data["lastBackupStatus"]);
+        Assert.Equal((BackupStatus.Incomplete, null), (record.Status, record.Message));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AHelperFailingDuringAnInterruptedShutDownIsPublishedAsIncomplete(bool proxyThrows)
+    {
+        var fixture = new EngineFixture();
+        var interrupted = false;
+        fixture.Restic.Handler = (invocation, _, _) =>
+        {
+            if (invocation.Arguments[0] != "backup") return Result(0);
+            interrupted = true;
+            return proxyThrows
+                ? Task.FromException<ResticResult>(new IOException("restic-proxy closed the connection"))
+                : Result(1, stderr: """{"message_type":"exit_error","code":1,"message":"Fatal: unable to save snapshot: context canceled"}""");
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, null, () => interrupted, TestContext.Current.CancellationToken);
+        await fixture.Engine.FlushOutboxAsync();
+
+        Assert.Equal(["start", "end Incomplete"], fixture.Api.Calls);
+        var finished = fixture.Api.Logs.Single(log => log.Summary == "Backup finished").Data;
+        Assert.Equal("incomplete", finished["lastBackupStatus"]);
+        Assert.False(finished.ContainsKey("error"));
+        Assert.Equal((BackupStatus.Incomplete, null), (record.Status, record.Message));
+    }
+
+    [Theory]
+    [InlineData(ResticExitCode.Success, BackupStatus.Complete)]
+    [InlineData(ResticExitCode.CouldNotReadSource, BackupStatus.Warn)]
+    public async Task ABackupThatFinishesDuringAnInterruptedShutDownKeepsItsResult(int exitCode, BackupStatus expected)
+    {
+        var fixture = new EngineFixture();
+        fixture.Restic.Handler = (invocation, onLine, _) =>
+        {
+            switch (invocation.Arguments[0])
+            {
+                case "backup":
+                    onLine!(Summary);
+                    return Result(exitCode, stderr: """{"message_type":"error","error":{"message":"open C:\\Users\\test\\Documents\\a.pst: Access is denied."},"during":"archival","item":"C:\\Users\\test\\Documents\\a.pst"}""");
+                case "stats":
+                    return Result(0, """{"total_size":4242}""");
+                default:
+                    return Result(0);
+            }
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, null, () => true, TestContext.Current.CancellationToken);
+        await fixture.Engine.FlushOutboxAsync();
+
+        Assert.Equal(expected, record.Status);
+        Assert.Equal("abc123", record.SnapshotId);
+        Assert.Equal(["start", "size 4242", $"end {expected}"], fixture.Api.Calls);
+    }
+
+    [Fact]
+    public async Task AnInterruptedShutDownDuringThePruneKeepsTheBackupComplete()
+    {
+        var fixture = new EngineFixture();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var interrupted = false;
+        fixture.Restic.Handler = async (invocation, onLine, token) =>
+        {
+            switch (invocation.Arguments[0])
+            {
+                case "backup":
+                    onLine!(Summary);
+                    break;
+                case "forget":
+                    interrupted = true;
+                    await cancellation.CancelAsync();
+                    token.ThrowIfCancellationRequested();
+                    break;
+            }
+
+            return new ResticResult(0, string.Empty, string.Empty);
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, null, () => interrupted, cancellation.Token);
+        await fixture.Engine.FlushOutboxAsync();
+
+        Assert.Equal((BackupStatus.Complete, "abc123"), (record.Status, record.SnapshotId));
+        Assert.Equal(["start", "end Complete"], fixture.Api.Calls);
     }
 
     [Fact]

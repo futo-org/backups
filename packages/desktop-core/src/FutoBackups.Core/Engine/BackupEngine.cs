@@ -203,7 +203,10 @@ public sealed partial class BackupEngine : IBackupEngine
         return created.Id;
     }
 
-    public async Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default)
+    public Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default) =>
+        BackupAsync(config, onActivity, support, null, cancellation);
+
+    public async Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation)
     {
         var repositoryId = config.RepositoryId ?? throw new EngineException(EngineError.NoRepository);
         if (config.Folders.Count == 0) throw new EngineException(EngineError.NoFolders);
@@ -372,6 +375,10 @@ public sealed partial class BackupEngine : IBackupEngine
                 warnings = new BackupWarnings([.. skippedWarnings.Concat(unread.Items).Take(BackupWarnings.ItemLimit)], skippedWarnings.Count + unread.Total, DiskSnapshotPlan.SkippedEveryRun(skipped));
                 message = Joined(warnings.Summary ?? ResticOutput.LastItemError(result.Stderr) ?? output.LastError ?? ResticCommand.FailureMessage(result), readLiveMessage);
             }
+            else if (result.ExitCode == ResticExitCode.Interrupted)
+            {
+                status = BackupStatus.Incomplete;
+            }
             else
             {
                 status = BackupStatus.Failed;
@@ -521,6 +528,12 @@ public sealed partial class BackupEngine : IBackupEngine
 
         var finishedAt = Environment.Now();
         var durationMs = stopwatch.ElapsedMilliseconds;
+        if (status is BackupStatus.Cancelled or BackupStatus.Failed && isInterrupted?.Invoke() == true)
+        {
+            status = BackupStatus.Incomplete;
+            message = null;
+        }
+
         var endStatus = status;
         var keptWarnings = status == BackupStatus.Warn && warnings is { Total: > 0 } ? warnings : null;
         if (api is { } endApi)

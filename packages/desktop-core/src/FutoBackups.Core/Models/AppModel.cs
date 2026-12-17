@@ -156,6 +156,8 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private CancellationTokenSource? operation;
     private Task? operationTask;
     private bool shuttingDown;
+    private bool settingsPersistenceClosed;
+    private volatile bool shutDownInterrupted;
 
     public AppModel(IBackupEngine? engine, IAccountService account, ConfigStore store, LocalFiles files, IPlatform platform, string? missingHelperText, IReadOnlyList<TimeSpan>? retryDelays = null)
     {
@@ -616,7 +618,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         await previous;
         try
         {
-            if (IsResetting || shuttingDown) return Text.SettingsUnlinking;
+            if (IsResetting || settingsPersistenceClosed) return Text.SettingsUnlinking;
             if (needsProductionSignOut) return Text.ErrorCouldNotRemoveSignIn;
 
             var before = Config;

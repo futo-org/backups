@@ -949,7 +949,7 @@ public sealed partial class AppModel
 
                 try
                 {
-                    record = await engine.BackupAsync(snapshot with { Throttle = Config.Throttle }, activity => platform.Post(() => Show(activity, generation)), supportLog, cancellation);
+                    record = await engine.BackupAsync(snapshot with { Throttle = Config.Throttle }, activity => platform.Post(() => Show(activity, generation)), supportLog, () => shutDownInterrupted, cancellation);
                 }
                 catch (Exception error) when (pending is not null)
                 {
@@ -977,6 +977,12 @@ public sealed partial class AppModel
             }
 
             if (generation != sessionGeneration) return;
+            if (shutDownInterrupted && record.Status is BackupStatus.Incomplete)
+            {
+                RecordInterruptedRun(record.StartedAt, record.FinishedAt, supportLog);
+                return;
+            }
+
             if (retry is not null && KeepsRetrying(snapshot))
             {
                 WaitToRetry(retry, keepsLog ? supportLog : null);
@@ -1008,6 +1014,12 @@ public sealed partial class AppModel
             if (error is EngineException { Error: EngineError.MissingMasterKey })
             {
                 HasMasterKey = false;
+            }
+
+            if (shutDownInterrupted)
+            {
+                RecordInterruptedRun(started, DateTimeOffset.Now, supportLog);
+                return;
             }
 
             var text = Message(error);
@@ -1111,6 +1123,18 @@ public sealed partial class AppModel
         }
     }
 
+    private void RecordInterruptedRun(DateTimeOffset started, DateTimeOffset finished, SupportLog? supportLog)
+    {
+        var interrupted = new RunRecord { StartedAt = started, FinishedAt = finished, Status = BackupStatus.Incomplete };
+        UpdateConfig(config => config with
+        {
+            ActiveRunStartedAt = null,
+            LastRun = interrupted,
+            Runs = RunHistory.Adding(config.Runs, BackupEntry(interrupted, supportLog)),
+        });
+        ShowCompletion(interrupted);
+    }
+
     private void ShowCompletion(RunRecord record)
     {
         var added = record.DataAdded is { } bytes ? string.Format(CultureInfo.CurrentCulture, Text.StatusDataAdded, Format.Bytes(bytes)) : null;
@@ -1151,10 +1175,25 @@ public sealed partial class AppModel
         NotifyOperationChanged();
     }
 
-    public async Task ShutDownAsync()
+    public void MarkShutDownInterrupted() => shutDownInterrupted = true;
+
+    public void BeginShutDown(bool interrupted)
     {
         shuttingDown = true;
+        if (interrupted)
+        {
+            MarkShutDownInterrupted();
+        }
+
         NotifyOperationChanged();
+    }
+
+    public Task ShutDownAsync() => ShutDownAsync(interrupted: false);
+
+    public async Task ShutDownAsync(bool interrupted)
+    {
+        settingsPersistenceClosed = true;
+        BeginShutDown(interrupted);
         try
         {
             await scheduleReport.WaitAsync(TimeSpan.FromSeconds(5));
