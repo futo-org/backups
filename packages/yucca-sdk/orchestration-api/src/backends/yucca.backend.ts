@@ -30,6 +30,7 @@ import type { TrafficCounter } from '../proxy/resticProxy.js';
 import { ResticProxyPool } from '../proxy/resticProxyPool.js';
 import { LoggingRepository } from '../repositories/logging.repository.js';
 import { BackendConfiguration } from '../schema/tables/backend.table.js';
+import { clientHeaders } from '../utils/clientHeaders.js';
 import { CloudSignedOutError, isUnauthorizedError } from '../utils/errors.js';
 import { yuccaWellKnown } from '../wellKnown.js';
 import { Backend } from './backend.js';
@@ -171,7 +172,10 @@ export class YuccaBackend extends Backend {
 
     const { baseUrl, headers } = await this.getRequestOptions();
     // The endpoint ends the session and then redirects the browser to the identity provider; that redirect is meaningless here.
-    const response = await fetch(`${baseUrl}/api/auth/logout`, { headers, redirect: 'manual' });
+    const response = await fetch(`${baseUrl}/api/auth/logout`, {
+      headers: { ...clientHeaders(), ...headers },
+      redirect: 'manual',
+    });
     if (response.status >= 400) {
       throw new Error(`Logout failed with status ${response.status}`);
     }

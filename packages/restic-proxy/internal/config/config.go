@@ -29,6 +29,8 @@ type Config struct {
 
 	EndpointsListen string `env:"RESTIC_PROXY_ENDPOINTS_LISTEN"`
 
+	Headers map[string]string `env:"RESTIC_PROXY_HEADERS"`
+
 	LogLevel  LogLevelNewType  `env:"LOG_LEVEL" envDefault:"info"`
 	LogPretty LogPrettyNewType `env:"LOG_FORMAT" envDefault:"pretty"`
 }

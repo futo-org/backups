@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { YUCCA_WELL_KNOWN } from './const.js';
+import { clientHeaders } from './utils/clientHeaders.js';
 import { evaluateConnectionsMath } from './utils/connectionsMath.js';
 
 const metaConfigSchema = z
@@ -65,7 +66,7 @@ const FETCH_TIMEOUT = 8000;
 class UnknownTopologyCodeError extends Error {}
 
 const fetchValidated = async <T>(url: string, schema: z.ZodType<T>): Promise<T> => {
-  const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
+  const response = await fetch(url, { headers: clientHeaders(), signal: AbortSignal.timeout(FETCH_TIMEOUT) });
   if (!response.ok) {
     throw new Error(`GET ${url} failed with HTTP ${response.status}`);
   }

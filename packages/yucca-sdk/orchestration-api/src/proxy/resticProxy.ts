@@ -4,6 +4,7 @@ import { access, constants } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import { createInterface, Interface } from 'node:readline';
 import { Readable, Writable } from 'node:stream';
+import { clientHeaders } from '../utils/clientHeaders.js';
 
 const RESTIC_PROXY_BIN = 'restic-proxy';
 const RESTIC_PROXY_READY_FD = 3;
@@ -78,6 +79,9 @@ export class ResticProxy {
         RESTIC_PROXY_THROTTLE_BYTES_PER_SEC: String(throttle.bytesPerSec),
         RESTIC_PROXY_THROTTLE_QUIET_HOURS: throttle.quietHours ?? '',
         RESTIC_PROXY_ENDPOINTS_LISTEN: endpointsListen ?? '',
+        RESTIC_PROXY_HEADERS: Object.entries(clientHeaders())
+          .map(([name, value]) => `${name}:${value}`)
+          .join(','),
       },
       stdio: ['ignore', 'inherit', 'inherit', 'pipe'],
     });

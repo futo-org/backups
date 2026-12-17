@@ -17,6 +17,7 @@ import {
 import { Injectable } from '@nestjs/common';
 import type { ChildProcess } from 'node:child_process';
 import { RepositorySnapshotRestoreRequestDto } from '../dto/repository.dto.js';
+import { resticUserAgent } from '../utils/clientHeaders.js';
 import { explainMissingRestic, ResticNotFoundError } from '../utils/errors.js';
 import type { ExcludeScope } from '../utils/exclude.js';
 import { createSampledLogWriter, RetentionPolicy } from '../utils/restic.js';
@@ -27,6 +28,7 @@ import { SupportContextRepository } from './supportContext.repository.js';
 const DEFAULT_WALK_CONCURRENCY = 64;
 
 type Traceable = {
+  httpUserAgent(userAgent: string): unknown;
   verbose(level?: boolean | number): unknown;
   on(event: 'process', listener: (process: ChildProcess) => void): unknown;
 };
@@ -46,6 +48,7 @@ export class ResticRepository {
   }
 
   private traced<T extends Traceable>(command: string, builder: T): T {
+    builder.httpUserAgent(resticUserAgent());
     const session = this.supportContext.current();
     if (session) {
       builder.verbose(session.verbosity);

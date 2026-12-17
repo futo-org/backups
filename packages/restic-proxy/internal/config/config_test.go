@@ -9,7 +9,7 @@ import (
 
 func clearEnv(t *testing.T) {
 	t.Helper()
-	for _, key := range []string{"RESTIC_PROXY_HOST", "RESTIC_PROXY_PORT", "RESTIC_PROXY_WELL_KNOWN", "RESTIC_PROXY_DEFAULT_SESSION_TOKEN", "RESTIC_PROXY_ALLOW_INSECURE_BEHAVIOUR", "LOG_LEVEL", "LOG_FORMAT"} {
+	for _, key := range []string{"RESTIC_PROXY_HOST", "RESTIC_PROXY_PORT", "RESTIC_PROXY_WELL_KNOWN", "RESTIC_PROXY_DEFAULT_SESSION_TOKEN", "RESTIC_PROXY_ALLOW_INSECURE_BEHAVIOUR", "RESTIC_PROXY_HEADERS", "LOG_LEVEL", "LOG_FORMAT"} {
 		t.Setenv(key, "")
 		if err := os.Unsetenv(key); err != nil {
 			t.Fatalf("unset %s: %v", key, err)
@@ -168,5 +168,25 @@ func TestLoadConfig_DefaultSessionTokenListener(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 		})
+	}
+}
+
+func TestLoadConfig_Headers(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("RESTIC_PROXY_HEADERS", "x-sdk-version:1.37.0,x-host-app:immich,x-host-version:2.4.0")
+
+	cfg, err := LoadConfig()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	expected := map[string]string{"x-sdk-version": "1.37.0", "x-host-app": "immich", "x-host-version": "2.4.0"}
+	if len(cfg.Headers) != len(expected) {
+		t.Fatalf("expected %v, got %v", expected, cfg.Headers)
+	}
+	for name, value := range expected {
+		if cfg.Headers[name] != value {
+			t.Errorf("expected %s=%s, got %q", name, value, cfg.Headers[name])
+		}
 	}
 }

@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import { LoggingRepository } from '../repositories/logging.repository.js';
+import { clientHeaders } from './clientHeaders.js';
 
 const gzipAsync = promisify(gzip);
 
@@ -230,6 +231,7 @@ export class SupportLogShipper {
     const response = await fetch(this.endpoint.url, {
       method: 'POST',
       headers: {
+        ...clientHeaders(),
         authorization: `Bearer ${token}`,
         'content-type': 'application/x-ndjson',
         'content-encoding': 'gzip',
