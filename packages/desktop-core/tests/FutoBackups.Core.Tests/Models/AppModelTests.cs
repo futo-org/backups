@@ -19,6 +19,8 @@ public class AppModelTests
 {
     private const string RepositoryId = AppWorld.RepositoryId;
 
+    private static readonly AuthInfo OtherAccount = new("user-2", "Alex", "alex@example.com", "connection-2");
+
     private sealed class RefusingDeleteStore(ISecretStore inner, Action? onDelete = null) : ISecretStore
     {
         public string? Get(SecretKey key) => inner.Get(key);
@@ -1268,6 +1270,301 @@ public class AppModelTests
         Assert.True(model.MissingOnService);
         Assert.Equal(RepositoryId, model.Config.RepositoryId);
         Assert.Equal("This PC's backup is missing", model.Status.Title);
+        Assert.Null(model.Config.AccountId);
+    }
+
+    [Fact]
+    public async Task SigningBackInWithADifferentAccountIsRefusedAndKeepsThisPcsBackup()
+    {
+        var world = new AppWorld(accountId: "user-1");
+        var revoked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Account.Logout = () =>
+        {
+            revoked.TrySetResult();
+            return Task.CompletedTask;
+        };
+        var signedInAccount = world.Account.Me;
+        world.Account.Me = () => Task.FromException<AuthInfo>(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
+        var model = world.Model();
+        await model.StartAsync();
+        Assert.True(model.SessionExpired);
+        world.Account.Me = signedInAccount;
+        world.Account.IssuedToken = "other-token";
+        world.Account.AccountsByToken["other-token"] = OtherAccount;
+
+        await model.StartLoginAsync();
+        await revoked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(new LoginState.Failed(Text.ErrorWrongAccount), model.Login);
+        Assert.Equal(Text.ErrorWrongAccount, model.LastError);
+        Assert.False(model.HasSession);
+        Assert.Null(world.Account.Secrets.Get(SecretKey.AccessToken));
+        Assert.False(model.MissingOnService);
+        Assert.Equal(RepositoryId, model.Config.RepositoryId);
+        Assert.Equal("user-1", model.Config.AccountId);
+        Assert.Equal(StatusAction.SignIn, model.Status.Action);
+        Assert.Equal(["other-token"], world.Account.SignedOutTokens);
+
+        world.Account.IssuedToken = "new-token";
+        await model.StartLoginAsync();
+
+        Assert.IsType<LoginState.Idle>(model.Login);
+        Assert.Null(model.LastError);
+        Assert.True(model.HasSession);
+        Assert.Equal("new-token", world.Account.Secrets.Get(SecretKey.AccessToken));
+        Assert.Equal("user-1", model.Account?.Id);
+        Assert.Equal(["other-token"], world.Account.SignedOutTokens);
+    }
+
+    [Fact]
+    public async Task SigningInAfterSigningOutWithADifferentAccountDoesNotOfferANewBackup()
+    {
+        var world = new AppWorld(accountId: "user-1");
+        var model = await world.SignedInAsync();
+        model.Logout();
+        world.Account.IssuedToken = "other-token";
+        world.Account.AccountsByToken["other-token"] = OtherAccount;
+
+        await model.StartLoginAsync();
+        await Task.Yield();
+
+        Assert.Equal(new LoginState.Failed(Text.ErrorWrongAccount), model.Login);
+        Assert.False(model.HasSession);
+        Assert.Null(model.Account);
+        Assert.Null(model.RecoveryKeyStep);
+        Assert.Equal(0, world.Engine.SetUps);
+        Assert.Null(world.Account.Secrets.Get(SecretKey.AccessToken));
+        Assert.Equal(RepositoryId, model.Config.RepositoryId);
+    }
+
+    [Fact]
+    public async Task SwitchingServerAndBackStillRefusesADifferentAccountForThisPcsBackup()
+    {
+        var world = new AppWorld(accountId: "user-1");
+        var model = await world.SignedInAsync();
+        world.Account.IssuedToken = "other-token";
+        world.Account.AccountsByToken["other-token"] = OtherAccount;
+
+        model.SetServerUrl(new Uri("https://other.example/"));
+        Assert.Null(model.Config.AccountId);
+        await model.StartLoginAsync();
+        Assert.True(model.HasSession);
+        Assert.Equal("user-2", model.Account?.Id);
+        model.SetServerUrl(AppConfig.ProductionServerUrl);
+        Assert.Equal("user-1", model.Config.AccountId);
+        await model.StartLoginAsync();
+
+        Assert.Equal(new LoginState.Failed(Text.ErrorWrongAccount), model.Login);
+        Assert.False(model.HasSession);
+        Assert.Equal(RepositoryId, model.Config.RepositoryId);
+        Assert.Equal("user-1", new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).AccountId);
+    }
+
+    [Fact]
+    public async Task SigningInWithoutAStoredAccountLearnsItFromTheBackupTheServerLists()
+    {
+        var world = new AppWorld();
+        world.Account.Secrets.Delete(SecretKey.AccessToken);
+        var model = world.Model();
+        await model.StartAsync();
+
+        await model.StartLoginAsync();
+
+        Assert.True(model.HasSession);
+        Assert.False(model.MissingOnService);
+        Assert.Equal("user-1", model.Config.AccountId);
+    }
+
+    [Fact]
+    public async Task AnExistingInstallLearnsWhichAccountOwnsItsBackupWhenTheServerListsIt()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+
+        await model.RefreshStorageAsync();
+
+        Assert.Equal("user-1", model.Config.AccountId);
+        Assert.Equal("user-1", new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).AccountId);
+    }
+
+    [Fact]
+    public async Task SettingUpABackupRemembersTheAccountThatOwnsIt()
+    {
+        var world = new AppWorld(withRepository: false);
+        world.Account.Secrets.Delete(SecretKey.AccessToken);
+        world.Account.Repositories = () => new TaskCompletionSource<IReadOnlyList<RemoteRepository>>().Task;
+        world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.Ready(RepositoryId));
+        var model = world.Model();
+        await model.StartAsync();
+
+        await model.StartLoginAsync();
+        await Task.Yield();
+
+        Assert.Equal(RepositoryId, model.Config.RepositoryId);
+        Assert.Equal("user-1", model.Config.AccountId);
+        Assert.Equal("user-1", new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).AccountId);
+    }
+
+    [Fact]
+    public async Task ContinuingABackupRemembersTheAccountThatOwnsIt()
+    {
+        var repository = new RemoteRepository("repo-2", "test-pc", false, "connection-1");
+        var world = new AppWorld(withRepository: false);
+        world.Account.Repositories = () => Task.FromResult<IReadOnlyList<RemoteRepository>>([repository]);
+        world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.ChooseExisting([repository], EngineFixture.MasterKey));
+        world.Engine.KeyOpens = (_, _) => true;
+        var model = world.Model();
+        await model.StartAsync();
+        world.Account.Repositories = () => new TaskCompletionSource<IReadOnlyList<RemoteRepository>>().Task;
+
+        Assert.Null(await model.ChooseRepositoryAsync(repository, [repository]));
+
+        Assert.Equal(repository.Id, model.Config.RepositoryId);
+        Assert.Equal("user-1", model.Config.AccountId);
+        Assert.Equal("user-1", new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).AccountId);
+    }
+
+    [Fact]
+    public async Task SigningInWithADifferentAccountRightAfterSettingUpABackupIsRefused()
+    {
+        var world = new AppWorld(withRepository: false);
+        world.Account.Secrets.Delete(SecretKey.AccessToken);
+        world.Account.Repositories = () => new TaskCompletionSource<IReadOnlyList<RemoteRepository>>().Task;
+        world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.Ready(RepositoryId));
+        var model = world.Model();
+        await model.StartAsync();
+        await model.StartLoginAsync();
+        await Task.Yield();
+        model.Logout();
+        world.Account.Repositories = () => Task.FromResult<IReadOnlyList<RemoteRepository>>([]);
+        world.Account.IssuedToken = "other-token";
+        world.Account.AccountsByToken["other-token"] = OtherAccount;
+
+        await model.StartLoginAsync();
+
+        Assert.Equal(new LoginState.Failed(Text.ErrorWrongAccount), model.Login);
+        Assert.False(model.HasSession);
+        Assert.Equal(RepositoryId, model.Config.RepositoryId);
+        Assert.Equal(1, world.Engine.SetUps);
+    }
+
+    [Fact]
+    public async Task SwitchingServerWhileStorageRefreshesNeverSendsTheTokenToTheNewServer()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        var discovery = new TaskCompletionSource<ServerInfo>();
+        world.Account.Resolve = _ => discovery.Task;
+        var listings = world.Account.RepositoryListings;
+        var refreshing = model.RefreshStorageAsync();
+
+        model.SetServerUrl(new Uri("https://other.example/"));
+        discovery.SetResult(new ServerInfo(new Uri("https://api.example/")));
+        await refreshing;
+
+        Assert.DoesNotContain(world.Account.Clients, client => client.Server == new Uri("https://other.example/") && client.Token is not null);
+        Assert.Equal(listings, world.Account.RepositoryListings);
+    }
+
+    [Fact]
+    public async Task ReconnectingAnUnconfirmedBackupDoesNotMakeAnotherAccountItsOwner()
+    {
+        var world = new AppWorld();
+        world.Account.Secrets.Delete(SecretKey.AccessToken);
+        world.Account.Repositories = () => Task.FromResult<IReadOnlyList<RemoteRepository>>([]);
+        world.Account.IssuedToken = "other-token";
+        world.Account.AccountsByToken["other-token"] = OtherAccount;
+        world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.Ready(RepositoryId));
+        var model = world.Model();
+        await model.StartAsync();
+
+        await model.StartLoginAsync();
+        await Task.Yield();
+
+        Assert.Equal(1, world.Engine.SetUps);
+        Assert.Equal(RepositoryId, model.Config.RepositoryId);
+        Assert.Null(model.Config.AccountId);
+    }
+
+    [Fact]
+    public async Task AListingThatAnswersAfterItsSessionEndedRecordsNoOwner()
+    {
+        var world = new AppWorld();
+        var staleListing = new TaskCompletionSource<IReadOnlyList<RemoteRepository>>();
+        world.Account.Repositories = () => staleListing.Task;
+        var model = await world.SignedInAsync();
+        var rejected = new TaskCompletionSource<IReadOnlyList<Snapshot>>();
+        world.Engine.PendingSnapshots.Enqueue(rejected);
+        var refreshing = model.RefreshSnapshotsAsync();
+        rejected.SetException(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
+        await refreshing;
+        Assert.True(model.SessionExpired);
+        world.Account.Repositories = () => Task.FromResult<IReadOnlyList<RemoteRepository>>([]);
+        world.Account.IssuedToken = "other-token";
+        world.Account.AccountsByToken["other-token"] = OtherAccount;
+        await model.StartLoginAsync();
+        Assert.Equal("user-2", model.Account?.Id);
+
+        staleListing.SetResult([new RemoteRepository(RepositoryId, "test-pc", false, "connection-1")]);
+        await Task.Yield();
+
+        Assert.Null(model.Config.AccountId);
+    }
+
+    [Fact]
+    public async Task AnOwnerLookupThatAnswersWhileAnotherAccountSignsInRecordsNoOwner()
+    {
+        SlowWriteStore? store = null;
+        var world = new AppWorld(inner => store = new SlowWriteStore(inner, false, false));
+        var lookup = new TaskCompletionSource<AuthInfo>();
+        var lookups = 0;
+        world.Account.Me = () => ++lookups == 1 ? Task.FromResult(new AuthInfo("user-1", "Sam", "sam@example.com", "connection-1")) : lookup.Task;
+        var model = await world.SignedInAsync();
+        Assert.Equal(2, lookups);
+        var rejected = new TaskCompletionSource<IReadOnlyList<Snapshot>>();
+        world.Engine.PendingSnapshots.Enqueue(rejected);
+        var refreshing = model.RefreshSnapshotsAsync();
+        rejected.SetException(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
+        await refreshing;
+        Assert.True(model.SessionExpired);
+        world.Account.Repositories = () => Task.FromResult<IReadOnlyList<RemoteRepository>>([]);
+        world.Account.IssuedToken = "other-token";
+        world.Account.AccountsByToken["other-token"] = OtherAccount;
+        var signingIn = model.StartLoginAsync();
+        await store!.Writing.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        lookup.SetResult(new AuthInfo("user-1", "Sam", "sam@example.com", "connection-1"));
+        store.Release.SetResult();
+        await signingIn.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Null(model.Config.AccountId);
+        Assert.Equal("user-2", model.Account?.Id);
+    }
+
+    [Fact]
+    public async Task ASupersededSignInThatAnswersLateDoesNotNameTheOwner()
+    {
+        var world = new AppWorld();
+        world.Account.Secrets.Delete(SecretKey.AccessToken);
+        var model = world.Model();
+        await model.StartAsync();
+        var lateAnswer = new TaskCompletionSource<AuthInfo>();
+        var signedInAccount = world.Account.Me;
+        world.Account.Me = () => lateAnswer.Task;
+        var superseded = model.StartLoginAsync();
+        model.CancelLogin();
+        world.Account.Me = signedInAccount;
+        var listing = new TaskCompletionSource<IReadOnlyList<RemoteRepository>>();
+        world.Account.Repositories = () => listing.Task;
+        var current = model.StartLoginAsync();
+
+        lateAnswer.SetResult(OtherAccount);
+        await superseded;
+        listing.SetResult([new RemoteRepository(RepositoryId, "test-pc", false, "connection-1")]);
+        await current;
+
+        Assert.Equal("user-1", model.Account?.Id);
+        Assert.Equal("user-1", model.Config.AccountId);
     }
 
     [Fact]

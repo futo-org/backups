@@ -12,15 +12,31 @@ public class AppConfigTests
     public void SwitchingServerRemembersTheRepositoryAndRestoresItOnTheWayBack()
     {
         var run = new RunRecord { StartedAt = Noon, Status = BackupStatus.Complete };
-        var original = AppConfig.Defaults("pc", Home, DesktopPlatform.Windows) with { RepositoryId = "repo-1", LastRun = run };
+        var original = AppConfig.Defaults("pc", Home, DesktopPlatform.Windows) with { RepositoryId = "repo-1", AccountId = "user-1", LastRun = run };
 
         var switched = original.SwitchingServer(OtherServer);
         var back = switched.SwitchingServer(AppConfig.ProductionServerUrl);
 
         Assert.Null(switched.RepositoryId);
+        Assert.Null(switched.AccountId);
         Assert.Null(switched.LastRun);
         Assert.Equal("repo-1", back.RepositoryId);
+        Assert.Equal("user-1", back.AccountId);
         Assert.Equal(run, back.LastRun);
+    }
+
+    [Fact]
+    public void EachServerKeepsTheAccountThatOwnsItsBackup()
+    {
+        var production = AppConfig.Defaults("pc", Home, DesktopPlatform.Windows) with { RepositoryId = "repo-1", AccountId = "user-1" };
+
+        var other = production.SwitchingServer(OtherServer) with { RepositoryId = "repo-2", AccountId = "user-2" };
+        var backOnProduction = other.SwitchingServer(AppConfig.ProductionServerUrl);
+        var backOnOther = backOnProduction.SwitchingServer(OtherServer);
+
+        Assert.Equal("user-1", backOnProduction.AccountId);
+        Assert.Equal("repo-2", backOnOther.RepositoryId);
+        Assert.Equal("user-2", backOnOther.AccountId);
     }
 
     [Fact]

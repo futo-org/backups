@@ -634,16 +634,24 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public async Task RefreshStorageAsync()
     {
-        if (!SignedIn || Config.RepositoryId is not { } repositoryId || sessionToken is null) return;
+        if (!SignedIn || Config.RepositoryId is not { } repositoryId || sessionToken is not { } listedWith) return;
+        var serverUrl = Config.ServerUrl;
         var generation = sessionGeneration;
         try
         {
-            var server = await account.ResolveAsync(Config.ServerUrl);
+            var server = await account.ResolveAsync(serverUrl);
+            if (generation != sessionGeneration || Config.RepositoryId != repositoryId) return;
             AutomaticConnections = Core.Engine.BackupEngine.ResolvedConnections(Config with { UploadConnections = null }, server, Environment.ProcessorCount);
-            var client = await account.ClientAsync(Config.ServerUrl, sessionToken);
+            var client = await account.ClientAsync(serverUrl, listedWith);
+            if (generation != sessionGeneration) return;
             var repositories = await client.ListRepositoriesAsync();
             if (generation != sessionGeneration || Config.RepositoryId != repositoryId) return;
             ThisRepository = repositories.FirstOrDefault(repository => repository.Id == repositoryId);
+            if (ThisRepository is not null && Config.AccountId is null)
+            {
+                _ = LearnAccountOwningBackupAsync(client, listedWith, repositoryId);
+            }
+
             if (ThisRepository is { } current && current.Worm != Config.IsWriteOnce)
             {
                 UpdateConfig(config => config with { WriteOnce = current.Worm });
