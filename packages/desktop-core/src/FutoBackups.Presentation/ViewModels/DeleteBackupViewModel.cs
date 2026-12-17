@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
+using FutoBackups.Core;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Strings;
 
@@ -43,6 +44,7 @@ public sealed partial class DeleteBackupViewModel(AppModel model, IBrowser brows
 
     public string? Message => State switch
     {
+        BackupDeletionState.PcStillLinked when LinuxSessionExpired => Text.SettingsDeleteBackupSignInOrClear,
         BackupDeletionState.PcStillLinked { OtherRepositories.Count: 0 } => Text.SettingsDeleteBackupStillLinked,
         BackupDeletionState.PcStillLinked => Text.SettingsDeleteBackupOtherBackups,
         BackupDeletionState.Failed failed => failed.Message,
@@ -76,9 +78,11 @@ public sealed partial class DeleteBackupViewModel(AppModel model, IBrowser brows
     public string SecondaryText => State switch
     {
         BackupDeletionState.ConfirmingInBrowser => Text.SettingsDeleteBackupOpenAgain,
-        BackupDeletionState.PcStillLinked { OtherRepositories.Count: 0 } or BackupDeletionState.Failed => Text.CommonTryAgain,
+        BackupDeletionState.PcStillLinked { OtherRepositories.Count: 0 } or BackupDeletionState.Failed when !LinuxSessionExpired => Text.CommonTryAgain,
         _ => string.Empty,
     };
+
+    private bool LinuxSessionExpired => Model.SessionExpired && Model.Desktop.ConnectionType == DesktopPlatform.Linux.ConnectionType;
 
     public string CloseText => State switch
     {
@@ -112,7 +116,11 @@ public sealed partial class DeleteBackupViewModel(AppModel model, IBrowser brows
                 browser.Open(confirming.Url);
                 break;
             case BackupDeletionState.PcStillLinked or BackupDeletionState.Failed:
-                Model.DismissBackupDeletion();
+                if (Model.Desktop.ConnectionType != DesktopPlatform.Linux.ConnectionType)
+                {
+                    Model.DismissBackupDeletion();
+                }
+
                 Model.StartBackupDeletion();
                 break;
         }

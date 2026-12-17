@@ -18,17 +18,18 @@ using FutoBackups.ResticWrapper;
 namespace FutoBackups.Linux.Tests;
 
 [Collection(nameof(MainLoop))]
-public sealed class SettingsPageTests : IDisposable
+public sealed class SettingsPageTests : IAsyncDisposable
 {
     private readonly string directory = Directory.CreateTempSubdirectory("futo-settings-").FullName;
+    private readonly List<AppModel> models = [];
     private readonly string? temporary = Environment.GetEnvironmentVariable("TMPDIR");
     private readonly Confirmations dialogs = new();
 
     public SettingsPageTests() => Environment.SetEnvironmentVariable("TMPDIR", directory);
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        Environment.SetEnvironmentVariable("TMPDIR", temporary);
+        await MockModelTeardown.ShutDownAsync(models, temporary);
         foreach (var folder in Directory.EnumerateDirectories(directory, "*", SearchOption.AllDirectories))
         {
             File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
@@ -266,11 +267,13 @@ public sealed class SettingsPageTests : IDisposable
 
         combo.Edit(shorter);
         var settled = Raised(settings, nameof(SettingsViewModel.RetentionIndex));
+        var saved = Raised(settings.Model, nameof(AppModel.Status));
         dialogs.Answer(true);
-        await settled;
+        await Task.WhenAll(settled, saved);
 
+        var store = new ConfigStore(Path.Combine(MockServices.Folder, "config.json"));
         Assert.Equal(shorter, combo.Value);
-        Assert.Equal(RetentionPreset.Days15.Retention(), settings.Model.Config.SnapshotRetention);
+        Assert.Equal(RetentionPreset.Days15.Retention(), store.Load("test", directory, DesktopPlatform.Linux).SnapshotRetention);
     }
 
     [Fact]
@@ -330,6 +333,7 @@ public sealed class SettingsPageTests : IDisposable
     private async Task<SettingsViewModel> SettingsAsync(IPlatform platform)
     {
         var model = MockServices.Model(platform);
+        models.Add(model);
         await model.StartAsync();
         var updater = new LinuxUpdater(model);
         return new SettingsViewModel(model, updater, dialogs, new NoBrowser());

@@ -48,6 +48,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
         probe = new MachineProbe(new UPower(system), new NetworkManager(system));
         inhibitor = new SleepInhibitor(new Logind(system));
         helper = new SnapshotHelper(system);
+        OwnerHelper = helper.ConfirmOwnerAsync;
         ComputerName = Bounded(() => new Hostname1(system).ComputerNameAsync(), Environment.MachineName);
         refresher = new CoalescedRead<MachineSnapshot>(ReadAsync, Publish);
         snapshot = ReadMachineAtStartup();
@@ -79,7 +80,13 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
 
     public Func<Uri, Task<bool>> Open { get; set; } = _ => Task.FromResult(true);
 
+    public Func<string, Task<bool>> OwnerHelper { get; set; }
+
+    public Func<Task<bool>>? AskToRevealWithoutOwnerCheck { get; set; }
+
     public event Action? MachineChanged;
+
+    public LinkLaunches Launches { get; } = new();
 
     public bool LaunchAtLogin
     {
@@ -101,7 +108,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
 
     public void StartReportingMachineChanges() => reportsMachineChanges = true;
 
-    public Task<bool> OpenAsync(Uri url) => Open(url);
+    public Task<bool> OpenAsync(Uri url) => Launches.OpenAsync(url, Open);
 
     public void ShowFailureNotification(FailureNotice notice)
     {
@@ -114,7 +121,8 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
 
     public void WithdrawFailureNotifications() => application.WithdrawNotification(FailureNotificationId);
 
-    public Task<OwnerCheck> ConfirmOwnerAsync(string message) => OwnerConfirmation.CheckAsync(helper.ConfirmOwnerAsync, message, BackAtWindowAsync);
+    public Task<OwnerCheck> ConfirmOwnerAsync(string message) =>
+        OwnerConfirmation.CheckAsync(OwnerHelper, message, BackAtWindowAsync, AskOnMainAsync);
 
     public MachineState Machine()
     {
@@ -182,6 +190,25 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
         var back = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         Post(() => host.WhenActiveWithin(OwnerReturnMs, back.SetResult));
         return back.Task;
+    }
+
+    private Task<bool> AskOnMainAsync()
+    {
+        var answered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task RelayAsync()
+        {
+            try
+            {
+                answered.TrySetResult(host.Visible is not null && AskToRevealWithoutOwnerCheck is { } ask && await ask());
+            }
+            catch (Exception error)
+            {
+                answered.TrySetException(error);
+            }
+        }
+
+        Post(() => _ = RelayAsync());
+        return answered.Task;
     }
 
     private MachineSnapshot ReadMachineAtStartup()

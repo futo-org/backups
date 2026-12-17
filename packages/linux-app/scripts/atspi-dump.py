@@ -9,7 +9,7 @@ from gi.repository import Atspi
 
 CONTROLS = {
     getattr(Atspi.Role, name)
-    for name in ("PUSH_BUTTON", "TOGGLE_BUTTON", "CHECK_BOX", "MENU_ITEM", "SLIDER", "ENTRY", "SPIN_BUTTON", "SWITCH", "RADIO_BUTTON", "COMBO_BOX", "LINK")
+    for name in ("PUSH_BUTTON", "TOGGLE_BUTTON", "CHECK_BOX", "MENU_ITEM", "SLIDER", "ENTRY", "PASSWORD_TEXT", "SPIN_BUTTON", "SWITCH", "RADIO_BUTTON", "COMBO_BOX", "LINK")
     if hasattr(Atspi.Role, name)
 }
 

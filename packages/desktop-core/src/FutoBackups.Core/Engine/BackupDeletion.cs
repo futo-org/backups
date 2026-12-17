@@ -185,6 +185,7 @@ public enum LocalResetItem
     Secrets,
     Settings,
     Cache,
+    SupportLogs,
 }
 
 public static class LocalResetItems
@@ -193,13 +194,14 @@ public static class LocalResetItems
     {
         LocalResetItem.Secrets => Text.ResetCredentialManagerItems,
         LocalResetItem.Settings => Text.ResetSettings,
+        LocalResetItem.SupportLogs => Text.ResetSupportLogs,
         _ => Text.ResetCache,
     };
 }
 
 public sealed class PcReset(LocalFiles files, ISecretStore secrets)
 {
-    public async Task<IReadOnlyList<LocalResetItem>> RunAsync(IAccountApi? signingOut = null, StructuredLog? log = null)
+    public async Task<IReadOnlyList<LocalResetItem>> RunAsync(IAccountApi? signingOut = null, StructuredLog? log = null, bool clearLinuxData = false)
     {
         if (signingOut is not null)
         {
@@ -227,7 +229,13 @@ public sealed class PcReset(LocalFiles files, ISecretStore secrets)
             }
         }
 
-        var settingsRemoved = Remove(files.ConfigFile);
+        Func<string, bool> remove = clearLinuxData ? RemoveLinuxPath : Remove;
+        var settingsRemoved = remove(files.ConfigFile);
+        if (clearLinuxData)
+        {
+            settingsRemoved &= remove(files.ConfigFile + ConfigStore.TemporarySuffix);
+        }
+
         var directory = Path.GetDirectoryName(files.ConfigFile)!;
         try
         {
@@ -235,7 +243,7 @@ public sealed class PcReset(LocalFiles files, ISecretStore secrets)
             {
                 foreach (var corrupt in Directory.EnumerateFiles(directory, Path.GetFileName(files.ConfigFile) + ".corrupt-*"))
                 {
-                    settingsRemoved &= Remove(corrupt);
+                    settingsRemoved &= remove(corrupt);
                 }
             }
         }
@@ -249,9 +257,14 @@ public sealed class PcReset(LocalFiles files, ISecretStore secrets)
             failed.Add(LocalResetItem.Settings);
         }
 
-        if (!Remove(files.CacheDirectory))
+        if (!remove(files.CacheDirectory))
         {
             failed.Add(LocalResetItem.Cache);
+        }
+
+        if (clearLinuxData && !remove(files.SupportLogDirectory))
+        {
+            failed.Add(LocalResetItem.SupportLogs);
         }
 
         return failed;
@@ -287,6 +300,31 @@ public sealed class PcReset(LocalFiles files, ISecretStore secrets)
         catch (Exception)
         {
             return !Path.Exists(path);
+        }
+    }
+
+    private static bool RemoveLinuxPath(string path)
+    {
+        try
+        {
+            if (File.GetAttributes(path).HasFlag(FileAttributes.Directory))
+            {
+                Directory.Delete(path, true);
+            }
+            else
+            {
+                File.Delete(path);
+            }
+
+            return true;
+        }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 }

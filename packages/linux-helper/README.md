@@ -100,6 +100,7 @@ StartBackup only fails when the backup cannot run at all, and the app then runs 
 | `org.futo.Backups.Helper1.Error.Busy` | a backup already runs for this user |
 | `org.futo.Backups.Helper1.Error.Unsupported` | kernel without `openat2`, `open_tree` or `mount_setattr`, restic missing, the snapshot journal is unreadable, a bus that does not report the caller's groups or process, or a caller in a sandbox with its own user namespace |
 | `org.futo.Backups.Helper1.Error.Failed` | the namespace could not be built |
+| `org.futo.Backups.Helper1.Error.NoAgent` | polkit wanted to ask the user, but no authentication agent runs in the caller's session |
 
 When StartBackup returns an error, no restic process remains for that request and any slot it reserved is released.
 The helper attempts snapshot cleanup before replying. If removal or a journal update fails, the affected entries
@@ -129,12 +130,13 @@ closes, the helper cancels the job.
 ### `ConfirmOwner(s reason) → b`
 
 polkit action `org.futo.backups.confirm-owner` (`auth_self`, always interactive); `reason`, if not empty, replaces
-polkit's message. Returns false when the user cancels or fails.
+polkit's message. Returns false when the user cancels or fails, and answers `NoAgent` when no polkit authentication
+agent runs in the caller's session, so nobody could be asked.
 
 ### `CleanUp() → u`
 
-polkit action `org.futo.backups.clean-up` (`auth_admin_keep`). Removes snapshots left behind by earlier jobs and
-returns how many it removed.
+polkit action `org.futo.backups.clean-up` (`auth_admin_keep`, `NoAgent` without an authentication agent). Removes
+snapshots left behind by earlier jobs and returns how many it removed.
 
 ## How a backup runs
 

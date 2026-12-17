@@ -25,6 +25,16 @@ public static class MockServices
     public const string SlowSnapshots = "slow-snapshots";
     public const string SnapshotsFail = "snapshots-fail";
     public const string ListingFails = "listing-fails";
+    public const string KeyChangeWaits = "key-change-waits";
+    public const string KeyChangeFails = "key-change-fails";
+    public const string ResetLeavesSecrets = "reset-leaves-secrets";
+    public const string UnlinkWaits = "unlink-waits";
+    public const string DeleteSlow = "delete-slow";
+    public const string DeleteAlreadyGone = "delete-already-gone";
+    public const string DeleteKeepsConnection = "delete-keeps-connection";
+    public const string DeleteConnectionFails = "delete-connection-fails";
+    public const string DeleteTimesOut = "delete-times-out";
+    public const string DeleteSessionExpired = "delete-session-expired";
 
     public static string Folder => Path.Combine(Path.GetTempPath(), "FUTO Backups Mock");
 
@@ -40,7 +50,9 @@ public static class MockServices
 
     internal static bool IsArmed(string trigger) => File.Exists(Path.Combine(Folder, trigger));
 
-    public static AppModel Model(IPlatform platform)
+    public static AppModel Model(IPlatform platform) => Model(platform, usePlatformInteractions: false);
+
+    public static AppModel Model(IPlatform platform, bool usePlatformInteractions)
     {
         var directory = Folder;
         Directory.CreateDirectory(directory);
@@ -48,11 +60,11 @@ public static class MockServices
         var account = new MockAccount(secrets);
         var config = Path.Combine(directory, "config.json");
         var files = new LocalFiles(config, Path.Combine(directory, "Cache"));
-        return new AppModel(new MockEngine(secrets, platform.Home, platform.Desktop, account.RepositoryCreated), account, new ConfigStore(config), files, new MockPlatform(platform), null);
+        return new AppModel(new MockEngine(secrets, platform.Home, platform.Desktop, account.RepositoryCreated), account, new ConfigStore(config), files, new MockPlatform(platform, usePlatformInteractions), null);
     }
 }
 
-internal sealed class MockPlatform(IPlatform platform) : IPlatform
+internal sealed class MockPlatform(IPlatform platform, bool usePlatformInteractions) : IPlatform
 {
     private bool launchAtLogin;
 
@@ -84,13 +96,14 @@ internal sealed class MockPlatform(IPlatform platform) : IPlatform
 
     public void Post(Action action) => platform.Post(action);
 
-    public Task<bool> OpenAsync(Uri url) => Task.FromResult(true);
+    public Task<bool> OpenAsync(Uri url) => usePlatformInteractions ? platform.OpenAsync(url) : Task.FromResult(true);
 
     public void ShowFailureNotification(FailureNotice notice) => platform.ShowFailureNotification(notice);
 
     public void WithdrawFailureNotifications() => platform.WithdrawFailureNotifications();
 
-    public Task<OwnerCheck> ConfirmOwnerAsync(string message) => Task.FromResult(OwnerCheck.Confirmed);
+    public Task<OwnerCheck> ConfirmOwnerAsync(string message) =>
+        usePlatformInteractions ? platform.ConfirmOwnerAsync(message) : Task.FromResult(OwnerCheck.Confirmed);
 
     public MachineState Machine() => platform.Machine();
 
@@ -126,7 +139,8 @@ internal sealed class MockAccount(ISecretStore secrets) : IAccountService, IAcco
 
     public Task<AuthInfo> MeAsync(CancellationToken cancellation = default) => Task.FromResult(new AuthInfo("mock-user", "Sam", "sam@example.com", "mock-connection", new Dictionary<string, bool> { [AuthInfo.SupportLogStreaming] = true }));
 
-    public Task LogoutAsync(CancellationToken cancellation = default) => Task.CompletedTask;
+    public Task LogoutAsync(CancellationToken cancellation = default) =>
+        MockServices.Fired(MockServices.UnlinkWaits) ? Task.Delay(TimeSpan.FromSeconds(6), cancellation) : Task.CompletedTask;
 
     private (string Id, DateTimeOffset At)? deletion;
     private string name = Environment.MachineName;
@@ -140,7 +154,10 @@ internal sealed class MockAccount(ISecretStore secrets) : IAccountService, IAcco
         {
             new RemoteRepository(MockEngine.RepositoryId, name, worm && (wormOffAt is not { } off || DateTimeOffset.Now < off), "mock-connection", "windows", 48_213_000_000),
             new RemoteRepository("mock-laptop", "sam-laptop", false, "mock-laptop-connection", "windows", 112_000_000_000),
-        }.Where(repository => deletion is not { } pending || DateTimeOffset.Now < pending.At || repository.Id != pending.Id).ToList());
+            new RemoteRepository("mock-old-desktop", "old-desktop", false, "mock-connection", "linux", 31_000_000_000),
+        }.Where(repository => repository.Id != "mock-old-desktop" || MockServices.IsArmed(MockServices.DeleteKeepsConnection))
+            .Where(repository => repository.Id != MockEngine.RepositoryId || !MockServices.IsArmed(MockServices.DeleteAlreadyGone))
+            .Where(repository => deletion is not { } pending || DateTimeOffset.Now < pending.At || repository.Id != pending.Id).ToList());
 
     public Task<RemoteRepository> UpdateRepositoryAsync(string repositoryId, string? name = null, bool? worm = null, CancellationToken cancellation = default)
     {
@@ -154,19 +171,32 @@ internal sealed class MockAccount(ISecretStore secrets) : IAccountService, IAcco
         return Task.FromResult(new RemoteRepository(repositoryId, this.name, this.worm, "mock-connection", "windows"));
     }
 
-    public Task<Uri> CreateTicketAsync(string action, string repositoryId, CancellationToken cancellation = default)
+    public async Task<Uri> CreateTicketAsync(string action, string repositoryId, CancellationToken cancellation = default)
     {
         if (action == TicketActions.DisableWriteOnce)
         {
             wormOffAt = DateTimeOffset.Now.AddSeconds(20);
-            return Task.FromResult(new Uri("https://futo.cloud/disable-write-once"));
+            return new Uri("https://futo.cloud/disable-write-once");
         }
 
+        await SlowDeletionAsync(cancellation);
+        if (MockServices.Fired(MockServices.DeleteTimesOut)) throw new BackupDeletionException(BackupDeletionError.TimedOut);
+        if (MockServices.Fired(MockServices.DeleteSessionExpired)) throw new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null);
         deletion = (repositoryId, DateTimeOffset.Now.AddSeconds(20));
-        return Task.FromResult(new Uri("https://futo.cloud/delete"));
+        return new Uri("https://futo.cloud/delete");
     }
 
-    public Task DeleteConnectionAsync(string id, CancellationToken cancellation = default) => Task.CompletedTask;
+    public async Task DeleteConnectionAsync(string id, CancellationToken cancellation = default)
+    {
+        await SlowDeletionAsync(cancellation);
+        if (MockServices.IsArmed(MockServices.DeleteKeepsConnection) || MockServices.Fired(MockServices.DeleteConnectionFails))
+        {
+            throw new YuccaApiException("Bad Request", 400, "{\"message\":\"The connection still has repositories.\"}", new Dictionary<string, IEnumerable<string>>(), null);
+        }
+    }
+
+    private static Task SlowDeletionAsync(CancellationToken cancellation) =>
+        MockServices.IsArmed(MockServices.DeleteSlow) ? Task.Delay(TimeSpan.FromSeconds(10), cancellation) : Task.CompletedTask;
 
     public Task<SupportSession> CreateSupportSessionAsync(string jobId, string jobName, bool includesPaths, string clientVersion, CancellationToken cancellation = default) =>
         Task.FromResult(new SupportSession("7f3c2a9e-mock", "mock-token", "https://logs.futo.cloud/batches", DateTimeOffset.Now.AddHours(1)));
@@ -364,7 +394,8 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
 
     public async Task<KeyRotationOutcome> ChangeMasterKeyAsync(string input, AppConfig config, CancellationToken cancellation = default)
     {
-        await Task.Delay(2000, cancellation);
+        await Task.Delay(MockServices.Fired(MockServices.KeyChangeWaits) ? 12_000 : 2000, cancellation);
+        if (MockServices.Fired(MockServices.KeyChangeFails)) throw new KeyRotationException(KeyRotationError.NewKeyRejected);
         ImportMasterKey(input);
         return ++keyChanges % 2 == 0 ? KeyRotationOutcome.OldKeyRemovalPending : KeyRotationOutcome.Complete;
     }
@@ -409,7 +440,11 @@ internal sealed class MockSecretStore : ISecretStore
 
     public void Set(SecretKey key, string value) => values[key] = value;
 
-    public void Delete(SecretKey key) => values.TryRemove(key, out _);
+    public void Delete(SecretKey key)
+    {
+        if (MockServices.Fired(MockServices.ResetLeavesSecrets)) throw new IOException("The mock keyring refused to delete a secret");
+        values.TryRemove(key, out _);
+    }
 
     public string FailureMessage(Exception error) => error.Message;
 }

@@ -19,6 +19,7 @@ use crate::constants::{
 };
 use crate::engine::{Engine, Launched, Request, StartError};
 use crate::namespace::{self, Credentials};
+use crate::polkit::Verdict;
 use crate::wire::{self, FinishedFolder, ProbeFolder};
 use crate::{polkit, users, validate};
 
@@ -32,6 +33,7 @@ pub enum HelperError {
     Busy(String),
     Unsupported(String),
     Failed(String),
+    NoAgent(String),
 }
 
 impl From<StartError> for HelperError {
@@ -255,11 +257,15 @@ async fn require(
     interactive: bool,
     details: HashMap<&str, &str>,
 ) -> Result<(), HelperError> {
-    if polkit::authorized(connection, &caller.name, action, interactive, details).await? {
-        Ok(())
-    } else {
-        Err(HelperError::AccessDenied(format!("not authorized for {action}")))
+    match polkit::authorized(connection, &caller.name, action, interactive, details).await? {
+        Verdict::Authorized => Ok(()),
+        Verdict::NotAuthorized => Err(HelperError::AccessDenied(format!("not authorized for {action}"))),
+        Verdict::NoAgent => Err(no_agent()),
     }
+}
+
+fn no_agent() -> HelperError {
+    HelperError::NoAgent("no polkit authentication agent is running for the caller's session".into())
 }
 
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, HelperError> {
@@ -381,7 +387,11 @@ impl Helper {
         let caller = caller(connection, &header).await?;
         let details =
             if reason.is_empty() { HashMap::new() } else { HashMap::from([("polkit.message", reason.as_str())]) };
-        Ok(polkit::authorized(connection, &caller.name, ACTION_CONFIRM_OWNER, true, details).await?)
+        match polkit::authorized(connection, &caller.name, ACTION_CONFIRM_OWNER, true, details).await? {
+            Verdict::Authorized => Ok(true),
+            Verdict::NotAuthorized => Ok(false),
+            Verdict::NoAgent => Err(no_agent()),
+        }
     }
 
     async fn clean_up(
@@ -647,5 +657,12 @@ mod tests {
         let notified = cancel.notified();
         tokio::pin!(notified);
         assert!(notified.as_mut().enable());
+    }
+
+    #[test]
+    fn a_missing_authentication_agent_has_an_error_of_its_own() {
+        let error = no_agent();
+        assert_eq!(error.name().as_str(), "org.futo.Backups.Helper1.Error.NoAgent");
+        assert!(error.description().is_some_and(|text| text.contains("authentication agent")));
     }
 }

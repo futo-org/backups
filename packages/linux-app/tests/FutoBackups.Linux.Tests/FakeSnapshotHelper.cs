@@ -57,6 +57,8 @@ public sealed class FakeSnapshotHelper : IPathMethodHandler
 
     public string? ConfirmError { get; init; }
 
+    public bool KnowsConfirmOwner { get; init; } = true;
+
     public List<ReceivedDirectory> Probed { get; } = [];
 
     public List<ReceivedDirectory> Folders { get; } = [];
@@ -179,6 +181,9 @@ public sealed class FakeSnapshotHelper : IPathMethodHandler
                     }
                 }
 
+                break;
+            case "ConfirmOwner" when !KnowsConfirmOwner:
+                context.ReplyUnknownMethodError();
                 break;
             case "ConfirmOwner":
                 ConfirmReasons.Add(request.GetBodyReader().ReadString());

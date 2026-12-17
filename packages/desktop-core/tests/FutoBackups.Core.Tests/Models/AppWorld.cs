@@ -236,7 +236,9 @@ internal sealed class FakeAccount(ISecretStore secrets) : IAccountService, IAcco
         return Task.FromResult(new Uri("https://futo.cloud/ticket"));
     }
 
-    public Task DeleteConnectionAsync(string id, CancellationToken cancellation = default) => throw new NotSupportedException();
+    public Func<CancellationToken, Task> DeleteConnection { get; set; } = _ => throw new NotSupportedException();
+
+    public Task DeleteConnectionAsync(string id, CancellationToken cancellation = default) => DeleteConnection(cancellation);
 
     public List<string> SupportBatches { get; } = [];
 

@@ -28,6 +28,7 @@ public sealed partial class MockDriver : IDisposable
         this.services = services;
         this.window = window;
         this.app = app;
+        UseMockPlatform();
         Add(application, "debug-goto", Goto);
         Add(application, "debug-flow", Flow);
         Add(application, "debug-dialog", Dialog);
@@ -175,6 +176,9 @@ public sealed partial class MockDriver : IDisposable
             case "restore" when LatestSnapshot() is { } latest:
                 Execute(window.ShownHistory!.History.RestoreCommand, latest);
                 break;
+            default:
+                DestructiveDialog(name);
+                break;
         }
     }
 
@@ -283,6 +287,9 @@ public sealed partial class MockDriver : IDisposable
                     await Task.Yield();
                     throw new InvalidOperationException("A mock failure in an async command");
                 }));
+                break;
+            default:
+                DestructiveState(name, argument);
                 break;
         }
     }

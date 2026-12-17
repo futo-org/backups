@@ -30,16 +30,13 @@ public static class HelpGroup
         open.SetDropdownTooltip(Text.SettingsHelp);
         open.SetMenuModel(menu);
         open.SetValign(Gtk.Align.Center);
-        void Clicked(Adw.SplitButton sender, EventArgs args)
+        bindings.Signal<Adw.SplitButton>(handler => open.OnClicked += handler, handler => open.OnClicked -= handler, (_, _) =>
         {
             if (settings.OpenHelpCommand.CanExecute(null))
             {
                 settings.OpenHelpCommand.Execute(null);
             }
-        }
-
-        open.OnClicked += Clicked;
-        bindings.OnDispose(() => open.OnClicked -= Clicked);
+        });
 
         var help = Rows.Action(Text.CommonAppHelp, Text.SettingsHelpHint);
         help.AddSuffix(open);

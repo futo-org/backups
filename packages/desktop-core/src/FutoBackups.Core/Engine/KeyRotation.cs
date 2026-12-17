@@ -15,12 +15,14 @@ public enum KeyRotationError
     NewKeyRejected,
     PasswordFileFailed,
     PendingRotationUnreadable,
+    RecoveryPending,
 }
 
 public sealed class KeyRotationException(KeyRotationError error) : Exception(error switch
 {
     KeyRotationError.NewKeyRejected => Text.ErrorRotationNewKeyRejected,
     KeyRotationError.PasswordFileFailed => Text.ErrorRotationPasswordFileFailed,
+    KeyRotationError.RecoveryPending => Text.ErrorKeyChangeRecoveryPending,
     _ => Text.ErrorRotationKeyUnreadable,
 })
 {
@@ -107,6 +109,10 @@ public sealed partial class BackupEngine
                 {
                     await CompletePendingKeyRotationAsync(config, token, cancellation);
                 }
+                catch (Exception) when (Environment.Platform.ConnectionType == DesktopPlatform.Linux.ConnectionType)
+                {
+                    throw new KeyRotationException(KeyRotationError.RecoveryPending);
+                }
                 catch (Exception)
                 {
                 }
@@ -126,7 +132,7 @@ public sealed partial class BackupEngine
         var api = Environment.MakeApi(server.ApiRoot, token);
         try
         {
-            var completed = await CompletePendingKeyRotationAsync(config, token, cancellation);
+            var completed = await CompletePendingKeyRotationAsync(config, token, cancellation, resumeStaged: Environment.Platform.ConnectionType == DesktopPlatform.Linux.ConnectionType);
             if (!completed) return false;
         }
         catch (Exception error)
@@ -141,7 +147,7 @@ public sealed partial class BackupEngine
 
     public bool HasPendingKeyRotation => Environment.Secrets.Get(SecretKey.PendingKeyRotation) is not null;
 
-    private async Task<bool> CompletePendingKeyRotationAsync(AppConfig config, string token, CancellationToken cancellation)
+    private async Task<bool> CompletePendingKeyRotationAsync(AppConfig config, string token, CancellationToken cancellation, bool resumeStaged = false)
     {
         if (LoadPendingKeyRotation() is not { } pending) return false;
         var stored = Environment.Secrets.Get(SecretKey.MasterKey);
@@ -154,26 +160,14 @@ public sealed partial class BackupEngine
 
         if (pending.Staged && stored != pending.NewMasterKey)
         {
-            string? addedKeyId;
-            await using (var newSession = await StartSessionAsync(config, pending.RepositoryId, pending.NewMasterKey, token, cancellation))
+            if (!resumeStaged)
             {
-                var listed = await Restic.RunAsync(ResticCommand.KeyList(newSession.Context), null, cancellation);
-                if (listed.ExitCode != ResticExitCode.WrongPassword)
-                {
-                    RequireSuccess(listed);
-                }
-
-                addedKeyId = listed.ExitCode == ResticExitCode.WrongPassword ? null : ResticOutput.ParseKeys(listed.Stdout).FirstOrDefault(key => key.Current)?.Id;
+                await RollBackStagedRotationAsync(config, pending, token, cancellation);
+                return false;
             }
 
-            if (addedKeyId is not null && addedKeyId != pending.OldKeyId)
-            {
-                await using var oldSession = await StartSessionAsync(config, pending.RepositoryId, pending.PreviousMasterKey, token, cancellation);
-                await RemoveKeyAsync(addedKeyId, oldSession.Context, cancellation);
-            }
-
-            Environment.Secrets.Delete(SecretKey.PendingKeyRotation);
-            return false;
+            await ResumeStagedRotationAsync(config, pending, token, cancellation);
+            stored = pending.NewMasterKey;
         }
 
         if (stored != pending.NewMasterKey)
@@ -188,6 +182,49 @@ public sealed partial class BackupEngine
 
         Environment.Secrets.Delete(SecretKey.PendingKeyRotation);
         return true;
+    }
+
+    private async Task RollBackStagedRotationAsync(AppConfig config, PendingKeyRotation pending, string token, CancellationToken cancellation)
+    {
+        string? addedKeyId;
+        await using (var newSession = await StartSessionAsync(config, pending.RepositoryId, pending.NewMasterKey, token, cancellation))
+        {
+            var listed = await Restic.RunAsync(ResticCommand.KeyList(newSession.Context), null, cancellation);
+            if (listed.ExitCode != ResticExitCode.WrongPassword)
+            {
+                RequireSuccess(listed);
+            }
+
+            addedKeyId = listed.ExitCode == ResticExitCode.WrongPassword ? null : ResticOutput.ParseKeys(listed.Stdout).FirstOrDefault(key => key.Current)?.Id;
+        }
+
+        if (addedKeyId is not null && addedKeyId != pending.OldKeyId)
+        {
+            await using var oldSession = await StartSessionAsync(config, pending.RepositoryId, pending.PreviousMasterKey, token, cancellation);
+            await RemoveKeyAsync(addedKeyId, oldSession.Context, cancellation);
+        }
+
+        Environment.Secrets.Delete(SecretKey.PendingKeyRotation);
+    }
+
+    private async Task ResumeStagedRotationAsync(AppConfig config, PendingKeyRotation pending, string token, CancellationToken cancellation)
+    {
+        await using var newSession = await StartSessionAsync(config, pending.RepositoryId, pending.NewMasterKey, token, cancellation);
+        try
+        {
+            await VerifyOpensAsync(newSession.Context, cancellation);
+        }
+        catch (KeyRotationException error) when (error.Error == KeyRotationError.NewKeyRejected)
+        {
+            await using (var oldSession = await StartSessionAsync(config, pending.RepositoryId, pending.PreviousMasterKey, token, cancellation))
+            {
+                await AddKeyAsync(oldSession.Context, RepositoryKeys.Password(pending.NewMasterKey, pending.RepositoryId), cancellation);
+            }
+
+            await VerifyOpensAsync(newSession.Context, cancellation);
+        }
+
+        Commit(pending);
     }
 
     private PendingKeyRotation? LoadPendingKeyRotation()

@@ -8,6 +8,8 @@ namespace FutoBackups.Core.State;
 
 public sealed class ConfigStore(string filePath)
 {
+    internal const string TemporarySuffix = ".tmp";
+
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -46,7 +48,7 @@ public sealed class ConfigStore(string filePath)
     public void Save(AppConfig config)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-        var temporary = FilePath + ".tmp";
+        var temporary = FilePath + TemporarySuffix;
         File.WriteAllText(temporary, JsonSerializer.Serialize(config, ConfigType));
         File.Move(temporary, FilePath, true);
     }

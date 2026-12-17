@@ -17,11 +17,14 @@ public static class SecurityGroup
     public const string ShowKeyButton = "settings-show-recovery-key";
     public const string RevealedKeyRow = "settings-revealed-key";
     public const string KeyringFileRow = "settings-keyring-file";
+    public const string ChangeKeyRow = "settings-change-recovery-key";
 
     public static readonly Uri KeyringHelp = new(Links.Help, "/help/troubleshooting#keyring");
 
     public static string KeyringFileHint(string secretsFile, string home) =>
         string.Format(CultureInfo.CurrentCulture, Text.SettingsKeyringFileHint, Format.AbbreviatedPath(secretsFile, home, PathStyle.Unix));
+
+    public static string ChangeKeyHint(string? helperVersion) => helperVersion is null ? Text.SettingsChangeKeyNoHelper : string.Empty;
 
     public static Adw.PreferencesGroup Create(SettingsContext context, RecoveryKeyCardViewModel revealed, string secretsFile)
     {
@@ -69,6 +72,20 @@ public static class SecurityGroup
         bindings.OnDispose(() => settings.RevealRecoveryKeyCommand.CanExecuteChanged -= CanExecuteChanged);
         bindings.On(settings, nameof(SettingsViewModel.IsKeyRevealed), Settled);
 
+        var changeKey = Rows.Action(Text.KeyChangeRecoveryKey);
+        changeKey.SetName(ChangeKeyRow);
+        var refreshChangeKey = context.Activates(changeKey, settings.ChangeRecoveryKeyCommand,
+            () => settings.CanChangeRecoveryKey && services.HelperVersion is not null, settings, [nameof(SettingsViewModel.CanChangeRecoveryKey)], opensDialog: true);
+        void HelperChanged()
+        {
+            changeKey.SetSubtitle(ChangeKeyHint(services.HelperVersion));
+            refreshChangeKey();
+        }
+
+        HelperChanged();
+        services.HelperVersionChanged += HelperChanged;
+        bindings.OnDispose(() => services.HelperVersionChanged -= HelperChanged);
+
         var keyringFile = Rows.Action(Text.SettingsKeyringFileTitle, KeyringFileHint(secretsFile, settings.Model.Home));
         keyringFile.SetName(KeyringFileRow);
         keyringFile.SetSubtitleSelectable(true);
@@ -83,6 +100,7 @@ public static class SecurityGroup
 
         group.Add(recoveryKey);
         group.Add(keyRow);
+        group.Add(changeKey);
         group.Add(keyringFile);
         return group;
     }

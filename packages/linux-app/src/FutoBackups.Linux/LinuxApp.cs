@@ -188,7 +188,7 @@ public sealed class LinuxApp : IDisposable
         AppModel model;
         if (mock)
         {
-            model = MockServices.Model(platform);
+            model = MockServices.Model(platform, usePlatformInteractions: true);
         }
         else
         {
@@ -202,6 +202,7 @@ public sealed class LinuxApp : IDisposable
         services.Dialogs.ShowAbout = ShowAbout;
         services.Dialogs.ShowExclusions = () => ExclusionListDialog.ShowAsync(services);
         services.Dialogs.Browse = snapshot => SnapshotBrowserDialog.ShowAsync(services, snapshot);
+        WireDestructiveFlows(services);
         window = new MainWindow(application, services);
         host.Window = window.Window;
         host.Show = ShowWindow;
@@ -219,7 +220,18 @@ public sealed class LinuxApp : IDisposable
             _ = Guard.Task(StartAsync(model, secrets));
         }
 
-        _ = Guard.Task(ReadHelperVersionAsync(services));
+        if (!mock)
+        {
+            _ = Guard.Task(ReadHelperVersionAsync(services));
+        }
+    }
+
+    private static void WireDestructiveFlows(AppServices services)
+    {
+        services.Dialogs.ShowChangeRecoveryKey = () => ChangeRecoveryKeyDialog.ShowAsync(services);
+        services.Dialogs.ShowUnlink = () => UnlinkDialog.ShowAsync(services);
+        services.Dialogs.ShowDeleteBackup = () => DeleteBackupDialog.ShowAsync(services);
+        services.Platform.AskToRevealWithoutOwnerCheck = () => OwnerCheckAlert.AskAsync(services.Dialogs, services.SecretStorage);
     }
 
     private async Task StartAsync(AppModel model, LinuxSecretStore? secrets)
@@ -306,6 +318,8 @@ public sealed class LinuxApp : IDisposable
             scheduler = 0;
         }
 
+        services.Model.CancelBackupDeletion();
+        await LocalReset.SettledAsync(services.Model);
         window.Window.SetVisible(false);
         if (services.Tray is { } tray)
         {

@@ -20,6 +20,7 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
     public const string BusyError = ErrorPrefix + "Busy";
     public const string UnsupportedError = ErrorPrefix + "Unsupported";
     public const string FailedError = ErrorPrefix + "Failed";
+    public const string NoAgentError = ErrorPrefix + "NoAgent";
     public const int MaxDescriptorsPerCall = 16;
     public const int MaxDirectoriesPerBackup = MaxDescriptorsPerCall - 2;
 

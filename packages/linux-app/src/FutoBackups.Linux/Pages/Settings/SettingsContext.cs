@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Windows.Input;
 
+using CommunityToolkit.Mvvm.Input;
+
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Binding;
 using FutoBackups.Linux.Widgets;
@@ -107,18 +109,14 @@ public sealed class SettingsContext(AppServices services, SettingsViewModel sett
         bindings.CssClass(entry, "error", setting, nameof(TextSetting.HasError), () => setting.HasError);
         OnEnter(entry, () => SettingsDrafts.CommitAsync(setting));
         var focus = Gtk.EventControllerFocus.New();
-        void Left(Gtk.EventControllerFocus sender, EventArgs args) => _ = Guard.Task(SettingsDrafts.CommitAsync(setting));
-        focus.OnLeave += Left;
+        bindings.Signal<Gtk.EventControllerFocus>(handler => focus.OnLeave += handler, handler => focus.OnLeave -= handler, (_, _) => _ = Guard.Task(SettingsDrafts.CommitAsync(setting)));
         entry.AddController(focus);
-        bindings.OnDispose(() => focus.OnLeave -= Left);
         ToastWhenSaved(entry, setting, nameof(TextSetting.IsSaved), () => setting.IsSaved);
     }
 
     public void OnEnter(Gtk.Entry entry, Func<Task> commit)
     {
-        void Activated(Gtk.Entry sender, EventArgs args) => _ = Guard.Task(commit());
-        entry.OnActivate += Activated;
-        bindings.OnDispose(() => entry.OnActivate -= Activated);
+        bindings.Signal<Gtk.Entry>(handler => entry.OnActivate += handler, handler => entry.OnActivate -= handler, (_, _) => _ = Guard.Task(commit()));
     }
 
     public void Message(MessageRow row, INotifyPropertyChanged source, string property, Func<string?> error) =>
@@ -142,11 +140,12 @@ public sealed class SettingsContext(AppServices services, SettingsViewModel sett
         });
     }
 
-    public void Activates(Adw.ActionRow row, ICommand command, Func<bool>? extra = null, INotifyPropertyChanged? source = null, string[]? names = null)
+    public Action Activates(Adw.ActionRow row, ICommand command, Func<bool>? extra = null, INotifyPropertyChanged? source = null, string[]? names = null, bool opensDialog = false)
     {
         row.SetActivatable(true);
         row.AddSuffix(Decoration(LinuxIcons.Next));
-        void Refresh() => row.SetSensitive(command.CanExecute(null) && (extra?.Invoke() ?? true));
+        bool Available() => extra?.Invoke() ?? true;
+        void Refresh() => row.SetSensitive(Available() && (command.CanExecute(null) || (opensDialog && command is IAsyncRelayCommand { IsRunning: true })));
         void CanExecuteChanged(object? sender, EventArgs args) => Refresh();
         command.CanExecuteChanged += CanExecuteChanged;
         bindings.OnDispose(() => command.CanExecuteChanged -= CanExecuteChanged);
@@ -159,15 +158,13 @@ public sealed class SettingsContext(AppServices services, SettingsViewModel sett
             Refresh();
         }
 
-        void Activated(Adw.ActionRow sender, EventArgs args)
+        bindings.Signal<Adw.ActionRow>(handler => row.OnActivated += handler, handler => row.OnActivated -= handler, (_, _) =>
         {
-            if (command.CanExecute(null))
+            if (Available() && command.CanExecute(null))
             {
                 command.Execute(null);
             }
-        }
-
-        row.OnActivated += Activated;
-        bindings.OnDispose(() => row.OnActivated -= Activated);
+        });
+        return Refresh;
     }
 }
