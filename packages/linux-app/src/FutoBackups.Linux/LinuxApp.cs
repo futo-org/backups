@@ -35,6 +35,7 @@ public sealed class LinuxApp : IDisposable
     private Actions? actions;
     private MockDriver? driver;
     private uint scheduler;
+    private bool confirmingQuit;
     private bool quitting;
     private bool failedToStart;
 
@@ -105,28 +106,25 @@ public sealed class LinuxApp : IDisposable
         ShortcutsDialog.Present(services.Dialogs);
     }
 
-    public void RequestQuit()
+    public void RequestQuit() => _ = Guard.Task(ConfirmQuitAsync());
+
+    public void QuitApp() => _ = Guard.Task(QuitAppAsync(saveDrafts: true));
+
+    public static async Task<bool> MayQuitAsync(Task saving, Func<IReadOnlyList<string>> unsaved, Func<Task<bool>> quitAnyway, TimeSpan limit)
     {
-        if (services is null) return;
-        if (services.Status.ShowsCancelAction)
+        try
         {
-            ShowWindow();
-            _ = Guard.Task(QuitAfterConfirmingAsync(services.Dialogs, services.Status.IsRestoring));
+            await saving.WaitAsync(limit);
         }
-        else if (services.Model.Activity == ActivityPhase.ChangingRecoveryKey)
+        catch (TimeoutException)
         {
-            ShowWindow();
-            _ = Guard.Task(Alerts.NoticeAsync(services.Dialogs, Text.CommonAppName, Text.ErrorKeyChangeRunning, Text.CommonClose));
+            Log.Warn("checking for unsaved settings before the server confirmed a settings change");
         }
-        else
-        {
-            QuitApp();
-        }
+
+        return unsaved().Count == 0 || await quitAnyway();
     }
 
-    public void QuitApp() => _ = Guard.Task(QuitAppAsync());
-
-    public static async Task ShutDownAfterSavingAsync(Task saving, Func<Task> shutDown, TimeSpan limit)
+    public static async Task ShutDownAfterSavingAsync(Task saving, Func<IReadOnlyList<string>> unsaved, Func<Task> shutDown, TimeSpan limit)
     {
         try
         {
@@ -138,9 +136,16 @@ public sealed class LinuxApp : IDisposable
         }
         finally
         {
+            if (UnsavedWarning(unsaved()) is { } warning)
+            {
+                Log.Warn(warning);
+            }
+
             await shutDown();
         }
     }
+
+    public static string? UnsavedWarning(IReadOnlyList<string> unsaved) => unsaved.Count == 0 ? null : $"quitting without saving the {string.Join(", ", unsaved)}";
 
     public void Dispose()
     {
@@ -307,15 +312,42 @@ public sealed class LinuxApp : IDisposable
         return false;
     }
 
-    private async Task QuitAfterConfirmingAsync(LinuxDialogs dialogs, bool restoring)
+    private async Task ConfirmQuitAsync()
     {
-        if (await Alerts.QuitWhileRunningAsync(dialogs, restoring))
+        if (quitting || confirmingQuit || services is not { } current || window is not { } shown) return;
+        confirmingQuit = true;
+        try
         {
-            QuitApp();
+            var quit = await MayQuitAsync(shown.CommitDraftsAsync(), shown.UnsavedSettings, () =>
+            {
+                if (quitting) return Task.FromResult(false);
+                ShowWindow();
+                shown.RevealPage(MainWindow.Settings);
+                return Alerts.QuitWithUnsavedSettingsAsync(current.Dialogs);
+            }, DraftSaveLimit);
+            if (!quit || quitting) return;
+
+            if (current.Status.ShowsCancelAction)
+            {
+                ShowWindow();
+                if (!await Alerts.QuitWhileRunningAsync(current.Dialogs, current.Status.IsRestoring)) return;
+            }
+            else if (current.Model.Activity == ActivityPhase.ChangingRecoveryKey)
+            {
+                ShowWindow();
+                await Alerts.NoticeAsync(current.Dialogs, Text.CommonAppName, Text.ErrorKeyChangeRunning, Text.CommonClose);
+                return;
+            }
+
+            await QuitAppAsync(saveDrafts: false);
+        }
+        finally
+        {
+            confirmingQuit = false;
         }
     }
 
-    private async Task QuitAppAsync()
+    private async Task QuitAppAsync(bool saveDrafts)
     {
         if (quitting || services is null || window is null) return;
         quitting = true;
@@ -335,7 +367,7 @@ public sealed class LinuxApp : IDisposable
 
         try
         {
-            await ShutDownAfterSavingAsync(window.SaveDraftsAsync(), services.Model.ShutDownAsync, DraftSaveLimit);
+            await ShutDownAfterSavingAsync(saveDrafts ? window.SaveDraftsAsync() : Task.CompletedTask, window.UnsavedSettings, services.Model.ShutDownAsync, DraftSaveLimit);
         }
         finally
         {

@@ -190,14 +190,14 @@ public sealed partial class SettingsViewModel : ModelViewModel
         set
         {
             if (Model.Config.IsWriteOnce || value < 0 || value == RetentionIndex) return;
-            editingCustomRetention = value == RetentionPresets.All.Length;
-            if (editingCustomRetention)
+            if (value == RetentionPresets.All.Length)
             {
+                editingCustomRetention = true;
                 NotifyChanges();
                 return;
             }
 
-            _ = RequestRetentionAsync(RetentionPresets.All[value].Retention());
+            _ = ChoosePresetAsync(RetentionPresets.All[value].Retention());
         }
     }
 
@@ -348,7 +348,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
         if (Model.Config.SnapshotRetention != loadedRetention)
         {
             loadedRetention = Model.Config.SnapshotRetention;
-            Retention?.Load();
+            Retention?.Refresh();
         }
 
         if (!Model.SignedIn || !Model.HasMasterKey)
@@ -408,8 +408,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
     {
         try
         {
-            Model.SetThrottle(Model.Config.Throttle with { BytesPerSec = UploadLimit.BytesPerSecond(text) });
-            return null;
+            return Model.SetThrottle(Model.Config.Throttle with { BytesPerSec = UploadLimit.BytesPerSecond(text) });
         }
         catch (UploadLimitException error)
         {
@@ -419,17 +418,12 @@ public sealed partial class SettingsViewModel : ModelViewModel
 
     private string? ApplyQuietHours(bool enabled, TimeSpan start, TimeSpan end)
     {
-        if (!enabled)
-        {
-            Model.SetThrottle(Model.Config.Throttle with { QuietHours = string.Empty });
-            return null;
-        }
+        if (!enabled) return Model.SetThrottle(Model.Config.Throttle with { QuietHours = string.Empty });
 
         try
         {
             var hours = new QuietHours(new ClockTime(start.Hours, start.Minutes), new ClockTime(end.Hours, end.Minutes));
-            Model.SetThrottle(Model.Config.Throttle with { QuietHours = hours.Text });
-            return null;
+            return Model.SetThrottle(Model.Config.Throttle with { QuietHours = hours.Text });
         }
         catch (QuietHoursException error)
         {
@@ -437,13 +431,22 @@ public sealed partial class SettingsViewModel : ModelViewModel
         }
     }
 
-    private async Task RequestRetentionAsync(SnapshotRetention retention)
+    private async Task ChoosePresetAsync(SnapshotRetention preset)
     {
-        if (Model.Config.IsWriteOnce) return;
+        var error = await RequestRetentionAsync(preset);
+        if (error is not null || Model.Config.IsWriteOnce || Model.Config.SnapshotRetention != preset) return;
+        editingCustomRetention = false;
+        Retention.Load();
+        NotifyChanges();
+    }
+
+    private async Task<string?> RequestRetentionAsync(SnapshotRetention retention)
+    {
+        if (Model.Config.IsWriteOnce) return null;
         if (retention == Model.Config.SnapshotRetention)
         {
             NotifyChanges();
-            return;
+            return null;
         }
 
         if (retention.MayDeleteMoreThan(Model.Config.SnapshotRetention))
@@ -458,11 +461,17 @@ public sealed partial class SettingsViewModel : ModelViewModel
             {
                 NotifyChanges();
                 OnPropertyChanged(nameof(RetentionIndex));
-                return;
+                return null;
             }
         }
 
-        Model.SetRetention(retention);
+        var error = Model.SetRetention(retention);
+        if (error is not null)
+        {
+            OnPropertyChanged(nameof(RetentionIndex));
+        }
+
+        return error;
     }
 
     private async Task ChangeWriteOnceAsync(bool on)

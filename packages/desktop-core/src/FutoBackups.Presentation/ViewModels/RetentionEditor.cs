@@ -43,10 +43,11 @@ public sealed partial class RetentionFieldItem(RetentionField retentionField, Ac
 
 public sealed partial class RetentionEditor : ObservableObject
 {
-    private readonly Func<SnapshotRetention, Task> request;
+    private readonly Func<SnapshotRetention, Task<string?>> request;
     private readonly Func<SnapshotRetention> current;
+    private int pendingApplies;
 
-    public RetentionEditor(Func<SnapshotRetention> current, Func<SnapshotRetention, Task> request)
+    public RetentionEditor(Func<SnapshotRetention> current, Func<SnapshotRetention, Task<string?>> request)
     {
         this.current = current;
         this.request = request;
@@ -65,6 +66,15 @@ public sealed partial class RetentionEditor : ObservableObject
     [ObservableProperty]
     public partial bool IsSaved { get; private set; }
 
+    public bool IsDirty
+    {
+        get
+        {
+            var stored = new RetentionDraft(current().Policy);
+            return Fields.Any(item => item.Draft.Trim() != stored[item.Field].Trim());
+        }
+    }
+
     public void Load()
     {
         var draft = new RetentionDraft(current().Policy);
@@ -74,6 +84,8 @@ public sealed partial class RetentionEditor : ObservableObject
         }
 
         Error = null;
+        IsSaved = false;
+        DirtyChanged();
     }
 
     [RelayCommand]
@@ -103,13 +115,50 @@ public sealed partial class RetentionEditor : ObservableObject
         }
 
         var retention = new SnapshotRetention(policy);
-        await request(retention);
-        IsSaved = current() == retention;
+        string? failure;
+        pendingApplies++;
+        try
+        {
+            failure = await request(retention);
+        }
+        finally
+        {
+            pendingApplies--;
+        }
+
+        var saved = failure is null && current() == retention && Fields.All(item => item.Draft == draft[item.Field]);
+        if (saved)
+        {
+            Load();
+        }
+        else
+        {
+            DirtyChanged();
+        }
+
+        Error = failure;
+        IsSaved = saved;
     }
+
+    [RelayCommand(CanExecute = nameof(IsDirty))]
+    private void Reset() => Load();
 
     private void Edited()
     {
         Error = null;
         IsSaved = false;
+        DirtyChanged();
+    }
+
+    internal void Refresh()
+    {
+        if (pendingApplies > 0) DirtyChanged();
+        else Load();
+    }
+
+    private void DirtyChanged()
+    {
+        OnPropertyChanged(nameof(IsDirty));
+        ResetCommand.NotifyCanExecuteChanged();
     }
 }

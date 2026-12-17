@@ -231,6 +231,10 @@ public sealed class MainWindow : IDisposable
 
     public Task SaveDraftsAsync() => created.GetValueOrDefault(Settings) is SettingsPage settings ? settings.SaveDraftsAsync() : Task.CompletedTask;
 
+    public Task CommitDraftsAsync() => created.GetValueOrDefault(Settings) is SettingsPage settings ? settings.CommitDraftsAsync() : Task.CompletedTask;
+
+    public IReadOnlyList<string> UnsavedSettings() => created.GetValueOrDefault(Settings) is SettingsPage settings ? settings.UnsavedSettings() : [];
+
     public void RevealPage(string tag)
     {
         if (!ShowsMain || !rows.TryGetValue(tag, out var row)) return;

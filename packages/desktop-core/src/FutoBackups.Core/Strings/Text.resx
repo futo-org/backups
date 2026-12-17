@@ -642,6 +642,7 @@
   <data name="SettingsRemoveThisPc" xml:space="preserve"><value>Remove this PC</value><comment>Section heading for the actions that remove this PC from FUTO Backups. Verb phrase.</comment></data>
   <data name="SettingsReportIssue" xml:space="preserve"><value>Report an Issue</value><comment>Menu item under Open Help in Settings. Opens the public issue tracker on GitHub.</comment></data>
   <data name="SettingsRetentionCustom" xml:space="preserve"><value>Custom</value><comment>Choice in the retention drop-down. The user types their own rules.</comment></data>
+  <data name="SettingsRetentionReset" xml:space="preserve"><value>Reset</value><comment>Linux</comment></data>
   <data name="SettingsRetentionDurationsHint" xml:space="preserve"><value>Durations count back from the latest backup: h hours, d days, m months, y years, like 1y6m.</value><comment>The letters h, d, m and y are what the user types for hours, days, months and years. Keep them unchanged.</comment></data>
   <data name="SettingsRetentionWarning" xml:space="preserve"><value>Applies after the next backup. You cannot recover deleted snapshots. Keeping more snapshots uses more storage.</value></data>
   <data name="SettingsRetentionWriteOnce" xml:space="preserve"><value>Never: this backup is write-once.</value><comment>Shown instead of the snapshot retention choice while the backup is write-once. Never means snapshots are never deleted.</comment></data>
@@ -799,6 +800,10 @@
   <data name="TrayQuit" xml:space="preserve"><value>Quit FUTO Backups</value><comment>Tray menu item that quits the app.</comment></data>
   <data name="QuitDuringBackupTitle" xml:space="preserve"><value>Stop the backup and quit?</value><comment>Linux</comment></data>
   <data name="QuitDuringRestoreTitle" xml:space="preserve"><value>Stop the restore and quit?</value><comment>Linux</comment></data>
+  <data name="QuitUnsavedSettingsTitle" xml:space="preserve"><value>Quit without saving settings?</value><comment>Linux</comment></data>
+  <data name="QuitUnsavedSettingsBody" xml:space="preserve"><value>Some changes in Settings are not saved. Go back to apply or correct them, or quit and lose them.</value><comment>Linux</comment></data>
+  <data name="QuitGoBack" xml:space="preserve"><value>Go Back</value><comment>Linux</comment></data>
+  <data name="QuitAnyway" xml:space="preserve"><value>Quit Anyway</value><comment>Linux</comment></data>
   <data name="TrayQuitHelp" xml:space="preserve"><value>Stops FUTO Backups, including scheduled backups, until you open it again.</value><comment>Tooltip on Quit FUTO Backups in the tray panel.</comment></data>
   <data name="TraySignInHint" xml:space="preserve"><value>Open FUTO Backups to sign in.</value><comment>Shown in the tray panel under Not signed in.</comment></data>
   <data name="TrayStatusProgress" xml:space="preserve"><value>{0} {1}</value><comment>First line of the tray menu while a backup runs. {0} is the status and {1} is the progress, such as 42%.</comment></data>
