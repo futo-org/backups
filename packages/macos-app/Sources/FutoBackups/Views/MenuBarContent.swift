@@ -49,7 +49,7 @@ struct MenuBarContent: View {
               .frame(maxWidth: .infinity)
           }
           .buttonStyle(.borderedProminent)
-          .tint(.red)
+          .tint(Brand.destructive)
         }
       }
       Divider()
