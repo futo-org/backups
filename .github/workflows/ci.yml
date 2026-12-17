@@ -190,6 +190,7 @@ jobs:
       macos: ${{ steps.changes.outputs.macos }}
       windows: ${{ steps.changes.outputs.windows }}
       core: ${{ steps.changes.outputs.core }}
+      linux-helper: ${{ steps.changes.outputs.linux-helper }}
     steps:
       - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
         with:
@@ -217,11 +218,12 @@ jobs:
             files=$(git diff --name-only "$base" HEAD)
           fi
           shared='^(packages/restic-proxy/|packages/standalone-app/Dockerfile$|\.mise/tasks/restic/|\.mise/config\.toml$|\.github/workflows/ci\.yml$)'
-          for app in macos windows core; do
+          for app in macos windows core linux-helper; do
             case $app in
               macos) own='^packages/macos-app/' ;;
               windows) own='^packages/(windows-app|desktop-core)/' ;;
               core) own='^packages/desktop-core/' ;;
+              linux-helper) own='^packages/linux-helper/' ;;
             esac
             if [ "$unknown" = true ] || grep -Eq -e "$own" -e "$shared" <<< "$files"; then
               echo "$app=true" >> "$GITHUB_OUTPUT"
@@ -308,3 +310,52 @@ jobs:
       - name: Run win:check
         working-directory: packages/windows-app
         run: mise run win:check
+
+  linux-helper:
+    name: Linux snapshot helper
+    needs: desktop-changes
+    if: needs.desktop-changes.outputs.linux-helper == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          working_directory: packages/linux-helper
+
+      - name: Run helper:check
+        working-directory: packages/linux-helper
+        run: mise run helper:check
+
+      - name: Install filesystem tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y btrfs-progs lvm2 thin-provisioning-tools xfsprogs zfsutils-linux polkitd
+          sudo modprobe zfs
+
+      # The privileged suite runs real restic against the snapshots.
+      - name: Build FUTO restic
+        run: |
+          mise run restic:install
+          test -x .mise/bin/restic
+
+      # Loop-device Btrfs, LVM thin and ZFS pools, plus the helper installed on the runner's system bus under its
+      # hardened systemd unit.
+      - name: Run the privileged tests
+        working-directory: packages/linux-helper
+        env:
+          FUTO_HELPER_ZFS_TESTS: '1'
+          FUTO_HELPER_SWAP_TESTS: '1'
+          FUTO_HELPER_DBUS_TESTS: '1'
+          FUTO_HELPER_DBUS_SNAPSHOT_TESTS: '1'
+        run: mise run helper:integration
+
+      - name: Show the helper's log
+        if: failure()
+        run: sudo journalctl -u futo-backups-helper.service -u dbus.service -u polkit.service --no-pager -n 300

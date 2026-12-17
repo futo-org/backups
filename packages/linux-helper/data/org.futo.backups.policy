@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD polkit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/software/polkit/policyconfig-1.dtd">
+<policyconfig>
+  <vendor>FUTO</vendor>
+  <vendor_url>https://futo.org</vendor_url>
+
+  <!-- restic runs as the caller over binds of only the folders the caller opened, so it reads nothing the caller could not read live. -->
+  <action id="org.futo.backups.snapshot-own-folders">
+    <description>Back up your folders from a disk snapshot</description>
+    <message>Authentication is required to back up your folders from a disk snapshot</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>yes</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+
+  <action id="org.futo.backups.confirm-owner">
+    <description>Confirm that it is you</description>
+    <message>Authentication is required to confirm that it is you</message>
+    <defaults>
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
+
+  <action id="org.futo.backups.clean-up">
+    <description>Remove disk snapshots FUTO Backups left behind</description>
+    <message>Authentication is required to remove disk snapshots FUTO Backups left behind</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

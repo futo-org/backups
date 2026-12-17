@@ -1,0 +1,24 @@
+[tools]
+rust = { version = "1.100.1", components = "clippy,rustfmt" }
+
+# Task names carry a helper: prefix so the root build/test/check aggregates never match them.
+
+[tasks."helper:build"]
+description = "Build the snapshot helper (release)"
+run = "cargo build --release --locked"
+
+[tasks."helper:test"]
+description = "Run the snapshot helper unit tests"
+run = "cargo test --locked"
+
+[tasks."helper:check"]
+description = "Format check, clippy and unit tests of the snapshot helper"
+run = [
+  "cargo fmt --check",
+  "cargo clippy --locked --all-targets -- -D warnings",
+  { task = "helper:test" },
+]
+
+[tasks."helper:integration"]
+description = "Run the privileged snapshot helper tests with sudo (loop devices, Btrfs, LVM, ZFS, the system bus)"
+run = "bash scripts/integration.sh"
