@@ -10,7 +10,10 @@
   import OnboardingStepModal from "$lib/components/onboarding/steps/OnboardingStepModal.svelte";
   import OnboardingStepTelemetry from "$lib/components/onboarding/steps/OnboardingStepTelemetry.svelte";
   import { type OnboardingStatusResponseDto } from "$lib/fetch-client";
-  import { handleStartYuccaLogin } from "$lib/services/backend.service";
+  import {
+    handleSetupS3Storage,
+    handleStartYuccaLogin,
+  } from "$lib/services/backend.service";
   import {
     IMMICH_DEFAULT_CRON,
     useConfigureAndStartImmichIntegration,
@@ -30,6 +33,7 @@
     | "idle"
     | "telemetry"
     | "storage"
+    | "storage-s3"
     | "connect"
     | "key"
     | "key-import"
@@ -50,6 +54,7 @@
   let stage: Stage = $state("idle");
   let confirming = $state(false);
   let repositoryId = $state("");
+  let storage: "futo" | "s3" = $state("futo");
 
   const defaults = useConfigureAndStartImmichIntegration();
 
@@ -88,6 +93,19 @@
 
   const onConnect = () => {
     handleStartYuccaLogin(onBackendReady);
+  };
+
+  const onChooseStorage = async (chosen: "futo" | "s3") => {
+    storage = chosen;
+    if (chosen === "futo") {
+      stage = "connect";
+      return;
+    }
+    stage = "storage-s3";
+    await handleSetupS3Storage(onBackendReady);
+    if (stage === "storage-s3") {
+      stage = "storage";
+    }
   };
 
   const onConfirmKey = async () => {
@@ -141,7 +159,9 @@
     size="giant"
     onClose={onCancel}
   >
-    <OnboardingStepChooseStorage onConfirm={() => (stage = "connect")} />
+    <OnboardingStepChooseStorage
+      onConfirm={(chosen) => void onChooseStorage(chosen)}
+    />
   </OnboardingStepModal>
 {:else if stage === "connect"}
   <OnboardingStepModal
@@ -187,7 +207,7 @@
       cron={IMMICH_DEFAULT_CRON}
       defaults={schedules.data?.defaults}
       tz={schedules.data?.tz}
-      storageLocation={$t`FUTO Cloud`}
+      storageLocation={storage === "s3" ? $t`S3 storage` : $t`FUTO Cloud`}
       {onStartBackup}
     />
   </OnboardingStepModal>

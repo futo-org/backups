@@ -985,6 +985,10 @@ msgstr "Checking backup status"
 msgid "Checking…"
 msgstr "Checking…"
 
+#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
+msgid "Choose {storage}"
+msgstr "Choose {storage}"
+
 #: src/lib/components/backends/dialogs/CreateLocalBackendModal.svelte
 #~ msgid "Choose backend folder"
 #~ msgstr "Choose backend folder"
@@ -3613,6 +3617,7 @@ msgstr "S3 Bucket"
 #: src/lib/components/backends/BackendItem.svelte
 #: src/lib/components/backends/dialogs/SelectBackendModal.svelte
 #: src/lib/components/backups/BackupItem.svelte
+#: src/lib/components/integrations/immich/ImmichOnboardingSetupFlow.svelte
 #: src/lib/components/onboarding/steps/OnboardingStepBackupServices.svelte
 msgid "S3 storage"
 msgstr "S3 storage"
