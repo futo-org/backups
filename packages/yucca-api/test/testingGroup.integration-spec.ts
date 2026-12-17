@@ -87,15 +87,15 @@ describe('TestingGroupController (e2e)', () => {
     });
 
     it('adds the user and turns on the flags the group grants', async () => {
-      const group = await testUtils.createTestingGroup({ flags: ['billing'] });
+      const group = await testUtils.createTestingGroup({ flags: ['bit-units'] });
       const link = await testUtils.createTestingGroupInviteLink(group.id);
-      await expect(features(alice)).resolves.toMatchObject({ billing: false });
+      await expect(features(alice)).resolves.toMatchObject({ 'bit-units': false });
 
       const { body } = await join(alice, link.token).expect(201);
 
       expect(body).toEqual({ alreadyMember: false });
-      await expect(features(alice)).resolves.toMatchObject({ billing: true, families: false });
-      await expect(features(bob)).resolves.toMatchObject({ billing: false });
+      await expect(features(alice)).resolves.toMatchObject({ 'bit-units': true, 'support-log-streaming': false });
+      await expect(features(bob)).resolves.toMatchObject({ 'bit-units': false });
       await expect(testUtils.getTestingGroupInviteLink(link.id)).resolves.toMatchObject({ uses: 1 });
     });
 
@@ -105,17 +105,17 @@ describe('TestingGroupController (e2e)', () => {
 
       await join(alice, link.token).expect(201);
 
-      await expect(features(alice)).resolves.toMatchObject({ billing: true, families: true });
+      await expect(features(alice)).resolves.toMatchObject({ 'bit-units': true, 'support-log-streaming': true });
     });
 
     it('lets a per-user override switch a granted flag off', async () => {
       const group = await testUtils.createTestingGroup({ stage: 'experimental' });
       const link = await testUtils.createTestingGroupInviteLink(group.id);
-      await testUtils.setFeatureOverride(alice.user.id, 'billing', false);
+      await testUtils.setFeatureOverride(alice.user.id, 'bit-units', false);
 
       await join(alice, link.token).expect(201);
 
-      await expect(features(alice)).resolves.toMatchObject({ billing: false, families: true });
+      await expect(features(alice)).resolves.toMatchObject({ 'bit-units': false, 'support-log-streaming': true });
     });
 
     it('stops accepting joins once the use limit is reached', async () => {

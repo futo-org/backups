@@ -120,12 +120,12 @@ describe('AnnouncementController (e2e)', () => {
   });
 
   it('filters by resolved feature flag', async () => {
-    await testUtils.createAnnouncement({ title: 'Billing', featureFlags: ['billing'] });
+    await testUtils.createAnnouncement({ title: 'Bit units', featureFlags: ['bit-units'] });
     const bob = await testUtils.createUser('Bob', 'bob@example.com', 'bob');
-    const group = await testUtils.createTestingGroup({ flags: ['billing'] });
+    const group = await testUtils.createTestingGroup({ flags: ['bit-units'] });
     await testUtils.addTestingGroupMember(group.id, bob.user.id);
 
-    expect(await titles('web', bob)).toEqual(['Billing']);
+    expect(await titles('web', bob)).toEqual(['Bit units']);
     expect(await titles('web', alice)).toEqual([]);
   });
 

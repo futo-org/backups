@@ -41,14 +41,14 @@ describe('testingGroupGrants', () => {
 
 describe('resolveFeatures', () => {
   it('turns on flags a testing group grants', () => {
-    expect(resolveFeatures([], [{ stage: null, flags: ['billing'] }])).toEqual(
-      expect.objectContaining({ billing: true, families: false }),
+    expect(resolveFeatures([], [{ stage: null, flags: ['bit-units'] }])).toEqual(
+      expect.objectContaining({ 'bit-units': true, 'support-log-streaming': false }),
     );
   });
 
   it('lets a per-user override beat a testing group', () => {
-    expect(resolveFeatures([{ flag: 'billing', value: false }], [{ stage: 'experimental', flags: [] }])).toEqual(
-      expect.objectContaining({ billing: false, families: true }),
+    expect(resolveFeatures([{ flag: 'bit-units', value: false }], [{ stage: 'experimental', flags: [] }])).toEqual(
+      expect.objectContaining({ 'bit-units': false, 'support-log-streaming': true }),
     );
   });
 });
