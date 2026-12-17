@@ -778,7 +778,7 @@ describe('billing page', () => {
       .not.toBeInTheDocument();
   });
 
-  it('says when billing starts and that storage is free until then', async () => {
+  it('says storage is free until billing starts and when it gets charged', async () => {
     await render(BillingPage, {
       data: data({
         billing: billing({
@@ -790,8 +790,20 @@ describe('billing page', () => {
 
     await expect
       .element(
+        page.getByText(/Your storage is free until .*15.*2099 \(UTC\)\./),
+      )
+      .toBeVisible();
+    await expect
+      .element(
         page.getByText(
-          /Billing starts on .*15.*2099 \(UTC\)\. Your storage is free until then\./,
+          'From then on, we count the storage you use and charge for it at the end of each monthly billing period.',
+        ),
+      )
+      .toBeVisible();
+    await expect
+      .element(
+        page.getByText(
+          /If you owe less than \S*\$42\.00, we wait and add it to a later bill, unless your subscription is ending\./,
         ),
       )
       .toBeVisible();
