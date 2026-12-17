@@ -11,6 +11,7 @@
     retryBillingPayment,
     startBillingCheckout,
     startBillingPaymentMethod,
+    type BillingPaymentMethodDto,
   } from "@futo-org/backups-api-client";
   import {
     Alert,
@@ -38,17 +39,22 @@
   import { useBilling } from "$lib/services/billing.service";
   import { FUTO_PAYMENTS_URL } from "$lib/constants";
   import {
+    BillingAlerts,
+    BillingEndsAlert,
     BillingNewCard,
     BillingSubscribe,
+    checkoutState,
     formatDate,
     formatMoney,
     formatShortDate,
     FormatStorageMonths,
+    isBillingOpen,
+    isPaymentFailing,
   } from "@futo-org/backups-orchestrator-ui";
   import { handleError } from "$lib/utils/handle-error";
   import { mdiCreditCardOutline, mdiDownload, mdiOpenInNew } from "@mdi/js";
   import { onMount, untrack } from "svelte";
-  import { plural, T, t } from "svelte-i18n-lingui";
+  import { T, t } from "svelte-i18n-lingui";
   import CancelSubscriptionModal from "./CancelSubscriptionModal.svelte";
   import PricingCard from "./PricingCard.svelte";
 
@@ -62,18 +68,11 @@
     () => data.isReturningFromCheckout || paid,
   );
   const billing = $derived(billingQuery.data);
-  const checkout = $derived.by(() => {
-    if (!data.isReturningFromCheckout && !paid) {
-      return null;
-    }
-
-    return billing.status === "active" ? "complete" : "pending";
-  });
-
-  const isOpen = $derived(
-    billing.status === "active" ||
-      (!billing.payer && billing.inactiveReason === "payment_failed"),
+  const checkout = $derived(
+    checkoutState(data.isReturningFromCheckout || paid, billing),
   );
+  const isOpen = $derived(isBillingOpen(billing));
+  const isFailing = $derived(isPaymentFailing(billing));
 
   const price = $derived(
     !billing.payer && billing.pricePerTerabyteMonth && billing.currency
@@ -84,20 +83,9 @@
       : null,
   );
 
-  const isPaymentFailing = $derived(
-    !billing.payer &&
-      ((billing.status === "active" && billing.paymentFailedAt !== null) ||
-        billing.inactiveReason === "payment_failed"),
-  );
-
   let running = $state<Action>();
   let isPaymentFixed = $state(false);
-  let newCard = $state<{
-    publishableKey: string;
-    customerSessionClientSecret: string;
-    ipConfirmationUrl: string | null;
-    country: string;
-  }>();
+  let newCard = $state<BillingPaymentMethodDto["form"]>(null);
 
   const run = async (action: Action, work: () => Promise<void>) => {
     running = action;
@@ -124,14 +112,14 @@
   const onFixPayment = () =>
     run("fixPayment", async () => {
       const { url, form } = await startBillingPaymentMethod();
-      newCard = form ?? undefined;
+      newCard = form;
       if (url) {
         location.href = url;
       }
     });
 
   const onCardReplaced = async () => {
-    newCard = undefined;
+    newCard = null;
     isPaymentFixed = true;
     await billingQuery.refetch();
   };
@@ -217,37 +205,15 @@
     >
   </Stack>
 
-  {#if !billing.enabled}
-    <Alert color="info" title={$t`Your storage isn't charged.`} />
-  {:else}
-    {#if billing.startsAt && new Date(billing.startsAt) > new Date()}
-      <Alert
-        color="info"
-        title={$t`Billing starts on ${formatDate(billing.startsAt)} (UTC). Your storage is free until then.`}
-      />
-    {/if}
-    {#if isPaymentFixed && !isPaymentFailing}
-      <Alert color="success" title={$t`Payment received`}>
-        <Text>{$t`Your backups can continue.`}</Text>
-      </Alert>
-    {:else if checkout === "complete"}
-      <Alert color="success" title={$t`You're subscribed`}>
-        <Text>{$t`Thank you. You can back up now.`}</Text>
-      </Alert>
-    {:else if checkout === "pending"}
-      <Alert
-        color="info"
-        title={$t`Stripe is confirming your payment. Checking again in a few seconds…`}
-      />
-    {/if}
+  <BillingAlerts
+    {billing}
+    {checkout}
+    {isPaymentFixed}
+    paymentAction={fixPayment}
+  />
 
+  {#if billing.enabled}
     {#if billing.payer}
-      {#if !billing.payer.backupsAllowed}
-        <Alert
-          color="danger"
-          title={$t`We paused your backups and restores, and kept your data. Ask ${billing.payer.name} to fix billing for your family.`}
-        />
-      {/if}
       <Card>
         <CardHeader>
           <CardTitle
@@ -267,42 +233,6 @@
           </Stack>
         </CardBody>
       </Card>
-    {:else if billing.status === "active" && billing.paymentFailedAt}
-      <Alert
-        color="warning"
-        title={$plural(billing.gracePeriodDays, {
-          one: "Your last payment failed. We pause backups # day after a failed payment. Update your payment details to keep backing up.",
-          other:
-            "Your last payment failed. We pause backups # days after a failed payment. Update your payment details to keep backing up.",
-        })}
-      >
-        {@render fixPayment()}
-      </Alert>
-    {:else if billing.inactiveReason === "payment_failed"}
-      <Alert
-        color="danger"
-        title={$t`A payment failed, so we paused your backups and restores. Your data is kept for ${billing.retentionDays} days without payment. Update your payment details to resume.`}
-      >
-        {@render fixPayment()}
-      </Alert>
-    {/if}
-
-    {#if !isOpen && checkout !== "pending" && !billing.payer}
-      {#if billing.required && billing.activeBackups > 0}
-        <Alert
-          color="danger"
-          title={$plural(billing.activeBackups, {
-            one: "Your # backup is at risk",
-            other: "Your # backups are at risk",
-          })}
-        >
-          <Text
-            >{billing.coveredUntil
-              ? $t`Nobody is paying for your storage, your backups will continue until 00:00 UTC. After that, backups and restores will stop. We keep your data for ${billing.retentionDays} days without payment. Subscribe to keep your data.`
-              : $t`Nobody is paying for your storage, so backups and restores have stopped. We keep your data for ${billing.retentionDays} days without payment. Subscribe to keep your data.`}</Text
-          >
-        </Alert>
-      {/if}
     {/if}
 
     {#if isOpen || (checkout !== "pending" && !billing.payer)}
@@ -316,7 +246,7 @@
           />
         {/if}
         <Stack gap={6} class="h-full">
-          {#if newCard && isPaymentFailing}
+          {#if newCard && isFailing}
             <Card>
               <CardHeader>
                 <CardTitle>{$t`New card`}</CardTitle>
@@ -379,27 +309,7 @@
                     </Stack>
                   {/if}
 
-                  {#if billing.cancelAt}
-                    <Alert
-                      color={billing.activeBackups > 0 ? "warning" : "info"}
-                      title={$t`Your subscription ends on ${formatDate(billing.cancelAt)} (UTC).`}
-                    >
-                      {#if billing.activeBackups > 0}
-                        <Text
-                          >{$plural(billing.activeBackups, {
-                            one: "You are still being charged for # active backup, delete it to avoid extra charges.",
-                            other:
-                              "You are still being charged for # active backups, delete them to avoid extra charges.",
-                          })}</Text
-                        >
-                      {/if}
-                      {#if billing.required && !billing.payer}
-                        <Text
-                          >{$t`Backups and restores stop when your subscription ends.`}</Text
-                        >
-                      {/if}
-                    </Alert>
-                  {/if}
+                  <BillingEndsAlert {billing} />
 
                   <HStack wrap>
                     {#if billing.cancelAt}
@@ -409,7 +319,7 @@
                     {/if}
                     <Button
                       leadingIcon={mdiCreditCardOutline}
-                      variant={billing.cancelAt || isPaymentFailing
+                      variant={billing.cancelAt || isFailing
                         ? "ghost"
                         : "filled"}
                       onclick={onManage}

@@ -3,8 +3,10 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { tick } from 'svelte';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { queryClient } from '@futo-org/backups-orchestrator-ui';
-import { BILLING_POLL_INTERVAL_MS } from '$lib/constants';
+import {
+  BILLING_POLL_INTERVAL_MS,
+  queryClient,
+} from '@futo-org/backups-orchestrator-ui';
 import BillingPage from './+page.svelte';
 
 const {
@@ -146,6 +148,12 @@ const refetchWith = async (next: BillingDto) => {
   await queryClient.refetchQueries();
 };
 
+const cardForm = {
+  publishableKey: 'pk_test_fake',
+  customerSessionClientSecret: 'cuss_1',
+  ipConfirmationUrl: null,
+};
+
 const chooseCountry = async (name: string) => {
   await page.getByRole('button', { name: 'Billing country' }).click();
   await page.getByRole('option', { name }).click();
@@ -155,11 +163,7 @@ const openCardForm = async () => {
   const stripe = fakeStripe();
   startBillingCheckout.mockResolvedValue({
     url: null,
-    payment: {
-      publishableKey: 'pk_test_fake',
-      customerSessionClientSecret: 'cuss_1',
-      ipConfirmationUrl: null,
-    },
+    payment: cardForm,
   });
 
   await render(BillingPage, { data: data() });
@@ -332,11 +336,7 @@ describe('billing page', () => {
     loadStripe.mockRejectedValue(new Error('Failed to load Stripe.js'));
     startBillingCheckout.mockResolvedValue({
       url: null,
-      payment: {
-        publishableKey: 'pk_test_fake',
-        customerSessionClientSecret: 'cuss_1',
-        ipConfirmationUrl: null,
-      },
+      payment: cardForm,
     });
 
     await render(BillingPage, { data: data() });
@@ -958,12 +958,7 @@ describe('billing page', () => {
 
     startBillingPaymentMethod.mockResolvedValue({
       url: null,
-      form: {
-        publishableKey: 'pk_test_fake',
-        customerSessionClientSecret: 'cuss_1',
-        ipConfirmationUrl: null,
-        country: 'US',
-      },
+      form: { ...cardForm, country: 'US' },
     });
 
     replaceBillingPaymentMethod.mockResolvedValue({

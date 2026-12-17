@@ -3,6 +3,8 @@ export { default as AnnouncementAlerts } from './components/announcements/Announ
 export { default as BackendsList } from './components/backends/BackendsList.svelte';
 export { default as BackupsList } from './components/backups/BackupsList.svelte';
 export { default as ViewStatusModal } from './components/backups/dialogs/ViewStatusModal.svelte';
+export { default as BillingAlerts } from './components/billing/BillingAlerts.svelte';
+export { default as BillingEndsAlert } from './components/billing/BillingEndsAlert.svelte';
 export { default as BillingNewCard } from './components/billing/BillingNewCard.svelte';
 export { default as BillingSubscribe } from './components/billing/BillingSubscribe.svelte';
 export { default as DashboardPage } from './components/dashboard/DashboardPage.svelte';
@@ -50,7 +52,7 @@ export * from './services/snapshot.service';
 export { events, SocketEvent } from './events';
 export { queryClient } from './query-client';
 export { setYuccaLanguage } from './i18n';
-export { BYTES_PER_MEGABYTE } from './constants';
+export { BILLING_POLL_INTERVAL_MS, BYTES_PER_MEGABYTE } from './constants';
 export {
   formatDate,
   formatMoney,
@@ -58,3 +60,9 @@ export {
   formatUnitPrice,
   getBytesWithUnit,
 } from './utils/format';
+export {
+  checkoutState,
+  isBillingOpen,
+  isPaymentFailing,
+  pollUntilActive,
+} from './utils/billing';
