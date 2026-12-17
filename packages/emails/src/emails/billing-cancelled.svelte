@@ -1,9 +1,9 @@
 <script lang="ts">
   import { Button, Heading, Section, Text } from '@better-svelte-email/components';
-  import type { BillingCancellationStage } from '../index';
+  import type { BillingRetention, BillingCancellationStage } from '../index';
   import ButtonFallback from '../lib/button-fallback.svelte';
   import Layout from '../lib/layout.svelte';
-  import { countBackups, keepTogether } from '../lib/text';
+  import { countBackups, keepTogether, retentionSentence } from '../lib/text';
 
   let {
     stage,
@@ -12,7 +12,7 @@
     stopped,
     backups,
     billableData,
-    retentionDays,
+    retention,
     billingUrl,
   }: {
     stage: BillingCancellationStage;
@@ -21,7 +21,7 @@
     stopped: boolean;
     backups: number;
     billableData: string;
-    retentionDays: number;
+    retention: BillingRetention | null;
     billingUrl: string;
   } = $props();
 
@@ -43,21 +43,18 @@
   <Section class="my-4 rounded-xl bg-neutral-100 px-5 py-4">
     <Text class="m-0">You have {countBackups(backups)} with <strong>{billableData}</strong> of billable data.</Text>
   </Section>
-  {#if stopped}
-    <Text>
-      We keep your data for {retentionDays} days without payment. To get it back, subscribe again: backups and restores resume
-      straight away.
-    </Text>
-  {:else if untilBillingStarts}
+  {#if stopped && retention}
+    <Text>{retentionSentence(retention)}</Text>
+    <Text>To get it back, subscribe again: backups and restores resume straight away.</Text>
+  {:else if untilBillingStarts && retention}
     <Text>
       Billing hasn't started yet, so backups and restores keep working until it starts on {accessDate} (UTC). After that,
-      they stop unless you subscribe, and we keep your data for {retentionDays} days without payment.
+      they stop unless you subscribe.
     </Text>
-  {:else if accessDate}
+    <Text>{retentionSentence(retention)}</Text>
+  {:else if accessDate && retention}
     <Text>Backups and restores keep working until then. Usage up to {date} is billed on your final invoice.</Text>
-    <Text>
-      After {date}, backups and restores stop, and we keep your data for {retentionDays} days without payment.
-    </Text>
+    <Text>After {date}, backups and restores stop. {retentionSentence(retention)}</Text>
   {:else}
     <Text>Billing hasn't started yet, so backups and restores keep working.</Text>
   {/if}

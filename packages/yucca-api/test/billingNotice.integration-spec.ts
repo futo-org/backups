@@ -154,6 +154,8 @@ describe('Billing notices (e2e)', () => {
       expect(sent()[0].textBody).toContain('2 TB in 1 backup');
       expect(sent()[0].textBody).toContain('$13.00');
       expect(sent()[0].textBody).toContain('Delete the backups you');
+      expect(sent()[0].textBody).toContain('kept until at least 3 March 2027');
+      expect(sent()[0].textBody).toContain('deleted by 2 May 2027 at the latest');
     });
 
     it('says billing has already started when the flag is turned on after the start date', async () => {
@@ -184,6 +186,25 @@ describe('Billing notices (e2e)', () => {
       await notify(before(30));
 
       expect(sent().map(({ to }) => to)).toEqual(['owner@example.com']);
+    });
+
+    it('does not email payers with free storage until it ends', async () => {
+      const user = await createPayer();
+      await db
+        .insertInto('billingEntitlements')
+        .values({
+          userId: user.id,
+          reason: 'test',
+          createdBy: 'test-admin',
+          createdAt: before(60),
+          endsAt: before(20),
+        })
+        .execute();
+
+      await notify(before(30));
+      await notify(before(19));
+
+      expect(subjects()).toEqual(['FUTO Backups billing starts on 1 February 2027']);
     });
 
     it('does not email payers who already subscribed', async () => {
@@ -338,7 +359,11 @@ describe('Billing notices (e2e)', () => {
         }),
       ]);
       expect(sent()[0].textBody).toContain('Deadline: 8 March 2027');
-      expect(sent()[1].textBody).toContain('30 days');
+      expect(sent()[0].textBody).toContain(
+        'Your data is kept until at least 7 April 2027. After that we can delete it at any time, and it is deleted by 6 June 2027 at the latest.',
+      );
+      expect(sent()[1].textBody).toContain('kept until at least 8 April 2027');
+      expect(sent()[1].textBody).toContain('deleted by 7 June 2027 at the latest');
     });
 
     it("shows what is owed, the card that failed and Stripe's reason", async () => {
@@ -391,6 +416,19 @@ describe('Billing notices (e2e)', () => {
 
       expect(subjects()).toEqual(['Action needed: your FUTO Backups payment failed']);
       expect(sent()[0].textBody).not.toContain('Amount due');
+    });
+
+    it('does not email about a failed payment while the payer has free storage', async () => {
+      const user = await createPayer({ name: 'futo', billing: false });
+      await subscribe(user.id, { paymentFailedAt: new Date('2027-03-01T10:00:00Z') });
+      await db
+        .insertInto('billingEntitlements')
+        .values({ domain: 'example.com', reason: 'test', createdBy: 'test-admin', createdAt: before(60) })
+        .execute();
+
+      await notify(new Date('2027-03-01T10:05:00Z'));
+
+      expect(sent()).toEqual([]);
     });
 
     it('emails again for a later failed payment', async () => {
@@ -478,6 +516,10 @@ describe('Billing notices (e2e)', () => {
         expect(textBody).toContain('20 March 2027');
       }
       expect(sent()[0].textBody).toContain('After 20 March 2027, backups and restores stop');
+      for (const { textBody } of sent()) {
+        expect(textBody).toContain('kept until at least 19 April 2027');
+        expect(textBody).toContain('deleted by 18 June 2027 at the latest');
+      }
       expect(sent()[1].textBody).toContain('so backups and restores have stopped');
     });
 
@@ -498,6 +540,7 @@ describe('Billing notices (e2e)', () => {
       for (const { textBody } of sent()) {
         expect(textBody).toContain("Billing hasn't started yet, so backups and restores keep working.");
         expect(textBody).not.toContain('stopped');
+        expect(textBody).not.toContain('kept until');
       }
     });
 

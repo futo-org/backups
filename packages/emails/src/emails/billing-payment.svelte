@@ -1,22 +1,22 @@
 <script lang="ts">
   import { Button, Heading, Section, Text } from '@better-svelte-email/components';
-  import type { BillingPaymentDetails, BillingPaymentStage } from '../index';
+  import type { BillingRetention, BillingPaymentDetails, BillingPaymentStage } from '../index';
   import ButtonFallback from '../lib/button-fallback.svelte';
   import Layout from '../lib/layout.svelte';
-  import { keepTogether } from '../lib/text';
+  import { keepTogether, retentionSentence } from '../lib/text';
   import TextLink from '../lib/text-link.svelte';
 
   let {
     stage,
     pausesOn,
     payment,
-    retentionDays,
+    retention,
     billingUrl,
   }: {
     stage: BillingPaymentStage;
     pausesOn: string;
     payment: BillingPaymentDetails | null;
-    retentionDays: number;
+    retention: BillingRetention;
     billingUrl: string;
   } = $props();
 
@@ -31,15 +31,12 @@
       Action needed: we couldn't take your payment
     </Heading>
     <Text class="mb-0 font-semibold">Deadline: {keepTogether(pausesOn)}</Text>
-    <Text class="my-2"
-      >After that, we pause backups and restores, and keep your data for {retentionDays} days without payment.</Text
-    >
+    <Text class="my-2">After that, we pause backups and restores. {retentionSentence(retention)}</Text>
   {:else}
     <Heading as="h2" class="mt-0 mb-4 text-lg font-semibold text-danger">Action needed: your backups are paused</Heading
     >
     <Text>
-      Your FUTO Backups payment is still failing, so we paused backups and restores. We keep your data for {retentionDays}
-      days without payment.
+      Your FUTO Backups payment is still failing, so we paused backups and restores. {retentionSentence(retention)}
     </Text>
   {/if}
   {#if payment}

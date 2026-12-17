@@ -106,6 +106,11 @@ const backupOverdueSubject = ({ connectionName, repositories }: BackupOverdueEma
 export const renderBackupOverdueEmail = (props: BackupOverdueEmailProps): Promise<RenderedEmail> =>
   renderEmail(backupOverdueSubject(props), BackupOverdue, { ...props });
 
+export interface BillingRetention {
+  keptUntil: string;
+  deletedBy: string;
+}
+
 export interface BillingUsage {
   storedData: string;
   backups: number;
@@ -116,7 +121,7 @@ export interface BillingEnabledEmailProps {
   startsAt: string;
   started: boolean;
   usage: BillingUsage | null;
-  retentionDays: number;
+  retention: BillingRetention;
   billingUrl: string;
   backupsUrl: string;
 }
@@ -137,7 +142,7 @@ export interface BillingReminderEmailProps {
   daysLeft: number;
   startsAt: string;
   usage: BillingUsage;
-  retentionDays: number;
+  retention: BillingRetention;
   billingUrl: string;
   backupsUrl: string;
 }
@@ -159,7 +164,7 @@ export interface BillingPaymentEmailProps {
   stage: BillingPaymentStage;
   pausesOn: string;
   payment: BillingPaymentDetails | null;
-  retentionDays: number;
+  retention: BillingRetention;
   billingUrl: string;
 }
 
@@ -181,7 +186,7 @@ export interface BillingCancelledEmailProps {
   stopped: boolean;
   backups: number;
   billableData: string;
-  retentionDays: number;
+  retention: BillingRetention | null;
   billingUrl: string;
 }
 

@@ -10,10 +10,16 @@ import { EmailRepository } from '@common/server/email';
 import { LoggerRepository } from '@common/server/otel';
 import { Injectable } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { BILLING_GRACE_PERIOD_DAYS, BILLING_NOTICE_LOOKBACK_DAYS, BILLING_RETENTION_DAYS } from 'src/constants.js';
+import {
+  BILLING_DELETION_DAYS,
+  BILLING_GRACE_PERIOD_DAYS,
+  BILLING_NOTICE_LOOKBACK_DAYS,
+  BILLING_RETENTION_DAYS,
+} from 'src/constants.js';
 import { DatabaseLock } from 'src/enum.js';
 import { env } from 'src/env.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
+import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
 import { BillingNoticeRepository } from 'src/repositories/billingNotice.repository.js';
 import { BillingProviderRepository, ProviderCurrentPrice } from 'src/repositories/billingProvider.repository.js';
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
@@ -23,6 +29,7 @@ import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.re
 import { BillingInactiveReason, BillingNoticeKind, BillingStatus } from 'src/schema/enum.js';
 import { dueBillingReminder, estimateMonthlyCost } from 'src/utils/billing.js';
 import { formatEmailBytes, formatEmailCard, formatEmailMoney } from 'src/utils/email.js';
+import { entitlementAt } from 'src/utils/entitlement.js';
 import { formatUtcDay, toUtcDay } from 'src/utils/usageMath.js';
 
 type Recipient = { userId: string; email: string };
@@ -48,6 +55,11 @@ const billingUrl = () => env.BILLING_RETURN_URL || webUrl('/dashboard/billing');
 
 const daysAfter = (at: Date, days: number) => new Date(at.getTime() + days * MS_PER_DAY);
 
+const retentionFrom = (unpaidFrom: Date) => ({
+  keptUntil: formatUtcDay(daysAfter(unpaidFrom, BILLING_RETENTION_DAYS)),
+  deletedBy: formatUtcDay(daysAfter(unpaidFrom, BILLING_DELETION_DAYS)),
+});
+
 const accessEndsAfter = (endsAt: Date) =>
   env.BILLING_STARTS_AT && (env.BILLING_STARTS_AT > endsAt ? env.BILLING_STARTS_AT : endsAt);
 
@@ -57,6 +69,7 @@ export class BillingNoticeService {
     private readonly notices: BillingNoticeRepository,
     private readonly audience: EmailAudienceRepository,
     private readonly billingAccounts: BillingAccountRepository,
+    private readonly entitlements: BillingEntitlementRepository,
     private readonly subscriptions: BillingSubscriptionRepository,
     private readonly provider: BillingProviderRepository,
     private readonly suppressions: EmailSuppressionRepository,
@@ -93,8 +106,13 @@ export class BillingNoticeService {
     let price: Promise<ProviderCurrentPrice> | undefined;
     const currentPrice = () => (price ??= this.provider.getCurrentPrice());
 
+    const entitled = await this.getEntitledUserIds(
+      users.flatMap(({ userId }) => (userId ? [userId] : [])),
+      now,
+    );
+
     for (const { userId, email } of users) {
-      if (!userId || familyMembers.has(userId)) {
+      if (!userId || familyMembers.has(userId) || entitled.has(userId)) {
         continue;
       }
 
@@ -120,7 +138,7 @@ export class BillingNoticeService {
     const subscribed = subscription?.status === BillingStatus.Active;
     const common = {
       startsAt: formatUtcDay(startsAt),
-      retentionDays: BILLING_RETENTION_DAYS,
+      retention: retentionFrom(startsAt > now ? startsAt : now),
       billingUrl: billingUrl(),
       backupsUrl: webUrl('/dashboard/backups'),
     };
@@ -174,7 +192,12 @@ export class BillingNoticeService {
     const notices = await this.notices.getNotices(SUBSCRIPTION_NOTICES);
     const sent = new Set(notices.map(({ userId, kind, reference }) => noticeKey(userId, kind, reference)));
 
-    for (const subscription of subscriptions) {
+    const entitled = await this.getEntitledUserIds(
+      subscriptions.map(({ userId }) => userId),
+      now,
+    );
+
+    for (const subscription of subscriptions.filter(({ userId }) => !entitled.has(userId))) {
       for (const notice of this.subscriptionNotices(subscription, now)) {
         if (sent.has(noticeKey(subscription.userId, notice.kind, notice.reference))) {
           continue;
@@ -202,7 +225,7 @@ export class BillingNoticeService {
       wasActive,
       userId,
     } = subscription;
-    const common = { retentionDays: BILLING_RETENTION_DAYS, billingUrl: billingUrl() };
+    const common = { billingUrl: billingUrl() };
     const cancellation = (stage: 'scheduled' | 'ended', endsAt: Date) => async () => {
       const accessEndsAt = accessEndsAfter(endsAt);
       const [backups, billableBytes] = await Promise.all([
@@ -215,6 +238,7 @@ export class BillingNoticeService {
         stage,
         endsAt: formatUtcDay(endsAt),
         accessEndsAt: accessEndsAt && formatUtcDay(accessEndsAt),
+        retention: accessEndsAt && retentionFrom(accessEndsAt),
         stopped: accessEndsAt !== null && accessEndsAt <= now,
         backups,
         billableData: formatEmailBytes(billableBytes),
@@ -238,6 +262,7 @@ export class BillingNoticeService {
             ...common,
             stage: 'failed',
             pausesOn: formatUtcDay(daysAfter(paymentFailedAt, BILLING_GRACE_PERIOD_DAYS)),
+            retention: retentionFrom(daysAfter(paymentFailedAt, BILLING_GRACE_PERIOD_DAYS)),
             payment: await this.getPaymentDetails(providerSubscriptionId),
           }),
       });
@@ -257,6 +282,7 @@ export class BillingNoticeService {
             ...common,
             stage: 'paused',
             pausesOn: formatUtcDay(inactiveSince),
+            retention: retentionFrom(inactiveSince),
             payment: await this.getPaymentDetails(providerSubscriptionId),
           }),
       });
@@ -271,6 +297,12 @@ export class BillingNoticeService {
     }
 
     return notices;
+  }
+
+  private async getEntitledUserIds(userIds: string[], now: Date) {
+    const grants = await this.entitlements.getGrants(userIds);
+
+    return new Set([...grants].filter(([, userGrants]) => entitlementAt(userGrants, now) !== null).map(([id]) => id));
   }
 
   private async getPaymentDetails(providerSubscriptionId: string) {

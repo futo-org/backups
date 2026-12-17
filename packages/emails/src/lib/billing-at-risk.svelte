@@ -1,9 +1,9 @@
 <script lang="ts">
   import { Section, Text } from '@better-svelte-email/components';
-  import type { BillingUsage } from '../index';
-  import { countBackups } from './text';
+  import type { BillingRetention, BillingUsage } from '../index';
+  import { countBackups, retentionSentence } from './text';
 
-  let { usage, retentionDays }: { usage: BillingUsage; retentionDays: number } = $props();
+  let { usage, retention }: { usage: BillingUsage; retention: BillingRetention } = $props();
 </script>
 
 <Section class="my-4 rounded-xl border-2 border-solid border-danger px-5 py-4">
@@ -12,6 +12,6 @@
       ? 'is'
       : 'are'} at risk.
   </Text>
-  <Text class="m-0">We only keep your data for {retentionDays} days without payment.</Text>
+  <Text class="m-0">{retentionSentence(retention)}</Text>
   <Text class="m-0">Estimated cost: <strong>{usage.monthlyCost}</strong> a month.</Text>
 </Section>

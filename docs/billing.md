@@ -60,5 +60,9 @@ one, so a user never gets the same email twice. Nothing is sent without Stripe o
 | Cancelled | The subscription owner | When a cancellation is scheduled, with the backups and billable data it covers |
 | Subscription ended | The subscription owner | When a subscription that was once active ends as cancelled |
 
-Disabled accounts and addresses that bounced or complained are skipped; a skipped email is tried again
+Every email that mentions retention says the data is kept until at least `BILLING_RETENTION_DAYS` (30)
+days after backups stop, may be deleted any time after that, and is deleted by `BILLING_DELETION_DAYS` (90)
+days after at the latest, with both dates spelled out.
+
+Users with free storage get none of these emails while it lasts. Disabled accounts and addresses that bounced or complained are skipped; a skipped email is tried again
 on the next run. Backups-paused and subscription-ended emails are not sent for events more than 7 days old.

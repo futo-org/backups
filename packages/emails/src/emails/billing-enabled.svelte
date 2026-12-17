@@ -1,25 +1,25 @@
 <script lang="ts">
   import { Button, Heading, Section, Text } from '@better-svelte-email/components';
-  import type { BillingUsage } from '../index';
+  import type { BillingRetention, BillingUsage } from '../index';
   import BillingAtRisk from '../lib/billing-at-risk.svelte';
   import BillingUsageSummary from '../lib/billing-usage.svelte';
   import ButtonFallback from '../lib/button-fallback.svelte';
   import Layout from '../lib/layout.svelte';
-  import { keepTogether } from '../lib/text';
+  import { keepTogether, retentionSentence } from '../lib/text';
   import TextLink from '../lib/text-link.svelte';
 
   let {
     startsAt,
     started,
     usage,
-    retentionDays,
+    retention,
     billingUrl,
     backupsUrl,
   }: {
     startsAt: string;
     started: boolean;
     usage: BillingUsage | null;
-    retentionDays: number;
+    retention: BillingRetention;
     billingUrl: string;
     backupsUrl: string;
   } = $props();
@@ -37,7 +37,7 @@
       Billing for FUTO Backups started on {date} (UTC), and your account has no payment method. We stopped your backups and
       restores until you subscribe.
     </Text>
-    <BillingAtRisk {usage} {retentionDays} />
+    <BillingAtRisk {usage} {retention} />
   {:else if started}
     <Heading as="h2" class="mt-0 mb-4 text-lg font-semibold">Billing is now on for your account</Heading>
     <Text>
@@ -48,7 +48,7 @@
     <Heading as="h2" class="mt-0 mb-4 text-lg font-semibold">Billing starts on {date}</Heading>
     <Text class="mb-0 font-semibold">Deadline: {date}, 00:00 UTC</Text>
     <Text class="my-2">
-      Without a subscription by then, backups and restores stop, and we keep your data for {retentionDays} days without payment.
+      Without a subscription by then, backups and restores stop. {retentionSentence(retention)}
     </Text>
     <Text class="mt-0">Add a payment method on the billing page. Nothing is charged before {date}.</Text>
     {#if usage}
