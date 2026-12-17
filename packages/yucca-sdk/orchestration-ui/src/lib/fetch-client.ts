@@ -390,6 +390,7 @@ export type ConfigureImmichIntegrationRequestDto = {
     retentionPolicy?: (RetentionPolicyDto) | null;
     paused?: boolean;
     repositoryId?: string;
+    backendId?: string;
 };
 export type ConfigureImmichIntegrationResponseDto = {
     repositoryId: string;

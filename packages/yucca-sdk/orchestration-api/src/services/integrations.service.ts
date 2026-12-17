@@ -153,11 +153,14 @@ export class IntegrationsService {
       } else {
         ({
           repository: { id: repositoryId },
-        } = await this.repositoryService.createRepository({
-          name: dto.name,
-          worm: dto.worm,
-          retentionPolicy: dto.retentionPolicy,
-        }));
+        } = await this.repositoryService.createRepository(
+          {
+            name: dto.name,
+            worm: dto.worm,
+            retentionPolicy: dto.retentionPolicy,
+          },
+          dto.backendId,
+        ));
       }
 
       let scheduleId: string | undefined = existingConfiguration?.scheduleId;

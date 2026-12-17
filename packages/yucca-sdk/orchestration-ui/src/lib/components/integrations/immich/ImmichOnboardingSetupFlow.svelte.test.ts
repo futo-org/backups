@@ -61,7 +61,7 @@ const startSetup = async (status: Partial<OnboardingStatusResponseDto>) => {
 
 const openBetaDisclaimer = async () => {
   await startSetup({});
-  await button('Choose FUTO Cloud').click();
+  await button('Confirm FUTO Cloud').click();
   await button('Log in with FUTO Backups').click();
   await expect.element(page.getByText('FUTO Backups is in beta')).toBeVisible();
 };
@@ -84,10 +84,10 @@ describe('Immich onboarding', () => {
     const integration = {
       isPending: false,
       mutate: (
-        _: undefined,
+        backendId: string | undefined,
         { onSuccess }: { onSuccess: (data: { repositoryId: string }) => void },
       ) => {
-        configure();
+        configure(backendId);
         onSuccess({ repositoryId: 'repository' });
       },
     } as unknown as ReturnType<typeof useConfigureAndStartImmichIntegration>;
@@ -111,7 +111,7 @@ describe('Immich onboarding', () => {
   it('runs a new installation through every step to its first backup', async () => {
     await startSetup({ hasTelemetry: 'none', hasOnboardedKey: false });
     await button('Continue').click();
-    await button('Choose FUTO Cloud').click();
+    await button('Confirm FUTO Cloud').click();
     await button('Log in with FUTO Backups').click();
     await tick('I saved my recovery key somewhere safe.');
     await button('Continue').click();
@@ -134,7 +134,7 @@ describe('Immich onboarding', () => {
       return Promise.resolve();
     });
     await startSetup({});
-    await button('Choose S3 Bucket').click();
+    await button('Confirm S3 Bucket').click();
     await expect
       .element(page.getByText('FUTO Backups is in beta'))
       .toBeVisible();
@@ -142,14 +142,15 @@ describe('Immich onboarding', () => {
 
     await expect.element(page.getByText('S3 storage')).toBeVisible();
     expect(handleStartYuccaLogin).not.toHaveBeenCalled();
+    expect(configure).toHaveBeenCalledExactlyOnceWith('s3-backend');
   });
 
   it('returns to the storage choice when the S3 form is cancelled', async () => {
     vi.mocked(handleSetupS3Storage).mockResolvedValue(undefined);
     await startSetup({});
-    await button('Choose S3 Bucket').click();
+    await button('Confirm S3 Bucket').click();
 
-    await expect.element(button('Choose FUTO Cloud')).toBeVisible();
+    await expect.element(button('Confirm FUTO Cloud')).toBeVisible();
     expect(configure).not.toHaveBeenCalled();
   });
 

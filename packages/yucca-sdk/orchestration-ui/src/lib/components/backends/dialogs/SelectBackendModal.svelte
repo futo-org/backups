@@ -119,6 +119,20 @@
 
                   {backend.description}
                 </StackListOption>
+              {:else if backend.type === "s3"}
+                <StackListOption
+                  {disabled}
+                  title={$t`Existing S3 storage`}
+                  onclick={() => {
+                    onSelect(backend.id);
+                  }}
+                >
+                  {#snippet icon()}
+                    <Icon icon={mdiCloudOutline} />
+                  {/snippet}
+
+                  {backend.description}
+                </StackListOption>
               {/if}
             {/each}
           {/snippet}

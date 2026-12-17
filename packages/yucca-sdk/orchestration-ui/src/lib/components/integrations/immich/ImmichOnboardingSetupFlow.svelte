@@ -55,6 +55,7 @@
   let confirming = $state(false);
   let repositoryId = $state("");
   let storage: "futo" | "s3" = $state("futo");
+  let backendId: string | undefined = $state();
 
   const defaults = useConfigureAndStartImmichIntegration();
 
@@ -88,8 +89,10 @@
     (stage =
       status?.hasOnboardedKey && status.hasBackup ? "finished" : "storage");
 
-  const onBackendReady = () =>
-    (stage = status?.hasOnboardedKey ? "disclaimer" : "key");
+  const onBackendReady = (readyBackendId: string) => {
+    backendId = readyBackendId;
+    stage = status?.hasOnboardedKey ? "disclaimer" : "key";
+  };
 
   const onConnect = () => {
     handleStartYuccaLogin(onBackendReady);
@@ -120,7 +123,7 @@
   };
 
   const onCreateBackup = () =>
-    defaults.mutate(undefined, { onSuccess: (integration) => {
+    defaults.mutate(backendId, { onSuccess: (integration) => {
         repositoryId = integration.repositoryId;
         stage = "backup";
       }

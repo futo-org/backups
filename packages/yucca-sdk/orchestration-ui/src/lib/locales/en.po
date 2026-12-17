@@ -985,10 +985,6 @@ msgstr "Checking backup status"
 msgid "Checking…"
 msgstr "Checking…"
 
-#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
-msgid "Choose {storage}"
-msgstr "Choose {storage}"
-
 #: src/lib/components/backends/dialogs/CreateLocalBackendModal.svelte
 #~ msgid "Choose backend folder"
 #~ msgstr "Choose backend folder"
@@ -1100,6 +1096,10 @@ msgstr "Configure {name}"
 #: src/lib/components/onboarding/steps/OnboardingStepConfirmRecoveryKey.svelte
 msgid "Confirm"
 msgstr "Confirm"
+
+#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
+msgid "Confirm {storage}"
+msgstr "Confirm {storage}"
 
 #: src/lib/components/onboarding/restore-point-flow/RestorePointFlow3ConfirmRestore.svelte
 msgid "Confirm restore from snapshot"
@@ -1637,6 +1637,10 @@ msgstr "Existing local storage"
 #: src/lib/components/backends/dialogs/SelectBackendModal.svelte
 #~ msgid "Existing Local Storage"
 #~ msgstr "Existing Local Storage"
+
+#: src/lib/components/backends/dialogs/SelectBackendModal.svelte
+msgid "Existing S3 storage"
+msgstr "Existing S3 storage"
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Expires {0}"

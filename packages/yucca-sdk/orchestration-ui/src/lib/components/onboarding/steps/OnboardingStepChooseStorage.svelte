@@ -76,7 +76,7 @@
             shape="round"
             fullWidth
             aria-label={$t({
-              message: "Choose {storage}",
+              message: "Confirm {storage}",
               values: { storage: option.title },
             })}
             onclick={() => onConfirm(storage)}>{$t`Confirm`}</Button
