@@ -10,6 +10,8 @@
     CardBody,
     CardHeader,
     CardTitle,
+    Field,
+    HelperText,
     Input,
     Select,
     Stack,
@@ -80,9 +82,13 @@
   let amount = $state("1");
   let unit = $state<Unit>("GB");
 
-  const size = $derived(
-    (Math.max(Number(amount.replace(",", ".")), 0) || 0) * megabytesPer[unit],
+  const typedAmount = $derived(
+    amount.trim() === "" ? Number.NaN : Number(amount.replace(",", ".")),
   );
+  const isAmountValid = $derived(
+    Number.isFinite(typedAmount) && typedAmount >= 0,
+  );
+  const size = $derived(isAmountValid ? typedAmount * megabytesPer[unit] : 0);
 
   const sizeIndex = $derived(
     sizes.reduce(
@@ -141,8 +147,19 @@
         <label id="estimated-size-label" for="estimated-size"
           ><Text size="small" color="muted">{$t`Estimated size`}</Text></label
         >
-        <div class="flex gap-2">
-          <Input id="estimated-size" bind:value={amount} inputmode="decimal" />
+        <div class="flex items-start gap-2">
+          <Field invalid={!isAmountValid} class="min-w-0 flex-1">
+            <Input
+              id="estimated-size"
+              bind:value={amount}
+              inputmode="decimal"
+            />
+            {#if !isAmountValid}
+              <HelperText color="danger"
+                >{$t`Enter a size of 0 or more, like 1.5`}</HelperText
+              >
+            {/if}
+          </Field>
           <Select
             options={["GB", "TB"]}
             bind:value={unit}
@@ -161,12 +178,14 @@
           aria-valuetext={formatMegabytes(sizes[sizeIndex])}
           class="w-full accent-primary"
         />
-        <div class="flex items-baseline justify-between">
-          <Text size="small" color="muted">{$t`Estimated cost`}</Text>
-          <Text fontWeight="bold"
-            >{$t`${formatMoney(costOf(size), currency)} per month`}</Text
-          >
-        </div>
+        {#if isAmountValid}
+          <div class="flex items-baseline justify-between">
+            <Text size="small" color="muted">{$t`Estimated cost`}</Text>
+            <Text fontWeight="bold"
+              >{$t`${formatMoney(costOf(size), currency)} per month`}</Text
+            >
+          </div>
+        {/if}
       </Stack>
     </Stack>
   </CardBody>

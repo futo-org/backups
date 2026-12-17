@@ -1505,6 +1505,10 @@ msgstr "Enter a backup name."
 msgid "Enter a name for this backup"
 msgstr "Enter a name for this backup"
 
+#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+msgid "Enter a size of 0 or more, like 1.5"
+msgstr "Enter a size of 0 or more, like 1.5"
+
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "Enter a valid cron expression, for example 0 3 * * *"
 msgstr "Enter a valid cron expression, for example 0 3 * * *"

@@ -665,6 +665,43 @@ describe('billing page', () => {
       .toBeVisible();
   });
 
+  it.each(['3 TB', '-1', 'Infinity', ''])(
+    'asks for a valid size instead of estimating a cost for %j',
+    async (typed) => {
+      await render(BillingPage, {
+        data: data({
+          billing: billing({
+            pricePerTerabyteMonth: '650',
+            minimumMegabyteMonths: 500_000,
+            minimumMegabyteMonthsCharge: 300,
+          }),
+        }),
+      });
+
+      const amount = page.getByRole('textbox', { name: 'Estimated size' });
+      await userEvent.clear(amount);
+      if (typed) {
+        await userEvent.type(amount, typed);
+      }
+
+      await expect
+        .element(page.getByText('Enter a size of 0 or more, like 1.5'))
+        .toBeVisible();
+      await expect
+        .element(page.getByText('Estimated cost'))
+        .not.toBeInTheDocument();
+
+      await userEvent.clear(amount);
+      await userEvent.type(amount, '0,5');
+      await expect
+        .element(page.getByText('Enter a size of 0 or more, like 1.5'))
+        .not.toBeInTheDocument();
+      await expect
+        .element(page.getByText(/^\S*\$3\.00 per month$/))
+        .toBeVisible();
+    },
+  );
+
   it('estimates the monthly cost for the storage in use now', async () => {
     await render(BillingPage, {
       data: data({
