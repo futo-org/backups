@@ -11,6 +11,7 @@ import { createBackend } from '../backends/createBackend.js';
 import { YuccaBackend } from '../backends/yucca.backend.js';
 import { REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
 import {
+  BackendBillingResponseDto,
   BackendDeleteRequestDto,
   BackendFeaturesResponseDto,
   BackendReferencesResponseDto,
@@ -113,6 +114,22 @@ export class BackendService {
 
     const { connections } = await cloud.backend.getConnections();
     return { billableBytes: connections.reduce((sum, { billableBytes }) => sum + billableBytes, 0) };
+  }
+
+  async getBilling(): Promise<BackendBillingResponseDto> {
+    const cloud = await this.repository.getBackend(REPOSITORY_DEFAULT_CLOUD_UUID);
+    if (!(cloud?.backend instanceof YuccaBackend)) {
+      return { billing: null };
+    }
+
+    const { startsAt, started, estimate } = await cloud.backend.getBilling();
+    return {
+      billing: {
+        startsAt,
+        started,
+        estimate: estimate && { amount: estimate.amount, currency: estimate.currency },
+      },
+    };
   }
 
   async createLocalBackend(dto: CreateLocalBackendRequestDto): Promise<BackendResponseDto> {

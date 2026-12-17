@@ -10,9 +10,7 @@ These are the questions that came up most often during the beta. Where a guide c
 
 ### Does it cost anything?
 
-No. FUTO Backups is free for the whole beta. Beta accounts have no billing details attached, so nothing can be charged.
-
-Pricing for after the beta has not been announced. So far we have only said that it will be competitive with Backblaze B2, and that you will pay for the storage you actually use rather than buying a fixed amount up front. See [what it costs](/guides/account#what-it-costs).
+**Current Usage** on your dashboard shows whether your storage is charged yet, and until when it is free. You pay for the storage you actually use rather than buying a fixed amount up front. See [what it costs](/guides/account#what-it-costs).
 
 ### Is there a storage limit?
 
@@ -20,9 +18,7 @@ No. There is no cap during the beta, so back up as much as you like. Large libra
 
 ### Will my backups be kept after the beta?
 
-That has not been decided yet. We may need to wipe all beta data at the end of the beta for technical reasons. If beta data ever has to be deleted, we will announce it in the FUTO Backups Discord channels before it happens, although in an emergency that notice could be short.
-
-The beta comes with no durability or availability guarantees, so do not make FUTO Backups the only copy of anything you care about.
+Yes. We will never wipe your data, including when the beta ends.
 
 ## Setting up
 

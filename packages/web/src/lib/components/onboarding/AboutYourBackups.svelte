@@ -89,7 +89,7 @@
       <Icon icon={mdiFlaskOutline} />
     {/snippet}
 
-    {$t`Free during beta. Backup data may be deleted when the beta ends, so keep another copy of anything important.`}
+    {$t`We will never wipe your backups, including when the beta ends.`}
 
     {#snippet trailing()}
       <Badge size="small" color="warning">{$t`Beta`}</Badge>

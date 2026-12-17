@@ -322,6 +322,29 @@
         ]
       }
     },
+    "/api/futo-backups/backend/billing": {
+      "get": {
+        "description": "Get when the connected FUTO Backups account starts being charged, and its current estimate.",
+        "operationId": "futoBackupsGetBilling",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackendBillingResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get billing",
+        "tags": [
+          "Backend"
+        ]
+      }
+    },
     "/api/futo-backups/backend/local": {
       "post": {
         "description": "Add a storage backend that writes to a local path on this server.",
@@ -1926,7 +1949,7 @@
     },
     "/api/futo-backups/announcements": {
       "get": {
-        "description": "Retrieve the FUTO Backups staff announcements that apply to this host and account.",
+        "description": "Retrieve the FUTO Backups staff announcements for this host; signed-out visitors only get the ones meant for them.",
         "operationId": "futoBackupsGetAnnouncements",
         "parameters": [
           {
@@ -2270,6 +2293,64 @@
         },
         "required": [
           "features"
+        ]
+      },
+      "BackendBillingDto": {
+        "type": "object",
+        "properties": {
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "description": "When usage starts being charged, in UTC",
+            "nullable": true
+          },
+          "started": {
+            "type": "boolean",
+            "description": "Whether usage is being charged"
+          },
+          "estimate": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "In the minor unit of the currency"
+              },
+              "currency": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "amount",
+              "currency"
+            ],
+            "description": "What the current billing period costs so far, null without a subscription",
+            "nullable": true
+          }
+        },
+        "required": [
+          "startsAt",
+          "started",
+          "estimate"
+        ]
+      },
+      "BackendBillingResponseDto": {
+        "type": "object",
+        "properties": {
+          "billing": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackendBillingDto"
+              }
+            ],
+            "nullable": true,
+            "description": "Billing of the connected FUTO Backups account, null when none is connected"
+          }
+        },
+        "required": [
+          "billing"
         ]
       },
       "CreateLocalBackendRequestDto": {

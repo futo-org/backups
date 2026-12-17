@@ -381,8 +381,8 @@ msgid "About your backups"
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
-msgid "Access to the service will end when the beta concludes and will be available again at launch."
-msgstr ""
+#~ msgid "Access to the service will end when the beta concludes and will be available again at launch."
+#~ msgstr ""
 
 #: src/lib/components/backends/BackendItem.svelte
 #: src/lib/components/settings/SettingsBilling.svelte
@@ -1844,20 +1844,38 @@ msgstr ""
 msgid "Found a bug? Let us know through Discord or the public GitHub issue tracker."
 msgstr ""
 
-#: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
-msgid "Free during beta. Backup data may be deleted when the beta ends, so keep another copy of anything important."
+#: src/lib/components/dashboard/DashboardCurrentUsage.svelte
+msgid "Free"
 msgstr ""
+
+#: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
+#~ msgid "Free during beta. Backup data may be deleted when the beta ends, so keep another copy of anything important."
+#~ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 #~ msgid "Free during closed beta"
 #~ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
-msgid "Free during the beta"
-msgstr ""
+#~ msgid "Free during the beta"
+#~ msgstr ""
 
 #: src/lib/components/dashboard/DashboardCurrentUsage.svelte
-msgid "Free in beta"
+#: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
+#~ msgid "Free for now"
+#~ msgstr ""
+
+#: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
+#~ msgid "Free for now, and billing starts soon. We will never wipe your backups, including when the beta ends."
+#~ msgstr ""
+
+#: src/lib/components/dashboard/DashboardCurrentUsage.svelte
+#~ msgid "Free in beta"
+#~ msgstr ""
+
+#: src/lib/components/dashboard/DashboardCurrentUsage.svelte
+#: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
+msgid "Free until {0}"
 msgstr ""
 
 #: src/lib/components/schedules/ScheduleEditor.svelte
@@ -1907,15 +1925,23 @@ msgid "FUTO Backups cannot take payments from {0} yet."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "FUTO Backups is free during the beta."
-msgstr ""
+#~ msgid "FUTO Backups is free during the beta."
+#~ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
-msgid "FUTO Backups is free during the beta. You won't be charged for any usage."
-msgstr ""
+#~ msgid "FUTO Backups is free during the beta. You won't be charged for any usage."
+#~ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 #~ msgid "FUTO Backups is free during the closed beta. You won't be charged for any usage."
+#~ msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+#~ msgid "FUTO Backups is free for now. Billing starts soon."
+#~ msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
+#~ msgid "FUTO Backups is free for now. We will start charging for storage soon."
 #~ msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichManageBackupPage.svelte
@@ -1927,6 +1953,10 @@ msgstr ""
 #: src/lib/components/integrations/immich/ImmichOnboardingSetupFlow.svelte
 #~ msgid "FUTO Backups is in closed beta"
 #~ msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
+msgid "FUTO Backups is still in beta, so you may run into rough edges."
+msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichDatabaseDumpAlert.svelte
 msgid "FUTO Backups makes a fresh database backup before every run, in the same folder as Immich's own nightly ones. Turning off Immich's nightly backups avoids doing the work twice. Your database backups still land in that folder, so any other backup you run of it keeps working."
@@ -2044,8 +2074,12 @@ msgid "I saved my recovery key somewhere safe."
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
-msgid "I understand my beta backups may be deleted."
+msgid "I understand FUTO Backups is in beta."
 msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
+#~ msgid "I understand my beta backups may be deleted."
+#~ msgstr ""
 
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
 msgid "I understand that changes made after this snapshot will be lost."
@@ -2758,6 +2792,10 @@ msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
 msgid "Not backed up"
+msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
+msgid "Not charged yet"
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
@@ -3765,6 +3803,10 @@ msgstr ""
 #~ msgid "Status across all of your backups"
 #~ msgstr ""
 
+#: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
+msgid "Still in beta"
+msgstr ""
+
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 #~ msgid "Still used by the backup schedules: {schedules}."
 #~ msgstr ""
@@ -3888,8 +3930,8 @@ msgstr ""
 #~ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
-msgid "Temporary beta access"
-msgstr ""
+#~ msgid "Temporary beta access"
+#~ msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "Terms"
@@ -3972,8 +4014,8 @@ msgid "The restore will stop and will need to be started again."
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
-msgid "The service may be reset and your backup data may be deleted when the beta ends."
-msgstr ""
+#~ msgid "The service may be reset and your backup data may be deleted when the beta ends."
+#~ msgstr ""
 
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
 msgid "There is no backup here"
@@ -4037,8 +4079,12 @@ msgstr ""
 #~ msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichManageBackupPage.svelte
-msgid "This is an early version of FUTO Backups. The service may be reset and your backup data may be deleted when the beta ends. Please don't rely on it as your only backup."
+msgid "This is an early version of FUTO Backups, so you may run into rough edges. We will never wipe your backups, including when the beta ends."
 msgstr ""
+
+#: src/lib/components/integrations/immich/ImmichManageBackupPage.svelte
+#~ msgid "This is an early version of FUTO Backups. The service may be reset and your backup data may be deleted when the beta ends. Please don't rely on it as your only backup."
+#~ msgstr ""
 
 #: src/lib/components/onboarding/RecoveryKeyDisplay.svelte
 msgid "This is one key. It is split across lines only to make it easier to read."
@@ -4426,6 +4472,11 @@ msgstr ""
 msgid "We ran into an error setting up backups..."
 msgstr ""
 
+#: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
+#: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
+msgid "We will never wipe your backups, including when the beta ends."
+msgstr ""
+
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "Wednesday"
 msgstr ""
@@ -4597,8 +4648,8 @@ msgid "You're subscribed"
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
-msgid "Your backup data may be deleted"
-msgstr ""
+#~ msgid "Your backup data may be deleted"
+#~ msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "Your backup failed"
@@ -4630,6 +4681,10 @@ msgstr ""
 
 #: src/lib/components/backups/BackupsList.svelte
 msgid "Your Backups"
+msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
+msgid "Your backups are kept"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
@@ -4758,6 +4813,18 @@ msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "Your restore was interrupted"
+msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
+msgid "Your storage is free until {0} (UTC)."
+msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
+msgid "Your storage isn't charged yet."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "Your storage isn't charged."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte

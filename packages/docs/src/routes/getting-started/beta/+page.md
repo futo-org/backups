@@ -14,7 +14,7 @@ FUTO Backups is in an open beta. Anyone can join: sign in at [backups.futo.cloud
 
 ## Signing in
 
-Go to [backups.futo.cloud](https://backups.futo.cloud) and sign in with your FUTO account. Once you are in, you land on your dashboard, which lists the machines connected to your account and how much storage you are using. FUTO Backups is free during the beta, and there is no storage cap.
+Go to [backups.futo.cloud](https://backups.futo.cloud) and sign in with your FUTO account. Once you are in, you land on your dashboard, which lists the machines connected to your account and how much storage you are using. There is no storage cap.
 
 You can also skip this step and sign in straight from the backup app during its setup. The account is created the same way.
 
