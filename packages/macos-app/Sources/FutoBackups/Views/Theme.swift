@@ -3,46 +3,45 @@ import BackupsCore
 import SwiftUI
 
 enum Brand {
-  static let blue = Color(
-    standard: standardBlue,
-    increasedContrast: appearanceAware(light: (0.18, 0.24, 0.55), dark: (0.56, 0.65, 1.0)))
-  static let blueTileFill = Color(
-    standard: standardBlue,
-    increasedContrast: appearanceAware(light: (0.18, 0.24, 0.55), dark: (0.3, 0.39, 0.78)))
-  static let fill = Color(
-    standard: appearanceAware(light: (0.259, 0.349, 0.722), dark: (0.36, 0.40, 0.84)),
-    increasedContrast: appearanceAware(light: (0.18, 0.24, 0.55), dark: (0.3, 0.33, 0.76)))
-  static let logo = Color(red: 0.259, green: 0.349, blue: 0.722)
+  static let accent = Color(
+    standard: appearanceAware(light: (0.659, 0.29, 0.024), dark: (1.0, 0.718, 0.482)),
+    increasedContrast: appearanceAware(light: (0.478, 0.192, 0.0), dark: (1.0, 0.843, 0.718)))
+  static let accentTileFill = Color(
+    standard: standardFill,
+    increasedContrast: appearanceAware(light: (0.478, 0.192, 0.0), dark: (0.592, 0.251, 0.004)))
+  static let fill = Color(standard: standardFill, increasedContrast: Color(red: 0.592, green: 0.251, blue: 0.004))
+  static let charcoal = Color(red: 0.133, green: 0.133, blue: 0.133)
+  static let peach = Color(red: 1.0, green: 0.718, blue: 0.482)
+  static let gold = Color(red: 1.0, green: 0.875, blue: 0.533)
   static let gradient = LinearGradient(
     colors: [
       Color(
         standard: gradientStart,
-        increasedContrast: appearanceAware(light: (0.22, 0.3, 0.66), dark: (0.34, 0.44, 0.84))),
+        increasedContrast: appearanceAware(light: (0.659, 0.29, 0.024), dark: (0.725, 0.322, 0.004))),
       Color(
         standard: gradientEnd,
-        increasedContrast: appearanceAware(light: (0.15, 0.2, 0.48), dark: (0.23, 0.31, 0.65))),
+        increasedContrast: appearanceAware(light: (0.478, 0.192, 0.0), dark: (0.592, 0.251, 0.004))),
     ],
     startPoint: .topLeading, endPoint: .bottomTrailing)
   static let symbolGradient = LinearGradient(
     colors: [
       Color(
-        standard: gradientStart,
-        increasedContrast: appearanceAware(light: (0.22, 0.3, 0.66), dark: (0.62, 0.7, 1.0))),
+        standard: appearanceAware(light: (0.808, 0.416, 0.129), dark: (0.945, 0.62, 0.369)),
+        increasedContrast: appearanceAware(light: (0.659, 0.29, 0.024), dark: (1.0, 0.843, 0.718))),
       Color(
-        standard: gradientEnd,
-        increasedContrast: appearanceAware(light: (0.15, 0.2, 0.48), dark: (0.5, 0.59, 0.98))),
+        standard: appearanceAware(light: (0.592, 0.251, 0.004), dark: (0.808, 0.416, 0.129)),
+        increasedContrast: appearanceAware(light: (0.478, 0.192, 0.0), dark: (1.0, 0.718, 0.482))),
     ],
     startPoint: .topLeading, endPoint: .bottomTrailing)
   static let ringGradient = AngularGradient(
     colors: [
-      Color(red: 0.34, green: 0.44, blue: 0.84), Color(red: 0.45, green: 0.62, blue: 1.0),
-      Color(red: 0.34, green: 0.44, blue: 0.84),
+      Color(red: 0.878, green: 0.518, blue: 0.251), peach, Color(red: 0.878, green: 0.518, blue: 0.251),
     ],
     center: .center)
 
-  private static let standardBlue = appearanceAware(light: (0.259, 0.349, 0.722), dark: (0.49, 0.58, 0.94))
-  private static let gradientStart = Color(red: 0.34, green: 0.44, blue: 0.84)
-  private static let gradientEnd = Color(red: 0.23, green: 0.31, blue: 0.65)
+  private static let standardFill = Color(red: 0.725, green: 0.322, blue: 0.004)
+  private static let gradientStart = Color(red: 0.808, green: 0.416, blue: 0.129)
+  private static let gradientEnd = Color(red: 0.592, green: 0.251, blue: 0.004)
 
   private static func appearanceAware(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
     Color(
@@ -112,7 +111,7 @@ struct CardBackground: View {
 
 struct IconTile: View {
   let systemName: String
-  var tint: Color = Brand.blue
+  var tint: Color = Brand.accent
   var size: CGFloat = 28
 
   var body: some View {
@@ -127,7 +126,7 @@ struct IconTile: View {
       .accessibilityHidden(true)
   }
 
-  private var fill: Color { tint == Brand.blue ? Brand.blueTileFill : tint }
+  private var fill: Color { tint == Brand.accent ? Brand.accentTileFill : tint }
 }
 
 struct AppGlyph: View {
@@ -135,26 +134,17 @@ struct AppGlyph: View {
 
   var body: some View {
     RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
-      .fill(Brand.logo)
+      .fill(Brand.charcoal)
       .frame(width: size, height: size)
-      .overlay(LogoMark(size: size))
-      .shadow(color: Brand.logo.opacity(0.35), radius: size * 0.18, y: size * 0.07)
+      .overlay(
+        Canvas { context, canvas in
+          let transform = EmberMark.tileTransform(side: canvas.width)
+          context.fill(EmberMark.mountains.applying(transform), with: .color(Brand.peach))
+          context.fill(EmberMark.cloud.applying(transform), with: .color(Brand.gold))
+        }
+      )
+      .shadow(color: .black.opacity(0.3), radius: size * 0.18, y: size * 0.07)
       .accessibilityHidden(true)
-  }
-}
-
-struct LogoMark: View {
-  let size: CGFloat
-
-  var body: some View {
-    ZStack {
-      Image(systemName: "icloud")
-        .font(.system(size: size * 0.55, weight: .bold))
-      Image(systemName: "arrow.triangle.2.circlepath")
-        .font(.system(size: size * 0.275, weight: .black))
-        .offset(x: size * 0.005, y: size * 0.042)
-    }
-    .foregroundStyle(.white)
   }
 }
 

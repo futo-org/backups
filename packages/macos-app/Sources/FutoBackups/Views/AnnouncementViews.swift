@@ -98,7 +98,7 @@ extension AnnouncementSeverity {
 
   var tint: Color {
     switch self {
-    case .info: Brand.blue
+    case .info: Brand.accent
     case .success: .green
     case .warning: .orange
     case .danger: .red

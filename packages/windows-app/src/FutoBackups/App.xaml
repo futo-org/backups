@@ -21,13 +21,13 @@
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
-            <Color x:Key="SystemAccentColor">#4259B8</Color>
-            <Color x:Key="SystemAccentColorLight1">#5C70C8</Color>
-            <Color x:Key="SystemAccentColorLight2">#7D94F0</Color>
-            <Color x:Key="SystemAccentColorLight3">#A8B6F5</Color>
-            <Color x:Key="SystemAccentColorDark1">#384C9E</Color>
-            <Color x:Key="SystemAccentColorDark2">#2E3F85</Color>
-            <Color x:Key="SystemAccentColorDark3">#24326B</Color>
+            <Color x:Key="SystemAccentColor">#E08440</Color>
+            <Color x:Key="SystemAccentColorLight1">#F19E5E</Color>
+            <Color x:Key="SystemAccentColorLight2">#FFB77B</Color>
+            <Color x:Key="SystemAccentColorLight3">#FECFA7</Color>
+            <Color x:Key="SystemAccentColorDark1">#B95201</Color>
+            <Color x:Key="SystemAccentColorDark2">#974001</Color>
+            <Color x:Key="SystemAccentColorDark3">#7A3100</Color>
 
             <Style x:Key="CardStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />

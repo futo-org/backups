@@ -55,7 +55,7 @@ struct ChangeRecoveryKeySheet: View {
         subtitle: "Replace the recovery key that encrypts this Mac's backup with a new one.")
       VStack(alignment: .leading, spacing: 14) {
         ChangeKeyPoint(
-          systemName: "laptopcomputer", tint: Brand.blue,
+          systemName: "laptopcomputer", tint: Brand.accent,
           text: "Only this Mac's backup changes. Other Macs and the FUTO Backups standalone app keep the key "
             + "they use now.")
         ChangeKeyPoint(

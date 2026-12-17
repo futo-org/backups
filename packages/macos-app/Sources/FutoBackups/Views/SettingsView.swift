@@ -123,7 +123,7 @@ struct SettingsView: View {
       Section("Disk snapshots") {
         Toggle(isOn: diskSnapshotsBinding) {
           SettingLabel(
-            systemName: "clock.arrow.circlepath", tint: Brand.blue, title: "Back up from a disk snapshot",
+            systemName: "clock.arrow.circlepath", tint: Brand.accent, title: "Back up from a disk snapshot",
             detail:
               "FUTO Backups reads folders on this Mac's internal disk from a frozen copy, so files that change during a backup stay consistent. It reads folders on external drives as they are. This needs Full Disk Access."
           )
@@ -149,7 +149,7 @@ struct SettingsView: View {
       }
       Section("Diagnostics") {
         SettingLabel(
-          systemName: "stethoscope", tint: Brand.blue, title: "Usage and diagnostic data",
+          systemName: "stethoscope", tint: Brand.accent, title: "Usage and diagnostic data",
           detail: "Shared with FUTO to find problems. Required during the beta."
         )
         .padding(.vertical, 4)

@@ -17,57 +17,57 @@ struct StatusSummary {
   var progress: Double?
   var busy = false
   var action: Action
-  var menuBarSymbol: String
+  var menuBarBadge: MenuBarBadge
 
   @MainActor
   init(model: AppModel, progress: BackupProgress?, restore: RestoreStep? = nil) {
     if model.isCancelling, model.activity != nil {
       self.init(
-        title: "Canceling", subtitle: "Stopping safely", symbol: "xmark", tint: Brand.blue, busy: true,
-        action: .none, menuBarSymbol: "arrow.clockwise.icloud")
+        title: "Canceling", subtitle: "Stopping safely", symbol: "xmark", tint: Brand.accent, busy: true,
+        action: .none, menuBarBadge: .running)
       return
     }
     switch model.activity {
     case .backingUp where (progress?.percentDone ?? 0) >= 0.999:
       self.init(
-        title: "Finishing backup", subtitle: "Uploading the last changes", symbol: "arrow.up", tint: Brand.blue,
-        busy: true, action: .cancel, menuBarSymbol: "arrow.clockwise.icloud")
+        title: "Finishing backup", subtitle: "Uploading the last changes", symbol: "arrow.up", tint: Brand.accent,
+        busy: true, action: .cancel, menuBarBadge: .running)
       return
     case .backingUp:
       self.init(
-        title: "Backing up", subtitle: progress.map(Self.transferred) ?? "", symbol: "arrow.up", tint: Brand.blue,
-        progress: progress?.percentDone ?? 0, action: .cancel, menuBarSymbol: "arrow.clockwise.icloud")
+        title: "Backing up", subtitle: progress.map(Self.transferred) ?? "", symbol: "arrow.up", tint: Brand.accent,
+        progress: progress?.percentDone ?? 0, action: .cancel, menuBarBadge: .running)
       return
     case .preparing:
       self.init(
         title: "Preparing backup", subtitle: "Looking for changes in your folders", symbol: "magnifyingglass",
-        tint: Brand.blue, busy: true, action: .cancel, menuBarSymbol: "arrow.clockwise.icloud")
+        tint: Brand.accent, busy: true, action: .cancel, menuBarBadge: .running)
       return
     case .finishing(let step):
       self.init(
         title: "Finishing backup",
         subtitle: step == .removingDiskSnapshot
           ? "Removing the disk snapshot" : "Looking for files kept only in the cloud",
-        symbol: "checkmark", tint: Brand.blue, busy: true, action: .none, menuBarSymbol: "arrow.clockwise.icloud")
+        symbol: "checkmark", tint: Brand.accent, busy: true, action: .none, menuBarBadge: .running)
       return
     case .pruning:
       self.init(
         title: "Tidying up", subtitle: "Removing old snapshots", symbol: "sparkles",
-        tint: Brand.blue, busy: true, action: .none, menuBarSymbol: "arrow.clockwise.icloud")
+        tint: Brand.accent, busy: true, action: .none, menuBarBadge: .running)
       return
     case .restoring:
       let fraction = restore?.fraction
       self.init(
         title: restore?.title ?? "Restoring",
         subtitle: restore?.subtitle { Format.bytes($0) } ?? "Bringing your files back", symbol: "arrow.down",
-        tint: Brand.blue, progress: fraction, busy: fraction == nil, action: .cancel,
-        menuBarSymbol: "arrow.down.circle")
+        tint: Brand.accent, progress: fraction, busy: fraction == nil, action: .cancel,
+        menuBarBadge: .restoring)
       compactSubtitle = restore?.subtitle(namingPart: false) { Format.bytes($0) }
       return
     case .changingRecoveryKey:
       self.init(
         title: "Changing recovery key", subtitle: "Updating the key for this Mac's backup", symbol: "key.fill",
-        tint: Brand.blue, busy: true, action: .none, menuBarSymbol: "arrow.clockwise.icloud")
+        tint: Brand.accent, busy: true, action: .none, menuBarBadge: .running)
       return
     case nil:
       break
@@ -75,7 +75,7 @@ struct StatusSummary {
     if model.config.folders.isEmpty {
       self.init(
         title: "Choose what to back up", subtitle: "Add the folders you want to keep safe.",
-        symbol: "folder.badge.plus", tint: Brand.blue, action: .addFolders, menuBarSymbol: "icloud")
+        symbol: "folder.badge.plus", tint: Brand.accent, action: .addFolders, menuBarBadge: .idle)
       return
     }
     guard let lastRun = model.config.lastRun else {
@@ -83,7 +83,7 @@ struct StatusSummary {
       self.init(
         title: "Ready for your first backup",
         subtitle: "\(count) \(count == 1 ? "folder" : "folders") selected. Everything is encrypted on this Mac.",
-        symbol: "icloud.and.arrow.up", tint: Brand.blue, action: .backUp, menuBarSymbol: "icloud")
+        symbol: "icloud.and.arrow.up", tint: Brand.accent, action: .backUp, menuBarBadge: .idle)
       return
     }
     let when = Format.relative(lastRun.finishedAt, inSentence: true)
@@ -93,21 +93,21 @@ struct StatusSummary {
       self.init(
         title: "Your files are protected",
         subtitle: (["Last backup \(when)"] + [protected].compactMap { $0 }).joined(separator: " · "),
-        symbol: "checkmark", tint: .green, action: .backUp, menuBarSymbol: "lock.icloud")
+        symbol: "checkmark", tint: .green, action: .backUp, menuBarBadge: .idle)
       compactSubtitle = protected ?? "All folders backed up"
     case .warn:
       self.init(
         title: "Backed up with warnings", subtitle: lastRun.message ?? "FUTO Backups could not read some files.",
-        symbol: "exclamationmark", tint: .orange, action: .backUp, menuBarSymbol: "exclamationmark.icloud")
+        symbol: "exclamationmark", tint: .orange, action: .backUp, menuBarBadge: .alert)
     case .failed, .incomplete:
       self.init(
         title: "Last backup failed",
         subtitle: lastRun.message ?? "Make sure that this Mac is connected to the internet, then try again.",
-        symbol: "xmark", tint: .red, action: .backUp, menuBarSymbol: "exclamationmark.icloud")
+        symbol: "xmark", tint: .red, action: .backUp, menuBarBadge: .alert)
     case .cancelled, .skipped:
       self.init(
         title: "Backup canceled", subtitle: "Stopped \(when).", symbol: "pause",
-        tint: .secondary, action: .backUp, menuBarSymbol: "icloud")
+        tint: .secondary, action: .backUp, menuBarBadge: .idle)
     }
   }
 
@@ -120,7 +120,7 @@ struct StatusSummary {
 
   private init(
     title: String, subtitle: String, symbol: String, tint: Color, progress: Double? = nil, busy: Bool = false,
-    action: Action, menuBarSymbol: String
+    action: Action, menuBarBadge: MenuBarBadge
   ) {
     self.title = title
     self.subtitle = subtitle
@@ -129,6 +129,6 @@ struct StatusSummary {
     self.progress = progress
     self.busy = busy
     self.action = action
-    self.menuBarSymbol = menuBarSymbol
+    self.menuBarBadge = menuBarBadge
   }
 }
