@@ -147,7 +147,9 @@ public class ScheduleTests
     [InlineData("0 3 * * *", CronCheck.Valid)]
     [InlineData("not a schedule", CronCheck.Invalid)]
     [InlineData("0 0 30 2 *", CronCheck.NeverRuns)]
+    [InlineData("0 0 29 2 MON", CronCheck.Valid)]
     [InlineData("*/10 * * * *", CronCheck.TooFrequent)]
+    [InlineData("*/10 * 29 2 MON", CronCheck.TooFrequent)]
     public void CustomSchedulesAreCheckedBeforeSaving(string cron, CronCheck expected)
     {
         Assert.Equal(expected, Schedule.Check(cron, At(Paris, 2026, 6, 10, 15, 30), Paris));

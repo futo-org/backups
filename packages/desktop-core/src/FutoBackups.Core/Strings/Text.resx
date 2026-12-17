@@ -350,6 +350,7 @@
   <data name="ListAnd" xml:space="preserve"><value>{0} and {1}</value><comment>Joins the last two items of a list, such as conditions or times. {0} is the earlier items, already joined, and {1} is the last one.</comment></data>
   <data name="ListSeparator" xml:space="preserve"><value>, </value><comment>Separator between earlier items in a list, as in power, Ethernet and an external display.</comment></data>
   <data name="NextBackupDueNow" xml:space="preserve"><value>Due now</value><comment>Shown under NEXT BACKUP when the backup is overdue and about to start.</comment></data>
+  <data name="NextBackupNever" xml:space="preserve"><value>Never</value><comment>Shown under NEXT BACKUP when the custom schedule has no future times, such as 30 February.</comment></data>
   <data name="NextBackupPaused" xml:space="preserve"><value>Paused</value><comment>Shown under NEXT BACKUP when the schedule is paused.</comment></data>
   <data name="NextBackupRunningNow" xml:space="preserve"><value>Running now</value><comment>Shown under NEXT BACKUP while a backup is running.</comment></data>
   <data name="NotificationCouldNotConnect" xml:space="preserve"><value>FUTO Backups could not connect to {0}.</value><comment>First sentence of a Windows notification. {0} is the server name. A sentence about when it will try again may follow.</comment></data>

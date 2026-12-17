@@ -1,6 +1,5 @@
 using System.Globalization;
 
-using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using FutoBackups.Core;
@@ -29,6 +28,13 @@ public sealed partial class OverviewViewModel(AppModel model, IDialogs dialogs) 
 
     private static readonly DayOfWeek[] WeekOrder =
         [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+
+    private string? rejectedFor;
+    private string? checkedCron;
+    private TimeZoneInfo? checkedZone;
+    private CronCheck savedCheck;
+
+    internal Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.Now;
 
     private Schedule Schedule => Model.Config.Schedule;
 
@@ -85,35 +91,67 @@ public sealed partial class OverviewViewModel(AppModel model, IDialogs dialogs) 
         get => CronText;
         set
         {
-            var check = Schedule.Check(value, DateTimeOffset.Now, TimeZoneInfo.Local);
-            if (check != CronCheck.Invalid)
+            if (Schedule.Check(value, DateTimeOffset.Now, TimeZoneInfo.Local) == CronCheck.Invalid)
             {
+                rejectedFor = CronText;
+            }
+            else
+            {
+                rejectedFor = null;
                 Model.SetSchedule(Schedule with { Kind = ScheduleKind.Custom, Cron = value.Trim() });
             }
 
-            CronMessage = check switch
-            {
-                CronCheck.Invalid => Text.ScheduleCronInvalid,
-                CronCheck.NeverRuns => Text.ScheduleCronNeverRuns,
-                CronCheck.TooFrequent => Text.ScheduleCronTooFrequent,
-                _ => string.Empty,
-            };
-            CronMessageTint = check == CronCheck.Invalid ? StatusTint.Critical : StatusTint.Neutral;
+            NotifyChanges();
         }
     }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasCronMessage))]
-    public partial string CronMessage { get; private set; } = string.Empty;
+    protected override void OnModelChanged()
+    {
+        checkedCron = null;
+        if (rejectedFor != CronText)
+        {
+            rejectedFor = null;
+        }
+    }
 
-    [ObservableProperty]
-    public partial StatusTint CronMessageTint { get; private set; } = StatusTint.Neutral;
+    private CronCheck SavedCheck
+    {
+        get
+        {
+            var cron = CronText;
+            var zone = TimeZoneInfo.Local;
+            if (checkedCron != cron || !zone.Equals(checkedZone))
+            {
+                checkedCron = cron;
+                checkedZone = zone;
+                savedCheck = Schedule.Check(cron, Now(), zone);
+            }
+
+            return savedCheck;
+        }
+    }
+
+    private CronCheck ShownCheck => rejectedFor == CronText ? CronCheck.Invalid : ShowsCron ? SavedCheck : CronCheck.Valid;
+
+    public string CronMessage => ShownCheck switch
+    {
+        CronCheck.Invalid => Text.ScheduleCronInvalid,
+        CronCheck.NeverRuns => Text.ScheduleCronNeverRuns,
+        CronCheck.TooFrequent => Text.ScheduleCronTooFrequent,
+        _ => string.Empty,
+    };
+
+    public StatusTint CronMessageTint => ShownCheck == CronCheck.Invalid ? StatusTint.Critical : StatusTint.Neutral;
 
     public bool HasCronMessage => CronMessage.Length > 0;
 
     public string UpcomingRuns => Schedule.Kind == ScheduleKind.Manual || Model.Config.SchedulePaused
         ? string.Empty
-        : string.Format(CultureInfo.CurrentCulture, Text.OverviewUpcomingRuns, Format.List(Schedule.UpcomingRuns(Model.Config.ScheduleReference, DateTimeOffset.Now, TimeZoneInfo.Local, 3).Select(run => Format.Relative(run, true)).ToList()));
+        : Schedule.UpcomingRuns(Model.Config.ScheduleReference, DateTimeOffset.Now, TimeZoneInfo.Local, 3) switch
+        {
+            [] => string.Empty,
+            var runs => string.Format(CultureInfo.CurrentCulture, Text.OverviewUpcomingRuns, Format.List(runs.Select(run => Format.Relative(run, true)).ToList())),
+        };
 
     public bool HasUpcomingRuns => UpcomingRuns.Length > 0;
 

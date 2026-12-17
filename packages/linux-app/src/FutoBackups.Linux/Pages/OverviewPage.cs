@@ -531,7 +531,7 @@ public sealed class OverviewPage : IPage
         message.SetFocusable(false);
         message.SetChild(label);
         var editable = (Gtk.Widget)row.GetDelegate()!;
-        var shownMessage = string.Empty;
+        var shownMessage = ViewModel.CronMessage;
         var shownInvalid = false;
         bindings.On(ViewModel, [nameof(OverviewViewModel.CronMessage), nameof(OverviewViewModel.CronMessageTint), nameof(OverviewViewModel.HasCronMessage), nameof(OverviewViewModel.ShowsCron)], () =>
         {

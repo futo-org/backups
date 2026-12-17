@@ -341,7 +341,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
             if (Activity is not null) return Text.NextBackupRunningNow;
             if (Config.SchedulePaused) return Text.NextBackupPaused;
             if (WaitingFor.Count > 0) return BackupCondition.WaitingText(WaitingFor);
-            if (NextRun is not { } next) return Text.ScheduleManual;
+            if (NextRun is not { } next) return Config.Schedule.Kind == ScheduleKind.Custom ? Text.NextBackupNever : Text.ScheduleManual;
             return next <= DateTimeOffset.Now ? Text.NextBackupDueNow : Format.Relative(next);
         }
     }
