@@ -25,6 +25,7 @@ describe('toOpenableUrl', () => {
 const stubOpen = (tab: Window | null) => {
   const open = vi.fn(() => tab);
   vi.stubGlobal('window', { open });
+  vi.stubGlobal('location', { href: 'http://immich.test/settings' });
 
   return open;
 };
@@ -40,6 +41,17 @@ describe('openUrl', () => {
 
     expect(openUrl('https://checkout.stripe.test/session', '_blank')).toBe(tab);
     expect(tab.opener).toBeNull();
+  });
+
+  it('opens a path on this page', () => {
+    const open = stubOpen({} as Window);
+
+    openUrl('/api/futo-backups/jobs/1/download', '_blank');
+
+    expect(open).toHaveBeenCalledWith(
+      'http://immich.test/api/futo-backups/jobs/1/download',
+      '_blank',
+    );
   });
 
   it('reports a tab the browser blocked', () => {
