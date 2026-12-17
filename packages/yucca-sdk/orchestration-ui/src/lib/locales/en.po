@@ -4695,6 +4695,10 @@ msgstr "Your backups stay encrypted and can only be restored with your recovery 
 msgid "Your backups stay yours: they are encrypted with a key only you control, and nobody else in the family can see them."
 msgstr "Your backups stay yours: they are encrypted with a key only you control, and nobody else in the family can see them."
 
+#: src/lib/components/settings/SettingsBilling.svelte
+msgid "Your browser blocked the payment page."
+msgstr "Your browser blocked the payment page."
+
 #: ../../web/src/routes/login/invite/+page.svelte
 #~ msgid "Your email isn't part of the beta yet."
 #~ msgstr "Your email isn't part of the beta yet."

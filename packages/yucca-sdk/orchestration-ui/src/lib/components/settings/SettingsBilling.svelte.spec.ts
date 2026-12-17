@@ -230,7 +230,8 @@ describe('without a subscription', () => {
   );
 
   it("opens Stripe's page in a new tab for countries paid there", async () => {
-    const opened = vi.spyOn(globalThis, 'open').mockReturnValue(null);
+    const tab = { opener: globalThis } as unknown as Window;
+    const opened = vi.spyOn(globalThis, 'open').mockReturnValue(tab);
     vi.mocked(futoBackupsStartCheckout).mockResolvedValue({
       url: 'https://checkout.stripe.test/session',
       payment: null,
@@ -243,9 +244,27 @@ describe('without a subscription', () => {
       expect(opened).toHaveBeenCalledWith(
         'https://checkout.stripe.test/session',
         '_blank',
-        'noreferrer',
       ),
     );
+    expect(tab.opener).toBeNull();
+  });
+
+  it("offers a link to Stripe's page when the browser blocks the new tab", async () => {
+    vi.spyOn(globalThis, 'open').mockReturnValue(null);
+    vi.mocked(futoBackupsStartCheckout).mockResolvedValue({
+      url: 'https://checkout.stripe.test/session',
+      payment: null,
+    });
+    await open(unsubscribed());
+
+    await page.getByRole('button', { name: 'Continue to payment' }).click();
+
+    await expect
+      .element(page.getByText('Your browser blocked the payment page.'))
+      .toBeVisible();
+    await expect
+      .element(link('Continue'))
+      .toHaveAttribute('href', 'https://checkout.stripe.test/session');
   });
 
   it('warns that unpaid backups are at risk', async () => {
@@ -339,7 +358,8 @@ describe('with a failing payment', () => {
   });
 
   it("opens Stripe's page in a new tab when the card is changed there", async () => {
-    const opened = vi.spyOn(globalThis, 'open').mockReturnValue(null);
+    const tab = { opener: globalThis } as unknown as Window;
+    const opened = vi.spyOn(globalThis, 'open').mockReturnValue(tab);
     vi.mocked(futoBackupsStartPaymentMethod).mockResolvedValue({
       url: 'https://billing.stripe.test/session',
       form: null,
@@ -352,9 +372,24 @@ describe('with a failing payment', () => {
       expect(opened).toHaveBeenCalledWith(
         'https://billing.stripe.test/session',
         '_blank',
-        'noreferrer',
       ),
     );
+    expect(tab.opener).toBeNull();
+  });
+
+  it("offers a link to Stripe's card page when the browser blocks the new tab", async () => {
+    vi.spyOn(globalThis, 'open').mockReturnValue(null);
+    vi.mocked(futoBackupsStartPaymentMethod).mockResolvedValue({
+      url: 'https://billing.stripe.test/session',
+      form: null,
+    });
+    await open(billing({ paymentFailedAt: '2026-12-10T00:00:00.000Z' }));
+
+    await page.getByRole('button', { name: 'Fix payment details' }).click();
+
+    await expect
+      .element(link('Continue'))
+      .toHaveAttribute('href', 'https://billing.stripe.test/session');
   });
 
   it('says backups are paused once the subscription has lapsed', async () => {

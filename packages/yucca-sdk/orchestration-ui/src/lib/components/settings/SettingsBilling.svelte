@@ -29,6 +29,7 @@
   } from "$lib/utils/billing";
   import { formatCountry, formatDate, formatMoney } from "$lib/utils/format";
   import { handleError } from "$lib/utils/handle-error";
+  import { openUrl } from "$lib/utils/url";
   import {
     Alert,
     Button,
@@ -58,8 +59,12 @@
   let isStartingNewCard = $state(false);
   let newCard = $state<BillingPaymentMethodDto["form"]>(null);
 
+  let blockedPageUrl = $state<string>();
+
   const openInNewTab = (url: string) => {
-    window.open(url, "_blank", "noreferrer");
+    if (!openUrl(url, "_blank")) {
+      blockedPageUrl = url;
+    }
   };
 
   const onFixPayment = async () => {
@@ -89,9 +94,9 @@
   };
 </script>
 
-{#snippet webButton(label: string, path: string)}
+{#snippet tabButton(label: string, href: string | undefined)}
   <Button
-    href={webLink(path)}
+    {href}
     target="_blank"
     rel="noreferrer"
     shape="round"
@@ -99,15 +104,20 @@
   >
 {/snippet}
 
-{#snippet webFallback()}
+{#snippet continueTo(message: string, href: string | undefined)}
   <Stack gap={4}>
-    <Text size="small" color="muted"
-      >{$t`You can finish paying on the FUTO Backups website.`}</Text
-    >
+    <Text size="small" color="muted">{message}</Text>
     <div class="flex">
-      {@render webButton($t`Continue`, "/dashboard/billing")}
+      {@render tabButton($t`Continue`, href)}
     </div>
   </Stack>
+{/snippet}
+
+{#snippet webFallback()}
+  {@render continueTo(
+    $t`You can finish paying on the FUTO Backups website.`,
+    webLink("/dashboard/billing"),
+  )}
 {/snippet}
 
 {#if !isBillingUnavailable(billingQuery.error)}
@@ -219,10 +229,20 @@
             </Suspense>
           {/if}
 
+          {#if blockedPageUrl}
+            {@render continueTo(
+              $t`Your browser blocked the payment page.`,
+              blockedPageUrl,
+            )}
+          {/if}
+
           {#if billing.enabled && (billing.payer || isOpen)}
             <HStack wrap class="justify-end">
               {#if billing.payer}
-                {@render webButton($t`Go to Family`, "/dashboard/family")}
+                {@render tabButton(
+                  $t`Go to Family`,
+                  webLink("/dashboard/family"),
+                )}
               {:else if isFailing}
                 {#if !newCard}
                   <Button
@@ -233,7 +253,10 @@
                   >
                 {/if}
               {:else}
-                {@render webButton($t`Manage billing`, "/dashboard/billing")}
+                {@render tabButton(
+                  $t`Manage billing`,
+                  webLink("/dashboard/billing"),
+                )}
               {/if}
             </HStack>
           {/if}

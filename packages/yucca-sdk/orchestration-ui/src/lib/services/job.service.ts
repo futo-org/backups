@@ -20,6 +20,7 @@ import {
 } from '$lib/utils/backup-status';
 import { formatDuration } from '$lib/utils/format';
 import { handleError } from '$lib/utils/handle-error';
+import { openUrl } from '$lib/utils/url';
 import {
   modalManager,
   toastManager,
@@ -286,7 +287,7 @@ export const getJobActions = (job: JobDto, t: typeof gt) => {
     title: t(msg`Download full log`),
     icon: mdiDownload,
     onAction: () =>
-      window.open(
+      openUrl(
         `${getProvider().baseUrl}/api/futo-backups/jobs/${job.id}/download`,
         '_blank',
       ),
@@ -296,7 +297,7 @@ export const getJobActions = (job: JobDto, t: typeof gt) => {
     title: t(msg`Download support log`),
     icon: mdiLifebuoy,
     onAction: () =>
-      window.open(
+      openUrl(
         `${getProvider().baseUrl}/api/futo-backups/jobs/${job.id}/support-log/download`,
         '_blank',
       ),

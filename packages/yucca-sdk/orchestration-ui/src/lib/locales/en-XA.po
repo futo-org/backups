@@ -4695,6 +4695,10 @@ msgstr ""
 msgid "Your backups stay yours: they are encrypted with a key only you control, and nobody else in the family can see them."
 msgstr ""
 
+#: src/lib/components/settings/SettingsBilling.svelte
+msgid "Your browser blocked the payment page."
+msgstr ""
+
 #: ../../web/src/routes/login/invite/+page.svelte
 #~ msgid "Your email isn't part of the beta yet."
 #~ msgstr ""
