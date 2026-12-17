@@ -48,7 +48,10 @@ PlatformText.targets           merges Strings/Text.<DesktopPlatform>.resx over T
 ## Rules
 
 - `YuccaApiClient.g.cs` is generated: never edit it. After a yucca-api contract change, run `mise run core:api` (after
-  `mise //packages/yucca-api:sync-openapi`) and commit the result.
+  `mise //packages/yucca-api:sync-openapi`) and commit the result. `FutoBackups.YuccaApi/Templates/` overrides three
+  NSwag templates so the client is AOT-safe: it reads and writes JSON only through the source-generated
+  `YuccaJsonContext`, and the generated file lists every request and response type on that context. When upgrading
+  NSwag, copy those templates afresh from the new version and reapply the changes.
 - Interface text matches the macOS app word for word, with only platform nouns changed and British spelling.
 - Core and Presentation build once per desktop platform, chosen by the `DesktopPlatform` MSBuild property (default
   `Windows`; the Linux app sets `AdditionalProperties="DesktopPlatform=Linux"` on its project references). When

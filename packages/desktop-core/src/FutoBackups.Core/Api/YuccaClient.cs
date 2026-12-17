@@ -1,5 +1,7 @@
+using System.Collections;
 using System.Globalization;
 using System.Net.Http.Headers;
+using System.Text.Json;
 
 using FutoBackups.Core.State;
 using FutoBackups.YuccaApi;
@@ -72,6 +74,7 @@ public interface IAccountApi
 public sealed class YuccaClient(Uri apiRoot, HttpClient http, string? accessToken = null, Func<TimeSpan, CancellationToken, Task>? sleep = null) : IYuccaRepositoryApi, IAccountApi
 {
     public const string AnnouncementApp = "windows";
+    private const int MaxLogDepth = 8;
 
     private readonly YuccaApiClient api = new(http, apiRoot, accessToken);
 
@@ -181,7 +184,31 @@ public sealed class YuccaClient(Uri apiRoot, HttpClient http, string? accessToke
         api.SubmitMetricRepositorySizeAsync(repositoryId, new SubmitUpdateSizeRequestDto { SizeBytes = sizeBytes }, cancellation);
 
     public Task SubmitStructuredLogAsync(StructuredLog log, CancellationToken cancellation = default) =>
-        api.SubmitStructuredLogAsync(new SubmitStructuredLogRequestDto { Summary = log.Summary, Data = log.Data.ToDictionary(entry => entry.Key, entry => entry.Value!) }, cancellation);
+        api.SubmitStructuredLogAsync(new SubmitStructuredLogRequestDto { Summary = log.Summary, Data = log.Data.ToDictionary(entry => entry.Key, entry => JsonSafe(entry.Value, 0)!) }, cancellation);
+
+    private static object? JsonSafe(object? value, int depth) => value switch
+    {
+        null or bool or int or long or ulong or double or decimal or string or DateTimeOffset or Guid or JsonElement or string[] => value,
+        _ when depth >= MaxLogDepth => Convert.ToString(value, CultureInfo.InvariantCulture),
+        byte or sbyte or short or ushort or uint => Convert.ToInt64(value, CultureInfo.InvariantCulture),
+        float => Convert.ToDouble(value, CultureInfo.InvariantCulture),
+        DateTime time => new DateTimeOffset(time),
+        IEnumerable<string> texts => texts.ToArray(),
+        IDictionary fields => JsonSafeFields(fields, depth + 1),
+        IEnumerable items => items.Cast<object?>().Select(item => JsonSafe(item, depth + 1)).ToList(),
+        _ => Convert.ToString(value, CultureInfo.InvariantCulture),
+    };
+
+    private static Dictionary<string, object?> JsonSafeFields(IDictionary fields, int depth)
+    {
+        var safe = new Dictionary<string, object?>();
+        foreach (DictionaryEntry field in fields)
+        {
+            safe[Convert.ToString(field.Key, CultureInfo.InvariantCulture) ?? string.Empty] = JsonSafe(field.Value, depth);
+        }
+
+        return safe;
+    }
 
     public Task ReportScheduleAsync(string repositoryId, ScheduleReport report, CancellationToken cancellation = default) =>
         api.UpdateRepositoryScheduleAsync(repositoryId, new RepositoryScheduleRequestDto

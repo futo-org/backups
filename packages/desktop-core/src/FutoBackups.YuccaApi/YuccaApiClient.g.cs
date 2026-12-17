@@ -472,7 +472,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<DeviceFlowPollRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -555,7 +555,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<DeviceFlowIdentityPollRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -638,7 +638,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<TicketCreateRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -1099,7 +1099,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<BillingCheckoutRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -1182,7 +1182,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<BillingPaymentRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -1265,7 +1265,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<BillingPaymentFinishRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -1502,7 +1502,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<BillingPaymentMethodReplaceRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -1585,7 +1585,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<BillingPaymentMethodFinishRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -2039,7 +2039,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<ConnectionCreateRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -2125,7 +2125,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<ConnectionUpdateRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -2369,7 +2369,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<ConnectionAdoptRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -2524,7 +2524,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<FamilyInviteCreateRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -2763,7 +2763,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<FamilyJoinRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -3300,7 +3300,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<SubmitBackupEndRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -3382,7 +3382,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<SubmitUpdateSizeRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -3461,7 +3461,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<SubmitStructuredLogRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -3705,7 +3705,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<BackupNotificationPreferencesUpdateDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -3791,7 +3791,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<BackupNotificationPreferencesUpdateDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -3955,7 +3955,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<RepositoryCreateRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -4197,7 +4197,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<RepositoryUpdateRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -4364,7 +4364,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<RepositoryScheduleRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -4606,7 +4606,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<SupportLogSessionCreateRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -4853,7 +4853,7 @@ namespace FutoBackups.YuccaApi
             {
                 using (var request_ = new System.Net.Http.HttpRequestMessage())
                 {
-                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, JsonSerializerSettings);
+                    var json_ = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body, GetJsonTypeInfo<TestingGroupJoinRequestDto>());
                     var content_ = new System.Net.Http.ByteArrayContent(json_);
                     content_.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json");
                     request_.Content = content_;
@@ -5354,6 +5354,11 @@ namespace FutoBackups.YuccaApi
     #endif
         }
 
+        private System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> GetJsonTypeInfo<T>()
+        {
+            return (System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>)JsonSerializerSettings.GetTypeInfo(typeof(T));
+        }
+
         public bool ReadResponseAsString { get; set; }
 
         protected virtual async System.Threading.Tasks.Task<ObjectResponseResult<T>> ReadObjectResponseAsync<T>(System.Net.Http.HttpResponseMessage response, System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IEnumerable<string>> headers, System.Threading.CancellationToken cancellationToken)
@@ -5368,7 +5373,7 @@ namespace FutoBackups.YuccaApi
                 var responseText = await ReadAsStringAsync(response.Content, cancellationToken).ConfigureAwait(false);
                 try
                 {
-                    var typedBody = System.Text.Json.JsonSerializer.Deserialize<T>(responseText, JsonSerializerSettings);
+                    var typedBody = System.Text.Json.JsonSerializer.Deserialize(responseText, GetJsonTypeInfo<T>());
                     return new ObjectResponseResult<T>(typedBody!, responseText);
                 }
                 catch (System.Text.Json.JsonException exception)
@@ -5383,7 +5388,7 @@ namespace FutoBackups.YuccaApi
                 {
                     using (var responseStream = await ReadAsStreamAsync(response.Content, cancellationToken).ConfigureAwait(false))
                     {
-                        var typedBody = await System.Text.Json.JsonSerializer.DeserializeAsync<T>(responseStream, JsonSerializerSettings, cancellationToken).ConfigureAwait(false);
+                        var typedBody = await System.Text.Json.JsonSerializer.DeserializeAsync(responseStream, GetJsonTypeInfo<T>(), cancellationToken).ConfigureAwait(false);
                         return new ObjectResponseResult<T>(typedBody!, string.Empty);
                     }
                 }
@@ -5402,27 +5407,7 @@ namespace FutoBackups.YuccaApi
                 return "";
             }
 
-            if (value is System.Enum)
-            {
-                var name = System.Enum.GetName(value.GetType(), value);
-                if (name != null)
-                {
-                    var field_ = System.Reflection.IntrospectionExtensions.GetTypeInfo(value.GetType()).GetDeclaredField(name);
-                    if (field_ != null)
-                    {
-                        var attribute = System.Reflection.CustomAttributeExtensions.GetCustomAttribute(field_, typeof(System.Runtime.Serialization.EnumMemberAttribute)) 
-                            as System.Runtime.Serialization.EnumMemberAttribute;
-                        if (attribute != null)
-                        {
-                            return attribute.Value != null ? attribute.Value : name;
-                        }
-                    }
-
-                    var converted = System.Convert.ToString(System.Convert.ChangeType(value, System.Enum.GetUnderlyingType(value.GetType()), cultureInfo));
-                    return converted == null ? string.Empty : converted;
-                }
-            }
-            else if (value is bool) 
+            if (value is bool)
             {
                 return System.Convert.ToString((bool)value, cultureInfo).ToLowerInvariant();
             }
@@ -5449,6 +5434,63 @@ namespace FutoBackups.YuccaApi
             return result == null ? "" : result;
         }
     }
+
+    [System.Text.Json.Serialization.JsonSerializable(typeof(AnnouncementListDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(AuthDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(BackupNotificationPreferencesUpdateDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(BackupNotificationSettingsDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(BillingCheckoutDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(BillingCheckoutRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(BillingCountriesDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(BillingDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(BillingPaymentDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(BillingPaymentFinishRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(BillingPaymentMethodDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(BillingPaymentMethodFinishRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(BillingPaymentMethodReplaceRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(BillingPaymentMethodResultDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(BillingPaymentRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(BillingRedirectDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(BillingUsageDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(ConnectionAdoptRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(ConnectionCreateRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(ConnectionListResponseDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(ConnectionResponseDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(ConnectionUpdateRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(DeviceFlowIdentityPollRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(DeviceFlowPollDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(DeviceFlowPollRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(DeviceFlowStartDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(DiscordInviteResponseDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(DiscordLinkRequestResponseDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(EmailSubscriptionDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(FamilyInviteCreateRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(FamilyInviteCreateResponseDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(FamilyInvitePreviewDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(FamilyJoinRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(FamilyResponseDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(MetaResponseDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(RepositoryCreateRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(RepositoryCreateResponseDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(RepositoryCreateResticUrlDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(RepositoryGetResponseDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(RepositoryListResponseDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(RepositoryMetricsHistoryListResponseDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(RepositoryScheduleRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(RepositoryUpdateRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(RepositoryUpdateResponseDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(SubmitBackupEndRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(SubmitStructuredLogRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(SubmitUpdateSizeRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(SupportLogSessionCreateRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(SupportLogSessionTokenDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(TestingGroupInvitePreviewDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(TestingGroupJoinRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(TestingGroupJoinResponseDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(TicketCreateRequestDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(TicketCreateResponseDto))]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(TicketDto))]
+    internal partial class YuccaJsonContext;
 
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
     public partial class AuthDto
