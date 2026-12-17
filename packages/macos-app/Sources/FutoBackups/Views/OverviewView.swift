@@ -215,9 +215,13 @@ struct BackUpNowToolbarButton: View {
   var body: some View {
     switch QuickBackupAction(model: model) {
     case .cancel:
-      Button("Cancel") { model.cancelBackup() }
+      Button("Cancel Backup", systemImage: "xmark") { model.cancelBackup() }
+        .labelStyle(.iconOnly)
+        .help("Cancel Backup")
     case .backUp(let enabled):
-      Button("Back Up Now") { model.backupNow() }
+      Button("Back Up Now", systemImage: "icloud.and.arrow.up") { model.backupNow() }
+        .labelStyle(.iconOnly)
+        .help("Back Up Now")
         .disabled(!enabled)
     }
   }
