@@ -304,10 +304,7 @@ final class AppModel {
   }
 
   var recoveryKeyChangeBlocker: String? {
-    guard config.repositoryId(for: .futo) != nil, !hasSession, config.repositoryId(for: .s3) != nil else {
-      return nil
-    }
-    return "Sign in to FUTO Backups to change the recovery key. Your backup there uses it too."
+    config.recoveryKeyChangeBlocker(signedIn: hasSession)
   }
 
   private var pendingSetupDestination: Destination? {
@@ -1773,7 +1770,7 @@ final class AppModel {
       setupDestination = .s3
       cancelLogin()
       continueSetup()
-    } else if changesRepository {
+    } else {
       recomputeNextRun()
       await refreshSnapshots(in: .s3)
     }

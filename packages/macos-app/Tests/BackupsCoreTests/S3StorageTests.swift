@@ -45,6 +45,26 @@ func endpointIsRejected(input: String, error: S3SettingsError) {
   #expect(try S3StorageDraft(storage).storage() == storage)
 }
 
+@Test(arguments: [
+  ("a//b", "a/b"),
+  ("//a///b//", "a/b"),
+  ("photos.2026", "photos.2026"),
+  ("a/.b/..c", "a/.b/..c"),
+])
+func draftCollapsesRepeatedSlashesInThePrefix(input: String, expected: String) throws {
+  var draft = S3StorageDraft(testS3Storage)
+  draft.prefix = input
+  #expect(try draft.storage().prefix == expected)
+}
+
+@Test(arguments: ["a/./b", "a/../b", ".", "..", "a/.."])
+func draftRejectsDotSegmentsInThePrefix(input: String) {
+  var draft = S3StorageDraft(testS3Storage)
+  draft.prefix = input
+  #expect(throws: S3SettingsError.relativePrefix) { try draft.storage() }
+  #expect(S3SettingsError.relativePrefix.message == "The folder cannot contain . or .. as a part of its path.")
+}
+
 @Test func draftRequiresBucketAndAccessKeyId() {
   var draft = S3StorageDraft()
   draft.endpoint = "https://s3.example.com"

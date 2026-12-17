@@ -185,6 +185,16 @@ extension AppConfig {
     s3Repository = nil
   }
 
+  public func recoveryKeyChangeBlocker(signedIn: Bool) -> String? {
+    if repositoryId != nil, !signedIn, repositoryId(for: .s3) != nil {
+      return "Sign in to FUTO Backups to change the recovery key. Your backup there uses it too."
+    }
+    if s3Storage == nil, let stopped = previousS3Storage, repositoriesByServer?[stopped.destinationKey] != nil {
+      return "Turn your own S3 storage back on to change the recovery key. Your backup there uses it too."
+    }
+    return nil
+  }
+
   public var keepsAnyBackup: Bool {
     repositoryId != nil || s3Repository != nil || repositoriesByServer?.isEmpty == false
   }

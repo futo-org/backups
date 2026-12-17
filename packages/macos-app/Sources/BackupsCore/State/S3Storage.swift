@@ -54,6 +54,7 @@ public enum S3SettingsError: Error, Equatable, Sendable {
   case missingBucket
   case missingAccessKeyId
   case missingSecretAccessKey
+  case relativePrefix
 
   public var message: String {
     switch self {
@@ -62,6 +63,7 @@ public enum S3SettingsError: Error, Equatable, Sendable {
     case .missingBucket: "Enter a bucket name."
     case .missingAccessKeyId: "Enter an access key ID."
     case .missingSecretAccessKey: "Enter a secret access key."
+    case .relativePrefix: "The folder cannot contain . or .. as a part of its path."
     }
   }
 }
@@ -94,8 +96,15 @@ public struct S3StorageDraft: Equatable, Sendable {
       endpoint: endpoint,
       region: region.trimmingCharacters(in: .whitespacesAndNewlines),
       bucket: bucket,
-      prefix: prefix.trimmingCharacters(in: CharacterSet(charactersIn: "/").union(.whitespacesAndNewlines)),
+      prefix: try Self.canonicalPrefix(prefix),
       accessKeyId: accessKeyId)
+  }
+
+  static func canonicalPrefix(_ input: String) throws(S3SettingsError) -> String {
+    let segments = input.trimmingCharacters(in: CharacterSet(charactersIn: "/").union(.whitespacesAndNewlines))
+      .split(separator: "/")
+    guard !segments.contains(where: { $0 == "." || $0 == ".." }) else { throw .relativePrefix }
+    return segments.joined(separator: "/")
   }
 
   public func secret(stored: String?) throws(S3SettingsError) -> String {

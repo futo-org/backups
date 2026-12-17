@@ -2963,6 +2963,21 @@ private func scheduleCalls(_ fixture: EngineFixture, _ engine: BackupEngine) asy
   #expect(speeds == [futoSpeed, futoSpeed, nil])
 }
 
+@Test func backingUpToBothStopsWaitingOnALaneThatEnded() throws {
+  let log = ActivityLog()
+  let progress = RunProgress(destinations: [.futo, .s3], together: true) { log.record($0) }
+  progress.reporter(for: .futo)(.backingUp(BackupProgress(percentDone: 0.4), nil))
+  progress.reporter(for: .s3)(.backingUp(BackupProgress(percentDone: 0.5), nil))
+  progress.ended(.futo)
+  progress.reporter(for: .s3)(.backingUp(BackupProgress(percentDone: 0.8), nil))
+  guard case .backingUp(let combined, _, let destinations) = try #require(log.all.last) else {
+    Issue.record("expected backing up")
+    return
+  }
+  #expect(combined.percentDone == 0.8)
+  #expect(destinations == [DestinationProgress(destination: .s3, percentDone: 0.8)])
+}
+
 @Test func s3BackupWithoutTheSecretFailsClearly() async throws {
   let fixture = makeFixture(token: nil)
   let engine = BackupEngine(environment: fixture.environment)

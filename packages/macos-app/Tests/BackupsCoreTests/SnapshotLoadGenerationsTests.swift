@@ -40,6 +40,13 @@ import Testing
   #expect(!generations.isCurrent(s3, in: otherStorage))
   #expect(generations.isCurrent(futo, in: otherStorage))
 
+  var newCredentials = config
+  storage = testS3Storage
+  storage.accessKeyId = "AKIDOTHER"
+  newCredentials.useS3Storage(storage)
+  #expect(newCredentials.repositoryId(for: .s3) == config.repositoryId(for: .s3))
+  #expect(!generations.isCurrent(s3, in: newCredentials))
+
   var stopped = config
   stopped.stopS3Storage()
   #expect(!generations.isCurrent(s3, in: stopped))

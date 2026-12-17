@@ -1491,11 +1491,11 @@ final class RunProgress: @unchecked Sendable {
       if destination == .futo || !destinations.contains(.futo) || ended.contains(.futo) {
         self.speed = speed
       }
-      guard let slowest = latest.values.min(by: { $0.percentDone < $1.percentDone }) else { return nil }
-      let each = destinations.compactMap { destination in
-        latest[destination].map { DestinationProgress(destination: destination, percentDone: $0.percentDone) }
-      }
-      return .backingUp(slowest, self.speed, destinations: each.count == destinations.count ? each : [])
+      let uploading = destinations.filter { !ended.contains($0) }
+      let reported = uploading.compactMap { destination in latest[destination].map { (destination, $0) } }
+      guard let slowest = reported.map(\.1).min(by: { $0.percentDone < $1.percentDone }) else { return nil }
+      let each = reported.map { DestinationProgress(destination: $0.0, percentDone: $0.1.percentDone) }
+      return .backingUp(slowest, self.speed, destinations: each.count == uploading.count ? each : [])
     }
     if let combined {
       onActivity(combined)

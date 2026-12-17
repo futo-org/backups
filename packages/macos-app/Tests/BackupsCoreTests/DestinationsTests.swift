@@ -152,3 +152,41 @@ func theBackupOrderSortsTheDestinations(order: DestinationOrder, expected: [Dest
   #expect(order.sorted([.s3]) == [.s3])
   #expect(order.runsTogether == (order == .together))
 }
+
+@Test func aStoppedS3BackupBlocksChangingTheRecoveryKeyUntilItIsTurnedBackOn() {
+  var config = testBothConfig()
+  #expect(config.recoveryKeyChangeBlocker(signedIn: true) == nil)
+  config.stopS3Storage()
+  #expect(
+    config.recoveryKeyChangeBlocker(signedIn: true)
+      == "Turn your own S3 storage back on to change the recovery key. Your backup there uses it too.")
+  config.useS3Storage(testS3Storage)
+  #expect(config.recoveryKeyChangeBlocker(signedIn: true) == nil)
+}
+
+@Test func signingOutOfFutoBlocksChangingTheRecoveryKeyWhileS3AlsoUsesIt() {
+  let config = testBothConfig()
+  #expect(
+    config.recoveryKeyChangeBlocker(signedIn: false)
+      == "Sign in to FUTO Backups to change the recovery key. Your backup there uses it too.")
+  #expect(testConfig().recoveryKeyChangeBlocker(signedIn: false) == nil)
+  #expect(testS3Config().recoveryKeyChangeBlocker(signedIn: false) == nil)
+}
+
+@Test func aStoppedS3StorageWithoutABackupDoesNotBlockChangingTheRecoveryKey() {
+  var config = testBothConfig()
+  config.forgetBackup(of: .s3)
+  #expect(config.previousS3Storage == testS3Storage)
+  #expect(config.recoveryKeyChangeBlocker(signedIn: true) == nil)
+}
+
+@Test func aStoppedFutoBackupSurvivesSwitchingServersAwayAndBack() {
+  var config = testBothConfig()
+  config.futoStopped = true
+  config.switchServer(to: AppConfig.devServerURL)
+  #expect(config.repositoryId(for: .futo) == nil)
+  config.switchServer(to: testServerURL)
+  config.futoStopped = nil
+  #expect(config.repositoryId(for: .futo) == "repo-1")
+  #expect(config.activeDestinations(signedIn: true) == [.futo, .s3])
+}
