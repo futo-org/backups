@@ -112,6 +112,9 @@ func (s *Server) Handler() http.Handler {
 	r.Use(hlog.RequestIDHandler("request_id", "X-Request-Id"))
 	r.Use(hlog.RemoteAddrHandler("remote_ip"))
 	r.Use(hlog.UserAgentHandler("user_agent"))
+	r.Use(hlog.CustomHeaderHandler("sdk_version", "X-Sdk-Version"))
+	r.Use(hlog.CustomHeaderHandler("host_app", "X-Host-App"))
+	r.Use(hlog.CustomHeaderHandler("host_version", "X-Host-Version"))
 	if s.ResolveClient != nil {
 		r.Use(geoip.Middleware(s.ResolveClient))
 		r.Use(clientLogContext)

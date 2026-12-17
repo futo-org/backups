@@ -2,7 +2,7 @@ import { BeforeApplicationShutdown, Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InternalEvent } from '../enum.js';
 import { type ModuleConfig, ModuleConfigProvider } from '../moduleConfig.js';
-import { applyHostHeaders } from '../utils/hostHeaders.js';
+import { applyClientHeaders } from '../utils/clientHeaders.js';
 
 @Injectable()
 export class ModuleConfigRepository implements BeforeApplicationShutdown {
@@ -14,7 +14,7 @@ export class ModuleConfigRepository implements BeforeApplicationShutdown {
     private readonly eventEmitter: EventEmitter2,
   ) {
     this.config = { ...initial };
-    applyHostHeaders(this.config.host);
+    applyClientHeaders(this.config.host);
   }
 
   get(): ModuleConfig {
@@ -23,7 +23,7 @@ export class ModuleConfigRepository implements BeforeApplicationShutdown {
 
   update(partial: Partial<ModuleConfig>) {
     this.config = { ...this.config, ...partial };
-    applyHostHeaders(this.config.host);
+    applyClientHeaders(this.config.host);
     this.eventEmitter.emit(InternalEvent.ModuleConfigUpdated, this.config);
   }
 
