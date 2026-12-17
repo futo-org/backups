@@ -1,4 +1,6 @@
+using FutoBackups.Core.Onboarding;
 using FutoBackups.Linux.Platform;
+using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Linux.Tests;
 
@@ -38,6 +40,16 @@ public sealed class UserDirectoriesTests
 
         Assert.Equal("/home/ada/Music", directories.PathOf(UserDirectory.Music));
         Assert.Equal("/home/ada/Videos", directories.PathOf(UserDirectory.Videos));
+    }
+
+    [Fact]
+    public void MusicAndVideosInOneFolderAreBackedUpOnceByAPreset()
+    {
+        var known = new LinuxKnownFolders(Home, UserDirectories.Parse(Home, "XDG_MUSIC_DIR=\"$HOME/Media\"\nXDG_VIDEOS_DIR=\"$HOME/Media\""));
+
+        var selection = new FolderSelection(known, PathStyle.Unix, FolderBundle.EssentialsAndMedia, _ => true, path => path);
+
+        Assert.Equal(["/home/ada/Documents", "/home/ada/Desktop", "/home/ada/Pictures", "/home/ada/Media"], selection.Paths);
     }
 
     [Theory]

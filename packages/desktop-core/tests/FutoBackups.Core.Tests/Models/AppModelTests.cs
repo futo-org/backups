@@ -893,6 +893,18 @@ public class AppModelTests
     }
 
     [Fact]
+    public async Task RemovingAFolderListedTwiceAsTheOnlyFolderIsRefused()
+    {
+        var model = await new AppWorld().SignedInAsync();
+        model.UpdateConfig(config => config with { Folders = [@"C:\Users\test\Media", @"C:\Users\test\Media"] });
+
+        model.RemoveFolder(@"C:\Users\test\Media");
+
+        Assert.Equal([@"C:\Users\test\Media", @"C:\Users\test\Media"], model.Config.Folders);
+        Assert.Equal(Text.FoldersKeepOne, model.LastError);
+    }
+
+    [Fact]
     public async Task ARestoreRefusedDuringABackupSaysABackupIsRunning()
     {
         var world = new AppWorld();

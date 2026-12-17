@@ -55,7 +55,6 @@ public sealed class BindingsTests
     [Fact]
     public void ADisposedBagLetsGoOfWhatItsSignalHandlersReachedWhileTheSenderLivesOn()
     {
-        Gio.Module.Initialize();
         var sender = Gio.SimpleAction.New("probe", null);
         var bindings = new Bindings();
         var reached = Subscribe(bindings, sender);
@@ -171,6 +170,20 @@ public sealed class BindingsTests
         Assert.Empty(writes);
     }
 
+    [Fact]
+    public void ADisposedBagLetsGoOfWhatItsSignalHandlersReachedWhileTheEmitterLives()
+    {
+        var action = Gio.SimpleAction.New("go", null);
+
+        var reached = SubscribeAndDispose(action);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.False(reached.IsAlive);
+        GC.KeepAlive(action);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference Subscribe(Bindings bindings, Gio.SimpleAction sender)
     {
@@ -179,6 +192,18 @@ public sealed class BindingsTests
         sender.SetEnabled(false);
         Assert.Equal([false], heard);
         return new WeakReference(heard);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference SubscribeAndDispose(Gio.SimpleAction action)
+    {
+        var reached = new object();
+        var bindings = new Bindings();
+        bindings.Notify(action, "enabled", () => GC.KeepAlive(reached));
+        bindings.Activated(action, _ => GC.KeepAlive(reached));
+        bindings.Signal<Gio.SimpleAction, Gio.SimpleAction.ActivateSignalArgs>(handler => action.OnActivate += handler, handler => action.OnActivate -= handler, (_, _) => GC.KeepAlive(reached));
+        bindings.Dispose();
+        return new WeakReference(reached);
     }
 
     private sealed class Source : INotifyPropertyChanged

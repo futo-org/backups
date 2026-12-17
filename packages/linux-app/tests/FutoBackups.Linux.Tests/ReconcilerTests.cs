@@ -69,6 +69,20 @@ public sealed class ReconcilerTests
         Assert.True(list.FellBack);
     }
 
+    [Fact]
+    public void ARepeatedKeyShowsOneRowThatCanBeRemoved()
+    {
+        var list = new Rows();
+        var reconciler = Reconciler(list);
+        reconciler.Reconcile(["a", "m", "m"]);
+        Assert.Equal(["a", "m"], list.Keys);
+
+        reconciler.Reconcile(["a"]);
+
+        Assert.Equal(["a"], list.Keys);
+        Assert.Equal(["a"], reconciler.Keys);
+    }
+
     private static Reconciler<string, string, Row> Reconciler(Rows list) =>
         new(list, item => item, item => new Row(item), (row, _) => row.Updates++);
 

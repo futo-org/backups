@@ -158,7 +158,7 @@ public sealed class FolderSelection
         }
     }
 
-    public IReadOnlyList<string> Paths => choices.Where(choice => selected.Contains(choice) && CoveringChoice(choice) is null).Select(PathOf).ToList();
+    public IReadOnlyList<string> Paths => choices.Where(choice => selected.Contains(choice) && CoveringChoice(choice) is null).Select(PathOf).Distinct(style.Comparer).ToList();
 
     public bool CanContinue => Paths.Count > 0;
 }
@@ -254,7 +254,7 @@ public static class OnboardingConfig
 
     public static AppConfig CompletingOnboarding(this AppConfig config, IEnumerable<string> chosen, DateTimeOffset date, PathStyle style) => config with
     {
-        Folders = config.Folders.Concat(chosen.Where(path => !config.Folders.Contains(path, style.Comparer))).ToList(),
+        Folders = config.Folders.Concat(chosen).Distinct(style.Comparer).ToList(),
         ScheduleAnchor = config.ScheduleAnchor ?? date,
         OnboardingCompletedAt = date,
     };

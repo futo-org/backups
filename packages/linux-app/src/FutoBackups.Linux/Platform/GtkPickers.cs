@@ -1,39 +1,47 @@
 using FutoBackups.Core.Onboarding;
+using FutoBackups.Core.Strings;
 using FutoBackups.Presentation;
 
 namespace FutoBackups.Linux.Platform;
 
 public sealed class GtkPickers(WindowHost host, IKnownFolders known) : IPickers
 {
+    private readonly Queue<IReadOnlyList<string>> answers = [];
+
+    public void AnswerNextFolderPick(IReadOnlyList<string> folders) => answers.Enqueue(folders);
+
     public async Task<string?> PickFolderAsync(string? commitText = null, StandardFolder? startIn = null)
     {
         var dialog = Dialog(commitText, startIn);
         var folder = await Run(() => dialog.SelectFolderAsync(host.Window));
-        return Native(folder);
+        return NativePath.Of(folder);
     }
 
     public async Task<IReadOnlyList<string>> PickFoldersAsync(string? commitText = null, StandardFolder? startIn = null)
     {
+        if (answers.TryDequeue(out var answer)) return answer;
         var dialog = Dialog(commitText, startIn);
+        dialog.SetTitle(Text.FoldersAddFolder);
         var folders = await Run(() => dialog.SelectMultipleFoldersAsync(host.Window));
         if (folders is null) return [];
+        var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
         var paths = new List<string>();
         for (uint index = 0; index < folders.GetNItems(); index++)
         {
-            if (Native(folders.GetObject(index) as Gio.File) is { } path)
+            if (NativePath.Of(folders.GetObject(index) as Gio.File, runtime) is { } path)
             {
                 paths.Add(path);
             }
         }
 
-        return paths;
+        return await Task.Run(() => NativePath.Folders(paths, runtime));
     }
 
     public async Task<string?> PickFileAsync()
     {
         var dialog = Gtk.FileDialog.New();
         dialog.SetModal(true);
-        return Native(await Run(() => dialog.OpenAsync(host.Window)));
+        return NativePath.Of(await Run(() => dialog.OpenAsync(host.Window)));
     }
 
     public async Task<string?> PickSaveFileAsync(string suggestedName, string typeName, string extension)
@@ -65,7 +73,7 @@ public sealed class GtkPickers(WindowHost host, IKnownFolders known) : IPickers
         }
 
         if (file is null) return null;
-        return Native(file) ?? throw new IOException(file.GetUri());
+        return NativePath.Of(file) ?? throw new IOException(file.GetUri());
     }
 
     private Gtk.FileDialog Dialog(string? commitText, StandardFolder? startIn)
@@ -79,13 +87,6 @@ public sealed class GtkPickers(WindowHost host, IKnownFolders known) : IPickers
 
         dialog.SetInitialFolder(Gio.FileHelper.NewForPath(known.PathOf(startIn ?? StandardFolder.Documents)));
         return dialog;
-    }
-
-    private static string? Native(Gio.File? file)
-    {
-        if (file?.GetPath() is not { Length: > 0 } path) return null;
-        var portal = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } runtime ? Path.Combine(runtime, "doc") + "/" : null;
-        return portal is not null && path.StartsWith(portal, StringComparison.Ordinal) ? null : path;
     }
 
     private static async Task<T?> Run<T>(Func<Task<T?>> show)

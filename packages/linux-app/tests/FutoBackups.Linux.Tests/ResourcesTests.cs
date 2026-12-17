@@ -94,7 +94,6 @@ internal static class Resources
 {
     private static readonly Lazy<Gio.Resource> Bundle = new(() =>
     {
-        Gio.Module.Initialize();
         using var stream = typeof(LinuxApp).Assembly.GetManifestResourceStream(LinuxApp.GResourceName)!;
         using var buffer = new MemoryStream();
         stream.CopyTo(buffer);

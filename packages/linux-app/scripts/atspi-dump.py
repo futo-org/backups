@@ -112,18 +112,23 @@ def ancestors(node):
     return names
 
 
-def find(node, name):
-    if node.get_name() == name and node.get_role() in CONTROLS and showing(node):
+def actionable(node):
+    action = node.get_action_iface()
+    return action is not None and action.get_n_actions() > 0
+
+
+def find(node, name, needs_action=False):
+    if node.get_name() == name and node.get_role() in CONTROLS and showing(node) and (not needs_action or actionable(node)):
         return node
     for index in range(node.get_child_count()):
         child = node.get_child_at_index(index)
-        if child is not None and (found := find(child, name)) is not None:
+        if child is not None and (found := find(child, name, needs_action)) is not None:
             return found
     return None
 
 
 def press(name):
-    target = find(application(), name)
+    target = find(application(), name, needs_action=True) or find(application(), name)
     if target is None:
         sys.exit(f"no visible control named {name!r}")
     action = target.get_action_iface()

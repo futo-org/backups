@@ -186,6 +186,7 @@ public sealed class LinuxApp : IDisposable
             return Task.CompletedTask;
         };
         services.Dialogs.ShowAbout = ShowAbout;
+        services.Dialogs.ShowExclusions = () => ExclusionListDialog.ShowAsync(services);
         window = new MainWindow(application, services);
         host.Window = window.Window;
         host.Show = ShowWindow;
