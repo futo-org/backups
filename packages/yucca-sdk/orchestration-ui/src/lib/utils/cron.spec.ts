@@ -113,7 +113,7 @@ describe('schedule descriptions in the server time zone', () => {
 
   it('describes a preset as the window its installation default falls in', () => {
     expect(describeSchedule('@weekly', defaults, 'America/New_York')).toBe(
-      'between 03:00 and 04:00, only on Tuesday (America/New York)',
+      'starts between 03:00 and 04:00, only on Tuesday (America/New York)',
     );
   });
 
@@ -125,7 +125,7 @@ describe('schedule descriptions in the server time zone', () => {
 
   it('qualifies a preset when the server time zone is unknown', () => {
     expect(describeSchedule('@weekly', defaults, undefined)).toBe(
-      'between 03:00 and 04:00, only on Tuesday (server time zone unavailable)',
+      'starts between 03:00 and 04:00, only on Tuesday (server time zone unavailable)',
     );
   });
 
