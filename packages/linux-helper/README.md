@@ -48,7 +48,8 @@ Bus name `org.futo.Backups.Helper1`, object `/org/futo/Backups/Helper1`, interfa
 
 ### `Version` property (`s`)
 
-The helper's version, so the app can tell a missing helper from an old one.
+The helper's version, so the app can tell a missing helper from an old one. `packaging/package.sh` builds it with the
+release version in `FUTO_BACKUPS_HELPER_VERSION`; other builds report the version in `Cargo.toml`.
 
 ### `Probe(ah folders) → aa{sv}`
 

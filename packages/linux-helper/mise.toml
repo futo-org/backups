@@ -1,5 +1,6 @@
 [tools]
 rust = { version = "1.100.1", components = "clippy,rustfmt" }
+nfpm = "2.49.2"
 
 # Task names carry a helper: prefix so the root build/test/check aggregates never match them.
 
@@ -22,3 +23,7 @@ run = [
 [tasks."helper:integration"]
 description = "Run the privileged snapshot helper tests with sudo (loop devices, Btrfs, LVM, ZFS, the system bus)"
 run = "bash scripts/integration.sh"
+
+[tasks."helper:package"]
+description = "Build the deb, rpm and Arch packages of the snapshot helper: `helper:package <arch> [version] [output dir]`"
+run = "bash packaging/package.sh"

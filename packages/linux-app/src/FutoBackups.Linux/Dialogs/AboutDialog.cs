@@ -33,7 +33,8 @@ public static class AboutDialog
             about.SetLicense(Markup.Plain(app.LicenceText));
         }
 
-        foreach (var component in components.Where(component => component.Name != Text.CommonAppName))
+        var helperNotices = Path.Combine(AppContext.BaseDirectory, "futo-backups-helper.THIRD-PARTY-NOTICES.txt");
+        foreach (var component in components.Where(component => component.Name != Text.CommonAppName).Concat(LicenceList.LoadNotices(helperNotices)))
         {
             var link = Markup.Plain(component.Url);
             about.AddLegalSection($"{component.Name} {component.Version}", null, Gtk.License.Custom, $"<a href=\"{link}\">{link}</a>\n\n{Markup.Plain(component.LicenceText)}");

@@ -58,3 +58,95 @@ mise nor Go.
 | restic cache | `$XDG_CACHE_HOME/futo-backups/` (`~/.cache/futo-backups/`) |
 | Sign-in and recovery key | the desktop keyring (Secret Service: GNOME Keyring, KWallet, KeePassXC); without one, `$XDG_STATE_HOME/futo-backups/secrets.json`, readable only by you |
 | Names of keyring items a failed move into the keyring may have left; the next start with a working keyring deletes them | `$XDG_STATE_HOME/futo-backups/keyring-leftovers.json` |
+
+## Packages
+
+```sh
+mise run lin:package                                    # deb, rpm and Arch packages into build/packages/
+bash scripts/package-in-container.sh amd64 1.2.3        # the same inside Ubuntu 24.04
+bash scripts/package-smoke.sh packages build/packages   # install, check, start and remove them in Ubuntu, Fedora and Arch Linux
+```
+
+`mise run lin:package [amd64|arm64] [version]` defaults to the machine's architecture and the release manifest version.
+It publishes the app with Native AOT, which builds only for the machine's own architecture, and packages
+`futo-backups` and `futo-backups-helper` (from [`packages/linux-helper`](../linux-helper)). The packages run on the glibc
+they were built against and newer, so release builds run on Ubuntu 24.04, which `package-in-container.sh` runs in with
+rootful or rootless Docker. The app installs into `/usr/lib/futo-backups/` with restic and restic-proxy in `Helpers/`,
+and `/usr/bin/futo-backups` links to it. `mise run lin:publish [amd64|arm64] [version]` does the publishing on its own
+(the machine's architecture by default), into `build/publish/linux-x64/` or `build/publish/linux-arm64/`, with the
+helpers and `THIRD-PARTY-NOTICES.txt` next to the app.
+
+The desktop entry, its D-Bus activation file, the AppStream metainfo and the icons are the ones in `data/`, installed into
+`/usr/share/applications/`, `/usr/share/dbus-1/services/`, `/usr/share/metainfo/` and `/usr/share/icons/hicolor/`.
+`lin:package` writes the release's version and date into the metainfo's `<releases/>`, and checks that the D-Bus
+activation file starts `/usr/bin/futo-backups`. The distributions' own triggers refresh the icon cache and the desktop
+database. `package-smoke.sh` validates the installed desktop entry and metainfo, and has a session bus start the app
+through the activation file. It also installs the app alone on a minimal Debian 13 without recommended packages, checks
+that ICU came with it, and starts it.
+
+On its first install the deb adds the apt repository and its key, the way the setup guide expects, but only when
+`packaging/repository/futo-backups.asc` is committed. The rpm installs the repository file into `/etc/yum.repos.d/` and
+`/etc/zypp/repos.d/`. dnf reads the rpm repository through its `mirrorlist`, which names an immutable generation of the
+metadata, and zypper, which ignores the mirrorlist when a `baseurl` is set, through the fixed `rpm/repodata/`.
+
+## Releases
+
+`.github/workflows/linux-release.yml` runs when a `v<version>` release is published, or by hand for a tag. It builds
+when the Linux inputs (this package, `linux-helper`, `desktop-core`, `restic-proxy` and the restic pin) changed since the
+newest `linux-v<version>` release. Each architecture builds on its own Ubuntu 24.04 runner and installs its packages in
+containers. Then, in the `linux-release` environment, the workflow:
+
+1. signs the rpms, writes `SHA256SUMS` and its signature `SHA256SUMS.asc`, and builds the apt and rpm repositories with
+   `scripts/package-repository.sh`. `InRelease`, `Release.gpg`, `repomd.xml.asc` and `SHA256SUMS.asc` are signed with
+   SHA-512, and the indexes carry no MD5 or SHA-1 sums.
+2. publishes the packages, `SHA256SUMS` and `SHA256SUMS.asc` as the `linux-v<version>` release.
+3. uploads the repositories to the R2 bucket served at `https://packages.futo.cloud` with `scripts/package-upload.sh`,
+   unless a newer `linux-v` release exists. Packages, the rpm metadata generation, the hashed rpm metadata and apt's
+   by-hash indexes upload first, never replacing a file with different bytes, with an immutable cache header.
+   `InRelease`, zypper's `repomd.xml` and `repomd.xml.asc` (checked as a pair after the upload) and then the rpm
+   `mirrorlist` go last, with `no-cache`.
+4. keeps the PKGBUILDs of `futo-backups-bin` and `futo-backups-helper-bin` as the `linux-aur` artifact. Push them to
+   the AUR yourself, with a `.SRCINFO` from `makepkg --printsrcinfo`.
+
+The repositories list only the newest version. Run the workflow again for the newest release, or use "Re-run failed
+jobs" on a run whose upload failed, to republish them from its packages: it checks them against the release's signed
+`SHA256SUMS` and signs nothing new, so a release published without the signing key cannot be republished. A run stops
+when it finds a `linux-v<version>` draft, which a run interrupted while it created the release leaves behind: check it,
+delete it, and run again.
+
+| Name | Kind | What |
+|---|---|---|
+| `LINUX_PACKAGES_SIGNING_KEY` | secret | the armored OpenPGP secret key, without a passphrase, whose public key is `packaging/repository/futo-backups.asc` |
+| `LINUX_PACKAGES_R2_ACCESS_KEY_ID`, `LINUX_PACKAGES_R2_SECRET_ACCESS_KEY` | secret | an R2 API token with Object Read & Write on the bucket |
+| `LINUX_PACKAGES_R2_BUCKET` | variable | the bucket behind `packages.futo.cloud` |
+| `CLOUDFLARE_ACCOUNT_ID` | variable | the Cloudflare account that owns the bucket |
+| `RELEASE_BOT_APP_ID`, `RELEASE_BOT_APP_KEY` | secret | the release bot, as for the other apps |
+
+Without the signing key the rpms stay unsigned and the repositories are left unchanged. Without the R2 values the
+repositories are built but not uploaded. The run shows a notice for each step it skips.
+
+The bucket holds `futo-backups.asc`, `apt/` (`dists/stable/`, `pool/main/` and `futo-backups.sources`) and `rpm/` (the
+rpms, `repodata/` for zypper, `g/<generation>/repodata/` for dnf, `mirrorlist` and `futo-backups.repo`). A generation is
+named after its `repomd.xml` and signature and points at the rpms in `rpm/` with `../../`. Never delete the rpms. Old
+generations, a few hundred KB each, can be deleted once they are a few days old. To test the scripts without R2, sign
+with a throwaway key, point `PACKAGE_UPLOAD_REMOTE` at a local folder, and run `scripts/package-smoke.sh repository
+<repository dir>`, which serves the repositories to Ubuntu, Fedora and openSUSE containers and installs from them, after
+checking that apt, dnf and zypper refuse a copy whose `InRelease`, `Release` and `repomd.xml` were altered without
+signing them again. `package-repository.sh` only replaces a repository dir it built itself.
+
+To make the signing key:
+
+```sh
+export GNUPGHOME=$(mktemp -d)
+gpg --batch --passphrase '' --quick-generate-key 'FUTO Backups packages <support@futo.tech>' rsa4096 sign never
+gpg --armor --export > packaging/repository/futo-backups.asc
+gpg --armor --export-secret-keys   # store this as LINUX_PACKAGES_SIGNING_KEY
+gpg --fingerprint                  # put this fingerprint in the Linux setup guide
+```
+
+The release fails when `LINUX_PACKAGES_SIGNING_KEY` is not the key in `packaging/repository/futo-backups.asc`, or when
+its signatures do not verify with that file, which the deb installs and the bucket serves. To rotate to a new signing
+subkey, first release with the new public subkey in the committed `futo-backups.asc` while `LINUX_PACKAGES_SIGNING_KEY`
+still holds only the old secret subkey, and only after that release put the new secret subkey in
+`LINUX_PACKAGES_SIGNING_KEY`. apt clients that skipped that release, or that added the key by hand, need the new
+`futo-backups.asc` before they can update again.
