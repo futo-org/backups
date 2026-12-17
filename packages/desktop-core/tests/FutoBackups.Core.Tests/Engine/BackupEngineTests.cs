@@ -423,6 +423,79 @@ public class BackupEngineTests
         var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
         Assert.Equal(BackupStatus.Complete, record.Status);
         Assert.StartsWith("Could not delete old snapshots", record.Message);
+        Assert.Equal(BackupStatus.Failed, record.CleanUp?.Status);
+        Assert.Equal(record.Message, record.CleanUp?.Message);
+    }
+
+    [Fact]
+    public async Task TheCleanUpAfterABackupIsTimedAndReturnedWithIt()
+    {
+        var now = DateTimeOffset.Parse("2026-11-25T12:00:00Z", CultureInfo.InvariantCulture);
+        var fixture = new EngineFixture(configure: environment => environment with { Now = () => now });
+        fixture.Restic.Handler = (invocation, onLine, _) =>
+        {
+            switch (invocation.Arguments[0])
+            {
+                case "backup":
+                    now = now.AddMinutes(5);
+                    onLine!(Summary);
+                    return Result(0);
+                case "forget":
+                    now = now.AddSeconds(42);
+                    return Result(0);
+                case "stats":
+                    now = now.AddSeconds(3);
+                    return Result(0, """{"total_size":4242}""");
+                default:
+                    return Result(0);
+            }
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var start = DateTimeOffset.Parse("2026-11-25T12:05:00Z", CultureInfo.InvariantCulture);
+        Assert.Equal(new CleanUpOutcome(BackupStatus.Complete, start, start.AddSeconds(42)), record.CleanUp);
+        Assert.Null(record.Message);
+        Assert.Equal(start.AddSeconds(45), record.FinishedAt);
+    }
+
+    [Fact]
+    public async Task ACleanUpStoppedByCancellingIsListedAsCancelled()
+    {
+        var fixture = new EngineFixture();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        fixture.Restic.Handler = (invocation, onLine, _) =>
+        {
+            if (invocation.Arguments[0] == "backup")
+            {
+                onLine!(Summary);
+            }
+
+            if (invocation.Arguments[0] != "forget") return Result(0);
+            cancellation.Cancel();
+            throw new OperationCanceledException(cancellation.Token);
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: cancellation.Token);
+
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Equal(BackupStatus.Cancelled, record.CleanUp?.Status);
+        Assert.Equal("Deleting old snapshots stopped early", record.CleanUp?.Message);
+    }
+
+    [Fact]
+    public async Task NoCleanUpIsListedWhenForgetDoesNotRun()
+    {
+        var fixture = new EngineFixture();
+        var keepAll = await fixture.Engine.BackupAsync(EngineFixture.Config with { Retention = SnapshotRetention.KeepAll }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var writeOnce = await fixture.Engine.BackupAsync(EngineFixture.Config with { WriteOnce = true }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var invalid = await fixture.Engine.BackupAsync(EngineFixture.Config with { Retention = new SnapshotRetention(new RetentionPolicy()) }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        fixture.Restic.Handler = (invocation, _, _) => Result(invocation.Arguments[0] == "backup" ? 1 : 0, stderr: "Fatal: unable to open repository");
+        var failed = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.All([keepAll, writeOnce, invalid, failed], record => Assert.Null(record.CleanUp));
+        Assert.Equal(BackupStatus.Failed, failed.Status);
+        Assert.DoesNotContain("forget", fixture.Restic.Commands);
     }
 
     [Fact]

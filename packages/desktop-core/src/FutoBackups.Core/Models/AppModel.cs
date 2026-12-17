@@ -485,6 +485,25 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(NextBackupText));
     }
 
+    private void RefreshWaiting()
+    {
+        if (shuttingDown || engine is null || Config.RepositoryId is null || Config.Folders.Count == 0 || operationTask is not null || Config.SchedulePaused
+            || !HasSession || !SignedIn || IsMissingRecoveryKey || Config.ScheduleReference is null)
+        {
+            ShowWaiting([]);
+            return;
+        }
+
+        ShowWaiting(ScheduledRunDecision.For(Config, DateTimeOffset.Now, TimeZoneInfo.Local, () => Machine) is ScheduledRunDecision.Wait wait ? wait.Unmet : []);
+    }
+
+    private void ForgetWaitingThatNoLongerHolds()
+    {
+        if (WaitingFor.Count == 0) return;
+        if (!Config.SchedulePaused && ScheduledRunDecision.For(Config, DateTimeOffset.Now, TimeZoneInfo.Local, () => Machine) is ScheduledRunDecision.Wait) return;
+        ShowWaiting([]);
+    }
+
     private void RecordWaitingForConditions(bool waiting)
     {
         DateTimeOffset? since = waiting ? Config.WaitingForConditionsSince ?? DateTimeOffset.Now : null;
@@ -525,6 +544,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private void RecomputeNextRun()
     {
         NextRun = Config.SchedulePaused ? null : Config.Schedule.NextRun(Config.ScheduleReference, DateTimeOffset.Now, TimeZoneInfo.Local);
+        ForgetWaitingThatNoLongerHolds();
         OnPropertyChanged(nameof(NextBackupText));
     }
 

@@ -7,6 +7,7 @@ using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
+using FutoBackups.Core.Strings;
 using FutoBackups.Core.Support;
 using FutoBackups.ResticWrapper;
 using FutoBackups.YuccaApi;
@@ -36,6 +37,7 @@ public static class MockServices
     public const string DeleteTimesOut = "delete-times-out";
     public const string DeleteSessionExpired = "delete-session-expired";
     public const string WriteOnceRepository = "write-once-repository";
+    public const string CleanUpFails = "clean-up-fails";
 
     public static string Folder => Path.Combine(Path.GetTempPath(), "FUTO Backups Mock");
 
@@ -303,20 +305,30 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
             onActivity(new EngineActivity.Finishing(FinishingStep.CheckingCloudOnlyFiles));
             await Task.Delay(1000, cancellation);
             onActivity(new EngineActivity.Pruning());
+            var pruneStartedAt = DateTimeOffset.Now;
             await Task.Delay(1000, cancellation);
             var snapshot = Snapshot(home, DateTimeOffset.Now, 120_000_000);
             snapshots.Insert(0, snapshot);
-            var record = new RunRecord { StartedAt = started, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Complete, SnapshotId = snapshot.Id, FilesNew = 37, DataAdded = snapshot.DataAdded, FilesProcessed = 182_340, BytesProcessed = TotalBytes };
+            var cleanUp = new CleanUpOutcome(BackupStatus.Complete, pruneStartedAt, DateTimeOffset.Now);
+            var record = new RunRecord { StartedAt = started, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Complete, SnapshotId = snapshot.Id, FilesNew = 37, DataAdded = snapshot.DataAdded, FilesProcessed = 182_340, BytesProcessed = TotalBytes, CleanUp = cleanUp };
             var units = await mounts.FindAsync(config.Folders, cancellation);
             var skipped = units.Select(DiskSnapshotReasons.Warning).ToList();
             var unreadable = ++backups % 2 != 0;
+            var cleanUpFails = MockServices.Fired(MockServices.CleanUpFails);
+            if (cleanUpFails)
+            {
+                var failure = string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotDeleteOldSnapshots, "Fatal: unable to create lock in backend: repository is already locked by PID 4127 on sam-laptop");
+                record = record with { Message = failure, CleanUp = cleanUp with { Status = BackupStatus.Failed, Message = failure } };
+                unreadable = false;
+            }
+
             if (!unreadable && skipped.Count == 0) return record;
             BackupWarning[] unread = unreadable ? desktop.PathStyle == PathStyle.Windows ? WindowsWarnings() : LinuxWarnings() : [];
             var warnings = new BackupWarnings([.. skipped, .. unread], skipped.Count + unread.Length, units.Count(unit => DiskSnapshotReasons.IsSkippedEveryRun(unit.Reason)));
             var cloudOnly = unreadable && desktop.ExcludesCloudFiles
                 ? new CloudOnlySkip(2, 3_420_000_000, [Path.Combine(home, "OneDrive", "Photos", "2019") + "\\", Path.Combine(home, "OneDrive", "Documents", "Lease.pdf")])
                 : null;
-            return record with { Status = BackupStatus.Warn, Message = warnings.Summary, Warnings = warnings, CloudOnlySkipped = cloudOnly };
+            return WithWarnings(record, warnings, cloudOnly);
         }
         catch (OperationCanceledException)
         {
@@ -327,6 +339,14 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
             IsRunning = false;
         }
     }
+
+    internal static RunRecord WithWarnings(RunRecord record, BackupWarnings warnings, CloudOnlySkip? cloudOnly) => record with
+    {
+        Status = BackupStatus.Warn,
+        Message = record.CleanUp?.Status == BackupStatus.Failed ? string.Join(" · ", warnings.Summary, record.Message) : warnings.Summary,
+        Warnings = warnings,
+        CloudOnlySkipped = cloudOnly,
+    };
 
     private BackupWarning[] WindowsWarnings() =>
     [

@@ -266,8 +266,12 @@ public sealed partial class MockDriver : IDisposable
             case "loses-key":
                 MockServices.Arm(MockServices.LosesKey);
                 break;
-            case MockServices.ManySnapshots or MockServices.NoSnapshots or MockServices.SlowSnapshots or MockServices.SnapshotsFail or MockServices.ListingFails or MockServices.WriteOnceRepository:
+            case MockServices.ManySnapshots or MockServices.NoSnapshots or MockServices.SlowSnapshots or MockServices.SnapshotsFail or MockServices.ListingFails or MockServices.WriteOnceRepository or MockServices.CleanUpFails:
                 MockServices.Arm(name);
+                break;
+            case "waiting":
+                model.UpdateConfig(config => config with { ScheduleAnchor = DateTimeOffset.Now.AddDays(-2), LastRun = null });
+                model.SetBackupConditions(new BackupConditions { UsbDevice = new UsbDevice(0x0BC2, 0x2344, "Backup Drive") });
                 break;
             case "refresh":
                 _ = Guard.Task(model.RefreshSnapshotsAsync());

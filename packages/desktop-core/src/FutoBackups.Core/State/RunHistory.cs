@@ -13,6 +13,38 @@ public enum RunKind
     Restore,
 }
 
+public interface IListedRun
+{
+    string Title { get; }
+
+    BackupStatus Result { get; }
+
+    DateTimeOffset StartedAt { get; }
+
+    TimeSpan? Duration { get; }
+
+    string? Message { get; }
+}
+
+public sealed record CleanUpOutcome(
+    [property: JsonPropertyName("status")] BackupStatus Status,
+    [property: JsonPropertyName("startedAt")] DateTimeOffset StartedAt,
+    [property: JsonPropertyName("finishedAt")] DateTimeOffset FinishedAt,
+    [property: JsonPropertyName("message")] string? Message = null) : IListedRun
+{
+    [JsonIgnore] public BackupStatus Result => Status;
+
+    [JsonIgnore] public TimeSpan? Duration => FinishedAt - StartedAt;
+
+    [JsonIgnore]
+    public string Title => Status switch
+    {
+        BackupStatus.Complete => Text.HistoryCleanUpComplete,
+        BackupStatus.Cancelled => Text.HistoryCleanUpCancelled,
+        _ => Text.HistoryCleanUpFailed,
+    };
+}
+
 public sealed record RunEntry(
     [property: JsonPropertyName("kind")] RunKind Kind,
     [property: JsonPropertyName("status")] BackupStatus Status,
@@ -20,13 +52,25 @@ public sealed record RunEntry(
     [property: JsonPropertyName("finishedAt")] DateTimeOffset FinishedAt,
     [property: JsonPropertyName("message")] string? Message = null,
     [property: JsonPropertyName("supportLog")] string? SupportLog = null,
-    [property: JsonPropertyName("supportCode")] string? SupportCode = null)
+    [property: JsonPropertyName("supportCode")] string? SupportCode = null) : IListedRun
 {
-    public TimeSpan Duration => FinishedAt - StartedAt;
+    [JsonPropertyName("cleanUp")] public CleanUpOutcome? CleanUp { get; init; }
 
-    public string Title => (Kind, Status) switch
+    [JsonIgnore] public TimeSpan Duration => FinishedAt - StartedAt;
+
+    TimeSpan? IListedRun.Duration => Status == BackupStatus.Incomplete && Duration.TotalSeconds < 1 ? null : Duration;
+
+    [JsonIgnore] public string? Note => Message == CleanUp?.Message ? null : Message;
+
+    string? IListedRun.Message => Note;
+
+    [JsonIgnore] public BackupStatus Result => Status == BackupStatus.Complete && !string.IsNullOrEmpty(Message) ? BackupStatus.Warn : Status;
+
+    [JsonIgnore]
+    public string Title => (Kind, Result) switch
     {
         (RunKind.Restore, BackupStatus.Complete) => Text.HistoryRestoreComplete,
+        (RunKind.Restore, BackupStatus.Warn) => Text.HistoryRestoreCompleteWithWarnings,
         (RunKind.Restore, BackupStatus.Cancelled) => Text.ErrorRestoreCancelled,
         (RunKind.Restore, BackupStatus.Failed) => Text.RunRestoreFailed,
         (RunKind.Restore, _) => Text.RunRestoreStoppedEarly,
@@ -38,11 +82,10 @@ public sealed record RunEntry(
         _ => Text.StatusBackupCancelled,
     };
 
-    public bool Matches(string query) =>
-        query.Length == 0
-        || Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-        || (Message?.Contains(query, StringComparison.CurrentCultureIgnoreCase) ?? false)
-        || Format.Absolute(StartedAt).Contains(query, StringComparison.CurrentCultureIgnoreCase);
+    public bool Matches(string query) => RunHistory.Matches(this, query);
+
+    public static RunEntry FromBackup(RunRecord record, string? supportLog, string? supportCode) =>
+        new(RunKind.Backup, record.Status, record.StartedAt, record.FinishedAt, record.Message, supportLog, supportCode) { CleanUp = record.CleanUp };
 }
 
 public static class RunHistory
@@ -52,8 +95,27 @@ public static class RunHistory
     public static IReadOnlyList<RunEntry> Adding(IReadOnlyList<RunEntry>? runs, RunEntry entry) =>
         new[] { entry }.Concat(runs ?? []).OrderByDescending(run => run.StartedAt).Take(Limit).ToList();
 
-    public static IReadOnlyList<RunEntry> Filtered(IReadOnlyList<RunEntry>? runs, BackupStatus? status, string query) =>
-        (runs ?? []).Where(run => (status is null || run.Status == status) && run.Matches(query.Trim())).ToList();
+    public static IReadOnlyList<RunEntry> Filtered(IReadOnlyList<RunEntry>? runs, BackupStatus? status, string query)
+    {
+        var term = query.Trim();
+        return (runs ?? []).Where(run => (status is null || run.Result == status) && Matches(run, term)).ToList();
+    }
+
+    public static IReadOnlyList<(IListedRun Run, RunEntry Entry)> FilteredActivity(IReadOnlyList<RunEntry>? runs, BackupStatus? status, string query)
+    {
+        var term = query.Trim();
+        return (runs ?? [])
+            .SelectMany<RunEntry, (IListedRun Run, RunEntry Entry)>(entry => entry.CleanUp is { } cleanUp ? [(cleanUp, entry), (entry, entry)] : [(entry, entry)])
+            .Where(pair => (status is null || pair.Run.Result == status) && Matches(pair.Run, term))
+            .OrderByDescending(pair => pair.Run.StartedAt)
+            .ToList();
+    }
+
+    internal static bool Matches(IListedRun run, string query) =>
+        query.Length == 0
+        || run.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+        || (run.Message?.Contains(query, StringComparison.CurrentCultureIgnoreCase) ?? false)
+        || Format.Absolute(run.StartedAt).Contains(query, StringComparison.CurrentCultureIgnoreCase);
 
     public static DateTimeOffset? LastSuccessfulBackup(IReadOnlyList<RunEntry>? runs) =>
         (runs ?? []).FirstOrDefault(IsSuccessfulBackup)?.FinishedAt;
