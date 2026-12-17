@@ -179,6 +179,12 @@ final class FakeRestic: ResticExecuting, @unchecked Sendable {
   private var gateWaits: [CheckedContinuation<Void, Never>] = []
   private var timeline: CallTimeline?
   private var succeeded: (@Sendable (ResticInvocation) -> Void)?
+  private var runningBackups = 0
+  private var mostBackupsAtOnce = 0
+
+  var peakConcurrentBackups: Int {
+    lock.withLock { mostBackupsAtOnce }
+  }
 
   func onSuccess(_ hook: @escaping @Sendable (ResticInvocation) -> Void) {
     lock.withLock { succeeded = hook }
@@ -239,6 +245,17 @@ final class FakeRestic: ResticExecuting, @unchecked Sendable {
           ?? ResticScript(),
         gateActive && command == "backup", gateChecksCancellation
       )
+    }
+    if command == "backup" {
+      lock.withLock {
+        runningBackups += 1
+        mostBackupsAtOnce = max(mostBackupsAtOnce, runningBackups)
+      }
+    }
+    defer {
+      if command == "backup" {
+        lock.withLock { runningBackups -= 1 }
+      }
     }
     if gated {
       await withCheckedContinuation { (wait: CheckedContinuation<Void, Never>) in
@@ -907,9 +924,12 @@ func testS3Config(repositoryId: String? = "s3-repo", folders: [String] = ["/data
   return config
 }
 
-func testBothConfig(futoRepositoryId: String = "repo-1", s3RepositoryId: String = "s3-repo") -> AppConfig {
+func testBothConfig(
+  futoRepositoryId: String = "repo-1", s3RepositoryId: String = "s3-repo", order: DestinationOrder? = nil
+) -> AppConfig {
   var config = testS3Config(repositoryId: s3RepositoryId)
   config.repositoryId = futoRepositoryId
+  config.destinationOrder = order
   return config
 }
 

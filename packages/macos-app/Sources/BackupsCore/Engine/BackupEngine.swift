@@ -246,7 +246,8 @@ public actor BackupEngine {
     if running {
       throw EngineError.busy
     }
-    let targets = try destinations.sorted().map { destination in
+    let order = config.backupOrder
+    let targets = try order.sorted(destinations).map { destination in
       guard let repositoryId = config.repositoryId(for: destination) else { throw EngineError.noRepository }
       return (destination: destination, repositoryId: repositoryId)
     }
@@ -263,8 +264,9 @@ public actor BackupEngine {
     let startedAt = environment.now()
     let startedElapsed = environment.elapsedNow()
     onActivity(.preparing)
-    let progress = RunProgress(destinations: targets.map(\.destination), onActivity: onActivity)
-    let throttle = config.throttle.shared(by: targets.count)
+    let together = order.runsTogether
+    let progress = RunProgress(destinations: targets.map(\.destination), together: together, onActivity: onActivity)
+    let throttle = together ? config.throttle.shared(by: targets.count) : config.throttle
     var lanes = await eachLane(
       targets.map { BackupLane(destination: $0.destination, repositoryId: $0.repositoryId, throttle: throttle) }
     ) { lane in
@@ -290,15 +292,29 @@ public actor BackupEngine {
           throw CloudOnlyError.everyFolderIsCloudOnly
         }
         let source = try await prepareSource(config: config, folders: folders, hold: hold, telemetry: telemetry)
-        lanes = await eachLane(lanes) { lane in
-          await self.backUp(lane, source: source, config: config, onActivity: progress.reporter(for: lane.destination))
-        }
-        if hold.isPending, lanes.contains(where: { $0.result != nil }) {
-          onActivity(.finishing(.removingDiskSnapshot))
-        }
-        await removeSnapshot(hold, config: config, telemetry: telemetry)
-        lanes = await eachLane(lanes) { lane in
-          await self.finish(lane, source: source, config: config, onActivity: onActivity)
+        if together {
+          lanes = await eachLane(lanes) { lane in
+            await self.backUp(
+              lane, source: source, config: config, onActivity: progress.reporter(for: lane.destination))
+          }
+          await releaseSnapshot(hold, after: lanes, config: config, telemetry: telemetry, onActivity: onActivity)
+          lanes = await eachLane(lanes) { lane in
+            await self.finish(lane, source: source, config: config, onActivity: onActivity)
+          }
+        } else {
+          for index in lanes.indices {
+            if Task.isCancelled, lanes[index].isReady {
+              lanes[index] = await failed(lanes[index], CancellationError(), config: config)
+            } else {
+              lanes[index] = await backUp(
+                lanes[index], source: source, config: config,
+                onActivity: progress.reporter(for: lanes[index].destination))
+            }
+            if index == lanes.indices.last {
+              await releaseSnapshot(hold, after: lanes, config: config, telemetry: telemetry, onActivity: onActivity)
+            }
+            lanes[index] = await finish(lanes[index], source: source, config: config, onActivity: onActivity)
+          }
         }
       } catch {
         let snapshotFailure = error as? DiskSnapshotError
@@ -329,6 +345,16 @@ public actor BackupEngine {
         cloudOnlySkipped: cloudOnlySkipped.flatMap { $0.count > 0 ? $0 : nil }, warnings: lane.keptWarnings)
     }
     return BackupRun(records: records)
+  }
+
+  private func releaseSnapshot(
+    _ hold: SnapshotHold, after lanes: [BackupLane], config: AppConfig, telemetry: RunTelemetry?,
+    onActivity: @Sendable (EngineActivity) -> Void
+  ) async {
+    if hold.isPending, lanes.contains(where: { $0.result != nil }) {
+      onActivity(.finishing(.removingDiskSnapshot))
+    }
+    await removeSnapshot(hold, config: config, telemetry: telemetry)
   }
 
   private func eachLane(
@@ -1417,18 +1443,35 @@ final class NetworkWatchedProxy: ResticProxyHandle {
 final class RunProgress: @unchecked Sendable {
   private let lock = NSLock()
   private let destinations: [Destination]
+  private let together: Bool
   private let onActivity: @Sendable (EngineActivity) -> Void
   private var latest: [Destination: BackupProgress] = [:]
   private var speed = UploadSpeed()
 
-  init(destinations: [Destination], onActivity: @escaping @Sendable (EngineActivity) -> Void) {
+  init(destinations: [Destination], together: Bool, onActivity: @escaping @Sendable (EngineActivity) -> Void) {
     self.destinations = destinations
+    self.together = together
     self.onActivity = onActivity
   }
 
   func reporter(for destination: Destination) -> @Sendable (EngineActivity) -> Void {
     guard destinations.count > 1 else { return onActivity }
+    guard together else { return { activity in self.receive(activity, fromOneOf: destination) } }
     return { activity in self.receive(activity, from: destination) }
+  }
+
+  private func receive(_ activity: EngineActivity, fromOneOf destination: Destination) {
+    guard case .backingUp(let progress, let speed, _) = activity else {
+      onActivity(activity)
+      return
+    }
+    let waiting = destinations.drop { $0 != destination }.dropFirst().map {
+      DestinationProgress(destination: $0, percentDone: 0, isWaiting: true)
+    }
+    onActivity(
+      .backingUp(
+        progress, speed,
+        destinations: [DestinationProgress(destination: destination, percentDone: progress.percentDone)] + waiting))
   }
 
   private func receive(_ activity: EngineActivity, from destination: Destination) {
@@ -1445,7 +1488,7 @@ final class RunProgress: @unchecked Sendable {
       let each = destinations.compactMap { destination in
         latest[destination].map { DestinationProgress(destination: destination, percentDone: $0.percentDone) }
       }
-      return .backingUp(slowest, self.speed, destinations: each)
+      return .backingUp(slowest, self.speed, destinations: each.count == destinations.count ? each : [])
     }
     if let combined {
       onActivity(combined)

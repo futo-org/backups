@@ -17,6 +17,7 @@ enum PreviewScene: String, CaseIterable {
   case s3OnlySettingsStorage = "s3-only-settings-storage"
   case s3OnlyMenuBar = "s3-only-menu-bar"
   case settingsStorage = "settings-storage-both"
+  case settingsBackupOrder = "settings-backup-order"
   case settingsStorageFutoStopped = "settings-storage-futo-stopped"
   case settingsStorageS3Stopped = "settings-storage-s3-stopped"
   case settingsStorageNothingSetUp = "settings-storage-nothing-set-up"
@@ -34,6 +35,7 @@ enum PreviewScene: String, CaseIterable {
   case deleteS3Sheet = "delete-s3-sheet"
   case deleteS3OnlySheet = "delete-s3-only-sheet"
   case backingUpToBoth = "backing-up-to-both"
+  case backingUpSequential = "backing-up-sequential"
   case bothSucceeded = "after-run-both-succeeded"
   case futoFailed = "after-run-futo-failed"
   case s3Failed = "after-run-s3-failed"
@@ -46,7 +48,7 @@ enum PreviewScene: String, CaseIterable {
   var size: CGSize? {
     switch self {
     case .s3OnlyMenuBar, .menuBarS3Failed: nil
-    case .settingsStorageNothingSetUp: CGSize(width: 760, height: 680)
+    case .settingsStorageNothingSetUp, .settingsBackupOrder: CGSize(width: 760, height: 680)
     case .settingsFullBoth: CGSize(width: 760, height: 2360)
     case .settingsFullS3Only, .settingsRecoveryKeyBlocked: CGSize(width: 760, height: 2210)
     default: CGSize(width: 980, height: 680)
@@ -55,7 +57,8 @@ enum PreviewScene: String, CaseIterable {
 
   var showsWindowButtons: Bool {
     switch self {
-    case .s3OnlyMenuBar, .menuBarS3Failed, .settingsStorageNothingSetUp, .settingsFullBoth, .settingsFullS3Only,
+    case .s3OnlyMenuBar, .menuBarS3Failed, .settingsStorageNothingSetUp, .settingsBackupOrder, .settingsFullBoth,
+      .settingsFullS3Only,
       .settingsRecoveryKeyBlocked:
       false
     default: true
@@ -105,6 +108,8 @@ enum PreviewScene: String, CaseIterable {
       return hosted(MenuBarContent(), model: PreviewFixture.s3OnlyModel(), defaults: defaults)
     case .settingsStorage:
       return window(PreviewFixture.bothModel(), page: .settings, defaults: defaults)
+    case .settingsBackupOrder:
+      return hosted(SettingsView(), model: PreviewFixture.bothModel(), defaults: defaults)
     case .settingsStorageFutoStopped:
       var config = PreviewFixture.bothConfig()
       config.futoStopped = true
@@ -164,6 +169,21 @@ enum PreviewScene: String, CaseIterable {
             destinations: [
               DestinationProgress(destination: .futo, percentDone: 0.4),
               DestinationProgress(destination: .s3, percentDone: 0.55),
+            ])))
+      return window(model, defaults: defaults)
+    case .backingUpSequential:
+      let model = PreviewFixture.bothModel()
+      model.activity = .backingUp
+      model.activityProgress.receive(
+        .backup(
+          BackupSample(
+            progress: BackupProgress(
+              percentDone: 0.4, totalFiles: 48_210, filesDone: 19_284, totalBytes: 86_400_000_000,
+              bytesDone: 34_560_000_000, secondsRemaining: 2_460),
+            speed: PreviewFixture.speed,
+            destinations: [
+              DestinationProgress(destination: .futo, percentDone: 0.4),
+              DestinationProgress(destination: .s3, percentDone: 0, isWaiting: true),
             ])))
       return window(model, defaults: defaults)
     case .bothSucceeded:

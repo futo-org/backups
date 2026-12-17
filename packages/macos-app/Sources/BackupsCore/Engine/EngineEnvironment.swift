@@ -135,10 +135,12 @@ public enum FinishingStep: Equatable, Sendable {
 public struct DestinationProgress: Equatable, Sendable {
   public var destination: Destination
   public var percentDone: Double
+  public var isWaiting: Bool
 
-  public init(destination: Destination, percentDone: Double) {
+  public init(destination: Destination, percentDone: Double, isWaiting: Bool = false) {
     self.destination = destination
     self.percentDone = percentDone
+    self.isWaiting = isWaiting
   }
 }
 

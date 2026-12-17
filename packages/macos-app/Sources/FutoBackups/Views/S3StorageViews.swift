@@ -201,6 +201,10 @@ struct StorageSection: View {
       Text("Each place keeps its own backup. Stopping does not delete anything.")
         .font(.caption)
         .foregroundStyle(.secondary)
+      if model.activeDestinations.count > 1 {
+        BackupOrderPicker()
+          .padding(.vertical, 4)
+      }
     }
     .disabled(model.activity != nil || model.isResetting || model.backupDeletion.isRunning)
     .sheet(isPresented: $editing) {
@@ -270,6 +274,26 @@ struct StorageSection: View {
     return "\(storage.location) · \(storage.hostDisplayName)"
   }
 
+}
+
+struct BackupOrderPicker: View {
+  @Environment(AppModel.self) private var model
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text("Back up")
+      Picker("Back up", selection: Binding(get: { model.config.backupOrder }, set: { model.setBackupOrder($0) })) {
+        ForEach(DestinationOrder.allCases, id: \.self) { order in
+          Text(order.title).tag(order)
+        }
+      }
+      .pickerStyle(.radioGroup)
+      .labelsHidden()
+      Text("One after another uses your full upload speed for each.")
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+  }
 }
 
 struct StopDestinationDialog: ViewModifier {

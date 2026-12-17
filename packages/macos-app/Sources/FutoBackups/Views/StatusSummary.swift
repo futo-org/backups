@@ -131,10 +131,13 @@ struct StatusSummary {
 
   @MainActor
   static func destinationsProgress(_ destinations: [DestinationProgress]) -> String? {
-    guard destinations.count > 1 else { return nil }
-    return destinations.map { progress in
+    let running = destinations.filter { !$0.isWaiting }
+    guard !running.isEmpty else { return nil }
+    let percents = running.map { progress in
       "\(progress.destination.title): \(progress.percentDone.formatted(.percent.precision(.fractionLength(0))))"
     }.joined(separator: ", ")
+    let next = destinations.filter(\.isWaiting).map { "Then: \($0.destination.title)" }
+    return ([percents] + next).joined(separator: " · ")
   }
 
   @MainActor

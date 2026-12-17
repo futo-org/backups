@@ -633,3 +633,20 @@ private let releasedFutoOnlyConfig = """
   try store.save(config)
   #expect(try store.load(defaultHost: "ignored", home: "/ignored") == config)
 }
+
+@Test func aConfigSavedBeforeTheBackupOrderExistedBacksUpFutoFirst() throws {
+  let decoder = JSONDecoder()
+  decoder.dateDecodingStrategy = .iso8601
+  let config = try decoder.decode(AppConfig.self, from: Data(releasedFutoOnlyConfig.utf8))
+  #expect(config.destinationOrder == nil)
+  #expect(config.backupOrder == .futoFirst)
+}
+
+@Test(arguments: DestinationOrder.allCases)
+func theBackupOrderRoundTrips(order: DestinationOrder) throws {
+  var config = AppConfig.defaults(host: "host", home: "/Users/test")
+  #expect(config.backupOrder == .futoFirst)
+  config.destinationOrder = order
+  let decoded = try JSONDecoder().decode(AppConfig.self, from: try JSONEncoder().encode(config))
+  #expect(decoded.backupOrder == order)
+}

@@ -110,17 +110,39 @@ private func withBucket(_ target: S3CompatTarget, _ body: (S3CompatBucket) async
   try await bucket.remove()
 }
 
+private final class BackupSpans: @unchecked Sendable {
+  private let lock = NSLock()
+  private var events: [String] = []
+
+  func begin(_ destination: Destination) {
+    lock.withLock { events.append("start \(destination)") }
+  }
+
+  func end(_ destination: Destination) {
+    lock.withLock { events.append("end \(destination)") }
+  }
+
+  var all: [String] {
+    lock.withLock { events }
+  }
+}
+
 private struct FutoOnLocalDisk: ResticExecuting {
   let runner: ResticRunner
   let repository: String
+  let spans: BackupSpans
 
   func run(_ invocation: ResticInvocation, onLine: @escaping @Sendable (String) -> Void) async throws
     -> ResticResult
   {
     var routed = invocation
-    if routed.environment["RESTIC_REPOSITORY"]?.hasPrefix("rest:") == true {
+    let destination: Destination = routed.environment["RESTIC_REPOSITORY"]?.hasPrefix("rest:") == true ? .futo : .s3
+    if destination == .futo {
       routed.environment["RESTIC_REPOSITORY"] = repository
     }
+    guard invocation.arguments.first == "backup" else { return try await runner.run(routed, onLine: onLine) }
+    spans.begin(destination)
+    defer { spans.end(destination) }
     return try await runner.run(routed, onLine: onLine)
   }
 }
@@ -164,7 +186,9 @@ private struct S3CompatWorkspace {
         s3PageSize: pageSize))
   }
 
-  func engineForBoth(_ bucket: S3CompatBucket, api: FakeAPI) throws -> BackupEngine {
+  func engineForBoth(_ bucket: S3CompatBucket, api: FakeAPI, spans: BackupSpans = BackupSpans()) throws
+    -> BackupEngine
+  {
     let executable = try #require(compatResticExecutable, "set FUTO_BACKUPS_RESTIC to the FUTO restic binary")
     return BackupEngine(
       environment: EngineEnvironment(
@@ -174,7 +198,8 @@ private struct S3CompatWorkspace {
         discover: { _ in ServerInfo(apiRoot: testAPIRoot, resticPackSizeMiB: 16, connectionsMath: "2") },
         makeAPI: { _, _ in api },
         restic: FutoOnLocalDisk(
-          runner: ResticRunner(executable: executable), repository: root.appendingPathComponent("futo").path),
+          runner: ResticRunner(executable: executable), repository: root.appendingPathComponent("futo").path,
+          spans: spans),
         proxyLauncher: proxy,
         cacheDirectory: root.appendingPathComponent("cache"),
         home: root.appendingPathComponent("home").path,
@@ -395,6 +420,7 @@ struct S3CompatibilityTests {
       let engine = try workspace.engineForBoth(bucket, api: api)
       let storage = try bucket.storage(prefix: "nested/" + shortId())
       var config = workspace.config(storage)
+      config.destinationOrder = .together
       config.setRepositoryId(try await engine.ensureRepository(config: config, destination: .futo), for: .futo)
       config.setRepositoryId(try await engine.ensureRepository(config: config, destination: .s3), for: .s3)
       let s3RepositoryId = try #require(config.repositoryId(for: .s3))
@@ -420,6 +446,47 @@ struct S3CompatibilityTests {
       #expect(reported.contains("new-repo"))
       #expect(!reported.contains(s3RepositoryId))
       #expect(try await engine.macRepositories(config: config, destination: .s3).map(\.id) == [s3RepositoryId])
+    }
+  }
+
+  @Test(arguments: s3CompatTargets)
+  func backsUpToS3ThenFutoOneAfterTheOther(target: S3CompatTarget) async throws {
+    try await withBucket(target) { bucket in
+      let workspace = try S3CompatWorkspace()
+      defer { workspace.remove() }
+      let api = FakeAPI()
+      let spans = BackupSpans()
+      let engine = try workspace.engineForBoth(bucket, api: api, spans: spans)
+      let storage = try bucket.storage(prefix: "nested/" + shortId())
+      var config = workspace.config(storage)
+      config.destinationOrder = .s3First
+      config.throttle = Throttle(bytesPerSec: 4 * 1024 * 1024)
+      config.setRepositoryId(try await engine.ensureRepository(config: config, destination: .futo), for: .futo)
+      config.setRepositoryId(try await engine.ensureRepository(config: config, destination: .s3), for: .s3)
+      let s3RepositoryId = try #require(config.repositoryId(for: .s3))
+
+      let run = try await engine.backup(config: config, destinations: [.futo, .s3]) { _ in }
+      #expect(run.status == .complete, "\(run.records.mapValues { $0.message ?? "" })")
+      #expect(spans.all == ["start s3", "end s3", "start futo", "end futo"])
+      #expect(workspace.proxy.starts.last?.throttle == config.throttle)
+      let s3Snapshots = try await engine.snapshots(config: config, destination: .s3)
+      #expect(s3Snapshots.map(\.id) == [run.records[.s3]?.snapshotId].compactMap { $0 })
+      #expect(s3Snapshots.first?.paths == [workspace.source.path])
+      #expect(
+        try await engine.snapshots(config: config, destination: .futo).map(\.id)
+          == [run.records[.futo]?.snapshotId].compactMap { $0 })
+
+      let restored = try await engine.restore(
+        config: config, destination: .s3, snapshotId: try #require(s3Snapshots.first).id,
+        items: RestorePlan.items(paths: [workspace.source.path], into: workspace.restored)
+      ) { _ in }
+      let target = try #require(restored.first)
+      #expect(try String(contentsOf: target.appendingPathComponent("notes.txt"), encoding: .utf8) == "hello")
+
+      await engine.flushOutbox()
+      let reported = String(describing: await api.calls)
+      #expect(reported.contains("new-repo"))
+      #expect(!reported.contains(s3RepositoryId))
     }
   }
 }

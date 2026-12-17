@@ -72,6 +72,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
   public var previousS3Storage: S3Storage?
   public var s3Repository: RememberedRepository?
   public var futoStopped: Bool?
+  public var destinationOrder: DestinationOrder?
 
   public static let parallelismChoices = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 128]
 
@@ -82,6 +83,8 @@ public struct AppConfig: Codable, Equatable, Sendable {
   public var backupConditions: BackupConditions { conditions ?? .none }
 
   public var keepsAwake: Bool { keepAwake ?? true }
+
+  public var backupOrder: DestinationOrder { destinationOrder ?? .futoFirst }
 
   public var scheduleReference: Date? {
     [lastRun?.startedAt, s3Repository?.lastRun?.startedAt].compactMap { $0 }.max() ?? scheduleAnchor

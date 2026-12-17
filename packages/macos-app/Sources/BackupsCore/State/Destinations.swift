@@ -23,6 +23,27 @@ public enum Destination: String, Codable, CaseIterable, Comparable, Sendable {
   }
 }
 
+public enum DestinationOrder: String, Codable, CaseIterable, Sendable {
+  case futoFirst
+  case s3First
+  case together
+
+  public var title: String {
+    switch self {
+    case .futoFirst: "FUTO Backups first, then your own S3 storage"
+    case .s3First: "Your own S3 storage first, then FUTO Backups"
+    case .together: "Both at the same time"
+    }
+  }
+
+  public var runsTogether: Bool { self == .together }
+
+  public func sorted(_ destinations: [Destination]) -> [Destination] {
+    let sorted = destinations.sorted()
+    return self == .s3First ? sorted.reversed() : sorted
+  }
+}
+
 public struct BackupRun: Equatable, Sendable {
   public var records: [Destination: RunRecord]
 

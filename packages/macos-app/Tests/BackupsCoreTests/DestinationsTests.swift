@@ -93,3 +93,14 @@ func aRunIsAsBadAsItsWorstDestination(statuses: [BackupStatus], overall: BackupS
   #expect(config.repositoriesByServer == nil)
   #expect(config.repositoryId(for: .futo) == "repo-1")
 }
+
+@Test(arguments: [
+  (DestinationOrder.futoFirst, [Destination.futo, .s3]),
+  (.s3First, [.s3, .futo]),
+  (.together, [.futo, .s3]),
+])
+func theBackupOrderSortsTheDestinations(order: DestinationOrder, expected: [Destination]) {
+  #expect(order.sorted([.s3, .futo]) == expected)
+  #expect(order.sorted([.s3]) == [.s3])
+  #expect(order.runsTogether == (order == .together))
+}

@@ -1046,6 +1046,12 @@ final class AppModel {
     report("Updated parallelism", ["readConcurrency": .string(concurrency.map(String.init) ?? "auto")])
   }
 
+  func setBackupOrder(_ order: DestinationOrder) {
+    guard order != config.backupOrder else { return }
+    config.destinationOrder = order
+    saveConfig()
+  }
+
   func setRetention(_ retention: SnapshotRetention) {
     guard retention != config.retention else { return }
     config.retention = retention

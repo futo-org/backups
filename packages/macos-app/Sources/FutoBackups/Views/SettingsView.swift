@@ -239,6 +239,9 @@ struct SettingsView: View {
   private var bandwidthNote: String? {
     let destinations = model.activeDestinations
     if destinations.count > 1 {
+      guard model.config.backupOrder.runsTogether else {
+        return "Changes to your own S3 storage apply from the next backup."
+      }
       return
         "Each place gets half of the limit while both back up. Changes to your own S3 storage apply from the next backup."
     }
