@@ -873,7 +873,11 @@ msgstr ""
 #~ msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
-msgid "Can't update Immich to v3.4.0 yet, or not using Immich?"
+#~ msgid "Can't update Immich to v3.4.0 yet, or not using Immich?"
+#~ msgstr ""
+
+#: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
+msgid "Can't update Immich to v4 yet, or not using Immich?"
 msgstr ""
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
@@ -4309,7 +4313,11 @@ msgstr ""
 #~ msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
-msgid "Update Immich to v3.4.0 or later"
+#~ msgid "Update Immich to v3.4.0 or later"
+#~ msgstr ""
+
+#: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
+msgid "Update Immich to v4 or later"
 msgstr ""
 
 #: src/lib/components/settings/SettingsBandwidth.svelte
