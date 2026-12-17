@@ -159,6 +159,18 @@ public class BackupEngineTests
     }
 
     [Fact]
+    public async Task ALinuxBackupPassesCaseSensitiveExcludesAndNoCloudFileFlag()
+    {
+        var fixture = new EngineFixture(platform: DesktopPlatform.Linux);
+        await fixture.Engine.BackupAsync(EngineFixture.Config with { Folders = ["/home/test/Documents"], Excludes = ["*.iso"] }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var backup = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup").Arguments;
+        Assert.DoesNotContain("--exclude-cloud-files", backup);
+        Assert.DoesNotContain("--iexclude", backup);
+        Assert.Equal("*.iso", backup[backup.ToList().IndexOf("--exclude") + 1]);
+        Assert.Equal("/home/test/Documents", backup[^1]);
+    }
+
+    [Fact]
     public async Task ABackupWithUnreadableFilesWarnsListsThemAndDoesNotPrune()
     {
         var fixture = new EngineFixture();
@@ -340,17 +352,20 @@ public class BackupEngineTests
         await Task.CompletedTask;
     }
 
-    [Fact]
-    public async Task OnlyWindowsBackupsAreOfferedForReconnectingThisPcsFirst()
+    [Theory]
+    [InlineData("windows", new[] { "b", "a" })]
+    [InlineData("linux", new[] { "d" })]
+    public async Task OnlyBackupsOfThisPlatformAreOfferedForReconnectingThisPcsFirst(string platform, string[] expected)
     {
-        var fixture = new EngineFixture();
+        var fixture = new EngineFixture(platform: platform == "windows" ? DesktopPlatform.Windows : DesktopPlatform.Linux);
         fixture.Api.Repositories.AddRange([
             new("a", "OTHER-PC", false, ConnectionType: "windows"),
             new("b", "test-pc", false, ConnectionType: "windows"),
             new("c", "MacBook", false, ConnectionType: "macos"),
+            new("d", "laptop", false, ConnectionType: "linux"),
         ]);
-        var offered = await fixture.Engine.WindowsRepositoriesAsync(EngineFixture.Config, TestContext.Current.CancellationToken);
-        Assert.Equal(["b", "a"], offered.Select(repository => repository.Id));
+        var offered = await fixture.Engine.RepositoriesOfThisTypeAsync(EngineFixture.Config, TestContext.Current.CancellationToken);
+        Assert.Equal(expected, offered.Select(repository => repository.Id));
     }
 
     [Fact]
@@ -368,14 +383,15 @@ public class BackupEngineTests
     [Fact]
     public async Task RestoringAWholeSnapshotClaimsAFreeFolderForEachRoot()
     {
-        var fixture = new EngineFixture();
+        var fixture = new EngineFixture(platform: DesktopPlatform.Current);
         var target = Directory.CreateTempSubdirectory("futo-restore-").FullName;
         Directory.CreateDirectory(Path.Combine(target, "Documents"));
-        var items = RestorePlan.Items([@"C:\Users\test\Documents"], target);
+        var (documents, tree) = OperatingSystem.IsWindows() ? (@"C:\Users\test\Documents", "/C/Users/test/Documents") : ("/home/test/Documents", "/home/test/Documents");
+        var items = RestorePlan.Items([documents], target, PathStyle.Current);
         var restored = await fixture.Engine.RestoreAsync(EngineFixture.Config, "snap", items, _ => { }, cancellation: TestContext.Current.CancellationToken);
         Assert.Equal([Path.Combine(target, "Documents 2")], restored);
         var restore = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "restore").Arguments;
-        Assert.Equal("snap:/C/Users/test/Documents", restore[^1]);
+        Assert.Equal($"snap:{tree}", restore[^1]);
         Assert.Equal("never", restore[restore.ToList().IndexOf("--overwrite") + 1]);
         Directory.Delete(target, true);
     }
@@ -385,9 +401,10 @@ public class BackupEngineTests
     [InlineData("Pictures", 2)]
     public async Task CancellingAFolderRestoreReportsEveryFolderItWroteInto(string cancelledFolder, int expectedCount)
     {
-        var fixture = new EngineFixture();
+        var fixture = new EngineFixture(platform: DesktopPlatform.Current);
         var target = Directory.CreateTempSubdirectory("futo-restore-").FullName;
-        var items = RestorePlan.Items([@"C:\Users\test\Documents", @"C:\Users\test\Pictures"], target);
+        var home = OperatingSystem.IsWindows() ? @"C:\Users\test" : "/home/test";
+        var items = RestorePlan.Items([Path.Combine(home, "Documents"), Path.Combine(home, "Pictures")], target, PathStyle.Current);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         fixture.Restic.Handler = async (invocation, _, token) =>
         {

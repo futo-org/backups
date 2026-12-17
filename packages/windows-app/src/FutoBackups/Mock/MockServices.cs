@@ -29,6 +29,8 @@ public static class MockServices
 
 internal sealed class MockPlatform(IPlatform platform) : IPlatform
 {
+    public DesktopPlatform Desktop => platform.Desktop;
+
     public string ComputerName => platform.ComputerName;
 
     public string Home => platform.Home;
@@ -260,7 +262,7 @@ internal sealed class MockEngine(ISecretStore secrets, string home, Action repos
     public Task<IReadOnlyList<string>> RestoreAsync(AppConfig config, string snapshotId, IReadOnlyList<SnapshotEntry> selection, string target, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default) =>
         SimulateRestoreAsync([target], onActivity, cancellation);
 
-    public Task<IReadOnlyList<RemoteRepository>> WindowsRepositoriesAsync(AppConfig config, CancellationToken cancellation = default) =>
+    public Task<IReadOnlyList<RemoteRepository>> RepositoriesOfThisTypeAsync(AppConfig config, CancellationToken cancellation = default) =>
         Task.FromResult<IReadOnlyList<RemoteRepository>>([
             new RemoteRepository(RepositoryId, config.Host, false, null, "windows", 48_213_000_000, DateTimeOffset.Now.AddHours(-3)),
             new RemoteRepository("mock-laptop", "sam-laptop", false, null, "windows", 112_000_000_000, DateTimeOffset.Now.AddDays(-2)),
@@ -334,4 +336,6 @@ internal sealed class MockSecretStore : ISecretStore
     public void Set(SecretKey key, string value) => values[key] = value;
 
     public void Delete(SecretKey key) => values.TryRemove(key, out _);
+
+    public string FailureMessage(Exception error) => error.Message;
 }

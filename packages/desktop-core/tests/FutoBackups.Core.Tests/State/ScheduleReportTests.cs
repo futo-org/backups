@@ -7,7 +7,7 @@ public class ScheduleReportTests
     private static readonly TimeZoneInfo Paris = TimeZoneInfo.FindSystemTimeZoneById("Europe/Paris");
     private static readonly TimeZoneInfo RomanceStandardTime = TimeZoneInfo.CreateCustomTimeZone("Romance Standard Time", TimeSpan.FromHours(1), "Romance Standard Time", "Romance Standard Time");
 
-    private static AppConfig Config(Schedule schedule) => AppConfig.Defaults("test-pc", @"C:\Users\test") with { Schedule = schedule };
+    private static AppConfig Config(Schedule schedule) => AppConfig.Defaults("test-pc", @"C:\Users\test", DesktopPlatform.Windows) with { Schedule = schedule };
 
     [Fact]
     public void ReportsTheScheduleInItsIanaTimeZone()

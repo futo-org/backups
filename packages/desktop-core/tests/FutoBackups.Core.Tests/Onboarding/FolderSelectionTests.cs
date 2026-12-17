@@ -1,5 +1,6 @@
 using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.State;
+using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Tests.Onboarding;
 
@@ -14,8 +15,15 @@ public class FolderSelectionTests
         public string PathOf(StandardFolder folder) => folder == StandardFolder.Downloads && downloads is not null ? downloads : $@"{Home}\{folder}";
     }
 
+    private sealed class UnixKnownFolders : IKnownFolders
+    {
+        public string Home => "/home/test";
+
+        public string PathOf(StandardFolder folder) => $"{Home}/{folder}";
+    }
+
     private static FolderSelection Selection(FolderBundle bundle = FolderBundle.EssentialsAndMedia, params string[] missing) =>
-        new(new KnownFolders(), bundle, path => !missing.Contains(path));
+        new(new KnownFolders(), PathStyle.Windows, bundle, path => !missing.Contains(path), path => path);
 
     [Fact]
     public void EssentialsAndMediaSelectsTheMediaFoldersButNotDownloads() =>
@@ -57,10 +65,44 @@ public class FolderSelectionTests
     }
 
     [Fact]
+    public void AnAddedUnixFolderDifferingOnlyInCaseIsAddedAsItsOwnFolder()
+    {
+        var selection = new FolderSelection(new UnixKnownFolders(), PathStyle.Unix, FolderBundle.Essentials, _ => true, path => path);
+        var count = selection.Choices.Count;
+
+        selection.AddOthers(["/home/test/downloads", "/home/test/Downloads"]);
+
+        Assert.Equal(count + 1, selection.Choices.Count);
+        Assert.True(selection.IsSelected(new FolderChoice.Standard(StandardFolder.Downloads)));
+        Assert.Contains("/home/test/downloads", selection.Paths);
+    }
+
+    [Fact]
+    public void AddedFoldersAreMadeFullPathsFirst()
+    {
+        var selection = new FolderSelection(new UnixKnownFolders(), PathStyle.Unix, FolderBundle.Essentials, _ => true, path => "/home/test/" + path);
+
+        selection.AddOthers(["Downloads"]);
+
+        Assert.True(selection.IsSelected(new FolderChoice.Standard(StandardFolder.Downloads)));
+    }
+
+    [Fact]
+    public void AUnixFolderIsCoveredOnlyByAFolderAboveItWithTheSameCase()
+    {
+        var selection = new FolderSelection(new UnixKnownFolders(), PathStyle.Unix, FolderBundle.Everything, _ => true, path => path);
+
+        selection.AddOthers(["/home/Test/Projects"]);
+
+        Assert.Equal(["/home/test", "/home/Test/Projects"], selection.Paths);
+        Assert.Equal("Projects", selection.NameOf(new FolderChoice.Other("/home/Test/Projects")));
+    }
+
+    [Fact]
     public void ADownloadsFolderMovedOutsideTheUserFolderIsOfferedAndSelectedWhereItIs()
     {
         var downloads = new FolderChoice.Standard(StandardFolder.Downloads);
-        var selection = new FolderSelection(new KnownFolders(@"D:\Downloads"), FolderBundle.Everything, path => path != $@"{Home}\Downloads");
+        var selection = new FolderSelection(new KnownFolders(@"D:\Downloads"), PathStyle.Windows, FolderBundle.Everything, path => path != $@"{Home}\Downloads", path => path);
         var count = selection.Choices.Count;
 
         selection.AddOthers([@"D:\downloads"]);
@@ -93,14 +135,6 @@ public class FolderSelectionTests
         Assert.False(selection.CanContinue);
     }
 
-    [Theory]
-    [InlineData(@"C:\Users\test", @"C:\Users\test\Documents", true)]
-    [InlineData(@"C:\", @"C:\Users", true)]
-    [InlineData(@"C:\Users\test", @"C:\Users\testing", false)]
-    [InlineData(@"C:\Users\test", @"C:\Users\test", false)]
-    public void AnAncestorMustContainThePathNotJustStartLikeIt(string ancestor, string path, bool expected) =>
-        Assert.Equal(expected, FolderSelection.IsAncestor(ancestor, path));
-
     [Fact]
     public void ATotalWithAnUnreadableFolderIsAtLeastTheSum()
     {
@@ -112,13 +146,24 @@ public class FolderSelectionTests
     public void CompletingOnboardingAddsTheChosenFoldersOnce()
     {
         var date = new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero);
-        var config = AppConfig.Defaults("pc", Home) with { Folders = [$@"{Home}\Documents"] };
+        var config = AppConfig.Defaults("pc", Home, DesktopPlatform.Windows) with { Folders = [$@"{Home}\Documents"] };
 
-        var completed = config.CompletingOnboarding([$@"{Home}\documents", @"D:\Projects"], date);
+        var completed = config.CompletingOnboarding([$@"{Home}\documents", @"D:\Projects"], date, PathStyle.Windows);
 
         Assert.Equal([$@"{Home}\Documents", @"D:\Projects"], completed.Folders);
         Assert.Equal(date, completed.OnboardingCompletedAt);
         Assert.Equal(date, completed.ScheduleAnchor);
         Assert.False(completed.NeedsOnboarding());
+    }
+
+    [Fact]
+    public void CompletingOnboardingOnUnixKeepsFoldersThatDifferOnlyInCase()
+    {
+        var date = new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero);
+        var config = AppConfig.Defaults("pc", "/home/test", DesktopPlatform.Linux) with { Folders = ["/home/test/Documents"] };
+
+        var completed = config.CompletingOnboarding(["/home/test/documents", "/home/test/Documents"], date, PathStyle.Unix);
+
+        Assert.Equal(["/home/test/Documents", "/home/test/documents"], completed.Folders);
     }
 }

@@ -1,3 +1,5 @@
+using FutoBackups.ResticWrapper;
+
 namespace FutoBackups.Core.Util;
 
 public sealed class ExcludePattern
@@ -10,24 +12,28 @@ public sealed class ExcludePattern
 
     private sealed record Literal(string Text) : Part;
 
-    private sealed record Glob(string Pattern) : Part;
+    private sealed record Glob(string Pattern, bool Escapes) : Part;
 
     private const string RootComponent = "/";
 
     private readonly Part[] parts;
+    private readonly PathStyle style;
     private readonly string? lastLiteral;
 
-    private ExcludePattern(Part[] parts)
+    private ExcludePattern(Part[] parts, PathStyle style)
     {
         this.parts = parts;
+        this.style = style;
         lastLiteral = parts[^1] is Literal literal ? literal.Text : null;
     }
 
-    public static ExcludePattern? Parse(string pattern)
+    public static ExcludePattern? Parse(string pattern, PathStyle style)
     {
         if (pattern.Length == 0 || pattern.StartsWith('!')) return null;
+        var escapes = style.Separator != '\\';
+        char[] special = escapes ? ['[', ']', '*', '?', '\\'] : ['[', ']', '*', '?'];
         var parts = new List<Part>();
-        foreach (var component in Components(pattern))
+        foreach (var component in Components(pattern, style))
         {
             if (component == RootComponent)
             {
@@ -37,10 +43,10 @@ public sealed class ExcludePattern
             {
                 parts.Add(new AnyDepth());
             }
-            else if (component.IndexOfAny(['[', ']', '*', '?']) >= 0)
+            else if (component.IndexOfAny(special) >= 0)
             {
-                if (!IsValidGlob(component)) return null;
-                parts.Add(new Glob(component));
+                if (!IsValidGlob(component, escapes)) return null;
+                parts.Add(new Glob(component, escapes));
             }
             else
             {
@@ -48,10 +54,10 @@ public sealed class ExcludePattern
             }
         }
 
-        return new ExcludePattern(parts.ToArray());
+        return new ExcludePattern(parts.ToArray(), style);
     }
 
-    public bool Matches(string path) => Match(parts, Components(path), false);
+    public bool Matches(string path) => Match(parts, Components(path, style), false);
 
     internal bool Matches(IReadOnlyList<string> components, bool endAnchored)
     {
@@ -59,9 +65,10 @@ public sealed class ExcludePattern
         return Match(parts, components, endAnchored);
     }
 
-    internal static List<string> Components(string path)
+    internal static List<string> Components(string path, PathStyle style)
     {
-        var components = CleanPath(path).ToLowerInvariant().Split('/').ToList();
+        var cleaned = CleanPath(path, style);
+        var components = (style.IgnoresCase ? cleaned.ToLowerInvariant() : cleaned).Split('/').ToList();
         if (components[0].Length == 0)
         {
             components[0] = RootComponent;
@@ -75,10 +82,10 @@ public sealed class ExcludePattern
         return components;
     }
 
-    internal static string CleanPath(string path)
+    internal static string CleanPath(string path, PathStyle style)
     {
         if (path.Length == 0) return ".";
-        var slashed = path.Replace('\\', '/');
+        var slashed = path.Replace(style.Separator, '/');
         var rooted = slashed.StartsWith('/');
         var kept = new List<string>();
         foreach (var component in slashed.Split('/', StringSplitOptions.RemoveEmptyEntries))
@@ -118,7 +125,7 @@ public sealed class ExcludePattern
             if (maxStars < 0) return false;
             for (var stars = 0; stars <= maxStars; stars++)
             {
-                var expanded = parts.Take(wildcard).Concat(Enumerable.Repeat<Part>(new Glob("*"), stars)).Concat(parts.Skip(wildcard + 1)).ToList();
+                var expanded = parts.Take(wildcard).Concat(Enumerable.Repeat<Part>(new Glob("*", false), stars)).Concat(parts.Skip(wildcard + 1)).ToList();
                 if (Match(expanded, path, endAnchored)) return true;
             }
 
@@ -154,11 +161,11 @@ public sealed class ExcludePattern
     {
         Root => component == RootComponent,
         Literal literal => literal.Text == component,
-        Glob glob => GlobMatches(glob.Pattern, component),
+        Glob glob => GlobMatches(glob.Pattern, component, glob.Escapes),
         _ => false,
     };
 
-    private static bool GlobMatches(string glob, string text)
+    private static bool GlobMatches(string glob, string text, bool escapes)
     {
         var pattern = Scalars(glob);
         var name = Scalars(text);
@@ -168,7 +175,7 @@ public sealed class ExcludePattern
         var starName = 0;
         while (nameIndex < name.Length)
         {
-            if (patternIndex < pattern.Length && Step(pattern, patternIndex, name[nameIndex]) is { } next)
+            if (patternIndex < pattern.Length && Step(pattern, patternIndex, name[nameIndex], escapes) is { } next)
             {
                 if (pattern[patternIndex] == '*')
                 {
@@ -199,8 +206,9 @@ public sealed class ExcludePattern
 
     private static int[] Scalars(string text) => text.EnumerateRunes().Select(rune => rune.Value).ToArray();
 
-    private static int? Step(int[] pattern, int index, int character)
+    private static int? Step(int[] pattern, int index, int character, bool escapes)
     {
+        if (escapes && pattern[index] == '\\') return index + 1 < pattern.Length && pattern[index + 1] == character ? index + 2 : null;
         switch (pattern[index])
         {
             case '*':
@@ -208,7 +216,7 @@ public sealed class ExcludePattern
             case '?':
                 return index + 1;
             case '[':
-                if (ParseClass(pattern, index) is not { } parsed) return null;
+                if (ParseClass(pattern, index, escapes) is not { } parsed) return null;
                 var inClass = parsed.Ranges.Any(range => character >= range.Low && character <= range.High);
                 return inClass != parsed.Negated ? parsed.End : null;
             default:
@@ -216,7 +224,7 @@ public sealed class ExcludePattern
         }
     }
 
-    private static (List<(int Low, int High)> Ranges, bool Negated, int End)? ParseClass(int[] pattern, int start)
+    private static (List<(int Low, int High)> Ranges, bool Negated, int End)? ParseClass(int[] pattern, int start, bool escapes)
     {
         var index = start + 1;
         var negated = false;
@@ -230,12 +238,12 @@ public sealed class ExcludePattern
         while (true)
         {
             if (index < pattern.Length && pattern[index] == ']' && ranges.Count > 0) return (ranges, negated, index + 1);
-            if (ClassCharacter(pattern, ref index) is not { } low) return null;
+            if (ClassCharacter(pattern, ref index, escapes) is not { } low) return null;
             var high = low;
             if (index < pattern.Length && pattern[index] == '-')
             {
                 index++;
-                if (ClassCharacter(pattern, ref index) is not { } upper) return null;
+                if (ClassCharacter(pattern, ref index, escapes) is not { } upper) return null;
                 high = upper;
             }
 
@@ -244,25 +252,39 @@ public sealed class ExcludePattern
         }
     }
 
-    private static int? ClassCharacter(int[] pattern, ref int index)
+    private static int? ClassCharacter(int[] pattern, ref int index, bool escapes)
     {
-        if (index >= pattern.Length || pattern[index] == '-' || pattern[index] == ']') return null;
+        if (index >= pattern.Length) return null;
+        if (escapes && pattern[index] == '\\')
+        {
+            index++;
+            return index < pattern.Length ? pattern[index++] : null;
+        }
+
+        if (pattern[index] == '-' || pattern[index] == ']') return null;
         return pattern[index++];
     }
 
-    private static bool IsValidGlob(string glob)
+    private static bool IsValidGlob(string glob, bool escapes)
     {
         var pattern = Scalars(glob);
         var index = 0;
         while (index < pattern.Length)
         {
+            if (escapes && pattern[index] == '\\')
+            {
+                if (index + 1 >= pattern.Length) return false;
+                index += 2;
+                continue;
+            }
+
             if (pattern[index] != '[')
             {
                 index++;
                 continue;
             }
 
-            if (ParseClass(pattern, index) is not { } parsed) return false;
+            if (ParseClass(pattern, index, escapes) is not { } parsed) return false;
             index = parsed.End;
         }
 

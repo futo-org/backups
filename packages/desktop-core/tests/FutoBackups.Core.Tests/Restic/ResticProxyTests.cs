@@ -1,5 +1,4 @@
 using System.Net.Sockets;
-using System.Runtime.InteropServices;
 
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
@@ -10,18 +9,13 @@ public sealed class ResticProxyTests
 {
     private static readonly Uri ApiRoot = new("http://127.0.0.1:9/api/");
 
-    private static string Proxy()
-    {
-        var arch = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64";
-        var executable = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "build", "helpers", arch, "restic-proxy.exe"));
-        Assert.SkipUnless(File.Exists(executable), "Build the test project to build restic-proxy first.");
-        return executable;
-    }
+    private static ResticProxyLauncher Launcher(string executable, TimeSpan? readyTimeout = null, Action<string>? onLog = null) =>
+        new(executable, DesktopPlatform.Current.ResticProxyVariables, BuiltHelpers.ProxyChannel(), readyTimeout, onLog: onLog);
 
     [Fact]
     public async Task AStartedProxyListensOnALoopbackPort()
     {
-        await using var handle = await new ResticProxyLauncher(Proxy()).StartAsync(ApiRoot, Throttle.Unthrottled, TestContext.Current.CancellationToken);
+        await using var handle = await Launcher(BuiltHelpers.Locate(Helper.ResticProxy)).StartAsync(ApiRoot, Throttle.Unthrottled, TestContext.Current.CancellationToken);
         var (host, port) = (handle.Address.Split(':')[0], int.Parse(handle.Address.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture));
         using var client = new TcpClient();
 
@@ -36,7 +30,7 @@ public sealed class ResticProxyTests
     {
         var throttled = new TaskCompletionSource();
         var reset = new TaskCompletionSource();
-        var launcher = new ResticProxyLauncher(Proxy(), onLog: line =>
+        var launcher = Launcher(BuiltHelpers.Locate(Helper.ResticProxy), onLog: line =>
         {
             if (line.Contains("Throttle updated", StringComparison.Ordinal) && line.Contains("\"bytes_per_sec\":2048", StringComparison.Ordinal))
             {
@@ -61,7 +55,7 @@ public sealed class ResticProxyTests
     [Fact]
     public async Task AHelperThatExitsBeforeItIsReadyFailsToStart()
     {
-        var launcher = new ResticProxyLauncher(Path.Combine(Environment.SystemDirectory, "cmd.exe"), readyTimeout: TimeSpan.FromSeconds(5));
+        var launcher = Launcher(OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "cmd.exe") : "/bin/sh", readyTimeout: TimeSpan.FromSeconds(5));
 
         var error = await Assert.ThrowsAsync<ResticProxyException>(() => launcher.StartAsync(ApiRoot, Throttle.Unthrottled, TestContext.Current.CancellationToken));
 
@@ -71,7 +65,7 @@ public sealed class ResticProxyTests
     [Fact]
     public async Task AMissingHelperFailsToStart()
     {
-        var launcher = new ResticProxyLauncher(Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.exe"));
+        var launcher = Launcher(Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.exe"));
 
         await Assert.ThrowsAsync<ResticProxyException>(() => launcher.StartAsync(ApiRoot, Throttle.Unthrottled, TestContext.Current.CancellationToken));
     }

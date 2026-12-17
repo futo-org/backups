@@ -71,8 +71,6 @@ public interface IAccountApi
 
 public sealed class YuccaClient(Uri apiRoot, HttpClient http, string? accessToken = null, Func<TimeSpan, CancellationToken, Task>? sleep = null) : IYuccaRepositoryApi, IAccountApi
 {
-    public const string ConnectionType = "windows";
-
     public const string AnnouncementApp = "windows";
 
     private readonly YuccaApiClient api = new(http, apiRoot, accessToken);
@@ -93,7 +91,7 @@ public sealed class YuccaClient(Uri apiRoot, HttpClient http, string? accessToke
         return new DeviceAuthorization(start.DeviceCode, start.UserCode, start.VerificationUri, start.VerificationUriComplete, start.ExpiresIn, start.Interval);
     }
 
-    public Task<string> WaitForTokenAsync(DeviceAuthorization authorization, string connectionName, CancellationToken cancellation = default)
+    public Task<string> WaitForTokenAsync(DeviceAuthorization authorization, string connectionType, string connectionName, CancellationToken cancellation = default)
     {
         var start = new DeviceFlowStartDto
         {
@@ -104,7 +102,7 @@ public sealed class YuccaClient(Uri apiRoot, HttpClient http, string? accessToke
             ExpiresIn = authorization.ExpiresIn,
             Interval = authorization.Interval,
         };
-        return new DeviceLogin(api, sleep).WaitForTokenAsync(start, ConnectionType, connectionName, cancellation);
+        return new DeviceLogin(api, sleep).WaitForTokenAsync(start, connectionType, connectionName, cancellation);
     }
 
     public async Task<AuthInfo> MeAsync(CancellationToken cancellation = default)

@@ -1,29 +1,79 @@
 using FutoBackups.Core.State;
 using FutoBackups.Core.Util;
+using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Tests.State;
 
 public class ExclusionsTests
 {
     private const string Home = @"C:\Users\test";
+    private const string UnixHome = "/home/test";
+
+    private static readonly PathStyle Windows = PathStyle.Windows;
 
     [Fact]
     public void DefaultsExpandTheHomeFolder()
     {
-        var defaults = Exclusions.Defaults(Home);
+        var defaults = Exclusions.Defaults(Home, DesktopPlatform.Windows);
         Assert.Contains(@"C:\Users\test\AppData\Local\Temp", defaults);
         Assert.Contains(@"**\node_modules", defaults);
-        Assert.True(Exclusions.IsDefault(@"C:\Users\test\AppData\Local\CrashDumps", Home));
-        Assert.False(Exclusions.IsDefault(@"C:\Users\test\Videos", Home));
+        Assert.True(Exclusions.IsDefault(@"C:\Users\test\AppData\Local\CrashDumps", Home, DesktopPlatform.Windows));
+        Assert.True(Exclusions.IsDefault(@"c:\users\test\appdata\local\crashdumps", Home, DesktopPlatform.Windows));
+        Assert.False(Exclusions.IsDefault(@"C:\Users\test\Videos", Home, DesktopPlatform.Windows));
+    }
+
+    [Fact]
+    public void LinuxDefaultsExpandTheHomeFolderAndMatchCase()
+    {
+        var defaults = Exclusions.Defaults(UnixHome, DesktopPlatform.Linux);
+        Assert.Contains("/home/test/.cache", defaults);
+        Assert.Contains("/home/test/.var/app/*/cache", defaults);
+        Assert.Contains("**/node_modules", defaults);
+        Assert.DoesNotContain("/home/test/.var/app", defaults);
+        Assert.True(Exclusions.IsDefault("/home/test/.local/share/Trash", UnixHome, DesktopPlatform.Linux));
+        Assert.False(Exclusions.IsDefault("/home/test/.local/share/trash", UnixHome, DesktopPlatform.Linux));
+    }
+
+    [Fact]
+    public void LinuxDefaultsTreatTheHomeFolderLiterally()
+    {
+        const string home = @"/home/a\b";
+        var defaults = Exclusions.Defaults(home, DesktopPlatform.Linux);
+        Assert.Contains(@"/home/a[\\]b/.cache", defaults);
+        Assert.Contains(@"/home/a[\\]b/.var/app/*/cache", defaults);
+        Assert.True(Exclusions.IsDefault(@"/home/a[\\]b/.cache", home, DesktopPlatform.Linux));
+        Assert.True(Exclusions.IsExcluded(@"/home/a\b/.cache/x", defaults, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded("/home/ab/.cache/x", defaults, PathStyle.Unix));
+        Assert.Equal("~/.cache", Exclusions.Label(@"/home/a[\\]b/.cache", home, PathStyle.Unix));
+    }
+
+    [Fact]
+    public void LinuxDefaultsDoNotWidenAWildcardHomeFolder()
+    {
+        var defaults = Exclusions.Defaults("/home/a*?[1]", DesktopPlatform.Linux);
+        Assert.Contains("/home/a[*][?][[]1]/.cache", defaults);
+        Assert.True(Exclusions.IsExcluded("/home/a*?[1]/.cache", defaults, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded("/home/alice1/.cache", defaults, PathStyle.Unix));
+        Assert.False(Exclusions.IsExcluded("/home/aXY1/.cache", defaults, PathStyle.Unix));
     }
 
     [Fact]
     public void PickedPathsWithBracketsMatchOnlyTheLiteralPath()
     {
-        var pattern = Exclusions.PatternForPath(@"C:\Users\test\Old [2019]");
+        var pattern = Exclusions.PatternForPath(@"C:\Users\test\Old [2019]", Windows);
         Assert.Equal(@"C:\Users\test\Old [[]2019]", pattern);
-        Assert.True(ExcludePattern.Parse(pattern)!.Matches(@"C:\Users\test\Old [2019]\a.txt"));
-        Assert.False(ExcludePattern.Parse(pattern)!.Matches(@"C:\Users\test\Old 2"));
+        Assert.True(ExcludePattern.Parse(pattern, Windows)!.Matches(@"C:\Users\test\Old [2019]\a.txt"));
+        Assert.False(ExcludePattern.Parse(pattern, Windows)!.Matches(@"C:\Users\test\Old 2"));
+    }
+
+    [Fact]
+    public void PickedUnixPathsWithGlobCharactersMatchOnlyTheLiteralPath()
+    {
+        var pattern = Exclusions.PatternForPath(@"/home/test/what? [*] a\b", PathStyle.Unix);
+        Assert.Equal(@"/home/test/what[?] [[][*]] a[\\]b", pattern);
+        Assert.True(ExcludePattern.Parse(pattern, PathStyle.Unix)!.Matches(@"/home/test/what? [*] a\b/c.txt"));
+        Assert.False(ExcludePattern.Parse(pattern, PathStyle.Unix)!.Matches(@"/home/test/whatX [*] a\b"));
+        Assert.Equal(@"~/what? [*] a\b", Exclusions.Label(pattern, UnixHome, PathStyle.Unix));
     }
 
     [Theory]
@@ -34,26 +84,45 @@ public class ExclusionsTests
     [InlineData(@"**\build", @"**\build")]
     [InlineData(@"C:\", @"C:\")]
     public void TypedPatternsAreTrimmedAndExpandTheHomeFolder(string input, string expected) =>
-        Assert.Equal(expected, Exclusions.NormalizedPattern(input, Home));
+        Assert.Equal(expected, Exclusions.NormalizedPattern(input, Home, Windows));
+
+    [Theory]
+    [InlineData("~/Downloads/Old/", "/home/test/Downloads/Old")]
+    [InlineData("~", "/home/test")]
+    [InlineData(@"~\Downloads", @"~\Downloads")]
+    [InlineData("/", "/")]
+    public void TypedUnixPatternsExpandOnlyASlashAfterTheTilde(string input, string expected) =>
+        Assert.Equal(expected, Exclusions.NormalizedPattern(input, UnixHome, PathStyle.Unix));
+
+    [Theory]
+    [InlineData("~", @"/home/a[*][\\]b")]
+    [InlineData("~/Downloads/*.iso", @"/home/a[*][\\]b/Downloads/*.iso")]
+    [InlineData("~/Old/", @"/home/a[*][\\]b/Old")]
+    public void TypedUnixPatternsEscapeOnlyTheHomeFolder(string input, string expected) =>
+        Assert.Equal(expected, Exclusions.NormalizedPattern(input, @"/home/a*\b", PathStyle.Unix));
 
     [Fact]
-    public void BlankPatternsAreRejected() => Assert.Null(Exclusions.NormalizedPattern("   ", Home));
+    public void BlankPatternsAreRejected() => Assert.Null(Exclusions.NormalizedPattern("   ", Home, Windows));
 
     [Fact]
     public void AddingKeepsOrderAndRejectsDuplicates()
     {
         string[] start = [@"**\node_modules"];
-        Assert.Equal([@"**\node_modules", "*.iso", @"**\build"], Exclusions.Adding(["*.iso", "*.iso", @"**\build"], start));
-        Assert.Equal(ExclusionError.AlreadyExcluded, Assert.Throws<ExclusionException>(() => Exclusions.Adding([@"**\node_modules"], start)).Error);
-        Assert.Equal(ExclusionError.Empty, Assert.Throws<ExclusionException>(() => Exclusions.Adding([], start)).Error);
+        Assert.Equal([@"**\node_modules", "*.iso", @"**\build"], Exclusions.Adding(["*.iso", "*.iso", @"**\build"], start, Windows));
+        Assert.Equal(ExclusionError.AlreadyExcluded, Assert.Throws<ExclusionException>(() => Exclusions.Adding([@"**\NODE_MODULES"], start, Windows)).Error);
+        Assert.Equal(ExclusionError.Empty, Assert.Throws<ExclusionException>(() => Exclusions.Adding([], start, Windows)).Error);
     }
+
+    [Fact]
+    public void AddingOnUnixTreatsADifferentCaseAsANewPattern() =>
+        Assert.Equal(["**/node_modules", "**/NODE_MODULES"], Exclusions.Adding(["**/NODE_MODULES"], ["**/node_modules"], PathStyle.Unix));
 
     [Fact]
     public void RestoringDefaultsPutsMissingOnesBackFirst()
     {
         string[] custom = ["*.iso", @"C:\Users\test\AppData\Local\Temp"];
-        var restored = Exclusions.RestoringDefaults(custom, Home);
-        Assert.Equal(Exclusions.Defaults(Home).Length + 1, restored.Count);
+        var restored = Exclusions.RestoringDefaults(custom, Home, DesktopPlatform.Windows);
+        Assert.Equal(Exclusions.Defaults(Home, DesktopPlatform.Windows).Length + 1, restored.Count);
         Assert.Equal(custom, restored[^2..]);
     }
 
@@ -69,15 +138,23 @@ public class ExclusionsTests
     [InlineData(new[] { @"C:\Users\test\Music" }, false)]
     [InlineData(new string[0], false)]
     public void TheLastMatchingPatternDecidesAsInRestic(string[] excludes, bool expected) =>
-        Assert.Equal(expected, Exclusions.IsExcluded(@"C:\Users\test\Videos", excludes));
+        Assert.Equal(expected, Exclusions.IsExcluded(@"C:\Users\test\Videos", excludes, Windows));
+
+    [Theory]
+    [InlineData(new[] { "/home/test/Videos" }, true)]
+    [InlineData(new[] { "/home/test/videos" }, false)]
+    [InlineData(new[] { "/home/test/Videos", "!/home/test/Vid*" }, false)]
+    [InlineData(new[] { "Videos" }, true)]
+    public void UnixExclusionsMatchCase(string[] excludes, bool expected) =>
+        Assert.Equal(expected, Exclusions.IsExcluded("/home/test/Videos", excludes, PathStyle.Unix));
 
     [Fact]
     public void ExcludingMovesAnOverriddenPathAfterItsNegation()
     {
         Assert.Equal(
             [@"!C:\Users\test\Vid*", "*.iso", @"C:\Users\test\Videos"],
-            Exclusions.Excluding([@"C:\Users\test\Videos"], [@"C:\Users\test\Videos", @"!C:\Users\test\Vid*", "*.iso"]));
-        Assert.Equal([@"C:\Users\test\Vid*"], Exclusions.Excluding([@"C:\Users\test\Videos"], [@"C:\Users\test\Vid*"]));
+            Exclusions.Excluding([@"C:\Users\test\Videos"], [@"C:\Users\test\Videos", @"!C:\Users\test\Vid*", "*.iso"], Windows));
+        Assert.Equal([@"C:\Users\test\Vid*"], Exclusions.Excluding([@"C:\Users\test\Videos"], [@"C:\Users\test\Vid*"], Windows));
     }
 
     [Theory]
@@ -89,7 +166,13 @@ public class ExclusionsTests
     [InlineData(@"C:\Users\test\Doc", new[] { @"C:\Users\test\Documents" }, false)]
     [InlineData(@"C:\Users\test\Documents", new string[0], false)]
     public void ExcludingAPathIsRefusedWhenItWouldCoverAChosenFolder(string path, string[] folders, bool expected) =>
-        Assert.Equal(expected, Exclusions.WouldExcludeAnyFolder(path, folders));
+        Assert.Equal(expected, Exclusions.WouldExcludeAnyFolder(path, folders, Windows));
+
+    [Theory]
+    [InlineData("/home/test/Documents", new[] { "/home/test/Documents/Taxes" }, true)]
+    [InlineData("/home/test/documents", new[] { "/home/test/Documents" }, false)]
+    public void ExcludingAUnixPathIsRefusedOnlyWhenItCoversAChosenFolderWithTheSameCase(string path, string[] folders, bool expected) =>
+        Assert.Equal(expected, Exclusions.WouldExcludeAnyFolder(path, folders, PathStyle.Unix));
 
     [Theory]
     [InlineData(@"**\node_modules", "node_modules")]
@@ -97,15 +180,22 @@ public class ExclusionsTests
     [InlineData(@"D:\Scratch", @"D:\Scratch")]
     [InlineData("*.iso", "*.iso")]
     public void AnExclusionIsLabelledTheWayTheUserWouldTypeIt(string pattern, string label) =>
-        Assert.Equal(label, Exclusions.Label(pattern, Home));
+        Assert.Equal(label, Exclusions.Label(pattern, Home, Windows));
+
+    [Theory]
+    [InlineData("**/node_modules", "node_modules")]
+    [InlineData("/home/test/Videos/[[]old]", "~/Videos/[old]")]
+    [InlineData(@"**\node_modules", @"**\node_modules")]
+    public void AUnixExclusionIsLabelledTheWayTheUserWouldTypeIt(string pattern, string label) =>
+        Assert.Equal(label, Exclusions.Label(pattern, UnixHome, PathStyle.Unix));
 
     [Fact]
     public void SearchingExclusionsMatchesThePatternOrItsLabelIgnoringCase()
     {
         string[] patterns = [@"C:\Users\test\Downloads\Old", @"**\node_modules", "*.iso"];
 
-        Assert.Equal([@"C:\Users\test\Downloads\Old"], Exclusions.Matching(patterns, @"~\down", Home));
-        Assert.Equal([@"**\node_modules"], Exclusions.Matching(patterns, " NODE ", Home));
-        Assert.Equal(patterns, Exclusions.Matching(patterns, "  ", Home));
+        Assert.Equal([@"C:\Users\test\Downloads\Old"], Exclusions.Matching(patterns, @"~\down", Home, Windows));
+        Assert.Equal([@"**\node_modules"], Exclusions.Matching(patterns, " NODE ", Home, Windows));
+        Assert.Equal(patterns, Exclusions.Matching(patterns, "  ", Home, Windows));
     }
 }

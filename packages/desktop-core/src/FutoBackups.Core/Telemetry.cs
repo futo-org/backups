@@ -3,10 +3,8 @@ using FutoBackups.Core.Support;
 
 namespace FutoBackups.Core;
 
-public sealed class Telemetry(PathRedactor? redactor = null)
+public sealed class Telemetry(string client, PathRedactor? redactor = null)
 {
-    public const string Client = "windows";
-
     public const string FutoCloudBackendId = "d0368cdd-39ae-40e1-91d6-d81815c65c7e";
 
     private readonly PathRedactor redactor = redactor ?? new PathRedactor();
@@ -25,7 +23,7 @@ public sealed class Telemetry(PathRedactor? redactor = null)
         }
 
         attributes["version"] = version;
-        attributes["client"] = Client;
+        attributes["client"] = client;
         return new StructuredLog(summary, attributes);
     }
 

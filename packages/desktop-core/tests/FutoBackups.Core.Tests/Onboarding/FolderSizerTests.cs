@@ -1,6 +1,7 @@
 using System.Diagnostics;
 
 using FutoBackups.Core.Onboarding;
+using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Tests.Onboarding;
 
@@ -13,21 +14,20 @@ public class FolderSizerTests
         File.WriteAllBytes(Path.Combine(folder, "photo.jpg"), new byte[10]);
         File.WriteAllBytes(Path.Combine(folder, "Thumbs.db"), new byte[5]);
 
-        var size = FolderSizer.Measure(folder, ["Thumbs.db"], TestContext.Current.CancellationToken);
+        var size = FolderSizer.Measure(folder, ["Thumbs.db"], PathStyle.Current, TestContext.Current.CancellationToken);
 
         Assert.Equal(new FolderSize.Bytes(10), size);
         Directory.Delete(folder, true);
     }
 
     [Fact]
-    public async Task AJunctionInsideTheFolderIsNotFollowed()
+    public async Task ALinkBackToTheFolderIsNotFollowed()
     {
         var folder = Directory.CreateTempSubdirectory("futo-size-").FullName;
         File.WriteAllBytes(Path.Combine(folder, "photo.jpg"), new byte[10]);
-        using var junction = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", "mklink", "/J", Path.Combine(folder, "loop"), folder]) { CreateNoWindow = true, RedirectStandardOutput = true })!;
-        await junction.WaitForExitAsync(TestContext.Current.CancellationToken);
+        await LinkAsync(Path.Combine(folder, "loop"), folder);
 
-        var size = FolderSizer.Measure(folder, [], TestContext.Current.CancellationToken);
+        var size = FolderSizer.Measure(folder, [], PathStyle.Current, TestContext.Current.CancellationToken);
 
         Assert.Equal(new FolderSize.Bytes(10), size);
         Directory.Delete(folder, true);
@@ -36,15 +36,28 @@ public class FolderSizerTests
     [Fact]
     public void AnOfflineFileIsLeftOutOfTheEstimate()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows keeps the offline attribute a cloud placeholder carries.");
         var folder = Directory.CreateTempSubdirectory("futo-size-").FullName;
         File.WriteAllBytes(Path.Combine(folder, "photo.jpg"), new byte[10]);
         var offline = Path.Combine(folder, "cloud.jpg");
         File.WriteAllBytes(offline, new byte[5]);
         File.SetAttributes(offline, FileAttributes.Offline);
 
-        var size = FolderSizer.Measure(folder, [], TestContext.Current.CancellationToken);
+        var size = FolderSizer.Measure(folder, [], PathStyle.Current, TestContext.Current.CancellationToken);
 
         Assert.Equal(new FolderSize.Bytes(10), size);
         Directory.Delete(folder, true);
+    }
+
+    private static async Task LinkAsync(string link, string target)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateSymbolicLink(link, target);
+            return;
+        }
+
+        using var junction = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", "mklink", "/J", link, target]) { CreateNoWindow = true, RedirectStandardOutput = true })!;
+        await junction.WaitForExitAsync(TestContext.Current.CancellationToken);
     }
 }

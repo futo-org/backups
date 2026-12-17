@@ -171,7 +171,7 @@ public sealed class EngineFixture
 
     public BackupEngine Engine { get; }
 
-    public EngineFixture(string? temporaryDirectory = null)
+    public EngineFixture(string? temporaryDirectory = null, DesktopPlatform? platform = null)
     {
         Engine = new BackupEngine(new EngineEnvironment(
             Secrets,
@@ -187,6 +187,7 @@ public sealed class EngineFixture
             4,
             () => DateTimeOffset.Parse("2026-11-25T12:00:00Z", CultureInfo.InvariantCulture))
         {
+            Platform = platform ?? DesktopPlatform.Windows,
             WatchNetworkChanges = _ => new NoWatch(),
             UploadTickInterval = TimeSpan.FromMilliseconds(10),
         })
@@ -195,7 +196,7 @@ public sealed class EngineFixture
         };
     }
 
-    public static AppConfig Config => AppConfig.Defaults("test-pc", @"C:\Users\test") with
+    public static AppConfig Config => AppConfig.Defaults("test-pc", @"C:\Users\test", DesktopPlatform.Windows) with
     {
         RepositoryId = "repo-1",
         Folders = [@"C:\Users\test\Documents"],

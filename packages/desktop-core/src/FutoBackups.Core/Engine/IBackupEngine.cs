@@ -29,7 +29,7 @@ public interface IBackupEngine
 
     Task<IReadOnlyList<string>> RestoreAsync(AppConfig config, string snapshotId, IReadOnlyList<SnapshotEntry> selection, string target, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default);
 
-    Task<IReadOnlyList<RemoteRepository>> WindowsRepositoriesAsync(AppConfig config, CancellationToken cancellation = default);
+    Task<IReadOnlyList<RemoteRepository>> RepositoriesOfThisTypeAsync(AppConfig config, CancellationToken cancellation = default);
 
     Task<IReadOnlyList<RemoteRepository>> OtherRepositoriesAsync(AppConfig config, CancellationToken cancellation = default);
 
@@ -63,7 +63,7 @@ public interface IAccountService
     Task OpenBrowserAsync(Uri url);
 }
 
-public sealed class AccountService(Discovery discovery, HttpClient http, ISecretStore secrets, Func<Uri, Task> openBrowser) : IAccountService
+public sealed class AccountService(Discovery discovery, HttpClient http, ISecretStore secrets, Func<Uri, Task> openBrowser, DesktopPlatform platform) : IAccountService
 {
     public ISecretStore Secrets { get; } = secrets;
 
@@ -78,7 +78,7 @@ public sealed class AccountService(Discovery discovery, HttpClient http, ISecret
     public async Task<string> WaitForTokenAsync(Uri server, DeviceAuthorization authorization, string connectionName, CancellationToken cancellation = default)
     {
         var info = await ResolveAsync(server, cancellation);
-        return await new YuccaClient(info.ApiRoot, http).WaitForTokenAsync(authorization, connectionName, cancellation);
+        return await new YuccaClient(info.ApiRoot, http).WaitForTokenAsync(authorization, platform.ConnectionType, connectionName, cancellation);
     }
 
     public async Task<IAccountApi> ClientAsync(Uri server, string? token, CancellationToken cancellation = default)

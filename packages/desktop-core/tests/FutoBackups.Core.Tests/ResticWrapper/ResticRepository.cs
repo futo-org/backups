@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Tests.ResticWrapper;
@@ -10,10 +8,7 @@ public abstract class ResticRepository : IDisposable
 
     protected ResticRepository()
     {
-        var arch = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64";
-        var executable = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "build", "helpers", arch, "restic.exe"));
-        Assert.SkipUnless(File.Exists(executable), "Build the test project to build restic first.");
-        Runner = new ResticRunner(executable);
+        Runner = BuiltHelpers.Restic();
         Location = Path.Combine(Root, "repo");
     }
 

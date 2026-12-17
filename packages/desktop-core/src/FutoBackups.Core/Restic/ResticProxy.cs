@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
 
@@ -35,20 +34,29 @@ public static class ResticProxyUrls
     public static string Repository(string address, string repositoryId, string accessToken) => $"rest:http://{repositoryId}:{accessToken}@{address}";
 }
 
-public sealed class ResticProxyLauncher(string executable, TimeSpan? readyTimeout = null, TimeSpan? progressInterval = null, Action<string>? onLog = null) : IResticProxyLaunching
+public interface IResticProxyChannel : IAsyncDisposable
+{
+    Stream Stream { get; }
+
+    string InheritChildEnd();
+
+    ValueTask ReleaseChildEndAsync();
+}
+
+public sealed class ResticProxyLauncher(
+    string executable,
+    IReadOnlyList<string> inheritedVariables,
+    Func<CancellationToken, Task<IResticProxyChannel>> openChannel,
+    TimeSpan? readyTimeout = null,
+    TimeSpan? progressInterval = null,
+    Action<string>? onLog = null) : IResticProxyLaunching
 {
     private readonly TimeSpan readyTimeout = readyTimeout ?? TimeSpan.FromSeconds(10);
     private readonly TimeSpan progressInterval = progressInterval ?? TimeSpan.FromMilliseconds(500);
 
     public async Task<IResticProxyHandle> StartAsync(Uri apiRoot, Throttle throttle, CancellationToken cancellation = default)
     {
-        var pipeName = $"futo-backups-proxy-{Environment.ProcessId}-{Guid.NewGuid():N}";
-        var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-        var connecting = server.WaitForConnectionAsync(cancellation);
-        var child = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous, System.Security.Principal.TokenImpersonationLevel.Anonymous, HandleInheritability.Inheritable);
-        child.Connect(5000);
-        await connecting;
-
+        var channel = await openChannel(cancellation);
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = false,
@@ -58,7 +66,7 @@ public sealed class ResticProxyLauncher(string executable, TimeSpan? readyTimeou
             RedirectStandardError = true,
         };
         start.Environment.Clear();
-        foreach (var name in new[] { "SystemRoot", "SystemDrive", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "PATH", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY" })
+        foreach (var name in inheritedVariables)
         {
             if (Environment.GetEnvironmentVariable(name) is { } value)
             {
@@ -69,31 +77,36 @@ public sealed class ResticProxyLauncher(string executable, TimeSpan? readyTimeou
         start.Environment["RESTIC_PROXY_API_URL"] = apiRoot.AbsoluteUri.TrimEnd('/');
         start.Environment["RESTIC_PROXY_HOST"] = "127.0.0.1";
         start.Environment["RESTIC_PROXY_PORT"] = "0";
-        start.Environment["RESTIC_PROXY_READY_FD"] = child.SafePipeHandle.DangerousGetHandle().ToInt64().ToString(CultureInfo.InvariantCulture);
         start.Environment["RESTIC_PROXY_PROGRESS_INTERVAL_MS"] = ((int)progressInterval.TotalMilliseconds).ToString(CultureInfo.InvariantCulture);
         start.Environment["RESTIC_PROXY_THROTTLE_BYTES_PER_SEC"] = throttle.BytesPerSec.ToString(CultureInfo.InvariantCulture);
         start.Environment["RESTIC_PROXY_THROTTLE_QUIET_HOURS"] = throttle.QuietHours;
         start.Environment["LOG_FORMAT"] = "json";
         start.Environment["LOG_LEVEL"] = "info";
 
-        Process process;
+        Process? process;
         try
         {
-            process = Process.Start(start) ?? throw new ResticProxyException("spawn failed");
+            start.Environment["RESTIC_PROXY_READY_FD"] = channel.InheritChildEnd();
+            process = Process.Start(start);
         }
-        catch (Exception error) when (error is not ResticProxyException)
+        catch (Exception error)
         {
-            await child.DisposeAsync();
-            await server.DisposeAsync();
+            await channel.DisposeAsync();
             throw new ResticProxyException(error.Message);
         }
 
-        await child.DisposeAsync();
+        if (process is null)
+        {
+            await channel.DisposeAsync();
+            throw new ResticProxyException("spawn failed");
+        }
+
+        await channel.ReleaseChildEndAsync();
         process.StandardInput.Close();
         _ = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
         _ = ForwardLogAsync(process.StandardError);
 
-        var reader = new StreamReader(server, Encoding.UTF8, false, 4096, true);
+        var reader = new StreamReader(channel.Stream, Encoding.UTF8, false, 4096, true);
         string? line;
         try
         {
@@ -109,7 +122,7 @@ public sealed class ResticProxyLauncher(string executable, TimeSpan? readyTimeou
         {
             Kill(process);
             reader.Dispose();
-            await server.DisposeAsync();
+            await channel.DisposeAsync();
             throw;
         }
 
@@ -117,11 +130,11 @@ public sealed class ResticProxyLauncher(string executable, TimeSpan? readyTimeou
         if (address is null)
         {
             Kill(process);
-            await server.DisposeAsync();
+            await channel.DisposeAsync();
             throw new ResticProxyException(line is null ? "timeout or exited before ready" : "invalid ready line");
         }
 
-        return new ProxyHandle(process, server, reader, address);
+        return new ProxyHandle(process, channel, reader, address);
     }
 
     private async Task ForwardLogAsync(StreamReader log)
@@ -162,15 +175,15 @@ public sealed class ResticProxyLauncher(string executable, TimeSpan? readyTimeou
     private sealed class ProxyHandle : IResticProxyHandle
     {
         private readonly Process process;
-        private readonly NamedPipeServerStream pipe;
+        private readonly IResticProxyChannel channel;
         private readonly SemaphoreSlim writing = new(1, 1);
         private readonly Task progress;
         private long uploaded;
 
-        public ProxyHandle(Process process, NamedPipeServerStream pipe, StreamReader reader, string address)
+        public ProxyHandle(Process process, IResticProxyChannel channel, StreamReader reader, string address)
         {
             this.process = process;
-            this.pipe = pipe;
+            this.channel = channel;
             Address = address;
             progress = Task.Run(async () =>
             {
@@ -208,8 +221,8 @@ public sealed class ResticProxyLauncher(string executable, TimeSpan? readyTimeou
             await writing.WaitAsync();
             try
             {
-                await pipe.WriteAsync(bytes);
-                await pipe.FlushAsync();
+                await channel.Stream.WriteAsync(bytes);
+                await channel.Stream.FlushAsync();
             }
             finally
             {
@@ -220,7 +233,7 @@ public sealed class ResticProxyLauncher(string executable, TimeSpan? readyTimeou
         public async ValueTask DisposeAsync()
         {
             Kill(process);
-            await pipe.DisposeAsync();
+            await channel.DisposeAsync();
             await progress;
             process.Dispose();
         }

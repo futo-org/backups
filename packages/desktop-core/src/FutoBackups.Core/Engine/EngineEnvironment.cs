@@ -19,6 +19,8 @@ public sealed record EngineEnvironment(
     int ProcessorCount,
     Func<DateTimeOffset> Now)
 {
+    public DesktopPlatform Platform { get; init; } = DesktopPlatform.Current;
+
     public string AppVersion { get; init; } = "dev";
 
     public TimeSpan TelemetryTimeout { get; init; } = TimeSpan.FromSeconds(10);
@@ -30,8 +32,6 @@ public sealed record EngineEnvironment(
     public Func<TimeSpan, CancellationToken, Task> Sleep { get; init; } = Task.Delay;
 
     public TimeSpan UploadTickInterval { get; init; } = TimeSpan.FromSeconds(1);
-
-    public Telemetry Telemetry { get; init; } = new();
 
     public Func<string, bool> CreateRestoreDirectory { get; init; } = RestorePlan.CreateDirectoryExclusively;
 

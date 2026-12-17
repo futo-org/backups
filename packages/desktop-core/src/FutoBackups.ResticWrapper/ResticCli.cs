@@ -43,6 +43,8 @@ public sealed class BackupCommand() : ResticCommandBuilder<BackupCommand>("backu
 
     public BackupCommand Tag(params IEnumerable<string> tags) => Repeated("--tag", tags);
 
+    public BackupCommand Exclude(params IEnumerable<string> patterns) => Repeated("--exclude", patterns);
+
     public BackupCommand IExclude(params IEnumerable<string> patterns) => Repeated("--iexclude", patterns);
 
     public BackupCommand WalkConcurrency(int? workers) => Flag("--walk-concurrency", workers);
@@ -78,7 +80,12 @@ public sealed class ForgetCommand() : ResticCommandBuilder<ForgetCommand>("forge
 public sealed class RestoreCommand() : ResticCommandBuilder<RestoreCommand>("restore")
 {
     public static string LiteralPattern(string name) =>
-        "/" + string.Concat(name.Select(character => character is '[' or '*' or '?' ? $"[{character}]" : character.ToString()));
+        "/" + string.Concat(name.Select(character => character switch
+        {
+            '[' or '*' or '?' => $"[{character}]",
+            '\\' => @"[\\]",
+            _ => character.ToString(),
+        }));
 
     public RestoreCommand Snapshot(string snapshotId, string? subfolder = null) => Positional(subfolder is null ? snapshotId : $"{snapshotId}:{subfolder}");
 

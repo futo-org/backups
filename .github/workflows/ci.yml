@@ -189,6 +189,7 @@ jobs:
     outputs:
       macos: ${{ steps.changes.outputs.macos }}
       windows: ${{ steps.changes.outputs.windows }}
+      core: ${{ steps.changes.outputs.core }}
     steps:
       - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
         with:
@@ -216,10 +217,11 @@ jobs:
             files=$(git diff --name-only "$base" HEAD)
           fi
           shared='^(packages/restic-proxy/|packages/standalone-app/Dockerfile$|\.mise/tasks/restic/|\.mise/config\.toml$|\.github/workflows/ci\.yml$)'
-          for app in macos windows; do
+          for app in macos windows core; do
             case $app in
               macos) own='^packages/macos-app/' ;;
               windows) own='^packages/(windows-app|desktop-core)/' ;;
+              core) own='^packages/desktop-core/' ;;
             esac
             if [ "$unknown" = true ] || grep -Eq -e "$own" -e "$shared" <<< "$files"; then
               echo "$app=true" >> "$GITHUB_OUTPUT"
@@ -259,6 +261,28 @@ jobs:
         # mac:test drives real restic; this path is the FUTO build mise
         # install compiles from source on macOS.
         run: FUTO_BACKUPS_RESTIC="$GITHUB_WORKSPACE/.mise/bin/restic" mise run mac:check
+
+  desktop-core:
+    name: Desktop core
+    needs: desktop-changes
+    if: needs.desktop-changes.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          working_directory: packages/desktop-core
+
+      - name: Run core:test
+        working-directory: packages/desktop-core
+        run: mise run core:test
 
   windows:
     name: Windows app

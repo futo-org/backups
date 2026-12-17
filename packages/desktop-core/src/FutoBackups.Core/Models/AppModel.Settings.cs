@@ -31,7 +31,7 @@ public sealed partial class AppModel
         UpdateConfig(config =>
         {
             var folders = config.Folders.ToList();
-            folders.AddRange(paths.Where(path => !folders.Contains(path, StringComparer.OrdinalIgnoreCase)));
+            folders.AddRange(paths.Where(path => !folders.Contains(path, Style.Comparer)));
             return config with { Folders = folders, ScheduleAnchor = config.ScheduleAnchor ?? DateTimeOffset.Now };
         });
         ReportRepositoryChange();
@@ -49,22 +49,22 @@ public sealed partial class AppModel
         ReportRepositoryChange();
     }
 
-    public bool HasAllDefaultExclusions => Exclusions.Defaults(platform.Home).All(pattern => Config.Excludes.Contains(pattern, StringComparer.OrdinalIgnoreCase));
+    public bool HasAllDefaultExclusions => Exclusions.Defaults(platform.Home, platform.Desktop).All(pattern => Config.Excludes.Contains(pattern, Style.Comparer));
 
-    public bool IsDefaultExclusion(string pattern) => Exclusions.IsDefault(pattern, platform.Home);
+    public bool IsDefaultExclusion(string pattern) => Exclusions.IsDefault(pattern, platform.Home, platform.Desktop);
 
-    public void AddExcludedPaths(IReadOnlyList<string> paths) => UpdateExclusions(Exclusions.Excluding(paths, Config.Excludes));
+    public void AddExcludedPaths(IReadOnlyList<string> paths) => UpdateExclusions(Exclusions.Excluding(paths, Config.Excludes, Style));
 
-    public bool IsExcludedPath(string path) => Exclusions.IsExcluded(path, Config.Excludes);
+    public bool IsExcludedPath(string path) => Exclusions.IsExcluded(path, Config.Excludes, Style);
 
-    public bool CanExcludePath(string path) => !Exclusions.WouldExcludeAnyFolder(path, Config.Folders);
+    public bool CanExcludePath(string path) => !Exclusions.WouldExcludeAnyFolder(path, Config.Folders, Style);
 
     public string? AddExclusionPattern(string input)
     {
-        if (Exclusions.NormalizedPattern(input, platform.Home) is not { } pattern) return Text.ErrorEnterFolderFilePattern;
+        if (Exclusions.NormalizedPattern(input, platform.Home, Style) is not { } pattern) return Text.ErrorEnterFolderFilePattern;
         try
         {
-            UpdateExclusions(Exclusions.Adding([pattern], Config.Excludes));
+            UpdateExclusions(Exclusions.Adding([pattern], Config.Excludes, Style));
             return null;
         }
         catch (ExclusionException)
@@ -75,15 +75,15 @@ public sealed partial class AppModel
 
     public IReadOnlyList<string> CustomExclusions => Config.Excludes.Where(pattern => !IsDefaultExclusion(pattern)).ToList();
 
-    public IReadOnlyList<string> CustomExclusionsMatching(string query) => Exclusions.Matching(CustomExclusions, query, platform.Home);
+    public IReadOnlyList<string> CustomExclusionsMatching(string query) => Exclusions.Matching(CustomExclusions, query, platform.Home, Style);
 
-    public string ExclusionLabel(string pattern) => Exclusions.Label(pattern, platform.Home);
+    public string ExclusionLabel(string pattern) => Exclusions.Label(pattern, platform.Home, Style);
 
     public void RemoveExclusion(string pattern) => RemoveExclusions([pattern]);
 
     public void RemoveExclusions(IReadOnlyCollection<string> patterns) => UpdateExclusions(Config.Excludes.Where(exclude => !patterns.Contains(exclude)).ToList());
 
-    public void RestoreDefaultExclusions() => UpdateExclusions(Exclusions.RestoringDefaults(Config.Excludes, platform.Home));
+    public void RestoreDefaultExclusions() => UpdateExclusions(Exclusions.RestoringDefaults(Config.Excludes, platform.Home, platform.Desktop));
 
     private void UpdateExclusions(IReadOnlyList<string> excludes)
     {

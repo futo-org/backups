@@ -173,16 +173,16 @@ public sealed class BackupDeletion(IAccountApi api, Func<Uri, Task> openBrowser,
 
 public sealed record LocalFiles(string ConfigFile, string CacheDirectory)
 {
-    public static LocalFiles Standard() => new(
-        ConfigStore.Standard().FilePath,
-        Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "FUTO Backups", "Cache"));
+    public static LocalFiles Standard(DesktopPlatform platform) => new(ConfigStore.Standard(platform).FilePath, platform.CacheDirectory);
+
+    public string ResticCacheDirectory => Path.Combine(CacheDirectory, "restic");
 
     public string SupportLogDirectory => Path.Combine(Path.GetDirectoryName(ConfigFile) ?? CacheDirectory, "Support Logs");
 }
 
 public enum LocalResetItem
 {
-    CredentialManagerItems,
+    Secrets,
     Settings,
     Cache,
 }
@@ -191,7 +191,7 @@ public static class LocalResetItems
 {
     public static string Title(this LocalResetItem item) => item switch
     {
-        LocalResetItem.CredentialManagerItems => Text.ResetCredentialManagerItems,
+        LocalResetItem.Secrets => Text.ResetCredentialManagerItems,
         LocalResetItem.Settings => Text.ResetSettings,
         _ => Text.ResetCache,
     };
@@ -220,9 +220,9 @@ public sealed class PcReset(LocalFiles files, ISecretStore secrets)
             }
             catch (Exception)
             {
-                if (!failed.Contains(LocalResetItem.CredentialManagerItems))
+                if (!failed.Contains(LocalResetItem.Secrets))
                 {
-                    failed.Add(LocalResetItem.CredentialManagerItems);
+                    failed.Add(LocalResetItem.Secrets);
                 }
             }
         }

@@ -12,6 +12,7 @@ using FutoBackups.Core.Strings;
 using FutoBackups.Core.Util;
 using FutoBackups.Pages;
 using FutoBackups.Platform;
+using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.ViewModels;
 
@@ -40,7 +41,7 @@ public sealed partial class FoldersViewModel(AppModel model) : ModelViewModel(mo
     public IReadOnlyList<ExclusionItem> BuiltInExclusions => Model.Config.Excludes.Where(Model.IsDefaultExclusion).Select(pattern => new ExclusionItem(pattern, RemoveExclusionCommand)).ToList();
 
     public IReadOnlyList<BundleItem> FolderBundles { get; } = Core.Onboarding.FolderBundles.All
-        .Select(bundle => new BundleItem(bundle, new FolderSelection(Known, bundle).Paths))
+        .Select(bundle => new BundleItem(bundle, new FolderSelection(Known, PathStyle.Windows, bundle).Paths))
         .ToList();
 
     public bool HasNoFolders => Model.Config.Folders.Count == 0;

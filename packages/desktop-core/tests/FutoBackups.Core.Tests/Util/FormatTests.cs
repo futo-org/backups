@@ -1,4 +1,5 @@
 using FutoBackups.Core.Util;
+using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Tests.Util;
 
@@ -92,6 +93,14 @@ public class FormatTests
     [InlineData(@"c:\users\TEST\Pictures", @"~\Pictures")]
     [InlineData(@"C:\Users\testing\Documents", @"C:\Users\testing\Documents")]
     [InlineData(@"D:\Data", @"D:\Data")]
-    public void PathsInsideTheHomeFolderStartWithATilde(string path, string expected) =>
-        Assert.Equal(expected, Format.AbbreviatedPath(path, Home));
+    public void WindowsPathsInsideTheHomeFolderStartWithATilde(string path, string expected) =>
+        Assert.Equal(expected, Format.AbbreviatedPath(path, Home, PathStyle.Windows));
+
+    [Theory]
+    [InlineData("/home/test", "~")]
+    [InlineData("/home/test/Documents", "~/Documents")]
+    [InlineData("/home/TEST/Pictures", "/home/TEST/Pictures")]
+    [InlineData("/home/testing/Documents", "/home/testing/Documents")]
+    public void UnixPathsInsideTheHomeFolderStartWithATildeMatchingCase(string path, string expected) =>
+        Assert.Equal(expected, Format.AbbreviatedPath(path, "/home/test", PathStyle.Unix));
 }

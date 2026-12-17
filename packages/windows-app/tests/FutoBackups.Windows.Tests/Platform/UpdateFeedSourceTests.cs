@@ -2,13 +2,13 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 
-using FutoBackups.Core.Updates;
+using FutoBackups.Platform;
 using FutoBackups.UpdateSigning;
 
 using Velopack;
 using Velopack.Logging;
 
-namespace FutoBackups.Core.Tests.Updates;
+namespace FutoBackups.Windows.Tests.Platform;
 
 public class UpdateFeedSourceTests
 {

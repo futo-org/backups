@@ -8,9 +8,18 @@ public class SnapshotListingTests
     [Fact]
     public void RootsAreTheBackedUpFoldersSortedByName()
     {
-        var roots = SnapshotListing.Roots([@"C:\Users\Sam\Pictures", @"C:\Users\Sam\Documents"]);
+        var roots = SnapshotListing.Roots([@"C:\Users\Sam\Pictures", @"C:\Users\Sam\Documents"], PathStyle.Windows);
         Assert.Equal(["Documents", "Pictures"], roots.Select(root => root.Name));
+        Assert.Equal(["/C/Users/Sam/Documents", "/C/Users/Sam/Pictures"], roots.Select(root => root.Path));
         Assert.All(roots, root => Assert.True(root.IsDirectory));
+    }
+
+    [Fact]
+    public void UnixRootsKeepTheirPathsAsTreePaths()
+    {
+        var roots = SnapshotListing.Roots(["/home/sam/Pictures", "/home/sam/Documents/"], PathStyle.Unix);
+        Assert.Equal(["Documents", "Pictures"], roots.Select(root => root.Name));
+        Assert.Equal(["/home/sam/Documents", "/home/sam/Pictures"], roots.Select(root => root.Path));
     }
 
     [Fact]

@@ -11,6 +11,7 @@ using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Util;
 using FutoBackups.Pages.Overview;
+using FutoBackups.ResticWrapper;
 
 using Microsoft.UI.Xaml.Media;
 
@@ -18,7 +19,7 @@ namespace FutoBackups.ViewModels;
 
 public sealed record FolderItem(string Path)
 {
-    public string Name => SnapshotListing.FolderName(Path);
+    public string Name => PathStyle.Windows.FolderName(Path);
 
     public string RemoveLabel => string.Format(CultureInfo.CurrentCulture, Text.OverviewStopBackingUp, Path);
 

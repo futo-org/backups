@@ -80,6 +80,8 @@ public sealed class BackupDeletionTests : IDisposable
         }
 
         public void Delete(SecretKey key) => throw new InvalidOperationException("locked");
+
+        public string FailureMessage(Exception error) => error.Message;
     }
 
     private static RemoteRepository Repository(string id = RepositoryId) => new(id, "test-pc", false, "connection-1");
@@ -200,7 +202,7 @@ public sealed class BackupDeletionTests : IDisposable
 
         var failed = await new PcReset(files, new RefusingSecretStore()).RunAsync();
 
-        Assert.Equal([LocalResetItem.CredentialManagerItems], failed);
+        Assert.Equal([LocalResetItem.Secrets], failed);
         Assert.False(File.Exists(files.ConfigFile));
     }
 
@@ -218,6 +220,7 @@ public sealed class BackupDeletionTests : IDisposable
     [Fact]
     public async Task ASettingsFolderThatCannotBeListedIsReportedAndConfigAndCacheStillGo()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only a Windows junction to a missing folder exists but cannot be listed.");
         var settings = Path.Combine(directory, "Settings");
         Directory.CreateDirectory(directory);
         using var junction = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", "mklink", "/J", settings, Path.Combine(directory, "missing")]) { CreateNoWindow = true, RedirectStandardOutput = true })!;
@@ -235,6 +238,7 @@ public sealed class BackupDeletionTests : IDisposable
     [Fact]
     public async Task ASettingsFileThatCannotBeRemovedStillLeavesNoCorruptCopies()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses to delete a file another handle holds open.");
         var files = new LocalFiles(Path.Combine(directory, "config.json"), Path.Combine(directory, "Cache"));
         Directory.CreateDirectory(directory);
         await File.WriteAllTextAsync(files.ConfigFile, "{}", TestContext.Current.CancellationToken);

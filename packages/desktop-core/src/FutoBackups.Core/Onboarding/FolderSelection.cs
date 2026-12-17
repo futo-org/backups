@@ -1,9 +1,10 @@
 using System.Globalization;
-using System.Runtime.InteropServices;
 
+using FutoBackups.Core.Engine;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Util;
+using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Onboarding;
 
@@ -66,37 +67,19 @@ public interface IKnownFolders
     string PathOf(StandardFolder folder);
 }
 
-public sealed class WindowsKnownFolders : IKnownFolders
-{
-    public string Home { get; } = System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile);
-
-    public string PathOf(StandardFolder folder) => folder switch
-    {
-        StandardFolder.Documents => System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments),
-        StandardFolder.Desktop => System.Environment.GetFolderPath(System.Environment.SpecialFolder.DesktopDirectory),
-        StandardFolder.Pictures => System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyPictures),
-        StandardFolder.Videos => System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyVideos),
-        StandardFolder.Music => System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyMusic),
-        _ => SHGetKnownFolderPath(DownloadsFolderId, KnownFolderDontVerify, IntPtr.Zero, out var path) == 0 ? path : Path.Combine(Home, "Downloads"),
-    };
-
-    private const uint KnownFolderDontVerify = 0x4000;
-
-    private static readonly Guid DownloadsFolderId = new("374DE290-123F-4565-9164-39C4925E467B");
-
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern int SHGetKnownFolderPath(in Guid folderId, uint flags, IntPtr token, [MarshalAs(UnmanagedType.LPWStr)] out string path);
-}
-
 public sealed class FolderSelection
 {
     private readonly IKnownFolders known;
+    private readonly PathStyle style;
+    private readonly Func<string, string> fullPath;
     private readonly List<FolderChoice> choices;
     private readonly HashSet<FolderChoice> selected = [];
 
-    public FolderSelection(IKnownFolders known, FolderBundle bundle = FolderBundle.EssentialsAndMedia, Func<string, bool>? isDirectory = null)
+    public FolderSelection(IKnownFolders known, PathStyle style, FolderBundle bundle = FolderBundle.EssentialsAndMedia, Func<string, bool>? isDirectory = null, Func<string, string>? fullPath = null)
     {
         this.known = known;
+        this.style = style;
+        this.fullPath = fullPath ?? Path.GetFullPath;
         isDirectory ??= Directory.Exists;
         choices = Enum.GetValues<StandardFolder>().Select(folder => (FolderChoice)new FolderChoice.Standard(folder))
             .Append(new FolderChoice.Home())
@@ -117,7 +100,7 @@ public sealed class FolderSelection
         _ => string.Empty,
     };
 
-    public string NameOf(FolderChoice choice) => choice is FolderChoice.Home ? Text.FlowEntireUserFolder : Path.GetFileName(PathOf(choice).TrimEnd('\\'));
+    public string NameOf(FolderChoice choice) => choice is FolderChoice.Home ? Text.FlowEntireUserFolder : style.FolderName(PathOf(choice));
 
     public void Apply(FolderBundle bundle)
     {
@@ -141,7 +124,7 @@ public sealed class FolderSelection
     public FolderChoice? CoveringChoice(FolderChoice choice)
     {
         var path = PathOf(choice);
-        return choices.FirstOrDefault(other => other != choice && selected.Contains(other) && IsAncestor(PathOf(other), path));
+        return choices.FirstOrDefault(other => other != choice && selected.Contains(other) && style.IsStrictlyUnder(PathOf(other), path));
     }
 
     public bool IsIncluded(FolderChoice choice) => selected.Contains(choice) || CoveringChoice(choice) is not null;
@@ -161,9 +144,9 @@ public sealed class FolderSelection
 
     public void AddOthers(IEnumerable<string> paths)
     {
-        foreach (var path in paths.Select(Path.GetFullPath))
+        foreach (var path in paths.Select(fullPath))
         {
-            if (choices.FirstOrDefault(choice => string.Equals(PathOf(choice), path, StringComparison.OrdinalIgnoreCase)) is { } existing)
+            if (choices.FirstOrDefault(choice => style.PathEquals(PathOf(choice), path)) is { } existing)
             {
                 selected.Add(existing);
                 continue;
@@ -178,12 +161,6 @@ public sealed class FolderSelection
     public IReadOnlyList<string> Paths => choices.Where(choice => selected.Contains(choice) && CoveringChoice(choice) is null).Select(PathOf).ToList();
 
     public bool CanContinue => Paths.Count > 0;
-
-    public static bool IsAncestor(string ancestor, string path)
-    {
-        var prefix = ancestor.EndsWith('\\') ? ancestor : ancestor + "\\";
-        return !string.Equals(path, ancestor, StringComparison.OrdinalIgnoreCase) && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
-    }
 }
 
 public abstract record FolderSize
@@ -207,7 +184,7 @@ public abstract record FolderSize
 
 public static class FolderSizer
 {
-    public static FolderSize Measure(string folder, IReadOnlyList<string> excludes, CancellationToken cancellation)
+    public static FolderSize Measure(string folder, IReadOnlyList<string> excludes, PathStyle style, CancellationToken cancellation)
     {
         if (!Directory.Exists(folder)) return new FolderSize.Unavailable();
         long total = 0;
@@ -218,7 +195,7 @@ public static class FolderSizer
         {
             cancellation.ThrowIfCancellationRequested();
             var directory = pending.Pop();
-            if (Exclusions.IsExcluded(directory, excludes)) continue;
+            if (Exclusions.IsExcluded(directory, excludes, style)) continue;
             try
             {
                 foreach (var entry in new DirectoryInfo(directory).EnumerateFileSystemInfos("*", options))
@@ -228,7 +205,7 @@ public static class FolderSizer
                     {
                         pending.Push(entry.FullName);
                     }
-                    else if (!Engine.PlaceholderScanner.IsCloudOnly(entry.Attributes) && !Exclusions.IsExcluded(entry.FullName, excludes))
+                    else if (!PlaceholderAttributes.IsCloudOnly(entry.Attributes) && !Exclusions.IsExcluded(entry.FullName, excludes, style))
                     {
                         var file = (FileInfo)entry;
                         total += file.Length;
@@ -275,9 +252,9 @@ public static class OnboardingConfig
 {
     public static bool NeedsOnboarding(this AppConfig config) => config.OnboardingCompletedAt is null && config.Folders.Count == 0;
 
-    public static AppConfig CompletingOnboarding(this AppConfig config, IEnumerable<string> chosen, DateTimeOffset date) => config with
+    public static AppConfig CompletingOnboarding(this AppConfig config, IEnumerable<string> chosen, DateTimeOffset date, PathStyle style) => config with
     {
-        Folders = config.Folders.Concat(chosen.Where(path => !config.Folders.Contains(path, StringComparer.OrdinalIgnoreCase))).ToList(),
+        Folders = config.Folders.Concat(chosen.Where(path => !config.Folders.Contains(path, style.Comparer))).ToList(),
         ScheduleAnchor = config.ScheduleAnchor ?? date,
         OnboardingCompletedAt = date,
     };

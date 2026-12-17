@@ -4,8 +4,6 @@ namespace FutoBackups.Core.Tests.ResticWrapper;
 
 public sealed class RestoreCommandTests : ResticRepository
 {
-    private static string TreePath(string localPath) => "/" + localPath[0] + localPath[2..].Replace('\\', '/');
-
     [Fact]
     public async Task ASubfolderRestoresWithoutTheFoldersAboveIt()
     {
@@ -14,7 +12,7 @@ public sealed class RestoreCommandTests : ResticRepository
         var snapshot = await BackUpAsync(folder);
         var target = Path.Combine(Root, "restored");
 
-        var result = await RunAsync(In(ResticCli.Restore()).Target(target).Snapshot(snapshot.Id, TreePath(Path.Combine(folder, "photos"))));
+        var result = await RunAsync(In(ResticCli.Restore()).Target(target).Snapshot(snapshot.Id, PathStyle.Current.ToTreePath(Path.Combine(folder, "photos"))));
 
         Assert.Equal(ResticExitCode.Success, result.ExitCode);
         Assert.Equal("a", await File.ReadAllTextAsync(Path.Combine(target, "a.jpg"), TestContext.Current.CancellationToken));
@@ -29,9 +27,23 @@ public sealed class RestoreCommandTests : ResticRepository
         var snapshot = await BackUpAsync(folder);
         var target = Path.Combine(Root, "restored");
 
-        await RunAsync(In(ResticCli.Restore()).Target(target).IncludeLiteral("Holiday [2026].jpg", "[draft] notes.txt").Snapshot(snapshot.Id, TreePath(folder)));
+        await RunAsync(In(ResticCli.Restore()).Target(target).IncludeLiteral("Holiday [2026].jpg", "[draft] notes.txt").Snapshot(snapshot.Id, PathStyle.Current.ToTreePath(folder)));
 
         Assert.Equal(["Holiday [2026].jpg", "[draft] notes.txt"], Directory.EnumerateFiles(target).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task NamedChildrenWithBackslashesAndWildcardsRestoreLiterallyOnUnix()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows file names cannot hold a backslash or a wildcard.");
+        await InitAsync();
+        var folder = Folder((@"a\b.txt", "picked"), ("ab.txt", "not picked"), ("what?.txt", "picked"), ("whatX.txt", "not picked"));
+        var snapshot = await BackUpAsync(folder);
+        var target = Path.Combine(Root, "restored");
+
+        await RunAsync(In(ResticCli.Restore()).Target(target).IncludeLiteral(@"a\b.txt", "what?.txt").Snapshot(snapshot.Id, PathStyle.Current.ToTreePath(folder)));
+
+        Assert.Equal([@"a\b.txt", "what?.txt"], Directory.EnumerateFiles(target).Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -44,7 +56,7 @@ public sealed class RestoreCommandTests : ResticRepository
         Directory.CreateDirectory(target);
         await File.WriteAllTextAsync(Path.Combine(target, "a.txt"), "already here", TestContext.Current.CancellationToken);
 
-        await RunAsync(In(ResticCli.Restore()).Target(target).Overwrite("never").Snapshot(snapshot.Id, TreePath(folder)));
+        await RunAsync(In(ResticCli.Restore()).Target(target).Overwrite("never").Snapshot(snapshot.Id, PathStyle.Current.ToTreePath(folder)));
 
         Assert.Equal("already here", await File.ReadAllTextAsync(Path.Combine(target, "a.txt"), TestContext.Current.CancellationToken));
     }
@@ -56,7 +68,7 @@ public sealed class RestoreCommandTests : ResticRepository
         var folder = Folder(("a.txt", "one"), ("sub/b.txt", "two"));
         var snapshot = await BackUpAsync(folder);
 
-        var result = await RunAsync(In(ResticCli.Ls()).Snapshot(snapshot.Id, TreePath(folder)));
+        var result = await RunAsync(In(ResticCli.Ls()).Snapshot(snapshot.Id, PathStyle.Current.ToTreePath(folder)));
 
         Assert.Equal(ResticExitCode.Success, result.ExitCode);
         Assert.Contains("\"name\":\"a.txt\"", result.Stdout, StringComparison.Ordinal);

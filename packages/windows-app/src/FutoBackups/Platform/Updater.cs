@@ -6,7 +6,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Strings;
-using FutoBackups.Core.Updates;
 
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;

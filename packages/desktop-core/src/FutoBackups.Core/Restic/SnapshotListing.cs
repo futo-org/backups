@@ -20,16 +20,8 @@ public sealed class SnapshotListingException(string line) : Exception(Text.Error
 
 public static class SnapshotListing
 {
-    public static string FolderName(string path)
-    {
-        var trimmed = path.TrimEnd('\\', '/');
-        var index = trimmed.LastIndexOfAny(['\\', '/']);
-        var name = index >= 0 ? trimmed[(index + 1)..] : trimmed;
-        return name.Length == 0 ? path : name;
-    }
-
-    public static IReadOnlyList<SnapshotEntry> Roots(IEnumerable<string> snapshotPaths) =>
-        Sorted(snapshotPaths.Select(path => new SnapshotEntry(FolderName(path), ResticTreePath.FromLocal(path), ResticNodeKind.Directory)));
+    public static IReadOnlyList<SnapshotEntry> Roots(IEnumerable<string> snapshotPaths, PathStyle style) =>
+        Sorted(snapshotPaths.Select(path => new SnapshotEntry(style.FolderName(path), style.ToTreePath(path), ResticNodeKind.Directory)));
 
     public static IReadOnlyList<SnapshotEntry> Parse(string output, string directory)
     {

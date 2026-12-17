@@ -35,9 +35,9 @@ public sealed record BackupWarnings(
 
     internal static string EscapingLineBreaks(string text) => text.Replace("\n", "\\n").Replace("\r", "\\r");
 
-    public static BackupWarnings Collect(string stderr, int limit = ItemLimit)
+    public static BackupWarnings Collect(string stderr, PathStyle style, int limit = ItemLimit)
     {
-        var collector = new Collector(limit);
+        var collector = new Collector(limit, style);
         foreach (var problem in ResticOutput.ItemProblems(stderr))
         {
             collector.Add(problem.Item, Reason(problem), problem.DuringScan);
@@ -54,11 +54,11 @@ public sealed record BackupWarnings(
         _ => char.ToUpperInvariant(problem.Message[0]) + problem.Message[1..],
     };
 
-    private sealed class Collector(int limit)
+    private sealed class Collector(int limit, PathStyle style)
     {
         private readonly List<BackupWarning> items = [];
-        private readonly HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, int> scanReasonIndices = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> seen = new(style.Comparer);
+        private readonly Dictionary<string, int> scanReasonIndices = new(style.Comparer);
         private int total;
 
         public BackupWarnings Warnings => new(items.ToList(), total);

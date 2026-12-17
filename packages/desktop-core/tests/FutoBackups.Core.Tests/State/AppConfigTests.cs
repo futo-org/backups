@@ -12,7 +12,7 @@ public class AppConfigTests
     public void SwitchingServerRemembersTheRepositoryAndRestoresItOnTheWayBack()
     {
         var run = new RunRecord { StartedAt = Noon, Status = BackupStatus.Complete };
-        var original = AppConfig.Defaults("pc", Home) with { RepositoryId = "repo-1", LastRun = run };
+        var original = AppConfig.Defaults("pc", Home, DesktopPlatform.Windows) with { RepositoryId = "repo-1", LastRun = run };
 
         var switched = original.SwitchingServer(OtherServer);
         var back = switched.SwitchingServer(AppConfig.ProductionServerUrl);
@@ -26,7 +26,7 @@ public class AppConfigTests
     [Fact]
     public void SwitchingToTheSameServerChangesNothing()
     {
-        var config = AppConfig.Defaults("pc", Home) with { RepositoryId = "repo-1" };
+        var config = AppConfig.Defaults("pc", Home, DesktopPlatform.Windows) with { RepositoryId = "repo-1" };
 
         Assert.Same(config, config.SwitchingServer(AppConfig.ProductionServerUrl));
     }
@@ -35,29 +35,44 @@ public class AppConfigTests
     public void NewDefaultExcludesAreAddedUnlessTheyWouldExcludeAChosenFolder()
     {
         var temp = $@"{Home}\AppData\Local\Temp";
-        var config = AppConfig.Defaults("pc", Home) with { Excludes = [], ExcludeDefaultsVersion = 0, Folders = [temp] };
+        var config = AppConfig.Defaults("pc", Home, DesktopPlatform.Windows) with { Excludes = [], ExcludeDefaultsVersion = 0, Folders = [temp] };
 
-        var updated = config.AddingNewDefaultExcludes(Home, out var changed);
+        var updated = config.AddingNewDefaultExcludes(Home, DesktopPlatform.Windows, out var changed);
 
         Assert.True(changed);
-        Assert.Equal(Exclusions.CurrentDefaultsVersion, updated.ExcludeDefaultsVersion);
+        Assert.Equal(DesktopPlatform.Windows.CurrentDefaultExcludesVersion, updated.ExcludeDefaultsVersion);
         Assert.Contains(@"**\node_modules", updated.Excludes);
         Assert.DoesNotContain(temp, updated.Excludes);
     }
 
     [Fact]
+    public void NewLinuxDefaultExcludesAreAddedUnlessTheyWouldExcludeAChosenFolder()
+    {
+        var cache = "/home/test/.cache";
+        var config = AppConfig.Defaults("pc", "/home/test", DesktopPlatform.Linux) with { Excludes = ["**/NODE_MODULES"], ExcludeDefaultsVersion = 0, Folders = [cache] };
+
+        var updated = config.AddingNewDefaultExcludes("/home/test", DesktopPlatform.Linux, out var changed);
+
+        Assert.True(changed);
+        Assert.Equal(DesktopPlatform.Linux.CurrentDefaultExcludesVersion, updated.ExcludeDefaultsVersion);
+        Assert.Contains("**/node_modules", updated.Excludes);
+        Assert.Contains("**/NODE_MODULES", updated.Excludes);
+        Assert.DoesNotContain(cache, updated.Excludes);
+    }
+
+    [Fact]
     public void CurrentDefaultExcludesAreLeftAlone()
     {
-        var config = AppConfig.Defaults("pc", Home) with { Excludes = [] };
+        var config = AppConfig.Defaults("pc", Home, DesktopPlatform.Windows) with { Excludes = [] };
 
-        Assert.Same(config, config.AddingNewDefaultExcludes(Home, out var changed));
+        Assert.Same(config, config.AddingNewDefaultExcludes(Home, DesktopPlatform.Windows, out var changed));
         Assert.False(changed);
     }
 
     [Fact]
     public void TheScheduleCountsFromTheLaterOfTheLastRunAndTheAnchor()
     {
-        var config = AppConfig.Defaults("pc", Home) with { LastRun = new RunRecord { StartedAt = Noon }, ScheduleAnchor = Noon.AddHours(2) };
+        var config = AppConfig.Defaults("pc", Home, DesktopPlatform.Windows) with { LastRun = new RunRecord { StartedAt = Noon }, ScheduleAnchor = Noon.AddHours(2) };
 
         Assert.Equal(Noon.AddHours(2), config.ScheduleReference);
         Assert.Equal(Noon, (config with { ScheduleAnchor = null }).ScheduleReference);

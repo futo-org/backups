@@ -19,7 +19,7 @@ public class BackupConditionsTests
     }
 
     private static AppConfig Config(BackupConditions? conditions, Schedule? schedule = null, DateTimeOffset? lastRun = null, DateTimeOffset? waitingSince = null) =>
-        AppConfig.Defaults("test-pc", @"C:\Users\test") with
+        AppConfig.Defaults("test-pc", @"C:\Users\test", DesktopPlatform.Windows) with
         {
             Conditions = conditions,
             Schedule = schedule ?? Schedule.Daily(12, 0),

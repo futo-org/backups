@@ -29,14 +29,30 @@ public static class ResticCommand
 
     public static ResticInvocation Unlock(ResticContext context) => ResticCli.Unlock().In(context).ToInvocation();
 
-    public static ResticInvocation Backup(ResticContext context, IReadOnlyList<string> paths, IReadOnlyList<string> excludes, string host, IReadOnlyList<string>? tags = null) =>
-        ResticCli.Backup().In(context)
-            .Host(host).GroupBy("host").ExcludeCaches().ExcludeCloudFiles()
-            .Tag(tags ?? []).IExclude(excludes)
+    public static ResticInvocation Backup(ResticContext context, IReadOnlyList<string> paths, IReadOnlyList<string> excludes, string host, DesktopPlatform platform, IReadOnlyList<string>? tags = null)
+    {
+        var backup = ResticCli.Backup().In(context).Host(host).GroupBy("host").ExcludeCaches();
+        if (platform.ExcludesCloudFiles)
+        {
+            backup.ExcludeCloudFiles();
+        }
+
+        backup.Tag(tags ?? []);
+        if (platform.PathStyle.IgnoresCase)
+        {
+            backup.IExclude(excludes);
+        }
+        else
+        {
+            backup.Exclude(excludes);
+        }
+
+        return backup
             .PackSize(context.PackSizeMiB).WalkConcurrency(context.WalkConcurrency).ReadConcurrency(context.ReadConcurrency)
             .ProgressFps(ProgressFramesPerSecond).DiscardStdout()
             .AddFile(paths)
             .ToInvocation();
+    }
 
     public static ResticInvocation Snapshots(ResticContext context) => ResticCli.Snapshots().In(context).NoLock().ToInvocation();
 
