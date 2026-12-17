@@ -27,7 +27,7 @@ struct OverviewView: View {
           CloudOnlyNotice(skipped: skipped)
         }
         HStack(spacing: 14) {
-          StatTile(systemName: "calendar", tint: Brand.blue, label: "Next backup", value: nextBackup)
+          StatTile(systemName: "calendar", tint: Brand.accent, label: "Next backup", value: nextBackup)
           StatTile(
             systemName: "externaldrive.fill", tint: .teal, label: "Protected",
             value: model.snapshots.first.map { Format.bytes($0.totalBytesProcessed) } ?? "—")

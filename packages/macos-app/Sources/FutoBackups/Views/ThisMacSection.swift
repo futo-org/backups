@@ -247,7 +247,7 @@ private struct DeleteBackupSheet: View {
 
   private func waiting(_ url: URL) -> some View {
     Group {
-      SheetHeader(systemName: "safari", tint: Brand.blue, title: "Confirm the deletion in your browser")
+      SheetHeader(systemName: "safari", tint: Brand.accent, title: "Confirm the deletion in your browser")
       SheetText(
         "Sign in again, then click Permanently Delete. This window updates after FUTO Cloud deletes the backup.")
       ProgressView()

@@ -12,7 +12,7 @@ struct SnapshotBrowserView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       HStack(alignment: .top, spacing: 14) {
-        IconTile(systemName: "doc.on.doc.fill", tint: Brand.blue, size: 40)
+        IconTile(systemName: "doc.on.doc.fill", tint: Brand.accent, size: 40)
         VStack(alignment: .leading, spacing: 4) {
           Text("Restore Files")
             .font(.system(size: 20, weight: .bold, design: .rounded))
@@ -251,7 +251,7 @@ private struct EntryRow: View {
     .padding(.vertical, showsPath ? 6 : 5)
     .background(
       RoundedRectangle(cornerRadius: 6, style: .continuous)
-        .fill(included ? Brand.blue.opacity(0.12) : Color.clear)
+        .fill(included ? Brand.accent.opacity(0.12) : Color.clear)
         .padding(.horizontal, 4)
     )
     .contentShape(Rectangle())

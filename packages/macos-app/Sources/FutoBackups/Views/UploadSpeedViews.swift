@@ -101,11 +101,11 @@ struct UploadSparkline: View {
           .interpolationMethod(.monotone)
           .foregroundStyle(
             LinearGradient(
-              colors: [Brand.blue.opacity(colorScheme == .dark ? 0.4 : 0.3), Brand.blue.opacity(0)],
+              colors: [Brand.accent.opacity(colorScheme == .dark ? 0.4 : 0.3), Brand.accent.opacity(0)],
               startPoint: .top, endPoint: .bottom))
         LineMark(x: .value("Time", -point.secondsAgo), y: .value("Speed", point.bytesPerSecond))
           .interpolationMethod(.monotone)
-          .foregroundStyle(Brand.blue)
+          .foregroundStyle(Brand.accent)
           .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
       }
       if let hovered {
@@ -165,7 +165,7 @@ private struct SparklineDot: View {
 
   var body: some View {
     Circle()
-      .fill(Brand.blue)
+      .fill(Brand.accent)
       .frame(width: 8, height: 8)
       .padding(2)
       .background(Circle().fill(surface))

@@ -61,11 +61,11 @@ struct FoldersView: View {
     .padding(.vertical, 48)
     .background(
       RoundedRectangle(cornerRadius: 16, style: .continuous)
-        .fill(Brand.blue.opacity(dropTargeted ? 0.12 : 0.04))
+        .fill(Brand.accent.opacity(dropTargeted ? 0.12 : 0.04))
         .overlay(
           RoundedRectangle(cornerRadius: 16, style: .continuous)
             .strokeBorder(
-              Brand.blue.opacity(dropTargeted ? 0.8 : 0.35), style: StrokeStyle(lineWidth: 1.5, dash: [7, 5]))))
+              Brand.accent.opacity(dropTargeted ? 0.8 : 0.35), style: StrokeStyle(lineWidth: 1.5, dash: [7, 5]))))
   }
 
   private var presets: some View {
@@ -393,7 +393,7 @@ private struct FolderPresetButton: View {
   var body: some View {
     Button(action: action) {
       VStack(alignment: .leading, spacing: 8) {
-        IconTile(systemName: bundle.systemName, tint: Brand.blue, size: 30)
+        IconTile(systemName: bundle.systemName, tint: Brand.accent, size: 30)
         Text(bundle.title)
           .font(.system(size: 13, weight: .semibold))
         Text(bundle.detail)

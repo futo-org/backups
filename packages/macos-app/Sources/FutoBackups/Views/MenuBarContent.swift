@@ -85,9 +85,70 @@ struct MenuBarLabel: View {
 
   var body: some View {
     let status = StatusSummary(model: model, progress: nil)
-    Image(systemName: status.menuBarSymbol)
+    Image(nsImage: MenuBarIcon.image(status.menuBarBadge))
       .accessibilityLabel("FUTO Backups")
       .accessibilityValue(model.signedIn ? status.title : "Not signed in")
+  }
+}
+
+enum MenuBarBadge {
+  case idle
+  case running
+  case restoring
+  case alert
+
+  var systemName: String? {
+    switch self {
+    case .idle: nil
+    case .running: "arrow.clockwise"
+    case .restoring: "arrow.down"
+    case .alert: "exclamationmark"
+    }
+  }
+}
+
+@MainActor
+enum MenuBarIcon {
+  private static let height: CGFloat = 16
+  private static var images: [MenuBarBadge: NSImage] = [:]
+
+  static func image(_ badge: MenuBarBadge) -> NSImage {
+    if let image = images[badge] { return image }
+    let image = render(badge)
+    images[badge] = image
+    return image
+  }
+
+  private static func render(_ badge: MenuBarBadge) -> NSImage {
+    let bounds = EmberMark.whole.boundingRect
+    let scale = height / bounds.height
+    let mark = EmberMark.whole.applying(
+      CGAffineTransform(scaleX: scale, y: scale).translatedBy(x: -bounds.minX, y: -bounds.minY))
+    let symbol = badge.systemName.flatMap {
+      NSImage(systemSymbolName: $0, accessibilityDescription: nil)?
+        .withSymbolConfiguration(.init(pointSize: height * 0.4, weight: .black))
+    }
+    let image = NSImage(size: NSSize(width: ceil(bounds.width * scale), height: height), flipped: true) { rect in
+      guard let context = NSGraphicsContext.current?.cgContext else { return false }
+      context.addPath(mark.cgPath)
+      context.fillPath()
+      if let symbol {
+        let disc = CGRect(
+          x: rect.maxX - height * 0.62, y: rect.maxY - height * 0.62, width: height * 0.62, height: height * 0.62)
+        context.setBlendMode(.clear)
+        context.fillEllipse(in: disc.insetBy(dx: -1.5, dy: -1.5))
+        context.setBlendMode(.normal)
+        context.fillEllipse(in: disc)
+        let glyph = CGRect(
+          x: disc.midX - symbol.size.width / 2, y: disc.midY - symbol.size.height / 2,
+          width: symbol.size.width, height: symbol.size.height)
+        symbol.draw(
+          in: glyph, from: .zero, operation: .destinationOut, fraction: 1, respectFlipped: true, hints: nil)
+      }
+      return true
+    }
+    image.isTemplate = true
+    return image
   }
 }
 
