@@ -79,8 +79,14 @@ internal sealed class FakeEngine : IBackupEngine
 
     public ISupportLogSink? Support { get; private set; }
 
+    public List<AppConfig> BackedUp { get; } = [];
+
+    public Action<EngineActivity>? Reporting { get; private set; }
+
     public Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default)
     {
+        BackedUp.Add(config);
+        Reporting = onActivity;
         Support = support;
         support?.Add("stdout", "backup", @"open C:\Users\test\Documents\taxes.pdf");
         return Backup(cancellation);

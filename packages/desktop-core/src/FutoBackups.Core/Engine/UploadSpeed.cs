@@ -62,6 +62,12 @@ public sealed class UploadSpeedMeter(Throttle? throttle = null)
 
     public UploadSpeed Speed { get; private set; } = new(Throttle: throttle);
 
+    public Throttle? Limit
+    {
+        get => Speed.Throttle;
+        set => Speed = Speed with { Throttle = value };
+    }
+
     public UploadSpeed Record(long reported, double atSeconds)
     {
         if (samples.Count > 0 && atSeconds <= samples[^1].At) return Speed;

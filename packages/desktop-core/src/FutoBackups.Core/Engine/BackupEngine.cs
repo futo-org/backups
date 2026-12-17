@@ -32,6 +32,8 @@ public sealed partial class BackupEngine : IBackupEngine
     private ISupportLogSink? support;
     private bool? futoRestic;
     private IResticProxyHandle? liveProxy;
+    private BackingUpActivity? liveTracker;
+    private Throttle liveThrottle = Throttle.Unthrottled;
     private Task scheduleReports = Task.CompletedTask;
     private ReportedSchedule? reportedSchedule;
     private ReportedSchedule? latestSchedule;
@@ -62,7 +64,57 @@ public sealed partial class BackupEngine : IBackupEngine
 
     public async Task UpdateThrottleAsync(Throttle throttle)
     {
-        if (!IsRunning || liveProxy is not { } proxy) return;
+        IResticProxyHandle? proxy;
+        lock (gate)
+        {
+            if (!running) return;
+            liveThrottle = throttle;
+            if (liveTracker is { } tracker)
+            {
+                tracker.Limit = throttle;
+            }
+
+            proxy = liveProxy;
+        }
+
+        if (proxy is not null)
+        {
+            await SendThrottleAsync(proxy, throttle);
+        }
+    }
+
+    private async Task GoLiveAsync(IResticProxyHandle proxy, Throttle startedWith, CancellationToken cancellation)
+    {
+        var applied = startedWith;
+        while (true)
+        {
+            Throttle latest;
+            lock (gate)
+            {
+                latest = liveThrottle;
+                if (latest == applied)
+                {
+                    liveProxy = proxy;
+                    return;
+                }
+            }
+
+            await SendThrottleAsync(proxy, latest).WaitAsync(cancellation);
+            applied = latest;
+        }
+    }
+
+    private BackingUpActivity TrackBackingUp()
+    {
+        lock (gate)
+        {
+            liveTracker = new BackingUpActivity(liveThrottle);
+            return liveTracker;
+        }
+    }
+
+    private static async Task SendThrottleAsync(IResticProxyHandle proxy, Throttle throttle)
+    {
         try
         {
             await proxy.SetThrottleAsync(throttle);
@@ -153,7 +205,7 @@ public sealed partial class BackupEngine : IBackupEngine
         if (config.Folders.Count == 0) throw new EngineException(EngineError.NoFolders);
         var token = AccessToken();
         var masterKey = RequireMasterKey();
-        using var claim = Claim(support);
+        using var claim = Claim(support, config.Throttle);
         var startedAt = Environment.Now();
         var stopwatch = Stopwatch.StartNew();
         onActivity(new EngineActivity.Preparing());
@@ -181,7 +233,7 @@ public sealed partial class BackupEngine : IBackupEngine
             Report(madeApi, config, "Running backup", new() { ["repositoryId"] = repositoryId });
             Measure(config, deadline => madeApi.SubmitBackupStartAsync(repositoryId, deadline));
             await using var session = await StartSessionAsync(config, repositoryId, masterKey, token, cancellation);
-            liveProxy = session.Proxy;
+            await GoLiveAsync(session.Proxy, config.Throttle, cancellation);
             await Restic.RunAsync(ResticCommand.Unlock(session.Context), null, cancellation);
             cancellation.ThrowIfCancellationRequested();
             var folders = config.Folders.ToList();
@@ -225,14 +277,14 @@ public sealed partial class BackupEngine : IBackupEngine
                 var (liveLines, liveArguments) = DiskSnapshotRestic.SplitExcludes(liveExcludes);
                 if (skippedEveryRun.Count == 0 || DiskSnapshotRestic.IsWithinArgumentBudget(direct) || liveLines.Count == 0)
                 {
-                    return await RunBackupCommandAsync(direct, Restic, session.Proxy, config.Throttle, output, onActivity, cancellation);
+                    return await RunBackupCommandAsync(direct, Restic, session.Proxy, output, onActivity, cancellation);
                 }
 
                 // Keeping chosen folders on a skipped mount takes patterns that grow with the square of their path length, past what arguments can hold
                 using var excludeFile = await DiskSnapshotRestic.WriteExcludeFileAsync(liveLines, PrepareSnapshotTemporaryDirectory(), cancellation);
                 return await RunBackupCommandAsync(
                     DiskSnapshotRestic.WithExcludeFile(ResticCommand.Backup(session.Context, folders, liveArguments, config.Host, Environment.Platform), excludeFile.Name, Style),
-                    Restic, session.Proxy, config.Throttle, output, onActivity, cancellation);
+                    Restic, session.Proxy, output, onActivity, cancellation);
             }
 
             ResticResult result;
@@ -269,7 +321,7 @@ public sealed partial class BackupEngine : IBackupEngine
                         throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.ExcludesTooLong, Text.DiskSnapshotExcludesTooLong);
                     }
 
-                    result = await RunBackupCommandAsync(snapshotBackup, Wrapped(fromSnapshots), session.Proxy, config.Throttle, output, onActivity, cancellation, fromSnapshots);
+                    result = await RunBackupCommandAsync(snapshotBackup, Wrapped(fromSnapshots), session.Proxy, output, onActivity, cancellation, fromSnapshots);
                     skipped = skippedFromSnapshots;
                     snapshotRun = fromSnapshots.Run;
                     if (snapshotRun is not null)
@@ -422,7 +474,11 @@ public sealed partial class BackupEngine : IBackupEngine
         }
         finally
         {
-            liveProxy = null;
+            lock (gate)
+            {
+                liveProxy = null;
+                liveTracker = null;
+            }
         }
 
         if (status is BackupStatus.Complete or BackupStatus.Warn)
@@ -679,7 +735,7 @@ public sealed partial class BackupEngine : IBackupEngine
     }
 
     private async Task<ResticResult> RunBackupCommandAsync(
-        ResticInvocation invocation, IResticExecuting restic, IResticProxyHandle proxy, Throttle throttle, BackupOutput output, Action<EngineActivity> onActivity, CancellationToken cancellation, DiskSnapshotRestic? snapshots = null)
+        ResticInvocation invocation, IResticExecuting restic, IResticProxyHandle proxy, BackupOutput output, Action<EngineActivity> onActivity, CancellationToken cancellation, DiskSnapshotRestic? snapshots = null)
     {
         void Show(EngineActivity activity)
         {
@@ -689,7 +745,7 @@ public sealed partial class BackupEngine : IBackupEngine
             }
         }
 
-        var tracker = new BackingUpActivity(throttle);
+        var tracker = TrackBackingUp();
         using var sampling = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         var clock = Stopwatch.StartNew();
         var sampler = Task.Run(async () =>
@@ -1062,13 +1118,14 @@ public sealed partial class BackupEngine : IBackupEngine
 
     private PathStyle Style => Environment.Platform.PathStyle;
 
-    internal IDisposable Claim(ISupportLogSink? support = null)
+    internal IDisposable Claim(ISupportLogSink? support = null, Throttle? throttle = null)
     {
         lock (gate)
         {
             if (running) throw new EngineException(EngineError.Busy);
             running = true;
             this.support = support;
+            liveThrottle = throttle ?? Throttle.Unthrottled;
         }
 
         return new Release(this);
@@ -1140,6 +1197,25 @@ internal sealed class BackingUpActivity(Throttle throttle)
     private readonly UploadSpeedMeter meter = new(throttle);
     private readonly TimeLeftEstimate estimate = new();
     private BackupProgress? progress;
+
+    public Throttle? Limit
+    {
+        get
+        {
+            lock (gate)
+            {
+                return meter.Limit;
+            }
+        }
+
+        set
+        {
+            lock (gate)
+            {
+                meter.Limit = value;
+            }
+        }
+    }
 
     public EngineActivity Progressed(BackupProgress reported, double atSeconds)
     {

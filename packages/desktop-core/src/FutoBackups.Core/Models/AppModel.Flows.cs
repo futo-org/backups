@@ -831,7 +831,7 @@ public sealed partial class AppModel
                 {
                 }
 
-                record = await engine.BackupAsync(snapshot, activity => platform.Post(() => Show(activity, generation)), supportLog, cancellation);
+                record = await engine.BackupAsync(snapshot with { Throttle = Config.Throttle }, activity => platform.Post(() => Show(activity, generation)), supportLog, cancellation);
             }
             finally
             {
