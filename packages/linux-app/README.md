@@ -19,3 +19,4 @@ It needs GTK 4.14 and libadwaita 1.5 or newer at runtime (Ubuntu 24.04, Debian 1
 |---|---|
 | Settings | `$XDG_CONFIG_HOME/futo-backups/` (`~/.config/futo-backups/`) |
 | restic cache | `$XDG_CACHE_HOME/futo-backups/` (`~/.cache/futo-backups/`) |
+| Sign-in and recovery key | the desktop keyring (Secret Service: GNOME Keyring, KWallet, KeePassXC); without one, `$XDG_STATE_HOME/futo-backups/secrets.json`, readable only by you |

@@ -1,0 +1,29 @@
+namespace FutoBackups.Linux.Platform.Keyring;
+
+public sealed class KeyringSecrets(SecretService service, string application) : INamedSecrets
+{
+    public const string Schema = "org.futo.Backups.Secret";
+
+    public string? Get(string name) => Run(() => service.GetAsync(Attributes(name)));
+
+    public void Set(string name, string value) => Run(async () =>
+    {
+        await service.SetAsync($"FUTO Backups ({name})", Attributes(name), value).ConfigureAwait(false);
+        return true;
+    });
+
+    public void Delete(string name) => Run(async () =>
+    {
+        await service.DeleteAsync(Attributes(name)).ConfigureAwait(false);
+        return true;
+    });
+
+    private Dictionary<string, string> Attributes(string name) => new()
+    {
+        ["xdg:schema"] = Schema,
+        ["application"] = application,
+        ["key"] = name,
+    };
+
+    private static T Run<T>(Func<Task<T>> call) => Task.Run(call).GetAwaiter().GetResult();
+}
