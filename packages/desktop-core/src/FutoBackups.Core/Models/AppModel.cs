@@ -415,6 +415,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public void Tick()
     {
+        TimeZoneInfo.ClearCachedData();
         Machine = platform.Machine();
         RecomputeNextRun();
         RefreshAnnouncementsWhenDue();

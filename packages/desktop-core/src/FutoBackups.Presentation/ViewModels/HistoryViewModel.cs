@@ -18,9 +18,9 @@ namespace FutoBackups.Presentation.ViewModels;
 
 public sealed record SnapshotItem(Snapshot Snapshot, bool IsLatest, bool IsFirstInDay, BackupWarnings? Warnings, bool CanRestore)
 {
-    public string TimeText => Format.Time(Snapshot.Time);
+    public string TimeText { get; } = Format.Time(Snapshot.Time);
 
-    public string TimeTooltip => Format.Absolute(Snapshot.Time);
+    public string TimeTooltip { get; } = Format.Absolute(Snapshot.Time);
 
     public string Summary => string.Join(" · ", new[]
     {
