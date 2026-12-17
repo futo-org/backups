@@ -9,6 +9,7 @@
     Style="{StaticResource DefaultContentDialogStyle}"
     PrimaryButtonText="{x:Bind ViewModel.RestoreTitle, Mode=OneWay}"
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanRestore, Mode=OneWay}"
+    AutomationProperties.HelpText="{x:Bind ViewModel.RestoreHelp, Mode=OneWay}"
     CloseButtonText="{x:Bind s:Text.CommonCancel}"
     DefaultButton="{x:Bind i:Converters.Button(ViewModel.DefaultButton), Mode=OneWay}">
     <ContentDialog.Resources>
@@ -161,14 +162,20 @@
             </Grid>
         </Border>
 
-        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="12">
-            <TextBlock Text="{x:Bind ViewModel.SelectionText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
-            <HyperlinkButton
-                Content="{x:Bind s:Text.RestoreClear}"
-                Padding="0"
-                FontSize="12"
-                Command="{x:Bind ViewModel.ClearCommand}"
-                Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
+        <StackPanel Grid.Row="3">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="{x:Bind ViewModel.SelectionText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+                <HyperlinkButton
+                    Content="{x:Bind s:Text.RestoreClear}"
+                    Padding="0"
+                    FontSize="12"
+                    Command="{x:Bind ViewModel.ClearCommand}"
+                    Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
+            </StackPanel>
+            <TextBlock
+                Text="{x:Bind ViewModel.RestoreHelp, Mode=OneWay}"
+                Style="{StaticResource SecondaryTextStyle}"
+                TextWrapping="Wrap" />
         </StackPanel>
     </Grid>
 </ContentDialog>

@@ -280,7 +280,8 @@ public class AppModelTests
 
         Assert.False(model.CanRestore);
         Assert.Equal(0, restores);
-        Assert.Equal("Another operation is running", model.LastError);
+        Assert.Equal("Another operation is running", model.BusyRefusal);
+        Assert.Null(model.LastError);
     }
 
     [Fact]
@@ -434,6 +435,8 @@ public class AppModelTests
         Assert.False(model.CanRestore);
         Assert.Equal(0, restores);
         Assert.Equal("Not signed in", model.LastError);
+        Assert.Equal("Not signed in", model.RestoreUnavailableReason);
+        Assert.Null(model.BusyRefusal);
     }
 
     [Fact]
@@ -1128,7 +1131,9 @@ public class AppModelTests
 
         model.RestoreSnapshot(Snapshot, @"C:\Users\test\Restored");
 
-        Assert.Equal("A backup is running. Wait for it to finish, then try again.", model.LastError);
+        Assert.Equal("A backup is running. Wait for it to finish, then try again.", model.BusyRefusal);
+        Assert.Equal("A backup is running. Wait for it to finish, then try again.", model.RestoreUnavailableReason);
+        Assert.Null(model.LastError);
         model.Cancel();
     }
 

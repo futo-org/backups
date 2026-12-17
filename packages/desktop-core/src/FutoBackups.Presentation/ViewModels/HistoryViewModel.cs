@@ -16,11 +16,13 @@ using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Presentation.ViewModels;
 
-public sealed record SnapshotItem(Snapshot Snapshot, bool IsLatest, bool IsFirstInDay, BackupWarnings? Warnings, bool CanRestore)
+public sealed record SnapshotItem(Snapshot Snapshot, bool IsLatest, bool IsFirstInDay, BackupWarnings? Warnings, bool CanRestore, string? RestoreHelp = null)
 {
     public string TimeText { get; } = Format.Time(Snapshot.Time);
 
     public string TimeTooltip { get; } = Format.Absolute(Snapshot.Time);
+
+    public string RestoreDescription => RestoreHelp is { } help ? $"{TimeTooltip}. {help}" : TimeTooltip;
 
     public string Summary => string.Join(" · ", new[]
     {
@@ -263,7 +265,7 @@ public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, I
             return snapshots
                 .GroupBy(snapshot => snapshot.Time.ToLocalTime().Date)
                 .Select(day => new SnapshotDay(Format.Day(day.Key), day.Select((snapshot, index) =>
-                    new SnapshotItem(snapshot, snapshot == latest, index == 0, Model.Config.LastRun?.WarningsForSnapshot(snapshot.Id), Model.CanRestore)).ToList()))
+                    new SnapshotItem(snapshot, snapshot == latest, index == 0, Model.Config.LastRun?.WarningsForSnapshot(snapshot.Id), Model.CanRestore, Model.RestoreUnavailableReason)).ToList()))
                 .ToList();
         }
     }

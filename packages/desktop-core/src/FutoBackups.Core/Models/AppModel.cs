@@ -246,6 +246,8 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     [ObservableProperty] public partial string? LastError { get; set; }
 
+    [ObservableProperty] public partial string? BusyRefusal { get; private set; }
+
     [ObservableProperty] public partial DateTimeOffset? NextRun { get; private set; }
 
     [ObservableProperty] public partial BackupRetry? Retry { get; private set; }
@@ -330,6 +332,23 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public bool CanChangeRecoveryKey => engine is not null && SignedIn && HasSession && HasMasterKey && Config.RepositoryId is not null && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !shuttingDown;
 
+    public string? RestoreUnavailableReason => CanRestore ? null : RestoreRefusal;
+
+    private bool OperationRunning => Activity is not null || operationTask is not null || IsResetting || backupDeletion is not null || BackupDeletion.IsRunning;
+
+    private string? RestoreRefusal
+    {
+        get
+        {
+            if (OperationRunning) return BusyText;
+            if (engine is null) return missingHelperText;
+            if (!HasSession) return Text.CommonNotSignedIn;
+            if (!SignedIn) return Text.ErrorFinishSetupFirst;
+            if (IsMissingRecoveryKey) return Text.ErrorMissingKey;
+            return Config.RepositoryId is null ? Text.ErrorNoRepositoryYet : null;
+        }
+    }
+
     private string BusyText => Activity switch
     {
         ActivityPhase.Restoring => Text.ErrorRestoreRunning,
@@ -337,6 +356,16 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         null => Text.ErrorOperationRunning,
         _ => Text.ErrorBackupRunning,
     };
+
+    public void DismissBusyRefusal() => BusyRefusal = null;
+
+    private void SettleBusyRefusal()
+    {
+        if (BusyRefusal is not null)
+        {
+            BusyRefusal = OperationRunning ? BusyText : null;
+        }
+    }
 
     public string ProtectedText => Snapshots is [{ TotalBytesProcessed: { } bytes }, ..] ? Format.Bytes(bytes) : "—";
 

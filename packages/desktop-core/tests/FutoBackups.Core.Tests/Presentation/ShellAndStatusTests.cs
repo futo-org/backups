@@ -15,11 +15,21 @@ namespace FutoBackups.Core.Tests.Presentation;
 
 public class ShellAndStatusTests
 {
+    private static readonly Snapshot Snapshot = new("snap-1", "snap-1", DateTimeOffset.Now, [@"C:\Users\test\Documents"], "test-pc", [], null, null, null);
+
     private sealed class Probe(AppModel model) : ModelViewModel(model)
     {
         public string Host => Model.Config.Host;
 
         public IReadOnlyList<string> Folders => Model.Config.Folders.ToList();
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var attempt = 0; attempt < 200 && !condition(); attempt++)
+        {
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+        }
     }
 
     [Fact]
@@ -183,5 +193,109 @@ public class ShellAndStatusTests
         Assert.True(expiredStatus.ShowsSignInAction);
         Assert.False(expiredStatus.CanBackUp);
         Assert.False(signedOutStatus.CanBackUp);
+    }
+
+    [Fact]
+    public async Task ARestoreRefusedDuringABackupSaysSoWhileTheBackupRunsAndNotAfter()
+    {
+        var world = new AppWorld();
+        var finish = new TaskCompletionSource<RunRecord>();
+        world.Engine.Backup = _ => finish.Task;
+        var model = await world.SignedInAsync();
+        using var status = new StatusViewModel(model, new FakeDialogs(), new FakeShell());
+        model.BackUpNow();
+
+        model.RestoreSnapshot(Snapshot, @"C:\Users\test\Restored");
+        var whileRunning = (status.HasRefusal, status.RefusalText, status.HasError);
+        finish.SetResult(new RunRecord { Status = BackupStatus.Complete });
+        await Task.Yield();
+
+        Assert.Equal((true, Text.ErrorBackupRunning, false), whileRunning);
+        Assert.Null(model.Activity);
+        Assert.Equal((false, string.Empty, false), (status.HasRefusal, status.RefusalText, status.HasError));
+        Assert.Empty(world.Engine.FolderRestores);
+    }
+
+    [Fact]
+    public async Task ARestoreRefusedDuringARestoreSaysARestoreIsRunningUntilDismissed()
+    {
+        var world = new AppWorld();
+        var finish = new TaskCompletionSource<IReadOnlyList<string>>();
+        world.Engine.Restore = () => finish.Task;
+        var model = await world.SignedInAsync();
+        using var status = new StatusViewModel(model, new FakeDialogs(), new FakeShell());
+        model.RestoreSnapshot(Snapshot, @"C:\Users\test\Restored");
+
+        model.RestoreSnapshot(Snapshot, @"C:\Users\test\Elsewhere");
+        var refusal = status.RefusalText;
+        status.DismissRefusalCommand.Execute(null);
+
+        Assert.Equal(Text.ErrorRestoreRunning, refusal);
+        Assert.False(status.HasRefusal);
+        Assert.Single(world.Engine.FolderRestores);
+        finish.SetResult([]);
+    }
+
+    [Fact]
+    public async Task ARefusalStaysUntilTheBackupIsDeletedWhenTheDeletionStoppedABackupFirst()
+    {
+        var world = new AppWorld();
+        var finish = new TaskCompletionSource<RunRecord>();
+        world.Engine.Backup = _ => finish.Task;
+        var model = await world.SignedInAsync();
+        var signingIn = new TaskCompletionSource<AuthInfo>();
+        world.Account.Me = () => signingIn.Task;
+        using var status = new StatusViewModel(model, new FakeDialogs(), new FakeShell());
+        model.BackUpNow();
+        model.StartBackupDeletion();
+
+        model.RestoreSnapshot(Snapshot, @"C:\Users\test\Restored");
+        var whileStopping = status.RefusalText;
+        finish.SetResult(new RunRecord { Status = BackupStatus.Cancelled });
+        await WaitUntilAsync(() => model.Activity is null);
+        var whileDeleting = (status.HasRefusal, status.RefusalText);
+        signingIn.SetCanceled(TestContext.Current.CancellationToken);
+        await WaitUntilAsync(() => !model.BackupDeletion.IsRunning);
+
+        Assert.Equal(Text.ErrorBackupRunning, whileStopping);
+        Assert.Equal((true, Text.ErrorOperationRunning), whileDeleting);
+        Assert.False(model.BackupDeletion.IsRunning);
+        Assert.Equal((false, string.Empty), (status.HasRefusal, status.RefusalText));
+        Assert.Empty(world.Engine.FolderRestores);
+    }
+
+    [Fact]
+    public async Task ARestoreRefusedWhileThisPcIsResetSaysSoUntilTheResetEnds()
+    {
+        var world = new AppWorld();
+        var signedOut = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Account.Logout = () => signedOut.Task;
+        var model = await world.SignedInAsync();
+        using var status = new StatusViewModel(model, new FakeDialogs(), new FakeShell());
+
+        var resetting = model.ResetThisPcAsync();
+        model.RestoreSnapshot(Snapshot, @"C:\Users\test\Restored");
+        var whileResetting = (status.HasRefusal, status.RefusalText);
+        signedOut.SetResult();
+        await resetting;
+
+        Assert.Equal((true, Text.ErrorOperationRunning), whileResetting);
+        Assert.Equal((false, string.Empty), (status.HasRefusal, status.RefusalText));
+        Assert.Empty(world.Engine.FolderRestores);
+    }
+
+    [Fact]
+    public async Task ARestoreRefusedForAReasonOtherThanARunningOperationStillShowsAsAnError()
+    {
+        var world = new AppWorld();
+        world.Engine.StoredKey = null;
+        var model = await world.SignedInAsync();
+        using var status = new StatusViewModel(model, new FakeDialogs(), new FakeShell());
+
+        model.RestoreSnapshot(Snapshot, @"C:\Users\test\Restored");
+
+        Assert.Equal((true, Text.ErrorMissingKey), (status.HasError, status.ErrorText));
+        Assert.False(status.HasRefusal);
+        Assert.Equal(Text.ErrorMissingKey, model.RestoreUnavailableReason);
     }
 }

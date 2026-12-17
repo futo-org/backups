@@ -73,6 +73,17 @@ def input_detail(node, role):
     return detail
 
 
+def button_detail(node, role):
+    if role != Atspi.Role.PUSH_BUTTON:
+        return ""
+    detail = ""
+    if not node.get_state_set().contains(Atspi.StateType.SENSITIVE):
+        detail += " [insensitive]"
+    if description := node.get_description():
+        detail += f" description={description!r}"
+    return detail
+
+
 def walk(node, depth, problems, lines):
     try:
         role = node.get_role()
@@ -89,6 +100,7 @@ def walk(node, depth, problems, lines):
         else:
             detail = f" value={value.get_current_value()}"
     detail += input_detail(node, role)
+    detail += button_detail(node, role)
     named = name
     if role in CONTROLS and not name.strip():
         named = labelled_by(node)

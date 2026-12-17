@@ -43,6 +43,7 @@ public sealed class MainWindow : IDisposable
     private readonly Gtk.Button primaryAction;
     private readonly Adw.Banner secretsBanner;
     private readonly Adw.Banner updateBanner;
+    private readonly Adw.Banner refusalBanner;
     private readonly CompletionGate completion = new();
     private readonly FlowView flow;
     private readonly StartupFailureCard mainFailureCard;
@@ -134,9 +135,11 @@ public sealed class MainWindow : IDisposable
         pages.SetTransitionType(Gtk.StackTransitionType.None);
         secretsBanner = Banner(Text.SecretsInFileBanner, Text.CommonDismiss, services.Model.DismissFileSecretsNotice);
         updateBanner = Banner(string.Empty, Text.UpdatesRestartNow, services.Updater.OpenSoftware);
+        refusalBanner = Banner(string.Empty, Text.CommonDismiss, () => services.Status.DismissRefusalCommand.Execute(null));
         var column = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
         column.Append(secretsBanner);
         column.Append(updateBanner);
+        column.Append(refusalBanner);
         column.Append(mainFailureCard.Root);
         column.Append(errorCard.Root);
         column.Append(pages);
@@ -190,6 +193,7 @@ public sealed class MainWindow : IDisposable
         bindings.On(services.Shell, [nameof(ShellViewModel.IsCompletionOpen), nameof(ShellViewModel.CompletionTitle), nameof(ShellViewModel.CompletionMessage), nameof(ShellViewModel.CompletionTint)], CompletionChanged);
         bindings.On(services.Model, nameof(services.Model.Config), RefreshBanners);
         bindings.On(services.Updater, nameof(services.Updater.ReadyVersion), RefreshBanners);
+        bindings.On(services.Status, [nameof(StatusViewModel.HasRefusal), nameof(StatusViewModel.RefusalText)], ShowRefusal);
         services.SecretStorageChanged += RefreshBanners;
         bindings.OnDispose(() => services.SecretStorageChanged -= RefreshBanners);
         bindings.On(services.Shell, nameof(ShellViewModel.WaitingLogin), ShowSignInWhenWaiting);
@@ -564,6 +568,19 @@ public sealed class MainWindow : IDisposable
         }
 
         updateBanner.SetRevealed(onOverview && services.Updater.ReadyVersion is not null);
+    }
+
+    private void ShowRefusal()
+    {
+        var status = services.Status;
+        var shown = refusalBanner.GetRevealed() ? refusalBanner.GetTitle() : null;
+        if (status.HasRefusal && status.RefusalText != shown)
+        {
+            refusalBanner.SetTitle(status.RefusalText);
+            A11y.Announce(toasts, status.RefusalText, Gtk.AccessibleAnnouncementPriority.Medium);
+        }
+
+        refusalBanner.SetRevealed(status.HasRefusal);
     }
 
     private Completion CurrentCompletion() => new(services.Shell.CompletionTitle, services.Shell.CompletionMessage, services.Shell.CompletionTint);

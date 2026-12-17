@@ -1198,32 +1198,13 @@ public sealed partial class AppModel
     private void StartRestore(Func<IBackupEngine, AppConfig, Action<EngineActivity>, ISupportLogSink?, CancellationToken, Task<IReadOnlyList<string>>> run)
     {
         if (shuttingDown) return;
-        string? refusal = null;
-        if (Activity is not null || operationTask is not null || IsResetting || backupDeletion is not null)
+        if (OperationRunning)
         {
-            refusal = BusyText;
-        }
-        else if (engine is null)
-        {
-            refusal = missingHelperText;
-        }
-        else if (!HasSession)
-        {
-            refusal = Text.CommonNotSignedIn;
-        }
-        else if (!SignedIn)
-        {
-            refusal = Text.ErrorFinishSetupFirst;
-        }
-        else if (IsMissingRecoveryKey)
-        {
-            refusal = Message(new EngineException(EngineError.MissingMasterKey));
-        }
-        else if (Config.RepositoryId is null)
-        {
-            refusal = Text.ErrorNoRepositoryYet;
+            BusyRefusal = BusyText;
+            return;
         }
 
+        var refusal = RestoreRefusal;
         if (refusal is not null || engine is null)
         {
             LastError = refusal;
@@ -1556,6 +1537,10 @@ public sealed partial class AppModel
                 _ => Message(error) is { } text ? new BackupDeletionState.Failed(text) : new BackupDeletionState.Idle(),
             };
         }
+        finally
+        {
+            SettleBusyRefusal();
+        }
     }
 
     public void CancelBackupDeletion()
@@ -1640,6 +1625,7 @@ public sealed partial class AppModel
         }
 
         IsResetting = false;
+        SettleBusyRefusal();
     }
 
     private void ReturnToFirstScreen()
@@ -1694,6 +1680,7 @@ public sealed partial class AppModel
         operationTask = null;
         IsCancelling = false;
         RefreshWaiting();
+        SettleBusyRefusal();
         NotifyOperationChanged();
     }
 
@@ -1702,6 +1689,7 @@ public sealed partial class AppModel
         OnPropertyChanged(nameof(CanBackUpNow));
         OnPropertyChanged(nameof(CanCancelActivity));
         OnPropertyChanged(nameof(CanRestore));
+        OnPropertyChanged(nameof(RestoreUnavailableReason));
         OnPropertyChanged(nameof(CanChangeRecoveryKey));
         OnPropertyChanged(nameof(NextBackupText));
     }

@@ -134,13 +134,15 @@ public sealed class SnapshotRow : ISnapshotRowView
     public bool Show(SnapshotItem item)
     {
         if (Item == item) return false;
-        var onlyRestoreChanged = Item is { } shown && shown with { CanRestore = item.CanRestore } == item;
+        var onlyRestoreChanged = Item is { } shown && shown with { CanRestore = item.CanRestore, RestoreHelp = item.RestoreHelp } == item;
         Item = item;
         if (!onlyRestoreChanged)
         {
             ShowDetails(item);
         }
 
+        restore.SetTooltipText(item.RestoreHelp);
+        A11y.Description(restore, item.RestoreDescription);
         RefreshSensitivity();
         return true;
     }
@@ -196,7 +198,6 @@ public sealed class SnapshotRow : ISnapshotRowView
         A11y.Label(warnings, item.HasWarnings ? item.WarningsText : Text.HistoryCouldNotBackUpSome);
         shortId.SetText(item.ShortId);
         A11y.Description(browse, item.TimeTooltip);
-        A11y.Description(restore, item.TimeTooltip);
     }
 
     private void Execute(ICommand command)
