@@ -185,6 +185,11 @@ export type BillingDto = {
     } | null;
     /** When the family this user left today stops paying for their backups */
     coveredUntil: string | null;
+    /** Free storage granted to this account, or to the family's owner when someone else pays */
+    entitlement: {
+        /** When storage stops being free. Null when it never does. */
+        endsAt: string | null;
+    } | null;
 };
 export type BillingUsageDto = {
     /** Billing periods with recorded usage, newest first */

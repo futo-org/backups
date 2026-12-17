@@ -14,6 +14,7 @@ import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import { AllowlistController } from 'src/controllers/admin/allowlist.controller.js';
 import { AnnouncementController } from 'src/controllers/admin/announcement.controller.js';
 import { AuthController } from 'src/controllers/admin/auth.controller.js';
+import { BillingController } from 'src/controllers/admin/billing.controller.js';
 import { ColumboController } from 'src/controllers/admin/columbo.controller.js';
 import { DiscordInviteController } from 'src/controllers/admin/discordInvite.controller.js';
 import { EmailController } from 'src/controllers/admin/email.controller.js';
@@ -32,6 +33,7 @@ import { AnnouncementRepository } from 'src/repositories/announcement.repository
 import { BillingRepository } from 'src/repositories/billing.repository.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
+import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
 import { BillingProviderStripeRepository } from 'src/repositories/billingProviderStripe.repository.js';
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
@@ -61,6 +63,7 @@ import { AllowlistService } from 'src/services/admin/allowlist.service.js';
 import { AnnouncementService } from 'src/services/admin/announcement.service.js';
 import { AuthService } from 'src/services/admin/auth.service.js';
 import { BillingAdminService } from 'src/services/admin/billingAdmin.service.js';
+import { BillingEntitlementService } from 'src/services/admin/billingEntitlement.service.js';
 import { ColumboService } from 'src/services/admin/columbo.service.js';
 import { DiscordInviteService } from 'src/services/admin/discordInvite.service.js';
 import { FeaturesService } from 'src/services/admin/features.service.js';
@@ -82,6 +85,7 @@ export const imports = [KyselyModule.forRoot(getKyselyConfig())];
 
 export const controllers = [
   AuthController,
+  BillingController,
   UserController,
   SessionController,
   RepositoryController,
@@ -127,6 +131,7 @@ export const providers: Provider[] = [
   BillingRepository,
   BillingAccountRepository,
   BillingCustomerRepository,
+  BillingEntitlementRepository,
   BillingSubscriptionRepository,
   BillingUsageRepository,
   { provide: BillingProviderRepository, useClass: BillingProviderStripeRepository },
@@ -166,6 +171,7 @@ export const providers: Provider[] = [
   BillingService,
   BillingSubscriptionService,
   BillingAdminService,
+  BillingEntitlementService,
   { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
   { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
   { provide: APP_GUARD, useClass: AuthGuard },

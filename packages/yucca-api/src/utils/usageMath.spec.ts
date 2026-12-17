@@ -2,6 +2,7 @@ import { MB, SECONDS_PER_MONTH } from 'src/constants.js';
 import {
   addUtcDays,
   amountForMegabyteMonths,
+  billedMegabyteMonths,
   chargedMegabyteMonths,
   dayMegabyteMonths,
   firstUsageDayFrom,
@@ -72,6 +73,49 @@ describe('chargedMegabyteMonths', () => {
 
   it('falls back to the minimum usage without a price', () => {
     expect(chargedMegabyteMonths(usage(100_000), 500_000, 300, undefined)).toBe(500_000);
+  });
+
+  it('waives the minimum for a period that is entitled every day', () => {
+    const entitled = [
+      { megabyteMonths: 0, entitled: true },
+      { megabyteMonths: 0, entitled: true },
+    ];
+
+    expect(chargedMegabyteMonths(entitled, 500_000, null, '0.00065')).toBe(0);
+    expect(chargedMegabyteMonths(entitled, 500_000, 300, '0.00065')).toBe(0);
+  });
+
+  it('charges the minimum for a period with any day without an entitlement', () => {
+    const mixed = [
+      { megabyteMonths: 0, entitled: true },
+      { megabyteMonths: 100, entitled: false },
+    ];
+
+    expect(chargedMegabyteMonths(mixed, 500_000, null, '0.00065')).toBe(500_000);
+    expect(chargedMegabyteMonths(mixed, 500_000, 300, '0.00065')).toBe(Math.round(300 / 0.000_65));
+  });
+});
+
+describe('billedMegabyteMonths', () => {
+  it('bills nothing without usage', () => {
+    expect(billedMegabyteMonths([], 500_000)).toBe(0);
+  });
+
+  it('bills at least the minimum for a period with a day without an entitlement', () => {
+    expect(billedMegabyteMonths(usage(100), 500_000)).toBe(500_000);
+    expect(
+      billedMegabyteMonths(
+        [
+          { megabyteMonths: 0, entitled: true },
+          { megabyteMonths: 100, entitled: false },
+        ],
+        500_000,
+      ),
+    ).toBe(500_000);
+  });
+
+  it('bills nothing for a period entitled every day', () => {
+    expect(billedMegabyteMonths([{ megabyteMonths: 0, entitled: true }], 500_000)).toBe(0);
   });
 });
 

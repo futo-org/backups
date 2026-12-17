@@ -49,13 +49,22 @@ export const utcDaysBetween = (from: string, until: string): string[] => {
 export const sumMegabyteMonths = (records: { megabyteMonths: number }[]): number =>
   records.reduce((sum, { megabyteMonths }) => sum + megabyteMonths, 0);
 
-export const billedMegabyteMonths = (records: { megabyteMonths: number }[], minimum: number): number =>
-  records.length === 0 ? 0 : Math.max(sumMegabyteMonths(records), minimum);
+type DayUsage = { megabyteMonths: number; entitled?: boolean };
+
+const isMinimumWaived = (records: DayUsage[]) => records.every(({ entitled }) => entitled === true);
+
+export const billedMegabyteMonths = (records: DayUsage[], minimum: number): number => {
+  if (records.length === 0) {
+    return 0;
+  }
+
+  return isMinimumWaived(records) ? sumMegabyteMonths(records) : Math.max(sumMegabyteMonths(records), minimum);
+};
 
 // Stripe's per-unit price bills a quantity, so a fixed charge for the minimum
 // usage becomes the usage that costs it at the price.
 export const chargedMegabyteMonths = (
-  records: { megabyteMonths: number }[],
+  records: DayUsage[],
   minimum: number,
   minimumCharge: number | null,
   unitAmountDecimal: string | undefined,
@@ -63,7 +72,7 @@ export const chargedMegabyteMonths = (
   const billed = billedMegabyteMonths(records, minimum);
   const unitAmount = Number(unitAmountDecimal);
 
-  if (billed === 0 || minimumCharge === null || !(unitAmount > 0)) {
+  if (billed === 0 || minimumCharge === null || !(unitAmount > 0) || isMinimumWaived(records)) {
     return billed;
   }
 

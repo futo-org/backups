@@ -1,0 +1,107 @@
+import { LoggerRepository } from '@common/server/otel';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BillingDomainEntitlementCreateDto,
+  BillingEntitlementDto,
+  BillingEntitlementListDto,
+  UserBillingEntitlementCreateDto,
+  UserBillingEntitlementsDto,
+} from 'src/dto/admin/billing.dto.js';
+import { AuthDto } from 'src/dto/auth.dto.js';
+import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
+import { UserRepository } from 'src/repositories/user.repository.js';
+import { BillingService } from 'src/services/billing.service.js';
+
+@Injectable()
+export class BillingEntitlementService {
+  constructor(
+    private readonly billing: BillingService,
+    private readonly entitlements: BillingEntitlementRepository,
+    private readonly users: UserRepository,
+    private readonly logger: LoggerRepository,
+  ) {}
+
+  async getUserEntitlements(userId: string): Promise<UserBillingEntitlementsDto> {
+    await this.getUser(userId);
+    const [current, entitlements] = await Promise.all([
+      this.billing.getEntitlement(userId),
+      this.entitlements.getForUser(userId),
+    ]);
+
+    return { current, entitlements };
+  }
+
+  async listEntitlements(): Promise<BillingEntitlementListDto> {
+    return { entitlements: await this.entitlements.list() };
+  }
+
+  async addUserEntitlement(
+    auth: AuthDto,
+    userId: string,
+    { endsAt, reason }: UserBillingEntitlementCreateDto,
+  ): Promise<BillingEntitlementDto> {
+    const user = await this.getUser(userId);
+    const entitlement = await this.entitlements.create({
+      userId,
+      endsAt: this.toEndsAt(endsAt),
+      reason,
+      createdBy: auth.sub,
+      createdAt: new Date(),
+    });
+    this.logger.info(`Entitlement ${entitlement.id} granted to user ${userId} by ${auth.sub}`);
+
+    return { ...entitlement, email: user.email };
+  }
+
+  async addDomainEntitlement(
+    auth: AuthDto,
+    { domain, endsAt, reason }: BillingDomainEntitlementCreateDto,
+  ): Promise<BillingEntitlementDto> {
+    const entitlement = await this.entitlements.create({
+      domain,
+      endsAt: this.toEndsAt(endsAt),
+      reason,
+      createdBy: auth.sub,
+      createdAt: new Date(),
+    });
+    this.logger.info(`Entitlement ${entitlement.id} granted to @${domain} by ${auth.sub}`);
+
+    return { ...entitlement, email: null };
+  }
+
+  async revokeEntitlement(auth: AuthDto, id: string): Promise<BillingEntitlementDto> {
+    const existing = await this.entitlements.get(id);
+
+    if (!existing) {
+      throw new NotFoundException('Entitlement not found');
+    }
+
+    const revoked = await this.entitlements.revoke(id, auth.sub);
+
+    if (!revoked) {
+      throw new ConflictException('This entitlement is already revoked');
+    }
+
+    this.logger.info(`Entitlement ${id} revoked by ${auth.sub}`);
+
+    return { ...revoked, email: existing.email };
+  }
+
+  private toEndsAt(endsAt: Date | null) {
+    if (endsAt !== null && endsAt <= new Date()) {
+      throw new BadRequestException('Choose an end date in the future');
+    }
+
+    return endsAt;
+  }
+
+  private async getUser(userId: string) {
+    const user = await this.users.getById(userId);
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    return user;
+  }
+}

@@ -32,3 +32,16 @@ FUTO Outline. This file covers the API settings it needs.
 Stripe account settings are in
 [Appendix: Stripe account configuration](https://outline.immich.cloud/doc/appendix-stripe-account-configuration-eybwt7r3ed)
 in the specification.
+
+## Free storage (entitlements)
+
+Staff grant free storage from admin-web, on a user's page or, for a whole email domain, on the
+Free storage page. A grant (`billingEntitlements`) targets one user or a domain and lasts forever
+or until `endsAt`; revoking it ends it at once. A domain grant is a live rule that also covers
+users who sign up later.
+
+- It covers the payer, so an owner's grant makes the whole family's storage free. A member's own
+  grant only counts once they pay for themselves.
+- While it is in force, backups need no subscription.
+- Days it covers are recorded with `entitled` set and no usage, so a subscriber pays nothing for
+  them. A period in which every day is covered is not charged the minimum.

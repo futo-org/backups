@@ -12,9 +12,12 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
-import { ApiOkResponse } from '@nestjs/swagger';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import {
+  BillingEntitlementDto,
   UserBillingCancelDto,
+  UserBillingEntitlementCreateDto,
+  UserBillingEntitlementsDto,
   UserBillingProviderUrlDto,
   UserBillingReasonDto,
   UserBillingResponseDto,
@@ -43,6 +46,7 @@ import { BillingRepository } from 'src/repositories/billing.repository.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { SupportLogSessionRepository } from 'src/repositories/supportLogSession.repository.js';
 import { BillingAdminService } from 'src/services/admin/billingAdmin.service.js';
+import { BillingEntitlementService } from 'src/services/admin/billingEntitlement.service.js';
 import { FeaturesService } from 'src/services/admin/features.service.js';
 import { SessionService } from 'src/services/admin/session.service.js';
 import { UserService } from 'src/services/admin/user.service.js';
@@ -57,6 +61,7 @@ export class UserController {
     private readonly supportLogSessions: SupportLogSessionRepository,
     private readonly billing: BillingRepository,
     private readonly billingAdmin: BillingAdminService,
+    private readonly billingEntitlements: BillingEntitlementService,
   ) {}
 
   @Get()
@@ -210,6 +215,24 @@ export class UserController {
     @Body() { reason }: UserBillingReasonDto,
   ): Promise<void> {
     return this.billingAdmin.resendStatement({ userId, staffSub: auth.sub, reason, invoiceId });
+  }
+
+  @Get('/:id/billing/entitlements')
+  @AuthRoute()
+  @ApiOkResponse({ type: UserBillingEntitlementsDto })
+  getUserBillingEntitlements(@Param('id', ParseUUIDPipe) id: string): Promise<UserBillingEntitlementsDto> {
+    return this.billingEntitlements.getUserEntitlements(id);
+  }
+
+  @Post('/:id/billing/entitlements')
+  @AuthRoute()
+  @ApiCreatedResponse({ type: BillingEntitlementDto })
+  addUserBillingEntitlement(
+    @Auth() auth: AuthDto,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UserBillingEntitlementCreateDto,
+  ): Promise<BillingEntitlementDto> {
+    return this.billingEntitlements.addUserEntitlement(auth, id, dto);
   }
 
   @Get('/:id/family')

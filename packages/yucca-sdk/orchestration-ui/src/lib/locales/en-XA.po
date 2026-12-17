@@ -365,6 +365,10 @@ msgid "A payment failed, so we paused your backups and restores. Your data is ke
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "A payment failed. Your storage is free for now, so your backups continue. Update your payment details to pay what you owe."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
 #~ msgid "A period in which you store anything is charged for at least #."
 #~ msgstr ""
 
@@ -457,6 +461,22 @@ msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "All libraries"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "All of your family's storage is free until {0} (UTC)."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "All of your family's storage is free."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "All of your storage is free until {0} (UTC)."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "All of your storage is free."
 msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte

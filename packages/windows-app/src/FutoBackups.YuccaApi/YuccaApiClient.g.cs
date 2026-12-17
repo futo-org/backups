@@ -5965,6 +5965,12 @@ namespace FutoBackups.YuccaApi
         [System.Text.Json.Serialization.JsonPropertyName("coveredUntil")]
         public System.DateTimeOffset? CoveredUntil { get; set; } = default!;
 
+        /// <summary>
+        /// Free storage granted to this account, or to the family's owner when someone else pays
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("entitlement")]
+        public Entitlement? Entitlement { get; set; } = default!;
+
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
         [System.Text.Json.Serialization.JsonExtensionData]
@@ -7635,6 +7641,27 @@ namespace FutoBackups.YuccaApi
 
         [System.Text.Json.Serialization.JsonPropertyName("backupsAllowed")]
         public bool BackupsAllowed { get; set; } = default!;
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class Entitlement
+    {
+
+        /// <summary>
+        /// When storage stops being free. Null when it never does.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("endsAt")]
+        public System.DateTimeOffset? EndsAt { get; set; } = default!;
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 

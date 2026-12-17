@@ -84,6 +84,26 @@
       : null,
   );
 
+  const isEntitled = $derived(billing.entitlement !== null);
+
+  const freeStorage = $derived.by(() => {
+    if (!billing.entitlement) {
+      return null;
+    }
+
+    const { endsAt } = billing.entitlement;
+
+    if (billing.payer) {
+      return endsAt === null
+        ? $t`All of your family's storage is free.`
+        : $t`All of your family's storage is free until ${formatDate(endsAt)} (UTC).`;
+    }
+
+    return endsAt === null
+      ? $t`All of your storage is free.`
+      : $t`All of your storage is free until ${formatDate(endsAt)} (UTC).`;
+  });
+
   const isPaymentFailing = $derived(
     !billing.payer &&
       ((billing.status === "active" && billing.paymentFailedAt !== null) ||
@@ -308,6 +328,9 @@
         title={$t`Billing starts on ${formatDate(billing.startsAt)} (UTC). Your storage is free until then.`}
       />
     {/if}
+    {#if freeStorage}
+      <Alert color="success" title={freeStorage} />
+    {/if}
     {#if isPaymentFixed && !isPaymentFailing}
       <Alert color="success" title={$t`Payment received`}>
         <Text>{$t`Your backups can continue.`}</Text>
@@ -349,6 +372,13 @@
           </Stack>
         </CardBody>
       </Card>
+    {:else if isPaymentFailing && isEntitled}
+      <Alert
+        color="warning"
+        title={$t`A payment failed. Your storage is free for now, so your backups continue. Update your payment details to pay what you owe.`}
+      >
+        {@render fixPayment()}
+      </Alert>
     {:else if billing.status === "active" && billing.paymentFailedAt}
       <Alert
         color="warning"
@@ -370,7 +400,7 @@
     {/if}
 
     {#if !isOpen && checkout !== "pending" && !billing.payer}
-      {#if billing.required && billing.activeBackups > 0}
+      {#if billing.required && billing.activeBackups > 0 && !isEntitled}
         <Alert
           color="danger"
           title={$plural(billing.activeBackups, {
@@ -464,10 +494,12 @@
 
                   {#if billing.cancelAt}
                     <Alert
-                      color={billing.activeBackups > 0 ? "warning" : "info"}
+                      color={billing.activeBackups > 0 && !isEntitled
+                        ? "warning"
+                        : "info"}
                       title={$t`Your subscription ends on ${formatDate(billing.cancelAt)} (UTC).`}
                     >
-                      {#if billing.activeBackups > 0}
+                      {#if billing.activeBackups > 0 && !isEntitled}
                         <Text
                           >{$plural(billing.activeBackups, {
                             one: "You are still being charged for # active backup, delete it to avoid extra charges.",
@@ -476,7 +508,7 @@
                           })}</Text
                         >
                       {/if}
-                      {#if billing.required && !billing.payer}
+                      {#if billing.required && !billing.payer && !isEntitled}
                         <Text
                           >{$t`Backups and restores stop when your subscription ends.`}</Text
                         >
