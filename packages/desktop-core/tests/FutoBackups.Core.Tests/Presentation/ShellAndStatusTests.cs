@@ -1,8 +1,10 @@
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Models;
+using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Tests.Models;
+using FutoBackups.Core.Util;
 using FutoBackups.Presentation;
 using FutoBackups.Presentation.ViewModels;
 using FutoBackups.YuccaApi;
@@ -56,6 +58,31 @@ public class ShellAndStatusTests
 
         Assert.Equal(model.Status.Icon, status.Icon);
         Assert.Equal(model.Status.Tint, status.Tint);
+    }
+
+    [Fact]
+    public async Task TheAbsoluteTimeIsOfferedOnlyWhileTheSubtitleNamesATime()
+    {
+        var world = new AppWorld();
+        var finished = DateTimeOffset.Now.AddHours(-2);
+        var model = await world.SignedInAsync();
+        using var status = new StatusViewModel(model, new FakeDialogs(), new FakeShell());
+        world.Engine.Backup = async cancellation =>
+        {
+            await Task.Delay(Timeout.Infinite, cancellation);
+            return new RunRecord();
+        };
+
+        model.UpdateConfig(config => config with { LastRun = new RunRecord { StartedAt = finished.AddMinutes(-5), FinishedAt = finished, Status = BackupStatus.Complete } });
+        Assert.Equal(Format.Absolute(finished), status.LastBackupTooltip);
+
+        model.UpdateConfig(config => config with { LastRun = config.LastRun! with { Status = BackupStatus.Warn, Message = "FUTO Backups could not read 3 files." } });
+        Assert.Null(status.LastBackupTooltip);
+
+        model.UpdateConfig(config => config with { LastRun = config.LastRun! with { Status = BackupStatus.Complete, Message = null } });
+        model.BackUpNow();
+        Assert.Null(status.LastBackupTooltip);
+        model.Cancel();
     }
 
     [Fact]

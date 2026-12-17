@@ -70,7 +70,9 @@ public sealed record StatusInput(
     bool MissingOnService = false,
     string? MissingHelper = null,
     DateTimeOffset? NextRun = null,
-    string? SessionUnavailable = null);
+    string? SessionUnavailable = null,
+    DateTimeOffset? LastSuccess = null,
+    bool NoBackupFinished = false);
 
 public sealed record StatusSummary(
     string Title,
@@ -80,7 +82,8 @@ public sealed record StatusSummary(
     StatusAction Action,
     double? Progress = null,
     bool Busy = false,
-    bool NeedsAttention = false)
+    bool NeedsAttention = false,
+    DateTimeOffset? Time = null)
 {
     public static StatusSummary For(StatusInput input)
     {
@@ -143,7 +146,7 @@ public sealed record StatusSummary(
         }
 
         var when = Format.Relative(lastRun.FinishedAt, true);
-        var offline = lastRun.Message is { } reason && Enum.GetValues<ConnectionFailure>().Any(failure => failure != ConnectionFailure.Insecure && failure.IsProducedBy(reason));
+        var offline = ConnectionFailures.IsOffline(lastRun.Message);
         var failedSubtitle = string.Format(CultureInfo.CurrentCulture, Text.StatusLastBackupFailedSubtitle, lastRun.Message ?? Text.StatusCheckConnection, when);
         if (offline && !input.SchedulePaused && input.NextRun is { } next)
         {
@@ -153,18 +156,25 @@ public sealed record StatusSummary(
         var status = lastRun.Status == BackupStatus.Complete && !string.IsNullOrEmpty(lastRun.Message) ? BackupStatus.Warn : lastRun.Status;
         var summary = status switch
         {
-            BackupStatus.Complete => new StatusSummary(Text.StatusProtected, string.Format(CultureInfo.CurrentCulture, Text.StatusLastBackupProtected, when, input.ProtectedText), StatusIcon.Check, StatusTint.Success, StatusAction.BackUp),
+            BackupStatus.Complete => new StatusSummary(Text.StatusProtected, string.Format(CultureInfo.CurrentCulture, Text.StatusLastBackupProtected, when, input.ProtectedText), StatusIcon.Check, StatusTint.Success, StatusAction.BackUp, Time: lastRun.FinishedAt),
             BackupStatus.Warn => new StatusSummary(Text.StatusBackedUpWithWarnings, lastRun.Message ?? Text.StatusCouldNotReadSome, StatusIcon.Warning, StatusTint.Caution, StatusAction.BackUp, NeedsAttention: true),
-            BackupStatus.Failed => new StatusSummary(offline ? Text.StatusOffline : Text.StatusLastBackupFailed, failedSubtitle, StatusIcon.Cross, StatusTint.Critical, StatusAction.TryAgain, NeedsAttention: true),
-            BackupStatus.Incomplete => new StatusSummary(Text.StatusBackupInterrupted, string.Format(CultureInfo.CurrentCulture, Text.StatusBackupInterruptedSubtitle, when), StatusIcon.Pause, StatusTint.Caution, StatusAction.BackUp, NeedsAttention: true),
-            _ => new StatusSummary(Text.StatusBackupCancelled, string.Format(CultureInfo.CurrentCulture, Text.StatusStoppedAt, when), StatusIcon.Pause, StatusTint.Neutral, StatusAction.BackUp),
+            BackupStatus.Failed => new StatusSummary(offline ? Text.StatusOffline : Text.StatusLastBackupFailed, failedSubtitle, StatusIcon.Cross, StatusTint.Critical, StatusAction.TryAgain, NeedsAttention: true, Time: lastRun.FinishedAt),
+            BackupStatus.Incomplete => new StatusSummary(Text.StatusBackupInterrupted, string.Format(CultureInfo.CurrentCulture, Text.StatusBackupInterruptedSubtitle, when), StatusIcon.Pause, StatusTint.Caution, StatusAction.BackUp, NeedsAttention: true, Time: lastRun.FinishedAt),
+            _ => new StatusSummary(Text.StatusBackupCancelled, Stopped(when, input.LastSuccess, input.NoBackupFinished), StatusIcon.Pause, StatusTint.Neutral, StatusAction.BackUp, Time: lastRun.FinishedAt),
         };
-        if (input.SchedulePaused && status is BackupStatus.Complete or BackupStatus.Cancelled)
+        if (input.SchedulePaused && status == BackupStatus.Complete)
         {
             return summary with { Title = Text.StatusSchedulePaused, Subtitle = string.Format(CultureInfo.CurrentCulture, Text.StatusSchedulePausedSubtitle, when), Icon = StatusIcon.Pause, Tint = StatusTint.Caution };
         }
 
         return summary;
+    }
+
+    private static string Stopped(string when, DateTimeOffset? lastSuccess, bool noBackupFinished)
+    {
+        var stopped = string.Format(CultureInfo.CurrentCulture, Text.StatusStoppedAt, when);
+        if (lastSuccess is { } finished) return $"{stopped} {string.Format(CultureInfo.CurrentCulture, Text.StatusLastBackupAt, Format.Relative(finished, true))}";
+        return noBackupFinished ? $"{stopped} {Text.StatusNoBackupFinishedYet}" : stopped;
     }
 
     private static string Transferred(BackupProgress progress)

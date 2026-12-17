@@ -4,14 +4,15 @@ using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
+using FutoBackups.Core.Util;
 using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Tests.Status;
 
 public class StatusSummaryTests
 {
-    private static StatusInput Input(ActivityPhase? activity = null, RunRecord? lastRun = null, bool paused = false, bool signedOut = false, bool missingKey = false, string[]? folders = null, bool cancelling = false, BackupProgress? progress = null, string? sessionUnavailable = null) =>
-        new(activity, cancelling, progress, null, folders ?? [@"C:\Users\test\Documents"], lastRun, paused, signedOut, missingKey, "48 GB", SessionUnavailable: sessionUnavailable);
+    private static StatusInput Input(ActivityPhase? activity = null, RunRecord? lastRun = null, bool paused = false, bool signedOut = false, bool missingKey = false, string[]? folders = null, bool cancelling = false, BackupProgress? progress = null, string? sessionUnavailable = null, DateTimeOffset? lastSuccess = null, bool noBackupFinished = false) =>
+        new(activity, cancelling, progress, null, folders ?? [@"C:\Users\test\Documents"], lastRun, paused, signedOut, missingKey, "48 GB", SessionUnavailable: sessionUnavailable, LastSuccess: lastSuccess, NoBackupFinished: noBackupFinished);
 
     private static RunRecord Run(BackupStatus status, string? message = null) =>
         new() { StartedAt = DateTimeOffset.Now.AddMinutes(-20), FinishedAt = DateTimeOffset.Now.AddMinutes(-10), Status = status, Message = message };
@@ -79,6 +80,97 @@ public class StatusSummaryTests
         Assert.Equal("Last backup failed", StatusSummary.For(Input(lastRun: Run(BackupStatus.Failed), paused: true)).Title);
         Assert.Equal("Backed up with warnings", StatusSummary.For(Input(lastRun: Run(BackupStatus.Warn), paused: true)).Title);
         Assert.Equal("Scheduled backups are paused", StatusSummary.For(Input(lastRun: Run(BackupStatus.Complete), paused: true)).Title);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACancelledRunIsNeverCalledTheLastBackupEvenWhileTheScheduleIsPaused(bool paused)
+    {
+        var lastSuccess = DateTimeOffset.Now.AddDays(-3);
+        var cancelled = Run(BackupStatus.Cancelled);
+
+        var summary = StatusSummary.For(Input(lastRun: cancelled, paused: paused, lastSuccess: lastSuccess));
+
+        Assert.Equal("Backup cancelled", summary.Title);
+        Assert.Equal($"Stopped {Format.Relative(cancelled.FinishedAt, true)}. Last backup {Format.Relative(lastSuccess, true)}.", summary.Subtitle);
+        Assert.Equal(StatusIcon.Pause, summary.Icon);
+        Assert.Equal(cancelled.FinishedAt, summary.Time);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACancelledFirstBackupSaysNoBackupHasFinishedYet(bool paused)
+    {
+        var cancelled = Run(BackupStatus.Cancelled);
+
+        var summary = StatusSummary.For(Input(lastRun: cancelled, paused: paused, noBackupFinished: true));
+
+        Assert.Equal("Backup cancelled", summary.Title);
+        Assert.Equal($"Stopped {Format.Relative(cancelled.FinishedAt, true)}. No backup has finished yet.", summary.Subtitle);
+    }
+
+    [Fact]
+    public void ACancelledRunSaysNothingAboutEarlierBackupsWhileThatIsUnknown()
+    {
+        var cancelled = Run(BackupStatus.Cancelled);
+
+        Assert.Equal($"Stopped {Format.Relative(cancelled.FinishedAt, true)}.", StatusSummary.For(Input(lastRun: cancelled, paused: true)).Subtitle);
+    }
+
+    [Fact]
+    public void APausedScheduleNamesTheBackupThatFinished()
+    {
+        var complete = Run(BackupStatus.Complete);
+
+        var summary = StatusSummary.For(Input(lastRun: complete, paused: true, lastSuccess: complete.FinishedAt));
+
+        Assert.Equal("Scheduled backups are paused", summary.Title);
+        Assert.Equal($"Last backup {Format.Relative(complete.FinishedAt, true)}. Back up now, or resume the schedule.", summary.Subtitle);
+        Assert.Equal(StatusIcon.Pause, summary.Icon);
+        Assert.Equal(complete.FinishedAt, summary.Time);
+    }
+
+    [Fact]
+    public void PausedBeforeTheFirstBackupStillOffersTheFirstBackup()
+    {
+        var summary = StatusSummary.For(Input(paused: true));
+
+        Assert.Equal("Ready for your first backup", summary.Title);
+        Assert.Equal(StatusAction.BackUp, summary.Action);
+        Assert.Null(summary.Time);
+    }
+
+    [Theory]
+    [InlineData(BackupStatus.Complete, false)]
+    [InlineData(BackupStatus.Failed, false)]
+    [InlineData(BackupStatus.Incomplete, false)]
+    [InlineData(BackupStatus.Cancelled, false)]
+    [InlineData(BackupStatus.Complete, true)]
+    [InlineData(BackupStatus.Failed, true)]
+    public void TheTimeIsTheLastRunsWhenTheSubtitleNamesIt(BackupStatus status, bool paused)
+    {
+        var run = Run(status);
+
+        var summary = StatusSummary.For(Input(lastRun: run, paused: paused));
+
+        Assert.Equal(run.FinishedAt, summary.Time);
+        Assert.Contains(Format.Relative(run.FinishedAt, true), summary.Subtitle);
+    }
+
+    [Fact]
+    public void ThereIsNoTimeWhenTheSubtitleNamesNone()
+    {
+        var complete = Run(BackupStatus.Complete);
+
+        Assert.Null(StatusSummary.For(Input(lastRun: Run(BackupStatus.Warn, "Could not read 3 files"))).Time);
+        Assert.Null(StatusSummary.For(Input(ActivityPhase.BackingUp, lastRun: complete)).Time);
+        Assert.Null(StatusSummary.For(Input(ActivityPhase.Restoring, lastRun: complete)).Time);
+        Assert.Null(StatusSummary.For(Input(lastRun: complete, signedOut: true)).Time);
+        Assert.Null(StatusSummary.For(Input(lastRun: complete, missingKey: true)).Time);
+        Assert.Null(StatusSummary.For(Input(lastRun: complete, folders: [])).Time);
+        Assert.Null(StatusSummary.For(Input(lastRun: complete) with { MissingOnService = true }).Time);
     }
 
     [Fact]

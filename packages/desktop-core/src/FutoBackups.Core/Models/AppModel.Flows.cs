@@ -823,7 +823,7 @@ public sealed partial class AppModel
         Completion = record.Status switch
         {
             BackupStatus.Warn => new Completion(Text.StatusBackedUpWithWarnings, record.Message ?? Text.StatusCouldNotReadSome, StatusTint.Caution),
-            BackupStatus.Failed => new Completion(Text.StatusLastBackupFailed, record.Message ?? Text.StatusCheckConnection, StatusTint.Critical),
+            BackupStatus.Failed => new Completion(ConnectionFailures.IsOffline(record.Message) ? Text.StatusOffline : Text.StatusLastBackupFailed, record.Message ?? Text.StatusCheckConnection, StatusTint.Critical),
             BackupStatus.Cancelled => new Completion(Text.StatusBackupCancelled, Text.RunCancelledMessage, StatusTint.Neutral),
             BackupStatus.Incomplete => new Completion(Text.StatusBackupInterrupted, Text.RunInterruptedMessage, StatusTint.Caution),
             _ => new Completion(Text.RunBackupComplete, record.Message ?? (detail.Length > 0 ? detail : Text.StatusNoChanges), record.Message is null ? StatusTint.Success : StatusTint.Caution),

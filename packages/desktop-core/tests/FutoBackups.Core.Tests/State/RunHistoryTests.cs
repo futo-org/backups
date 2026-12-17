@@ -62,6 +62,21 @@ public class RunHistoryTests
         Assert.Equal(title, Run(1, status, RunKind.Restore).Title);
 
     [Fact]
+    public void ASnapshotIsMatchedToTheSuccessfulBackupThatWasRunningWhenItWasTaken()
+    {
+        var made = new RunEntry(RunKind.Backup, BackupStatus.Complete, Noon.AddMinutes(-30), Noon.AddMinutes(-20));
+        var earlier = new RunEntry(RunKind.Backup, BackupStatus.Warn, Noon.AddHours(-5), Noon.AddHours(-4));
+        var restore = new RunEntry(RunKind.Restore, BackupStatus.Complete, Noon.AddMinutes(-31), Noon.AddMinutes(-10));
+        var cancelled = new RunEntry(RunKind.Backup, BackupStatus.Cancelled, Noon.AddMinutes(-29), Noon.AddMinutes(-28));
+        IReadOnlyList<RunEntry> runs = [restore, cancelled, made, earlier];
+
+        Assert.Equal(made.FinishedAt, RunHistory.FinishOfBackupRunningAt(runs, Noon.AddMinutes(-29)));
+        Assert.Equal(earlier.FinishedAt, RunHistory.FinishOfBackupRunningAt(runs, Noon.AddHours(-5)));
+        Assert.Null(RunHistory.FinishOfBackupRunningAt(runs, Noon.AddDays(-1)));
+        Assert.Null(RunHistory.FinishOfBackupRunningAt(null, Noon));
+    }
+
+    [Fact]
     public void TheLastSuccessfulBackupSkipsFailedCancelledAndRestoreRuns()
     {
         IReadOnlyList<RunEntry> runs = [Run(1, BackupStatus.Failed), Run(2, BackupStatus.Complete, RunKind.Restore), Run(3, BackupStatus.Cancelled), Run(4, BackupStatus.Warn), Run(5, BackupStatus.Complete)];

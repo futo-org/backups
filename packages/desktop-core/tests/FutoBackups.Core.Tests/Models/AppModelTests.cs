@@ -9,6 +9,7 @@ using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Support;
+using FutoBackups.Core.Util;
 using FutoBackups.ResticWrapper;
 using FutoBackups.YuccaApi;
 
@@ -1243,6 +1244,135 @@ public class AppModelTests
 
         Assert.Equal(0, started);
         Assert.True(model.NextRun > DateTimeOffset.Now);
+    }
+
+    [Fact]
+    public async Task NextBackupSaysWhatIsNeededInsteadOfATimeWhileSignedOutOrMissingTheKey()
+    {
+        var expiredWorld = new AppWorld();
+        expiredWorld.Account.Me = () => Task.FromException<AuthInfo>(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
+        var expired = expiredWorld.Model();
+        await expired.StartAsync();
+        var keyWorld = new AppWorld();
+        keyWorld.Engine.StoredKey = null;
+        var missingKey = await keyWorld.SignedInAsync();
+
+        Assert.False(expired.HasSession);
+        Assert.Equal("Sign-in needed", expired.NextBackupText);
+        Assert.True(missingKey.IsMissingRecoveryKey);
+        Assert.Equal("Recovery key needed", missingKey.NextBackupText);
+
+        expired.SetSchedulePaused(true);
+        missingKey.SetSchedulePaused(true);
+        Assert.Equal("Sign-in needed", expired.NextBackupText);
+        Assert.Equal("Recovery key needed", missingKey.NextBackupText);
+    }
+
+    [Fact]
+    public async Task CancellingWhileTheScheduleIsPausedStillNamesTheLastBackupThatFinished()
+    {
+        var world = new AppWorld();
+        var finished = DateTimeOffset.Now.AddHours(-2);
+        world.Engine.Backup = _ => Task.FromResult(new RunRecord { StartedAt = finished.AddMinutes(-5), FinishedAt = finished, Status = BackupStatus.Complete });
+        var model = await world.SignedInAsync();
+        model.SetSchedulePaused(true);
+        world.Engine.SnapshotList = [Snapshot with { Time = finished.AddMinutes(-4) }];
+        model.BackUpNow();
+        await Task.Yield();
+        Assert.Equal("Scheduled backups are paused", model.Status.Title);
+        Assert.Equal("Paused", model.NextBackupText);
+
+        await CancelABackupAsync(world, model);
+
+        Assert.Equal(BackupStatus.Cancelled, model.Config.LastRun?.Status);
+        Assert.Equal("Backup cancelled", model.Status.Title);
+        Assert.EndsWith($"Last backup {Format.Relative(finished, true)}.", model.Status.Subtitle);
+    }
+
+    [Fact]
+    public async Task ACancelledRunNeverNamesABackupThatThisRepositoryDoesNotHave()
+    {
+        var world = new AppWorld();
+        var finished = DateTimeOffset.Now.AddHours(-2);
+        world.Engine.Backup = _ => Task.FromResult(new RunRecord { StartedAt = finished.AddMinutes(-5), FinishedAt = finished, Status = BackupStatus.Complete });
+        var model = await world.SignedInAsync();
+        model.BackUpNow();
+        await Task.Yield();
+        world.Engine.SnapshotList = [];
+        await model.RefreshSnapshotsAsync();
+
+        await CancelABackupAsync(world, model);
+
+        Assert.NotNull(RunHistory.LastSuccessfulBackup(model.Config.Runs));
+        Assert.EndsWith(". No backup has finished yet.", model.Status.Subtitle);
+    }
+
+    [Fact]
+    public async Task ACancelledFirstRunOnAContinuedBackupNamesItsNewestSnapshot()
+    {
+        var world = new AppWorld();
+        var taken = DateTimeOffset.Now.AddDays(-3);
+        world.Engine.SnapshotList = [Snapshot with { Time = taken }];
+        var model = await world.SignedInAsync();
+
+        await CancelABackupAsync(world, model);
+
+        Assert.DoesNotContain(model.Config.Runs!, run => run.Status == BackupStatus.Complete);
+        Assert.EndsWith($". Last backup {Format.Relative(taken, true)}.", model.Status.Subtitle);
+    }
+
+    [Fact]
+    public async Task ACancelledRunSaysNothingAboutEarlierBackupsWhileTheSnapshotsCannotBeListed()
+    {
+        var world = new AppWorld();
+        var listing = new TaskCompletionSource<IReadOnlyList<Snapshot>>();
+        listing.SetException(new HttpRequestException("offline", null, System.Net.HttpStatusCode.ServiceUnavailable));
+        world.Engine.PendingSnapshots.Enqueue(listing);
+        var model = await world.SignedInAsync();
+        Assert.Equal(SnapshotsLoad.Failed, model.SnapshotsLoad);
+
+        await CancelABackupAsync(world, model);
+
+        var cancelled = model.Config.LastRun!;
+        Assert.Equal($"Stopped {Format.Relative(cancelled.FinishedAt, true)}.", model.Status.Subtitle);
+    }
+
+    private static async Task CancelABackupAsync(AppWorld world, AppModel model)
+    {
+        world.Engine.Backup = async cancellation =>
+        {
+            await Task.Delay(Timeout.Infinite, cancellation);
+            return new RunRecord();
+        };
+        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(AppModel.CanBackUpNow) && model.CanBackUpNow)
+            {
+                idle.TrySetResult();
+            }
+        };
+        model.BackUpNow();
+        model.Cancel();
+        await idle.Task;
+    }
+
+    [Theory]
+    [InlineData(ConnectionFailure.Unreachable)]
+    [InlineData(ConnectionFailure.Unavailable)]
+    [InlineData(ConnectionFailure.Offline)]
+    public async Task ABackupThatCouldNotReachTheServerEndsWithTheOfflineTitle(ConnectionFailure failure)
+    {
+        var world = new AppWorld();
+        world.Engine.Backup = _ => Task.FromResult(new RunRecord { StartedAt = DateTimeOffset.Now, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Failed, Message = failure.Message("futo.cloud") });
+        var model = await world.SignedInAsync();
+
+        model.BackUpNow();
+        await Task.Yield();
+
+        Assert.Equal("Backups are offline", model.Completion?.Title);
+        Assert.Equal(model.Status.Title, model.Completion?.Title);
+        Assert.Equal(StatusTint.Critical, model.Completion?.Tint);
     }
 
     [Theory]

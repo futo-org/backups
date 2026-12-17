@@ -7,6 +7,7 @@ using FutoBackups.Core.Strings;
 using FutoBackups.Core.Tests.Models;
 using FutoBackups.Presentation.ViewModels;
 using FutoBackups.ResticWrapper;
+using FutoBackups.YuccaApi;
 
 namespace FutoBackups.Core.Tests.Presentation;
 
@@ -176,6 +177,32 @@ public class FoldersAndOverviewTests
         overview.ScheduleIndex = (int)ScheduleKind.Custom;
 
         Assert.Equal((false, Text.ScheduleCronNeverRuns), (daily, overview.CronMessage));
+    }
+
+    [Fact]
+    public async Task TheNextBackupTimeIsNotOfferedWhileASignInOrTheKeyIsNeeded()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        model.Tick();
+        using var overview = new OverviewViewModel(model, dialogs);
+        var keyWorld = new AppWorld();
+        keyWorld.Engine.StoredKey = null;
+        var missingKey = await keyWorld.SignedInAsync();
+        missingKey.Tick();
+        using var missingKeyOverview = new OverviewViewModel(missingKey, dialogs);
+        Assert.NotEmpty(overview.NextBackupTooltip);
+        var rejected = new TaskCompletionSource<IReadOnlyList<Snapshot>>();
+        rejected.SetException(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
+        world.Engine.PendingSnapshots.Enqueue(rejected);
+
+        await model.RefreshSnapshotsAsync();
+
+        Assert.False(model.HasSession);
+        Assert.NotNull(model.NextRun);
+        Assert.Equal(string.Empty, overview.NextBackupTooltip);
+        Assert.NotNull(missingKey.NextRun);
+        Assert.Equal(string.Empty, missingKeyOverview.NextBackupTooltip);
     }
 
     [Fact]
