@@ -3,6 +3,7 @@ import { LoggerRepository } from '@common/server/otel';
 import { Injectable } from '@nestjs/common';
 import { BILLING_GRACE_PERIOD_DAYS, NEVER_METERED, RECONCILE_DAYS } from 'src/constants.js';
 import { env } from 'src/env.js';
+import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
 import { BillingProviderRepository, ProviderPrice } from 'src/repositories/billingProvider.repository.js';
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
@@ -11,6 +12,7 @@ import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
 import { RepositoryReading, UnreportedUsage } from 'src/types/billing.js';
 import { isEndingPeriod } from 'src/utils/billing.js';
+import { entitlementDuring, EntitlementGrant } from 'src/utils/entitlement.js';
 import {
   addUtcDays,
   amountForMegabyteMonths,
@@ -30,6 +32,7 @@ export class BillingUsageService {
     private readonly subscriptions: BillingSubscriptionRepository,
     private readonly usage: BillingUsageRepository,
     private readonly provider: BillingProviderRepository,
+    private readonly entitlements: BillingEntitlementRepository,
     private readonly logger: LoggerRepository,
   ) {}
 
@@ -98,6 +101,7 @@ export class BillingUsageService {
       const from = [firstDay, billingStartDay].toSorted().at(-1) ?? firstDay;
       const stays = await this.usage.getFamilyStays(ownerId, startOfUtcDay(from));
       const familyIds = [...new Set([ownerId, ...stays.map(({ userId }) => userId)])];
+      const grants = await this.entitlements.getGrants([...familyIds, ...stays.map((stay) => stay.ownerId)]);
       const clusters = await this.usage.getStorageClusterCodes(familyIds);
       const [until] = [
         today,
@@ -114,23 +118,29 @@ export class BillingUsageService {
             .filter((stay) => stay.userId === userId && stay.joinedAt < dayEnd)
             .filter(({ leftAt }) => leftAt === null || leftAt > dayStart)
             .map((stay) => stay.ownerId);
-          const payerId = [...owners, userId].find((id) => isPaying(id, day));
+          const payerId = [...owners, userId].find((id) => isPaying(id, day) || this.isEntitledOn(grants.get(id), day));
 
           return payerId === ownerId && !alreadyBilled.has(userId);
         });
 
         const bytes = userIds.length > 0 ? await this.billableBytesForDay(userIds, dayStart, dayEnd) : 0;
+        const entitled = this.isEntitledOn(grants.get(ownerId), day);
         await this.usage.createUsageRecord({
           billingSubscriptionId: subscription.id,
           day,
           userIds,
           billableBytes: bytes,
-          megabyteMonths: dayMegabyteMonths(bytes),
+          entitled,
+          megabyteMonths: entitled ? 0 : dayMegabyteMonths(bytes),
           unitAmountDecimal: price.unitAmountDecimal,
           currency: price.currency,
         });
       }
     }
+  }
+
+  private isEntitledOn(grants: EntitlementGrant[] = [], day: string) {
+    return entitlementDuring(grants, startOfUtcDay(day), startOfUtcDay(addUtcDays(day, 1))) !== null;
   }
 
   private async billableBytesForDay(userIds: string[], from: Date, until: Date) {

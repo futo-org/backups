@@ -7,12 +7,14 @@ import { BillingDto, BillingUsageDto } from 'src/dto/billing.dto.js';
 import { env } from 'src/env.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
+import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
 import { BillingProviderRepository, ProviderCurrentPrice } from 'src/repositories/billingProvider.repository.js';
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { BillingSubscription, CarriedOver, StatementPeriod, UsageRecord } from 'src/types/billing.js';
 import { isBackupAllowed, isBillingRequired, isEndingPeriod, isOpen, isPaymentFailed } from 'src/utils/billing.js';
+import { entitlementAt } from 'src/utils/entitlement.js';
 import {
   addUtcDays,
   amountForMegabyteMonths,
@@ -32,6 +34,7 @@ export class BillingService {
     private readonly usage: BillingUsageRepository,
     private readonly provider: BillingProviderRepository,
     private readonly users: UserRepository,
+    private readonly entitlements: BillingEntitlementRepository,
     private readonly logger: LoggerRepository,
   ) {}
 
@@ -55,6 +58,7 @@ export class BillingService {
     const activeBackups = payerId === userId ? await this.billingAccounts.countBackups(userId) : 0;
     const billableBytes = payerId === userId ? await this.billingAccounts.sumBillableBytes(userId) : 0;
     const payerSubscription = payer ? await this.subscriptions.getLatestSubscriptionByUser(payerId) : undefined;
+    const entitlement = await this.getEntitlement(payerId);
     let price: ProviderCurrentPrice | undefined;
 
     if (this.provider.isEnabled()) {
@@ -120,8 +124,14 @@ export class BillingService {
       }),
       activeBackups,
       billableBytes,
-      payer: payer ? { name: payer.name, backupsAllowed: isBackupAllowed(payerSubscription) } : null,
-      coveredUntil: payerId === userId && !isBackupAllowed(subscription) ? await this.getFamilyCoverEnd(userId) : null,
+      payer: payer
+        ? { name: payer.name, backupsAllowed: entitlement !== null || isBackupAllowed(payerSubscription) }
+        : null,
+      coveredUntil:
+        payerId === userId && entitlement === null && !isBackupAllowed(subscription)
+          ? await this.getFamilyCoverEnd(userId)
+          : null,
+      entitlement,
     };
   }
 
@@ -303,6 +313,12 @@ export class BillingService {
     });
   }
 
+  async getEntitlement(userId: string) {
+    const grants = await this.entitlements.getGrants([userId]);
+
+    return entitlementAt(grants.get(userId) ?? [], new Date());
+  }
+
   async getPayerId(userId: string) {
     const membership = await this.billingAccounts.getMembership(userId);
 
@@ -317,7 +333,7 @@ export class BillingService {
     const payerId = await this.getPayerId(userId);
     const subscription = await this.subscriptions.getLatestSubscriptionByUser(payerId);
 
-    if (isBackupAllowed(subscription)) {
+    if (isBackupAllowed(subscription) || (await this.getEntitlement(payerId)) !== null) {
       return;
     }
 

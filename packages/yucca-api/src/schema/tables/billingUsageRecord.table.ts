@@ -19,6 +19,9 @@ export class BillingUsageRecordTable {
   @Column({ type: 'bigint' })
   billableBytes!: number;
 
+  @Column({ type: 'boolean', default: false })
+  entitled!: Generated<boolean>;
+
   @Column({ type: 'bigint' })
   megabyteMonths!: number;
 

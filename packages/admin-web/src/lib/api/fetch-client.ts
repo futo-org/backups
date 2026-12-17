@@ -32,6 +32,28 @@ export type CliTokenResponseDto = {
     expiresAt: string;
     sub: string;
 };
+export type BillingEntitlementDto = {
+    id: string;
+    userId: string | null;
+    email: string | null;
+    domain: string | null;
+    /** Null when it never ends */
+    endsAt: string | null;
+    revokedAt: string | null;
+    revokedBy: string | null;
+    reason: string;
+    createdBy: string;
+    createdAt: string;
+};
+export type BillingEntitlementListDto = {
+    entitlements: BillingEntitlementDto[];
+};
+export type BillingDomainEntitlementCreateDto = {
+    /** When storage stops being free; null keeps it free forever */
+    endsAt: string | null;
+    reason: string;
+    domain: string;
+};
 export type UserSortField = "createdAt" | "email";
 export type SortOrder = "asc" | "desc";
 export type UserDto = {
@@ -160,6 +182,19 @@ export type UserBillingCancelDto = {
     reason: string;
     /** End now instead of at the end of the period */
     immediately: boolean;
+};
+export type UserBillingEntitlementsDto = {
+    /** The entitlement that makes this user's storage free now, if any */
+    current: {
+        endsAt: string | null;
+    } | null;
+    /** This user's own entitlements and their domain's */
+    entitlements: BillingEntitlementDto[];
+};
+export type UserBillingEntitlementCreateDto = {
+    /** When storage stops being free; null keeps it free forever */
+    endsAt: string | null;
+    reason: string;
 };
 export type FamilyMemberAdminDto = {
     userId: string;
@@ -807,6 +842,33 @@ export function oidcCallback(opts?: Oazapfts.RequestOpts) {
         ...opts
     }));
 }
+export function listBillingEntitlements(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingEntitlementListDto;
+    }>("/api/billing/entitlements", {
+        ...opts
+    }));
+}
+export function addBillingDomainEntitlement(billingDomainEntitlementCreateDto: BillingDomainEntitlementCreateDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: BillingEntitlementDto;
+    }>("/api/billing/entitlements/domains", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: billingDomainEntitlementCreateDto
+    })));
+}
+export function revokeBillingEntitlement(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingEntitlementDto;
+    }>(`/api/billing/entitlements/${encodeURIComponent(id)}/revoke`, {
+        ...opts,
+        method: "POST"
+    }));
+}
 export function listUsers({ cursor, limit, q, sort, order }: {
     cursor?: string;
     limit?: string;
@@ -957,6 +1019,24 @@ export function resendUserBillingStatement(id: string, invoiceId: string, userBi
         ...opts,
         method: "POST",
         body: userBillingReasonDto
+    })));
+}
+export function getUserBillingEntitlements(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: UserBillingEntitlementsDto;
+    }>(`/api/user/${encodeURIComponent(id)}/billing/entitlements`, {
+        ...opts
+    }));
+}
+export function addUserBillingEntitlement(id: string, userBillingEntitlementCreateDto: UserBillingEntitlementCreateDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: BillingEntitlementDto;
+    }>(`/api/user/${encodeURIComponent(id)}/billing/entitlements`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: userBillingEntitlementCreateDto
     })));
 }
 export function getUserFamily(id: string, opts?: Oazapfts.RequestOpts) {

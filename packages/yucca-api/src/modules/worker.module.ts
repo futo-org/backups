@@ -7,6 +7,7 @@ import { KyselyModule } from 'nestjs-kysely';
 import { BetaInvitesRepository } from 'src/repositories/betaInvites.repository.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
+import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
 import { BillingProviderStripeRepository } from 'src/repositories/billingProviderStripe.repository.js';
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
@@ -64,6 +65,7 @@ export const providers = [
   UserRepository,
   BillingAccountRepository,
   BillingCustomerRepository,
+  BillingEntitlementRepository,
   BillingSubscriptionRepository,
   BillingUsageRepository,
   { provide: BillingProviderRepository, useClass: BillingProviderStripeRepository },

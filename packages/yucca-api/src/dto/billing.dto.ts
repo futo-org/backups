@@ -180,6 +180,12 @@ const BillingSchema = z
     coveredUntil: isoDatetimeToDate
       .nullable()
       .describe('When the family this user left today stops paying for their backups'),
+    entitlement: z
+      .object({
+        endsAt: isoDatetimeToDate.nullable().describe('When storage stops being free. Null when it never does.'),
+      })
+      .nullable()
+      .describe("Free storage granted to this account, or to the family's owner when someone else pays"),
   })
   .meta({ id: 'BillingDto' });
 

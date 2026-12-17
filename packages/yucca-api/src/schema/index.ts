@@ -10,6 +10,7 @@ import { BillingAccountMemberTable } from './tables/billingAccountMember.table.j
 import { BillingAccountMemberHistoryTable } from './tables/billingAccountMemberHistory.table.js';
 import { BillingCheckoutTable } from './tables/billingCheckout.table.js';
 import { BillingCustomerTable } from './tables/billingCustomer.table.js';
+import { BillingEntitlementTable } from './tables/billingEntitlement.table.js';
 import { BillingProviderEventTable } from './tables/billingProviderEvent.table.js';
 import { BillingStatementTable } from './tables/billingStatement.table.js';
 import { BillingStatusChangeTable } from './tables/billingStatusChange.table.js';
@@ -95,6 +96,7 @@ export class ImmichDatabase {
     BillingStatementTable,
     BillingTaxEvidenceTable,
     BillingProviderEventTable,
+    BillingEntitlementTable,
   ];
 
   functions = [connections_default_client_name];
@@ -148,4 +150,5 @@ export interface DB {
   billingStatements: BillingStatementTable;
   billingTaxEvidence: BillingTaxEvidenceTable;
   billingProviderEvents: BillingProviderEventTable;
+  billingEntitlements: BillingEntitlementTable;
 }

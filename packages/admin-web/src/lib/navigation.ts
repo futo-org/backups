@@ -10,6 +10,7 @@ import {
   mdiFlagOutline,
   mdiFlaskOutline,
   mdiForumOutline,
+  mdiGiftOutline,
   mdiMagnify,
   mdiTicketConfirmationOutline,
   mdiViewDashboardOutline,
@@ -37,6 +38,7 @@ export const navigation: NavGroup[] = [
         href: '/repositories',
         icon: mdiDatabaseOutline,
       },
+      { title: 'Free storage', href: '/billing', icon: mdiGiftOutline },
     ],
   },
   {

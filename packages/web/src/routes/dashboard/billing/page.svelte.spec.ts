@@ -121,6 +121,7 @@ const billing = (overrides: Partial<BillingDto> = {}): BillingDto => ({
   activeBackups: 0,
   payer: null,
   coveredUntil: null,
+  entitlement: null,
   ...overrides,
 });
 
@@ -994,6 +995,53 @@ describe('billing page', () => {
 
     await refetchWith({ ...atRisk, activeBackups: 0 });
 
+    await expect.element(page.getByText(/at risk/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      { endsAt: '2027-03-01T00:00:00.000Z' },
+      /^All of your storage is free until .*2027 \(UTC\)\.$/,
+    ],
+    [{ endsAt: null }, /^All of your storage is free\.$/],
+  ])('shows free storage %o', async (entitlement, text) => {
+    await render(BillingPage, {
+      data: data({ billing: billing({ entitlement }) }),
+    });
+
+    await expect.element(page.getByText(text)).toBeVisible();
+  });
+
+  it("words free storage as the family's when someone else pays", async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          payer: { name: 'Ada', backupsAllowed: true },
+          entitlement: { endsAt: null },
+        }),
+      }),
+    });
+
+    await expect
+      .element(page.getByText("All of your family's storage is free."))
+      .toBeVisible();
+  });
+
+  it('does not put backups at risk while storage is free', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          required: true,
+          activeBackups: 1,
+          billableBytes: 2_000_000_000_000,
+          entitlement: { endsAt: null },
+        }),
+      }),
+    });
+
+    await expect
+      .element(page.getByText('All of your storage is free.'))
+      .toBeVisible();
     await expect.element(page.getByText(/at risk/)).not.toBeInTheDocument();
   });
 

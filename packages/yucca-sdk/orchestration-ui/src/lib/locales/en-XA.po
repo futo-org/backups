@@ -459,6 +459,22 @@ msgstr ""
 msgid "All libraries"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "All of your family's storage is free until {0} (UTC)."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "All of your family's storage is free."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "All of your storage is free until {0} (UTC)."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "All of your storage is free."
+msgstr ""
+
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "Also delete the backup data"
 msgstr ""
