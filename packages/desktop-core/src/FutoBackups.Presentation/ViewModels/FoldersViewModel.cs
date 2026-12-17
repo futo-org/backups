@@ -13,9 +13,9 @@ using FutoBackups.Core.Util;
 
 namespace FutoBackups.Presentation.ViewModels;
 
-public sealed record ExclusionItem(string Pattern, ICommand Remove)
+public sealed record ExclusionItem(string Pattern, string Label, ICommand Remove)
 {
-    public string RemoveLabel => string.Format(CultureInfo.CurrentCulture, Text.FoldersStopExcludingName, Pattern);
+    public string RemoveLabel => string.Format(CultureInfo.CurrentCulture, Text.FoldersStopExcludingName, Label);
 }
 
 public sealed record BundleItem(FolderBundle Bundle, IReadOnlyList<string> Paths)
@@ -31,7 +31,7 @@ public sealed partial class FoldersViewModel(AppModel model, IKnownFolders known
 
     public IReadOnlyList<FolderItem> Folders => Model.Config.Folders.Select(path => new FolderItem(path, Model.Desktop.PathStyle)).ToList();
 
-    public IReadOnlyList<ExclusionItem> BuiltInExclusions => Model.Config.Excludes.Where(Model.IsDefaultExclusion).Select(pattern => new ExclusionItem(pattern, RemoveExclusionCommand)).ToList();
+    public IReadOnlyList<ExclusionItem> BuiltInExclusions => Model.Config.Excludes.Where(Model.IsDefaultExclusion).Select(pattern => new ExclusionItem(pattern, Model.ExclusionLabel(pattern), RemoveExclusionCommand)).ToList();
 
     public IReadOnlyList<BundleItem> FolderBundles { get; } = Core.Onboarding.FolderBundles.All
         .Select(bundle => new BundleItem(bundle, new FolderSelection(known, model.Desktop.PathStyle, bundle).Paths))
@@ -93,10 +93,10 @@ public sealed partial class FoldersViewModel(AppModel model, IKnownFolders known
     [RelayCommand]
     private async Task AddFolderAsync()
     {
-        var path = await pickers.PickFolderAsync();
-        if (path is not null)
+        var paths = await pickers.PickFoldersAsync();
+        if (paths.Count > 0)
         {
-            Model.AddFolders([path]);
+            Model.AddFolders(paths);
         }
     }
 

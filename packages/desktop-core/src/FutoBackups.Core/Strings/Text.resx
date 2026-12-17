@@ -44,6 +44,13 @@
   <data name="CommonTextFile" xml:space="preserve"><value>Text</value><comment>Name of the plain text file type in the Save dialog.</comment></data>
   <data name="CommonTryAgain" xml:space="preserve"><value>Try Again</value><comment>Button that repeats an action that failed.</comment></data>
   <data name="CommonUnknown" xml:space="preserve"><value>Unknown</value><comment>Shown in place of a value that is not known, such as a folder size or snapshot count.</comment></data>
+  <data name="CommonMainMenu" xml:space="preserve"><value>Main Menu</value><comment>Linux</comment></data>
+  <data name="CommonKeyboardShortcuts" xml:space="preserve"><value>Keyboard Shortcuts</value><comment>Linux</comment></data>
+  <data name="CommonAboutApp" xml:space="preserve"><value>About FUTO Backups</value><comment>Linux</comment></data>
+  <data name="CommonCloseWindow" xml:space="preserve"><value>Close Window</value><comment>Linux</comment></data>
+  <data name="CommonHour" xml:space="preserve"><value>Hour</value><comment>Linux</comment></data>
+  <data name="CommonMinute" xml:space="preserve"><value>Minute</value><comment>Linux</comment></data>
+  <data name="CommonLearnMore" xml:space="preserve"><value>Learn More</value><comment>Linux</comment></data>
   <data name="ConditionEthernet" xml:space="preserve"><value>Ethernet</value><comment>Name of a backup condition, used after Waiting for, as in Waiting for Ethernet.</comment></data>
   <data name="ConditionExternalDisplay" xml:space="preserve"><value>an external display</value><comment>Name of a backup condition, used after Waiting for, as in Waiting for an external display.</comment></data>
   <data name="ConditionPower" xml:space="preserve"><value>power</value><comment>Name of a backup condition, used after Waiting for. Lower case: Waiting for power.</comment></data>
@@ -200,6 +207,7 @@
   <data name="FlowUseThisKey" xml:space="preserve"><value>Use This Key</value><comment>Button that accepts the recovery key the user typed.</comment></data>
   <data name="FlowViewKeyAgain" xml:space="preserve"><value>View Recovery Key Again</value><comment>Button that shows the recovery key again. &quot;View&quot; is a verb.</comment></data>
   <data name="FlowWaitingForApproval" xml:space="preserve"><value>Waiting for approval</value><comment>Shown in the sign-in dialog while the user approves the sign-in in their browser.</comment></data>
+  <data name="FlowStepCaption" xml:space="preserve"><value>Step {0} of {1}</value><comment>Linux</comment></data>
   <data name="FoldersAddFolder" xml:space="preserve"><value>Add Folder</value><comment>Button that opens a folder picker to add a folder to back up. Verb.</comment></data>
   <data name="FoldersAddFolderOrFile" xml:space="preserve"><value>Add Folder or File</value><comment>Accessible name of the icon button that adds an exclusion by choosing a folder or file.</comment></data>
   <data name="FoldersAddPattern" xml:space="preserve"><value>Add Pattern</value><comment>Accessible name of the icon button that adds an exclusion pattern.</comment></data>
@@ -473,6 +481,7 @@
   <data name="ScheduleManual" xml:space="preserve"><value>Manual</value><comment>Shown under NEXT BACKUP when backups only run when the user starts them.</comment></data>
   <data name="ScheduleOnlyWhenYouStart" xml:space="preserve"><value>Only when you start a backup</value><comment>Description of a manual schedule.</comment></data>
   <data name="ScheduleWeekly" xml:space="preserve"><value>Weekly</value><comment>Option in the schedule choice. Adjective.</comment></data>
+  <data name="SecretsInFileBanner" xml:space="preserve"><value>Your sign-in and recovery key are stored in a file, not a keyring.</value><comment>Linux</comment></data>
   <data name="SettingsAbout" xml:space="preserve"><value>About</value><comment>Section heading at the bottom of Settings with information about the app itself.</comment></data>
   <data name="SettingsAdvanced" xml:space="preserve"><value>Advanced</value><comment>Section heading in Settings for settings most people never need to change.</comment></data>
   <data name="SettingsAutomatic" xml:space="preserve"><value>Automatic</value><comment>Choice in the drop-down for the number of simultaneous uploads. The server decides the number.</comment></data>
@@ -542,6 +551,8 @@
   <data name="SettingsHoursTo" xml:space="preserve"><value>to</value><comment>Lower case word between two time pickers, as in from 22:00 to 06:00.</comment></data>
   <data name="SettingsKeepAwake" xml:space="preserve"><value>Keep this PC awake</value><comment>Setting title. Stops the PC going to sleep during a backup.</comment></data>
   <data name="SettingsKeepAwakeHint" xml:space="preserve"><value>Stops this PC from going to sleep on its own during a backup. Closing the lid still puts it to sleep.</value><comment>Description under Keep this PC awake.</comment></data>
+  <data name="SettingsKeyringFileTitle" xml:space="preserve"><value>Stored in a file, not a keyring</value><comment>Linux</comment></data>
+  <data name="SettingsKeyringFileHint" xml:space="preserve"><value>Your sign-in and recovery key are in {0}, which only you can read. Install a keyring such as GNOME Keyring or KWallet, and FUTO Backups moves them into it the next time it starts.</value><comment>Linux</comment></data>
   <data name="SettingsLicence" xml:space="preserve"><value>Licence</value><comment>Accessible name of the box that shows the licence of the software chosen in the licences list.</comment></data>
   <data name="SettingsLicences" xml:space="preserve"><value>Licences</value><comment>Title of a Settings row and of the dialog that lists the app and the open-source software in it with their licences.</comment></data>
   <data name="SettingsLicencesHint" xml:space="preserve"><value>The licence of FUTO Backups, and of the open-source software it includes.</value><comment>Description under Licences.</comment></data>
@@ -714,6 +725,8 @@
   <data name="TrayNextBackup" xml:space="preserve"><value>Next backup: {0}</value><comment>Tray menu line. {0} is when the next backup is due, such as Tomorrow at 14:30, or a status such as Paused.</comment></data>
   <data name="TrayOpen" xml:space="preserve"><value>Open FUTO Backups</value><comment>Tray menu item that opens the app window.</comment></data>
   <data name="TrayQuit" xml:space="preserve"><value>Quit FUTO Backups</value><comment>Tray menu item that quits the app.</comment></data>
+  <data name="QuitDuringBackupTitle" xml:space="preserve"><value>Stop the backup and quit?</value><comment>Linux</comment></data>
+  <data name="QuitDuringRestoreTitle" xml:space="preserve"><value>Stop the restore and quit?</value><comment>Linux</comment></data>
   <data name="TrayQuitHelp" xml:space="preserve"><value>Stops FUTO Backups, including scheduled backups, until you open it again.</value><comment>Tooltip on Quit FUTO Backups in the tray panel.</comment></data>
   <data name="TraySignInHint" xml:space="preserve"><value>Open FUTO Backups to sign in.</value><comment>Shown in the tray panel under Not signed in.</comment></data>
   <data name="TrayStatusProgress" xml:space="preserve"><value>{0} {1}</value><comment>First line of the tray menu while a backup runs. {0} is the status and {1} is the progress, such as 42%.</comment></data>

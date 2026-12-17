@@ -1361,4 +1361,19 @@ public class AppModelTests
 
         Assert.Single(world.Account.AnnouncementTokens);
     }
+
+    [Fact]
+    public async Task TheFileSecretsNoticeStaysDismissedUntilThisPcIsReset()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+
+        model.DismissFileSecretsNotice();
+        Assert.NotNull(model.Config.FileSecretsNoticeDismissedAt);
+        Assert.Equal(model.Config.FileSecretsNoticeDismissedAt, new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).FileSecretsNoticeDismissedAt);
+
+        await model.ResetThisPcAsync();
+
+        Assert.Null(model.Config.FileSecretsNoticeDismissedAt);
+    }
 }

@@ -1099,10 +1099,11 @@ public sealed partial class AppModel
         }
     }
 
-    public async Task ResetThisPcAsync()
+    public async Task<bool> ResetThisPcAsync()
     {
-        if (IsResetting || backupDeletion is not null) return;
+        if (IsResetting || backupDeletion is not null) return false;
         await ResetLocallyAsync(true);
+        return true;
     }
 
     private async Task StopRunningWorkAsync()

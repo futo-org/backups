@@ -43,6 +43,8 @@ public sealed partial class Updater : ObservableObject, IUpdater
 
     public bool IsAvailable => manager is not null;
 
+    public bool AutomaticChecksByDefault => true;
+
     [ObservableProperty] public partial bool IsChecking { get; private set; }
 
     [ObservableProperty] public partial string? ReadyVersion { get; private set; }

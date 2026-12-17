@@ -113,6 +113,7 @@ public sealed record AppConfig
     [JsonPropertyName("failureNotifiedAt")] public DateTimeOffset? FailureNotifiedAt { get; init; }
     [JsonPropertyName("failureNotificationsEnabled")] public bool? FailureNotificationsEnabled { get; init; }
     [JsonPropertyName("failureNotificationHintDismissedAt")] public DateTimeOffset? FailureNotificationHintDismissedAt { get; init; }
+    [JsonPropertyName("fileSecretsNoticeDismissedAt")] public DateTimeOffset? FileSecretsNoticeDismissedAt { get; init; }
     [JsonPropertyName("automaticUpdateChecks")] public bool? AutomaticUpdateChecks { get; init; }
     [JsonPropertyName("supportModeRunsRemaining")] public int? SupportModeRunsRemaining { get; init; }
     [JsonPropertyName("supportModeShareWithFuto")] public bool? SupportModeShareWithFuto { get; init; }

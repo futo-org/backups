@@ -97,6 +97,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     private readonly List<string> chosenFolders = [];
     private CancellationTokenSource? sizing;
     private string? shownSaveKey;
+    private RecoveryKeyStep? saveKeyReadFor;
 
     public FlowViewModel(AppModel model, IKnownFolders known, IPickers pickers, IDialogs dialogs, IClipboard clipboard, IBrowser browser, IUpdater updater, IAppShell shell)
         : base(model)
@@ -108,9 +109,11 @@ public sealed partial class FlowViewModel : ModelViewModel
         this.browser = browser;
         this.updater = updater;
         this.shell = shell;
+        CheckForUpdates = updater.AutomaticChecksByDefault;
         sizes = new Dictionary<string, FolderSize>(Style.Comparer);
         Bundles = FolderBundles.All.Select(bundle => new BundleChoice(new BundleItem(bundle, new FolderSelection(known, Style, bundle).Paths))).ToList();
         ChooseBundle(Bundles[1]);
+        ReadSaveKeyOnEntry();
     }
 
     public static IReadOnlyList<string> RetentionLabels =>
@@ -171,7 +174,7 @@ public sealed partial class FlowViewModel : ModelViewModel
         ? StepsFor([Text.CommonFolders, Text.FlowStepReady], OnboardingIndex)
         : StepsFor([Text.FlowSignInTitle, Text.FlowStepSaveKey, Text.CommonConfirm], KeyStep is RecoveryKeyStep.Save ? 1 : 2);
 
-    public string SaveKey => IsSaveStep ? Model.RecoveryKey() ?? string.Empty : string.Empty;
+    public string SaveKey => IsSaveStep ? shownSaveKey ?? string.Empty : string.Empty;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveContinueCommand))]
@@ -287,7 +290,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     public partial bool OpenAtLogin { get; set; } = true;
 
     [ObservableProperty]
-    public partial bool CheckForUpdates { get; set; } = true;
+    public partial bool CheckForUpdates { get; set; }
 
     public bool UpdatesAvailable => updater.IsAvailable;
 
@@ -330,16 +333,33 @@ public sealed partial class FlowViewModel : ModelViewModel
         return true;
     }
 
-    protected override void OnModelChanged()
+    private void ReadSaveKeyOnEntry()
     {
-        var key = IsSaveStep ? Model.RecoveryKey() : null;
-        if (key is not null && key != shownSaveKey)
+        if (!IsSaveStep)
+        {
+            saveKeyReadFor = null;
+            return;
+        }
+
+        if (ReferenceEquals(saveKeyReadFor, KeyStep)) return;
+        var key = Model.RecoveryKey();
+        if (key is not null)
+        {
+            saveKeyReadFor = KeyStep;
+        }
+
+        if (key != shownSaveKey)
         {
             shownSaveKey = key;
             Saved = false;
             ConfirmDraft = string.Empty;
             EntryDraft = string.Empty;
         }
+    }
+
+    protected override void OnModelChanged()
+    {
+        ReadSaveKeyOnEntry();
 
         if (IsFoldersStep && sizing is null)
         {
@@ -536,10 +556,18 @@ public sealed partial class FlowViewModel : ModelViewModel
     [RelayCommand]
     private async Task ChooseOtherFoldersAsync()
     {
-        var path = await pickers.PickFolderAsync();
-        if (path is null || chosenFolders.Contains(path, Style.Comparer)) return;
-        chosenFolders.Add(path);
-        MeasureFolders();
+        var added = false;
+        foreach (var path in await pickers.PickFoldersAsync())
+        {
+            if (chosenFolders.Contains(path, Style.Comparer)) continue;
+            chosenFolders.Add(path);
+            added = true;
+        }
+
+        if (added)
+        {
+            MeasureFolders();
+        }
     }
 
     [RelayCommand]
@@ -578,7 +606,8 @@ public sealed partial class FlowViewModel : ModelViewModel
                 Text.FlowDeleteOldSnapshotsTitle,
                 string.Format(CultureInfo.CurrentCulture, Text.FlowDeleteOldSnapshotsBody, retention.Summary),
                 Text.SettingsDeleteOldSnapshotsButton,
-                Text.CommonCancel);
+                Text.CommonCancel,
+                ConfirmKind.Destructive);
             if (!confirmed) return;
         }
 

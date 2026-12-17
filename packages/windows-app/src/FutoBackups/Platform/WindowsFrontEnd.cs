@@ -14,7 +14,7 @@ namespace FutoBackups.Platform;
 
 public sealed class WindowsDialogs : IDialogs
 {
-    public Task<bool> ConfirmAsync(string title, string body, string confirm, string cancel) => DialogHost.ConfirmAsync(title, body, confirm, cancel);
+    public Task<bool> ConfirmAsync(string title, string body, string confirm, string cancel, ConfirmKind kind = ConfirmKind.Normal) => DialogHost.ConfirmAsync(title, body, confirm, cancel);
 
     public Task ShowWarningsAsync(BackupWarnings warnings) => DialogHost.ShowAsync(new WarningsDialog(warnings));
 
@@ -47,6 +47,9 @@ public sealed class WindowsPickers(IKnownFolders known) : IPickers
             { } folder => known.PathOf(folder),
         });
 
+    public async Task<IReadOnlyList<string>> PickFoldersAsync(string? commitText = null, StandardFolder? startIn = null) =>
+        await PickFolderAsync(commitText, startIn) is { } path ? [path] : [];
+
     public Task<string?> PickFileAsync() => Pickers.PickFileAsync(App.Window!);
 
     public Task<string?> PickSaveFileAsync(string suggestedName, string typeName, string extension) => Pickers.PickSaveFileAsync(App.Window!, suggestedName, typeName, extension);
@@ -59,6 +62,8 @@ public sealed class WindowsFiles : IFileReveal, IClipboard
     public Task RevealAsync(string path) => FileExplorer.RevealAsync(path);
 
     public bool Copy(string text) => FileExplorer.Copy(text);
+
+    public bool CopySecret(string text) => FileExplorer.Copy(text);
 }
 
 public sealed class WindowsBrowser : IBrowser

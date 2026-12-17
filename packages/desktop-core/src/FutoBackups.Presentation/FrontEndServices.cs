@@ -13,9 +13,15 @@ public enum DialogButton
     Primary,
 }
 
+public enum ConfirmKind
+{
+    Normal,
+    Destructive,
+}
+
 public interface IDialogs
 {
-    Task<bool> ConfirmAsync(string title, string body, string confirm, string cancel);
+    Task<bool> ConfirmAsync(string title, string body, string confirm, string cancel, ConfirmKind kind = ConfirmKind.Normal);
 
     Task ShowWarningsAsync(BackupWarnings warnings);
 
@@ -38,6 +44,8 @@ public interface IPickers
 {
     Task<string?> PickFolderAsync(string? commitText = null, StandardFolder? startIn = null);
 
+    Task<IReadOnlyList<string>> PickFoldersAsync(string? commitText = null, StandardFolder? startIn = null);
+
     Task<string?> PickFileAsync();
 
     Task<string?> PickSaveFileAsync(string suggestedName, string typeName, string extension);
@@ -46,6 +54,18 @@ public interface IPickers
 public interface IClipboard
 {
     bool Copy(string text);
+
+    bool CopySecret(string text);
+}
+
+public interface IKeyPrinter
+{
+    Task<bool> PrintAsync(string title, IReadOnlyList<string> lines, string footer);
+}
+
+public interface IKeyFiles
+{
+    Task WriteSecretAsync(string path, string text);
 }
 
 public interface IBrowser
@@ -67,6 +87,8 @@ public interface IUpdater : INotifyPropertyChanged
     bool IsChecking { get; }
 
     string? ReadyVersion { get; }
+
+    bool AutomaticChecksByDefault { get; }
 
     Task CheckNowAsync();
 }
