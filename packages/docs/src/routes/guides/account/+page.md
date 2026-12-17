@@ -41,7 +41,7 @@ Connections appear on their own when you connect a machine. A Mac or PC is named
 
 You pay for the storage you actually use, and there is no quota. **Current Usage** on the dashboard shows whether your storage is charged yet: until when it is free or, once it is charged, your estimated bill for the current period, including usage carried over from earlier periods.
 
-Usage is measured per day. For each day (midnight to midnight UTC) we take the most storage you had at any point that day, then average those daily figures over the billing period. Storage you add and delete within a day counts once at its peak, and deleting backups lowers your bill from the next day on.
+Usage is measured per day. For each day (midnight to midnight UTC) we take the most storage you had at any point that day and bill that day as 1/30.4375 of a month (an average month, 365.25 / 12 days), then add the days up for the billing period. Storage you add and delete within a day counts once at its peak, and deleting backups lowers your bill from the next day on.
 
 One detail worth knowing: for the standalone app, each stored object counts as at least 1 MB. Immich backups are counted at their real size. Very small files therefore look larger in the billed figure than they are on disk.
 
