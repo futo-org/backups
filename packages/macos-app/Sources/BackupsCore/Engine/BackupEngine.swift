@@ -1,13 +1,73 @@
 import Foundation
 
 public actor BackupEngine {
-  struct Session {
+  struct Session: Sendable {
     var proxy: (any ResticProxyHandle)?
     var context: ResticContext
 
     func stop() async {
       await proxy?.stop()
     }
+  }
+
+  struct BackupLane: Sendable {
+    let destination: Destination
+    let repositoryId: String
+    let throttle: Throttle
+    var api: (any YuccaRepositoryAPI)?
+    var session: Session?
+    var result: ResticResult?
+    var interruption: (any Error)?
+    var summary: BackupSummary?
+    var lastError: String?
+    var status: BackupStatus = .failed
+    var message: String?
+    var failureDetail: String?
+    var caughtFailure: (any Error)?
+    var warnings: BackupWarnings?
+    var snapshotFailure: DiskSnapshotError?
+
+    init(destination: Destination, repositoryId: String, throttle: Throttle) {
+      self.destination = destination
+      self.repositoryId = repositoryId
+      self.throttle = throttle
+    }
+
+    var isReady: Bool { session != nil }
+
+    var keptWarnings: BackupWarnings? {
+      status == .warn ? warnings.flatMap { $0.total > 0 ? $0 : nil } : nil
+    }
+  }
+
+  struct RunTelemetry {
+    let api: any YuccaRepositoryAPI
+    let repositoryId: String
+
+    init?(_ lane: BackupLane) {
+      guard let api = lane.api else { return nil }
+      self.api = api
+      repositoryId = lane.repositoryId
+    }
+  }
+
+  struct BackupSource: Sendable {
+    var paths: [String]
+    var excludes: [String]
+    var currentDirectory: String?
+    var tags: [String] = []
+    var snapshotMounts: [String] = []
+  }
+
+  final class SnapshotHold {
+    var snapshot: DiskSnapshot?
+    var mountPoint: URL?
+    var journal: URL?
+    var lock: SnapshotLock?
+    var mounted = false
+    var cleanedUp = false
+
+    var isPending: Bool { snapshot != nil && !cleanedUp }
   }
 
   private struct SnapshotRemoval {
@@ -95,19 +155,21 @@ public actor BackupEngine {
     try environment.secrets.set(key, for: .masterKey)
   }
 
-  public func setUpRepository(config: AppConfig, offeringExisting: Bool) async throws -> RepositorySetup {
-    if offeringExisting, config.repositoryId == nil {
-      let existing = try await macRepositories(config: config)
+  public func setUpRepository(
+    config: AppConfig, destination: Destination = .futo, offeringExisting: Bool
+  ) async throws -> RepositorySetup {
+    if offeringExisting, config.repositoryId(for: destination) == nil {
+      let existing = try await macRepositories(config: config, destination: destination)
       if !existing.isEmpty, let masterKey = try storedMasterKey() {
         return .chooseExisting(existing, masterKey: masterKey)
       }
       try Task.checkCancellation()
     }
-    return .ready(repositoryId: try await ensureRepository(config: config))
+    return .ready(repositoryId: try await ensureRepository(config: config, destination: destination))
   }
 
   public func reportSchedule(config: AppConfig, timeZone: TimeZone) async {
-    guard !config.usesS3Storage, let repositoryId = config.repositoryId, let token = try? accessToken() else {
+    guard config.usesFuto, let repositoryId = config.repositoryId, let token = try? accessToken() else {
       return
     }
     desiredSchedule = ReportedSchedule(
@@ -133,21 +195,21 @@ public actor BackupEngine {
     } catch {}
   }
 
-  public func ensureRepository(config: AppConfig) async throws -> String {
+  public func ensureRepository(config: AppConfig, destination: Destination = .futo) async throws -> String {
     if running {
       throw EngineError.busy
     }
     running = true
     defer { running = false }
-    if let repositoryId = config.repositoryId {
+    if let repositoryId = config.repositoryId(for: destination) {
       return repositoryId
     }
-    let token = try accessToken(for: config)
-    let api = try await repositoryAPI(config: config, token: token)
+    let token = try accessToken(for: destination)
+    let api = try await repositoryAPI(destination: destination, config: config, token: token)
     let masterKey = try requireMasterKey()
-    let createdId = try await createRepositoryId(config: config, api: api)
+    let createdId = try await createRepositoryId(destination: destination, config: config, api: api)
     let session = try await startSession(
-      config: config, repositoryId: createdId, masterKey: masterKey, token: token)
+      config: config, destination: destination, repositoryId: createdId, masterKey: masterKey, token: token)
     let result: ResticResult
     do {
       result = try await environment.restic.run(ResticCommand.initialize(session.context), onLine: { _ in })
@@ -161,8 +223,8 @@ public actor BackupEngine {
         code: result.exitCode,
         message: ResticOutput.errorMessage(stderr: result.stderr, exitCode: result.exitCode))
     }
-    if let storage = config.s3Storage {
-      try await S3Repositories(client: try s3Client(storage)).writeMetadata(
+    if destination == .s3 {
+      try await S3Repositories(client: try s3Client(requireS3Storage(config))).writeMetadata(
         repositoryId: createdId, name: config.host, connectionType: Self.connectionType)
     }
     await report(
@@ -170,383 +232,444 @@ public actor BackupEngine {
     return createdId
   }
 
-  private func createRepositoryId(config: AppConfig, api: (any YuccaRepositoryAPI)?) async throws -> String {
-    guard config.s3Storage == nil else { return environment.newRepositoryId() }
+  private func createRepositoryId(
+    destination: Destination, config: AppConfig, api: (any YuccaRepositoryAPI)?
+  ) async throws -> String {
+    guard destination == .futo else { return environment.newRepositoryId() }
     guard let api else { throw EngineError.notLoggedIn }
     return try await api.createRepository(name: config.host).id
   }
 
-  public func backup(config: AppConfig, onActivity: @escaping @Sendable (EngineActivity) -> Void) async throws
-    -> RunRecord
-  {
+  public func backup(
+    config: AppConfig, destinations: [Destination], onActivity: @escaping @Sendable (EngineActivity) -> Void
+  ) async throws -> BackupRun {
     if running {
       throw EngineError.busy
     }
-    guard let repositoryId = config.repositoryId else {
+    let targets = try destinations.sorted().map { destination in
+      guard let repositoryId = config.repositoryId(for: destination) else { throw EngineError.noRepository }
+      return (destination: destination, repositoryId: repositoryId)
+    }
+    guard !targets.isEmpty else {
       throw EngineError.noRepository
     }
     guard !config.folders.isEmpty else {
       throw EngineError.noFolders
     }
-    let token = try accessToken(for: config)
+    let token = destinations.contains(.futo) ? try accessToken() : nil
     let masterKey = try requireMasterKey()
     running = true
     defer { running = false }
     let startedAt = environment.now()
     let startedElapsed = environment.elapsedNow()
     onActivity(.preparing)
-    var status: BackupStatus = .failed
-    var message: String?
-    var failureDetail: String?
-    var caughtFailure: (any Error)?
-    var summary: BackupSummary?
-    var snapshotMounted = false
-    var snapshotFailure: DiskSnapshotError?
-    var api: (any YuccaRepositoryAPI)?
+    let progress = RunProgress(destinations: targets.map(\.destination), onActivity: onActivity)
+    let throttle = config.throttle.shared(by: targets.count)
+    var lanes = await eachLane(
+      targets.map { BackupLane(destination: $0.destination, repositoryId: $0.repositoryId, throttle: throttle) }
+    ) { lane in
+      await self.prepare(lane, config: config, token: token, masterKey: masterKey)
+    }
     var cloudOnlyScan: Task<CloudOnlySkip?, Never>?
-    var warnings: BackupWarnings?
     let cloudOnlyScanFinished = OnceFlag()
     var everyFolderCloudOnly = false
-    do {
-      let madeAPI = try await repositoryAPI(config: config, token: token)
-      api = madeAPI
-      await report(
-        madeAPI, config: config, "Running backup", ["repositoryId": .string(repositoryId)])
-      if let madeAPI {
-        outbox.enqueue {
-          try? await madeAPI.submitBackupStart(repositoryId: repositoryId)
-        }
+    var snapshotMounted = false
+    if lanes.contains(where: \.isReady) {
+      let telemetry = lanes.lazy.filter(\.isReady).compactMap(RunTelemetry.init).first
+      let scanner = environment.cloudOnlyScanner
+      let folders = config.folders.filter { !scanner.isCloudOnly($0) }
+      cloudOnlyScan = Task.detached(priority: environment.cloudOnlyScanPriority) {
+        let result = await scanner.scan(folders: config.folders, excludes: config.excludes)
+        cloudOnlyScanFinished.set()
+        return result
       }
-      let session = try await startSession(
-        config: config, repositoryId: repositoryId, masterKey: masterKey, token: token)
+      let hold = SnapshotHold()
       do {
-        _ = try await runRestic(ResticCommand.unlock(session.context), interrupting: session.proxy)
-        try Task.checkCancellation()
-        let scanner = environment.cloudOnlyScanner
-        let folders = config.folders.filter { !scanner.isCloudOnly($0) }
-        let scanFinished = cloudOnlyScanFinished
-        cloudOnlyScan = Task.detached(priority: environment.cloudOnlyScanPriority) {
-          let result = await scanner.scan(folders: config.folders, excludes: config.excludes)
-          scanFinished.set()
-          return result
-        }
         guard !folders.isEmpty else {
           everyFolderCloudOnly = true
           throw CloudOnlyError.everyFolderIsCloudOnly
         }
-        let relatives = folders.map { environment.dataVolumePath($0) }
-        let snapshotMode = config.usesDiskSnapshots && relatives.contains { $0 != nil }
-        var createdSnapshot: DiskSnapshot?
-        var snapshotMountPoint: URL?
-        var snapshotJournal: URL?
-        var snapshotLock: SnapshotLock?
-        var mounted = false
-        var snapshotCleanedUp = false
-        var backupPaths = folders
-        var backupExcludes = config.excludes
-        var backupCurrentDirectory: String?
-        var backupTags: [String] = []
-        func runSnapshotCleanup() async {
-          guard !snapshotCleanedUp, let createdSnapshot, let snapshotMountPoint, let snapshotJournal
-          else { return }
-          snapshotCleanedUp = true
-          let removal = await Task {
-            await self.removeSnapshot(createdSnapshot, mountPoint: snapshotMountPoint)
-          }.value
-          if removal.deleted {
-            do {
-              try writeJournal(
-                readJournal(snapshotJournal).filter { $0 != createdSnapshot }, to: snapshotJournal)
-            } catch {
-              await report(
-                madeAPI, config: config, "Failed to remove disk snapshot",
-                [
-                  "repositoryId": .string(repositoryId),
-                  "error": .string(
-                    (error as? DiskSnapshotError)?.telemetryCode ?? String(describing: type(of: error))),
-                ])
-            }
-          }
-          if let error = removal.error {
-            await report(
-              madeAPI, config: config, "Failed to remove disk snapshot",
-              ["repositoryId": .string(repositoryId), "error": .string(error.telemetryCode)])
-          }
-          snapshotLock?.release()
-          snapshotLock = nil
+        let source = try await prepareSource(config: config, folders: folders, hold: hold, telemetry: telemetry)
+        lanes = await eachLane(lanes) { lane in
+          await self.backUp(lane, source: source, config: config, onActivity: progress.reporter(for: lane.destination))
         }
-        if snapshotMode {
-          do {
-            guard let snapshotDirectory = environment.snapshotDirectory else {
-              throw DiskSnapshotError.unavailable
-            }
-            await staleCleanupTask?.value
-            let mountPoint = snapshotDirectory.appendingPathComponent("Volume")
-            let journal = snapshotDirectory.appendingPathComponent("pending.json")
-            let lockFile = snapshotDirectory.appendingPathComponent("lock")
-            snapshotMountPoint = mountPoint
-            snapshotJournal = journal
-            try? FileManager.default.createDirectory(
-              at: snapshotDirectory,
-              withIntermediateDirectories: true,
-              attributes: [.posixPermissions: 0o700]
-            )
-            try? FileManager.default.setAttributes(
-              [.posixPermissions: 0o700], ofItemAtPath: snapshotDirectory.path)
-            guard let lock = SnapshotLock.acquire(at: lockFile) else {
-              throw DiskSnapshotError.createFailed("another backup is using disk snapshots")
-            }
-            snapshotLock = lock
-            let staleErrors = await Task {
-              await self.cleanUpStaleSnapshots(directory: snapshotDirectory)
-            }.value
-            for error in staleErrors {
-              await report(
-                madeAPI, config: config, "Failed to remove disk snapshot",
-                ["repositoryId": .string(repositoryId), "error": .string(error.telemetryCode)])
-            }
-            let pending = try readJournal(journal)
-            let snapshot = try await Task {
-              try await self.environment.diskSnapshots.create()
-            }.value
-            createdSnapshot = snapshot
-            do {
-              try writeJournal(pending + [snapshot], to: journal)
-            } catch {
-              throw DiskSnapshotError.createFailed("could not record the snapshot")
-            }
-            try Task.checkCancellation()
-            do {
-              try await Task {
-                try await self.environment.diskSnapshots.mount(snapshot, at: mountPoint)
-              }.value
-            } catch {
-              mounted = environment.diskSnapshots.mountedSnapshotName(at: mountPoint) == snapshot.name
-              throw error
-            }
-            mounted = environment.diskSnapshots.mountedSnapshotName(at: mountPoint) == snapshot.name
-            if !mounted {
-              throw DiskSnapshotError.mountFailed("the snapshot is not mounted")
-            }
-            snapshotMounted = true
-            backupTags = ["disk-snapshot"]
-            try Task.checkCancellation()
-            var snapshotPaths: [String] = []
-            for index in folders.indices {
-              snapshotPaths.append(relatives[index] ?? folders[index])
-            }
-            backupPaths = snapshotPaths
-            let resolvedMount = DataVolume.resolvedPath(mountPoint.path)
-            for exclude in config.excludes {
-              if let relative = DataVolume.snapshotRelativePath(exclude) {
-                backupExcludes.append(relative == "." ? resolvedMount : resolvedMount + "/" + relative)
-              }
-            }
-            backupCurrentDirectory = resolvedMount
-          } catch {
-            await runSnapshotCleanup()
-            snapshotLock?.release()
-            snapshotLock = nil
-            snapshotFailure = error as? DiskSnapshotError
-            if !(error is CancellationError) {
-              await report(
-                madeAPI, config: config, "Failed to create disk snapshot",
-                [
-                  "repositoryId": .string(repositoryId),
-                  "error": .string(
-                    (error as? DiskSnapshotError)?.telemetryCode
-                      ?? String(describing: type(of: error))),
-                ])
-            }
-            throw error
-          }
-        }
-        let output = BackupOutput()
-        let result: ResticResult
-        do {
-          result = try await runBackupCommand(
-            ResticCommand.backup(
-              session.context, paths: backupPaths, excludes: backupExcludes, host: config.host,
-              currentDirectory: backupCurrentDirectory, tags: backupTags),
-            proxy: session.proxy, throttle: config.throttle, output: output, onActivity: onActivity)
-        } catch {
-          await runSnapshotCleanup()
-          snapshotLock?.release()
-          snapshotLock = nil
-          throw error
-        }
-        if createdSnapshot != nil, !snapshotCleanedUp {
+        if hold.isPending, lanes.contains(where: { $0.result != nil }) {
           onActivity(.finishing(.removingDiskSnapshot))
         }
-        await runSnapshotCleanup()
-        snapshotLock?.release()
-        snapshotLock = nil
-        summary = output.summary
-        let lastError = output.lastError
-        if result.exitCode == ResticExitCode.success {
-          status = .complete
-        } else if result.exitCode == ResticExitCode.couldNotReadSource {
-          status = .warn
-          let snapshotMounts = [backupCurrentDirectory, snapshotMountPoint?.path].compactMap { $0 }
-          let collected = BackupWarnings.collect(stderr: result.stderr, snapshotMounts: snapshotMounts)
-          warnings = collected
-          message =
-            collected.summary
-            ?? BackupWarnings.livePaths(
-              in: ResticOutput.lastItemError(stderr: result.stderr) ?? lastError
-                ?? ResticOutput.errorMessage(stderr: result.stderr, exitCode: result.exitCode),
-              snapshotMounts: snapshotMounts)
-        } else {
-          status = .failed
-          let detail = ResticOutput.errorMessage(stderr: result.stderr, exitCode: result.exitCode)
-          message = ErrorMessage.resticText(detail, server: config.storageDisplayName)
-          failureDetail = detail
-        }
-        var pruneInterrupted = false
-        let retention = config.snapshotRetention
-        let forgetInvocation = ResticCommand.forget(session.context, host: config.host, retention: retention)
-        if status == .complete, case .policy = retention, forgetInvocation == nil {
-          message = "FUTO Backups kept the old snapshots because the snapshot retention setting is not valid"
-          await report(
-            madeAPI, config: config, "Skipped repository prune",
-            ["repositoryId": .string(repositoryId), "error": .string("invalid retention policy")])
-        }
-        if status == .complete, let forgetInvocation {
-          onActivity(.pruning)
-          await report(
-            madeAPI, config: config, "Running repository prune",
-            [
-              "repositoryId": .string(repositoryId),
-              "retentionPolicy": .string(retention.telemetryValue),
-            ])
-          var pruneError: String?
-          do {
-            let forget = try await runRestic(forgetInvocation, interrupting: session.proxy)
-            if forget.exitCode != ResticExitCode.success {
-              let detail = ResticOutput.errorMessage(
-                stderr: forget.stderr, exitCode: forget.exitCode)
-              pruneError = detail
-              message = "Could not delete old snapshots: " + detail
-            }
-          } catch is CancellationError {
-            pruneInterrupted = true
-            pruneError = "cancelled"
-            message = "Deleting old snapshots stopped early"
-          } catch {
-            pruneError = String(describing: error)
-            message = "Could not delete old snapshots: \(error.localizedDescription)"
-          }
-          if let pruneError {
-            await report(
-              madeAPI, config: config, "Finished repository prune",
-              ["repositoryId": .string(repositoryId), "error": .string(pruneError)])
-          } else {
-            await report(
-              madeAPI, config: config, "Finished repository prune",
-              ["repositoryId": .string(repositoryId)])
-          }
-        }
-        if (status == .complete || status == .warn) && !pruneInterrupted {
-          var totalSize: Int64?
-          var statsError: String?
-          do {
-            let stats = try await runRestic(
-              ResticCommand.stats(session.context), interrupting: session.proxy)
-            if stats.exitCode == ResticExitCode.success {
-              do {
-                totalSize = try ResticOutput.parseStatsTotalSize(stats.stdout)
-              } catch {
-                statsError = String(describing: error)
-              }
-            } else {
-              statsError = ResticOutput.errorMessage(
-                stderr: stats.stderr, exitCode: stats.exitCode)
-            }
-          } catch {
-            if !(error is CancellationError) {
-              statsError = String(describing: error)
-            }
-          }
-          if let statsError {
-            await report(
-              madeAPI, config: config, "Failed to read repository stats",
-              ["repositoryId": .string(repositoryId), "error": .string(statsError)])
-          }
-          if let totalSize, let madeAPI {
-            outbox.enqueue {
-              try? await madeAPI.submitRepositorySize(
-                repositoryId: repositoryId, sizeBytes: totalSize)
-            }
-          }
+        await removeSnapshot(hold, config: config, telemetry: telemetry)
+        lanes = await eachLane(lanes) { lane in
+          await self.finish(lane, source: source, config: config, onActivity: onActivity)
         }
       } catch {
-        await session.stop()
-        throw error
-      }
-      await session.stop()
-    } catch {
-      if error is CancellationError || (Task.isCancelled && ErrorMessage.isCancellation(error)) {
-        status = .cancelled
-      } else {
-        status = .failed
-        message =
-          ErrorMessage.text(for: error, server: config.storageDisplayName)
-          ?? ConnectionFailure.unreachable.message(server: config.storageDisplayName)
-        failureDetail = String(describing: error)
-        caughtFailure = error
-      }
-    }
-    var cloudOnlySkipped: CloudOnlySkip?
-    if let cloudOnlyScan {
-      if status == .complete || status == .warn || everyFolderCloudOnly {
-        if !cloudOnlyScanFinished.isSet {
-          onActivity(.finishing(.checkingCloudOnlyFiles))
+        let snapshotFailure = error as? DiskSnapshotError
+        lanes = await eachLane(lanes) { lane in
+          guard lane.isReady else { return lane }
+          var failed = await self.failed(lane, error, config: config)
+          failed.snapshotFailure = snapshotFailure
+          return failed
         }
-        cloudOnlySkipped = await withTaskCancellationHandler {
-          await cloudOnlyScan.value
-        } onCancel: {
-          cloudOnlyScan.cancel()
-        }
-      } else {
-        cloudOnlyScan.cancel()
       }
+      snapshotMounted = hold.mounted
     }
+    let scanned = await cloudOnlySkips(
+      cloudOnlyScan, finished: cloudOnlyScanFinished, onActivity: onActivity,
+      awaited: everyFolderCloudOnly || lanes.contains { $0.status == .complete || $0.status == .warn })
     let finishedAt = environment.now()
     let durationMs = Int(startedElapsed.duration(to: environment.elapsedNow()) / .milliseconds(1))
-    let endStatus = status
-    let endMessage = (status == .failed || status == .warn) ? message : nil
-    let keptWarnings = status == .warn ? warnings.flatMap { $0.total > 0 ? $0 : nil } : nil
-    if let endAPI = api {
-      outbox.enqueue {
-        try? await endAPI.submitBackupEnd(
-          repositoryId: repositoryId, status: endStatus, durationMs: durationMs)
-      }
-      var data: [String: TelemetryValue] = [
-        "repositoryId": .string(repositoryId),
-        "lastBackupStatus": .string(endStatus.rawValue),
-        "durationMs": .int(Int64(durationMs)),
-        "diskSnapshot": .bool(snapshotMounted),
-      ]
-      if let cloudOnlySkipped {
-        data["cloudOnlyFiles"] = .int(Int64(cloudOnlySkipped.count))
-        data["cloudOnlySize"] = .string(cloudOnlySkipped.telemetrySizeBucket)
-      }
-      if let keptWarnings {
-        data["warningCount"] = .int(Int64(keptWarnings.total))
-      }
-      if let snapshotFailure {
-        data["error"] = .string("disk snapshot: \(snapshotFailure.telemetryCode)")
-      } else if let endMessage {
-        data["error"] = .string(failureDetail ?? endMessage)
-      }
-      await report(endAPI, config: config, "Backup finished", data)
-    } else if let caughtFailure {
-      environment.logUnreportedFailure(caughtFailure)
+    var records: [Destination: RunRecord] = [:]
+    for lane in lanes {
+      let succeeded = lane.status == .complete || lane.status == .warn
+      let cloudOnlySkipped = succeeded || everyFolderCloudOnly ? scanned : nil
+      await reportEnd(
+        lane, config: config, durationMs: durationMs, snapshotMounted: snapshotMounted,
+        cloudOnlySkipped: cloudOnlySkipped)
+      records[lane.destination] = RunRecord(
+        startedAt: startedAt, finishedAt: finishedAt, status: lane.status, snapshotId: lane.summary?.snapshotId,
+        filesNew: lane.summary?.filesNew, dataAdded: lane.summary?.dataAdded, message: lane.message,
+        cloudOnlySkipped: cloudOnlySkipped.flatMap { $0.count > 0 ? $0 : nil }, warnings: lane.keptWarnings)
     }
-    return RunRecord(
-      startedAt: startedAt, finishedAt: finishedAt, status: status, snapshotId: summary?.snapshotId,
-      filesNew: summary?.filesNew, dataAdded: summary?.dataAdded, message: message,
-      cloudOnlySkipped: cloudOnlySkipped.flatMap { $0.count > 0 ? $0 : nil }, warnings: keptWarnings)
+    return BackupRun(records: records)
+  }
+
+  private func eachLane(
+    _ lanes: [BackupLane], _ body: @escaping @Sendable (BackupLane) async -> BackupLane
+  ) async -> [BackupLane] {
+    await withTaskGroup(of: (Int, BackupLane).self) { group in
+      for (index, lane) in lanes.enumerated() {
+        group.addTask { (index, await body(lane)) }
+      }
+      var updated = lanes
+      for await (index, lane) in group {
+        updated[index] = lane
+      }
+      return updated
+    }
+  }
+
+  private func prepare(_ lane: BackupLane, config: AppConfig, token: String?, masterKey: String) async -> BackupLane {
+    var lane = lane
+    do {
+      let api = try await repositoryAPI(destination: lane.destination, config: config, token: token)
+      lane.api = api
+      let repositoryId = lane.repositoryId
+      await report(api, config: config, "Running backup", ["repositoryId": .string(repositoryId)])
+      if let api {
+        outbox.enqueue {
+          try? await api.submitBackupStart(repositoryId: repositoryId)
+        }
+      }
+      let session = try await startSession(
+        config: config, destination: lane.destination, repositoryId: repositoryId, masterKey: masterKey,
+        token: token, throttle: lane.throttle)
+      lane.session = session
+      _ = try await runRestic(ResticCommand.unlock(session.context), interrupting: session.proxy)
+      try Task.checkCancellation()
+    } catch {
+      return await failed(lane, error, config: config)
+    }
+    return lane
+  }
+
+  private func failed(_ lane: BackupLane, _ error: any Error, config: AppConfig) async -> BackupLane {
+    var lane = lane
+    await lane.session?.stop()
+    lane.session = nil
+    lane.result = nil
+    if error is CancellationError || (Task.isCancelled && ErrorMessage.isCancellation(error)) {
+      lane.status = .cancelled
+    } else {
+      let server = config.displayName(for: lane.destination)
+      lane.status = .failed
+      lane.message =
+        ErrorMessage.text(for: error, server: server) ?? ConnectionFailure.unreachable.message(server: server)
+      lane.failureDetail = String(describing: error)
+      lane.caughtFailure = error
+    }
+    return lane
+  }
+
+  private func prepareSource(
+    config: AppConfig, folders: [String], hold: SnapshotHold, telemetry: RunTelemetry?
+  ) async throws -> BackupSource {
+    let relatives = folders.map { environment.dataVolumePath($0) }
+    var source = BackupSource(paths: folders, excludes: config.excludes)
+    guard config.usesDiskSnapshots && relatives.contains(where: { $0 != nil }) else { return source }
+    do {
+      guard let snapshotDirectory = environment.snapshotDirectory else {
+        throw DiskSnapshotError.unavailable
+      }
+      await staleCleanupTask?.value
+      let mountPoint = snapshotDirectory.appendingPathComponent("Volume")
+      let journal = snapshotDirectory.appendingPathComponent("pending.json")
+      let lockFile = snapshotDirectory.appendingPathComponent("lock")
+      hold.mountPoint = mountPoint
+      hold.journal = journal
+      try? FileManager.default.createDirectory(
+        at: snapshotDirectory,
+        withIntermediateDirectories: true,
+        attributes: [.posixPermissions: 0o700]
+      )
+      try? FileManager.default.setAttributes(
+        [.posixPermissions: 0o700], ofItemAtPath: snapshotDirectory.path)
+      guard let lock = SnapshotLock.acquire(at: lockFile) else {
+        throw DiskSnapshotError.createFailed("another backup is using disk snapshots")
+      }
+      hold.lock = lock
+      let staleErrors = await Task {
+        await self.cleanUpStaleSnapshots(directory: snapshotDirectory)
+      }.value
+      for error in staleErrors {
+        await report(
+          telemetry, config: config, "Failed to remove disk snapshot", ["error": .string(error.telemetryCode)])
+      }
+      let pending = try readJournal(journal)
+      let snapshot = try await Task {
+        try await self.environment.diskSnapshots.create()
+      }.value
+      hold.snapshot = snapshot
+      do {
+        try writeJournal(pending + [snapshot], to: journal)
+      } catch {
+        throw DiskSnapshotError.createFailed("could not record the snapshot")
+      }
+      try Task.checkCancellation()
+      try await Task {
+        try await self.environment.diskSnapshots.mount(snapshot, at: mountPoint)
+      }.value
+      guard environment.diskSnapshots.mountedSnapshotName(at: mountPoint) == snapshot.name else {
+        throw DiskSnapshotError.mountFailed("the snapshot is not mounted")
+      }
+      hold.mounted = true
+      try Task.checkCancellation()
+      let resolvedMount = DataVolume.resolvedPath(mountPoint.path)
+      source.paths = folders.indices.map { relatives[$0] ?? folders[$0] }
+      for exclude in config.excludes {
+        if let relative = DataVolume.snapshotRelativePath(exclude) {
+          source.excludes.append(relative == "." ? resolvedMount : resolvedMount + "/" + relative)
+        }
+      }
+      source.currentDirectory = resolvedMount
+      source.tags = ["disk-snapshot"]
+      source.snapshotMounts = [resolvedMount, mountPoint.path]
+      return source
+    } catch {
+      await removeSnapshot(hold, config: config, telemetry: telemetry)
+      if !(error is CancellationError) {
+        await report(
+          telemetry, config: config, "Failed to create disk snapshot",
+          [
+            "error": .string(
+              (error as? DiskSnapshotError)?.telemetryCode ?? String(describing: type(of: error)))
+          ])
+      }
+      throw error
+    }
+  }
+
+  private func removeSnapshot(_ hold: SnapshotHold, config: AppConfig, telemetry: RunTelemetry?) async {
+    defer {
+      hold.lock?.release()
+      hold.lock = nil
+    }
+    guard hold.isPending, let snapshot = hold.snapshot, let mountPoint = hold.mountPoint, let journal = hold.journal
+    else { return }
+    hold.cleanedUp = true
+    let removal = await Task {
+      await self.removeSnapshot(snapshot, mountPoint: mountPoint)
+    }.value
+    if removal.deleted {
+      do {
+        try writeJournal(readJournal(journal).filter { $0 != snapshot }, to: journal)
+      } catch {
+        await report(
+          telemetry, config: config, "Failed to remove disk snapshot",
+          ["error": .string((error as? DiskSnapshotError)?.telemetryCode ?? String(describing: type(of: error)))])
+      }
+    }
+    if let error = removal.error {
+      await report(telemetry, config: config, "Failed to remove disk snapshot", ["error": .string(error.telemetryCode)])
+    }
+  }
+
+  private func backUp(
+    _ lane: BackupLane, source: BackupSource, config: AppConfig,
+    onActivity: @escaping @Sendable (EngineActivity) -> Void
+  ) async -> BackupLane {
+    guard let session = lane.session else { return lane }
+    var lane = lane
+    let output = BackupOutput()
+    do {
+      lane.result = try await runBackupCommand(
+        ResticCommand.backup(
+          session.context, paths: source.paths, excludes: source.excludes, host: config.host,
+          currentDirectory: source.currentDirectory, tags: source.tags),
+        proxy: session.proxy, throttle: lane.throttle, output: output, onActivity: onActivity)
+      lane.summary = output.summary
+      lane.lastError = output.lastError
+    } catch {
+      lane.interruption = error
+    }
+    return lane
+  }
+
+  private func finish(
+    _ lane: BackupLane, source: BackupSource, config: AppConfig,
+    onActivity: @escaping @Sendable (EngineActivity) -> Void
+  ) async -> BackupLane {
+    guard let session = lane.session else { return lane }
+    if let interruption = lane.interruption {
+      return await failed(lane, interruption, config: config)
+    }
+    guard let result = lane.result else { return lane }
+    var lane = lane
+    let api = lane.api
+    let repositoryId = lane.repositoryId
+    if result.exitCode == ResticExitCode.success {
+      lane.status = .complete
+    } else if result.exitCode == ResticExitCode.couldNotReadSource {
+      lane.status = .warn
+      let collected = BackupWarnings.collect(stderr: result.stderr, snapshotMounts: source.snapshotMounts)
+      lane.warnings = collected
+      lane.message =
+        collected.summary
+        ?? BackupWarnings.livePaths(
+          in: ResticOutput.lastItemError(stderr: result.stderr) ?? lane.lastError
+            ?? ResticOutput.errorMessage(stderr: result.stderr, exitCode: result.exitCode),
+          snapshotMounts: source.snapshotMounts)
+    } else {
+      lane.status = .failed
+      let detail = ResticOutput.errorMessage(stderr: result.stderr, exitCode: result.exitCode)
+      lane.message = ErrorMessage.resticText(detail, server: config.displayName(for: lane.destination))
+      lane.failureDetail = detail
+    }
+    var pruneInterrupted = false
+    let retention = config.snapshotRetention
+    let forgetInvocation = ResticCommand.forget(session.context, host: config.host, retention: retention)
+    if lane.status == .complete, case .policy = retention, forgetInvocation == nil {
+      lane.message = "FUTO Backups kept the old snapshots because the snapshot retention setting is not valid"
+      await report(
+        api, config: config, "Skipped repository prune",
+        ["repositoryId": .string(repositoryId), "error": .string("invalid retention policy")])
+    }
+    if lane.status == .complete, let forgetInvocation {
+      onActivity(.pruning)
+      await report(
+        api, config: config, "Running repository prune",
+        [
+          "repositoryId": .string(repositoryId),
+          "retentionPolicy": .string(retention.telemetryValue),
+        ])
+      var pruneError: String?
+      do {
+        let forget = try await runRestic(forgetInvocation, interrupting: session.proxy)
+        if forget.exitCode != ResticExitCode.success {
+          let detail = ResticOutput.errorMessage(stderr: forget.stderr, exitCode: forget.exitCode)
+          pruneError = detail
+          lane.message = "Could not delete old snapshots: " + detail
+        }
+      } catch is CancellationError {
+        pruneInterrupted = true
+        pruneError = "cancelled"
+        lane.message = "Deleting old snapshots stopped early"
+      } catch {
+        pruneError = String(describing: error)
+        lane.message = "Could not delete old snapshots: \(error.localizedDescription)"
+      }
+      if let pruneError {
+        await report(
+          api, config: config, "Finished repository prune",
+          ["repositoryId": .string(repositoryId), "error": .string(pruneError)])
+      } else {
+        await report(api, config: config, "Finished repository prune", ["repositoryId": .string(repositoryId)])
+      }
+    }
+    if (lane.status == .complete || lane.status == .warn) && !pruneInterrupted {
+      var totalSize: Int64?
+      var statsError: String?
+      do {
+        let stats = try await runRestic(ResticCommand.stats(session.context), interrupting: session.proxy)
+        if stats.exitCode == ResticExitCode.success {
+          do {
+            totalSize = try ResticOutput.parseStatsTotalSize(stats.stdout)
+          } catch {
+            statsError = String(describing: error)
+          }
+        } else {
+          statsError = ResticOutput.errorMessage(stderr: stats.stderr, exitCode: stats.exitCode)
+        }
+      } catch {
+        if !(error is CancellationError) {
+          statsError = String(describing: error)
+        }
+      }
+      if let statsError {
+        await report(
+          api, config: config, "Failed to read repository stats",
+          ["repositoryId": .string(repositoryId), "error": .string(statsError)])
+      }
+      if let totalSize, let api {
+        outbox.enqueue {
+          try? await api.submitRepositorySize(repositoryId: repositoryId, sizeBytes: totalSize)
+        }
+      }
+    }
+    await session.stop()
+    lane.session = nil
+    return lane
+  }
+
+  private func cloudOnlySkips(
+    _ scan: Task<CloudOnlySkip?, Never>?, finished: OnceFlag, onActivity: @Sendable (EngineActivity) -> Void,
+    awaited: Bool
+  ) async -> CloudOnlySkip? {
+    guard let scan else { return nil }
+    guard awaited else {
+      scan.cancel()
+      return nil
+    }
+    if !finished.isSet {
+      onActivity(.finishing(.checkingCloudOnlyFiles))
+    }
+    return await withTaskCancellationHandler {
+      await scan.value
+    } onCancel: {
+      scan.cancel()
+    }
+  }
+
+  private func reportEnd(
+    _ lane: BackupLane, config: AppConfig, durationMs: Int, snapshotMounted: Bool, cloudOnlySkipped: CloudOnlySkip?
+  ) async {
+    guard let api = lane.api else {
+      if let caughtFailure = lane.caughtFailure {
+        environment.logUnreportedFailure(caughtFailure)
+      }
+      return
+    }
+    let repositoryId = lane.repositoryId
+    let status = lane.status
+    outbox.enqueue {
+      try? await api.submitBackupEnd(repositoryId: repositoryId, status: status, durationMs: durationMs)
+    }
+    var data: [String: TelemetryValue] = [
+      "repositoryId": .string(repositoryId),
+      "lastBackupStatus": .string(status.rawValue),
+      "durationMs": .int(Int64(durationMs)),
+      "diskSnapshot": .bool(snapshotMounted),
+    ]
+    if let cloudOnlySkipped {
+      data["cloudOnlyFiles"] = .int(Int64(cloudOnlySkipped.count))
+      data["cloudOnlySize"] = .string(cloudOnlySkipped.telemetrySizeBucket)
+    }
+    if let keptWarnings = lane.keptWarnings {
+      data["warningCount"] = .int(Int64(keptWarnings.total))
+    }
+    if let snapshotFailure = lane.snapshotFailure {
+      data["error"] = .string("disk snapshot: \(snapshotFailure.telemetryCode)")
+    } else if status == .failed || status == .warn, let message = lane.message {
+      data["error"] = .string(lane.failureDetail ?? message)
+    }
+    await report(api, config: config, "Backup finished", data)
   }
 
   private func runBackupCommand(
@@ -743,14 +866,15 @@ public actor BackupEngine {
     return nil
   }
 
-  public func snapshots(config: AppConfig) async throws -> [Snapshot] {
-    guard let repositoryId = config.repositoryId else {
+  public func snapshots(config: AppConfig, destination: Destination = .futo) async throws -> [Snapshot] {
+    guard let repositoryId = config.repositoryId(for: destination) else {
       throw EngineError.noRepository
     }
-    let token = try accessToken(for: config)
+    let token = try accessToken(for: destination)
     let session = try await startSession(
-      config: config, repositoryId: repositoryId, masterKey: try requireMasterKey(), token: token)
-    let api = try await repositoryAPI(config: config, token: token)
+      config: config, destination: destination, repositoryId: repositoryId, masterKey: try requireMasterKey(),
+      token: token)
+    let api = try await repositoryAPI(destination: destination, config: config, token: token)
     let result: ResticResult
     do {
       result = try await environment.restic.run(ResticCommand.snapshots(session.context), onLine: { _ in })
@@ -781,14 +905,17 @@ public actor BackupEngine {
     }
   }
 
-  public func listDirectory(config: AppConfig, snapshotId: String, path: String) async throws -> [SnapshotEntry] {
-    guard let repositoryId = config.repositoryId else {
+  public func listDirectory(
+    config: AppConfig, destination: Destination = .futo, snapshotId: String, path: String
+  ) async throws -> [SnapshotEntry] {
+    guard let repositoryId = config.repositoryId(for: destination) else {
       throw EngineError.noRepository
     }
-    let token = try accessToken(for: config)
+    let token = try accessToken(for: destination)
     let session = try await startSession(
-      config: config, repositoryId: repositoryId, masterKey: try requireMasterKey(), token: token)
-    let api = try await repositoryAPI(config: config, token: token)
+      config: config, destination: destination, repositoryId: repositoryId, masterKey: try requireMasterKey(),
+      token: token)
+    let api = try await repositoryAPI(destination: destination, config: config, token: token)
     do {
       let result = try await runRestic(
         ResticCommand.ls(session.context, snapshotId: snapshotId, directory: path), interrupting: session.proxy)
@@ -815,10 +942,12 @@ public actor BackupEngine {
 
   @discardableResult
   public func restore(
-    config: AppConfig, snapshotId: String, items: [RestoreItem],
+    config: AppConfig, destination: Destination = .futo, snapshotId: String, items: [RestoreItem],
     onActivity: @escaping @Sendable (EngineActivity) -> Void
   ) async throws -> [URL] {
-    try await restoring(config: config, snapshotId: snapshotId, isEmpty: items.isEmpty) { session in
+    try await restoring(
+      config: config, destination: destination, snapshotId: snapshotId, isEmpty: items.isEmpty
+    ) { session in
       try await self.collectingRestored { restored in
         for (index, item) in items.enumerated() {
           let reporter = RestoreReporter(
@@ -833,11 +962,11 @@ public actor BackupEngine {
 
   @discardableResult
   public func restore(
-    config: AppConfig, snapshotId: String, selection: [SnapshotEntry], into target: URL,
-    onActivity: @escaping @Sendable (EngineActivity) -> Void
+    config: AppConfig, destination: Destination = .futo, snapshotId: String, selection: [SnapshotEntry],
+    into target: URL, onActivity: @escaping @Sendable (EngineActivity) -> Void
   ) async throws -> [URL] {
     try await restoring(
-      config: config, snapshotId: snapshotId, isEmpty: selection.isEmpty,
+      config: config, destination: destination, snapshotId: snapshotId, isEmpty: selection.isEmpty,
       extraData: ["itemCount": .int(Int64(selection.count))]
     ) { session in
       try await self.collectingRestored { restored in
@@ -873,26 +1002,26 @@ public actor BackupEngine {
   }
 
   private func restoring(
-    config: AppConfig, snapshotId: String, isEmpty: Bool,
+    config: AppConfig, destination: Destination, snapshotId: String, isEmpty: Bool,
     extraData: [String: TelemetryValue] = [:],
     _ body: (Session) async throws -> [URL]
   ) async throws -> [URL] {
     if running {
       throw EngineError.busy
     }
-    guard let repositoryId = config.repositoryId else {
+    guard let repositoryId = config.repositoryId(for: destination) else {
       throw EngineError.noRepository
     }
     guard !isEmpty else {
       throw EngineError.noFolders
     }
-    let token = try accessToken(for: config)
+    let token = try accessToken(for: destination)
     let masterKey = try requireMasterKey()
     running = true
     defer { running = false }
     let session = try await startSession(
-      config: config, repositoryId: repositoryId, masterKey: masterKey, token: token)
-    let api = try await repositoryAPI(config: config, token: token)
+      config: config, destination: destination, repositoryId: repositoryId, masterKey: masterKey, token: token)
+    let api = try await repositoryAPI(destination: destination, config: config, token: token)
     var restoreData: [String: TelemetryValue] = [
       "repositoryId": .string(repositoryId),
       "snapshotId": .string(snapshotId),
@@ -980,12 +1109,13 @@ public actor BackupEngine {
     }
   }
 
-  public func macRepositories(config: AppConfig) async throws -> [RemoteRepository] {
+  public func macRepositories(config: AppConfig, destination: Destination = .futo) async throws -> [RemoteRepository] {
     let repositories: [RemoteRepository]
-    if let storage = config.s3Storage {
-      repositories = try await S3Repositories(client: try s3Client(storage)).list()
-    } else {
+    switch destination {
+    case .futo:
       repositories = try await makeAPI(config: config, token: try accessToken()).listRepositories()
+    case .s3:
+      repositories = try await S3Repositories(client: try s3Client(requireS3Storage(config))).list()
     }
     return repositories.filter { $0.connectionType == Self.connectionType }.sorted { lhs, rhs in
       let lhsIsThisMac = lhs.name == config.host
@@ -1009,7 +1139,7 @@ public actor BackupEngine {
   }
 
   public func verifyMasterKey(
-    _ masterKey: String, config: AppConfig, repositoryId: String
+    _ masterKey: String, config: AppConfig, destination: Destination = .futo, repositoryId: String
   ) async throws -> Bool {
     if running {
       throw EngineError.busy
@@ -1017,11 +1147,11 @@ public actor BackupEngine {
     guard let normalized = RepositoryKeys.normalizedMasterKey(masterKey) else {
       throw RepositoryKeysError.invalidMasterKey
     }
-    let token = try accessToken(for: config)
+    let token = try accessToken(for: destination)
     running = true
     defer { running = false }
     let session = try await startSession(
-      config: config, repositoryId: repositoryId, masterKey: normalized, token: token)
+      config: config, destination: destination, repositoryId: repositoryId, masterKey: normalized, token: token)
     let result: ResticResult
     do {
       result = try await environment.restic.run(ResticCommand.catConfig(session.context), onLine: { _ in })
@@ -1043,21 +1173,25 @@ public actor BackupEngine {
   }
 
   public func unlockExistingRepository(
-    _ repositoryId: String, with key: ExistingBackupKey, config: AppConfig
+    _ repositoryId: String, with key: ExistingBackupKey, config: AppConfig, destination: Destination = .futo
   ) async throws -> ExistingBackupUnlock {
     switch key {
     case .stored(let stored):
-      guard try await verifyMasterKey(stored, config: config, repositoryId: repositoryId) else { return .needsKey }
+      guard
+        try await verifyMasterKey(stored, config: config, destination: destination, repositoryId: repositoryId)
+      else { return .needsKey }
       try importMasterKey(stored)
     case .entered(let entered):
-      guard try await verifyMasterKey(entered, config: config, repositoryId: repositoryId) else { return .wrongKey }
+      guard
+        try await verifyMasterKey(entered, config: config, destination: destination, repositoryId: repositoryId)
+      else { return .wrongKey }
       try importMasterKey(entered)
     }
     return .unlocked
   }
 
   public func checkStoredKey(
-    _ storedKey: String, against repositoryIds: [String], config: AppConfig,
+    _ storedKey: String, against repositoryIds: [String], config: AppConfig, destination: Destination = .futo,
     onCheck: @escaping @Sendable (String, StoredKeyCheck) async -> Void
   ) async {
     for repositoryId in repositoryIds {
@@ -1067,7 +1201,8 @@ public actor BackupEngine {
       let check: StoredKeyCheck
       do {
         check =
-          try await verifyMasterKey(storedKey, config: config, repositoryId: repositoryId) ? .opens : .doesNotOpen
+          try await verifyMasterKey(storedKey, config: config, destination: destination, repositoryId: repositoryId)
+          ? .opens : .doesNotOpen
       } catch {
         check = .unknown
       }
@@ -1085,8 +1220,8 @@ public actor BackupEngine {
     return token
   }
 
-  func accessToken(for config: AppConfig) throws -> String? {
-    config.usesS3Storage ? nil : try accessToken()
+  func accessToken(for destination: Destination) throws -> String? {
+    destination == .futo ? try accessToken() : nil
   }
 
   func makeAPI(config: AppConfig, token: String) async throws -> any YuccaRepositoryAPI {
@@ -1094,9 +1229,16 @@ public actor BackupEngine {
     return environment.makeAPI(server.apiRoot, token)
   }
 
-  func repositoryAPI(config: AppConfig, token: String?) async throws -> (any YuccaRepositoryAPI)? {
-    guard let token else { return nil }
+  func repositoryAPI(
+    destination: Destination, config: AppConfig, token: String?
+  ) async throws -> (any YuccaRepositoryAPI)? {
+    guard destination == .futo, let token else { return nil }
     return try await makeAPI(config: config, token: token)
+  }
+
+  func requireS3Storage(_ config: AppConfig) throws -> S3Storage {
+    guard let storage = config.s3Storage else { throw EngineError.noRepository }
+    return storage
   }
 
   func s3Client(_ storage: S3Storage) throws -> S3Client {
@@ -1118,7 +1260,7 @@ public actor BackupEngine {
     if running {
       throw EngineError.busy
     }
-    guard let storage = config.s3Storage, let repositoryId = config.repositoryId else {
+    guard let storage = config.s3Storage, let repositoryId = config.repositoryId(for: .s3) else {
       throw EngineError.noRepository
     }
     running = true
@@ -1140,6 +1282,15 @@ public actor BackupEngine {
     let server = try await environment.discover(url)
     serverCache[url] = server
     return server
+  }
+
+  private func report(
+    _ telemetry: RunTelemetry?, config: AppConfig, _ summary: String, _ data: [String: TelemetryValue]
+  ) async {
+    guard let telemetry else { return }
+    await report(
+      telemetry.api, config: config, summary,
+      data.merging(["repositoryId": .string(telemetry.repositoryId)]) { current, _ in current })
   }
 
   func report(
@@ -1173,20 +1324,23 @@ public actor BackupEngine {
   }
 
   func startSession(
-    config: AppConfig, repositoryId: String, masterKey: String, token: String?
+    config: AppConfig, destination: Destination, repositoryId: String, masterKey: String, token: String?,
+    throttle: Throttle? = nil
   ) async throws -> Session {
-    if let storage = config.s3Storage {
+    let throttle = throttle ?? config.throttle
+    if destination == .s3 {
       return Session(
         proxy: nil,
-        context: try await s3Context(config: config, storage: storage, repositoryId: repositoryId, masterKey: masterKey)
-      )
+        context: try await s3Context(
+          config: config, storage: try requireS3Storage(config), repositoryId: repositoryId, masterKey: masterKey,
+          throttle: throttle))
     }
     guard let token else {
       throw EngineError.notLoggedIn
     }
     let server = try await serverInfo(for: config.serverURL)
     let proxy = NetworkWatchedProxy(
-      try await environment.proxyLauncher.start(apiRoot: server.apiRoot, throttle: config.throttle),
+      try await environment.proxyLauncher.start(apiRoot: server.apiRoot, throttle: throttle),
       changes: environment.networkChanges())
     do {
       let context = ResticContext(
@@ -1210,7 +1364,7 @@ public actor BackupEngine {
   }
 
   private func s3Context(
-    config: AppConfig, storage: S3Storage, repositoryId: String, masterKey: String
+    config: AppConfig, storage: S3Storage, repositoryId: String, masterKey: String, throttle: Throttle
   ) async throws -> ResticContext {
     guard let secret = try environment.secrets.get(.s3SecretAccessKey) else {
       throw EngineError.missingStorageKey
@@ -1225,7 +1379,7 @@ public actor BackupEngine {
       readConcurrency: config.readConcurrency.map { max(1, $0) },
       backend: .s3(
         S3Access(accessKeyId: storage.accessKeyId, secretAccessKey: secret, region: storage.signingRegion)),
-      uploadLimitKiB: config.throttle.activeLimit(at: environment.now()).map { max(1, $0 / 1024) })
+      uploadLimitKiB: throttle.activeLimit(at: environment.now()).map { max(1, $0 / 1024) })
   }
 }
 
@@ -1257,6 +1411,45 @@ final class NetworkWatchedProxy: ResticProxyHandle {
   func stop() async {
     watcher.cancel()
     await proxy.stop()
+  }
+}
+
+final class RunProgress: @unchecked Sendable {
+  private let lock = NSLock()
+  private let destinations: [Destination]
+  private let onActivity: @Sendable (EngineActivity) -> Void
+  private var latest: [Destination: BackupProgress] = [:]
+  private var speed = UploadSpeed()
+
+  init(destinations: [Destination], onActivity: @escaping @Sendable (EngineActivity) -> Void) {
+    self.destinations = destinations
+    self.onActivity = onActivity
+  }
+
+  func reporter(for destination: Destination) -> @Sendable (EngineActivity) -> Void {
+    guard destinations.count > 1 else { return onActivity }
+    return { activity in self.receive(activity, from: destination) }
+  }
+
+  private func receive(_ activity: EngineActivity, from destination: Destination) {
+    guard case .backingUp(let progress, let speed, _) = activity else {
+      onActivity(activity)
+      return
+    }
+    let combined = lock.withLock { () -> EngineActivity? in
+      latest[destination] = progress
+      if destination == .futo || !destinations.contains(.futo) {
+        self.speed = speed
+      }
+      guard let slowest = latest.values.min(by: { $0.percentDone < $1.percentDone }) else { return nil }
+      let each = destinations.compactMap { destination in
+        latest[destination].map { DestinationProgress(destination: destination, percentDone: $0.percentDone) }
+      }
+      return .backingUp(slowest, self.speed, destinations: each)
+    }
+    if let combined {
+      onActivity(combined)
+    }
   }
 }
 

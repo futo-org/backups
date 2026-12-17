@@ -95,3 +95,11 @@ func throttleActiveLimit(throttle: Throttle, hour: Int, minute: Int, expected: I
     calendar.date(from: DateComponents(year: 2026, month: 11, day: 24, hour: hour, minute: minute)))
   #expect(throttle.activeLimit(at: date, calendar: calendar) == expected)
 }
+
+@Test func aSharedLimitIsSplitEvenlyAndKeepsQuietHours() {
+  let throttle = Throttle(bytesPerSec: 3_000_000, quietHours: "22:00-07:00")
+  #expect(throttle.shared(by: 1) == throttle)
+  #expect(throttle.shared(by: 2) == Throttle(bytesPerSec: 1_500_000, quietHours: "22:00-07:00"))
+  #expect(Throttle.unthrottled.shared(by: 2) == .unthrottled)
+  #expect(Throttle(bytesPerSec: 1).shared(by: 2) == Throttle(bytesPerSec: 1))
+}

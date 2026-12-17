@@ -1,3 +1,4 @@
+import BackupsCore
 import SwiftUI
 
 enum SidebarItem: String, CaseIterable, Identifiable {
@@ -27,6 +28,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 private enum MainScreen {
   case launch
   case telemetryConsent
+  case addDestination(Destination)
   case onboarding
   case dashboard
   case recoveryKey
@@ -54,7 +56,7 @@ struct MainWindow: View {
 
   private var showsOnboardingBackground: Bool {
     switch screen {
-    case .telemetryConsent, .onboarding, .recoveryKey, .welcome: true
+    case .telemetryConsent, .addDestination, .onboarding, .recoveryKey, .welcome: true
     case .launch, .dashboard: false
     }
   }
@@ -85,6 +87,9 @@ struct MainWindow: View {
       case .telemetryConsent:
         TelemetryConsentView()
           .fullWindow(reservingBanner: reservesTopBanners)
+      case .addDestination(let destination):
+        AddDestinationView(destination: destination)
+          .fullWindow(reservingBanner: reservesTopBanners)
       case .onboarding:
         FirstRunOnboarding()
           .fullWindow(reservingBanner: reservesTopBanners)
@@ -108,16 +113,23 @@ struct MainWindow: View {
   private var screen: MainScreen {
     if !model.sessionLoaded { return .launch }
     if model.config.telemetryConsentedAt == nil { return .telemetryConsent }
-    if model.signedIn { return model.needsOnboarding ? .onboarding : .dashboard }
-    return model.recoveryKeyStep == nil ? .welcome : .recoveryKey
+    if model.recoveryKeyStep != nil { return .recoveryKey }
+    guard model.isSetUp else { return .welcome }
+    if let destination = model.otherDestinationToOffer { return .addDestination(destination) }
+    return model.needsOnboarding ? .onboarding : .dashboard
   }
 
   private var showsTopAnnouncements: Bool {
-    screen != .dashboard && !model.visibleAnnouncements.isEmpty
+    !isDashboard && !model.visibleAnnouncements.isEmpty
+  }
+
+  private var isDashboard: Bool {
+    if case .dashboard = screen { return true }
+    return false
   }
 
   private var showsConfigLoadFailure: Bool {
-    model.sessionLoaded && !model.signedIn && model.configLoadFailure != nil
+    model.sessionLoaded && !model.isSetUp && model.configLoadFailure != nil
   }
 
   private var showsTopBanners: Bool {
@@ -221,7 +233,7 @@ struct AccountChip: View {
           .font(.system(size: 12, weight: .semibold))
           .lineLimit(1)
           .truncationMode(.middle)
-        Text(model.config.storageDisplayName)
+        Text(model.activeDestinations.map { model.config.displayName(for: $0) }.joined(separator: " + "))
           .font(.system(size: 11))
           .foregroundStyle(.secondary)
           .lineLimit(1)
@@ -235,7 +247,7 @@ struct AccountChip: View {
   }
 
   private var title: String {
-    model.hasSession ? model.account?.email ?? "Signed in" : "Your own S3 storage"
+    model.hasSession ? model.account?.email ?? "Signed in" : Destination.s3.title
   }
 
   private var initial: String {
@@ -244,7 +256,7 @@ struct AccountChip: View {
 }
 
 extension View {
-  fileprivate func fullWindow(reservingBanner: Bool) -> some View {
+  func fullWindow(reservingBanner: Bool) -> some View {
     toolbar(removing: .title)
       .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
       .ignoresSafeArea(edges: reservingBanner ? [] : .top)

@@ -15,7 +15,7 @@ struct AppCommands: Commands {
       }
       .keyboardShortcut(",")
       .disabled(
-        !model.sessionLoaded || model.config.telemetryConsentedAt == nil || !model.signedIn || model.needsOnboarding)
+        !model.sessionLoaded || model.config.telemetryConsentedAt == nil || !model.isSetUp || model.needsOnboarding)
     }
     SidebarCommands()
     CommandMenu("Backup") {

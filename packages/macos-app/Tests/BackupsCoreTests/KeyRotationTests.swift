@@ -423,7 +423,8 @@ func failureBeforeCommitKeepsTheOldKeyInUse(
   #expect(
     try JSONDecoder().decode(PendingKeyRotation.self, from: Data(pendingText.utf8))
       == PendingKeyRotation(
-        repositoryId: "repo-1", oldKeyId: "key-old", previousMasterKey: oldMasterKey, newMasterKey: newMasterKey))
+        removals: [PendingKeyRemoval(destination: .futo, repositoryId: "repo-1", oldKeyId: "key-old")],
+        previousMasterKey: oldMasterKey, newMasterKey: newMasterKey))
   #expect(fixture.repository.currentKeys.count == 2)
   var logs = await fixture.logs()
   #expect(logs.last?.data["oldKeyRemoved"] == .bool(false))
@@ -510,8 +511,8 @@ private func pendingRecord(repositoryId: String = "repo-1") throws -> String {
   String(
     decoding: try JSONEncoder().encode(
       PendingKeyRotation(
-        repositoryId: repositoryId, oldKeyId: "key-old", previousMasterKey: oldMasterKey,
-        newMasterKey: newMasterKey)),
+        removals: [PendingKeyRemoval(destination: .futo, repositoryId: repositoryId, oldKeyId: "key-old")],
+        previousMasterKey: oldMasterKey, newMasterKey: newMasterKey)),
     as: UTF8.self)
 }
 
@@ -602,4 +603,126 @@ func finishDropsAPendingRotationThatNoLongerApplies(name: String, repositoryId: 
   fixture.repository.release()
   #expect(try await change.value == .complete)
   #expect(try fixture.secrets.get(.masterKey) == newMasterKey)
+}
+
+private final class FakeKeyRepositories: ResticExecuting, @unchecked Sendable {
+  let futo: FakeKeyRepository
+  let s3: FakeKeyRepository
+
+  init(futo: FakeKeyRepository, s3: FakeKeyRepository) {
+    self.futo = futo
+    self.s3 = s3
+  }
+
+  func run(_ invocation: ResticInvocation, onLine: @escaping @Sendable (String) -> Void) async throws
+    -> ResticResult
+  {
+    let isS3 = invocation.environment["RESTIC_REPOSITORY"]?.hasPrefix("s3:") == true
+    return try await (isS3 ? s3 : futo).run(invocation, onLine: onLine)
+  }
+}
+
+private struct BothKeyFixture {
+  var engine: BackupEngine
+  var repositories: FakeKeyRepositories
+  var secrets: HookedSecretStore
+  var api: FakeAPI
+  var temporaryDirectory: URL
+
+  func logs() async -> [StructuredLog] {
+    await engine.flushOutbox()
+    return await api.logs
+  }
+}
+
+private let s3OldKey = RepositoryKey(id: "s3-key-old", password: password(oldMasterKey, repositoryId: "s3-repo"))
+
+private func makeBothKeyFixture() throws -> BothKeyFixture {
+  let temporaryDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(
+    "key-rotation-tests-\(UUID().uuidString)")
+  try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
+  let repositories = FakeKeyRepositories(
+    futo: FakeKeyRepository(keys: [oldKey]), s3: FakeKeyRepository(keys: [s3OldKey]))
+  let store = HookedSecretStore([.accessToken: "tok", .masterKey: oldMasterKey, .s3SecretAccessKey: testS3Secret])
+  let api = FakeAPI()
+  let environment = EngineEnvironment(
+    secrets: store,
+    discover: { _ in ServerInfo(apiRoot: testAPIRoot, resticPackSizeMiB: 16, connectionsMath: "4") },
+    makeAPI: { _, _ in api },
+    restic: repositories,
+    proxyLauncher: FakeProxyLauncher(),
+    cacheDirectory: URL(fileURLWithPath: "/tmp/cache"),
+    home: "/Users/test",
+    processorCount: 8,
+    now: { Date(timeIntervalSince1970: 1_700_000_000) },
+    temporaryDirectory: temporaryDirectory)
+  return BothKeyFixture(
+    engine: BackupEngine(environment: environment), repositories: repositories, secrets: store, api: api,
+    temporaryDirectory: temporaryDirectory)
+}
+
+@Test func changingTheKeyReKeysBothDestinations() async throws {
+  let fixture = try makeBothKeyFixture()
+  defer { try? FileManager.default.removeItem(at: fixture.temporaryDirectory) }
+
+  #expect(try await fixture.engine.changeMasterKey(to: newMasterKey, config: testBothConfig()) == .complete)
+
+  #expect(fixture.repositories.futo.currentKeys.map(\.password) == [password(newMasterKey)])
+  #expect(fixture.repositories.s3.currentKeys.map(\.password) == [password(newMasterKey, repositoryId: "s3-repo")])
+  #expect(fixture.repositories.s3.commands == ["key list", "key add", "cat config", "key list", "key remove"])
+  #expect(try fixture.secrets.get(.masterKey) == newMasterKey)
+  #expect(try fixture.secrets.get(.pendingKeyRotation) == nil)
+  let logs = await fixture.logs()
+  #expect(logs.map(\.summary) == ["Changed recovery key"])
+  #expect(logs[0].data["repositoryId"] == .string("repo-1"))
+  #expect(!String(decoding: try JSONEncoder().encode(logs), as: UTF8.self).contains("s3-repo"))
+}
+
+@Test func aDestinationThatRejectsTheNewKeyIsNamedAndTheOldKeyStays() async throws {
+  let fixture = try makeBothKeyFixture()
+  defer { try? FileManager.default.removeItem(at: fixture.temporaryDirectory) }
+  fixture.repositories.s3.override(
+    "key add",
+    with: ResticScript(exitCode: 1, stderr: #"{"message_type":"exit_error","code":1,"message":"denied"}"#))
+
+  let error = await #expect(throws: DestinationFailure.self) {
+    _ = try await fixture.engine.changeMasterKey(to: newMasterKey, config: testBothConfig())
+  }
+  #expect(error?.destination == .s3)
+  #expect(error?.error as? EngineError == .restic(code: 1, message: "denied"))
+  #expect(try fixture.secrets.get(.masterKey) == oldMasterKey)
+  #expect(try fixture.secrets.get(.pendingKeyRotation) == nil)
+  #expect(fixture.repositories.futo.currentKeys.contains(oldKey))
+  #expect(fixture.repositories.s3.currentKeys == [s3OldKey])
+  #expect(await fixture.logs().isEmpty)
+}
+
+@Test func anUnfinishedRemovalOnBothDestinationsFinishesLater() async throws {
+  let fixture = try makeBothKeyFixture()
+  defer { try? FileManager.default.removeItem(at: fixture.temporaryDirectory) }
+  fixture.repositories.s3.override(
+    "key remove",
+    with: ResticScript(exitCode: 1, stderr: #"{"message_type":"exit_error","code":1,"message":"locked"}"#))
+
+  #expect(try await fixture.engine.changeMasterKey(to: newMasterKey, config: testBothConfig()) == .oldKeyRemovalPending)
+  let pending = try JSONDecoder().decode(
+    PendingKeyRotation.self, from: Data(try #require(try fixture.secrets.get(.pendingKeyRotation)).utf8))
+  #expect(pending.removals.map(\.destination) == [.futo, .s3])
+  #expect(fixture.repositories.futo.currentKeys.map(\.password) == [password(newMasterKey)])
+
+  fixture.repositories.s3.override("key remove", with: nil)
+  #expect(try await fixture.engine.finishPendingKeyRotation(config: testBothConfig()))
+  #expect(fixture.repositories.s3.currentKeys.map(\.password) == [password(newMasterKey, repositoryId: "s3-repo")])
+  #expect(try fixture.secrets.get(.pendingKeyRotation) == nil)
+}
+
+@Test func aPendingKeyChangeFromTheReleasedAppStillDecodesAsFuto() throws {
+  let released = #"{"newMasterKey":"new","oldKeyId":"key-old","previousMasterKey":"old","repositoryId":"repo-1"}"#
+  let pending = try JSONDecoder().decode(PendingKeyRotation.self, from: Data(released.utf8))
+  #expect(
+    pending
+      == PendingKeyRotation(
+        removals: [PendingKeyRemoval(destination: .futo, repositoryId: "repo-1", oldKeyId: "key-old")],
+        previousMasterKey: "old", newMasterKey: "new"))
+  #expect(try JSONDecoder().decode(PendingKeyRotation.self, from: JSONEncoder().encode(pending)) == pending)
 }

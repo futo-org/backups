@@ -15,17 +15,39 @@ struct S3StorageIntro: View {
   }
 }
 
+struct S3StorageFormSeed: Equatable {
+  var draft: S3StorageDraft?
+  var checked = false
+  var error: String?
+}
+
 struct S3StorageForm: View {
   @Environment(AppModel.self) private var model
   let cancelTitle: String
   let confirmTitle: String
   let cancel: () -> Void
   let saved: () -> Void
-  @State private var draft = S3StorageDraft()
+  private let seeded: Bool
+  @State private var draft: S3StorageDraft
   @State private var checkedDraft: S3StorageDraft?
   @State private var error: String?
   @State private var busy = false
   @State private var hasStoredSecret = false
+
+  init(
+    cancelTitle: String, confirmTitle: String, seed: S3StorageFormSeed = S3StorageFormSeed(),
+    cancel: @escaping () -> Void, saved: @escaping () -> Void
+  ) {
+    self.cancelTitle = cancelTitle
+    self.confirmTitle = confirmTitle
+    self.cancel = cancel
+    self.saved = saved
+    seeded = seed.draft != nil
+    let draft = seed.draft ?? S3StorageDraft()
+    _draft = State(initialValue: draft)
+    _checkedDraft = State(initialValue: seed.checked ? draft : nil)
+    _error = State(initialValue: seed.error)
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -122,7 +144,7 @@ struct S3StorageForm: View {
   }
 
   private func loadDraft() {
-    guard let storage = model.config.s3Storage ?? model.config.previousS3Storage else { return }
+    guard !seeded, let storage = model.config.s3Storage ?? model.config.previousS3Storage else { return }
     draft = S3StorageDraft(storage)
   }
 
@@ -169,28 +191,14 @@ struct S3StorageSheet: View {
 struct StorageSection: View {
   @Environment(AppModel.self) private var model
   @State private var editing = false
-  @State private var confirmingFuto = false
+  @State private var signingIn = false
+  @State private var stopping: Destination?
 
   var body: some View {
     Section("Storage") {
-      LabeledContent {
-        HStack(spacing: 8) {
-          if model.config.usesS3Storage {
-            Button("Change") { editing = true }
-              .buttonStyle(.bordered)
-            Button("Use FUTO Backups") { confirmingFuto = true }
-              .buttonStyle(.bordered)
-          } else {
-            Button("Use Your Own S3 Storage") { editing = true }
-              .buttonStyle(.bordered)
-          }
-        }
-      } label: {
-        storageLabel
-      }
-      .labeledContentStyle(.centered)
-      .padding(.vertical, 4)
-      Text("Each storage keeps its own backup. Switching does not move or delete anything.")
+      futoRow
+      s3Row
+      Text("Each place keeps its own backup. Stopping does not delete anything.")
         .font(.caption)
         .foregroundStyle(.secondary)
     }
@@ -198,24 +206,132 @@ struct StorageSection: View {
     .sheet(isPresented: $editing) {
       S3StorageSheet { editing = false }
     }
-    .confirmationDialog("Back up to FUTO Backups?", isPresented: $confirmingFuto) {
-      Button("Use FUTO Backups") {
-        Task { await model.useFutoStorage() }
+    .sheet(isPresented: $signingIn) {
+      FutoSignInSheet { signingIn = false }
+    }
+    .confirmationDialog(
+      "Stop backing up to \(stopping?.titleInSentence ?? "")?", isPresented: stoppingBinding,
+      presenting: stopping
+    ) { destination in
+      Button("Stop Backing Up Here", role: .destructive) {
+        switch destination {
+        case .futo: model.stopFuto()
+        case .s3: model.stopS3Storage()
+        }
       }
-    } message: {
-      Text("Each storage keeps its own backup. Switching does not move or delete anything.")
+    } message: { destination in
+      Text(stopMessage(destination))
     }
   }
 
-  @ViewBuilder
-  private var storageLabel: some View {
-    if let storage = model.config.s3Storage {
-      SettingLabel(
-        systemName: "externaldrive.fill", tint: Brand.blue, title: "Your own S3 storage",
-        detail: "\(storage.location) · \(storage.hostDisplayName)")
-    } else {
-      SettingLabel(
-        systemName: "icloud.fill", tint: Brand.blue, title: "FUTO Backups", detail: model.config.serverDisplayName)
+  private var futoRow: some View {
+    LabeledContent {
+      HStack(spacing: 8) {
+        if !model.hasSession {
+          Button("Sign In") {
+            model.startLogin()
+            signingIn = true
+          }
+          .buttonStyle(.bordered)
+        } else if !model.config.usesFuto {
+          Button("Back Up Here") { model.resumeFuto() }
+            .buttonStyle(.bordered)
+        } else if model.activeDestinations.contains(.futo) {
+          Button("Stop Backing Up Here") { stopping = .futo }
+            .buttonStyle(.bordered)
+        }
+      }
+    } label: {
+      SettingLabel(systemName: "icloud.fill", tint: Brand.blue, title: Destination.futo.title, detail: futoDetail)
+    }
+    .labeledContentStyle(.centered)
+    .padding(.vertical, 4)
+  }
+
+  private var s3Row: some View {
+    LabeledContent {
+      HStack(spacing: 8) {
+        if model.config.s3Storage == nil {
+          Button("Set Up") { editing = true }
+            .buttonStyle(.bordered)
+        } else {
+          Button("Change") { editing = true }
+            .buttonStyle(.bordered)
+          Button("Stop Backing Up Here") { stopping = .s3 }
+            .buttonStyle(.bordered)
+        }
+      }
+    } label: {
+      SettingLabel(systemName: "externaldrive.fill", tint: .teal, title: Destination.s3.title, detail: s3Detail)
+    }
+    .labeledContentStyle(.centered)
+    .padding(.vertical, 4)
+  }
+
+  private var futoDetail: String {
+    guard model.hasSession else { return "Not signed in" }
+    let account = model.account?.email ?? "your FUTO account"
+    guard model.config.usesFuto else { return "Signed in as \(account). Not backing up here." }
+    guard model.activeDestinations.contains(.futo) else { return "Setting up" }
+    return "Signed in as \(account) · \(model.config.serverDisplayName)"
+  }
+
+  private var s3Detail: String {
+    guard let storage = model.config.s3Storage else { return "Back up to any S3-compatible bucket." }
+    guard model.activeDestinations.contains(.s3) else { return "Setting up" }
+    return "\(storage.location) · \(storage.hostDisplayName)"
+  }
+
+  private var stoppingBinding: Binding<Bool> {
+    Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } })
+  }
+
+  private func stopMessage(_ destination: Destination) -> String {
+    guard let other = model.activeDestinations.first(where: { $0 != destination }) else {
+      return
+        "This is the only place this Mac backs up to. No backups will run until you set up storage again. Your backup stays where it is."
+    }
+    return "Your backup there stays where it is. Backups to \(other.titleInSentence) continue."
+  }
+}
+
+struct FutoSignInSheet: View {
+  @Environment(AppModel.self) private var model
+  let close: () -> Void
+
+  var body: some View {
+    VStack(spacing: 18) {
+      VStack(spacing: 6) {
+        Text("Sign in to FUTO Backups")
+          .font(.system(size: 17, weight: .semibold))
+        Text("This Mac also backs up to FUTO Backups once you approve it in your browser.")
+          .font(.system(size: 12))
+          .foregroundStyle(.secondary)
+          .multilineTextAlignment(.center)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      switch model.login {
+      case .failed(let message):
+        LoginFailure(message: message)
+        HStack {
+          Button("Cancel", action: close)
+            .keyboardShortcut(.cancelAction)
+          Spacer()
+          Button("Try Again") { model.startLogin() }
+            .buttonStyle(.borderedProminent)
+            .tint(Brand.fill)
+        }
+      case .idle:
+        ProgressView()
+          .controlSize(.small)
+      case .waiting, .finishing:
+        LoginProgress()
+      }
+    }
+    .padding(28)
+    .frame(width: 460)
+    .onChange(of: model.login) { _, login in
+      if login == .idle { close() }
     }
   }
 }

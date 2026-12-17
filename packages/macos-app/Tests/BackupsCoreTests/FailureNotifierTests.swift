@@ -95,8 +95,8 @@ private final class FakeHost: FailureNotificationHost {
     saves += 1
   }
 
-  func failureNotice(for reason: BackupFailureReason) -> FailureNotice {
-    FailureNotice(title: FailureNotice.title, body: "\(reason)")
+  func failureNotice(for reason: BackupFailureReason, destination: Destination) -> FailureNotice {
+    FailureNotice(title: FailureNotice.title, body: destination == .futo ? "\(reason)" : "\(destination): \(reason)")
   }
 }
 
@@ -566,4 +566,32 @@ func onlyTurningTheScheduleOnWithNotificationsOnAsksForPermission(
   let notifier = makeNotifier(host, center)
   await notifier.scheduleChanged(from: previous)
   #expect(center.requests == requests)
+}
+
+@MainActor
+@Test func eachDestinationKeepsItsOwnFailureStreak() async {
+  let host = FakeHost()
+  host.config = testBothConfig()
+  host.config.schedule = .hourly
+  host.config.failureNotificationsEnabled = true
+  host.config.notificationPermissionRequestedAt = now.addingTimeInterval(-3600)
+  let center = FakeNotificationCenter()
+  let notifier = makeNotifier(host, center)
+
+  await notifier.backupFinished(.failed(.unreachable), scheduled: true, destination: .s3)?.value
+  await notifier.backupFinished(.failed(.other), scheduled: true, destination: .futo)?.value
+  #expect(center.posted.map(\.body) == ["s3: unreachable", "other"])
+  #expect(host.config.failureNotifiedAt(for: .s3) == now)
+  #expect(host.config.failureNotifiedAt(for: .futo) == now)
+
+  #expect(notifier.backupFinished(.failed(.unreachable), scheduled: true, destination: .s3) == nil)
+  notifier.backupFinished(.succeeded, scheduled: true, destination: .futo)
+  #expect(host.config.failureNotifiedAt(for: .futo) == nil)
+  #expect(host.config.failureNotifiedAt(for: .s3) == now)
+  #expect(center.withdrawAlls == 0)
+  #expect(center.withdrawn == [center.submitted[1].id])
+
+  notifier.backupFinished(.succeeded, scheduled: true, destination: .s3)
+  #expect(host.config.failureNotifiedAt(for: .s3) == nil)
+  #expect(center.withdrawAlls == 1)
 }

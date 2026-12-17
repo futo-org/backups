@@ -1,0 +1,176 @@
+import Foundation
+
+public enum Destination: String, Codable, CaseIterable, Comparable, Sendable {
+  case futo
+  case s3
+
+  public var title: String {
+    switch self {
+    case .futo: "FUTO Backups"
+    case .s3: "Your own S3 storage"
+    }
+  }
+
+  public var titleInSentence: String {
+    switch self {
+    case .futo: "FUTO Backups"
+    case .s3: "your own S3 storage"
+    }
+  }
+
+  public static func < (lhs: Destination, rhs: Destination) -> Bool {
+    allCases.firstIndex(of: lhs)! < allCases.firstIndex(of: rhs)!
+  }
+}
+
+public struct BackupRun: Equatable, Sendable {
+  public var records: [Destination: RunRecord]
+
+  public init(records: [Destination: RunRecord]) {
+    self.records = records
+  }
+
+  public var status: BackupStatus { BackupStatus.worst(of: records.values.map(\.status)) ?? .failed }
+
+  public var destinations: [Destination] { records.keys.sorted() }
+}
+
+extension BackupStatus {
+  var severity: Int {
+    switch self {
+    case .complete: 0
+    case .skipped, .cancelled, .incomplete: 1
+    case .warn: 2
+    case .failed: 3
+    }
+  }
+
+  public static func worst(of statuses: [BackupStatus]) -> BackupStatus? {
+    statuses.reduce(nil) { worst, status in
+      guard let worst, worst.severity >= status.severity else { return status }
+      return worst
+    }
+  }
+}
+
+extension AppConfig {
+  public var usesFuto: Bool { futoStopped != true }
+
+  public func repositoryId(for destination: Destination) -> String? {
+    switch destination {
+    case .futo: repositoryId
+    case .s3: s3Storage == nil ? nil : s3Repository?.id
+    }
+  }
+
+  public mutating func setRepositoryId(_ id: String?, for destination: Destination) {
+    switch destination {
+    case .futo:
+      repositoryId = id
+    case .s3:
+      guard let id else {
+        s3Repository = nil
+        return
+      }
+      if s3Repository?.id != id {
+        s3Repository = RememberedRepository(id: id)
+      }
+    }
+  }
+
+  public func lastRun(for destination: Destination) -> RunRecord? {
+    switch destination {
+    case .futo: lastRun
+    case .s3: s3Repository?.lastRun
+    }
+  }
+
+  public mutating func record(_ run: BackupRun) {
+    for (destination, record) in run.records {
+      switch destination {
+      case .futo: lastRun = record
+      case .s3: s3Repository?.lastRun = record
+      }
+    }
+  }
+
+  public func failureNotifiedAt(for destination: Destination) -> Date? {
+    switch destination {
+    case .futo: failureNotifiedAt
+    case .s3: s3Repository?.failureNotifiedAt
+    }
+  }
+
+  public mutating func setFailureNotifiedAt(_ date: Date?, for destination: Destination) {
+    switch destination {
+    case .futo: failureNotifiedAt = date
+    case .s3: s3Repository?.failureNotifiedAt = date
+    }
+  }
+
+  public var destinationsWithRepositories: [Destination] {
+    Destination.allCases.filter { repositoryId(for: $0) != nil }
+  }
+
+  public func activeDestinations(signedIn: Bool) -> [Destination] {
+    Destination.allCases.filter { isActive($0, signedIn: signedIn) }
+  }
+
+  public func isActive(_ destination: Destination, signedIn: Bool) -> Bool {
+    switch destination {
+    case .futo: signedIn && usesFuto && repositoryId != nil
+    case .s3: repositoryId(for: .s3) != nil
+    }
+  }
+
+  public func wants(_ destination: Destination, signedIn: Bool) -> Bool {
+    switch destination {
+    case .futo: signedIn && usesFuto
+    case .s3: s3Storage != nil
+    }
+  }
+
+  public func displayName(for destination: Destination) -> String {
+    switch destination {
+    case .futo: serverDisplayName
+    case .s3: s3Storage?.hostDisplayName ?? previousS3Storage?.hostDisplayName ?? Destination.s3.title
+    }
+  }
+
+  public mutating func useS3Storage(_ storage: S3Storage) {
+    if let current = s3Storage, current.destinationKey == storage.destinationKey {
+      s3Storage = storage
+      return
+    }
+    rememberS3Repository()
+    s3Storage = storage
+    previousS3Storage = nil
+    s3Repository = repositoriesByServer?[storage.destinationKey].map {
+      RememberedRepository(id: $0.id, lastRun: $0.lastRun)
+    }
+  }
+
+  public mutating func stopS3Storage() {
+    guard let storage = s3Storage else { return }
+    rememberS3Repository()
+    previousS3Storage = storage
+    s3Storage = nil
+    s3Repository = nil
+  }
+
+  public mutating func forgetS3Repository() {
+    guard let storage = s3Storage else { return }
+    repositoriesByServer?[storage.destinationKey] = nil
+    if repositoriesByServer?.isEmpty == true {
+      repositoriesByServer = nil
+    }
+    s3Repository = nil
+  }
+
+  private mutating func rememberS3Repository() {
+    guard let storage = s3Storage, let repository = s3Repository else { return }
+    var remembered = repositoriesByServer ?? [:]
+    remembered[storage.destinationKey] = RememberedRepository(id: repository.id, lastRun: repository.lastRun)
+    repositoriesByServer = remembered
+  }
+}

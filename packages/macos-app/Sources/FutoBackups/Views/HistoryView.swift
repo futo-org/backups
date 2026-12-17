@@ -6,9 +6,26 @@ struct HistoryView: View {
   @Environment(AppModel.self) private var model
   @State private var browser: SnapshotBrowser?
 
+  private var destination: Destination {
+    model.activeDestinations.contains(model.historyDestination)
+      ? model.historyDestination : model.activeDestinations.first ?? .futo
+  }
+
+  private var snapshots: [Snapshot] { model.snapshots(for: destination) }
+
   var body: some View {
+    @Bindable var model = model
     ScrollView {
       VStack(alignment: .leading, spacing: 22) {
+        if model.activeDestinations.count > 1 {
+          Picker("Backups in", selection: $model.historyDestination) {
+            ForEach(model.activeDestinations, id: \.self) { destination in
+              Text(destination.title).tag(destination)
+            }
+          }
+          .pickerStyle(.segmented)
+          .fixedSize()
+        }
         if !model.restoredFolders.isEmpty {
           Banner(
             systemName: model.restoreStoppedEarly ? "exclamationmark.triangle.fill" : "checkmark.circle.fill",
@@ -21,8 +38,8 @@ struct HistoryView: View {
         if case .restoring = model.activity {
           Banner(systemName: "arrow.down.circle.fill", tint: Brand.blue, text: "Restoring files") {}
         }
-        if model.snapshots.isEmpty {
-          switch model.snapshotsLoad {
+        if snapshots.isEmpty {
+          switch model.snapshotsLoad(for: destination) {
           case .notLoaded, .loading:
             loading
           case .loaded:
@@ -44,9 +61,10 @@ struct HistoryView: View {
                       .padding(.leading, 54)
                   }
                   SnapshotRow(
-                    snapshot: snapshot, latest: snapshot.id == model.snapshots.first?.id,
+                    snapshot: snapshot, latest: snapshot.id == snapshots.first?.id,
+                    warnings: model.config.lastRun(for: destination)?.warnings(forSnapshot: snapshot.id),
                     restore: { restore(snapshot) },
-                    browse: { browser = model.snapshotBrowser(for: snapshot) })
+                    browse: { browser = model.snapshotBrowser(for: snapshot, in: destination) })
                 }
               }
               .background(CardBackground())
@@ -63,17 +81,17 @@ struct HistoryView: View {
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Button {
-          Task { await model.refreshSnapshots() }
+          Task { await model.refreshSnapshots(in: destination) }
         } label: {
           Label("Refresh", systemImage: "arrow.clockwise")
         }
-        .disabled(model.snapshotsLoad == .loading)
+        .disabled(model.snapshotsLoad(for: destination) == .loading)
       }
     }
     .sheet(item: $browser) { browser in
       SnapshotBrowserView(
         browser: browser, canRestore: model.canRestore,
-        restore: { entries in restore(entries, from: browser) },
+        restore: { entries in restore(entries, from: browser, in: destination) },
         close: { self.browser = nil }
       )
       .onDisappear { browser.close() }
@@ -115,7 +133,7 @@ struct HistoryView: View {
         .frame(maxWidth: 420)
         .copyable(message)
       Button("Try Again") {
-        Task { await model.refreshSnapshots() }
+        Task { await model.refreshSnapshots(in: destination) }
       }
       .buttonStyle(.bordered)
       .padding(.top, 4)
@@ -126,7 +144,7 @@ struct HistoryView: View {
 
   private var groups: [(day: Date, snapshots: [Snapshot])] {
     let calendar = Calendar.current
-    let grouped = Dictionary(grouping: model.snapshots) { calendar.startOfDay(for: $0.time) }
+    let grouped = Dictionary(grouping: snapshots) { calendar.startOfDay(for: $0.time) }
     return grouped.keys.sorted(by: >).map { day in
       (day, grouped[day, default: []].sorted { $0.time > $1.time })
     }
@@ -134,13 +152,13 @@ struct HistoryView: View {
 
   private func restore(_ snapshot: Snapshot) {
     if let url = chooseRestoreFolder() {
-      model.restore(snapshot: snapshot, to: url)
+      model.restore(snapshot: snapshot, from: destination, to: url)
     }
   }
 
-  private func restore(_ entries: [SnapshotEntry], from browser: SnapshotBrowser) {
+  private func restore(_ entries: [SnapshotEntry], from browser: SnapshotBrowser, in destination: Destination) {
     if let url = chooseRestoreFolder() {
-      model.restore(snapshot: browser.snapshot, selection: entries, to: url)
+      model.restore(snapshot: browser.snapshot, from: destination, selection: entries, to: url)
       self.browser = nil
     }
   }
@@ -160,6 +178,7 @@ struct HistoryView: View {
 struct SnapshotRow: View {
   let snapshot: Snapshot
   let latest: Bool
+  let warnings: BackupWarnings?
   let restore: () -> Void
   let browse: () -> Void
   @Environment(AppModel.self) private var model
@@ -208,7 +227,7 @@ struct SnapshotRow: View {
         .background(Capsule().fill(Color.green.opacity(0.12)))
         .help("New data uploaded by this backup")
       }
-      if let warnings = model.config.lastRun?.warnings(forSnapshot: snapshot.id) {
+      if let warnings {
         BackupWarningsBadge(warnings: warnings)
       }
       Text(snapshot.shortId)

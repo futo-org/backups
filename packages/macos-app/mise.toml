@@ -27,6 +27,14 @@ swift test --filter S3CompatibilityTests
 description = "Run the S3 compatibility suite against a VersityGW started natively, no Docker needed"
 run = "scripts/s3-compat-versitygw.sh"
 
+[tasks."mac:preview"]
+description = "Render the main screens to PNGs (light and dark) without touching settings, the Keychain or the network"
+usage = 'arg "[output]" default="build/preview" help="Directory for the PNGs"'
+run = """
+swift build --product FutoBackups
+FUTO_BACKUPS_PREVIEW="${usage_output?}" "$(swift build --show-bin-path)/FutoBackups"
+"""
+
 [tasks."mac:lint"]
 description = "Lint Swift sources"
 run = "swift format lint --strict --recursive Package.swift Sources Tests"

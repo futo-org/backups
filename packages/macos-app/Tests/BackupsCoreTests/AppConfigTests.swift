@@ -481,63 +481,155 @@ func forgetRepositoryWithoutRepository() {
 private let s3Destination = S3Storage(
   endpoint: URL(string: "https://s3.test")!, bucket: "bucket", prefix: "macs", accessKeyId: "AKID")
 
-@Test func switchingToS3RemembersTheFutoRepositoryAndBack() throws {
+@Test func addingS3KeepsTheFutoRepositoryAndStoppingRemembersIt() throws {
   let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: root) }
   let store = ConfigStore(fileURL: root.appendingPathComponent("config.json"))
   let futoRun = RunRecord(
     startedAt: Date(timeIntervalSince1970: 1_700_000_000), finishedAt: Date(timeIntervalSince1970: 1_700_000_600),
     status: .complete)
+  let s3Run = RunRecord(
+    startedAt: Date(timeIntervalSince1970: 1_700_000_000), finishedAt: Date(timeIntervalSince1970: 1_700_000_900),
+    status: .failed, message: "boom")
   var config = AppConfig.defaults(host: "mac", home: "/Users/t")
   config.repositoryId = "futo-repo"
   config.lastRun = futoRun
-  config.switchStorage(to: s3Destination)
-  #expect(config.usesS3Storage)
-  #expect(config.repositoryId == nil)
-  #expect(config.lastRun == nil)
-  #expect(config.storageDisplayName == "s3.test")
-  #expect(config.destinationKey == "s3:https://s3.test/bucket/macs")
-  config.repositoryId = "s3-repo"
+  config.useS3Storage(s3Destination)
+  #expect(config.repositoryId(for: .futo) == "futo-repo")
+  #expect(config.lastRun(for: .futo) == futoRun)
+  #expect(config.repositoryId(for: .s3) == nil)
+  #expect(config.displayName(for: .s3) == "s3.test")
+  config.setRepositoryId("s3-repo", for: .s3)
+  config.record(BackupRun(records: [.s3: s3Run]))
+  #expect(config.destinationsWithRepositories == [.futo, .s3])
   try store.save(config)
   var reloaded = try store.load(defaultHost: "ignored", home: "/ignored")
-  #expect(reloaded.s3Storage == s3Destination)
-  reloaded.switchStorage(to: nil)
-  #expect(!reloaded.usesS3Storage)
-  #expect(reloaded.repositoryId == "futo-repo")
-  #expect(reloaded.lastRun == futoRun)
+  #expect(reloaded == config)
+  reloaded.stopS3Storage()
+  #expect(reloaded.s3Storage == nil)
+  #expect(reloaded.repositoryId(for: .s3) == nil)
+  #expect(reloaded.repositoryId(for: .futo) == "futo-repo")
+  #expect(reloaded.lastRun(for: .futo) == futoRun)
   #expect(reloaded.previousS3Storage == s3Destination)
-  reloaded.switchStorage(to: s3Destination)
-  #expect(reloaded.repositoryId == "s3-repo")
+  reloaded.useS3Storage(s3Destination)
+  #expect(reloaded.repositoryId(for: .s3) == "s3-repo")
+  #expect(reloaded.lastRun(for: .s3) == s3Run)
   #expect(reloaded.previousS3Storage == nil)
+  #expect(reloaded.repositoryId(for: .futo) == "futo-repo")
 }
 
 @Test func changingS3CredentialsKeepsTheRepositoryButAnotherBucketDoesNot() {
   var config = AppConfig.defaults(host: "mac", home: "/Users/t")
-  config.switchStorage(to: s3Destination)
-  config.repositoryId = "s3-repo"
+  config.useS3Storage(s3Destination)
+  config.setRepositoryId("s3-repo", for: .s3)
   var rotated = s3Destination
   rotated.accessKeyId = "AKID-2"
-  config.switchStorage(to: rotated)
-  #expect(config.repositoryId == "s3-repo")
+  config.useS3Storage(rotated)
+  #expect(config.repositoryId(for: .s3) == "s3-repo")
   #expect(config.s3Storage == rotated)
   var otherBucket = rotated
   otherBucket.bucket = "other"
-  config.switchStorage(to: otherBucket)
-  #expect(config.repositoryId == nil)
-  config.switchStorage(to: rotated)
-  #expect(config.repositoryId == "s3-repo")
+  config.useS3Storage(otherBucket)
+  #expect(config.repositoryId(for: .s3) == nil)
+  config.useS3Storage(rotated)
+  #expect(config.repositoryId(for: .s3) == "s3-repo")
 }
 
-@Test func changingTheServerOnS3StorageKeepsTheS3Repository() {
+@Test func changingTheServerMovesOnlyTheFutoRepository() {
   var config = AppConfig.defaults(host: "mac", home: "/Users/t")
   config.repositoryId = "prod-repo"
-  config.switchStorage(to: s3Destination)
-  config.repositoryId = "s3-repo"
+  config.useS3Storage(s3Destination)
+  config.setRepositoryId("s3-repo", for: .s3)
   config.switchServer(to: AppConfig.devServerURL)
   #expect(config.serverURL == AppConfig.devServerURL)
-  #expect(config.repositoryId == "s3-repo")
-  config.switchStorage(to: nil)
-  #expect(config.repositoryId == nil)
+  #expect(config.repositoryId(for: .futo) == nil)
+  #expect(config.repositoryId(for: .s3) == "s3-repo")
   config.switchServer(to: AppConfig.productionServerURL)
-  #expect(config.repositoryId == "prod-repo")
+  #expect(config.repositoryId(for: .futo) == "prod-repo")
+  #expect(config.repositoryId(for: .s3) == "s3-repo")
+}
+
+private let releasedFutoOnlyConfig = """
+  {
+    "conditions" : {
+      "ethernet" : false,
+      "externalDisplay" : false,
+      "power" : true,
+      "runAnywayAfterDays" : 3,
+      "unmeteredConnection" : false
+    },
+    "diskSnapshots" : true,
+    "excludeDefaultsVersion" : 3,
+    "excludes" : [
+      "/Users/sam/Library/Caches",
+      "**/node_modules"
+    ],
+    "failureNotificationsEnabled" : true,
+    "failureNotifiedAt" : "2026-11-20T08:00:00Z",
+    "folders" : [
+      "/Users/sam/Documents",
+      "/Users/sam/Pictures"
+    ],
+    "host" : "Sam's MacBook Pro",
+    "keepAwake" : true,
+    "lastRun" : {
+      "dataAdded" : 52428800,
+      "filesNew" : 12,
+      "finishedAt" : "2026-11-20T12:05:00Z",
+      "snapshotId" : "4f1c2b9a8d7e6f50",
+      "startedAt" : "2026-11-20T12:00:00Z",
+      "status" : "complete"
+    },
+    "notificationPermissionRequestedAt" : "2026-10-01T09:00:00Z",
+    "onboardingCompletedAt" : "2026-10-01T09:00:00Z",
+    "recoveryKeyConfirmedAt" : "2026-10-01T08:58:00Z",
+    "repositoriesByServer" : {
+      "http://localhost:8081/.well-known/yucca.json" : {
+        "id" : "dev-repo"
+      }
+    },
+    "repositoryId" : "0b6a1f6e-3c1d-4c2a-9f7e-5d4b3a2c1e0f",
+    "retention" : {
+      "keepWithin" : "60d"
+    },
+    "schedule" : {
+      "hour" : 12,
+      "kind" : "daily",
+      "minute" : 0
+    },
+    "scheduleAnchor" : "2026-10-01T09:00:00Z",
+    "serverURL" : "https://meta.futo.cloud/.well-known/yucca.json",
+    "telemetryConsentedAt" : "2026-10-01T08:55:00Z",
+    "throttle" : {
+      "bytesPerSec" : 1048576,
+      "quietHours" : "22:00-07:00"
+    },
+    "uploadConnections" : 8
+  }
+  """
+
+@Test func releasedFutoOnlyConfigLoadsWithFutoOnAndS3Off() throws {
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: root) }
+  try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+  let store = ConfigStore(fileURL: root.appendingPathComponent("config.json"))
+  try Data(releasedFutoOnlyConfig.utf8).write(to: store.fileURL)
+  let config = try store.load(defaultHost: "ignored", home: "/ignored")
+  let finished = try #require(ISO8601DateFormatter().date(from: "2026-11-20T12:05:00Z"))
+  #expect(config.usesFuto)
+  #expect(config.s3Storage == nil)
+  #expect(config.repositoryId(for: .futo) == "0b6a1f6e-3c1d-4c2a-9f7e-5d4b3a2c1e0f")
+  #expect(config.repositoryId(for: .s3) == nil)
+  #expect(config.lastRun(for: .futo)?.finishedAt == finished)
+  #expect(config.lastRun(for: .futo)?.status == .complete)
+  #expect(config.failureNotifiedAt(for: .futo) == ISO8601DateFormatter().date(from: "2026-11-20T08:00:00Z"))
+  #expect(config.failureNotifiedAt(for: .s3) == nil)
+  #expect(config.destinationsWithRepositories == [.futo])
+  #expect(config.activeDestinations(signedIn: true) == [.futo])
+  #expect(config.activeDestinations(signedIn: false).isEmpty)
+  #expect(config.scheduleReference == ISO8601DateFormatter().date(from: "2026-11-20T12:00:00Z"))
+  #expect(config.repositoriesByServer?[AppConfig.devServerURL.absoluteString]?.id == "dev-repo")
+  #expect(config.throttle == Throttle(bytesPerSec: 1_048_576, quietHours: "22:00-07:00"))
+  try store.save(config)
+  #expect(try store.load(defaultHost: "ignored", home: "/ignored") == config)
 }

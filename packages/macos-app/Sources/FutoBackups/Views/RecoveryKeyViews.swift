@@ -10,7 +10,7 @@ struct RecoveryKeyOnboarding: View {
     ZStack {
       ScrollView {
         VStack(spacing: 0) {
-          if !model.isRecoveringLostKey {
+          if !model.isRecoveringLostKey, !model.isAddingDestination {
             StepIndicator(current: model.recoveryKeyStep == .save ? 1 : 2)
               .padding(.bottom, 30)
           }
@@ -398,7 +398,8 @@ private struct ChooseRepositoryStep: View {
     VStack(spacing: 22) {
       StepTitle(
         systemName: "externaldrive.fill.badge.checkmark", tint: Brand.blue, title: "Continue an existing backup",
-        subtitle: "Choose the backup for this Mac to continue.")
+        subtitle: model.setupDestination == .s3
+          ? "Choose the backup in your own S3 storage to continue." : "Choose the backup for this Mac to continue.")
       VStack(spacing: 0) {
         ForEach(Array(repositories.enumerated()), id: \.element.id) { index, repository in
           if index > 0 {
@@ -438,10 +439,16 @@ private struct ChooseRepositoryStep: View {
             .foregroundStyle(.red)
         }
       }
-      Button("Back") { model.showRecoveryKeyStep(.save) }
-        .buttonStyle(.link)
-        .font(.system(size: 12))
-        .disabled(verifyingId != nil || starting)
+      Group {
+        if model.isAddingDestination {
+          Button("Cancel") { model.cancelDestinationSetup() }
+        } else {
+          Button("Back") { model.showRecoveryKeyStep(.save) }
+        }
+      }
+      .buttonStyle(.link)
+      .font(.system(size: 12))
+      .disabled(verifyingId != nil || starting)
     }
   }
 

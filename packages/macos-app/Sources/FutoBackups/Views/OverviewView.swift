@@ -23,17 +23,17 @@ struct OverviewView: View {
         if model.activity == .backingUp {
           LiveUploadSpeedCard(progress: model.activityProgress)
         }
-        if model.activity == nil, let skipped = model.config.lastRun?.cloudOnlySkipped {
+        if model.activity == nil, let skipped = model.lastRuns.lazy.compactMap(\.record.cloudOnlySkipped).first {
           CloudOnlyNotice(skipped: skipped)
         }
         HStack(spacing: 14) {
           StatTile(systemName: "calendar", tint: Brand.blue, label: "Next backup", value: nextBackup)
           StatTile(
             systemName: "externaldrive.fill", tint: .teal, label: "Protected",
-            value: model.snapshots.first.map { Format.bytes($0.totalBytesProcessed) } ?? "—")
+            value: model.primarySnapshots.first.map { Format.bytes($0.totalBytesProcessed) } ?? "—")
           StatTile(
             systemName: "square.stack.3d.up.fill", tint: .pink, label: "Snapshots",
-            value: model.snapshots.isEmpty ? "—" : "\(model.snapshots.count)")
+            value: model.primarySnapshots.isEmpty ? "—" : "\(model.primarySnapshots.count)")
         }
         scheduleCard
         if model.showsFailureNotificationHint {
@@ -242,6 +242,15 @@ struct StatusHero: View {
           .lineLimit(3)
           .copyable(status.subtitle)
           .fixedSize(horizontal: false, vertical: true)
+        if model.activity == .backingUp, let each = StatusSummary.destinationsProgress(progress.destinations) {
+          Text(each)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+        } else if model.activity == nil, model.activeDestinations.count > 1, !model.lastRuns.isEmpty {
+          DestinationResults()
+            .padding(.top, 2)
+        }
         HStack(spacing: 10) {
           switch status.action {
           case .backUp:
@@ -266,7 +275,7 @@ struct StatusHero: View {
           case .none:
             EmptyView()
           }
-          if model.activity == nil, let warnings = model.config.lastRun?.warnings {
+          if model.activity == nil, let warnings = model.lastRuns.lazy.compactMap(\.record.warnings).first {
             BackupWarningsButton(warnings: warnings)
           }
         }
@@ -283,6 +292,27 @@ struct StatusHero: View {
           colors: [status.tint.opacity(0.18), .clear], center: .topLeading, startRadius: 0, endRadius: 380)
       }
       .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)))
+  }
+}
+
+struct DestinationResults: View {
+  @Environment(AppModel.self) private var model
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 5) {
+      ForEach(model.activeDestinations, id: \.self) { destination in
+        let result = StatusSummary.destinationResult(model.config.lastRun(for: destination))
+        HStack(spacing: 7) {
+          Image(systemName: result.symbol)
+            .foregroundStyle(result.tint)
+          Text(destination.title)
+            .fontWeight(.semibold)
+          Text(result.text)
+            .foregroundStyle(.secondary)
+        }
+        .font(.system(size: 12))
+      }
+    }
   }
 }
 

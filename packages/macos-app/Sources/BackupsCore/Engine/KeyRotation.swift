@@ -1,11 +1,66 @@
 import Darwin
 import Foundation
 
-public struct PendingKeyRotation: Codable, Equatable, Sendable {
+public struct PendingKeyRemoval: Codable, Equatable, Sendable {
+  public var destination: Destination
   public var repositoryId: String
   public var oldKeyId: String
+
+  public init(destination: Destination, repositoryId: String, oldKeyId: String) {
+    self.destination = destination
+    self.repositoryId = repositoryId
+    self.oldKeyId = oldKeyId
+  }
+}
+
+public struct PendingKeyRotation: Codable, Equatable, Sendable {
+  public var removals: [PendingKeyRemoval]
   public var previousMasterKey: String
   public var newMasterKey: String
+
+  public init(removals: [PendingKeyRemoval], previousMasterKey: String, newMasterKey: String) {
+    self.removals = removals
+    self.previousMasterKey = previousMasterKey
+    self.newMasterKey = newMasterKey
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case removals, previousMasterKey, newMasterKey, repositoryId, oldKeyId
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    previousMasterKey = try container.decode(String.self, forKey: .previousMasterKey)
+    newMasterKey = try container.decode(String.self, forKey: .newMasterKey)
+    if let removals = try container.decodeIfPresent([PendingKeyRemoval].self, forKey: .removals) {
+      self.removals = removals
+    } else {
+      removals = [
+        PendingKeyRemoval(
+          destination: .futo, repositoryId: try container.decode(String.self, forKey: .repositoryId),
+          oldKeyId: try container.decode(String.self, forKey: .oldKeyId))
+      ]
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(removals, forKey: .removals)
+    try container.encode(previousMasterKey, forKey: .previousMasterKey)
+    try container.encode(newMasterKey, forKey: .newMasterKey)
+  }
+
+  var futoRepositoryId: String? { removals.first { $0.destination == .futo }?.repositoryId }
+}
+
+public struct DestinationFailure: Error {
+  public var destination: Destination
+  public var error: any Error
+
+  public init(destination: Destination, error: any Error) {
+    self.destination = destination
+    self.error = error
+  }
 }
 
 public enum KeyRotationError: Error, Equatable, Sendable {
@@ -32,84 +87,116 @@ private enum KeyRotationStage: String {
 extension BackupEngine {
   static let passwordDirectoryPrefix = "futo-backups-key-"
 
-  public func changeMasterKey(to input: String, config: AppConfig) async throws -> KeyRotationOutcome {
+  public func changeMasterKey(
+    to input: String, config: AppConfig, destinations: [Destination]? = nil
+  ) async throws -> KeyRotationOutcome {
     if running {
       throw EngineError.busy
     }
     guard let newMasterKey = RepositoryKeys.normalizedMasterKey(input) else {
       throw RepositoryKeysError.invalidMasterKey
     }
-    guard let repositoryId = config.repositoryId else {
+    let targets = try (destinations ?? config.destinationsWithRepositories).sorted().map { destination in
+      guard let repositoryId = config.repositoryId(for: destination) else { throw EngineError.noRepository }
+      return (destination: destination, repositoryId: repositoryId)
+    }
+    guard !targets.isEmpty else {
       throw EngineError.noRepository
     }
-    let token = try accessToken(for: config)
+    let futoRepositoryId = targets.first { $0.destination == .futo }?.repositoryId
+    let token = futoRepositoryId == nil ? nil : try accessToken()
     _ = try requireMasterKey()
     running = true
     defer { running = false }
-    let api = try await repositoryAPI(config: config, token: token)
+    let api = try await repositoryAPI(destination: .futo, config: config, token: token)
     removeStalePasswordDirectories()
     var stage = KeyRotationStage.resume
+    var failing: Destination?
+    var openSessions: [Session] = []
     do {
       try await completePendingKeyRotation(config: config, token: token)
       let oldMasterKey = try requireMasterKey()
       guard oldMasterKey != newMasterKey else {
         return .complete
       }
-      stage = .list
-      let oldSession = try await startSession(
-        config: config, repositoryId: repositoryId, masterKey: oldMasterKey, token: token)
-      let oldKeyId: String
-      do {
-        oldKeyId = try await currentKeyId(oldSession.context)
-        stage = .add
-        try await addKey(
-          oldSession.context,
-          password: try RepositoryKeys.password(masterKey: newMasterKey, repositoryId: repositoryId))
-      } catch {
-        await oldSession.stop()
-        throw error
-      }
-      await oldSession.stop()
-      stage = .verify
-      let newSession = try await startSession(
-        config: config, repositoryId: repositoryId, masterKey: newMasterKey, token: token)
-      var removalError: (any Error)?
-      do {
-        try await verifyOpens(newSession.context)
-        stage = .store
-        try commit(
-          PendingKeyRotation(
-            repositoryId: repositoryId, oldKeyId: oldKeyId, previousMasterKey: oldMasterKey,
-            newMasterKey: newMasterKey))
-        stage = .remove
+      var removals: [PendingKeyRemoval] = []
+      for target in targets {
+        failing = target.destination
+        stage = .list
+        let oldSession = try await startSession(
+          config: config, destination: target.destination, repositoryId: target.repositoryId,
+          masterKey: oldMasterKey, token: token)
+        let oldKeyId: String
         do {
-          try await removeKey(oldKeyId, context: newSession.context)
+          oldKeyId = try await currentKeyId(oldSession.context)
+          stage = .add
+          try await addKey(
+            oldSession.context,
+            password: try RepositoryKeys.password(masterKey: newMasterKey, repositoryId: target.repositoryId))
+        } catch {
+          await oldSession.stop()
+          throw error
+        }
+        await oldSession.stop()
+        stage = .verify
+        let newSession = try await startSession(
+          config: config, destination: target.destination, repositoryId: target.repositoryId,
+          masterKey: newMasterKey, token: token)
+        openSessions.append(newSession)
+        try await verifyOpens(newSession.context)
+        removals.append(
+          PendingKeyRemoval(destination: target.destination, repositoryId: target.repositoryId, oldKeyId: oldKeyId))
+      }
+      failing = nil
+      stage = .store
+      try commit(
+        PendingKeyRotation(removals: removals, previousMasterKey: oldMasterKey, newMasterKey: newMasterKey))
+      stage = .remove
+      var removalError: (any Error)?
+      for (removal, session) in zip(removals, openSessions) {
+        do {
+          try await removeKey(removal.oldKeyId, context: session.context)
+        } catch {
+          removalError = removalError ?? error
+        }
+      }
+      if removalError == nil {
+        do {
           try environment.secrets.delete(.pendingKeyRotation)
         } catch {
           removalError = error
         }
-      } catch {
-        await newSession.stop()
-        throw error
       }
-      await newSession.stop()
-      var data: [String: TelemetryValue] = [
-        "repositoryId": .string(repositoryId),
-        "oldKeyRemoved": .bool(removalError == nil),
-      ]
-      if let removalError {
-        data["error"] = .string(keyRotationErrorCode(removalError))
+      for session in openSessions {
+        await session.stop()
       }
-      await report(api, config: config, "Changed recovery key", data)
+      if let futoRepositoryId {
+        var data: [String: TelemetryValue] = [
+          "repositoryId": .string(futoRepositoryId),
+          "oldKeyRemoved": .bool(removalError == nil),
+        ]
+        if let removalError {
+          data["error"] = .string(keyRotationErrorCode(removalError))
+        }
+        await report(api, config: config, "Changed recovery key", data)
+      }
       return removalError == nil ? .complete : .oldKeyRemovalPending
     } catch {
-      await report(
-        api, config: config, "Changed recovery key",
-        [
-          "repositoryId": .string(repositoryId),
-          "stage": .string(stage.rawValue),
-          "error": .string(keyRotationErrorCode(error)),
-        ])
+      for session in openSessions {
+        await session.stop()
+      }
+      if let futoRepositoryId, failing != .s3 {
+        await report(
+          api, config: config, "Changed recovery key",
+          [
+            "repositoryId": .string(futoRepositoryId),
+            "stage": .string(stage.rawValue),
+            "error": .string(keyRotationErrorCode(error)),
+          ])
+      }
+      if targets.count > 1, let failing {
+        throw DestinationFailure(destination: failing, error: error)
+      }
       throw error
     }
   }
@@ -122,23 +209,27 @@ extension BackupEngine {
     if running {
       throw EngineError.busy
     }
-    let token = try accessToken(for: config)
+    let futoRepositoryId = pending.futoRepositoryId.flatMap { $0 == config.repositoryId ? $0 : nil }
+    let token = futoRepositoryId == nil ? nil : try accessToken()
     running = true
     defer { running = false }
-    let api = try await repositoryAPI(config: config, token: token)
+    let api = try await repositoryAPI(destination: .futo, config: config, token: token)
     removeStalePasswordDirectories()
     do {
       guard try await completePendingKeyRotation(config: config, token: token) else {
         return false
       }
     } catch {
-      await report(
-        api, config: config, "Finished recovery key change",
-        ["repositoryId": .string(pending.repositoryId), "error": .string(keyRotationErrorCode(error))])
+      if let futoRepositoryId {
+        await report(
+          api, config: config, "Finished recovery key change",
+          ["repositoryId": .string(futoRepositoryId), "error": .string(keyRotationErrorCode(error))])
+      }
       throw error
     }
-    await report(
-      api, config: config, "Finished recovery key change", ["repositoryId": .string(pending.repositoryId)])
+    if let futoRepositoryId {
+      await report(api, config: config, "Finished recovery key change", ["repositoryId": .string(futoRepositoryId)])
+    }
     return true
   }
 
@@ -149,22 +240,26 @@ extension BackupEngine {
     }
     let stored = try environment.secrets.get(.masterKey)
     let superseded = stored != nil && stored != pending.previousMasterKey && stored != pending.newMasterKey
-    guard pending.repositoryId == config.repositoryId, !superseded else {
+    let current = pending.removals.filter { config.repositoryId(for: $0.destination) == $0.repositoryId }
+    guard !current.isEmpty, !superseded else {
       try environment.secrets.delete(.pendingKeyRotation)
       return false
     }
     if stored != pending.newMasterKey {
       try environment.secrets.set(pending.newMasterKey, for: .masterKey)
     }
-    let session = try await startSession(
-      config: config, repositoryId: pending.repositoryId, masterKey: pending.newMasterKey, token: token)
-    do {
-      try await removeKey(pending.oldKeyId, context: session.context)
-    } catch {
+    for removal in current {
+      let session = try await startSession(
+        config: config, destination: removal.destination, repositoryId: removal.repositoryId,
+        masterKey: pending.newMasterKey, token: token)
+      do {
+        try await removeKey(removal.oldKeyId, context: session.context)
+      } catch {
+        await session.stop()
+        throw error
+      }
       await session.stop()
-      throw error
     }
-    await session.stop()
     try environment.secrets.delete(.pendingKeyRotation)
     return true
   }

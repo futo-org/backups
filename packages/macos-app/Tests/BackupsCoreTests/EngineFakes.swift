@@ -902,9 +902,26 @@ func testConfig(
 
 func testS3Config(repositoryId: String? = "s3-repo", folders: [String] = ["/data"]) -> AppConfig {
   var config = testConfig(repositoryId: nil, folders: folders)
-  config.switchStorage(to: testS3Storage)
-  config.repositoryId = repositoryId
+  config.useS3Storage(testS3Storage)
+  config.setRepositoryId(repositoryId, for: .s3)
   return config
+}
+
+func testBothConfig(futoRepositoryId: String = "repo-1", s3RepositoryId: String = "s3-repo") -> AppConfig {
+  var config = testS3Config(repositoryId: s3RepositoryId)
+  config.repositoryId = futoRepositoryId
+  return config
+}
+
+struct NotASingleDestinationRun: Error {}
+
+extension BackupEngine {
+  func backup(config: AppConfig, onActivity: @escaping @Sendable (EngineActivity) -> Void) async throws -> RunRecord {
+    let run = try await backup(
+      config: config, destinations: config.destinationsWithRepositories, onActivity: onActivity)
+    guard run.records.count == 1, let record = run.records.values.first else { throw NotASingleDestinationRun() }
+    return record
+  }
 }
 
 func argumentAfter(_ arguments: [String], _ flag: String) -> String? {

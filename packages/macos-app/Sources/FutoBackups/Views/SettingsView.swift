@@ -39,8 +39,8 @@ struct SettingsView: View {
         if let limitError {
           InlineError(text: limitError)
         }
-        if model.config.usesS3Storage {
-          Text("Changes apply from the next backup.")
+        if let note = bandwidthNote {
+          Text(note)
             .font(.caption)
             .foregroundStyle(.secondary)
         }
@@ -100,6 +100,11 @@ struct SettingsView: View {
           Button("Change Recovery Key") { changingRecoveryKey = true }
             .buttonStyle(.bordered)
             .disabled(!model.canChangeRecoveryKey)
+          if let blocker = model.recoveryKeyChangeBlocker {
+            Text(blocker)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
         }
         .padding(.vertical, 4)
         .sheet(isPresented: $changingRecoveryKey, onDismiss: reloadRevealedRecoveryKey) {
@@ -164,9 +169,7 @@ struct SettingsView: View {
           } label: {
             SettingLabel(
               systemName: "arrow.up.arrow.down", tint: .blue, title: "Simultaneous uploads",
-              detail: model.config.usesS3Storage
-                ? "Connections to your storage at once."
-                : "Connections to FUTO Cloud at once. Automatic follows the server's recommendation.")
+              detail: uploadsDetail)
           }
           .padding(.top, 6)
           Picker(selection: readConcurrencyBinding) {
@@ -198,7 +201,7 @@ struct SettingsView: View {
     }
     .onAppear(perform: syncDrafts)
     .onDisappear {
-      if model.signedIn { applyChangedLimit() }
+      if model.isSetUp { applyChangedLimit() }
     }
   }
 
@@ -225,6 +228,23 @@ struct SettingsView: View {
           .tint(.red)
       }
       .padding(.vertical, 4)
+    }
+  }
+
+  private var bandwidthNote: String? {
+    let destinations = model.activeDestinations
+    if destinations.count > 1 {
+      return
+        "Each place gets half of the limit while both back up. Changes to your own S3 storage apply from the next backup."
+    }
+    return destinations == [.s3] ? "Changes apply from the next backup." : nil
+  }
+
+  private var uploadsDetail: String {
+    switch model.activeDestinations {
+    case [.s3]: "Connections to your storage at once."
+    case [.futo, .s3]: "Connections to each place at once. Automatic follows FUTO Cloud's recommendation."
+    default: "Connections to FUTO Cloud at once. Automatic follows the server's recommendation."
     }
   }
 

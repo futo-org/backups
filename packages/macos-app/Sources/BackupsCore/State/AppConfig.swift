@@ -70,6 +70,8 @@ public struct AppConfig: Codable, Equatable, Sendable {
   public var waitingForConditionsSince: Date?
   public var s3Storage: S3Storage?
   public var previousS3Storage: S3Storage?
+  public var s3Repository: RememberedRepository?
+  public var futoStopped: Bool?
 
   public static let parallelismChoices = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 128]
 
@@ -81,7 +83,9 @@ public struct AppConfig: Codable, Equatable, Sendable {
 
   public var keepsAwake: Bool { keepAwake ?? true }
 
-  public var scheduleReference: Date? { lastRun?.startedAt ?? scheduleAnchor }
+  public var scheduleReference: Date? {
+    [lastRun?.startedAt, s3Repository?.lastRun?.startedAt].compactMap { $0 }.max() ?? scheduleAnchor
+  }
 
   public var serverDisplayName: String {
     if serverURL == Self.productionServerURL {
@@ -90,12 +94,6 @@ public struct AppConfig: Codable, Equatable, Sendable {
     guard let host = serverURL.host() else { return serverURL.absoluteString }
     return serverURL.port.map { "\(host):\($0)" } ?? host
   }
-
-  public var usesS3Storage: Bool { s3Storage != nil }
-
-  public var storageDisplayName: String { s3Storage?.hostDisplayName ?? serverDisplayName }
-
-  public var destinationKey: String { s3Storage?.destinationKey ?? serverURL.absoluteString }
 
   public static let devServerURL: URL = URL(string: "http://localhost:8081/.well-known/yucca.json")!
   public static let productionServerURL: URL = URL(string: "https://meta.futo.cloud/.well-known/yucca.json")!
@@ -155,29 +153,13 @@ public struct AppConfig: Codable, Equatable, Sendable {
 
   public mutating func switchServer(to url: URL) {
     guard url != serverURL else { return }
-    guard !usesS3Storage else {
-      serverURL = url
-      return
-    }
-    switchDestination { $0.serverURL = url }
-  }
-
-  public mutating func switchStorage(to storage: S3Storage?) {
-    guard storage != s3Storage else { return }
-    switchDestination { config in
-      config.previousS3Storage = storage == nil ? config.s3Storage : nil
-      config.s3Storage = storage
-    }
-  }
-
-  private mutating func switchDestination(_ change: (inout AppConfig) -> Void) {
     var remembered = repositoriesByServer ?? [:]
-    remembered[destinationKey] = repositoryId.map {
+    remembered[serverURL.absoluteString] = repositoryId.map {
       RememberedRepository(
         id: $0, lastRun: lastRun, scheduleAnchor: scheduleAnchor, failureNotifiedAt: failureNotifiedAt)
     }
-    change(&self)
-    let restored = remembered[destinationKey]
+    serverURL = url
+    let restored = remembered[url.absoluteString]
     repositoryId = restored?.id
     lastRun = restored?.lastRun
     scheduleAnchor = restored?.scheduleAnchor
@@ -212,7 +194,9 @@ public struct AppConfig: Codable, Equatable, Sendable {
   public mutating func forgetRepository(unlessListedIn repositories: [RemoteRepository]) -> Bool {
     guard let repositoryId, !repositories.contains(where: { $0.id == repositoryId }) else { return false }
     self.repositoryId = nil
-    recoveryKeyConfirmedAt = nil
+    if self.repositoryId(for: .s3) == nil {
+      recoveryKeyConfirmedAt = nil
+    }
     lastRun = nil
     failureNotifiedAt = nil
     return true

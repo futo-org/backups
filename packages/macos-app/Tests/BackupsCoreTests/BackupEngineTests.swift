@@ -184,9 +184,9 @@ private let backupLines = [statusLineOne, statusLineTwo, summaryLine]
   try #require(activities.count == 5)
   #expect(activities.first == .preparing)
   #expect(activities.last == .pruning)
-  guard case .backingUp(_, let beforeSampling) = activities[1],
-    case .backingUp(_, let baseline) = activities[2],
-    case .backingUp(let progress, let uploading) = activities[3]
+  guard case .backingUp(_, let beforeSampling, _) = activities[1],
+    case .backingUp(_, let baseline, _) = activities[2],
+    case .backingUp(let progress, let uploading, _) = activities[3]
   else {
     Issue.record("expected three backing up activities, got \(activities)")
     return
@@ -1974,8 +1974,7 @@ private func excludeValues(in arguments: [String]) -> [String] {
   #expect(
     snapshots.calls
       == [
-        "create", "mount \(snapshotName) \(mount)", "isMounted \(mount)", "isMounted \(mount)",
-        "delete \(snapshotDate)",
+        "create", "mount \(snapshotName) \(mount)", "isMounted \(mount)", "delete \(snapshotDate)",
       ])
   #expect(snapshot.fixture.restic.commands() == ["version", "unlock"])
   let logs = await snapshot.fixture.deliveredLogs(engine)
@@ -2027,8 +2026,7 @@ private func excludeValues(in arguments: [String]) -> [String] {
   #expect(
     snapshots.calls
       == [
-        "create", "mount \(snapshotName) \(mount)", "isMounted \(mount)", "isMounted \(mount)",
-        "delete \(snapshotDate)",
+        "create", "mount \(snapshotName) \(mount)", "isMounted \(mount)", "delete \(snapshotDate)",
       ])
   #expect(!FileManager.default.fileExists(atPath: snapshot.journal.path))
 }
@@ -2215,8 +2213,8 @@ private func waitForSnapshotCall(_ snapshots: FakeDiskSnapshots, prefix: String)
   #expect(
     snapshots.calls
       == [
-        "create", "mount \(snapshotName) \(mount)", "isMounted \(mount)", "isMounted \(mount)",
-        "unmount \(mount)", "delete \(snapshotDate)",
+        "create", "mount \(snapshotName) \(mount)", "isMounted \(mount)", "unmount \(mount)",
+        "delete \(snapshotDate)",
       ])
 }
 
@@ -2873,7 +2871,7 @@ private func scheduleCalls(_ fixture: EngineFixture, _ engine: BackupEngine) asy
 @Test func s3RepositoryIsCreatedWithoutSigningInOrTheProxy() async throws {
   let fixture = makeFixture(token: nil, s3Secret: testS3Secret)
   let engine = BackupEngine(environment: fixture.environment)
-  #expect(try await engine.ensureRepository(config: testS3Config(repositoryId: nil)) == "s3-new-repo")
+  #expect(try await engine.ensureRepository(config: testS3Config(repositoryId: nil), destination: .s3) == "s3-new-repo")
   #expect(fixture.proxy.starts.isEmpty)
   #expect(fixture.discoverCount.value == 0)
   #expect(await fixture.deliveredCalls(engine).isEmpty)
@@ -2897,7 +2895,7 @@ private func scheduleCalls(_ fixture: EngineFixture, _ engine: BackupEngine) asy
     ResticScript(exitCode: 1, stderr: #"{"message_type":"exit_error","code":1,"message":"boom"}"#), for: "init")
   let engine = BackupEngine(environment: fixture.environment)
   await #expect(throws: EngineError.restic(code: 1, message: "boom")) {
-    _ = try await engine.ensureRepository(config: testS3Config(repositoryId: nil))
+    _ = try await engine.ensureRepository(config: testS3Config(repositoryId: nil), destination: .s3)
   }
   #expect(fixture.s3.keys.isEmpty)
 }
@@ -2951,9 +2949,10 @@ private func scheduleCalls(_ fixture: EngineFixture, _ engine: BackupEngine) asy
   fixture.s3.put("backups/pc-1/futo-backups.json", #"{"name":"PC","connectionType":"windows"}"#)
   fixture.s3.put("backups/unknown/config", "x")
   let engine = BackupEngine(environment: fixture.environment)
-  let listed = try await engine.macRepositories(config: testS3Config(repositoryId: nil))
+  let listed = try await engine.macRepositories(config: testS3Config(repositoryId: nil), destination: .s3)
   #expect(listed.map(\.id) == ["mac-2", "mac-1"])
-  let setup = try await engine.setUpRepository(config: testS3Config(repositoryId: nil), offeringExisting: true)
+  let setup = try await engine.setUpRepository(
+    config: testS3Config(repositoryId: nil), destination: .s3, offeringExisting: true)
   #expect(setup == .chooseExisting(listed, masterKey: testMasterKey))
 }
 
@@ -2961,7 +2960,7 @@ private func scheduleCalls(_ fixture: EngineFixture, _ engine: BackupEngine) asy
   let fixture = makeFixture(s3Secret: testS3Secret)
   fixture.restic.set(ResticScript(stdout: "[]"), for: "snapshots")
   let engine = BackupEngine(environment: fixture.environment)
-  #expect(try await engine.snapshots(config: testS3Config()).isEmpty)
+  #expect(try await engine.snapshots(config: testS3Config(), destination: .s3).isEmpty)
   await engine.reportSchedule(config: testS3Config(), timeZone: .gmt)
   #expect(fixture.proxy.starts.isEmpty)
   #expect(fixture.discoverCount.value == 0)
@@ -2988,4 +2987,213 @@ private func scheduleCalls(_ fixture: EngineFixture, _ engine: BackupEngine) asy
   let request = try #require(fixture.s3.requests.first)
   #expect(request.url.query()?.contains("max-keys=1") == true)
   #expect(request.headers["Authorization"]?.hasPrefix("AWS4-HMAC-SHA256 Credential=AKIDTEST/") == true)
+}
+
+private func s3Password(_ repositoryId: String = "s3-repo") throws -> String {
+  try RepositoryKeys.password(masterKey: testMasterKey, repositoryId: repositoryId)
+}
+
+private func isS3(_ invocation: ResticInvocation) -> Bool {
+  invocation.environment["RESTIC_REPOSITORY"]?.hasPrefix("s3:") == true
+}
+
+@Test func backingUpToBothRunsTwoResticProcessesAtOnceFromOneDiskSnapshot() async throws {
+  let snapshots = FakeDiskSnapshots()
+  let snapshot = makeSnapshotFixture(diskSnapshots: snapshots)
+  defer { try? FileManager.default.removeItem(at: snapshot.directory) }
+  try snapshot.fixture.secrets.set(testS3Secret, for: .s3SecretAccessKey)
+  let timeline = CallTimeline()
+  snapshot.fixture.restic.setTimeline(timeline)
+  snapshots.setTimeline(timeline)
+  var config = snapshot.config
+  config.useS3Storage(testS3Storage)
+  config.setRepositoryId("s3-repo", for: .s3)
+  snapshot.fixture.restic.gateNextBackup()
+  let engine = BackupEngine(environment: snapshot.fixture.environment)
+  let run = Task { try await engine.backup(config: config, destinations: [.futo, .s3]) { _ in } }
+  await waitUntil { snapshot.fixture.restic.waitingAtGate == 2 }
+  #expect(snapshot.fixture.restic.waitingAtGate == 2)
+  #expect(snapshots.calls.filter { $0.hasPrefix("delete") }.isEmpty)
+  snapshot.fixture.restic.releaseBackups()
+  let result = try await run.value
+
+  #expect(result.status == .complete)
+  #expect(result.destinations == [.futo, .s3])
+  #expect(result.records[.futo]?.snapshotId == "snapshot-abc")
+  #expect(result.records[.s3]?.snapshotId == "snapshot-abc")
+  #expect(snapshots.calls.filter { $0 == "create" }.count == 1)
+  #expect(snapshots.calls.filter { $0.hasPrefix("delete") } == ["delete \(snapshotDate)"])
+  let backups = snapshot.fixture.restic.invocations().filter { $0.arguments.first == "backup" }
+  #expect(backups.count == 2)
+  #expect(Set(backups.map(isS3)) == [true, false])
+  let resolvedMount = DataVolume.resolvedPath(snapshot.mountPoint.path)
+  for backup in backups {
+    #expect(backup.currentDirectory == resolvedMount)
+    #expect(argumentAfter(backup.arguments, "--tag") == "disk-snapshot")
+  }
+  #expect(
+    backups.map { Array($0.arguments.suffix(2)) }
+      == Array(repeating: ["Users/test/Documents", externalFolder], count: 2))
+  #expect(excludeValues(in: backups[0].arguments) == excludeValues(in: backups[1].arguments))
+  let entries = timeline.entries
+  let lastBackup = try #require(entries.lastIndex(of: "backup"))
+  let delete = try #require(entries.firstIndex(of: "delete \(snapshotDate)"))
+  #expect(lastBackup < delete)
+  #expect(try readTestJournal(snapshot.journal).isEmpty)
+}
+
+@Test(arguments: [
+  (exitCode: Int32(1), s3Status: BackupStatus.failed, overall: BackupStatus.failed),
+  (exitCode: ResticExitCode.couldNotReadSource, s3Status: .warn, overall: .warn),
+  (exitCode: Int32(0), s3Status: .complete, overall: .complete),
+])
+func oneDestinationFailingLeavesTheOtherComplete(exitCode: Int32, s3Status: BackupStatus, overall: BackupStatus)
+  async throws
+{
+  let fixture = makeFixture(s3Secret: testS3Secret)
+  fixture.restic.set(ResticScript(lines: backupLines), for: "backup")
+  fixture.restic.set(ResticScript(stdout: statsStdout), for: "stats")
+  fixture.restic.set(
+    ResticScript(
+      lines: exitCode == 0 ? backupLines : [errorLine], exitCode: exitCode,
+      stderr: exitCode == 1 ? #"{"message_type":"exit_error","code":1,"message":"bucket is gone"}"# : ""),
+    for: "backup", password: try s3Password())
+  let engine = BackupEngine(environment: fixture.environment)
+  let run = try await engine.backup(config: testBothConfig(), destinations: [.futo, .s3]) { _ in }
+
+  let futo = try #require(run.records[.futo])
+  #expect(futo.status == .complete)
+  #expect(futo.snapshotId == "snapshot-abc")
+  #expect(futo.message == nil)
+  #expect(run.records[.s3]?.status == s3Status)
+  #expect(run.status == overall)
+  if s3Status == .failed {
+    #expect(run.records[.s3]?.message == "bucket is gone")
+  }
+  let forgets = fixture.restic.invocations().filter { $0.arguments.first == "forget" }
+  #expect(forgets.filter { !isS3($0) }.count == 1)
+  #expect(forgets.filter(isS3).count == (s3Status == .complete ? 1 : 0))
+}
+
+@Test func aDestinationThatCannotStartDoesNotStopTheOther() async throws {
+  let fixture = makeFixture()
+  fixture.restic.set(ResticScript(lines: backupLines), for: "backup")
+  let engine = BackupEngine(environment: fixture.environment)
+  let run = try await engine.backup(config: testBothConfig(), destinations: [.futo, .s3]) { _ in }
+  #expect(run.records[.futo]?.status == .complete)
+  #expect(run.records[.s3]?.status == .failed)
+  #expect(run.records[.s3]?.message == "The secret access key for your storage is missing. Enter it again in Settings.")
+  #expect(run.status == .failed)
+  #expect(fixture.restic.invocations().filter { $0.arguments.first == "backup" }.map(isS3) == [false])
+}
+
+@Test func cancellingABackupToBothCancelsBoth() async throws {
+  let fixture = makeFixture(s3Secret: testS3Secret)
+  fixture.restic.set(ResticScript(lines: backupLines), for: "backup")
+  fixture.restic.gateNextBackup(checkingCancellation: true)
+  let engine = BackupEngine(environment: fixture.environment)
+  let run = Task { try await engine.backup(config: testBothConfig(), destinations: [.futo, .s3]) { _ in } }
+  await waitUntil { fixture.restic.waitingAtGate == 2 }
+  run.cancel()
+  fixture.restic.releaseBackups()
+  let result = try await run.value
+  #expect(result.records[.futo]?.status == .cancelled)
+  #expect(result.records[.s3]?.status == .cancelled)
+  #expect(result.status == .cancelled)
+  #expect(fixture.restic.commands().filter { $0 == "forget" }.isEmpty)
+}
+
+@Test func theUploadLimitIsSplitBetweenBothDestinations() async throws {
+  let fixture = makeFixture(s3Secret: testS3Secret)
+  fixture.restic.set(ResticScript(lines: backupLines), for: "backup")
+  let engine = BackupEngine(environment: fixture.environment)
+  var config = testBothConfig()
+  config.throttle = Throttle(bytesPerSec: 2 * 1024 * 1024)
+  _ = try await engine.backup(config: config, destinations: [.futo, .s3]) { _ in }
+  #expect(fixture.proxy.starts.map(\.throttle) == [Throttle(bytesPerSec: 1024 * 1024)])
+  let s3Backup = try #require(fixture.restic.invocations().first { $0.arguments.first == "backup" && isS3($0) })
+  let futoBackup = try #require(fixture.restic.invocations().first { $0.arguments.first == "backup" && !isS3($0) })
+  #expect(argumentAfter(s3Backup.arguments, "--limit-upload") == "1024")
+  #expect(!futoBackup.arguments.contains("--limit-upload"))
+
+  let futoOnly = makeFixture(s3Secret: testS3Secret)
+  futoOnly.restic.set(ResticScript(lines: backupLines), for: "backup")
+  _ = try await BackupEngine(environment: futoOnly.environment).backup(
+    config: config, destinations: [.futo]
+  ) { _ in }
+  #expect(futoOnly.proxy.starts.map(\.throttle) == [config.throttle])
+}
+
+@Test func onlyTheFutoRepositoryIsReportedToFuto() async throws {
+  let fixture = makeFixture(s3Secret: testS3Secret)
+  fixture.restic.set(ResticScript(lines: backupLines), for: "backup")
+  fixture.restic.set(ResticScript(stdout: statsStdout), for: "stats")
+  fixture.restic.set(
+    ResticScript(exitCode: 1, stderr: #"{"message_type":"exit_error","code":1,"message":"bucket is gone"}"#),
+    for: "backup", password: try s3Password())
+  let engine = BackupEngine(environment: fixture.environment)
+  _ = try await engine.backup(config: testBothConfig(), destinations: [.futo, .s3]) { _ in }
+
+  let calls = await fixture.deliveredCalls(engine)
+  #expect(calls.contains(.start(repositoryId: "repo-1")))
+  #expect(calls.contains(.size(repositoryId: "repo-1", sizeBytes: 4321)))
+  #expect(calls.contains { if case .end("repo-1", .complete, _) = $0 { true } else { false } })
+  #expect(calls.count == 3)
+  let logs = await fixture.deliveredLogs(engine)
+  #expect(logs.filter { $0.summary == "Backup finished" }.count == 1)
+  let encoded = String(decoding: try JSONEncoder().encode(logs), as: UTF8.self)
+  #expect(!encoded.contains("s3-repo"))
+  #expect(!encoded.contains("bucket is gone"))
+  #expect(!encoded.contains("s3.test"))
+  #expect(fixture.discoverCount.value == 1)
+}
+
+@Test func backingUpToBothReportsEachDestinationsProgress() async throws {
+  let fixture = makeFixture(s3Secret: testS3Secret)
+  let futoLine =
+    #"{"message_type":"status","percent_done":0.4,"total_files":10,"files_done":4,"total_bytes":100,"bytes_done":40}"#
+  let s3Line =
+    #"{"message_type":"status","percent_done":0.55,"total_files":10,"files_done":5,"total_bytes":100,"bytes_done":55}"#
+  fixture.restic.set(ResticScript(lines: [futoLine, summaryLine]), for: "backup")
+  fixture.restic.set(ResticScript(lines: [s3Line, summaryLine]), for: "backup", password: try s3Password())
+  let log = ActivityLog()
+  let engine = BackupEngine(environment: fixture.environment)
+  _ = try await engine.backup(config: testBothConfig(), destinations: [.futo, .s3]) { log.record($0) }
+
+  let both = log.all.compactMap { activity -> (BackupProgress, [DestinationProgress])? in
+    guard case .backingUp(let progress, _, let destinations) = activity, destinations.count == 2 else { return nil }
+    return (progress, destinations)
+  }
+  let last = try #require(both.last)
+  #expect(last.0.percentDone == 0.4)
+  #expect(
+    last.1 == [
+      DestinationProgress(destination: .futo, percentDone: 0.4),
+      DestinationProgress(destination: .s3, percentDone: 0.55),
+    ])
+}
+
+@Test func aRunNeedsARepositoryForEveryDestination() async throws {
+  let fixture = makeFixture(s3Secret: testS3Secret)
+  let engine = BackupEngine(environment: fixture.environment)
+  await #expect(throws: EngineError.noRepository) {
+    _ = try await engine.backup(config: testConfig(), destinations: [.futo, .s3]) { _ in }
+  }
+  await #expect(throws: EngineError.noRepository) {
+    _ = try await engine.backup(config: testConfig(), destinations: []) { _ in }
+  }
+  #expect(fixture.restic.commands().isEmpty)
+}
+
+@Test func signedOutBackupsStillReachS3() async throws {
+  let fixture = makeFixture(token: nil, s3Secret: testS3Secret)
+  fixture.restic.set(ResticScript(lines: backupLines), for: "backup")
+  let engine = BackupEngine(environment: fixture.environment)
+  let config = testBothConfig()
+  let destinations = config.activeDestinations(signedIn: false)
+  #expect(destinations == [.s3])
+  let run = try await engine.backup(config: config, destinations: destinations) { _ in }
+  #expect(run.records.keys.sorted() == [.s3])
+  #expect(run.status == .complete)
+  #expect(fixture.proxy.starts.isEmpty)
 }

@@ -165,11 +165,13 @@ public struct FailureNotice: Equatable, Sendable {
 }
 
 extension AppConfig {
-  public var serverName: String {
-    if let s3Storage {
-      return s3Storage.hostDisplayName
+  public var serverName: String { serverName(for: .futo) }
+
+  public func serverName(for destination: Destination) -> String {
+    switch destination {
+    case .futo: serverURL == Self.productionServerURL ? "FUTO Cloud" : serverDisplayName
+    case .s3: displayName(for: .s3)
     }
-    return serverURL == Self.productionServerURL ? "FUTO Cloud" : serverDisplayName
   }
 
   public var notifiesOnFailure: Bool { failureNotificationsEnabled == true }

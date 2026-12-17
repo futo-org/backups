@@ -5,7 +5,11 @@ import SwiftUI
 struct WelcomeView: View {
   @Environment(AppModel.self) private var model
   @State private var showServer = false
-  @State private var choosingS3 = false
+  @State private var s3Form: S3StorageFormSeed?
+
+  init(s3Form: S3StorageFormSeed? = nil) {
+    _s3Form = State(initialValue: s3Form)
+  }
 
   var body: some View {
     ZStack {
@@ -28,12 +32,12 @@ struct WelcomeView: View {
         }
         .padding(.top, 14)
         Group {
-          if choosingS3 {
+          if let seed = s3Form {
             VStack(spacing: 16) {
               S3StorageIntro()
               S3StorageForm(
-                cancelTitle: "Back", confirmTitle: "Continue", cancel: { choosingS3 = false },
-                saved: { choosingS3 = false })
+                cancelTitle: "Back", confirmTitle: "Continue", seed: seed, cancel: { s3Form = nil },
+                saved: { s3Form = nil })
             }
             .frame(maxWidth: 460)
           } else {
@@ -65,6 +69,7 @@ struct WelcomeView: View {
       }
       .padding(.horizontal, 40)
     }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
   @ViewBuilder
@@ -72,19 +77,61 @@ struct WelcomeView: View {
     switch model.login {
     case .idle:
       VStack(spacing: 14) {
-        Button("Sign In") { model.startLogin() }
-          .buttonStyle(.borderedProminent)
-          .tint(Brand.fill)
-          .controlSize(.extraLarge)
-          .keyboardShortcut(.defaultAction)
-        Text("You will approve this Mac in your browser.")
-          .font(.system(size: 12))
-          .foregroundStyle(.secondary)
-        Button("Use Your Own S3 Storage") { choosingS3 = true }
+        if model.config.onboardingCompletedAt != nil {
+          Text("Backups are off. Choose where to back up to turn them back on.")
+            .font(.system(size: 13, weight: .medium))
+            .multilineTextAlignment(.center)
+        }
+        if model.hasSession {
+          Button("Back Up to FUTO Backups") { model.resumeFuto() }
+            .buttonStyle(.borderedProminent)
+            .tint(Brand.fill)
+            .controlSize(.extraLarge)
+            .keyboardShortcut(.defaultAction)
+          Text("You are signed in as \(model.account?.email ?? "your FUTO account").")
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+        } else {
+          Button("Sign In") { model.startLogin() }
+            .buttonStyle(.borderedProminent)
+            .tint(Brand.fill)
+            .controlSize(.extraLarge)
+            .keyboardShortcut(.defaultAction)
+          Text("You will approve this Mac in your browser.")
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+        }
+        Button("Use Your Own S3 Storage") { s3Form = S3StorageFormSeed() }
           .buttonStyle(.link)
           .font(.system(size: 12))
           .padding(.top, 6)
       }
+    case .failed(let message):
+      VStack(spacing: 14) {
+        LoginFailure(message: message)
+        Button("Try Again") {
+          if model.hasDestination { model.retrySetup() } else { model.startLogin() }
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Brand.fill)
+        .controlSize(.extraLarge)
+        if model.config.s3Storage != nil {
+          Button("Change S3 Settings") { s3Form = S3StorageFormSeed() }
+            .buttonStyle(.link)
+            .font(.system(size: 12))
+        }
+      }
+    case .waiting, .finishing:
+      LoginProgress()
+    }
+  }
+}
+
+struct LoginProgress: View {
+  @Environment(AppModel.self) private var model
+
+  var body: some View {
+    switch model.login {
     case .waiting(let userCode, let url):
       VStack(spacing: 18) {
         Text("Make sure that your browser shows this code")
@@ -121,30 +168,25 @@ struct WelcomeView: View {
         Text("Setting up your encrypted backup")
           .foregroundStyle(.secondary)
       }
-    case .failed(let message):
-      VStack(spacing: 14) {
-        Label {
-          Text(message)
-        } icon: {
-          Image(systemName: "exclamationmark.triangle.fill")
-            .foregroundStyle(.orange)
-        }
-        .multilineTextAlignment(.center)
-        .copyable(message)
-        .frame(maxWidth: 420)
-        Button("Try Again") {
-          if model.config.usesS3Storage { model.retrySetup() } else { model.startLogin() }
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(Brand.fill)
-        .controlSize(.extraLarge)
-        if model.config.usesS3Storage {
-          Button("Change S3 Settings") { choosingS3 = true }
-            .buttonStyle(.link)
-            .font(.system(size: 12))
-        }
-      }
+    case .idle, .failed:
+      EmptyView()
     }
+  }
+}
+
+struct LoginFailure: View {
+  let message: String
+
+  var body: some View {
+    Label {
+      Text(message)
+    } icon: {
+      Image(systemName: "exclamationmark.triangle.fill")
+        .foregroundStyle(.orange)
+    }
+    .multilineTextAlignment(.center)
+    .copyable(message)
+    .frame(maxWidth: 420)
   }
 }
 

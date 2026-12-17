@@ -110,6 +110,21 @@ private func withBucket(_ target: S3CompatTarget, _ body: (S3CompatBucket) async
   try await bucket.remove()
 }
 
+private struct FutoOnLocalDisk: ResticExecuting {
+  let runner: ResticRunner
+  let repository: String
+
+  func run(_ invocation: ResticInvocation, onLine: @escaping @Sendable (String) -> Void) async throws
+    -> ResticResult
+  {
+    var routed = invocation
+    if routed.environment["RESTIC_REPOSITORY"]?.hasPrefix("rest:") == true {
+      routed.environment["RESTIC_REPOSITORY"] = repository
+    }
+    return try await runner.run(routed, onLine: onLine)
+  }
+}
+
 private struct S3CompatWorkspace {
   let root: URL
   let source: URL
@@ -149,12 +164,30 @@ private struct S3CompatWorkspace {
         s3PageSize: pageSize))
   }
 
+  func engineForBoth(_ bucket: S3CompatBucket, api: FakeAPI) throws -> BackupEngine {
+    let executable = try #require(compatResticExecutable, "set FUTO_BACKUPS_RESTIC to the FUTO restic binary")
+    return BackupEngine(
+      environment: EngineEnvironment(
+        secrets: InMemorySecretStore([
+          .masterKey: testMasterKey, .s3SecretAccessKey: bucket.target.secretAccessKey, .accessToken: "tok",
+        ]),
+        discover: { _ in ServerInfo(apiRoot: testAPIRoot, resticPackSizeMiB: 16, connectionsMath: "2") },
+        makeAPI: { _, _ in api },
+        restic: FutoOnLocalDisk(
+          runner: ResticRunner(executable: executable), repository: root.appendingPathComponent("futo").path),
+        proxyLauncher: proxy,
+        cacheDirectory: root.appendingPathComponent("cache"),
+        home: root.appendingPathComponent("home").path,
+        processorCount: 2,
+        now: { Date() },
+        temporaryDirectory: root.appendingPathComponent("scratch")))
+  }
+
   func config(_ storage: S3Storage) -> AppConfig {
     var config = AppConfig.defaults(host: compatHost, home: root.appendingPathComponent("home").path)
     config.folders = [source.path]
     config.excludes = []
-    config.switchStorage(to: storage)
-    config.repositoryId = nil
+    config.useS3Storage(storage)
     return config
   }
 
@@ -203,19 +236,19 @@ struct S3CompatibilityTests {
       let engine = try workspace.engine(bucket)
       let storage = try bucket.storage(prefix: "nested/" + shortId())
       var config = workspace.config(storage)
-      let repositoryId = try await engine.ensureRepository(config: config)
-      config.repositoryId = repositoryId
+      let repositoryId = try await engine.ensureRepository(config: config, destination: .s3)
+      config.setRepositoryId(repositoryId, for: .s3)
 
       let record = try await engine.backup(config: config) { _ in }
       #expect(record.status == .complete, "\(record.message ?? "")")
-      let snapshots = try await engine.snapshots(config: config)
+      let snapshots = try await engine.snapshots(config: config, destination: .s3)
       try #require(snapshots.count == 1)
       #expect(snapshots[0].id == record.snapshotId)
       #expect(snapshots[0].paths == [workspace.source.path])
       #expect(snapshots[0].hostname == compatHost)
 
       let restored = try await engine.restore(
-        config: config, snapshotId: snapshots[0].id,
+        config: config, destination: .s3, snapshotId: snapshots[0].id,
         items: RestorePlan.items(paths: snapshots[0].paths, into: workspace.restored)
       ) { _ in }
       let target = try #require(restored.first)
@@ -238,7 +271,7 @@ struct S3CompatibilityTests {
       let storage = try bucket.storage(prefix: prefix)
       let engine = try workspace.engine(bucket, pageSize: 2)
       let config = workspace.config(storage)
-      let created = try await engine.ensureRepository(config: config)
+      let created = try await engine.ensureRepository(config: config, destination: .s3)
       let client = bucket.client(storage)
       let standalone = UUID().uuidString.lowercased()
       try await put(client, "\(prefix)/studio/futo-backups.json", #"{"name":"Studio","connectionType":"macos"}"#)
@@ -262,10 +295,10 @@ struct S3CompatibilityTests {
         ])
       #expect(listed.count == 6)
 
-      let offered = try await engine.macRepositories(config: config)
+      let offered = try await engine.macRepositories(config: config, destination: .s3)
       #expect(offered.map(\.id) == [created, "studio", "older"])
       #expect(
-        try await engine.setUpRepository(config: config, offeringExisting: true)
+        try await engine.setUpRepository(config: config, destination: .s3, offeringExisting: true)
           == .chooseExisting(offered, masterKey: testMasterKey))
     }
   }
@@ -306,8 +339,8 @@ struct S3CompatibilityTests {
       let storage = try bucket.storage(prefix: prefix)
       let engine = try workspace.engine(bucket, pageSize: 3)
       var config = workspace.config(storage)
-      let repositoryId = try await engine.ensureRepository(config: config)
-      config.repositoryId = repositoryId
+      let repositoryId = try await engine.ensureRepository(config: config, destination: .s3)
+      config.setRepositoryId(repositoryId, for: .s3)
       let client = bucket.client(storage)
       for index in 0..<7 {
         try await put(client, "\(prefix)/\(repositoryId)/extra/\(index)", "x")
@@ -325,7 +358,7 @@ struct S3CompatibilityTests {
           "\(prefix)/\(repositoryId)0/config",
         ])
       #expect(remaining.count == 3)
-      #expect(try await engine.macRepositories(config: config).isEmpty)
+      #expect(try await engine.macRepositories(config: config, destination: .s3).isEmpty)
     }
   }
 
@@ -337,19 +370,56 @@ struct S3CompatibilityTests {
       let storage = try bucket.storage()
       let engine = try workspace.engine(bucket, pageSize: 2)
       var config = workspace.config(storage)
-      let repositoryId = try await engine.ensureRepository(config: config)
-      config.repositoryId = repositoryId
+      let repositoryId = try await engine.ensureRepository(config: config, destination: .s3)
+      config.setRepositoryId(repositoryId, for: .s3)
       #expect(storage.metadataKey(repositoryId) == repositoryId + "/futo-backups.json")
 
       let record = try await engine.backup(config: config) { _ in }
       #expect(record.status == .complete, "\(record.message ?? "")")
-      #expect(try await engine.snapshots(config: config).count == 1)
-      #expect(try await engine.macRepositories(config: config).map(\.id) == [repositoryId])
+      #expect(try await engine.snapshots(config: config, destination: .s3).count == 1)
+      #expect(try await engine.macRepositories(config: config, destination: .s3).map(\.id) == [repositoryId])
 
       try await engine.deleteS3Repository(config: config)
       let remaining = try await objectKeys(bucket.client(storage), under: "")
       #expect(remaining.isEmpty)
-      #expect(try await engine.macRepositories(config: config).isEmpty)
+      #expect(try await engine.macRepositories(config: config, destination: .s3).isEmpty)
+    }
+  }
+
+  @Test(arguments: s3CompatTargets)
+  func backsUpToFutoAndS3AtOnce(target: S3CompatTarget) async throws {
+    try await withBucket(target) { bucket in
+      let workspace = try S3CompatWorkspace()
+      defer { workspace.remove() }
+      let api = FakeAPI()
+      let engine = try workspace.engineForBoth(bucket, api: api)
+      let storage = try bucket.storage(prefix: "nested/" + shortId())
+      var config = workspace.config(storage)
+      config.setRepositoryId(try await engine.ensureRepository(config: config, destination: .futo), for: .futo)
+      config.setRepositoryId(try await engine.ensureRepository(config: config, destination: .s3), for: .s3)
+      let s3RepositoryId = try #require(config.repositoryId(for: .s3))
+
+      let run = try await engine.backup(config: config, destinations: [.futo, .s3]) { _ in }
+      #expect(run.status == .complete, "\(run.records.mapValues { $0.message ?? "" })")
+      let futoSnapshots = try await engine.snapshots(config: config, destination: .futo)
+      let s3Snapshots = try await engine.snapshots(config: config, destination: .s3)
+      #expect(futoSnapshots.map(\.id) == [run.records[.futo]?.snapshotId].compactMap { $0 })
+      #expect(s3Snapshots.map(\.id) == [run.records[.s3]?.snapshotId].compactMap { $0 })
+      #expect(s3Snapshots.first?.paths == [workspace.source.path])
+
+      let restored = try await engine.restore(
+        config: config, destination: .s3, snapshotId: try #require(s3Snapshots.first).id,
+        items: RestorePlan.items(paths: [workspace.source.path], into: workspace.restored)
+      ) { _ in }
+      let target = try #require(restored.first)
+      #expect(try String(contentsOf: target.appendingPathComponent("notes.txt"), encoding: .utf8) == "hello")
+
+      #expect(workspace.proxy.starts.count == 3)
+      await engine.flushOutbox()
+      let reported = String(describing: await api.calls)
+      #expect(reported.contains("new-repo"))
+      #expect(!reported.contains(s3RepositoryId))
+      #expect(try await engine.macRepositories(config: config, destination: .s3).map(\.id) == [s3RepositoryId])
     }
   }
 }

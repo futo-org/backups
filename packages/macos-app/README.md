@@ -13,7 +13,11 @@ cd packages/macos-app
 mise run mac:check    # lint + build + unit tests
 mise run mac:bundle   # build/FUTO Backups.app with restic + restic-proxy in Contents/Helpers, ad-hoc signed
 mise run mac:open     # bundle and launch
+mise run mac:preview  # render the main screens, light and dark, to build/preview/*.png
 ```
+
+`mac:preview` runs the app with `FUTO_BACKUPS_PREVIEW=<dir>`: it renders fake data offscreen and exits, without reading
+or writing the real settings, touching the Keychain, using the network or starting a backup.
 
 `mise run mac:install` builds a dev version (`<release>-dev.<commit>`, where `<release>` is the newest
 `vMAJOR.MINOR.PATCH` tag in the commit's history, with that release's build number, so it auto-updates to the next

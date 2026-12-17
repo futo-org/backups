@@ -132,9 +132,19 @@ public enum FinishingStep: Equatable, Sendable {
   case checkingCloudOnlyFiles
 }
 
+public struct DestinationProgress: Equatable, Sendable {
+  public var destination: Destination
+  public var percentDone: Double
+
+  public init(destination: Destination, percentDone: Double) {
+    self.destination = destination
+    self.percentDone = percentDone
+  }
+}
+
 public enum EngineActivity: Equatable, Sendable {
   case preparing
-  case backingUp(BackupProgress, UploadSpeed)
+  case backingUp(BackupProgress, UploadSpeed, destinations: [DestinationProgress] = [])
   case finishing(FinishingStep)
   case pruning
   case restoring(RestoreStep)
