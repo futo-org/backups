@@ -56,7 +56,7 @@
         <Alert color="info" title={$t`FUTO Backups is in beta`}>
           <Stack gap={3}>
             <Text size="small">
-              {$t`This is an early version of FUTO Backups. The service may be reset and your backup data may be deleted when the beta ends. Please don't rely on it as your only backup.`}
+              {$t`This is an early version of FUTO Backups, so you may run into rough edges. We will never wipe your backups, including when the beta ends.`}
             </Text>
             <HStack gap={2}>
               <Button

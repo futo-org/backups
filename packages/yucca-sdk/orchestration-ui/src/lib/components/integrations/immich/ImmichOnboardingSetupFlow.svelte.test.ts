@@ -64,7 +64,7 @@ const openBetaDisclaimer = async () => {
 };
 
 const createBackup = async () => {
-  await tick('I understand my beta backups may be deleted.');
+  await tick('I understand FUTO Backups is in beta.');
   await button('Create backup').click();
   await expect.element(page.getByText('Start your first backup')).toBeVisible();
 };

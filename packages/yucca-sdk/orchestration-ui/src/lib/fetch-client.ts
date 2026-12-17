@@ -102,6 +102,22 @@ export type BackendFeaturesResponseDto = {
         [key: string]: boolean;
     };
 };
+export type BackendBillingDto = {
+    /** When usage starts being charged, in UTC */
+    startsAt: string | null;
+    /** Whether usage is being charged */
+    started: boolean;
+    /** Estimated bill of the current period, including usage carried over from earlier periods. Null without a subscription */
+    estimate: {
+        /** In the minor unit of the currency */
+        amount: number;
+        currency: string;
+    } | null;
+};
+export type BackendBillingResponseDto = {
+    /** Billing of the connected FUTO Backups account, null when none is connected */
+    billing: (BackendBillingDto) | null;
+};
 export type CreateLocalBackendRequestDto = {
     path: string;
 };
@@ -740,6 +756,17 @@ export function futoBackupsGetFeatures(opts?: Oazapfts.RequestOpts) {
         status: 200;
         data: BackendFeaturesResponseDto;
     }>("/api/futo-backups/backend/features", {
+        ...opts
+    }));
+}
+/**
+ * Get billing
+ */
+export function futoBackupsGetBilling(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BackendBillingResponseDto;
+    }>("/api/futo-backups/backend/billing", {
         ...opts
     }));
 }

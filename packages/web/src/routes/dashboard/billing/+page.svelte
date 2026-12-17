@@ -300,7 +300,7 @@
   </Stack>
 
   {#if !billing.enabled}
-    <Alert color="info" title={$t`FUTO Backups is free during the beta.`} />
+    <Alert color="info" title={$t`Your storage isn't charged.`} />
   {:else}
     {#if billing.startsAt && new Date(billing.startsAt) > new Date()}
       <Alert

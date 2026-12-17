@@ -1,17 +1,27 @@
-import { getAuth, listConnections } from '@futo-org/backups-api-client';
-import { futoBackupsGetFeatures, futoBackupsGetUsage } from '$lib/fetch-client';
+import {
+  getAuth,
+  getBilling,
+  listConnections,
+} from '@futo-org/backups-api-client';
+import {
+  futoBackupsGetBilling,
+  futoBackupsGetFeatures,
+  futoBackupsGetUsage,
+} from '$lib/fetch-client';
 import { configureYucca } from '$lib/providers';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@futo-org/backups-api-client', () => ({
   defaults: { baseUrl: '/api' },
   getAuth: vi.fn(),
+  getBilling: vi.fn(),
   getRepositories: vi.fn(),
   listConnections: vi.fn(),
 }));
 
 vi.mock('$lib/fetch-client', () => ({
   defaults: { baseUrl: '/api' },
+  futoBackupsGetBilling: vi.fn(),
   futoBackupsGetFeatures: vi.fn(),
   futoBackupsGetRepositories: vi.fn(),
   futoBackupsGetUsage: vi.fn(),
@@ -62,5 +72,54 @@ describe('getFeatures', () => {
     await expect(provider.getFeatures()).resolves.toEqual({
       'bit-units': false,
     });
+  });
+});
+
+describe('getBilling', () => {
+  it('reads when the signed-in user starts being charged on the customer API', async () => {
+    vi.mocked(getBilling).mockResolvedValue({
+      enabled: true,
+      startsAt: '2027-01-01T00:00:00.000Z',
+      started: false,
+      estimate: {
+        megabyteMonths: 10,
+        carriedOverMegabyteMonths: 0,
+        amount: 320,
+        currency: 'eur',
+      },
+    } as never);
+
+    const provider = configureYucca({ api: 'customer', language: 'en' });
+
+    await expect(provider.getBilling()).resolves.toEqual({
+      startsAt: '2027-01-01T00:00:00.000Z',
+      started: false,
+      estimate: { amount: 320, currency: 'eur' },
+    });
+  });
+
+  it('reports nothing charged when the deployment takes no payments', async () => {
+    vi.mocked(getBilling).mockResolvedValue({
+      enabled: false,
+      startsAt: '2026-01-01T00:00:00.000Z',
+      started: true,
+      estimate: null,
+    } as never);
+
+    const provider = configureYucca({ api: 'customer', language: 'en' });
+
+    await expect(provider.getBilling()).resolves.toEqual({
+      startsAt: null,
+      started: false,
+      estimate: null,
+    });
+  });
+
+  it('reads the account billing from the orchestrator', async () => {
+    vi.mocked(futoBackupsGetBilling).mockResolvedValue({ billing: null });
+
+    const provider = configureYucca({ api: 'orchestrator', language: 'en' });
+
+    await expect(provider.getBilling()).resolves.toBeNull();
   });
 });
