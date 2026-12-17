@@ -39,7 +39,9 @@ if [ "$stage" = all ] || [ "$stage" = package ]; then
       --packDir "$out/FUTO-Backups-$version-windows-$arch" --mainExe FutoBackups.exe \
       --icon "$package/src/FutoBackups/Assets/AppIcon.ico" --runtime "win-$arch" --channel "win-$arch" --delta None \
       --outputDir "$out/win-$arch" --signTemplate "bash scripts/sign.sh {{file...}}" "${notes[@]}"
-    unzip -l "$out/win-$arch"/*-full.nupkg | grep "/THIRD-PARTY-NOTICES.txt$" > /dev/null
+    uv run --quiet --no-project python -c \
+      'import sys, zipfile; sys.exit(not any(n.endswith("/THIRD-PARTY-NOTICES.txt") for n in zipfile.ZipFile(sys.argv[1]).namelist()))' \
+      "$out/win-$arch"/*-full.nupkg
     rm -rf "$out/FUTO-Backups-$version-windows-$arch"
   done
   (cd "$out" && for dir in win-*; do (cd "$dir" && sha256sum FUTOBackups-*); done > SHA256SUMS)
