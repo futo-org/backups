@@ -48,10 +48,12 @@ public sealed class ErrorCard : IDisposable
 
         bindings.Notify(root, "child-revealed", () =>
         {
+            root.SetVisible(root.GetRevealChild() || root.GetChildRevealed());
             AnnounceRevealedError();
         });
         bindings.On(status, [nameof(StatusViewModel.HasError), nameof(StatusViewModel.ErrorText)], () =>
         {
+            root.SetVisible(status.HasError || root.GetChildRevealed());
             root.SetRevealChild(status.HasError);
             AnnounceRevealedError();
         });

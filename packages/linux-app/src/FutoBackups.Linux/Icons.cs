@@ -107,6 +107,13 @@ public static class LinuxIcons
 
     public static Gio.Icon ForStatus(StatusIcon icon) => Themed(StatusNames(icon));
 
+    public static string[] BundleNames(FolderBundle bundle) => bundle switch
+    {
+        FolderBundle.Essentials => BundleEssentials,
+        FolderBundle.EssentialsAndMedia => BundleEssentialsAndMedia,
+        _ => BundleEverything,
+    };
+
     public static Gio.Icon ForFolder(string path, string home, UserDirectories directories) => Themed([FolderName(path, home, directories)]);
 
     public static Gio.Icon ForEntry(ResticNodeKind kind, string name, bool isRoot, string home, UserDirectories directories)

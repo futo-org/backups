@@ -129,10 +129,9 @@ public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, I
     [RelayCommand]
     private async Task SaveSupportLogAsync(string source)
     {
-        var target = await pickers.PickSaveFileAsync(Path.GetFileName(source), Text.HistorySupportLogFileType, ".ndjson");
-        if (target is null) return;
         try
         {
+            if (await pickers.PickSaveFileAsync(Path.GetFileName(source), Text.HistorySupportLogFileType, ".ndjson") is not { } target) return;
             File.Copy(source, target, true);
         }
         catch (Exception error)

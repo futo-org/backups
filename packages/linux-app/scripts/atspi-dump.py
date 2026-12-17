@@ -118,6 +118,16 @@ def press(name):
         sys.exit(f"{name!r} did not accept its action")
 
 
+def listen(path):
+    def heard(event):
+        with open(path, "a", encoding="utf-8") as out:
+            out.write(f"{event.type} {event.any_data!r}\n")
+
+    listener = Atspi.EventListener.new(heard)
+    listener.register("object:announcement")
+    Atspi.event_main()
+
+
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--press":
         press(sys.argv[2])
@@ -125,6 +135,9 @@ def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--absent":
         if find(application(), sys.argv[2]) is not None:
             sys.exit(f"a visible control is still named {sys.argv[2]!r}")
+        return
+    if len(sys.argv) == 3 and sys.argv[1] == "--listen":
+        listen(sys.argv[2])
         return
     problems, lines = [], []
     walk(application(), 0, problems, lines)

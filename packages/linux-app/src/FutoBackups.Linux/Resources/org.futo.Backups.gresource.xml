@@ -2,6 +2,12 @@
 <gresources>
   <gresource prefix="/org/futo/Backups">
     <file>style.css</file>
+    <file>wordmark@1x.png</file>
+    <file>wordmark@2x.png</file>
+    <file>wordmark@3x.png</file>
+    <file>wordmark-dark@1x.png</file>
+    <file>wordmark-dark@2x.png</file>
+    <file>wordmark-dark@3x.png</file>
     <file alias="org.futo.Backups.metainfo.xml">org.futo.Backups.metainfo.xml</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/futo-backups-overview-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/futo-backups-diagnostics-symbolic.svg</file>

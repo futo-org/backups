@@ -218,6 +218,8 @@
                             <TextBlock Text="{x:Bind s:Text.FlowSaveKeySubtitle}" Style="{StaticResource StepSubtitleStyle}" />
                         </StackPanel>
                         <controls:RecoveryKeyCard Key="{x:Bind Flow.SaveKey, Mode=OneWay}" />
+                        <TextBlock Text="{x:Bind Flow.SaveKeyError, Mode=OneWay}" Style="{StaticResource ErrorTextStyle}" AutomationProperties.LiveSetting="Assertive" Visibility="{x:Bind Flow.HasSaveKeyError, Mode=OneWay}" />
+                        <Button Content="{x:Bind s:Text.CommonTryAgain}" Command="{x:Bind Flow.RetrySaveKeyCommand}" Visibility="{x:Bind Flow.HasSaveKeyError, Mode=OneWay}" />
                         <CheckBox Content="{x:Bind s:Text.FlowSavedKeyCheck}" IsChecked="{x:Bind Flow.Saved, Mode=TwoWay}" />
                         <Button Content="{x:Bind s:Text.CommonContinue}" Style="{StaticResource AccentButtonStyle}" Padding="20,8" Command="{x:Bind Flow.SaveContinueCommand}" />
                         <HyperlinkButton Content="{x:Bind s:Text.FlowAlreadyHaveKey}" Padding="0" Command="{x:Bind Flow.ExistingKeyCommand}" />

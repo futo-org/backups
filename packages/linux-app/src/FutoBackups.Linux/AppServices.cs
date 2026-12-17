@@ -26,6 +26,7 @@ public sealed class AppServices
         Updater = new LinuxUpdater(model);
         AppShell = new LinuxAppShell(revealPage, quit);
         KeyFiles = new LinuxKeyFiles();
+        KeyPrinter = new CairoKeyPrinter(host);
         Status = new StatusViewModel(model, Dialogs, AppShell);
         Shell = new ShellViewModel(model);
         RetryStart = new AsyncRelayCommand(startAgain);
@@ -56,6 +57,8 @@ public sealed class AppServices
     public LinuxKnownFolders KnownFolders { get; }
 
     public LinuxKeyFiles KeyFiles { get; }
+
+    public CairoKeyPrinter KeyPrinter { get; }
 
     public StatusViewModel Status { get; }
 

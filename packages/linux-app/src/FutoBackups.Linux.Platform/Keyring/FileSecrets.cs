@@ -40,6 +40,13 @@ public sealed class FileSecrets(string path) : INamedSecrets
         }
     }
 
+    public Task SetAsync(string name, string value, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Set(name, value);
+        return Task.CompletedTask;
+    }
+
     public void Delete(string name)
     {
         lock (gate)

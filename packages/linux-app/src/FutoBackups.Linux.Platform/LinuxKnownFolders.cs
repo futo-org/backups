@@ -6,6 +6,8 @@ public sealed class LinuxKnownFolders(string home, UserDirectories directories) 
 {
     public string Home => home;
 
+    public UserDirectories Directories => directories;
+
     public string PathOf(StandardFolder folder) => directories.PathOf(folder switch
     {
         StandardFolder.Documents => UserDirectory.Documents,

@@ -73,6 +73,77 @@ public class AppModelTests
         });
     }
 
+    private sealed class SlowWriteStore(ISecretStore inner, bool honoursCancellation, bool landsAnyway) : ISecretStore
+    {
+        public TaskCompletionSource Writing { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool BlocksReads { get; set; }
+
+        public bool FailsReads { get; set; }
+
+        public Task? HoldsCancellationUntil { get; set; }
+
+        public ManualResetEventSlim ReadBlocked { get; } = new();
+
+        public ManualResetEventSlim ReadsAllowed { get; } = new();
+
+        public int Writes => Volatile.Read(ref writes);
+
+        private int writes;
+
+        public string? Get(SecretKey key)
+        {
+            if (BlocksReads)
+            {
+                ReadBlocked.Set();
+                ReadsAllowed.Wait();
+            }
+
+            return FailsReads ? throw new Win32Exception(5) : inner.Get(key);
+        }
+
+        public void Set(SecretKey key, string value) => inner.Set(key, value);
+
+        public async Task SetAsync(SecretKey key, string value, CancellationToken cancellationToken)
+        {
+            Writing.TrySetResult();
+            try
+            {
+                await (honoursCancellation ? ReleasedAsync(cancellationToken) : Release.Task);
+            }
+            catch (OperationCanceledException) when (landsAnyway)
+            {
+                Write(key, value);
+                throw;
+            }
+
+            Write(key, value);
+        }
+
+        private async Task ReleasedAsync(CancellationToken cancellationToken)
+        {
+            var cancelled = new TaskCompletionSource();
+            cancellationToken.Register(() =>
+            {
+                cancelled.TrySetCanceled(cancellationToken);
+                HoldsCancellationUntil?.Wait(TimeSpan.FromSeconds(10));
+            });
+            await await Task.WhenAny(Release.Task, cancelled.Task);
+        }
+
+        private void Write(SecretKey key, string value)
+        {
+            Interlocked.Increment(ref writes);
+            inner.Set(key, value);
+        }
+
+        public void Delete(SecretKey key) => inner.Delete(key);
+
+        public string FailureMessage(Exception error) => inner.FailureMessage(error);
+    }
+
     private static readonly Snapshot Snapshot = new("snap-1", "snap-1", DateTimeOffset.Parse("2026-11-20T12:00:00Z", CultureInfo.InvariantCulture), [@"C:\Users\test\Documents"], "test-pc", [], null, null, null);
 
     [Fact]
@@ -270,7 +341,6 @@ public class AppModelTests
         {
             await verified.Task;
             cancellation.ThrowIfCancellationRequested();
-            world.Account.Secrets.Set(SecretKey.MasterKey, key);
             return ExistingBackupUnlock.Unlocked;
         };
         var model = await world.SignedInAsync();
@@ -540,6 +610,138 @@ public class AppModelTests
         Assert.Contains("1 KB added", message);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task CancellingSignInWhileTheTokenIsSavedLeavesNoSessionOrTokenBehind(bool honoursCancellation, bool landsAnyway)
+    {
+        SlowWriteStore? store = null;
+        var world = new AppWorld(inner => store = new SlowWriteStore(inner, honoursCancellation, landsAnyway));
+        world.Account.Secrets.Delete(SecretKey.AccessToken);
+        var model = world.Model();
+        await model.StartAsync();
+
+        var signingIn = model.StartLoginAsync();
+        await store!.Writing.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.False(signingIn.IsCompleted);
+        Assert.IsType<LoginState.Waiting>(model.Login);
+        model.CancelLogin();
+        store.Release.SetResult();
+        await signingIn.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.IsType<LoginState.Idle>(model.Login);
+        Assert.False(model.HasSession);
+        Assert.Null(world.Account.Secrets.Get(SecretKey.AccessToken));
+    }
+
+    [Fact]
+    public async Task ACancelledSignInWhoseTokenCannotBeRemovedSaysSoAndSigningInAgainReplacesIt()
+    {
+        SlowWriteStore? store = null;
+        var world = new AppWorld(inner => store = new SlowWriteStore(inner, true, true));
+        world.Account.Secrets.Delete(SecretKey.AccessToken);
+        var model = world.Model();
+        await model.StartAsync();
+        var signingIn = model.StartLoginAsync();
+        await store!.Writing.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        store.FailsReads = true;
+        store.HoldsCancellationUntil = signingIn;
+
+        model.CancelLogin();
+        Assert.True(signingIn.IsCompleted);
+        await signingIn.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(new LoginState.Failed(Text.ErrorCouldNotRemoveSignIn), model.Login);
+        Assert.False(model.HasSession);
+        store.FailsReads = false;
+        Assert.Equal("token", world.Account.Secrets.Get(SecretKey.AccessToken));
+
+        store.Release.SetResult();
+        await model.StartLoginAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.True(model.HasSession);
+        Assert.NotEqual(new LoginState.Failed(Text.ErrorCouldNotRemoveSignIn), model.Login);
+        Assert.Equal(2, store.Writes);
+    }
+
+    [Fact]
+    public async Task SigningOutWhileTheTokenIsSavedSaysWhenTheAbandonedTokenCannotBeRemoved()
+    {
+        SlowWriteStore? store = null;
+        var world = new AppWorld(inner => store = new SlowWriteStore(inner, true, true));
+        world.Account.Secrets.Delete(SecretKey.AccessToken);
+        var model = world.Model();
+        await model.StartAsync();
+        var signingIn = model.StartLoginAsync();
+        await store!.Writing.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        store.FailsReads = true;
+        store.HoldsCancellationUntil = signingIn;
+
+        model.Logout();
+        Assert.True(signingIn.IsCompleted);
+        await signingIn.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(new LoginState.Failed(Text.ErrorCouldNotRemoveSignIn), model.Login);
+        Assert.False(model.HasSession);
+        store.FailsReads = false;
+        Assert.Equal("token", world.Account.Secrets.Get(SecretKey.AccessToken));
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task QuittingWhileTheTokenIsSavedWaitsForTheWriteAndLeavesNoTokenBehind(bool honoursCancellation, bool landsAnyway)
+    {
+        SlowWriteStore? store = null;
+        var world = new AppWorld(inner => store = new SlowWriteStore(inner, honoursCancellation, landsAnyway));
+        world.Account.Secrets.Delete(SecretKey.AccessToken);
+        var model = world.Model();
+        await model.StartAsync();
+        var signingIn = model.StartLoginAsync();
+        await store!.Writing.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        var quitting = model.ShutDownAsync();
+        if (!honoursCancellation)
+        {
+            Assert.False(quitting.IsCompleted);
+            store.Release.SetResult();
+        }
+
+        await quitting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Null(world.Account.Secrets.Get(SecretKey.AccessToken));
+        Assert.Equal(1, store.Writes);
+        await signingIn.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task ASignInStartedWhileACancelledOneIsCleanedUpKeepsItsOwnToken()
+    {
+        SlowWriteStore? store = null;
+        var world = new AppWorld(inner => store = new SlowWriteStore(inner, false, false));
+        world.Account.Secrets.Delete(SecretKey.AccessToken);
+        var model = world.Model();
+        await model.StartAsync();
+        var first = model.StartLoginAsync();
+        await store!.Writing.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        store.BlocksReads = true;
+        model.CancelLogin();
+        store.Release.SetResult();
+        Assert.True(store.ReadBlocked.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        var second = model.StartLoginAsync();
+        Assert.Equal(1, store.Writes);
+        store.BlocksReads = false;
+        store.ReadsAllowed.Set();
+        await first.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await second.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, store.Writes);
+        Assert.True(model.HasSession);
+        Assert.Equal("token", world.Account.Secrets.Get(SecretKey.AccessToken));
+    }
+
     [Fact]
     public async Task SigningInAndOutTellsObserversWhichActionsAreAvailable()
     {
@@ -580,10 +782,9 @@ public class AppModelTests
         world.Engine.StoredKey = null;
         world.Account.Secrets.Delete(SecretKey.MasterKey);
         var verified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        world.Engine.Unlock = async (key, _) =>
+        world.Engine.Unlock = async (_, _) =>
         {
             await verified.Task;
-            world.Account.Secrets.Set(SecretKey.MasterKey, key);
             return ExistingBackupUnlock.Unlocked;
         };
         var model = await world.SignedInAsync();
@@ -612,6 +813,54 @@ public class AppModelTests
 
         Assert.Equal(2, world.Engine.SetUps);
         Assert.True(model.HasSession);
+    }
+
+    [Fact]
+    public async Task ABackupStillBeingCheckedWhenANewOneStartsDoesNotReplaceTheNewKey()
+    {
+        var world = new AppWorld(withRepository: false);
+        var repository = new RemoteRepository("repo-2", "test-pc", false, "connection-1");
+        world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.ChooseExisting([], EngineFixture.MasterKey));
+        var verified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Engine.Unlock = async (_, _) =>
+        {
+            await verified.Task;
+            return ExistingBackupUnlock.Unlocked;
+        };
+        var model = world.Model();
+        await model.StartAsync();
+        var typed = RepositoryKeys.GenerateMasterKey();
+
+        var choosing = model.ChooseRepositoryAsync(repository, [repository]);
+        var starting = model.StartNewBackupWithKeyAsync(typed);
+        Assert.False(starting.IsCompleted);
+        verified.SetResult();
+
+        Assert.Null(await choosing);
+        Assert.Null(await starting);
+        Assert.Equal([typed], world.Engine.Imports);
+        Assert.Equal(typed, world.Account.Secrets.Get(SecretKey.MasterKey));
+    }
+
+    [Fact]
+    public async Task AnUnlockedBackupStoresTheKeyThatOpenedIt()
+    {
+        var world = new AppWorld(withRepository: false);
+        world.Engine.StoredKey = null;
+        world.Account.Secrets.Delete(SecretKey.MasterKey);
+        var repository = new RemoteRepository("repo-2", "test-pc", false, "connection-1");
+        var typed = RepositoryKeys.GenerateMasterKey();
+        world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.ChooseExisting([repository], EngineFixture.MasterKey));
+        world.Engine.KeyOpens = (_, key) => key == typed;
+        var model = world.Model();
+        await model.StartAsync();
+        model.ShowRecoveryKeyStep(new RecoveryKeyStep.RepositoryKey(repository, [repository], false));
+
+        Assert.Null(await model.EnterRepositoryKeyAsync(typed, repository));
+
+        Assert.Equal([typed], world.Engine.Imports);
+        Assert.Equal(typed, world.Account.Secrets.Get(SecretKey.MasterKey));
+        Assert.Equal(repository.Id, model.Config.RepositoryId);
     }
 
     [Fact]

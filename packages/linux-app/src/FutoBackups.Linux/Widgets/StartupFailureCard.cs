@@ -9,6 +9,7 @@ namespace FutoBackups.Linux.Widgets;
 public sealed class StartupFailureCard : IDisposable
 {
     private readonly Bindings bindings;
+    private readonly Gtk.Button retry;
 
     public StartupFailureCard(StartupFailureViewModel failure, int maxWidth, ICommand retryStart)
     {
@@ -23,7 +24,7 @@ public sealed class StartupFailureCard : IDisposable
         report.SetXalign(0);
         var dismiss = Gtk.Button.NewWithLabel(Text.CommonDismiss);
         var send = Gtk.Button.NewWithLabel(Text.StartupSendReport);
-        var retry = Gtk.Button.NewWithLabel(Text.CommonTryAgain);
+        retry = Gtk.Button.NewWithLabel(Text.CommonTryAgain);
         retry.AddCssClass("suggested-action");
         var buttons = Cards.Buttons();
         buttons.Append(dismiss);
@@ -46,6 +47,7 @@ public sealed class StartupFailureCard : IDisposable
         var pending = false;
         bindings.Notify(root, "child-revealed", () =>
         {
+            root.SetVisible(root.GetRevealChild() || root.GetChildRevealed());
             if (!pending || !root.GetChildRevealed()) return;
             pending = false;
             A11y.Announce(message, failure.Message, Gtk.AccessibleAnnouncementPriority.High);
@@ -53,11 +55,14 @@ public sealed class StartupFailureCard : IDisposable
         bindings.On(failure, nameof(StartupFailureViewModel.HasFailure), () =>
         {
             pending = failure.HasFailure && (pending || !root.GetRevealChild());
+            root.SetVisible(failure.HasFailure || root.GetChildRevealed());
             root.SetRevealChild(failure.HasFailure);
         });
     }
 
     public Gtk.Revealer Root { get; }
+
+    public bool FocusRetry() => Root.GetRevealChild() && retry.GetVisible() && retry.GetSensitive() && retry.GrabFocus();
 
     public void Dispose() => bindings.Dispose();
 }

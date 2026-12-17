@@ -49,7 +49,23 @@ public sealed class GtkPickers(WindowHost host, IKnownFolders known) : IPickers
         filters.Append(filter);
         dialog.SetFilters(filters);
         dialog.SetDefaultFilter(filter);
-        return Native(await Run(() => dialog.SaveAsync(host.Window)));
+        Gio.File? file;
+        try
+        {
+            file = await dialog.SaveAsync(host.Window);
+        }
+        catch (GLib.GException error) when (error.Matches(Gtk.DialogError.Dismissed) || error.Matches(Gtk.DialogError.Cancelled))
+        {
+            return null;
+        }
+        catch (GLib.GException error)
+        {
+            Log.Warn($"the file chooser failed: {error.Message}");
+            throw new IOException(error.Message, error);
+        }
+
+        if (file is null) return null;
+        return Native(file) ?? throw new IOException(file.GetUri());
     }
 
     private Gtk.FileDialog Dialog(string? commitText, StandardFolder? startIn)

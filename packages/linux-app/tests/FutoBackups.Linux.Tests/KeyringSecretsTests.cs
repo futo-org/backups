@@ -159,6 +159,62 @@ public sealed class KeyringSecretsTests
     }
 
     [Fact]
+    public async Task CancellingABackgroundSaveDismissesItsPromptWithoutHoldingUpTheCaller()
+    {
+        await using var keyring = await Keyring.StartAsync(new() { StartsLocked = true, PromptAnswer = FakePromptAnswer.Ignore });
+        var unused = Path.Combine(Path.GetTempPath(), $"futo-unused-{Guid.NewGuid():N}");
+        var preferred = new PreferredSecrets(true, keyring.Secrets, new FileSecrets(Path.Combine(unused, "secrets.json")), new FileSecrets(Path.Combine(unused, "keyring-leftovers.json")));
+        using var giveUp = new CancellationTokenSource();
+
+        var saving = preferred.SetAsync("access-token", "token", giveUp.Token);
+        await keyring.Fake.PromptShown.WaitAsync(Deadline, TestContext.Current.CancellationToken);
+        Assert.False(saving.IsCompleted);
+        await giveUp.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => saving.WaitAsync(Deadline, TestContext.Current.CancellationToken));
+        Assert.Equal(1, keyring.Fake.PromptsDismissed);
+        Assert.Empty(keyring.Fake.StoredAttributes);
+        Assert.Equal(SecretStorage.Keyring, preferred.Storage);
+    }
+
+    [Fact]
+    public async Task CancellingASaveAfterItsItemWasSentWaitsUntilTheKeyringHasStoredIt()
+    {
+        await using var keyring = await Keyring.StartAsync(new() { HoldsCreateItem = true });
+        using var giveUp = new CancellationTokenSource();
+        var saving = Task.Run(() => keyring.Secrets.SetAsync("access-token", "token", giveUp.Token), TestContext.Current.CancellationToken);
+        await keyring.Fake.CreateItemReceived.WaitAsync(Deadline, TestContext.Current.CancellationToken);
+
+        await giveUp.CancelAsync();
+        await Assert.ThrowsAsync<TimeoutException>(() => saving.WaitAsync(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken));
+        Assert.Empty(keyring.Fake.StoredAttributes);
+        keyring.Fake.ReleaseCreateItem();
+        await saving.WaitAsync(Deadline, TestContext.Current.CancellationToken);
+
+        Assert.Single(keyring.Fake.StoredAttributes);
+    }
+
+    [Fact]
+    public async Task CancellingAnUpdateAfterItsSecretWasSentStillStoresItInEveryCopy()
+    {
+        await using var keyring = await Keyring.StartAsync(new() { HoldsSetSecret = true });
+        await OffTestThread(() => keyring.Secrets.Set("access-token", "old"));
+        keyring.Fake.CopyItem(Assert.Single(keyring.Fake.ItemPaths), keyring.Fake.MakeNewDefaultCollection(), "old");
+        using var giveUp = new CancellationTokenSource();
+        var saving = Task.Run(() => keyring.Secrets.SetAsync("access-token", "new", giveUp.Token), TestContext.Current.CancellationToken);
+        await keyring.Fake.SetSecretReceived.WaitAsync(Deadline, TestContext.Current.CancellationToken);
+
+        await giveUp.CancelAsync();
+        await Assert.ThrowsAsync<TimeoutException>(() => saving.WaitAsync(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken));
+        Assert.Equal("old", await OffTestThread(() => keyring.Secrets.Get("access-token")));
+        keyring.Fake.ReleaseSetSecret();
+        await saving.WaitAsync(Deadline, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, keyring.Fake.ItemPaths.Count);
+        Assert.All(keyring.Fake.ItemPaths, item => Assert.Equal("new", keyring.Fake.SecretOf(item)));
+    }
+
+    [Fact]
     public async Task GivingUpReturnsWhenTheKeyringNeverAnswersTheDismissal()
     {
         await using var keyring = await Keyring.StartAsync(new() { StartsLocked = true, PromptAnswer = FakePromptAnswer.Ignore, IgnoresDismiss = true }, new() { Reply = TimeSpan.FromSeconds(2), UserPrompt = TimeSpan.FromMinutes(1) });

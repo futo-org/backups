@@ -25,14 +25,17 @@ that would fail a scenario and exits non-zero when there is none. `mise run lin:
 
 A scenario is one line, `name | settings | steps`:
 
-- settings: `size=wide|narrow` (1100×760 or 400×760), `scheme=light|dark`, `contrast=high`, `icons=<theme>` (set in both
-  `settings.ini` and GSettings, which GTK on Wayland prefers),
-  `accent=<colour>`, `tray=yes` (a stand-in StatusNotifierWatcher), `args=<arguments>`, or any `VAR=value`. A comma runs
-  the scenario once per value.
+- settings: `size=wide|narrow|min` (1100×760, 400×760 or 360×760), `scheme=light|dark`, `contrast=high`, `icons=<theme>` (set in both
+  `settings.ini` and GSettings, which GTK on Wayland prefers), `text=<scale>` (the text size, as `gtk-xft-dpi`),
+  `accent=<colour>`, `tray=yes` (a stand-in StatusNotifierWatcher), `args=<arguments>`, `scale=<n>` (the output scale, with
+  the resolution multiplied so the window keeps its size), or any `VAR=value` (`FUTO_BACKUPS_MOCK_LAUNCH=hold` keeps the app
+  on its launch screen until `state start`). A comma runs the scenario once per value.
 - steps, separated by `;`: `goto|flow|dialog|state|scroll <value>` (the `debug-*` actions `--mock` adds), `action <name>`,
   `wait <seconds>`, `shot <name>`, `press <accessible name>`, `absent <accessible name>` (fails while a visible control
-  has that name), `atspi <name>` (dump the accessibility tree; fails on an unnamed control), `key <wtype arguments>` (set `WTYPE` to a wtype binary that is not on `PATH`), `tray dump|click <id>`, `launch <arguments>` (a second instance),
-  `windows <count>`, `alive yes|no`, `close` and `signal <name>`.
+  has that name), `atspi <name>` (dump the accessibility tree; fails on an unnamed control), `listen <file>` (write every
+  accessibility announcement from then on to a file), `key <wtype arguments>` (set `WTYPE` to a wtype binary that is not on `PATH`), `tray dump|click <id>`, `launch <arguments>` (a second instance),
+  `windows <count>`, `alive yes|no`, `close`, `signal <name>` and `exec <shell command>` (its output goes to
+  `checks-<variant>.txt`). `@OUT@` and `@VARIANT@` in a step stand for the output directory and the variant name.
 
 `scripts/u2404-check.sh <out-dir> [scenario-file…]` runs the same scenarios in `ubuntu:24.04`, against libadwaita 1.5 and
 GTK 4.14 with the Yaru icons (Breeze for `icons=breeze`), after publishing with Native AOT there. It mounts `DOTNET_ROOT` and `NUGET_PACKAGES` read-only,

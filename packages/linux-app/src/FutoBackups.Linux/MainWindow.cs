@@ -2,6 +2,7 @@ using FutoBackups.Core.Models;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Binding;
+using FutoBackups.Linux.Dialogs;
 using FutoBackups.Linux.Pages;
 using FutoBackups.Linux.Pages.Flow;
 using FutoBackups.Linux.Widgets;
@@ -36,7 +37,7 @@ public sealed class MainWindow : IDisposable
     private readonly Gtk.Stack pages;
     private readonly Gtk.Button primaryAction;
     private readonly CompletionGate completion = new();
-    private readonly FlowPlaceholder flow;
+    private readonly FlowView flow;
     private readonly StartupFailureCard mainFailureCard;
     private readonly ErrorCard errorCard;
     private readonly Dictionary<string, IPage> created = [];
@@ -44,6 +45,8 @@ public sealed class MainWindow : IDisposable
     private IPage? current;
     private bool? showingFlow;
     private Adw.Toast? completionToast;
+    private SignInDialog? signIn;
+    private EnterKeyDialog? enterKey;
 
     public MainWindow(Adw.Application application, AppServices services)
     {
@@ -64,10 +67,11 @@ public sealed class MainWindow : IDisposable
         root = Gtk.Stack.New();
         root.SetTransitionType(Gtk.StackTransitionType.Crossfade);
         root.SetTransitionDuration(200);
+        root.SetHhomogeneous(false);
         toasts.SetChild(root);
         window.SetContent(toasts);
 
-        flow = new FlowPlaceholder(FlowFailure, services.RetryStart);
+        flow = new FlowView(new FlowContext(services, Flow, FlowFailure, () => toasts));
         root.AddNamed(flow.Root, "flow");
 
         nav = Gtk.ListBox.New();
@@ -154,7 +158,12 @@ public sealed class MainWindow : IDisposable
         bindings.On(services.Status, [nameof(StatusViewModel.ShowsCancelAction), nameof(StatusViewModel.CancelActionLabel)], UpdatePrimaryAction);
         bindings.On(services.Shell, nameof(ShellViewModel.ShowsFlowPage), ShowsFlowPageChanged);
         bindings.On(services.Shell, [nameof(ShellViewModel.IsCompletionOpen), nameof(ShellViewModel.CompletionTitle), nameof(ShellViewModel.CompletionMessage), nameof(ShellViewModel.CompletionTint)], CompletionChanged);
+        bindings.On(services.Shell, nameof(ShellViewModel.WaitingLogin), ShowSignInWhenWaiting);
+        bindings.On(services.Shell, nameof(ShellViewModel.IsKeyEntryOverMain), ShowEnterKeyWhenNeeded);
+        services.Dialogs.Closed += DialogClosed;
+        bindings.OnDispose(() => services.Dialogs.Closed -= DialogClosed);
         SelectFirstPageWhenShown();
+        ShowSignInWhenWaiting();
     }
 
     public Adw.ApplicationWindow Window => window;
@@ -164,6 +173,8 @@ public sealed class MainWindow : IDisposable
     public AccountViewModel Account { get; }
 
     public FlowViewModel Flow { get; }
+
+    public FlowView FlowView => flow;
 
     public StartupFailureViewModel FlowFailure { get; }
 
@@ -352,7 +363,7 @@ public sealed class MainWindow : IDisposable
         if (!window.GetVisible()) return;
         if (!ShowsMain)
         {
-            flow.Root.ChildFocus(Gtk.DirectionType.TabForward);
+            flow.Focus();
             return;
         }
 
@@ -367,6 +378,56 @@ public sealed class MainWindow : IDisposable
         }
 
         (nav.GetSelectedRow() ?? (Gtk.Widget)nav).GrabFocus();
+    }
+
+    private void DialogClosed() => GLib.Functions.IdleAdd(GLib.Constants.PRIORITY_DEFAULT, Guard.Source(() =>
+    {
+        ShowSignInWhenWaiting();
+        ShowEnterKeyWhenNeeded();
+        return false;
+    }));
+
+    private void ShowSignInWhenWaiting()
+    {
+        if (services.Shell.WaitingLogin is not { } waiting)
+        {
+            signIn?.ForceClose();
+            return;
+        }
+
+        if (signIn is not null || services.Dialogs.IsOpen) return;
+        signIn = SignInDialog.Present(services, waiting, () =>
+        {
+            signIn = null;
+            Execute(services.Shell.CancelLoginCommand);
+        });
+    }
+
+    private void ShowEnterKeyWhenNeeded()
+    {
+        if (!services.Shell.IsKeyEntryOverMain)
+        {
+            enterKey?.ForceClose();
+            return;
+        }
+
+        if (enterKey is not null || services.Dialogs.IsOpen) return;
+        enterKey = EnterKeyDialog.Present(services, Flow, () =>
+        {
+            enterKey = null;
+            if (services.Shell.IsKeyEntryOverMain)
+            {
+                Execute(Flow.EntryBackCommand);
+            }
+        });
+    }
+
+    private static void Execute(System.Windows.Input.ICommand command)
+    {
+        if (command.CanExecute(null))
+        {
+            command.Execute(null);
+        }
     }
 
     private void UpdatePrimaryAction()

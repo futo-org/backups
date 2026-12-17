@@ -11,7 +11,7 @@ public sealed partial class LinuxUpdater(AppModel model) : ObservableObject, IUp
 
     private DateTimeOffset? lastCheck;
 
-    public bool IsAvailable => false;
+    public bool IsAvailable { get; set; }
 
     public bool AutomaticChecksByDefault => false;
 

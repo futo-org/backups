@@ -13,6 +13,13 @@ public interface ISecretStore
 
     void Set(SecretKey key, string value);
 
+    Task SetAsync(SecretKey key, string value, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Set(key, value);
+        return Task.CompletedTask;
+    }
+
     void Delete(SecretKey key);
 
     string FailureMessage(Exception error);

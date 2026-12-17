@@ -13,7 +13,7 @@ if [ "${1:-}" = --inside ]; then
   apt-get update -qq >/dev/null
   apt-get install -y -qq --no-install-recommends clang zlib1g-dev libglib2.0-bin libglib2.0-dev-bin libadwaita-1-0 libgtk-4-1 \
     librsvg2-common sway grim dbus ca-certificates fonts-cantarell adwaita-icon-theme yaru-theme-icon humanity-icon-theme breeze-icon-theme \
-    python3-gi gir1.2-atspi-2.0 at-spi2-core wtype >/dev/null 2>&1
+    python3-gi gir1.2-atspi-2.0 at-spi2-core wtype wl-clipboard poppler-utils >/dev/null 2>&1
   dpkg-query -W libadwaita-1-0 libgtk-4-1 | tee "$out/versions.txt"
   dpkg-query -W -f '${Version}' libadwaita-1-0 | grep -q '^1\.5\.' || { echo "libadwaita is not 1.5" >&2; exit 1; }
   dpkg-query -W -f '${Version}' libgtk-4-1 | grep -q '^4\.14\.' || { echo "GTK is not 4.14" >&2; exit 1; }

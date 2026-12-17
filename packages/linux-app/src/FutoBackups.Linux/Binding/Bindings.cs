@@ -153,6 +153,8 @@ public sealed class Bindings : IDisposable
     public void Strings(Gtk.StringList list, INotifyPropertyChanged source, string property, Func<IReadOnlyList<string>> get) =>
         Guarded(source, [property], () => list.Splice(0, list.GetNItems(), [.. get()]));
 
+    public void OnDispose(Action release) => Add(new Unsubscribe(release));
+
     public void Add(IDisposable handle)
     {
         if (disposed)

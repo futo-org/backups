@@ -115,6 +115,19 @@ public class HistoryViewModelTests
     }
 
     [Fact]
+    public async Task ASavePickerThatFailsShowsTheErrorInsteadOfFaultingTheCommand()
+    {
+        var model = await new AppWorld().SignedInAsync();
+        using var history = new HistoryViewModel(model, pickers, dialogs, files);
+        pickers.SaveFailure = new IOException("the chosen location has no local path");
+
+        await history.SaveSupportLogCommand.ExecuteAsync(Path.Combine(Path.GetTempPath(), "run.ndjson"));
+
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.ErrorLocalProblem, "the chosen location has no local path"), model.LastError);
+        Assert.Null(history.SaveSupportLogCommand.ExecutionTask?.Exception);
+    }
+
+    [Fact]
     public async Task ASnapshotsWarningsOpenInTheWarningsDialog()
     {
         using var history = await HistoryAsync(new AppWorld());

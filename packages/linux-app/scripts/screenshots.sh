@@ -77,6 +77,8 @@ run_step() {
   verb=${step%% *}
   argument=${step#"$verb"}
   argument=${argument# }
+  argument=${argument//@OUT@/$out}
+  argument=${argument//@VARIANT@/$variant}
   case $verb in
     goto | flow | dialog | state | scroll)
       call "debug-$verb" "[<'$argument'>]" || return 1
@@ -94,6 +96,12 @@ run_step() {
       ;;
     absent) /usr/bin/python3 "$here/atspi-dump.py" --absent "$argument" || return 1 ;;
     atspi) /usr/bin/python3 "$here/atspi-dump.py" >"$out/$argument-$variant.atspi.txt" || return 1 ;;
+    listen)
+      : >"$argument"
+      /usr/bin/python3 "$here/atspi-dump.py" --listen "$argument" &
+      listener=$!
+      pause "$settle"
+      ;;
     key)
       "$WTYPE" -s 200 $argument || return 1
       pause "$settle"
@@ -113,6 +121,10 @@ run_step() {
       fi
       echo "launch $argument: exited after $((SECONDS - started)) s" >>"$out/checks-$variant.txt"
       pause "$settle"
+      ;;
+    exec)
+      echo "exec $argument:" >>"$out/checks-$variant.txt"
+      sh -c "$argument" >>"$out/checks-$variant.txt" 2>&1 || return 1
       ;;
     windows)
       expect windows "$(app_windows)" "$argument" || return 1
@@ -153,7 +165,7 @@ log_warning() {
 
 session() {
   local out=$1 name=$2 settings=$3 steps=$4
-  local size=wide scheme=light contrast='' icons=${DEFAULT_ICONS:-} accent='' tray='' arguments='' token
+  local size=wide scheme=light contrast='' icons=${DEFAULT_ICONS:-} accent='' tray='' arguments='' scale=1 text='' token
   local -a extra=()
   for token in $settings; do
     case $token in
@@ -164,10 +176,13 @@ session() {
       accent=*) accent=${token#*=} ;;
       tray=*) tray=${token#*=} ;;
       args=*) arguments=${token#*=} ;;
+      scale=*) scale=${token#*=} ;;
+      text=*) text=${token#*=} ;;
       *=*) extra+=("$token") ;;
     esac
   done
-  local variant=$size-$scheme${contrast:+-hc}${icons:+-$icons}
+  local variant=$size-$scheme${contrast:+-hc}${icons:+-$icons}${text:+-text$text}
+  [ "$scale" = 1 ] || variant=$variant-${scale}x
   local digest
   digest=$(printf '%s\0' "$settings" "$icons" | sha256sum)
   variant=${variant//[!a-zA-Z0-9._-]/_}-${digest:0:16}
@@ -175,15 +190,25 @@ session() {
   root=$(mktemp -d "$scratch/s.XXXXXX")
   mkdir -m 700 "$root/run"
   mkdir -p "$root/home/"{Desktop,Documents,Downloads,Music,Pictures,Videos} "$root/config/gtk-4.0" "$root/state" "$root/cache" "$root/tmp"
+  if [ -n "$icons" ] || [ -n "$text" ]; then
+    printf '[Settings]\n' >"$root/config/gtk-4.0/settings.ini"
+  fi
+  if [ -n "$text" ]; then
+    # GDK_DEBUG=no-portals leaves GSettings' text-scaling-factor unread, so the scale goes in as GTK's own DPI setting.
+    awk -v scale="$text" 'BEGIN { printf "gtk-xft-dpi=%d\n", 96 * 1024 * scale }' >>"$root/config/gtk-4.0/settings.ini"
+  fi
   if [ -n "$icons" ]; then
-    printf '[Settings]\ngtk-icon-theme-name=%s\n' "$icons" >"$root/config/gtk-4.0/settings.ini"
+    printf 'gtk-icon-theme-name=%s\n' "$icons" >>"$root/config/gtk-4.0/settings.ini"
     # GTK on Wayland takes the icon theme from org.gnome.desktop.interface whenever that schema is installed.
     mkdir -p "$root/config/glib-2.0/settings"
     printf "[org/gnome/desktop/interface]\nicon-theme='%s'\n" "$icons" >"$root/config/glib-2.0/settings/keyfile"
   fi
-  local resolution=1100x760
-  [ "$size" = narrow ] && resolution=400x760
-  printf 'output HEADLESS-1 resolution %s\ndefault_border none\n' "$resolution" >"$root/sway.conf"
+  local width=1100 height=760
+  case $size in
+    narrow) width=400 ;;
+    min) width=360 ;;
+  esac
+  printf 'output HEADLESS-1 resolution %sx%s scale %s\ndefault_border none\n' "$((width * scale))" "$((height * scale))" "$scale" >"$root/sway.conf"
   local -a environment=(
     "HOME=$root/home" "XDG_RUNTIME_DIR=$root/run" "XDG_CONFIG_HOME=$root/config" "XDG_STATE_HOME=$root/state"
     "XDG_CACHE_HOME=$root/cache" "TMPDIR=$root/tmp" "PATH=/usr/local/bin:/usr/bin:/bin" "LANG=${LANG:-C.UTF-8}"
@@ -209,7 +234,7 @@ session() {
 
 cleanup() {
   local pid
-  for pid in ${app:-} ${watcher:-} ${registry:-} ${bus:-}; do
+  for pid in ${app:-} ${listener:-} ${watcher:-} ${registry:-} ${bus:-}; do
     kill "$pid" 2>/dev/null || true
   done
   if [ -n "${app:-}" ]; then

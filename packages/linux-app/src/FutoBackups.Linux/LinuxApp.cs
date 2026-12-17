@@ -22,6 +22,7 @@ public sealed class LinuxApp : IDisposable
     public const string BackgroundArgument = "--background";
     public const string MockArgument = "--mock";
     public const string GResourceName = "org.futo.Backups.gresource";
+    public const string MockLaunchVariable = "FUTO_BACKUPS_MOCK_LAUNCH";
 
     private readonly Adw.Application application;
     private readonly bool mock;
@@ -197,7 +198,11 @@ public sealed class LinuxApp : IDisposable
         }
 
         services.Tray = TrayController.Start(services, DBusAddress.Session, ShowWindow, RequestQuit);
-        _ = Guard.Task(StartAsync(model, secrets));
+        if (!mock || Environment.GetEnvironmentVariable(MockLaunchVariable) != "hold")
+        {
+            _ = Guard.Task(StartAsync(model, secrets));
+        }
+
         _ = Guard.Task(ReadHelperVersionAsync(services));
     }
 
