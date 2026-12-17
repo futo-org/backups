@@ -5,7 +5,7 @@
     isPaymentFailing,
     type CheckoutState,
   } from "$lib/utils/billing";
-  import { formatDate } from "$lib/utils/format";
+  import { formatDate, formatMoney } from "$lib/utils/format";
   import { Alert, Text } from "@immich/ui";
   import type { Snippet } from "svelte";
   import { plural, t } from "svelte-i18n-lingui";
@@ -46,8 +46,17 @@
   {#if billing.startsAt && new Date(billing.startsAt) > new Date()}
     <Alert
       color="info"
-      title={$t`Billing starts on ${formatDate(billing.startsAt)} (UTC). Your storage is free until then.`}
-    />
+      title={$t`Your storage is free until ${formatDate(billing.startsAt)} (UTC).`}
+    >
+      <Text
+        >{$t`From then on, we count the storage you use and charge for it at the end of each monthly billing period.`}</Text
+      >
+      {#if billing.minimumCharge && billing.currency}
+        <Text
+          >{$t`If you owe less than ${formatMoney(billing.minimumCharge, billing.currency)}, we wait and add it to a later bill, unless your subscription is ending.`}</Text
+        >
+      {/if}
+    </Alert>
   {/if}
   {#if freeStorage}
     <Alert color="success" title={freeStorage} />

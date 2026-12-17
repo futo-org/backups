@@ -170,6 +170,10 @@ export type BillingDto = {
     inactiveReason: (BillingInactiveReason) | null;
     /** When the current payment failure started */
     paymentFailedAt: string | null;
+    /** Currency of the price and the minimum charge */
+    currency: string | null;
+    /** Minimum required charge, in cents/minor unit. */
+    minimumCharge: number | null;
     estimate: {
         megabyteMonths: number;
         /** Usage from earlier periods not charged yet */

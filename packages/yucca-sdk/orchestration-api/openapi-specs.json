@@ -2756,6 +2756,18 @@
             "description": "When the current payment failure started",
             "nullable": true
           },
+          "currency": {
+            "type": "string",
+            "description": "Currency of the price and the minimum charge",
+            "nullable": true
+          },
+          "minimumCharge": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Minimum required charge, in cents/minor unit.",
+            "nullable": true
+          },
           "estimate": {
             "type": "object",
             "properties": {
@@ -2852,6 +2864,8 @@
           "cancelAt",
           "inactiveReason",
           "paymentFailedAt",
+          "currency",
+          "minimumCharge",
           "estimate",
           "statements",
           "activeBackups",

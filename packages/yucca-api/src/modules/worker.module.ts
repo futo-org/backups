@@ -8,6 +8,7 @@ import { BetaInvitesRepository } from 'src/repositories/betaInvites.repository.j
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
 import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
+import { BillingNoticeRepository } from 'src/repositories/billingNotice.repository.js';
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
 import { BillingProviderStripeRepository } from 'src/repositories/billingProviderStripe.repository.js';
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
@@ -35,6 +36,7 @@ import { EmailService } from 'src/services/email.service.js';
 import { TopologyService } from 'src/services/topology.service.js';
 import { BackupOverdueService } from 'src/services/worker/backupOverdue.service.js';
 import { BetaInvitesService } from 'src/services/worker/betaInvites.service.js';
+import { BillingNoticeService } from 'src/services/worker/billingNotice.service.js';
 import { BillingUsageJobService } from 'src/services/worker/billingUsageJob.service.js';
 import { EmailSchedulerService } from 'src/services/worker/emailScheduler.service.js';
 import { InviteMetricsService } from 'src/services/worker/inviteMetrics.service.js';
@@ -73,6 +75,8 @@ export const providers = [
   BillingSubscriptionService,
   BillingUsageService,
   BillingUsageJobService,
+  BillingNoticeRepository,
+  BillingNoticeService,
   EmailRepository,
   EmailAudienceRepository,
   EmailCampaignRepository,

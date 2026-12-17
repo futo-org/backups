@@ -1620,8 +1620,14 @@ describe('Billing (e2e)', () => {
       });
     });
 
-    it('refuses backups without a subscription before billing starts', async () => {
+    it('allows backups without a subscription before billing starts', async () => {
       env.BILLING_STARTS_AT = startOfUtcDay(addUtcDays(toUtcDay(new Date()), 1));
+
+      await createOwnRepository().expect(201);
+    });
+
+    it('refuses backups without a subscription once billing has started', async () => {
+      env.BILLING_STARTS_AT = startOfUtcDay(toUtcDay(new Date()));
 
       await createOwnRepository().expect(403);
     });
@@ -1653,7 +1659,7 @@ describe('Billing (e2e)', () => {
     it('reports billing as not started before its start date', async () => {
       env.BILLING_STARTS_AT = startOfUtcDay(addUtcDays(toUtcDay(new Date()), 1));
 
-      expect(await getBilling()).toMatchObject({ required: true, started: false });
+      expect(await getBilling()).toMatchObject({ required: false, started: false });
     });
 
     it('reports billing as started once its start date has passed', async () => {

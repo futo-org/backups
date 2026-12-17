@@ -12,6 +12,7 @@ import {
   ProviderCustomerSubscription,
   ProviderEvent,
   ProviderInvoice,
+  ProviderPaymentFailure,
   ProviderPaymentMethodRequest,
   ProviderPaymentMethodTarget,
   ProviderPaymentRequest,
@@ -48,6 +49,7 @@ export class FakeBillingProvider extends BillingProviderRepository {
   pendingActions = new Set<string>();
   subscriptions = new Map<string, ProviderSubscription>();
   invoices = new Map<string, ProviderInvoice>();
+  paymentFailures = new Map<string, ProviderPaymentFailure>();
   prices = new Map([['price_1', '0.0006']]);
   currentPrice: ProviderCurrentPrice = { perTerabyteMonth: '600', currency: 'usd' };
   meterEvents: FakeMeterEvent[] = [];
@@ -364,6 +366,10 @@ export class FakeBillingProvider extends BillingProviderRepository {
         (invoice) => invoice.providerSubscriptionId === providerSubscriptionId && invoice.periodEnd >= since,
       ),
     );
+  }
+
+  getPaymentFailure(providerSubscriptionId: string) {
+    return Promise.resolve(this.paymentFailures.get(providerSubscriptionId) ?? null);
   }
 
   cancel(providerSubscriptionId: string) {

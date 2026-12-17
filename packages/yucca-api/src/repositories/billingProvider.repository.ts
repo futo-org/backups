@@ -108,6 +108,15 @@ export type ProviderInvoice = {
   documentUrl: string | null;
 };
 
+export type ProviderPaymentFailure = {
+  amountDue: number;
+  currency: string;
+  paymentUrl: string | null;
+  card: { brand: string; last4: string } | null;
+  reason: string | null;
+  needsAuthentication: boolean;
+};
+
 export type ProviderUsageLimits = {
   maxEventAgeDays: number;
 };
@@ -181,6 +190,8 @@ export abstract class BillingProviderRepository {
   abstract getInvoice(providerInvoiceId: string): Promise<ProviderInvoice>;
 
   abstract getRecentInvoices(providerSubscriptionId: string, since: Date): Promise<ProviderInvoice[]>;
+
+  abstract getPaymentFailure(providerSubscriptionId: string): Promise<ProviderPaymentFailure | null>;
 
   abstract cancel(providerSubscriptionId: string): Promise<void>;
 

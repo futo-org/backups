@@ -53,6 +53,8 @@ const billing = (overrides: Partial<BillingDto> = {}): BillingDto => ({
   cancelAt: null,
   inactiveReason: null,
   paymentFailedAt: null,
+  currency: null,
+  minimumCharge: null,
   estimate: {
     megabyteMonths: 102_400,
     carriedOverMegabyteMonths: 0,

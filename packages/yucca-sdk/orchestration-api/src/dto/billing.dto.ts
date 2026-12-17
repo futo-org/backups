@@ -44,6 +44,8 @@ const BillingSchema = z
       .nullable()
       .describe('Why the subscription is inactive, when it is'),
     paymentFailedAt: z.string().nullable().describe('When the current payment failure started'),
+    currency: z.string().nullable().describe('Currency of the price and the minimum charge'),
+    minimumCharge: z.int().nullable().describe('Minimum required charge, in cents/minor unit.'),
     estimate: z
       .object({
         megabyteMonths: z.int(),
