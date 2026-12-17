@@ -6,8 +6,9 @@ bin=${FUTO_BACKUPS_BIN:-$here/../src/FutoBackups.Linux/bin/Debug/net11.0/futo-ba
 scratch=${SCRATCH:-$HOME/agent-scratch/$(date +%F)-linux-shots}
 settle=${SETTLE:-1.5}
 bad='CRITICAL|WARNING \*\*|Theme parser error|Unhandled|unknown property|invalid property|unknown signal|g_object_new'
-# GTK 4.24 logs this when a window hidden from a key shortcut (Ctrl+W) is presented again; a plain GtkApplicationWindow does too.
-known='gdk_frame_timings_throttling_hint: runtime check failed'
+# GTK 4.24 logs the first when a window hidden from a key shortcut (Ctrl+W) is presented again; a plain GtkApplicationWindow does too.
+# GTK 4.14 logs the second when it opens a popover under the sway Ubuntu 24.04 ships, which cannot reposition popups.
+known="gdk_frame_timings_throttling_hint: runtime check failed|Compositor doesn't support moving popups, relying on remapping"
 
 pause() { read -rt "$1" <> <(:) || true; }
 
@@ -165,7 +166,7 @@ log_warning() {
 
 session() {
   local out=$1 name=$2 settings=$3 steps=$4
-  local size=wide scheme=light contrast='' icons=${DEFAULT_ICONS:-} accent='' tray='' arguments='' scale=1 text='' token
+  local size=wide scheme=light contrast='' icons=${DEFAULT_ICONS:-} accent='' tray='' arguments='' scale=1 text='' animations='' token
   local -a extra=()
   for token in $settings; do
     case $token in
@@ -178,10 +179,11 @@ session() {
       args=*) arguments=${token#*=} ;;
       scale=*) scale=${token#*=} ;;
       text=*) text=${token#*=} ;;
+      animations=*) animations=${token#*=} ;;
       *=*) extra+=("$token") ;;
     esac
   done
-  local variant=$size-$scheme${contrast:+-hc}${icons:+-$icons}${text:+-text$text}
+  local variant=$size-$scheme${contrast:+-hc}${icons:+-$icons}${text:+-text$text}${animations:+-animations-$animations}
   [ "$scale" = 1 ] || variant=$variant-${scale}x
   local digest
   digest=$(printf '%s\0' "$settings" "$icons" | sha256sum)
@@ -190,7 +192,7 @@ session() {
   root=$(mktemp -d "$scratch/s.XXXXXX")
   mkdir -m 700 "$root/run"
   mkdir -p "$root/home/"{Desktop,Documents,Downloads,Music,Pictures,Videos} "$root/config/gtk-4.0" "$root/state" "$root/cache" "$root/tmp"
-  if [ -n "$icons" ] || [ -n "$text" ]; then
+  if [ -n "$icons" ] || [ -n "$text" ] || [ -n "$animations" ]; then
     printf '[Settings]\n' >"$root/config/gtk-4.0/settings.ini"
   fi
   if [ -n "$text" ]; then
@@ -202,6 +204,12 @@ session() {
     # GTK on Wayland takes the icon theme from org.gnome.desktop.interface whenever that schema is installed.
     mkdir -p "$root/config/glib-2.0/settings"
     printf "[org/gnome/desktop/interface]\nicon-theme='%s'\n" "$icons" >"$root/config/glib-2.0/settings/keyfile"
+  fi
+  if [ "$animations" = off ]; then
+    printf 'gtk-enable-animations=false\n' >>"$root/config/gtk-4.0/settings.ini"
+    mkdir -p "$root/config/glib-2.0/settings"
+    [ -s "$root/config/glib-2.0/settings/keyfile" ] || printf '[org/gnome/desktop/interface]\n' >"$root/config/glib-2.0/settings/keyfile"
+    printf 'enable-animations=false\n' >>"$root/config/glib-2.0/settings/keyfile"
   fi
   local width=1100 height=760
   case $size in

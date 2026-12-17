@@ -88,7 +88,7 @@ public sealed partial class OverviewViewModel(AppModel model, IDialogs dialogs) 
             var check = Schedule.Check(value, DateTimeOffset.Now, TimeZoneInfo.Local);
             if (check != CronCheck.Invalid)
             {
-                Model.SetSchedule(Schedule.Custom(value.Trim()));
+                Model.SetSchedule(Schedule with { Kind = ScheduleKind.Custom, Cron = value.Trim() });
             }
 
             CronMessage = check switch

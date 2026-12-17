@@ -105,16 +105,23 @@ public sealed class FlowView : IDisposable
         get
         {
             var stack = nav.GetNavigationStack();
-            var tags = new List<string>();
-            for (uint index = 0; index < stack.GetNItems(); index++)
+            try
             {
-                if (stack.GetObject(index) is Adw.NavigationPage page && page.GetTag() is { } tag)
+                var tags = new List<string>();
+                for (uint index = 0; index < stack.GetNItems(); index++)
                 {
-                    tags.Add(tag);
+                    if (stack.GetObject(index) is Adw.NavigationPage page && page.GetTag() is { } tag)
+                    {
+                        tags.Add(tag);
+                    }
                 }
-            }
 
-            return tags;
+                return tags;
+            }
+            finally
+            {
+                (stack as IDisposable)?.Dispose();
+            }
         }
     }
 

@@ -35,12 +35,7 @@ public sealed class FlowContext(AppServices services, FlowViewModel flow, Startu
 
     public bool IsVisible(Adw.NavigationPage page) => VisiblePage() == page;
 
-    public void Toast(string title)
-    {
-        var toast = Adw.Toast.New(title);
-        toast.SetUseMarkup(false);
-        toasts().AddToast(toast);
-    }
+    public void Toast(string title) => Toaster.Add(toasts(), Toaster.Plain(title));
 }
 
 public sealed class FormPage : IDisposable

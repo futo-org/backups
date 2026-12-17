@@ -23,10 +23,11 @@ public sealed class AppServices
         Clipboard = new GdkClipboard();
         Browser = new GtkBrowser(application, host);
         FileReveal = new GtkFileReveal(host);
-        Updater = new LinuxUpdater(model);
+        Updater = new LinuxUpdater(model, () => host.Parent(application), Browser);
         AppShell = new LinuxAppShell(revealPage, quit);
         KeyFiles = new LinuxKeyFiles();
         KeyPrinter = new CairoKeyPrinter(host);
+        Dialogs.ShowWarnings = warnings => WarningsDialog.ShowAsync(this, warnings);
         Status = new StatusViewModel(model, Dialogs, AppShell);
         Shell = new ShellViewModel(model);
         RetryStart = new AsyncRelayCommand(startAgain);
@@ -66,7 +67,18 @@ public sealed class AppServices
 
     public IAsyncRelayCommand RetryStart { get; }
 
-    public SecretStorage SecretStorage { get; set; }
+    public SecretStorage SecretStorage
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            SecretStorageChanged?.Invoke();
+        }
+    }
+
+    public event Action? SecretStorageChanged;
 
     public TrayController? Tray { get; set; }
 

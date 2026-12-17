@@ -165,9 +165,8 @@ public sealed class RecoveryKeyCard : IDisposable
 
     private static void Toast(Adw.ToastOverlay overlay, string title)
     {
-        var toast = Adw.Toast.New(title);
-        toast.SetUseMarkup(false);
+        var toast = Toaster.Plain(title);
         toast.SetTimeout(2);
-        overlay.AddToast(toast);
+        Toaster.Add(overlay, toast);
     }
 }

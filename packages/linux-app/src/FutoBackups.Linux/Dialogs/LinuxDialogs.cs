@@ -16,6 +16,8 @@ public sealed class LinuxDialogs(WindowHost host) : IDialogs
 
     public Action? ShowAbout { get; set; }
 
+    public Func<BackupWarnings, Task>? ShowWarnings { get; set; }
+
     public event Action? Closed;
 
     public bool Present(Adw.Dialog dialog, Action? closed = null)
@@ -77,7 +79,7 @@ public sealed class LinuxDialogs(WindowHost host) : IDialogs
     public Task<bool> ConfirmAsync(string title, string body, string confirm, string cancel, ConfirmKind kind = ConfirmKind.Normal) =>
         Alerts.ConfirmAsync(this, title, body, confirm, cancel, kind);
 
-    public Task ShowWarningsAsync(BackupWarnings warnings) => Task.CompletedTask;
+    public Task ShowWarningsAsync(BackupWarnings warnings) => ShowWarnings?.Invoke(warnings) ?? Task.CompletedTask;
 
     public Task ShowCloudOnlyAsync(CloudOnlySkip skip) => Task.CompletedTask;
 

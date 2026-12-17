@@ -88,14 +88,16 @@ public sealed class Bindings : IDisposable
     public void Command(Gtk.Button button, ICommand command, Func<object?>? argument = null, Func<bool>? extra = null, INotifyPropertyChanged? extraSource = null, string[]? extraNames = null)
     {
         Enabling(command, argument, extra, extraSource, extraNames, button.SetSensitive);
-        void Clicked(Gtk.Button sender, EventArgs args) => Execute(command, argument);
+        var execute = Relay(Executes(command, argument));
+        void Clicked(Gtk.Button sender, EventArgs args) => execute();
         button.OnClicked += Clicked;
         Add(new Unsubscribe(() => button.OnClicked -= Clicked));
     }
 
     public void Clicked(Gtk.Button button, Action clicked)
     {
-        void Handler(Gtk.Button sender, EventArgs args) => clicked();
+        var relay = Relay(clicked);
+        void Handler(Gtk.Button sender, EventArgs args) => relay();
         button.OnClicked += Handler;
         Add(new Unsubscribe(() => button.OnClicked -= Handler));
     }
@@ -117,17 +119,28 @@ public sealed class Bindings : IDisposable
 
     public void Notify(GObject.Object target, string property, Action changed)
     {
+        var relay = Relay(changed);
         void Changed(GObject.Object sender, GObject.Object.NotifySignalArgs args)
         {
             if (!disposed && args.Pspec.GetName() == property)
             {
-                changed();
+                relay();
             }
         }
 
         target.OnNotify += Changed;
         Add(new Unsubscribe(() => target.OnNotify -= Changed));
     }
+
+    // GirCore keeps a disconnected handler in its sender's closure cache, so a handler must stop reaching its target once the bag is disposed.
+    public Action Relay(Action action)
+    {
+        Action? target = action;
+        OnDispose(() => target = null);
+        return () => target?.Invoke();
+    }
+
+    public void Connect<T>(T sender, Action<T, Action> connect, Action handler) => connect(sender, Relay(handler));
 
     public void Running(Gtk.Widget spinner, IAsyncRelayCommand command) =>
         On(command, nameof(IAsyncRelayCommand.IsRunning), () => spinner.SetVisible(command.IsRunning));
@@ -241,6 +254,8 @@ public sealed class Bindings : IDisposable
             Refresh();
         }
     }
+
+    private static Action Executes(ICommand command, Func<object?>? argument) => () => Execute(command, argument);
 
     private static void Execute(ICommand command, Func<object?>? argument)
     {

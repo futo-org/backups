@@ -11,16 +11,14 @@ public sealed class ErrorCard : IDisposable
 
     public ErrorCard(StatusViewModel status, IClipboard clipboard, Func<Adw.ToastOverlay> toasts)
     {
-        var (root, card) = Cards.Inline(840, 6, 6, Text.ErrorSomethingWentWrong);
+        var (root, card) = Cards.Inline(840, Text.ErrorSomethingWentWrong);
         Root = root;
         bindings = new Bindings(root);
         var message = Cards.Message();
         var copy = Gtk.Button.NewWithLabel(Text.CommonCopy);
         bindings.Clicked(copy, () =>
         {
-            var toast = Adw.Toast.New(clipboard.Copy(status.ErrorText) ? Text.CommonCopied : Text.CommonCopyFailed);
-            toast.SetUseMarkup(false);
-            toasts().AddToast(toast);
+            Toaster.Add(toasts(), Toaster.Plain(clipboard.Copy(status.ErrorText) ? Text.CommonCopied : Text.CommonCopyFailed));
         });
         var dismiss = Gtk.Button.NewWithLabel(Text.CommonDismiss);
         bindings.Command(dismiss, status.DismissErrorCommand);

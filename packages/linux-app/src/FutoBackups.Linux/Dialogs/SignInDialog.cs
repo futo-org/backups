@@ -45,9 +45,7 @@ public sealed class SignInDialog
         copy.AddCssClass("pill");
         bindings.Clicked(copy, () =>
         {
-            var toast = Adw.Toast.New(services.Clipboard.Copy(login.UserCode) ? Text.CommonCopied : Text.CommonCopyFailed);
-            toast.SetUseMarkup(false);
-            toasts.AddToast(toast);
+            Toaster.Add(toasts, Toaster.Plain(services.Clipboard.Copy(login.UserCode) ? Text.CommonCopied : Text.CommonCopyFailed));
         });
         var buttons = Gtk.Box.New(Gtk.Orientation.Vertical, 12);
         buttons.SetHalign(Gtk.Align.Center);

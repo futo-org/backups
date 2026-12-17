@@ -18,6 +18,12 @@ public static partial class A11y
 
     public static void Label(Gtk.Widget widget, string text) => SetString(widget, Gtk.AccessibleProperty.Label, text);
 
+    public static void Rename(Gtk.Widget widget, string text)
+    {
+        widget.ResetRelation(Gtk.AccessibleRelation.LabelledBy);
+        Label(widget, text);
+    }
+
     public static void Description(Gtk.Widget widget, string text) => SetString(widget, Gtk.AccessibleProperty.Description, text);
 
     public static void DialogName(Adw.Dialog dialog, string name)

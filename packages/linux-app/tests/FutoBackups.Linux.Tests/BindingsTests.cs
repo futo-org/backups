@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 
 using FutoBackups.Linux.Binding;
 
@@ -35,6 +36,37 @@ public sealed class BindingsTests
 
         Assert.Equal(1, applied);
         Assert.Equal(0, source.Subscribers);
+    }
+
+    [Fact]
+    public void ARelayStopsCallingItsTargetOnceTheBagIsDisposed()
+    {
+        var calls = 0;
+        var bindings = new Bindings();
+        var relay = bindings.Relay(() => calls++);
+
+        relay();
+        bindings.Dispose();
+        relay();
+
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void ADisposedBagLetsGoOfWhatItsSignalHandlersReachedWhileTheSenderLivesOn()
+    {
+        Gio.Module.Initialize();
+        var sender = Gio.SimpleAction.New("probe", null);
+        var bindings = new Bindings();
+        var reached = Subscribe(bindings, sender);
+
+        bindings.Dispose();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.False(reached.IsAlive);
+        GC.KeepAlive(sender);
     }
 
     [Fact]
@@ -137,6 +169,16 @@ public sealed class BindingsTests
         Assert.Equal(["Uno", "Dos", "Tres"], labels);
         Assert.Equal(2, combo.Value);
         Assert.Empty(writes);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference Subscribe(Bindings bindings, Gio.SimpleAction sender)
+    {
+        var heard = new List<bool>();
+        bindings.Notify(sender, "enabled", () => heard.Add(sender.GetEnabled()));
+        sender.SetEnabled(false);
+        Assert.Equal([false], heard);
+        return new WeakReference(heard);
     }
 
     private sealed class Source : INotifyPropertyChanged

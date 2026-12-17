@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
@@ -5,6 +7,7 @@ using FutoBackups.Linux.Binding;
 using FutoBackups.Linux.Dialogs;
 using FutoBackups.Linux.Pages;
 using FutoBackups.Linux.Pages.Flow;
+using FutoBackups.Linux.Platform.Keyring;
 using FutoBackups.Linux.Widgets;
 using FutoBackups.Presentation.ViewModels;
 
@@ -16,6 +19,7 @@ public sealed class MainWindow : IDisposable
     public const string Folders = "folders";
     public const string History = "history";
     public const string Settings = "settings";
+    public const string UnderCards = "under-cards";
 
     private static readonly (string Tag, string Title, string[] Icon)[] PageList =
     [
@@ -36,6 +40,8 @@ public sealed class MainWindow : IDisposable
     private readonly Gtk.Stack pageActions;
     private readonly Gtk.Stack pages;
     private readonly Gtk.Button primaryAction;
+    private readonly Adw.Banner secretsBanner;
+    private readonly Adw.Banner updateBanner;
     private readonly CompletionGate completion = new();
     private readonly FlowView flow;
     private readonly StartupFailureCard mainFailureCard;
@@ -122,7 +128,11 @@ public sealed class MainWindow : IDisposable
         pages.SetVexpand(true);
         pages.SetHexpand(true);
         pages.SetTransitionType(Gtk.StackTransitionType.None);
+        secretsBanner = Banner(Text.SecretsInFileBanner, Text.CommonDismiss, services.Model.DismissFileSecretsNotice);
+        updateBanner = Banner(string.Empty, Text.UpdatesRestartNow, services.Updater.OpenSoftware);
         var column = Gtk.Box.New(Gtk.Orientation.Vertical, 0);
+        column.Append(secretsBanner);
+        column.Append(updateBanner);
         column.Append(mainFailureCard.Root);
         column.Append(errorCard.Root);
         column.Append(pages);
@@ -158,8 +168,15 @@ public sealed class MainWindow : IDisposable
         bindings.On(services.Status, [nameof(StatusViewModel.ShowsCancelAction), nameof(StatusViewModel.CancelActionLabel)], UpdatePrimaryAction);
         bindings.On(services.Shell, nameof(ShellViewModel.ShowsFlowPage), ShowsFlowPageChanged);
         bindings.On(services.Shell, [nameof(ShellViewModel.IsCompletionOpen), nameof(ShellViewModel.CompletionTitle), nameof(ShellViewModel.CompletionMessage), nameof(ShellViewModel.CompletionTint)], CompletionChanged);
+        bindings.On(services.Model, nameof(services.Model.Config), RefreshBanners);
+        bindings.On(services.Updater, nameof(services.Updater.ReadyVersion), RefreshBanners);
+        services.SecretStorageChanged += RefreshBanners;
+        bindings.OnDispose(() => services.SecretStorageChanged -= RefreshBanners);
         bindings.On(services.Shell, nameof(ShellViewModel.WaitingLogin), ShowSignInWhenWaiting);
         bindings.On(services.Shell, nameof(ShellViewModel.IsKeyEntryOverMain), ShowEnterKeyWhenNeeded);
+        bindings.Notify(mainFailureCard.Root, "reveal-child", MarkPagesUnderCards);
+        bindings.Notify(errorCard.Root, "reveal-child", MarkPagesUnderCards);
+        MarkPagesUnderCards();
         services.Dialogs.Closed += DialogClosed;
         bindings.OnDispose(() => services.Dialogs.Closed -= DialogClosed);
         SelectFirstPageWhenShown();
@@ -291,11 +308,18 @@ public sealed class MainWindow : IDisposable
         pageActions.SetVisibleChildName(tag);
         contentPage.SetTitle(page.Title);
         primaryAction.SetVisible(tag != Overview);
+        RefreshBanners();
         page.Shown();
         PageChanged?.Invoke();
     }
 
-    private static PlaceholderPage CreatePage(string tag)
+    private IPage CreatePage(string tag) => tag switch
+    {
+        Overview => new OverviewPage(new OverviewViewModel(services.Model, services.Dialogs), services),
+        _ => Placeholder(tag),
+    };
+
+    private static PlaceholderPage Placeholder(string tag)
     {
         var (_, title, icon) = PageList.First(entry => entry.Tag == tag);
         return new PlaceholderPage(tag, title, icon);
@@ -318,6 +342,7 @@ public sealed class MainWindow : IDisposable
 
         created.Clear();
         nav.UnselectAll();
+        RefreshBanners();
     }
 
     private void SelectFirstPageWhenShown()
@@ -430,6 +455,18 @@ public sealed class MainWindow : IDisposable
         }
     }
 
+    private void MarkPagesUnderCards()
+    {
+        if (mainFailureCard.Root.GetRevealChild() || errorCard.Root.GetRevealChild())
+        {
+            pages.AddCssClass(UnderCards);
+        }
+        else
+        {
+            pages.RemoveCssClass(UnderCards);
+        }
+    }
+
     private void UpdatePrimaryAction()
     {
         if (services.Status.ShowsCancelAction)
@@ -444,6 +481,27 @@ public sealed class MainWindow : IDisposable
             primaryAction.AddCssClass("suggested-action");
             primaryAction.SetActionName("app.backup-now");
         }
+    }
+
+    private static Adw.Banner Banner(string title, string button, Action clicked)
+    {
+        var banner = Adw.Banner.New(title);
+        banner.SetUseMarkup(false);
+        banner.SetButtonLabel(button);
+        banner.OnButtonClicked += (_, _) => clicked();
+        return banner;
+    }
+
+    private void RefreshBanners()
+    {
+        var onOverview = ShowsMain && current?.Tag == Overview;
+        secretsBanner.SetRevealed(onOverview && services.SecretStorage == SecretStorage.File && services.Model.Config.FileSecretsNoticeDismissedAt is null);
+        if (services.Updater.ReadyVersion is { } version)
+        {
+            updateBanner.SetTitle(string.Format(CultureInfo.CurrentCulture, Text.SettingsUpdateReady, version));
+        }
+
+        updateBanner.SetRevealed(onOverview && services.Updater.ReadyVersion is not null);
     }
 
     private Completion CurrentCompletion() => new(services.Shell.CompletionTitle, services.Shell.CompletionMessage, services.Shell.CompletionTint);
@@ -469,9 +527,7 @@ public sealed class MainWindow : IDisposable
     {
         var shell = services.Shell;
         var serious = shell.CompletionTint is StatusTint.Caution or StatusTint.Critical;
-        var toast = Adw.Toast.New(shell.CompletionTitle);
-        toast.SetUseMarkup(false);
-        toast.SetCustomTitle(CompletionText(shell.CompletionTitle, shell.CompletionMessage));
+        var toast = Toaster.Plain(shell.CompletionTitle);
         toast.SetTimeout(serious ? 10u : 5u);
         toast.SetPriority(serious ? Adw.ToastPriority.High : Adw.ToastPriority.Normal);
         toast.OnDismissed += (_, _) =>
@@ -482,33 +538,7 @@ public sealed class MainWindow : IDisposable
             services.Shell.IsCompletionOpen = false;
         };
         completionToast = toast;
-        toasts.AddToast(toast);
+        Toaster.Add(toasts, toast);
         A11y.Announce(toasts, shell.CompletionTitle + ". " + shell.CompletionMessage, Gtk.AccessibleAnnouncementPriority.Medium);
-    }
-
-    private static Gtk.Box CompletionText(string title, string message)
-    {
-        var text = Gtk.Box.New(Gtk.Orientation.Vertical, 2);
-        var heading = ToastLine(title);
-        heading.AddCssClass("heading");
-        text.Append(heading);
-        if (!string.IsNullOrWhiteSpace(message) && message != title)
-        {
-            text.Append(ToastLine(message));
-        }
-
-        return text;
-    }
-
-    private static Gtk.Label ToastLine(string text)
-    {
-        var label = Gtk.Label.New(text);
-        label.SetXalign(0);
-        label.SetWrap(true);
-        label.SetWrapMode(Pango.WrapMode.WordChar);
-        label.SetLines(3);
-        label.SetEllipsize(Pango.EllipsizeMode.End);
-        label.SetMaxWidthChars(60);
-        return label;
     }
 }
