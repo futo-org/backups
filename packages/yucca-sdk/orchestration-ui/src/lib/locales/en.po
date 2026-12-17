@@ -819,8 +819,8 @@ msgid "Billing period (UTC)"
 msgstr "Billing period (UTC)"
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-msgid "Billing starts on {0} (UTC). Your storage is free until then."
-msgstr "Billing starts on {0} (UTC). Your storage is free until then."
+#~ msgid "Billing starts on {0} (UTC). Your storage is free until then."
+#~ msgstr "Billing starts on {0} (UTC). Your storage is free until then."
 
 #: ../../web/src/routes/dashboard/billing/usage/+page.svelte
 msgid "Breadcrumbs"
@@ -1898,6 +1898,10 @@ msgstr "Friday"
 msgid "From"
 msgstr "From"
 
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "From then on, we count the storage you use and charge for it at the end of each monthly billing period."
+msgstr "From then on, we count the storage you use and charge for it at the end of each monthly billing period."
+
 #: src/lib/components/settings/SettingsBandwidth.svelte
 msgid "Full speed during quiet hours"
 msgstr "Full speed during quiet hours"
@@ -2096,6 +2100,10 @@ msgstr "ID {id}"
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #~ msgid "If a bill comes to less than {0}, we don't charge it yet and carry the usage to the next period. We always charge the period your subscription ends in."
 #~ msgstr "If a bill comes to less than {0}, we don't charge it yet and carry the usage to the next period. We always charge the period your subscription ends in."
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "If you owe less than {0}, we wait and add it to a later bill."
+msgstr "If you owe less than {0}, we wait and add it to a later bill."
 
 #: src/lib/components/integrations/immich/ImmichDatabaseDumpAlert.svelte
 #~ msgid "Ignore"
@@ -4823,6 +4831,7 @@ msgstr "Your restore was cancelled"
 msgid "Your restore was interrupted"
 msgstr "Your restore was interrupted"
 
+#: ../../web/src/routes/dashboard/billing/+page.svelte
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 msgid "Your storage is free until {0} (UTC)."
 msgstr "Your storage is free until {0} (UTC)."

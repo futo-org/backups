@@ -305,8 +305,17 @@
     {#if billing.startsAt && new Date(billing.startsAt) > new Date()}
       <Alert
         color="info"
-        title={$t`Billing starts on ${formatDate(billing.startsAt)} (UTC). Your storage is free until then.`}
-      />
+        title={$t`Your storage is free until ${formatDate(billing.startsAt)} (UTC).`}
+      >
+        <Text
+          >{$t`From then on, we count the storage you use and charge for it at the end of each monthly billing period.`}</Text
+        >
+        {#if billing.minimumCharge && billing.currency}
+          <Text
+            >{$t`If you owe less than ${formatMoney(billing.minimumCharge, billing.currency)}, we wait and add it to a later bill.`}</Text
+          >
+        {/if}
+      </Alert>
     {/if}
     {#if isPaymentFixed && !isPaymentFailing}
       <Alert color="success" title={$t`Payment received`}>
