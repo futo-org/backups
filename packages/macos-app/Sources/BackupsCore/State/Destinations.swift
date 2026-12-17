@@ -181,11 +181,38 @@ extension AppConfig {
 
   public mutating func forgetS3Repository() {
     guard let storage = s3Storage else { return }
-    repositoriesByServer?[storage.destinationKey] = nil
+    forgetRememberedRepository(at: storage.destinationKey)
+    s3Repository = nil
+  }
+
+  public var keepsAnyBackup: Bool {
+    repositoryId != nil || s3Repository != nil || repositoriesByServer?.isEmpty == false
+  }
+
+  public func keepsBackup(besides destination: Destination) -> Bool {
+    var remaining = self
+    remaining.forgetBackup(of: destination)
+    return remaining.keepsAnyBackup
+  }
+
+  public mutating func forgetBackup(of destination: Destination) {
+    switch destination {
+    case .futo:
+      forgetRememberedRepository(at: serverURL.absoluteString)
+      repositoryId = nil
+      lastRun = nil
+      failureNotifiedAt = nil
+    case .s3:
+      forgetS3Repository()
+      stopS3Storage()
+    }
+  }
+
+  private mutating func forgetRememberedRepository(at key: String) {
+    repositoriesByServer?[key] = nil
     if repositoriesByServer?.isEmpty == true {
       repositoriesByServer = nil
     }
-    s3Repository = nil
   }
 
   private mutating func rememberS3Repository() {

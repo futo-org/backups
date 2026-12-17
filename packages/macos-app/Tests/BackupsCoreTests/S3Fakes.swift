@@ -111,13 +111,40 @@ final class FakeS3Bucket: HTTPTransport, @unchecked Sendable {
   }
 
   private func delete(_ body: Data) -> HTTPResponse {
-    let text = String(decoding: body, as: UTF8.self)
-    var remaining = text[...]
-    while let open = remaining.range(of: "<Key>"), let close = remaining.range(of: "</Key>") {
-      let key = String(remaining[open.upperBound..<close.lowerBound]).replacingOccurrences(of: "&amp;", with: "&")
+    let reader = DeletedKeysReader()
+    let parser = XMLParser(data: body)
+    parser.delegate = reader
+    guard parser.parse() else {
+      return HTTPResponse(status: 400, body: Data("<Error><Code>MalformedXML</Code></Error>".utf8))
+    }
+    for key in reader.keys {
       objects.removeValue(forKey: key)
-      remaining = remaining[close.upperBound...]
     }
     return HTTPResponse(status: 200, body: Data("<DeleteResult></DeleteResult>".utf8))
+  }
+}
+
+private final class DeletedKeysReader: NSObject, XMLParserDelegate {
+  private(set) var keys: [String] = []
+  private var path: [String] = []
+  private var text = ""
+
+  func parser(
+    _ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName: String?,
+    attributes: [String: String] = [:]
+  ) {
+    path.append(elementName)
+    text = ""
+  }
+
+  func parser(_ parser: XMLParser, foundCharacters string: String) {
+    text += string
+  }
+
+  func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName: String?) {
+    if path == ["Delete", "Object", "Key"] {
+      keys.append(text)
+    }
+    path.removeLast()
   }
 }

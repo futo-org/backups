@@ -179,6 +179,17 @@ func checkAccessMapsFailures(status: Int, body: String, error: S3Error) async {
   #expect(listings.contains { $0.hasSuffix("&start-after=backups%2Frepo%2Fdata%2F2") })
 }
 
+@Test func deletesKeysWithXMLSpecialCharacters() async throws {
+  let keys = ["backups/repo/a&b", "backups/repo/<c>", "backups/repo/d>e<f&amp;", "backups/repo/\"g'"]
+  let bucket = FakeS3Bucket()
+  for key in keys {
+    bucket.put(key, "x")
+  }
+  bucket.put("backups/repo-2/a&b", "x")
+  try await makeClient(bucket).deleteObjects(under: "backups/repo/")
+  #expect(bucket.keys == ["backups/repo-2/a&b"])
+}
+
 @Test func deletingIgnoresListedKeysOutsideThePrefix() async throws {
   let bucket = FakeS3Bucket()
   bucket.respondWith(

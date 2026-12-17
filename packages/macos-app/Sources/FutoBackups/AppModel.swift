@@ -94,6 +94,7 @@ final class AppModel {
   private var storedKeyCheckTask: Task<Void, Never>?
   private var sessionToken: String?
   private var sessionGeneration = 0
+  private var futoSessionGeneration = 0
   private var onboardingGeneration = 0
   private var snapshotLoadGenerations = SnapshotLoadGenerations()
   private let appVersion: String
@@ -864,6 +865,7 @@ final class AppModel {
     let serverURL = config.serverURL
     let token = sessionToken
     sessionToken = nil
+    futoSessionGeneration += 1
     account = nil
     hasSession = false
     stopWorkFor(.futo)
@@ -1275,21 +1277,14 @@ final class AppModel {
   }
 
   private func finishDeletingBackup(of destination: Destination) async {
-    guard activeDestinations.contains(where: { $0 != destination }) else {
+    guard config.keepsBackup(besides: destination) else {
       return await resetLocally(signingOut: false)
     }
+    config.forgetBackup(of: destination)
+    saveConfig()
     switch destination {
-    case .futo:
-      config.repositoryId = nil
-      config.lastRun = nil
-      config.failureNotifiedAt = nil
-      saveConfig()
-      logout()
-    case .s3:
-      config.forgetS3Repository()
-      config.stopS3Storage()
-      saveConfig()
-      stopWorkFor(.s3)
+    case .futo: logout()
+    case .s3: stopWorkFor(.s3)
     }
     failureNotifier.endStreak(for: destination)
     backupDeletion = .idle
@@ -1306,7 +1301,7 @@ final class AppModel {
 
   func resetAfterBackupDeletion() async {
     guard backupDeletionTask == nil, !isResetting else { return }
-    if activeDestinations.contains(where: { $0 != .futo }) {
+    if config.keepsBackup(besides: .futo) {
       await finishDeletingBackup(of: .futo)
     } else {
       await resetLocally(signingOut: true)
@@ -1537,12 +1532,13 @@ final class AppModel {
       snapshotsLoads[destination] = .loaded
     } catch {
       guard snapshotLoadGenerations.isCurrent(ticket, in: config) else { return }
+      let namesDestination = activeDestinations.count > 1
       guard let text = message(for: error, about: destination) else {
         snapshotsLoads[destination] = previousLoad
         return
       }
       snapshotsLoads[destination] = .failed(text)
-      lastError = activeDestinations.count > 1 ? "\(destination.title): \(text)" : text
+      lastError = namesDestination ? "\(destination.title): \(text)" : text
     }
   }
 
@@ -1621,14 +1617,16 @@ final class AppModel {
 
   private func refreshAccount() async {
     let generation = sessionGeneration
+    let futoGeneration = futoSessionGeneration
+    let isCurrent = { generation == self.sessionGeneration && futoGeneration == self.futoSessionGeneration }
     do {
       let client = try await makeAPIClient()
       let info = try await client.me()
-      guard generation == sessionGeneration else { return }
+      guard isCurrent() else { return }
       account = info
     } catch {
-      guard generation == sessionGeneration, let text = message(for: error) else { return }
-      lastError = text
+      guard isCurrent(), let text = message(for: error) else { return }
+      lastError = activeDestinations.contains { $0 != .futo } ? "\(Destination.futo.title): \(text)" : text
     }
   }
 

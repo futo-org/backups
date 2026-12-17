@@ -94,6 +94,54 @@ func aRunIsAsBadAsItsWorstDestination(statuses: [BackupStatus], overall: BackupS
   #expect(config.repositoryId(for: .futo) == "repo-1")
 }
 
+@Test func deletingTheActiveS3BackupKeepsAStoppedFutoBackup() {
+  var config = testBothConfig()
+  config.futoStopped = true
+  #expect(config.activeDestinations(signedIn: true) == [.s3])
+  #expect(config.keepsBackup(besides: .s3))
+  config.forgetBackup(of: .s3)
+  #expect(config.repositoryId(for: .s3) == nil)
+  #expect(config.s3Storage == nil)
+  #expect(config.repositoriesByServer == nil)
+  #expect(config.repositoryId(for: .futo) == "repo-1")
+  #expect(config.futoStopped == true)
+  #expect(!config.keepsBackup(besides: .futo))
+}
+
+@Test func deletingTheActiveFutoBackupKeepsAStoppedS3Backup() {
+  var config = testBothConfig()
+  config.stopS3Storage()
+  #expect(config.activeDestinations(signedIn: true) == [.futo])
+  #expect(config.keepsBackup(besides: .futo))
+  config.forgetBackup(of: .futo)
+  #expect(config.repositoryId(for: .futo) == nil)
+  #expect(config.lastRun(for: .futo) == nil)
+  #expect(config.previousS3Storage == testS3Storage)
+  config.useS3Storage(testS3Storage)
+  #expect(config.repositoryId(for: .s3) == "s3-repo")
+}
+
+@Test(arguments: Destination.allCases)
+func deletingTheOnlyBackupKeepsNothing(destination: Destination) {
+  let config = destination == .futo ? testConfig() : testS3Config()
+  #expect(config.keepsAnyBackup)
+  #expect(!config.keepsBackup(besides: destination))
+}
+
+@Test func deletingAFutoBackupForgetsItsRememberedCopyButKeepsOtherServers() {
+  var config = testConfig()
+  config.switchServer(to: AppConfig.devServerURL)
+  config.repositoryId = "dev-repo"
+  config.switchServer(to: testServerURL)
+  config.switchServer(to: AppConfig.devServerURL)
+  #expect(config.repositoryId == "dev-repo")
+  #expect(config.keepsBackup(besides: .futo))
+  config.forgetBackup(of: .futo)
+  #expect(config.repositoriesByServer?[AppConfig.devServerURL.absoluteString] == nil)
+  #expect(config.repositoriesByServer?[testServerURL.absoluteString]?.id == "repo-1")
+  #expect(config.keepsAnyBackup)
+}
+
 @Test(arguments: [
   (DestinationOrder.futoFirst, [Destination.futo, .s3]),
   (.s3First, [.s3, .futo]),
