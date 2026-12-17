@@ -99,6 +99,7 @@ public sealed partial class AppModel
     {
         if (schedule == Config.Schedule) return;
         UpdateConfig(config => config with { Schedule = schedule, ScheduleAnchor = DateTimeOffset.Now });
+        EndRetry(false);
         RecomputeNextRun();
         ReportSchedule();
         Report("Updated schedule", new() { ["schedule"] = ScheduleDescription(schedule) });
@@ -108,6 +109,7 @@ public sealed partial class AppModel
     {
         if (paused == Config.SchedulePaused) return;
         UpdateConfig(config => config with { SchedulePaused = paused, ScheduleAnchor = paused ? config.ScheduleAnchor : DateTimeOffset.Now });
+        EndRetry(false);
         RecomputeNextRun();
         ReportSchedule();
         Report(paused ? "Paused schedule" : "Resumed schedule");
@@ -272,6 +274,7 @@ public sealed partial class AppModel
     public void SetSupportMode(int runs, bool shareWithFuto, bool includePaths)
     {
         UpdateConfig(config => config with { SupportModeRunsRemaining = runs > 0 ? Math.Min(runs, MaxSupportRuns) : null, SupportModeShareWithFuto = runs > 0 ? shareWithFuto : null, SupportModeIncludesPaths = runs > 0 ? includePaths : null });
+        _ = CloseRetryLogAsync();
         Report(runs > 0 ? "Turned on support mode" : "Turned off support mode", new() { ["runs"] = runs }, force: runs > 0 && shareWithFuto);
     }
 

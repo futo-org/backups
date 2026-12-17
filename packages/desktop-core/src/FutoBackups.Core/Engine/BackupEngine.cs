@@ -224,6 +224,7 @@ public sealed partial class BackupEngine : IBackupEngine
         CleanUpOutcome? cleanUp = null;
         IYuccaRepositoryApi? api = null;
         Task<CloudOnlySkip?>? cloudOnlyScan = null;
+        var output = new BackupOutput();
         using var scanCancellation = new CancellationTokenSource();
         try
         {
@@ -270,7 +271,6 @@ public sealed partial class BackupEngine : IBackupEngine
             var liveExcludes = DiskSnapshotPlan.Excluding(excludes, skippedEveryRun, folders, Style);
             var snapshotExcludes = DiskSnapshotPlan.Excluding(excludes, skippedFromSnapshots, folders, Style);
             var skipped = skippedEveryRun;
-            var output = new BackupOutput();
             async Task<ResticResult> BackUpLiveAsync()
             {
                 var direct = ResticCommand.Backup(session.Context, folders, liveExcludes, config.Host, Environment.Platform);
@@ -587,6 +587,7 @@ public sealed partial class BackupEngine : IBackupEngine
             CloudOnlySkipped = cloudOnlySkipped is { Count: > 0 } ? cloudOnlySkipped : null,
             Warnings = keptWarnings,
             CleanUp = cleanUp,
+            FailedBeforeReading = status == BackupStatus.Failed && !output.ReadData,
         };
     }
 
@@ -772,13 +773,10 @@ public sealed partial class BackupEngine : IBackupEngine
             return await restic.RunAsync(invocation, line =>
             {
                 var message = ResticOutput.ParseLine(line);
+                output.Record(message);
                 if (message is ResticMessage.Status status)
                 {
                     Show(tracker.Progressed(status.Progress, clock.Elapsed.TotalSeconds));
-                }
-                else
-                {
-                    output.Record(message);
                 }
             }, cancellation);
         }
@@ -1271,6 +1269,7 @@ internal sealed class BackupOutput
     private readonly Lock gate = new();
     private BackupSummary? summary;
     private string? lastError;
+    private bool readData;
 
     public BackupSummary? Summary
     {
@@ -1294,14 +1293,29 @@ internal sealed class BackupOutput
         }
     }
 
+    public bool ReadData
+    {
+        get
+        {
+            lock (gate)
+            {
+                return readData;
+            }
+        }
+    }
+
     public void Record(ResticMessage message)
     {
         lock (gate)
         {
             switch (message)
             {
+                case ResticMessage.Status { Progress: { FilesDone: > 0 } or { BytesDone: > 0 } }:
+                    readData = true;
+                    break;
                 case ResticMessage.Summary value:
                     summary = value.Value;
+                    readData = true;
                     break;
                 case ResticMessage.Error error:
                     lastError = error.Message;

@@ -77,6 +77,8 @@ public static partial class ConnectionFailures
     public static bool IsOffline(string? message) => message is not null && Enum.GetValues<ConnectionFailure>().Any(failure => failure is not (ConnectionFailure.Insecure or ConnectionFailure.Unavailable) && failure.IsProducedBy(message));
 
     public static bool IsProducedBy(this ConnectionFailure failure, string message) => ErrorMessage.IsFormattedFrom(message, server => failure.Message(server));
+
+    internal static bool AsksToTryLater(string message) => ErrorMessage.IsFormattedFrom(message, Text.ErrorServerReturnedTryLater);
 }
 
 public static partial class ErrorMessage

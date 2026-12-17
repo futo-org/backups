@@ -34,6 +34,7 @@ public sealed partial class AppModel
     private CancellationTokenSource? startupRotation;
     private Task startupRotationSettled = Task.CompletedTask;
     private Task tokenWrites = Task.CompletedTask;
+    private SupportLog? retryLog;
 
     private enum UnlockKind
     {
@@ -690,6 +691,7 @@ public sealed partial class AppModel
         sessionGeneration++;
         onboardingGeneration++;
         operation?.Cancel();
+        _ = ForgetRetryAsync();
         unlocks?.Cancel();
         unlocks = null;
         Account = null;
@@ -750,6 +752,7 @@ public sealed partial class AppModel
     public void StartReplacementBackup()
     {
         if (!MissingOnService || engine is null || operationTask is not null) return;
+        _ = ForgetRetryAsync();
         MissingOnService = false;
         SignedIn = false;
         Snapshots = [];
@@ -793,6 +796,11 @@ public sealed partial class AppModel
             return;
         }
 
+        if (!scheduled)
+        {
+            _ = ForgetRetryAsync();
+        }
+
         var snapshot = Config;
         var generation = sessionGeneration;
         Activity = ActivityPhase.Preparing;
@@ -809,18 +817,27 @@ public sealed partial class AppModel
     private async Task RunBackupAsync(IBackupEngine engine, AppConfig snapshot, int generation, bool scheduled, CancellationToken cancellation)
     {
         var started = DateTimeOffset.Now;
-        SupportLog? supportLog = null;
+        var pending = Retry;
+        var supportLog = retryLog;
+        Retry = null;
+        retryLog = null;
+        BackupRetry? retry = null;
+        var keepsLog = false;
         var completed = false;
+        var attempt = (pending?.Attempt ?? 0) + 1;
         try
         {
             RunRecord record;
             try
             {
                 using var wakeLock = snapshot.KeepsAwake ? platform.KeepAwake() : null;
-                supportLog = await StartSupportLogAsync(snapshot, "backup", started, cancellation);
-                if (supportLog is not null)
+                if (supportLog is null)
                 {
-                    UpdateConfig(config => config with { SupportModeRunsRemaining = config.SupportModeRunsRemaining is > 1 ? config.SupportModeRunsRemaining - 1 : null });
+                    supportLog = await StartSupportLogAsync(snapshot, "backup", started, cancellation);
+                    if (supportLog is not null)
+                    {
+                        UpdateConfig(config => config with { SupportModeRunsRemaining = config.SupportModeRunsRemaining is > 1 ? config.SupportModeRunsRemaining - 1 : null });
+                    }
                 }
 
                 try
@@ -831,18 +848,48 @@ public sealed partial class AppModel
                 {
                 }
 
-                record = await engine.BackupAsync(snapshot with { Throttle = Config.Throttle }, activity => platform.Post(() => Show(activity, generation)), supportLog, cancellation);
+                try
+                {
+                    record = await engine.BackupAsync(snapshot with { Throttle = Config.Throttle }, activity => platform.Post(() => Show(activity, generation)), supportLog, cancellation);
+                }
+                catch (Exception error) when (pending is not null)
+                {
+                    supportLog?.Add("meta", "backup", $"attempt {attempt} ended: {ErrorMessage.Text(error, snapshot.ServerDisplayName) ?? error.Message}");
+                    throw;
+                }
+
+                if (scheduled && generation == sessionGeneration && KeepsRetrying(snapshot) && BackupRetry.After(pending, record, started, snapshot.Schedule, DateTimeOffset.Now, TimeZoneInfo.Local, retryDelays) is { } next)
+                {
+                    retry = next;
+                    keepsLog = KeepsSupportLog(snapshot);
+                }
+
+                if (pending is not null || retry is not null)
+                {
+                    supportLog?.Add("meta", "backup", AttemptLine(attempt, record, retry));
+                }
             }
             finally
             {
-                if (supportLog is not null)
+                if (supportLog is not null && !keepsLog)
                 {
                     await supportLog.DisposeAsync();
                 }
             }
 
             if (generation != sessionGeneration) return;
-            UpdateConfig(config => config with { LastRun = record, ActiveRunStartedAt = null, Runs = RunHistory.Adding(config.Runs, RunEntry.FromBackup(record, supportLog?.Path, supportLog?.Code)) });
+            if (retry is not null && KeepsRetrying(snapshot))
+            {
+                WaitToRetry(retry, keepsLog ? supportLog : null);
+                return;
+            }
+
+            if (pending is not null && record.Status == BackupStatus.Failed)
+            {
+                record = record with { StartedAt = pending.Failure.StartedAt };
+            }
+
+            UpdateConfig(config => config with { LastRun = record, ActiveRunStartedAt = null, Runs = RunHistory.Adding(config.Runs, BackupEntry(record, supportLog)) });
             if (record.Status is BackupStatus.Failed)
             {
                 if (BackupFailureReasons.FromMessage(record.Message) == BackupFailureReason.SignedOut)
@@ -867,12 +914,13 @@ public sealed partial class AppModel
             var text = Message(error);
             var status = ErrorMessage.IsCancellation(error) ? BackupStatus.Cancelled : BackupStatus.Failed;
             var finished = DateTimeOffset.Now;
-            var failed = new RunRecord { StartedAt = started, FinishedAt = finished, Status = status, Message = text };
+            var from = status == BackupStatus.Failed ? pending?.Failure.StartedAt ?? started : started;
+            var failed = new RunRecord { StartedAt = from, FinishedAt = finished, Status = status, Message = text };
             UpdateConfig(config => config with
             {
                 ActiveRunStartedAt = null,
                 LastRun = failed,
-                Runs = RunHistory.Adding(config.Runs, new RunEntry(RunKind.Backup, status, started, finished, text, supportLog?.Path, supportLog?.Code)),
+                Runs = RunHistory.Adding(config.Runs, BackupEntry(failed, supportLog)),
             });
             AfterBackup(BackupRunOutcome.From(error), scheduled);
             ShowCompletion(failed);
@@ -889,6 +937,78 @@ public sealed partial class AppModel
         if (completed)
         {
             await RefreshSnapshotsAsync();
+        }
+    }
+
+    private bool KeepsRetrying(AppConfig snapshot) =>
+        !shuttingDown && HasSession && !Config.SchedulePaused && Config.Schedule == snapshot.Schedule && Config.ScheduleReference == snapshot.ScheduleReference;
+
+    private bool KeepsSupportLog(AppConfig snapshot) =>
+        Config.SupportModeShareWithFuto == snapshot.SupportModeShareWithFuto && Config.SupportModeIncludesPaths == snapshot.SupportModeIncludesPaths;
+
+    private static RunEntry BackupEntry(RunRecord record, SupportLog? log) =>
+        RunEntry.FromBackup(record, log?.Path, log?.Code);
+
+    private static string AttemptLine(int attempt, RunRecord record, BackupRetry? retry)
+    {
+        var reason = record.Message is { } message ? $" ({message})" : "";
+        return retry is null
+            ? $"attempt {attempt} {record.Status.ToString().ToLowerInvariant()}{reason}, not trying again"
+            : $"attempt {attempt} failed before restic read any data{reason}, trying again at {retry.At.ToString("O", CultureInfo.InvariantCulture)}";
+    }
+
+    private void WaitToRetry(BackupRetry retry, SupportLog? log)
+    {
+        retryLog = log;
+        Retry = retry;
+        UpdateConfig(config => config with { ActiveRunStartedAt = null });
+        Report("Retrying scheduled backup", new() { ["repositoryId"] = Config.RepositoryId, ["attempt"] = retry.Attempt, ["retryAt"] = retry.At, ["error"] = retry.Failure.Message });
+    }
+
+    private void EndRetry(bool notifies)
+    {
+        if (Retry is not { } retry) return;
+        var log = retryLog;
+        retryLog = null;
+        Retry = null;
+        var failure = retry.Failure;
+        UpdateConfig(config => config with { LastRun = failure, Runs = RunHistory.Adding(config.Runs, BackupEntry(failure, log)) });
+        RecomputeNextRun();
+        if (notifies)
+        {
+            AfterBackup(BackupRunOutcome.From(failure), true);
+        }
+
+        ShowCompletion(failure);
+        if (log is not null)
+        {
+            _ = log.DisposeAsync().AsTask();
+        }
+    }
+
+    private Task AbandonRetryAsync()
+    {
+        if (Retry is { } retry)
+        {
+            UpdateConfig(config => config with { Runs = RunHistory.Adding(config.Runs, BackupEntry(retry.Failure, retryLog)) });
+        }
+
+        return ForgetRetryAsync();
+    }
+
+    private async Task ForgetRetryAsync()
+    {
+        Retry = null;
+        await CloseRetryLogAsync();
+    }
+
+    private async Task CloseRetryLogAsync()
+    {
+        var log = retryLog;
+        retryLog = null;
+        if (log is not null)
+        {
+            await log.DisposeAsync();
         }
     }
 
@@ -946,6 +1066,7 @@ public sealed partial class AppModel
 
         backupDeletion?.Cancel();
         storedKeyChecks?.Cancel();
+        await AbandonRetryAsync();
         await StopRunningWorkAsync();
         Dispose();
     }
@@ -1068,13 +1189,14 @@ public sealed partial class AppModel
     private async Task<SupportLog?> StartSupportLogAsync(AppConfig snapshot, string jobName, DateTimeOffset started, CancellationToken cancellation)
     {
         if (snapshot.SupportModeRunsRemaining is not > 0) return null;
+        var jobId = Guid.NewGuid().ToString();
         SupportLogUploader? stream = null;
         if (snapshot.SupportModeShareWithFuto == true && Account?.StreamsSupportLogs == true && sessionToken is { } token)
         {
             try
             {
                 var client = await account.ClientAsync(snapshot.ServerUrl, token, cancellation);
-                var session = await client.CreateSupportSessionAsync(Guid.NewGuid().ToString(), jobName, snapshot.SupportModeIncludesPaths == true, platform.AppVersion, cancellation);
+                var session = await client.CreateSupportSessionAsync(jobId, jobName, snapshot.SupportModeIncludesPaths == true, platform.AppVersion, cancellation);
                 stream = new SupportLogUploader(client, session);
             }
             catch (Exception error) when (!ErrorMessage.IsCancellation(error))
@@ -1083,7 +1205,7 @@ public sealed partial class AppModel
             }
         }
 
-        var logPath = Path.Combine(files.SupportLogDirectory, $"{started.ToLocalTime():yyyyMMdd-HHmmss}-{jobName}.ndjson");
+        var logPath = Path.Combine(files.SupportLogDirectory, $"{started.ToLocalTime():yyyyMMdd-HHmmss}-{jobName}-{jobId}.ndjson");
         return new SupportLog(logPath, snapshot.SupportModeIncludesPaths == true ? null : new PathRedactor(), stream, () => DateTimeOffset.Now);
     }
 
@@ -1375,6 +1497,7 @@ public sealed partial class AppModel
         IsResetting = true;
         platform.WithdrawFailureNotifications();
         await StopRunningWorkAsync();
+        await ForgetRetryAsync();
         IAccountApi? api = null;
         if (signingOut && sessionToken is { } token)
         {

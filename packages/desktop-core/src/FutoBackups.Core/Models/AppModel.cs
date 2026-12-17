@@ -134,6 +134,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private readonly LocalFiles files;
     private readonly IPlatform platform;
     private readonly string? missingHelperText;
+    private readonly IReadOnlyList<TimeSpan> retryDelays;
     private bool configNeedsMovingAside;
     private readonly bool pinnedToProduction;
     private int sessionGeneration;
@@ -147,7 +148,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private Task? operationTask;
     private bool shuttingDown;
 
-    public AppModel(IBackupEngine? engine, IAccountService account, ConfigStore store, LocalFiles files, IPlatform platform, string? missingHelperText)
+    public AppModel(IBackupEngine? engine, IAccountService account, ConfigStore store, LocalFiles files, IPlatform platform, string? missingHelperText, IReadOnlyList<TimeSpan>? retryDelays = null)
     {
         this.engine = engine;
         this.account = account;
@@ -155,6 +156,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         this.files = files;
         this.platform = platform;
         this.missingHelperText = missingHelperText;
+        this.retryDelays = retryDelays ?? BackupRetry.Delays;
         Machine = platform.Machine();
         platform.MachineChanged += () => platform.Post(Tick);
         var loaded = AppConfig.Defaults(platform.ComputerName, platform.Home, platform.Desktop);
@@ -238,6 +240,8 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     [ObservableProperty] public partial string? LastError { get; set; }
 
     [ObservableProperty] public partial DateTimeOffset? NextRun { get; private set; }
+
+    [ObservableProperty] public partial BackupRetry? Retry { get; private set; }
 
     [ObservableProperty] public partial bool SignedIn { get; private set; }
 
@@ -330,7 +334,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     public string ProtectedText => Snapshots is [{ TotalBytesProcessed: { } bytes }, ..] ? Format.Bytes(bytes) : "—";
 
     public StatusSummary Status => StatusSummary.For(new StatusInput(
-        Activity, IsCancelling, Progress, Restore, Config.Folders, Config.LastRun, Config.SchedulePaused, SessionExpired || (SessionLoaded && !HasSession), IsMissingRecoveryKey, ProtectedText, MissingOnService: MissingOnService, MissingHelper: engine is null ? missingHelperText ?? Text.ErrorMissingHelper : null, NextRun: NextRun, SessionUnavailable: SessionLoaded ? null : SessionLoadFailure, LastSuccess: LastBackupInThisRepository, NoBackupFinished: SnapshotsLoad == SnapshotsLoad.Loaded && Snapshots.Count == 0));
+        Activity, IsCancelling, Progress, Restore, Config.Folders, Retry?.Failure ?? Config.LastRun, Config.SchedulePaused, SessionExpired || (SessionLoaded && !HasSession), IsMissingRecoveryKey, ProtectedText, MissingOnService: MissingOnService, MissingHelper: engine is null ? missingHelperText ?? Text.ErrorMissingHelper : null, NextRun: NextRun, SessionUnavailable: SessionLoaded ? null : SessionLoadFailure, LastSuccess: LastBackupInThisRepository, NoBackupFinished: SnapshotsLoad == SnapshotsLoad.Loaded && Snapshots.Count == 0, Retrying: Retry is not null));
 
     private DateTimeOffset? LastBackupInThisRepository => Snapshots is [var newest, ..] ? RunHistory.FinishOfBackupRunningAt(Config.Runs, newest.Time) ?? newest.Time : null;
 
@@ -456,6 +460,19 @@ public sealed partial class AppModel : ObservableObject, IDisposable
             return;
         }
 
+        if (Retry is { } retry)
+        {
+            if (DateTimeOffset.Now >= retry.NotAfter)
+            {
+                EndRetry(true);
+            }
+            else if (DateTimeOffset.Now < retry.At)
+            {
+                ShowWaiting([]);
+                return;
+            }
+        }
+
         var decision = ScheduledRunDecision.For(Config, DateTimeOffset.Now, TimeZoneInfo.Local, () => Machine);
         if (decision is ScheduledRunDecision.Wait wait)
         {
@@ -487,14 +504,15 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     private void RefreshWaiting()
     {
+        var now = DateTimeOffset.Now;
         if (shuttingDown || engine is null || Config.RepositoryId is null || Config.Folders.Count == 0 || operationTask is not null || Config.SchedulePaused
-            || !HasSession || !SignedIn || IsMissingRecoveryKey || Config.ScheduleReference is null)
+            || !HasSession || !SignedIn || IsMissingRecoveryKey || Config.ScheduleReference is null || (Retry is { } retry && now < retry.At))
         {
             ShowWaiting([]);
             return;
         }
 
-        ShowWaiting(ScheduledRunDecision.For(Config, DateTimeOffset.Now, TimeZoneInfo.Local, () => Machine) is ScheduledRunDecision.Wait wait ? wait.Unmet : []);
+        ShowWaiting(ScheduledRunDecision.For(Config, now, TimeZoneInfo.Local, () => Machine) is ScheduledRunDecision.Wait wait ? wait.Unmet : []);
     }
 
     private void ForgetWaitingThatNoLongerHolds()
@@ -543,10 +561,12 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     private void RecomputeNextRun()
     {
-        NextRun = Config.SchedulePaused ? null : Config.Schedule.NextRun(Config.ScheduleReference, DateTimeOffset.Now, TimeZoneInfo.Local);
+        NextRun = Config.SchedulePaused ? null : Retry?.At ?? Config.Schedule.NextRun(Config.ScheduleReference, DateTimeOffset.Now, TimeZoneInfo.Local);
         ForgetWaitingThatNoLongerHolds();
         OnPropertyChanged(nameof(NextBackupText));
     }
+
+    partial void OnRetryChanged(BackupRetry? value) => RecomputeNextRun();
 
     private string? Message(Exception error)
     {
@@ -568,6 +588,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         sessionToken = null;
         HasSession = false;
         ResetAnnouncements();
+        _ = AbandonRetryAsync();
         try
         {
             account.Secrets.Delete(SecretKey.AccessToken);
@@ -582,7 +603,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.PropertyName is nameof(Activity) or nameof(Progress) or nameof(Restore) or nameof(IsCancelling) or nameof(Snapshots) or nameof(SnapshotsLoad) or nameof(SignedIn) or nameof(HasSession) or nameof(SessionLoaded) or nameof(SessionLoadFailure) or nameof(HasMasterKey) or nameof(SessionExpired) or nameof(MissingOnService) or nameof(NextRun))
+        if (e.PropertyName is nameof(Activity) or nameof(Progress) or nameof(Restore) or nameof(IsCancelling) or nameof(Snapshots) or nameof(SnapshotsLoad) or nameof(SignedIn) or nameof(HasSession) or nameof(SessionLoaded) or nameof(SessionLoadFailure) or nameof(HasMasterKey) or nameof(SessionExpired) or nameof(MissingOnService) or nameof(NextRun) or nameof(Retry))
         {
             base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(Status)));
         }
