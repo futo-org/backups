@@ -3,7 +3,27 @@ using System.Text.Json;
 
 namespace FutoBackups.YuccaApi;
 
-public sealed record ServerInfo(Uri ApiRoot, int ResticPackSizeMiB = 16, string ConnectionsMath = "16");
+public sealed record ServerConfig(int ResticPackSizeMiB, string ConnectionsMath);
+
+public sealed record ServerConfigOverrides(int? ResticPackSizeMiB = null, string? ConnectionsMath = null);
+
+public sealed record ServerCluster(string Code, ServerConfigOverrides Config);
+
+public sealed record ServerSite(string Code, ServerConfigOverrides Config, IReadOnlyList<ServerCluster> Clusters);
+
+public sealed record ServerInfo(Uri ApiRoot, int ResticPackSizeMiB = 16, string ConnectionsMath = "16")
+{
+    public IReadOnlyList<ServerSite> Sites { get; init; } = [];
+
+    public ServerConfig ConfigFor(string? siteCode, string? clusterCode)
+    {
+        var site = Sites.FirstOrDefault(candidate => candidate.Code == siteCode);
+        var cluster = site?.Clusters.FirstOrDefault(candidate => candidate.Code == clusterCode);
+        return new ServerConfig(
+            cluster?.Config.ResticPackSizeMiB ?? site?.Config.ResticPackSizeMiB ?? ResticPackSizeMiB,
+            cluster?.Config.ConnectionsMath ?? site?.Config.ConnectionsMath ?? ConnectionsMath);
+    }
+}
 
 public sealed class Discovery(HttpClient http, IReadOnlyList<TimeSpan>? retryDelays = null, Func<TimeSpan, CancellationToken, Task>? sleep = null)
 {
@@ -95,20 +115,33 @@ public sealed class Discovery(HttpClient http, IReadOnlyList<TimeSpan>? retryDel
         }
 
         RequireSecureTransport(apiRoot, "api_root");
-        var server = new ServerInfo(apiRoot);
-        if (document.TryGetProperty("config", out var config) && config.ValueKind == JsonValueKind.Object)
+        var defaults = new ServerInfo(apiRoot);
+        var config = Overrides(document, "config");
+        return defaults with
         {
-            if (config.TryGetProperty("restic_pack_size_mib", out var pack) && pack.ValueKind == JsonValueKind.Number && pack.TryGetInt32(out var packSize) && packSize >= 1)
-            {
-                server = server with { ResticPackSizeMiB = packSize };
-            }
+            ResticPackSizeMiB = config.ResticPackSizeMiB ?? defaults.ResticPackSizeMiB,
+            ConnectionsMath = config.ConnectionsMath ?? defaults.ConnectionsMath,
+            Sites = document.TryGetProperty("sites", out var sites) && sites.ValueKind == JsonValueKind.Array
+                ? [.. Coded(sites).Select(site => new ServerSite(site.Code, Overrides(site.Element, "site_config"), Clusters(site.Element)))]
+                : defaults.Sites,
+        };
+    }
 
-            if (config.TryGetProperty("connections_math", out var math) && math.ValueKind == JsonValueKind.String)
-            {
-                server = server with { ConnectionsMath = math.GetString()! };
-            }
-        }
+    private static List<ServerCluster> Clusters(JsonElement site) =>
+        site.TryGetProperty("clusters", out var clusters) && clusters.ValueKind == JsonValueKind.Array
+            ? [.. Coded(clusters).Select(cluster => new ServerCluster(cluster.Code, Overrides(cluster.Element, "cluster_config")))]
+            : [];
 
-        return server;
+    private static IEnumerable<(string Code, JsonElement Element)> Coded(JsonElement array) =>
+        array.EnumerateArray()
+            .Where(element => element.ValueKind == JsonValueKind.Object && element.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String)
+            .Select(element => (element.GetProperty("code").GetString()!, element));
+
+    private static ServerConfigOverrides Overrides(JsonElement owner, string name)
+    {
+        if (!owner.TryGetProperty(name, out var config) || config.ValueKind != JsonValueKind.Object) return new ServerConfigOverrides();
+        var packSize = config.TryGetProperty("restic_pack_size_mib", out var pack) && pack.ValueKind == JsonValueKind.Number && pack.TryGetInt32(out var mebibytes) && mebibytes >= 1 ? mebibytes : (int?)null;
+        var math = config.TryGetProperty("connections_math", out var expression) && expression.ValueKind == JsonValueKind.String ? expression.GetString() : null;
+        return new ServerConfigOverrides(packSize, math);
     }
 }

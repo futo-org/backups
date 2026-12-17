@@ -24,9 +24,12 @@ public sealed partial class BackupEngine : IBackupEngine
 
     private const string CacheDirectoryTagSignature = "Signature: 8a477f597d28d172789f06886806bc55";
 
+    internal static readonly TimeSpan ServerInfoLifetime = TimeSpan.FromMinutes(5);
+
     private readonly Outbox outbox;
     private readonly Telemetry telemetry;
-    private readonly Dictionary<Uri, ServerInfo> serverCache = [];
+    private readonly Dictionary<Uri, (ServerInfo Server, DateTimeOffset FetchedAt)> serverCache = [];
+    private readonly Dictionary<(Uri ApiRoot, string Id), (RemoteRepository Repository, DateTimeOffset FetchedAt)> repositoryCache = [];
     private readonly Lock gate = new();
     private bool running;
     private ISupportLogSink? support;
@@ -186,6 +189,7 @@ public sealed partial class BackupEngine : IBackupEngine
         var api = Environment.MakeApi(server.ApiRoot, token);
         var masterKey = RequireMasterKey();
         var created = await api.CreateRepositoryAsync(config.Host, cancellation);
+        Remember(server, [created]);
         await using (var session = await StartSessionAsync(config, created.Id, masterKey, token, cancellation))
         {
             var result = await Restic.RunAsync(ResticCommand.Initialize(session.Context), null, cancellation);
@@ -975,7 +979,7 @@ public sealed partial class BackupEngine : IBackupEngine
     {
         var token = AccessToken();
         var server = await ServerInfoAsync(config.ServerUrl, cancellation);
-        var repositories = await Environment.MakeApi(server.ApiRoot, token).ListRepositoriesAsync(cancellation);
+        var repositories = Remember(server, await Environment.MakeApi(server.ApiRoot, token).ListRepositoriesAsync(cancellation));
         return repositories
             .Where(repository => repository.ConnectionType == Environment.Platform.ConnectionType)
             .OrderByDescending(repository => string.Equals(repository.Name, config.Host, StringComparison.OrdinalIgnoreCase))
@@ -989,7 +993,7 @@ public sealed partial class BackupEngine : IBackupEngine
     {
         var token = AccessToken();
         var server = await ServerInfoAsync(config.ServerUrl, cancellation);
-        var repositories = await Environment.MakeApi(server.ApiRoot, token).ListRepositoriesAsync(cancellation);
+        var repositories = Remember(server, await Environment.MakeApi(server.ApiRoot, token).ListRepositoriesAsync(cancellation));
         return repositories.Where(repository => repository.Id != config.RepositoryId).OrderBy(repository => repository.Name).ToList();
     }
 
@@ -1047,18 +1051,33 @@ public sealed partial class BackupEngine : IBackupEngine
 
     internal async Task<ServerInfo> ServerInfoAsync(Uri url, CancellationToken cancellation)
     {
+        (ServerInfo Server, DateTimeOffset FetchedAt) cached;
+        bool known;
         lock (gate)
         {
-            if (serverCache.TryGetValue(url, out var cached)) return cached;
+            known = serverCache.TryGetValue(url, out cached);
+            if (known && Environment.Now() - cached.FetchedAt < ServerInfoLifetime) return cached.Server;
         }
 
-        var server = await Environment.Discover(url, cancellation);
-        lock (gate)
+        try
         {
-            serverCache[url] = server;
-        }
+            var server = await Environment.Discover(url, cancellation);
+            lock (gate)
+            {
+                serverCache[url] = (server, Environment.Now());
+            }
 
-        return server;
+            return server;
+        }
+        catch (Exception) when (known && !cancellation.IsCancellationRequested)
+        {
+            lock (gate)
+            {
+                serverCache[url] = (cached.Server, Environment.Now());
+            }
+
+            return cached.Server;
+        }
     }
 
     internal void Report(IYuccaRepositoryApi api, AppConfig config, string summary, Dictionary<string, object?> data)
@@ -1160,17 +1179,18 @@ public sealed partial class BackupEngine : IBackupEngine
     internal async Task<Session> StartSessionAsync(AppConfig config, string repositoryId, string masterKey, string token, CancellationToken cancellation)
     {
         var server = await ServerInfoAsync(config.ServerUrl, cancellation);
+        var repositoryConfig = await RepositoryConfigAsync(server, repositoryId, token, cancellation);
         var proxy = await Environment.ProxyLauncher.StartAsync(server.ApiRoot, config.Throttle, cancellation);
         try
         {
-            var connections = ResolvedConnections(config, server, Environment.ProcessorCount);
+            var connections = ResolvedConnections(config, repositoryConfig, Environment.ProcessorCount);
             var isFutoRestic = await IsFutoResticAsync();
             var context = new ResticContext(
                 ResticProxyUrls.Repository(proxy.Address, repositoryId, token),
                 RepositoryKeys.Password(masterKey, repositoryId),
                 Environment.CacheDirectory,
                 connections,
-                Math.Clamp(server.ResticPackSizeMiB, ResticContext.MinPackSizeMiB, ResticContext.MaxPackSizeMiB),
+                Math.Clamp(repositoryConfig.ResticPackSizeMiB, ResticContext.MinPackSizeMiB, ResticContext.MaxPackSizeMiB),
                 isFutoRestic ? 64 : null,
                 config.ReadConcurrency is { } read ? Math.Max(1, read) : null);
             var watch = Environment.WatchNetworkChanges(() => _ = proxy.NetworkChangedAsync());
@@ -1183,10 +1203,49 @@ public sealed partial class BackupEngine : IBackupEngine
         }
     }
 
-    public static int ResolvedConnections(AppConfig config, ServerInfo? server, int processorCount) =>
+    public static int ResolvedConnections(AppConfig config, ServerConfig server, int processorCount) =>
         config.UploadConnections is { } chosen ? Math.Max(1, chosen)
-        : server is not null && int.TryParse(server.ConnectionsMath.Trim(), out var math) ? Math.Max(1, math)
+        : ConnectionsMath.TryEvaluate(server.ConnectionsMath, processorCount, out var connections) ? connections
         : Math.Max(1, processorCount);
+
+    private async Task<ServerConfig> RepositoryConfigAsync(ServerInfo server, string repositoryId, string token, CancellationToken cancellation)
+    {
+        if (server.Sites.Count > 0 && Environment.Now() - Remembered(server, repositoryId).FetchedAt >= ServerInfoLifetime)
+        {
+            try
+            {
+                Remember(server, await Environment.MakeApi(server.ApiRoot, token).ListRepositoriesAsync(cancellation));
+            }
+            catch (Exception) when (!cancellation.IsCancellationRequested)
+            {
+            }
+        }
+
+        var repository = Remembered(server, repositoryId).Repository;
+        return server.ConfigFor(repository?.SiteCode, repository?.StorageClusterCode);
+    }
+
+    private IReadOnlyList<RemoteRepository> Remember(ServerInfo server, IReadOnlyList<RemoteRepository> repositories)
+    {
+        var now = Environment.Now();
+        lock (gate)
+        {
+            foreach (var repository in repositories)
+            {
+                repositoryCache[(server.ApiRoot, repository.Id)] = (repository, now);
+            }
+        }
+
+        return repositories;
+    }
+
+    private (RemoteRepository? Repository, DateTimeOffset FetchedAt) Remembered(ServerInfo server, string repositoryId)
+    {
+        lock (gate)
+        {
+            return repositoryCache.GetValueOrDefault((server.ApiRoot, repositoryId));
+        }
+    }
 }
 
 internal sealed class BackingUpActivity(Throttle throttle)

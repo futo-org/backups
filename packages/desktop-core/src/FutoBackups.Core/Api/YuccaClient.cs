@@ -25,7 +25,7 @@ public sealed record AuthInfo(string Id, string Name, string Email, string? Conn
 
 public sealed record SupportSession(string Id, string Token, string Url, DateTimeOffset ExpiresAt);
 
-public sealed record RemoteRepository(string Id, string Name, bool Worm, string? ConnectionId = null, string? ConnectionType = null, long? SizeBytes = null, DateTimeOffset? LastBackup = null);
+public sealed record RemoteRepository(string Id, string Name, bool Worm, string? ConnectionId = null, string? ConnectionType = null, long? SizeBytes = null, DateTimeOffset? LastBackup = null, string? SiteCode = null, string? StorageClusterCode = null);
 
 public sealed record StructuredLog(string Summary, IReadOnlyDictionary<string, object?> Data);
 
@@ -219,7 +219,7 @@ public sealed class YuccaClient(Uri apiRoot, HttpClient http, string? accessToke
         }, cancellation);
 
     private static RemoteRepository Repository(RepositoryWithMetricsDto repository) =>
-        new(repository.Id, repository.Name, repository.Worm, repository.ConnectionId, repository.ConnectionType, (long?)repository.Metrics?.SizeBytes, repository.Metrics?.LastBackup);
+        new(repository.Id, repository.Name, repository.Worm, repository.ConnectionId, repository.ConnectionType, (long?)repository.Metrics?.SizeBytes, repository.Metrics?.LastBackup, repository.SiteCode, repository.StorageClusterCode);
 
     private static Announcement AnnouncementFrom(AnnouncementDto announcement) =>
         new(announcement.Id, announcement.Title, announcement.Body, Announcement.SeverityFrom(announcement.Severity), announcement.Dismissable, Announcement.LinkFrom(announcement.Link?.Label, announcement.Link?.Url), announcement.ExpiresAt);
