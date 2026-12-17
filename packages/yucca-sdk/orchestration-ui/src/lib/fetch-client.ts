@@ -306,6 +306,7 @@ export type ScheduleDto = {
     id: string;
     name: string;
     paused: boolean;
+    concurrent: boolean;
     cron: string;
     repositories: string[];
     lastRun?: string;
@@ -568,6 +569,7 @@ export type ResticEndpointRepositoryListResponseDto = {
 export type ScheduleCreateRequestDto = {
     name: string;
     paused?: boolean;
+    concurrent?: boolean;
     cron: string;
     repositories: string[];
 };
@@ -587,6 +589,7 @@ export type ScheduleListResponseDto = {
 export type ScheduleUpdateRequestDto = {
     name?: string;
     paused?: boolean;
+    concurrent?: boolean;
     cron?: string;
     repositories?: string[];
 };

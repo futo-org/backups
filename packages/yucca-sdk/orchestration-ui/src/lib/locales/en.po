@@ -2928,6 +2928,11 @@ msgstr "Off"
 msgid "Off by default. Only this server's settings are removed."
 msgstr "Off by default. Only this server's settings are removed."
 
+#: src/lib/components/schedules/dialogs/ConfigureScheduleModal.svelte
+#: src/lib/components/schedules/dialogs/CreateScheduleModal.svelte
+msgid "Off: one after another, in the order above."
+msgstr "Off: one after another, in the order above."
+
 #: src/lib/components/backends/BackendItem.svelte
 #: src/lib/components/backups/BackupItem.svelte
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
@@ -3564,6 +3569,11 @@ msgstr "Rotate secret"
 #: src/lib/services/resticEndpoint.service.ts
 msgid "Rotated the secret of \"{name}\""
 msgstr "Rotated the secret of \"{name}\""
+
+#: src/lib/components/schedules/dialogs/ConfigureScheduleModal.svelte
+#: src/lib/components/schedules/dialogs/CreateScheduleModal.svelte
+msgid "Run backups at the same time"
+msgstr "Run backups at the same time"
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsSchedule.svelte
 msgid "Run backups automatically"

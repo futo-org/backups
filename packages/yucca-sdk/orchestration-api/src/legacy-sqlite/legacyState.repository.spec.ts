@@ -175,6 +175,7 @@ describe(LegacyStateRepository.name, () => {
       id: scheduleId,
       name: 'Daily',
       paused: true,
+      concurrent: false,
       cron: '0 0 * * *',
       ordering: [bucket?.id, repositoryId],
       lastRun: new Date('2026-03-01T00:00:00.000Z'),
@@ -212,6 +213,7 @@ describe(LegacyStateRepository.name, () => {
       {
         id: expect.stringMatching(/^[\da-f-]{36}$/),
         sequence: expect.anything(),
+        batchId: null,
         name: 'repository-backup',
         repositoryId: bucket?.id,
         data: { repositoryId: bucket?.id },
@@ -225,6 +227,7 @@ describe(LegacyStateRepository.name, () => {
       {
         id: scheduleId,
         sequence: expect.anything(),
+        batchId: null,
         name: 'repository-prune',
         repositoryId,
         data: { repositoryId },

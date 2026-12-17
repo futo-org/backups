@@ -3118,6 +3118,9 @@
           "paused": {
             "type": "boolean"
           },
+          "concurrent": {
+            "type": "boolean"
+          },
           "cron": {
             "type": "string"
           },
@@ -3138,6 +3141,7 @@
           "id",
           "name",
           "paused",
+          "concurrent",
           "cron",
           "repositories"
         ]
@@ -4177,6 +4181,10 @@
             "default": false,
             "type": "boolean"
           },
+          "concurrent": {
+            "default": false,
+            "type": "boolean"
+          },
           "cron": {
             "type": "string"
           },
@@ -4251,6 +4259,9 @@
             "type": "string"
           },
           "paused": {
+            "type": "boolean"
+          },
+          "concurrent": {
             "type": "boolean"
           },
           "cron": {

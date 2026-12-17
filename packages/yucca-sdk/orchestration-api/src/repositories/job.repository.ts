@@ -33,10 +33,18 @@ import { SupportContextRepository } from './supportContext.repository.js';
 
 export type Job = Selectable<JobTable>;
 
+type RunningJob = {
+  job: Job;
+  controller: AbortController;
+  ctx?: JobContext;
+  lastProgressTick?: JobProgressDto;
+};
+
 const toJobDto = ({
   data,
   logFilePath: _logFilePath,
   sequence: _sequence,
+  batchId: _batchId,
   queuedAt,
   start,
   end,
@@ -60,13 +68,14 @@ const finishedStatuses = new Set([
 ]);
 const activeStatuses = [JobStatus.Queued, JobStatus.Running];
 
-const toQueuedJob = ({ name, data }: JobItem) => {
+const toQueuedJob = ({ name, data }: JobItem, batchId: string | null = null) => {
   const id = randomUUID();
 
   return {
     id,
     name,
     repositoryId: data.repositoryId,
+    batchId,
     data,
     status: JobStatus.Queued,
     logFilePath: join('logs', 'jobs', `${id}.jsonl`),
@@ -78,12 +87,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
   private handlers = new Map<JobName, { label: string; handler: JobHandler<unknown> }>();
 
   private dispatching?: Promise<void>;
-  private running?: {
-    job: Job;
-    controller: AbortController;
-    ctx?: JobContext;
-    lastProgressTick?: JobProgressDto;
-  };
+  private running = new Map<string, RunningJob>();
   private stopped = false;
   private activeJobs = new Map<string, PromiseWithResolvers<Job>>();
   private remoteProgress = new Map<string, JobProgressDto>();
@@ -146,7 +150,10 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
   }
 
   stepDown() {
-    this.running?.controller.abort(new LeadershipLostError());
+    for (const { controller } of this.running.values()) {
+      controller.abort(new LeadershipLostError());
+    }
+
     return this.dispatching ?? Promise.resolve();
   }
 
@@ -159,7 +166,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       .updateTable('futo_backups_jobs')
       .set({ status: JobStatus.Incomplete, end: new Date() })
       .where('status', 'in', statuses)
-      .$if(this.running !== undefined, (qb) => qb.where('id', '!=', this.running!.job.id))
+      .$if(this.running.size > 0, (qb) => qb.where('id', 'not in', [...this.running.keys()]))
       .returningAll()
       .execute();
 
@@ -214,14 +221,15 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
     return id;
   }
 
-  async queueAll(items: JobItem[]) {
+  async queueAll(items: JobItem[], { concurrent = false } = {}) {
     if (items.length === 0) {
       return [];
     }
 
+    const batchId = concurrent ? randomUUID() : null;
     const jobs = await this.db
       .insertInto('futo_backups_jobs')
-      .values(items.map((item) => toQueuedJob(item)))
+      .values(items.map((item) => toQueuedJob(item, batchId)))
       .returningAll()
       .execute();
 
@@ -231,7 +239,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
   }
 
   async queueUnlessActive(item: JobItem) {
-    if (this.running?.job.name === item.name) {
+    if (this.findRunning((job) => job.name === item.name)) {
       return;
     }
 
@@ -277,7 +285,16 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
   }
 
   private getProgress(id: string) {
-    return this.running?.job.id === id ? this.running.ctx?.progress : this.remoteProgress.get(id);
+    const running = this.running.get(id);
+    return running ? running.ctx?.progress : this.remoteProgress.get(id);
+  }
+
+  private findRunning(predicate: (job: Job) => boolean) {
+    for (const { job } of this.running.values()) {
+      if (predicate(job)) {
+        return job;
+      }
+    }
   }
 
   async getBackupJobs(repositoryId?: string) {
@@ -321,14 +338,13 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
   }
 
   async persistRunning() {
-    if (!this.running) {
+    if (this.running.size === 0) {
       return;
     }
 
-    const { sequence: _sequence, ...row } = this.running.job;
     await this.db
       .insertInto('futo_backups_jobs')
-      .values(row)
+      .values([...this.running.values()].map(({ job: { sequence: _sequence, ...row } }) => row))
       .onConflict((oc) => oc.column('id').doNothing())
       .execute();
   }
@@ -347,8 +363,9 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
   }
 
   async getActive(name: JobName) {
-    if (this.running?.job.name === name) {
-      return toJobDto(this.running.job);
+    const running = this.findRunning((job) => job.name === name);
+    if (running) {
+      return toJobDto(running);
     }
 
     const job = await this.db
@@ -394,7 +411,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
   }
 
   private async findIncludingRunning(id: string) {
-    const running = this.running?.job.id === id ? this.running.job : undefined;
+    const running = this.running.get(id)?.job;
 
     // a restore from point swaps in the restored state database while it runs, which drops its own row until it finishes
     return (await this.find(id)) ?? running;
@@ -560,20 +577,22 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       }
     }
 
-    const stopping = running.map(({ id }) => id);
-    if (this.running?.job.repositoryId === repositoryId && !stopping.includes(this.running.job.id)) {
-      stopping.push(this.running.job.id);
+    const stopping = new Set(running.map(({ id }) => id));
+    for (const { job } of this.running.values()) {
+      if (job.repositoryId === repositoryId) {
+        stopping.add(job.id);
+      }
     }
 
-    await Promise.all(stopping.map((id) => this.wait(id).catch(() => {})));
+    await Promise.all([...stopping].map((id) => this.wait(id).catch(() => {})));
   }
 
   async isRestoringFromBackend(backendId: string) {
-    const running = this.running?.job;
-    if (
-      running?.name === JobName.RepositoryRestoreFromPoint &&
-      (running.data as { backendId?: string }).backendId === backendId
-    ) {
+    const running = this.findRunning(
+      (job) =>
+        job.name === JobName.RepositoryRestoreFromPoint && (job.data as { backendId?: string }).backendId === backendId,
+    );
+    if (running) {
       return true;
     }
 
@@ -614,11 +633,12 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
   }
 
   private abort(id: string) {
-    if (this.running?.job.id !== id) {
+    const running = this.running.get(id);
+    if (!running) {
       return false;
     }
 
-    this.running.controller.abort(new TaskCancelledError());
+    running.controller.abort(new TaskCancelledError());
 
     return true;
   }
@@ -657,7 +677,10 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
 
   async beforeApplicationShutdown() {
     this.stopped = true;
-    this.running?.controller.abort(new ShutdownInterruptedError());
+    for (const { controller } of this.running.values()) {
+      controller.abort(new ShutdownInterruptedError());
+    }
+
     await this.dispatching;
   }
 
@@ -671,12 +694,16 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
 
     try {
       while (!this.stopped && this.moduleConfig.hasLock()) {
-        const job = await this.claim();
-        if (!job) {
+        const jobs = await this.claim();
+        if (jobs.length === 0) {
           break;
         }
 
-        await this.run(job);
+        const results = await Promise.allSettled(jobs.map((job) => this.run(job)));
+        const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+        if (failed) {
+          throw failed.reason;
+        }
       }
     } finally {
       this.dispatching = undefined;
@@ -685,24 +712,33 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
   }
 
   private async claim() {
-    const job = await this.db
+    const claimed = await this.db
       .updateTable('futo_backups_jobs')
       .set({ status: JobStatus.Running, start: new Date() })
       .where('status', '=', JobStatus.Queued)
-      .where('id', '=', (eb) =>
-        eb
+      .where('id', 'in', (eb) => {
+        const next = eb
           .selectFrom('futo_backups_jobs')
-          .select('id')
           .where('status', '=', JobStatus.Queued)
           .orderBy('sequence')
           .limit(1)
           .forUpdate()
-          .skipLocked(),
-      )
-      .returningAll()
-      .executeTakeFirst();
+          .skipLocked();
 
-    if (job) {
+        return eb
+          .selectFrom('futo_backups_jobs')
+          .distinctOn('repositoryId')
+          .select('id')
+          .where('status', '=', JobStatus.Queued)
+          .where((eb) => eb.or([eb('id', '=', next.select('id')), eb('batchId', '=', next.select('batchId'))]))
+          .orderBy('repositoryId')
+          .orderBy('sequence');
+      })
+      .returningAll()
+      .execute();
+
+    const jobs = claimed.toSorted((a, b) => Number(a.sequence) - Number(b.sequence));
+    for (const job of jobs) {
       this.events.publish({
         type: 'JobUpdate',
         jobId: job.id,
@@ -711,17 +747,18 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       });
     }
 
-    return job;
+    return jobs;
   }
 
   private async run(job: Job) {
     this.logger.log(`Running job ${job.name} id=${job.id}`);
 
     const { handler } = this.handlers.get(job.name)!;
-    this.running = { job, controller: new AbortController() };
+    const running: RunningJob = { job, controller: new AbortController() };
+    this.running.set(job.id, running);
 
-    const ctx = await this.createCtx(job, this.running.controller.signal);
-    this.running.ctx = ctx;
+    const ctx = await this.createCtx(job, running.controller.signal);
+    running.ctx = ctx;
 
     const support = await this.beginSupportSession(job);
 
@@ -764,7 +801,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
 
       job = persisted ?? (await this.find(job.id)) ?? { ...job, ...updateSet };
     } finally {
-      this.running = undefined;
+      this.running.delete(running.job.id);
     }
 
     this.events.publish({
@@ -790,17 +827,19 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
 
   @Interval(1000)
   publishProgress() {
-    const progress = this.running?.ctx?.progress;
-    if (!this.running || !progress || progress === this.running.lastProgressTick) {
-      return;
-    }
+    for (const running of this.running.values()) {
+      const progress = running.ctx?.progress;
+      if (!progress || progress === running.lastProgressTick) {
+        continue;
+      }
 
-    this.running.lastProgressTick = progress;
-    this.events.publish({
-      type: 'JobTick',
-      jobId: this.running.job.id,
-      repositoryId: this.running.job.repositoryId,
-      progress,
-    });
+      running.lastProgressTick = progress;
+      this.events.publish({
+        type: 'JobTick',
+        jobId: running.job.id,
+        repositoryId: running.job.repositoryId,
+        progress,
+      });
+    }
   }
 }

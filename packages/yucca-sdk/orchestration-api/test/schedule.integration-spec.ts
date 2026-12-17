@@ -1,6 +1,7 @@
 import { ResticBackupCommandCouldNotReadSourceDataError } from '@futo-org/restic-wrapper';
 import { SchedulerRegistry } from '@nestjs/schedule';
-import { JobStatus } from '../src/enum.js';
+import { JobName, JobStatus } from '../src/enum.js';
+import { JobRepository } from '../src/repositories/job.repository.js';
 import { ModuleConfigRepository } from '../src/repositories/moduleConfig.repository.js';
 import { RepositoryIntegrationImmichRepository } from '../src/repositories/repositoryIntegrationImmich.repository.js';
 import { RepositoryService } from '../src/services/repository.service.js';
@@ -276,5 +277,169 @@ describe('Schedule', () => {
     await expect(scheduleService.removeSchedule(schedule.id)).rejects.toThrow('Schedule managed by Immich integration');
 
     await immichRepository.delete();
+  });
+});
+
+describe('Backup order', () => {
+  let active: Set<string>;
+  let started: string[];
+  let mostAtOnce: number;
+
+  beforeEach(() => {
+    active = new Set();
+    started = [];
+    mostAtOnce = 0;
+    ctx.resticMock.backup.mockReset();
+  });
+
+  afterAll(() => {
+    ctx.resticMock.backup.mockReset();
+  });
+
+  const createRepositories = async (...names: string[]) => {
+    const repositories = [];
+    for (const name of names) {
+      const { repository } = await ctx.module
+        .get(RepositoryService)
+        .createRepository({ name: `Order ${name}`, worm: false, paths: [`/tmp/order-${name}`] }, ctx.backendId);
+      repositories.push(repository.id);
+    }
+
+    return repositories;
+  };
+
+  const runSchedule = async (repositories: string[], concurrent?: boolean) => {
+    const { schedule } = await ctx.module.get(ScheduleService).createSchedule({
+      name: 'Order Schedule',
+      paused: false,
+      cron: '0 0 1 1 *',
+      concurrent,
+      repositories,
+    });
+    const finished = waitForEvent(
+      ctx.events,
+      'ScheduleUpdate',
+      (event) =>
+        event.type === 'ScheduleUpdate' &&
+        event.scheduleId === schedule.id &&
+        event.schedule.lastFinished !== undefined,
+    );
+
+    void ctx.module.get(SchedulerRegistry).getCronJob(schedule.id).fireOnTick();
+
+    return finished;
+  };
+
+  const backUp = (until: (path: string, signal: AbortSignal) => Promise<void>) =>
+    ctx.resticMock.backup.mockImplementation((async (...args: unknown[]) => {
+      const [path] = args[3] as string[];
+      active.add(path);
+      started.push(path);
+      mostAtOnce = Math.max(mostAtOnce, active.size);
+      try {
+        await until(path, args[5] as AbortSignal);
+      } finally {
+        active.delete(path);
+      }
+    }) as never);
+
+  const untilAborted = (signal: AbortSignal) =>
+    new Promise<void>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason as Error)));
+
+  const backupStatus = async (repositoryId: string) =>
+    (
+      await ctx.db
+        .selectFrom('futo_backups_jobs')
+        .select('status')
+        .where('repositoryId', '=', repositoryId)
+        .where('name', '=', JobName.RepositoryBackup)
+        .orderBy('sequence', 'desc')
+        .executeTakeFirstOrThrow()
+    ).status;
+
+  const runningBackup = async (repositoryId: string) =>
+    (await ctx.module.get(JobRepository).getActiveForRepository(repositoryId, JobName.RepositoryBackup))!.id;
+
+  it('backs up one repository after another in the listed order by default', async () => {
+    const [first, second] = await createRepositories('first', 'second');
+    backUp(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    await runSchedule([second, first]);
+
+    expect(started).toEqual(['/tmp/order-second', '/tmp/order-first']);
+    expect(mostAtOnce).toBe(1);
+  });
+
+  it('backs up the repositories of a concurrent schedule at the same time', async () => {
+    const repositories = await createRepositories('together-1', 'together-2');
+    const bothStarted = Promise.withResolvers<void>();
+    backUp(async () => {
+      if (started.length === 2) {
+        bothStarted.resolve();
+      }
+      await bothStarted.promise;
+    });
+
+    await runSchedule(repositories, true);
+
+    expect(started.toSorted()).toEqual(['/tmp/order-together-1', '/tmp/order-together-2']);
+    expect(mostAtOnce).toBe(2);
+  });
+
+  it.each([
+    { mode: 'one after another', concurrent: false },
+    { mode: 'at the same time', concurrent: true },
+  ])('keeps backing up the other repositories when one fails, $mode', async ({ concurrent }) => {
+    const [failing, passing] = await createRepositories(`fail-${concurrent}`, `pass-${concurrent}`);
+    backUp((path) =>
+      path === `/tmp/order-fail-${concurrent}`
+        ? Promise.reject(new Error('Simulated backup failure'))
+        : Promise.resolve(),
+    );
+
+    await runSchedule([failing, passing], concurrent);
+
+    expect(started).toHaveLength(2);
+    await expect(backupStatus(failing)).resolves.toBe(JobStatus.Failed);
+    await expect(backupStatus(passing)).resolves.toBe(JobStatus.Complete);
+  });
+
+  it('cancels one backup of a concurrent schedule and leaves the other running', async () => {
+    const [cancelled, kept] = await createRepositories('cancelled', 'kept');
+    const release = Promise.withResolvers<void>();
+    backUp((path, signal) => (path === '/tmp/order-kept' ? release.promise : untilAborted(signal)));
+
+    const finished = runSchedule([cancelled, kept], true);
+    await waitFor(() => started.length === 2);
+
+    const jobs = ctx.module.get(JobRepository);
+    const cancelledJob = await runningBackup(cancelled);
+    await jobs.cancel(cancelledJob);
+
+    await expect(jobs.wait(cancelledJob)).rejects.toThrow('Cancelled by user action');
+    expect(active).toEqual(new Set(['/tmp/order-kept']));
+    await expect(backupStatus(cancelled)).resolves.toBe(JobStatus.Cancelled);
+    await expect(backupStatus(kept)).resolves.toBe(JobStatus.Running);
+
+    release.resolve();
+    await finished;
+    await expect(backupStatus(kept)).resolves.toBe(JobStatus.Complete);
+  });
+
+  it('stops every running backup once it is no longer the leader', async () => {
+    const repositories = await createRepositories('step-down-1', 'step-down-2');
+    backUp((_path, signal) => untilAborted(signal));
+
+    const finished = runSchedule(repositories, true);
+    await waitFor(() => started.length === 2);
+
+    await ctx.module.get(JobRepository).stepDown();
+    await finished;
+
+    expect(active.size).toBe(0);
+    await expect(Promise.all(repositories.map((id) => backupStatus(id)))).resolves.toEqual([
+      JobStatus.Incomplete,
+      JobStatus.Incomplete,
+    ]);
   });
 });

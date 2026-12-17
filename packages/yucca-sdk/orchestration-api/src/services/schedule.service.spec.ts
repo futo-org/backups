@@ -393,6 +393,75 @@ describe(ScheduleService.name, () => {
       .where('status', '=', JobStatus.Queued)
       .execute();
 
+  const runConcurrencySchedule = async (concurrent?: boolean) => {
+    const repositories = [await createRepository(), await createRepository()];
+    let created = 0;
+    const { promise: allCreated, resolve } = Promise.withResolvers<void>();
+    const scheduled = createService(db, registry, {
+      publish: (event) => {
+        if (event.type === 'JobCreate' && ++created === repositories.length) {
+          resolve();
+        }
+      },
+    });
+    const { schedule } = await scheduled.createSchedule({
+      name: 'Nightly',
+      paused: true,
+      concurrent,
+      cron: '@daily',
+      repositories,
+    });
+
+    await registry.getCronJob(schedule.id).fireOnTick();
+    await allCreated;
+
+    const jobs = await db
+      .selectFrom('futo_backups_jobs')
+      .select(['repositoryId', 'batchId'])
+      .where('repositoryId', 'in', repositories)
+      .orderBy('sequence')
+      .execute();
+
+    return { schedule, repositories, jobs };
+  };
+
+  describe('running backups at the same time', () => {
+    it('runs the backups of a schedule one after another unless asked otherwise', async () => {
+      const { schedule, repositories, jobs } = await runConcurrencySchedule();
+
+      expect(schedule.concurrent).toBe(false);
+      expect(jobs).toEqual(repositories.map((repositoryId) => ({ repositoryId, batchId: null })));
+    });
+
+    it('queues the backups of a concurrent schedule as one batch, in the listed order', async () => {
+      const { schedule, repositories, jobs } = await runConcurrencySchedule(true);
+
+      expect(schedule.concurrent).toBe(true);
+      expect(jobs.map(({ repositoryId }) => repositoryId)).toEqual(repositories);
+      expect(jobs[0].batchId).toEqual(expect.any(String));
+      expect(jobs[1].batchId).toBe(jobs[0].batchId);
+    });
+
+    it('switches a schedule between one after another and at the same time', async () => {
+      const { schedule } = await service.createSchedule({
+        name: 'Nightly',
+        paused: true,
+        cron: '@daily',
+        repositories: [],
+      });
+
+      await expect(service.applyScheduleUpdate(schedule.id, { concurrent: true })).resolves.toMatchObject({
+        schedule: { concurrent: true },
+      });
+      await expect(service.applyScheduleUpdate(schedule.id, { name: 'Renamed' })).resolves.toMatchObject({
+        schedule: { name: 'Renamed', concurrent: true },
+      });
+      await expect(service.applyScheduleUpdate(schedule.id, { concurrent: false })).resolves.toMatchObject({
+        schedule: { concurrent: false },
+      });
+    });
+  });
+
   describe('resuming interrupted backups', () => {
     let delays: Map<string, number>;
     let decisions: Map<string, PromiseWithResolvers<string>>;

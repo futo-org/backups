@@ -34,6 +34,9 @@ export class JobTable {
   @Column({ type: 'text' })
   repositoryId!: string;
 
+  @Column({ type: 'uuid', nullable: true })
+  batchId!: string | null;
+
   @Column({ type: 'enum', enum: job_status_enum })
   status!: JobStatus;
 

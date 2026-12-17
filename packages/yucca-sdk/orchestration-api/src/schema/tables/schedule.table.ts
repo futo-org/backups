@@ -11,6 +11,9 @@ export class ScheduleTable {
   @Column({ type: 'boolean', default: false })
   paused!: Generated<boolean>;
 
+  @Column({ type: 'boolean', default: false })
+  concurrent!: Generated<boolean>;
+
   @Column({ type: 'text' })
   cron!: string;
 
