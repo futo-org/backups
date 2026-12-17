@@ -1,7 +1,10 @@
 ARG ALPINE_IMAGE=alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
-ARG NODE_IMAGE=node:26.15.1-alpine3.24
 ARG RESTIC_IMAGE=ghcr.io/futo-org/restic:sha-520db2d@sha256:663297c5a713409a7ea86722f069f62014325e86f4d8255325e8d3682b434757
 ARG GOLANG_IMAGE=golang:1.27.5-alpine3.24@sha256:b06f2e2c1335c73a9a528db388690cf5190e2d93d1352bfe962ddd2cfc21b968
+
+FROM amd64/node:26.15.1-alpine3.24@sha256:6a1f1c7fc7bc6951222e91d92f7495652d7eaea1188c3adc39bc3f82aa7ee061 AS node-amd64
+FROM arm64v8/node:26.15.1-alpine3.24@sha256:c09ba67781af8031539764a253e37e5ae7c91307afdf45b6744897d5d3e56638 AS node-arm64
+FROM node-${TARGETARCH} AS node-base
 
 FROM ${ALPINE_IMAGE} AS manifests
 WORKDIR /src
@@ -24,7 +27,7 @@ RUN go mod download
 COPY packages/restic-proxy/ ./
 RUN CGO_ENABLED=0 go build -o /restic-proxy .
 
-FROM ${NODE_IMAGE} AS builder
+FROM node-base AS builder
 WORKDIR /build-stage
 ENV PNPM_HOME=/pnpm-store
 RUN apk add --no-cache bash python3 build-base && \

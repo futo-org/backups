@@ -16,6 +16,10 @@ ARG ALPINE_VERSION=3.24
 # be appended to the node/golang base tags (which reuse ${ALPINE_VERSION}).
 ARG ALPINE_IMAGE=alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
 
+FROM amd64/node:26.15.1-alpine3.24@sha256:6a1f1c7fc7bc6951222e91d92f7495652d7eaea1188c3adc39bc3f82aa7ee061 AS node-amd64
+FROM arm64v8/node:26.15.1-alpine3.24@sha256:c09ba67781af8031539764a253e37e5ae7c91307afdf45b6744897d5d3e56638 AS node-arm64
+FROM node-${TARGETARCH} AS node-base
+
 # Manifest stage: keep only package.jsons + workspace files so the pnpm-install
 # layer is cached on lockfile/manifest changes only (not every src edit).
 FROM ${ALPINE_IMAGE} AS manifests
@@ -30,7 +34,7 @@ RUN find . -type d -name node_modules -prune -exec rm -rf {} + && \
       -delete && \
     find . -type d -empty -delete
 
-FROM node:26.15.1-alpine${ALPINE_VERSION} AS dev
+FROM node-base AS dev
 WORKDIR /app
 RUN apk add --no-cache bash && npm install -g pnpm@10.28.1
 ENV NODE_ENV="development"
@@ -50,7 +54,7 @@ RUN pnpm --filter @common/server build && \
 EXPOSE 5173
 CMD ["pnpm", "--filter", "web", "dev", "--host", "0.0.0.0"]
 
-FROM node:26.15.1-alpine${ALPINE_VERSION} AS builder
+FROM node-base AS builder
 WORKDIR /build-stage
 COPY . ./
 
