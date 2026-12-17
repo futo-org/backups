@@ -5,7 +5,7 @@ using FutoBackups.Core.Strings;
 
 namespace FutoBackups.Core.State;
 
-public sealed class InvalidMasterKeyException() : Exception(Text.ErrorRecoveryKeyNotHexadecimal);
+public sealed class InvalidMasterKeyException() : PlainMessageException(Text.ErrorRecoveryKeyNotHexadecimal);
 
 public static class RepositoryKeys
 {

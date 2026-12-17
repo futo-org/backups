@@ -1,5 +1,8 @@
 using System.ComponentModel;
+using System.Net.Sockets;
 
+using FutoBackups.Core.Engine;
+using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.YuccaApi;
 
@@ -14,6 +17,8 @@ public class ErrorMessageTests
     [InlineData("Fatal: unexpected HTTP response (429): 429 Too Many Requests", "The server returned an error (HTTP 429). Try again later.")]
     [InlineData("Fatal: unexpected HTTP response (404): 404 Not Found", "The server returned an error (HTTP 404). Try again, or contact FUTO support if it keeps happening.")]
     [InlineData("Fatal: open repository: write C:\\cache\\x: There is not enough space on the disk.", "This PC's disk is full. Free up some space, then try again.")]
+    [InlineData("Fatal: unable to save snapshot: write /home/sam/.cache/restic/x: no space left on device", "This PC's disk is full. Free up some space, then try again.")]
+    [InlineData("Fatal: unable to save snapshot: write /home/sam/.cache/restic/x: disk quota exceeded", "This PC's disk is full. Free up some space, then try again.")]
     public void ResticErrorsBecomePlainMessages(string restic, string expected)
     {
         Assert.Equal(expected, ErrorMessage.ResticText(restic, Server));
@@ -56,8 +61,61 @@ public class ErrorMessageTests
     public void LocalFileErrorsSayWhatToDoAndKeepTheDetail()
     {
         Assert.Equal("This PC's disk is full. Free up some space, then try again.", ErrorMessage.Text(new IOException("disk full", unchecked((int)0x80070070)), Server));
+        Assert.Equal("This PC's disk is full. Free up some space, then try again.", ErrorMessage.Text(new IOException("handle disk full", unchecked((int)0x80070027)), Server));
         Assert.EndsWith("Details: Access to the path is denied.", ErrorMessage.Text(new UnauthorizedAccessException("Access to the path is denied."), Server));
         Assert.StartsWith("FUTO Backups could not use a file or folder on this PC.", ErrorMessage.Text(new Win32Exception(2), Server));
+    }
+
+    [Theory]
+    [InlineData(28, "Auf dem Gerät ist kein Speicherplatz mehr verfügbar : '/home/sam/.config/futo-backups/config.json'")]
+    [InlineData(122, "Disk quota exceeded : '/home/sam/Restored/photo.jpg'")]
+    public void ALinuxFullDiskOrQuotaSaysTheDiskIsFullInAnyLanguage(int errno, string translated)
+    {
+        Assert.Equal("This PC's disk is full. Free up some space, then try again.", ErrorMessage.Text(new IOException(translated, errno), Server));
+    }
+
+    [Fact]
+    public void CopyingAFileOntoAFullLinuxDiskSaysTheDiskIsFull()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux has /dev/full, a device that is always full.");
+        var source = Path.Combine(Directory.CreateTempSubdirectory("futo-full-").FullName, "file");
+        File.WriteAllBytes(source, new byte[256 * 1024]);
+        try
+        {
+            var error = Assert.Throws<IOException>(() =>
+            {
+                using var from = File.OpenRead(source);
+                using var to = File.OpenWrite("/dev/full");
+                from.CopyTo(to);
+            });
+
+            Assert.Equal("This PC's disk is full. Free up some space, then try again.", ErrorMessage.Text(error, Server));
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(source)!, true);
+        }
+    }
+
+    [Fact]
+    public void AnUnrecognisedErrorSaysWhatToDoAndKeepsItsDetail()
+    {
+        Assert.Equal(
+            "FUTO Backups ran into a problem. Try again, or contact FUTO support if it keeps happening. Details: Operation is not valid due to the current state of the object.",
+            ErrorMessage.Text(new InvalidOperationException(), Server));
+        Assert.Equal(
+            "FUTO Backups ran into a problem. Try again, or contact FUTO support if it keeps happening. Details: org.freedesktop.DBus.Error.NoReply: Did not receive a reply",
+            ErrorMessage.Text(new InvalidOperationException("org.freedesktop.DBus.Error.NoReply: Did not receive a reply"), Server));
+    }
+
+    [Fact]
+    public void CoreErrorsThatAreAlreadyPlainPassThroughUnchanged()
+    {
+        Assert.Equal("The backup did not accept the new recovery key. Your current recovery key still works. Try again.", ErrorMessage.Text(new KeyRotationException(KeyRotationError.NewKeyRejected), Server));
+        Assert.Equal(new InvalidMasterKeyException().Message, ErrorMessage.Text(new InvalidMasterKeyException(), Server));
+        Assert.Equal(new BackupDeletionException(BackupDeletionError.TimedOut).Message, ErrorMessage.Text(new BackupDeletionException(BackupDeletionError.TimedOut), Server));
+        Assert.Equal("Setup incomplete", ErrorMessage.Text(new PlainMessageException("Setup incomplete"), Server));
+        Assert.Equal("The keyring is locked. Unlock it.", ErrorMessage.Text(new SecretStoreException("The keyring is locked. Unlock it.", new SocketException(111)), Server));
     }
 
     private static YuccaApiException ApiError(int status) => new("error", status, null, new Dictionary<string, IEnumerable<string>>(), null);

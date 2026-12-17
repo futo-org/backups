@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.ExceptionServices;
 
+using FutoBackups.Core;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 
@@ -40,38 +41,66 @@ public sealed class LinuxSecretStore(PreferredSecrets secrets) : ISecretStore
             preloaded?.TryGetValue(key, out read);
         }
 
-        return read is null ? secrets.Get(key.Name()) : read();
+        return WithReadableFailure(() => read is null ? secrets.Get(key.Name()) : read());
     }
 
     public void Set(SecretKey key, string value)
     {
         Forget(key);
-        secrets.Set(key.Name(), value);
+        WithReadableFailure(() => secrets.Set(key.Name(), value));
         Remember(key, value);
     }
 
     public async Task SetAsync(SecretKey key, string value, CancellationToken cancellationToken)
     {
         Forget(key);
-        await secrets.SetAsync(key.Name(), value, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await secrets.SetAsync(key.Name(), value, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error) when (PreferredSecrets.IsKeyringFailure(error))
+        {
+            throw ReadableFailure(error);
+        }
+
         Remember(key, value);
     }
 
     public void Delete(SecretKey key)
     {
         Forget(key);
-        secrets.Delete(key.Name());
+        WithReadableFailure(() => secrets.Delete(key.Name()));
         Remember(key, null);
     }
 
-    public string FailureMessage(Exception error) =>
-        string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotUseCredentialManager, ErrorCode(error));
-
-    public static string ErrorCode(Exception error) => error switch
+    public string FailureMessage(Exception error) => error switch
     {
-        DBusErrorReplyException reply => reply.ErrorName,
-        _ => error.GetType().Name,
+        SecretStoreException readable => readable.Message,
+        SecretLockedException or DBusErrorReplyException { ErrorName: SecretService.IsLockedError } => Text.ErrorKeyringLocked,
+        SecretPromptDismissedException => Text.ErrorKeyringRequestDismissed,
+        _ when PreferredSecrets.IsKeyringFailure(error) => string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotUseCredentialManager, error.Message),
+        _ => ErrorMessage.LocalText(error) ?? string.Format(CultureInfo.CurrentCulture, Text.ErrorLocalProblem, error.Message),
     };
+
+    private SecretStoreException ReadableFailure(Exception error) => new(FailureMessage(error), error);
+
+    private T WithReadableFailure<T>(Func<T> call)
+    {
+        try
+        {
+            return call();
+        }
+        catch (Exception error) when (PreferredSecrets.IsKeyringFailure(error))
+        {
+            throw ReadableFailure(error);
+        }
+    }
+
+    private void WithReadableFailure(Action call) => WithReadableFailure(() =>
+    {
+        call();
+        return true;
+    });
 
     private Dictionary<SecretKey, Func<string?>> Preload(IReadOnlyList<SecretKey> keys)
     {

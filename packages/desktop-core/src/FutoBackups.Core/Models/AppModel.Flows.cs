@@ -1002,7 +1002,7 @@ public sealed partial class AppModel
 
     public Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(Snapshot snapshot, string path, CancellationToken cancellation)
     {
-        if (engine is null) throw new InvalidOperationException(missingHelperText ?? SetupIncomplete);
+        if (engine is null) throw new PlainMessageException(missingHelperText ?? SetupIncomplete);
         return engine.ListDirectoryAsync(Config, snapshot.Id, path, cancellation);
     }
 

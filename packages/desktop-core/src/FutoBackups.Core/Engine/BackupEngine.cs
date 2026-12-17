@@ -724,7 +724,7 @@ public sealed partial class BackupEngine : IBackupEngine
         }
         catch (UnreadableSnapshotTimeException error)
         {
-            throw new FormatException(string.Format(CultureInfo.CurrentCulture, Text.ErrorSnapshotTimeUnreadable, error.ShortId), error);
+            throw new PlainMessageException(string.Format(CultureInfo.CurrentCulture, Text.ErrorSnapshotTimeUnreadable, error.ShortId), error);
         }
     }
 

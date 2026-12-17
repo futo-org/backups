@@ -18,7 +18,7 @@ public enum KeyRotationError
     RecoveryPending,
 }
 
-public sealed class KeyRotationException(KeyRotationError error) : Exception(error switch
+public sealed class KeyRotationException(KeyRotationError error) : PlainMessageException(error switch
 {
     KeyRotationError.NewKeyRejected => Text.ErrorRotationNewKeyRejected,
     KeyRotationError.PasswordFileFailed => Text.ErrorRotationPasswordFileFailed,

@@ -25,6 +25,8 @@ public interface ISecretStore
     string FailureMessage(Exception error);
 }
 
+public sealed class SecretStoreException(string message, Exception innerException) : PlainMessageException(message, innerException);
+
 public static class SecretKeys
 {
     public static string Name(this SecretKey key) => key switch

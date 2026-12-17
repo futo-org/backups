@@ -35,7 +35,7 @@ public sealed class SecretService(DBusConnection session, SecretServiceTimeouts?
     private const string PromptInterface = "org.freedesktop.Secret.Prompt";
     private const string NoObject = "/";
     private const string NoSessionError = "org.freedesktop.Secret.Error.NoSession";
-    private const string IsLockedError = "org.freedesktop.Secret.Error.IsLocked";
+    internal const string IsLockedError = "org.freedesktop.Secret.Error.IsLocked";
     private const ObserverFlags PromptEndings = ObserverFlags.EmitOnOwnerChanged | ObserverFlags.EmitOnConnectionFailed | ObserverFlags.EmitOnConnectionClosed | ObserverFlags.EmitOnReaderFailed;
 
     private readonly SecretServiceTimeouts timeouts = timeouts ?? new();

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
@@ -121,6 +123,19 @@ public class BackupEngineTests
 
         Assert.Equal([limited], fixture.Proxy.Launched[0].Throttles);
         Assert.Empty(fixture.Proxy.Launched[1].Throttles);
+    }
+
+    [Fact]
+    public async Task AnUnreadableSnapshotTimeSaysSoWithoutAskingToRetry()
+    {
+        var fixture = new EngineFixture();
+        fixture.Restic.Handler = (invocation, _, _) => invocation.Arguments[0] == "snapshots"
+            ? Result(0, """[{"id":"abc123","short_id":"abc","time":"0000-01-01T00:00:00Z","paths":[],"hostname":"pc"}]""")
+            : Result(0);
+
+        var error = await Assert.ThrowsAsync<PlainMessageException>(() => fixture.Engine.SnapshotsAsync(EngineFixture.Config, TestContext.Current.CancellationToken));
+
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.ErrorSnapshotTimeUnreadable, "abc"), ErrorMessage.Text(error, "futo.cloud"));
     }
 
     [Fact]
