@@ -1,6 +1,7 @@
 <script lang="ts">
   import BillingAlerts from "$lib/components/billing/BillingAlerts.svelte";
   import BillingEndsAlert from "$lib/components/billing/BillingEndsAlert.svelte";
+  import BillingNewCard from "$lib/components/billing/BillingNewCard.svelte";
   import BillingSubscribe from "$lib/components/billing/BillingSubscribe.svelte";
   import Accordion from "$lib/components/ui/Accordion.svelte";
   import FormatStorageMonths from "$lib/components/util/FormatStorageMonths.svelte";
@@ -8,7 +9,11 @@
   import {
     futoBackupsConfirmSubscription,
     futoBackupsCreateSubscription,
+    futoBackupsFinishPaymentMethod,
+    futoBackupsReplacePaymentMethod,
     futoBackupsStartCheckout,
+    futoBackupsStartPaymentMethod,
+    type BillingPaymentMethodDto,
   } from "$lib/fetch-client";
   import { useBackends, useBillableBytes } from "$lib/services/backend.service";
   import {
@@ -22,7 +27,8 @@
     isBillingOpen,
     isPaymentFailing,
   } from "$lib/utils/billing";
-  import { formatDate, formatMoney } from "$lib/utils/format";
+  import { formatCountry, formatDate, formatMoney } from "$lib/utils/format";
+  import { handleError } from "$lib/utils/handle-error";
   import {
     Alert,
     Button,
@@ -48,12 +54,37 @@
   const webLink = (path: string) =>
     webUrl ? new URL(path, webUrl).href : undefined;
 
+  let isPaymentFixed = $state(false);
+  let isStartingNewCard = $state(false);
+  let newCard = $state<BillingPaymentMethodDto["form"]>(null);
+
   const openInNewTab = (url: string) => {
     window.open(url, "_blank", "noreferrer");
   };
 
+  const onFixPayment = async () => {
+    isStartingNewCard = true;
+    try {
+      const { url, form } = await futoBackupsStartPaymentMethod();
+      newCard = form;
+      if (url) {
+        openInNewTab(url);
+      }
+    } catch (error) {
+      handleError(error, $t`Something went wrong. Try again in a few minutes.`);
+    } finally {
+      isStartingNewCard = false;
+    }
+  };
+
   const onSubscribed = async () => {
     paid = true;
+    await refreshBilling();
+  };
+
+  const onCardReplaced = async () => {
+    newCard = null;
+    isPaymentFixed = true;
     await refreshBilling();
   };
 </script>
@@ -91,7 +122,7 @@
         {@const isOpen = isBillingOpen(billing)}
         {@const isFailing = isPaymentFailing(billing)}
         <Stack gap={4} class="pt-2">
-          <BillingAlerts {billing} {checkout} isPaymentFixed={false} />
+          <BillingAlerts {billing} {checkout} {isPaymentFixed} />
 
           {#if billing.enabled && billing.payer?.backupsAllowed}
             <Alert
@@ -152,6 +183,25 @@
             </Field>
           {/if}
 
+          {#if billing.enabled && isFailing && newCard}
+            <Field
+              label={$t`Billing country`}
+              description={$t`The country of your billing address.`}
+              color="primary"
+              readOnly
+            >
+              <Input value={formatCountry(newCard.country)} />
+            </Field>
+            <BillingNewCard
+              form={newCard}
+              replacePaymentMethod={futoBackupsReplacePaymentMethod}
+              finishPaymentMethod={futoBackupsFinishPaymentMethod}
+              onReplaced={onCardReplaced}
+              buttonShape="round"
+              fallback={webFallback}
+            />
+          {/if}
+
           {#if billing.enabled && !billing.payer && checkout !== "pending" && !isOpen}
             <Suspense query={countriesQuery}>
               {#snippet children({ countries })}
@@ -174,10 +224,14 @@
               {#if billing.payer}
                 {@render webButton($t`Go to Family`, "/dashboard/family")}
               {:else if isFailing}
-                {@render webButton(
-                  $t`Fix payment details`,
-                  "/dashboard/billing",
-                )}
+                {#if !newCard}
+                  <Button
+                    shape="round"
+                    onclick={onFixPayment}
+                    loading={isStartingNewCard}
+                    >{$t`Fix payment details`}</Button
+                  >
+                {/if}
               {:else}
                 {@render webButton($t`Manage billing`, "/dashboard/billing")}
               {/if}

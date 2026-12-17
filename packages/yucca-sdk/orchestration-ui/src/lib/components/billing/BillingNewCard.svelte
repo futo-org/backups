@@ -7,6 +7,7 @@
     BillingPaymentMethodResultDto,
   } from "$lib/fetch-client";
   import { formatCountry } from "$lib/utils/format";
+  import type { Shape } from "@immich/ui";
   import type { Snippet } from "svelte";
   import { t } from "svelte-i18n-lingui";
 
@@ -19,6 +20,7 @@
       dto: BillingPaymentMethodFinishRequestDto,
     ) => Promise<BillingPaymentMethodResultDto>;
     onReplaced: () => Promise<void>;
+    buttonShape?: Shape;
     fallback: Snippet;
   };
 
@@ -27,6 +29,7 @@
     replacePaymentMethod,
     finishPaymentMethod,
     onReplaced,
+    buttonShape,
     fallback,
   }: Props = $props();
 
@@ -49,5 +52,6 @@
   note={$t`We charge your overdue payment to this card now, and use it for future payments.`}
   {onCard}
   onPaid={onReplaced}
+  {buttonShape}
   {fallback}
 />

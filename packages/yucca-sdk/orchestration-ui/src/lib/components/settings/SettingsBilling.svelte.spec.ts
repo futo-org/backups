@@ -6,6 +6,7 @@ import {
   futoBackupsGetBillingCountries,
   futoBackupsGetUsage,
   futoBackupsStartCheckout,
+  futoBackupsStartPaymentMethod,
   type BillingDto,
 } from '$lib/fetch-client';
 import { configureYucca } from '$lib/providers';
@@ -292,7 +293,11 @@ describe('with a cancellation scheduled', () => {
 });
 
 describe('with a failing payment', () => {
-  it('asks the user to fix payment details on the web app', async () => {
+  it('asks for a new card in place', async () => {
+    vi.mocked(futoBackupsStartPaymentMethod).mockResolvedValue({
+      url: null,
+      form: { ...cardForm(), country: 'GB' },
+    });
     await open(billing({ paymentFailedAt: '2026-12-10T00:00:00.000Z' }));
 
     await expect
@@ -303,9 +308,32 @@ describe('with a failing payment', () => {
         ),
       )
       .toBeVisible();
+
+    await page.getByRole('button', { name: 'Fix payment details' }).click();
+
+    await vi.waitFor(() => expect(loadStripe).toHaveBeenCalledWith('pk_test'));
     await expect
-      .element(link('Fix payment details'))
-      .toHaveAttribute('href', `${webUrl}/dashboard/billing`);
+      .element(page.getByRole('textbox', { name: 'Billing country' }))
+      .toHaveValue('United Kingdom');
+  });
+
+  it("opens Stripe's page in a new tab when the card is changed there", async () => {
+    const opened = vi.spyOn(globalThis, 'open').mockReturnValue(null);
+    vi.mocked(futoBackupsStartPaymentMethod).mockResolvedValue({
+      url: 'https://billing.stripe.test/session',
+      form: null,
+    });
+    await open(billing({ paymentFailedAt: '2026-12-10T00:00:00.000Z' }));
+
+    await page.getByRole('button', { name: 'Fix payment details' }).click();
+
+    await vi.waitFor(() =>
+      expect(opened).toHaveBeenCalledWith(
+        'https://billing.stripe.test/session',
+        '_blank',
+        'noreferrer',
+      ),
+    );
   });
 
   it('says backups are paused once the subscription has lapsed', async () => {
