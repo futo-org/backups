@@ -126,7 +126,9 @@ public sealed partial class Updater : ObservableObject, IUpdater
         }
 
         var restart = await ShowAsync(root, Text.UpdatesReadyTitle, string.Format(CultureInfo.CurrentCulture, Text.UpdatesReadyBody, version), Text.UpdatesLater, Text.UpdatesRestartNow);
-        if (restart && model.Activity is null)
+        if (!restart) return;
+        await model.FlushConfigAsync();
+        if (model.Activity is null)
         {
             manager!.ApplyUpdatesAndRestart(update);
         }

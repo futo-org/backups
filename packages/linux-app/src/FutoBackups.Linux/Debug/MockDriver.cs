@@ -32,7 +32,7 @@ public sealed partial class MockDriver : IDisposable
         this.app = app;
         UseMockPlatform();
         Add(application, "debug-goto", Goto);
-        Add(application, "debug-flow", Flow);
+        Add(application, "debug-flow", step => _ = Guard.Task(FlowAsync(step)));
         Add(application, "debug-dialog", Dialog);
         Add(application, "debug-state", State);
         Add(application, "debug-scroll", Scroll);
@@ -63,7 +63,7 @@ public sealed partial class MockDriver : IDisposable
         window.RevealPage(target.Split(':')[0]);
     }
 
-    private void Flow(string step)
+    private async Task FlowAsync(string step)
     {
         var flow = window.Flow;
         var (name, argument) = Split(step);
@@ -80,11 +80,11 @@ public sealed partial class MockDriver : IDisposable
                 Execute(flow.SaveContinueCommand);
                 break;
             case "confirm":
-                flow.ConfirmDraft = services.Model.RecoveryKey() ?? string.Empty;
+                flow.ConfirmDraft = (await services.Model.ReadRecoveryKeyAsync()).Key ?? string.Empty;
                 Execute(flow.ConfirmKeyCommand);
                 break;
             case "mismatch":
-                flow.ConfirmDraft = Mismatched(services.Model.RecoveryKey() ?? string.Empty);
+                flow.ConfirmDraft = Mismatched((await services.Model.ReadRecoveryKeyAsync()).Key ?? string.Empty);
                 Execute(flow.ConfirmKeyCommand);
                 break;
             case "draft":
@@ -116,7 +116,7 @@ public sealed partial class MockDriver : IDisposable
                 Execute(flow.ChooseRepositoryCommand, flow.Repositories[index]);
                 break;
             case "key":
-                flow.EntryDraft = services.Model.RecoveryKey() ?? string.Empty;
+                flow.EntryDraft = (await services.Model.ReadRecoveryKeyAsync()).Key ?? string.Empty;
                 Execute(flow.EnterKeyCommand);
                 break;
             case "folders":

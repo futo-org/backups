@@ -33,7 +33,8 @@ public sealed partial class AppModel
     private Task unlocksSettled = Task.CompletedTask;
     private CancellationTokenSource? startupRotation;
     private Task startupRotationSettled = Task.CompletedTask;
-    private Task tokenWrites = Task.CompletedTask;
+    private Task secretWrites = Task.CompletedTask;
+    private Task localReset = Task.CompletedTask;
     private SupportLog? retryLog;
 
     private enum UnlockKind
@@ -72,6 +73,8 @@ public sealed partial class AppModel
             await platform.OpenAsync(url);
             var token = await account.WaitForTokenAsync(server, authorization, Config.Host, cancellation.Token);
             if (generation != loginGeneration) return;
+            await secretWrites;
+            if (generation != loginGeneration) return;
             IAccountApi? client = null;
             AuthInfo? verified = null;
             if (Config.AccountId is { } owner)
@@ -84,6 +87,16 @@ public sealed partial class AppModel
                     RefuseOtherAccount(client);
                     return;
                 }
+            }
+
+            var serverSaved = await SaveServerAsync(server);
+            if (generation != loginGeneration) return;
+            if (!serverSaved)
+            {
+                login = null;
+                Login = new LoginState.Failed(string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotSaveSettings, Text.ErrorSignInRequiresSavedServer));
+                RevokeToken(server, token);
+                return;
             }
 
             await StoreTokenAsync(token, generation, cancellation.Token);
@@ -255,12 +268,18 @@ public sealed partial class AppModel
 
     public string? RecoveryKey() => ReadRecoveryKey().Key;
 
-    public RecoveryKeyRead ReadRecoveryKey()
+    public RecoveryKeyRead ReadRecoveryKey() => ReadRecoveryKey(Config.RepositoryId is not null);
+
+    public Task<RecoveryKeyRead> ReadRecoveryKeyAsync() => Config.RepositoryId is not null
+        ? Task.Run(() => ReadRecoveryKey(storedOnly: true))
+        : ChangeSecretsAsync(() => Task.Run(() => ReadRecoveryKey(storedOnly: false)));
+
+    private RecoveryKeyRead ReadRecoveryKey(bool storedOnly)
     {
         if (engine is null) return new(null, null);
         try
         {
-            return new(Config.RepositoryId is not null ? engine.StoredMasterKey() : engine.MasterKey(), null);
+            return new(storedOnly ? engine.StoredMasterKey() : engine.MasterKey(), null);
         }
         catch (Exception error)
         {
@@ -268,22 +287,45 @@ public sealed partial class AppModel
         }
     }
 
-    public async Task<string?> RevealRecoveryKeyAsync()
+    public async Task<string?> RevealRecoveryKeyAsync(Func<bool>? beginRead = null, Action<string>? reveal = null)
     {
+        var generation = sessionGeneration;
+        var token = sessionToken;
+        var hadSession = HasSession;
+        var repository = Config.RepositoryId;
+        bool SameSession() => generation == sessionGeneration && token == sessionToken && hadSession == HasSession && !IsResetting && repository == Config.RepositoryId;
+
         var check = await platform.ConfirmOwnerAsync(Text.KeyWantsToShow);
+        if (!SameSession()) return null;
         if (check == OwnerCheck.Unavailable)
         {
             LastError = OwnerUnavailableMessage;
         }
 
-        return check == OwnerCheck.Confirmed ? RecoveryKey() : null;
+        if (check != OwnerCheck.Confirmed || beginRead?.Invoke() == false) return null;
+        var (key, _) = await ReadRecoveryKeyAsync();
+        if (key is null || !SameSession()) return null;
+        reveal?.Invoke(key);
+        return key;
     }
 
     public bool ConfirmRecoveryKey(string input)
     {
         onboardingGeneration++;
-        if (RecoveryKey() is not { } key || !HasSession) return false;
-        if (!RepositoryKeys.Matches(input, key)) return false;
+        return ConfirmRecoveryKey(input, RecoveryKey());
+    }
+
+    public async Task<bool> ConfirmRecoveryKeyAsync(string input)
+    {
+        var generation = ++onboardingGeneration;
+        var step = RecoveryKeyStep;
+        var (key, _) = await ReadRecoveryKeyAsync();
+        return generation == onboardingGeneration && ReferenceEquals(step, RecoveryKeyStep) && ConfirmRecoveryKey(input, key);
+    }
+
+    private bool ConfirmRecoveryKey(string input, string? key)
+    {
+        if (!HasSession || key is null || !RepositoryKeys.Matches(input, key)) return false;
         HasMasterKey = true;
         MarkRecoveryKeyConfirmed();
         return true;
@@ -399,7 +441,7 @@ public sealed partial class AppModel
         if (generation != onboardingGeneration || !HasSession) return null;
         try
         {
-            engine!.ImportMasterKey(key);
+            if (!await ImportWhileCurrentAsync(key, generation)) return null;
         }
         catch (Exception error)
         {
@@ -410,6 +452,34 @@ public sealed partial class AppModel
         HoldRecoveryKey(null);
         MarkRecoveryKeyConfirmed(false);
         return null;
+    }
+
+    private Task<bool> ImportWhileCurrentAsync(string key, int generation) => ChangeSecretsAsync(async () =>
+    {
+        if (generation != onboardingGeneration || !HasSession) return false;
+        var replaced = await Task.Run(() => ReplaceMasterKey(key));
+        if (generation == onboardingGeneration && HasSession) return true;
+        await Task.Run(() => PutBackMasterKey(replaced));
+        return false;
+    });
+
+    private string? ReplaceMasterKey(string key)
+    {
+        var replaced = engine!.StoredMasterKey();
+        engine.ImportMasterKey(key);
+        return replaced;
+    }
+
+    private void PutBackMasterKey(string? replaced)
+    {
+        if (replaced is null)
+        {
+            account.Secrets.Delete(SecretKey.MasterKey);
+        }
+        else
+        {
+            engine!.ImportMasterKey(replaced);
+        }
     }
 
     private async Task<UnlockAttempt> UnlockRepositoryAsync(string repositoryId, string key, bool isStored)
@@ -426,9 +496,9 @@ public sealed partial class AppModel
             unlocksSettled = Task.WhenAll(unlocksSettled, unlocking);
             var unlock = await unlocking;
             if (generation != onboardingGeneration || !HasSession) return new UnlockAttempt(UnlockKind.Superseded);
-            if (unlock == ExistingBackupUnlock.Unlocked)
+            if (unlock == ExistingBackupUnlock.Unlocked && !await ImportWhileCurrentAsync(key, generation))
             {
-                engine.ImportMasterKey(key);
+                return new UnlockAttempt(UnlockKind.Superseded);
             }
 
             if (isStored)
@@ -534,14 +604,17 @@ public sealed partial class AppModel
         });
     }
 
-    private async Task StoreTokenAsync(string token, int generation, CancellationToken cancellation)
+    private async Task<bool> SaveServerAsync(Uri server)
     {
-        var previous = tokenWrites;
-        var stored = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        tokenWrites = stored.Task;
+        if (savedServerUrl != server) SaveConfig();
+        await FlushConfigAsync();
+        return savedServerUrl == server;
+    }
+
+    private Task StoreTokenAsync(string token, int generation, CancellationToken cancellation) => ChangeSecretsAsync(async () =>
+    {
         try
         {
-            await previous;
             cancellation.ThrowIfCancellationRequested();
             await account.Secrets.SetAsync(SecretKey.AccessToken, token, cancellation);
         }
@@ -551,10 +624,42 @@ public sealed partial class AppModel
             {
                 await ForgetAbandonedTokenAsync(token);
             }
+        }
+    });
 
-            stored.TrySetResult();
+    private Task ChangeSecretsAsync(Func<Task> change) => ChangeSecretsAsync(async () =>
+    {
+        await change();
+        return true;
+    });
+
+    private async Task<T> ChangeSecretsAsync<T>(Func<Task<T>> change)
+    {
+        var previous = secretWrites;
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        secretWrites = changed.Task;
+        try
+        {
+            await previous;
+            return await change();
+        }
+        finally
+        {
+            changed.TrySetResult();
         }
     }
+
+    private Task ForgetSignInAsync() => ChangeSecretsAsync(async () =>
+    {
+        try
+        {
+            await account.Secrets.DeleteAsync(SecretKey.AccessToken);
+        }
+        catch (Exception)
+        {
+            LastError = Text.ErrorCouldNotRemoveSignIn;
+        }
+    });
 
     private async Task ForgetAbandonedTokenAsync(string token)
     {
@@ -716,27 +821,21 @@ public sealed partial class AppModel
 
         ResetAnnouncements();
         if (token is null) return;
+        _ = ForgetSignInAsync();
+        RevokeToken(serverUrl, token);
+    }
+
+    private void RevokeToken(Uri server, string token) => _ = Task.Run(async () =>
+    {
         try
         {
-            account.Secrets.Delete(SecretKey.AccessToken);
+            var client = await account.ClientAsync(server, token);
+            await client.LogoutAsync();
         }
         catch (Exception)
         {
-            LastError = Text.ErrorCouldNotRemoveSignIn;
         }
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                var client = await account.ClientAsync(serverUrl, token);
-                await client.LogoutAsync();
-            }
-            catch (Exception)
-            {
-            }
-        });
-    }
+    });
 
     public void FinishOnboarding(IReadOnlyList<string> folders, RetentionPreset retention, bool backUpNow)
     {
@@ -1068,6 +1167,15 @@ public sealed partial class AppModel
         storedKeyChecks?.Cancel();
         await AbandonRetryAsync();
         await StopRunningWorkAsync();
+        try
+        {
+            await localReset;
+        }
+        catch (Exception)
+        {
+        }
+
+        await FlushConfigAsync();
         Dispose();
     }
 
@@ -1481,7 +1589,7 @@ public sealed partial class AppModel
         unlocks = null;
         startupRotation?.Cancel();
         startupRotation = null;
-        var running = Task.WhenAll(operationTask ?? Task.CompletedTask, unlocksSettled, startupRotationSettled, tokenWrites);
+        var running = Task.WhenAll(operationTask ?? Task.CompletedTask, unlocksSettled, startupRotationSettled, secretWrites);
         operation?.Cancel();
         try
         {
@@ -1490,9 +1598,13 @@ public sealed partial class AppModel
         catch (Exception)
         {
         }
+
+        await secretWrites;
     }
 
-    private async Task ResetLocallyAsync(bool signingOut)
+    private Task ResetLocallyAsync(bool signingOut) => localReset = RunLocalResetAsync(signingOut);
+
+    private async Task RunLocalResetAsync(bool signingOut)
     {
         IsResetting = true;
         platform.WithdrawFailureNotifications();
@@ -1517,10 +1629,10 @@ public sealed partial class AppModel
             log = new Telemetry(platform.Desktop.TelemetryClient).Log("Unlink this PC", Config.RepositoryId is { } id ? new Dictionary<string, object?> { ["repositoryId"] = id } : [], platform.AppVersion);
         }
 
+        await FlushConfigAsync();
         var reset = new PcReset(files, account.Secrets);
-        var failed = platform.Desktop.ConnectionType == DesktopPlatform.Linux.ConnectionType
-            ? await Task.Run(() => reset.RunAsync(api, log, clearLinuxData: true))
-            : await reset.RunAsync(api, log);
+        var clearLinuxData = platform.Desktop.ConnectionType == DesktopPlatform.Linux.ConnectionType;
+        var failed = await Task.Run(() => reset.RunAsync(api, log, clearLinuxData));
         ReturnToFirstScreen();
         if (failed.Count > 0)
         {
@@ -1552,6 +1664,8 @@ public sealed partial class AppModel
         HoldRecoveryKey(null);
         ConfigLoadFailure = null;
         configNeedsMovingAside = false;
+        needsProductionSignOut = false;
+        savedServerUrl = null;
         BackupDeletion = new BackupDeletionState.Idle();
         RepositorySize = null;
         RepositorySizeEstimated = false;

@@ -56,9 +56,9 @@ public sealed partial class MainWindow : Window
         };
         Activated += (_, args) =>
         {
-            if (args.WindowActivationState == WindowActivationState.Deactivated)
+            if (args.WindowActivationState == WindowActivationState.Deactivated && ContentFrame.Content is SettingsPage settings)
             {
-                HideRecoveryKey();
+                settings.ViewModel.HideRecoveryKeyOnDeactivate();
             }
         };
         Shell.PropertyChanged += (_, args) =>

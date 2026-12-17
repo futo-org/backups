@@ -13,14 +13,12 @@ public interface ISecretStore
 
     void Set(SecretKey key, string value);
 
-    Task SetAsync(SecretKey key, string value, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        Set(key, value);
-        return Task.CompletedTask;
-    }
+    Task SetAsync(SecretKey key, string value, CancellationToken cancellationToken) =>
+        Task.Run(() => Set(key, value), cancellationToken);
 
     void Delete(SecretKey key);
+
+    Task DeleteAsync(SecretKey key) => Task.Run(() => Delete(key));
 
     string FailureMessage(Exception error);
 }

@@ -62,9 +62,11 @@ public static class ClockFormat
     }
 }
 
-public sealed class TimeDraft(Func<TimeSpan> get, Action<TimeSpan> set, Func<bool>? failed = null)
+public sealed class TimeDraft(Func<TimeSpan> get, Action<TimeSpan> set, Func<bool>? failed = null, Func<Task>? save = null)
 {
     private TimeSpan? attempted;
+    private TimeSpan opened;
+    private Task? attemptSave;
 
     public bool IsOpen { get; private set; }
 
@@ -80,10 +82,13 @@ public sealed class TimeDraft(Func<TimeSpan> get, Action<TimeSpan> set, Func<boo
 
     public TimeSpan Value => new(Twelve ? ClockFormat.TwentyFourHour(Hour, Pm) : Hour, Minute, 0);
 
+    private bool IsSaving => attemptSave is { IsCompleted: false };
+
     public void Open(bool twelve)
     {
         Twelve = twelve;
-        var time = get();
+        // A rejected time reopens at the stored one, so choosing that again clears the error
+        var time = opened = failed?.Invoke() == true && !IsSaving ? get() : Shown;
         (Hour, Pm) = twelve ? ClockFormat.TwelveHour(time.Hours) : (time.Hours, time.Hours >= 12);
         Minute = time.Minutes;
         IsOpen = true;
@@ -118,17 +123,26 @@ public sealed class TimeDraft(Func<TimeSpan> get, Action<TimeSpan> set, Func<boo
         if (!IsOpen) return false;
         IsOpen = false;
         var value = Value;
-        if (value == get() && attempted is null) return false;
+        // Once its save has finished, closing commits whatever the picker shows
+        if (value == (IsSaving ? opened : get()) && (attempted is null || IsSaving)) return false;
         set(value);
-        attempted = failed?.Invoke() == true && get() != value ? value : null;
+        attemptSave = save?.Invoke();
+        attempted = failed is not null && get() != value ? value : null;
         return true;
     }
 
-    public void StoredChanged() => attempted = null;
+    // An earlier save landing while this attempt is still being written must not drop it
+    public void StoredChanged()
+    {
+        if (!IsSaving || get() == attempted)
+        {
+            attempted = null;
+        }
+    }
 
     public void FailureChanged()
     {
-        if (failed?.Invoke() != true)
+        if (failed?.Invoke() != true && !IsSaving)
         {
             attempted = null;
         }
@@ -152,10 +166,10 @@ public sealed class TimeEntry : IDisposable
     private readonly Gio.Settings? clock;
     private bool loading;
 
-    public TimeEntry(string accessiblePrefix, int minuteStep, Func<TimeSpan> get, Action<TimeSpan> set, INotifyPropertyChanged source, string property, Func<bool>? failed = null, string? failedProperty = null)
+    public TimeEntry(string accessiblePrefix, int minuteStep, Func<TimeSpan> get, Action<TimeSpan> set, INotifyPropertyChanged source, string property, Func<bool>? failed = null, string? failedProperty = null, Func<Task>? save = null)
     {
         this.accessiblePrefix = accessiblePrefix;
-        draft = new TimeDraft(get, set, failed);
+        draft = new TimeDraft(get, set, failed, save);
         clock = InterfaceSettings();
 
         hour = Spin(0, 23, 1, HourPage);

@@ -129,12 +129,20 @@ public sealed partial class AppModel
         Report("Updated parallelism", new() { ["readConcurrency"] = concurrency?.ToString(CultureInfo.InvariantCulture) ?? "auto" });
     }
 
-    public string? SetRetention(SnapshotRetention retention)
+    public async Task<string?> SetRetentionAsync(SnapshotRetention retention)
     {
-        if (Config.IsWriteOnce || retention == Config.SnapshotRetention) return null;
-        if (UpdateConfig(config => config with { Retention = retention }, requireWrite: true) is { } error) return error;
-        Report("Updated snapshot retention", new() { ["retentionPolicy"] = retention.TelemetryValue });
-        return null;
+        var changed = false;
+        var error = await UpdateConfigOnDiskAsync(config =>
+        {
+            changed = !config.IsWriteOnce && retention != config.SnapshotRetention;
+            return changed ? config with { Retention = retention } : config;
+        });
+        if (error is null && changed)
+        {
+            Report("Updated snapshot retention", new() { ["retentionPolicy"] = retention.TelemetryValue });
+        }
+
+        return error;
     }
 
     public void SetFailureNotifications(bool enabled)
@@ -250,16 +258,21 @@ public sealed partial class AppModel
 
     public void AcknowledgeAlpha() => UpdateConfig(config => config with { AlphaAcknowledgedAt = DateTimeOffset.Now });
 
-    public string? SetThrottle(Throttle throttle)
+    public async Task<string?> SetThrottleAsync(Func<Throttle, Throttle> change)
     {
-        if (throttle == Config.Throttle) return null;
-        if (UpdateConfig(config => config with { Throttle = throttle }, requireWrite: true) is { } error) return error;
-        if (engine is not null)
+        var changed = false;
+        var error = await UpdateConfigOnDiskAsync(config =>
         {
-            _ = engine.UpdateThrottleAsync(throttle);
+            var throttle = change(config.Throttle);
+            changed = throttle != config.Throttle;
+            return changed ? config with { Throttle = throttle } : config;
+        });
+        if (error is null && changed && engine is not null)
+        {
+            _ = engine.UpdateThrottleAsync(Config.Throttle);
         }
 
-        return null;
+        return error;
     }
 
     public void SetServerUrl(Uri url)

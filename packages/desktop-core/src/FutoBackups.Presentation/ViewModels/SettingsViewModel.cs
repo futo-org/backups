@@ -18,8 +18,14 @@ public sealed partial class SettingsViewModel : ModelViewModel
     private readonly IUpdater updater;
     private readonly IDialogs dialogs;
     private readonly IBrowser browser;
+    private readonly RecoveryKeyReveal recoveryKey = new();
     private bool editingCustomRetention;
     private SnapshotRetention loadedRetention;
+    private SnapshotRetention? shownRetentionDuringSave;
+    private int? requestedPresetIndex;
+    private int retentionSelection;
+    private Task presetSave = Task.CompletedTask;
+    private Task quietHoursSave = Task.CompletedTask;
 
     public SettingsViewModel(AppModel model, IUpdater updater, IDialogs dialogs, IBrowser browser)
         : base(model)
@@ -29,9 +35,9 @@ public sealed partial class SettingsViewModel : ModelViewModel
         this.browser = browser;
         Watch(updater);
         Name = new TextSetting(() => Model.ThisRepository?.Name ?? Model.Config.Host, Model.RenameRepositoryAsync);
-        Limit = new TextSetting(() => LimitText, text => Task.FromResult(ApplyLimit(text)));
+        Limit = new TextSetting(() => LimitText, ApplyLimitAsync);
         loadedRetention = Model.Config.SnapshotRetention;
-        Retention = new RetentionEditor(() => Model.Config.SnapshotRetention, RequestRetentionAsync);
+        Retention = new RetentionEditor(() => Model.Config.SnapshotRetention, RequestCustomRetentionAsync);
         editingCustomRetention = RetentionPresets.Matching(Model.Config.SnapshotRetention) is null;
     }
 
@@ -144,7 +150,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
     public bool FullSpeedAtNight
     {
         get => Quiet is not null;
-        set => QuietError = ApplyQuietHours(value, QuietStart, QuietEnd);
+        set => quietHoursSave = ApplyQuietHoursAsync(value);
     }
 
     public bool ShowsQuietHours => HasUploadLimit && Quiet is not null;
@@ -157,7 +163,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
             return new TimeSpan(start.Hour, start.Minute, 0);
         }
 
-        set => QuietError = ApplyQuietHours(true, value, QuietEnd);
+        set => quietHoursSave = ApplyQuietHoursAsync(true, start: value);
     }
 
     public TimeSpan QuietEnd
@@ -168,7 +174,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
             return new TimeSpan(end.Hour, end.Minute, 0);
         }
 
-        set => QuietError = ApplyQuietHours(true, QuietStart, value);
+        set => quietHoursSave = ApplyQuietHoursAsync(true, end: value);
     }
 
     [ObservableProperty]
@@ -177,27 +183,38 @@ public sealed partial class SettingsViewModel : ModelViewModel
 
     public bool HasQuietError => QuietError is not null;
 
+    public bool HasUnsavedQuietHours() => HasQuietError || !quietHoursSave.IsCompleted;
+
+    public Task WaitForQuietHoursAsync() => quietHoursSave;
+
+    public Task WaitForRetentionAsync() => presetSave;
+
     public int RetentionIndex
     {
         get
         {
             if (Model.Config.IsWriteOnce) return Array.IndexOf(RetentionPresets.All, RetentionPreset.Never);
-            return !editingCustomRetention && RetentionPresets.Matching(Model.Config.SnapshotRetention) is { } preset
+            return !editingCustomRetention && RetentionPresets.Matching(shownRetentionDuringSave ?? Model.Config.SnapshotRetention) is { } preset
                 ? Array.IndexOf(RetentionPresets.All, preset)
                 : RetentionPresets.All.Length;
         }
 
         set
         {
-            if (Model.Config.IsWriteOnce || value < 0 || value == RetentionIndex) return;
+            if (Model.Config.IsWriteOnce || value < 0 || value == (requestedPresetIndex ?? RetentionIndex)) return;
+            var selection = ++retentionSelection;
             if (value == RetentionPresets.All.Length)
             {
+                requestedPresetIndex = null;
+                shownRetentionDuringSave = null;
                 editingCustomRetention = true;
                 NotifyChanges();
                 return;
             }
 
-            _ = ChoosePresetAsync(RetentionPresets.All[value].Retention());
+            shownRetentionDuringSave ??= Model.Config.SnapshotRetention;
+            requestedPresetIndex = value;
+            _ = ChoosePresetAsync(RetentionPresets.All[value].Retention(), selection);
         }
     }
 
@@ -339,7 +356,9 @@ public sealed partial class SettingsViewModel : ModelViewModel
 
     public Uri AccountUrl => Model.Config.IsProductionServer ? new Uri("https://futo.cloud/") : new Uri(Model.Config.ServerUrl.GetLeftPart(UriPartial.Authority));
 
-    public void HideRecoveryKey() => RevealedKey = null;
+    public void HideRecoveryKey() => recoveryKey.Hide(key => RevealedKey = key);
+
+    public void HideRecoveryKeyOnDeactivate() => recoveryKey.Hide(key => RevealedKey = key, deactivating: true);
 
     protected override void OnModelChanged()
     {
@@ -348,7 +367,8 @@ public sealed partial class SettingsViewModel : ModelViewModel
         if (Model.Config.SnapshotRetention != loadedRetention)
         {
             loadedRetention = Model.Config.SnapshotRetention;
-            Retention?.Refresh();
+            if (editingCustomRetention && !presetSave.IsCompleted) Retention?.RefreshDirty();
+            else Retention?.Refresh();
         }
 
         if (!Model.SignedIn || !Model.HasMasterKey)
@@ -371,7 +391,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
     }
 
     [RelayCommand]
-    private async Task RevealRecoveryKeyAsync() => RevealedKey = await Model.RevealRecoveryKeyAsync();
+    private Task RevealRecoveryKeyAsync() => recoveryKey.ReadAsync(Model, key => RevealedKey = key);
 
     [RelayCommand]
     private async Task ChangeRecoveryKeyAsync()
@@ -404,11 +424,12 @@ public sealed partial class SettingsViewModel : ModelViewModel
     [RelayCommand]
     private Task DeleteBackupAsync() => dialogs.ShowDeleteBackupAsync();
 
-    private string? ApplyLimit(string text)
+    private async Task<string?> ApplyLimitAsync(string text)
     {
         try
         {
-            return Model.SetThrottle(Model.Config.Throttle with { BytesPerSec = UploadLimit.BytesPerSecond(text) });
+            var bytesPerSecond = UploadLimit.BytesPerSecond(text);
+            return await Model.SetThrottleAsync(throttle => throttle with { BytesPerSec = bytesPerSecond });
         }
         catch (UploadLimitException error)
         {
@@ -416,38 +437,62 @@ public sealed partial class SettingsViewModel : ModelViewModel
         }
     }
 
-    private string? ApplyQuietHours(bool enabled, TimeSpan start, TimeSpan end)
+    private async Task ApplyQuietHoursAsync(bool enabled, TimeSpan? start = null, TimeSpan? end = null)
     {
-        if (!enabled) return Model.SetThrottle(Model.Config.Throttle with { QuietHours = string.Empty });
-
         try
         {
-            var hours = new QuietHours(new ClockTime(start.Hours, start.Minutes), new ClockTime(end.Hours, end.Minutes));
-            return Model.SetThrottle(Model.Config.Throttle with { QuietHours = hours.Text });
+            QuietError = await Model.SetThrottleAsync(throttle =>
+            {
+                if (!enabled) return throttle with { QuietHours = string.Empty };
+
+                var current = QuietHours.Parse(throttle.QuietHours) ?? QuietHours.Default;
+                var from = start is { } newStart ? new ClockTime(newStart.Hours, newStart.Minutes) : current.Start;
+                var to = end is { } newEnd ? new ClockTime(newEnd.Hours, newEnd.Minutes) : current.End;
+                return throttle with { QuietHours = new QuietHours(from, to).Text };
+            });
         }
         catch (QuietHoursException error)
         {
-            return error.Message;
+            QuietError = error.Message;
         }
     }
 
-    private async Task ChoosePresetAsync(SnapshotRetention preset)
+    private async Task ChoosePresetAsync(SnapshotRetention preset, int selection)
     {
-        var error = await RequestRetentionAsync(preset);
-        if (error is not null || Model.Config.IsWriteOnce || Model.Config.SnapshotRetention != preset) return;
-        editingCustomRetention = false;
-        Retention.Load();
-        NotifyChanges();
-    }
-
-    private async Task<string?> RequestRetentionAsync(SnapshotRetention retention)
-    {
-        if (Model.Config.IsWriteOnce) return null;
-        if (retention == Model.Config.SnapshotRetention)
+        var previous = presetSave;
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        presetSave = completed.Task;
+        try
         {
-            NotifyChanges();
-            return null;
+            await previous;
+            var error = await RequestRetentionAsync(preset, selection);
+            if (selection != retentionSelection || error is not null || Model.Config.IsWriteOnce || Model.Config.SnapshotRetention != preset) return;
+            editingCustomRetention = false;
+            Retention.Load();
         }
+        finally
+        {
+            completed.SetResult();
+            if (selection == retentionSelection)
+            {
+                requestedPresetIndex = null;
+                shownRetentionDuringSave = null;
+                NotifyChanges();
+                OnPropertyChanged(nameof(RetentionIndex));
+            }
+        }
+    }
+
+    private async Task<string?> RequestCustomRetentionAsync(SnapshotRetention retention)
+    {
+        var selection = retentionSelection;
+        await presetSave;
+        return await RequestRetentionAsync(retention, selection);
+    }
+
+    private async Task<string?> RequestRetentionAsync(SnapshotRetention retention, int selection)
+    {
+        if (selection != retentionSelection || Model.Config.IsWriteOnce || retention == Model.Config.SnapshotRetention) return null;
 
         if (retention.MayDeleteMoreThan(Model.Config.SnapshotRetention))
         {
@@ -457,21 +502,10 @@ public sealed partial class SettingsViewModel : ModelViewModel
                 Text.SettingsDeleteOldSnapshotsButton,
                 Text.CommonCancel,
                 ConfirmKind.Destructive);
-            if (!confirmed)
-            {
-                NotifyChanges();
-                OnPropertyChanged(nameof(RetentionIndex));
-                return null;
-            }
+            if (!confirmed || selection != retentionSelection) return null;
         }
 
-        var error = Model.SetRetention(retention);
-        if (error is not null)
-        {
-            OnPropertyChanged(nameof(RetentionIndex));
-        }
-
-        return error;
+        return await Model.SetRetentionAsync(retention);
     }
 
     private async Task ChangeWriteOnceAsync(bool on)

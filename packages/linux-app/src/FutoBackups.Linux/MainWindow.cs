@@ -181,7 +181,7 @@ public sealed class MainWindow : IDisposable
         {
             if (!window.GetIsActive())
             {
-                HideRecoveryKey();
+                (created.GetValueOrDefault(Settings) as SettingsPage)?.ViewModel.HideRecoveryKeyOnDeactivate();
             }
         });
 

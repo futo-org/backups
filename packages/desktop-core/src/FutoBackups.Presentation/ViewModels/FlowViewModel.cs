@@ -99,6 +99,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     private CancellationTokenSource? sizing;
     private string? shownSaveKey;
     private RecoveryKeyStep? saveKeyReadFor;
+    private RecoveryKeyStep? saveKeyReading;
     private RecoveryKeyStep? entryErrorStep;
     private int chosenRetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPresets.Standard);
 
@@ -178,7 +179,7 @@ public sealed partial class FlowViewModel : ModelViewModel
         ? StepsFor([Text.CommonFolders, Text.FlowStepReady], OnboardingIndex)
         : StepsFor([Text.FlowSignInTitle, Text.FlowStepSaveKey, Text.CommonConfirm], KeyStep is RecoveryKeyStep.Save ? 1 : 2);
 
-    public string SaveKey => IsSaveStep ? shownSaveKey ?? string.Empty : string.Empty;
+    public string SaveKey => IsSaveStep && saveKeyReading is null ? shownSaveKey ?? string.Empty : string.Empty;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveContinueCommand))]
@@ -359,16 +360,31 @@ public sealed partial class FlowViewModel : ModelViewModel
         if (!IsSaveStep)
         {
             saveKeyReadFor = null;
+            saveKeyReading = null;
             SaveKeyError = null;
             return;
         }
 
-        if (ReferenceEquals(saveKeyReadFor, KeyStep)) return;
-        var (key, failure) = Model.ReadRecoveryKey();
+        if (ReferenceEquals(saveKeyReadFor, KeyStep) || ReferenceEquals(saveKeyReading, KeyStep)) return;
+        _ = ReadSaveKeyAsync(KeyStep);
+    }
+
+    private async Task ReadSaveKeyAsync(RecoveryKeyStep? step)
+    {
+        saveKeyReading = step;
+        SaveContinueCommand.NotifyCanExecuteChanged();
+        var (key, failure) = await Model.ReadRecoveryKeyAsync().ConfigureAwait(false);
+        Model.Post(() => ShowSaveKey(step, key, failure));
+    }
+
+    private void ShowSaveKey(RecoveryKeyStep? step, string? key, string? failure)
+    {
+        if (!ReferenceEquals(saveKeyReading, step)) return;
+        saveKeyReading = null;
         SaveKeyError = failure;
         if (key is not null)
         {
-            saveKeyReadFor = KeyStep;
+            saveKeyReadFor = step;
         }
 
         if (key != shownSaveKey)
@@ -377,8 +393,10 @@ public sealed partial class FlowViewModel : ModelViewModel
             Saved = false;
             ConfirmDraft = string.Empty;
             EntryDraft = string.Empty;
-            SaveContinueCommand.NotifyCanExecuteChanged();
         }
+
+        SaveContinueCommand.NotifyCanExecuteChanged();
+        NotifyDerivedChanges();
     }
 
     protected override void OnModelChanged()
@@ -499,7 +517,7 @@ public sealed partial class FlowViewModel : ModelViewModel
         }
     }
 
-    private bool CanSaveContinue => Saved && shownSaveKey is not null;
+    private bool CanSaveContinue => Saved && shownSaveKey is not null && saveKeyReading is null;
 
     [RelayCommand(CanExecute = nameof(CanSaveContinue))]
     private void SaveContinue() => Model.ShowRecoveryKeyStep(new RecoveryKeyStep.Confirm());
@@ -511,7 +529,15 @@ public sealed partial class FlowViewModel : ModelViewModel
     private async Task ExistingKeyAsync() => SaveError = await Model.ShowExistingBackupsAsync();
 
     [RelayCommand]
-    private void ConfirmKey() => IsConfirmMismatch = !Model.ConfirmRecoveryKey(ConfirmDraft);
+    private async Task ConfirmKeyAsync()
+    {
+        var step = KeyStep;
+        var confirmed = await Model.ConfirmRecoveryKeyAsync(ConfirmDraft);
+        if (ReferenceEquals(step, KeyStep))
+        {
+            IsConfirmMismatch = !confirmed;
+        }
+    }
 
     [RelayCommand]
     private void ViewKeyAgain() => Model.ShowRecoveryKeyStep(new RecoveryKeyStep.Save());

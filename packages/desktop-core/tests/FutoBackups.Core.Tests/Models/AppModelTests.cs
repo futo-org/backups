@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 
 using FutoBackups.Core.Api;
@@ -49,35 +51,53 @@ public class AppModelTests
         public string FailureMessage(Exception error) => $"The secret store failed with {((Win32Exception)error).NativeErrorCode}.";
     }
 
-    private sealed class MarkedContext : SynchronizationContext
+    internal sealed class BackgroundStore(ISecretStore inner) : ISecretStore
     {
-        public Task RunAsync(Func<Task> start)
+        private readonly ConcurrentQueue<(string Change, SynchronizationContext? Context)> changes = new();
+
+        public Task DeletesWaitFor { get; set; } = Task.CompletedTask;
+
+        public TaskCompletionSource DeleteAsked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Action<SecretKey>? BeforeSet { get; set; }
+
+        public ManualResetEventSlim MasterKeyWrites { get; } = new(true);
+
+        public TaskCompletionSource MasterKeyWriteAsked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public IReadOnlyCollection<(string Change, SynchronizationContext? Context)> Changes => changes;
+
+        public string? Get(SecretKey key) => inner.Get(key);
+
+        public void Set(SecretKey key, string value)
         {
-            var previous = Current;
-            SetSynchronizationContext(this);
-            try
+            BeforeSet?.Invoke(key);
+            if (key == SecretKey.MasterKey)
             {
-                return start();
+                MasterKeyWriteAsked.TrySetResult();
+                MasterKeyWrites.Wait(TimeSpan.FromSeconds(10));
             }
-            finally
-            {
-                SetSynchronizationContext(previous);
-            }
+
+            changes.Enqueue(($"set {key}", SynchronizationContext.Current));
+            inner.Set(key, value);
         }
 
-        public override void Post(SendOrPostCallback d, object? state) => ThreadPool.QueueUserWorkItem(_ =>
+        public Task SetAsync(SecretKey key, string value, CancellationToken cancellationToken) => Task.Run(() => Set(key, value), cancellationToken);
+
+        public void Delete(SecretKey key)
         {
-            var previous = Current;
-            SetSynchronizationContext(this);
-            try
-            {
-                d(state);
-            }
-            finally
-            {
-                SetSynchronizationContext(previous);
-            }
+            changes.Enqueue(($"delete {key}", SynchronizationContext.Current));
+            inner.Delete(key);
+        }
+
+        public Task DeleteAsync(SecretKey key) => Task.Run(async () =>
+        {
+            DeleteAsked.TrySetResult();
+            await DeletesWaitFor;
+            Delete(key);
         });
+
+        public string FailureMessage(Exception error) => inner.FailureMessage(error);
     }
 
     private sealed class SlowWriteStore(ISecretStore inner, bool honoursCancellation, bool landsAnyway) : ISecretStore
@@ -503,6 +523,7 @@ public class AppModelTests
         model.BackUpNow();
 
         model.Logout();
+        await model.FlushConfigAsync();
 
         Assert.Null(new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).ActiveRunStartedAt);
         Assert.NotEqual(BackupStatus.Incomplete, world.Model().Config.LastRun?.Status);
@@ -543,6 +564,8 @@ public class AppModelTests
 
         model.Logout();
 
+        await WaitForSignInRemovalFailureAsync(model);
+
         Assert.False(model.SignedIn);
         Assert.Contains("sign out again", model.LastError);
     }
@@ -556,10 +579,37 @@ public class AppModelTests
 
         await model.StartAsync();
 
+        await WaitForSignInRemovalFailureAsync(model);
+
         Assert.False(model.HasSession);
         Assert.True(model.SessionExpired);
         Assert.Equal(StatusAction.SignIn, model.Status.Action);
         Assert.Contains("sign out again", model.LastError);
+    }
+
+    private static async Task WaitForSignInRemovalFailureAsync(AppModel model)
+    {
+        var reported = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void CheckError(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName == nameof(AppModel.LastError) && model.LastError == Text.ErrorCouldNotRemoveSignIn)
+            {
+                reported.TrySetResult();
+            }
+        }
+
+        model.PropertyChanged += CheckError;
+        try
+        {
+            if (model.LastError != Text.ErrorCouldNotRemoveSignIn)
+            {
+                await reported.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            }
+        }
+        finally
+        {
+            model.PropertyChanged -= CheckError;
+        }
     }
 
     [Fact]
@@ -733,7 +783,7 @@ public class AppModelTests
         var limited = new Throttle(512 * 1024);
 
         model.BackUpNow();
-        model.SetThrottle(limited);
+        await model.SetThrottleAsync(_ => limited);
         rotation.SetResult(false);
         await started.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
@@ -1380,6 +1430,7 @@ public class AppModelTests
         Assert.Equal(new LoginState.Failed(Text.ErrorWrongAccount), model.Login);
         Assert.False(model.HasSession);
         Assert.Equal(RepositoryId, model.Config.RepositoryId);
+        await model.FlushConfigAsync();
         Assert.Equal("user-1", new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).AccountId);
     }
 
@@ -1407,6 +1458,7 @@ public class AppModelTests
         await model.RefreshStorageAsync();
 
         Assert.Equal("user-1", model.Config.AccountId);
+        await model.FlushConfigAsync();
         Assert.Equal("user-1", new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).AccountId);
     }
 
@@ -1425,6 +1477,7 @@ public class AppModelTests
 
         Assert.Equal(RepositoryId, model.Config.RepositoryId);
         Assert.Equal("user-1", model.Config.AccountId);
+        await model.FlushConfigAsync();
         Assert.Equal("user-1", new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).AccountId);
     }
 
@@ -1444,6 +1497,7 @@ public class AppModelTests
 
         Assert.Equal(repository.Id, model.Config.RepositoryId);
         Assert.Equal("user-1", model.Config.AccountId);
+        await model.FlushConfigAsync();
         Assert.Equal("user-1", new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).AccountId);
     }
 
@@ -1771,6 +1825,7 @@ public class AppModelTests
         await finished;
 
         Assert.Equal(cleanUp.Message, model.Config.LastRun?.Message);
+        await model.FlushConfigAsync();
         var restarted = world.Model();
         var run = Assert.Single(restarted.Config.Runs!);
         Assert.Equal(cleanUp, run.CleanUp);
@@ -2124,6 +2179,8 @@ public class AppModelTests
 
         await model.RefreshSnapshotsAsync();
 
+        await WaitForSignInRemovalFailureAsync(model);
+
         Assert.False(model.HasSession);
         Assert.Equal(Text.ErrorCouldNotRemoveSignIn, model.LastError);
     }
@@ -2155,6 +2212,8 @@ public class AppModelTests
         world.Engine.PendingSnapshots.Enqueue(AppWorld.FailedListing(AppWorld.Unauthorized()));
 
         await model.RefreshSnapshotsAsync();
+
+        await WaitForSignInRemovalFailureAsync(model);
 
         Assert.False(model.HasSession);
         Assert.Equal(Text.ErrorCouldNotRemoveSignIn, model.LastError);
@@ -2460,7 +2519,7 @@ public class AppModelTests
         Assert.Null(await model.EnableWriteOnceAsync());
         var before = model.Config.SnapshotRetention;
 
-        model.SetRetention(RetentionPreset.Days15.Retention());
+        await model.SetRetentionAsync(RetentionPreset.Days15.Retention());
 
         Assert.Equal(before, model.Config.SnapshotRetention);
     }
@@ -2797,6 +2856,7 @@ public class AppModelTests
         var model = await world.SignedInAsync();
 
         model.DismissAnnouncement("a");
+        await model.FlushConfigAsync();
         var restarted = await world.SignedInAsync();
 
         Assert.Equal(["b"], Shown(model));
@@ -2831,6 +2891,7 @@ public class AppModelTests
 
         Assert.Empty(Shown(model));
         Assert.Equal(["b"], model.Config.DismissedAnnouncementIds);
+        await model.FlushConfigAsync();
         Assert.Equal(["b"], world.Model().Config.DismissedAnnouncementIds);
     }
 
@@ -2922,6 +2983,7 @@ public class AppModelTests
         var model = await world.SignedInAsync();
 
         model.DismissFileSecretsNotice();
+        await model.FlushConfigAsync();
         Assert.NotNull(model.Config.FileSecretsNoticeDismissedAt);
         Assert.Equal(model.Config.FileSecretsNoticeDismissedAt, new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).FileSecretsNoticeDismissedAt);
 
@@ -2974,21 +3036,22 @@ public class AppModelTests
     }
 
     [Fact]
-    public void ConfigUpdatesReturnTheWriteError()
+    public async Task ConfigUpdatesReportTheWriteError()
     {
         var world = new AppWorld();
         var model = world.Model();
         var blocker = Directory.CreateDirectory(world.ConfigFile + ".tmp");
 
-        var error = model.UpdateConfig(config => config with { KeepAwake = false });
+        model.UpdateConfig(config => config with { KeepAwake = false });
+        await model.FlushConfigAsync();
 
-        Assert.NotNull(error);
-        Assert.Equal(model.LastError, error);
+        Assert.NotNull(model.LastError);
         Assert.False(model.Config.KeepsAwake);
 
         blocker.Delete();
 
-        Assert.Null(model.UpdateConfig(config => config with { KeepAwake = false }));
+        model.UpdateConfig(config => config with { KeepAwake = false });
+        await model.FlushConfigAsync();
         Assert.False(new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).KeepsAwake);
     }
 
@@ -3002,20 +3065,51 @@ public class AppModelTests
         var retention = new SnapshotRetention(new RetentionPolicy { KeepWithin = "90d" });
         var blocker = Directory.CreateDirectory(world.ConfigFile + ".tmp");
 
-        var refused = model.SetThrottle(throttle);
+        var refused = await model.SetThrottleAsync(_ => throttle);
 
         Assert.NotNull(refused);
         Assert.Equal(model.LastError, refused);
-        Assert.Equal(refused, model.SetRetention(retention));
+        Assert.Equal(refused, await model.SetRetentionAsync(retention));
         Assert.Equal(before, (model.Config.Throttle, model.Config.SnapshotRetention));
 
         blocker.Delete();
 
-        Assert.Null(model.SetThrottle(throttle));
-        Assert.Null(model.SetRetention(retention));
+        Assert.Null(await model.SetThrottleAsync(_ => throttle));
+        Assert.Null(await model.SetRetentionAsync(retention));
         Assert.Equal((throttle, retention), (model.Config.Throttle, model.Config.SnapshotRetention));
         var stored = new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows);
         Assert.Equal((throttle, retention), (stored.Throttle, stored.SnapshotRetention));
+    }
+
+    [Fact]
+    public async Task SavingAnUploadLimitWaitsForTheDiskAndKeepsSettingsChangedInTheMeantime()
+    {
+        var world = new AppWorld(secrets => new BackgroundStore(secrets));
+        var store = (BackgroundStore)world.Account.Secrets;
+        var model = await world.SignedInAsync();
+        var forgotten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.DeletesWaitFor = forgotten.Task;
+        model.Logout();
+        var previous = model.Config.Throttle;
+        var throttle = previous with { BytesPerSec = 87_500 };
+        var saving = model.SetThrottleAsync(_ => throttle);
+        try
+        {
+            model.UpdateConfig(config => config with { Host = "study-pc" });
+
+            Assert.False(saving.IsCompleted);
+            Assert.Equal(previous, model.Config.Throttle);
+            Assert.Equal("study-pc", model.Config.Host);
+        }
+        finally
+        {
+            forgotten.SetResult();
+        }
+
+        Assert.Null(await saving.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        await model.FlushConfigAsync();
+        var stored = new ConfigStore(world.ConfigFile).Load("test-pc", world.Platform.Home, world.Platform.Desktop);
+        Assert.Equal((throttle, "study-pc"), (stored.Throttle, stored.Host));
     }
 
     [Fact]
@@ -3026,6 +3120,7 @@ public class AppModelTests
 
         model.SetDiskSnapshots(false);
         model.SetDiskSnapshots(false);
+        await model.FlushConfigAsync();
 
         Assert.False(model.Config.UsesDiskSnapshots);
         Assert.False(new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).UsesDiskSnapshots);
@@ -3035,5 +3130,483 @@ public class AppModelTests
         }
 
         Assert.Equal(false, Assert.Single(world.Account.Logs, log => log.Summary == "Updated disk snapshots").Data["enabled"]);
+    }
+
+    [Fact]
+    public async Task SigningOutForgetsTheSignInAwayFromTheMainContextAndQuittingWaitsForIt()
+    {
+        var world = new AppWorld(secrets => new BackgroundStore(secrets));
+        var store = (BackgroundStore)world.Account.Secrets;
+        var model = await world.SignedInAsync();
+        var main = new MarkedContext();
+
+        await main.RunAsync(() =>
+        {
+            model.Logout();
+            return Task.CompletedTask;
+        });
+        await model.ShutDownAsync();
+
+        Assert.Null(store.Get(SecretKey.AccessToken));
+        Assert.NotSame(main, Assert.Single(store.Changes, change => change.Change == "delete AccessToken").Context);
+    }
+
+    [Fact]
+    public async Task AnExpiredSessionForgetsTheSignInAwayFromTheMainContext()
+    {
+        var world = new AppWorld(secrets => new BackgroundStore(secrets));
+        var store = (BackgroundStore)world.Account.Secrets;
+        world.Account.Me = () => Task.FromException<AuthInfo>(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
+        var model = world.Model();
+        var main = new MarkedContext();
+
+        await main.RunAsync(model.StartAsync);
+        await model.ShutDownAsync();
+
+        Assert.True(model.SessionExpired);
+        Assert.Null(store.Get(SecretKey.AccessToken));
+        Assert.NotSame(main, Assert.Single(store.Changes, change => change.Change == "delete AccessToken").Context);
+    }
+
+    [Fact]
+    public async Task PinningToProductionForgetsTheTestServerSignInAwayFromTheMainContext()
+    {
+        var world = new AppWorld(secrets => new BackgroundStore(secrets), server: new Uri("http://localhost:3020/"));
+        var store = (BackgroundStore)world.Account.Secrets;
+        world.Platform.AllowsServerSelection = false;
+        var model = world.Model();
+        var main = new MarkedContext();
+
+        await main.RunAsync(model.StartAsync);
+
+        Assert.False(model.HasSession);
+        Assert.Null(store.Get(SecretKey.AccessToken));
+        Assert.NotSame(main, Assert.Single(store.Changes, change => change.Change == "delete AccessToken").Context);
+    }
+
+    [Fact]
+    public async Task PinningDoesNotSaveProductionSettingsUntilTheTestServerTokenIsGone()
+    {
+        var testServer = new Uri("http://localhost:3020/");
+        var world = new AppWorld(secrets => new BackgroundStore(secrets), server: testServer);
+        var store = (BackgroundStore)world.Account.Secrets;
+        world.Platform.AllowsServerSelection = false;
+        var model = world.Model();
+        var forgotten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.DeletesWaitFor = forgotten.Task;
+        var configStore = new ConfigStore(world.ConfigFile);
+
+        var starting = model.StartAsync();
+        Uri serverBeforeDelete;
+        try
+        {
+            await store.DeleteAsked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            model.UpdateConfig(config => config with { Host = "study-pc" });
+            await model.FlushConfigAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            serverBeforeDelete = configStore.Load("test-pc", world.Platform.Home, world.Platform.Desktop).ServerUrl;
+        }
+        finally
+        {
+            forgotten.SetResult();
+            await starting;
+        }
+
+        await model.FlushConfigAsync();
+        var saved = configStore.Load("test-pc", world.Platform.Home, world.Platform.Desktop);
+        Assert.Equal(testServer, serverBeforeDelete);
+        Assert.Equal(AppConfig.ProductionServerUrl, saved.ServerUrl);
+        Assert.Equal("study-pc", saved.Host);
+    }
+
+    [Fact]
+    public async Task AFailedPinnedTokenDeleteLeavesTheOldServerOnDiskForTheNextStartup()
+    {
+        var testServer = new Uri("http://localhost:3020/");
+        var world = new AppWorld(secrets => new BackgroundStore(secrets), server: testServer);
+        var store = (BackgroundStore)world.Account.Secrets;
+        store.DeletesWaitFor = Task.FromException(new IOException("keyring locked"));
+        world.Platform.AllowsServerSelection = false;
+        var model = world.Model();
+
+        await model.StartAsync();
+        await model.FlushConfigAsync();
+
+        Assert.False(model.HasSession);
+        Assert.NotNull(model.SessionLoadFailure);
+        Assert.Equal("token", store.Get(SecretKey.AccessToken));
+        Assert.Equal(testServer, new ConfigStore(world.ConfigFile).Load("test-pc", world.Platform.Home, world.Platform.Desktop).ServerUrl);
+    }
+
+    [Fact]
+    public async Task QuittingBeforeStartupLeavesTheOldServerForTheNextStartupToPin()
+    {
+        var testServer = new Uri("http://localhost:3020/");
+        var world = new AppWorld(server: testServer);
+        world.Platform.AllowsServerSelection = false;
+        var configStore = new ConfigStore(world.ConfigFile);
+        using var model = world.Model();
+
+        Assert.Equal(AppConfig.ProductionServerUrl, model.Config.ServerUrl);
+        await model.FlushConfigAsync();
+        Assert.Equal(testServer, configStore.Load("test-pc", world.Platform.Home, world.Platform.Desktop).ServerUrl);
+        Assert.Equal("token", world.Account.Secrets.Get(SecretKey.AccessToken));
+
+        using var restarted = world.Model();
+        await restarted.StartAsync();
+        await restarted.FlushConfigAsync();
+
+        Assert.False(restarted.HasSession);
+        Assert.Null(world.Account.Secrets.Get(SecretKey.AccessToken));
+        Assert.Equal(AppConfig.ProductionServerUrl, configStore.Load("test-pc", world.Platform.Home, world.Platform.Desktop).ServerUrl);
+    }
+
+    [Fact]
+    public async Task EnteringALostRecoveryKeyStoresItAwayFromTheMainContext()
+    {
+        var world = new AppWorld(secrets => new BackgroundStore(secrets));
+        var store = (BackgroundStore)world.Account.Secrets;
+        world.Engine.StoredKey = null;
+        store.Delete(SecretKey.MasterKey);
+        var model = await world.SignedInAsync();
+        var main = new MarkedContext();
+        string? error = "not entered";
+
+        await main.RunAsync(async () => error = await model.ImportRecoveryKeyAsync(EngineFixture.MasterKey));
+
+        Assert.Null(error);
+        Assert.True(model.HasMasterKey);
+        Assert.Equal(EngineFixture.MasterKey, store.Get(SecretKey.MasterKey));
+        Assert.NotSame(main, Assert.Single(store.Changes, change => change.Change == "set MasterKey").Context);
+    }
+
+    [Fact]
+    public async Task ResettingThisPcClearsEverySecretAwayFromTheMainContext()
+    {
+        var world = new AppWorld(secrets => new BackgroundStore(secrets));
+        var store = (BackgroundStore)world.Account.Secrets;
+        var model = await world.SignedInAsync();
+        var main = new MarkedContext();
+
+        await main.RunAsync(model.ResetThisPcAsync);
+
+        Assert.Null(store.Get(SecretKey.AccessToken));
+        Assert.Null(store.Get(SecretKey.MasterKey));
+        Assert.Equal(Enum.GetValues<SecretKey>().Select(key => $"delete {key}"), store.Changes.Select(change => change.Change));
+        Assert.DoesNotContain(store.Changes, change => change.Context == main);
+    }
+
+    [Fact]
+    public async Task SwitchingServerSavesTheNewServerOnlyOnceTheOldSignInIsForgotten()
+    {
+        var world = new AppWorld(secrets => new BackgroundStore(secrets));
+        var store = (BackgroundStore)world.Account.Secrets;
+        var model = await world.SignedInAsync();
+        var forgotten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.DeletesWaitFor = forgotten.Task;
+        var other = new Uri("https://other.example/");
+
+        model.SetServerUrl(other);
+        await store.DeleteAsked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Task.WhenAny(model.FlushConfigAsync(), Task.Delay(300, TestContext.Current.CancellationToken));
+        var serverWhileForgetting = new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).ServerUrl;
+        forgotten.SetResult();
+        await model.FlushConfigAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(AppConfig.ProductionServerUrl, serverWhileForgetting);
+        Assert.Equal(other, new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).ServerUrl);
+        Assert.Null(store.Get(SecretKey.AccessToken));
+    }
+
+    [Fact]
+    public async Task SigningInOnANewServerStoresTheTokenOnlyOnceTheServerIsSaved()
+    {
+        var world = new AppWorld(secrets => new BackgroundStore(secrets));
+        var store = (BackgroundStore)world.Account.Secrets;
+        var model = await world.SignedInAsync();
+        var forgotten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.DeletesWaitFor = forgotten.Task;
+        var other = new Uri("https://other.example/");
+        Uri? serverAtTokenWrite = null;
+        var configStore = new ConfigStore(world.ConfigFile);
+
+        model.SetServerUrl(other);
+        await store.DeleteAsked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        store.BeforeSet = key =>
+        {
+            if (key == SecretKey.AccessToken)
+            {
+                serverAtTokenWrite = configStore.Load("test-pc", world.Platform.Home, world.Platform.Desktop).ServerUrl;
+            }
+        };
+
+        var signingIn = model.StartLoginAsync();
+        var tokenWritesWhileForgetting = store.Changes.Count(change => change.Change == "set AccessToken");
+        forgotten.SetResult();
+        await signingIn.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, tokenWritesWhileForgetting);
+        Assert.True(model.HasSession);
+        Assert.Equal(other, serverAtTokenWrite);
+    }
+
+    [Fact]
+    public async Task SigningInOnANewServerWhoseSaveFailsStoresNoToken()
+    {
+        var world = new AppWorld(secrets => new BackgroundStore(secrets));
+        var store = (BackgroundStore)world.Account.Secrets;
+        var model = await world.SignedInAsync();
+        Directory.CreateDirectory(world.ConfigFile + ".tmp");
+
+        model.SetServerUrl(new Uri("https://other.example/"));
+        await model.StartLoginAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Null(store.Get(SecretKey.AccessToken));
+        Assert.IsType<LoginState.Failed>(model.Login);
+        Assert.False(model.HasSession);
+
+        using var restarted = world.Model();
+        await restarted.StartAsync();
+        Assert.False(restarted.HasSession);
+    }
+
+    [Fact]
+    public async Task SigningOutWhileALostRecoveryKeyIsBeingStoredLeavesNoKeyBehind()
+    {
+        var world = new AppWorld(secrets => new BackgroundStore(secrets));
+        var store = (BackgroundStore)world.Account.Secrets;
+        world.Engine.StoredKey = null;
+        store.Delete(SecretKey.MasterKey);
+        var model = await world.SignedInAsync();
+        store.MasterKeyWrites.Reset();
+
+        var importing = model.ImportRecoveryKeyAsync(EngineFixture.MasterKey);
+        await store.MasterKeyWriteAsked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        model.Logout();
+        store.MasterKeyWrites.Set();
+        var error = await importing.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await model.ShutDownAsync();
+
+        Assert.Null(error);
+        Assert.False(model.HasMasterKey);
+        Assert.Null(store.Get(SecretKey.MasterKey));
+    }
+
+    [Fact]
+    public async Task SigningOutWhileANewBackupsKeyIsBeingStoredPutsTheEarlierKeyBack()
+    {
+        var world = new AppWorld(secrets => new BackgroundStore(secrets), withRepository: false);
+        var store = (BackgroundStore)world.Account.Secrets;
+        var model = world.Model();
+        await model.StartAsync();
+        store.MasterKeyWrites.Reset();
+        var typed = RepositoryKeys.GenerateMasterKey();
+
+        var starting = model.StartNewBackupWithKeyAsync(typed);
+        await store.MasterKeyWriteAsked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        model.Logout();
+        store.MasterKeyWrites.Set();
+        var error = await starting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await model.ShutDownAsync();
+
+        Assert.Null(error);
+        Assert.Equal(EngineFixture.MasterKey, store.Get(SecretKey.MasterKey));
+    }
+
+    [Fact]
+    public async Task SigningInAgainWhileTheOldSignInIsStillBeingForgottenKeepsTheNewOne()
+    {
+        var world = new AppWorld(secrets => new BackgroundStore(secrets));
+        var store = (BackgroundStore)world.Account.Secrets;
+        var model = await world.SignedInAsync();
+        var forgotten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.DeletesWaitFor = forgotten.Task;
+
+        model.Logout();
+        var signingIn = model.StartLoginAsync();
+        forgotten.SetResult();
+        await signingIn.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.True(model.HasSession);
+        Assert.Equal("token", store.Get(SecretKey.AccessToken));
+        Assert.Equal(["delete AccessToken", "set AccessToken"], store.Changes.Select(change => change.Change));
+    }
+
+    [Fact]
+    public async Task QuittingWhileThisPcIsBeingResetWaitsUntilEverySecretAndTheSettingsAreGone()
+    {
+        var world = new AppWorld(secrets => new BackgroundStore(secrets));
+        var store = (BackgroundStore)world.Account.Secrets;
+        var model = await world.SignedInAsync();
+        await model.FlushConfigAsync();
+        var forgotten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.DeletesWaitFor = forgotten.Task;
+        var resetting = model.ResetThisPcAsync();
+        await store.DeleteAsked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        var quitting = model.ShutDownAsync();
+        var quitMidReset = await Task.WhenAny(quitting, Task.Delay(300, TestContext.Current.CancellationToken)) == quitting;
+        forgotten.SetResult();
+        await quitting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.False(quitMidReset);
+        Assert.All(Enum.GetValues<SecretKey>(), key => Assert.Null(store.Get(key)));
+        Assert.False(File.Exists(world.ConfigFile));
+        Assert.False(model.IsResetting);
+        Assert.True(await resetting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task QuittingWaitsForTheSignInThatABackupEndingWithAnExpiredSessionForgets()
+    {
+        var world = new AppWorld(secrets => new BackgroundStore(secrets));
+        var store = (BackgroundStore)world.Account.Secrets;
+        var rejected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Engine.Backup = async _ =>
+        {
+            await rejected.Task;
+            throw new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null);
+        };
+        var model = await world.SignedInAsync();
+        var forgotten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.DeletesWaitFor = forgotten.Task;
+        model.BackUpNow();
+
+        var quitting = model.ShutDownAsync();
+        rejected.SetResult();
+        await store.DeleteAsked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var quitBeforeTheSignInWasForgotten = await Task.WhenAny(quitting, Task.Delay(300, TestContext.Current.CancellationToken)) == quitting;
+        forgotten.SetResult();
+        await quitting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.True(model.SessionExpired);
+        Assert.False(quitBeforeTheSignInWasForgotten);
+        Assert.Null(store.Get(SecretKey.AccessToken));
+    }
+
+    [Fact]
+    public async Task ASettingThatCannotBeWrittenSaysSo()
+    {
+        var world = new AppWorld();
+        var model = world.Model();
+        Directory.CreateDirectory(world.ConfigFile + ".tmp");
+
+        model.UpdateConfig(config => config with { Host = "study-pc" });
+        await model.FlushConfigAsync();
+
+        Assert.StartsWith(Text.ErrorCouldNotSaveSettings.Split("{0}")[0], model.LastError);
+        Assert.Equal("study-pc", model.Config.Host);
+    }
+
+    [Fact]
+    public async Task NothingIsWrittenToTheSettingsWhileThisPcIsBeingReset()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        var loggingOut = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loggedOut = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Account.Logout = () =>
+        {
+            loggingOut.TrySetResult();
+            return loggedOut.Task;
+        };
+        var resetting = model.ResetThisPcAsync();
+        await loggingOut.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        model.UpdateConfig(config => config with { Host = "study-pc" });
+        await model.FlushConfigAsync();
+        var hostDuringReset = new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).Host;
+        loggedOut.SetResult();
+        await resetting;
+        await model.FlushConfigAsync();
+
+        Assert.Equal("test-pc", hostDuringReset);
+        Assert.False(File.Exists(world.ConfigFile));
+    }
+
+    [Fact]
+    public async Task ChangingASettingNeverWaitsForTheDisk()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Only Unix file systems hold named pipes.");
+        var world = new AppWorld();
+        var model = world.Model();
+        var pending = world.ConfigFile + ".tmp";
+        await MakeFifoAsync(pending);
+
+        await Task.Run(() => model.UpdateConfig(config => config with { Host = "study-pc" }), TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var written = await ReadFifoAsync(pending);
+        await model.FlushConfigAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        File.Delete(world.ConfigFile);
+
+        Assert.Equal("study-pc", model.Config.Host);
+        Assert.Contains("study-pc", written, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ResettingThisPcWaitsForTheLastSettingsWriteBeforeRemovingTheSettings()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Only Unix file systems hold named pipes.");
+        var world = new AppWorld();
+        var model = world.Model();
+        var pending = world.ConfigFile + ".tmp";
+        await MakeFifoAsync(pending);
+        await Task.Run(() => model.UpdateConfig(config => config with { Host = "study-pc" }), TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        var resetting = model.ResetThisPcAsync();
+        var resetBeforeTheWrite = await Task.WhenAny(resetting, Task.Delay(300, TestContext.Current.CancellationToken)) == resetting;
+        await ReadFifoAsync(pending);
+        await resetting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await model.FlushConfigAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.False(resetBeforeTheWrite);
+        Assert.False(File.Exists(world.ConfigFile));
+    }
+
+    [Fact]
+    public async Task QuittingWaitsForTheLastSettingsWrite()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Only Unix file systems hold named pipes.");
+        var world = new AppWorld();
+        var model = world.Model();
+        var pending = world.ConfigFile + ".tmp";
+        await MakeFifoAsync(pending);
+        await Task.Run(() => model.UpdateConfig(config => config with { Host = "study-pc" }), TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        var quitting = model.ShutDownAsync();
+        var quitBeforeTheWrite = await Task.WhenAny(quitting, Task.Delay(300, TestContext.Current.CancellationToken)) == quitting;
+        var written = await ReadFifoAsync(pending);
+        await quitting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        File.Delete(world.ConfigFile);
+
+        Assert.False(quitBeforeTheWrite);
+        Assert.Contains("study-pc", written, StringComparison.Ordinal);
+    }
+
+    private static async Task<string> ReadFifoAsync(string path)
+    {
+        var start = new ProcessStartInfo("cat", [path]) { RedirectStandardOutput = true };
+        using var reader = Process.Start(start) ?? throw new InvalidOperationException("cat did not start");
+        var cancellation = TestContext.Current.CancellationToken;
+        try
+        {
+            var contents = reader.StandardOutput.ReadToEndAsync(cancellation);
+            await Task.WhenAll(contents, reader.WaitForExitAsync(cancellation)).WaitAsync(TimeSpan.FromSeconds(10), cancellation);
+            Assert.Equal(0, reader.ExitCode);
+            return await contents;
+        }
+        finally
+        {
+            if (!reader.HasExited)
+            {
+                reader.Kill();
+                await reader.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            }
+        }
+    }
+
+    private static async Task MakeFifoAsync(string path)
+    {
+        using var mkfifo = Process.Start(new ProcessStartInfo("mkfifo", [path])) ?? throw new InvalidOperationException("mkfifo did not start");
+        await mkfifo.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, mkfifo.ExitCode);
     }
 }

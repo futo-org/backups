@@ -27,6 +27,8 @@ public sealed class PreferredSecrets(Func<bool> keyringAvailable, INamedSecrets 
     public Task SetAsync(string name, string value, CancellationToken cancellationToken) =>
         Task.Run(() => Active().SetAsync(name, value, cancellationToken), cancellationToken);
 
+    public Task DeleteAsync(string name) => Task.Run(() => Delete(name));
+
     public void Delete(string name)
     {
         var store = Active();

@@ -32,8 +32,8 @@ public static class BandwidthGroup
 
         var hours = Rows.Action(Text.SettingsHours);
         hours.SetName(QuietHoursRow);
-        var from = new TimeEntry(Text.SettingsFromLabel, 1, () => settings.QuietStart, value => settings.QuietStart = value, settings, nameof(SettingsViewModel.QuietStart), () => settings.HasQuietError, nameof(SettingsViewModel.HasQuietError));
-        var to = new TimeEntry(Text.SettingsToLabel, 1, () => settings.QuietEnd, value => settings.QuietEnd = value, settings, nameof(SettingsViewModel.QuietEnd), () => settings.HasQuietError, nameof(SettingsViewModel.HasQuietError));
+        var from = new TimeEntry(Text.SettingsFromLabel, 1, () => settings.QuietStart, value => settings.QuietStart = value, settings, nameof(SettingsViewModel.QuietStart), () => settings.HasQuietError, nameof(SettingsViewModel.HasQuietError), settings.WaitForQuietHoursAsync);
+        var to = new TimeEntry(Text.SettingsToLabel, 1, () => settings.QuietEnd, value => settings.QuietEnd = value, settings, nameof(SettingsViewModel.QuietEnd), () => settings.HasQuietError, nameof(SettingsViewModel.HasQuietError), settings.WaitForQuietHoursAsync);
         bindings.Add(from);
         bindings.Add(to);
         from.Root.SetName(QuietStartButton);

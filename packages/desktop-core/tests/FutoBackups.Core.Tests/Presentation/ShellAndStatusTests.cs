@@ -99,7 +99,7 @@ public class ShellAndStatusTests
         var changes = new List<string?>();
         status.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
 
-        model.SetThrottle(new Throttle(512 * 1024));
+        await model.SetThrottleAsync(_ => new Throttle(512 * 1024));
 
         Assert.Contains(nameof(StatusViewModel.UploadDetails), changes);
         Assert.Contains(Format.Rate(512 * 1024), status.UploadDetails, StringComparison.Ordinal);

@@ -150,6 +150,7 @@
   <data name="ErrorSignInCodeExpired" xml:space="preserve"><value>The sign-in code expired. Try again.</value></data>
   <data name="ErrorSignInDeclined" xml:space="preserve"><value>You declined the sign-in in your browser. Try again, then approve it in your browser.</value></data>
   <data name="ErrorSignInFailed" xml:space="preserve"><value>Sign-in failed ({0}). Try again, or contact FUTO support if it keeps happening.</value><comment>{0} is a short error code from the server, such as ACCESS_DENIED. It is not translated.</comment></data>
+  <data name="ErrorSignInRequiresSavedServer" xml:space="preserve"><value>The server address must be saved before you can sign in.</value></data>
   <data name="ErrorSignInUnknown" xml:space="preserve"><value>{0} could not finish signing in this PC. This happens if it does not support the Windows app yet. Try again later.</value><comment>{0} is the server name, such as FUTO Cloud.</comment></data>
   <data name="ErrorSnapshotTimeUnreadable" xml:space="preserve"><value>FUTO Backups could not read the time of snapshot {0}, so it cannot list your snapshots. Contact FUTO support.</value><comment>{0} is the short identifier of a snapshot. A snapshot is one saved version of a backup.</comment></data>
   <data name="ErrorSomethingWentWrong" xml:space="preserve"><value>Something went wrong</value><comment>Title of an error dialog.</comment></data>

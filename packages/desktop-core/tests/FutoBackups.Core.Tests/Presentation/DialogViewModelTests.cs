@@ -302,6 +302,50 @@ public class DialogViewModelTests
         Assert.True(unlink.IsKeyHidden);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ARecoveryKeyReadCannotRevealTheKeyAfterHidingOrSigningOut(bool unlinking, bool signingOut)
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        using var settings = new SettingsViewModel(model, new FakeUpdater(), new FakeDialogs(), new FakeFiles());
+        var unlink = new UnlinkViewModel(model);
+        var owner = new TaskCompletionSource<OwnerCheck>(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Platform.OwnerReply = () => owner.Task;
+        var reading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        var timeout = TimeSpan.FromSeconds(10);
+        var cancellation = TestContext.Current.CancellationToken;
+        world.Engine.BeforeStoredKeyRead = () =>
+        {
+            reading.TrySetResult();
+            if (!release.Wait(timeout, cancellation)) throw new TimeoutException();
+        };
+
+        var revealing = unlinking ? unlink.RevealKeyCommand.ExecuteAsync(null) : settings.RevealRecoveryKeyCommand.ExecuteAsync(null);
+        try
+        {
+            if (unlinking) unlink.HideRecoveryKeyOnDeactivate();
+            else settings.HideRecoveryKeyOnDeactivate();
+            owner.SetResult(OwnerCheck.Confirmed);
+            await reading.Task.WaitAsync(timeout, cancellation);
+            if (signingOut) model.Logout();
+            else if (unlinking) unlink.HideRecoveryKey();
+            else settings.HideRecoveryKey();
+        }
+        finally
+        {
+            release.Set();
+            await revealing.WaitAsync(timeout, cancellation);
+        }
+
+        Assert.Null(unlinking ? unlink.RevealedKey : settings.RevealedKey);
+        Assert.Equal(1, world.Platform.OwnerChecks);
+    }
+
     [Fact]
     public async Task UnlinkingResetsThisPcAndThenFinishes()
     {

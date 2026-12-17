@@ -131,12 +131,17 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private Task scheduleReport = Task.CompletedTask;
     private readonly IAccountService account;
     private readonly ConfigStore store;
+    private readonly ConfigWriter writer;
     private readonly LocalFiles files;
     private readonly IPlatform platform;
     private readonly string? missingHelperText;
     private readonly IReadOnlyList<TimeSpan> retryDelays;
-    private bool configNeedsMovingAside;
-    private readonly bool pinnedToProduction;
+    private volatile bool configNeedsMovingAside;
+    private bool needsProductionSignOut;
+    private volatile Uri? savedServerUrl;
+    private Task requiredConfigWrites = Task.CompletedTask;
+    private bool configWriteInProgress;
+    private bool configWriteDeferred;
     private int sessionGeneration;
     private int snapshotsGeneration;
     private int snapshotsRequest;
@@ -157,19 +162,21 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         this.platform = platform;
         this.missingHelperText = missingHelperText;
         this.retryDelays = retryDelays ?? BackupRetry.Delays;
+        writer = new ConfigWriter(WriteConfig, error => platform.Post(() => LastError = ConfigWriteFailure(error)));
         Machine = platform.Machine();
         platform.MachineChanged += () => platform.Post(Tick);
         var loaded = AppConfig.Defaults(platform.ComputerName, platform.Home, platform.Desktop);
         RunRecord? interruptedRun = null;
+        var changed = false;
         try
         {
             loaded = store.Load(platform.ComputerName, platform.Home, platform.Desktop);
-            loaded = loaded.AddingNewDefaultExcludes(platform.Home, platform.Desktop, out var added);
+            savedServerUrl = loaded.ServerUrl;
+            loaded = loaded.AddingNewDefaultExcludes(platform.Home, platform.Desktop, out changed);
             if (!platform.AllowsServerSelection && !loaded.IsProductionServer)
             {
                 loaded = loaded.SwitchingServer(AppConfig.ProductionServerUrl);
-                pinnedToProduction = true;
-                added = true;
+                needsProductionSignOut = true;
             }
 
             if (loaded.ActiveRunStartedAt is { } interrupted)
@@ -181,12 +188,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
                     Runs = RunHistory.Adding(loaded.Runs, new RunEntry(RunKind.Backup, BackupStatus.Incomplete, interrupted, interrupted)),
                 };
                 interruptedRun = loaded.LastRun;
-                added = true;
-            }
-
-            if (added)
-            {
-                store.Save(loaded);
+                changed = true;
             }
         }
         catch (Exception error)
@@ -196,6 +198,11 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         }
 
         Config = loaded;
+        if (changed)
+        {
+            SaveConfig();
+        }
+
         if (interruptedRun is not null)
         {
             ShowCompletion(interruptedRun);
@@ -357,22 +364,33 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public async Task StartAsync()
     {
-        if (pinnedToProduction)
+        var generation = sessionGeneration;
+        var wasPinnedToAnotherServer = needsProductionSignOut;
+        if (wasPinnedToAnotherServer)
         {
             try
             {
-                account.Secrets.Delete(SecretKey.AccessToken);
+                await ChangeSecretsAsync(async () =>
+                {
+                    await account.Secrets.DeleteAsync(SecretKey.AccessToken);
+                    needsProductionSignOut = false;
+                    SaveConfig();
+                });
             }
-            catch (Exception)
+            catch (Exception error)
             {
+                SessionLoadFailure = account.Secrets.FailureMessage(error);
+                return;
             }
         }
+
+        if (generation != sessionGeneration || IsResetting || shuttingDown) return;
 
         string? storedToken;
         bool storedMasterKey;
         try
         {
-            storedToken = configNeedsMovingAside || pinnedToProduction ? null : account.Secrets.Get(SecretKey.AccessToken);
+            storedToken = configNeedsMovingAside || wasPinnedToAnotherServer ? null : account.Secrets.Get(SecretKey.AccessToken);
             storedMasterKey = engine?.StoredMasterKey() is not null;
         }
         catch (Exception error)
@@ -529,49 +547,95 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         UpdateConfig(config => config with { WaitingForConditionsSince = since });
     }
 
-    public string? UpdateConfig(Func<AppConfig, AppConfig> change, bool requireWrite = false)
+    public void UpdateConfig(Func<AppConfig, AppConfig> change)
     {
-        if (IsResetting && platform.Desktop.ConnectionType == DesktopPlatform.Linux.ConnectionType)
-        {
-            return requireWrite ? Text.SettingsUnlinking : null;
-        }
+        if (IsResetting && platform.Desktop.ConnectionType == DesktopPlatform.Linux.ConnectionType) return;
 
-        var config = change(Config);
-        if (!requireWrite) Config = config;
-        var error = SaveConfig(requireWrite ? config : Config);
-        if (requireWrite)
-        {
-            if (error is not null) return error;
-            Config = config;
-        }
-
+        Config = change(Config);
+        SaveConfig();
         OnPropertyChanged(nameof(Status));
-        return error;
     }
 
-    private string? SaveConfig(AppConfig config)
+    public async Task FlushConfigAsync()
     {
+        await requiredConfigWrites;
+        await writer.FlushAsync();
+    }
+
+    private void SaveConfig()
+    {
+        if (IsResetting || needsProductionSignOut) return;
+
+        if (configWriteInProgress)
+        {
+            configWriteDeferred = true;
+            return;
+        }
+
+        writer.Write(Config, secretWrites);
+    }
+
+    private async Task<string?> UpdateConfigOnDiskAsync(Func<AppConfig, AppConfig> change)
+    {
+        var previous = requiredConfigWrites;
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        requiredConfigWrites = completed.Task;
+        await previous;
         try
         {
-            if (configNeedsMovingAside)
-            {
-                if (store.MoveAside(DateTimeOffset.Now) is { } moved)
-                {
-                    ConfigLoadFailure = string.Format(CultureInfo.CurrentCulture, Text.ErrorKeptUnreadableFile, ConfigLoadFailure, Path.GetFileName(moved));
-                }
+            if (IsResetting || shuttingDown) return Text.SettingsUnlinking;
+            if (needsProductionSignOut) return Text.ErrorCouldNotRemoveSignIn;
 
-                configNeedsMovingAside = false;
+            var before = Config;
+            var updated = change(before);
+            if (ReferenceEquals(before, updated)) return null;
+
+            configWriteInProgress = true;
+            try
+            {
+                await writer.FlushAsync();
+                await secretWrites;
+                await Task.Run(() => WriteConfig(updated));
+            }
+            catch (Exception error)
+            {
+                return LastError = ConfigWriteFailure(error);
             }
 
-            store.Save(config);
+            Config = ReferenceEquals(before, Config) ? updated : change(Config);
+            OnPropertyChanged(nameof(Status));
             return null;
         }
-        catch (Exception error)
+        finally
         {
-            var message = string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotSaveSettings, error.Message);
-            LastError = message;
-            return message;
+            configWriteInProgress = false;
+            if (configWriteDeferred)
+            {
+                configWriteDeferred = false;
+                SaveConfig();
+            }
+
+            completed.SetResult();
         }
+    }
+
+    private static string ConfigWriteFailure(Exception error) =>
+        string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotSaveSettings, error.Message);
+
+    private void WriteConfig(AppConfig config)
+    {
+        if (configNeedsMovingAside)
+        {
+            if (store.MoveAside(DateTimeOffset.Now) is { } moved)
+            {
+                platform.Post(() => ConfigLoadFailure = string.Format(CultureInfo.CurrentCulture, Text.ErrorKeptUnreadableFile, ConfigLoadFailure, Path.GetFileName(moved)));
+            }
+
+            configNeedsMovingAside = false;
+        }
+
+        store.Save(config);
+        savedServerUrl = config.ServerUrl;
     }
 
     private void RecomputeNextRun()
@@ -602,17 +666,10 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         SessionExpired = true;
         sessionToken = null;
         HasSession = false;
+        LastError = null;
+        _ = ForgetSignInAsync();
         ResetAnnouncements();
         _ = AbandonRetryAsync();
-        try
-        {
-            account.Secrets.Delete(SecretKey.AccessToken);
-            LastError = null;
-        }
-        catch (Exception)
-        {
-            LastError = Text.ErrorCouldNotRemoveSignIn;
-        }
     }
 
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)

@@ -19,16 +19,17 @@ using FutoBackups.ResticWrapper;
 namespace FutoBackups.Linux.Tests;
 
 [Collection(nameof(MainLoop))]
-public sealed class OverviewTests : IDisposable
+public sealed class OverviewTests : IAsyncDisposable
 {
     private readonly string directory = Directory.CreateTempSubdirectory("futo-overview-").FullName;
+    private readonly List<AppModel> models = [];
     private readonly string? temporary = Environment.GetEnvironmentVariable("TMPDIR");
 
     public OverviewTests() => Environment.SetEnvironmentVariable("TMPDIR", directory);
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        Environment.SetEnvironmentVariable("TMPDIR", temporary);
+        await MockModelTeardown.ShutDownAsync(models, temporary);
         Directory.Delete(directory, true);
     }
 
@@ -294,6 +295,7 @@ public sealed class OverviewTests : IDisposable
     public async Task OneCompletionShowsOneToastEvenThoughTheShellAnnouncesItTwice()
     {
         var model = MockServices.Model(new StubPlatform(directory));
+        models.Add(model);
         await model.StartAsync();
         using var shell = new ShellViewModel(model);
         var gate = new CompletionGate();
@@ -325,6 +327,7 @@ public sealed class OverviewTests : IDisposable
     private async Task<OverviewViewModel> OverviewAsync(Schedule schedule)
     {
         var model = MockServices.Model(new StubPlatform(directory));
+        models.Add(model);
         await model.StartAsync();
         model.SetSchedule(schedule);
         return new OverviewViewModel(model, new NoDialogs());

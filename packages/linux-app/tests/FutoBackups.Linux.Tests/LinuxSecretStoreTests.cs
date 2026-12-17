@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using FutoBackups.Core;
 using FutoBackups.Core.State;
+using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Platform.Keyring;
 
 using Tmds.DBus.Protocol;
@@ -168,6 +169,44 @@ public sealed class LinuxSecretStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task DeletingInTheBackgroundLeavesTheCallersThreadFreeAndReplacesThePreparedValue()
+    {
+        var keyring = new GatedSecrets { ["access-token"] = "token" };
+        keyring.Gate.Set();
+        var store = Store(keyring);
+        await store.PrepareAsync([SecretKey.AccessToken]);
+        keyring.DeleteGate.Reset();
+        var caller = Environment.CurrentManagedThreadId;
+
+        var deleting = store.DeleteAsync(SecretKey.AccessToken);
+
+        Assert.True(keyring.DeleteEntered.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.False(deleting.IsCompleted);
+        Assert.NotEqual(caller, keyring.DeleteThread);
+        keyring.DeleteGate.Set();
+        await deleting;
+        Assert.Null(store.Get(SecretKey.AccessToken));
+        Assert.Equal(1, keyring.Reads);
+    }
+
+    [Fact]
+    public async Task ABackgroundDeleteThatFailsLeavesTheKeyringToAnswerTheNextRead()
+    {
+        var keyring = new GatedSecrets { ["access-token"] = "token", WriteFailure = new SecretLockedException() };
+        keyring.Gate.Set();
+        var store = Store(keyring);
+        await store.PrepareAsync([SecretKey.AccessToken]);
+
+        var failure = await Assert.ThrowsAsync<SecretStoreException>(() => store.DeleteAsync(SecretKey.AccessToken));
+        Assert.IsType<SecretLockedException>(failure.InnerException);
+        Assert.Equal(Text.ErrorKeyringLocked, failure.Message);
+        keyring["access-token"] = "changed";
+
+        Assert.Equal("changed", store.Get(SecretKey.AccessToken));
+        Assert.Equal(2, keyring.Reads);
+    }
+
+    [Fact]
     public async Task EndingStartupDropsWhatWasNotRead()
     {
         var keyring = new GatedSecrets { ["access-token"] = "token" };
@@ -209,6 +248,12 @@ public sealed class LinuxSecretStoreTests : IDisposable
 
         public ManualResetEventSlim Entered { get; } = new();
 
+        public ManualResetEventSlim DeleteGate { get; } = new(true);
+
+        public ManualResetEventSlim DeleteEntered { get; } = new();
+
+        public int DeleteThread { get; private set; }
+
         public Exception? Failure { get; init; }
 
         public Exception? WriteFailure { get; init; }
@@ -244,6 +289,13 @@ public sealed class LinuxSecretStoreTests : IDisposable
             return Task.CompletedTask;
         }
 
-        public void Delete(string name) => values.Remove(name);
+        public void Delete(string name)
+        {
+            DeleteThread = Environment.CurrentManagedThreadId;
+            DeleteEntered.Set();
+            DeleteGate.Wait(TimeSpan.FromSeconds(10));
+            if (WriteFailure is not null) throw WriteFailure;
+            values.Remove(name);
+        }
     }
 }

@@ -215,6 +215,21 @@ public sealed class Bindings : IDisposable
 
     public void OnDispose(Action release) => Add(new Unsubscribe(release));
 
+    public void WhileMapped(Gtk.Widget widget, Func<IDisposable> hold)
+    {
+        IDisposable? held = null;
+        void Release()
+        {
+            held?.Dispose();
+            held = null;
+        }
+
+        Signal<Gtk.Widget>(handler => widget.OnMap += handler, handler => widget.OnMap -= handler, (_, _) => held ??= hold());
+        Signal<Gtk.Widget>(handler => widget.OnUnmap += handler, handler => widget.OnUnmap -= handler, (_, _) => Release());
+        if (widget.GetMapped()) held ??= hold();
+        OnDispose(Release);
+    }
+
     public void Add(IDisposable handle)
     {
         if (disposed)
