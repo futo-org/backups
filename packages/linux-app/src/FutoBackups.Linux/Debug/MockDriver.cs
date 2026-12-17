@@ -8,6 +8,7 @@ using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Binding;
 using FutoBackups.Linux.Pages.Flow;
 using FutoBackups.Linux.Platform.Keyring;
+using FutoBackups.Linux.Widgets;
 using FutoBackups.Presentation.Mock;
 using FutoBackups.Presentation.ViewModels;
 
@@ -211,6 +212,11 @@ public sealed partial class MockDriver : IDisposable
                     _ => new Completion(Text.RunBackupComplete, Text.StatusNoChanges, tint),
                 };
                 break;
+            case "toast":
+                var toast = Toaster.Plain(Text.CommonCopied);
+                toast.SetTimeout(10);
+                Toaster.Add(window.Toasts, toast);
+                break;
             case "startup-failure":
                 model.ConfigLoadFailure = string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotLoadSettings, Text.ErrorConfigFileEmpty);
                 break;
@@ -294,6 +300,15 @@ public sealed partial class MockDriver : IDisposable
                 break;
             case "report":
                 Report(argument);
+                break;
+            case "support-mode":
+                model.SetSupportMode(argument == "off" ? 0 : 3, argument == "share", false);
+                break;
+            case "text-report":
+                ReportSecondaryText(argument);
+                break;
+            case "text-hidden":
+                HideReportedText(argument == "yes");
                 break;
             case "crash-signal":
                 throw new InvalidOperationException("A mock failure in a signal handler");

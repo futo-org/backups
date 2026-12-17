@@ -41,7 +41,7 @@ public sealed class ErrorCard : IDisposable
 
             if (!root.GetChildRevealed() || text == announced) return;
             announced = text;
-            A11y.Announce(message, Text.ErrorSomethingWentWrong + " " + text, Gtk.AccessibleAnnouncementPriority.Medium);
+            A11y.Announce(toasts(), Text.ErrorSomethingWentWrong + " " + text, Gtk.AccessibleAnnouncementPriority.Medium);
         }
 
         bindings.Notify(root, "child-revealed", () =>

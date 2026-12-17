@@ -136,4 +136,25 @@ public sealed class HistoryTests
             window.Destroy();
         }
     }
+
+    [Fact]
+    public void ARunLoggedOnlyOnThisComputerOffersItsLogButClaimsNoSupportCode()
+    {
+        var log = Path.GetTempFileName();
+        try
+        {
+            var local = new RunItem(Text.RunBackupComplete, "Today at 14:30", StatusIcon.Check, false, log, null);
+            var shared = local with { SupportCode = "7f3c2a9e" };
+            var gone = shared with { SupportLog = log + ".gone" };
+
+            Assert.True(local.HasSupportLog);
+            Assert.Null(RunRow.SupportCode(local));
+            Assert.Equal("Support code: 7f3c2a9e", RunRow.SupportCode(shared));
+            Assert.Null(RunRow.SupportCode(gone));
+        }
+        finally
+        {
+            File.Delete(log);
+        }
+    }
 }

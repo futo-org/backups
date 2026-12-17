@@ -37,6 +37,7 @@ public sealed class LinuxApp : IDisposable
     private StartupCrashWindow? crash;
     private Actions? actions;
     private MockDriver? driver;
+    private TextContrast? contrast;
     private uint scheduler;
     private bool confirmingQuit;
     private bool quitting;
@@ -171,6 +172,7 @@ public sealed class LinuxApp : IDisposable
         driver?.Dispose();
         window?.Dispose();
         crash?.Dispose();
+        contrast?.Dispose();
     }
 
     private static void RegisterResources()
@@ -235,6 +237,7 @@ public sealed class LinuxApp : IDisposable
         Bindings.MainThreadId = Environment.CurrentManagedThreadId;
         Gtk.Window.SetDefaultIconName(Id);
         AppIcons.Register();
+        contrast = TextContrast.Raise();
         platform = new LinuxPlatform(main, application, host, () => services?.Status.StatusTitle ?? Text.CommonAppName, directories, DBusConnection.System, DBusConnection.Session);
         LinuxSecretStore? secrets = null;
         AppModel model;

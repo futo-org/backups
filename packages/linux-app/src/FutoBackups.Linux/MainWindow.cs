@@ -45,6 +45,7 @@ public sealed class MainWindow : IDisposable
     private readonly Adw.Banner updateBanner;
     private readonly Adw.Banner refusalBanner;
     private readonly CompletionGate completion = new();
+    private readonly StatusAnnouncer announcer = new();
     private readonly FlowView flow;
     private readonly StartupFailureCard mainFailureCard;
     private readonly ErrorCard errorCard;
@@ -54,6 +55,7 @@ public sealed class MainWindow : IDisposable
     private bool? showingFlow;
     private bool compactHeader;
     private Adw.Toast? completionToast;
+    private bool settlingStatus;
     private SignInDialog? signIn;
     private EnterKeyDialog? enterKey;
 
@@ -189,6 +191,7 @@ public sealed class MainWindow : IDisposable
         });
 
         bindings.On(services.Status, [nameof(StatusViewModel.ShowsCancelAction), nameof(StatusViewModel.CancelActionLabel)], UpdatePrimaryAction);
+        bindings.On(services.Status, nameof(StatusViewModel.StatusTitle), SettleStatusSoon);
         bindings.On(services.Shell, nameof(ShellViewModel.ShowsFlowPage), ShowsFlowPageChanged);
         bindings.On(services.Shell, [nameof(ShellViewModel.IsCompletionOpen), nameof(ShellViewModel.CompletionTitle), nameof(ShellViewModel.CompletionMessage), nameof(ShellViewModel.CompletionTint)], CompletionChanged);
         bindings.On(services.Model, nameof(services.Model.Config), RefreshBanners);
@@ -273,6 +276,10 @@ public sealed class MainWindow : IDisposable
         var box = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
         box.Append(image);
         box.Append(label);
+        var row = Gtk.ListBoxRow.New();
+        row.SetName(tag);
+        row.SetChild(box);
+        A11y.Label(row, title);
         if (tag == Overview)
         {
             var progress = Gtk.Label.New(null);
@@ -281,12 +288,14 @@ public sealed class MainWindow : IDisposable
             bindings.Text(progress, services.Status, nameof(StatusViewModel.SidebarProgress), () => services.Status.SidebarProgress);
             bindings.Visible(progress, services.Status, nameof(StatusViewModel.HasSidebarProgress), () => services.Status.HasSidebarProgress);
             box.Append(progress);
+            var attention = LinuxIcons.Image(LinuxIcons.NeedsAttention);
+            attention.AddCssClass("warning");
+            A11y.Hidden(attention);
+            bindings.Visible(attention, services.Status, nameof(StatusViewModel.NeedsAttention), () => AttentionMark.Of(services.Status).Shown);
+            box.Append(attention);
+            bindings.On(services.Status, [nameof(StatusViewModel.NeedsAttention), nameof(StatusViewModel.StatusTitle), nameof(StatusViewModel.SidebarProgress)], () => A11y.Description(row, AttentionMark.Of(services.Status).RowDescription));
         }
 
-        var row = Gtk.ListBoxRow.New();
-        row.SetName(tag);
-        row.SetChild(box);
-        A11y.Label(row, title);
         return row;
     }
 
@@ -608,7 +617,7 @@ public sealed class MainWindow : IDisposable
         var serious = shell.CompletionTint is StatusTint.Caution or StatusTint.Critical;
         var toast = Toaster.Plain(shell.CompletionTitle);
         toast.SetTimeout(serious ? 10u : 5u);
-        toast.SetPriority(serious ? Adw.ToastPriority.High : Adw.ToastPriority.Normal);
+        toast.SetPriority(Adw.ToastPriority.High);
         toast.OnDismissed += (_, _) =>
         {
             if (completionToast != toast) return;
@@ -618,6 +627,24 @@ public sealed class MainWindow : IDisposable
         };
         completionToast = toast;
         Toaster.Add(toasts, toast);
-        A11y.Announce(toasts, shell.CompletionTitle + ". " + shell.CompletionMessage, Gtk.AccessibleAnnouncementPriority.Medium);
+        A11y.Announce(toasts, StatusAnnouncer.CompletionAnnouncement(shell.CompletionTitle, shell.CompletionMessage, Versions.Adw(6)), Gtk.AccessibleAnnouncementPriority.Medium);
+        announcer.CompletionShown(shell.CompletionTitle);
+        SettleStatusSoon();
+    }
+
+    private void SettleStatusSoon()
+    {
+        if (settlingStatus) return;
+        settlingStatus = true;
+        GLib.Functions.IdleAdd(GLib.Constants.PRIORITY_DEFAULT, Guard.Source(() =>
+        {
+            settlingStatus = false;
+            if (announcer.Settle(services.Status.StatusTitle, ShowsMain) is { } title)
+            {
+                A11y.Announce(toasts, title, Gtk.AccessibleAnnouncementPriority.Medium);
+            }
+
+            return false;
+        }));
     }
 }

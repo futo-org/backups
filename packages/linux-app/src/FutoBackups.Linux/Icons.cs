@@ -21,6 +21,7 @@ public static class LinuxIcons
     public static readonly string[] Done = ["object-select-symbolic"];
     public static readonly string[] Error = ["dialog-error-symbolic"];
     public static readonly string[] Warning = ["dialog-warning-symbolic"];
+    public static readonly string[] NeedsAttention = ["dialog-warning-symbolic"];
     public static readonly string[] Info = ["dialog-information-symbolic"];
     public static readonly string[] Next = ["go-next-symbolic"];
     public static readonly string[] Back = ["go-previous-symbolic"];
@@ -75,7 +76,7 @@ public static class LinuxIcons
     public static IReadOnlyList<string[]> All =>
     [
         .. Enum.GetValues<StatusIcon>().Select(StatusNames),
-        BundleEssentials, BundleEssentialsAndMedia, BundleEverything, Add, Remove, Copy, Save, Print, Done, Error, Warning, Info, Next, Back, Expanded, Collapsed,
+        BundleEssentials, BundleEssentialsAndMedia, BundleEverything, Add, Remove, Copy, Save, Print, Done, Error, Warning, NeedsAttention, Info, Next, Back, Expanded, Collapsed,
         PauseSchedule, Resume, NextBackupTile, ProtectedTile, SnapshotsTile, Schedule, FailureNotifications, TelemetryCollects, TelemetryNever, Computer, NetworkFolder,
         LockCause, PermissionCause, ChangedCause, Refresh, Search, Undo, OpenFolder, SidebarOverview, SidebarFolders, SidebarHistory, SidebarSettings, PrimaryMenu, Dismiss, File, AddFolders, Folder,
         ReadFromSnapshot, ReadLive, NotBackedUp, SnapshotSource, SkippedSource, LearnMore,

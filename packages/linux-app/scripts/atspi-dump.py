@@ -56,13 +56,14 @@ def inline_link_text(node, role):
 
 
 TEXT_INPUTS = {getattr(Atspi.Role, name) for name in ("TEXT", "ENTRY", "PASSWORD_TEXT") if hasattr(Atspi.Role, name)}
+DESCRIBED = TEXT_INPUTS | {Atspi.Role.LABEL, Atspi.Role.LIST_ITEM}
 
 
 def input_detail(node, role):
-    if role not in TEXT_INPUTS and role != Atspi.Role.LABEL:
+    if role not in DESCRIBED:
         return ""
     detail = ""
-    if node.get_state_set().contains(Atspi.StateType.INVALID_ENTRY):
+    if role in TEXT_INPUTS and node.get_state_set().contains(Atspi.StateType.INVALID_ENTRY):
         detail += " [invalid]"
     if role == Atspi.Role.LABEL and node.get_state_set().contains(Atspi.StateType.FOCUSED):
         detail += " [focused]"

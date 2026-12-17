@@ -17,6 +17,8 @@ public static class RunRow
         _ => "dim-label",
     };
 
+    public static string? SupportCode(RunItem run) => run.HasSupportLog && run.HasSupportCode ? run.SupportCodeText : null;
+
     public static Gtk.ListBoxRow Create(RunItem run, HistoryViewModel history, Bindings bindings)
     {
         Gtk.Widget prefix;
@@ -54,14 +56,21 @@ public static class RunRow
             var save = Gtk.Button.NewWithLabel(Text.HistorySaveSupportLog);
             save.AddCssClass("flat");
             bindings.Command(save, history.SaveSupportLogCommand, () => run.SupportLog);
-            var code = Gtk.Label.New(run.SupportCodeText);
-            code.AddCssClass("dim-label");
-            code.AddCssClass("caption");
-            code.SetSelectable(true);
-            code.SetVisible(run.HasSupportCode);
             var support = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
             support.Append(save);
-            support.Append(code);
+            if (SupportCode(run) is { } supportCode)
+            {
+                var code = Gtk.Label.New(supportCode);
+                code.AddCssClass("dim-label");
+                code.AddCssClass("caption");
+                code.SetSelectable(true);
+                code.SetWrap(true);
+                code.SetWrapMode(Pango.WrapMode.WordChar);
+                code.SetXalign(0);
+                save.SetValign(Gtk.Align.Center);
+                support.Append(code);
+            }
+
             text.Append(support);
         }
 

@@ -23,6 +23,7 @@ public sealed class OverviewPage : IPage
     private readonly UploadSpeedChart chart;
     private readonly TimeEntry time;
     private readonly Gtk.Box statusInner;
+    private readonly Gtk.Box attention;
     private readonly Gtk.Box statusActions;
     private readonly Gtk.Box speedInner;
     private readonly Gtk.Box speedLeft;
@@ -40,6 +41,7 @@ public sealed class OverviewPage : IPage
         time = new TimeEntry(Text.OverviewTime, ScheduleMinuteStep, () => ViewModel.ScheduleTime, value => ViewModel.ScheduleTime = value, ViewModel, nameof(OverviewViewModel.ScheduleTime));
         time.Root.SetName(TimeButtonName);
         statusInner = Gtk.Box.New(Gtk.Orientation.Horizontal, 24);
+        attention = Gtk.Box.New(Gtk.Orientation.Horizontal, 6);
         statusActions = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
         speedInner = Gtk.Box.NewWithProperties([A11y.Role(Gtk.AccessibleRole.Group)]);
         speedLeft = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
@@ -79,6 +81,7 @@ public sealed class OverviewPage : IPage
             narrow.AddSetter(label, "justify", Enum("GtkJustification", (int)Gtk.Justification.Center));
         }
 
+        narrow.AddSetter(attention, "halign", Enum("GtkAlign", (int)Gtk.Align.Center));
         narrow.AddSetter(statusActions, "halign", Enum("GtkAlign", (int)Gtk.Align.Center));
         narrow.AddSetter(statusActions, "orientation", Enum("GtkOrientation", (int)Gtk.Orientation.Vertical));
         narrow.AddSetter(speedInner, "orientation", Enum("GtkOrientation", (int)Gtk.Orientation.Vertical));
@@ -189,17 +192,7 @@ public sealed class OverviewPage : IPage
         var title = StatusLabel();
         title.AddCssClass("title-2");
         title.SetWrapMode(Pango.WrapMode.WordChar);
-        var announced = false;
-        bindings.On(status, nameof(StatusViewModel.StatusTitle), () =>
-        {
-            title.SetText(status.StatusTitle);
-            if (announced)
-            {
-                A11y.Announce(title, status.StatusTitle, Gtk.AccessibleAnnouncementPriority.Medium);
-            }
-
-            announced = true;
-        });
+        bindings.Text(title, status, nameof(StatusViewModel.StatusTitle), () => status.StatusTitle);
 
         var subtitle = StatusLabel();
         subtitle.AddCssClass("dim-label");
@@ -224,6 +217,12 @@ public sealed class OverviewPage : IPage
             A11y.Description(subtitle, absolute);
         });
 
+        var result = StatusLabel();
+        result.AddCssClass("caption");
+        result.AddCssClass("dim-label");
+        bindings.Text(result, ViewModel, nameof(OverviewViewModel.LastResultDetail), () => ViewModel.LastResultDetail);
+        bindings.Visible(result, ViewModel, nameof(OverviewViewModel.HasLastResultDetail), () => ViewModel.HasLastResultDetail);
+
         var busyHint = StatusLabel(Text.OverviewContinuesInBackground);
         busyHint.AddCssClass("caption");
         busyHint.AddCssClass("dim-label");
@@ -247,9 +246,11 @@ public sealed class OverviewPage : IPage
         var text = Gtk.Box.New(Gtk.Orientation.Vertical, 4);
         text.SetValign(Gtk.Align.Center);
         text.SetHexpand(true);
+        text.Append(AttentionCaption());
         text.Append(title);
         text.Append(subtitle);
         text.Append(absoluteTime);
+        text.Append(result);
         text.Append(busyHint);
         text.Append(statusActions);
 
@@ -264,6 +265,17 @@ public sealed class OverviewPage : IPage
         card.AddCssClass("card");
         card.Append(statusInner);
         return card;
+    }
+
+    private Gtk.Box AttentionCaption()
+    {
+        var label = StatusLabel(Text.StatusNeedsAttention);
+        label.AddCssClass("caption-heading");
+        attention.SetHalign(Gtk.Align.Start);
+        attention.Append(Decoration(LinuxIcons.NeedsAttention, "warning", 16));
+        attention.Append(label);
+        bindings.Visible(attention, status, nameof(StatusViewModel.NeedsAttention), () => AttentionMark.Of(status).Shown);
+        return attention;
     }
 
     private void ShowStatusActionsWhenAnyIs()

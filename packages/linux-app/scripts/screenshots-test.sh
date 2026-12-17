@@ -55,6 +55,36 @@ expect_warning early.log
 expect_clean allowed.log
 expect_warning last.log
 
+label() {
+  /usr/bin/python3 - "$logs/$1" "$2" "$3" <<'EOF'
+import sys
+
+path, glyph, under = sys.argv[1], bytes.fromhex(sys.argv[2]), bytes.fromhex(sys.argv[3])
+white, black = b"\xff\xff\xff", b"\x00\x00\x00"
+for name, text in (("shown", glyph), ("hidden", under)):
+    rows = [black + white * 4 + text * 4 + white * 3 for _ in range(6)]
+    with open(f"{path}-{name}.ppm", "wb") as image:
+        image.write(b"P6\n12 6\n255\n" + b"".join(rows))
+with open(f"{path}.txt", "w", encoding="utf-8") as report:
+    report.write("0 0 12 6 dim-label sample\n")
+EOF
+}
+
+expect_contrast() {
+  local status=0
+  label "$1" "$2" "$4"
+  /usr/bin/python3 "$here/contrast.py" "$logs/$1-shown.ppm" "$logs/$1-hidden.ppm" "$logs/$1.txt" >/dev/null 2>&1 || status=$?
+  if { [ "$3" = pass ] && [ "$status" -ne 0 ]; } || { [ "$3" = fail ] && [ "$status" -eq 0 ]; }; then
+    echo "FAIL $1: the contrast check did not $3" >&2
+    failed=1
+  else
+    echo "ok   $1"
+  fi
+}
+
+expect_contrast grey-beside-a-black-edge a0a0a0 fail ffffff
+expect_contrast dark-grey 595959 pass ffffff
+expect_contrast black-on-charcoal-inside-white-padding 000000 fail 333333
 source "$here/screenshots.sh"
 
 launch_checks() (

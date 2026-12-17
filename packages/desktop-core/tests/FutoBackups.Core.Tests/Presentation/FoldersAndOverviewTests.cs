@@ -319,6 +319,51 @@ public class FoldersAndOverviewTests
         Assert.Equal(["warnings 2", "cloud-only 4"], dialogs.Shown);
     }
 
+    [Fact]
+    public async Task TheSummaryOfTheLastBackupStaysOnTheOverviewUntilTheNextRun()
+    {
+        var world = new AppWorld();
+        var next = new TaskCompletionSource<RunRecord>();
+        world.Engine.Backup = _ => Task.FromResult(new RunRecord { Status = BackupStatus.Complete, FilesProcessed = 12, BytesProcessed = 5000, FilesNew = 3, DataAdded = 1200 });
+        var model = await world.SignedInAsync();
+        using var overview = new OverviewViewModel(model, dialogs);
+        var changed = new List<string?>();
+        overview.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+        model.BackUpNow();
+        await Task.Yield();
+
+        Assert.Equal("12 items · 5 KB · 3 new files · 1 KB added", overview.LastResultDetail);
+        Assert.True(overview.HasLastResultDetail);
+        Assert.Contains(nameof(OverviewViewModel.LastResultDetail), changed);
+
+        world.Engine.Backup = _ => next.Task;
+        model.BackUpNow();
+
+        Assert.Equal(string.Empty, overview.LastResultDetail);
+        Assert.False(overview.HasLastResultDetail);
+
+        next.SetResult(new RunRecord { Status = BackupStatus.Failed, Message = "connect failed" });
+        await Task.Yield();
+
+        Assert.Null(model.Activity);
+        Assert.Equal(string.Empty, overview.LastResultDetail);
+    }
+
+    [Theory]
+    [InlineData(BackupStatus.Warn, "7 items")]
+    [InlineData(BackupStatus.Cancelled, "")]
+    [InlineData(BackupStatus.Incomplete, "")]
+    [InlineData(BackupStatus.Failed, "")]
+    public async Task OnlyABackupThatFinishedShowsItsSummary(BackupStatus status, string detail)
+    {
+        var model = await new AppWorld().SignedInAsync();
+        model.UpdateConfig(config => config with { LastRun = new RunRecord { Status = status, FilesProcessed = 7 } });
+        using var overview = new OverviewViewModel(model, dialogs);
+
+        Assert.Equal(detail, overview.LastResultDetail);
+    }
+
     [Theory]
     [InlineData("windows", @"C:\Users\Sam\Pictures", "/C/Users/Sam/Pictures", @"C:\Users\Sam\Pictures")]
     [InlineData("unix", "/home/sam/Pictures", "/home/sam/Pictures", "/home/sam/Pictures")]
