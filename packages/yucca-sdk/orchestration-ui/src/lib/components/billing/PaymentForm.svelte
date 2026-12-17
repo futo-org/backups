@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Alert, Button, Stack, Text } from "@immich/ui";
+  import { Alert, Button, Stack, Text, type Shape } from "@immich/ui";
   import { handleError } from "$lib/utils/handle-error";
   import {
     loadStripe,
@@ -22,6 +22,7 @@
       finish: () => Promise<{ status: string }>;
     }>;
     onPaid: () => Promise<void>;
+    buttonShape?: Shape;
     fallback: Snippet;
   };
 
@@ -35,6 +36,7 @@
     note,
     onCard,
     onPaid,
+    buttonShape,
     fallback,
   }: Props = $props();
 
@@ -226,7 +228,7 @@
       <div>
         <Button
           type="submit"
-         
+          shape={buttonShape}
           loading={busy || !elements}
           disabled={isOtherCountry}>{submitLabel}</Button
         >

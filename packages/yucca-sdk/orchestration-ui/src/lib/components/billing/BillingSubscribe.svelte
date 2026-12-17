@@ -20,6 +20,7 @@
     Select,
     Stack,
     Text,
+    type Shape,
   } from "@immich/ui";
   import { untrack, type Snippet } from "svelte";
   import { t } from "svelte-i18n-lingui";
@@ -37,6 +38,7 @@
     ) => Promise<BillingPaymentDto>;
     onRedirect: (url: string) => void;
     onPaid: () => Promise<void>;
+    buttonShape?: Shape;
     fallback: Snippet;
   };
 
@@ -49,6 +51,7 @@
     confirmSubscription,
     onRedirect,
     onPaid,
+    buttonShape,
     fallback,
   }: Props = $props();
 
@@ -167,7 +170,7 @@
         />
       {:else if !payment}
         <div>
-          <Button type="submit" loading={isStarting}
+          <Button type="submit" shape={buttonShape} loading={isStarting}
             >{$t`Continue to payment`}</Button
           >
         </div>
@@ -190,6 +193,7 @@
         note={$t`You pay nothing today. Each month you pay for the storage you used.`}
         {onCard}
         onPaid={onSubscribed}
+        {buttonShape}
         {fallback}
       />
     {/key}
