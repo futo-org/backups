@@ -4296,6 +4296,10 @@ msgstr ""
 msgid "Unable to update your email preferences."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+msgid "Unit"
+msgstr ""
+
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "Unlink account"
 msgstr ""

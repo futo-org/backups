@@ -4296,6 +4296,10 @@ msgstr "Unable to send the invite."
 msgid "Unable to update your email preferences."
 msgstr "Unable to update your email preferences."
 
+#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+msgid "Unit"
+msgstr "Unit"
+
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "Unlink account"
 msgstr "Unlink account"
