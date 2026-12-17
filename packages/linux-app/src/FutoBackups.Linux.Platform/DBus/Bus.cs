@@ -5,9 +5,17 @@ namespace FutoBackups.Linux.Platform.DBus;
 internal static class Bus
 {
     public const string PropertiesInterface = "org.freedesktop.DBus.Properties";
+    public const string DaemonName = "org.freedesktop.DBus";
+    public const string DaemonPath = "/org/freedesktop/DBus";
 
     public static Task<VariantValue> GetPropertyAsync(DBusConnection connection, string destination, string path, string @interface, string property) =>
         connection.CallMethodAsync(PropertyGet(connection, destination, path, @interface, property), static (message, _) => message.GetBodyReader().ReadVariantValue(), null);
+
+    public static Task<bool> NameHasOwnerAsync(DBusConnection connection, string name) =>
+        CallDaemonAsync(connection, "NameHasOwner", name, static (message, _) => message.GetBodyReader().ReadBool());
+
+    public static Task<T> CallDaemonAsync<T>(DBusConnection connection, string member, string name, MessageValueReader<T> reader) =>
+        connection.CallMethodAsync(DaemonCall(connection, member, name), reader, null);
 
     public static ValueTask<IDisposable> WatchPropertiesAsync(DBusConnection connection, string destination, string path, string @interface, Action changed) =>
         connection.WatchPropertiesChangedAsync(
@@ -50,6 +58,14 @@ internal static class Bus
         writer.WriteMethodCallHeader(destination: destination, path: path, @interface: PropertiesInterface, member: "Get", signature: "ss", flags: MessageFlags.None);
         writer.WriteString(@interface);
         writer.WriteString(property);
+        return writer.CreateMessage();
+    }
+
+    private static MessageBuffer DaemonCall(DBusConnection connection, string member, string name)
+    {
+        using var writer = connection.GetMessageWriter();
+        writer.WriteMethodCallHeader(destination: DaemonName, path: DaemonPath, @interface: DaemonName, member: member, signature: "s", flags: MessageFlags.None);
+        writer.WriteString(name);
         return writer.CreateMessage();
     }
 }
