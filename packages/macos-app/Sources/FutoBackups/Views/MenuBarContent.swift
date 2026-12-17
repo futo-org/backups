@@ -97,19 +97,43 @@ enum MenuBarBadge {
   case restoring
   case alert
 
-  var systemName: String? {
+  func glyph(in disc: CGRect) -> (stroke: Path, fill: Path)? {
+    let center = CGPoint(x: disc.midX, y: disc.midY)
+    let unit = disc.width
+    var stroke = Path()
+    var fill = Path()
     switch self {
-    case .idle: nil
-    case .running: "arrow.clockwise"
-    case .restoring: "arrow.down"
-    case .alert: "exclamationmark"
+    case .idle:
+      return nil
+    case .alert:
+      stroke.move(to: CGPoint(x: center.x, y: center.y - unit * 0.22))
+      stroke.addLine(to: CGPoint(x: center.x, y: center.y + unit * 0.05))
+      fill.addEllipse(
+        in: CGRect(x: center.x - unit * 0.08, y: center.y + unit * 0.15, width: unit * 0.16, height: unit * 0.16))
+    case .running:
+      stroke.addPath(Self.arrow(center: center, unit: unit, direction: -1))
+    case .restoring:
+      stroke.addPath(Self.arrow(center: center, unit: unit, direction: 1))
     }
+    return (stroke, fill)
+  }
+
+  private static func arrow(center: CGPoint, unit: CGFloat, direction: CGFloat) -> Path {
+    var path = Path()
+    let tip = CGPoint(x: center.x, y: center.y + direction * unit * 0.22)
+    path.move(to: CGPoint(x: center.x, y: center.y - direction * unit * 0.24))
+    path.addLine(to: tip)
+    path.move(to: CGPoint(x: center.x - unit * 0.2, y: tip.y - direction * unit * 0.2))
+    path.addLine(to: tip)
+    path.addLine(to: CGPoint(x: center.x + unit * 0.2, y: tip.y - direction * unit * 0.2))
+    return path
   }
 }
 
 @MainActor
 enum MenuBarIcon {
   private static let height: CGFloat = 16
+  private static let disc: CGFloat = 10
   private static var images: [MenuBarBadge: NSImage] = [:]
 
   static func image(_ badge: MenuBarBadge) -> NSImage {
@@ -124,27 +148,26 @@ enum MenuBarIcon {
     let scale = height / bounds.height
     let mark = EmberMark.whole.applying(
       CGAffineTransform(scaleX: scale, y: scale).translatedBy(x: -bounds.minX, y: -bounds.minY))
-    let symbol = badge.systemName.flatMap {
-      NSImage(systemSymbolName: $0, accessibilityDescription: nil)?
-        .withSymbolConfiguration(.init(pointSize: height * 0.4, weight: .black))
-    }
-    let image = NSImage(size: NSSize(width: ceil(bounds.width * scale), height: height), flipped: true) { rect in
+    let size = NSSize(width: ceil(bounds.width * scale), height: height)
+    let discRect = CGRect(x: size.width - disc, y: height - disc, width: disc, height: disc)
+    let glyph = badge.glyph(in: discRect)
+    let image = NSImage(size: size, flipped: true) { _ in
       guard let context = NSGraphicsContext.current?.cgContext else { return false }
       context.addPath(mark.cgPath)
       context.fillPath()
-      if let symbol {
-        let disc = CGRect(
-          x: rect.maxX - height * 0.62, y: rect.maxY - height * 0.62, width: height * 0.62, height: height * 0.62)
-        context.setBlendMode(.clear)
-        context.fillEllipse(in: disc.insetBy(dx: -1.5, dy: -1.5))
-        context.setBlendMode(.normal)
-        context.fillEllipse(in: disc)
-        let glyph = CGRect(
-          x: disc.midX - symbol.size.width / 2, y: disc.midY - symbol.size.height / 2,
-          width: symbol.size.width, height: symbol.size.height)
-        symbol.draw(
-          in: glyph, from: .zero, operation: .destinationOut, fraction: 1, respectFlipped: true, hints: nil)
-      }
+      guard let glyph else { return true }
+      context.setBlendMode(.clear)
+      context.fillEllipse(in: discRect.insetBy(dx: -1.5, dy: -1.5))
+      context.setBlendMode(.normal)
+      context.fillEllipse(in: discRect)
+      context.setBlendMode(.clear)
+      context.setLineWidth(disc * 0.15)
+      context.setLineCap(.round)
+      context.setLineJoin(.round)
+      context.addPath(glyph.stroke.cgPath)
+      context.strokePath()
+      context.addPath(glyph.fill.cgPath)
+      context.fillPath()
       return true
     }
     image.isTemplate = true
