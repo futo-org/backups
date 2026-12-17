@@ -16,7 +16,10 @@ import {
 } from '$lib/fetch-client';
 import { getProvider, type YuccaBilling } from '$lib/providers';
 import { queryClient } from '$lib/query-client';
-import { isBillingUnavailable } from '$lib/services/billing.service';
+import {
+  billingKeys,
+  isBillingUnavailable,
+} from '$lib/services/billing.service';
 import { invalidateFeatures } from '$lib/services/feature.service.svelte';
 import { onboardingKeys } from '$lib/services/onboarding.service';
 import { repositoryKeys } from '$lib/services/repository.service';
@@ -98,6 +101,7 @@ export const useBackendEventHandler = () => {
       );
       void queryClient.invalidateQueries({ queryKey: backendKeys.usage });
       void queryClient.invalidateQueries({ queryKey: backendKeys.billing });
+      void queryClient.invalidateQueries({ queryKey: billingKeys.all });
       void queryClient.invalidateQueries({ queryKey: repositoryKeys.all });
       void invalidateFeatures();
     },
@@ -107,6 +111,9 @@ export const useBackendEventHandler = () => {
         (data: BackendDto[] | undefined) =>
           data?.filter((entry) => entry.id !== event.data.backendId),
       );
+      void queryClient.invalidateQueries({ queryKey: backendKeys.usage });
+      void queryClient.invalidateQueries({ queryKey: backendKeys.billing });
+      void queryClient.invalidateQueries({ queryKey: billingKeys.all });
       void invalidateFeatures();
     },
   };
@@ -136,6 +143,7 @@ export const useDeleteBackend = () =>
           }),
           queryClient.invalidateQueries({ queryKey: backendKeys.usage }),
           queryClient.invalidateQueries({ queryKey: backendKeys.billing }),
+          queryClient.invalidateQueries({ queryKey: billingKeys.all }),
           queryClient.invalidateQueries({ queryKey: repositoryKeys.all }),
           queryClient.invalidateQueries({ queryKey: scheduleKeys.all }),
           invalidateFeatures(),

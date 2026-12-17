@@ -9,8 +9,10 @@ import {
   futoBackupsStartPaymentMethod,
   type BillingDto,
 } from '$lib/fetch-client';
+import { SocketEvent } from '$lib/events';
 import { configureYucca } from '$lib/providers';
 import { queryClient } from '$lib/query-client';
+import { useBackendEventHandler } from '$lib/services/backend.service';
 import { setLocale } from '@immich/ui';
 import { loadStripe } from '@stripe/stripe-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -418,6 +420,49 @@ it('leaves billing out when no FUTO Backups account is connected', async () => {
   await render(SettingsBilling);
 
   await vi.waitFor(() => expect(futoBackupsGetBilling).toHaveBeenCalled());
+  await expect
+    .element(page.getByRole('button', { name: /^Billing/ }))
+    .not.toBeInTheDocument();
+});
+
+it('shows billing once an account is linked, without reopening settings', async () => {
+  vi.mocked(futoBackupsGetBilling).mockRejectedValue(
+    Object.assign(new Error('Not Found'), { status: 404 }),
+  );
+  await render(SettingsBilling);
+  await vi.waitFor(() => expect(futoBackupsGetBilling).toHaveBeenCalled());
+
+  vi.mocked(futoBackupsGetBilling).mockResolvedValue(billing());
+  useBackendEventHandler().onBackendCreate(
+    new SocketEvent('BackendCreate', {
+      backend: {
+        id: 'cloud',
+        type: 'yucca',
+        description: 'FUTO Backups',
+        isOnline: true,
+        webUrl,
+      },
+    }),
+  );
+
+  await expect
+    .element(page.getByRole('button', { name: /^Billing/ }))
+    .toBeVisible();
+});
+
+it('hides billing once the account is unlinked', async () => {
+  await open(billing());
+  await expect
+    .element(page.getByRole('textbox', { name: 'Estimated so far' }))
+    .toBeVisible();
+
+  vi.mocked(futoBackupsGetBilling).mockRejectedValue(
+    Object.assign(new Error('Not Found'), { status: 404 }),
+  );
+  useBackendEventHandler().onBackendDelete(
+    new SocketEvent('BackendDelete', { backendId: 'cloud' }),
+  );
+
   await expect
     .element(page.getByRole('button', { name: /^Billing/ }))
     .not.toBeInTheDocument();
