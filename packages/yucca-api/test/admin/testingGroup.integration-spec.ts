@@ -74,7 +74,13 @@ describe('TestingGroupController (e2e)', () => {
       const group = await createGroup({ name: 'Beta testers', stage: 'beta' });
 
       expect(group).toEqual(
-        expect.objectContaining({ name: 'Beta testers', stage: 'beta', flags: [], grantedFlags: [], memberCount: 0 }),
+        expect.objectContaining({
+          name: 'Beta testers',
+          stage: 'beta',
+          flags: [],
+          grantedFlags: ['families', 'billing'],
+          memberCount: 0,
+        }),
       );
     });
 
