@@ -24,6 +24,11 @@ export const formatMoney = (minorUnits: number, currency: string) => {
   return format.format(minorUnits / 10 ** maximumFractionDigits);
 };
 
+export const formatCountry = (code: string) =>
+  new Intl.DisplayNames(getLocale(), { type: 'region', fallback: 'code' }).of(
+    code,
+  ) ?? code;
+
 const MAX_DURATION_UNITS = 3;
 
 const SECOND = 1000;

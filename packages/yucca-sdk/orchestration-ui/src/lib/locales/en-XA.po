@@ -742,7 +742,7 @@ msgstr ""
 msgid "Billing"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Billing country"
 msgstr ""
 
@@ -1056,7 +1056,7 @@ msgstr ""
 #~ msgid "Continue to login"
 #~ msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Continue to payment"
 msgstr ""
 
@@ -1375,8 +1375,8 @@ msgstr ""
 msgid "Edit {name}"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
 #: ../../web/src/routes/dashboard/family/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Email"
 msgstr ""
 
@@ -1803,7 +1803,7 @@ msgstr ""
 #~ msgid "FUTO Backups already creates the same database backups as Immich."
 #~ msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "FUTO Backups cannot take payments from {0} yet."
 msgstr ""
 
@@ -2794,7 +2794,7 @@ msgstr ""
 msgid "Paused schedule \"{name}\""
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingNewCard.svelte
 msgid "Pay and save card"
 msgstr ""
 
@@ -2875,7 +2875,7 @@ msgstr ""
 msgid "Print"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Privacy"
 msgstr ""
 
@@ -2968,7 +2968,7 @@ msgstr ""
 msgid "Recovery key does not match. Check you entered it exactly as saved."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PaymentForm.svelte
+#: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "Reload page"
 msgstr ""
 
@@ -3417,7 +3417,7 @@ msgstr ""
 msgid "Select {name}"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Select a country"
 msgstr ""
 
@@ -3450,7 +3450,7 @@ msgstr ""
 msgid "Select new service"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Select the country of your billing address"
 msgstr ""
 
@@ -3565,7 +3565,7 @@ msgstr ""
 msgid "Snapshots for {name}"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Sold through Link, by Stripe, which adds any sales tax or VAT due in your country. You can pay in your currency."
 msgstr ""
 
@@ -3578,6 +3578,7 @@ msgid "Something went wrong"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Something went wrong. Try again in a few minutes."
 msgstr ""
 
@@ -3690,7 +3691,7 @@ msgid "Stripe is confirming your payment. Checking again in a few seconds…"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "Subscribe"
 msgstr ""
@@ -3756,7 +3757,7 @@ msgstr ""
 msgid "Temporary beta access"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Terms"
 msgstr ""
 
@@ -3784,11 +3785,11 @@ msgstr ""
 msgid "The backup was stopped before it finished."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PaymentForm.svelte
+#: src/lib/components/billing/PaymentForm.svelte
 msgid "The billing country must be {0}, the one you chose. Choose another country above to pay from there."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "The country of your billing address."
 msgstr ""
 
@@ -3804,11 +3805,11 @@ msgstr ""
 msgid "The next backups, cleanups and restores record detailed logs, which you can download from their history. Support mode turns itself off once they have run."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PaymentForm.svelte
+#: src/lib/components/billing/PaymentForm.svelte
 msgid "The payment did not go through. Try again."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PaymentForm.svelte
+#: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "The payment form could not load. Reload the page to try again."
 msgstr ""
 
@@ -4250,7 +4251,7 @@ msgstr ""
 msgid "Warnings"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingNewCard.svelte
 msgid "We charge your overdue payment to this card now, and use it for future payments."
 msgstr ""
 
@@ -4395,7 +4396,7 @@ msgstr ""
 #~ msgid "You pay each month for the storage you used, after deduplication and compression. Restores are free."
 #~ msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "You pay each month for the storage you used, until you cancel. Stripe processes card payments. FUTO does not receive your card details."
 msgstr ""
 
@@ -4407,7 +4408,7 @@ msgstr ""
 msgid "You pay for the storage of everyone in your family. You see how much each member stores, never what: their backups stay encrypted with their own keys."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/+page.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "You pay nothing today. Each month you pay for the storage you used."
 msgstr ""
 

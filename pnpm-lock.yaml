@@ -886,9 +886,6 @@ importers:
       '@mdi/js':
         specifier: 'catalog:'
         version: 7.4.47
-      '@stripe/stripe-js':
-        specifier: 'catalog:'
-        version: 10.5.0
       '@tanstack/svelte-query':
         specifier: 'catalog:'
         version: 6.3.1(svelte@5.57.1(@typescript-eslint/types@8.71.1))
@@ -1232,6 +1229,9 @@ importers:
       '@oazapfts/runtime':
         specifier: 'catalog:'
         version: 1.2.0
+      '@stripe/stripe-js':
+        specifier: 'catalog:'
+        version: 10.5.0
       '@tanstack/svelte-query':
         specifier: 'catalog:'
         version: 6.3.1(svelte@5.57.1(@typescript-eslint/types@8.71.1))

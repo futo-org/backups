@@ -2,6 +2,8 @@ export { default as Suspense } from './components/util/Suspense.svelte';
 export { default as BackendsList } from './components/backends/BackendsList.svelte';
 export { default as BackupsList } from './components/backups/BackupsList.svelte';
 export { default as ViewStatusModal } from './components/backups/dialogs/ViewStatusModal.svelte';
+export { default as BillingNewCard } from './components/billing/BillingNewCard.svelte';
+export { default as BillingSubscribe } from './components/billing/BillingSubscribe.svelte';
 export { default as DashboardPage } from './components/dashboard/DashboardPage.svelte';
 export { default as ImmichBackupAttemptsPage } from './components/integrations/immich/ImmichBackupAttemptsPage.svelte';
 export { default as ImmichBackupSettingsPage } from './components/integrations/immich/ImmichBackupSettingsPage.svelte';

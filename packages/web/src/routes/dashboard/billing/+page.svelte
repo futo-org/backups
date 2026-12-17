@@ -21,15 +21,11 @@
     CardDescription,
     CardHeader,
     CardTitle,
-    Field,
-    getLocale,
     Heading,
-    HelperText,
     HStack,
     Icon,
     Link,
     modalManager,
-    Select,
     Stack,
     Table,
     TableBody,
@@ -40,8 +36,10 @@
     Text,
   } from "@immich/ui";
   import { useBilling } from "$lib/services/billing.service";
-  import { FUTO_PAYMENTS_URL, PRIVACY_URL, TERMS_URL } from "$lib/constants";
+  import { FUTO_PAYMENTS_URL } from "$lib/constants";
   import {
+    BillingNewCard,
+    BillingSubscribe,
     formatDate,
     formatMoney,
     formatShortDate,
@@ -51,10 +49,8 @@
   import { mdiCreditCardOutline, mdiDownload, mdiOpenInNew } from "@mdi/js";
   import { onMount, untrack } from "svelte";
   import { plural, T, t } from "svelte-i18n-lingui";
-  import PaymentForm from "./PaymentForm.svelte";
 
-  type Action =
-    "subscribe" | "manage" | "fixPayment" | "retry" | "keep" | "cancel";
+  type Action = "manage" | "fixPayment" | "retry" | "keep" | "cancel";
 
   const { data } = $props();
 
@@ -82,46 +78,15 @@
         billing.inactiveReason === "payment_failed"),
   );
 
-  const regionNames = new Intl.DisplayNames(getLocale(), {
-    type: "region",
-    fallback: "code",
-  });
-
-  const nameOf = (code: string) => regionNames.of(code) ?? code;
-  const countries = $derived(
-    data.countries
-      .map(({ code }) => ({ value: code, label: nameOf(code) }))
-      .toSorted((a, b) => a.label.localeCompare(b.label)),
-  );
-
-  const routeOf = (code?: string) =>
-    data.countries.find((entry) => entry.code === code)?.route ?? null;
-
-  let country = $state<string | undefined>(
-    untrack(
-      () => data.countries.find((entry) => entry.code === data.country)?.code,
-    ) ??
-      navigator.languages
-        .map((tag) => new Intl.Locale(tag).region)
-        .find((region) => region && routeOf(region) !== null),
-  );
-
-  let countryError = $state<string>();
-  let countryControl = $state<HTMLElement>();
   let running = $state<Action>();
-  let payment = $state<{
-    publishableKey: string;
-    customerSessionClientSecret: string;
-  }>();
   let paid = $state(false);
   let isPaymentFixed = $state(false);
   let newCard = $state<{
     publishableKey: string;
     customerSessionClientSecret: string;
+    ipConfirmationUrl: string | null;
     country: string;
   }>();
-  const route = $derived(routeOf(country));
-  const isUnavailable = $derived(country !== undefined && route === null);
 
   const run = async (action: Action, work: () => Promise<void>) => {
     running = action;
@@ -134,51 +99,7 @@
     }
   };
 
-  const startPayment = (chosen: string) =>
-    run("subscribe", async () => {
-      const started = await startBillingCheckout({ country: chosen });
-
-      if (country === chosen) {
-        payment = started.payment ?? undefined;
-      }
-    });
-
-  const onCountryChange = (value: string) => {
-    country = value;
-    countryError = undefined;
-    payment = undefined;
-    if (routeOf(value) === "self_managed") {
-      void startPayment(value);
-    }
-  };
-
-  const onSubscribe = (event: SubmitEvent) => {
-    event.preventDefault();
-    countryError = country
-      ? undefined
-      : $t`Select the country of your billing address`;
-    if (!country) {
-      countryControl?.querySelector("button")?.focus();
-      return;
-    }
-
-    if (route === "self_managed") {
-      void startPayment(country);
-      return;
-    }
-
-    const chosen = country;
-    void run("subscribe", async () => {
-      const { url } = await startBillingCheckout({ country: chosen });
-
-      if (url) {
-        location.href = url;
-      }
-    });
-  };
-
   const onPaid = async () => {
-    payment = undefined;
     paid = true;
     await billingQuery.refetch();
   };
@@ -198,33 +119,10 @@
       }
     });
 
-  const onNewCard = async (confirmationToken: string) => {
-    const { clientSecret, setupIntent } = await replaceBillingPaymentMethod({
-      confirmationToken,
-    });
-
-    return {
-      clientSecret,
-      finish: () => finishBillingPaymentMethod({ setupIntent }),
-    };
-  };
-
   const onCardReplaced = async () => {
     newCard = undefined;
     isPaymentFixed = true;
     await billingQuery.refetch();
-  };
-
-  const onFirstCard = async (confirmationToken: string) => {
-    const { clientSecret, subscription } = await createBillingSubscription({
-      country: country!,
-      confirmationToken,
-    });
-
-    return {
-      clientSecret,
-      finish: () => confirmBillingSubscription({ subscription }),
-    };
   };
 
   onMount(() => {
@@ -268,12 +166,28 @@
 
 {#snippet fixPayment()}
   {#if !newCard}
-    <div class="mt-2">
+    <div class="mt-2 flex">
       <Button onclick={onFixPayment} loading={running === "fixPayment"}
         >{$t`Fix payment details`}</Button
       >
     </div>
   {/if}
+{/snippet}
+
+{#snippet reloadFallback()}
+  <Alert
+    color="danger"
+    title={$t`The payment form could not load. Reload the page to try again.`}
+  >
+    <div class="flex">
+      <Button
+        type="button"
+        size="small"
+        color="danger"
+        onclick={() => location.reload()}>{$t`Reload page`}</Button
+      >
+    </div>
+  </Alert>
 {/snippet}
 
 {#snippet cancelPrompt()}
@@ -380,13 +294,12 @@
           <CardTitle>{$t`New card`}</CardTitle>
         </CardHeader>
         <CardBody>
-          <PaymentForm
-            {...newCard}
-            countryName={nameOf(newCard.country)}
-            submitLabel={$t`Pay and save card`}
-            note={$t`We charge your overdue payment to this card now, and use it for future payments.`}
-            onCard={onNewCard}
-            onPaid={onCardReplaced}
+          <BillingNewCard
+            form={newCard}
+            replacePaymentMethod={replaceBillingPaymentMethod}
+            finishPaymentMethod={finishBillingPaymentMethod}
+            onReplaced={onCardReplaced}
+            fallback={reloadFallback}
           />
         </CardBody>
       </Card>
@@ -507,72 +420,17 @@
           <CardTitle>{$t`Subscribe`}</CardTitle>
         </CardHeader>
         <CardBody>
-          <Stack gap={4}>
-            <form onsubmit={onSubscribe}>
-              <Stack gap={4}>
-                <Field
-                  label={$t`Billing country`}
-                  description={route === "provider_merchant"
-                    ? $t`Sold through Link, by Stripe, which adds any sales tax or VAT due in your country. You can pay in your currency.`
-                    : $t`The country of your billing address.`}
-                  invalid={countryError !== undefined}
-                >
-                  <div bind:this={countryControl}>
-                    <Select
-                      options={countries}
-                      value={country}
-                      onChange={onCountryChange}
-                      placeholder={$t`Select a country`}
-                    />
-                  </div>
-                  {#if countryError}
-                    <HelperText color="danger">{countryError}</HelperText>
-                  {/if}
-                </Field>
-                {#if isUnavailable}
-                  <Alert
-                    color="info"
-                    title={$t`FUTO Backups cannot take payments from ${nameOf(country!)} yet.`}
-                  />
-                {:else if !payment}
-                  <div>
-                    <Button type="submit" loading={running === "subscribe"}
-                      >{$t`Continue to payment`}</Button
-                    >
-                  </div>
-                {/if}
-              </Stack>
-            </form>
-            {#if payment && country}
-              {#if data.user}
-                <Stack gap={1}>
-                  <Text size="small" color="muted">{$t`Email`}</Text>
-                  <Text>{data.user.email}</Text>
-                </Stack>
-              {/if}
-              {#key payment.customerSessionClientSecret}
-                <PaymentForm
-                  {...payment}
-                  {country}
-                  countryName={nameOf(country)}
-                  submitLabel={$t`Subscribe`}
-                  note={$t`You pay nothing today. Each month you pay for the storage you used.`}
-                  onCard={onFirstCard}
-                  {onPaid}
-                />
-              {/key}
-            {/if}
-            <Text size="small" color="muted">
-              {$t`You pay each month for the storage you used, until you cancel. Stripe processes card payments. FUTO does not receive your card details.`}
-              <Link href={TERMS_URL} target="_blank" rel="noreferrer"
-                >{$t`Terms`}</Link
-              >
-              &middot;
-              <Link href={PRIVACY_URL} target="_blank" rel="noreferrer"
-                >{$t`Privacy`}</Link
-              >
-            </Text>
-          </Stack>
+          <BillingSubscribe
+            countries={data.countries}
+            initialCountry={data.country}
+            email={data.user?.email}
+            startCheckout={startBillingCheckout}
+            createSubscription={createBillingSubscription}
+            confirmSubscription={confirmBillingSubscription}
+            onRedirect={(url) => (location.href = url)}
+            {onPaid}
+            fallback={reloadFallback}
+          />
         </CardBody>
       </Card>
     {/if}

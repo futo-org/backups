@@ -78,6 +78,7 @@
     "@material-symbols/svg-400": "catalog:",
     "@mdi/js": "catalog:",
     "@oazapfts/runtime": "catalog:",
+    "@stripe/stripe-js": "catalog:",
     "@tanstack/svelte-query": "catalog:",
     "cron": "catalog:",
     "cronstrue": "catalog:",
