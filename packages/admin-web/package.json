@@ -1,7 +1,7 @@
 {
   "name": "admin-web",
   "private": true,
-  "version": "1.35.1",
+  "version": "1.37.0",
   "type": "module",
   "files": [
     "build"
@@ -30,6 +30,7 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@common/server": "workspace:^",
     "@immich/ui": "catalog:",
     "@mdi/js": "catalog:",
     "@oazapfts/runtime": "catalog:"

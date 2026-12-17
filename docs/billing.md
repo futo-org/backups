@@ -23,6 +23,10 @@ FUTO Outline. This file covers the API settings it needs.
 - `BILLING_REFUSED_COUNTRIES`: the countries checkout refuses. `AC,CN,CU,IR,KP,RU,SY,TA,XK` by
   default. An unknown code stops the API from starting.
 - `BILLING_MINIMUM_MEGABYTE_MONTHS`: the least usage a period is charged for. `125952` by default.
+- `BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE`: what that least usage costs, in cents; usage above it costs
+  the price. Unset charges it at the price. Stripe's price is per unit, so the API reports the usage
+  whose cost at the price is the bill: with `500000`, `300` and $6.50 per TB-month, 1 TB of usage
+  reports 0.961538 TB-months.
 - `BILLING_MINIMUM_CHARGE`: the amount owed, in cents, below which charging waits. `4200` by default.
 
 Stripe account settings are in

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { LocalRepositoryDto } from "$lib/fetch-client";
-  import { formatDuration } from "$lib/utils/format";
-  import { Card, CardBody, getByteUnitString, Icon, Stack } from "@immich/ui";
+  import { formatBytes, formatDuration } from "$lib/utils/format";
+  import { Card, CardBody, Icon, Stack } from "@immich/ui";
   import { mdiArrowDown, mdiArrowUp } from "@mdi/js";
   import Gauge from "../../ui/VisualisationGauge.svelte";
 
@@ -47,7 +47,7 @@
 
 {#snippet totalStoredSubtitle()}
   <Icon icon={mdiArrowUp} class="inline text-info-500" />
-  {getByteUnitString(320_000_000_000)} in 24h
+  {formatBytes(320_000_000_000)} in 24h
 {/snippet}
 
 {#if compact}
@@ -64,7 +64,7 @@
             ? formatDuration(dailyBackupTime)
             : "—"}
         />
-        <Gauge title="Total Stored" content={getByteUnitString(totalStored)} />
+        <Gauge title="Total Stored" content={formatBytes(totalStored)} />
       </div>
     </CardBody>
   </Card>
@@ -85,7 +85,7 @@
           />
           <Gauge
             title="Total Stored"
-            content={getByteUnitString(totalStored)}
+            content={formatBytes(totalStored)}
             subtitle={totalStoredSubtitle}
           />
         </div>

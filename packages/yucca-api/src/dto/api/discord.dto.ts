@@ -142,6 +142,19 @@ const DiscordSupportModeTicketListSchema = z
   .object({ items: z.array(z.object({ threadId: z.string() })) })
   .meta({ id: 'DiscordSupportModeTicketListDto' });
 
+const DiscordPendingTestersSchema = z
+  .object({
+    grants: z.array(z.object({ discordUserId: z.string() })).describe('Linked testers who still need the role'),
+    welcomes: z
+      .array(z.object({ discordUserId: z.string() }))
+      .describe('Testers the bot gave the role to but has not welcomed yet'),
+  })
+  .meta({ id: 'DiscordPendingTestersDto' });
+
+const DiscordTesterGrantSchema = z
+  .object({ needsWelcome: z.boolean().describe('False when the member already had the role') })
+  .meta({ id: 'DiscordTesterGrantDto' });
+
 const DiscordUserSummarySchema = z
   .object({
     id: z.string(),
@@ -174,4 +187,6 @@ export class DiscordTicketListDto extends createZodDto(DiscordTicketListSchema) 
 export class DiscordSupportModeEnableDto extends createZodDto(DiscordSupportModeEnableSchema) {}
 export class DiscordSupportModeDto extends createZodDto(DiscordSupportModeSchema) {}
 export class DiscordSupportModeTicketListDto extends createZodDto(DiscordSupportModeTicketListSchema) {}
+export class DiscordPendingTestersDto extends createZodDto(DiscordPendingTestersSchema) {}
+export class DiscordTesterGrantDto extends createZodDto(DiscordTesterGrantSchema) {}
 export class DiscordUserSummaryDto extends createZodDto(DiscordUserSummarySchema) {}

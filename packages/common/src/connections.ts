@@ -1,4 +1,4 @@
-export const ConnectionTypes = ['immich', 'standalone', 'restic', 'macos', 'windows'] as const;
+export const ConnectionTypes = ['immich', 'standalone', 'restic', 'macos', 'windows', 'linux'] as const;
 
 export type ConnectionType = (typeof ConnectionTypes)[number];
 
@@ -20,14 +20,15 @@ export interface ConnectionTypeInfo {
   minObjectSizeBytes: number;
 }
 
-const MIB = 1 << 20;
+const MB = 1_000_000;
 
 export const ConnectionTypeInfos = {
   immich: { meters: ['storage', 'transfer', 'activity'], reportsActivity: true, minObjectSizeBytes: 0 },
-  standalone: { meters: ['storage', 'transfer', 'activity'], reportsActivity: true, minObjectSizeBytes: MIB },
-  restic: { meters: ['storage', 'transfer'], reportsActivity: false, minObjectSizeBytes: MIB },
-  macos: { meters: ['storage', 'transfer', 'activity'], reportsActivity: true, minObjectSizeBytes: MIB },
-  windows: { meters: ['storage', 'transfer', 'activity'], reportsActivity: true, minObjectSizeBytes: MIB },
+  standalone: { meters: ['storage', 'transfer', 'activity'], reportsActivity: true, minObjectSizeBytes: MB },
+  restic: { meters: ['storage', 'transfer'], reportsActivity: false, minObjectSizeBytes: MB },
+  macos: { meters: ['storage', 'transfer', 'activity'], reportsActivity: true, minObjectSizeBytes: MB },
+  windows: { meters: ['storage', 'transfer', 'activity'], reportsActivity: true, minObjectSizeBytes: MB },
+  linux: { meters: ['storage', 'transfer', 'activity'], reportsActivity: true, minObjectSizeBytes: MB },
 } as const satisfies Record<ConnectionType, ConnectionTypeInfo>;
 
 export const connectionTypeInfo = (type: string): ConnectionTypeInfo | undefined =>

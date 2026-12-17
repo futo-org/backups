@@ -5,7 +5,7 @@ import {
   type MarkdownEmailTemplate,
   usesInviteVariables,
 } from '@common/emails';
-import { featureFlagByKey } from '@common/server';
+import { featureFlagByKey, stagesGranting } from '@common/server';
 import { EmailMessage, EmailRepository, signUnsubscribeToken } from '@common/server/email';
 import { LoggerRepository } from '@common/server/otel';
 import {
@@ -520,7 +520,9 @@ export class EmailService {
       audience.allUsers ? this.audience.allUsers(audience.includeDisabled) : none,
       this.audience.usersByIds(audience.userIds),
       this.audience.usersByEmails(emails),
-      ...flags.map((flag) => this.audience.usersWithFlag(flag.key, flag.default, audience.includeDisabled)),
+      ...flags.map((flag) =>
+        this.audience.usersWithFlag(flag.key, flag.default, stagesGranting(flag.stage), audience.includeDisabled),
+      ),
       audience.connectionTypes.length > 0
         ? this.audience.usersWithConnectionTypes(audience.connectionTypes, audience.includeDisabled)
         : none,

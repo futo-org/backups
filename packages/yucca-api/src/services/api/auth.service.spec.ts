@@ -76,7 +76,7 @@ describe(AuthService.name, () => {
     });
 
     it('should return user if one is found', async () => {
-      mocks.user.getByAccessToken.mockResolvedValue({ ...mockUser, featureOverrides: [] });
+      mocks.user.getByAccessToken.mockResolvedValue({ ...mockUser, featureOverrides: [], testingGroups: [] });
       await expect(
         sut.authenticate({
           cookie: 'yucca-access-token=my-token',
@@ -89,6 +89,7 @@ describe(AuthService.name, () => {
           'immich-database-dump-alert': false,
           families: false,
           billing: false,
+          'bit-units': false,
         },
       });
       expect(mocks.wideContext.addContext).toHaveBeenCalledWith('customerId', mockUser.id);
@@ -98,6 +99,7 @@ describe(AuthService.name, () => {
       mocks.user.getByAccessToken.mockResolvedValue({
         ...mockUser,
         featureOverrides: [{ flag: 'connection-restic', value: true }],
+        testingGroups: [],
       });
       await expect(
         sut.authenticate({
@@ -111,6 +113,7 @@ describe(AuthService.name, () => {
             'immich-database-dump-alert': false,
             families: false,
             billing: false,
+            'bit-units': false,
           },
         }),
       );
@@ -120,6 +123,7 @@ describe(AuthService.name, () => {
       mocks.user.getByAccessToken.mockResolvedValue({
         ...mockUser,
         featureOverrides: [{ flag: 'no-longer-a-flag', value: true }],
+        testingGroups: [],
       });
       await expect(
         sut.authenticate({
@@ -133,6 +137,30 @@ describe(AuthService.name, () => {
             'immich-database-dump-alert': false,
             families: false,
             billing: false,
+            'bit-units': false,
+          },
+        }),
+      );
+    });
+    it('should enable flags granted by a testing group unless an override says otherwise', async () => {
+      mocks.user.getByAccessToken.mockResolvedValue({
+        ...mockUser,
+        featureOverrides: [{ flag: 'billing', value: false }],
+        testingGroups: [{ stage: 'experimental', flags: [] }],
+      });
+      await expect(
+        sut.authenticate({
+          cookie: 'yucca-access-token=my-token',
+        }),
+      ).resolves.toEqual(
+        expect.objectContaining({
+          features: {
+            'connection-restic': true,
+            'support-log-streaming': true,
+            'immich-database-dump-alert': true,
+            families: true,
+            billing: false,
+            'bit-units': true,
           },
         }),
       );
@@ -523,19 +551,20 @@ describe(AuthService.name, () => {
       });
     });
 
-    it('creates a device session bound to the requested connection once approved', async () => {
+    it.each(['immich', 'linux'])('creates a device session bound to a %s connection once approved', async (type) => {
       mocks.oidc.pollDeviceCode.mockResolvedValue({ status: 'complete', claims } as never);
       mocks.connection.getByUserTypeClientName.mockResolvedValue(void 0);
-      mocks.connection.create.mockResolvedValue({ id: 'immich-home' } as never);
+      mocks.connection.create.mockResolvedValue({ id: 'home-connection' } as never);
 
       await expect(
-        sut.oidcDeviceToken({ deviceCode: 'device-code', connectionType: 'immich', connectionName: 'home-server' }),
+        sut.oidcDeviceToken({ deviceCode: 'device-code', connectionType: type, connectionName: 'home-server' }),
       ).resolves.toEqual({ status: 'SUCCESS', accessToken, userId: mockUser.id });
 
+      expect(mocks.connection.create).toHaveBeenCalledWith({ userId: mockUser.id, type, name: 'home-server' });
       expect(mocks.session.create).toHaveBeenCalledWith({
         userId: mockUser.id,
         accessToken,
-        connectionId: 'immich-home',
+        connectionId: 'home-connection',
         kind: 'device',
       });
     });

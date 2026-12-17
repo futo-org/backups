@@ -5,6 +5,7 @@
     listFeatures,
     type FeatureFlagDefDto,
     type FeatureOverrideDto,
+    type UserTestingGroupDto,
   } from '$lib/api/fetch-client';
   import BooleanBadge from '$lib/components/BooleanBadge.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
@@ -13,6 +14,7 @@
   import {
     Badge,
     IconButton,
+    Link,
     modalManager,
     Table,
     TableBody,
@@ -35,6 +37,7 @@
     definition: FeatureFlagDefDto | undefined;
     value: boolean;
     override: FeatureOverrideDto | undefined;
+    groups: UserTestingGroupDto[];
   };
 
   const { userId, class: className }: Props = $props();
@@ -45,7 +48,10 @@
   const load = async () => {
     failed = false;
     try {
-      const [{ features, overrides }, { flags }] = await Promise.all([getUserFeatures(userId), listFeatures()]);
+      const [{ features, overrides, testingGroups }, { flags }] = await Promise.all([
+        getUserFeatures(userId),
+        listFeatures(),
+      ]);
       const definitions = new Map(flags.map((flag) => [flag.key, flag]));
       const overridesByFlag = new Map(overrides.map((override) => [override.flag, override]));
       const keys = [
@@ -62,6 +68,7 @@
           key,
           definition,
           override,
+          groups: testingGroups.filter((group) => group.grantedFlags.includes(key)),
           value: features[key] ?? override?.value ?? definition?.default ?? false,
         };
       });
@@ -88,10 +95,11 @@
   };
 
   const clearOverride = async (row: FlagRow) => {
-    const fallback = row.definition?.default ?? false;
+    const fallback = row.groups.length > 0 || (row.definition?.default ?? false);
+    const source = row.groups.length > 0 ? 'their testing groups' : 'the default';
     const confirmed = await modalManager.showDialog({
       title: 'Clear override',
-      prompt: `Clear the ${row.key} override? The user falls back to the default (${fallback ? 'on' : 'off'}).`,
+      prompt: `Clear the ${row.key} override? The user falls back to ${source} (${fallback ? 'on' : 'off'}).`,
       confirmText: 'Clear',
       confirmColor: 'danger',
     });
@@ -141,11 +149,18 @@
               </TableCell>
               <TableCell><BooleanBadge value={row.value} yes="On" no="Off" /></TableCell>
               <TableCell>
-                {#if row.override}
-                  <Badge size="small" color="primary">Override</Badge>
-                {:else}
-                  <Badge size="small" color="secondary">Default</Badge>
-                {/if}
+                <div class="flex flex-wrap gap-1">
+                  {#if row.override}
+                    <Badge size="small" color="primary">Override</Badge>
+                  {:else if row.groups.length === 0}
+                    <Badge size="small" color="secondary">Default</Badge>
+                  {/if}
+                  {#each row.groups as group (group.id)}
+                    <Link href="/testing-groups/{group.id}">
+                      <Badge size="small" color="info">{group.name}</Badge>
+                    </Link>
+                  {/each}
+                </div>
               </TableCell>
               <TableCell>
                 {#if row.override}

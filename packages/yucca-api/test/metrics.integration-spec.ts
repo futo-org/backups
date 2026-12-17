@@ -272,6 +272,7 @@ describe('MetricsController (e2e)', () => {
             lastBackupDuration: 1234,
           }),
           meter: expect.any(Object),
+          schedule: null,
         },
       });
     });

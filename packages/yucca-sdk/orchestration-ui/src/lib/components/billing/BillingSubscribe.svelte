@@ -137,14 +137,14 @@
   };
 </script>
 
-<Stack gap={4}>
+<Stack gap={4} class="h-full">
   <form onsubmit={onSubmit}>
     <Stack gap={4}>
       <Field
         label={$t`Billing country`}
         color="primary"
         description={route === "provider_merchant"
-          ? $t`Sold through Link, by Stripe, which adds any sales tax or VAT due in your country. You can pay in your currency.`
+          ? $t`Sold through Link, by Stripe. You can pay in your currency.`
           : $t`The country of your billing address.`}
         invalid={countryError !== undefined}
       >
@@ -194,7 +194,7 @@
       />
     {/key}
   {/if}
-  <Text size="small" color="muted">
+  <Text size="small" color="muted" class="mt-auto">
     {$t`You pay each month for the storage you used, until you cancel. Stripe processes card payments. FUTO does not receive your card details.`}
     <Link href={TERMS_URL} target="_blank" rel="noreferrer">{$t`Terms`}</Link>
     &middot;

@@ -1,4 +1,17 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+  Req,
+} from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
 import { type Request } from 'express';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
@@ -11,6 +24,7 @@ import {
   RepositoryUpdateRequestDto,
   RepositoryUpdateResponseDto,
 } from 'src/dto/api/repository.dto.js';
+import { RepositoryScheduleRequestDto } from 'src/dto/api/repositorySchedule.dto.js';
 import { Auth, AuthRoute } from 'src/middleware/auth.guard.js';
 import { TicketAction } from 'src/schema/enum.js';
 import { AuthService } from 'src/services/api/auth.service.js';
@@ -60,6 +74,17 @@ export class RepositoryController {
     @Body() dto: RepositoryUpdateRequestDto,
   ): Promise<RepositoryUpdateResponseDto> {
     return this.repository.update(auth, id, dto);
+  }
+
+  @Put('/:id/schedule')
+  @AuthRoute()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  updateRepositorySchedule(
+    @Auth() auth: AuthDto,
+    @Param('id') id: string,
+    @Body() dto: RepositoryScheduleRequestDto,
+  ): Promise<void> {
+    return this.repository.updateSchedule(auth, id, dto);
   }
 
   @Post('/:id/restic')

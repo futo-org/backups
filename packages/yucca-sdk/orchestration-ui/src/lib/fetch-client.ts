@@ -96,6 +96,12 @@ export type BackendUsageResponseDto = {
     /** Billed bytes across every connection of the connected FUTO Backups account, 0 when none is connected */
     billableBytes: number;
 };
+export type BackendFeaturesResponseDto = {
+    /** Feature flags of the connected FUTO Backups account, empty when none is connected */
+    features: {
+        [key: string]: boolean;
+    };
+};
 export type CreateLocalBackendRequestDto = {
     path: string;
 };
@@ -149,6 +155,8 @@ export type BillingDto = {
     required: boolean;
     /** When usage starts being charged, in UTC */
     startsAt: string | null;
+    /** Whether usage is being charged */
+    started: boolean;
     /** How long backups continue after a failed payment */
     gracePeriodDays: number;
     /** How long data is kept after a subscription ends */
@@ -704,6 +712,26 @@ export type SupportModeUpdateRequestDto = {
     /** Send file paths as-is instead of redacted placeholders */
     includePaths: boolean;
 };
+export type AnnouncementHost = "immich" | "standalone";
+export type AnnouncementSeverity = "info" | "success" | "warning" | "danger";
+export type AnnouncementDto = {
+    id: string;
+    title: string;
+    /** Plain text; may contain line breaks */
+    body: string;
+    severity: AnnouncementSeverity;
+    /** Dismissals are remembered locally, keyed by id */
+    dismissable: boolean;
+    link: {
+        label: string;
+        url: string;
+    } | null;
+    expiresAt: string;
+};
+export type AnnouncementListResponseDto = {
+    /** Most severe first; empty when FUTO Backups is unreachable */
+    items: AnnouncementDto[];
+};
 /**
  * List API keys
  */
@@ -833,6 +861,17 @@ export function futoBackupsGetUsage(opts?: Oazapfts.RequestOpts) {
     }));
 }
 /**
+ * Get feature flags
+ */
+export function futoBackupsGetFeatures(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BackendFeaturesResponseDto;
+    }>("/api/futo-backups/backend/features", {
+        ...opts
+    }));
+}
+/**
  * Create a local backend
  */
 export function futoBackupsCreateLocalBackend(createLocalBackendRequestDto: CreateLocalBackendRequestDto, opts?: Oazapfts.RequestOpts) {
@@ -873,7 +912,7 @@ export function futoBackupsGetBilling(opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
         data: BillingDto;
-    }>("/api/futo-backups/billing", {
+    }>("/api/futo-backups/backend/billing", {
         ...opts
     }));
 }
@@ -884,7 +923,7 @@ export function futoBackupsGetBillingCountries(opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
         data: BillingCountriesDto;
-    }>("/api/futo-backups/billing/countries", {
+    }>("/api/futo-backups/backend/billing/countries", {
         ...opts
     }));
 }
@@ -895,7 +934,7 @@ export function futoBackupsStartCheckout(billingCheckoutRequestDto: BillingCheck
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 201;
         data: BillingCheckoutDto;
-    }>("/api/futo-backups/billing/checkout", oazapfts.json({
+    }>("/api/futo-backups/backend/billing/checkout", oazapfts.json({
         ...opts,
         method: "POST",
         body: billingCheckoutRequestDto
@@ -908,7 +947,7 @@ export function futoBackupsCreateSubscription(billingPaymentRequestDto: BillingP
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
         data: BillingPaymentDto;
-    }>("/api/futo-backups/billing/subscription", oazapfts.json({
+    }>("/api/futo-backups/backend/billing/subscription", oazapfts.json({
         ...opts,
         method: "POST",
         body: billingPaymentRequestDto
@@ -921,7 +960,7 @@ export function futoBackupsConfirmSubscription(billingPaymentFinishRequestDto: B
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
         data: BillingPaymentDto;
-    }>("/api/futo-backups/billing/subscription/confirm", oazapfts.json({
+    }>("/api/futo-backups/backend/billing/subscription/confirm", oazapfts.json({
         ...opts,
         method: "POST",
         body: billingPaymentFinishRequestDto
@@ -934,7 +973,7 @@ export function futoBackupsStartPaymentMethod(opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 201;
         data: BillingPaymentMethodDto;
-    }>("/api/futo-backups/billing/payment-method/start", {
+    }>("/api/futo-backups/backend/billing/payment-method/start", {
         ...opts,
         method: "POST"
     }));
@@ -946,7 +985,7 @@ export function futoBackupsReplacePaymentMethod(billingPaymentMethodReplaceReque
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
         data: BillingPaymentMethodResultDto;
-    }>("/api/futo-backups/billing/payment-method/replace", oazapfts.json({
+    }>("/api/futo-backups/backend/billing/payment-method/replace", oazapfts.json({
         ...opts,
         method: "POST",
         body: billingPaymentMethodReplaceRequestDto
@@ -959,7 +998,7 @@ export function futoBackupsFinishPaymentMethod(billingPaymentMethodFinishRequest
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
         data: BillingPaymentMethodResultDto;
-    }>("/api/futo-backups/billing/payment-method/finish", oazapfts.json({
+    }>("/api/futo-backups/backend/billing/payment-method/finish", oazapfts.json({
         ...opts,
         method: "POST",
         body: billingPaymentMethodFinishRequestDto
@@ -1549,4 +1588,17 @@ export function futoBackupsUpdateSupportMode(supportModeUpdateRequestDto: Suppor
         method: "PUT",
         body: supportModeUpdateRequestDto
     })));
+}
+/**
+ * Get announcements
+ */
+export function futoBackupsGetAnnouncements(app: AnnouncementHost, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AnnouncementListResponseDto;
+    }>(`/api/futo-backups/announcements${QS.query(QS.explode({
+        app
+    }))}`, {
+        ...opts
+    }));
 }

@@ -8,6 +8,7 @@ enum APICall: Equatable {
   case start(repositoryId: String)
   case end(repositoryId: String, status: BackupStatus, durationMs: Int)
   case size(repositoryId: String, sizeBytes: Int64)
+  case schedule(repositoryId: String, report: ScheduleReport)
 }
 
 actor FakeAPI: YuccaRepositoryAPI {
@@ -18,6 +19,8 @@ actor FakeAPI: YuccaRepositoryAPI {
   var throwIfCancelled = false
   var repositories: [RemoteRepository] = []
   private var logsBlocked = false
+  private var schedulesBlocked = false
+  private var scheduleWaits: [CheckedContinuation<Void, Never>] = []
   private var logsHanging = false
   private var logWaits: [CheckedContinuation<Void, Never>] = []
   private var masterKeyProbe: (@Sendable () -> Bool)?
@@ -83,12 +86,39 @@ actor FakeAPI: YuccaRepositoryAPI {
     }
   }
 
+  func reportSchedule(repositoryId: String, report: ScheduleReport) async throws {
+    if schedulesBlocked {
+      await withCheckedContinuation { (wait: CheckedContinuation<Void, Never>) in
+        scheduleWaits.append(wait)
+      }
+    }
+    calls.append(.schedule(repositoryId: repositoryId, report: report))
+    if submitFailures {
+      throw APIError.submit
+    }
+  }
+
   func setSubmitFailures(_ value: Bool) {
     submitFailures = value
   }
 
   func setThrowIfCancelled(_ value: Bool) {
     throwIfCancelled = value
+  }
+
+  var heldSchedules: Int { scheduleWaits.count }
+
+  func blockSchedules() {
+    schedulesBlocked = true
+  }
+
+  func releaseSchedules() {
+    schedulesBlocked = false
+    let waits = scheduleWaits
+    scheduleWaits = []
+    for wait in waits {
+      wait.resume()
+    }
   }
 
   func blockLogs() {
@@ -648,6 +678,19 @@ final class FakeCloudOnlyScanner: CloudOnlyScanning, @unchecked Sendable {
   }
 }
 
+final class TokenLog: @unchecked Sendable {
+  private let lock = NSLock()
+  private var stored: [String] = []
+
+  func append(_ token: String) {
+    lock.withLock { stored.append(token) }
+  }
+
+  var values: [String] {
+    lock.withLock { stored }
+  }
+}
+
 final class Counter: @unchecked Sendable {
   private let lock = NSLock()
   private var stored = 0
@@ -757,6 +800,7 @@ struct EngineFixture {
   var proxy: FakeProxyLauncher
   var secrets: InMemorySecretStore
   var discoverCount: Counter
+  var apiTokens: TokenLog
   var diskSnapshots: FakeDiskSnapshots
   var restoreDirectories: FakeRestoreDirectories
 }
@@ -795,6 +839,7 @@ func makeFixture(
   }
   let secrets = InMemorySecretStore(secretValues)
   let discoverCount = Counter()
+  let apiTokens = TokenLog()
   let restoreDirectories = FakeRestoreDirectories()
   restic.onSuccess { restoreDirectories.stage($0) }
   let environment = EngineEnvironment(
@@ -804,7 +849,10 @@ func makeFixture(
       return ServerInfo(
         apiRoot: testAPIRoot, resticPackSizeMiB: packSizeMiB, connectionsMath: connectionsMath)
     },
-    makeAPI: { _, _ in api },
+    makeAPI: { _, token in
+      apiTokens.append(token)
+      return api
+    },
     restic: restic,
     proxyLauncher: proxy,
     cacheDirectory: URL(fileURLWithPath: "/tmp/cache"),
@@ -827,7 +875,8 @@ func makeFixture(
     networkChanges: networkChanges)
   return EngineFixture(
     environment: environment, api: api, restic: restic, proxy: proxy, secrets: secrets,
-    discoverCount: discoverCount, diskSnapshots: diskSnapshots, restoreDirectories: restoreDirectories)
+    discoverCount: discoverCount, apiTokens: apiTokens, diskSnapshots: diskSnapshots,
+    restoreDirectories: restoreDirectories)
 }
 
 func testConfig(

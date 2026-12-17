@@ -2,7 +2,7 @@
   "private": true,
   "name": "@common/server",
   "type": "module",
-  "version": "1.35.1",
+  "version": "1.37.0",
   "description": "Common code for the NestJS applications",
   "keywords": [],
   "author": "",
@@ -61,6 +61,10 @@
     "./jwt": {
       "types": "./dist/jwt/index.d.ts",
       "default": "./dist/jwt/index.js"
+    },
+    "./connections": {
+      "types": "./dist/connections.d.ts",
+      "default": "./dist/connections.js"
     }
   }
 }

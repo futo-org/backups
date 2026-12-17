@@ -1,5 +1,5 @@
 import type { BillingDto } from '@futo-org/backups-api-client';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { tick } from 'svelte';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -99,6 +99,13 @@ const billing = (overrides: Partial<BillingDto> = {}): BillingDto => ({
   enabled: true,
   required: false,
   startsAt: null,
+  started: false,
+  pricePerTerabyteMonth: '1337',
+  currency: 'usd',
+  minimumCharge: 4200,
+  minimumMegabyteMonths: 125_952,
+  minimumMegabyteMonthsCharge: null,
+  billableBytes: 0,
   gracePeriodDays: 7,
   retentionDays: 90,
   rejoinWaitDays: 30,
@@ -354,6 +361,7 @@ describe('billing page', () => {
       subscription: 'sub_1',
       clientSecret: null,
     });
+    getBilling.mockResolvedValue(billing({ status: 'active' }));
 
     await page.getByRole('button', { name: 'Subscribe' }).click();
 
@@ -364,6 +372,37 @@ describe('billing page', () => {
       country: 'US',
       confirmationToken: 'ctoken_1',
     });
+  });
+
+  it('checks again by itself after a card payment until Stripe has confirmed the subscription', async () => {
+    await openCardForm();
+    createBillingSubscription.mockResolvedValue({
+      status: 'active',
+      subscription: 'sub_1',
+      clientSecret: null,
+    });
+    getBilling.mockResolvedValue(billing({ status: 'new' }));
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+
+    try {
+      await page.getByRole('button', { name: 'Subscribe' }).click();
+
+      await expect
+        .element(page.getByText(/Checking again in a few seconds/))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByRole('button', { name: 'Subscribe' }))
+        .not.toBeInTheDocument();
+
+      getBilling.mockResolvedValue(billing({ status: 'active' }));
+      await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS);
+
+      await expect
+        .element(page.getByText("You're subscribed"))
+        .toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('lets the bank check the card, then finishes the payment', async () => {
@@ -379,6 +418,7 @@ describe('billing page', () => {
       subscription: 'sub_1',
       clientSecret: null,
     });
+    getBilling.mockResolvedValue(billing({ status: 'active' }));
 
     await page.getByRole('button', { name: 'Subscribe' }).click();
 
@@ -513,10 +553,242 @@ describe('billing page', () => {
 
     await expect.element(page.getByText('Estimated so far')).toBeVisible();
     await expect.element(page.getByText(/\$6\.70/)).toBeVisible();
-    await expect.element(page.getByText('1.02 TiB-months')).toBeVisible();
+    await expect.element(page.getByText('1.07 TB-months')).toBeVisible();
     await expect
       .element(page.getByRole('link', { name: 'Usage by day' }))
       .toHaveAttribute('href', '/dashboard/billing/usage');
+  });
+
+  it('shows the starting price, the price per TB and the billing unit before subscribing', async () => {
+    await render(BillingPage, { data: data() });
+
+    await expect
+      .element(page.getByText(/\S*\$1\.68 for 125\.95 GB included/))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/\$13\.37 per TB after that/))
+      .toBeVisible();
+    await expect
+      .element(page.getByText('Billed monthly, per MB'))
+      .toBeVisible();
+  });
+
+  it('shows the price to subscribers too', async () => {
+    await render(BillingPage, {
+      data: data({ billing: billing({ status: 'active' }) }),
+    });
+
+    await expect
+      .element(page.getByText(/\$13\.37 per TB after that/))
+      .toBeVisible();
+  });
+
+  it('shows a price finer than a cent without rounding it', async () => {
+    await render(BillingPage, {
+      data: data({ billing: billing({ pricePerTerabyteMonth: '1337.5' }) }),
+    });
+
+    await expect
+      .element(page.getByText(/\$13\.375 per TB after that/))
+      .toBeVisible();
+  });
+
+  it('shows the flat charge for the included minimum when there is one', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          pricePerTerabyteMonth: '650',
+          minimumMegabyteMonths: 500_000,
+          minimumMegabyteMonthsCharge: 300,
+        }),
+      }),
+    });
+
+    await expect
+      .element(page.getByText(/\S*\$3\.00 for 500 GB included/))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/\$6\.50 per TB after that/))
+      .toBeVisible();
+  });
+
+  it('estimates the monthly cost for the size on the slider, from 1 GB', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          pricePerTerabyteMonth: '650',
+          minimumMegabyteMonths: 500_000,
+          minimumMegabyteMonthsCharge: 300,
+        }),
+      }),
+    });
+
+    const slider = page.getByRole('slider', { name: 'Estimated size' });
+    await expect.element(slider).toHaveAttribute('aria-valuetext', '1 GB');
+    await expect
+      .element(page.getByText(/^\S*\$3\.00 per month$/))
+      .toBeVisible();
+
+    (slider.element() as HTMLElement).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.element(slider).toHaveAttribute('aria-valuetext', '100 GB');
+
+    await userEvent.keyboard('{ArrowRight}'.repeat(9));
+    await expect.element(slider).toHaveAttribute('aria-valuetext', '1 TB');
+    await expect
+      .element(page.getByText(/^\S*\$6\.25 per month$/))
+      .toBeVisible();
+
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.element(slider).toHaveAttribute('aria-valuetext', '1.25 TB');
+
+    await userEvent.keyboard('{ArrowRight}'.repeat(9));
+    await expect.element(slider).toHaveAttribute('aria-valuetext', '5 TB');
+    await expect
+      .element(page.getByText(/^\S*\$32\.25 per month$/))
+      .toBeVisible();
+
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.element(slider).toHaveAttribute('aria-valuetext', '6 TB');
+  });
+
+  it('estimates the monthly cost for any size typed in', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          pricePerTerabyteMonth: '650',
+          minimumMegabyteMonths: 500_000,
+          minimumMegabyteMonthsCharge: 300,
+        }),
+      }),
+    });
+
+    const slider = page.getByRole('slider', { name: 'Estimated size' });
+    (slider.element() as HTMLElement).focus();
+    await userEvent.keyboard('{ArrowRight}'.repeat(10));
+
+    const amount = page.getByRole('textbox', { name: 'Estimated size' });
+    await expect.element(amount).toHaveValue('1');
+
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '3.3');
+    await expect.element(amount).toHaveValue('3.3');
+    await expect.element(slider).toHaveAttribute('aria-valuetext', '3.5 TB');
+    await expect
+      .element(page.getByText(/^\S*\$21\.20 per month$/))
+      .toBeVisible();
+  });
+
+  it.each(['3 TB', '-1', 'Infinity', ''])(
+    'asks for a valid size instead of estimating a cost for %j',
+    async (typed) => {
+      await render(BillingPage, {
+        data: data({
+          billing: billing({
+            pricePerTerabyteMonth: '650',
+            minimumMegabyteMonths: 500_000,
+            minimumMegabyteMonthsCharge: 300,
+          }),
+        }),
+      });
+
+      const amount = page.getByRole('textbox', { name: 'Estimated size' });
+      await userEvent.clear(amount);
+      if (typed) {
+        await userEvent.type(amount, typed);
+      }
+
+      await expect
+        .element(page.getByText('Enter a size of 0 or more, like 1.5'))
+        .toBeVisible();
+      await expect
+        .element(page.getByText('Estimated cost'))
+        .not.toBeInTheDocument();
+
+      await userEvent.clear(amount);
+      await userEvent.type(amount, '0,5');
+      await expect
+        .element(page.getByText('Enter a size of 0 or more, like 1.5'))
+        .not.toBeInTheDocument();
+      await expect
+        .element(page.getByText(/^\S*\$3\.00 per month$/))
+        .toBeVisible();
+    },
+  );
+
+  it('estimates the monthly cost for the storage in use now', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          pricePerTerabyteMonth: '650',
+          minimumMegabyteMonths: 500_000,
+          minimumMegabyteMonthsCharge: 300,
+          billableBytes: 2_300_000_000_000,
+        }),
+      }),
+    });
+
+    await expect
+      .element(page.getByText('For the 2.3 TB you store now'))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/^Estimated \S*\$14\.70 per month$/))
+      .toBeVisible();
+  });
+
+  it('rounds the estimate once, like the bill, when the minimum has no charge of its own', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          pricePerTerabyteMonth: '1337',
+          minimumMegabyteMonths: 125_952,
+          minimumMegabyteMonthsCharge: null,
+          billableBytes: 200_100_000_000,
+        }),
+      }),
+    });
+
+    await expect
+      .element(page.getByText('For the 200.1 GB you store now'))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/^Estimated \S*\$2\.68 per month$/))
+      .toBeVisible();
+  });
+
+  it('leaves out the estimate for storage in use when there is none', async () => {
+    await render(BillingPage, { data: data() });
+
+    await expect
+      .element(page.getByText(/you store now/))
+      .not.toBeInTheDocument();
+  });
+
+  it('shows only the price per TB when there is no minimum', async () => {
+    await render(BillingPage, {
+      data: data({ billing: billing({ minimumMegabyteMonths: 0 }) }),
+    });
+
+    await expect.element(page.getByText(/^\S*\$13\.37 per TB$/)).toBeVisible();
+    await expect
+      .element(page.getByText(/ GB included/))
+      .not.toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      'the price cannot be read',
+      { pricePerTerabyteMonth: null, currency: null },
+    ],
+    ['someone else pays', { payer: { name: 'Alex', backupsAllowed: true } }],
+  ])('shows no price when %s', async (_, overrides) => {
+    await render(BillingPage, {
+      data: data({ billing: billing(overrides) }),
+    });
+
+    await expect
+      .element(page.getByText('Billed monthly, per MB'))
+      .not.toBeInTheDocument();
   });
 
   it('says when billing starts and that storage is free until then', async () => {
@@ -586,7 +858,7 @@ describe('billing page', () => {
 
     await expect.element(page.getByText(/500/)).toBeInTheDocument();
     await expect
-      .element(page.getByRole('link', { name: '1,000 MiB-months' }))
+      .element(page.getByRole('link', { name: '1 GB-months' }))
       .toHaveAttribute(
         'href',
         '/dashboard/billing/usage?period=2026-10-01T00%3A00%3A00.000Z',
@@ -638,7 +910,7 @@ describe('billing page', () => {
     const charged = page.getByRole('row').filter({ hasText: 'US$9.52' });
     const carried = page.getByRole('row').filter({ hasText: 'US$0.00' });
     await expect
-      .element(charged.getByText(/^\+ 1,000\sGiB-months carried over$/))
+      .element(charged.getByText(/^\+ 1\.02\sTB-months carried over$/))
       .toBeVisible();
     await expect
       .element(charged.getByText('Carried to next period'))
@@ -1005,6 +1277,9 @@ describe('billing page', () => {
         cancelAt: '2026-12-31T12:00:00Z',
       }),
     );
+    await expect
+      .element(dialog.getByText('Close', { exact: true }))
+      .toBeVisible();
     await dialog.getByRole('button', { name: 'Cancel subscription' }).click();
     await vi.waitFor(() => {
       expect(cancelBillingSubscription).toHaveBeenCalledOnce();

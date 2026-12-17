@@ -6,6 +6,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { KyselyModule } from 'nestjs-kysely';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
+import { AnnouncementController } from './controllers/announcement.controller.js';
 import { ApiKeyController } from './controllers/apiKey.controller.js';
 import { AuthController } from './controllers/auth.controller.js';
 import { BackendController } from './controllers/backend.controller.js';
@@ -50,6 +51,7 @@ import { ResticEndpointRepository } from './repositories/resticEndpoint.reposito
 import { ScheduleRepository } from './repositories/schedule.repository.js';
 import { StorageRepository } from './repositories/storage.repository.js';
 import { SupportContextRepository } from './repositories/supportContext.repository.js';
+import { AnnouncementService } from './services/announcement.service.js';
 import { ApiKeyService } from './services/apiKey.service.js';
 import { AuthService } from './services/auth.service.js';
 import { BackendService } from './services/backend.service.js';
@@ -85,6 +87,7 @@ export const controllers = [
   ResticEndpointController,
   ScheduleController,
   SupportModeController,
+  AnnouncementController,
 ];
 
 export const repositories = [
@@ -126,6 +129,7 @@ export const services = [
   ScheduleService,
   SessionService,
   SupportModeService,
+  AnnouncementService,
   TelemetryService,
   YuccaService,
 ];

@@ -1,3 +1,4 @@
+import { ConnectionTypes } from '@common/server';
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, Req, Res, Sse } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { type Request, type Response } from 'express';
@@ -163,7 +164,7 @@ export class AuthController {
   @Sse('/oidc/device')
   @ApiOperation({ deprecated: true, description: 'Use POST /auth/oidc/device/authorize and /auth/oidc/device/token' })
   @ApiOkResponse({ type: DeviceFlowEventDto })
-  @ApiQuery({ name: 'connection_type', type: String, required: false, description: 'immich | standalone | restic' })
+  @ApiQuery({ name: 'connection_type', type: String, required: false, description: ConnectionTypes.join(' | ') })
   @ApiQuery({ name: 'connection_name', type: String, required: false, description: 'Instance name, e.g. a hostname' })
   oidcDeviceFlow(
     @Query('connection_type') connectionType?: string,

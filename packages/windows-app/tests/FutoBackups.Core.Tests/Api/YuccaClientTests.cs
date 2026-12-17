@@ -86,6 +86,20 @@ public class YuccaClientTests
     }
 
     [Fact]
+    public async Task ReportingAScheduleSendsItForTheRepository()
+    {
+        var http = new FakeHttp().Respond(204);
+        var report = new ScheduleReport([new ScheduleEntry("0 12 * * *", "Europe/Paris")], false, 3600);
+
+        await new YuccaClient(Root, http.Client(), "t").ReportScheduleAsync("r1", report, TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(http.Requests);
+        Assert.Equal(HttpMethod.Put, request.Method);
+        Assert.Equal("https://api.example/api/repository/r1/schedule", request.Url.AbsoluteUri);
+        Assert.Equal("""{"schedules":[{"cron":"0 12 * * *","timezone":"Europe/Paris"}],"paused":false,"graceSeconds":3600}""", request.Body);
+    }
+
+    [Fact]
     public async Task ADeletionTicketMustRedirectToTheWeb() =>
         await Assert.ThrowsAsync<UnexpectedResponseException>(() => new YuccaClient(Root, new FakeHttp().Respond(201, new { redirectTo = "file:///etc/passwd" }).Client(), "t").CreateTicketAsync("repository.delete", RepositoryId, TestContext.Current.CancellationToken));
 
@@ -111,5 +125,33 @@ public class YuccaClientTests
         Assert.Equal("4", request.Headers["x-dropped-lines"]);
         Assert.Equal("true", request.Headers["x-batch-final"]);
         Assert.False(request.Headers.ContainsKey("Cookie"));
+    }
+
+    [Fact]
+    public async Task AnnouncementsAreAskedForTheWindowsApp()
+    {
+        var http = new FakeHttp().Respond(200, """{"items":[{"id":"a1","title":"Maintenance","body":"Line one\nLine two","severity":"danger","dismissable":false,"link":{"label":"Status","url":"https://futo.cloud/status"},"expiresAt":"2026-12-20T00:00:00Z"},{"id":"a2","title":"Hello","body":"Hi","severity":"success","dismissable":true,"link":null,"expiresAt":"2026-12-21T00:00:00Z"}]}""");
+
+        var announcements = await new YuccaClient(Root, http.Client(), "t").ListAnnouncementsAsync(TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(http.Requests);
+        Assert.Equal("https://api.example/api/announcements?app=windows", request.Url.AbsoluteUri);
+        Assert.Equal("yucca-access-token=t", request.Headers["Cookie"]);
+        Assert.Equal(
+            [
+                new Announcement("a1", "Maintenance", "Line one\nLine two", AnnouncementSeverity.Danger, false, new AnnouncementLink("Status", new Uri("https://futo.cloud/status")), DateTimeOffset.Parse("2026-12-20T00:00:00Z", CultureInfo.InvariantCulture)),
+                new Announcement("a2", "Hello", "Hi", AnnouncementSeverity.Success, true, null, DateTimeOffset.Parse("2026-12-21T00:00:00Z", CultureInfo.InvariantCulture)),
+            ],
+            announcements);
+    }
+
+    [Fact]
+    public async Task SignedOutAnnouncementsSendNoCookie()
+    {
+        var http = new FakeHttp().Respond(200, new { items = Array.Empty<object>() });
+
+        await new YuccaClient(Root, http.Client()).ListAnnouncementsAsync(TestContext.Current.CancellationToken);
+
+        Assert.False(Assert.Single(http.Requests).Headers.ContainsKey("Cookie"));
     }
 }

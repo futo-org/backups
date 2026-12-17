@@ -14,8 +14,10 @@ import {
   type LocalRepositoryDto,
   type RepositoryBackendDto,
 } from '$lib/fetch-client';
-import { getProvider } from '$lib/providers';
+import { getProvider, type YuccaBilling } from '$lib/providers';
 import { queryClient } from '$lib/query-client';
+import { isBillingUnavailable } from '$lib/services/billing.service';
+import { invalidateFeatures } from '$lib/services/feature.service.svelte';
 import { onboardingKeys } from '$lib/services/onboarding.service';
 import { repositoryKeys } from '$lib/services/repository.service';
 import { scheduleKeys } from '$lib/services/schedule.service';
@@ -28,6 +30,7 @@ import { gt, msg } from 'svelte-i18n-lingui';
 export const backendKeys = {
   all: ['backends'] as const,
   usage: ['backends', 'usage'] as const,
+  billing: ['backends', 'billing'] as const,
   references: (id: string) => ['backends', id, 'references'] as const,
 };
 
@@ -50,6 +53,35 @@ export const useBillableBytes = () =>
     () => queryClient,
   );
 
+const BILLING_FEATURE = 'billing';
+
+const notCharged: YuccaBilling = {
+  startsAt: null,
+  started: false,
+  estimate: null,
+};
+
+const loadBilling = async () => {
+  const provider = getProvider();
+  const [features, billing] = await Promise.all([
+    provider.getFeatures(),
+    provider.getBilling(),
+  ]);
+  return features[BILLING_FEATURE] === true ? billing : notCharged;
+};
+
+export const useBilling = () =>
+  createQuery(
+    () => ({
+      queryKey: backendKeys.billing,
+      queryFn: loadBilling,
+      retry: (failureCount: number, error: Error) =>
+        !isBillingUnavailable(error) && failureCount < 3,
+      refetchInterval: 60_000,
+    }),
+    () => queryClient,
+  );
+
 export const useBackendEventHandler = () => {
   return {
     onBackendCreate(event: SocketEvent<{ backend: BackendDto }>) {
@@ -65,7 +97,9 @@ export const useBackendEventHandler = () => {
         },
       );
       void queryClient.invalidateQueries({ queryKey: backendKeys.usage });
+      void queryClient.invalidateQueries({ queryKey: backendKeys.billing });
       void queryClient.invalidateQueries({ queryKey: repositoryKeys.all });
+      void invalidateFeatures();
     },
     onBackendDelete(event: SocketEvent<{ backendId: string }>) {
       queryClient.setQueryData(
@@ -73,6 +107,7 @@ export const useBackendEventHandler = () => {
         (data: BackendDto[] | undefined) =>
           data?.filter((entry) => entry.id !== event.data.backendId),
       );
+      void invalidateFeatures();
     },
   };
 };
@@ -100,8 +135,10 @@ export const useDeleteBackend = () =>
             exact: true,
           }),
           queryClient.invalidateQueries({ queryKey: backendKeys.usage }),
+          queryClient.invalidateQueries({ queryKey: backendKeys.billing }),
           queryClient.invalidateQueries({ queryKey: repositoryKeys.all }),
           queryClient.invalidateQueries({ queryKey: scheduleKeys.all }),
+          invalidateFeatures(),
         ]);
       },
       onError: (error) =>

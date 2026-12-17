@@ -44,6 +44,8 @@ public interface IBackupEngine
     Task<long?> RepositorySizeAsync(AppConfig config, CancellationToken cancellation = default);
 
     Task UpdateThrottleAsync(Throttle throttle);
+
+    Task ReportScheduleAsync(AppConfig config, TimeZoneInfo zone, CancellationToken cancellation = default);
 }
 
 public interface IAccountService

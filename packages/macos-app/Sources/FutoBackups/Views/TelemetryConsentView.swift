@@ -6,7 +6,6 @@ struct TelemetryConsentView: View {
 
   var body: some View {
     ZStack {
-      OnboardingBackground()
       VStack(spacing: 0) {
         Spacer(minLength: 24)
         AppGlyph(size: 96)

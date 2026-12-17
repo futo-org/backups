@@ -25,6 +25,6 @@ USER columbo
 COPY --from=builder /columbo /usr/local/bin/columbo
 
 ENV COLUMBO_PORT=3060
-ENV GOMEMLIMIT=160MiB
+ENV GOMEMLIMIT=320MiB
 EXPOSE 3060
 CMD ["dumb-init", "columbo"]

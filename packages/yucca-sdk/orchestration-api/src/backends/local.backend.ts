@@ -71,6 +71,7 @@ export class LocalBackend extends Backend {
       metrics: {
         sizeBytes: 0,
       },
+      schedule: null,
     };
   }
 
@@ -145,6 +146,10 @@ export class LocalBackend extends Backend {
   }
 
   submitMetricBackupEnd(): void {
+    throw new Error('not capable');
+  }
+
+  reportSchedule(): Promise<void> {
     throw new Error('not capable');
   }
 

@@ -65,6 +65,8 @@ public sealed class SupportLogTests : IDisposable
         public Task SubmitStructuredLogAsync(StructuredLog log, CancellationToken cancellation = default) => throw new NotSupportedException();
 
         public Task<SupportSession> CreateSupportSessionAsync(string jobId, string jobName, bool includesPaths, string clientVersion, CancellationToken cancellation = default) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Announcement>> ListAnnouncementsAsync(CancellationToken cancellation = default) => throw new NotSupportedException();
     }
 
     private sealed class FailingWriter : TextWriter

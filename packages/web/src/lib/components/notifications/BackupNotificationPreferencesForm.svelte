@@ -22,6 +22,17 @@
     { value: "every" as const, label: $t`After every backup` },
   ]);
 
+  const graceOptions = $derived([
+    { value: "1", label: $t`1 hour` },
+    { value: "6", label: $t`6 hours` },
+    { value: "12", label: $t`12 hours` },
+    { value: "24", label: $t`1 day` },
+    { value: "48", label: $t`2 days` },
+    { value: "72", label: $t`3 days` },
+    { value: "168", label: $t`1 week` },
+    { value: "336", label: $t`2 weeks` },
+  ]);
+
   const frequencyHint = $derived(
     preferences.frequency === "change"
       ? $t`Skips repeats, like a second failure in a row.`
@@ -30,6 +41,38 @@
 </script>
 
 <Stack gap={4}>
+  <Field
+    label={$t`Missed backups`}
+    description={$t`No backup succeeded by the time the app's schedule expected one.`}
+    {disabled}
+  >
+    <Switch
+      checked={preferences.onOverdue}
+      onCheckedChange={(onOverdue) => update({ onOverdue })}
+    />
+  </Field>
+  <div
+    class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+  >
+    <div class="min-w-0 flex-1">
+      <Label label={$t`Wait after a scheduled run`} size="small" />
+      <Text color="muted" size="small"
+        >{$t`How long a backup can be late before it counts as missed.`}</Text
+      >
+    </div>
+    <Field
+      disabled={disabled || !preferences.onOverdue}
+      class="sm:w-60 sm:shrink-0"
+    >
+      <Select
+        options={graceOptions}
+        value={String(preferences.overdueGraceHours)}
+        placeholder={$t`Wait after a scheduled run`}
+        onChange={(hours: string) =>
+          update({ overdueGraceHours: Number(hours) })}
+      />
+    </Field>
+  </div>
   <Field
     label={$t`Failed backups`}
     description={$t`Nothing new was saved.`}

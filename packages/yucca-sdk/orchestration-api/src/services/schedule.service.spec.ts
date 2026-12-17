@@ -1,4 +1,4 @@
-import type { BackupStatus } from '@futo-org/backups-api-client';
+import type { BackupStatus, RepositoryScheduleRequestDto } from '@futo-org/backups-api-client';
 import { jest } from '@jest/globals';
 import { Reflector } from '@nestjs/core';
 import { SchedulerRegistry } from '@nestjs/schedule';
@@ -335,6 +335,19 @@ describe(ScheduleService.name, () => {
     expect(reported).toEqual(['queued']);
   });
 
+  const createReportedRepository = async (restoreOnly = false) => {
+    const { id: backendId } = await db
+      .insertInto('futo_backups_backends')
+      .values({ configuration: { type: BackendType.Local, path: '/test-backups' } })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    return db
+      .insertInto('futo_backups_repositories')
+      .values({ backendId, remoteId: randomUUID(), retentionPolicy: {}, restoreOnly })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  };
+
   const createRepository = async () => {
     const backend = await db
       .insertInto('futo_backups_backends')
@@ -528,6 +541,255 @@ describe(ScheduleService.name, () => {
 
       expect(delays.size).toBe(0);
       expect(jest.getTimerCount()).toBe(0);
+    });
+  });
+  describe('reporting schedules', () => {
+    let reports: [string, RepositoryScheduleRequestDto][];
+    let failing: Set<string>;
+    let held: PromiseWithResolvers<void> | undefined;
+    let inFlight: number;
+    let mostInFlight: number;
+    let reporter: ScheduleService;
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+    const backend = {
+      isMetricsCapable: () => true,
+      isSignedOut: () => false,
+      reportSchedule: async (remoteId: string, schedule: RepositoryScheduleRequestDto) => {
+        inFlight += 1;
+        mostInFlight = Math.max(mostInFlight, inFlight);
+        try {
+          await held?.promise;
+          if (failing.delete(remoteId)) {
+            throw new Error('backend unavailable');
+          }
+
+          reports.push([remoteId, schedule]);
+        } finally {
+          inFlight -= 1;
+        }
+      },
+    };
+    const backendRepository = { getBackend: () => Promise.resolve({ backend } as never) };
+
+    const reportsFor = (remoteId: string) => reports.filter(([id]) => id === remoteId).map(([, schedule]) => schedule);
+
+    beforeEach(() => {
+      reports = [];
+      failing = new Set();
+      held = undefined;
+      inFlight = 0;
+      mostInFlight = 0;
+      reporter = createService(db, registry, noEvents, backendRepository);
+    });
+
+    it('reports the expressions a repository runs on, in the server time zone', async () => {
+      const repository = await createReportedRepository();
+      const { defaults } = await reporter.getSchedules();
+
+      await reporter.createSchedule({ name: 'Daily', paused: false, cron: '@daily', repositories: [repository.id] });
+
+      expect(reportsFor(repository.remoteId)).toEqual([
+        { schedules: [{ cron: defaults.daily, timezone }], paused: false },
+      ]);
+    });
+
+    it('leaves out paused schedules while another one still runs', async () => {
+      const repository = await createReportedRepository();
+
+      await reporter.createSchedule({ name: 'Paused', paused: true, cron: '0 1 * * *', repositories: [repository.id] });
+      await reporter.createSchedule({
+        name: 'Active',
+        paused: false,
+        cron: '0 2 * * *',
+        repositories: [repository.id],
+      });
+
+      expect(reportsFor(repository.remoteId).at(-1)).toEqual({
+        schedules: [{ cron: '0 2 * * *', timezone }],
+        paused: false,
+      });
+    });
+
+    it('reports a repository as paused once every schedule is paused', async () => {
+      const repository = await createReportedRepository();
+      const { schedule } = await reporter.createSchedule({
+        name: 'Daily',
+        paused: false,
+        cron: '0 2 * * *',
+        repositories: [repository.id],
+      });
+
+      await reporter.updateSchedule(schedule.id, { paused: true });
+
+      expect(reportsFor(repository.remoteId).at(-1)).toEqual({
+        schedules: [{ cron: '0 2 * * *', timezone }],
+        paused: true,
+      });
+    });
+
+    it('leaves the schedule of a restore-only repository to the installation that backs it up', async () => {
+      const repository = await createReportedRepository(true);
+
+      await reporter.createSchedule({ name: 'Daily', paused: false, cron: '0 2 * * *', repositories: [repository.id] });
+
+      expect(reportsFor(repository.remoteId)).toEqual([]);
+    });
+
+    it('clears the schedule once a repository becomes restore-only', async () => {
+      const repository = await createReportedRepository();
+      await reporter.createSchedule({ name: 'Daily', paused: false, cron: '0 2 * * *', repositories: [repository.id] });
+
+      await db
+        .updateTable('futo_backups_repositories')
+        .set({ restoreOnly: true })
+        .where('id', '=', repository.id)
+        .execute();
+      await reporter.onRestoreOnlyChanged(repository.id, true);
+      await reporter.reportSchedules();
+
+      expect(reportsFor(repository.remoteId)).toEqual([
+        { schedules: [{ cron: '0 2 * * *', timezone }], paused: false },
+        { schedules: [], paused: false },
+      ]);
+    });
+
+    it('retries a failed report on its own', async () => {
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      try {
+        const repository = await createReportedRepository();
+        failing.add(repository.remoteId);
+
+        await reporter.createSchedule({
+          name: 'Daily',
+          paused: false,
+          cron: '0 2 * * *',
+          repositories: [repository.id],
+        });
+        expect(reportsFor(repository.remoteId)).toEqual([]);
+
+        await jest.advanceTimersByTimeAsync(15 * 60_000);
+        expect(reportsFor(repository.remoteId)).toHaveLength(1);
+      } finally {
+        reporter.beforeApplicationShutdown();
+        jest.useRealTimers();
+      }
+    });
+
+    it('stops retrying on shutdown', async () => {
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      try {
+        const repository = await createReportedRepository();
+        failing.add(repository.remoteId);
+        await reporter.createSchedule({
+          name: 'Daily',
+          paused: false,
+          cron: '0 2 * * *',
+          repositories: [repository.id],
+        });
+
+        reporter.beforeApplicationShutdown();
+        await jest.advanceTimersByTimeAsync(15 * 60_000);
+
+        expect(reportsFor(repository.remoteId)).toEqual([]);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('sends one report at a time so the latest schedule lands last', async () => {
+      const repository = await createReportedRepository();
+      const { schedule } = await reporter.createSchedule({
+        name: 'Daily',
+        paused: false,
+        cron: '0 2 * * *',
+        repositories: [repository.id],
+      });
+      held = Promise.withResolvers();
+
+      const first = reporter.updateSchedule(schedule.id, { cron: '0 4 * * *' });
+      while (inFlight === 0) {
+        await new Promise(setImmediate);
+      }
+      const second = reporter.updateSchedule(schedule.id, { cron: '0 5 * * *' });
+      for (let tick = 0; tick < 20; tick++) {
+        await new Promise(setImmediate);
+      }
+      held.resolve();
+      await Promise.all([first, second]);
+
+      expect(mostInFlight).toBe(1);
+      expect(reportsFor(repository.remoteId).map(({ schedules }) => schedules[0]!.cron)).toEqual([
+        '0 2 * * *',
+        '0 4 * * *',
+        '0 5 * * *',
+      ]);
+    });
+
+    it('reports each expression once and keeps the most frequent ones within the server limit', async () => {
+      const repository = await createReportedRepository();
+      await reporter.createSchedule({ name: 'Twin', paused: false, cron: '0 2 * * *', repositories: [repository.id] });
+      await reporter.createSchedule({ name: 'Twin', paused: false, cron: '0 2 * * *', repositories: [repository.id] });
+      expect(reportsFor(repository.remoteId).at(-1)!.schedules).toEqual([{ cron: '0 2 * * *', timezone }]);
+
+      for (let day = 1; day <= 40; day++) {
+        await reporter.createSchedule({
+          name: `Monthly ${day}`,
+          paused: false,
+          cron: `0 ${day <= 28 ? 4 : 5} ${day <= 28 ? day : day - 28} * *`,
+          repositories: [repository.id],
+        });
+      }
+      await reporter.createSchedule({
+        name: 'Hourly',
+        paused: false,
+        cron: '59 * * * *',
+        repositories: [repository.id],
+      });
+
+      const { schedules } = reportsFor(repository.remoteId).at(-1)!;
+      expect(schedules).toHaveLength(32);
+      expect(schedules).toContainEqual({ cron: '59 * * * *', timezone });
+      expect(schedules).toContainEqual({ cron: '0 2 * * *', timezone });
+    });
+
+    it('only sends a schedule again once it changes', async () => {
+      const repository = await createReportedRepository();
+      const { schedule } = await reporter.createSchedule({
+        name: 'Daily',
+        paused: false,
+        cron: '0 2 * * *',
+        repositories: [repository.id],
+      });
+
+      await reporter.reportSchedules();
+      await reporter.reconcile();
+      await reporter.updateSchedule(schedule.id, { cron: '0 4 * * *' });
+
+      expect(reportsFor(repository.remoteId).map(({ schedules }) => schedules[0]!.cron)).toEqual([
+        '0 2 * * *',
+        '0 4 * * *',
+      ]);
+    });
+
+    it('sends the schedule again after a failed report', async () => {
+      const repository = await createReportedRepository();
+      failing.add(repository.remoteId);
+
+      await reporter.createSchedule({ name: 'Daily', paused: false, cron: '0 2 * * *', repositories: [repository.id] });
+      expect(reportsFor(repository.remoteId)).toEqual([]);
+
+      await reporter.reportSchedules();
+      expect(reportsFor(repository.remoteId)).toHaveLength(1);
+    });
+
+    it('leaves reporting to the leader', async () => {
+      const repository = await createReportedRepository();
+      const follower = createService(db, registry, noEvents, backendRepository, { leader: false });
+
+      await follower.createSchedule({ name: 'Daily', paused: false, cron: '0 2 * * *', repositories: [repository.id] });
+
+      expect(reportsFor(repository.remoteId)).toEqual([]);
     });
   });
 });

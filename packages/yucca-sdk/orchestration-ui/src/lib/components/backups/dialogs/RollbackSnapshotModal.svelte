@@ -39,7 +39,7 @@
     );
 </script>
 
-<Modal icon={modalIcon()} title={$t`Roll back all of Immich?`} size="small" {onClose}>
+<Modal icon={modalIcon()} title={$t`Roll back all of Immich?`} size="small" {onClose} closeOnBackdropClick>
   <ModalBody>
     <Stack gap={4}>
       <Alert

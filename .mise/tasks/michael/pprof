@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+#MISE description="Capture a pprof profile from a running michael pod"
+#MISE dir="{{config_root}}"
+#USAGE arg "[profile]" default="heap" help="heap, goroutine, allocs, profile (30s CPU), block, mutex or threadcreate"
+#USAGE flag "-p --pod <pod>" help="Pod to profile; defaults to the first michael pod in the namespace"
+#USAGE flag "-n --namespace <namespace>" default="yucca"
+#USAGE flag "--context <context>" help="kubectl context; defaults to the current one"
+set -euo pipefail
+
+# For a leak, take two heap profiles of the SAME pod some time apart and diff them:
+#
+#   mise michael:pprof heap -p yucca-michael-abc   # now
+#   mise michael:pprof heap -p yucca-michael-abc   # an hour later
+#   go tool pprof -http=: -base <first>.pb.gz <second>.pb.gz
+#
+# A steadily climbing goroutine profile points at a leaked request or body instead.
+
+profile="${usage_profile:-heap}"
+namespace="${usage_namespace:-yucca}"
+local_port="${PPROF_LOCAL_PORT:-16060}"
+
+kubectl=(kubectl -n "$namespace")
+if [ -n "${usage_context:-}" ]; then
+  kubectl+=(--context "$usage_context")
+fi
+
+pod="${usage_pod:-$("${kubectl[@]}" get pods -l app.kubernetes.io/name=michael -o jsonpath='{.items[0].metadata.name}')}"
+if [ -z "$pod" ]; then
+  echo "no michael pod in namespace $namespace" >&2
+  exit 1
+fi
+
+query=""
+case "$profile" in
+  heap) query="?gc=1" ;;
+  profile) query="?seconds=30" ;;
+esac
+
+"${kubectl[@]}" port-forward "pod/$pod" "$local_port:6060" >/dev/null &
+port_forward=$!
+trap 'kill "$port_forward" 2>/dev/null' EXIT
+
+for _ in $(seq 50); do
+  curl -fsS -o /dev/null "http://127.0.0.1:$local_port/debug/pprof/" 2>/dev/null && break
+  sleep 0.2
+done
+
+mkdir -p dist/pprof
+out="dist/pprof/$pod-$profile-$(date -u +%Y%m%dT%H%M%SZ).pb.gz"
+curl -fsS -o "$out" "http://127.0.0.1:$local_port/debug/pprof/$profile$query"
+
+echo "$out"
+echo "go tool pprof -http=: $out"

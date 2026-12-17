@@ -67,6 +67,8 @@ public sealed class BackupDeletionTests : IDisposable
         public Task<SupportSession> RefreshSupportSessionAsync(string sessionId, CancellationToken cancellation = default) => throw new NotSupportedException();
 
         public Task<int> SendSupportBatchAsync(Uri url, string token, byte[] gzippedLines, int sequence, int droppedLines, bool final, CancellationToken cancellation = default) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Announcement>> ListAnnouncementsAsync(CancellationToken cancellation = default) => throw new NotSupportedException();
     }
 
     private sealed class RefusingSecretStore : ISecretStore

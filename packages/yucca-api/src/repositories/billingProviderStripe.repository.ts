@@ -10,6 +10,7 @@ import {
   ProviderCardSetup,
   ProviderCheckout,
   ProviderCheckoutRequest,
+  ProviderCurrentPrice,
   ProviderCustomerRequest,
   ProviderCustomerSubscription,
   ProviderEvent,
@@ -33,6 +34,7 @@ import {
   ensureConfirmationToken,
   fromUnix,
   idOf,
+  isForProduct,
   isNotFound,
   metadataSubOf,
   subjectOf,
@@ -48,6 +50,7 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
   readonly usageLimits = { maxEventAgeDays: STRIPE_MAX_EVENT_AGE_DAYS };
   private client?: Stripe;
   private meterPromise?: Promise<{ id: string; eventName: string }>;
+  private configuredPricePromise?: Promise<Stripe.Price>;
 
   isEnabled(): boolean {
     return env.STRIPE_SECRET_KEY !== '';
@@ -109,6 +112,7 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
   }
 
   async listSubscriptions(providerCustomerId: string): Promise<ProviderCustomerSubscription[]> {
+    const productId = await this.getProductId();
     const subscriptions = await this.stripe.subscriptions.list({
       customer: providerCustomerId,
       status: 'all',
@@ -118,7 +122,7 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
     return subscriptions.data.flatMap((subscription) => {
       const state = customerSubscriptionStates[subscriptionStatus(subscription)];
 
-      if (!state) {
+      if (!state || !isForProduct(subscription, productId)) {
         return [];
       }
 
@@ -306,6 +310,15 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
     };
   }
 
+  async getCurrentPrice(providerPriceId = env.STRIPE_PRICE_ID): Promise<ProviderCurrentPrice> {
+    const price = await this.retrievePrice(providerPriceId);
+
+    return {
+      perTerabyteMonth: String(price.unit_amount_decimal ?? price.unit_amount ?? 0),
+      currency: price.currency,
+    };
+  }
+
   async reportUsage({ providerCustomerId, key, megabyteMonths, timestamp }: ProviderUsageReport): Promise<void> {
     const meter = await this.getMeter();
 
@@ -329,6 +342,7 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
   }
 
   async getSubscription(providerSubscriptionId: string): Promise<ProviderSubscription | null> {
+    const productId = await this.getProductId();
     let subscription;
 
     try {
@@ -339,6 +353,10 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
       }
 
       throw error;
+    }
+
+    if (!isForProduct(subscription, productId)) {
+      return null;
     }
 
     const customer = subscription.customer as Stripe.Customer;
@@ -492,9 +510,24 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
     return price;
   }
 
+  private getConfiguredPrice() {
+    this.configuredPricePromise ??= this.retrievePrice(env.STRIPE_PRICE_ID).catch((error: unknown) => {
+      this.configuredPricePromise = undefined;
+      throw error;
+    });
+
+    return this.configuredPricePromise;
+  }
+
+  private async getProductId() {
+    const price = await this.getConfiguredPrice();
+
+    return (price.product as Stripe.Product).id;
+  }
+
   private getMeter() {
     this.meterPromise ??= (async () => {
-      const price = await this.retrievePrice(env.STRIPE_PRICE_ID);
+      const price = await this.getConfiguredPrice();
       const meterId = price.recurring?.meter;
 
       if (!meterId) {

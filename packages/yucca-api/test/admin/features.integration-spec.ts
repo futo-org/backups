@@ -79,6 +79,7 @@ describe('FeaturesController (e2e)', () => {
         'immich-database-dump-alert': false,
         families: false,
         billing: false,
+        'bit-units': false,
       });
       expect(body.overrides).toEqual([
         expect.objectContaining({ flag: 'connection-restic', value: true, setBy: 'admin', reason: 'beta cohort 1' }),
@@ -99,6 +100,7 @@ describe('FeaturesController (e2e)', () => {
         'immich-database-dump-alert': false,
         families: false,
         billing: false,
+        'bit-units': false,
       });
       expect(body.overrides).toEqual([]);
     });

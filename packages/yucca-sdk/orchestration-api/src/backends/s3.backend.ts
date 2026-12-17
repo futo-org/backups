@@ -75,6 +75,10 @@ export class S3Backend extends Backend {
     throw new Error('not capable');
   }
 
+  reportSchedule(): Promise<void> {
+    throw new Error('not capable');
+  }
+
   submitMetricRepositorySize(): void {
     throw new Error('not capable');
   }

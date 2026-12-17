@@ -9,8 +9,7 @@
   <Text>Hello,</Text>
   <Text>
     You previously consented to receive emails when we were ready to invite you to the FUTO Backups beta. Well, the time
-    is now. The beta is open, and you're invited to come test out FUTO Backups with us. It's free during the beta! There
-    is no storage cap, and we don't collect any billing details.
+    is now. The beta is open, and you're invited to come test out FUTO Backups with us. There is no storage cap.
   </Text>
   <Text>
     During the beta, all support requests must go to Immich's Discord
@@ -28,8 +27,7 @@
   </Text>
   <Text>
     The data you back up is encrypted end-to-end with a key only you control, we can never access, see, or decrypt your
-    data. While in the beta, we make no guarantee relating to data durability, integrity or service availability. We may
-    at any moment wipe all data contained in our storage cluster.
+    data. We will never wipe your data, including when the beta ends.
   </Text>
   <Text>
     The source code for FUTO Backups is available at

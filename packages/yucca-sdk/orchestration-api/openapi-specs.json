@@ -299,6 +299,29 @@
         ]
       }
     },
+    "/api/futo-backups/backend/features": {
+      "get": {
+        "description": "Get the feature flags of the connected FUTO Backups account.",
+        "operationId": "futoBackupsGetFeatures",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackendFeaturesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get feature flags",
+        "tags": [
+          "Backend"
+        ]
+      }
+    },
     "/api/futo-backups/backend/local": {
       "post": {
         "description": "Add a storage backend that writes to a local path on this server.",
@@ -403,7 +426,7 @@
         ]
       }
     },
-    "/api/futo-backups/billing": {
+    "/api/futo-backups/backend/billing": {
       "get": {
         "description": "Get the subscription, current estimate and statements of the connected FUTO Backups account. Fails with 404 when no account is connected.",
         "operationId": "futoBackupsGetBilling",
@@ -426,7 +449,7 @@
         ]
       }
     },
-    "/api/futo-backups/billing/countries": {
+    "/api/futo-backups/backend/billing/countries": {
       "get": {
         "description": "List the countries the connected FUTO Backups account can pay from, and how each pays.",
         "operationId": "futoBackupsGetBillingCountries",
@@ -449,7 +472,7 @@
         ]
       }
     },
-    "/api/futo-backups/billing/checkout": {
+    "/api/futo-backups/backend/billing/checkout": {
       "post": {
         "description": "Start paying from a country: either a card form for this page or a link to Stripe's page.",
         "operationId": "futoBackupsStartCheckout",
@@ -482,7 +505,7 @@
         ]
       }
     },
-    "/api/futo-backups/billing/subscription": {
+    "/api/futo-backups/backend/billing/subscription": {
       "post": {
         "description": "Subscribe with the card the card form confirmed.",
         "operationId": "futoBackupsCreateSubscription",
@@ -515,7 +538,7 @@
         ]
       }
     },
-    "/api/futo-backups/billing/subscription/confirm": {
+    "/api/futo-backups/backend/billing/subscription/confirm": {
       "post": {
         "description": "Finish subscribing once the bank check has passed.",
         "operationId": "futoBackupsConfirmSubscription",
@@ -548,7 +571,7 @@
         ]
       }
     },
-    "/api/futo-backups/billing/payment-method/start": {
+    "/api/futo-backups/backend/billing/payment-method/start": {
       "post": {
         "description": "Start replacing the card: either a card form for this page or a link to Stripe's page.",
         "operationId": "futoBackupsStartPaymentMethod",
@@ -571,7 +594,7 @@
         ]
       }
     },
-    "/api/futo-backups/billing/payment-method/replace": {
+    "/api/futo-backups/backend/billing/payment-method/replace": {
       "post": {
         "description": "Replace the card with the one the card form confirmed, and charge any overdue payment to it.",
         "operationId": "futoBackupsReplacePaymentMethod",
@@ -604,7 +627,7 @@
         ]
       }
     },
-    "/api/futo-backups/billing/payment-method/finish": {
+    "/api/futo-backups/backend/billing/payment-method/finish": {
       "post": {
         "description": "Finish replacing the card once the bank check has passed.",
         "operationId": "futoBackupsFinishPaymentMethod",
@@ -2134,6 +2157,38 @@
           "SupportMode"
         ]
       }
+    },
+    "/api/futo-backups/announcements": {
+      "get": {
+        "description": "Retrieve the FUTO Backups staff announcements for this host; signed-out visitors only get the ones meant for them.",
+        "operationId": "futoBackupsGetAnnouncements",
+        "parameters": [
+          {
+            "name": "app",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AnnouncementHost"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get announcements",
+        "tags": [
+          "Announcement"
+        ]
+      }
     }
   },
   "info": {
@@ -2436,6 +2491,21 @@
           "billableBytes"
         ]
       },
+      "BackendFeaturesResponseDto": {
+        "type": "object",
+        "properties": {
+          "features": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "description": "Feature flags of the connected FUTO Backups account, empty when none is connected"
+          }
+        },
+        "required": [
+          "features"
+        ]
+      },
       "CreateLocalBackendRequestDto": {
         "type": "object",
         "properties": {
@@ -2628,6 +2698,10 @@
             "description": "When usage starts being charged, in UTC",
             "nullable": true
           },
+          "started": {
+            "type": "boolean",
+            "description": "Whether usage is being charged"
+          },
           "gracePeriodDays": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -2753,6 +2827,7 @@
           "enabled",
           "required",
           "startsAt",
+          "started",
           "gracePeriodDays",
           "retentionDays",
           "status",
@@ -4824,6 +4899,87 @@
           "remainingRuns",
           "streamToFuto",
           "includePaths"
+        ]
+      },
+      "AnnouncementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "Plain text; may contain line breaks"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/AnnouncementSeverity"
+          },
+          "dismissable": {
+            "type": "boolean",
+            "description": "Dismissals are remembered locally, keyed by id"
+          },
+          "link": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "url"
+            ],
+            "nullable": true
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "body",
+          "severity",
+          "dismissable",
+          "link",
+          "expiresAt"
+        ]
+      },
+      "AnnouncementSeverity": {
+        "type": "string",
+        "enum": [
+          "info",
+          "success",
+          "warning",
+          "danger"
+        ]
+      },
+      "AnnouncementListResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnnouncementDto"
+            },
+            "description": "Most severe first; empty when FUTO Backups is unreachable"
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "AnnouncementHost": {
+        "type": "string",
+        "enum": [
+          "immich",
+          "standalone"
         ]
       }
     }

@@ -32,7 +32,7 @@ moves to the new connection's rollup on the metrics worker's next pass.
 A connection has two names:
 
 - **`clientName`**, the instance identifier the client sent at device login
-  (`connection_name`: the macOS/Windows machine name, the Immich/standalone external
+  (`connection_name`: the macOS/Windows/Linux machine name, the Immich/standalone external
   host, or an installation identifier, see below). Set once
   when the row is created and never changed. Device login finds-or-creates on
   `(userId, type, clientName)`, so this is what binds a returning client to its
@@ -153,17 +153,18 @@ per-user/instance state is data. The descriptor lives in
 | `restic` | storage, transfer | no | 1 MiB | yes | `connection-restic` |
 | `macos` | storage, transfer, activity | yes | 1 MiB | no | none (always on) |
 | `windows` | storage, transfer, activity | yes | 1 MiB | no | none (always on) |
+| `linux` | storage, transfer, activity | yes | 1 MiB | no | none (always on) |
 | `s3` *(future)* | storage | no | 1 MiB | yes |, |
 
 ### Metering tiers
 
 Billing keys off **storage**, the only universal tier.
 
-| Tier | Source | immich | standalone | restic | macos | windows | s3 |
-|---|---|---|---|---|---|---|---|
-| **Storage** (bytes, objects) → **billed** | RadosGW | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Transfer | michael | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
-| Activity (backup start/end) | client | ✅ | ✅ | ❌ | ✅ | ✅ | ❌ |
+| Tier | Source | immich | standalone | restic | macos | windows | linux | s3 |
+|---|---|---|---|---|---|---|---|---|
+| **Storage** (bytes, objects) → **billed** | RadosGW | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Transfer | michael | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Activity (backup start/end) | client | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ |
 
 ## Billing rollup
 

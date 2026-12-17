@@ -124,6 +124,7 @@ public interface IPlatform
 public sealed partial class AppModel : ObservableObject, IDisposable
 {
     private readonly IBackupEngine? engine;
+    private Task scheduleReport = Task.CompletedTask;
     private readonly IAccountService account;
     private readonly ConfigStore store;
     private readonly LocalFiles files;
@@ -368,6 +369,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         }
 
         SessionLoaded = true;
+        _ = RefreshAnnouncementsAsync();
         if (HasSession)
         {
             await RefreshAccountAsync();
@@ -380,10 +382,30 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         }
     }
 
+    private void ReportSchedule()
+    {
+        if (shuttingDown || engine is null || !HasSession) return;
+        scheduleReport = ReportScheduleAsync(engine, Config);
+    }
+
+    private static async Task ReportScheduleAsync(IBackupEngine engine, AppConfig snapshot)
+    {
+        try
+        {
+            await engine.ReportScheduleAsync(snapshot, TimeZoneInfo.Local);
+        }
+        catch (Exception)
+        {
+        }
+    }
+
     public void Tick()
     {
         Machine = platform.Machine();
         RecomputeNextRun();
+        RefreshAnnouncementsWhenDue();
+        ReportSchedule();
+
         if (shuttingDown || engine is null || Config.RepositoryId is null || Config.Folders.Count == 0 || operationTask is not null || Config.SchedulePaused)
         {
             ShowWaiting([]);
@@ -497,6 +519,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         SessionExpired = true;
         sessionToken = null;
         HasSession = false;
+        ResetAnnouncements();
         try
         {
             account.Secrets.Delete(SecretKey.AccessToken);

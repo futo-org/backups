@@ -48,6 +48,7 @@ export const newBillingAccountRepositoryMock = (): jest.Mocked<RepositoryInterfa
     markInviteAccepted: jest.fn(),
     markInviteEmailSent: jest.fn(),
     countBackups: jest.fn(),
+    sumBillableBytes: jest.fn(),
     getLastLeftFamilyAt: jest.fn(),
     getOwnersLeftSince: jest.fn(),
   };
@@ -140,6 +141,7 @@ export const newUserRepositoryMock = (): jest.Mocked<RepositoryInterface<UserRep
     getById: jest.fn(),
     getBySub: jest.fn(),
     getFeatureOverrides: jest.fn().mockResolvedValue([]),
+    getTestingGroupScopes: jest.fn().mockResolvedValue([]),
     update: jest.fn(),
     list: jest.fn(),
     get: jest.fn(),

@@ -57,7 +57,12 @@
   };
 </script>
 
-<Modal title={$t`Delete connection`} size="small" onClose={() => onClose()}>
+<Modal
+  title={$t`Delete connection`}
+  size="small"
+  onClose={() => onClose()}
+  closeOnBackdropClick
+>
   <ModalBody>
     <Stack gap={4}>
       {#if ownsBackups}

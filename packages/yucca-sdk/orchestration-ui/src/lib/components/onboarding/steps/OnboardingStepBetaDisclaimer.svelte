@@ -3,7 +3,9 @@
   import frameBugSvg from "@material-symbols/svg-400/outlined/frame_bug-fill.svg?raw";
   import hourglassTopSvg from "@material-symbols/svg-400/outlined/hourglass_top-fill.svg?raw";
   import percentDiscountSvg from "@material-symbols/svg-400/outlined/percent_discount-fill.svg?raw";
-  import warningSvg from "@material-symbols/svg-400/outlined/warning-fill.svg?raw";
+  import verifiedUserSvg from "@material-symbols/svg-400/outlined/verified_user-fill.svg?raw";
+  import { useBilling } from "$lib/services/backend.service";
+  import { formatDate } from "$lib/utils/format";
   import { toIconPath } from "$lib/utils/icon";
   import OnboardingStepLayout, {
     type OnboardingStepAction,
@@ -19,21 +21,38 @@
 
   let confirm = $state(false);
 
+  const billing = useBilling();
+
+  const pricingNotice = $derived.by(() => {
+    if (!billing.isSuccess || !billing.data || billing.data.started) {
+      return [];
+    }
+
+    const { startsAt } = billing.data;
+    return [
+      {
+        icon: toIconPath(percentDiscountSvg),
+        title: startsAt
+          ? $t`Free until ${formatDate(startsAt)}`
+          : $t`Not charged yet`,
+        value: startsAt
+          ? $t`Your storage is free until ${formatDate(startsAt)} (UTC).`
+          : $t`Your storage isn't charged yet.`,
+      },
+    ];
+  });
+
   const notices = $derived([
     {
       icon: toIconPath(hourglassTopSvg),
-      title: $t`Temporary beta access`,
-      value: $t`Access to the service will end when the beta concludes and will be available again at launch.`,
+      title: $t`Still in beta`,
+      value: $t`FUTO Backups is still in beta, so you may run into rough edges.`,
     },
+    ...pricingNotice,
     {
-      icon: toIconPath(percentDiscountSvg),
-      title: $t`Free during the beta`,
-      value: $t`FUTO Backups is free during the beta. You won't be charged for any usage.`,
-    },
-    {
-      icon: toIconPath(warningSvg),
-      title: $t`Your backup data may be deleted`,
-      value: $t`The service may be reset and your backup data may be deleted when the beta ends.`,
+      icon: toIconPath(verifiedUserSvg),
+      title: $t`Your backups are kept`,
+      value: $t`We will never wipe your backups, including when the beta ends.`,
     },
     {
       icon: toIconPath(frameBugSvg),
@@ -80,7 +99,7 @@
       <Checkbox bind:checked={confirm} id="beta-disclaimer-understood" />
       <Text size="small">
         <label for="beta-disclaimer-understood">
-          {$t`I understand my beta backups may be deleted.`}
+          {$t`I understand FUTO Backups is in beta.`}
         </label>
       </Text>
     </HStack>

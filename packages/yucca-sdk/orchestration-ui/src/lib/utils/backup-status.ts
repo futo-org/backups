@@ -5,7 +5,8 @@ import type {
   RepositoryBackupStateDto,
   RepositoryMetricsDto,
 } from '$lib/fetch-client';
-import { getByteUnitString, getLocale } from '@immich/ui';
+import { formatBytes } from '$lib/utils/format';
+import { getLocale } from '@immich/ui';
 import { gt } from 'svelte-i18n-lingui';
 
 export type BackupOutcome =
@@ -134,8 +135,6 @@ export const applyBackupJobTick = (
     ? { ...state, progress }
     : state;
 
-const formatBytes = (bytes: number) => getByteUnitString(bytes, getLocale());
-
 const formatMegabits = (bytesPerSecond: number) => {
   const megabits = (bytesPerSecond * 8) / 1_000_000;
   return new Intl.NumberFormat(getLocale(), {
@@ -158,15 +157,15 @@ export const formatTransferred = (progress: JobProgressDto | undefined) => {
   }
 
   if (progress.totalBytes === undefined) {
-    return formatBytes(progress.bytesDone);
+    return formatBytes(progress.bytesDone, getLocale());
   }
 
   return gt({
     message: '{done} of {total}',
-    comment: 'Bytes uploaded out of the total, for example 1.2 GiB of 4.8 GiB',
+    comment: 'Bytes uploaded out of the total, for example 1.2 GB of 4.8 GB',
     values: {
-      done: formatBytes(progress.bytesDone),
-      total: formatBytes(progress.totalBytes),
+      done: formatBytes(progress.bytesDone, getLocale()),
+      total: formatBytes(progress.totalBytes, getLocale()),
     },
   });
 };

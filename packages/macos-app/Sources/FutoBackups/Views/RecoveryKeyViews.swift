@@ -8,7 +8,6 @@ struct RecoveryKeyOnboarding: View {
 
   var body: some View {
     ZStack {
-      OnboardingBackground()
       ScrollView {
         VStack(spacing: 0) {
           if !model.isRecoveringLostKey {

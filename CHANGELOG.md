@@ -1,5 +1,69 @@
 # Changelog
 
+## [1.37.0](https://github.com/futo-org/backups/compare/v1.36.0...v1.37.0) (2026-12-16)
+
+
+### Features
+
+* **web:** simplify billing pricing with a monthly cost estimate ([#585](https://github.com/futo-org/backups/issues/585)) ([cdf9960](https://github.com/futo-org/backups/commit/cdf996033aba91a1b93a05209c17a8b64a106822))
+* **yucca-api:** charge the minimum usage at its own price ([#583](https://github.com/futo-org/backups/issues/583)) ([382b3c4](https://github.com/futo-org/backups/commit/382b3c47648812961293c7ff47270fbee26072c8))
+
+## [1.36.0](https://github.com/futo-org/backups/compare/v1.35.1...v1.36.0) (2026-12-16)
+
+
+### Features
+
+* **admin:** billing admin API ([#505](https://github.com/futo-org/backups/issues/505)) ([1ff22f8](https://github.com/futo-org/backups/commit/1ff22f88d91b4da6e8d61acd71bd2e90a41bf1a0))
+* **billing:** core API ([#495](https://github.com/futo-org/backups/issues/495)) ([12b17c1](https://github.com/futo-org/backups/commit/12b17c19db93cec5e3bd0461895d39b7543a2b29))
+* **common:** add linux connection type ([#508](https://github.com/futo-org/backups/issues/508)) ([70e96ed](https://github.com/futo-org/backups/commit/70e96ed6acb284900163895c6bb3d3fc7791f646))
+* **futo-backups-bot:** auto-grant the tester role to testing group members ([#572](https://github.com/futo-org/backups/issues/572)) ([2737a4a](https://github.com/futo-org/backups/commit/2737a4a27dee06e6655084a70b0d22e83c250d3d))
+* **macos-app:** option to skip scheduled backups on metered connections ([#502](https://github.com/futo-org/backups/issues/502)) ([e62c55c](https://github.com/futo-org/backups/commit/e62c55cd297784e7e68bdba3cdf18effa395200b))
+* **macos-app:** report the backup schedule to FUTO Backups ([#575](https://github.com/futo-org/backups/issues/575)) ([b5b34cd](https://github.com/futo-org/backups/commit/b5b34cdfe9ea61dda43b378484bef01d28a2e38e))
+* **michael:** expose pprof on loopback with a mise capture task ([#578](https://github.com/futo-org/backups/issues/578)) ([906bfed](https://github.com/futo-org/backups/commit/906bfedf545384bbc6ac4fe3e32f06cc0fb8e605))
+* **orchestration-api:** report backup schedules to FUTO Backups ([#574](https://github.com/futo-org/backups/issues/574)) ([4e93aac](https://github.com/futo-org/backups/commit/4e93aac8cb982bc733b3a99ac17b9848c3a7aa92))
+* **orchestration-ui:** decimal storage units and a bit-units feature flag ([#577](https://github.com/futo-org/backups/issues/577)) ([3b83f16](https://github.com/futo-org/backups/commit/3b83f169389620a6722d1ced7661c540e1e2b173))
+* **orchestration-ui:** dismiss backup modals on backdrop click ([#544](https://github.com/futo-org/backups/issues/544)) ([4bd2170](https://github.com/futo-org/backups/commit/4bd21709d393c2aac854d020845ae0f832a2fcb7))
+* **web:** add billing pages ([#504](https://github.com/futo-org/backups/issues/504)) ([9d2daf5](https://github.com/futo-org/backups/commit/9d2daf58788f5050b408a3524ed9c80306254bef))
+* **web:** show the live price and how the bill is calculated on the billing page ([#540](https://github.com/futo-org/backups/issues/540)) ([b38f2a6](https://github.com/futo-org/backups/commit/b38f2a64711dfbbef85d73ba020b1e9b935f828e))
+* **windows-app:** report the backup schedule to FUTO Backups ([#576](https://github.com/futo-org/backups/issues/576)) ([7779999](https://github.com/futo-org/backups/commit/7779999a3d247aeec704a1a96bdbd453814c3b59))
+* **yucca api:** billing requirements (min. billing & card requirement) ([#503](https://github.com/futo-org/backups/issues/503)) ([3f9a993](https://github.com/futo-org/backups/commit/3f9a993c493975d05af06bd753d41894d590785c))
+* **yucca api:** delete expired tickets every hour ([#542](https://github.com/futo-org/backups/issues/542)) ([b4a2d68](https://github.com/futo-org/backups/commit/b4a2d686e1b10227ec1010490ef34a1084a7f5d0))
+* **yucca api:** report when billing starts and its pricing model ([#534](https://github.com/futo-org/backups/issues/534)) ([5adc25e](https://github.com/futo-org/backups/commit/5adc25eafb6d4077ddcb9b07c98eb2229985b7e3))
+* **yucca sdk:** send host app and version in telemetry ([#497](https://github.com/futo-org/backups/issues/497)) ([2567eb5](https://github.com/futo-org/backups/commit/2567eb54c7e27f826b88b948ead143614a30d1e6))
+* **yucca-api:** email when a scheduled backup is missed ([#571](https://github.com/futo-org/backups/issues/571)) ([d393430](https://github.com/futo-org/backups/commit/d39343090591f855e6899845c11d9ff7e6501e45))
+* **yucca-api:** staff announcements across all apps ([#573](https://github.com/futo-org/backups/issues/573)) ([91146ac](https://github.com/futo-org/backups/commit/91146ac1310686a8e65ec71d82daec99898b24d6))
+* **yucca-api:** testing groups with use-limited invite links ([#543](https://github.com/futo-org/backups/issues/543)) ([9634850](https://github.com/futo-org/backups/commit/9634850694d7e46e1b35b505ad74a2280d047f1a))
+
+
+### Bug Fixes
+
+* **deps:** bump Go to 1.27.5 for security fixes ([#493](https://github.com/futo-org/backups/issues/493)) ([1b2c8fe](https://github.com/futo-org/backups/commit/1b2c8fe3f4def53786be2c44d8b90b2f449af11b))
+* **web:** check again after a card payment until Stripe confirms the subscription ([20f1915](https://github.com/futo-org/backups/commit/20f1915096e9d04b96b2b4103500f3f681b935c5))
+* **web:** format DeleteConnectionModal ([#570](https://github.com/futo-org/backups/issues/570)) ([43bc919](https://github.com/futo-org/backups/commit/43bc9199201a3cefc4caa54363864ee7bd946a51))
+* **web:** poll until Stripe confirms card payment ([#533](https://github.com/futo-org/backups/issues/533)) ([20f1915](https://github.com/futo-org/backups/commit/20f1915096e9d04b96b2b4103500f3f681b935c5))
+* **web:** run browser tests in a fixed locale ([#537](https://github.com/futo-org/backups/issues/537)) ([492f422](https://github.com/futo-org/backups/commit/492f4228ca05ca586bb65664ce613c47f39c8306))
+* **yucca-api:** date the announcements migration after backup schedules ([#582](https://github.com/futo-org/backups/issues/582)) ([d9de151](https://github.com/futo-org/backups/commit/d9de151ab841e4fc5d321f7726616218f91eec2d))
+* **yucca-api:** ignore stripe subscriptions to other products ([#539](https://github.com/futo-org/backups/issues/539)) ([e5137e3](https://github.com/futo-org/backups/commit/e5137e34f70d1227cce8b46a782886769b86482e))
+* **yucca-api:** order the announcements migration after the tester role one ([#580](https://github.com/futo-org/backups/issues/580)) ([d89e452](https://github.com/futo-org/backups/commit/d89e45293c4ff7238bd21ea8a023bafb68369fc3))
+* **yucca-api:** reorder announcements migration after tester role migration ([#581](https://github.com/futo-org/backups/issues/581)) ([6b47b77](https://github.com/futo-org/backups/commit/6b47b77ba645d1fc74d83f79b9bc415d28b83a74))
+
+
+### Code Refactoring
+
+* merge admin api/worker into yucca api ([#498](https://github.com/futo-org/backups/issues/498)) ([5d87fbb](https://github.com/futo-org/backups/commit/5d87fbb7d9f6674a8ade01de31099eb3266e6295))
+* use the shared connection type list ([#506](https://github.com/futo-org/backups/issues/506)) ([2d22f91](https://github.com/futo-org/backups/commit/2d22f915a60f189b91652843470115d61dc20ed4))
+
+
+### Miscellaneous Chores
+
+* clean up weird prose ([933e16f](https://github.com/futo-org/backups/commit/933e16f251dea6461277ec28ac750bd7c6e32ba4))
+* **web:** clean up weird prose ([#535](https://github.com/futo-org/backups/issues/535)) ([933e16f](https://github.com/futo-org/backups/commit/933e16f251dea6461277ec28ac750bd7c6e32ba4))
+
+
+### Continuous Integration
+
+* bump mise-action to v5.6.0 ([#500](https://github.com/futo-org/backups/issues/500)) ([100b203](https://github.com/futo-org/backups/commit/100b203da77cea4d33a6aa7f24bf05db0a4aab1c))
+
 ## [1.35.1](https://github.com/futo-org/backups/compare/v1.35.0...v1.35.1) (2026-12-08)
 
 

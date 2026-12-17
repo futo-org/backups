@@ -149,6 +149,12 @@
                 </Field>
               </HStack>
 
+              {#if !connection.reportsSchedule}
+                <Text size="small" color="muted"
+                  >{$t`This app doesn't report its backup schedule yet, so missed backups can't be detected. Updating the app turns this on.`}</Text
+                >
+              {/if}
+
               {#if connection.override}
                 <BackupNotificationPreferencesForm
                   preferences={connection.override}

@@ -233,7 +233,7 @@
             "name": "connection_type",
             "required": false,
             "in": "query",
-            "description": "immich | standalone | restic",
+            "description": "immich | standalone | restic | macos | windows | linux",
             "schema": {
               "type": "string"
             }
@@ -1312,7 +1312,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BackupNotificationPreferencesDto"
+                "$ref": "#/components/schemas/BackupNotificationPreferencesUpdateDto"
               }
             }
           }
@@ -1352,7 +1352,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BackupNotificationPreferencesDto"
+                "$ref": "#/components/schemas/BackupNotificationPreferencesUpdateDto"
               }
             }
           }
@@ -1549,6 +1549,39 @@
         ]
       }
     },
+    "/api/repository/{id}/schedule": {
+      "put": {
+        "operationId": "updateRepositorySchedule",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepositoryScheduleRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Repository"
+        ]
+      }
+    },
     "/api/repository/{id}/restic": {
       "post": {
         "operationId": "createResticUrl",
@@ -1668,6 +1701,96 @@
         },
         "tags": [
           "support-logs"
+        ]
+      }
+    },
+    "/api/testing-groups/join": {
+      "get": {
+        "operationId": "getTestingGroupInvitePreview",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestingGroupInvitePreviewDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "TestingGroup"
+        ]
+      },
+      "post": {
+        "operationId": "joinTestingGroup",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestingGroupJoinRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestingGroupJoinResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "TestingGroup"
+        ]
+      }
+    },
+    "/api/announcements": {
+      "get": {
+        "operationId": "listAnnouncements",
+        "parameters": [
+          {
+            "name": "app",
+            "required": true,
+            "in": "query",
+            "description": "The app asking, matched against the targeted apps",
+            "schema": {
+              "$ref": "#/components/schemas/AnnouncementApp"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementListDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Announcement"
         ]
       }
     },
@@ -1882,7 +2005,7 @@
             "description": "Device verification code"
           },
           "connectionType": {
-            "description": "immich | standalone | restic | macos | windows",
+            "description": "immich | standalone | restic | macos | windows | linux",
             "type": "string"
           },
           "connectionName": {
@@ -2212,6 +2335,40 @@
             "description": "When usage starts being charged, in UTC",
             "nullable": true
           },
+          "started": {
+            "type": "boolean",
+            "description": "Whether usage is being charged"
+          },
+          "pricePerTerabyteMonth": {
+            "type": "string",
+            "description": "Price per terabyte-month this account pays, in cents/minor unit. Read from the provider on every request.",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "description": "Currency of the price and the minimum charge",
+            "nullable": true
+          },
+          "minimumCharge": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Minimum required charge, in cents/minor unit.",
+            "nullable": true
+          },
+          "minimumMegabyteMonths": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The least usage a period with any usage is charged for"
+          },
+          "minimumMegabyteMonthsCharge": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "What the least usage costs, in cents/minor unit. Null charges it at the price.",
+            "nullable": true
+          },
           "gracePeriodDays": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -2403,6 +2560,12 @@
             "maximum": 9007199254740991,
             "description": "Backups this user pays for, or must pay for to keep, including their family members'. 0 when someone else pays."
           },
+          "billableBytes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Storage this user pays for now, in bytes, including their family members'. 0 when someone else pays."
+          },
           "payer": {
             "type": "object",
             "properties": {
@@ -2433,6 +2596,12 @@
           "enabled",
           "required",
           "startsAt",
+          "started",
+          "pricePerTerabyteMonth",
+          "currency",
+          "minimumCharge",
+          "minimumMegabyteMonths",
+          "minimumMegabyteMonthsCharge",
           "gracePeriodDays",
           "retentionDays",
           "rejoinWaitDays",
@@ -2446,6 +2615,7 @@
           "estimate",
           "statements",
           "activeBackups",
+          "billableBytes",
           "payer",
           "coveredUntil"
         ]
@@ -2885,7 +3055,8 @@
               "standalone",
               "restic",
               "macos",
-              "windows"
+              "windows",
+              "linux"
             ]
           },
           "name": {
@@ -2961,7 +3132,8 @@
               "standalone",
               "restic",
               "macos",
-              "windows"
+              "windows",
+              "linux"
             ]
           },
           "name": {
@@ -3355,13 +3527,25 @@
           "frequency": {
             "description": "`every`: email each matching result. `change`: only when a result differs from the previous one.",
             "$ref": "#/components/schemas/BackupNotificationFrequency"
+          },
+          "onOverdue": {
+            "type": "boolean",
+            "description": "Email when no backup succeeds by the time the reported schedule expects one."
+          },
+          "overdueGraceHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 336,
+            "description": "How long after a scheduled run to wait for a successful backup before emailing."
           }
         },
         "required": [
           "onSuccess",
           "onWarning",
           "onFailure",
-          "frequency"
+          "frequency",
+          "onOverdue",
+          "overdueGraceHours"
         ]
       },
       "BackupNotificationFrequency": {
@@ -3387,7 +3571,8 @@
               "standalone",
               "restic",
               "macos",
-              "windows"
+              "windows",
+              "linux"
             ]
           },
           "override": {
@@ -3398,13 +3583,18 @@
             ],
             "nullable": true,
             "description": "Null when the connection uses the defaults."
+          },
+          "reportsSchedule": {
+            "type": "boolean",
+            "description": "A repository of this connection reported its backup schedule, so missed backups are detected."
           }
         },
         "required": [
           "connectionId",
           "connectionName",
           "connectionType",
-          "override"
+          "override",
+          "reportsSchedule"
         ]
       },
       "BackupNotificationSettingsDto": {
@@ -3433,6 +3623,40 @@
           "emailEnabled",
           "defaults",
           "connections"
+        ]
+      },
+      "BackupNotificationPreferencesUpdateDto": {
+        "type": "object",
+        "properties": {
+          "onSuccess": {
+            "type": "boolean"
+          },
+          "onWarning": {
+            "type": "boolean"
+          },
+          "onFailure": {
+            "type": "boolean"
+          },
+          "frequency": {
+            "description": "`every`: email each matching result. `change`: only when a result differs from the previous one.",
+            "$ref": "#/components/schemas/BackupNotificationFrequency"
+          },
+          "onOverdue": {
+            "type": "boolean",
+            "description": "Email when no backup succeeds by the time the reported schedule expects one."
+          },
+          "overdueGraceHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 336,
+            "description": "How long after a scheduled run to wait for a successful backup before emailing."
+          }
+        },
+        "required": [
+          "onSuccess",
+          "onWarning",
+          "onFailure",
+          "frequency"
         ]
       },
       "RepositoryCreateRequestDto": {
@@ -3488,6 +3712,15 @@
           },
           "meter": {
             "$ref": "#/components/schemas/RepositoryMeterDto"
+          },
+          "schedule": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryScheduleStatusDto"
+              }
+            ],
+            "nullable": true,
+            "description": "Null until the client reports its backup schedule."
           }
         },
         "required": [
@@ -3498,7 +3731,28 @@
           "storageClusterCode",
           "connectionId",
           "connectionType",
-          "metrics"
+          "metrics",
+          "schedule"
+        ]
+      },
+      "RepositoryScheduleStatusDto": {
+        "type": "object",
+        "properties": {
+          "paused": {
+            "type": "boolean"
+          },
+          "overdueSince": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "description": "When a successful backup was due by, while none has finished since.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "paused",
+          "overdueSince"
         ]
       },
       "RepositoryCreateResponseDto": {
@@ -3558,6 +3812,52 @@
         },
         "required": [
           "repository"
+        ]
+      },
+      "BackupScheduleDto": {
+        "type": "object",
+        "properties": {
+          "cron": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Cron expression, with an optional leading seconds field."
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "IANA time zone the cron expression is evaluated in."
+          }
+        },
+        "required": [
+          "cron",
+          "timezone"
+        ]
+      },
+      "RepositoryScheduleRequestDto": {
+        "type": "object",
+        "properties": {
+          "schedules": {
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupScheduleDto"
+            },
+            "description": "Empty when backups only run manually."
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "graceSeconds": {
+            "default": 0,
+            "description": "How long the client may hold a scheduled run back, such as while waiting for power or Wi-Fi.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2592000
+          }
+        },
+        "required": [
+          "schedules",
+          "paused"
         ]
       },
       "RepositoryCreateResticUrlDto": {
@@ -3630,6 +3930,124 @@
           "expiresAt"
         ]
       },
+      "TestingGroupInvitePreviewDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ]
+      },
+      "TestingGroupJoinRequestDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "TestingGroupJoinResponseDto": {
+        "type": "object",
+        "properties": {
+          "alreadyMember": {
+            "type": "boolean",
+            "description": "The link was not used up because the user was already in the group"
+          }
+        },
+        "required": [
+          "alreadyMember"
+        ]
+      },
+      "AnnouncementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "Plain text; may contain line breaks"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/AnnouncementSeverity"
+          },
+          "dismissable": {
+            "type": "boolean",
+            "description": "Clients remember dismissals locally, keyed by id"
+          },
+          "link": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "url"
+            ],
+            "nullable": true
+          },
+          "expiresAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "body",
+          "severity",
+          "dismissable",
+          "link",
+          "expiresAt"
+        ]
+      },
+      "AnnouncementSeverity": {
+        "type": "string",
+        "enum": [
+          "info",
+          "success",
+          "warning",
+          "danger"
+        ]
+      },
+      "AnnouncementListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnnouncementDto"
+            },
+            "description": "Most severe first, then newest first"
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "EmailSubscriptionDto": {
         "type": "object",
         "properties": {
@@ -3649,6 +4067,16 @@
           "email",
           "subscribed",
           "bounced"
+        ]
+      },
+      "AnnouncementApp": {
+        "type": "string",
+        "enum": [
+          "web",
+          "immich",
+          "standalone",
+          "macos",
+          "windows"
         ]
       }
     }

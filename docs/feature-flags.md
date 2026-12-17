@@ -12,14 +12,22 @@ of flags is code, the state of flags is data.**
 - **Overrides (data)** — the `userFeatureFlagOverride` table (one row per
   deliberate per-user decision): `(userId, flag)` unique, a boolean `value`,
   plus `setBy` (the admin `sub`) and `reason` for the audit trail.
+- **Testing groups (data)** — `testingGroups`, `testingGroupMembers` and
+  `testingGroupInviteLinks`. A group is scoped to a `stage`, a list of `flags`,
+  or both, and only ever turns flags **on**. A stage scope grants every
+  registered flag at that stage or a riper one (`experimental` also gets `beta`
+  and `ga`; `retired` is never granted by stage), resolved at request time, so
+  flags added or promoted later follow automatically.
 - **Resolution** — everywhere, a user's effective flags are
-  `resolveFeatures(overrides)`: the override wins, otherwise the registry
-  default. Overrides for flags no longer in the registry are ignored.
+  `resolveFeatures(overrides, testingGroups)`: the override wins, otherwise on
+  when any of the user's testing groups grants it, otherwise the registry
+  default. Overrides and group flags no longer in the registry are ignored.
 
 Adding a flag is a one-object change in the registry — no migration. Clearing a
-user's override reverts them to the registry default, which is **not** the same
-as setting an override to `false` (a `false` override is a deliberate opt-out /
-kill-switch that survives a GA default flip).
+user's override falls back to their testing groups' grants, then the registry
+default, which is **not** the same as setting an override to `false` (a `false`
+override is a deliberate opt-out / kill-switch that beats both a group grant and
+a GA default flip).
 
 ## Where it's enforced and surfaced
 
@@ -59,6 +67,29 @@ yuctl features enable-batch connection-restic 50  # oldest 50 users without an o
 
 Batch enrollment orders by `users.createdAt` then `id` (users predating the
 connection migration share `2026-01-01`, tie-broken by id).
+
+## Testing groups
+
+Early adopters and experimental testers are managed in admin-web under
+**Testing groups** (`/testing-groups` on the yucca-api admin entrypoint):
+
+- **Members** — admins add any existing users, optionally emailing each newly
+  added one (`testing-group-added`; disabled accounts and bounced/complained
+  addresses are skipped). Removing a member or deleting the group takes its
+  grants away on the next request.
+- **Invite links** — a group can have any number of links, each with an
+  optional use limit, expiry and label, revocable on its own. A link opens
+  `/testing-groups/join?token=…` in web; a signed-in user joins with one click.
+  Links never admit new sign-ups: someone without an account still has to get
+  past the allowlist or an invite code. A join takes a row lock on the link, so
+  concurrent joins cannot overshoot `maxUses`, and joining a group you are
+  already in does not use up the link.
+- **Discord tester role** — on a group with it turned on, futo-backups-bot gives
+  members with a linked Discord account the `DISCORD_TESTER_ROLE_ID` role within
+  a minute and welcomes them in `DISCORD_TESTER_CHANNEL_ID`. The grant and the
+  welcome are recorded on `discordLinks.testerRoleGrantedAt` and
+  `testerWelcomedAt`, so a failed welcome is retried across bot restarts and each
+  user is welcomed once; the bot never removes the role.
 
 ## The boundary rule (why this isn't a config junk drawer)
 

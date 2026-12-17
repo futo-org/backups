@@ -1,6 +1,7 @@
 import { Database } from '@immich/sql-tools';
 import { audit_action_enum, ticket_action_enum } from './enums.js';
 import { connections_default_client_name } from './functions.js';
+import { AnnouncementTable } from './tables/announcement.table.js';
 import { AuditLogTable } from './tables/auditLog.table.js';
 import { BackupNotificationPreferencesTable } from './tables/backupNotificationPreferences.table.js';
 import { BillingAccountTable } from './tables/billingAccount.table.js';
@@ -33,10 +34,14 @@ import { RepositoryMeterTable } from './tables/repositoryMeter.table.js';
 import { RepositoryMeterHistoryTable } from './tables/repositoryMeterHistory.table.js';
 import { RepositoryMetricsTable } from './tables/repositoryMetrics.table.js';
 import { RepositoryMetricsHistoryTable } from './tables/repositoryMetricsHistory.table.js';
+import { RepositoryScheduleTable } from './tables/repositorySchedule.table.js';
 import { SessionTable } from './tables/session.table.js';
 import { SettingsTable } from './tables/settings.table.js';
 import { SupportLogSessionTable } from './tables/supportLogSession.table.js';
 import { SupportLogSessionReportTable } from './tables/supportLogSessionReport.table.js';
+import { TestingGroupTable } from './tables/testingGroup.table.js';
+import { TestingGroupInviteLinkTable } from './tables/testingGroupInviteLink.table.js';
+import { TestingGroupMemberTable } from './tables/testingGroupMember.table.js';
 import { TicketTable } from './tables/ticket.table.js';
 import { UserTable } from './tables/user.table.js';
 import { UserAllowlistTable } from './tables/userAllowlist.table.js';
@@ -55,6 +60,7 @@ export class ImmichDatabase {
     RepositoryTable,
     RepositoryMetricsTable,
     RepositoryMetricsHistoryTable,
+    RepositoryScheduleTable,
     RepositoryMeterTable,
     RepositoryMeterHistoryTable,
     UserAllowlistTable,
@@ -62,6 +68,10 @@ export class ImmichDatabase {
     InviteCodeRedemptionTable,
     SettingsTable,
     UserFeatureFlagOverrideTable,
+    TestingGroupTable,
+    TestingGroupInviteLinkTable,
+    TestingGroupMemberTable,
+    AnnouncementTable,
     TicketTable,
     AuditLogTable,
     DiscordLinkTable,
@@ -103,6 +113,7 @@ export interface DB {
   repositories: RepositoryTable;
   repositoryMetrics: RepositoryMetricsTable;
   repositoryMetricsHistory: RepositoryMetricsHistoryTable;
+  repositorySchedules: RepositoryScheduleTable;
   repositoryMeter: RepositoryMeterTable;
   repositoryMeterHistory: RepositoryMeterHistoryTable;
   userAllowlist: UserAllowlistTable;
@@ -110,6 +121,10 @@ export interface DB {
   inviteCodeRedemptions: InviteCodeRedemptionTable;
   settings: SettingsTable;
   userFeatureFlagOverride: UserFeatureFlagOverrideTable;
+  testingGroups: TestingGroupTable;
+  testingGroupInviteLinks: TestingGroupInviteLinkTable;
+  testingGroupMembers: TestingGroupMemberTable;
+  announcements: AnnouncementTable;
   tickets: TicketTable;
   auditLog: AuditLogTable;
   discordLinks: DiscordLinkTable;

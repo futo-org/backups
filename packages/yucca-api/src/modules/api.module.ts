@@ -12,6 +12,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { KyselyModule } from 'nestjs-kysely';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
+import { AnnouncementController } from 'src/controllers/api/announcement.controller.js';
 import { AuthController } from 'src/controllers/api/auth.controller.js';
 import { BackupNotificationController } from 'src/controllers/api/backupNotification.controller.js';
 import { BillingController } from 'src/controllers/api/billing.controller.js';
@@ -26,8 +27,10 @@ import { RepositoryController } from 'src/controllers/api/repository.controller.
 import { ResendWebhookController } from 'src/controllers/api/resendWebhook.controller.js';
 import { SupportLogController } from 'src/controllers/api/supportLog.controller.js';
 import { SupportLogInternalController } from 'src/controllers/api/supportLogInternal.controller.js';
+import { TestingGroupController } from 'src/controllers/api/testingGroup.controller.js';
 import { apiEnv } from 'src/env.api.js';
 import { AuthGuard } from 'src/middleware/auth.guard.js';
+import { AnnouncementRepository } from 'src/repositories/announcement.repository.js';
 import { BackupNotificationRepository } from 'src/repositories/backupNotification.repository.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
@@ -45,14 +48,17 @@ import { OidcRepository } from 'src/repositories/oidc.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { RepositoryMetricsRepository } from 'src/repositories/repositoryMetrics.repository.js';
 import { RepositoryMetricsHistoryRepository } from 'src/repositories/repositoryMetricsHistory.repository.js';
+import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedule.repository.js';
 import { SessionRepository } from 'src/repositories/session.repository.js';
 import { SettingsRepository } from 'src/repositories/settings.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
 import { SupportLogSessionRepository } from 'src/repositories/supportLogSession.repository.js';
+import { TestingGroupRepository } from 'src/repositories/testingGroup.repository.js';
 import { TicketRepository } from 'src/repositories/ticket.repository.js';
 import { TopologyRepository } from 'src/repositories/topology.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
+import { AnnouncementService } from 'src/services/api/announcement.service.js';
 import { AuthService } from 'src/services/api/auth.service.js';
 import { BackupNotificationService } from 'src/services/api/backupNotification.service.js';
 import { BillingCheckoutService } from 'src/services/api/billingCheckout.service.js';
@@ -64,6 +70,7 @@ import { MetaService } from 'src/services/api/meta.service.js';
 import { MetricsService } from 'src/services/api/metrics.service.js';
 import { RepositoryService } from 'src/services/api/repository.service.js';
 import { SupportLogService } from 'src/services/api/supportLog.service.js';
+import { TestingGroupService } from 'src/services/api/testingGroup.service.js';
 import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
 import { BillingUsageService } from 'src/services/billingUsage.service.js';
@@ -86,6 +93,8 @@ export const controllers = [
   RepositoryController,
   SupportLogController,
   SupportLogInternalController,
+  TestingGroupController,
+  AnnouncementController,
   EmailPreferencesController,
   ResendWebhookController,
 ];
@@ -121,8 +130,11 @@ export const providers: Provider[] = [
   RepositoryRepository,
   RepositoryMetricsRepository,
   RepositoryMetricsHistoryRepository,
+  RepositoryScheduleRepository,
   SessionRepository,
   SupportLogSessionRepository,
+  TestingGroupRepository,
+  AnnouncementRepository,
   BillingCustomerRepository,
   BillingSubscriptionRepository,
   BillingUsageRepository,
@@ -138,6 +150,8 @@ export const providers: Provider[] = [
   FamilyService,
   DiscordService,
   SupportLogService,
+  TestingGroupService,
+  AnnouncementService,
   EmailPreferencesService,
   BillingService,
   BillingCheckoutService,

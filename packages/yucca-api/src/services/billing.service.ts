@@ -1,4 +1,5 @@
 import { FAMILY_REJOIN_WAIT_DAYS, FeatureFlags } from '@common/server';
+import { LoggerRepository } from '@common/server/otel';
 import { ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { BILLING_GRACE_PERIOD_DAYS, BILLING_RETENTION_DAYS } from 'src/constants.js';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
@@ -6,7 +7,7 @@ import { BillingDto, BillingUsageDto } from 'src/dto/billing.dto.js';
 import { env } from 'src/env.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
-import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
+import { BillingProviderRepository, ProviderCurrentPrice } from 'src/repositories/billingProvider.repository.js';
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
@@ -16,6 +17,7 @@ import {
   addUtcDays,
   amountForMegabyteMonths,
   billedMegabyteMonths,
+  chargedMegabyteMonths,
   firstUsageDayFrom,
   startOfUtcDay,
   toUtcDay,
@@ -30,6 +32,7 @@ export class BillingService {
     private readonly usage: BillingUsageRepository,
     private readonly provider: BillingProviderRepository,
     private readonly users: UserRepository,
+    private readonly logger: LoggerRepository,
   ) {}
 
   ensureEnabled() {
@@ -50,12 +53,28 @@ export class BillingService {
     const payerId = await this.getPayerId(userId);
     const payer = payerId === userId ? undefined : await this.users.getById(payerId);
     const activeBackups = payerId === userId ? await this.billingAccounts.countBackups(userId) : 0;
+    const billableBytes = payerId === userId ? await this.billingAccounts.sumBillableBytes(userId) : 0;
     const payerSubscription = payer ? await this.subscriptions.getLatestSubscriptionByUser(payerId) : undefined;
+    let price: ProviderCurrentPrice | undefined;
+
+    if (this.provider.isEnabled()) {
+      try {
+        price = await this.provider.getCurrentPrice(isOpen(subscription) ? subscription.providerPriceId : undefined);
+      } catch (error) {
+        this.logger.error(error, 'Billing shows no price until the current price can be read');
+      }
+    }
 
     return {
       enabled: this.provider.isEnabled(),
       required: isBillingRequired(),
       startsAt: env.BILLING_STARTS_AT,
+      started: env.BILLING_STARTS_AT !== null && env.BILLING_STARTS_AT <= new Date(),
+      pricePerTerabyteMonth: price?.perTerabyteMonth ?? null,
+      currency: price?.currency ?? null,
+      minimumCharge: price ? env.BILLING_MINIMUM_CHARGE : null,
+      minimumMegabyteMonths: env.BILLING_MINIMUM_MEGABYTE_MONTHS,
+      minimumMegabyteMonthsCharge: price ? env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE : null,
       gracePeriodDays: BILLING_GRACE_PERIOD_DAYS,
       retentionDays: BILLING_RETENTION_DAYS,
       rejoinWaitDays: FAMILY_REJOIN_WAIT_DAYS,
@@ -66,7 +85,15 @@ export class BillingService {
       cancelAt: subscription?.cancelAt ?? null,
       inactiveReason: subscription?.inactiveReason ?? null,
       paymentFailedAt: subscription?.paymentFailedAt ?? null,
-      estimate: subscription && estimate ? { ...estimate, currency: subscription.currency } : null,
+      estimate:
+        subscription && estimate
+          ? {
+              megabyteMonths: estimate.megabyteMonths,
+              carriedOverMegabyteMonths: estimate.carriedOverMegabyteMonths,
+              amount: estimate.amount,
+              currency: subscription.currency,
+            }
+          : null,
       statements: statementBreakdowns.map(({ statement, breakdown }) => {
         const { id, status, periodStart, periodEnd, currency, documentUrl } = statement;
         const period = { id, status, periodStart, periodEnd, currency, documentUrl };
@@ -92,6 +119,7 @@ export class BillingService {
         return { ...period, ...usage, subtotal: total, tax: 0, total };
       }),
       activeBackups,
+      billableBytes,
       payer: payer ? { name: payer.name, backupsAllowed: isBackupAllowed(payerSubscription) } : null,
       coveredUntil: payerId === userId && !isBackupAllowed(subscription) ? await this.getFamilyCoverEnd(userId) : null,
     };
@@ -178,7 +206,7 @@ export class BillingService {
       const ordered = statements
         .filter((statement) => statement.billingSubscriptionId === billingSubscriptionId)
         .toSorted((a, b) => a.periodStart.getTime() - b.periodStart.getTime());
-      let carriedOver: CarriedOver = { megabyteMonths: 0 };
+      let carriedOver: CarriedOver = { megabyteMonths: 0, chargedMegabyteMonths: 0 };
       let counted = 0;
 
       for (const statement of ordered) {
@@ -196,7 +224,7 @@ export class BillingService {
 
   async getCarriedOver(billingSubscriptionId: string, periodStart: Date) {
     const statements = await this.subscriptions.getStatementPeriodsBefore(billingSubscriptionId, periodStart);
-    let carriedOver: CarriedOver = { megabyteMonths: 0 };
+    let carriedOver: CarriedOver = { megabyteMonths: 0, chargedMegabyteMonths: 0 };
 
     for (const statement of statements) {
       const usage = await this.usage.getUsageRecords(
@@ -214,25 +242,41 @@ export class BillingService {
   private price(usage: UsageRecord[], carriedOver: CarriedOver) {
     const megabyteMonths = billedMegabyteMonths(usage, env.BILLING_MINIMUM_MEGABYTE_MONTHS);
     const unitAmountDecimal = usage.at(-1)?.unitAmountDecimal ?? carriedOver.unitAmountDecimal;
-    const amount = unitAmountDecimal
-      ? amountForMegabyteMonths(megabyteMonths + carriedOver.megabyteMonths, unitAmountDecimal)
-      : 0;
+    const chargedTotal = this.charged(usage, unitAmountDecimal) + carriedOver.chargedMegabyteMonths;
+    const amount = unitAmountDecimal ? amountForMegabyteMonths(chargedTotal, unitAmountDecimal) : 0;
 
-    return { megabyteMonths, carriedOverMegabyteMonths: carriedOver.megabyteMonths, amount };
+    return {
+      megabyteMonths,
+      carriedOverMegabyteMonths: carriedOver.megabyteMonths,
+      chargedMegabyteMonths: chargedTotal,
+      amount,
+    };
   }
 
   private carry(carriedOver: CarriedOver, statement: StatementPeriod, usage: UsageRecord[]): CarriedOver {
-    const megabyteMonths =
-      carriedOver.megabyteMonths + billedMegabyteMonths(usage, env.BILLING_MINIMUM_MEGABYTE_MONTHS);
     const price = usage.at(-1);
     const unitAmountDecimal = price?.unitAmountDecimal ?? carriedOver.unitAmountDecimal;
+    const megabyteMonths =
+      carriedOver.megabyteMonths + billedMegabyteMonths(usage, env.BILLING_MINIMUM_MEGABYTE_MONTHS);
+    const chargedTotal = carriedOver.chargedMegabyteMonths + this.charged(usage, unitAmountDecimal);
     const charged =
       statement.status === 'draft'
         ? price !== undefined &&
-          amountForMegabyteMonths(megabyteMonths, price.unitAmountDecimal) >= env.BILLING_MINIMUM_CHARGE
+          amountForMegabyteMonths(chargedTotal, price.unitAmountDecimal) >= env.BILLING_MINIMUM_CHARGE
         : statement.total > 0;
 
-    return { megabyteMonths: charged ? 0 : megabyteMonths, unitAmountDecimal };
+    return charged
+      ? { megabyteMonths: 0, chargedMegabyteMonths: 0, unitAmountDecimal }
+      : { megabyteMonths, chargedMegabyteMonths: chargedTotal, unitAmountDecimal };
+  }
+
+  private charged(usage: UsageRecord[], unitAmountDecimal: string | undefined) {
+    return chargedMegabyteMonths(
+      usage,
+      env.BILLING_MINIMUM_MEGABYTE_MONTHS,
+      env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE,
+      unitAmountDecimal,
+    );
   }
 
   async reportFinalUsage(subscription: BillingSubscription, endedAt: Date) {
@@ -244,7 +288,7 @@ export class BillingService {
       return;
     }
 
-    const { megabyteMonths, carriedOverMegabyteMonths } = await this.estimate(
+    const estimate = await this.estimate(
       subscription.id,
       subscription.currentPeriodStart,
       subscription.currentPeriodEnd,
@@ -254,7 +298,7 @@ export class BillingService {
     await this.provider.reportUsage({
       providerCustomerId: customer.providerCustomerId,
       key: `${subscription.id}:final:${subscription.currentPeriodStart.toISOString()}`,
-      megabyteMonths: megabyteMonths + carriedOverMegabyteMonths,
+      megabyteMonths: estimate.chargedMegabyteMonths,
       timestamp: new Date(endedAt.getTime() - 1000),
     });
   }

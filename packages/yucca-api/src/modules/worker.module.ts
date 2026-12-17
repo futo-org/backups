@@ -19,8 +19,10 @@ import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.re
 import { InviteCodeRepository } from 'src/repositories/inviteCode.repository.js';
 import { MeterRepository } from 'src/repositories/meter.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
+import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedule.repository.js';
 import { RgwFleetRepository } from 'src/repositories/rgwFleet.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
+import { TicketRepository } from 'src/repositories/ticket.repository.js';
 import { TopologyRepository } from 'src/repositories/topology.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
@@ -30,11 +32,13 @@ import { BillingUsageService } from 'src/services/billingUsage.service.js';
 import { DatabaseService } from 'src/services/database.service.js';
 import { EmailService } from 'src/services/email.service.js';
 import { TopologyService } from 'src/services/topology.service.js';
+import { BackupOverdueService } from 'src/services/worker/backupOverdue.service.js';
 import { BetaInvitesService } from 'src/services/worker/betaInvites.service.js';
 import { BillingUsageJobService } from 'src/services/worker/billingUsageJob.service.js';
 import { EmailSchedulerService } from 'src/services/worker/emailScheduler.service.js';
 import { InviteMetricsService } from 'src/services/worker/inviteMetrics.service.js';
 import { MetricsService } from 'src/services/worker/metrics.service.js';
+import { TicketCleanupService } from 'src/services/worker/ticketCleanup.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 
 export const imports = [KyselyModule.forRoot(getKyselyConfig()), ScheduleModule.forRoot()];
@@ -73,6 +77,10 @@ export const providers = [
   EmailSuppressionRepository,
   EmailService,
   EmailSchedulerService,
+  TicketRepository,
+  TicketCleanupService,
+  RepositoryScheduleRepository,
+  BackupOverdueService,
   { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
 ];
 

@@ -5,7 +5,8 @@
   import { getRepositoryActions } from "$lib/services/repository.service";
   import { handleViewJob } from "$lib/services/job.service";
   import { getBackupState, isBackupActive } from "$lib/utils/backup-status";
-  import { Badge, FormatBytes, Icon, type ActionItem } from "@immich/ui";
+  import FormatBytes from "$lib/components/util/FormatBytes.svelte";
+  import { Badge, Icon, type ActionItem } from "@immich/ui";
   import { mdiArchiveOutline, mdiProgressUpload } from "@mdi/js";
   import StackListItem from "../ui/StackListItem.svelte";
   import BackupProgressLine from "./BackupProgressLine.svelte";

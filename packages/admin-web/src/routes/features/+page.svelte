@@ -29,7 +29,7 @@
 
 <PageHeader
   title="Feature flags"
-  description="The flag registry ships with the code; per-user overrides win over the registry default."
+  description="The flag registry ships with the code; per-user overrides win over testing groups, which win over the registry default."
 />
 
 {#if flags.length === 0}

@@ -6,6 +6,7 @@ import {
 } from '$lib/fetch-client';
 import { configureYucca } from '$lib/providers';
 import { queryClient } from '$lib/query-client';
+import { setLocale } from '@immich/ui';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
@@ -19,6 +20,7 @@ const billing = (overrides: Partial<BillingDto> = {}): BillingDto => ({
   enabled: true,
   required: true,
   startsAt: null,
+  started: false,
   gracePeriodDays: 7,
   retentionDays: 30,
   status: 'active',
@@ -51,6 +53,7 @@ const link = (name: string) => page.getByRole('link', { name, exact: true });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  setLocale('en-GB');
   queryClient.clear();
   configureYucca({ api: 'orchestrator', language: 'en' });
   vi.mocked(futoBackupsGetBackends).mockResolvedValue({
@@ -114,7 +117,7 @@ describe('with an active subscription', () => {
     await expect
       .element(page.getByRole('textbox', { name: 'Estimated so far' }))
       .toHaveValue('US$4.50');
-    await expect.element(page.getByText('100 GiB-months')).toBeVisible();
+    await expect.element(page.getByText('102.4 GB-months')).toBeVisible();
     await expect
       .element(page.getByRole('textbox', { name: 'Next Billing Date' }))
       .toHaveValue('1 January 2027 (UTC)');

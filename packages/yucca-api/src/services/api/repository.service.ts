@@ -4,12 +4,15 @@ import { BadRequestException, Injectable, Scope } from '@nestjs/common';
 import { Selectable } from 'kysely';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
 import { RepositoryCreateRequestDto, RepositoryUpdateRequestDto } from 'src/dto/api/repository.dto.js';
+import { RepositoryScheduleRequestDto } from 'src/dto/api/repositorySchedule.dto.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
+import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedule.repository.js';
 import { TopologyRepository } from 'src/repositories/topology.repository.js';
 import { AuditAction } from 'src/schema/enum.js';
 import { TicketTable } from 'src/schema/tables/ticket.table.js';
 import { BillingService } from 'src/services/billing.service.js';
+import { normalizeSchedules } from 'src/utils/backupSchedule.js';
 import { ensureOwned } from 'src/utils/repository.js';
 
 @Injectable({ scope: Scope.REQUEST })
@@ -21,6 +24,7 @@ export class RepositoryService {
     private readonly connection: ConnectionRepository,
     private readonly topology: TopologyRepository,
     private readonly billing: BillingService,
+    private readonly repositorySchedules: RepositoryScheduleRepository,
   ) {}
 
   async create(auth: AuthDto, { site: siteCode, ...dto }: RepositoryCreateRequestDto) {
@@ -64,6 +68,11 @@ export class RepositoryService {
     }
 
     return { repository: await this.repositoryRepository.update(id, dto) };
+  }
+
+  async updateSchedule(auth: AuthDto, id: string, { schedules, ...dto }: RepositoryScheduleRequestDto) {
+    await this.getOwned(auth.id, id);
+    await this.repositorySchedules.save(id, { ...dto, schedules: normalizeSchedules(schedules) });
   }
 
   async disableWorm(ticket: Selectable<TicketTable>, id: string) {

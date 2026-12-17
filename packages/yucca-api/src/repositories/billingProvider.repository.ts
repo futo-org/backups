@@ -71,6 +71,11 @@ export type ProviderPrice = {
   currency: string;
 };
 
+export type ProviderCurrentPrice = {
+  perTerabyteMonth: string;
+  currency: string;
+};
+
 export type ProviderSubscription = {
   providerSubscriptionId: string;
   providerPriceId: string;
@@ -166,6 +171,8 @@ export abstract class BillingProviderRepository {
   abstract payOpenInvoices(providerSubscriptionId: string): Promise<void>;
 
   abstract getPrice(providerPriceId: string): Promise<ProviderPrice>;
+
+  abstract getCurrentPrice(providerPriceId?: string): Promise<ProviderCurrentPrice>;
 
   abstract reportUsage(report: ProviderUsageReport): Promise<void>;
 

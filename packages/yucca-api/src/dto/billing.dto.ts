@@ -133,6 +133,20 @@ const BillingSchema = z
     enabled: z.boolean().describe('Whether this deployment takes payments'),
     required: z.boolean().describe('Whether new backups need an active subscription'),
     startsAt: isoDatetimeToDate.nullable().describe('When usage starts being charged, in UTC'),
+    started: z.boolean().describe('Whether usage is being charged'),
+    pricePerTerabyteMonth: z
+      .string()
+      .nullable()
+      .describe(
+        'Price per terabyte-month this account pays, in cents/minor unit. Read from the provider on every request.',
+      ),
+    currency: z.string().nullable().describe('Currency of the price and the minimum charge'),
+    minimumCharge: z.int().nullable().describe('Minimum required charge, in cents/minor unit.'),
+    minimumMegabyteMonths: z.int().describe('The least usage a period with any usage is charged for'),
+    minimumMegabyteMonthsCharge: z
+      .int()
+      .nullable()
+      .describe('What the least usage costs, in cents/minor unit. Null charges it at the price.'),
     gracePeriodDays: z.int().describe('How long backups continue after a failed payment'),
     retentionDays: z.int().describe('How long data is kept after a subscription ends'),
     rejoinWaitDays: z
@@ -163,6 +177,9 @@ const BillingSchema = z
       .describe(
         "Backups this user pays for, or must pay for to keep, including their family members'. 0 when someone else pays.",
       ),
+    billableBytes: z
+      .int()
+      .describe("Storage this user pays for now, in bytes, including their family members'. 0 when someone else pays."),
     payer: z
       .object({
         name: z.string(),

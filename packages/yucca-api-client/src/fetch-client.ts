@@ -41,7 +41,7 @@ export type DeviceFlowStartDto = {
 export type DeviceFlowPollRequestDto = {
     /** Device verification code */
     deviceCode: string;
-    /** immich | standalone | restic | macos | windows */
+    /** immich | standalone | restic | macos | windows | linux */
     connectionType?: string;
     /** Instance name, e.g. a hostname */
     connectionName?: string;
@@ -122,6 +122,18 @@ export type BillingDto = {
     required: boolean;
     /** When usage starts being charged, in UTC */
     startsAt: string | null;
+    /** Whether usage is being charged */
+    started: boolean;
+    /** Price per terabyte-month this account pays, in cents/minor unit. Read from the provider on every request. */
+    pricePerTerabyteMonth: string | null;
+    /** Currency of the price and the minimum charge */
+    currency: string | null;
+    /** Minimum required charge, in cents/minor unit. */
+    minimumCharge: number | null;
+    /** The least usage a period with any usage is charged for */
+    minimumMegabyteMonths: number;
+    /** What the least usage costs, in cents/minor unit. Null charges it at the price. */
+    minimumMegabyteMonthsCharge: number | null;
     /** How long backups continue after a failed payment */
     gracePeriodDays: number;
     /** How long data is kept after a subscription ends */
@@ -164,6 +176,8 @@ export type BillingDto = {
     }[];
     /** Backups this user pays for, or must pay for to keep, including their family members'. 0 when someone else pays. */
     activeBackups: number;
+    /** Storage this user pays for now, in bytes, including their family members'. 0 when someone else pays. */
+    billableBytes: number;
     /** The family's owner, when someone else pays for this account */
     payer: {
         name: string;
@@ -286,7 +300,7 @@ export type MetaResponseDto = {
 };
 export type ConnectionDto = {
     id: string;
-    "type": "immich" | "standalone" | "restic" | "macos" | "windows";
+    "type": "immich" | "standalone" | "restic" | "macos" | "windows" | "linux";
     name: string;
     createdAt: string;
     lastSeenAt: string | null;
@@ -304,7 +318,7 @@ export type ConnectionListResponseDto = {
     connections: ConnectionDto[];
 };
 export type ConnectionCreateRequestDto = {
-    "type": "immich" | "standalone" | "restic" | "macos" | "windows";
+    "type": "immich" | "standalone" | "restic" | "macos" | "windows" | "linux";
     name: string;
 };
 export type ConnectionResponseDto = {
@@ -401,13 +415,19 @@ export type BackupNotificationPreferencesDto = {
     onFailure: boolean;
     /** `every`: email each matching result. `change`: only when a result differs from the previous one. */
     frequency: BackupNotificationFrequency;
+    /** Email when no backup succeeds by the time the reported schedule expects one. */
+    onOverdue: boolean;
+    /** How long after a scheduled run to wait for a successful backup before emailing. */
+    overdueGraceHours: number;
 };
 export type ConnectionBackupNotificationsDto = {
     connectionId: string;
     connectionName: string;
-    connectionType: "immich" | "standalone" | "restic" | "macos" | "windows";
+    connectionType: "immich" | "standalone" | "restic" | "macos" | "windows" | "linux";
     /** Null when the connection uses the defaults. */
     "override": (BackupNotificationPreferencesDto) | null;
+    /** A repository of this connection reported its backup schedule, so missed backups are detected. */
+    reportsSchedule: boolean;
 };
 export type BackupNotificationSettingsDto = {
     /** Where notifications are sent. */
@@ -417,11 +437,27 @@ export type BackupNotificationSettingsDto = {
     defaults: BackupNotificationPreferencesDto;
     connections: ConnectionBackupNotificationsDto[];
 };
+export type BackupNotificationPreferencesUpdateDto = {
+    onSuccess: boolean;
+    onWarning: boolean;
+    onFailure: boolean;
+    /** `every`: email each matching result. `change`: only when a result differs from the previous one. */
+    frequency: BackupNotificationFrequency;
+    /** Email when no backup succeeds by the time the reported schedule expects one. */
+    onOverdue?: boolean;
+    /** How long after a scheduled run to wait for a successful backup before emailing. */
+    overdueGraceHours?: number;
+};
 export type RepositoryCreateRequestDto = {
     name: string;
     worm: boolean;
     /** Internal site code from /meta; defaults to default_site */
     site?: string;
+};
+export type RepositoryScheduleStatusDto = {
+    paused: boolean;
+    /** When a successful backup was due by, while none has finished since. */
+    overdueSince: string | null;
 };
 export type RepositoryWithMetricsDto = {
     id: string;
@@ -435,6 +471,8 @@ export type RepositoryWithMetricsDto = {
     connectionType: string;
     metrics: RepositoryMetricsDto;
     meter?: RepositoryMeterDto;
+    /** Null until the client reports its backup schedule. */
+    schedule: (RepositoryScheduleStatusDto) | null;
 };
 export type RepositoryCreateResponseDto = {
     repository: RepositoryWithMetricsDto;
@@ -451,6 +489,19 @@ export type RepositoryUpdateRequestDto = {
 };
 export type RepositoryUpdateResponseDto = {
     repository: RepositoryWithMetricsDto;
+};
+export type BackupScheduleDto = {
+    /** Cron expression, with an optional leading seconds field. */
+    cron: string;
+    /** IANA time zone the cron expression is evaluated in. */
+    timezone: string;
+};
+export type RepositoryScheduleRequestDto = {
+    /** Empty when backups only run manually. */
+    schedules: BackupScheduleDto[];
+    paused: boolean;
+    /** How long the client may hold a scheduled run back, such as while waiting for power or Wi-Fi. */
+    graceSeconds?: number;
 };
 export type RepositoryCreateResticUrlDto = {
     url: string;
@@ -469,6 +520,37 @@ export type SupportLogSessionTokenDto = {
     /** Where to POST the session’s log batches */
     url: string;
     expiresAt: string;
+};
+export type TestingGroupInvitePreviewDto = {
+    name: string;
+    description: string | null;
+};
+export type TestingGroupJoinRequestDto = {
+    token: string;
+};
+export type TestingGroupJoinResponseDto = {
+    /** The link was not used up because the user was already in the group */
+    alreadyMember: boolean;
+};
+export type AnnouncementApp = "web" | "immich" | "standalone" | "macos" | "windows";
+export type AnnouncementSeverity = "info" | "success" | "warning" | "danger";
+export type AnnouncementDto = {
+    id: string;
+    title: string;
+    /** Plain text; may contain line breaks */
+    body: string;
+    severity: AnnouncementSeverity;
+    /** Clients remember dismissals locally, keyed by id */
+    dismissable: boolean;
+    link: {
+        label: string;
+        url: string;
+    } | null;
+    expiresAt: string;
+};
+export type AnnouncementListDto = {
+    /** Most severe first, then newest first */
+    items: AnnouncementDto[];
 };
 export type EmailSubscriptionDto = {
     email: string;
@@ -895,24 +977,24 @@ export function getBackupNotifications(opts?: Oazapfts.RequestOpts) {
         ...opts
     }));
 }
-export function updateBackupNotificationDefaults(backupNotificationPreferencesDto: BackupNotificationPreferencesDto, opts?: Oazapfts.RequestOpts) {
+export function updateBackupNotificationDefaults(backupNotificationPreferencesUpdateDto: BackupNotificationPreferencesUpdateDto, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
         data: BackupNotificationSettingsDto;
     }>("/api/notifications/backups/defaults", oazapfts.json({
         ...opts,
         method: "PUT",
-        body: backupNotificationPreferencesDto
+        body: backupNotificationPreferencesUpdateDto
     })));
 }
-export function updateConnectionBackupNotifications(connectionId: string, backupNotificationPreferencesDto: BackupNotificationPreferencesDto, opts?: Oazapfts.RequestOpts) {
+export function updateConnectionBackupNotifications(connectionId: string, backupNotificationPreferencesUpdateDto: BackupNotificationPreferencesUpdateDto, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
         data: BackupNotificationSettingsDto;
     }>(`/api/notifications/backups/connections/${encodeURIComponent(connectionId)}`, oazapfts.json({
         ...opts,
         method: "PUT",
-        body: backupNotificationPreferencesDto
+        body: backupNotificationPreferencesUpdateDto
     })));
 }
 export function resetConnectionBackupNotifications(connectionId: string, opts?: Oazapfts.RequestOpts) {
@@ -968,6 +1050,13 @@ export function deleteRepository(id: string, ticketId: string, opts?: Oazapfts.R
         method: "DELETE"
     }));
 }
+export function updateRepositorySchedule(id: string, repositoryScheduleRequestDto: RepositoryScheduleRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/repository/${encodeURIComponent(id)}/schedule`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: repositoryScheduleRequestDto
+    })));
+}
 export function createResticUrl(id: string, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 201;
@@ -1002,6 +1091,36 @@ export function refreshSupportLogSessionToken(id: string, opts?: Oazapfts.Reques
     }>(`/api/support-logs/sessions/${encodeURIComponent(id)}/token`, {
         ...opts,
         method: "POST"
+    }));
+}
+export function getTestingGroupInvitePreview(token: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: TestingGroupInvitePreviewDto;
+    }>(`/api/testing-groups/join${QS.query(QS.explode({
+        token
+    }))}`, {
+        ...opts
+    }));
+}
+export function joinTestingGroup(testingGroupJoinRequestDto: TestingGroupJoinRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: TestingGroupJoinResponseDto;
+    }>("/api/testing-groups/join", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: testingGroupJoinRequestDto
+    })));
+}
+export function listAnnouncements(app: AnnouncementApp, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AnnouncementListDto;
+    }>(`/api/announcements${QS.query(QS.explode({
+        app
+    }))}`, {
+        ...opts
     }));
 }
 export function openUnsubscribePage(token: string, opts?: Oazapfts.RequestOpts) {

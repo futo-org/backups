@@ -14,10 +14,10 @@
     type ConnectionDto,
     type RepositoryWithMetricsDto,
   } from "@futo-org/backups-api-client";
+  import FormatBytes from "$lib/components/FormatBytes.svelte";
   import {
     Badge,
     Button,
-    FormatBytes,
     HStack,
     Heading,
     Icon,
@@ -78,6 +78,9 @@
     return map;
   });
 
+  const isOverdue = (repository: RepositoryWithMetricsDto) =>
+    Boolean(repository.schedule?.overdueSince);
+
   const connectionsByType = $derived.by(() => {
     const map = new Map<string, ConnectionDto[]>();
     for (const connection of data.connections) {
@@ -119,7 +122,9 @@
       <Stack gap={2}>
         <HStack class="justify-between px-1">
           <Heading tag="h2" size="tiny">{meta.label}</Heading>
-          {@render installGuide(meta.docsUrl)}
+          {#if meta.docsUrl}
+            {@render installGuide(meta.docsUrl)}
+          {/if}
         </HStack>
         <Text size="small" color="muted" class="px-1">{meta.limitation}</Text>
       </Stack>
@@ -130,7 +135,9 @@
         {/snippet}
 
         {#snippet action()}
-          {@render installGuide(meta.docsUrl)}
+          {#if meta.docsUrl}
+            {@render installGuide(meta.docsUrl)}
+          {/if}
         {/snippet}
 
         {#each connections as connection (connection.id)}
@@ -152,7 +159,12 @@
             {$t`billed`}
 
             {#snippet trailing()}
-              <Badge size="small" color="primary">{meta.label}</Badge>
+              <HStack gap={2}>
+                {#if repositories.some(isOverdue)}
+                  <Badge size="small" color="danger">{$t`Backup missed`}</Badge>
+                {/if}
+                <Badge size="small" color="primary">{meta.label}</Badge>
+              </HStack>
             {/snippet}
           </StackListItem>
 
@@ -175,6 +187,14 @@
                   {:else}
                     {$t`Never backed up`}
                   {/if}
+
+                  {#snippet trailing()}
+                    {#if isOverdue(repository)}
+                      <Badge size="small" color="danger"
+                        >{$t`Backup missed`}</Badge
+                      >
+                    {/if}
+                  {/snippet}
                 </StackListItem>
               {/each}
             </div>

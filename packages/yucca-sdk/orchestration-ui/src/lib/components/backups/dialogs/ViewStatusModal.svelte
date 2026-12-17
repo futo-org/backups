@@ -16,8 +16,8 @@
   import { formatSpeed, formatTransferred } from "$lib/utils/backup-status";
   import { formatDuration } from "$lib/utils/format";
   import { now } from "$lib/utils/now";
+  import FormatBytes from "$lib/components/util/FormatBytes.svelte";
   import {
-    FormatBytes,
     Modal,
     ModalBody,
     ModalHeader,
@@ -143,6 +143,7 @@
 <Modal icon={modalIcon()}
   size="medium"
   {onClose}
+  closeOnBackdropClick
   // this is a bit of a hack to remove the frames from base modal...
   // this one might be removed ; twin code is in UpsellModal
   class="[&>div>div:first-child]:border-b-0 [&>div>div:first-child]:px-8 [&>div>div:first-child]:pb-0"

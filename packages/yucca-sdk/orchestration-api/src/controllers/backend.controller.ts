@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Post, Req } from '@nest
 import { ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiParam } from '@nestjs/swagger';
 import {
   BackendDeleteRequestDto,
+  BackendFeaturesResponseDto,
   BackendReferencesResponseDto,
   BackendResponseDto,
   BackendsResponseDto,
@@ -36,6 +37,17 @@ export class BackendController {
   })
   getUsage(): Promise<BackendUsageResponseDto> {
     return this.service.getUsage();
+  }
+
+  @Get('features')
+  @ApiOkResponse({ type: BackendFeaturesResponseDto })
+  @ApiOperation({
+    operationId: 'futoBackupsGetFeatures',
+    summary: 'Get feature flags',
+    description: 'Get the feature flags of the connected FUTO Backups account.',
+  })
+  getFeatures(): Promise<BackendFeaturesResponseDto> {
+    return this.service.getFeatures();
   }
 
   @Post('local')

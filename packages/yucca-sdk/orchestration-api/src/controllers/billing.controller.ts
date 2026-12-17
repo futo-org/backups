@@ -15,7 +15,7 @@ import {
 } from '../dto/billing.dto.js';
 import { BillingService } from '../services/billing.service.js';
 
-@Controller('/futo-backups/billing')
+@Controller('/futo-backups/backend/billing')
 export class BillingController {
   constructor(private readonly service: BillingService) {}
 

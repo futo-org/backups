@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { LocalRepositoryDto } from "$lib/fetch-client";
+  import FormatBytes from "$lib/components/util/FormatBytes.svelte";
   import {
-    FormatBytes,
     Icon,
     modalManager,
     type ActionItem,

@@ -1,4 +1,5 @@
-import { Kysely, sql } from 'kysely';
+import { Insertable, Kysely, sql } from 'kysely';
+import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { ConnectionRepository } from 'src/repositories/connection.repository.js';
@@ -6,8 +7,9 @@ import { CryptoRepository } from 'src/repositories/crypto.repository.js';
 import { RepositoryRepository } from 'src/repositories/repository.repository.js';
 import { SessionRepository } from 'src/repositories/session.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
-import { TicketAction } from 'src/schema/enum.js';
+import { BackupNotificationFrequency, BackupStatus, TicketAction } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
+import { AnnouncementTable } from 'src/schema/tables/announcement.table.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 
 let db: Kysely<DB>;
@@ -23,6 +25,7 @@ function getDb() {
 export const testUtils = {
   resetDatabase: async () => {
     const db = getDb();
+    await db.deleteFrom('announcements').execute();
     await db.deleteFrom('emailSuppressions').execute();
     await db.deleteFrom('billingUsageRecords').execute();
     await db.deleteFrom('billingStatements').execute();
@@ -42,6 +45,7 @@ export const testUtils = {
     await db.deleteFrom('users').execute();
     await db.deleteFrom('userAllowlist').execute();
     await db.deleteFrom('inviteCodes').execute();
+    await db.deleteFrom('testingGroups').execute();
     await db.deleteFrom('settings').execute();
   },
 
@@ -83,6 +87,67 @@ export const testUtils = {
 
   getInviteCodeRedemptions: (inviteCodeId: string) => {
     return getDb().selectFrom('inviteCodeRedemptions').selectAll().where('inviteCodeId', '=', inviteCodeId).execute();
+  },
+
+  createTestingGroup: ({
+    name = 'Early adopters',
+    stage = null,
+    flags = [],
+  }: Partial<{ name: string; stage: string | null; flags: string[] }> = {}) => {
+    return getDb().insertInto('testingGroups').values({ name, stage, flags }).returningAll().executeTakeFirstOrThrow();
+  },
+
+  addTestingGroupMember: (testingGroupId: string, userId: string) => {
+    return getDb()
+      .insertInto('testingGroupMembers')
+      .values({ testingGroupId, userId, addedBy: 'test' })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  },
+
+  createAnnouncement: (announcement: Partial<Insertable<AnnouncementTable>> = {}) => {
+    return getDb()
+      .insertInto('announcements')
+      .values({
+        title: 'Scheduled maintenance',
+        body: 'Backups pause for an hour.',
+        severity: 'info',
+        dismissable: true,
+        expiresAt: new Date(Date.now() + 3_600_000),
+        createdBy: 'test-admin',
+        ...announcement,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  },
+
+  createTestingGroupInviteLink: (
+    testingGroupId: string,
+    {
+      token = randomUUID(),
+      maxUses = null,
+      expiresAt = null,
+      revokedAt = null,
+    }: Partial<{
+      token: string;
+      maxUses: number | null;
+      expiresAt: Date | null;
+      revokedAt: Date | null;
+    }> = {},
+  ) => {
+    return getDb()
+      .insertInto('testingGroupInviteLinks')
+      .values({ testingGroupId, token, maxUses, expiresAt, revokedAt, createdBy: 'test-admin' })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  },
+
+  getTestingGroupInviteLink: (id: string) => {
+    return getDb().selectFrom('testingGroupInviteLinks').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
+  },
+
+  getTestingGroupMembers: (testingGroupId: string) => {
+    return getDb().selectFrom('testingGroupMembers').selectAll().where('testingGroupId', '=', testingGroupId).execute();
   },
 
   getAllowlistEntry: (email: string) => {
@@ -306,6 +371,14 @@ export const testUtils = {
     throw new Error('no query is waiting on a lock');
   },
 
+  expireTicket: (id: string) => {
+    return getDb()
+      .updateTable('tickets')
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where('id', '=', id)
+      .execute();
+  },
+
   getPendingTicket: (repositoryId: string) => {
     return getDb()
       .selectFrom('tickets')
@@ -325,6 +398,83 @@ export const testUtils = {
 
   getRepository: (id: string) => {
     return getDb().selectFrom('repositories').selectAll().where('id', '=', id).executeTakeFirst();
+  },
+
+  getRepositorySchedule: (repositoryId: string) => {
+    return getDb()
+      .selectFrom('repositorySchedules')
+      .selectAll()
+      .where('repositoryId', '=', repositoryId)
+      .executeTakeFirst();
+  },
+
+  setRepositorySchedule: async (
+    repositoryId: string,
+    schedule: {
+      cron: string;
+      timezone: string;
+      updatedAt: Date;
+      paused?: boolean;
+      overdueSince?: Date | null;
+      overdueNotifiedAt?: Date | null;
+    },
+  ) => {
+    const { cron, timezone, paused = false, ...rest } = schedule;
+    await getDb()
+      .insertInto('repositorySchedules')
+      .values({
+        repositoryId,
+        schedules: [{ cron, timezone }],
+        paused,
+        graceSeconds: 0,
+        ...rest,
+      })
+      .execute();
+  },
+
+  setRepositoryMetrics: async (
+    repositoryId: string,
+    metrics: {
+      lastStarted?: Date;
+      lastBackup?: Date;
+      lastSuccessfulBackup?: Date;
+      lastBackupStatus?: BackupStatus;
+    },
+  ) => {
+    await getDb()
+      .insertInto('repositoryMetrics')
+      .values({ id: repositoryId, sizeBytes: 0, ...metrics })
+      .execute();
+  },
+
+  setBackupNotificationDefaults: async (
+    userId: string,
+    preferences: { onOverdue: boolean; overdueGraceHours: number },
+  ) => {
+    await getDb()
+      .insertInto('backupNotificationPreferences')
+      .values({
+        userId,
+        onSuccess: false,
+        onWarning: false,
+        onFailure: true,
+        frequency: BackupNotificationFrequency.StatusChange,
+        ...preferences,
+      })
+      .onConflict((oc) => oc.column('userId').doUpdateSet(preferences))
+      .execute();
+  },
+
+  recordSuccessfulBackup: async (repositoryId: string, at: Date) => {
+    await getDb()
+      .updateTable('repositoryMetrics')
+      .set({ lastBackup: at, lastSuccessfulBackup: at, lastBackupStatus: BackupStatus.Complete })
+      .where('id', '=', repositoryId)
+      .execute();
+  },
+
+  addBackupHistory: async (repositoryId: string, backupStatus: BackupStatus, createdAt: Date) => {
+    await getDb().insertInto('repositoryMetricsHistory').values({ repositoryId, backupStatus, createdAt }).execute();
   },
 
   createRepository: async (userId: string, name = 'My Repository', worm = false) => {

@@ -109,7 +109,11 @@ const respondTo = (bodies: Record<string, unknown>) =>
     );
   });
 
-const subscriptionBody = (metadata: Record<string, string>) => ({
+const configuredPrice = { id: 'price_1', currency: 'usd', product: { id: 'prod_backups', unit_label: 'TB-month' } };
+
+const items = (product = 'prod_backups') => ({ data: [{ price: { id: 'price_1', product } }] });
+
+const subscriptionBody = (metadata: Record<string, string>, product = 'prod_backups') => ({
   id: 'sub_1',
   customer: { id: 'cus_1', address: { country: 'GB' }, metadata: { sub: 'sub-1' } },
   status: 'active',
@@ -120,7 +124,9 @@ const subscriptionBody = (metadata: Record<string, string>) => ({
   ended_at: null,
   metadata,
   items: {
-    data: [{ price: { id: 'price_1' }, current_period_start: 1_790_000_000, current_period_end: 1_792_000_000 }],
+    data: [
+      { price: { id: 'price_1', product }, current_period_start: 1_790_000_000, current_period_end: 1_792_000_000 },
+    ],
   },
 });
 
@@ -130,6 +136,7 @@ const postedPaths = (fetch: ReturnType<typeof respondTo>) =>
 describe(BillingProviderStripeRepository.name, () => {
   beforeEach(() => {
     env.STRIPE_SECRET_KEY = 'sk_test_unused';
+    env.STRIPE_PRICE_ID = 'price_1';
   });
 
   afterEach(() => {
@@ -168,7 +175,10 @@ describe(BillingProviderStripeRepository.name, () => {
   });
 
   it("takes the billing country from the subscription's own metadata, not the customer's address", async () => {
-    respondTo({ '/v1/subscriptions/sub_1': subscriptionBody({ sub: 'sub-1', billing_country: 'US' }) });
+    respondTo({
+      '/v1/prices/price_1': configuredPrice,
+      '/v1/subscriptions/sub_1': subscriptionBody({ sub: 'sub-1', billing_country: 'US' }),
+    });
 
     const subscription = await new BillingProviderStripeRepository().getSubscription('sub_1');
 
@@ -176,7 +186,7 @@ describe(BillingProviderStripeRepository.name, () => {
   });
 
   it('treats a subscription without a billing country as sold through Managed Payments', async () => {
-    respondTo({ '/v1/subscriptions/sub_1': subscriptionBody({ sub: 'sub-1' }) });
+    respondTo({ '/v1/prices/price_1': configuredPrice, '/v1/subscriptions/sub_1': subscriptionBody({ sub: 'sub-1' }) });
 
     const subscription = await new BillingProviderStripeRepository().getSubscription('sub_1');
 
@@ -184,7 +194,10 @@ describe(BillingProviderStripeRepository.name, () => {
   });
 
   it('treats an active subscription whose card check is unfinished as not yet paid', async () => {
-    respondTo({ '/v1/subscriptions/sub_1': { ...subscriptionBody({ sub: 'sub-1' }), pending_setup_intent: 'seti_1' } });
+    respondTo({
+      '/v1/prices/price_1': configuredPrice,
+      '/v1/subscriptions/sub_1': { ...subscriptionBody({ sub: 'sub-1' }), pending_setup_intent: 'seti_1' },
+    });
 
     const subscription = await new BillingProviderStripeRepository().getSubscription('sub_1');
 
@@ -192,9 +205,18 @@ describe(BillingProviderStripeRepository.name, () => {
   });
 
   it('reports a subscription Stripe no longer has as missing', async () => {
-    respondTo({ '/v1/subscriptions/sub_gone': notFound });
+    respondTo({ '/v1/prices/price_1': configuredPrice, '/v1/subscriptions/sub_gone': notFound });
 
     await expect(new BillingProviderStripeRepository().getSubscription('sub_gone')).resolves.toBeNull();
+  });
+
+  it("does not see the customer's subscription to another product", async () => {
+    respondTo({
+      '/v1/prices/price_1': configuredPrice,
+      '/v1/subscriptions/sub_1': subscriptionBody({ sub: 'sub-1' }, 'prod_other'),
+    });
+
+    await expect(new BillingProviderStripeRepository().getSubscription('sub_1')).resolves.toBeNull();
   });
 
   it('closes an open checkout', async () => {
@@ -305,18 +327,27 @@ describe(BillingProviderStripeRepository.name, () => {
 
   it('lists the subscriptions that entitle the customer or wait for a payment, and nothing that has ended', async () => {
     respondTo({
+      '/v1/prices/price_1': configuredPrice,
       '/v1/subscriptions': {
         object: 'list',
         data: [
-          { id: 'sub_1', status: 'past_due', created: 1_790_000_000, metadata: {} },
+          { id: 'sub_1', status: 'past_due', created: 1_790_000_000, metadata: {}, items: items() },
           {
             id: 'sub_2',
             status: 'incomplete',
             created: 1_790_000_100,
             metadata: { billing_country: 'US', confirmation_token: 'ctoken_1' },
+            items: items(),
           },
-          { id: 'sub_3', status: 'canceled', created: 1_790_000_200, metadata: {} },
-          { id: 'sub_4', status: 'active', created: 1_790_000_300, metadata: {}, pending_setup_intent: 'seti_4' },
+          { id: 'sub_3', status: 'canceled', created: 1_790_000_200, metadata: {}, items: items() },
+          {
+            id: 'sub_4',
+            status: 'active',
+            created: 1_790_000_300,
+            metadata: {},
+            pending_setup_intent: 'seti_4',
+            items: items(),
+          },
         ],
       },
     });
@@ -344,6 +375,27 @@ describe(BillingProviderStripeRepository.name, () => {
         billingCountry: null,
       },
     ]);
+  });
+
+  it("leaves out the customer's subscriptions to other products, so they never block a checkout", async () => {
+    respondTo({
+      '/v1/prices/price_1': configuredPrice,
+      '/v1/subscriptions': {
+        object: 'list',
+        data: [
+          { id: 'sub_other', status: 'active', created: 1_790_000_000, metadata: {}, items: items('prod_other') },
+          {
+            id: 'sub_other_pending',
+            status: 'incomplete',
+            created: 1_790_000_100,
+            metadata: { billing_country: 'US' },
+            items: items('prod_other'),
+          },
+        ],
+      },
+    });
+
+    await expect(new BillingProviderStripeRepository().listSubscriptions('cus_1')).resolves.toEqual([]);
   });
 
   it('refuses to report usage to a meter that adds reports together, since each report is the period’s total', async () => {
@@ -395,7 +447,7 @@ describe(BillingProviderStripeRepository.name, () => {
     expect(invoice).toMatchObject({
       periodStart: new Date(1_789_000_000_000),
       periodEnd: new Date(1_792_000_000_000),
-      megabyteMonths: 1_065_183,
+      megabyteMonths: 1_015_838,
     });
   });
 
@@ -427,7 +479,7 @@ describe(BillingProviderStripeRepository.name, () => {
     });
 
     const report = fetch.mock.calls.find(([url]) => new URL(String(url)).pathname === '/v1/billing/meter_events');
-    expect(new URLSearchParams(String(report?.[1]?.body)).get('payload[value]')).toBe('1.015837669373');
+    expect(new URLSearchParams(String(report?.[1]?.body)).get('payload[value]')).toBe('1.065183000000');
   });
 
   it('refuses a price that is not per terabyte-month', async () => {
@@ -449,6 +501,38 @@ describe(BillingProviderStripeRepository.name, () => {
 
     const { unitAmountDecimal } = await new BillingProviderStripeRepository().getPrice('price_1');
 
-    expect(Math.round(Number(unitAmountDecimal) * 1024 * 1024)).toBe(1337);
+    expect(Math.round(Number(unitAmountDecimal) * 1_000_000)).toBe(1337);
+  });
+
+  it('reads the price new subscriptions pay from Stripe on every call, so a change shows straight away', async () => {
+    const price = {
+      id: 'price_1',
+      currency: 'usd',
+      unit_amount_decimal: '1337.5',
+      product: { unit_label: 'TB-month' },
+    };
+    const fetch = respond(price);
+    const repository = new BillingProviderStripeRepository();
+
+    await expect(repository.getCurrentPrice()).resolves.toEqual({ perTerabyteMonth: '1337.5', currency: 'usd' });
+    fetch.mockImplementation(() => Promise.resolve(Response.json({ ...price, unit_amount_decimal: '1500' })));
+
+    await expect(repository.getCurrentPrice()).resolves.toEqual({ perTerabyteMonth: '1500', currency: 'usd' });
+    expect(new URL(String(fetch.mock.calls[0][0])).pathname).toBe('/v1/prices/price_1');
+  });
+
+  it('reads the price a subscription is on, not the one new subscriptions pay', async () => {
+    const fetch = respond({
+      id: 'price_old',
+      currency: 'eur',
+      unit_amount_decimal: '999',
+      product: { unit_label: 'TB-month' },
+    });
+
+    await expect(new BillingProviderStripeRepository().getCurrentPrice('price_old')).resolves.toEqual({
+      perTerabyteMonth: '999',
+      currency: 'eur',
+    });
+    expect(new URL(String(fetch.mock.calls[0][0])).pathname).toBe('/v1/prices/price_old');
   });
 });

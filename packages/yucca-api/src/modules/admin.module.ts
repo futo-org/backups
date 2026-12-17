@@ -12,6 +12,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { KyselyModule } from 'nestjs-kysely';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import { AllowlistController } from 'src/controllers/admin/allowlist.controller.js';
+import { AnnouncementController } from 'src/controllers/admin/announcement.controller.js';
 import { AuthController } from 'src/controllers/admin/auth.controller.js';
 import { ColumboController } from 'src/controllers/admin/columbo.controller.js';
 import { DiscordInviteController } from 'src/controllers/admin/discordInvite.controller.js';
@@ -22,10 +23,12 @@ import { RepositoryController } from 'src/controllers/admin/repository.controlle
 import { SessionController } from 'src/controllers/admin/session.controller.js';
 import { SettingsController } from 'src/controllers/admin/settings.controller.js';
 import { StatsController } from 'src/controllers/admin/stats.controller.js';
+import { TestingGroupController } from 'src/controllers/admin/testingGroup.controller.js';
 import { UserController } from 'src/controllers/admin/user.controller.js';
 import { adminEnv } from 'src/env.admin.js';
 import { AuthGuard } from 'src/middleware/adminAuth.guard.js';
 import { AdminOidcRepository } from 'src/repositories/adminOidc.repository.js';
+import { AnnouncementRepository } from 'src/repositories/announcement.repository.js';
 import { BillingRepository } from 'src/repositories/billing.repository.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
@@ -50,10 +53,12 @@ import { SessionRepository } from 'src/repositories/session.repository.js';
 import { SettingsRepository } from 'src/repositories/settings.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
 import { SupportLogSessionRepository } from 'src/repositories/supportLogSession.repository.js';
+import { TestingGroupRepository } from 'src/repositories/testingGroup.repository.js';
 import { TopologyRepository } from 'src/repositories/topology.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
 import { AllowlistService } from 'src/services/admin/allowlist.service.js';
+import { AnnouncementService } from 'src/services/admin/announcement.service.js';
 import { AuthService } from 'src/services/admin/auth.service.js';
 import { BillingAdminService } from 'src/services/admin/billingAdmin.service.js';
 import { ColumboService } from 'src/services/admin/columbo.service.js';
@@ -64,6 +69,7 @@ import { RepositoryService } from 'src/services/admin/repository.service.js';
 import { SessionService } from 'src/services/admin/session.service.js';
 import { SettingsService } from 'src/services/admin/settings.service.js';
 import { StatsService } from 'src/services/admin/stats.service.js';
+import { TestingGroupService } from 'src/services/admin/testingGroup.service.js';
 import { UserService } from 'src/services/admin/user.service.js';
 import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
@@ -85,6 +91,8 @@ export const controllers = [
   InviteCodeController,
   SettingsController,
   FeaturesController,
+  TestingGroupController,
+  AnnouncementController,
   EmailController,
   StatsController,
 ];
@@ -138,6 +146,8 @@ export const providers: Provider[] = [
   TopologyRepository,
   ConnectionRepository,
   FeatureFlagRepository,
+  TestingGroupRepository,
+  AnnouncementRepository,
   AllowlistService,
   ColumboService,
   DiscordInviteService,
@@ -149,6 +159,8 @@ export const providers: Provider[] = [
   TopologyService,
   RepositoryService,
   FeaturesService,
+  TestingGroupService,
+  AnnouncementService,
   EmailService,
   StatsService,
   BillingService,

@@ -12,6 +12,8 @@ const schema = z.object({
   DISCORD_GENERAL_CHANNEL_ID: z.string().default(''),
   DISCORD_CHAT_CHANNEL_ID: z.string().default(''),
   DISCORD_CUSTOMER_ROLE_ID: z.string().default(''),
+  DISCORD_TESTER_ROLE_ID: z.string().default(''),
+  DISCORD_TESTER_CHANNEL_ID: z.string().default(''),
 
   YUCCA_API_URL: z.url().default('http://localhost:3020'),
   COLUMBO_URL: z.string().default(''),

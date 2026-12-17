@@ -107,4 +107,19 @@ describe(BackendService.name, () => {
       expect(listConnections).not.toHaveBeenCalled();
     });
   });
+
+  describe('getFeatures', () => {
+    it('returns the feature flags of the FUTO Backups account', async () => {
+      jest.mocked(getAuth).mockResolvedValue({ features: { 'bit-units': true } } as never);
+
+      await expect(makeService(new YuccaBackend(cloudConfiguration)).getFeatures()).resolves.toEqual({
+        features: { 'bit-units': true },
+      });
+    });
+
+    it('reports no flags without a FUTO Backups account', async () => {
+      await expect(makeService().getFeatures()).resolves.toEqual({ features: {} });
+      expect(getAuth).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -104,6 +104,30 @@ export class BillingAccountRepository {
     return Number(count);
   }
 
+  async sumBillableBytes(ownerId: string): Promise<number> {
+    const { sum } = await this.db
+      .selectFrom('connections')
+      .innerJoin('connectionMetrics', 'connectionMetrics.connectionId', 'connections.id')
+      .select((eb) => eb.fn.coalesce(eb.fn.sum<string>('connectionMetrics.billableBytes'), sql`0`).as('sum'))
+      .where((eb) =>
+        eb.or([
+          eb('connections.userId', '=', ownerId),
+          eb(
+            'connections.userId',
+            'in',
+            eb
+              .selectFrom('billingAccountMembers')
+              .innerJoin('billingAccounts', 'billingAccounts.id', 'billingAccountMembers.billingAccountId')
+              .select('billingAccountMembers.userId')
+              .where('billingAccounts.ownerId', '=', ownerId),
+          ),
+        ]),
+      )
+      .executeTakeFirstOrThrow();
+
+    return Number(sum);
+  }
+
   async countMembers(billingAccountId: string): Promise<number> {
     const { count } = await this.db
       .selectFrom('billingAccountMembers')

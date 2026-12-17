@@ -22,4 +22,7 @@ export class RepositoryMetricsTable {
 
   @Column({ type: 'integer', nullable: true })
   lastBackupDuration?: number;
+
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  lastSuccessfulBackup?: Date;
 }

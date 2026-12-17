@@ -14,6 +14,7 @@ import {
 } from 'src/dto/admin/allowlist.dto.js';
 import { env } from 'src/env.js';
 import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
+import { isUniqueViolation } from 'src/utils/database.js';
 import { generateInviteCode } from 'src/utils/invite-code.js';
 import { resolveLimit } from 'src/utils/pagination.js';
 
@@ -129,10 +130,4 @@ export class AllowlistService {
       throw error;
     }
   }
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === '23505'
-  );
 }

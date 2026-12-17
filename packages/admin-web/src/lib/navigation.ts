@@ -1,12 +1,14 @@
 import {
   mdiAccountCheckOutline,
   mdiAccountMultipleOutline,
+  mdiBullhornOutline,
   mdiCogOutline,
   mdiDatabaseOutline,
   mdiEmailEditOutline,
   mdiEmailMultipleOutline,
   mdiEmailOffOutline,
   mdiFlagOutline,
+  mdiFlaskOutline,
   mdiForumOutline,
   mdiMagnify,
   mdiTicketConfirmationOutline,
@@ -52,6 +54,7 @@ export const navigation: NavGroup[] = [
         icon: mdiForumOutline,
       },
       { title: 'Feature flags', href: '/features', icon: mdiFlagOutline },
+      { title: 'Testing groups', href: '/testing-groups', icon: mdiFlaskOutline },
     ],
   },
   {
@@ -68,6 +71,7 @@ export const navigation: NavGroup[] = [
         icon: mdiEmailMultipleOutline,
       },
       { title: 'Suppressions', href: '/email/suppressions', icon: mdiEmailOffOutline },
+      { title: 'Announcements', href: '/announcements', icon: mdiBullhornOutline },
     ],
   },
   {

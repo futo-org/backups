@@ -1,3 +1,4 @@
+import { TestingGroupScope } from '@common/server';
 import { Injectable } from '@nestjs/common';
 import { Insertable, Kysely, Selectable, sql, Updateable } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
@@ -162,6 +163,15 @@ export class UserRepository {
         )
           .$castTo<{ flag: string; value: boolean }[]>()
           .as('featureOverrides'),
+        jsonArrayFrom(
+          eb
+            .selectFrom('testingGroupMembers')
+            .innerJoin('testingGroups', 'testingGroups.id', 'testingGroupMembers.testingGroupId')
+            .select(['testingGroups.stage', 'testingGroups.flags'])
+            .whereRef('testingGroupMembers.userId', '=', 'users.id'),
+        )
+          .$castTo<TestingGroupScope[]>()
+          .as('testingGroups'),
       ])
       .executeTakeFirst();
   }
@@ -171,6 +181,15 @@ export class UserRepository {
       .selectFrom('userFeatureFlagOverride')
       .select(['flag', 'value'])
       .where('userId', '=', userId)
+      .execute();
+  }
+
+  getTestingGroupScopes(userId: string): Promise<TestingGroupScope[]> {
+    return this.db
+      .selectFrom('testingGroupMembers')
+      .innerJoin('testingGroups', 'testingGroups.id', 'testingGroupMembers.testingGroupId')
+      .select(['testingGroups.stage', 'testingGroups.flags'])
+      .where('testingGroupMembers.userId', '=', userId)
       .execute();
   }
 

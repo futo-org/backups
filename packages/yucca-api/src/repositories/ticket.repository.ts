@@ -92,9 +92,6 @@ export class TicketRepository {
   }
 
   async deleteExpired() {
-    // TODO: This fn has no call sites yet!
-    // We need some kind of regular cron to clean up expired tickets...
-    // I suppose this can be done alongside the repository prune automation
     await this.db.deleteFrom('tickets').where('expiresAt', '<', new Date()).execute();
   }
 }

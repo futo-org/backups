@@ -6,7 +6,8 @@
     getResticEndpointActions,
     getResticEndpointUrl,
   } from "$lib/services/resticEndpoint.service";
-  import { Badge, getByteUnitString, Icon, Text } from "@immich/ui";
+  import { formatBytes } from "$lib/utils/format";
+  import { Badge, Icon, Text } from "@immich/ui";
   import { mdiServerNetwork } from "@mdi/js";
   import { t } from "svelte-i18n-lingui";
 
@@ -40,7 +41,7 @@
 
     {#if endpoint.sizeBytes !== undefined}
       <Badge size="tiny" color="secondary"
-        >{getByteUnitString(endpoint.sizeBytes)}</Badge
+        >{formatBytes(endpoint.sizeBytes)}</Badge
       >
     {/if}
 

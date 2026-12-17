@@ -40,6 +40,8 @@ public interface IYuccaRepositoryApi
     Task SubmitRepositorySizeAsync(string repositoryId, long sizeBytes, CancellationToken cancellation = default);
 
     Task SubmitStructuredLogAsync(StructuredLog log, CancellationToken cancellation = default);
+
+    Task ReportScheduleAsync(string repositoryId, ScheduleReport report, CancellationToken cancellation = default);
 }
 
 public interface IAccountApi
@@ -63,11 +65,15 @@ public interface IAccountApi
     Task<SupportSession> RefreshSupportSessionAsync(string sessionId, CancellationToken cancellation = default);
 
     Task<int> SendSupportBatchAsync(Uri url, string token, byte[] gzippedLines, int sequence, int droppedLines, bool final, CancellationToken cancellation = default);
+
+    Task<IReadOnlyList<Announcement>> ListAnnouncementsAsync(CancellationToken cancellation = default);
 }
 
 public sealed class YuccaClient(Uri apiRoot, HttpClient http, string? accessToken = null, Func<TimeSpan, CancellationToken, Task>? sleep = null) : IYuccaRepositoryApi, IAccountApi
 {
     public const string ConnectionType = "windows";
+
+    public const string AnnouncementApp = "windows";
 
     private readonly YuccaApiClient api = new(http, apiRoot, accessToken);
 
@@ -159,6 +165,12 @@ public sealed class YuccaClient(Uri apiRoot, HttpClient http, string? accessToke
         return (int)response.StatusCode;
     }
 
+    public async Task<IReadOnlyList<Announcement>> ListAnnouncementsAsync(CancellationToken cancellation = default)
+    {
+        var list = await api.ListAnnouncementsAsync(AnnouncementApp, cancellation);
+        return list.Items.Select(AnnouncementFrom).ToList();
+    }
+
     public Task DeleteConnectionAsync(string id, CancellationToken cancellation = default) => api.DeleteConnectionAsync(id, null, cancellation);
 
     public Task SubmitBackupStartAsync(string repositoryId, CancellationToken cancellation = default) =>
@@ -173,8 +185,19 @@ public sealed class YuccaClient(Uri apiRoot, HttpClient http, string? accessToke
     public Task SubmitStructuredLogAsync(StructuredLog log, CancellationToken cancellation = default) =>
         api.SubmitStructuredLogAsync(new SubmitStructuredLogRequestDto { Summary = log.Summary, Data = log.Data.ToDictionary(entry => entry.Key, entry => entry.Value!) }, cancellation);
 
+    public Task ReportScheduleAsync(string repositoryId, ScheduleReport report, CancellationToken cancellation = default) =>
+        api.UpdateRepositoryScheduleAsync(repositoryId, new RepositoryScheduleRequestDto
+        {
+            Schedules = [.. report.Schedules.Select(schedule => new BackupScheduleDto { Cron = schedule.Cron, Timezone = schedule.Timezone })],
+            Paused = report.Paused,
+            GraceSeconds = report.GraceSeconds,
+        }, cancellation);
+
     private static RemoteRepository Repository(RepositoryWithMetricsDto repository) =>
         new(repository.Id, repository.Name, repository.Worm, repository.ConnectionId, repository.ConnectionType, (long?)repository.Metrics?.SizeBytes, repository.Metrics?.LastBackup);
+
+    private static Announcement AnnouncementFrom(AnnouncementDto announcement) =>
+        new(announcement.Id, announcement.Title, announcement.Body, Announcement.SeverityFrom(announcement.Severity), announcement.Dismissable, Announcement.LinkFrom(announcement.Link?.Label, announcement.Link?.Url), announcement.ExpiresAt);
 
     private static SupportSession Session(SupportLogSessionTokenDto session) =>
         new(session.Id.ToString(), session.Token, session.Url.AbsoluteUri, session.ExpiresAt);

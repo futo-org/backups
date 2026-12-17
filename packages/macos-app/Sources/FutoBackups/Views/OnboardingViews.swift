@@ -13,7 +13,6 @@ struct FirstRunOnboarding: View {
 
   var body: some View {
     ZStack {
-      OnboardingBackground()
       ScrollView {
         VStack(spacing: 0) {
           if !steps.isEmpty {

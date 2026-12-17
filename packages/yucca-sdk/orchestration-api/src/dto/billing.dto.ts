@@ -30,6 +30,7 @@ const BillingSchema = z
     enabled: z.boolean().describe('Whether FUTO Backups takes payments'),
     required: z.boolean().describe('Whether new backups need an active subscription'),
     startsAt: z.string().nullable().describe('When usage starts being charged, in UTC'),
+    started: z.boolean().describe('Whether usage is being charged'),
     gracePeriodDays: z.int().describe('How long backups continue after a failed payment'),
     retentionDays: z.int().describe('How long data is kept after a subscription ends'),
     status: z.enum(BillingStatus).meta({ id: 'BillingStatus' }).nullable(),

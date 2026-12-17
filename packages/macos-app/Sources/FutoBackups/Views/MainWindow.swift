@@ -24,47 +24,108 @@ enum SidebarItem: String, CaseIterable, Identifiable {
   }
 }
 
+private enum MainScreen {
+  case launch
+  case telemetryConsent
+  case onboarding
+  case dashboard
+  case recoveryKey
+  case welcome
+}
+
 struct MainWindow: View {
   @Environment(AppModel.self) private var model
   @AppStorage(SidebarItem.storageKey) private var selection: SidebarItem = .overview
 
   var body: some View {
+    VStack(spacing: 0) {
+      if showsTopBanners {
+        topBanners
+      }
+      screenContent
+    }
+    .background {
+      if showsOnboardingBackground {
+        OnboardingBackground()
+      }
+    }
+    .frame(minWidth: 820, minHeight: 580)
+  }
+
+  private var showsOnboardingBackground: Bool {
+    switch screen {
+    case .telemetryConsent, .onboarding, .recoveryKey, .welcome: true
+    case .launch, .dashboard: false
+    }
+  }
+
+  private var topBanners: some View {
+    VStack(spacing: 8) {
+      if showsTopAnnouncements {
+        AnnouncementBanners()
+      }
+      if showsConfigLoadFailure, let failure = model.configLoadFailure {
+        Banner(systemName: "exclamationmark.triangle.fill", tint: .orange, text: failure, copyable: true) {
+          model.configLoadFailure = nil
+        }
+      }
+    }
+    .frame(maxWidth: 640)
+    .padding(.horizontal, 28)
+    .padding(.top, 16)
+  }
+
+  @ViewBuilder
+  private var screenContent: some View {
     Group {
-      if !model.sessionLoaded {
+      switch screen {
+      case .launch:
         LaunchView()
-          .fullWindow(reservingBanner: model.configLoadFailure != nil)
-      } else if model.config.telemetryConsentedAt == nil {
+          .fullWindow(reservingBanner: reservesTopBanners)
+      case .telemetryConsent:
         TelemetryConsentView()
-          .fullWindow(reservingBanner: model.configLoadFailure != nil)
-      } else if model.signedIn && model.needsOnboarding {
+          .fullWindow(reservingBanner: reservesTopBanners)
+      case .onboarding:
         FirstRunOnboarding()
-          .fullWindow(reservingBanner: model.configLoadFailure != nil)
-      } else if model.signedIn {
+          .fullWindow(reservingBanner: reservesTopBanners)
+      case .dashboard:
         NavigationSplitView {
           sidebar
         } detail: {
           detail
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-      } else if model.recoveryKeyStep != nil {
+      case .recoveryKey:
         RecoveryKeyOnboarding()
-          .fullWindow(reservingBanner: model.configLoadFailure != nil)
-      } else {
+          .fullWindow(reservingBanner: reservesTopBanners)
+      case .welcome:
         WelcomeView()
-          .fullWindow(reservingBanner: model.configLoadFailure != nil)
+          .fullWindow(reservingBanner: reservesTopBanners)
       }
     }
-    .safeAreaInset(edge: .top, spacing: 0) {
-      if model.sessionLoaded && !model.signedIn, let failure = model.configLoadFailure {
-        Banner(systemName: "exclamationmark.triangle.fill", tint: .orange, text: failure, copyable: true) {
-          model.configLoadFailure = nil
-        }
-        .frame(maxWidth: 640)
-        .padding(.horizontal, 28)
-        .padding(.top, 16)
-      }
-    }
-    .frame(minWidth: 820, minHeight: 580)
+  }
+
+  private var screen: MainScreen {
+    if !model.sessionLoaded { return .launch }
+    if model.config.telemetryConsentedAt == nil { return .telemetryConsent }
+    if model.signedIn { return model.needsOnboarding ? .onboarding : .dashboard }
+    return model.recoveryKeyStep == nil ? .welcome : .recoveryKey
+  }
+
+  private var showsTopAnnouncements: Bool {
+    screen != .dashboard && !model.visibleAnnouncements.isEmpty
+  }
+
+  private var showsConfigLoadFailure: Bool {
+    model.sessionLoaded && !model.signedIn && model.configLoadFailure != nil
+  }
+
+  private var showsTopBanners: Bool {
+    showsTopAnnouncements || showsConfigLoadFailure
+  }
+
+  private var reservesTopBanners: Bool {
+    model.configLoadFailure != nil || showsTopBanners
   }
 
   private var sidebar: some View {
@@ -97,6 +158,11 @@ struct MainWindow: View {
   @ViewBuilder
   private var detail: some View {
     VStack(spacing: 0) {
+      if !model.visibleAnnouncements.isEmpty {
+        AnnouncementBanners()
+          .padding(.horizontal, 28)
+          .padding(.top, 16)
+      }
       if let text = model.setupError ?? model.lastError {
         Banner(systemName: "exclamationmark.triangle.fill", tint: .orange, text: text, copyable: true) {
           model.setupError = nil

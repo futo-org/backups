@@ -1,5 +1,6 @@
 <script lang="ts">
   import FutoBackupsLogo from "$lib/components/FutoBackupsLogo.svelte";
+  import { AnnouncementAlerts } from "@futo-org/backups-orchestrator-ui";
   import { defaults } from "@futo-org/backups-api-client";
   import { Button, Card, CardBody, Heading, VStack } from "@immich/ui";
   import { t } from "svelte-i18n-lingui";
@@ -9,6 +10,7 @@
 
 <main class="flex min-h-screen items-center justify-center p-4">
   <VStack gap={6} class="w-full max-w-sm items-center">
+    <AnnouncementAlerts class="w-full" />
     <Card>
       <CardBody>
         <VStack>

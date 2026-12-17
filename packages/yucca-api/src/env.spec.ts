@@ -56,6 +56,16 @@ describe('billing settings', () => {
     expect(parse({}).data).toMatchObject({ BILLING_MINIMUM_MEGABYTE_MONTHS: 125_952, BILLING_MINIMUM_CHARGE: 4200 });
   });
 
+  it('charges the minimum usage at the price unless told what it costs', () => {
+    expect(parse({}).data?.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE).toBeNull();
+    expect(
+      parse({ BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE: '' }).data?.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE,
+    ).toBeNull();
+    expect(parse({ BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE: '300' }).data?.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE).toBe(
+      300,
+    );
+  });
+
   it.each(['BILLING_REFUSED_COUNTRIES', 'BILLING_SELF_MANAGED_COUNTRIES'])('rejects region groupings in %s', (name) => {
     expect(issuePaths({ [name]: 'EU' })).toEqual([name]);
   });

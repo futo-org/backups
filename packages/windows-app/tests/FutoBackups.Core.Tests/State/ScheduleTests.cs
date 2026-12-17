@@ -162,4 +162,34 @@ public class ScheduleTests
         Assert.Equal(At(Paris, 2026, 6, 11, 3), schedule.NextRun(At(Paris, 2026, 6, 10, 3, 5), now, Paris));
         Assert.True(schedule.IsDue(At(Paris, 2026, 6, 8, 3), now, Paris));
     }
+
+    public static TheoryData<Schedule, string?> CronEquivalents => new()
+    {
+        { Schedule.Manual, null },
+        { Schedule.Hourly, "0 * * * *" },
+        { Schedule.Daily(12, 5), "5 12 * * *" },
+        { Schedule.Weekly(DayOfWeek.Sunday, 3, 30), "30 3 * * 0" },
+        { Schedule.Weekly(DayOfWeek.Saturday, 23, 59), "59 23 * * 6" },
+        { Schedule.Custom(" 17 4 * * 4 "), "17 4 * * 4" },
+        { Schedule.Custom("0 3 ? * MON-FRI"), "0 3 * * MON-FRI" },
+        { Schedule.Custom("0 0 13 * 5"), null },
+        { Schedule.Custom("0 0 L * *"), null },
+        { Schedule.Custom("0 0 15W * *"), null },
+        { Schedule.Custom("0 0 * * 5L"), null },
+        { Schedule.Custom("0 0 * * FRI#2"), null },
+        { Schedule.Custom("0 0 l * *"), null },
+        { Schedule.Custom("0 0 15w * *"), null },
+        { Schedule.Custom("0 0 * * 5l"), null },
+        { Schedule.Custom("0 0 * * fri#2"), null },
+        { Schedule.Custom("0 3 * * mon-fri"), "0 3 * * mon-fri" },
+        { Schedule.Custom("0 23-1 * * *"), null },
+        { Schedule.Custom("0 3 * NOV-FEB *"), null },
+        { Schedule.Custom("0 3 * * SAT-SUN"), null },
+        { Schedule.Custom("0 22-23,0-2/2 * * MON-FRI"), "0 22-23,0-2/2 * * MON-FRI" },
+    };
+
+    [Theory]
+    [MemberData(nameof(CronEquivalents))]
+    public void MapsEachScheduleToTheCronExpressionItRunsOn(Schedule schedule, string? expected) =>
+        Assert.Equal(expected, schedule.CronEquivalent);
 }

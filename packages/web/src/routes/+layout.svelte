@@ -3,12 +3,12 @@
   import favicon from "$lib/assets/favicon.svg";
 
   import {
-    setYuccaLanguage,
+    configureYucca,
     YuccaContext,
   } from "@futo-org/backups-orchestrator-ui";
   import { toastManager } from "@immich/ui";
 
-  void setYuccaLanguage("en");
+  configureYucca({ api: "customer", language: "en" });
 
   toastManager.setOptions({ class: "pointer-events-auto" });
 

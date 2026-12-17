@@ -2,7 +2,7 @@ package source
 
 const (
 	maxDecodeCacheBytes       = 4 << 20
-	maxDecodedRepositoryBytes = 128 << 20
+	maxDecodedRepositoryBytes = 256 << 20
 	ArchiveFormat             = 1
 	MaxFileBytes              = 512 << 10
 	MaxRepositoryBytes        = 512 << 20

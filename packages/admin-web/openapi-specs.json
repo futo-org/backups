@@ -939,7 +939,8 @@
                 "standalone",
                 "restic",
                 "macos",
-                "windows"
+                "windows",
+                "linux"
               ]
             }
           },
@@ -1768,6 +1769,433 @@
         },
         "tags": [
           "Features"
+        ]
+      }
+    },
+    "/api/testing-groups": {
+      "get": {
+        "operationId": "listTestingGroups",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestingGroupListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "TestingGroup"
+        ]
+      },
+      "post": {
+        "operationId": "createTestingGroup",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestingGroupCreateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestingGroupResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "TestingGroup"
+        ]
+      }
+    },
+    "/api/testing-groups/{id}": {
+      "get": {
+        "operationId": "getTestingGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestingGroupGetResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "TestingGroup"
+        ]
+      },
+      "patch": {
+        "operationId": "updateTestingGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestingGroupUpdateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestingGroupResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "TestingGroup"
+        ]
+      },
+      "delete": {
+        "operationId": "deleteTestingGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "TestingGroup"
+        ]
+      }
+    },
+    "/api/testing-groups/{id}/members": {
+      "post": {
+        "operationId": "addTestingGroupMembers",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestingGroupMembersAddRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestingGroupMembersAddResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "TestingGroup"
+        ]
+      }
+    },
+    "/api/testing-groups/{id}/members/{userId}": {
+      "delete": {
+        "operationId": "removeTestingGroupMember",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "TestingGroup"
+        ]
+      }
+    },
+    "/api/testing-groups/{id}/invite-links": {
+      "post": {
+        "operationId": "createTestingGroupInviteLink",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestingGroupInviteLinkCreateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestingGroupInviteLinkResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "TestingGroup"
+        ]
+      }
+    },
+    "/api/testing-groups/{id}/invite-links/{linkId}": {
+      "delete": {
+        "operationId": "revokeTestingGroupInviteLink",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "linkId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestingGroupInviteLinkResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "TestingGroup"
+        ]
+      }
+    },
+    "/api/announcements": {
+      "get": {
+        "operationId": "listAnnouncements",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Announcement"
+        ]
+      },
+      "post": {
+        "operationId": "createAnnouncement",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnouncementCreateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Announcement"
+        ]
+      }
+    },
+    "/api/announcements/{id}": {
+      "get": {
+        "operationId": "getAnnouncement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Announcement"
+        ]
+      },
+      "patch": {
+        "operationId": "updateAnnouncement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnouncementUpdateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Announcement"
+        ]
+      },
+      "delete": {
+        "operationId": "deleteAnnouncement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Announcement"
         ]
       }
     },
@@ -2611,6 +3039,29 @@
           "updatedAt"
         ]
       },
+      "UserTestingGroupDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "grantedFlags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Registered flags this group turns on"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "grantedFlags"
+        ]
+      },
       "UserFeaturesResponseDto": {
         "type": "object",
         "properties": {
@@ -2619,18 +3070,25 @@
             "additionalProperties": {
               "type": "boolean"
             },
-            "description": "Resolved flags: override, else registry default"
+            "description": "Resolved flags: override, else on when a testing group grants it, else registry default"
           },
           "overrides": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FeatureOverrideDto"
             }
+          },
+          "testingGroups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserTestingGroupDto"
+            }
           }
         },
         "required": [
           "features",
-          "overrides"
+          "overrides",
+          "testingGroups"
         ]
       },
       "FeatureOverrideSetRequestDto": {
@@ -2659,7 +3117,7 @@
           },
           "type": {
             "type": "string",
-            "description": "immich | restic"
+            "description": "immich | standalone | restic | macos | windows | linux"
           },
           "name": {
             "type": "string",
@@ -3348,7 +3806,8 @@
               "standalone",
               "restic",
               "macos",
-              "windows"
+              "windows",
+              "linux"
             ]
           }
         },
@@ -4103,6 +4562,713 @@
           "enabled"
         ]
       },
+      "TestingGroupDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "experimental",
+              "beta",
+              "ga",
+              null
+            ],
+            "description": "Grants every flag at this stage or a riper one",
+            "nullable": true
+          },
+          "flags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Flags granted on top of the stage"
+          },
+          "grantedFlags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Registered flags the group turns on right now"
+          },
+          "discordTesterRole": {
+            "type": "boolean",
+            "description": "Members with a linked Discord account get the tester role"
+          },
+          "memberCount": {
+            "type": "number"
+          },
+          "createdAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "updatedAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "stage",
+          "flags",
+          "grantedFlags",
+          "discordTesterRole",
+          "memberCount",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "TestingGroupListResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestingGroupDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "TestingGroupCreateRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "experimental",
+              "beta",
+              "ga",
+              null
+            ],
+            "nullable": true
+          },
+          "flags": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "discordTesterRole": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "TestingGroupResponseDto": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/TestingGroupDto"
+          }
+        },
+        "required": [
+          "group"
+        ]
+      },
+      "TestingGroupMemberDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "addedBy": {
+            "type": "string",
+            "description": "Admin sub, or invite-link when the user joined through a link"
+          },
+          "inviteLinkId": {
+            "type": "string",
+            "nullable": true
+          },
+          "inviteLinkLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "userId",
+          "email",
+          "name",
+          "addedBy",
+          "inviteLinkId",
+          "inviteLinkLabel",
+          "createdAt"
+        ]
+      },
+      "TestingGroupInviteLinkDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "inviteUrl": {
+            "type": "string"
+          },
+          "maxUses": {
+            "type": "number",
+            "nullable": true
+          },
+          "uses": {
+            "type": "number"
+          },
+          "expiresAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "nullable": true
+          },
+          "revokedAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "nullable": true
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "inviteUrl",
+          "maxUses",
+          "uses",
+          "expiresAt",
+          "revokedAt",
+          "createdBy",
+          "createdAt"
+        ]
+      },
+      "TestingGroupGetResponseDto": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/TestingGroupDto"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestingGroupMemberDto"
+            }
+          },
+          "inviteLinks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestingGroupInviteLinkDto"
+            }
+          }
+        },
+        "required": [
+          "group",
+          "members",
+          "inviteLinks"
+        ]
+      },
+      "TestingGroupUpdateRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "experimental",
+              "beta",
+              "ga",
+              null
+            ],
+            "nullable": true
+          },
+          "flags": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "discordTesterRole": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TestingGroupMembersAddRequestDto": {
+        "type": "object",
+        "properties": {
+          "userIds": {
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "notify": {
+            "type": "boolean",
+            "description": "Email each newly added member"
+          }
+        },
+        "required": [
+          "userIds",
+          "notify"
+        ]
+      },
+      "TestingGroupMembersAddResponseDto": {
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "User ids that were not members yet"
+          },
+          "notified": {
+            "type": "number",
+            "description": "Newly added members the email reached"
+          }
+        },
+        "required": [
+          "added",
+          "notified"
+        ]
+      },
+      "TestingGroupInviteLinkCreateRequestDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "description": "Internal note, e.g. where the link was shared",
+            "type": "string",
+            "maxLength": 100
+          },
+          "maxUses": {
+            "description": "Unlimited when omitted",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expiresAt": {
+            "description": "Never expires when omitted",
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        }
+      },
+      "TestingGroupInviteLinkResponseDto": {
+        "type": "object",
+        "properties": {
+          "inviteLink": {
+            "$ref": "#/components/schemas/TestingGroupInviteLinkDto"
+          }
+        },
+        "required": [
+          "inviteLink"
+        ]
+      },
+      "AdminAnnouncementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/AnnouncementSeverity"
+          },
+          "dismissable": {
+            "type": "boolean"
+          },
+          "showSignedOut": {
+            "type": "boolean",
+            "description": "Also shown to visitors who are not signed in"
+          },
+          "linkLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "linkUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "expiresAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "apps": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnnouncementApp"
+            },
+            "description": "Apps that show it; every app when empty"
+          },
+          "connectionTypes": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "immich",
+                "standalone",
+                "restic",
+                "macos",
+                "windows",
+                "linux"
+              ]
+            },
+            "description": "Users with a connection of one of these types; nobody is excluded when empty"
+          },
+          "featureFlags": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Users with one of these flags resolved on; nobody is excluded when empty"
+          },
+          "testingGroupIds": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "description": "Members of one of these testing groups; nobody is excluded when empty"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "updatedAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "body",
+          "severity",
+          "dismissable",
+          "showSignedOut",
+          "linkLabel",
+          "linkUrl",
+          "expiresAt",
+          "apps",
+          "connectionTypes",
+          "featureFlags",
+          "testingGroupIds",
+          "createdBy",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "AnnouncementSeverity": {
+        "type": "string",
+        "enum": [
+          "info",
+          "success",
+          "warning",
+          "danger"
+        ]
+      },
+      "AnnouncementApp": {
+        "type": "string",
+        "enum": [
+          "web",
+          "immich",
+          "standalone",
+          "macos",
+          "windows"
+        ]
+      },
+      "AnnouncementListResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminAnnouncementDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "AnnouncementCreateRequestDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "severity": {
+            "$ref": "#/components/schemas/AnnouncementSeverity"
+          },
+          "dismissable": {
+            "type": "boolean"
+          },
+          "showSignedOut": {
+            "default": false,
+            "type": "boolean"
+          },
+          "linkLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "default": null,
+            "nullable": true
+          },
+          "linkUrl": {
+            "type": "string",
+            "maxLength": 2000,
+            "format": "uri",
+            "default": null,
+            "nullable": true
+          },
+          "expiresAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "apps": {
+            "default": [],
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnnouncementApp"
+            },
+            "description": "Apps that show it; every app when empty"
+          },
+          "connectionTypes": {
+            "default": [],
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "immich",
+                "standalone",
+                "restic",
+                "macos",
+                "windows",
+                "linux"
+              ]
+            },
+            "description": "Users with a connection of one of these types; nobody is excluded when empty"
+          },
+          "featureFlags": {
+            "default": [],
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Users with one of these flags resolved on; nobody is excluded when empty"
+          },
+          "testingGroupIds": {
+            "default": [],
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "description": "Members of one of these testing groups; nobody is excluded when empty"
+          }
+        },
+        "required": [
+          "title",
+          "body",
+          "severity",
+          "dismissable",
+          "expiresAt"
+        ]
+      },
+      "AnnouncementResponseDto": {
+        "type": "object",
+        "properties": {
+          "announcement": {
+            "$ref": "#/components/schemas/AdminAnnouncementDto"
+          }
+        },
+        "required": [
+          "announcement"
+        ]
+      },
+      "AnnouncementUpdateRequestDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "severity": {
+            "$ref": "#/components/schemas/AnnouncementSeverity"
+          },
+          "dismissable": {
+            "type": "boolean"
+          },
+          "showSignedOut": {
+            "type": "boolean"
+          },
+          "linkLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "nullable": true
+          },
+          "linkUrl": {
+            "type": "string",
+            "maxLength": 2000,
+            "format": "uri",
+            "nullable": true
+          },
+          "expiresAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "apps": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnnouncementApp"
+            },
+            "description": "Apps that show it; every app when empty"
+          },
+          "connectionTypes": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "immich",
+                "standalone",
+                "restic",
+                "macos",
+                "windows",
+                "linux"
+              ]
+            },
+            "description": "Users with a connection of one of these types; nobody is excluded when empty"
+          },
+          "featureFlags": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Users with one of these flags resolved on; nobody is excluded when empty"
+          },
+          "testingGroupIds": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "description": "Members of one of these testing groups; nobody is excluded when empty"
+          }
+        }
+      },
       "EmailCategory": {
         "type": "string",
         "enum": [
@@ -4264,7 +5430,8 @@
                 "standalone",
                 "restic",
                 "macos",
-                "windows"
+                "windows",
+                "linux"
               ]
             }
           },

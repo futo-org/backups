@@ -79,12 +79,19 @@ export type FeatureOverrideDto = {
     reason: string | null;
     updatedAt: string;
 };
+export type UserTestingGroupDto = {
+    id: string;
+    name: string;
+    /** Registered flags this group turns on */
+    grantedFlags: string[];
+};
 export type UserFeaturesResponseDto = {
-    /** Resolved flags: override, else registry default */
+    /** Resolved flags: override, else on when a testing group grants it, else registry default */
     features: {
         [key: string]: boolean;
     };
     overrides: FeatureOverrideDto[];
+    testingGroups: UserTestingGroupDto[];
 };
 export type FeatureOverrideSetRequestDto = {
     value: boolean;
@@ -93,7 +100,7 @@ export type FeatureOverrideSetRequestDto = {
 export type ConnectionAdminDto = {
     id: string;
     userId: string;
-    /** immich | restic */
+    /** immich | standalone | restic | macos | windows | linux */
     "type": string;
     /** User-facing label; the user can rename it. */
     name: string;
@@ -242,7 +249,7 @@ export type RepositoryCreateRequestDto = {
     /** Internal site code to place the repository in; defaults to the topology default site */
     site?: string;
     /** Connection type for the owning connection; defaults to 'restic' (manual use) */
-    connectionType?: "immich" | "standalone" | "restic" | "macos" | "windows";
+    connectionType?: "immich" | "standalone" | "restic" | "macos" | "windows" | "linux";
 };
 export type RepositoryCreateResponseDto = {
     repository: RepositoryAdminDto;
@@ -422,6 +429,157 @@ export type FeatureEnableBatchRequestDto = {
 export type FeatureEnableBatchResponseDto = {
     enabled: FeatureUserDto[];
 };
+export type TestingGroupDto = {
+    id: string;
+    name: string;
+    description: string | null;
+    /** Grants every flag at this stage or a riper one */
+    stage: ("experimental" | "beta" | "ga" | null) | null;
+    /** Flags granted on top of the stage */
+    flags: string[];
+    /** Registered flags the group turns on right now */
+    grantedFlags: string[];
+    /** Members with a linked Discord account get the tester role */
+    discordTesterRole: boolean;
+    memberCount: number;
+    createdAt: string;
+    updatedAt: string;
+};
+export type TestingGroupListResponseDto = {
+    items: TestingGroupDto[];
+};
+export type TestingGroupCreateRequestDto = {
+    name: string;
+    description?: string | null;
+    stage?: ("experimental" | "beta" | "ga" | null) | null;
+    flags?: string[];
+    discordTesterRole?: boolean;
+};
+export type TestingGroupResponseDto = {
+    group: TestingGroupDto;
+};
+export type TestingGroupMemberDto = {
+    userId: string;
+    email: string;
+    name: string;
+    /** Admin sub, or invite-link when the user joined through a link */
+    addedBy: string;
+    inviteLinkId: string | null;
+    inviteLinkLabel: string | null;
+    createdAt: string;
+};
+export type TestingGroupInviteLinkDto = {
+    id: string;
+    label: string | null;
+    inviteUrl: string;
+    maxUses: number | null;
+    uses: number;
+    expiresAt: string | null;
+    revokedAt: string | null;
+    createdBy: string;
+    createdAt: string;
+};
+export type TestingGroupGetResponseDto = {
+    group: TestingGroupDto;
+    members: TestingGroupMemberDto[];
+    inviteLinks: TestingGroupInviteLinkDto[];
+};
+export type TestingGroupUpdateRequestDto = {
+    name?: string;
+    description?: string | null;
+    stage?: ("experimental" | "beta" | "ga" | null) | null;
+    flags?: string[];
+    discordTesterRole?: boolean;
+};
+export type TestingGroupMembersAddRequestDto = {
+    userIds: string[];
+    /** Email each newly added member */
+    notify: boolean;
+};
+export type TestingGroupMembersAddResponseDto = {
+    /** User ids that were not members yet */
+    added: string[];
+    /** Newly added members the email reached */
+    notified: number;
+};
+export type TestingGroupInviteLinkCreateRequestDto = {
+    /** Internal note, e.g. where the link was shared */
+    label?: string;
+    /** Unlimited when omitted */
+    maxUses?: number;
+    /** Never expires when omitted */
+    expiresAt?: string;
+};
+export type TestingGroupInviteLinkResponseDto = {
+    inviteLink: TestingGroupInviteLinkDto;
+};
+export type AnnouncementSeverity = "info" | "success" | "warning" | "danger";
+export type AnnouncementApp = "web" | "immich" | "standalone" | "macos" | "windows";
+export type AdminAnnouncementDto = {
+    id: string;
+    title: string;
+    body: string;
+    severity: AnnouncementSeverity;
+    dismissable: boolean;
+    /** Also shown to visitors who are not signed in */
+    showSignedOut: boolean;
+    linkLabel: string | null;
+    linkUrl: string | null;
+    expiresAt: string;
+    /** Apps that show it; every app when empty */
+    apps: AnnouncementApp[];
+    /** Users with a connection of one of these types; nobody is excluded when empty */
+    connectionTypes: ("immich" | "standalone" | "restic" | "macos" | "windows" | "linux")[];
+    /** Users with one of these flags resolved on; nobody is excluded when empty */
+    featureFlags: string[];
+    /** Members of one of these testing groups; nobody is excluded when empty */
+    testingGroupIds: string[];
+    createdBy: string;
+    createdAt: string;
+    updatedAt: string;
+};
+export type AnnouncementListResponseDto = {
+    items: AdminAnnouncementDto[];
+};
+export type AnnouncementCreateRequestDto = {
+    title: string;
+    body: string;
+    severity: AnnouncementSeverity;
+    dismissable: boolean;
+    showSignedOut?: boolean;
+    linkLabel?: string | null;
+    linkUrl?: string | null;
+    expiresAt: string;
+    /** Apps that show it; every app when empty */
+    apps?: AnnouncementApp[];
+    /** Users with a connection of one of these types; nobody is excluded when empty */
+    connectionTypes?: ("immich" | "standalone" | "restic" | "macos" | "windows" | "linux")[];
+    /** Users with one of these flags resolved on; nobody is excluded when empty */
+    featureFlags?: string[];
+    /** Members of one of these testing groups; nobody is excluded when empty */
+    testingGroupIds?: string[];
+};
+export type AnnouncementResponseDto = {
+    announcement: AdminAnnouncementDto;
+};
+export type AnnouncementUpdateRequestDto = {
+    title?: string;
+    body?: string;
+    severity?: AnnouncementSeverity;
+    dismissable?: boolean;
+    showSignedOut?: boolean;
+    linkLabel?: string | null;
+    linkUrl?: string | null;
+    expiresAt?: string;
+    /** Apps that show it; every app when empty */
+    apps?: AnnouncementApp[];
+    /** Users with a connection of one of these types; nobody is excluded when empty */
+    connectionTypes?: ("immich" | "standalone" | "restic" | "macos" | "windows" | "linux")[];
+    /** Users with one of these flags resolved on; nobody is excluded when empty */
+    featureFlags?: string[];
+    /** Members of one of these testing groups; nobody is excluded when empty */
+    testingGroupIds?: string[];
+};
 export type EmailCategory = "transactional" | "marketing";
 export type EmailPreviewRequestDto = {
     subject: string;
@@ -459,7 +617,7 @@ export type EmailAudienceDto = {
     /** Users whose resolved flag is on */
     featureFlags?: string[];
     /** Users with a connection of type */
-    connectionTypes?: ("immich" | "standalone" | "restic" | "macos" | "windows")[];
+    connectionTypes?: ("immich" | "standalone" | "restic" | "macos" | "windows" | "linux")[];
     /** Allowlist entries with an email that have not signed up */
     allowlistPending?: boolean;
 };
@@ -835,7 +993,7 @@ export function listRepositories({ cursor, limit, userId, q, connectionType, sit
     limit?: string;
     userId?: string;
     q?: string;
-    connectionType?: "immich" | "standalone" | "restic" | "macos" | "windows";
+    connectionType?: "immich" | "standalone" | "restic" | "macos" | "windows" | "linux";
     siteCode?: string;
     worm?: "true" | "false";
     status?: "incomplete" | "complete" | "warn" | "failed" | "cancelled" | "skipped" | "none";
@@ -1090,6 +1248,125 @@ export function enableFeatureBatch(flag: string, featureEnableBatchRequestDto: F
         method: "POST",
         body: featureEnableBatchRequestDto
     })));
+}
+export function listTestingGroups(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: TestingGroupListResponseDto;
+    }>("/api/testing-groups", {
+        ...opts
+    }));
+}
+export function createTestingGroup(testingGroupCreateRequestDto: TestingGroupCreateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: TestingGroupResponseDto;
+    }>("/api/testing-groups", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: testingGroupCreateRequestDto
+    })));
+}
+export function getTestingGroup(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: TestingGroupGetResponseDto;
+    }>(`/api/testing-groups/${encodeURIComponent(id)}`, {
+        ...opts
+    }));
+}
+export function updateTestingGroup(id: string, testingGroupUpdateRequestDto: TestingGroupUpdateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: TestingGroupResponseDto;
+    }>(`/api/testing-groups/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "PATCH",
+        body: testingGroupUpdateRequestDto
+    })));
+}
+export function deleteTestingGroup(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/testing-groups/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function addTestingGroupMembers(id: string, testingGroupMembersAddRequestDto: TestingGroupMembersAddRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: TestingGroupMembersAddResponseDto;
+    }>(`/api/testing-groups/${encodeURIComponent(id)}/members`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: testingGroupMembersAddRequestDto
+    })));
+}
+export function removeTestingGroupMember(id: string, userId: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/testing-groups/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function createTestingGroupInviteLink(id: string, testingGroupInviteLinkCreateRequestDto: TestingGroupInviteLinkCreateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: TestingGroupInviteLinkResponseDto;
+    }>(`/api/testing-groups/${encodeURIComponent(id)}/invite-links`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: testingGroupInviteLinkCreateRequestDto
+    })));
+}
+export function revokeTestingGroupInviteLink(id: string, linkId: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: TestingGroupInviteLinkResponseDto;
+    }>(`/api/testing-groups/${encodeURIComponent(id)}/invite-links/${encodeURIComponent(linkId)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+export function listAnnouncements(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AnnouncementListResponseDto;
+    }>("/api/announcements", {
+        ...opts
+    }));
+}
+export function createAnnouncement(announcementCreateRequestDto: AnnouncementCreateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: AnnouncementResponseDto;
+    }>("/api/announcements", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: announcementCreateRequestDto
+    })));
+}
+export function getAnnouncement(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AnnouncementResponseDto;
+    }>(`/api/announcements/${encodeURIComponent(id)}`, {
+        ...opts
+    }));
+}
+export function updateAnnouncement(id: string, announcementUpdateRequestDto: AnnouncementUpdateRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AnnouncementResponseDto;
+    }>(`/api/announcements/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "PATCH",
+        body: announcementUpdateRequestDto
+    })));
+}
+export function deleteAnnouncement(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/announcements/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
 }
 export function previewEmail(emailPreviewRequestDto: EmailPreviewRequestDto, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
