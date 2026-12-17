@@ -137,6 +137,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private bool configNeedsMovingAside;
     private readonly bool pinnedToProduction;
     private int sessionGeneration;
+    private int futoSessionGeneration;
     private string? sessionToken;
     private CancellationTokenSource? operation;
     private Task? operationTask;
@@ -352,7 +353,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     public string ProtectedText => Snapshots is [{ TotalBytesProcessed: { } bytes }, ..] ? Format.Bytes(bytes) : "—";
 
     public StatusSummary Status => StatusSummary.For(new StatusInput(
-        Activity, IsCancelling, Progress, Restore, Config.Folders, Config.CombinedLastRun(Destinations), Config.SchedulePaused, SessionExpired || (SessionLoaded && !HasSession && Config.S3 is null), IsMissingRecoveryKey, ProtectedText, MissingOnService: MissingOnService, MissingHelper: engine is null ? missingHelperText ?? Text.ErrorMissingHelper : null, NextRun: NextRun, FailedDestination: Config.LastRuns(Destinations)?.FailedWhileOthersSucceeded));
+        Activity, IsCancelling, Progress, Restore, Config.Folders, Config.CombinedLastRun(Destinations), Config.SchedulePaused, !HasDestinations && (SessionExpired || (SessionLoaded && !HasSession && Config.S3 is null)), IsMissingRecoveryKey, ProtectedText, MissingOnService: MissingOnService, MissingHelper: engine is null ? missingHelperText ?? Text.ErrorMissingHelper : null, NextRun: NextRun, FailedDestination: Config.LastRuns(Destinations)?.FailedWhileOthersSucceeded));
 
     public IReadOnlyList<UsbDevice> AttachedUsbDevices => Machine.UsbDevices;
 
@@ -558,11 +559,14 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     private string DisplayName(BackupDestination destination) => destination == BackupDestination.S3 && Config.S3 is { } s3 ? s3.HostDisplayName : Config.ServerDisplayName;
 
+    private (int Session, int Futo) FutoSession => (sessionGeneration, futoSessionGeneration);
+
     private void RefreshSignedIn() => SignedIn = Config.RecoveryKeyConfirmedAt is not null && HasDestinations;
 
     private void ExpireSession()
     {
         if (!HasSession) return;
+        futoSessionGeneration++;
         SessionExpired = true;
         sessionToken = null;
         HasSession = false;
@@ -639,18 +643,18 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     private async Task RefreshAccountAsync()
     {
-        var generation = sessionGeneration;
+        var generation = FutoSession;
         try
         {
             var client = await account.ClientAsync(Config.ServerUrl, sessionToken);
             var info = await client.MeAsync();
-            if (generation != sessionGeneration) return;
+            if (generation != FutoSession) return;
             Account = info;
             SessionExpired = false;
         }
         catch (Exception error)
         {
-            if (generation != sessionGeneration) return;
+            if (generation != FutoSession) return;
             if (Message(error) is { } text && !SessionExpired)
             {
                 LastError = text;
@@ -672,14 +676,14 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         }
 
         if (Config.RepositoryId is not { } repositoryId || sessionToken is null) return;
-        var generation = sessionGeneration;
+        var generation = FutoSession;
         try
         {
             var server = await account.ResolveAsync(Config.ServerUrl);
             AutomaticConnections = Core.Engine.BackupEngine.ResolvedConnections(Config with { UploadConnections = null }, server, Environment.ProcessorCount);
             var client = await account.ClientAsync(Config.ServerUrl, sessionToken);
             var repositories = await client.ListRepositoriesAsync();
-            if (generation != sessionGeneration || Config.RepositoryId != repositoryId) return;
+            if (generation != FutoSession || Config.RepositoryId != repositoryId) return;
             ThisRepository = repositories.FirstOrDefault(repository => repository.Id == repositoryId);
             if (ThisRepository is { } current && current.Worm != Config.IsWriteOnce)
             {
@@ -702,13 +706,13 @@ public sealed partial class AppModel : ObservableObject, IDisposable
             }
 
             var estimate = await engine.RepositorySizeAsync(Config);
-            if (generation != sessionGeneration || Config.RepositoryId != repositoryId) return;
+            if (generation != FutoSession || Config.RepositoryId != repositoryId) return;
             RepositorySize = estimate;
             RepositorySizeEstimated = estimate is not null;
         }
         catch (Exception error)
         {
-            if (generation == sessionGeneration)
+            if (generation == FutoSession)
             {
                 Message(error);
             }

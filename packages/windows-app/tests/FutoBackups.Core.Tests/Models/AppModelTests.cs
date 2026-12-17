@@ -267,7 +267,9 @@ public class AppModelTests
             return Task.FromResult(new Uri("https://futo.cloud/ticket"));
         }
 
-        public Task DeleteConnectionAsync(string id, CancellationToken cancellation = default) => throw new NotSupportedException();
+        public Func<Task> DeleteConnection { get; set; } = () => Task.FromException(new NotSupportedException());
+
+        public Task DeleteConnectionAsync(string id, CancellationToken cancellation = default) => DeleteConnection();
 
         public List<string> SupportBatches { get; } = [];
 
@@ -2097,6 +2099,113 @@ public class AppModelTests
         Assert.Null(model.Config.S3);
         Assert.Equal(RepositoryId, model.Config.RepositoryId);
         Assert.Equal(EngineFixture.MasterKey, world.Account.Secrets.Get(SecretKey.MasterKey));
+    }
+
+    [Fact]
+    public async Task DeletingTheS3BackupAfterStoppingFutoKeepsTheKeyAndTheFutoBackup()
+    {
+        var world = new World(s3: EngineFixture.S3Storage, both: true);
+        var model = await world.SignedInAsync();
+        Assert.Null(model.StopBackingUpToFuto());
+
+        model.StartBackupDeletion(BackupDestination.S3);
+        for (var attempt = 0; attempt < 100 && model.BackupDeletion is not BackupDeletionState.Deleted; attempt++)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.IsType<BackupDeletionState.Deleted>(model.BackupDeletion);
+        Assert.Equal([S3RepositoryId], world.Engine.S3Deletions);
+        Assert.Null(model.Config.S3);
+        Assert.Null(world.Account.Secrets.Get(SecretKey.S3SecretAccessKey));
+        Assert.Equal(EngineFixture.MasterKey, world.Account.Secrets.Get(SecretKey.MasterKey));
+        Assert.Equal("token", world.Account.Secrets.Get(SecretKey.AccessToken));
+
+        Assert.Null(model.BackUpToFuto());
+
+        Assert.Equal(RepositoryId, model.Config.RepositoryId);
+        Assert.Equal([BackupDestination.Futo], model.Destinations);
+        Assert.True(model.SignedIn);
+        Assert.Equal(0, world.Engine.SetUps);
+    }
+
+    [Fact]
+    public async Task DeletingTheFutoBackupAfterRemovingS3KeepsTheKeyAndTheS3Backup()
+    {
+        var world = new World(s3: EngineFixture.S3Storage, both: true);
+        var model = await world.SignedInAsync();
+        Assert.Null(model.RemoveS3Storage());
+        world.Account.Repositories = () => Task.FromResult<IReadOnlyList<RemoteRepository>>([]);
+        world.Account.DeleteConnection = () => Task.CompletedTask;
+
+        model.StartBackupDeletion(BackupDestination.Futo);
+        for (var attempt = 0; attempt < 100 && model.BackupDeletion is not BackupDeletionState.Deleted; attempt++)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.IsType<BackupDeletionState.Deleted>(model.BackupDeletion);
+        Assert.Null(model.Config.RepositoryId);
+        Assert.False(model.HasSession);
+        Assert.Null(world.Account.Secrets.Get(SecretKey.AccessToken));
+        Assert.Equal(EngineFixture.MasterKey, world.Account.Secrets.Get(SecretKey.MasterKey));
+
+        Assert.Null(model.UseS3Storage(Draft(EngineFixture.S3Storage, "secret")));
+
+        Assert.Equal(S3RepositoryId, model.Config.S3Repository?.RepositoryId);
+        Assert.Equal([BackupDestination.S3], model.Destinations);
+        Assert.True(model.SignedIn);
+        Assert.Equal(0, world.Engine.SetUps);
+    }
+
+    [Fact]
+    public async Task AFutoStorageReplyArrivingAfterSigningOutLeavesTheS3BackupAlone()
+    {
+        var world = new World(s3: EngineFixture.S3Storage, both: true);
+        world.Engine.StoredRepositories = [new RemoteRepository(S3RepositoryId, "test-pc", false, ConnectionType: "windows")];
+        var model = await world.SignedInAsync();
+        var reply = new TaskCompletionSource<IReadOnlyList<RemoteRepository>>();
+        world.Account.Repositories = () => reply.Task;
+        var refreshing = model.RefreshStorageAsync();
+
+        model.Logout();
+        await model.RefreshStorageAsync();
+        reply.SetResult([new RemoteRepository("repo-2", "other-pc", false, "connection-2")]);
+        await refreshing;
+
+        Assert.Equal(S3RepositoryId, model.ThisRepository?.Id);
+        Assert.Empty(model.OtherDevices);
+        Assert.False(model.MissingOnService);
+    }
+
+    [Fact]
+    public async Task AnExpiredFutoSessionLeavesTheStatusToTheWorkingS3Backup()
+    {
+        var world = new World(s3: EngineFixture.S3Storage, both: true);
+        world.Account.Me = () => Task.FromException<AuthInfo>(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
+        var model = await world.SignedInAsync();
+
+        model.BackUpNow();
+        await Task.Yield();
+
+        Assert.True(model.SessionExpired);
+        Assert.False(model.HasSession);
+        Assert.Equal([BackupDestination.S3], world.Engine.BackedUpTo.Single());
+        Assert.NotEqual(Text.StatusSignedOut, model.Status.Title);
+        Assert.NotEqual(StatusAction.SignIn, model.Status.Action);
+    }
+
+    [Fact]
+    public async Task AnExpiredFutoSessionWithNothingElseToBackUpToShowsSignedOut()
+    {
+        var world = new World();
+        world.Account.Me = () => Task.FromException<AuthInfo>(new YuccaApiException("Unauthorized", 401, null, new Dictionary<string, IEnumerable<string>>(), null));
+        var model = world.Model();
+
+        await model.StartAsync();
+
+        Assert.True(model.SessionExpired);
+        Assert.Equal(Text.StatusSignedOut, model.Status.Title);
     }
 
     [Fact]

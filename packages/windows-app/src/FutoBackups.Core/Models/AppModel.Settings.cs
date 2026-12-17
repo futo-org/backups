@@ -231,19 +231,19 @@ public sealed partial class AppModel
     private async Task<string?> UpdateThisRepositoryAsync(string? name, bool? writeOnce)
     {
         if (Config.RepositoryId is not { } repositoryId || sessionToken is null) return Text.CommonNotSignedIn;
-        var generation = sessionGeneration;
+        var generation = FutoSession;
         try
         {
             var client = await account.ClientAsync(Config.ServerUrl, sessionToken);
             var updated = await client.UpdateRepositoryAsync(repositoryId, name, writeOnce);
-            if (generation != sessionGeneration || Config.RepositoryId != repositoryId) return Text.CommonNotSignedIn;
+            if (generation != FutoSession || Config.RepositoryId != repositoryId) return Text.CommonNotSignedIn;
             ThisRepository = updated;
             Report("Updated repository", new() { ["repositoryId"] = repositoryId });
             return null;
         }
         catch (Exception error)
         {
-            if (generation != sessionGeneration) return Text.CommonNotSignedIn;
+            if (generation != FutoSession) return Text.CommonNotSignedIn;
             return Message(error) ?? error.Message;
         }
     }

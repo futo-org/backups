@@ -289,6 +289,8 @@ public sealed record AppConfig
         return this with { RepositoryId = null, LastRun = null, FailureNotifiedAt = null, WriteOnce = null, RepositoriesByServer = remembered.Count == 0 ? null : remembered };
     }
 
+    public bool RetainsBackupBesides(BackupDestination destination) => Forgetting(destination) is var rest && (rest.HasAnyRepository || rest.RepositoriesByServer is { Count: > 0 });
+
     private Dictionary<string, RememberedRepository> RememberingS3() =>
         S3 is { } current ? Remembering(current.DestinationKey, S3Repository?.RepositoryId is { } id ? new RememberedRepository(id, S3Repository.LastRun, null, S3Repository.FailureNotifiedAt) : null) : Remembering(null, null);
 

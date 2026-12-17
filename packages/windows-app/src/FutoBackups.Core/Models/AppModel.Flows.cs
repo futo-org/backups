@@ -633,7 +633,9 @@ public sealed partial class AppModel
         var serverUrl = Config.ServerUrl;
         var token = sessionToken;
         var source = SnapshotSource;
+        var primary = PrimaryDestination;
         sessionToken = null;
+        futoSessionGeneration++;
         if (SetupDestination == BackupDestination.Futo)
         {
             loginGeneration++;
@@ -651,6 +653,16 @@ public sealed partial class AppModel
         MissingOnService = false;
         RefreshSignedIn();
         ShowSnapshotSourceChange(source);
+        if (PrimaryDestination != primary)
+        {
+            ThisRepository = null;
+            OtherDevices = [];
+            RepositorySize = null;
+            RepositorySizeEstimated = false;
+            WaitingForWriteOnceOff = false;
+            _ = RefreshStorageAsync();
+        }
+
         ResetAnnouncements();
         if (token is null) return;
         try
@@ -1189,8 +1201,7 @@ public sealed partial class AppModel
 
     private async Task AfterDeletingAsync(BackupDestination destination)
     {
-        var keepsOther = Enum.GetValues<BackupDestination>().Any(other => other != destination && IsOn(other));
-        if (!keepsOther)
+        if (!Config.RetainsBackupBesides(destination))
         {
             await ResetLocallyAsync(false);
             return;
@@ -1221,7 +1232,7 @@ public sealed partial class AppModel
     public async Task ClearDeletedBackupAsync()
     {
         if (IsResetting || backupDeletion is not null) return;
-        if (Enum.GetValues<BackupDestination>().Any(other => other != DeletionTarget && IsOn(other)))
+        if (Config.RetainsBackupBesides(DeletionTarget))
         {
             await AfterDeletingAsync(DeletionTarget);
             return;
