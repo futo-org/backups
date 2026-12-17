@@ -185,8 +185,8 @@ private let backupLines = [statusLineOne, statusLineTwo, summaryLine]
   #expect(activities.first == .preparing)
   #expect(activities.last == .pruning)
   guard case .backingUp(_, let beforeSampling, _) = activities[1],
-    case .backingUp(_, let baseline, _) = activities[2],
-    case .backingUp(let progress, let uploading, _) = activities[3]
+    case .backingUp(_, let baseline?, _) = activities[2],
+    case .backingUp(let progress, let uploading?, _) = activities[3]
   else {
     Issue.record("expected three backing up activities, got \(activities)")
     return
@@ -2933,6 +2933,36 @@ private func scheduleCalls(_ fixture: EngineFixture, _ engine: BackupEngine) asy
   #expect(fixture.restic.invocations().allSatisfy { !$0.arguments.contains("--limit-upload") })
 }
 
+@Test func s3BackupReportsNoUploadSpeedBecauseNothingMeasuresIt() async throws {
+  let fixture = makeFixture(token: nil, s3Secret: testS3Secret)
+  fixture.restic.set(ResticScript(lines: backupLines), for: "backup")
+  let log = ActivityLog()
+  let engine = BackupEngine(environment: fixture.environment)
+  _ = try await engine.backup(config: testS3Config()) { log.record($0) }
+  let speeds = log.all.compactMap { activity -> UploadSpeed?? in
+    guard case .backingUp(_, let speed, _) = activity else { return nil }
+    return speed
+  }
+  #expect(speeds.count == 2)
+  #expect(speeds.allSatisfy { $0 == nil })
+}
+
+@Test func backingUpToBothDropsTheFutoUploadSpeedOnceOnlyS3IsUploading() {
+  let log = ActivityLog()
+  let progress = RunProgress(destinations: [.futo, .s3], together: true) { log.record($0) }
+  let futoSpeed = UploadSpeed(uploadedBytes: 10, bytesPerSecond: 5)
+  let halfway = BackupProgress(percentDone: 0.5)
+  progress.reporter(for: .futo)(.backingUp(halfway, futoSpeed))
+  progress.reporter(for: .s3)(.backingUp(halfway, nil))
+  progress.ended(.futo)
+  progress.reporter(for: .s3)(.backingUp(BackupProgress(percentDone: 0.6), nil))
+  let speeds = log.all.compactMap { activity -> UploadSpeed?? in
+    guard case .backingUp(_, let speed, _) = activity else { return nil }
+    return speed
+  }
+  #expect(speeds == [futoSpeed, futoSpeed, nil])
+}
+
 @Test func s3BackupWithoutTheSecretFailsClearly() async throws {
   let fixture = makeFixture(token: nil)
   let engine = BackupEngine(environment: fixture.environment)
@@ -2981,12 +3011,17 @@ private func scheduleCalls(_ fixture: EngineFixture, _ engine: BackupEngine) asy
 }
 
 @Test func checkingS3StorageUsesTheEnteredSecret() async throws {
-  let fixture = makeFixture(token: nil)
+  let fixture = makeFixture(token: nil, clock: FixedClock(wallStep: 0))
   let engine = BackupEngine(environment: fixture.environment)
   try await engine.checkS3Storage(testS3Storage, secretAccessKey: "typed")
   let request = try #require(fixture.s3.requests.first)
   #expect(request.url.query()?.contains("max-keys=1") == true)
-  #expect(request.headers["Authorization"]?.hasPrefix("AWS4-HMAC-SHA256 Credential=AKIDTEST/") == true)
+  let expected = S3Signer.signed(
+    HTTPRequest(method: request.method, url: request.url),
+    credentials: S3Credentials(accessKeyId: testS3Storage.accessKeyId, secretAccessKey: "typed"),
+    region: testS3Storage.signingRegion, date: Date(timeIntervalSince1970: 1_700_000_000))
+  let authorization = try #require(expected.headers["Authorization"])
+  #expect(request.headers["Authorization"] == authorization)
 }
 
 private func s3Password(_ repositoryId: String = "s3-repo") throws -> String {

@@ -73,6 +73,11 @@ struct SettingsView: View {
             InlineError(text: quietError)
           }
         }
+        if model.config.s3Storage != nil {
+          Text("Your own S3 storage uses the limit in effect when its backup starts.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
       }
       RetentionSection()
       Section("General") {

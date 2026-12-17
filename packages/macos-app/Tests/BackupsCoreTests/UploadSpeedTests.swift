@@ -167,13 +167,13 @@ func chartCeiling(highest: Double, ceiling: Double) {
   let tracker = BackingUpActivity(throttle: .unthrottled)
   #expect(tracker.sampled(0, at: at(0)) == nil)
   let progress = BackupProgress(percentDone: 0.5, bytesDone: 10)
-  guard case .backingUp(let reported, let baseline, _) = tracker.progressed(progress) else {
+  guard case .backingUp(let reported, let baseline?, _) = tracker.progressed(progress) else {
     Issue.record("expected a backing up activity")
     return
   }
   #expect(reported == progress)
   #expect(baseline.history.count == 1)
-  guard case .backingUp(_, let speed, _)? = tracker.sampled(2_000_000, at: at(1)) else {
+  guard case .backingUp(_, let speed?, _)? = tracker.sampled(2_000_000, at: at(1)) else {
     Issue.record("expected a sample to report once restic has progressed")
     return
   }

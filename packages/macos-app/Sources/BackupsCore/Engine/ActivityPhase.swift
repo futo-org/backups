@@ -25,10 +25,10 @@ public enum ActivitySample: Equatable, Sendable {
 
 public struct BackupSample: Equatable, Sendable {
   public var progress: BackupProgress
-  public var speed: UploadSpeed
+  public var speed: UploadSpeed?
   public var destinations: [DestinationProgress]
 
-  public init(progress: BackupProgress, speed: UploadSpeed, destinations: [DestinationProgress] = []) {
+  public init(progress: BackupProgress, speed: UploadSpeed?, destinations: [DestinationProgress] = []) {
     self.progress = progress
     self.speed = speed
     self.destinations = destinations

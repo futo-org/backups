@@ -11,6 +11,7 @@ enum PreviewScene: String, CaseIterable {
   case s3FormChecked = "s3-form-checked"
   case addDestination = "add-destination"
   case addFutoDestination = "add-futo-destination"
+  case addingS3Failed = "adding-s3-failed"
   case chooseS3Backup = "choose-s3-backup"
   case chooseS3BackupDifferentKey = "choose-s3-backup-different-key"
   case s3OnlyOverview = "s3-only-overview"
@@ -94,6 +95,14 @@ enum PreviewScene: String, CaseIterable {
       config.useS3Storage(PreviewFixture.storage)
       config.setRepositoryId(PreviewFixture.s3RepositoryId, for: .s3)
       return window(PreviewFixture.model(config, signedIn: false), defaults: defaults)
+    case .addingS3Failed:
+      var config = PreviewFixture.bothConfig()
+      config.setRepositoryId(nil, for: .s3)
+      let model = PreviewFixture.model(config, signedIn: true)
+      model.setupDestination = .s3
+      model.login =
+        ErrorMessage.text(for: S3Error.accessDenied, server: PreviewFixture.host).map(LoginState.failed) ?? .idle
+      return window(model, defaults: defaults)
     case .chooseS3Backup:
       return window(PreviewFixture.choosingS3Backup(), defaults: defaults)
     case .chooseS3BackupDifferentKey:

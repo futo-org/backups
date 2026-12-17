@@ -95,6 +95,7 @@ final class AppModel {
   private var sessionToken: String?
   private var sessionGeneration = 0
   private var onboardingGeneration = 0
+  private var snapshotLoadGenerations = SnapshotLoadGenerations()
   private let appVersion: String
   private let configLoadFailed: Bool
   private var configNeedsMovingAside: Bool
@@ -277,7 +278,11 @@ final class AppModel {
   }
 
   func dismissOtherDestinationOffer() {
-    cancelLogin()
+    if isAddingDestination {
+      cancelDestinationSetup()
+    } else {
+      cancelLogin()
+    }
     otherDestinationOfferDismissed = true
   }
 
@@ -584,6 +589,10 @@ final class AppModel {
       hasMasterKey = true
       if isSetUp {
         lastError = nil
+        recoveryKeyStep = nil
+        if pendingSetupDestination != nil {
+          continueSetup()
+        }
         Task { await refreshSnapshots() }
       } else {
         markRecoveryKeyConfirmed()
@@ -888,6 +897,7 @@ final class AppModel {
   }
 
   private func stopWorkFor(_ destination: Destination) {
+    snapshotLoadGenerations.invalidate(destination)
     if operationDestinations.contains(destination) {
       sessionGeneration += 1
       operationTask?.cancel()
@@ -1362,6 +1372,7 @@ final class AppModel {
     activityProgress.clear()
     operationTask = nil
     isCancelling = false
+    snapshotLoadGenerations.invalidateAll()
     snapshotsByDestination = [:]
     snapshotsLoads = [:]
     historyDestination = .futo
@@ -1516,16 +1527,16 @@ final class AppModel {
       snapshotsLoads[destination] = .failed(missingHelperText ?? "Setup incomplete")
       return
     }
-    let generation = sessionGeneration
+    let ticket = snapshotLoadGenerations.ticket(for: destination, in: config)
     let previousLoad = snapshotsLoad(for: destination)
     snapshotsLoads[destination] = .loading
     do {
       let result = try await engine.snapshots(config: config, destination: destination)
-      guard generation == sessionGeneration else { return }
+      guard snapshotLoadGenerations.isCurrent(ticket, in: config) else { return }
       snapshotsByDestination[destination] = result
       snapshotsLoads[destination] = .loaded
     } catch {
-      guard generation == sessionGeneration else { return }
+      guard snapshotLoadGenerations.isCurrent(ticket, in: config) else { return }
       guard let text = message(for: error, about: destination) else {
         snapshotsLoads[destination] = previousLoad
         return
@@ -1753,6 +1764,7 @@ final class AppModel {
       return error.localizedDescription
     }
     let changesRepository = storage.destinationKey != config.s3Storage?.destinationKey
+    snapshotLoadGenerations.invalidate(.s3)
     if changesRepository {
       stopWorkFor(.s3)
       failureNotifier.endStreak(for: .s3)
@@ -1774,6 +1786,14 @@ final class AppModel {
     guard hasDestination else { return }
     cancelLogin()
     continueSetup()
+  }
+
+  func retryAddingDestination() {
+    if setupDestination == nil {
+      startLogin()
+    } else {
+      retrySetup()
+    }
   }
 }
 

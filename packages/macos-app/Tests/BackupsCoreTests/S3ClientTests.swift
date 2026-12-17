@@ -59,6 +59,12 @@ func nextPageStartsAfterTheLastEntry(page: S3ListPage, delimiter: String?, start
   #expect(page.nextStartAfter(delimiter: delimiter) == startAfter)
 }
 
+@Test func listingReadsBackNamesThatNeedEscapingInXML() async throws {
+  let bucket = FakeS3Bucket()
+  bucket.put("backups/a&b/config", "x")
+  #expect(try await makeClient(bucket).commonPrefixes(under: "backups/") == ["backups/a&b/"])
+}
+
 @Test func listingContinuesAfterTheLastFolderOfEachPage() async throws {
   let bucket = FakeS3Bucket(pageSize: 2)
   for id in ["a", "b", "c", "d", "e"] {

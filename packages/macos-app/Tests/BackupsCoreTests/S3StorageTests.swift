@@ -61,6 +61,18 @@ func endpointIsRejected(input: String, error: S3SettingsError) {
   #expect(try draft.secret(stored: "kept") == "typed")
 }
 
+@Test(arguments: ["a#b", "what?now", "a%2Fb", "with space/and#more"])
+func resticDecodesTheRepositoryPathToTheKeysTheClientWrites(prefix: String) throws {
+  var storage = testS3Storage
+  storage.prefix = prefix
+  let repository = storage.resticRepository("repo-1")
+  #expect(repository.hasPrefix("s3:https://s3.test/bucket/"))
+  let url = try #require(URLComponents(string: String(repository.dropFirst("s3:".count))))
+  #expect(url.query == nil)
+  #expect(url.fragment == nil)
+  #expect(url.path == "/bucket/" + storage.repositoryPrefix("repo-1").dropLast())
+}
+
 @Test func repositoryLocationsFollowThePrefix() {
   #expect(testS3Storage.resticRepository("abc") == "s3:https://s3.test/bucket/backups/abc")
   #expect(testS3Storage.listPrefix == "backups/")

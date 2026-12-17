@@ -294,8 +294,10 @@ public actor BackupEngine {
         let source = try await prepareSource(config: config, folders: folders, hold: hold, telemetry: telemetry)
         if together {
           lanes = await eachLane(lanes) { lane in
-            await self.backUp(
+            let backedUp = await self.backUp(
               lane, source: source, config: config, onActivity: progress.reporter(for: lane.destination))
+            progress.ended(lane.destination)
+            return backedUp
           }
           await releaseSnapshot(hold, after: lanes, config: config, telemetry: telemetry, onActivity: onActivity)
           lanes = await eachLane(lanes) { lane in
@@ -702,7 +704,7 @@ public actor BackupEngine {
     _ invocation: ResticInvocation, proxy: (any ResticProxyHandle)?, throttle: Throttle, output: BackupOutput,
     onActivity: @escaping @Sendable (EngineActivity) -> Void
   ) async throws -> ResticResult {
-    let tracker = BackingUpActivity(throttle: throttle)
+    let tracker = BackingUpActivity(throttle: throttle, measured: proxy != nil)
     let sampler = proxy.map { proxy in
       let ticks = environment.uploadTicks()
       return Task.detached {
@@ -1446,7 +1448,8 @@ final class RunProgress: @unchecked Sendable {
   private let together: Bool
   private let onActivity: @Sendable (EngineActivity) -> Void
   private var latest: [Destination: BackupProgress] = [:]
-  private var speed = UploadSpeed()
+  private var ended: Set<Destination> = []
+  private var speed: UploadSpeed?
 
   init(destinations: [Destination], together: Bool, onActivity: @escaping @Sendable (EngineActivity) -> Void) {
     self.destinations = destinations
@@ -1458,6 +1461,10 @@ final class RunProgress: @unchecked Sendable {
     guard destinations.count > 1 else { return onActivity }
     guard together else { return { activity in self.receive(activity, fromOneOf: destination) } }
     return { activity in self.receive(activity, from: destination) }
+  }
+
+  func ended(_ destination: Destination) {
+    lock.withLock { _ = ended.insert(destination) }
   }
 
   private func receive(_ activity: EngineActivity, fromOneOf destination: Destination) {
@@ -1481,7 +1488,7 @@ final class RunProgress: @unchecked Sendable {
     }
     let combined = lock.withLock { () -> EngineActivity? in
       latest[destination] = progress
-      if destination == .futo || !destinations.contains(.futo) {
+      if destination == .futo || !destinations.contains(.futo) || ended.contains(.futo) {
         self.speed = speed
       }
       guard let slowest = latest.values.min(by: { $0.percentDone < $1.percentDone }) else { return nil }
@@ -1499,16 +1506,18 @@ final class RunProgress: @unchecked Sendable {
 final class BackingUpActivity: @unchecked Sendable {
   private let lock = NSLock()
   private var meter: UploadSpeedMeter
+  private let measured: Bool
   private var progress: BackupProgress?
 
-  init(throttle: Throttle) {
+  init(throttle: Throttle, measured: Bool = true) {
     meter = UploadSpeedMeter(throttle: throttle)
+    self.measured = measured
   }
 
   func progressed(_ progress: BackupProgress) -> EngineActivity {
     lock.withLock {
       self.progress = progress
-      return .backingUp(progress, meter.speed)
+      return .backingUp(progress, measured ? meter.speed : nil)
     }
   }
 

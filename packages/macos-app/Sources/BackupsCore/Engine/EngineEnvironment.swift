@@ -146,7 +146,7 @@ public struct DestinationProgress: Equatable, Sendable {
 
 public enum EngineActivity: Equatable, Sendable {
   case preparing
-  case backingUp(BackupProgress, UploadSpeed, destinations: [DestinationProgress] = [])
+  case backingUp(BackupProgress, UploadSpeed?, destinations: [DestinationProgress] = [])
   case finishing(FinishingStep)
   case pruning
   case restoring(RestoreStep)

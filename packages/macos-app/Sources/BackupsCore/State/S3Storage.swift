@@ -30,7 +30,8 @@ public struct S3Storage: Codable, Equatable, Hashable, Sendable {
   }
 
   public func resticRepository(_ repositoryId: String) -> String {
-    "s3:" + (locationParts + [repositoryId]).joined(separator: "/")
+    let path = S3Signer.encode(bucket) + "/" + S3Signer.encodePath(String(repositoryPrefix(repositoryId).dropLast()))
+    return "s3:" + endpoint.absoluteString + "/" + path
   }
 
   public var destinationKey: String { "s3:" + locationParts.joined(separator: "/") }

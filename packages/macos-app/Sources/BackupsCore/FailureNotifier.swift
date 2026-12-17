@@ -28,7 +28,6 @@ public final class FailureNotifier {
   @ObservationIgnored private var authorizationRequest: Task<NotificationAuthorization?, Never>?
   @ObservationIgnored private var generation = 0
   @ObservationIgnored private var pendingNotices: [Destination: UUID] = [:]
-  @ObservationIgnored private var deliveredNotices: [Destination: [String]] = [:]
 
   public init(center: any FailureNotificationCenter, now: @escaping () -> Date = Date.init) {
     self.center = center
@@ -36,6 +35,10 @@ public final class FailureNotifier {
   }
 
   public var isPostingNotice: Bool { !pendingNotices.isEmpty }
+
+  public static func noticeId(for destination: Destination) -> String {
+    "backup-failed.\(destination.rawValue)"
+  }
 
   public var toggle: FailureNotificationToggle {
     FailureNotificationToggle(
@@ -106,7 +109,6 @@ public final class FailureNotifier {
 
   public func endStreak() {
     pendingNotices = [:]
-    deliveredNotices = [:]
     if Destination.allCases.contains(where: { host?.config.failureNotifiedAt(for: $0) != nil }) {
       host?.updateConfig { config in
         for destination in Destination.allCases {
@@ -122,14 +124,10 @@ public final class FailureNotifier {
     if host?.config.failureNotifiedAt(for: destination) != nil {
       host?.updateConfig { $0.setFailureNotifiedAt(nil, for: destination) }
     }
-    let delivered = deliveredNotices.removeValue(forKey: destination) ?? []
     let streakContinues = Destination.allCases.contains { host?.config.failureNotifiedAt(for: $0) != nil }
     if streakContinues {
-      for id in delivered {
-        center.withdraw(id: id)
-      }
+      center.withdraw(id: Self.noticeId(for: destination))
     } else {
-      deliveredNotices = [:]
       center.withdrawAll()
     }
   }
@@ -176,15 +174,14 @@ public final class FailureNotifier {
         if pendingNotices[destination] == token { pendingNotices[destination] = nil }
         return
       }
-      let id = "backup-failed.\(token.uuidString)"
+      let id = Self.noticeId(for: destination)
       let accepted = await center.post(notice, id: id) { self.pendingNotices[destination] == token }
       guard pendingNotices[destination] == token else {
-        if accepted { center.withdraw(id: id) }
+        if accepted, host?.config.failureNotifiedAt(for: destination) == nil { center.withdraw(id: id) }
         return
       }
       pendingNotices[destination] = nil
       if accepted {
-        deliveredNotices[destination, default: []].append(id)
         host?.updateConfig { $0.setFailureNotifiedAt(now(), for: destination) }
       }
     }

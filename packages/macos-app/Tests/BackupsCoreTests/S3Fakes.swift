@@ -95,13 +95,19 @@ final class FakeS3Bucket: HTTPTransport, @unchecked Sendable {
     var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListBucketResult><Name>\(bucket)</Name>"
     xml += "<IsTruncated>\(page.count < entries.count)</IsTruncated>"
     for entry in page {
+      let name = Self.escapeXML(entry.name)
       xml +=
         entry.isPrefix
-        ? "<CommonPrefixes><Prefix>\(entry.name)</Prefix></CommonPrefixes>"
-        : "<Contents><Key>\(entry.name)</Key></Contents>"
+        ? "<CommonPrefixes><Prefix>\(name)</Prefix></CommonPrefixes>"
+        : "<Contents><Key>\(name)</Key></Contents>"
     }
     xml += "</ListBucketResult>"
     return HTTPResponse(status: 200, body: Data(xml.utf8))
+  }
+
+  private static func escapeXML(_ text: String) -> String {
+    text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+      .replacingOccurrences(of: ">", with: "&gt;")
   }
 
   private func delete(_ body: Data) -> HTTPResponse {
