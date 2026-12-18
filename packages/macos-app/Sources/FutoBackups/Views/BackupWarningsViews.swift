@@ -4,13 +4,14 @@ import SwiftUI
 
 struct BackupWarningsButton: View {
   let warnings: BackupWarnings
+  var title = "Show Warnings"
   @State private var showing = false
 
   var body: some View {
     Button {
       showing = true
     } label: {
-      Label("Show Warnings", systemImage: "exclamationmark.triangle")
+      Label(title, systemImage: "exclamationmark.triangle")
     }
     .buttonStyle(.bordered)
     .tint(.orange)

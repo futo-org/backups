@@ -256,32 +256,14 @@ struct StatusHero: View {
           DestinationResults()
             .padding(.top, 2)
         }
-        HStack(spacing: 10) {
-          switch status.action {
-          case .backUp:
-            Button {
-              model.backupNow()
-            } label: {
-              Label("Back Up Now", systemImage: "arrow.up.circle.fill")
+        actionsLayout {
+          primaryAction(status.action)
+          if model.activity == nil {
+            ForEach(model.lastRuns, id: \.destination) { run in
+              if let warnings = run.record.warnings {
+                BackupWarningsButton(warnings: warnings, title: warningsTitle(for: run.destination))
+              }
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Brand.fill)
-          case .addFolders:
-            Button {
-              showFolders()
-            } label: {
-              Label("Add Folders", systemImage: "plus")
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(Brand.fill)
-          case .cancel:
-            Button("Cancel") { model.cancelBackup() }
-              .buttonStyle(.bordered)
-          case .none:
-            EmptyView()
-          }
-          if model.activity == nil, let warnings = model.lastRuns.lazy.compactMap(\.record.warnings).first {
-            BackupWarningsButton(warnings: warnings)
           }
         }
         .controlSize(.extraLarge)
@@ -297,6 +279,44 @@ struct StatusHero: View {
           colors: [status.tint.opacity(0.18), .clear], center: .topLeading, startRadius: 0, endRadius: 380)
       }
       .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)))
+  }
+
+  private var namesDestinations: Bool { model.activeDestinations.count > 1 }
+
+  private var actionsLayout: AnyLayout {
+    namesDestinations
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+  }
+
+  private func warningsTitle(for destination: Destination) -> String {
+    namesDestinations ? "Show Warnings for \(destination.titleInSentence)" : "Show Warnings"
+  }
+
+  @ViewBuilder
+  private func primaryAction(_ action: StatusSummary.Action) -> some View {
+    switch action {
+    case .backUp:
+      Button {
+        model.backupNow()
+      } label: {
+        Label("Back Up Now", systemImage: "arrow.up.circle.fill")
+      }
+      .buttonStyle(.borderedProminent)
+      .tint(Brand.fill)
+    case .addFolders:
+      Button {
+        showFolders()
+      } label: {
+        Label("Add Folders", systemImage: "plus")
+      }
+      .buttonStyle(.borderedProminent)
+      .tint(Brand.fill)
+    case .cancel:
+      Button("Cancel") { model.cancelBackup() }
+        .buttonStyle(.bordered)
+    case .none:
+      EmptyView()
+    }
   }
 }
 

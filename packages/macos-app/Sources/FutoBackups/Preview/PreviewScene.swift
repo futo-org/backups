@@ -50,6 +50,7 @@ enum PreviewScene: String, CaseIterable {
   case s3Failed = "after-run-s3-failed"
   case bothFailed = "after-run-both-failed"
   case s3PruneWarning = "after-run-s3-prune-warning"
+  case bothWarnings = "after-run-both-warnings"
   case menuBarS3Failed = "menu-bar-s3-failed"
   case historySourcePicker = "history-source-picker"
   case historyS3 = "history-s3"
@@ -261,6 +262,8 @@ enum PreviewScene: String, CaseIterable {
       return window(PreviewFixture.bothModel(after: PreviewFixture.bothFailed), defaults: defaults)
     case .s3PruneWarning:
       return window(PreviewFixture.bothModel(after: PreviewFixture.s3PruneFailed), defaults: defaults)
+    case .bothWarnings:
+      return window(PreviewFixture.bothModel(after: PreviewFixture.bothWarnings), defaults: defaults)
     case .menuBarS3Failed:
       let model = PreviewFixture.bothModel(after: PreviewFixture.futoSucceededS3Failed)
       return hosted(MenuBarContent(), model: model, defaults: defaults)
@@ -429,11 +432,13 @@ enum PreviewFixture {
     return model
   }
 
-  private static func record(_ status: BackupStatus, hoursAgo: Double, message: String? = nil) -> RunRecord {
+  private static func record(
+    _ status: BackupStatus, hoursAgo: Double, message: String? = nil, warnings: BackupWarnings? = nil
+  ) -> RunRecord {
     RunRecord(
       startedAt: daysAgo(0, hours: hoursAgo + 0.3), finishedAt: daysAgo(0, hours: hoursAgo), status: status,
-      snapshotId: status == .complete ? "3fa85f6457174562" : nil, filesNew: 42, dataAdded: 318_000_000,
-      message: message)
+      snapshotId: [.complete, .warn].contains(status) ? "3fa85f6457174562" : nil, filesNew: 42, dataAdded: 318_000_000,
+      message: message, warnings: warnings)
   }
 
   static var futoSucceededS3Failed: BackupRun {
@@ -461,6 +466,26 @@ enum PreviewFixture {
     BackupRun(records: [
       .futo: record(.complete, hoursAgo: 1),
       .s3: record(.complete, hoursAgo: 1, message: "Could not delete old snapshots: repository is already locked"),
+    ])
+  }
+
+  static var bothWarnings: BackupRun {
+    let home = NSHomeDirectory()
+    return BackupRun(records: [
+      .futo: record(
+        .warn, hoursAgo: 1,
+        warnings: BackupWarnings(
+          items: [BackupWarning(path: home + "/Documents/Taxes/2025.numbers", reason: "Permission denied")],
+          total: 1)),
+      .s3: record(
+        .warn, hoursAgo: 1,
+        warnings: BackupWarnings(
+          items: [
+            BackupWarning(
+              path: home + "/Pictures/Library.photoslibrary/database/Photos.sqlite", reason: "Resource busy"),
+            BackupWarning(path: home + "/Desktop/render.mov", reason: "Input/output error"),
+          ],
+          total: 2)),
     ])
   }
 
