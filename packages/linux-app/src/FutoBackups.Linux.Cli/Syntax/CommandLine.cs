@@ -46,6 +46,10 @@ internal sealed record CommandLine(string? Verb, IReadOnlyDictionary<string, Lis
 
                     if (name == Verbs.Wait && !IsWait(token.Value)) error ??= Format(Text.CliInvalidWait, name);
                     break;
+                case Verbs.KeepRemote or Verbs.ReconnectExisting:
+                    if (flags.ContainsKey(name)) error ??= Text.CliLifecycleUsage;
+                    if (token.Value is not null) error ??= Format(Text.CliUnexpectedFlagValue, token.Name);
+                    break;
                 case Verbs.Help or Verbs.VersionFlag or Verbs.Json or Verbs.NonInteractive or Verbs.Yes or Verbs.Check
                     or Verbs.AcceptTelemetry or Verbs.NoDefaults or Verbs.Share or Verbs.IncludePaths or Verbs.All or Verbs.RunNow:
                     if (token.Value is not null)
@@ -70,6 +74,8 @@ internal sealed record CommandLine(string? Verb, IReadOnlyDictionary<string, Lis
         }
 
         if (flags.ContainsKey(Verbs.Help)) return new CommandLine(null, flags, null);
+
+        if (Verbs.ParseLifecycle(positionals, flags, error) is { } lifecycle) return lifecycle;
 
         var verb = positionals.Count > 0 ? positionals[0] : null;
         if (verb is not null && !Verbs.Commands.Contains(verb)) error ??= Format(Text.CliUnknownVerb, verb);

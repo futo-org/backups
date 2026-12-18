@@ -119,7 +119,6 @@ public sealed class ProfileTests
     [InlineData("setup --save-key-to=file --import-key-file=-")]
     [InlineData("setup --name a --name b")]
     [InlineData("setup --folder")]
-    [InlineData("setup --reconnect-existing")]
     [InlineData("setup --start-service")]
     [InlineData("setup --run-now")]
     [InlineData("setup -b other")]

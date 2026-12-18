@@ -22,7 +22,8 @@ internal sealed record AccountResult(
     [property: JsonPropertyName(Verbs.SignedIn)] bool SignedIn,
     [property: JsonPropertyName(Verbs.SetUp)] bool SetUp,
     [property: JsonPropertyName(Verbs.BackupField)] string? Backup,
-    [property: JsonPropertyName(Verbs.Ignored)] string[]? Ignored = null);
+    [property: JsonPropertyName(Verbs.Ignored)] string[]? Ignored = null,
+    [property: JsonPropertyName(Verbs.Backups)] string[]? Backups = null);
 
 internal sealed record VersionResult([property: JsonPropertyName(Verbs.Version)] string Version);
 

@@ -13,6 +13,14 @@ internal sealed class ProfileCommand(AccountHost host, string version, ITerminal
     {
         try
         {
+            if (Verbs.IsLifecycle(command.Verb, command.Arguments))
+            {
+                var lifecycle = new LifecycleCommand(host, version, terminal, command);
+                var reply = Dispatcher.Run(() => lifecycle.RunAsync(cancellation));
+                reply.Write();
+                return reply.Exit;
+            }
+
             if (status is not null || command.Verb is { } verb && Verbs.Operations.Contains(verb))
             {
                 var operation = new OperationHost(host, version, terminal, command);

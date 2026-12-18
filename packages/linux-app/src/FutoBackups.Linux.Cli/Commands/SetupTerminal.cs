@@ -89,7 +89,8 @@ internal sealed class SetupTerminal(ITerminal terminal, CommandLine command)
         if (command.Json) JsonRenderer.Result(terminal.Output, result, CliJsonContext.Default.Account);
         else
         {
-            if (result.SetUp) terminal.Output.WriteLine(Format(Text.CliSetupComplete, result.Backup!));
+            if (result.Backups is { } names) terminal.Output.WriteLine(Format(Text.CliReconnected, string.Join(Verbs.NameSeparator, names)));
+            else if (result.SetUp) terminal.Output.WriteLine(Format(Text.CliSetupComplete, result.Backup!));
             terminal.Output.WriteLine(result.SignedIn ? Text.CliSignedIn : Text.CliSignedOut);
             if (result.Ignored is { Length: > 0 }) terminal.Error.WriteLine(Format(Text.CliUnchanged, string.Join(' ', result.Ignored)));
         }

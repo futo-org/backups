@@ -326,7 +326,13 @@ internal sealed class FakeAccount(ISecretStore secrets) : IAccountService
 
     public Func<CancellationToken, Task> DeleteConnection { get; set; } = _ => throw new NotSupportedException();
 
-    public Task DeleteConnectionAsync(string id, CancellationToken cancellation = default) => DeleteConnection(cancellation);
+    public List<string> ConnectionDeletions { get; } = [];
+
+    public Task DeleteConnectionAsync(string id, CancellationToken cancellation = default)
+    {
+        ConnectionDeletions.Add(id);
+        return DeleteConnection(cancellation);
+    }
 
     public TaskCompletionSource<SupportSession>? PendingSupportSession { get; set; }
 
