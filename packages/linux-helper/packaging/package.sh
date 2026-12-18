@@ -41,8 +41,13 @@ cp "$repo/LICENSE" "$stage/doc/copyright"
 bash "$packaging/notices.sh" > "$stage/futo-backups-helper.THIRD-PARTY-NOTICES.txt"
 
 nfpm_package() {
-  (cd "$stage" && PACKAGE_ARCH=$arch PACKAGE_VERSION=$version nfpm package --config "$packaging/nfpm.yaml" --packager "$1" --target "$out/$2")
+  local packager=$1 filename=$2 helper_dir=$3 file
+  for file in "$helper"/data/*.service; do
+    sed "s#/usr/libexec/futo-backups/#$helper_dir/#g" "$file" > "$stage/data/${file##*/}"
+  done
+  (cd "$stage" && PACKAGE_ARCH=$arch PACKAGE_VERSION=$version HELPER_DIR=$helper_dir \
+    nfpm package --config "$packaging/nfpm.yaml" --packager "$packager" --target "$out/$filename")
 }
-nfpm_package deb "futo-backups-helper_${version}_${arch}.deb"
-nfpm_package rpm "futo-backups-helper-${version}.${rpm_arch}.rpm"
-nfpm_package archlinux "futo-backups-helper-${version}-1-${pacman_arch}.pkg.tar.zst"
+nfpm_package deb "futo-backups-helper_${version}_${arch}.deb" /usr/libexec/futo-backups
+nfpm_package rpm "futo-backups-helper-${version}.${rpm_arch}.rpm" /usr/libexec/futo-backups
+nfpm_package archlinux "futo-backups-helper-${version}-1-${pacman_arch}.pkg.tar.zst" /usr/lib/futo-backups

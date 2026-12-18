@@ -6,7 +6,7 @@ ConditionPathExists=/var/lib/futo-backups-helper/journal.json
 
 [Service]
 Type=oneshot
-ExecStart=/usr/lib/futo-backups/futo-backups-helper --cleanup
+ExecStart=/usr/libexec/futo-backups/futo-backups-helper --cleanup
 StateDirectory=futo-backups-helper
 StateDirectoryMode=0700
 RuntimeDirectory=futo-backups-helper

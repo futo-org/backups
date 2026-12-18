@@ -30,15 +30,18 @@ test -x /usr/lib/futo-backups/futo-backups
 test "$(readlink -f /usr/bin/futo-backups)" = /usr/lib/futo-backups/futo-backups
 test -x /usr/lib/futo-backups/Helpers/restic-proxy
 /usr/lib/futo-backups/restic version
+helper=/usr/libexec/futo-backups/futo-backups-helper
 if command -v dpkg-query > /dev/null; then
   packaged=$(dpkg-query -W -f="\${Version}" futo-backups-helper)
 elif command -v pacman > /dev/null; then
+  helper=/usr/lib/futo-backups/futo-backups-helper
   packaged=$(pacman -Q futo-backups-helper | cut -d" " -f2)
 else
   packaged=$(rpm -q --qf "%{VERSION}" futo-backups-helper)
 fi
 packaged=${packaged%-*}
-reported=$(/usr/lib/futo-backups/futo-backups-helper --version)
+test -x "$helper" || { echo "missing executable $helper" >&2; exit 1; }
+reported=$("$helper" --version)
 test "$reported" = "futo-backups-helper $packaged" || { echo "the helper reports \"$reported\", not its package version $packaged" >&2; exit 1; }
 helper_notices=/usr/lib/futo-backups/futo-backups-helper.THIRD-PARTY-NOTICES.txt
 test -s "$helper_notices" || { echo "missing $helper_notices" >&2; exit 1; }
@@ -53,10 +56,20 @@ for file in /usr/share/applications/org.futo.Backups.desktop /usr/share/metainfo
   /usr/share/polkit-1/actions/org.futo.backups.policy; do
   test -s "$file" || { echo "missing $file" >&2; exit 1; }
 done
+grep -qxF "ExecStart=$helper" /usr/lib/systemd/system/futo-backups-helper.service
+grep -qxF "ExecStart=$helper --cleanup" /usr/lib/systemd/system/futo-backups-helper-cleanup.service
+grep -qxF "Exec=$helper" /usr/share/dbus-1/system-services/org.futo.Backups.Helper1.service
 service_binary=$(sed -n "s/^Exec=\([^ ]*\).*/\1/p" /usr/share/dbus-1/services/org.futo.Backups.service)
 test -x "$service_binary" || { echo "the D-Bus service starts $service_binary, which is not installed" >&2; exit 1; }
 echo "installed files check out"
 '"$startup"
+selinux_check='
+context=$(matchpathcon -n -f /etc/selinux/targeted/contexts/files/file_contexts "$helper")
+case "$context" in
+  *:bin_t:*) echo "$helper defaults to $context" ;;
+  *) echo "$helper defaults to $context, expected bin_t" >&2; exit 1 ;;
+esac
+'
 validate='
 set -eu
 desktop-file-validate /usr/share/applications/org.futo.Backups.desktop
@@ -83,7 +96,8 @@ echo "the session bus starts org.futo.Backups"
 gone='
 set -eu
 for path in /usr/lib/futo-backups /usr/bin/futo-backups /usr/share/applications/org.futo.Backups.desktop \
-  /usr/share/dbus-1/services/org.futo.Backups.service /usr/lib/systemd/system/futo-backups-helper.service; do
+  /usr/share/dbus-1/services/org.futo.Backups.service /usr/lib/systemd/system/futo-backups-helper.service \
+  "$helper" "$helper_notices"; do
   if [ -e "$path" ] || [ -L "$path" ]; then echo "$path is still there after removal" >&2; exit 1; fi
 done
 echo "removal check out"
@@ -131,8 +145,10 @@ if [ "$mode" = packages ]; then
   docker run --rm -v "$dir:/packages:ro" fedora:latest bash -c "
     set -eu
     dnf install -y -q xorg-x11-server-Xvfb xauth dbus-daemon dbus-tools desktop-file-utils appstream \
+      libselinux-utils selinux-policy-targeted \
       /packages/futo-backups-[0-9]*.$rpm_arch.rpm /packages/futo-backups-helper-*.$rpm_arch.rpm
     $checks
+    $selinux_check
     $validate
     $activation
     dnf remove -y -q futo-backups-helper futo-backups
@@ -245,11 +261,12 @@ docker run --rm --network "$network" fedora:latest bash -c "
   echo 'dnf rejected the altered repomd.xml its mirrorlist names'
   dnf clean all > /dev/null
   sed -e 's#https://packages.futo.cloud#http://packages:8000#' -e '/^baseurl=/d' /tmp/futo-backups.repo > /etc/yum.repos.d/futo-backups.repo
-  dnf install -y -q xorg-x11-server-Xvfb xauth dbus-daemon futo-backups futo-backups-helper
+  dnf install -y -q xorg-x11-server-Xvfb xauth dbus-daemon libselinux-utils selinux-policy-targeted futo-backups futo-backups-helper
   for package in futo-backups futo-backups-helper; do
     rpm -q --qf '%{NAME} %{RSAHEADER:pgpsig}\n' \$package | grep -q 'Key ID' || { echo \"\$package is not signed\" >&2; exit 1; }
   done
   $checks
+  $selinux_check
   echo 'dnf installed both packages from the signed repository through its mirrorlist'"
 
 docker run --rm --network "$network" opensuse/tumbleweed bash -c "

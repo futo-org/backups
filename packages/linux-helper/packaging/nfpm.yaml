@@ -16,7 +16,8 @@ description: |-
 
 contents:
   - src: ./futo-backups-helper
-    dst: /usr/lib/futo-backups/futo-backups-helper
+    dst: ${HELPER_DIR}/futo-backups-helper
+    expand: true
     file_info:
       mode: 0755
   - src: ./futo-backups-helper.THIRD-PARTY-NOTICES.txt

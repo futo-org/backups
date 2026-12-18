@@ -31,12 +31,16 @@ CI runs all of them on `ubuntu-latest`.
 
 | File | Installed as |
 |---|---|
-| `target/release/futo-backups-helper` | `/usr/lib/futo-backups/futo-backups-helper` |
+| `target/release/futo-backups-helper` (deb and rpm) | `/usr/libexec/futo-backups/futo-backups-helper` |
+| `target/release/futo-backups-helper` (pacman) | `/usr/lib/futo-backups/futo-backups-helper` |
+| `futo-backups-helper.THIRD-PARTY-NOTICES.txt` | `/usr/lib/futo-backups/`, next to the app, whose About dialog reads it |
 | FUTO's restic | `/usr/lib/futo-backups/restic` |
 | `data/futo-backups-helper.service`, `data/futo-backups-helper-cleanup.service` | `/usr/lib/systemd/system/` (enable the cleanup unit) |
 | `data/org.futo.Backups.Helper1.service` | `/usr/share/dbus-1/system-services/` |
 | `data/org.futo.Backups.Helper1.conf` | `/usr/share/dbus-1/system.d/` |
 | `data/org.futo.backups.policy` | `/usr/share/polkit-1/actions/` |
+
+The deb and rpm use `/usr/libexec` because SELinux leaves a `lib_t` helper started by systemd in `init_t`, where it cannot start backups.
 
 The restic path can be changed only in the root-owned `/etc/futo-backups/helper.conf` (`restic=/path`, ignored unless
 owned by root and not group- or world-writable) or with `FUTO_BACKUPS_HELPER_RESTIC` in the helper's own environment.

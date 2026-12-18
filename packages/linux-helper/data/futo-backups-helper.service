@@ -5,7 +5,7 @@ Documentation=https://github.com/futo-org/backups/tree/main/packages/linux-helpe
 [Service]
 Type=dbus
 BusName=org.futo.Backups.Helper1
-ExecStart=/usr/lib/futo-backups/futo-backups-helper
+ExecStart=/usr/libexec/futo-backups/futo-backups-helper
 StateDirectory=futo-backups-helper
 StateDirectoryMode=0700
 RuntimeDirectory=futo-backups-helper
