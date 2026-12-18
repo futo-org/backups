@@ -19,7 +19,7 @@
     <Link href="https://discord.com/channels/979116623879368755/1544327850297921586">#backups-support</Link> channels. For
     setup instructions and documentation, please see
     <Link href="https://docs.futo.cloud/">https://docs.futo.cloud/</Link>. It's important to note that the beta requires
-    Immich v3.4.0 or later.
+    Immich v4 or later.
   </Text>
   <Text>
     To set up Immich, follow these instructions

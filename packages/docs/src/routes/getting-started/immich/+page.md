@@ -1,6 +1,6 @@
 ---
 title: Set up in Immich
-description: Update your Immich server to v3.4.0, turn on backups and choose what gets backed up
+description: Update your Immich server to v4 or later, turn on backups and choose what gets backed up
 order: 2
 ---
 
@@ -9,15 +9,15 @@ Immich has FUTO Backups built in. It backs up your photos and videos, your datab
 Before you begin, make sure you have [joined the beta](/getting-started/beta) and can sign in at [backups.futo.cloud](https://backups.futo.cloud).
 
 > [!NOTE]
-> This needs Immich v3.4.0 or later. If you run Immich on Unraid with the AIO image or through another unofficial installation method that has not picked up v3.4.0 yet, you can join the beta with the [standalone container](/getting-started/standalone) in the meantime.
+> This needs Immich v4 or later. If you run Immich on Unraid with the AIO image or through another unofficial installation method that has not picked up v4 yet, you can join the beta with the [standalone container](/getting-started/standalone) in the meantime.
 
 ## 1. Update Immich
 
-Update your Immich server to v3.4.0 or later. With the official Docker Compose setup, set the version in your Immich deployment's environment file:
+Update your Immich server to v4 or later. With the official Docker Compose setup, set the version in your Immich deployment's environment file:
 
 ```bash
 # .env
-IMMICH_VERSION=v3.4.0
+IMMICH_VERSION=v4
 ```
 
 Then pull and restart:

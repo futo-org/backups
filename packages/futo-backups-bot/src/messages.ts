@@ -1,6 +1,6 @@
 const betaDetails = [
   'Support happens here on Discord, in the FUTO Backups channels.',
-  'Set up Immich with <https://docs.futo.cloud/getting-started/immich>. The beta needs Immich v3.4.0 or later.',
+  'Set up Immich with <https://docs.futo.cloud/getting-started/immich>. The beta needs Immich v4 or later.',
   'Your backups are end-to-end encrypted with a key only you control. We will never wipe your data, including when the beta ends.',
   'Source code: <https://github.com/futo-org/backups>',
 ].join('\n');

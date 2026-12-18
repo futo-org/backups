@@ -61,7 +61,7 @@
 
   <StackListItem
     stackOnMobile
-    title={$t`Update Immich to v3.4.0`}
+    title={$t`Update Immich to v4 or later`}
     color={progress.connected ? "success" : "primary"}
   >
     {#snippet icon()}
@@ -74,7 +74,7 @@
       {$t`Done`}
     {:else}
       {$t`Set`}
-      <Code>IMMICH_VERSION=v3.4.0</Code>
+      <Code>IMMICH_VERSION=v4</Code>
       {$t`in your Immich .env, then pull and restart. You need to be an Immich admin.`}
     {/if}
 
@@ -182,7 +182,7 @@
   <HStack gap={3} class="items-center bg-primary-50 px-5 py-3 text-primary">
     <Icon icon={mdiInformationOutline} class="shrink-0" />
     <Text size="small">
-      {$t`Can't update Immich to v3.4.0 yet, or not using Immich?`}
+      {$t`Can't update Immich to v4 yet, or not using Immich?`}
       <Link href={standaloneGuideUrl} target="_blank" rel="noreferrer"
         >{$t`Use the standalone container instead`}</Link
       >
