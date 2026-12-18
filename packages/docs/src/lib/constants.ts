@@ -5,6 +5,7 @@ export const siteMetadata = {
 
 export const Links = {
   App: 'https://backups.futo.cloud',
+  Pricing: 'https://backups.futo.cloud/pricing',
   Repository: 'https://github.com/futo-org/backups',
   Futo: 'https://futo.org',
 };

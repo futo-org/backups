@@ -14,7 +14,7 @@ Everything is encrypted on your own machine before it is uploaded, with a key th
 - **On a Mac.** Back up the folders on your Mac from a native app in the menu bar. See [set up on a Mac](/getting-started/mac).
 - **On Windows.** Back up the folders on your PC from a native app in the system tray. See [set up on Windows](/getting-started/windows).
 
-You can use any mix of them against the same account.
+You can use any mix of them against the same account. You pay for the storage you use; see [pricing](https://backups.futo.cloud/pricing).
 
 ## What to expect from the beta
 

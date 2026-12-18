@@ -10,7 +10,7 @@ These are the questions that came up most often during the beta. Where a guide c
 
 ### Does it cost anything?
 
-**Current Usage** on your dashboard shows whether your storage is charged yet, and until when it is free. You pay for the storage you actually use rather than buying a fixed amount up front. See [what it costs](/guides/account#what-it-costs).
+**Current Usage** on your dashboard shows whether your storage is charged yet, and until when it is free. You pay for the storage you actually use rather than buying a fixed amount up front. The [pricing page](https://backups.futo.cloud/pricing) has the current price and a cost calculator. See also [what it costs](/guides/account#what-it-costs).
 
 ### Is there a storage limit?
 
