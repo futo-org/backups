@@ -4,15 +4,15 @@ nfpm = "2.49.2"
 rclone = "1.76.1"
 
 [tasks."lin:build"]
-description = "Build the Linux app (debug)"
-run = "dotnet build src/FutoBackups.Linux/FutoBackups.Linux.csproj"
+description = "Build the Linux app and CLI (debug)"
+run = "dotnet build FutoBackups.Linux.slnx"
 
 [tasks."lin:test"]
-description = "Run the Linux platform unit tests"
-run = "dotnet test --project tests/FutoBackups.Linux.Tests"
+description = "Run the Linux app, platform and CLI unit tests"
+run = "dotnet test --solution FutoBackups.Linux.slnx"
 
 [tasks."lin:check"]
-description = "Build the Linux app and run its tests"
+description = "Build the Linux app and CLI and run their tests"
 run = [{ task = "lin:build" }, { task = "lin:test" }, { task = "lin:shots-test" }]
 
 [tasks."lin:run"]

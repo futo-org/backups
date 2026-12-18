@@ -40,7 +40,9 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
 
     internal Func<string, SafeFileHandle> OpenDirectory { get; init; } = Descriptors.OpenDirectory;
 
-    public async Task<bool> IsAvailableAsync()
+    public async Task<bool> IsAvailableAsync() => await GetAvailabilityAsync().ConfigureAwait(false) == true;
+
+    public async Task<bool?> GetAvailabilityAsync()
     {
         try
         {
@@ -48,7 +50,7 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
         }
         catch (Exception error) when (error is DBusExceptionBase or TimeoutException)
         {
-            return false;
+            return null;
         }
     }
 
