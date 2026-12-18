@@ -192,6 +192,7 @@ jobs:
       core: ${{ steps.changes.outputs.core }}
       linux: ${{ steps.changes.outputs.linux }}
       linux-helper: ${{ steps.changes.outputs.linux-helper }}
+      cli-compat: ${{ steps.changes.outputs.cli-compat }}
     steps:
       - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
         with:
@@ -219,13 +220,14 @@ jobs:
             files=$(git diff --name-only "$base" HEAD)
           fi
           shared='^(packages/restic-proxy/|packages/standalone-app/Dockerfile$|\.mise/tasks/restic/|\.mise/config\.toml$|\.github/workflows/ci\.yml$)'
-          for app in macos windows core linux linux-helper; do
+          for app in macos windows core linux linux-helper cli-compat; do
             case $app in
               macos) own='^packages/macos-app/' ;;
               windows) own='^packages/(windows-app|desktop-core)/' ;;
               core) own='^packages/desktop-core/' ;;
               linux) own='^packages/(linux-app|desktop-core)/' ;;
               linux-helper) own='^packages/linux-helper/' ;;
+              cli-compat) own='^(packages/(linux-app|linux-helper|desktop-core)/|\.mise/(mise\.lock|tasks/generate-licenses)$|\.github/workflows/linux-release\.yml$|LICENSE$)' ;;
             esac
             if [ "$unknown" = true ] || grep -Eq -e "$own" -e "$shared" <<< "$files"; then
               echo "$app=true" >> "$GITHUB_OUTPUT"
@@ -339,6 +341,32 @@ jobs:
       - name: Build and test the Linux app and CLI
         working-directory: packages/linux-app
         run: mise run lin:check
+
+  cli-compat:
+    name: Linux CLI and helper on glibc 2.34 (${{ matrix.arch }})
+    needs: desktop-changes
+    if: needs.desktop-changes.outputs.cli-compat == 'true'
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3
+        with:
+          persist-credentials: false
+
+      - name: Test without GTK, publish and smoke test on Debian 12, Ubuntu 22.04 and AlmaLinux 9
+        working-directory: packages/linux-app
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: bash scripts/cli-in-baseline.sh "$ARCH"
 
   linux-helper:
     name: Linux snapshot helper

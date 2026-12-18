@@ -60,6 +60,8 @@ scripts/package*.sh               publish, package, sign the repositories, uploa
 - Check UI changes with `scripts/screenshots.sh` on this system and `scripts/u2404-check.sh` (README).
 - Package names, file names, the repository URLs and the key path are what the setup guide in `packages/docs` tells
   people to type; change them together.
-- Release jobs build on Ubuntu 24.04 so the packages run on its glibc and newer, and never restore a cache.
+- Release jobs never restore a cache. Build the GUI on Ubuntu 24.04 and the CLI and helper in AlmaLinux 9 for
+  glibc 2.34. `mise run lin:cli-compat` runs the headless tests, builds both and checks them on all three baseline
+  distributions. Use `REQUIRE_GLIBC_BASELINE=1` with `lin:package` to package that helper.
 - The repositories' public key goes in `packaging/repository/futo-backups.asc`. Secret keys, even throwaway test keys,
   never get committed.

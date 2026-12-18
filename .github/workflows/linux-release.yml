@@ -148,8 +148,14 @@ jobs:
           # A poisoned cache would ship in the packages.
           cache: false
 
+      - name: Build and test the CLI and helper on glibc 2.34
+        working-directory: packages/linux-app
+        run: bash scripts/cli-in-baseline.sh "$ARCH" "$VERSION"
+
       - name: Build the packages
         working-directory: packages/linux-app
+        env:
+          REQUIRE_GLIBC_BASELINE: '1'
         run: |
           set -euo pipefail
           SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)

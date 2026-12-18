@@ -59,6 +59,39 @@ mise nor Go.
 | Sign-in and recovery key | the desktop keyring (Secret Service: GNOME Keyring, KWallet, KeePassXC); without one, `$XDG_STATE_HOME/futo-backups/secrets.json`, readable only by you |
 | Names of keyring items a failed move into the keyring may have left; the next start with a working keyring deletes them | `$XDG_STATE_HOME/futo-backups/keyring-leftovers.json` |
 
+## Headless CLI and snapshot helper
+
+Run these from `packages/linux-app` on an amd64 or arm64 Linux machine. Each publish builds for the host architecture
+and defaults to the version in the release manifest.
+
+```sh
+mise run lin:test-cli
+mise run lin:publish-cli
+mise run lin:cli-compat amd64 1.2.3
+REQUIRE_GLIBC_BASELINE=1 mise run lin:package amd64 1.2.3
+```
+
+`lin:test-cli` runs just the CLI tests. Install `dbus-daemon` for the private bus tests. `lin:publish-cli` uses the
+host's Native AOT toolchain (clang and the zlib development headers). It warns if the binaries fail the glibc 2.34
+or shared library checks. The CLI uses invariant globalization and needs neither GTK nor ICU. HTTPS needs OpenSSL 3
+and CA certificates, and local schedules need time zone data.
+
+`lin:cli-compat [amd64|arm64] [version]` runs `bash scripts/cli-in-baseline.sh` with Docker. It builds in a fresh copy
+of the sources under `TMPDIR`, so host build products and tool caches stay separate. The AlmaLinux 9 builder runs
+the CLI tests without GTK, publishes the CLI and builds the helper with the pinned Rust toolchain. It checks ELF
+dependencies and required glibc versions with `readelf`. Clean Debian 12, Ubuntu 22.04 and AlmaLinux 9 containers
+then run the CLI and helper with an empty environment and no GTK or ICU.
+
+The checked outputs use the runtime identifier (RID) `linux-x64` or `linux-arm64`.
+
+- `build/publish-cli/<rid>/` contains `futo-backups-cli`, `Helpers/restic`, `Helpers/restic-proxy`, `LICENSE.txt` and
+  `futo-backups-cli.THIRD-PARTY-NOTICES.txt`. Debug symbols go to `build/symbols-cli/<rid>/`.
+- `build/publish-helper/<rid>/futo-backups-helper` is the versioned helper binary.
+
+Run the last two commands together to reproduce the release build on Ubuntu 24.04. With `REQUIRE_GLIBC_BASELINE=1`,
+packaging checks both binaries and uses the prebuilt helper. A native CLI publish overwrites the CLI output for
+that RID, so rerun `lin:cli-compat` before packaging. The CLI is built and tested separately and has no package yet.
+
 ## Packages
 
 ```sh
@@ -69,9 +102,9 @@ bash scripts/package-smoke.sh packages build/packages   # install, check, start 
 
 `mise run lin:package [amd64|arm64] [version]` defaults to the machine's architecture and the release manifest version.
 It publishes the app with Native AOT, which builds only for the machine's own architecture, and packages
-`futo-backups` and `futo-backups-helper` (from [`packages/linux-helper`](../linux-helper)). The packages run on the glibc
-they were built against and newer, so release builds run on Ubuntu 24.04, which `package-in-container.sh` runs in with
-rootful or rootless Docker. The app installs into `/usr/lib/futo-backups/` with restic and restic-proxy in `Helpers/`,
+`futo-backups` and `futo-backups-helper` (from [`packages/linux-helper`](../linux-helper)). Local packaging builds both on
+the host by default. The release GUI builds on Ubuntu 24.04, which `package-in-container.sh` runs in with rootful
+or rootless Docker. The app installs into `/usr/lib/futo-backups/` with restic and restic-proxy in `Helpers/`,
 and `/usr/bin/futo-backups` links to it. `mise run lin:publish [amd64|arm64] [version]` does the publishing on its own
 (the machine's architecture by default), into `build/publish/linux-x64/` or `build/publish/linux-arm64/`, with the
 helpers and `THIRD-PARTY-NOTICES.txt` next to the app.
@@ -93,8 +126,9 @@ metadata, and zypper, which ignores the mirrorlist when a `baseurl` is set, thro
 
 `.github/workflows/linux-release.yml` runs when a `v<version>` release is published, or by hand for a tag. It builds
 when the Linux inputs (this package, `linux-helper`, `desktop-core`, `restic-proxy` and the restic pin) changed since the
-newest `linux-v<version>` release. Each architecture builds on its own Ubuntu 24.04 runner and installs its packages in
-containers. Then, in the `linux-release` environment, the workflow:
+newest `linux-v<version>` release. Each architecture builds on its own Ubuntu 24.04 runner. The same runner checks the
+CLI and helper in the AlmaLinux 9 builder before packaging and runs the package installation tests in containers.
+Then, in the `linux-release` environment, the workflow:
 
 1. signs the rpms, writes `SHA256SUMS` and its signature `SHA256SUMS.asc`, and builds the apt and rpm repositories with
    `scripts/package-repository.sh`. `InRelease`, `Release.gpg`, `repomd.xml.asc` and `SHA256SUMS.asc` are signed with
