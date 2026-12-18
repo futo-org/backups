@@ -35,6 +35,20 @@ public class BackupEngineTests
 
     private static Task<ResticResult> Result(int code, string stdout = "", string stderr = "") => Task.FromResult(new ResticResult(code, stdout, stderr));
 
+    private static Func<ResticInvocation, Action<string>?, CancellationToken, Task<ResticResult>> BackingUpWith(string version) => (invocation, onLine, _) =>
+    {
+        switch (invocation.Arguments[0])
+        {
+            case "version":
+                return Result(0, $$"""{"message_type":"version","version":"{{version}}"}""");
+            case "backup":
+                onLine!(Summary);
+                return Result(0);
+            default:
+                return Result(0);
+        }
+    };
+
     private static EngineFixture PlacedFixture(string? site, string? cluster)
     {
         var fixture = new EngineFixture(configure: environment => environment with { Discover = (_, _) => Task.FromResult(PlacedServer) });
@@ -598,6 +612,106 @@ public class BackupEngineTests
 
         Assert.Equal(BackupStatus.Incomplete, record.Status);
         Assert.Null(record.Message);
+        Assert.DoesNotContain("forget", fixture.Restic.Commands);
+    }
+
+    [Theory]
+    [InlineData("0.20.0+futo.5", true, true)]
+    [InlineData("0.20.0+futo.5.dev.abc1234", true, true)]
+    [InlineData("0.20.0+futo.12.abc1234", true, true)]
+    [InlineData("0.19.1+futo.3+futo.520db2d", false, true)]
+    [InlineData("0.18.1+futo.abc1234", false, true)]
+    [InlineData("0.18.1", false, false)]
+    public async Task OnlyAResticThatCanStopGracefullyIsAskedToStopWhenItsStdinCloses(string version, bool graceful, bool futo)
+    {
+        var fixture = new EngineFixture();
+        fixture.Restic.Handler = BackingUpWith(version);
+
+        await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var backup = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup");
+        Assert.Equal(graceful, backup.Arguments.Contains("--graceful-stop"));
+        Assert.Equal(graceful, backup.Arguments.Contains("--stop-on-stdin-close"));
+        Assert.Equal(graceful, backup.StopsOnStdinClose);
+        Assert.Equal(futo, backup.Arguments.Contains("--walk-concurrency"));
+        Assert.All(fixture.Restic.Invocations.Where(invocation => invocation.Arguments[0] != "backup"), invocation => Assert.False(invocation.StopsOnStdinClose));
+    }
+
+    [Fact]
+    public async Task ANoticeThatTheStopIsOverOnlyKillsTheBackupItself()
+    {
+        var fixture = new EngineFixture();
+        fixture.Restic.Handler = BackingUpWith("0.20.0+futo.5");
+        using var kill = new CancellationTokenSource();
+
+        await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, null, null, TestContext.Current.CancellationToken, kill.Token);
+
+        Assert.Equal(kill.Token, fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup").Kill);
+        Assert.All(fixture.Restic.Invocations.Where(invocation => invocation.Arguments[0] != "backup"), invocation => Assert.Equal(CancellationToken.None, invocation.Kill));
+    }
+
+    [Theory]
+    [InlineData(ResticExitCode.Interrupted)]
+    [InlineData(1)]
+    public async Task ABackupThatEndsAfterTheUserStoppedItIsRecordedAsCancelled(int exitCode)
+    {
+        var fixture = new EngineFixture();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        fixture.Restic.Handler = async (invocation, _, _) =>
+        {
+            if (invocation.Arguments[0] != "backup") return new ResticResult(0, string.Empty, string.Empty);
+            await cancellation.CancelAsync();
+            return new ResticResult(exitCode, string.Empty, "backup stopped before completion\n");
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, null, cancellation.Token);
+        await fixture.Engine.FlushOutboxAsync();
+
+        Assert.Equal((BackupStatus.Cancelled, null), (record.Status, record.Message));
+        Assert.DoesNotContain("forget", fixture.Restic.Commands);
+        Assert.Equal(["start", "end Cancelled"], fixture.Api.Calls);
+    }
+
+    [Fact]
+    public async Task ABackupThatStopsGracefullyDuringAnInterruptedShutDownIsPublishedAsIncomplete()
+    {
+        var fixture = new EngineFixture();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        fixture.Restic.Handler = async (invocation, _, _) =>
+        {
+            if (invocation.Arguments[0] != "backup") return new ResticResult(0, string.Empty, string.Empty);
+            await cancellation.CancelAsync();
+            return new ResticResult(ResticExitCode.Interrupted, string.Empty, "backup stopped before completion\n");
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, null, () => true, cancellation.Token);
+        await fixture.Engine.FlushOutboxAsync();
+
+        Assert.Equal((BackupStatus.Incomplete, null), (record.Status, record.Message));
+        Assert.Equal(["start", "end Incomplete"], fixture.Api.Calls);
+    }
+
+    [Fact]
+    public async Task ABackupThatFinishesWhileItIsBeingStoppedKeepsItsSnapshotButSkipsThePrune()
+    {
+        var fixture = new EngineFixture();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        fixture.Restic.Handler = async (invocation, onLine, _) =>
+        {
+            if (invocation.Arguments[0] == "backup")
+            {
+                await cancellation.CancelAsync();
+                onLine!(Summary);
+            }
+
+            return new ResticResult(0, string.Empty, string.Empty);
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, null, cancellation.Token);
+
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Equal("abc123", record.SnapshotId);
+        Assert.Contains(Text.ErrorDeletingOldSnapshotsStopped, record.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("forget", fixture.Restic.Commands);
     }
 

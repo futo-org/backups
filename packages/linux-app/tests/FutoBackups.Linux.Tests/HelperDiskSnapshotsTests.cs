@@ -358,7 +358,35 @@ public sealed class HelperDiskSnapshotsTests
         Assert.Equal(request.Arguments, session.Fake.Arguments);
     }
 
-    private static async Task<Task<DiskSnapshotRun>> StartRunningBackupAsync(Session session, DiskSnapshotRequest request)
+    [Fact]
+    public async Task ABackupKilledAsSoonAsItIsStoppedCancelsTheHelpersJobTwice()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        using var folders = new Folders();
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper { Timing = FinishTiming.WindDownWhenReleased, ExitCode = 130 });
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var kill = new CancellationTokenSource();
+
+        var running = await StartRunningBackupAsync(session, folders.Request() with { Kill = kill.Token }, cancellation.Token);
+        await cancellation.CancelAsync();
+        await kill.CancelAsync();
+        await Eventually(() => session.Fake.Cancels == 2).WaitAsync(Bound, TestContext.Current.CancellationToken);
+        session.Fake.FinishNow();
+        var run = await running.WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        Assert.Equal(130, run.ExitCode);
+        Assert.Equal(2, session.Fake.Cancels);
+    }
+
+    private static async Task Eventually(Func<bool> condition)
+    {
+        while (!condition())
+        {
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+    }
+
+    private static async Task<Task<DiskSnapshotRun>> StartRunningBackupAsync(Session session, DiskSnapshotRequest request, CancellationToken stop = default)
     {
         using var monitor = await session.ConnectMonitorAsync();
         var helper = session.Server.UniqueName;
@@ -383,7 +411,7 @@ public sealed class HelperDiskSnapshotsTests
             },
         ]).WaitAsync(Bound, cancellation);
 
-        var running = session.Snapshots.BackUpAsync(request, cancellation);
+        var running = session.Snapshots.BackUpAsync(request, stop.CanBeCanceled ? stop : cancellation);
         await watchingHelper.Task.WaitAsync(Bound, cancellation);
         Assert.False(running.IsCompleted);
         return running;

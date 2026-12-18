@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 
 using FutoBackups.ResticWrapper;
 
@@ -95,6 +96,43 @@ public sealed class BackupCommandTests : ResticRepository
 
         Assert.Equal(ResticExitCode.WrongPassword, result.ExitCode);
         Assert.Contains("password", ResticOutput.LastError(result.Stderr), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact(Timeout = 120_000)]
+    public async Task ABackupStoppedByClosingItsStdinReleasesItsLockAndTheNextOneResumesFromWhatItUploaded()
+    {
+        var restic = ResticVersion.Parse(ResticOutput.ParseVersion((await RunAsync(ResticCli.Version())).Stdout));
+        Assert.SkipUnless(restic.StopsGracefully, $"restic {restic.Text} cannot stop gracefully.");
+        await InitAsync();
+        var folder = Folder(("a.txt", "one"));
+        for (var index = 0; index < 32; index++)
+        {
+            await File.WriteAllBytesAsync(Path.Combine(folder, $"{index:D2}.bin"), RandomNumberGenerator.GetBytes(4 * 1024 * 1024), TestContext.Current.CancellationToken);
+        }
+
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var kill = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var backup = In(ResticCli.Backup()).GracefulStop().StopOnStdinClose().ReadConcurrency(1).PackSize(4).ProgressFps(60).AddFile(folder).ToInvocation() with { Kill = kill.Token };
+
+        var stopped = await Runner.RunAsync(backup, line =>
+        {
+            if (ResticOutput.ParseLine(line) is ResticMessage.Status { Progress.FilesDone: > 0 }) stop.Cancel();
+        }, stop.Token);
+        var locks = await RunAsync(In(new SimpleCommand("list", "locks")));
+        string? summary = null;
+        var resumed = await RunAsync(In(ResticCli.Backup()).AddFile(folder), line =>
+        {
+            if (ResticOutput.ParseLine(line) is ResticMessage.Summary) summary = line;
+        });
+
+        Assert.Equal(ResticExitCode.Interrupted, stopped.ExitCode);
+        Assert.Contains("backup stopped before completion", stopped.Stderr, StringComparison.Ordinal);
+        Assert.False(kill.IsCancellationRequested);
+        Assert.Equal(ResticExitCode.Success, locks.ExitCode);
+        Assert.Empty(locks.Stdout.Trim());
+        Assert.Equal(ResticExitCode.Success, resumed.ExitCode);
+        using var json = JsonDocument.Parse(summary!);
+        Assert.True(json.RootElement.GetProperty("files_resumed").GetInt32() > 0, summary);
     }
 
     private static FileStream? Unreadable(string path)

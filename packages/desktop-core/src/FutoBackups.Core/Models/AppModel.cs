@@ -140,6 +140,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private readonly IPlatform platform;
     private readonly string? missingHelperText;
     private readonly IReadOnlyList<TimeSpan> retryDelays;
+    private readonly StopGraces stopGraces;
     private volatile bool configNeedsMovingAside;
     private bool needsProductionSignOut;
     private volatile Uri? savedServerUrl;
@@ -153,13 +154,15 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private readonly HashSet<int> snapshotsPending = [];
     private SnapshotsLoad snapshotsSettled;
     private string? sessionToken;
-    private CancellationTokenSource? operation;
+    private OperationStop? operation;
     private Task? operationTask;
+    private Task signOutStop = Task.CompletedTask;
+    private Task tokenRevocation = Task.CompletedTask;
     private bool shuttingDown;
     private bool settingsPersistenceClosed;
     private volatile bool shutDownInterrupted;
 
-    public AppModel(IBackupEngine? engine, IAccountService account, ConfigStore store, LocalFiles files, IPlatform platform, string? missingHelperText, IReadOnlyList<TimeSpan>? retryDelays = null)
+    public AppModel(IBackupEngine? engine, IAccountService account, ConfigStore store, LocalFiles files, IPlatform platform, string? missingHelperText, IReadOnlyList<TimeSpan>? retryDelays = null, StopGraces? stopGraces = null)
     {
         this.engine = engine;
         this.account = account;
@@ -168,6 +171,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         this.platform = platform;
         this.missingHelperText = missingHelperText;
         this.retryDelays = retryDelays ?? BackupRetry.Delays;
+        this.stopGraces = stopGraces ?? StopGraces.Default;
         writer = new ConfigWriter(WriteConfig, error => platform.Post(() => LastError = ConfigWriteFailure(error)));
         Machine = platform.Machine();
         platform.MachineChanged += () => platform.Post(Tick);

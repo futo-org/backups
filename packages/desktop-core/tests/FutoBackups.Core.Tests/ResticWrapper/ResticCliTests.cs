@@ -57,6 +57,30 @@ public class ResticCliTests
     }
 
     [Fact]
+    public void StoppingOnStdinCloseAddsItsFlagAndMarksTheInvocation()
+    {
+        var invocation = ResticCli.Backup().GracefulStop().StopOnStdinClose().AddFile("/home/sam").ToInvocation();
+
+        Assert.Equal(["backup", "--json", "--graceful-stop", "--stop-on-stdin-close", "--", "/home/sam"], invocation.Arguments);
+        Assert.True(invocation.StopsOnStdinClose);
+    }
+
+    [Fact]
+    public void AStopOnSignalAloneLeavesStdinAlone()
+    {
+        var invocation = ResticCli.Backup().GracefulStop().ToInvocation();
+
+        Assert.Equal(["backup", "--json", "--graceful-stop"], invocation.Arguments);
+        Assert.False(invocation.StopsOnStdinClose);
+    }
+
+    [Fact]
+    public void OtherCommandsNeverStopThroughStdin() =>
+        Assert.All(
+            [ResticCli.Restore().ToInvocation(), ResticCli.Forget().Prune().ToInvocation(), ResticCli.KeyAdd().ToInvocation(), ResticCli.Stats().ToInvocation(), ResticCli.Snapshots().ToInvocation(), ResticCli.Backup().ToInvocation()],
+            invocation => Assert.False(invocation.StopsOnStdinClose));
+
+    [Fact]
     public void ForgetPutsEachKeepRuleBeforePrune()
     {
         var invocation = ResticCli.Forget().KeepLast(2).KeepWithinDaily("7d").Prune().ToInvocation();

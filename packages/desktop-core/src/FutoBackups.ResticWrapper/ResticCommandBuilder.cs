@@ -7,6 +7,10 @@ public sealed record ResticInvocation(IReadOnlyList<string> Arguments, IReadOnly
     public string? CurrentDirectory { get; init; }
 
     public bool RetainsStdout { get; init; } = true;
+
+    public bool StopsOnStdinClose { get; init; }
+
+    public CancellationToken Kill { get; init; }
 }
 
 public abstract class ResticCommandBuilder<TSelf>(params string[] command) where TSelf : ResticCommandBuilder<TSelf>
@@ -15,6 +19,7 @@ public abstract class ResticCommandBuilder<TSelf>(params string[] command) where
     private readonly List<string> positional = [];
     private readonly Dictionary<string, string> environment = [];
     private bool retainsStdout = true;
+    private bool stopsOnStdinClose;
 
     private TSelf Self => (TSelf)this;
 
@@ -48,7 +53,13 @@ public abstract class ResticCommandBuilder<TSelf>(params string[] command) where
             arguments.AddRange(positional);
         }
 
-        return new ResticInvocation(arguments, new Dictionary<string, string>(environment)) { RetainsStdout = retainsStdout };
+        return new ResticInvocation(arguments, new Dictionary<string, string>(environment)) { RetainsStdout = retainsStdout, StopsOnStdinClose = stopsOnStdinClose };
+    }
+
+    protected TSelf StopsThroughStdin()
+    {
+        stopsOnStdinClose = true;
+        return Self;
     }
 
     protected TSelf Flag(string name, params IEnumerable<string> values)

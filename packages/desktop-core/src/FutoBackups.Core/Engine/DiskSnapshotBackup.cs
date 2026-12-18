@@ -245,7 +245,10 @@ internal sealed class DiskSnapshotRestic(
                 {
                     cleaningUp = true;
                     onCleanupStarted();
-                }),
+                })
+            {
+                Kill = invocation.Kill,
+            },
             cancellation);
         if (cancellation.IsCancellationRequested && run.ExitCode is not (ResticExitCode.Success or ResticExitCode.CouldNotReadSource))
         {

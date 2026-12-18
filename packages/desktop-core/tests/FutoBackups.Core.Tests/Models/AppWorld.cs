@@ -122,15 +122,21 @@ internal sealed class FakeEngine : IBackupEngine
 
     public Func<bool>? Interrupted { get; private set; }
 
+    public CancellationToken Kill { get; private set; }
+
     public Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default) =>
         BackupAsync(config, onActivity, support, null, cancellation);
 
-    public Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation)
+    public Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation) =>
+        BackupAsync(config, onActivity, support, isInterrupted, cancellation, default);
+
+    public Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation, CancellationToken kill)
     {
         BackedUp.Add(config);
         Reporting = onActivity;
         Support = support;
         Interrupted = isInterrupted;
+        Kill = kill;
         support?.Add("stdout", "backup", @"open C:\Users\test\Documents\taxes.pdf");
         return Backup(cancellation);
     }
@@ -535,11 +541,12 @@ internal sealed class AppWorld
 
     public string ConfigFile => Path.Combine(directory, "config.json");
 
-    public AppModel Model(string? missingHelper = null, IReadOnlyList<TimeSpan>? retryDelays = null) => new(missingHelper is null ? Engine : null, Account, new ConfigStore(ConfigFile), new LocalFiles(ConfigFile, Path.Combine(directory, "Cache")), Platform, missingHelper, retryDelays);
+    public AppModel Model(string? missingHelper = null, IReadOnlyList<TimeSpan>? retryDelays = null, StopGraces? stopGraces = null) =>
+        new(missingHelper is null ? Engine : null, Account, new ConfigStore(ConfigFile), new LocalFiles(ConfigFile, Path.Combine(directory, "Cache")), Platform, missingHelper, retryDelays, stopGraces);
 
-    public async Task<AppModel> SignedInAsync(IReadOnlyList<TimeSpan>? retryDelays = null)
+    public async Task<AppModel> SignedInAsync(IReadOnlyList<TimeSpan>? retryDelays = null, StopGraces? stopGraces = null)
     {
-        var model = Model(retryDelays: retryDelays);
+        var model = Model(retryDelays: retryDelays, stopGraces: stopGraces);
         await model.StartAsync();
         await model.FlushConfigAsync();
         Assert.True(model.SignedIn);
