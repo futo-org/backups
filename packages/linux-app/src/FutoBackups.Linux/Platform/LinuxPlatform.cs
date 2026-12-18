@@ -5,7 +5,6 @@ using FutoBackups.Core.Models;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Support;
 using FutoBackups.Linux.Binding;
-using FutoBackups.Linux.Platform.DBus;
 using FutoBackups.Linux.Platform.Helper;
 
 using Tmds.DBus.Protocol;
@@ -17,26 +16,13 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
     public const string FailureNotificationId = "backup-failed";
     public const uint OwnerReturnMs = 3000;
 
-    private static readonly TimeSpan UsbPollInterval = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan StartupProbeLimit = TimeSpan.FromSeconds(3);
-
     private readonly SynchronizationContext main;
     private readonly Adw.Application application;
     private readonly WindowHost host;
-    private readonly Func<string> keepAwakeReason;
     private readonly AutostartEntry autostart;
     private readonly string appState;
-    private readonly MachineProbe probe;
-    private readonly SleepInhibitor inhibitor;
-    private readonly SnapshotHelper helper;
-    private readonly List<IDisposable> watches = [];
-    private readonly UsbWatch usbWatch;
+    private readonly MachineHost machine;
     private readonly Gio.ListModel? monitors;
-    private readonly CoalescedRead<MachineSnapshot> refresher;
-    private MachineSnapshot snapshot;
-    private MachineState state;
-    private long appliedRead;
-    private bool reportsMachineChanges;
     private bool disposed;
 
     public LinuxPlatform(SynchronizationContext main, Adw.Application application, WindowHost host, Func<string> keepAwakeReason, XdgDirectories directories, DBusConnection system, DBusConnection session)
@@ -44,27 +30,19 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
         this.main = main;
         this.application = application;
         this.host = host;
-        this.keepAwakeReason = keepAwakeReason;
         Home = directories.Home;
         appState = directories.AppState;
         autostart = new AutostartEntry(directories.Autostart, LinuxApp.Id, Environment.ProcessPath ?? "futo-backups");
-        probe = new MachineProbe(new UPower(system), new NetworkManager(system));
-        inhibitor = new SleepInhibitor(new Logind(system), new PowerManagement(session), new GnomeSession(session, LinuxApp.Id));
-        helper = new SnapshotHelper(system);
+        var helper = new SnapshotHelper(system);
         Diagnostics = new LinuxDiagnosticReport(helper, Log.Recent);
         OwnerHelper = helper.ConfirmOwnerAsync;
-        ComputerName = Bounded(() => new Hostname1(system).ComputerNameAsync(), Environment.MachineName);
-        refresher = new CoalescedRead<MachineSnapshot>(ReadAsync, Publish);
-        snapshot = ReadMachineAtStartup();
         monitors = Gdk.Display.GetDefault()?.GetMonitors();
-        state = Compose();
+        machine = new MachineHost(system, session, LinuxApp.Id, keepAwakeReason, HasExternalDisplay, Post,
+            task => _ = Guard.Task(task), TimeProvider.System);
         if (monitors is not null)
         {
             monitors.OnItemsChanged += MonitorsChanged;
         }
-
-        usbWatch = new UsbWatch(TimeProvider.System, UsbPollInterval, PollUsb);
-        _ = Guard.Task(WatchAsync(system));
     }
 
     public IDiagnosticReport Diagnostics { get; internal set; }
@@ -75,7 +53,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
 
     public IReadOnlyList<string> MandatoryExcludedPaths(IReadOnlyList<string> folders) => StateFolderExclusions.Paths(appState, folders);
 
-    public string ComputerName { get; }
+    public string ComputerName => machine.ComputerName;
 
     public string Home { get; }
 
@@ -94,11 +72,15 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
 
     public Func<Task<bool>>? AskToRevealWithoutOwnerCheck { get; set; }
 
-    public event Action? MachineChanged;
+    public event Action? MachineChanged
+    {
+        add => machine.MachineChanged += value;
+        remove => machine.MachineChanged -= value;
+    }
 
     public LinkLaunches Launches { get; } = new();
 
-    public bool WatchesUsbDevices => usbWatch.IsWatching;
+    public bool WatchesUsbDevices => machine.WatchesUsbDevices;
 
     public bool LaunchAtLogin
     {
@@ -118,11 +100,11 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
 
     public void Post(Action action) => main.Post(_ => action(), null);
 
-    public void StartReportingMachineChanges() => reportsMachineChanges = true;
+    public void StartReportingMachineChanges() => machine.StartReportingMachineChanges();
 
     public Task<bool> OpenAsync(Uri url) => Launches.OpenAsync(url, Open);
 
-    public IDisposable WatchUsbDevices() => usbWatch.Hold();
+    public IDisposable WatchUsbDevices() => machine.WatchUsbDevices();
 
     public void ShowFailureNotification(FailureNotice notice)
     {
@@ -138,52 +120,20 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
     public Task<OwnerCheck> ConfirmOwnerAsync(string message) =>
         OwnerConfirmation.CheckAsync(OwnerHelper, message, BackAtWindowAsync, AskOnMainAsync);
 
-    public void RefreshForSchedule() => Request(wake: true);
+    public void RefreshForSchedule() => machine.RefreshForSchedule();
 
-    public MachineState Machine()
-    {
-        if (!disposed)
-        {
-            snapshot = probe.Recheck(snapshot);
-            state = Compose();
-        }
+    public MachineState Machine() => machine.Machine();
 
-        return state;
-    }
-
-    public IDisposable KeepAwake() => inhibitor.Inhibit(Core.Strings.Text.CommonAppName, keepAwakeReason());
+    public IDisposable KeepAwake() => machine.KeepAwake();
 
     public void Dispose()
     {
         if (disposed) return;
         disposed = true;
-        usbWatch.Dispose();
+        machine.Dispose();
         if (monitors is not null)
         {
             monitors.OnItemsChanged -= MonitorsChanged;
-        }
-
-        lock (watches)
-        {
-            foreach (var watch in watches)
-            {
-                watch.Dispose();
-            }
-
-            watches.Clear();
-        }
-    }
-
-    private static T Bounded<T>(Func<Task<T>> read, T fallback)
-    {
-        var task = Task.Run(read);
-        try
-        {
-            return task.Wait(StartupProbeLimit) ? task.Result : fallback;
-        }
-        catch (AggregateException)
-        {
-            return fallback;
         }
     }
 
@@ -213,134 +163,17 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
         return answered.Task;
     }
 
-    private MachineSnapshot ReadMachineAtStartup()
+    private void MonitorsChanged(Gio.ListModel sender, Gio.ListModel.ItemsChangedSignalArgs args) => machine.ExternalDisplayChanged();
+
+    private bool HasExternalDisplay()
     {
-        try
-        {
-            return probe.ReadWithin(StartupProbeLimit);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            return new MachineSnapshot(true, false, []);
-        }
-    }
-
-    private async Task WatchAsync(DBusConnection system)
-    {
-        var logind = new Logind(system);
-        await Watch(() => logind.WatchWakeAsync(Woke)).ConfigureAwait(false);
-        await Watch(() => new UPower(system).WatchAsync(Refresh)).ConfigureAwait(false);
-        await Watch(() => new NetworkManager(system).WatchAsync(Refresh)).ConfigureAwait(false);
-    }
-
-    private async Task Watch(Func<ValueTask<IDisposable>> start)
-    {
-        try
-        {
-            var watch = await start().ConfigureAwait(false);
-            lock (watches)
-            {
-                if (disposed)
-                {
-                    watch.Dispose();
-                    return;
-                }
-
-                watches.Add(watch);
-            }
-        }
-        catch (DBusExceptionBase)
-        {
-        }
-    }
-
-    private void Woke() => Request(wake: true);
-
-    private void Refresh() => Request(wake: false);
-
-    private void Request(bool wake)
-    {
-        if (disposed) return;
-        if (refresher.Request(wake) is { } reading)
-        {
-            _ = Guard.Task(reading);
-        }
-    }
-
-    private void Publish(long read, MachineSnapshot? next, bool wake) => Post(() =>
-    {
-        if (disposed) return;
-        var changed = false;
-        if (read > appliedRead)
-        {
-            appliedRead = read;
-            changed = Update(next);
-        }
-
-        if (!changed && wake)
-        {
-            ReportMachineChanged();
-        }
-    });
-
-    private async Task<MachineSnapshot?> ReadAsync()
-    {
-        try
-        {
-            return await probe.ReadAsync().ConfigureAwait(false);
-        }
-        catch (Exception error) when (error is DBusExceptionBase or IOException or UnauthorizedAccessException or ObjectDisposedException)
-        {
-            return null;
-        }
-    }
-
-    private void PollUsb()
-    {
-        try
-        {
-            if (!UsbDevices.Scan().SequenceEqual(snapshot.UsbDevices))
-            {
-                Refresh();
-            }
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-        }
-    }
-
-    private void MonitorsChanged(Gio.ListModel sender, Gio.ListModel.ItemsChangedSignalArgs args) => Update(snapshot);
-
-    private bool Update(MachineSnapshot? next)
-    {
-        if (disposed) return false;
-        snapshot = next ?? snapshot;
-        var composed = Compose();
-        if (composed.Equals(state)) return false;
-        state = composed;
-        ReportMachineChanged();
-        return true;
-    }
-
-    private void ReportMachineChanged()
-    {
-        if (reportsMachineChanges)
-        {
-            MachineChanged?.Invoke();
-        }
-    }
-
-    private MachineState Compose() => MachineStates.From(snapshot, Connectors());
-
-    private List<string?> Connectors()
-    {
-        var connectors = new List<string?>();
-        if (monitors is null) return connectors;
+        if (monitors is null) return false;
+        var hasExternalDisplay = false;
         for (uint index = 0; index < monitors.GetNItems(); index++)
         {
-            connectors.Add((monitors.GetObject(index) as Gdk.Monitor)?.GetConnector());
+            hasExternalDisplay |= MachineStates.IsExternalDisplay((monitors.GetObject(index) as Gdk.Monitor)?.GetConnector());
         }
 
-        return connectors;
+        return hasExternalDisplay;
     }
 }

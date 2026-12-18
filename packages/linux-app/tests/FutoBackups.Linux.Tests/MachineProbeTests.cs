@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 using FutoBackups.Linux.Platform;
 using FutoBackups.Linux.Platform.DBus;
 
@@ -207,15 +209,17 @@ public sealed class MachineProbeTests
         Assert.Empty((await probe.ReadAsync()).UsbDevices);
     }
 
-    private sealed class FakeProperties(string path, string @interface, Dictionary<string, object> values) : IPathMethodHandler
+    internal sealed class FakeProperties(string path, string @interface, ConcurrentDictionary<string, object> values,
+        Func<Task>? beforeReply) : IPathMethodHandler
     {
         public string Path => path;
 
         public bool HandlesChildPaths => false;
 
-        public static Task ServeAsync(DBusConnection connection, string name, string path, string @interface, Dictionary<string, object> values) => Task.Run(async () =>
+        public static Task ServeAsync(DBusConnection connection, string name, string path, string @interface,
+            ConcurrentDictionary<string, object> values, Func<Task>? beforeReply = null) => Task.Run(async () =>
         {
-            connection.AddMethodHandler(new FakeProperties(path, @interface, values));
+            connection.AddMethodHandler(new FakeProperties(path, @interface, values, beforeReply));
             await connection.RequestNameAsync(name, RequestNameOptions.Default).ConfigureAwait(false);
         });
 
@@ -242,6 +246,16 @@ public sealed class MachineProbeTests
                 return ValueTask.CompletedTask;
             }
 
+            return ReplyAsync(context, value);
+        }
+
+        private async ValueTask ReplyAsync(MethodContext context, object value)
+        {
+            if (beforeReply is not null)
+            {
+                await beforeReply().ConfigureAwait(false);
+            }
+
             using var writer = context.CreateReplyWriter("v");
             if (value is bool flag)
             {
@@ -253,7 +267,6 @@ public sealed class MachineProbeTests
             }
 
             context.Reply(writer.CreateMessage());
-            return ValueTask.CompletedTask;
         }
     }
 
