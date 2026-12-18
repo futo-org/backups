@@ -26,6 +26,16 @@
     </defaults>
   </action>
 
+  <action id="org.futo.backups.recent-log">
+    <description>Read FUTO Backups helper diagnostics for your user</description>
+    <message>Authentication is required to read FUTO Backups helper diagnostics</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+
   <action id="org.futo.backups.clean-up">
     <description>Remove disk snapshots FUTO Backups left behind</description>
     <message>Authentication is required to remove disk snapshots FUTO Backups left behind</message>

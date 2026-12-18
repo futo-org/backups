@@ -56,6 +56,7 @@ public sealed partial class FakeSnapshotHelper : IPathMethodHandler
     public IReadOnlyList<FolderProbe> ProbeRows { get; init; } = [];
 
     public string? ProbeError { get; init; }
+    public string[] RecentLog { get; init; } = [];
 
     public int BusyProbes { get; init; }
 
@@ -201,6 +202,7 @@ public sealed partial class FakeSnapshotHelper : IPathMethodHandler
                 context.ReplyError(SnapshotHelper.BusyError, "busy in the fake");
                 break;
             case "Probe":
+            case "ProbeDiagnostics":
                 {
                     var reader = request.GetBodyReader();
                     ProbeMessage = (request.SignatureAsString, request.UnixFdCount);
@@ -220,6 +222,9 @@ public sealed partial class FakeSnapshotHelper : IPathMethodHandler
                     break;
                 }
 
+            case "RecentLog":
+                Reply(context, "as", (ref MessageWriter writer) => writer.WriteArray(RecentLog));
+                break;
             case "StartBackup":
                 StartBackup(context);
                 break;

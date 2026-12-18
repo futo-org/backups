@@ -260,13 +260,16 @@ public sealed class LinuxApp : IDisposable
         AppIcons.Register();
         contrast = TextContrast.Raise();
         platform = new LinuxPlatform(main, application, host, () => services?.Status.StatusTitle ?? Text.CommonAppName, directories, DBusConnection.System, DBusConnection.Session);
+        Log.Record("FUTO Backups started");
         LinuxSecretStore? secrets = null;
         AppModel model;
         DiskSnapshotSources disks;
         if (mock)
         {
+            var sessionHelper = Environment.GetEnvironmentVariable(MockHelperBusVariable) == "session";
+            platform.Diagnostics = new LinuxDiagnosticReport(sessionHelper ? new SnapshotHelper(DBusConnection.Session) : null, Log.Recent);
             var mockDisks = new MockDiskSnapshots(platform.Home);
-            disks = Environment.GetEnvironmentVariable(MockHelperBusVariable) == "session"
+            disks = sessionHelper
                 ? Composition.DiskSnapshots(DBusConnection.Session)
                 : new DiskSnapshotSources(mockDisks, mockDisks);
             model = MockServices.Model(platform, usePlatformInteractions: true, mounts: disks.Mounts);
@@ -280,6 +283,11 @@ public sealed class LinuxApp : IDisposable
         Guard.Attach(model, main);
         var known = LinuxKnownFolders.Load(directories);
         services = AppServices.Create(model, platform, application, host, known, secrets?.Storage ?? SecretStorage.Keyring, tag => window?.RevealPage(tag), RequestQuit, () => StartAsync(model, secrets), UpdateFeed.Configured(mock, MockServices.Folder), disks, autostart);
+        if (mock)
+        {
+            services.ReportClipboard = new MockReportClipboard();
+        }
+
         platform.Open = services.Browser.LaunchAsync;
         services.Dialogs.ShowAbout = ShowAbout;
         services.Dialogs.ShowExclusions = () => ExclusionListDialog.ShowAsync(services);

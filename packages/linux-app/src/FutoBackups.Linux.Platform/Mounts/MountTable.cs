@@ -15,6 +15,8 @@ public sealed record MountEntry(int Id, int ParentId, string MountPoint, string 
     public MountKind Kind => MountTable.KindOf(Filesystem);
 }
 
+internal sealed record MountDetails(MountEntry Entry, string Source, string MountOptions, string SuperOptions);
+
 public static class MountTable
 {
     private static readonly HashSet<string> NetworkFilesystems = new(StringComparer.Ordinal)
@@ -35,10 +37,20 @@ public static class MountTable
         return Parse(Encoding.UTF8.GetBytes(mountInfo));
     }
 
-    public static IReadOnlyList<MountEntry> Parse(byte[] mountInfo)
+    public static IReadOnlyList<MountEntry> Parse(byte[] mountInfo) =>
+        Read(mountInfo, static (entry, _, _) => entry);
+
+    internal static IReadOnlyList<MountDetails> ParseDetails(byte[] mountInfo) =>
+        Read(mountInfo, static (entry, fields, separator) => new MountDetails(entry,
+            Field(fields, separator + 2), Field(fields, 5), Field(fields, separator + 3)));
+
+    private static string Field(List<byte[]> fields, int index) =>
+        index < fields.Count ? Unescape(fields[index]) ?? string.Empty : string.Empty;
+
+    private static List<T> Read<T>(byte[] mountInfo, Func<MountEntry, List<byte[]>, int, T> create)
     {
         ArgumentNullException.ThrowIfNull(mountInfo);
-        var entries = new List<MountEntry>();
+        var entries = new List<T>();
         foreach (var line in Split(mountInfo, (byte)'\n'))
         {
             var fields = Split(line, (byte)' ');
@@ -47,7 +59,7 @@ public static class MountTable
             if (!int.TryParse(Encoding.ASCII.GetString(fields[0]), NumberStyles.None, CultureInfo.InvariantCulture, out var id)
                 || !int.TryParse(Encoding.ASCII.GetString(fields[1]), NumberStyles.None, CultureInfo.InvariantCulture, out var parent)) continue;
             if (Unescape(fields[4]) is not { } mountPoint || Unescape(fields[separator + 1]) is not { } filesystem) continue;
-            entries.Add(new MountEntry(id, parent, mountPoint, filesystem));
+            entries.Add(create(new MountEntry(id, parent, mountPoint, filesystem), fields, separator));
         }
 
         return entries;

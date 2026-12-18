@@ -26,12 +26,15 @@ public sealed partial class PathRedactor(byte[]? key = null)
     [GeneratedRegex(@"://[^/\s@]+@")]
     private static partial Regex CredentialUrl();
 
+    public string OpaquePlaceholder(string path) => $"<path:{Digest(path)}>";
+
     public string Placeholder(string path)
     {
-        var digest = Convert.ToHexStringLower(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(path)))[..12];
         var extension = Path.GetExtension(path.TrimEnd('"', '\'', '/', '\\'));
-        return $"<path:{digest}{(extension.Length <= MaxExtensionLength ? extension : string.Empty)}>";
+        return $"<path:{Digest(path)}{(extension.Length <= MaxExtensionLength ? extension : string.Empty)}>";
     }
+
+    private string Digest(string path) => Convert.ToHexStringLower(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(path)))[..12];
 
     public string RedactText(string text) => EmbeddedPath().Replace(text, match => Placeholder(match.Value));
 

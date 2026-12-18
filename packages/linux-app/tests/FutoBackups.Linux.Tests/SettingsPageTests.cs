@@ -39,6 +39,24 @@ public sealed class SettingsPageTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task TheDiagnosticReportRowHasNamedCopyAndSaveActions()
+    {
+        var path = Path.Combine(directory, "report.txt");
+        var export = new ReportExports { SelectedFile = path };
+        var actions = DiagnosticsGroup.ReportButtons(export.ViewModel());
+
+        Assert.Equal([Text.SettingsDiagnosticReportCopyAccessible, Text.SettingsDiagnosticReportSaveAccessible],
+            actions.Select(action => action.AccessibleName));
+        Assert.Equal([Text.SettingsDiagnosticReportCopy, Text.SettingsDiagnosticReportSave], actions.Select(action => action.Label));
+
+        await actions[0].Command.ExecuteAsync(null);
+        await actions[1].Command.ExecuteAsync(null);
+
+        Assert.Equal(ReportExports.Report, export.Copied);
+        Assert.Equal(ReportExports.Report, await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task EnterAndLeavingTheEntryCommitAnEditOnce()
     {
         var written = new List<string>();

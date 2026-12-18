@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::os::fd::{AsFd, OwnedFd as StdOwnedFd};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -179,13 +179,54 @@ impl Drop for Registration {
     }
 }
 
+const ACTION_RECENT_LOG: &str = "org.futo.backups.recent-log";
+const RECENT_LOG_USER_CAPACITY: usize = 500;
+const RECENT_LOG_SERVICE_CAPACITY: usize = 32;
+
+#[derive(Default)]
+struct RecentLog(Mutex<RecentLogLines>);
+
+#[derive(Default)]
+struct RecentLogLines {
+    sequence: u64,
+    users: HashMap<u32, VecDeque<(u64, String)>>,
+    service: VecDeque<(u64, String)>,
+}
+
+impl RecentLog {
+    fn record(&self, uid: Option<u32>, message: String) {
+        let mut lines = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let RecentLogLines { sequence, users, service } = &mut *lines;
+        let (entries, capacity) = match uid {
+            Some(uid) => (users.entry(uid).or_default(), RECENT_LOG_USER_CAPACITY),
+            None => (service, RECENT_LOG_SERVICE_CAPACITY),
+        };
+        for line in message.lines() {
+            if entries.len() == capacity {
+                entries.pop_front();
+            }
+            entries.push_back((*sequence, line.chars().take(4096).collect()));
+            *sequence += 1;
+        }
+    }
+
+    fn for_user(&self, uid: u32) -> Vec<String> {
+        let lines = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut entries: Vec<_> = lines.service.iter().chain(lines.users.get(&uid).into_iter().flatten()).collect();
+        entries.sort_unstable_by_key(|(sequence, _)| *sequence);
+        entries.into_iter().map(|(_, line)| line.clone()).collect()
+    }
+}
+
 pub struct State {
+    recent_log: RecentLog,
     engine: Arc<Engine>,
     slots: Slots,
     next_job: AtomicU64,
     busy: AtomicUsize,
     last_activity: Mutex<tokio::time::Instant>,
     folder_readers: Arc<Mutex<HashSet<u32>>>,
+    diagnostic_readers: Arc<Mutex<HashSet<u32>>>,
     #[cfg(test)]
     folder_caller_uids: Mutex<HashMap<OwnedUniqueName, u32>>,
 }
@@ -225,6 +266,13 @@ impl Drop for FolderSlot {
 }
 
 impl FolderSlot {
+    fn reserve(readers: &Arc<Mutex<HashSet<u32>>>, uid: u32) -> Result<Self, HelperError> {
+        if !readers.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(uid) {
+            return Err(HelperError::Busy("a folder request is already running for this user".into()));
+        }
+        Ok(Self { readers: readers.clone(), uid })
+    }
+
     async fn run<T: Send + 'static>(
         self,
         deadline: Instant,
@@ -320,24 +368,21 @@ impl Drop for Busy<'_> {
 impl State {
     pub fn new(engine: Engine) -> Arc<State> {
         Arc::new(State {
+            recent_log: RecentLog::default(),
             engine: Arc::new(engine),
             slots: Slots::default(),
             next_job: AtomicU64::new(1),
             busy: AtomicUsize::new(0),
             last_activity: Mutex::new(tokio::time::Instant::now()),
             folder_readers: Arc::default(),
+            diagnostic_readers: Arc::default(),
             #[cfg(test)]
             folder_caller_uids: Mutex::default(),
         })
     }
 
     fn folder_slot(&self, caller: &Caller) -> Result<FolderSlot, HelperError> {
-        let uid = caller.uid;
-        let mut readers = self.folder_readers.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !readers.insert(uid) {
-            return Err(HelperError::Busy("a folder request is already running for this user".into()));
-        }
-        Ok(FolderSlot { readers: self.folder_readers.clone(), uid })
+        FolderSlot::reserve(&self.folder_readers, caller.uid)
     }
 
     async fn folder_caller(
@@ -439,6 +484,43 @@ pub struct Helper {
     state: Arc<State>,
 }
 
+impl Helper {
+    async fn probe_folders(
+        &self,
+        header: Header<'_>,
+        connection: &Connection,
+        folders_channel: Fd<'_>,
+        readers: &Arc<Mutex<HashSet<u32>>>,
+    ) -> Result<Vec<ProbeFolder>, HelperError> {
+        let started = Instant::now();
+        let _busy = self.state.busy();
+        let deadline = started + folder_channel::READ_LIMIT;
+        let caller = self.state.folder_caller(connection, &header, deadline).await?;
+        let slot = FolderSlot::reserve(readers, caller.uid)?;
+        if let Some(problem) = self.state.engine.snapshots_off() {
+            return Err(HelperError::Unsupported(problem.into()));
+        }
+        let frame = slot.read(&folders_channel, true, deadline).await?;
+        let slot = frame.take_slot().expect("the frame still holds its folder slot");
+        let (folders, _) = frame.finish(std::convert::identity).await?;
+        let engine = self.state.engine.clone();
+        let uid = caller.uid;
+        let rows = slot
+            .run(started + FOLDER_PREPARATION_LIMIT, preparation_timeout, move || {
+                let credentials = if caller.uid == 0 { None } else { Some(credentials(&caller)?) };
+                let rows = engine.probe(&folders, credentials);
+                Ok(wire::probe_folders(&rows, folders.len()))
+            })
+            .await?
+            .finish(std::convert::identity)
+            .await?;
+        if !rows.is_empty() {
+            self.state.recent_log.record(Some(uid), format!("probe completed for {} folders", rows.len()));
+        }
+        Ok(rows)
+    }
+}
+
 #[interface(name = "org.futo.Backups.Helper1")]
 impl Helper {
     #[zbus(property)]
@@ -451,32 +533,42 @@ impl Helper {
         PROTOCOL
     }
 
+    async fn recent_log(
+        &self,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &Connection,
+    ) -> Result<Vec<String>, HelperError> {
+        let _busy = self.state.busy();
+        let started = Instant::now();
+        let caller = tokio::time::timeout(FOLDER_PREPARATION_LIMIT, caller(connection, &header))
+            .await
+            .map_err(|_| HelperError::Failed("the caller lookup did not answer in time".into()))??;
+        let deadline = started + if caller.interactive { SNAPSHOT_PROMPT_LIMIT } else { FOLDER_PREPARATION_LIMIT };
+        tokio::time::timeout_at(
+            deadline.into(),
+            require(connection, &caller, ACTION_RECENT_LOG, caller.interactive, HashMap::new()),
+        )
+        .await
+        .map_err(|_| HelperError::Failed("the authorization did not answer in time".into()))??;
+        Ok(self.state.recent_log.for_user(caller.uid))
+    }
+
     async fn probe(
         &self,
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] connection: &Connection,
         folders_channel: Fd<'_>,
     ) -> Result<Vec<ProbeFolder>, HelperError> {
-        let started = Instant::now();
-        let _busy = self.state.busy();
-        let deadline = started + folder_channel::READ_LIMIT;
-        let caller = self.state.folder_caller(connection, &header, deadline).await?;
-        let slot = self.state.folder_slot(&caller)?;
-        if let Some(problem) = self.state.engine.snapshots_off() {
-            return Err(HelperError::Unsupported(problem.into()));
-        }
-        let frame = slot.read(&folders_channel, true, deadline).await?;
-        let slot = frame.take_slot().expect("the frame still holds its folder slot");
-        let (folders, _) = frame.finish(std::convert::identity).await?;
-        let engine = self.state.engine.clone();
-        slot.run(started + FOLDER_PREPARATION_LIMIT, preparation_timeout, move || {
-            let credentials = if caller.uid == 0 { None } else { Some(credentials(&caller)?) };
-            let rows = engine.probe(&folders, credentials);
-            Ok(wire::probe_folders(&rows, folders.len()))
-        })
-        .await?
-        .finish(std::convert::identity)
-        .await
+        self.probe_folders(header, connection, folders_channel, &self.state.folder_readers).await
+    }
+
+    async fn probe_diagnostics(
+        &self,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &Connection,
+        folders_channel: Fd<'_>,
+    ) -> Result<Vec<ProbeFolder>, HelperError> {
+        self.probe_folders(header, connection, folders_channel, &self.state.diagnostic_readers).await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -567,17 +659,20 @@ impl Helper {
             Ok(launched) => launched,
             Err(error) => {
                 eprintln!("backup for uid {uid} not started: {error}");
+                self.state.recent_log.record(Some(uid), "backup could not start".into());
                 registration.remove().await;
                 return Err(error);
             }
         };
-        eprintln!(
+        let message = format!(
             "backup {} for uid {} started as {} (restic pid {})",
             launched.job().id,
             uid,
             path.as_str(),
             launched.job().pid
         );
+        eprintln!("{message}");
+        self.state.recent_log.record(Some(uid), message);
         slot.commit(launched.job().id.clone(), client.clone());
         registration.commit();
         tokio::spawn(run_job(self.state.clone(), connection.clone(), path.clone(), client, launched, cancel));
@@ -720,12 +815,15 @@ async fn run_job(
     let exit_code = match status {
         Ok(Ok(status)) => namespace::exit_code(&status),
         Ok(Err(error)) => {
-            eprintln!("backup {}: waiting for restic failed: {error}", job.id);
+            let message = format!("backup {}: waiting for restic failed: {error}", job.id);
+            eprintln!("{message}");
+            state.recent_log.record(Some(job.uid), message);
             -1
         }
         Err(_) => -1,
     };
 
+    state.recent_log.record(Some(job.uid), format!("backup {} exited with code {exit_code}", job.id));
     let folders = wire::finished_folders(&job.rows);
     let engine = state.engine.clone();
     let job_id = job.id.clone();
@@ -735,6 +833,7 @@ async fn run_job(
         Ok(cleaned) => {
             for problem in cleaned.problems {
                 eprintln!("backup {job_id}: {problem}");
+                state.recent_log.record(Some(uid), format!("backup {job_id}: {problem}"));
             }
             cleaned.pending
         }
@@ -911,6 +1010,7 @@ async fn serve_until_stopped(
                 }
                 () = &mut finish => {
                     if state.stop_if_idle() {
+                        state.recent_log.record(None, "exiting after idle timeout".into());
                         break;
                     }
                     continue;
@@ -940,6 +1040,7 @@ pub async fn serve(engine: Engine) -> zbus::Result<()> {
     let bus = fdo::DBusProxy::new(&connection).await?;
     let changes = bus.receive_name_owner_changed().await?;
     let mut watcher = tokio::spawn(watch_clients(state.clone(), changes));
+    state.recent_log.record(None, format!("serving {BUS_NAME}, version {VERSION}, protocol {PROTOCOL}"));
     connection.request_name(BUS_NAME).await?;
     eprintln!("serving {BUS_NAME}");
     if let Some(missing) = crate::kernel::missing() {

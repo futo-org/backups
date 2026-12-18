@@ -404,6 +404,7 @@ internal sealed class FakePlatform : IPlatform
     public string Home { get; set; } = @"C:\Users\test";
 
     public string AppVersion => "0.0.0";
+    public IDiagnosticReport? Diagnostics { get; set; }
 
     public bool AllowsServerSelection { get; set; } = true;
 

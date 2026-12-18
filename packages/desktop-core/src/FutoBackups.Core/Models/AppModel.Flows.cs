@@ -35,6 +35,8 @@ public sealed partial class AppModel
     private Task secretWrites = Task.CompletedTask;
     private Task localReset = Task.CompletedTask;
     private SupportLog? retryLog;
+    private readonly List<Task> finishingSupportLogs = [];
+    private readonly Dictionary<string, SupportLog> openSupportLogs = new(StringComparer.Ordinal);
 
     private enum UnlockKind
     {
@@ -902,6 +904,7 @@ public sealed partial class AppModel
         var snapshot = Config;
         var generation = sessionGeneration;
         Activity = ActivityPhase.Preparing;
+        var previousError = LastError;
         LastError = null;
         UpdateConfig(config => config with { ActiveRunStartedAt = DateTimeOffset.Now });
         if (scheduled)
@@ -909,10 +912,10 @@ public sealed partial class AppModel
             Report("Running schedule for 1 repositories", new() { ["lastRun"] = DateTimeOffset.Now, ["repositories"] = new[] { snapshot.RepositoryId } });
         }
 
-        StartOperation(cancellation => RunBackupAsync(engine, snapshot, generation, scheduled, cancellation));
+        StartOperation(cancellation => RunBackupAsync(engine, snapshot, generation, scheduled, previousError, cancellation));
     }
 
-    private async Task RunBackupAsync(IBackupEngine engine, AppConfig snapshot, int generation, bool scheduled, CancellationToken cancellation)
+    private async Task RunBackupAsync(IBackupEngine engine, AppConfig snapshot, int generation, bool scheduled, string? previousError, CancellationToken cancellation)
     {
         var started = DateTimeOffset.Now;
         var pending = Retry;
@@ -921,14 +924,15 @@ public sealed partial class AppModel
         retryLog = null;
         BackupRetry? retry = null;
         var keepsLog = false;
+        RunRecord? finalRun = null;
+        var logFinishing = false;
         var completed = false;
         var attempt = (pending?.Attempt ?? 0) + 1;
         try
         {
             RunRecord record;
-            try
+            using (snapshot.KeepsAwake ? platform.KeepAwake() : null)
             {
-                using var wakeLock = snapshot.KeepsAwake ? platform.KeepAwake() : null;
                 if (supportLog is null)
                 {
                     supportLog = await StartSupportLogAsync(snapshot, "backup", started, cancellation);
@@ -972,17 +976,12 @@ public sealed partial class AppModel
                     supportLog?.Add("meta", "backup", AttemptLine(attempt, record, retry));
                 }
             }
-            finally
-            {
-                if (supportLog is not null && !keepsLog)
-                {
-                    await supportLog.DisposeAsync();
-                }
-            }
 
+            finalRun = record;
             if (generation != sessionGeneration) return;
             if (shutDownInterrupted && record.Status is BackupStatus.Incomplete)
             {
+                await FinishLogAsync(record);
                 RecordInterruptedRun(record.StartedAt, record.FinishedAt, supportLog, record.SnapshotCleanupWarning);
                 return;
             }
@@ -990,14 +989,17 @@ public sealed partial class AppModel
             if (retry is not null && KeepsRetrying(snapshot))
             {
                 WaitToRetry(retry, keepsLog ? supportLog : null);
+                if (keepsLog) supportLog = null;
                 return;
             }
 
             if (pending is not null && record.Status == BackupStatus.Failed)
             {
                 record = record with { StartedAt = pending.Failure.StartedAt };
+                finalRun = record;
             }
 
+            await FinishLogAsync(record);
             UpdateConfig(config => config with { LastRun = record, ActiveRunStartedAt = null, Runs = RunHistory.Adding(config.Runs, BackupEntry(record, supportLog)) });
             if (record.Status is BackupStatus.Failed)
             {
@@ -1022,7 +1024,9 @@ public sealed partial class AppModel
 
             if (shutDownInterrupted)
             {
-                RecordInterruptedRun(started, DateTimeOffset.Now, supportLog, pending?.Failure.SnapshotCleanupWarning);
+                var interrupted = new RunRecord { StartedAt = started, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Incomplete, SnapshotCleanupWarning = pending?.Failure.SnapshotCleanupWarning };
+                await FinishLogAsync(interrupted);
+                RecordInterruptedRun(interrupted.StartedAt, interrupted.FinishedAt, supportLog, interrupted.SnapshotCleanupWarning);
                 return;
             }
 
@@ -1038,6 +1042,7 @@ public sealed partial class AppModel
                 Message = text,
                 SnapshotCleanupWarning = pending?.Failure.SnapshotCleanupWarning,
             };
+            await FinishLogAsync(failed);
             UpdateConfig(config => config with
             {
                 ActiveRunStartedAt = null,
@@ -1049,7 +1054,15 @@ public sealed partial class AppModel
         }
         finally
         {
-            FinishOperation();
+            try
+            {
+                await FinishLogAsync(finalRun);
+            }
+            finally
+            {
+                FinishOperation();
+            }
+
             if (scheduled)
             {
                 Report("Finished running schedule for 1 repositories", new() { ["lastFinished"] = DateTimeOffset.Now });
@@ -1059,6 +1072,13 @@ public sealed partial class AppModel
         if (completed)
         {
             await RefreshSnapshotsAsync();
+        }
+
+        Task FinishLogAsync(RunRecord? record)
+        {
+            if (logFinishing || supportLog is null) return Task.CompletedTask;
+            logFinishing = true;
+            return FinishSupportLogAsync(supportLog, snapshot, record, previousError);
         }
     }
 
@@ -1104,7 +1124,7 @@ public sealed partial class AppModel
         ShowCompletion(failure);
         if (log is not null)
         {
-            _ = log.DisposeAsync().AsTask();
+            _ = FinishSupportLogAsync(log, Config, failure, LastError);
         }
     }
 
@@ -1120,17 +1140,18 @@ public sealed partial class AppModel
 
     private async Task ForgetRetryAsync()
     {
+        var failure = Retry?.Failure;
         Retry = null;
-        await CloseRetryLogAsync();
+        await CloseRetryLogAsync(failure);
     }
 
-    private async Task CloseRetryLogAsync()
+    private async Task CloseRetryLogAsync(RunRecord? failure = null)
     {
         var log = retryLog;
         retryLog = null;
         if (log is not null)
         {
-            await log.DisposeAsync();
+            await FinishSupportLogAsync(log, Config, failure ?? Retry?.Failure, LastError);
         }
     }
 
@@ -1213,6 +1234,7 @@ public sealed partial class AppModel
         storedKeyChecks?.Cancel();
         await AbandonRetryAsync();
         await StopRunningWorkAsync();
+        await Task.WhenAll(finishingSupportLogs);
         try
         {
             await localReset;
@@ -1274,6 +1296,7 @@ public sealed partial class AppModel
         string? message = null;
         Exception? failure = null;
         BackupStatus status;
+        var previousError = LastError;
         try
         {
             supportLog = await StartSupportLogAsync(snapshot, "restore", started, cancellation);
@@ -1295,9 +1318,11 @@ public sealed partial class AppModel
             status = ErrorMessage.IsCancellation(error) ? BackupStatus.Cancelled : BackupStatus.Failed;
         }
 
+        var finished = DateTimeOffset.Now;
         if (supportLog is not null)
         {
-            await supportLog.DisposeAsync();
+            var record = new RunRecord { StartedAt = started, FinishedAt = finished, Status = status, Message = message };
+            await FinishSupportLogAsync(supportLog, snapshot, record, previousError);
         }
 
         if (failure is not null && generation == sessionGeneration && MayHaveEndedTheSession(failure))
@@ -1314,7 +1339,7 @@ public sealed partial class AppModel
                 LastError = message;
             }
 
-            UpdateConfig(config => config with { Runs = RunHistory.Adding(config.Runs, new RunEntry(RunKind.Restore, status, started, DateTimeOffset.Now, message, supportLog?.Path, supportLog?.Code)) });
+            UpdateConfig(config => config with { Runs = RunHistory.Adding(config.Runs, new RunEntry(RunKind.Restore, status, started, finished, message, supportLog?.Path, supportLog?.Code)) });
         }
 
         RestoreStartedAt = null;
@@ -1341,7 +1366,67 @@ public sealed partial class AppModel
         }
 
         var logPath = Path.Combine(files.SupportLogDirectory, $"{started.ToLocalTime():yyyyMMdd-HHmmss}-{jobName}-{jobId}.ndjson");
-        return new SupportLog(logPath, snapshot.SupportModeIncludesPaths == true ? null : new PathRedactor(), stream, () => DateTimeOffset.Now);
+        var log = new SupportLog(logPath, snapshot.SupportModeIncludesPaths == true ? null : new PathRedactor(), stream, () => DateTimeOffset.Now);
+        foreach (var closed in openSupportLogs.Where(entry => entry.Value.FileClosed.IsCompleted).Select(entry => entry.Key).ToArray())
+        {
+            openSupportLogs.Remove(closed);
+        }
+
+        openSupportLogs.Add(logPath, log);
+
+        return log;
+    }
+
+    public async Task<string> CollectDiagnosticReportAsync(CancellationToken cancellation = default)
+    {
+        if (platform.Diagnostics is not { } diagnostics) return string.Empty;
+        var snapshot = Config;
+        var redactor = snapshot.SupportModeIncludesPaths == true ? null : new PathRedactor();
+        var context = DiagnosticContextFor(snapshot, snapshot.LastRun, LastError, redactor);
+        var lines = await DiagnosticReport.CollectAsync(diagnostics, context, cancellation).ConfigureAwait(false);
+
+        return string.Join('\n', lines) + "\n";
+    }
+
+    public async Task WaitForSupportLogFileAsync(string path)
+    {
+        if (openSupportLogs.TryGetValue(path, out var log))
+        {
+            await log.FileClosed;
+            if (log.FileError is { } error) throw new IOException(error.Message, error);
+        }
+    }
+
+    private DiagnosticContext DiagnosticContextFor(AppConfig snapshot, RunRecord? run, string? lastError, PathRedactor? redactor) =>
+        new(platform.AppVersion, [.. snapshot.Folders], snapshot.UsesDiskSnapshots, snapshot.DiskSnapshotsNoticeAcknowledgedAt, run, lastError)
+        {
+            PathRedactor = redactor,
+        };
+
+    private Task FinishSupportLogAsync(SupportLog log, AppConfig snapshot, RunRecord? run, string? previousError)
+    {
+        if (platform.Diagnostics is not { } diagnostics) return log.DisposeAsync().AsTask();
+        var lastError = run is { Status: BackupStatus.Failed or BackupStatus.Incomplete or BackupStatus.Cancelled } ? run.Message ?? previousError : previousError;
+        var context = DiagnosticContextFor(snapshot, run, lastError, log.Redactor);
+        finishingSupportLogs.RemoveAll(task => task.IsCompleted);
+        finishingSupportLogs.Add(FinishInBackgroundAsync(log, diagnostics, context));
+        return Task.CompletedTask;
+    }
+
+    private async Task FinishInBackgroundAsync(SupportLog log, IDiagnosticReport diagnostics, DiagnosticContext context)
+    {
+        try
+        {
+            await using (log.ConfigureAwait(false))
+            {
+                var lines = await DiagnosticReport.CollectAsync(diagnostics, context, CancellationToken.None).ConfigureAwait(false);
+                log.AddDiagnostics(lines);
+            }
+        }
+        catch (Exception error)
+        {
+            ReportUnhandledError(error, "support log");
+        }
     }
 
     public Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(Snapshot snapshot, string path, CancellationToken cancellation)
@@ -1641,6 +1726,7 @@ public sealed partial class AppModel
         platform.WithdrawFailureNotifications();
         await StopRunningWorkAsync();
         await ForgetRetryAsync();
+        await Task.WhenAll(finishingSupportLogs);
         IAccountApi? api = null;
         if (signingOut && sessionToken is { } token)
         {

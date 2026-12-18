@@ -598,6 +598,17 @@
   <data name="SettingsDeleteMoreTitle" xml:space="preserve"><value>Delete more old snapshots?</value><comment>Title of a confirmation dialog. Question. A snapshot is one saved version of a backup.</comment></data>
   <data name="SettingsDeleteOldSnapshots" xml:space="preserve"><value>Delete old snapshots</value><comment>Title of a row in Settings. Verb phrase.</comment></data>
   <data name="SettingsDeleteOldSnapshotsButton" xml:space="preserve"><value>Delete Old Snapshots</value><comment>Button in a confirmation dialog that applies the retention rule. Verb.</comment></data>
+  <data name="SettingsDiagnosticReport" xml:space="preserve"><value>Diagnostic report</value><comment>Linux</comment></data>
+  <data name="SettingsDiagnosticReportCopied" xml:space="preserve"><value>Diagnostic report copied</value><comment>Linux</comment></data>
+  <data name="SettingsDiagnosticReportCopy" xml:space="preserve"><value>Copy</value><comment>Linux</comment></data>
+  <data name="SettingsDiagnosticReportCopyAccessible" xml:space="preserve"><value>Copy diagnostic report</value><comment>Linux</comment></data>
+  <data name="SettingsDiagnosticReportCopyError" xml:space="preserve"><value>Could not copy the diagnostic report.</value><comment>Linux</comment></data>
+  <data name="SettingsDiagnosticReportFileType" xml:space="preserve"><value>Text document</value><comment>Linux</comment></data>
+  <data name="SettingsDiagnosticReportHint" xml:space="preserve"><value>Support mode sends it automatically when sharing logs with FUTO.</value><comment>Linux</comment></data>
+  <data name="SettingsDiagnosticReportSave" xml:space="preserve"><value>Save…</value><comment>Linux</comment></data>
+  <data name="SettingsDiagnosticReportSaveAccessible" xml:space="preserve"><value>Save diagnostic report</value><comment>Linux</comment></data>
+  <data name="SettingsDiagnosticReportSaveError" xml:space="preserve"><value>Could not save the diagnostic report.</value><comment>Linux</comment></data>
+  <data name="SettingsDiagnosticReportSaved" xml:space="preserve"><value>Diagnostic report saved</value><comment>Linux</comment></data>
   <data name="SettingsDiagnostics" xml:space="preserve"><value>Diagnostics</value><comment>Section heading.</comment></data>
   <data name="SettingsFilesReadAtOnce" xml:space="preserve"><value>Files read at once</value><comment>Title of the Settings row that sets how many files are read at the same time.</comment></data>
   <data name="SettingsFilesReadAtOnceHint" xml:space="preserve"><value>More is faster on fast disks; fewer keeps your PC more responsive.</value></data>

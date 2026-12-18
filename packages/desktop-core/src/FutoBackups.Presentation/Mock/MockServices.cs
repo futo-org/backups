@@ -80,6 +80,8 @@ internal sealed class MockPlatform(IPlatform platform, bool usePlatformInteracti
 
     public string AppVersion => platform.AppVersion;
 
+    public IDiagnosticReport? Diagnostics => platform.Diagnostics;
+
     public bool AllowsServerSelection => true;
 
     public bool LaunchAtLogin

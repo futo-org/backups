@@ -49,7 +49,7 @@ public static class DiskSnapshotsGroup
                 learnMore.SetTooltipText(null);
             }
 
-            A11y.Label(learnMore, Text.CommonLearnMore);
+            A11y.Rename(learnMore, Text.CommonLearnMore);
         });
         helper.AddSuffix(learnMore);
         bindings.On(status, [nameof(DiskSnapshotStatus.ShowsHelperProblem), nameof(DiskSnapshotStatus.HelperProblem)], () =>
