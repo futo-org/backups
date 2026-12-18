@@ -54,6 +54,7 @@ public sealed class OverviewPage : IPage
         column.SetMarginEnd(12);
         column.Append(MissingOnService());
         column.Append(MissingKey());
+        column.Append(OtherDestinationOffer());
         column.Append(StatusCard());
         column.Append(SpeedCard());
         column.Append(Tiles());
@@ -187,6 +188,73 @@ public sealed class OverviewPage : IPage
         return list;
     }
 
+    private Gtk.Box OtherDestinationOffer()
+    {
+        var title = Gtk.Label.NewWithProperties([A11y.Role(Gtk.AccessibleRole.Heading)]);
+        title.AddCssClass("heading");
+        title.SetWrap(true);
+        title.SetXalign(0);
+        title.SetHexpand(true);
+        var heading = Gtk.Box.New(Gtk.Orientation.Horizontal, 10);
+        heading.Append(Decoration(LinuxIcons.Info, null));
+        heading.Append(title);
+
+        var body = Gtk.Label.New(null);
+        body.SetWrap(true);
+        body.SetXalign(0);
+        var later = Gtk.Label.New(Text.OfferLater);
+        later.AddCssClass("caption");
+        later.AddCssClass("dim-label");
+        later.SetWrap(true);
+        later.SetXalign(0);
+
+        var setUp = FlowButton(Gtk.Button.New());
+        setUp.AddCssClass("suggested-action");
+        bindings.Command(setUp, ViewModel.SetUpOtherDestinationCommand);
+        var notNow = FlowButton(Gtk.Button.NewWithLabel(Text.CommonNotNow));
+        bindings.Command(notNow, ViewModel.DismissOtherDestinationCommand);
+        var buttons = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        buttons.Append(setUp);
+        buttons.Append(notNow);
+
+        var card = Gtk.Box.NewWithProperties([A11y.Role(Gtk.AccessibleRole.Group)]);
+        card.SetOrientation(Gtk.Orientation.Vertical);
+        card.SetSpacing(8);
+        card.AddCssClass("card");
+        var inner = Gtk.Box.New(Gtk.Orientation.Vertical, 8);
+        inner.SetMarginTop(16);
+        inner.SetMarginBottom(16);
+        inner.SetMarginStart(16);
+        inner.SetMarginEnd(16);
+        inner.Append(heading);
+        inner.Append(body);
+        inner.Append(later);
+        inner.Append(buttons);
+        card.Append(inner);
+
+        bindings.On(ViewModel, [nameof(OverviewViewModel.OtherDestinationTitle), nameof(OverviewViewModel.OtherDestinationBody), nameof(OverviewViewModel.OtherDestinationAction)], () =>
+        {
+            title.SetText(ViewModel.OtherDestinationTitle);
+            body.SetText(ViewModel.OtherDestinationBody);
+            setUp.SetLabel(ViewModel.OtherDestinationAction);
+            A11y.Label(card, ViewModel.OtherDestinationTitle);
+        });
+        bindings.Visible(card, ViewModel, nameof(OverviewViewModel.OffersOtherDestination), () => ViewModel.OffersOtherDestination);
+        return card;
+    }
+
+    private static Gtk.Button FlowButton(Gtk.Button button)
+    {
+        button.SetHalign(Gtk.Align.Start);
+        if (button.GetChild() is Gtk.Label label)
+        {
+            label.SetWrap(true);
+            label.SetJustify(Gtk.Justification.Center);
+        }
+
+        return button;
+    }
+
     private Gtk.Box StatusCard()
     {
         var title = StatusLabel();
@@ -223,6 +291,18 @@ public sealed class OverviewPage : IPage
         bindings.Text(result, ViewModel, nameof(OverviewViewModel.LastResultDetail), () => ViewModel.LastResultDetail);
         bindings.Visible(result, ViewModel, nameof(OverviewViewModel.HasLastResultDetail), () => ViewModel.HasLastResultDetail);
 
+        var destinationProgress = StatusLabel();
+        destinationProgress.AddCssClass("caption");
+        destinationProgress.AddCssClass("dim-label");
+        bindings.Text(destinationProgress, status, nameof(StatusViewModel.DestinationProgressText), () => status.DestinationProgressText);
+        bindings.Visible(destinationProgress, status, nameof(StatusViewModel.HasDestinationProgress), () => status.HasDestinationProgress);
+
+        var destinationResults = StatusLabel();
+        destinationResults.AddCssClass("caption");
+        destinationResults.AddCssClass("dim-label");
+        bindings.Text(destinationResults, status, nameof(StatusViewModel.DestinationResultsText), () => status.DestinationResultsText);
+        bindings.Visible(destinationResults, status, nameof(StatusViewModel.HasDestinationResults), () => status.HasDestinationResults);
+
         var busyHint = StatusLabel(Text.OverviewContinuesInBackground);
         busyHint.AddCssClass("caption");
         busyHint.AddCssClass("dim-label");
@@ -251,6 +331,8 @@ public sealed class OverviewPage : IPage
         text.Append(subtitle);
         text.Append(absoluteTime);
         text.Append(result);
+        text.Append(destinationProgress);
+        text.Append(destinationResults);
         text.Append(busyHint);
         text.Append(statusActions);
 

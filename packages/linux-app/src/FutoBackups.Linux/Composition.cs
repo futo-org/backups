@@ -4,6 +4,7 @@ using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.S3;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Util;
@@ -62,6 +63,7 @@ public static class Composition
                 DiskSnapshots = disks.Snapshots,
                 SkippedMounts = disks.Mounts,
                 AlwaysExcluded = platform.MandatoryExcludedPaths,
+                MakeS3 = (storage, secret) => new S3Client(storage, secret, S3Http.For(storage, http), () => DateTimeOffset.UtcNow),
             });
         }
 

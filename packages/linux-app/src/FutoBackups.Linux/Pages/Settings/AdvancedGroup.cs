@@ -14,7 +14,8 @@ public static class AdvancedGroup
 
         var performance = Rows.Expander(Text.SettingsPerformance, Text.SettingsChangesApply);
         var uploadLabels = Gtk.StringList.New([]);
-        var uploads = Rows.Combo(Text.SettingsSimultaneousUploads, Text.SettingsSimultaneousUploadsHint, uploadLabels);
+        var uploads = Rows.Combo(Text.SettingsSimultaneousUploads, settings.SimultaneousUploadsHint, uploadLabels);
+        bindings.On(settings, nameof(SettingsViewModel.SimultaneousUploadsHint), () => uploads.SetSubtitle(settings.SimultaneousUploadsHint));
         bindings.Strings(uploadLabels, settings, nameof(SettingsViewModel.UploadLabels), () => settings.UploadLabels);
         bindings.Selected(uploads, settings, nameof(SettingsViewModel.UploadConnectionsIndex), () => settings.UploadConnectionsIndex, value => settings.UploadConnectionsIndex = value);
         var reads = Rows.Combo(Text.SettingsFilesReadAtOnce, Text.SettingsFilesReadAtOnceHint, Gtk.StringList.New([.. SettingsViewModel.ParallelismLabels]));

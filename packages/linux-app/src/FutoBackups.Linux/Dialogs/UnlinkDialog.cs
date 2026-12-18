@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.Input;
 
+using FutoBackups.Core.Models;
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Binding;
 using FutoBackups.Linux.Widgets;
@@ -49,7 +50,7 @@ public sealed class UnlinkDialog : IDisposable
         var stack = Gtk.Stack.New();
         stack.SetTransitionType(Gtk.StackTransitionType.Crossfade);
         stack.SetVhomogeneous(false);
-        stack.AddNamed(Asking(), AskingChild);
+        stack.AddNamed(Asking(Explanation(services.Model)), AskingChild);
         stack.AddNamed(Unlinking(), UnlinkingChild);
 
         view.AddTopBar(header);
@@ -86,6 +87,11 @@ public sealed class UnlinkDialog : IDisposable
     public Adw.Dialog Dialog { get; }
 
     public RecoveryKeyCardViewModel CardModel { get; }
+
+    public static string Explanation(AppModel model) =>
+        model.Config.S3 is null ? Text.SettingsUnlinkExplain
+        : model.HasSession ? Text.SettingsUnlinkExplainBoth
+        : Text.SettingsUnlinkExplainStorage;
 
     public static Task ShowAsync(AppServices services)
     {
@@ -139,7 +145,7 @@ public sealed class UnlinkDialog : IDisposable
         bindings.Signal<Gtk.Widget>(handler => Dialog.OnUnmap += handler, handler => Dialog.OnUnmap -= handler, (_, _) => unlink.HideRecoveryKey());
     }
 
-    private Gtk.ScrolledWindow Asking()
+    private Gtk.ScrolledWindow Asking(string explanation)
     {
         var show = Gtk.Button.NewWithLabel(Text.KeyShowRecoveryKey);
         show.SetName(ShowKeyButton);
@@ -189,7 +195,7 @@ public sealed class UnlinkDialog : IDisposable
 
         var content = DialogLayout.Content();
         content.Append(heading);
-        content.Append(DialogLayout.Paragraph(Text.SettingsUnlinkExplain));
+        content.Append(DialogLayout.Paragraph(explanation));
         content.Append(card.Root);
         content.Append(show);
         content.Append(confirmed);

@@ -119,9 +119,15 @@ public static class SnapshotsGroup
             editing = now;
         });
 
-        var writeOnce = Rows.Switch(Text.SettingsWriteOnce, Text.SettingsWriteOnceHint);
+        var writeOnce = Rows.Switch(settings.WriteOnceTitle, settings.WriteOnceHint);
         writeOnce.SetName(WriteOnceRow);
+        bindings.On(settings, [nameof(SettingsViewModel.WriteOnceTitle), nameof(SettingsViewModel.WriteOnceHint)], () =>
+        {
+            writeOnce.SetTitle(settings.WriteOnceTitle);
+            writeOnce.SetSubtitle(settings.WriteOnceHint);
+        });
         bindings.Switch(writeOnce, settings, nameof(SettingsViewModel.IsWriteOnce), () => settings.IsWriteOnce, value => settings.IsWriteOnce = value);
+        bindings.Visible(writeOnce, settings, nameof(SettingsViewModel.IsFutoOn), () => settings.IsFutoOn);
         var waiting = Rows.Notice();
         var failed = Rows.Error();
         bindings.On(settings, [nameof(SettingsViewModel.WriteOnceText), nameof(SettingsViewModel.WriteOnceError)], () =>

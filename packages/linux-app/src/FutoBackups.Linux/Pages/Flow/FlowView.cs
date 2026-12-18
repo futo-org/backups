@@ -6,10 +6,10 @@ using FutoBackups.Presentation.ViewModels;
 
 namespace FutoBackups.Linux.Pages.Flow;
 
-public readonly record struct FlowPosition(AppStage Stage, RecoveryKeyStep? KeyStep, LoginState Login, int OnboardingIndex, bool ShowsEntryBack, bool CheckingKey = false, bool Verifying = false)
+public readonly record struct FlowPosition(AppStage Stage, RecoveryKeyStep? KeyStep, LoginState Login, int OnboardingIndex, bool ShowsEntryBack, bool CheckingKey = false, bool Verifying = false, bool ChoosingS3 = false)
 {
     public static FlowPosition Of(FlowViewModel flow) =>
-        new(flow.Stage, flow.Model.RecoveryKeyStep, flow.Model.Login, flow.OnboardingIndex, flow.ShowsEntryBack, flow.EnterKeyCommand.IsRunning, flow.ChooseRepositoryCommand.IsRunning);
+        new(flow.Stage, flow.Model.RecoveryKeyStep, flow.Model.Login, flow.OnboardingIndex, flow.ShowsEntryBack, flow.EnterKeyCommand.IsRunning, flow.ChooseRepositoryCommand.IsRunning, flow.IsChoosingS3);
 }
 
 public sealed class FlowView : IDisposable
@@ -17,6 +17,7 @@ public sealed class FlowView : IDisposable
     public const string Launching = "launching";
     public const string Telemetry = "telemetry";
     public const string Welcome = "welcome";
+    public const string Storage = "storage";
     public const string Save = "save";
     public const string Confirm = "confirm";
     public const string Choose = "choose";
@@ -50,6 +51,7 @@ public sealed class FlowView : IDisposable
             new LaunchingPage(context),
             new TelemetryPage(context),
             WelcomePage,
+            new StoragePage(context),
             save,
             new ConfirmKeyPage(context),
             new ChooseBackupPage(context),
@@ -129,7 +131,7 @@ public sealed class FlowView : IDisposable
     {
         AppStage.Launching => [Launching],
         AppStage.TelemetryConsent => [Telemetry],
-        AppStage.Welcome => [Welcome],
+        AppStage.Welcome => position.ChoosingS3 ? [Welcome, Storage] : [Welcome],
         AppStage.RecoveryKey => position.KeyStep switch
         {
             RecoveryKeyStep.Confirm => [Save, Confirm],
@@ -146,7 +148,7 @@ public sealed class FlowView : IDisposable
 
     public static bool CanPop(string tag, FlowPosition position, IReadOnlyList<string> chain) => tag switch
     {
-        Confirm or Ready => true,
+        Confirm or Ready or Storage => true,
         Choose => !position.Verifying,
         Entry => position.ShowsEntryBack && !position.CheckingKey && chain.Count > 1,
         _ => false,
@@ -155,6 +157,7 @@ public sealed class FlowView : IDisposable
     public static ICommand? BackCommand(string tag, FlowViewModel flow) => tag switch
     {
         Confirm => flow.ViewKeyAgainCommand,
+        Storage => flow.S3Form.CancelCommand,
         Choose => flow.ChooseBackCommand,
         Entry => flow.EntryBackCommand,
         Ready => flow.ReadyBackCommand,

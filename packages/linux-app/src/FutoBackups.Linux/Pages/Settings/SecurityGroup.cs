@@ -26,6 +26,8 @@ public static class SecurityGroup
 
     public static string ChangeKeyHint(string? helperVersion) => helperVersion is null ? Text.SettingsChangeKeyNoHelper : string.Empty;
 
+    public static string ChangeKeySubtitle(string? blocker, string? helperVersion) => blocker ?? ChangeKeyHint(helperVersion);
+
     public static Adw.PreferencesGroup Create(SettingsContext context, RecoveryKeyCardViewModel revealed, string secretsFile)
     {
         var settings = context.Settings;
@@ -78,11 +80,11 @@ public static class SecurityGroup
             () => settings.CanChangeRecoveryKey && services.HelperVersion is not null, settings, [nameof(SettingsViewModel.CanChangeRecoveryKey)], opensDialog: true);
         void HelperChanged()
         {
-            changeKey.SetSubtitle(ChangeKeyHint(services.HelperVersion));
+            changeKey.SetSubtitle(ChangeKeySubtitle(settings.IsRecoveryKeyChangeBlocked ? settings.RecoveryKeyChangeBlocker : null, services.HelperVersion));
             refreshChangeKey();
         }
 
-        HelperChanged();
+        bindings.On(settings, nameof(SettingsViewModel.RecoveryKeyChangeBlocker), HelperChanged);
         services.HelperVersionChanged += HelperChanged;
         bindings.OnDispose(() => services.HelperVersionChanged -= HelperChanged);
 

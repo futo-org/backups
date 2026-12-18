@@ -132,6 +132,15 @@ public sealed partial class MockDriver : IDisposable
             case "finish-later":
                 Execute(flow.FinishLaterCommand);
                 break;
+            case "s3":
+                Execute(flow.ChooseS3Command);
+                break;
+            case "s3-fill":
+                FillS3(flow.S3Form, argument);
+                break;
+            case "s3-primary":
+                S3StorageForm.Run(flow.S3Form);
+                break;
         }
     }
 
@@ -180,6 +189,12 @@ public sealed partial class MockDriver : IDisposable
             case "restore" when LatestSnapshot() is { } latest:
                 Execute(window.ShownHistory!.History.RestoreCommand, latest);
                 break;
+            case "s3-storage":
+                _ = Guard.Task(services.Dialogs.ShowS3StorageAsync());
+                break;
+            case "delete-s3":
+                _ = Guard.Task(services.Dialogs.ShowDeleteBackupAsync(BackupDestination.S3));
+                break;
             default:
                 DestructiveDialog(name);
                 break;
@@ -196,6 +211,9 @@ public sealed partial class MockDriver : IDisposable
         {
             case "backing-up":
                 model.BackUpNow();
+                break;
+            case "s3":
+                _ = Guard.Task(UseS3Async(model, argument));
                 break;
             case "restoring" when model.Snapshots.Count > 0:
                 model.RestoreSnapshot(model.Snapshots[0], Path.Combine(Path.GetTempPath(), "FUTO Backups Mock", "Restored"));

@@ -25,6 +25,8 @@ public static class BandwidthGroup
         context.Draft(entry, settings.Limit);
         var limitError = Rows.Error();
         context.Message(limitError, settings.Limit, nameof(TextSetting.Error), () => settings.Limit.Error);
+        var limitNote = Rows.Notice();
+        bindings.On(settings, [nameof(SettingsViewModel.IsS3On), nameof(SettingsViewModel.BandwidthNote)], () => limitNote.Set(settings.IsS3On ? settings.BandwidthNote : string.Empty));
 
         var fullSpeed = Rows.Switch(Text.SettingsFullSpeedAtNight, Text.SettingsFullSpeedAtNightHint);
         bindings.Switch(fullSpeed, settings, nameof(SettingsViewModel.FullSpeedAtNight), () => settings.FullSpeedAtNight, value => settings.FullSpeedAtNight = value);
@@ -49,12 +51,16 @@ public static class BandwidthGroup
         bindings.Visible(hours, settings, nameof(SettingsViewModel.ShowsQuietHours), () => settings.ShowsQuietHours);
         var quietError = Rows.Error();
         context.Message(quietError, settings, nameof(SettingsViewModel.QuietError), () => settings.QuietError);
+        var quietNote = Rows.Notice();
+        bindings.On(settings, nameof(SettingsViewModel.IsS3On), () => quietNote.Set(settings.IsS3On ? Text.SettingsBandwidthS3AtStart : string.Empty));
 
         group.Add(limit);
         group.Add(limitError.Row);
+        group.Add(limitNote.Row);
         group.Add(fullSpeed);
         group.Add(hours);
         group.Add(quietError.Row);
+        group.Add(quietNote.Row);
         return group;
     }
 }

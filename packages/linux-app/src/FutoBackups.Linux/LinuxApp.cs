@@ -319,7 +319,8 @@ public sealed class LinuxApp : IDisposable
     {
         services.Dialogs.ShowChangeRecoveryKey = () => ChangeRecoveryKeyDialog.ShowAsync(services);
         services.Dialogs.ShowUnlink = () => UnlinkDialog.ShowAsync(services);
-        services.Dialogs.ShowDeleteBackup = () => DeleteBackupDialog.ShowAsync(services);
+        services.Dialogs.ShowDeleteBackup = destination => DeleteBackupDialog.ShowAsync(services, destination);
+        services.Dialogs.ShowS3Storage = () => S3StorageDialog.ShowAsync(services);
         services.Platform.AskToRevealWithoutOwnerCheck = () => OwnerCheckAlert.AskAsync(services.Dialogs, services.SecretStorage);
     }
 

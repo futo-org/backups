@@ -21,6 +21,7 @@ public sealed class ChooseBackupPage : IFlowPage
         var flow = context.Flow;
         scaffold = FormPage.Scrolling(context, FlowView.Choose, Text.FlowContinueExistingTitle, Text.FlowContinueExistingTitle, Text.FlowContinueExistingSubtitle);
         var bindings = scaffold.Bindings;
+        bindings.Text(scaffold.Subtitle, flow, nameof(FlowViewModel.ContinueExistingSubtitle), () => flow.ContinueExistingSubtitle);
         repositories = Gtk.ListBox.New();
         repositories.AddCssClass("boxed-list");
         repositories.SetSelectionMode(Gtk.SelectionMode.None);

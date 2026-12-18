@@ -328,7 +328,7 @@ public sealed class DestructiveFlowsTests : IAsyncDisposable
         {
             ShowChangeRecoveryKey = () => Opened(opened, "change-key"),
             ShowUnlink = () => Opened(opened, "unlink"),
-            ShowDeleteBackup = () => Opened(opened, "delete"),
+            ShowDeleteBackup = _ => Opened(opened, "delete"),
         };
 
         await dialogs.ShowChangeRecoveryKeyAsync();
