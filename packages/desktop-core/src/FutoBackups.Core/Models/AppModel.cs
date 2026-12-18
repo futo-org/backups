@@ -701,11 +701,12 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private void ExpireSession()
     {
         if (!HasSession) return;
+        var expiredToken = sessionToken;
         SessionExpired = true;
         sessionToken = null;
         HasSession = false;
         LastError = null;
-        _ = ForgetSignInAsync();
+        if (expiredToken is not null) _ = ForgetSignInAsync(expiredToken);
         ResetAnnouncements();
         _ = AbandonRetryAsync();
     }

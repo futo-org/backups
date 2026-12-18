@@ -3682,6 +3682,46 @@ public class AppModelTests
         Assert.NotSame(main, Assert.Single(store.Changes, change => change.Change == "delete AccessToken").Context);
     }
 
+    [Theory]
+    [InlineData("token", null)]
+    [InlineData("replacement-token", "replacement-token")]
+    public async Task AnExpiredSessionOnlyForgetsItsOwnStoredToken(string storedToken, string? remainingToken)
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        world.Account.Secrets.Set(SecretKey.AccessToken, storedToken);
+        world.Account.Repositories = () => Task.FromException<IReadOnlyList<RemoteRepository>>(AppWorld.Unauthorized());
+
+        await model.RefreshStorageAsync();
+        await model.ShutDownAsync();
+
+        Assert.True(model.SessionExpired);
+        Assert.False(model.HasSession);
+        Assert.Equal(remainingToken, world.Account.Secrets.Get(SecretKey.AccessToken));
+    }
+
+    [Fact]
+    public async Task SigningOutClearsTheStoredTokenAndRevokesTheModelsToken()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        world.Account.Secrets.Set(SecretKey.AccessToken, "replacement-token");
+        var revoked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Account.Logout = () =>
+        {
+            revoked.SetResult();
+            return Task.CompletedTask;
+        };
+
+        model.Logout();
+        await model.ShutDownAsync();
+        await revoked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.False(model.HasSession);
+        Assert.Null(world.Account.Secrets.Get(SecretKey.AccessToken));
+        Assert.Equal(["token"], world.Account.SignedOutTokens);
+    }
+
     [Fact]
     public async Task PinningToProductionForgetsTheTestServerSignInAwayFromTheMainContext()
     {
