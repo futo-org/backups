@@ -46,6 +46,7 @@ public sealed partial class BackupEngine : IBackupEngine
     private readonly Dictionary<Uri, (ServerInfo Server, DateTimeOffset FetchedAt)> serverCache = [];
     private readonly Dictionary<(Uri ApiRoot, string Id), (RemoteRepository Repository, DateTimeOffset FetchedAt)> repositoryCache = [];
     private readonly Lock gate = new();
+    private readonly Lock snapshotTemporaryDirectoryGate = new();
     private bool running;
     private ISupportLogSink? support;
     private bool? futoRestic;
@@ -1305,9 +1306,13 @@ public sealed partial class BackupEngine : IBackupEngine
     private string PrepareSnapshotTemporaryDirectory()
     {
         var temporary = SnapshotTemporaryDirectory;
-        Directory.CreateDirectory(temporary);
-        File.WriteAllText(Path.Combine(temporary, "CACHEDIR.TAG"),
-            CacheDirectoryTagSignature + "\n# This file is a cache directory tag created by FUTO Backups.\n# For information about cache directory tags, see https://bford.info/cachedir/.\n");
+        lock (snapshotTemporaryDirectoryGate)
+        {
+            Directory.CreateDirectory(temporary);
+            File.WriteAllText(Path.Combine(temporary, "CACHEDIR.TAG"),
+                CacheDirectoryTagSignature + "\n# This file is a cache directory tag created by FUTO Backups.\n# For information about cache directory tags, see https://bford.info/cachedir/.\n");
+        }
+
         return temporary;
     }
 
