@@ -367,7 +367,7 @@ jobs:
           gh release create "linux-v$VERSION" "${assets[@]}" \
             --target "$SHA" \
             --title "FUTO Backups for Linux $VERSION (alpha)" \
-            --notes "Install futo-backups-cli and futo-backups-helper on servers. For the desktop, install futo-backups with the matching futo-backups-cli package. See https://docs.futo.cloud/getting-started/linux. Built from v$VERSION." \
+            --notes "Install futo-backups-cli and futo-backups-helper on servers. For the desktop, install futo-backups with the matching futo-backups-cli package. Server guide https://docs.futo.cloud/getting-started/linux-server. Built from v$VERSION." \
             --latest=false
 
       - name: Check the repository bucket
