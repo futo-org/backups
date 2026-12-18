@@ -76,6 +76,9 @@ export const normalizeS3Prefix = (prefix: string | undefined) =>
   (prefix ?? '').replaceAll(/\/{2,}/g, '/').replaceAll(/^\/|\/$/g, '');
 
 export const assertS3Prefix = (prefix: string) => {
+  if (/\p{Cc}/u.test(prefix)) {
+    throw new Error('The folder cannot contain control characters.');
+  }
   if (prefix.split('/').some((segment) => segment === '.' || segment === '..')) {
     throw new Error('The folder cannot contain . or .. as a part of its path.');
   }

@@ -557,6 +557,10 @@ describe(assertS3Prefix.name, () => {
     expect(() => assertS3Prefix(prefix)).not.toThrow();
   });
 
+  it.each(['a\rb', 'a\nb', 'a\tb', 'a\u0000b'])('rejects the control character in %j', (prefix) => {
+    expect(() => assertS3Prefix(prefix)).toThrow('The folder cannot contain control characters.');
+  });
+
   it.each(['photos/../archive', 'photos/./archive', '..', '.'])('rejects %s', (prefix) => {
     expect(() => assertS3Prefix(prefix)).toThrow('The folder cannot contain . or .. as a part of its path.');
   });
