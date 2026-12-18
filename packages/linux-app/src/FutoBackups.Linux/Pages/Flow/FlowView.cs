@@ -6,10 +6,10 @@ using FutoBackups.Presentation.ViewModels;
 
 namespace FutoBackups.Linux.Pages.Flow;
 
-public readonly record struct FlowPosition(AppStage Stage, RecoveryKeyStep? KeyStep, LoginState Login, int OnboardingIndex, bool ShowsEntryBack, bool CheckingKey = false, bool Verifying = false, bool ChoosingS3 = false)
+public readonly record struct FlowPosition(AppStage Stage, RecoveryKeyStep? KeyStep, LoginState Login, int OnboardingIndex, bool ShowsEntryBack, bool CheckingKey = false, bool Verifying = false, bool ChoosingS3 = false, bool S3FormBusy = false)
 {
     public static FlowPosition Of(FlowViewModel flow) =>
-        new(flow.Stage, flow.Model.RecoveryKeyStep, flow.Model.Login, flow.OnboardingIndex, flow.ShowsEntryBack, flow.EnterKeyCommand.IsRunning, flow.ChooseRepositoryCommand.IsRunning, flow.IsChoosingS3);
+        new(flow.Stage, flow.Model.RecoveryKeyStep, flow.Model.Login, flow.OnboardingIndex, flow.ShowsEntryBack, flow.EnterKeyCommand.IsRunning, flow.ChooseRepositoryCommand.IsRunning, flow.IsChoosingS3, flow.S3Form.IsBusy);
 }
 
 public sealed class FlowView : IDisposable
@@ -92,6 +92,7 @@ public sealed class FlowView : IDisposable
         bindings.OnAny(context.Flow, Schedule);
         bindings.On(context.Flow.EnterKeyCommand, nameof(CommunityToolkit.Mvvm.Input.IAsyncRelayCommand.IsRunning), Schedule);
         bindings.On(context.Flow.ChooseRepositoryCommand, nameof(CommunityToolkit.Mvvm.Input.IAsyncRelayCommand.IsRunning), Schedule);
+        bindings.On(context.Flow.S3Form, nameof(S3StorageFormViewModel.IsBusy), Schedule);
         bindings.On(context.Services.Shell, nameof(ShellViewModel.ShowsFlowPage), Schedule);
         Sync();
     }
@@ -148,7 +149,8 @@ public sealed class FlowView : IDisposable
 
     public static bool CanPop(string tag, FlowPosition position, IReadOnlyList<string> chain) => tag switch
     {
-        Confirm or Ready or Storage => true,
+        Confirm or Ready => true,
+        Storage => !position.S3FormBusy,
         Choose => !position.Verifying,
         Entry => position.ShowsEntryBack && !position.CheckingKey && chain.Count > 1,
         _ => false,
@@ -163,6 +165,8 @@ public sealed class FlowView : IDisposable
         Ready => flow.ReadyBackCommand,
         _ => null,
     };
+
+    public static bool HoldsBack(FlowPosition position) => position.S3FormBusy && Chain(position) is [.., Storage];
 
     public void Focus()
     {
@@ -190,7 +194,7 @@ public sealed class FlowView : IDisposable
         var keys = Gtk.ShortcutController.New();
         keys.SetPropagationPhase(Gtk.PropagationPhase.Bubble);
         keys.SetScope(Gtk.ShortcutScope.Local);
-        var back = Gtk.CallbackAction.New((_, _) => !disposed && context.Flow.GoBack());
+        var back = Gtk.CallbackAction.New((_, _) => !disposed && (HoldsBack(Position) || context.Flow.GoBack()));
         var alt = Gtk.Widget.GetDefaultDirection() == Gtk.TextDirection.Rtl ? "<Alt>Right" : "<Alt>Left";
         keys.AddShortcut(Gtk.Shortcut.New(Gtk.ShortcutTrigger.ParseString("Escape"), back));
         keys.AddShortcut(Gtk.Shortcut.New(Gtk.ShortcutTrigger.ParseString(alt), back));
@@ -287,7 +291,7 @@ public sealed class FlowView : IDisposable
         var target = nav.GetVisiblePage()?.GetTag();
         for (var step = 0; step < MostBackSteps; step++)
         {
-            if (Chain(Position) is not { Count: > 0 } chain || chain[^1] == target) break;
+            if (Chain(Position) is not { Count: > 0 } chain || chain[^1] == target || HoldsBack(Position)) break;
             if (BackCommand(chain[^1], context.Flow) is not { } back || !back.CanExecute(null)) break;
             back.Execute(null);
         }

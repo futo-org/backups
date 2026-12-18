@@ -159,18 +159,20 @@ public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, I
     [RelayCommand]
     private async Task BrowseAsync(SnapshotItem item)
     {
-        if (await dialogs.BrowseSnapshotAsync(item.Snapshot) is not { } selection) return;
+        var source = Model.SnapshotSource;
+        if (await dialogs.BrowseSnapshotAsync(item.Snapshot, source) is not { } selection) return;
         var target = await PickTargetAsync();
         if (target is null) return;
-        Model.RestoreSelection(item.Snapshot, selection, target);
+        Model.RestoreSelection(source, item.Snapshot, selection, target);
     }
 
     [RelayCommand]
     private async Task RestoreAsync(SnapshotItem item)
     {
+        var source = Model.SnapshotSource;
         var target = await PickTargetAsync();
         if (target is null) return;
-        Model.RestoreSnapshot(item.Snapshot, target);
+        Model.RestoreSnapshot(source, item.Snapshot, target);
     }
 
     private async Task<string?> PickTargetAsync()

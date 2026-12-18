@@ -463,7 +463,7 @@ public sealed class DestructiveFlowsTests : IAsyncDisposable
 
         public Task ShowDeleteBackupAsync() => Task.CompletedTask;
 
-        public Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot) => Task.FromResult<IReadOnlyList<SnapshotEntry>?>(null);
+        public Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot, BackupDestination source) => Task.FromResult<IReadOnlyList<SnapshotEntry>?>(null);
     }
 
     private sealed class NoBrowser : IBrowser

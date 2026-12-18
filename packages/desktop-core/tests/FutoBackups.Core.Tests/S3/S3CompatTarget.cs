@@ -72,22 +72,34 @@ public sealed class S3CompatBucket(S3CompatTarget target, string name, HttpClien
 
     public async Task<IReadOnlyList<string>> KeysAsync(string prefix, CancellationToken cancellation)
     {
-        using var response = await SendAsync(HttpMethod.Get, null, [new("list-type", "2"), new("prefix", prefix)], null, cancellation);
-        response.EnsureSuccessStatusCode();
-        return S3Xml.ParseList(await response.Content.ReadAsStringAsync(cancellation)).Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+        var keys = new List<string>();
+        string? startAfter = null;
+        while (true)
+        {
+            var query = new List<KeyValuePair<string, string>> { new("list-type", "2"), new("prefix", prefix) };
+            if (startAfter is not null) query.Add(new("start-after", startAfter));
+            using var response = await SendAsync(HttpMethod.Get, null, query, null, cancellation);
+            response.EnsureSuccessStatusCode();
+            var page = S3Xml.ParseList(await response.Content.ReadAsStringAsync(cancellation));
+            keys.AddRange(page.Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal)));
+            if (!page.IsTruncated) return keys;
+            var next = page.StartAfter(null);
+            if (string.CompareOrdinal(next, startAfter) <= 0) throw new InvalidOperationException($"Listing {Name} on {target.Name} returned a truncated page that does not move past {startAfter ?? "the start"}.");
+            startAfter = next;
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
-        for (var round = 0; round < 50; round++)
+        foreach (var key in await KeysAsync(string.Empty, CancellationToken.None))
         {
-            var keys = await KeysAsync(string.Empty, CancellationToken.None);
-            if (keys.Count == 0) break;
-            foreach (var key in keys)
-            {
-                using var deleted = await SendAsync(HttpMethod.Delete, key, [], null, CancellationToken.None);
-                EnsureGone(deleted);
-            }
+            using var deleted = await SendAsync(HttpMethod.Delete, key, [], null, CancellationToken.None);
+            EnsureGone(deleted);
+        }
+
+        if (await KeysAsync(string.Empty, CancellationToken.None) is { Count: > 0 } left)
+        {
+            throw new InvalidOperationException($"{Name} on {target.Name} still holds {left.Count} objects after they were all deleted.");
         }
 
         using var response = await SendAsync(HttpMethod.Delete, null, [], null, CancellationToken.None);

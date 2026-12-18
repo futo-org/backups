@@ -180,7 +180,7 @@ public class HistoryViewModelTests
         model.Tick();
         Assert.Equal("Waiting for power", history.Runs[0].Title);
 
-        model.RestoreSnapshot(Snapshot, @"C:\Restored");
+        model.RestoreSnapshot(model.SnapshotSource, Snapshot, @"C:\Restored");
         model.Tick();
         Assert.Empty(model.WaitingFor);
 
@@ -354,6 +354,83 @@ public class HistoryViewModelTests
     }
 
     [Fact]
+    public async Task ASelectionBrowsedInFutoBackupsIsRestoredFromThereAfterTheShownBackupChanges()
+    {
+        var world = new AppWorld(s3: EngineFixture.S3Storage, both: true);
+        var restored = new TaskCompletionSource();
+        world.Engine.Restore = () =>
+        {
+            restored.TrySetResult();
+            return Task.FromResult<IReadOnlyList<string>>([]);
+        };
+        dialogs.Browsed = [new SnapshotEntry("a.txt", "/C/Users/test/Documents/a.txt", ResticNodeKind.File)];
+        using var history = await HistoryAsync(world);
+        dialogs.WhileBrowsing = () => history.Model.ChooseSnapshotSource(BackupDestination.S3);
+        pickers.Results.Enqueue(@"C:\Restored");
+
+        await history.BrowseCommand.ExecuteAsync(new SnapshotItem(Snapshot, true, true, null, true));
+
+        await restored.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal([BackupDestination.Futo], dialogs.BrowsedFrom);
+        Assert.Equal(BackupDestination.S3, history.Model.SnapshotSource);
+        Assert.Equal([BackupDestination.Futo], world.Engine.RestoredFrom);
+    }
+
+    [Fact]
+    public async Task ASelectionBrowsedInFutoBackupsIsNotRestoredFromS3AfterSigningOut()
+    {
+        var world = new AppWorld(s3: EngineFixture.S3Storage, both: true);
+        dialogs.Browsed = [new SnapshotEntry("a.txt", "/C/Users/test/Documents/a.txt", ResticNodeKind.File)];
+        using var history = await HistoryAsync(world);
+        dialogs.WhileBrowsing = history.Model.Logout;
+        pickers.Results.Enqueue(@"C:\Restored");
+
+        await history.BrowseCommand.ExecuteAsync(new SnapshotItem(Snapshot, true, true, null, true));
+
+        Assert.Equal(BackupDestination.S3, history.Model.SnapshotSource);
+        Assert.Empty(world.Engine.RestoredFrom);
+        Assert.Equal(Text.ErrorNoRepositoryYet, history.Model.LastError);
+    }
+
+    [Fact]
+    public async Task ASnapshotRestoredFromFutoBackupsStaysThereWhileTheFolderIsPicked()
+    {
+        var world = new AppWorld(s3: EngineFixture.S3Storage, both: true);
+        var restored = new TaskCompletionSource();
+        world.Engine.Restore = () =>
+        {
+            restored.TrySetResult();
+            return Task.FromResult<IReadOnlyList<string>>([]);
+        };
+        using var history = await HistoryAsync(world);
+        var picking = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        pickers.Pending = picking.Task;
+
+        var restoring = history.RestoreCommand.ExecuteAsync(new SnapshotItem(Snapshot, true, true, null, true));
+        history.Model.ChooseSnapshotSource(BackupDestination.S3);
+        picking.SetResult(@"C:\Restored");
+        await restoring;
+
+        await restored.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal([BackupDestination.Futo], world.Engine.RestoredFrom);
+    }
+
+    [Fact]
+    public async Task TheSnapshotBrowserKeepsListingTheBackupItWasOpenedOn()
+    {
+        var world = new AppWorld(s3: EngineFixture.S3Storage, both: true);
+        using var history = await HistoryAsync(world);
+        using var browser = new SnapshotBrowserViewModel(Snapshot, BackupDestination.Futo, history.Model);
+
+        history.Model.ChooseSnapshotSource(BackupDestination.S3);
+        browser.Open(browser.Rows.Single().Entry);
+        await WaitUntilAsync(() => !browser.IsLoading);
+
+        Assert.Equal([BackupDestination.Futo], world.Engine.ListedFrom);
+        Assert.Null(browser.Failure);
+    }
+
+    [Fact]
     public async Task ASupportLogIsSavedWhereTheUserChooses()
     {
         var folder = Directory.CreateTempSubdirectory("futo-history-").FullName;
@@ -472,7 +549,7 @@ public class HistoryViewModelTests
         world.Engine.SnapshotList = [Snapshot];
         using var history = await HistoryAsync(world);
         await history.Model.RefreshSnapshotsAsync();
-        using var browser = new SnapshotBrowserViewModel(Snapshot, history.Model);
+        using var browser = new SnapshotBrowserViewModel(Snapshot, history.Model.SnapshotSource, history.Model);
         var announced = new List<string?>();
         browser.PropertyChanged += (_, args) => announced.Add(args.PropertyName);
 
@@ -502,7 +579,7 @@ public class HistoryViewModelTests
         using var history = await HistoryAsync(world);
         await history.Model.RefreshSnapshotsAsync();
         world.Account.Me = () => new TaskCompletionSource<AuthInfo>().Task;
-        using var browser = new SnapshotBrowserViewModel(Snapshot, history.Model);
+        using var browser = new SnapshotBrowserViewModel(Snapshot, history.Model.SnapshotSource, history.Model);
         var shown = new List<string?>();
         browser.PropertyChanged += (_, args) =>
         {

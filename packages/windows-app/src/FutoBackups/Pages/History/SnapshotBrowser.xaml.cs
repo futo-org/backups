@@ -1,4 +1,5 @@
 using FutoBackups.Core.Models;
+using FutoBackups.Core.State;
 using FutoBackups.Presentation.ViewModels;
 using FutoBackups.ResticWrapper;
 
@@ -11,9 +12,9 @@ namespace FutoBackups.Pages.History;
 
 public sealed partial class SnapshotBrowser : ContentDialog
 {
-    public SnapshotBrowser(Snapshot snapshot, AppModel model)
+    public SnapshotBrowser(Snapshot snapshot, BackupDestination source, AppModel model)
     {
-        ViewModel = new SnapshotBrowserViewModel(snapshot, model);
+        ViewModel = new SnapshotBrowserViewModel(snapshot, source, model);
         InitializeComponent();
         Closed += (_, _) => ViewModel.Dispose();
     }

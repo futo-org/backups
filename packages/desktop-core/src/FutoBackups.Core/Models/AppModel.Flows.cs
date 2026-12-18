@@ -1415,15 +1415,15 @@ public sealed partial class AppModel
         }
     }
 
-    public void RestoreSnapshot(Snapshot snapshot, string target) =>
-        StartRestore((engine, config, onActivity, support, cancellation) =>
+    public void RestoreSnapshot(BackupDestination source, Snapshot snapshot, string target) =>
+        StartRestore(source, (engine, config, onActivity, support, cancellation) =>
             engine.RestoreAsync(config, snapshot.Id, RestorePlan.Items(snapshot.Paths, target, Style), onActivity, support, cancellation));
 
-    public void RestoreSelection(Snapshot snapshot, IReadOnlyList<SnapshotEntry> selection, string target) =>
-        StartRestore((engine, config, onActivity, support, cancellation) =>
+    public void RestoreSelection(BackupDestination source, Snapshot snapshot, IReadOnlyList<SnapshotEntry> selection, string target) =>
+        StartRestore(source, (engine, config, onActivity, support, cancellation) =>
             engine.RestoreAsync(config, snapshot.Id, selection, target, onActivity, support, cancellation));
 
-    private void StartRestore(Func<IBackupEngine, AppConfig, Action<EngineActivity>, ISupportLogSink?, CancellationToken, Task<IReadOnlyList<string>>> run)
+    private void StartRestore(BackupDestination source, Func<IBackupEngine, AppConfig, Action<EngineActivity>, ISupportLogSink?, CancellationToken, Task<IReadOnlyList<string>>> run)
     {
         if (shuttingDown) return;
         if (OperationRunning)
@@ -1432,14 +1432,13 @@ public sealed partial class AppModel
             return;
         }
 
-        var refusal = RestoreRefusal;
+        var refusal = RestoreRefusalFor(source);
         if (refusal is not null || engine is null)
         {
             LastError = refusal;
             return;
         }
 
-        var source = SnapshotSource;
         var snapshot = Config.For(source);
         var generation = sessionGeneration;
         Activity = ActivityPhase.Restoring;
@@ -1527,13 +1526,13 @@ public sealed partial class AppModel
         return new SupportLog(logPath, snapshot.SupportModeIncludesPaths == true ? null : new PathRedactor(), stream, () => DateTimeOffset.Now);
     }
 
-    public Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(Snapshot snapshot, string path, CancellationToken cancellation)
+    public Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(BackupDestination source, Snapshot snapshot, string path, CancellationToken cancellation)
     {
         if (engine is null) throw new PlainMessageException(missingHelperText ?? SetupIncomplete);
-        return engine.ListDirectoryAsync(Config.For(SnapshotSource), snapshot.Id, path, cancellation);
+        return engine.ListDirectoryAsync(Config.For(source), snapshot.Id, path, cancellation);
     }
 
-    public string Describe(Exception error) => Message(error, SnapshotSource) ?? error.Message;
+    public string Describe(Exception error, BackupDestination source) => Message(error, source) ?? error.Message;
 
     public void ChooseSnapshotSource(BackupDestination destination)
     {
@@ -1606,6 +1605,7 @@ public sealed partial class AppModel
 
             snapshotsPending.Remove(request);
             var text = request > snapshotsShown && !ErrorMessage.IsCancellation(error) ? Message(error, source) : null;
+            if (Superseded()) return;
             if (text is not null)
             {
                 snapshotsShown = request;

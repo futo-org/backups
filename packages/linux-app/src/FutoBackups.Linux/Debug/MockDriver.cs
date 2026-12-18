@@ -216,7 +216,7 @@ public sealed partial class MockDriver : IDisposable
                 _ = Guard.Task(UseS3Async(model, argument));
                 break;
             case "restoring" when model.Snapshots.Count > 0:
-                model.RestoreSnapshot(model.Snapshots[0], Path.Combine(Path.GetTempPath(), "FUTO Backups Mock", "Restored"));
+                model.RestoreSnapshot(model.SnapshotSource, model.Snapshots[0], Path.Combine(Path.GetTempPath(), "FUTO Backups Mock", "Restored"));
                 break;
             case "error":
                 model.LastError = string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotConnect, argument.Length == 0 ? model.Config.ServerDisplayName : argument);

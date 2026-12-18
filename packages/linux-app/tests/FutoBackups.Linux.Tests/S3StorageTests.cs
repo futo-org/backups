@@ -63,6 +63,39 @@ public sealed class S3StorageTests : IAsyncDisposable
     }
 
     [Fact]
+    public void TheStoragePageCannotBeLeftWhileTheFormIsBusy()
+    {
+        var choosing = new FlowPosition(AppStage.Welcome, null, new LoginState.Idle(), 0, ShowsEntryBack: false, ChoosingS3: true);
+        var busy = choosing with { S3FormBusy = true };
+        var chain = Chain(busy)!;
+
+        Assert.Equal([Welcome, Storage], chain);
+        Assert.False(CanPop(Storage, busy, chain));
+        Assert.True(HoldsBack(busy));
+        Assert.False(HoldsBack(choosing));
+        Assert.False(HoldsBack(busy with { ChoosingS3 = false }));
+    }
+
+    [Fact]
+    public async Task TheFlowHoldsBackWhileTheStorageFormChecks()
+    {
+        var flow = await FlowAsync();
+        flow.ChooseS3Command.Execute(null);
+        Fill(flow.S3Form, "photos");
+
+        S3StorageForm.Run(flow.S3Form);
+
+        Assert.True(FlowPosition.Of(flow).S3FormBusy);
+        Assert.True(HoldsBack(FlowPosition.Of(flow)));
+        Assert.False(CanPop(Storage, FlowPosition.Of(flow), Chain(FlowPosition.Of(flow))!));
+        await Eventually(() => !flow.S3Form.IsBusy);
+
+        Assert.False(HoldsBack(FlowPosition.Of(flow)));
+        Assert.True(CanPop(Storage, FlowPosition.Of(flow), Chain(FlowPosition.Of(flow))!));
+        Assert.True(flow.IsChoosingS3);
+    }
+
+    [Fact]
     public async Task TheFormChecksFirstThenOffersToConfirmUntilAFieldChanges()
     {
         var form = await FormAsync();

@@ -390,17 +390,16 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     private bool OperationRunning => Activity is not null || operationTask is not null || changingStorage || IsResetting || backupDeletion is not null || BackupDeletion.IsRunning;
 
-    private string? RestoreRefusal
+    private string? RestoreRefusal => RestoreRefusalFor(SnapshotSource);
+
+    private string? RestoreRefusalFor(BackupDestination source)
     {
-        get
-        {
-            if (OperationRunning) return BusyText;
-            if (engine is null) return missingHelperText;
-            if (!HasDestinations) return Text.CommonNotSignedIn;
-            if (!SignedIn) return Text.ErrorFinishSetupFirst;
-            if (IsMissingRecoveryKey) return Text.ErrorMissingKey;
-            return !IsOn(SnapshotSource) ? Text.ErrorNoRepositoryYet : null;
-        }
+        if (OperationRunning) return BusyText;
+        if (engine is null) return missingHelperText;
+        if (!HasDestinations) return Text.CommonNotSignedIn;
+        if (!SignedIn) return Text.ErrorFinishSetupFirst;
+        if (IsMissingRecoveryKey) return Text.ErrorMissingKey;
+        return !IsOn(source) ? Text.ErrorNoRepositoryYet : null;
     }
 
     private string BusyText => Activity switch
@@ -762,11 +761,13 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private void ExpireSession()
     {
         if (!HasSession) return;
+        var source = SnapshotSource;
         futoSessionGeneration++;
         SessionExpired = true;
         sessionToken = null;
         HasSession = false;
         LastError = null;
+        ShowSnapshotSourceChange(source);
         _ = ForgetSignInAsync();
         ResetAnnouncements();
         _ = AbandonRetryAsync();

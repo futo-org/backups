@@ -226,7 +226,7 @@ public class ShellAndStatusTests
         using var status = new StatusViewModel(model, new FakeDialogs(), new FakeShell());
         model.BackUpNow();
 
-        model.RestoreSnapshot(Snapshot, @"C:\Users\test\Restored");
+        model.RestoreSnapshot(model.SnapshotSource, Snapshot, @"C:\Users\test\Restored");
         var whileRunning = (status.HasRefusal, status.RefusalText, status.HasError);
         finish.SetResult(new RunRecord { Status = BackupStatus.Complete });
         await Task.Yield();
@@ -245,9 +245,9 @@ public class ShellAndStatusTests
         world.Engine.Restore = () => finish.Task;
         var model = await world.SignedInAsync();
         using var status = new StatusViewModel(model, new FakeDialogs(), new FakeShell());
-        model.RestoreSnapshot(Snapshot, @"C:\Users\test\Restored");
+        model.RestoreSnapshot(model.SnapshotSource, Snapshot, @"C:\Users\test\Restored");
 
-        model.RestoreSnapshot(Snapshot, @"C:\Users\test\Elsewhere");
+        model.RestoreSnapshot(model.SnapshotSource, Snapshot, @"C:\Users\test\Elsewhere");
         var refusal = status.RefusalText;
         status.DismissRefusalCommand.Execute(null);
 
@@ -270,7 +270,7 @@ public class ShellAndStatusTests
         model.BackUpNow();
         model.StartBackupDeletion();
 
-        model.RestoreSnapshot(Snapshot, @"C:\Users\test\Restored");
+        model.RestoreSnapshot(model.SnapshotSource, Snapshot, @"C:\Users\test\Restored");
         var whileStopping = status.RefusalText;
         finish.SetResult(new RunRecord { Status = BackupStatus.Cancelled });
         await WaitUntilAsync(() => model.Activity is null);
@@ -295,7 +295,7 @@ public class ShellAndStatusTests
         using var status = new StatusViewModel(model, new FakeDialogs(), new FakeShell());
 
         var resetting = model.ResetThisPcAsync();
-        model.RestoreSnapshot(Snapshot, @"C:\Users\test\Restored");
+        model.RestoreSnapshot(model.SnapshotSource, Snapshot, @"C:\Users\test\Restored");
         var whileResetting = (status.HasRefusal, status.RefusalText);
         signedOut.SetResult();
         await resetting;
@@ -313,7 +313,7 @@ public class ShellAndStatusTests
         var model = await world.SignedInAsync();
         using var status = new StatusViewModel(model, new FakeDialogs(), new FakeShell());
 
-        model.RestoreSnapshot(Snapshot, @"C:\Users\test\Restored");
+        model.RestoreSnapshot(model.SnapshotSource, Snapshot, @"C:\Users\test\Restored");
 
         Assert.Equal((true, Text.ErrorMissingKey), (status.HasError, status.ErrorText));
         Assert.False(status.HasRefusal);

@@ -23,7 +23,7 @@ public sealed class LinuxDialogs(WindowHost host, AlertPresenter? presentAlert =
 
     public Func<Task>? ShowExclusions { get; set; }
 
-    public Func<Snapshot, Task<IReadOnlyList<SnapshotEntry>?>>? Browse { get; set; }
+    public Func<Snapshot, BackupDestination, Task<IReadOnlyList<SnapshotEntry>?>>? Browse { get; set; }
 
     public Func<Task>? ShowChangeRecoveryKey { get; set; }
 
@@ -115,5 +115,5 @@ public sealed class LinuxDialogs(WindowHost host, AlertPresenter? presentAlert =
 
     public Task ShowS3StorageAsync() => ShowS3Storage?.Invoke() ?? Task.CompletedTask;
 
-    public Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot) => Browse?.Invoke(snapshot) ?? Task.FromResult<IReadOnlyList<SnapshotEntry>?>(null);
+    public Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot, BackupDestination source) => Browse?.Invoke(snapshot, source) ?? Task.FromResult<IReadOnlyList<SnapshotEntry>?>(null);
 }

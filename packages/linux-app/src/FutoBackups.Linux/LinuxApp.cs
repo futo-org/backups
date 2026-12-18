@@ -283,7 +283,7 @@ public sealed class LinuxApp : IDisposable
         platform.Open = services.Browser.LaunchAsync;
         services.Dialogs.ShowAbout = ShowAbout;
         services.Dialogs.ShowExclusions = () => ExclusionListDialog.ShowAsync(services);
-        services.Dialogs.Browse = snapshot => SnapshotBrowserDialog.ShowAsync(services, snapshot);
+        services.Dialogs.Browse = (snapshot, source) => SnapshotBrowserDialog.ShowAsync(services, snapshot, source);
         WireDestructiveFlows(services);
         window = new MainWindow(application, services);
         host.Window = window.Window;

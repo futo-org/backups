@@ -34,9 +34,9 @@ public sealed class WindowsDialogs : IDialogs
 
     public Task ShowS3StorageAsync() => DialogHost.ShowAsync(new S3StorageDialog());
 
-    public async Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot)
+    public async Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot, BackupDestination source)
     {
-        var browser = new SnapshotBrowser(snapshot, App.Model);
+        var browser = new SnapshotBrowser(snapshot, source, App.Model);
         return await DialogHost.ShowAsync(browser) == ContentDialogResult.Primary ? browser.ViewModel.SelectedEntries : null;
     }
 }

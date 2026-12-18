@@ -82,12 +82,29 @@ public sealed partial class AppModel
 
             source = SnapshotSource;
             var previousRepository = Config.S3Repository?.RepositoryId;
-            if (Config.S3?.DestinationKey != storage.DestinationKey)
+            var moves = Config.S3?.DestinationKey != storage.DestinationKey;
+            var interruptsSetup = moves && Config.S3 is not null && SetupDestination == BackupDestination.S3;
+            if (interruptsSetup)
+            {
+                CancelSetup(BackupDestination.S3);
+            }
+
+            if (await UpdateConfigOnDiskAsync(config => config.UsingS3Storage(storage)) is { } notSaved)
+            {
+                await RestoreS3SecretAsync(previousSecret);
+                if (interruptsSetup && !IsOn(BackupDestination.S3))
+                {
+                    RetrySetup();
+                }
+
+                return notSaved;
+            }
+
+            if (moves)
             {
                 sessionGeneration++;
             }
 
-            UpdateConfig(config => config.UsingS3Storage(storage));
             if (Config.S3Repository?.RepositoryId != previousRepository && SnapshotSource == BackupDestination.S3)
             {
                 Snapshots = [];

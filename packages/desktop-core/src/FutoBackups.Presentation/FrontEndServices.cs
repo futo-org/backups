@@ -41,7 +41,7 @@ public interface IDialogs
 
     Task ShowS3StorageAsync() => Task.CompletedTask;
 
-    Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot);
+    Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot, BackupDestination source);
 }
 
 public interface IPickers

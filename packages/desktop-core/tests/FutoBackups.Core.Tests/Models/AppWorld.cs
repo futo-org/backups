@@ -164,7 +164,15 @@ internal sealed class FakeEngine : IBackupEngine
         return PendingSnapshots.TryDequeue(out var pending) ? pending.Task : SnapshotsFor?.Invoke(config) ?? Task.FromResult(SnapshotList);
     }
 
-    public Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(AppConfig config, string snapshotId, string path, CancellationToken cancellation = default) => throw new NotSupportedException();
+    public List<BackupDestination> ListedFrom { get; } = [];
+
+    public List<BackupDestination> RestoredFrom { get; } = [];
+
+    public Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(AppConfig config, string snapshotId, string path, CancellationToken cancellation = default)
+    {
+        ListedFrom.Add(config.Target);
+        return Task.FromResult<IReadOnlyList<SnapshotEntry>>([]);
+    }
 
     public List<(string SnapshotId, IReadOnlyList<RestoreItem> Items)> FolderRestores { get; } = [];
 
@@ -173,12 +181,14 @@ internal sealed class FakeEngine : IBackupEngine
     public Task<IReadOnlyList<string>> RestoreAsync(AppConfig config, string snapshotId, IReadOnlyList<RestoreItem> items, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default)
     {
         FolderRestores.Add((snapshotId, items));
+        RestoredFrom.Add(config.Target);
         return Restoring(support);
     }
 
     public Task<IReadOnlyList<string>> RestoreAsync(AppConfig config, string snapshotId, IReadOnlyList<SnapshotEntry> selection, string target, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default)
     {
         SelectionRestores.Add((snapshotId, selection, target));
+        RestoredFrom.Add(config.Target);
         return Restoring(support);
     }
 
