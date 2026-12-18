@@ -1423,20 +1423,25 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         Assert.Equal("abc123", record.SnapshotId);
     }
 
-    [Fact]
-    public async Task AHelperRunCancelledBeforeResticFinishedIsCancelled()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACancelledHelperRunPreservesAnyCleanupWarning(bool cleanupPending)
     {
         var fixture = Fixture();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         snapshots.Backup = async (request, _) =>
         {
             await cancellation.CancelAsync();
-            return new DiskSnapshotRun(130, [], []);
+            return new DiskSnapshotRun(130, [], []) { CleanupPending = cleanupPending };
         };
 
         var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: cancellation.Token);
 
         Assert.Equal(BackupStatus.Cancelled, record.Status);
+        var warning = cleanupPending ? Text.DiskSnapshotCleanupPending : null;
+        Assert.Equal(warning, record.SnapshotCleanupWarning);
+        Assert.Equal(warning, RunEntry.FromBackup(record, null, null).Note);
     }
 
     private sealed class ExcludeReadingRestic(IResticExecuting restic, List<IReadOnlyList<string>> excludes) : IResticExecuting
