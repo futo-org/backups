@@ -1,4 +1,11 @@
-import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { jest } from '@jest/globals';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,12 +13,16 @@ import { join } from 'node:path';
 import { REPOSITORY_DEFAULT_CLOUD_UUID } from '../src/const.js';
 import { BackendType, JobName, JobStatus } from '../src/enum.js';
 import { BackendRepository } from '../src/repositories/backend.repository.js';
+import { JobRepository } from '../src/repositories/job.repository.js';
+import { ModuleConfigRepository } from '../src/repositories/moduleConfig.repository.js';
 import { RepositoryRepository } from '../src/repositories/repository.repository.js';
 import { RepositoryIntegrationImmichRepository } from '../src/repositories/repositoryIntegrationImmich.repository.js';
 import { ScheduleRepository } from '../src/repositories/schedule.repository.js';
 import { BackendService } from '../src/services/backend.service.js';
+import { IntegrationsService } from '../src/services/integrations.service.js';
 import { RepositoryService } from '../src/services/repository.service.js';
 import { ScheduleService } from '../src/services/schedule.service.js';
+import { newImmichHooksMock } from './mocks.js';
 import { createTestingModule, TestContext, waitForEvent } from './testUtils.js';
 
 let ctx: TestContext;
@@ -186,6 +197,95 @@ describe('Backend deletion', () => {
       ctx.module.get(BackendService).deleteBackend(backend.id, { deleteData: false, detachSchedules: true }),
     ).rejects.toThrow(ConflictException);
     await expect(ctx.module.get(BackendRepository).getBackend(backend.id)).resolves.toBeDefined();
+
+    await immich.delete();
+  });
+
+  it('turns off the Immich integration when asked, removes its schedule and keeps the repository data', async () => {
+    const backend = await createLocalBackend();
+    const repository = await createRepository(backend.id, 'Immich');
+    const schedule = await createSchedule('Immich', [repository.id]);
+    const immich = ctx.module.get(RepositoryIntegrationImmichRepository);
+    await immich.upsert(repository.id, schedule.id, { dataFolders: [], backupConfiguration: false, libraries: [] });
+    const stored = await readdir(backend.path);
+    await expect(ctx.module.get(BackendService).getBackendReferences(backend.id)).resolves.toMatchObject({
+      schedules: [],
+      immichIntegration: true,
+    });
+    const updated = waitForEvent(ctx.events, 'IntegrationUpdate');
+
+    await ctx.module
+      .get(BackendService)
+      .deleteBackend(backend.id, { deleteData: false, detachSchedules: false, detachImmichIntegration: true });
+
+    await expect(updated).resolves.toMatchObject({
+      type: 'IntegrationUpdate',
+      integrations: { immichIntegration: undefined },
+    });
+    await expect(immich.get()).resolves.toBeUndefined();
+    await expect(ctx.module.get(ScheduleRepository).get(schedule.id)).resolves.toBeUndefined();
+    await expect(ctx.module.get(BackendRepository).getBackend(backend.id)).resolves.toBeUndefined();
+    await expect(ctx.module.get(RepositoryRepository).get(repository.id)).resolves.toBeUndefined();
+    await expect(readdir(backend.path)).resolves.toEqual(stored);
+  });
+
+  it('refuses to reconfigure the Immich integration while unlinking the backend it backs up to', async () => {
+    const backend = await createLocalBackend();
+    const repository = await createRepository(backend.id, 'Immich');
+    const replacement = await createRepository(ctx.backendId, 'Replacement');
+    const schedule = await createSchedule('Immich', [repository.id]);
+    const immich = ctx.module.get(RepositoryIntegrationImmichRepository);
+    await immich.upsert(repository.id, schedule.id, { dataFolders: [], backupConfiguration: false, libraries: [] });
+    const moduleConfig = ctx.module.get(ModuleConfigRepository);
+    moduleConfig.update({
+      immichIntegration: { dataPath: '/data/immich', dataFolders: [], libraries: [], hooks: newImmichHooksMock() },
+    });
+    const jobs = ctx.module.get(JobRepository);
+    const collected = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<boolean>();
+    const restoring = jest.spyOn(jobs, 'isRestoringFromBackend').mockImplementationOnce(() => {
+      collected.resolve();
+      return resume.promise;
+    });
+
+    const unlinking = ctx.module
+      .get(BackendService)
+      .deleteBackend(backend.id, { deleteData: false, detachSchedules: false, detachImmichIntegration: true });
+    await collected.promise;
+
+    await expect(
+      ctx.module.get(IntegrationsService).configureImmichIntegration({
+        repositoryId: replacement.id,
+        name: 'Replacement',
+        worm: false,
+        cron: '0 2 * * *',
+        dataFolders: [],
+        backupConfiguration: false,
+        libraries: [],
+      }),
+    ).rejects.toThrow(InternalServerErrorException);
+    resume.resolve(false);
+    await unlinking;
+
+    await expect(immich.get()).resolves.toBeUndefined();
+    restoring.mockRestore();
+    moduleConfig.update({ immichIntegration: undefined });
+  });
+
+  it('still asks to detach other schedules when turning off the Immich integration', async () => {
+    const backend = await createLocalBackend();
+    const repository = await createRepository(backend.id, 'Immich');
+    const schedule = await createSchedule('Immich', [repository.id]);
+    await createSchedule('Extra', [repository.id]);
+    const immich = ctx.module.get(RepositoryIntegrationImmichRepository);
+    await immich.upsert(repository.id, schedule.id, { dataFolders: [], backupConfiguration: false, libraries: [] });
+
+    await expect(
+      ctx.module
+        .get(BackendService)
+        .deleteBackend(backend.id, { deleteData: false, detachSchedules: false, detachImmichIntegration: true }),
+    ).rejects.toThrow(new ConflictException('Backend is used by backup schedules "Extra"; detach them first'));
+    await expect(immich.get()).resolves.toBeDefined();
 
     await immich.delete();
   });

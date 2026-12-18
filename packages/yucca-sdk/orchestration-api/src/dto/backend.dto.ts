@@ -65,7 +65,11 @@ const BackendReferenceSchema = z.object({ id: z.string(), name: z.string() }).me
 const BackendReferencesResponseSchema = z
   .object({
     repositories: z.array(BackendReferenceSchema).describe('Repositories this server stores on the backend'),
-    schedules: z.array(BackendReferenceSchema).describe('Backup schedules that include one of those repositories'),
+    schedules: z
+      .array(BackendReferenceSchema)
+      .describe(
+        'Backup schedules that include one of those repositories, except the one the Immich integration manages',
+      ),
     immichIntegration: z.boolean().describe('Whether the Immich integration backs up to this backend'),
     canDeleteData: z.boolean().describe('Whether this server can delete the repository data stored on the backend'),
   })
@@ -81,6 +85,10 @@ const BackendDeleteRequestSchema = z
       .boolean()
       .default(false)
       .describe('Remove the backend repositories from the backup schedules that include them'),
+    detachImmichIntegration: z
+      .boolean()
+      .default(false)
+      .describe('Turn off the Immich integration and remove its schedule when it backs up to this backend'),
   })
   .meta({ id: 'BackendDeleteRequestDto' });
 

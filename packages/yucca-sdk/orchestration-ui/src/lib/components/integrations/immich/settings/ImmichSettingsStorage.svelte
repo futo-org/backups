@@ -136,7 +136,7 @@
         {/if}
       </Field>
 
-      <BackendsList {repository} />
+      <BackendsList {repository} unlink />
 
       {#if repository?.worm}
         <Button onclick={() => handleDisableWormRepository(repository.id, true)}>

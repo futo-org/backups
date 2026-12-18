@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { join } from 'node:path';
-import { IMMICH_DATABASE_DUMP_ALERT_FEATURE } from '../const.js';
+import { IMMICH_DATABASE_DUMP_ALERT_FEATURE, IMMICH_INTEGRATION_LOCK } from '../const.js';
 import {
   ConfigureImmichDatabaseDumpRequestDto,
   ConfigureImmichIntegrationRequestDto,
@@ -24,6 +24,7 @@ import { ResticRepository } from '../repositories/restic.repository.js';
 import { ScheduleRepository } from '../repositories/schedule.repository.js';
 import { ImmichRepositoryConfig } from '../schema/tables/repositoryIntegrationImmich.table.js';
 import { getSelectedImmichLibraries } from '../utils/immich.js';
+import { getIntegrationsConfig } from '../utils/integrationsConfig.js';
 import { BackendService } from './backend.service.js';
 import { RepositoryService } from './repository.service.js';
 import { ScheduleService } from './schedule.service.js';
@@ -70,16 +71,8 @@ export class IntegrationsService {
     await this.syncImmichRepositoryPaths(integration.id, integration.configuration, immichIntegration);
   }
 
-  async getIntegrationsConfig(): Promise<IntegrationsResponseDto> {
-    const { immichIntegration: immichState } = this.moduleConfig.get();
-    const immichIntegration = await this.repositoryIntegrationImmich.get();
-
-    return {
-      immichState: immichState
-        ? { dataPath: immichState.dataPath, dataFolders: immichState.dataFolders, libraries: immichState.libraries }
-        : undefined,
-      immichIntegration,
-    };
+  getIntegrationsConfig(): Promise<IntegrationsResponseDto> {
+    return getIntegrationsConfig(this.moduleConfig, this.repositoryIntegrationImmich);
   }
 
   async getImmichBackupStatus(): Promise<ImmichBackupStatusDto> {
@@ -125,8 +118,6 @@ export class IntegrationsService {
     };
   }
 
-  private static ImmichIntegrationConfig = Symbol('ImmichIntegrationConfig');
-
   async configureImmichIntegration(dto: ConfigureImmichIntegrationRequestDto): Promise<{ repositoryId: string }> {
     const { immichIntegration } = this.moduleConfig.get();
     if (!immichIntegration) {
@@ -140,7 +131,7 @@ export class IntegrationsService {
       }
     }
 
-    return this.lock.tryWithLock(IntegrationsService.ImmichIntegrationConfig, async () => {
+    return this.lock.tryWithLock(IMMICH_INTEGRATION_LOCK, async () => {
       const existingConfiguration = await this.repositoryIntegrationImmich.get();
 
       let repositoryId: string | undefined = dto.repositoryId ?? existingConfiguration?.id;

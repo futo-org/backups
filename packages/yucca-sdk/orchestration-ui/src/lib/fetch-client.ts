@@ -128,7 +128,7 @@ export type BackendReferenceDto = {
 export type BackendReferencesResponseDto = {
     /** Repositories this server stores on the backend */
     repositories: BackendReferenceDto[];
-    /** Backup schedules that include one of those repositories */
+    /** Backup schedules that include one of those repositories, except the one the Immich integration manages */
     schedules: BackendReferenceDto[];
     /** Whether the Immich integration backs up to this backend */
     immichIntegration: boolean;
@@ -140,6 +140,8 @@ export type BackendDeleteRequestDto = {
     deleteData?: boolean;
     /** Remove the backend repositories from the backup schedules that include them */
     detachSchedules?: boolean;
+    /** Turn off the Immich integration and remove its schedule when it backs up to this backend */
+    detachImmichIntegration?: boolean;
 };
 export type BillingStatus = "new" | "active" | "inactive";
 export type BillingRoute = "provider_merchant" | "self_managed";

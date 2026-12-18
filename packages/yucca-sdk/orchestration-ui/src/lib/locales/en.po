@@ -502,6 +502,10 @@ msgstr "All of your storage is free."
 msgid "Also delete the backup data"
 msgstr "Also delete the backup data"
 
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Also delete the backups"
+msgstr "Also delete the backups"
+
 #: src/lib/components/backends/BackendItem.svelte
 msgid "An S3-compatible server"
 msgstr "An S3-compatible server"
@@ -2179,6 +2183,10 @@ msgstr "Immich is also making database backups"
 #~ msgid "Immich is backing up your library. You can close this window and continue using Immich while the backup runs in the background."
 #~ msgstr "Immich is backing up your library. You can close this window and continue using Immich while the backup runs in the background."
 
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Immich stops backing up to FUTO Backups and its backup schedule is removed. Turn on backups in Immich again to resume."
+msgstr "Immich stops backing up to FUTO Backups and its backup schedule is removed. Turn on backups in Immich again to resume."
+
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
 #: src/lib/services/repository.service.ts
 msgid "Import"
@@ -2921,6 +2929,10 @@ msgid "Off"
 msgstr "Off"
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Off by default. FUTO Backups opens in a new tab, where you confirm deleting this server and its backups."
+msgstr "Off by default. FUTO Backups opens in a new tab, where you confirm deleting this server and its backups."
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "Off by default. Only this server's settings are removed."
 msgstr "Off by default. Only this server's settings are removed."
 
@@ -2973,6 +2985,10 @@ msgstr "On hardware FUTO runs itself."
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
 msgid "On the other computer, set RESTIC_REPOSITORY to that URL and use restic as usual:"
 msgstr "On the other computer, set RESTIC_REPOSITORY to that URL and use restic as usual:"
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "On the page that opens, choose Delete connection, then delete it with its backups. This cannot be undone."
+msgstr "On the page that opens, choose Delete connection, then delete it with its backups. This cannot be undone."
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsStorage.svelte
 msgid "Once written, backups can't be removed."
@@ -4490,6 +4506,10 @@ msgstr "Unknown device"
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "Unlink account"
 msgstr "Unlink account"
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Unlink and delete"
+msgstr "Unlink and delete"
 
 #: src/lib/components/backends/BackendsList.svelte
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte

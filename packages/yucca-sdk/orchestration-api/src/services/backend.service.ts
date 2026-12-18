@@ -17,7 +17,7 @@ import {
   normalizeS3Prefix,
 } from '../backends/s3.client.js';
 import { YuccaBackend } from '../backends/yucca.backend.js';
-import { REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
+import { IMMICH_INTEGRATION_LOCK, REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
 import {
   BackendDeleteRequestDto,
   BackendFeaturesResponseDto,
@@ -32,11 +32,13 @@ import { BackendType } from '../enum.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
 import { JobRepository } from '../repositories/job.repository.js';
+import { LockRepository } from '../repositories/lock.repository.js';
 import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.js';
 import { RepositoryRepository } from '../repositories/repository.repository.js';
 import { RepositoryIntegrationImmichRepository } from '../repositories/repositoryIntegrationImmich.repository.js';
 import { ScheduleRepository } from '../repositories/schedule.repository.js';
 import type { BackendConfiguration } from '../schema/tables/backend.table.js';
+import { getIntegrationsConfig } from '../utils/integrationsConfig.js';
 import { RepositoryService } from './repository.service.js';
 import { ScheduleService } from './schedule.service.js';
 import type { Session } from './session.service.js';
@@ -61,6 +63,7 @@ export class BackendService {
     private readonly integrationImmich: RepositoryIntegrationImmichRepository,
     private readonly jobs: JobRepository,
     private readonly moduleConfig: ModuleConfigRepository,
+    private readonly lock: LockRepository,
   ) {}
 
   async getBackends(): Promise<BackendsResponseDto> {
@@ -211,20 +214,26 @@ export class BackendService {
     return references;
   }
 
-  async deleteBackend(
+  deleteBackend(id: string, dto: BackendDeleteRequestDto, session?: Session): Promise<void> {
+    return this.lock.tryWithLock(IMMICH_INTEGRATION_LOCK, () => this.deleteBackendLocked(id, dto, session));
+  }
+
+  private async deleteBackendLocked(
     id: string,
-    { deleteData, detachSchedules }: BackendDeleteRequestDto,
+    { deleteData, detachSchedules, detachImmichIntegration }: BackendDeleteRequestDto,
     session?: Session,
   ): Promise<void> {
-    const { backend, repositories, references } = await this.collectReferences(id);
+    const { backend, repositories, references, integration } = await this.collectReferences(id);
 
     if (backend instanceof YuccaBackend && session?.apiKeyId) {
       throw new ForbiddenException('Sign in to FUTO Backups to unlink the account; an API key cannot');
     }
 
-    if (references.immichIntegration) {
+    if (references.immichIntegration && !detachImmichIntegration) {
       throw new ConflictException('The Immich integration backs up to this backend; move it to another backend first');
     }
+
+    const immichScheduleId = references.immichIntegration ? integration?.scheduleId : undefined;
 
     if (references.schedules.length > 0 && !detachSchedules) {
       const names = references.schedules.map(({ name }) => `"${name}"`).join(', ');
@@ -237,6 +246,15 @@ export class BackendService {
 
     if (await this.jobs.isRestoringFromBackend(id)) {
       throw new ConflictException('A restore from this backend is in progress; wait for it to finish');
+    }
+
+    if (immichScheduleId) {
+      await this.integrationImmich.delete();
+      await this.scheduleService.removeSchedule(immichScheduleId);
+      this.events.publish({
+        type: 'IntegrationUpdate',
+        integrations: await getIntegrationsConfig(this.moduleConfig, this.integrationImmich),
+      });
     }
 
     const repositoryIds = new Set(repositories.map((repository) => repository.id));
@@ -267,6 +285,7 @@ export class BackendService {
       backendId: id,
       repositories: repositories.length,
       detachedSchedules: references.schedules.length,
+      detachedImmichIntegration: immichScheduleId !== undefined,
       deleteData,
     });
 
@@ -288,14 +307,15 @@ export class BackendService {
       this.schedules.getByRepositories(repositoryIds),
       this.integrationImmich.get(),
     ]);
+    const immichIntegration = integration !== undefined && repositoryIds.includes(integration.id);
 
     const references: BackendReferencesResponseDto = {
       repositories: repositories.map((repository) => ({ id: repository.id, name: repository.name ?? 'Unknown' })),
-      schedules,
-      immichIntegration: integration !== undefined && repositoryIds.includes(integration.id),
+      schedules: immichIntegration ? schedules.filter(({ id }) => id !== integration.scheduleId) : schedules,
+      immichIntegration,
       canDeleteData: result.backend.isDeleteCapable(),
     };
 
-    return { backend: result.backend, repositories, references };
+    return { backend: result.backend, repositories, references, integration };
   }
 }

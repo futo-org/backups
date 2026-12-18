@@ -502,6 +502,10 @@ msgstr ""
 msgid "Also delete the backup data"
 msgstr ""
 
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Also delete the backups"
+msgstr ""
+
 #: src/lib/components/backends/BackendItem.svelte
 msgid "An S3-compatible server"
 msgstr ""
@@ -2179,6 +2183,10 @@ msgstr ""
 #~ msgid "Immich is backing up your library. You can close this window and continue using Immich while the backup runs in the background."
 #~ msgstr ""
 
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Immich stops backing up to FUTO Backups and its backup schedule is removed. Turn on backups in Immich again to resume."
+msgstr ""
+
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
 #: src/lib/services/repository.service.ts
 msgid "Import"
@@ -2921,6 +2929,10 @@ msgid "Off"
 msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Off by default. FUTO Backups opens in a new tab, where you confirm deleting this server and its backups."
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "Off by default. Only this server's settings are removed."
 msgstr ""
 
@@ -2972,6 +2984,10 @@ msgstr ""
 
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
 msgid "On the other computer, set RESTIC_REPOSITORY to that URL and use restic as usual:"
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "On the page that opens, choose Delete connection, then delete it with its backups. This cannot be undone."
 msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsStorage.svelte
@@ -4489,6 +4505,10 @@ msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "Unlink account"
+msgstr ""
+
+#: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
+msgid "Unlink and delete"
 msgstr ""
 
 #: src/lib/components/backends/BackendsList.svelte
