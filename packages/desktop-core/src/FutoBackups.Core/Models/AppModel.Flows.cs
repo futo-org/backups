@@ -64,6 +64,7 @@ public sealed partial class AppModel
 
         var generation = ++loginGeneration;
         var cancellation = login = new CancellationTokenSource();
+        string? token = null;
         try
         {
             var server = Config.ServerUrl;
@@ -72,7 +73,7 @@ public sealed partial class AppModel
             var url = new Uri(authorization.VerificationUriComplete ?? authorization.VerificationUri);
             Login = new LoginState.Waiting(authorization.UserCode, url);
             await platform.OpenAsync(url);
-            var token = await account.WaitForTokenAsync(server, authorization, Config.Host, cancellation.Token);
+            token = await account.WaitForTokenAsync(server, authorization, Config.Host, cancellation.Token);
             if (generation != loginGeneration) return;
             await secretWrites;
             if (generation != loginGeneration) return;
@@ -152,7 +153,7 @@ public sealed partial class AppModel
         {
             if (generation != loginGeneration) return;
             login = null;
-            var text = Message(error);
+            var text = Message(error, token);
             Login = text is null ? new LoginState.Idle() : new LoginState.Failed(text);
             if (SignedIn && text is not null)
             {
@@ -244,6 +245,7 @@ public sealed partial class AppModel
         var generation = ++onboardingGeneration;
         if (!CanImportRecoveryKey) return Text.ErrorAlreadyHasRecoveryKey;
         if (engine is null) return missingHelperText ?? SetupIncomplete;
+        var token = sessionToken;
         try
         {
             var repositories = await engine.RepositoriesOfThisTypeAsync(Config);
@@ -263,7 +265,7 @@ public sealed partial class AppModel
         catch (Exception error)
         {
             if (generation != onboardingGeneration || !HasSession) return null;
-            return Message(error);
+            return Message(error, token);
         }
     }
 
@@ -446,7 +448,7 @@ public sealed partial class AppModel
         }
         catch (Exception error)
         {
-            return Message(error);
+            return ErrorMessage.Text(error, Config.ServerDisplayName);
         }
 
         HasMasterKey = true;
@@ -489,6 +491,7 @@ public sealed partial class AppModel
         if (engine is null) return new UnlockAttempt(UnlockKind.Failed, Message: missingHelperText ?? SetupIncomplete);
         await StopStoredKeyChecksAsync();
         if (generation != onboardingGeneration || !HasSession) return new UnlockAttempt(UnlockKind.Superseded);
+        var token = sessionToken;
         Report("Running repository import", new() { ["repositoryId"] = repositoryId });
         try
         {
@@ -516,7 +519,7 @@ public sealed partial class AppModel
         {
             if (generation != onboardingGeneration || !HasSession) return new UnlockAttempt(UnlockKind.Superseded);
             Report("Finished repository import", new() { ["repositoryId"] = repositoryId, ["error"] = error });
-            return Message(error) is { } text ? new UnlockAttempt(UnlockKind.Failed, Message: text) : new UnlockAttempt(UnlockKind.Superseded);
+            return Message(error, token) is { } text ? new UnlockAttempt(UnlockKind.Failed, Message: text) : new UnlockAttempt(UnlockKind.Superseded);
         }
     }
 
@@ -755,6 +758,7 @@ public sealed partial class AppModel
 
     private async Task SetUpRepositoryAsync(bool offeringExisting, int generation)
     {
+        var token = sessionToken;
         var cancellation = login = new CancellationTokenSource();
         try
         {
@@ -794,7 +798,7 @@ public sealed partial class AppModel
                 return;
             }
 
-            Login = Message(error) is { } text ? new LoginState.Failed(text) : new LoginState.Idle();
+            Login = Message(error, token) is { } text ? new LoginState.Failed(text) : new LoginState.Idle();
         }
     }
 
@@ -888,7 +892,7 @@ public sealed partial class AppModel
         }
         else if (IsMissingRecoveryKey)
         {
-            refusal = Message(new EngineException(EngineError.MissingMasterKey));
+            refusal = ErrorMessage.Text(new EngineException(EngineError.MissingMasterKey), Config.ServerDisplayName);
         }
         else if (Config.RepositoryId is null)
         {
@@ -927,6 +931,7 @@ public sealed partial class AppModel
     private async Task RunBackupAsync(IBackupEngine engine, AppConfig snapshot, int generation, bool scheduled, string? previousError, CancellationToken cancellation)
     {
         var started = DateTimeOffset.Now;
+        string? token = null;
         var pending = Retry;
         var supportLog = retryLog;
         Retry = null;
@@ -961,6 +966,7 @@ public sealed partial class AppModel
 
                 try
                 {
+                    token = sessionToken;
                     record = await engine.BackupAsync(snapshot with { Throttle = Config.Throttle }, activity => platform.Post(() => Show(activity, generation)), supportLog, () => shutDownInterrupted, cancellation);
                 }
                 catch (Exception error) when (pending is not null)
@@ -1014,24 +1020,22 @@ public sealed partial class AppModel
             }
 
             await FinishLogAsync(record);
-            UpdateConfig(config => config with
+            if (generation != sessionGeneration) return;
+            var result = RecordBackup(record, BackupRunOutcome.From(record), supportLog, token);
+            if (result.Outcome is BackupRunOutcome.Failed { Reason: BackupFailureReason.SignedOut })
             {
-                LastRun = record,
-                LastDiskSnapshotFallback = record.Status is BackupStatus.Complete or BackupStatus.Warn ? record.DiskSnapshotFallback : config.LastDiskSnapshotFallback,
-                ActiveRunStartedAt = null,
-                Runs = RunHistory.Adding(config.Runs, BackupEntry(record, supportLog)),
-            });
-            if (record.Status is BackupStatus.Failed)
-            {
-                if (BackupFailureReasons.FromMessage(record.Message) == BackupFailureReason.SignedOut)
+                await RefreshAccountAsync(token);
+                if (generation != sessionGeneration) return;
+                if (SessionReplaced(token))
                 {
-                    await RefreshAccountAsync();
+                    result = SupersededBackup(record);
+                    UpdateConfig(config => ReferenceEquals(config.LastRun, record) ? config with { LastRun = result.Record } : config);
                 }
             }
 
             RecomputeNextRun();
-            AfterBackup(BackupRunOutcome.From(record), scheduled);
-            ShowCompletion(record);
+            AfterBackup(result.Outcome, scheduled);
+            ShowCompletion(result.Record);
             completed = true;
         }
         catch (Exception error)
@@ -1050,7 +1054,7 @@ public sealed partial class AppModel
                 return;
             }
 
-            var text = Message(error);
+            var text = Message(error, token);
             var status = ErrorMessage.IsCancellation(error) ? BackupStatus.Cancelled : BackupStatus.Failed;
             var finished = DateTimeOffset.Now;
             var from = status == BackupStatus.Failed ? pending?.Failure.StartedAt ?? started : started;
@@ -1063,14 +1067,10 @@ public sealed partial class AppModel
                 SnapshotCleanupWarning = pending?.Failure.SnapshotCleanupWarning,
             };
             await FinishLogAsync(failed);
-            UpdateConfig(config => config with
-            {
-                ActiveRunStartedAt = null,
-                LastRun = failed,
-                Runs = RunHistory.Adding(config.Runs, BackupEntry(failed, supportLog)),
-            });
-            AfterBackup(BackupRunOutcome.From(error), scheduled);
-            ShowCompletion(failed);
+            if (generation != sessionGeneration) return;
+            var result = RecordBackup(failed, BackupRunOutcome.From(error), supportLog, token);
+            AfterBackup(result.Outcome, scheduled);
+            ShowCompletion(result.Record);
         }
         finally
         {
@@ -1100,6 +1100,29 @@ public sealed partial class AppModel
             logFinishing = true;
             return FinishSupportLogAsync(supportLog, snapshot, record, previousError);
         }
+    }
+
+    private bool SessionReplaced(string? token) => sessionToken is not null && token != sessionToken;
+
+    private static (RunRecord Record, BackupRunOutcome Outcome) SupersededBackup(RunRecord record) =>
+        (record with { Message = Text.NotificationStopped }, new BackupRunOutcome.Failed(BackupFailureReason.Other));
+
+    private (RunRecord Record, BackupRunOutcome Outcome) RecordBackup(RunRecord record, BackupRunOutcome outcome, SupportLog? log, string? token)
+    {
+        var entry = BackupEntry(record, log);
+        if (SessionReplaced(token) && outcome is BackupRunOutcome.Failed { Reason: BackupFailureReason.SignedOut })
+        {
+            (record, outcome) = SupersededBackup(record);
+        }
+
+        UpdateConfig(config => config with
+        {
+            LastRun = record,
+            LastDiskSnapshotFallback = record.Status is BackupStatus.Complete or BackupStatus.Warn ? record.DiskSnapshotFallback : config.LastDiskSnapshotFallback,
+            ActiveRunStartedAt = null,
+            Runs = RunHistory.Adding(config.Runs, entry),
+        });
+        return (record, outcome);
     }
 
     private bool KeepsRetrying(AppConfig snapshot) =>
@@ -1309,6 +1332,7 @@ public sealed partial class AppModel
 
     private async Task RunRestoreAsync(IBackupEngine engine, AppConfig snapshot, int generation, Func<IBackupEngine, AppConfig, Action<EngineActivity>, ISupportLogSink?, CancellationToken, Task<IReadOnlyList<string>>> run, CancellationToken cancellation)
     {
+        string? token = null;
         var started = RestoreStartedAt ?? DateTimeOffset.Now;
         SupportLog? supportLog = null;
         IReadOnlyList<string> restored = [];
@@ -1320,6 +1344,7 @@ public sealed partial class AppModel
         try
         {
             supportLog = await StartSupportLogAsync(snapshot, "restore", started, cancellation);
+            token = sessionToken;
             restored = await run(engine, snapshot, activity => platform.Post(() => Show(activity, generation)), supportLog, cancellation);
             status = BackupStatus.Complete;
         }
@@ -1328,13 +1353,13 @@ public sealed partial class AppModel
             failure = incomplete;
             stoppedEarly = true;
             restored = incomplete.Restored;
-            message = Message(incomplete);
+            message = Message(incomplete, token);
             status = ErrorMessage.IsCancellation(incomplete.Cause) ? BackupStatus.Cancelled : BackupStatus.Incomplete;
         }
         catch (Exception error)
         {
             failure = error;
-            message = Message(error);
+            message = Message(error, token);
             status = ErrorMessage.IsCancellation(error) ? BackupStatus.Cancelled : BackupStatus.Failed;
         }
 
@@ -1347,14 +1372,15 @@ public sealed partial class AppModel
 
         if (failure is not null && generation == sessionGeneration && MayHaveEndedTheSession(failure))
         {
-            await RefreshAccountAsync();
+            await RefreshAccountAsync(token);
         }
 
         if (generation == sessionGeneration)
         {
             RestoreStoppedEarly = stoppedEarly;
             RestoredFolders = restored;
-            if (message is not null && HasSession)
+            var staleRejection = SessionReplaced(token) && failure is not null && (ErrorMessage.SignsOut(failure) || MayHaveEndedTheSession(failure));
+            if (message is not null && HasSession && !staleRejection)
             {
                 LastError = message;
             }
@@ -1449,13 +1475,22 @@ public sealed partial class AppModel
         }
     }
 
-    public Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(Snapshot snapshot, string path, CancellationToken cancellation)
+    public async Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(Snapshot snapshot, string path, CancellationToken cancellation)
     {
         if (engine is null) throw new PlainMessageException(missingHelperText ?? SetupIncomplete);
-        return engine.ListDirectoryAsync(Config, snapshot.Id, path, cancellation);
+        var token = sessionToken;
+        try
+        {
+            return await engine.ListDirectoryAsync(Config, snapshot.Id, path, cancellation);
+        }
+        catch (Exception error) when (!cancellation.IsCancellationRequested && ErrorMessage.SignsOut(error))
+        {
+            ExpireSession(token);
+            throw;
+        }
     }
 
-    public string Describe(Exception error) => Message(error) ?? error.Message;
+    public string Describe(Exception error) => ErrorMessage.Text(error, Config.ServerDisplayName) ?? error.Message;
 
     public async Task RefreshSnapshotsAsync()
     {
@@ -1468,6 +1503,7 @@ public sealed partial class AppModel
         }
 
         var generation = sessionGeneration;
+        var token = sessionToken;
         if (snapshotsGeneration != generation)
         {
             snapshotsGeneration = generation;
@@ -1493,12 +1529,12 @@ public sealed partial class AppModel
             if (generation != sessionGeneration) return;
             if (MayHaveEndedTheSession(error))
             {
-                await RefreshAccountAsync();
+                await RefreshAccountAsync(token);
                 if (generation != sessionGeneration) return;
             }
 
             snapshotsPending.Remove(request);
-            var text = request > snapshotsShown && !ErrorMessage.IsCancellation(error) ? Message(error) : null;
+            var text = request > snapshotsShown && !SessionReplaced(token) && !ErrorMessage.IsCancellation(error) ? Message(error, token) : null;
             if (text is not null)
             {
                 snapshotsShown = request;
@@ -1553,7 +1589,12 @@ public sealed partial class AppModel
         var snapshot = Config;
         var generation = sessionGeneration;
         Activity = ActivityPhase.ChangingRecoveryKey;
-        var change = Task.Run(() => engine.ChangeMasterKeyAsync(newKey, snapshot));
+        string? token = null;
+        var change = Task.Run(() =>
+        {
+            token = Volatile.Read(ref sessionToken);
+            return engine.ChangeMasterKeyAsync(newKey, snapshot);
+        });
         operationTask = change;
         NotifyOperationChanged();
         try
@@ -1578,7 +1619,7 @@ public sealed partial class AppModel
                 KeyRotationException { Error: KeyRotationError.PasswordFileFailed } => Text.ErrorKeyPrepareFailed,
                 KeyRotationException { Error: KeyRotationError.RecoveryPending } => Text.ErrorKeyChangeRecoveryPending,
                 KeyRotationException => Text.ErrorKeyEarlierChange,
-                _ => Message(error) ?? Text.ErrorKeyChangeCancelled,
+                _ => Message(error, token) ?? Text.ErrorKeyChangeCancelled,
             });
         }
     }
@@ -1638,9 +1679,10 @@ public sealed partial class AppModel
         }
 
         await StopRunningWorkAsync();
+        var accessToken = sessionToken;
         try
         {
-            var api = await account.ClientAsync(Config.ServerUrl, sessionToken, token);
+            var api = await account.ClientAsync(Config.ServerUrl, accessToken, token);
             var telemetry = Config.TelemetryConsentedAt is not null ? new Telemetry(platform.Desktop.TelemetryClient) : null;
             var deletion = new Core.Engine.BackupDeletion(api, OpenAsync, telemetry, platform.AppVersion);
             var result = await deletion.RunAsync(repositoryId, step =>
@@ -1676,7 +1718,7 @@ public sealed partial class AppModel
         }
         catch (Exception error)
         {
-            if (linux && error is YuccaApiException { StatusCode: 401 }) ExpireSession();
+            if (linux && error is YuccaApiException { StatusCode: 401 }) ExpireSession(accessToken);
             backupDeletion = null;
             BackupDeletion = error switch
             {
@@ -1685,7 +1727,7 @@ public sealed partial class AppModel
                 BackupDeletionException => new BackupDeletionState.Failed(error.Message),
                 YuccaApiException { StatusCode: 401 } when linux && (repositoryGone || BackupDeletion is BackupDeletionState.RemovingThisPc) => new BackupDeletionState.PcStillLinked([], Text.ErrorDeleteConnectionSessionExpired),
                 YuccaApiException { StatusCode: 401 } => new BackupDeletionState.Failed(Text.ErrorDeleteSessionExpired),
-                _ => Message(error) is { } text ? new BackupDeletionState.Failed(text) : new BackupDeletionState.Idle(),
+                _ => Message(error, accessToken) is { } text ? new BackupDeletionState.Failed(text) : new BackupDeletionState.Idle(),
             };
         }
         finally
