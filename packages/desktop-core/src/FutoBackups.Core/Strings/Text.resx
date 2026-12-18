@@ -85,9 +85,9 @@
   <data name="CliHelpAliases" xml:space="preserve"><value>{0}, {1}</value><comment>Linux</comment></data>
   <data name="CliHelpOptionValue" xml:space="preserve"><value>{0} {1}</value><comment>Linux</comment></data>
   <data name="CliVersionHelp" xml:space="preserve"><value>Show the app version.</value><comment>Linux</comment></data>
-  <data name="CliStatusHelp" xml:space="preserve"><value>Show the state of setup, the service and the snapshot helper.</value><comment>Linux</comment></data>
+  <data name="CliStatusHelp" xml:space="preserve"><value>Show each backup, the service and the snapshot helper.</value><comment>Linux</comment></data>
   <data name="CliDoctorHelp" xml:space="preserve"><value>Check whether this machine is ready for backups.</value><comment>Linux</comment></data>
-  <data name="CliCheckHelp" xml:space="preserve"><value>Make {0} exit with an error if setup is incomplete or the service is inactive.</value><comment>Linux</comment></data>
+  <data name="CliCheckHelp" xml:space="preserve"><value>Make {0} exit with an error if a backup failed, is overdue, or cannot run, or the service is inactive.</value><comment>Linux</comment></data>
   <data name="CliHelpHelp" xml:space="preserve"><value>Show this help.</value><comment>Linux</comment></data>
   <data name="CliJsonHelp" xml:space="preserve"><value>Write JSON output and imply {0}.</value><comment>Linux</comment></data>
   <data name="CliNonInteractiveHelp" xml:space="preserve"><value>Run without prompting for input.</value><comment>Linux</comment></data>
@@ -1009,4 +1009,23 @@
   <data name="CliSettingsHelp" xml:space="preserve"><value>Use show, throttle off|KiB/s [--quiet-hours HH:MM-HH:MM], upload-connections N|auto, read-concurrency N|auto or disk-snapshots on|off.</value><comment>Linux</comment></data>
   <data name="CliSupportHelp" xml:space="preserve"><value>Use on [--runs N] [--share-with-futo] [--include-paths], off or logs. By default only one run is logged locally without paths.</value><comment>Linux</comment></data>
   <data name="CliKeyHelp" xml:space="preserve"><value>Use show to reveal the recovery key after confirmation or verify to check a key privately.</value><comment>Linux</comment></data>
+  <data name="CliSetupFirst" xml:space="preserve"><value>Run setup to create the first backup.</value><comment>Linux</comment></data>
+  <data name="CliSelectBackup" xml:space="preserve"><value>Choose a backup with --backup NAME.</value><comment>Linux</comment></data>
+  <data name="CliBackupExists" xml:space="preserve"><value>A backup already uses that name.</value><comment>Linux</comment></data>
+  <data name="CliBackupAlreadyAttached" xml:space="preserve"><value>This repository already belongs to a backup on this machine.</value><comment>Linux</comment></data>
+  <data name="CliBackupUnavailable" xml:space="preserve"><value>No Linux backup with that repository ID is available on this account.</value><comment>Linux</comment></data>
+  <data name="CliAddFolderRequired" xml:space="preserve"><value>Choose at least one folder with --folder PATH.</value><comment>Linux</comment></data>
+  <data name="CliRestoreFoldersNeeded" xml:space="preserve"><value>No folders from the newest snapshot are available. Use --folder PATH to choose folders.</value><comment>Linux</comment></data>
+  <data name="CliAddRetry" xml:space="preserve"><value>An unfinished backup already uses that name. Retry with the same options.</value><comment>Linux</comment></data>
+  <data name="CliBackupListHelp" xml:space="preserve"><value>List the backups on this machine.</value><comment>Linux</comment></data>
+  <data name="CliBackupAddHelp" xml:space="preserve"><value>Add a named backup or continue an existing repository.</value><comment>Linux</comment></data>
+  <data name="CliBackupAdded" xml:space="preserve"><value>Added backup {0}.</value><comment>Linux</comment></data>
+  <data name="CliBackupDescription" xml:space="preserve"><value>{0}  {1}  {2}</value><comment>Linux</comment></data>
+  <data name="CliRunNamed" xml:space="preserve"><value>{0}  {1}</value><comment>Linux</comment></data>
+  <data name="CliAddOptions" xml:space="preserve"><value>Use --folder PATH or --existing ID to choose what to back up.</value><comment>Linux</comment></data>
+  <data name="CliRunAllHelp" xml:space="preserve"><value>Run all backups in name order.</value><comment>Linux</comment></data>
+  <data name="CliRunNowHelp" xml:space="preserve"><value>Run the backup immediately after adding it.</value><comment>Linux</comment></data>
+  <data name="CliLastBackupTime" xml:space="preserve"><value>  Last backup {0} ({1})</value><comment>Linux</comment></data>
+  <data name="CliNextBackupTime" xml:space="preserve"><value>  Next backup {0}</value><comment>Linux</comment></data>
+  <data name="CliBackupOverdue" xml:space="preserve"><value>  Backup overdue since {0}</value><comment>Linux</comment></data>
 </root>

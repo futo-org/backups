@@ -60,7 +60,15 @@ internal sealed class AccountCommand(AccountHost host, string version, ITerminal
         }
 
         var platform = new InstancePlatform(profile, device, version, logout || host.AllowServerSelection, SynchronizationContext.Current!);
-        var factory = new InstanceFactory(profile, platform, secrets, host.Build(profile, platform, secrets));
+        var services = host.Build(profile, platform, secrets);
+        if (state.Machine is not null)
+        {
+            var named = new NamedBackups(profile, state, platform, secrets, services);
+            await named.ChangeSignInAsync(logout, ui.Login, cancellation);
+            return new(!logout, true, state.Name);
+        }
+
+        var factory = new InstanceFactory(profile, platform, secrets, services);
         var config = state.Config ?? AppConfig.Defaults(device, platform.Home, platform.Desktop) with
         {
             ServerUrl = server,

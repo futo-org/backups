@@ -24,7 +24,7 @@ using var http = new HttpClient();
 var diagnostics = new MachineDiagnostics(Profile.System, ProcessLauncher.RunAsync,
     () => new SnapshotHelper(DBusConnection.System, CliConstants.DiagnosticTimeout), new Discovery(http, retryDelays: []));
 var host = new AccountHost(Profile.System, Environment.MachineName, Environment.GetEnvironmentVariable("FUTO_BACKUPS_SERVER_SELECTION") == "1",
-    Random.Shared, TimeProvider.System, InstanceServices.Build);
+    Random.Shared, TimeProvider.System, InstanceServices.Build, InstancePlatform.ReadStatusMachine);
 var app = new CliApp(new ConsoleTerminal(cancellation.Token), NativeUser.GetEffectiveUserId, ApplicationVersion.Read(Assembly.GetExecutingAssembly()), diagnostics, host);
 return await app.RunAsync(args, cancellation.Token);
 

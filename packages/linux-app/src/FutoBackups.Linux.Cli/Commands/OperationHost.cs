@@ -5,55 +5,129 @@ using FutoBackups.Linux.Cli.Host;
 using FutoBackups.Linux.Cli.Output;
 using FutoBackups.Linux.Cli.Syntax;
 
+using static FutoBackups.Linux.Cli.Output.OperationOutput;
+
 namespace FutoBackups.Linux.Cli.Commands;
 
 internal sealed class OperationHost(AccountHost host, string version, ITerminal terminal, CommandLine command)
 {
-    public async Task<OperationReply> RunAsync(CancellationToken cancellation)
+    private readonly OperationOutput output = new(terminal, command.Json);
+
+    public async Task<OperationReply> RunAsync(CancellationToken cancellation, StatusResult? status = null)
     {
         var profile = host.Profile;
         var ui = new SetupTerminal(terminal, command);
         using var held = await ProfileLock.AcquireAsync(profile, command.Value(Verbs.Wait), host.Clock, ui.Waiting, cancellation);
         var state = ProfileState.Load(profile);
-        if (state is not { Name: { } name, Config: { } config, Machine: { } machine })
+        if (state.Machine is not { } machine)
         {
-            throw new CommandFailure(ExitCode.NotSetUp, Verbs.NotSetUp,
-                OperationOutput.Format(Text.CliStatusSetupHint, Verbs.Executable, Verbs.Setup));
+            throw new CommandFailure(ExitCode.NotSetUp, Verbs.NotSetUp, Format(Text.CliStatusSetupHint, Verbs.Executable, Verbs.Setup));
         }
 
-        if (command.Value(Verbs.Backup) is { } selected && selected != name)
+        var list = command.Verb == Verbs.Backups || command.Verb == Verbs.BackupField && command.Arguments is [Verbs.BackupList];
+        var add = command.Verb == Verbs.BackupField && command.Arguments is [Verbs.Add, _];
+        var machineChange = command.Verb == Verbs.Settings && command.Arguments is
+            [Verbs.Throttle or Verbs.UploadConnections or Verbs.ReadConcurrency, _];
+        var name = command.Value(Verbs.Backup);
+        if (name is null && (machineChange || command.Verb == Verbs.Key)) name = state.Name;
+        if (status is null && !list && !add && !command.Has(Verbs.All)) name = state.Select(name).Name;
+
+        if (status is not null && name is not null)
         {
-            throw new CommandFailure(ExitCode.NotFound, Verbs.NotFound, Text.CliBackupNotFound);
+            if (command.Values(Verbs.Backup).Count != 1 || !BackupOptions.ValidName(name)) throw CommandFailure.Usage(Text.CliInvalidName);
+            name = state.Select(name).Name;
         }
 
-        if (config.ServerUrl != AppConfig.ProductionServerUrl && !host.AllowServerSelection) throw CommandFailure.Usage(Text.CliServerDisabled);
+        if (machine.ServerUrl != AppConfig.ProductionServerUrl && !host.AllowServerSelection) throw CommandFailure.Usage(Text.CliServerDisabled);
         var secrets = profile.OpenSecrets();
         var token = secrets.Get(SecretKey.AccessToken);
         var key = secrets.Get(SecretKey.MasterKey);
         if ((token is not null && string.IsNullOrWhiteSpace(token)) || secrets.Get(SecretKey.PendingKeyRotation) is not null ||
             key is not null && !RepositoryKeys.IsValidMasterKey(key)) throw new InvalidDataException();
 
-        var platform = new InstancePlatform(profile, config.Host, version, host.AllowServerSelection, SynchronizationContext.Current!);
+        var platform = new InstancePlatform(profile, machine.Host, version, host.AllowServerSelection, SynchronizationContext.Current!);
         var services = host.Build(profile, platform, secrets);
-        if (services.Engine is null) throw CommandFailure.Failed(Text.CliMissingHelpers);
-        var factory = new InstanceFactory(profile, platform, secrets, services);
-        await using var instance = await factory.OpenAsync(name, config, cancellation);
-        var files = new LocalFiles(profile.Store(name).FilePath, profile.CacheDirectory);
-        var operations = new BackupOperations(instance.Model, files, Filter);
-        var request = new OperationCommand(terminal, command, profile, host.Clock);
-        var reply = await request.ExecuteAsync(operations, cancellation);
-        await instance.FlushAsync();
-        var updated = machine with
+        if (services.Engine is null && !list && status is null) throw CommandFailure.Failed(Text.CliMissingHelpers);
+        var named = new NamedBackups(profile, state, platform, secrets, services);
+        if (add)
         {
-            Throttle = operations.Config.Throttle,
-            UploadConnections = operations.Config.UploadConnections,
-            ReadConcurrency = operations.Config.ReadConcurrency,
-        };
-        if (updated != machine) await updated.SaveAsync(profile);
-        return reply;
+            var plan = new BackupPlan(command, profile, host.Clock, ui);
+            plan.Validate();
+            var defaults = AppConfig.Defaults(machine.Host, platform.Home, platform.Desktop) with
+            {
+                Schedule = ServerDefaults.SpreadSchedule(host.Random),
+            };
+            (name, var config) = plan.Choose(machine.Overlay(defaults), command.Arguments[1]);
+            var added = await named.AddAsync(name, command.Value(Verbs.Existing), config, plan.Excludes, cancellation);
+            if (!command.Has(Verbs.RunNow))
+            {
+                return output.Result(BackupView.From(name, added.Config), CliJsonContext.Default.AddedBackup, [Format(Text.CliBackupAdded, name)]);
+            }
+        }
 
-        string Filter(string message) =>
-            (token is not null && message.Contains(token, StringComparison.Ordinal)) ||
-            (key is not null && message.Contains(key, StringComparison.OrdinalIgnoreCase)) ? Text.CliCommandFailed : message;
+        await using var set = named.CreateSet(machineChange ? null : name, scheduled: false);
+        await set.StartAsync(cancellation);
+        if (status is not null) return StatusOutput.Reply(terminal, command, status, set.Instances, host.Clock.GetUtcNow(), host.StatusProbe);
+        if (list) return List(set.Instances);
+        return await set.ExecuteAsync(async instances =>
+        {
+            if (command.Has(Verbs.All)) return await RunAllAsync(named, instances, cancellation);
+            var instance = instances.Single(item => item.Name == name);
+            var operations = named.Operations(instance);
+            var request = new OperationCommand(terminal, command, profile, host.Clock);
+            var reply = add ? output.Completed(await operations.RunAsync(output.Progress, cancellation))
+                : await request.ExecuteAsync(operations, cancellation);
+            await instance.FlushAsync();
+            if (machineChange && MachineSettings.From(instance.Config) != machine) await named.SyncMachineAsync(instance, instances);
+            return reply;
+        }, cancellation);
+    }
+
+    private OperationReply List(IReadOnlyList<AppModelInstance> instances)
+    {
+        var views = instances.Select(item => BackupView.From(item.Name, item.Config)).ToArray();
+        return output.Result(views, CliJsonContext.Default.Backups, views.Select(view => Format(Text.CliBackupDescription,
+            view.Name, view.RepositoryId, view.Paused ? Format(Text.CliSchedulePaused, view.Schedule) : view.Schedule)));
+    }
+
+    private async Task<OperationReply> RunAllAsync(NamedBackups named, IReadOnlyList<AppModelInstance> instances, CancellationToken cancellation)
+    {
+        var results = new List<NamedRun>();
+        var lines = new List<string>();
+        var exit = ExitCode.Done;
+        foreach (var instance in instances)
+        {
+            try
+            {
+                cancellation.ThrowIfCancellationRequested();
+                var completed = await named.Operations(instance).RunAsync(progress => output.Progress(progress, instance.Name), cancellation);
+                await instance.FlushAsync();
+                var view = RunView.From(completed.Run);
+                results.Add(new NamedRun(instance.Name, view, null));
+                lines.AddRange(RunLines(view).Select(line => Format(Text.CliRunNamed, instance.Name, line)));
+                if (completed.Exit == ExitCode.Cancelled)
+                {
+                    exit = ExitCode.Cancelled;
+                    break;
+                }
+
+                if (completed.Exit == ExitCode.Failed || exit == ExitCode.Done) exit = completed.Exit;
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested && results.Count > 0)
+            {
+                exit = ExitCode.Cancelled;
+                break;
+            }
+            catch (CommandFailure failure)
+            {
+                results.Add(new NamedRun(instance.Name, null, new ErrorResult(failure.Code, failure.Message)));
+                lines.Add(Format(Text.CliRunNamed, instance.Name, failure.Message));
+                exit = ExitCode.Failed;
+            }
+
+            if (instances.Any(item => item.SessionExpired)) break;
+        }
+
+        return output.Result(results.ToArray(), CliJsonContext.Default.NamedRuns, lines, exit);
     }
 }

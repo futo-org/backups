@@ -9,14 +9,14 @@ namespace FutoBackups.Linux.Cli.Commands;
 
 internal sealed class ProfileCommand(AccountHost host, string version, ITerminal terminal, CommandLine command)
 {
-    public int Run(CancellationToken cancellation)
+    public int Run(CancellationToken cancellation, StatusResult? status = null)
     {
         try
         {
-            if (command.Verb is { } verb && Verbs.Operations.Contains(verb))
+            if (status is not null || command.Verb is { } verb && Verbs.Operations.Contains(verb))
             {
                 var operation = new OperationHost(host, version, terminal, command);
-                var reply = Dispatcher.Run(() => operation.RunAsync(cancellation));
+                var reply = Dispatcher.Run(() => operation.RunAsync(cancellation, status));
                 reply.Write();
                 return reply.Exit;
             }

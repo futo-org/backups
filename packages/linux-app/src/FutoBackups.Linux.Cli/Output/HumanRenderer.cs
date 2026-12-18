@@ -20,7 +20,13 @@ internal static class HumanRenderer
         Entry(Verbs.Doctor, Text.CliDoctorHelp),
         Entry(Format(Text.CliHelpOptionValue, Verbs.Status, Verbs.Check), Format(Text.CliCheckHelp, Verbs.Status)),
         string.Empty,
+        Entry(Verbs.Backups, Text.CliBackupListHelp),
+        Entry(string.Join(' ', Verbs.BackupField, Verbs.BackupList), Text.CliBackupListHelp),
+        Entry(string.Join(' ', Verbs.BackupField, Verbs.Add, Verbs.BackupName), Text.CliBackupAddHelp),
+        Option(Verbs.Existing, Verbs.RepositoryValue, Text.CliAddOptions),
+        Entry(Verbs.RunNow, Text.CliRunNowHelp),
         Entry(Verbs.Run, Text.CliRunHelp),
+        Entry(Verbs.All, Text.CliRunAllHelp),
         Entry(Verbs.History, Text.CliHistoryHelp),
         Entry(Verbs.Snapshots, Text.CliSnapshotsHelp),
         Entry(Verbs.List, Text.CliListHelp),
@@ -70,6 +76,22 @@ internal static class HumanRenderer
         output.WriteLine(DiagnosticText.Service(result.Service));
         output.WriteLine(DiagnosticText.Helper(result.Helper));
         if (result.Hint is not null) output.WriteLine(result.Hint);
+        foreach (var backup in result.Backups ?? [])
+        {
+            output.WriteLine(OperationOutput.Safe(Format(Text.CliRunNamed, backup.Name, backup.Summary)));
+            if (backup.LastRun is { } last)
+            {
+                output.WriteLine(Format(Text.CliLastBackupTime, Core.Util.Format.Absolute(last.FinishedAt), last.Status));
+            }
+
+            if (backup.NextRun is { } next)
+            {
+                output.WriteLine(Format(backup.Overdue ? Text.CliBackupOverdue : Text.CliNextBackupTime, Core.Util.Format.Absolute(next)));
+            }
+            else if (backup.Paused) output.WriteLine(Text.NextBackupPaused);
+
+            if (backup.WaitingFor.Length > 0) output.WriteLine(Format(Text.ConditionWaitingFor, string.Join(' ', backup.WaitingFor)));
+        }
     }
 
     public static void Doctor(TextWriter output, DoctorResult result)
