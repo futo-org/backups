@@ -27,3 +27,7 @@ if [ "$1" = configure ] && [ -s "$shipped/futo-backups.asc" ]; then
     mv "$state.tmp" "$state"
   fi
 fi
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+fi

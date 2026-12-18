@@ -1,0 +1,4 @@
+#!/bin/sh
+
+systemctl stop futo-backups.service > /dev/null 2>&1 || true
+systemctl --no-reload disable futo-backups.service > /dev/null 2>&1 || true

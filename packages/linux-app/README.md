@@ -89,36 +89,68 @@ The checked outputs use the runtime identifier (RID) `linux-x64` or `linux-arm64
 - `build/publish-helper/<rid>/futo-backups-helper` is the versioned helper binary.
 
 Run the last two commands together to reproduce the release build on Ubuntu 24.04. With `REQUIRE_GLIBC_BASELINE=1`,
-packaging checks both binaries and uses the prebuilt helper. A native CLI publish overwrites the CLI output for
-that RID, so rerun `lin:cli-compat` before packaging. The CLI is built and tested separately and has no package yet.
+packaging checks and uses the prebuilt CLI, Go tools and snapshot helper. A native CLI publish overwrites the CLI
+output for that RID, so rerun `lin:cli-compat` before packaging.
 
 ## Packages
 
+Install `futo-backups-cli` and `futo-backups-helper` for a server. For example, with the apt repository configured, run
+`sudo apt install futo-backups-cli futo-backups-helper`. For the desktop, install `futo-backups`. The package manager
+installs the matching CLI. When installing downloaded packages, give the package manager all the files together,
+including the CLI, in one transaction. This also transfers ownership of the shared files on upgrade.
+
+| Package | Contents | Dependencies |
+|---|---|---|
+| `futo-backups-cli` | `/usr/bin/futo-backups-cli`, the root service, restic and restic-proxy, the licence and repository files | OpenSSL, CA certificates and time zone data. No GTK or ICU requirement. |
+| `futo-backups` | `/usr/bin/futo-backups`, desktop integration and GUI notices | The exact CLI release, GTK 4.14+, libadwaita 1.5+, ICU, librsvg and OpenSSL |
+| [`futo-backups-helper`](../linux-helper) | The D-Bus snapshot helper and cleanup service | The same or newer CLI version, D-Bus and polkit |
+
+The desktop command links into `/usr/lib/futo-backups/`. Debian and Arch install the CLI and its `Helpers/`
+directory there too. RPM installs the CLI and both Go tools under `/usr/libexec/futo-backups/` so Fedora labels
+the service executables `bin_t`. Symlinks in `/usr/lib/futo-backups/Helpers/` keep the tools available to the desktop
+and the helper's `restic` symlink. Each executable has its own third-party notices. Removing the GUI leaves the
+server usable as long as the CLI remains installed.
+
+Installation leaves `futo-backups.service` disabled. Run `sudo futo-backups-cli setup` to configure the root service.
+Package upgrades reload the unit definitions. The running daemon finishes its work and exits with status 75 when
+idle so systemd can start the updated binary. Removing the CLI stops and disables the service. Even a purge keeps
+`/var/lib/futo-backups/service/` because it can contain the recovery key. Use `sudo futo-backups-cli unlink` before
+removing the CLI if you want to unlink the machine.
+
+### Build and test
+
 ```sh
-mise run lin:package                                    # deb, rpm and Arch packages into build/packages/
-bash scripts/package-in-container.sh amd64 1.2.3        # the same inside Ubuntu 24.04
-bash scripts/package-smoke.sh packages build/packages   # install, check, start and remove them in Ubuntu, Fedora and Arch Linux
+bash scripts/cli-in-baseline.sh amd64 1.2.3
+REQUIRE_GLIBC_BASELINE=1 mise run lin:package amd64 1.2.3
+bash scripts/package-smoke.sh packages build/packages
 ```
 
 `mise run lin:package [amd64|arm64] [version]` defaults to the machine's architecture and the release manifest version.
-It publishes the app with Native AOT, which builds only for the machine's own architecture, and packages
-`futo-backups` and `futo-backups-helper` (from [`packages/linux-helper`](../linux-helper)). Local packaging builds both on
-the host by default. The release GUI builds on Ubuntu 24.04, which `package-in-container.sh` runs in with rootful
-or rootless Docker. The app installs into `/usr/lib/futo-backups/` with restic and restic-proxy in `Helpers/`,
-and `/usr/bin/futo-backups` links to it. `mise run lin:publish [amd64|arm64] [version]` does the publishing on its own
-(the machine's architecture by default), into `build/publish/linux-x64/` or `build/publish/linux-arm64/`, with the
-helpers and `THIRD-PARTY-NOTICES.txt` next to the app.
+It builds all three packages locally for deb, rpm and Arch in `build/packages/`. Native AOT requires a native runner
+for each architecture. Run the commands above on Ubuntu 24.04 to reproduce a release build. Use the same architecture
+and version for both build steps. Packaging takes the glibc 2.34 CLI and helper from `build/publish-cli/<rid>/` and
+`build/publish-helper/<rid>/` and publishes the GUI on Ubuntu. The GUI publish in `build/publish/<rid>/` stays
+self-contained for screenshots. For a local build of all three on Ubuntu, use
+`bash scripts/package-in-container.sh amd64 1.2.3`. That build needs Ubuntu's glibc or newer.
+
+`bash scripts/package-smoke.sh server build/packages` runs just the server tests. They install without recommended packages on Debian 12 and 13, Ubuntu 22.04, AlmaLinux 9,
+Fedora and x86-64 Arch. They check the installed binaries, file ownership, service unit and unconfigured CLI
+without a session bus or display. On Fedora they check the default SELinux file contexts for the service and its tools.
+The discovery host resolves to loopback during diagnostics.
+The full suite also exercises the desktop, GUI removal with the CLI retained, repository bootstrap and purge.
+Pass a directory with the old GUI deb, rpm and Arch package as a third argument to test upgrades. Releases use the
+pre-split `linux-v1.40.0` assets.
 
 The desktop entry, its D-Bus activation file, the AppStream metainfo and the icons are the ones in `data/`, installed into
 `/usr/share/applications/`, `/usr/share/dbus-1/services/`, `/usr/share/metainfo/` and `/usr/share/icons/hicolor/`.
 `lin:package` writes the release's version and date into the metainfo's `<releases/>`, and checks that the D-Bus
 activation file starts `/usr/bin/futo-backups`. The distributions' own triggers refresh the icon cache and the desktop
 database. `package-smoke.sh` validates the installed desktop entry and metainfo, and has a session bus start the app
-through the activation file. It also installs the app alone on a minimal Debian 13 without recommended packages, checks
+through the activation file. It also installs the app and CLI on a minimal Debian 13 without recommended packages, checks
 that ICU came with it, and starts it.
 
-On its first install the deb adds the apt repository and its key, the way the setup guide expects, but only when
-`packaging/repository/futo-backups.asc` is committed. The rpm installs the repository file into `/etc/yum.repos.d/` and
+On its first install the CLI deb adds the apt repository and its key, the way the setup guide expects, but only when
+`packaging/repository/futo-backups.asc` is committed. The CLI rpm installs the repository file into `/etc/yum.repos.d/` and
 `/etc/zypp/repos.d/`. dnf reads the rpm repository through its `mirrorlist`, which names an immutable generation of the
 metadata, and zypper, which ignores the mirrorlist when a `baseurl` is set, through the fixed `rpm/repodata/`.
 
@@ -139,11 +171,12 @@ Then, in the `linux-release` environment, the workflow:
    by-hash indexes upload first, never replacing a file with different bytes, with an immutable cache header.
    `InRelease`, zypper's `repomd.xml` and `repomd.xml.asc` (checked as a pair after the upload) and then the rpm
    `mirrorlist` go last, with `no-cache`.
-4. keeps the PKGBUILDs of `futo-backups-bin` and `futo-backups-helper-bin` as the `linux-aur` artifact. Push them to
-   the AUR yourself, with a `.SRCINFO` from `makepkg --printsrcinfo`.
+4. keeps the PKGBUILDs of `futo-backups-cli-bin`, `futo-backups-bin` and `futo-backups-helper-bin` as the `linux-aur`
+   artifact. Push them to the AUR yourself, with a `.SRCINFO` from `makepkg --printsrcinfo`.
 
-The repositories list only the newest version. Run the workflow again for the newest release, or use "Re-run failed
-jobs" on a run whose upload failed, to republish them from its packages: it checks them against the release's signed
+The release contains 18 packages across the two architectures. Repair accepts the original 12-package set for
+pre-split releases. The repositories list only the newest version. Run the workflow again for the newest release,
+or use "Re-run failed jobs" on a run whose upload failed, to republish them from its packages: it checks them against the release's signed
 `SHA256SUMS` and signs nothing new, so a release published without the signing key cannot be republished. A run stops
 when it finds a `linux-v<version>` draft, which a run interrupted while it created the release leaves behind: check it,
 delete it, and run again.

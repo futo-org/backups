@@ -22,12 +22,21 @@ case $arch in
     ;;
 esac
 
+cli=$app/build/publish-cli/$rid
 if [ "${REQUIRE_GLIBC_BASELINE:-0}" = 1 ]; then
   export PACKAGE_HELPER_BINARY=$app/build/publish-helper/$rid/futo-backups-helper
-  bash "$app/scripts/check-binaries.sh" 2.34 "$app/build/publish-cli/$rid/futo-backups-cli" "$PACKAGE_HELPER_BINARY"
+  bash "$app/scripts/check-binaries.sh" 2.34 "$cli/futo-backups-cli" "$cli/Helpers/restic" "$cli/Helpers/restic-proxy" "$PACKAGE_HELPER_BINARY"
 fi
 
 bash "$app/scripts/package-publish.sh" "$arch" "$version"
+
+if [ "${REQUIRE_GLIBC_BASELINE:-0}" != 1 ]; then
+  bash "$app/scripts/package-publish.sh" --cli "$arch" "$version"
+fi
+if [ "$("$cli/futo-backups-cli" version)" != "$version" ]; then
+  echo "$cli does not contain futo-backups-cli $version" >&2
+  exit 1
+fi
 
 data=$app/data
 packaging=$app/packaging
@@ -37,6 +46,12 @@ rm -rf "$stage"
 mkdir -p "$share"/{applications,metainfo,icons,dbus-1/services} "$stage/doc" "$stage/repository" "$out"
 out=$(cd "$out" && pwd)
 cp -a "$app/build/publish/$rid" "$stage/lib"
+rm -rf "$stage/lib/Helpers" "$stage/lib/LICENSE.txt"
+mkdir -p "$stage/cli/Helpers"
+install -m 0755 "$cli/futo-backups-cli" "$stage/cli/"
+install -m 0755 "$cli/Helpers/restic" "$cli/Helpers/restic-proxy" "$stage/cli/Helpers/"
+install -m 0644 "$cli/LICENSE.txt" "$cli/futo-backups-cli.THIRD-PARTY-NOTICES.txt" "$stage/"
+cp "$data/futo-backups.service" "$stage/"
 cp "$repo/LICENSE" "$stage/doc/copyright"
 cp "$data/org.futo.Backups.desktop" "$share/applications/"
 cp "$data/org.futo.Backups.service" "$share/dbus-1/services/"
@@ -59,7 +74,7 @@ else
   echo "warning: packaging/repository/futo-backups.asc is not committed, so the deb does not add the repository" >&2
   : > "$stage/repository/futo-backups.asc"
 fi
-cp -a "$packaging/deb" "$stage/deb"
+cp -a "$packaging/deb" "$packaging/service" "$stage/"
 
 if command -v desktop-file-validate > /dev/null; then
   desktop-file-validate "$share/applications/org.futo.Backups.desktop"
@@ -69,10 +84,17 @@ if command -v appstreamcli > /dev/null; then
 fi
 
 nfpm_package() {
-  (cd "$stage" && PACKAGE_ARCH=$arch PACKAGE_VERSION=$version nfpm package --config "$packaging/nfpm.yaml" --packager "$1" --target "$out/$2")
+  local cli_dir=/usr/lib/futo-backups
+  if [ "$1" = rpm ]; then cli_dir=/usr/libexec/futo-backups; fi
+  (cd "$stage" && PACKAGE_ARCH=$arch PACKAGE_VERSION=$version CLI_DIR=$cli_dir nfpm package --config "$config" --packager "$1" --target "$out/$2")
 }
-nfpm_package deb "futo-backups_${version}_${arch}.deb"
-nfpm_package rpm "futo-backups-${version}.${rpm_arch}.rpm"
-nfpm_package archlinux "futo-backups-${version}-1-${pacman_arch}.pkg.tar.zst"
+for suffix in -cli ""; do
+  config=nfpm$suffix.yaml
+  sed "s/@VERSION@/$version/g" "$packaging/$config" > "$stage/$config"
+  package=futo-backups$suffix
+  nfpm_package deb "${package}_${version}_${arch}.deb"
+  nfpm_package rpm "$package-$version.$rpm_arch.rpm"
+  nfpm_package archlinux "$package-$version-1-$pacman_arch.pkg.tar.zst"
+done
 
 (cd "$repo" && mise run //packages/linux-helper:helper:package "$arch" "$version" "$out")

@@ -1,0 +1,117 @@
+name: futo-backups-cli
+arch: ${PACKAGE_ARCH}
+platform: linux
+version: ${PACKAGE_VERSION}
+release: '1'
+section: utils
+priority: optional
+maintainer: FUTO <support@futo.tech>
+vendor: FUTO
+homepage: https://backups.futo.cloud
+license: Source First License 1.1
+description: |-
+  Encrypted, scheduled backups for Linux servers
+  Manage backups and restores from the command line. Includes the system service,
+  restic and restic-proxy shared with the FUTO Backups desktop app.
+
+contents:
+  - src: ./cli/
+    dst: ${CLI_DIR}/
+    expand: true
+    type: tree
+  - src: ${CLI_DIR}/futo-backups-cli
+    dst: /usr/bin/futo-backups-cli
+    expand: true
+    type: symlink
+  - dst: /usr/lib/futo-backups
+    type: dir
+    packager: rpm
+  - dst: /usr/lib/futo-backups/Helpers
+    type: dir
+    packager: rpm
+  - src: /usr/libexec/futo-backups/Helpers/restic
+    dst: /usr/lib/futo-backups/Helpers/restic
+    type: symlink
+    packager: rpm
+  - src: /usr/libexec/futo-backups/Helpers/restic-proxy
+    dst: /usr/lib/futo-backups/Helpers/restic-proxy
+    type: symlink
+    packager: rpm
+  - src: ./LICENSE.txt
+    dst: /usr/lib/futo-backups/LICENSE.txt
+  - src: ./futo-backups-cli.THIRD-PARTY-NOTICES.txt
+    dst: /usr/lib/futo-backups/futo-backups-cli.THIRD-PARTY-NOTICES.txt
+  - src: Helpers/restic
+    dst: /usr/lib/futo-backups/restic
+    type: symlink
+  - src: ./futo-backups.service
+    dst: /usr/lib/systemd/system/futo-backups.service
+  - src: ./doc/
+    dst: /usr/share/doc/futo-backups-cli/
+    type: tree
+  - src: ./repository/futo-backups.asc
+    dst: /usr/share/futo-backups/repository/futo-backups.asc
+    packager: deb
+  - src: ./repository/futo-backups.sources
+    dst: /usr/share/futo-backups/repository/futo-backups.sources
+    packager: deb
+  - src: ./repository/futo-backups.repo
+    dst: /etc/yum.repos.d/futo-backups.repo
+    type: config|noreplace
+    packager: rpm
+  - src: ./repository/futo-backups.repo
+    dst: /etc/zypp/repos.d/futo-backups.repo
+    type: config|noreplace
+    packager: rpm
+
+scripts:
+  postinstall: ./service/reload
+  preremove: ./service/preremove
+  postremove: ./service/reload
+
+overrides:
+  deb:
+    depends:
+      - libssl3t64 | libssl3
+      - ca-certificates
+      - tzdata
+    recommends:
+      - futo-backups-helper
+    replaces:
+      - futo-backups (<< @VERSION@)
+    scripts:
+      postinstall: ./deb/postinst
+      preremove: ./service/preremove
+      postremove: ./deb/postrm
+  rpm:
+    depends:
+      - (openssl-libs or libopenssl3)
+      - ca-certificates
+      - (tzdata or timezone)
+    recommends:
+      - futo-backups-helper
+    conflicts:
+      - futo-backups < @VERSION@
+  archlinux:
+    depends:
+      - openssl
+      - ca-certificates
+      - tzdata
+    suggests:
+      - futo-backups-helper
+    conflicts:
+      - futo-backups<@VERSION@
+    scripts:
+      preremove: ./service/preremove-archlinux
+
+rpm:
+  group: Applications/Archiving
+  compression: zstd
+deb:
+  compression: zstd
+  breaks:
+    - futo-backups (<< @VERSION@)
+archlinux:
+  packager: FUTO <support@futo.tech>
+  scripts:
+    postupgrade: ./service/reload
