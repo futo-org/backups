@@ -45,6 +45,10 @@ msgstr "{0} keeps their account and backups, but you stop paying for their stora
 msgid "{0} no longer receives FUTO Backups news."
 msgstr "{0} no longer receives FUTO Backups news."
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "{0} on {1}"
+msgstr "{0} on {1}"
+
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "{0} pays for your storage."
@@ -202,6 +206,10 @@ msgstr "{num, plural, one {# file couldn't be read} other {# files couldn't be r
 msgid "{num, plural, one {# file} other {# files}}"
 msgstr "{num, plural, one {# file} other {# files}}"
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "{num, plural, one {# other browser is signed out. This browser and your backup devices stay signed in.} other {# other browsers are signed out. This browser and your backup devices stay signed in.}}"
+msgstr "{num, plural, one {# other browser is signed out. This browser and your backup devices stay signed in.} other {# other browsers are signed out. This browser and your backup devices stay signed in.}}"
+
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 msgid "{num, plural, one {# repository} other {# repositories}}"
 msgstr "{num, plural, one {# repository} other {# repositories}}"
@@ -222,6 +230,10 @@ msgstr "{num, plural, one {Completed with # warning.} other {Completed with # wa
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "{num, plural, one {It will forget the # backup stored in the account. The backup stays in FUTO Backups; link the account again to import it.} other {It will forget the # backups stored in the account. The backups stay in FUTO Backups; link the account again to import them.}}"
 msgstr "{num, plural, one {It will forget the # backup stored in the account. The backup stays in FUTO Backups; link the account again to import it.} other {It will forget the # backups stored in the account. The backups stay in FUTO Backups; link the account again to import them.}}"
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "{num, plural, one {Signed out # browser} other {Signed out # browsers}}"
+msgstr "{num, plural, one {Signed out # browser} other {Signed out # browsers}}"
 
 #: src/lib/components/settings/SettingsSupportMode.svelte
 msgid "{num, plural, one {Support mode is on for the next run.} other {Support mode is on for the next # runs.}}"
@@ -377,6 +389,7 @@ msgstr "About your backups"
 #~ msgid "Access to the service will end when the beta concludes and will be available again at launch."
 #~ msgstr "Access to the service will end when the beta concludes and will be available again at launch."
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
 #: src/lib/components/backends/BackendItem.svelte
 msgid "Active"
 msgstr "Active"
@@ -628,6 +641,10 @@ msgstr "Backup contents"
 msgid "Backup Contents"
 msgstr "Backup Contents"
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Backup devices"
+msgstr "Backup devices"
+
 #: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
 msgid "Backup did not complete"
 msgstr "Backup did not complete"
@@ -839,6 +856,14 @@ msgstr "Breadcrumbs"
 #: src/lib/components/ui/PathPickerModal.svelte
 msgid "Browse"
 msgstr "Browse"
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Browsers"
+msgstr "Browsers"
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Browsers and devices signed in to your account. Sign out anything you don't recognize."
+msgstr "Browsers and devices signed in to your account. Sign out anything you don't recognize."
 
 #: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
 msgid "Buddy Backups"
@@ -2072,6 +2097,10 @@ msgstr "I understand that changes made after this snapshot will be lost."
 msgid "ID {id}"
 msgstr "ID {id}"
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "If this is a device that backs up, it stops until you sign in on it again. Its backups are kept."
+msgstr "If this is a device that backs up, it stops until you sign in on it again. Its backups are kept."
+
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "If you owe less than {0}, we wait and add it to a later bill, unless your subscription is ending."
 msgstr "If you owe less than {0}, we wait and add it to a later bill, unless your subscription is ending."
@@ -2730,6 +2759,10 @@ msgstr "No other backups found."
 #~ msgid "No paths selected"
 #~ msgstr "No paths selected"
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "No recent activity"
+msgstr "No recent activity"
+
 #: src/lib/components/backups/run-history/RepositoryRunHistory.svelte
 msgid "No recent backups"
 msgstr "No recent backups"
@@ -2846,6 +2879,10 @@ msgstr "Old backups were pruned successfully"
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "Old backups were pruned, with warnings"
 msgstr "Old backups were pruned, with warnings"
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Older sign-ins"
+msgstr "Older sign-ins"
 
 #: src/lib/components/backups/RetentionPolicyField.svelte
 msgid "Older snapshots are pruned automatically."
@@ -3632,6 +3669,11 @@ msgstr "Send it as a bearer token. For example, to create a restic endpoint:"
 msgid "Send logs to FUTO"
 msgstr "Send logs to FUTO"
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Sessions"
+msgstr "Sessions"
+
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "Set"
 msgstr "Set"
@@ -3669,9 +3711,31 @@ msgstr "Share this link with {0} to invite them:"
 msgid "Sign in to join"
 msgstr "Sign in to join"
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Sign out"
+msgstr "Sign out"
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Sign out \"{name}\"?"
+msgstr "Sign out \"{name}\"?"
+
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 msgid "Sign out and delete"
 msgstr "Sign out and delete"
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Sign out other browsers"
+msgstr "Sign out other browsers"
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Sign out other browsers?"
+msgstr "Sign out other browsers?"
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Signed in"
+msgstr "Signed in"
 
 #: src/lib/components/backends/BackendItem.svelte
 msgid "Signed out"
@@ -3931,6 +3995,10 @@ msgstr "Thank you. You can back up now."
 msgid "That account does not own this instance. Log in with the account it was connected with."
 msgstr "That account does not own this instance. Log in with the account it was connected with."
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "That browser is signed out the next time it loads a page."
+msgstr "That browser is signed out the next time it loads a page."
+
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "The backup data in {path} will be permanently deleted. This cannot be undone."
 msgstr "The backup data in {path} will be permanently deleted. This cannot be undone."
@@ -3955,6 +4023,10 @@ msgstr "The billing country must be {0}, the one you chose. Choose another count
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "The country of your billing address."
 msgstr "The country of your billing address."
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "The device stops backing up until you sign in on it again. Its backups are kept, and it rejoins the same connection when you sign back in."
+msgstr "The device stops backing up until you sign in on it again. Its backups are kept, and it rejoins the same connection when you sign back in."
 
 #: ../../web/src/routes/login/invite/+page.svelte
 msgid "The FUTO Backups beta is open to everyone. Sign in to join."
@@ -4028,6 +4100,10 @@ msgstr "This app doesn't report its backup schedule yet, so missed backups can't
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
 msgid "This backup uses a different recovery key"
 msgstr "This backup uses a different recovery key"
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "This browser"
+msgstr "This browser"
 
 #: ../../web/src/routes/family/join/+page.svelte
 msgid "This family invite is invalid, expired or already used. Ask for a new one."
@@ -4279,6 +4355,14 @@ msgstr "Unable to save your notification settings."
 msgid "Unable to send the invite."
 msgstr "Unable to send the invite."
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Unable to sign out the other browsers."
+msgstr "Unable to sign out the other browsers."
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Unable to sign out this session."
+msgstr "Unable to sign out this session."
+
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "Unable to update your email preferences."
 msgstr "Unable to update your email preferences."
@@ -4286,6 +4370,14 @@ msgstr "Unable to update your email preferences."
 #: ../../web/src/routes/dashboard/billing/PricingCard.svelte
 msgid "Unit"
 msgstr "Unit"
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Unknown browser"
+msgstr "Unknown browser"
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Unknown device"
+msgstr "Unknown device"
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "Unlink account"

@@ -95,6 +95,48 @@ describe(AuthService.name, () => {
       expect(mocks.wideContext.addContext).toHaveBeenCalledWith('customerId', mockUser.id);
     });
 
+    it('records activity on a session not seen recently', async () => {
+      mocks.user.getByAccessToken.mockResolvedValue({
+        ...mockUser,
+        sessionLastSeenAt: new Date(Date.now() - 600_000),
+        sessionLastSeenIp: '203.0.113.7',
+        featureOverrides: [],
+        testingGroups: [],
+      } as never);
+
+      await sut.authenticate({ cookie: 'yucca-access-token=my-token', 'user-agent': 'Firefox' }, '203.0.113.7');
+
+      expect(mocks.session.touch).toHaveBeenCalledWith('session', { lastSeenIp: '203.0.113.7', userAgent: 'Firefox' });
+    });
+
+    it('records activity when the session shows up from a new address', async () => {
+      mocks.user.getByAccessToken.mockResolvedValue({
+        ...mockUser,
+        sessionLastSeenAt: new Date(),
+        sessionLastSeenIp: '203.0.113.7',
+        featureOverrides: [],
+        testingGroups: [],
+      } as never);
+
+      await sut.authenticate({ cookie: 'yucca-access-token=my-token' }, '198.51.100.2');
+
+      expect(mocks.session.touch).toHaveBeenCalledWith('session', { lastSeenIp: '198.51.100.2', userAgent: null });
+    });
+
+    it('skips the write for a session seen recently from the same address', async () => {
+      mocks.user.getByAccessToken.mockResolvedValue({
+        ...mockUser,
+        sessionLastSeenAt: new Date(),
+        sessionLastSeenIp: '203.0.113.7',
+        featureOverrides: [],
+        testingGroups: [],
+      } as never);
+
+      await sut.authenticate({ cookie: 'yucca-access-token=my-token' }, '203.0.113.7');
+
+      expect(mocks.session.touch).not.toHaveBeenCalled();
+    });
+
     it('should resolve feature overrides over registry defaults', async () => {
       mocks.user.getByAccessToken.mockResolvedValue({
         ...mockUser,
