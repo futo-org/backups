@@ -45,6 +45,10 @@ msgstr ""
 msgid "{0} no longer receives FUTO Backups news."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "{0} on {1}"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "{0} pays for your storage."
@@ -202,6 +206,10 @@ msgstr ""
 msgid "{num, plural, one {# file} other {# files}}"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "{num, plural, one {# other browser is signed out. This browser and your backup devices stay signed in.} other {# other browsers are signed out. This browser and your backup devices stay signed in.}}"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 msgid "{num, plural, one {# repository} other {# repositories}}"
 msgstr ""
@@ -221,6 +229,10 @@ msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "{num, plural, one {It will forget the # backup stored in the account. The backup stays in FUTO Backups; link the account again to import it.} other {It will forget the # backups stored in the account. The backups stay in FUTO Backups; link the account again to import them.}}"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "{num, plural, one {Signed out # browser} other {Signed out # browsers}}"
 msgstr ""
 
 #: src/lib/components/settings/SettingsSupportMode.svelte
@@ -386,6 +398,7 @@ msgstr ""
 #~ msgid "Access to the service will end when the beta concludes and will be available again at launch."
 #~ msgstr ""
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
 #: src/lib/components/backends/BackendItem.svelte
 msgid "Active"
 msgstr ""
@@ -646,6 +659,10 @@ msgstr ""
 msgid "Backup Contents"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Backup devices"
+msgstr ""
+
 #: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
 msgid "Backup did not complete"
 msgstr ""
@@ -856,6 +873,14 @@ msgstr ""
 #: src/lib/components/ui/PathPickerModal.svelte
 #: src/lib/components/ui/PathPickerModal.svelte
 msgid "Browse"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Browsers"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Browsers and devices signed in to your account. Sign out anything you don't recognize."
 msgstr ""
 
 #: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
@@ -2122,6 +2147,14 @@ msgstr ""
 msgid "ID {id}"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "If this is a device that backs up, it can no longer get new access to your account, though storage access it already has keeps working until it expires. Its backups are kept, and you can sign in on it again."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+#~ msgid "If this is a device that backs up, it stops until you sign in on it again. Its backups are kept."
+#~ msgstr ""
+
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "If you owe less than {0}, we wait and add it to a later bill, unless your subscription is ending."
 msgstr ""
@@ -2788,6 +2821,10 @@ msgstr ""
 #~ msgid "No paths selected"
 #~ msgstr ""
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "No recent activity"
+msgstr ""
+
 #: src/lib/components/backups/run-history/RepositoryRunHistory.svelte
 msgid "No recent backups"
 msgstr ""
@@ -2908,6 +2945,10 @@ msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "Old backups were pruned, with warnings"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Older sign-ins"
 msgstr ""
 
 #: src/lib/components/backups/RetentionPolicyField.svelte
@@ -3578,6 +3619,7 @@ msgstr ""
 msgid "S3 Bucket"
 msgstr ""
 
+#: src/lib/components/backends/BackendItem.svelte
 #: src/lib/components/backups/BackupItem.svelte
 #~ msgid "S3 server"
 #~ msgstr ""
@@ -3723,6 +3765,11 @@ msgstr ""
 msgid "Send logs to FUTO"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Sessions"
+msgstr ""
+
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "Set"
 msgstr ""
@@ -3760,8 +3807,30 @@ msgstr ""
 msgid "Sign in to join"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Sign out"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Sign out \"{name}\"?"
+msgstr ""
+
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 msgid "Sign out and delete"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Sign out other browsers"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Sign out other browsers?"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Signed in"
 msgstr ""
 
 #: src/lib/components/backends/BackendItem.svelte
@@ -4022,6 +4091,10 @@ msgstr ""
 msgid "That account does not own this instance. Log in with the account it was connected with."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "That browser is signed out the next time it loads a page."
+msgstr ""
+
 #: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
 msgid "The address of your S3-compatible service, such as https://s3.us-west-004.backblazeb2.com."
 msgstr ""
@@ -4050,6 +4123,14 @@ msgstr ""
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "The country of your billing address."
 msgstr ""
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "The device can no longer get new access to your account. Storage access it already has keeps working until it expires, so a backup in progress may still finish. Its backups are kept, and it rejoins the same connection when you sign in on it again."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+#~ msgid "The device stops backing up until you sign in on it again. Its backups are kept, and it rejoins the same connection when you sign back in."
+#~ msgstr ""
 
 #: ../../web/src/routes/login/invite/+page.svelte
 msgid "The FUTO Backups beta is open to everyone. Sign in to join."
@@ -4126,6 +4207,10 @@ msgstr ""
 
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
 msgid "This backup uses a different recovery key"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "This browser"
 msgstr ""
 
 #: ../../web/src/routes/family/join/+page.svelte
@@ -4378,12 +4463,28 @@ msgstr ""
 msgid "Unable to send the invite."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Unable to sign out the other browsers."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Unable to sign out this session."
+msgstr ""
+
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "Unable to update your email preferences."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/PricingCard.svelte
 msgid "Unit"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Unknown browser"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+msgid "Unknown device"
 msgstr ""
 
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte

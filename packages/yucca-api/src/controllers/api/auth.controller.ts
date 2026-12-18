@@ -18,8 +18,9 @@ import { TicketCreateRequestDto, TicketCreateResponseDto, TicketDto } from 'src/
 import { CookieName } from 'src/enum.js';
 import { apiEnv } from 'src/env.api.js';
 import { Auth, AuthRoute } from 'src/middleware/auth.guard.js';
-import { AuthService } from 'src/services/api/auth.service.js';
+import { AuthService, clientInfo } from 'src/services/api/auth.service.js';
 import { isInAppPath } from 'src/utils/redirect.js';
+import { requestIp } from 'src/utils/request.js';
 
 @Controller('/auth')
 export class AuthController {
@@ -100,7 +101,7 @@ export class AuthController {
   async oidcCallback(@Req() request: Request, @Res() response: Response) {
     let result: { accessToken: string; redirectTo: string };
     try {
-      result = await this.auth.oidcCallback(request);
+      result = await this.auth.oidcCallback(request, clientInfo(request.headers, requestIp(request)));
     } catch (error) {
       response.clearCookie(CookieName.OidcState);
       response.clearCookie(CookieName.OidcCodeVerifier);
@@ -140,8 +141,8 @@ export class AuthController {
   @Post('/oidc/device/token')
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: DeviceFlowPollDto })
-  oidcDeviceToken(@Body() dto: DeviceFlowPollRequestDto): Promise<DeviceFlowPollDto> {
-    return this.auth.oidcDeviceToken(dto);
+  oidcDeviceToken(@Body() dto: DeviceFlowPollRequestDto, @Req() request: Request): Promise<DeviceFlowPollDto> {
+    return this.auth.oidcDeviceToken(dto, clientInfo(request.headers, requestIp(request)));
   }
 
   @Post('/oidc/device/identity/token')
