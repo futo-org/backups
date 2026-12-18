@@ -63,6 +63,18 @@ public sealed partial class MockDriver
             case "feed":
                 WriteFeed(argument);
                 break;
+            case "diagnostic-save":
+                services.Pickers.AnswerNextSavePick(Path.GetFullPath(argument, Path.GetTempPath()));
+                break;
+            case "diagnostic-secrets":
+                (services.ReportClipboard as MockReportClipboard)?.Clear();
+                services.Model.LastError = "Authorization: Bearer mock-token";
+                Log.Record("RESTIC_PASSWORD=mock-repository-password");
+                break;
+            case "diagnostic-report":
+                var copied = (services.ReportClipboard as MockReportClipboard)?.Text;
+                File.WriteAllText(argument, string.IsNullOrEmpty(copied) ? "FAIL: diagnostic clipboard has no text\n" : copied);
+                break;
             case "report":
                 ReportSettings(page, argument);
                 break;

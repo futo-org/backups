@@ -3,6 +3,7 @@ using System.Reflection;
 using FutoBackups.Core;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.State;
+using FutoBackups.Core.Support;
 using FutoBackups.Linux.Binding;
 using FutoBackups.Linux.Platform.DBus;
 using FutoBackups.Linux.Platform.Helper;
@@ -50,6 +51,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
         probe = new MachineProbe(new UPower(system), new NetworkManager(system));
         inhibitor = new SleepInhibitor(new Logind(system), new PowerManagement(session), new GnomeSession(session, LinuxApp.Id));
         helper = new SnapshotHelper(system);
+        Diagnostics = new LinuxDiagnosticReport(helper, Log.Recent);
         OwnerHelper = helper.ConfirmOwnerAsync;
         ComputerName = Bounded(() => new Hostname1(system).ComputerNameAsync(), Environment.MachineName);
         refresher = new CoalescedRead<MachineSnapshot>(ReadAsync, Publish);
@@ -64,6 +66,8 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
         usbWatch = new UsbWatch(TimeProvider.System, UsbPollInterval, PollUsb);
         _ = Guard.Task(WatchAsync(system));
     }
+
+    public IDiagnosticReport Diagnostics { get; internal set; }
 
     public DesktopPlatform Desktop => DesktopPlatform.Linux;
 

@@ -11,6 +11,8 @@ HELPER = """
 <node>
   <interface name="org.futo.Backups.Helper1">
     <method name="Probe"><arg type="h" direction="in"/><arg type="aa{sv}" direction="out"/></method>
+    <method name="ProbeDiagnostics"><arg type="h" direction="in"/><arg type="aa{sv}" direction="out"/></method>
+    <method name="RecentLog"><arg type="as" direction="out"/></method>
     <property name="Version" type="s" access="read"/>
     <property name="Protocol" type="u" access="read"/>
   </interface>
@@ -69,6 +71,11 @@ def serve(calls_file, helper):
     bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 
     def called(connection, sender, path, interface, method, parameters, invocation):
+        if method == "RecentLog":
+            with open(calls_file, "a", encoding="utf-8") as out:
+                out.write("RecentLog\n")
+            invocation.return_value(GLib.Variant("(as)", (["mock snapshot helper started", "server token=mock-server-token"],)))
+            return
         handles = invocation.get_message().get_unix_fd_list()
         try:
             folders = read_folders(handles.get(parameters.unpack()[0]))

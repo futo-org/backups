@@ -83,7 +83,7 @@ public sealed class HelperDiskSnapshots(SnapshotHelper helper, Func<TimeSpan, Ca
         uint? protocol;
         try
         {
-            protocol = await helper.ProtocolAsync().WaitAsync(cancellation).ConfigureAwait(false);
+            protocol = await helper.ProtocolAsync(cancellation).ConfigureAwait(false);
         }
         catch (SnapshotHelperUnavailableException error)
         {

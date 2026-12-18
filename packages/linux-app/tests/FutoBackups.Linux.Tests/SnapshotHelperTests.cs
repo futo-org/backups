@@ -1,7 +1,9 @@
 using System.Collections;
+using System.Text;
 
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Strings;
+using FutoBackups.Core.Support;
 using FutoBackups.Linux.Platform;
 using FutoBackups.Linux.Platform.Helper;
 
@@ -20,6 +22,205 @@ public sealed class SnapshotHelperTests
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan WindDownWatch = TimeSpan.FromMilliseconds(500);
+
+    [Fact]
+    public async Task DiagnosticsReadThePrivateHelperAndOmitCredentials()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        var nested = new NestedProbe("/parent/nested", "nfs4", "none", false, "skipped", "network", "network filesystem");
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper
+        {
+            ProbeRows = [new FolderProbe(string.Empty, "btrfs", "btrfs", true, string.Empty, string.Empty, [nested])],
+            RecentLog = ["recent helper event", "server_token=mock-server-token"],
+        });
+        var appLog = Enumerable.Repeat("earlier line", 2).Concat(Enumerable.Repeat("current app event", 199))
+            .Append("RESTIC_PASSWORD=mock-password").ToArray();
+        var report = new LinuxDiagnosticReport(session.Helper, () => appLog)
+        {
+            ReadMountInfo = () => "1 0 0:1 / / rw,nosuid - cifs //server/share rw,username=mock-user,password=mock-password,vers=3.1.1\n"u8.ToArray(),
+        };
+        var context = new DiagnosticContext("1.2.3", [session.Folder("parent")], true, DateTimeOffset.UnixEpoch, null,
+            "request failed at https://username:secret@example.invalid/?query=secret");
+        var lines = await Bounded(report.CollectAsync(context, TestContext.Current.CancellationToken));
+
+        Assert.Contains("App version: 1.2.3", lines);
+        Assert.Contains($"Kernel: {File.ReadAllText("/proc/sys/kernel/osrelease").Trim()}", lines);
+        Assert.Contains("Helper version: 0.1.0", lines);
+        Assert.Contains(FormattableString.Invariant($"Helper protocol: {session.Fake.Protocol}"), lines);
+        Assert.Contains("Folder 1 probe method: btrfs", lines);
+        Assert.Contains("Folder 1 nested unit 1 source: skipped", lines);
+        Assert.Contains("Folder 1 mount source: //server/share", lines);
+        Assert.Contains("Folder 1 mount options: rw,nosuid,vers=3.1.1", lines);
+        Assert.Contains("Snapshot notice: 1970-01-01T00:00:00.0000000+00:00", lines);
+        Assert.Contains("recent helper event", lines);
+        Assert.Equal(199, lines.Count(line => line == "current app event"));
+        Assert.DoesNotContain("earlier line", lines);
+        Assert.DoesNotContain(lines, line => line.Contains("mock-", StringComparison.Ordinal) || line.Contains("example.invalid", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("ftp://alice:abc'def@example.org/", "abc'def", "example.org")]
+    [InlineData("rest:https://u:pa'ss@host/repo", "pa'ss", "host/repo")]
+    public async Task DiagnosticsOmitCredentialedUrlsContainingApostrophes(string url, string password, string host)
+    {
+        using var folder = new DiagnosticFolder();
+        var report = new LinuxDiagnosticReport(null, () => [])
+        {
+            ReadMountInfo = () => MountInfo($"fuse#{url}"),
+        };
+        var shown = new DiagnosticContext("1", [folder.Path], false, null, null, $"request failed at {url}");
+        foreach (var context in new[] { shown, shown with { PathRedactor = new PathRedactor() } })
+        {
+            var lines = await Bounded(report.CollectAsync(context, TestContext.Current.CancellationToken));
+
+            Assert.Contains("Last error: request failed at <URL omitted>", lines);
+            Assert.Contains(lines, line => line.StartsWith("Folder 1 mount source: ", StringComparison.Ordinal));
+            var text = string.Join('\n', lines);
+            Assert.DoesNotContain(password, text, StringComparison.Ordinal);
+            Assert.DoesNotContain(host, text, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("gdrive:Clients/Acme")]
+    [InlineData("nas:clients/x")]
+    [InlineData("tank/clients/x")]
+    [InlineData("nas-alice.internal:/exports/alice")]
+    public async Task DiagnosticsHideTheWholeMountSourceWhenNamesAreOff(string source)
+    {
+        using var folder = new DiagnosticFolder();
+        var report = new LinuxDiagnosticReport(null, () => []) { ReadMountInfo = () => MountInfo(source) };
+        var shown = new DiagnosticContext("1", [folder.Path], false, null, null, null);
+        var redactor = new PathRedactor();
+
+        var visible = await Bounded(report.CollectAsync(shown, TestContext.Current.CancellationToken));
+        var hidden = await Bounded(report.CollectAsync(shown with { PathRedactor = redactor }, TestContext.Current.CancellationToken));
+
+        Assert.Contains($"Folder 1 mount source: {source}", visible);
+        Assert.Contains($"Folder 1 mount source: {redactor.OpaquePlaceholder(source)}", hidden);
+        Assert.Contains("Folder 1 mount options: rw,nosuid", hidden);
+        Assert.DoesNotContain(source, string.Join('\n', hidden), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DiagnosticsHidePoolNamesInFolderAndNestedProbeDetails()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        const string detail = "thin pool private-client/project-pool is 95% full";
+        const string nestedDetail = "thin pool private-team/other-pool is 91% full";
+        var nested = new NestedProbe("/parent/nested", "xfs", "none", false, "live", "pool-full", nestedDetail);
+        var probe = new FolderProbe("", "xfs", "none", false, "pool-full", detail, [nested]);
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper { ProbeRows = [probe, probe] });
+        var report = new LinuxDiagnosticReport(session.Helper, () => []) { ReadMountInfo = () => MountInfo("tmpfs") };
+        var shown = new DiagnosticContext("1", [session.Folder("parent")], true, null, null, null);
+        var redactor = new PathRedactor();
+
+        var visible = await Bounded(report.CollectAsync(shown, TestContext.Current.CancellationToken));
+        var hidden = await Bounded(report.CollectAsync(shown with { PathRedactor = redactor }, TestContext.Current.CancellationToken));
+
+        Assert.Contains($"Folder 1 probe detail: {detail}", visible);
+        Assert.Contains($"Folder 1 nested unit 1 detail: {nestedDetail}", visible);
+        Assert.Contains("Folder 1 probe reason: pool-full", hidden);
+        Assert.Contains("Folder 1 nested unit 1 reason: pool-full", hidden);
+        Assert.Contains($"Folder 1 probe detail: {redactor.OpaquePlaceholder(detail)}", hidden);
+        Assert.Contains($"Folder 1 nested unit 1 detail: {redactor.OpaquePlaceholder(nestedDetail)}", hidden);
+        Assert.DoesNotContain(hidden, line => line.Contains("private-", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task DiagnosticsReplaceEntireFolderAndNestedUnitPaths()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        const string nestedPath = "/home/alice/Clients: Acme/vm";
+        var nested = new NestedProbe(nestedPath, "ext4", "none", false, "live", "no-snapshots", "");
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper
+        {
+            ProbeRows = [new FolderProbe("", "btrfs", "btrfs", true, "", "", [nested])],
+        });
+        var folders = new[] { session.Folder("Clients: Acme Merger"), session.Folder(".alice") };
+        var redactor = new PathRedactor();
+        var context = new DiagnosticContext("1", folders, true, null, null, null) { PathRedactor = redactor };
+        var report = new LinuxDiagnosticReport(session.Helper, () => []) { ReadMountInfo = () => MountInfo("tank/alice") };
+
+        var lines = await Bounded(report.CollectAsync(context, TestContext.Current.CancellationToken));
+
+        Assert.Contains($"Folder 1: {redactor.OpaquePlaceholder(folders[0])}", lines);
+        Assert.Contains($"Folder 2: {redactor.OpaquePlaceholder(folders[1])}", lines);
+        Assert.Contains($"Folder 1 nested unit 1: {redactor.OpaquePlaceholder(nestedPath)}", lines);
+        Assert.DoesNotContain(lines, line => line.Contains("Acme", StringComparison.Ordinal) || line.Contains("alice", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task RepeatedReportsReuseBlockedReadsForTheSameFolder()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper());
+        var folder = session.Folder("hung");
+        using var release = new ManualResetEventSlim();
+        var mountOpens = 0;
+        var probeOpens = 0;
+        var mountOpened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var probeOpened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var helper = new SnapshotHelper(session.Client, CallTimeout)
+        {
+            OpenDirectory = path => Open(path, ref probeOpens, probeOpened),
+        };
+        var report = new LinuxDiagnosticReport(helper, () => [])
+        {
+            OpenDirectory = path => Open(path, ref mountOpens, mountOpened),
+            ReadMountInfo = () => MountInfo("tank/clients"),
+        };
+        var context = new DiagnosticContext("1", [folder], true, null, null, null);
+        try
+        {
+            var first = await Bounded(report.CollectAsync(context, TestContext.Current.CancellationToken));
+            var second = await Bounded(report.CollectAsync(context, TestContext.Current.CancellationToken));
+
+            Assert.Contains("Folder 1 mount: timed out", first);
+            Assert.Contains("Probe: timed out", first);
+            Assert.Contains("Folder 1 mount: timed out", second);
+            Assert.Contains("Probe: timed out", second);
+            Assert.Equal(1, Volatile.Read(ref mountOpens));
+            Assert.Equal(1, Volatile.Read(ref probeOpens));
+        }
+        finally
+        {
+            release.Set();
+            await Bounded(Task.WhenAll(mountOpened.Task, probeOpened.Task));
+        }
+
+        SafeFileHandle Open(string path, ref int calls, TaskCompletionSource opened)
+        {
+            Interlocked.Increment(ref calls);
+            release.Wait(TestContext.Current.CancellationToken);
+            try
+            {
+                return Descriptors.OpenDirectory(path);
+            }
+            finally
+            {
+                opened.TrySetResult();
+            }
+        }
+    }
+
+    private static byte[] MountInfo(string source) =>
+        Encoding.UTF8.GetBytes($"1 0 0:1 / / rw,nosuid - fuse {source} rw,password=private-value\n");
+
+    [Fact]
+    public async Task AHelperPropertyThatNeverAnswersLeavesTheOtherDiagnosticSections()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper { HoldProtocolGet = true, RecentLog = ["log arrived"] });
+        var report = new LinuxDiagnosticReport(session.Helper, () => []);
+        var context = new DiagnosticContext("1.2.3", [], false, null, null, null);
+
+        var lines = await Bounded(report.CollectAsync(context, TestContext.Current.CancellationToken));
+
+        Assert.Contains("Helper protocol: timed out", lines);
+        Assert.Contains("log arrived", lines);
+        Assert.Contains("Disk snapshots enabled: False", lines);
+    }
 
     [Fact]
     public async Task ProbeReadsEachFolderAndItsNestedUnitsThroughRealDescriptors()
@@ -647,6 +848,13 @@ public sealed class SnapshotHelperTests
                 return seen.Task;
             }
         }
+    }
+
+    private sealed class DiagnosticFolder : IDisposable
+    {
+        public string Path { get; } = Directory.CreateTempSubdirectory("futo-diagnostics-").FullName;
+
+        public void Dispose() => Directory.Delete(Path);
     }
 
     private sealed class Session : IAsyncDisposable

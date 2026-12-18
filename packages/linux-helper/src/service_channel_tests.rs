@@ -491,3 +491,121 @@ async fn cleanup_precedes_finished_and_the_protocol_two_parser_still_reads_finis
         }
     }
 }
+
+#[tokio::test]
+async fn recent_log_filters_by_bus_uid_and_keeps_only_the_last_lines() {
+    let bus = PrivateBus::start();
+    let (state, _server, proxy) = connect(&bus).await;
+    let _authority = log_authority(&bus, true).await;
+    let uid = unsafe { libc::geteuid() };
+    state.recent_log.record(Some(uid), "evicted user event".into());
+    for index in 0..RECENT_LOG_USER_CAPACITY - 2 {
+        state.recent_log.record(Some(uid), index.to_string());
+    }
+    state.recent_log.record(None, "evicted service event".into());
+    for index in 0..RECENT_LOG_SERVICE_CAPACITY - 1 {
+        state.recent_log.record(None, format!("service event {index}"));
+    }
+    state.recent_log.record(Some(uid), "own folder".into());
+    state.recent_log.record(None, "service ready".into());
+    state.recent_log.record(Some(uid), "last event".into());
+    for index in 0..=RECENT_LOG_USER_CAPACITY {
+        state.recent_log.record(Some(uid.wrapping_add(1)), format!("other user's folder {index}"));
+    }
+
+    let lines: Vec<String> = proxy.call("RecentLog", &()).await.unwrap();
+    assert_eq!(lines.len(), RECENT_LOG_USER_CAPACITY + RECENT_LOG_SERVICE_CAPACITY);
+    assert_eq!(lines.first().unwrap(), "0");
+    assert_eq!(&lines[lines.len() - 3..], ["own folder", "service ready", "last event"]);
+    assert!(!lines.iter().any(|line| line.starts_with("other user") || line.starts_with("evicted")));
+}
+
+#[tokio::test]
+async fn empty_probe_does_not_record_an_event() {
+    let bus = PrivateBus::start();
+    let (state, _server, proxy) = connect(&bus).await;
+    let receiver = frame(&[0, 0, 0, 0], &[]);
+
+    let rows: Vec<ProbeFolder> = proxy.call("Probe", &(Fd::from(receiver.as_fd()),)).await.unwrap();
+    assert!(rows.is_empty());
+    assert!(state.recent_log.for_user(unsafe { libc::geteuid() }).is_empty());
+}
+
+#[tokio::test]
+async fn a_stalled_diagnostic_probe_does_not_block_a_backup_probe() {
+    let bus = PrivateBus::start();
+    let (state, _server, proxy) = connect(&bus).await;
+    let uid = unsafe { libc::geteuid() };
+    let (sender, receiver) = UnixStream::pair().unwrap();
+    let diagnostic_client = proxy.clone();
+    let diagnostics = tokio::spawn(async move {
+        diagnostic_client.call::<_, _, Vec<ProbeFolder>>("ProbeDiagnostics", &(Fd::from(&receiver),)).await
+    });
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while !state.diagnostic_readers.lock().unwrap().contains(&uid) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    let folder = crate::sys::open_dir_path(None, &bus.path(""), 0).unwrap();
+    let channel = folder_channel::send(&[folder], &[]).unwrap();
+    let rows: Vec<ProbeFolder> = proxy.call("Probe", &(Fd::from(&channel),)).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert!(!diagnostics.is_finished());
+
+    folder_channel::send_frame(sender.as_fd(), &[0, 0, 0, 0], &[]).unwrap();
+    drop(sender);
+    assert!(diagnostics.await.unwrap().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn recent_log_times_out_when_polkit_does_not_reply_and_releases_busy() {
+    let bus = PrivateBus::start();
+    let (state, _server, proxy) = connect(&bus).await;
+    let entered = Arc::new(Notify::new());
+    let _authority = serve_log_authority(
+        &bus,
+        TestAuthority {
+            action: ACTION_RECENT_LOG,
+            authorized: true,
+            wait_for_reply: Some((entered.clone(), Arc::new(Notify::new()))),
+            ..Default::default()
+        },
+    )
+    .await;
+    let call = tokio::spawn(async move { proxy.call::<_, _, Vec<String>>("RecentLog", &()).await });
+    tokio::time::timeout(Duration::from_secs(3), entered.notified()).await.unwrap();
+    assert_eq!(state.busy.load(Ordering::Acquire), 1);
+
+    let error = tokio::time::timeout(FOLDER_PREPARATION_LIMIT + Duration::from_secs(3), call)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap_err();
+    assert_error(error, "org.futo.Backups.Helper1.Error.Failed", "the authorization did not answer in time");
+    assert_eq!(state.busy.load(Ordering::Acquire), 0);
+}
+
+#[tokio::test]
+async fn recent_log_denial_is_access_denied() {
+    let bus = PrivateBus::start();
+    let (_state, _server, proxy) = connect(&bus).await;
+    let _authority = log_authority(&bus, false).await;
+    let error = proxy.call::<_, _, Vec<String>>("RecentLog", &()).await.unwrap_err();
+    assert_error(error, "org.futo.Backups.Helper1.Error.AccessDenied", ACTION_RECENT_LOG);
+}
+
+async fn log_authority(bus: &PrivateBus, authorized: bool) -> Connection {
+    serve_log_authority(bus, TestAuthority { action: ACTION_RECENT_LOG, authorized, ..Default::default() }).await
+}
+
+async fn serve_log_authority(bus: &PrivateBus, authority: TestAuthority) -> Connection {
+    zbus::connection::Builder::address(bus.address())
+        .serve_at("/org/freedesktop/PolicyKit1/Authority", authority)
+        .name("org.freedesktop.PolicyKit1")
+        .build()
+        .await
+        .unwrap()
+}

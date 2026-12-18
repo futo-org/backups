@@ -9,6 +9,7 @@ using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
+using FutoBackups.Core.Support;
 using FutoBackups.Core.Util;
 using FutoBackups.ResticWrapper;
 
@@ -103,6 +104,8 @@ public interface IPlatform
     string Home { get; }
 
     string AppVersion { get; }
+
+    IDiagnosticReport? Diagnostics => null;
 
     bool AllowsServerSelection { get; }
 

@@ -56,6 +56,7 @@ public static class Guard
     {
         try
         {
+            Log.Record($"Unhandled error ({error?.GetType().Name ?? "unknown"})");
             Directory.CreateDirectory(Path.GetDirectoryName(CrashLog)!, OwnerOnlyDirectory);
             File.AppendAllText(CrashLog, $"{DateTimeOffset.Now:O} {error}\n\n");
         }

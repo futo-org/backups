@@ -27,6 +27,7 @@ public sealed class SupportLog(string path, TextWriter file, PathRedactor? redac
 
     private readonly Lock gate = new();
     private bool finished;
+    private readonly TaskCompletionSource fileClosed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public SupportLog(string path, PathRedactor? redactor, SupportLogUploader? stream, Func<DateTimeOffset> now)
         : this(path, OpenFile(path), redactor, stream, now)
@@ -37,11 +38,26 @@ public sealed class SupportLog(string path, TextWriter file, PathRedactor? redac
 
     public string? Code => stream?.SessionId;
 
+    internal Task FileClosed => fileClosed.Task;
+
+    internal PathRedactor? Redactor => redactor;
+
     public IOException? FileError { get; private set; }
 
-    public void Add(string channel, string command, string message)
+    public void Add(string channel, string command, string message) =>
+        WriteLine(channel, command, redactor?.Redact(message) ?? message);
+
+    internal void AddDiagnostics(IReadOnlyList<string> report)
     {
-        var line = JsonSerializer.Serialize(new SupportLogLine(now().ToString("O"), channel, command, redactor?.Redact(message) ?? message), LineOptions.GetTypeInfo<SupportLogLine>());
+        foreach (var line in report)
+        {
+            WriteLine("diagnostics", "report", line);
+        }
+    }
+
+    private void WriteLine(string channel, string command, string message)
+    {
+        var line = JsonSerializer.Serialize(new SupportLogLine(now().ToString("O"), channel, command, message), LineOptions.GetTypeInfo<SupportLogLine>());
         lock (gate)
         {
             if (FileError is null)
@@ -66,11 +82,15 @@ public sealed class SupportLog(string path, TextWriter file, PathRedactor? redac
         finished = true;
         try
         {
-            await file.DisposeAsync();
+            await file.DisposeAsync().ConfigureAwait(false);
         }
         catch (IOException error)
         {
             FileError ??= error;
+        }
+        finally
+        {
+            fileClosed.TrySetResult();
         }
 
         if (stream is not null)

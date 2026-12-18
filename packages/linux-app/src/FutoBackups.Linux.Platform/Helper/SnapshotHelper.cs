@@ -44,9 +44,7 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
     {
         try
         {
-            if (await Bus.NameHasOwnerAsync(system, BusName).WaitAsync(timeout).ConfigureAwait(false)) return true;
-            var activatable = await system.ListActivatableServicesAsync().WaitAsync(timeout).ConfigureAwait(false);
-            return activatable.Contains(BusName);
+            return await IsPresentAsync(CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception error) when (error is DBusExceptionBase or TimeoutException)
         {
@@ -58,8 +56,7 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
     {
         try
         {
-            var version = await Bus.GetPropertyAsync(system, BusName, ObjectPath, Interface, "Version").WaitAsync(timeout).ConfigureAwait(false);
-            return version.Type == VariantValueType.String ? version.GetString() : null;
+            return await ReadVersionAsync(CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception error) when (error is DBusExceptionBase or TimeoutException)
         {
@@ -67,12 +64,33 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
         }
     }
 
-    public async Task<uint?> ProtocolAsync()
+    internal Task<bool> IsPresentAsync(CancellationToken cancellation) => HasServiceAsync(BusName, cancellation);
+
+    internal Task<bool> HasPolkitAsync(CancellationToken cancellation) => HasServiceAsync("org.freedesktop.PolicyKit1", cancellation);
+
+    private async Task<bool> HasServiceAsync(string name, CancellationToken cancellation)
+    {
+        if (await Bus.NameHasOwnerAsync(system, name).WaitAsync(timeout, cancellation).ConfigureAwait(false)) return true;
+        var activatable = await system.ListActivatableServicesAsync().WaitAsync(timeout, cancellation).ConfigureAwait(false);
+        return activatable.Contains(name);
+    }
+
+    internal async Task<string?> ReadVersionAsync(CancellationToken cancellation)
+    {
+        var version = await Bus.GetPropertyAsync(system, BusName, ObjectPath, Interface, "Version").WaitAsync(timeout, cancellation).ConfigureAwait(false);
+        return version.Type == VariantValueType.String ? version.GetString() : null;
+    }
+
+    public Task<string[]> RecentLogAsync(CancellationToken cancellation) =>
+        CallAsync(Call(BusName, ObjectPath, Interface, "RecentLog", null, MessageFlags.None, null),
+            static (message, _) => message.GetBodyReader().ReadArrayOfString(), timeout, cancellation);
+
+    public async Task<uint?> ProtocolAsync(CancellationToken cancellation = default)
     {
         try
         {
             var protocol = await CallAsync(Bus.PropertyGet(system, BusName, ObjectPath, Interface, "Protocol"), static (message, _) =>
-                message.Signature.IsEmpty ? (VariantValue?)null : message.GetBodyReader().ReadVariantValue(), timeout, CancellationToken.None).ConfigureAwait(false);
+                message.Signature.IsEmpty ? (VariantValue?)null : message.GetBodyReader().ReadVariantValue(), timeout, cancellation).ConfigureAwait(false);
             return protocol switch
             {
                 { Type: VariantValueType.UInt32 } value => value.GetUInt32(),
@@ -91,12 +109,15 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
     public Task<IReadOnlyList<FolderProbe>> ProbeAsync(IReadOnlyList<string> folders, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(folders);
-        var probing = Task.Run(() => ProbeOpenedAsync(folders, cancellation), CancellationToken.None);
+        var probing = Task.Run(() => ProbeOpenedAsync(folders, "Probe", cancellation, cancellation), CancellationToken.None);
         Observe(probing);
         return probing.WaitAsync(cancellation);
     }
 
-    private async Task<IReadOnlyList<FolderProbe>> ProbeOpenedAsync(IReadOnlyList<string> folders, CancellationToken cancellation)
+    internal Task<IReadOnlyList<FolderProbe>> ProbeDiagnosticsAsync(IReadOnlyList<string> folders, CancellationToken cancellation) =>
+        ProbeOpenedAsync(folders, "ProbeDiagnostics", cancellation, CancellationToken.None);
+
+    private async Task<IReadOnlyList<FolderProbe>> ProbeOpenedAsync(IReadOnlyList<string> folders, string method, CancellationToken cancellation, CancellationToken callCancellation)
     {
         var probes = new FolderProbe[folders.Count];
         var canonical = new List<(int Index, string Key)>();
@@ -123,7 +144,7 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
 
                 cancellation.ThrowIfCancellationRequested();
                 using var channel = Descriptors.OpenFolderChannel(opened.Select(folder => folder.Handle).ToArray(), []);
-                var replies = await CallAsync(Probe(channel), HelperWire.ReadProbes, timeout, cancellation).ConfigureAwait(false);
+                var replies = await CallAsync(Probe(method, channel), HelperWire.ReadProbes, timeout, callCancellation).ConfigureAwait(false);
                 if (replies.Length != opened.Count) throw new SnapshotHelperUnavailableException(null, $"The snapshot helper answered for {replies.Length} of {opened.Count} folders");
                 for (var reply = 0; reply < replies.Length; reply++)
                 {
@@ -443,8 +464,8 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
 
     private delegate void BodyWriter(ref MessageWriter writer);
 
-    private MessageBuffer Probe(SafeFileHandle channel) =>
-        Call(BusName, ObjectPath, Interface, "Probe", "h", MessageFlags.None, (ref MessageWriter writer) => writer.WriteHandle(channel));
+    private MessageBuffer Probe(string method, SafeFileHandle channel) =>
+        Call(BusName, ObjectPath, Interface, method, "h", MessageFlags.None, (ref MessageWriter writer) => writer.WriteHandle(channel));
 
     private MessageBuffer StartBackup(BackupRequest request, SafeFileHandle channel, SafeFileHandle stdout, SafeFileHandle stderr) =>
         Call(BusName, ObjectPath, Interface, "StartBackup", "hhhasa{ss}", request.AllowInteractiveAuthorization ? MessageFlags.AllowInteractiveAuthorization : MessageFlags.None, (ref MessageWriter writer) =>

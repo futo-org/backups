@@ -7,8 +7,11 @@ namespace FutoBackups.Linux.Platform;
 public sealed class GtkPickers(WindowHost host, IKnownFolders known) : IPickers
 {
     private readonly Queue<IReadOnlyList<string>> answers = [];
+    private readonly Queue<string?> saveAnswers = [];
 
     public void AnswerNextFolderPick(IReadOnlyList<string> folders) => answers.Enqueue(folders);
+
+    internal void AnswerNextSavePick(string? file) => saveAnswers.Enqueue(file);
 
     public Task<string?> PickFolderAsync(string? commitText = null, StandardFolder? startIn = null)
     {
@@ -46,6 +49,7 @@ public sealed class GtkPickers(WindowHost host, IKnownFolders known) : IPickers
 
     public Task<string?> PickSaveFileAsync(string suggestedName, string typeName, string extension)
     {
+        if (saveAnswers.TryDequeue(out var answer)) return Task.FromResult(answer);
         var dialog = Gtk.FileDialog.New();
         dialog.SetModal(true);
         dialog.SetInitialName(suggestedName.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? suggestedName : suggestedName + extension);

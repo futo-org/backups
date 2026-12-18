@@ -11,7 +11,9 @@ using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Support;
+using FutoBackups.Core.Tests.Presentation;
 using FutoBackups.Core.Util;
+using FutoBackups.Presentation.ViewModels;
 using FutoBackups.ResticWrapper;
 using FutoBackups.YuccaApi;
 
@@ -2937,6 +2939,227 @@ public class AppModelTests
         Assert.Contains("<path:", log);
         Assert.DoesNotContain("taxes", log);
         Assert.Equal(1, model.Config.SupportModeRunsRemaining);
+    }
+
+    [Theory]
+    [InlineData(RunKind.Backup)]
+    [InlineData(RunKind.Restore)]
+    public async Task SupportModeIncludesDiagnosticLinesInTheLogAndUpload(RunKind kind)
+    {
+        var world = new AppWorld();
+        const string source = "tank/clients/private-project";
+        var diagnostics = new TestDiagnostics((context, _) =>
+        {
+            var mount = context.PathRedactor?.OpaquePlaceholder(source) ?? source;
+            return Task.FromResult<IReadOnlyList<string>>(
+                ["[System]", "Folder 1: /home/test/private-folder", $"Folder 1 mount source: {mount}", "[Helper log]"]);
+        });
+        world.Platform.Diagnostics = diagnostics;
+        world.Account.Me = StreamingAccount;
+        var model = await world.SignedInAsync();
+        model.SetSupportMode(1, true, false);
+
+        await RunDiagnosticJobAsync(model, kind);
+        await model.ShutDownAsync();
+
+        var entry = model.Config.Runs![0];
+        var log = await File.ReadAllLinesAsync(entry.SupportLog!, TestContext.Current.CancellationToken);
+        var report = log.Where(line => line.Contains("\"stream\":\"diagnostics\",\"command\":\"report\"", StringComparison.Ordinal)).ToArray();
+        Assert.Collection(report, line => Assert.Contains("[System]", line),
+            line => Assert.Contains("Folder 1: <path:", line),
+            line => Assert.Contains("Folder 1 mount source: <path:", line), line => Assert.Contains("[Helper log]", line));
+        Assert.DoesNotContain("private-folder", string.Concat(log));
+        Assert.DoesNotContain(source, string.Concat(log));
+        var uploaded = string.Concat(world.Account.SupportBatches);
+        Assert.Contains("[Helper log]", uploaded);
+        Assert.Contains("Folder 1 mount source: <path:", uploaded);
+        Assert.DoesNotContain(source, uploaded);
+        Assert.Equal(BackupStatus.Complete, diagnostics.Context?.LastRun?.Status);
+        Assert.Equal(1, diagnostics.Calls);
+    }
+
+    [Theory]
+    [InlineData(RunKind.Backup)]
+    [InlineData(RunKind.Restore)]
+    public async Task AJobWithoutSupportModeDoesNotRequestDiagnostics(RunKind kind)
+    {
+        var world = new AppWorld();
+        var diagnostics = new TestDiagnostics(_ => Task.FromResult<IReadOnlyList<string>>(["unexpected"]));
+        world.Platform.Diagnostics = diagnostics;
+        var model = await world.SignedInAsync();
+
+        await RunDiagnosticJobAsync(model, kind);
+        await model.ShutDownAsync();
+
+        Assert.Null(model.Config.Runs![0].SupportLog);
+        Assert.Equal(0, diagnostics.Calls);
+    }
+
+    [Fact]
+    public async Task ManualDiagnosticsUseTheSupportPathPreference()
+    {
+        var world = new AppWorld();
+        world.Platform.Diagnostics = new TestDiagnostics(_ => Task.FromResult<IReadOnlyList<string>>(["Folder 1: /home/test/private-folder"]));
+        var model = await world.SignedInAsync();
+        var cancellation = TestContext.Current.CancellationToken;
+
+        var hidden = await model.CollectDiagnosticReportAsync(cancellation);
+        Assert.Contains("Folder 1: <path:", hidden);
+        Assert.DoesNotContain("private-folder", hidden);
+
+        model.SetSupportMode(1, false, true);
+        Assert.Equal("Folder 1: /home/test/private-folder\n", await model.CollectDiagnosticReportAsync(cancellation));
+    }
+
+    [Fact]
+    public async Task AStalledReportDoesNotDelayOrFailBackupAndTheLogRecordsTheTimeout()
+    {
+        var world = new AppWorld();
+        using var slot = new SemaphoreSlim(1);
+        var engineEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var probeReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var providerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseReport = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var providerExited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var busy = false;
+        world.Engine.Backup = async cancellation =>
+        {
+            engineEntered.TrySetResult();
+            await probeReady.Task.WaitAsync(cancellation);
+            busy = !await slot.WaitAsync(0, cancellation);
+            if (!busy) slot.Release();
+            return new RunRecord { Status = busy ? BackupStatus.Failed : BackupStatus.Complete };
+        };
+        world.Platform.Diagnostics = new TestDiagnostics(async _ =>
+        {
+            await slot.WaitAsync(CancellationToken.None);
+            try
+            {
+                providerEntered.TrySetResult();
+                await releaseReport.Task;
+                return [];
+            }
+            finally
+            {
+                slot.Release();
+                providerExited.TrySetResult();
+            }
+        });
+        var model = await world.SignedInAsync();
+        model.SetSupportMode(1, false, false);
+        var cancellation = TestContext.Current.CancellationToken;
+
+        try
+        {
+            var run = RunDiagnosticJobAsync(model, RunKind.Backup);
+            await engineEntered.Task.WaitAsync(cancellation);
+            var whileEngineWasActive = await Task.WhenAny(providerEntered.Task, Task.Delay(TimeSpan.FromMilliseconds(250), cancellation));
+            probeReady.TrySetResult();
+            await run.WaitAsync(TimeSpan.FromSeconds(4), cancellation);
+            await providerEntered.Task.WaitAsync(cancellation);
+
+            Assert.NotSame(providerEntered.Task, whileEngineWasActive);
+            Assert.False(busy);
+            Assert.Equal(BackupStatus.Complete, model.Config.LastRun?.Status);
+
+            await model.ShutDownAsync().WaitAsync(TimeSpan.FromSeconds(12), cancellation);
+            Assert.Contains("Diagnostic report timed out.", await File.ReadAllTextAsync(model.Config.Runs![0].SupportLog!, cancellation));
+        }
+        finally
+        {
+            probeReady.TrySetResult();
+            releaseReport.TrySetResult();
+            if (providerEntered.Task.IsCompleted) await providerExited.Task.WaitAsync(cancellation);
+        }
+    }
+
+    [Fact]
+    public async Task HistorySaveDuringCollectionCopiesTheFlushedLogWithDiagnostics()
+    {
+        var world = new AppWorld();
+        var requested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var report = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Platform.Diagnostics = new TestDiagnostics(_ =>
+        {
+            requested.TrySetResult();
+            return report.Task;
+        });
+        var model = await world.SignedInAsync();
+        model.SetSupportMode(1, false, false);
+        var cancellation = TestContext.Current.CancellationToken;
+        var target = Path.Combine(Path.GetDirectoryName(world.ConfigFile)!, "export.ndjson");
+        var pickers = new FakePickers();
+        pickers.Results.Enqueue(target);
+        using var history = new HistoryViewModel(model, pickers, new FakeDialogs(), new FakeFiles());
+
+        try
+        {
+            await RunDiagnosticJobAsync(model, RunKind.Backup);
+            await requested.Task.WaitAsync(cancellation);
+            var source = Assert.Single(model.Config.Runs!).SupportLog!;
+            var saving = history.SaveSupportLogCommand.ExecuteAsync(source);
+
+            Assert.False(saving.IsCompleted);
+            Assert.False(File.Exists(target));
+            report.SetResult(["diagnostic tail"]);
+            await saving.WaitAsync(cancellation);
+
+            var exported = await File.ReadAllTextAsync(target, cancellation);
+            Assert.Equal(await File.ReadAllTextAsync(source, cancellation), exported);
+            Assert.Contains("\"stream\":\"stdout\",\"command\":\"backup\"", exported);
+            Assert.Contains("diagnostic tail", exported);
+        }
+        finally
+        {
+            report.TrySetResult([]);
+            await model.ShutDownAsync();
+        }
+    }
+
+    private static async Task RunDiagnosticJobAsync(AppModel model, RunKind kind)
+    {
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnChanged(object? sender, PropertyChangedEventArgs args)
+        {
+            if (model.Activity is null && model.Config.Runs is [{ } entry, ..] && entry.Kind == kind) finished.TrySetResult();
+        }
+
+        model.PropertyChanged += OnChanged;
+        try
+        {
+            if (kind == RunKind.Backup)
+            {
+                model.BackUpNow();
+            }
+            else
+            {
+                model.RestoreSnapshot(Snapshot, @"C:\Users\test\Restored");
+            }
+
+            await finished.Task.WaitAsync(TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            model.PropertyChanged -= OnChanged;
+        }
+    }
+
+    private sealed class TestDiagnostics(Func<DiagnosticContext, CancellationToken, Task<IReadOnlyList<string>>> collect) : IDiagnosticReport
+    {
+        public TestDiagnostics(Func<CancellationToken, Task<IReadOnlyList<string>>> collect) : this((_, token) => collect(token))
+        {
+        }
+
+        public int Calls { get; private set; }
+
+        public DiagnosticContext? Context { get; private set; }
+
+        public Task<IReadOnlyList<string>> CollectAsync(DiagnosticContext context, CancellationToken cancellation)
+        {
+            Calls++;
+            Context = context;
+            return collect(context, cancellation);
+        }
     }
 
     private static Func<Task<AuthInfo>> StreamingAccount => () => Task.FromResult(new AuthInfo("user-1", "Sam", "sam@example.com", "connection-1", new Dictionary<string, bool> { [AuthInfo.SupportLogStreaming] = true }));

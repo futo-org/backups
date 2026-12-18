@@ -71,6 +71,14 @@ Open each directory fd with `O_PATH`. At most 64 directory fds can be sent per c
 
 Passing directory fds directly through the system bus can disconnect the client under SELinux, which allows the bus to pass the socket.
 
+### `RecentLog() → as`
+
+Returns recent helper events for the calling uid and path-free service events (startup, version, protocol and idle
+exit). The helper keeps up to 500 lines per uid and 32 service lines in memory until it exits. The uid comes from the bus, and
+events from other users and global snapshot sweeps are excluded. polkit action `org.futo.backups.recent-log` allows
+active sessions and requires administrator authentication for inactive sessions and other callers. A denied request
+returns `AccessDenied`. Set `ALLOW_INTERACTIVE_AUTHORIZATION` to allow polkit to ask.
+
 ### `Probe(h folders_channel) → aa{sv}`
 
 One dict per folder fd, in order. Read-only and allowed for any caller. The writable count must be zero.
@@ -89,6 +97,11 @@ Returns `org.futo.Backups.Helper1.Error.Busy` while another folder request for t
 
 Reasons: `no-snapshots`, `network`, `fuse`, `pool-full`, `qgroups`, `swapfile`, `luks-in-lv`, `kernel-too-old`,
 `error`.
+
+### `ProbeDiagnostics(h folders_channel) → aa{sv}`
+
+Uses the same request and response format as `Probe`. Diagnostic probes have their own per-uid slot, so a stalled
+diagnostic probe does not block the backup's `Probe` or `StartBackup` requests.
 
 ### `StartBackup(h folders_channel, h stdout, h stderr, as args, a{ss} env) → o job`
 

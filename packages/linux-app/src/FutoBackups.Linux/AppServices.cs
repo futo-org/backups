@@ -5,6 +5,7 @@ using FutoBackups.Core.Models;
 using FutoBackups.Linux.Dialogs;
 using FutoBackups.Linux.Platform;
 using FutoBackups.Linux.Platform.Keyring;
+using FutoBackups.Presentation;
 using FutoBackups.Presentation.ViewModels;
 
 namespace FutoBackups.Linux;
@@ -23,6 +24,7 @@ public sealed class AppServices
         Dialogs = new LinuxDialogs(host);
         Pickers = new GtkPickers(host, knownFolders);
         Clipboard = new GdkClipboard();
+        ReportClipboard = Clipboard;
         Browser = new GtkBrowser(application, host);
         FileReveal = new GtkFileReveal(host);
         Updater = new LinuxUpdater(model, updateFeed is null ? null : UpdateFeed.Reader(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, updateFeed), Dialogs.AlertAsync, Browser.OpenSoftware, () => host.Visible is not null);
@@ -50,6 +52,8 @@ public sealed class AppServices
     public GtkPickers Pickers { get; }
 
     public GdkClipboard Clipboard { get; }
+
+    internal IClipboard ReportClipboard { get; set; }
 
     public GtkBrowser Browser { get; }
 
