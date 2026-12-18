@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.41.0](https://github.com/futo-org/backups/compare/v1.40.0...v1.41.0) (2026-12-18)
+
+
+### Features
+
+* **yucca-api:** export billing subscriptions and expected monthly revenue gauges ([#625](https://github.com/futo-org/backups/issues/625)) ([68decb4](https://github.com/futo-org/backups/commit/68decb4d733a93e1151f1aae26d46eab225051cc))
+
+
+### Bug Fixes
+
+* **web:** ask for Immich v4 or later and suggest IMMICH_VERSION=v4 ([#612](https://github.com/futo-org/backups/issues/612)) ([94f9a5a](https://github.com/futo-org/backups/commit/94f9a5af725d36bf5627bd7c8d04990ffef348a3))
+
 ## [1.40.0](https://github.com/futo-org/backups/compare/v1.39.1...v1.40.0) (2026-12-17)
 
 
