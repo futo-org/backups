@@ -1,6 +1,10 @@
 using System.Globalization;
 
 using FutoBackups.Core.State;
+using FutoBackups.Core.Strings;
+using FutoBackups.Core.Util;
+using FutoBackups.Linux.Cli.Host;
+using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Linux.Cli.Syntax;
 
@@ -23,6 +27,38 @@ internal static class BackupOptions
         (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback));
 
     public static string Daily(Schedule schedule) => FormattableString.Invariant($"daily@{schedule.Hour:00}:{schedule.Minute:00}");
+
+    public static string NormalizeExclusion(string input)
+    {
+        var pattern = Exclusions.NormalizedPattern(input, ServerDefaults.Home, PathStyle.Unix);
+        if (pattern is null || pattern.Any(char.IsControl) || ExcludePattern.Parse(pattern.StartsWith('!') ? pattern[1..] : pattern, PathStyle.Unix) is null)
+        {
+            throw CommandFailure.Usage(Text.CliInvalidExclude);
+        }
+
+        return pattern;
+    }
+
+    public static string FormatSchedule(Schedule schedule) => schedule.Kind switch
+    {
+        ScheduleKind.Manual => Verbs.Manual,
+        ScheduleKind.Hourly => Verbs.Hourly,
+        ScheduleKind.Daily => Daily(schedule),
+        ScheduleKind.Weekly => FormattableString.Invariant($"weekly@{Days[(int)schedule.Weekday]}@{schedule.Hour:00}:{schedule.Minute:00}"),
+        ScheduleKind.Custom => $"cron@{schedule.Cron}",
+        _ => throw new InvalidDataException(),
+    };
+
+    public static string FormatRetention(SnapshotRetention retention) => RetentionPresets.Matching(retention) switch
+    {
+        RetentionPreset.Days15 => "15d",
+        RetentionPreset.Days30 => "30d",
+        RetentionPreset.Days60 => DefaultRetention,
+        RetentionPreset.Days90 => "90d",
+        RetentionPreset.LatestTwo => "latest-two",
+        RetentionPreset.Never => "never",
+        _ => Verbs.Custom,
+    };
 
     public static Schedule? ParseSchedule(string value, TimeProvider time)
     {

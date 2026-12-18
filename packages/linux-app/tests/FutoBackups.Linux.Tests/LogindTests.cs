@@ -48,6 +48,30 @@ public sealed class LogindTests
     }
 
     [Fact]
+    public async Task HeadlessInhibitionHoldsOnlyLogindAndReleasesTheHandle()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var bus = await PrivateBus.StartAsync();
+        using var server = await bus.ConnectAsync();
+        using var logind = await FakeLogind.ServeAsync(server, FakeLogindReply.Answers);
+        using var desktop = await FakePowerManagement.ServeAsync(server, FakePowerManagementReply.Answers);
+        var gnome = await FakeGnomeSession.ServeAsync(server);
+        using var client = await bus.ConnectAsync();
+
+        using (var hold = await Task.Run(() => SleepInhibitor.InhibitSystem(new Logind(client), "FUTO Backups", "Backing up"),
+            TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken))
+        {
+            Assert.IsType<SafeFileHandle>(hold);
+            Assert.Equal([("sleep:idle", "FUTO Backups", "Backing up", "block-weak")], logind.Requests);
+            Assert.Empty(desktop.Requests);
+            Assert.Empty(gnome.Requests);
+            Assert.False(await logind.InhibitorReleasedAsync(Brief));
+        }
+
+        Assert.True(await logind.InhibitorReleasedAsync(Bound));
+    }
+
+    [Fact]
     public async Task PlatformKeepAwakeUsesTheWeakHoldWithoutAGtkApplication()
     {
         Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");

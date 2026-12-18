@@ -27,7 +27,7 @@ internal sealed record AccountResult(
 internal sealed record VersionResult([property: JsonPropertyName(Verbs.Version)] string Version);
 
 [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
-[JsonSerializable(typeof(ResultDocument<string[]>), TypeInfoPropertyName = "Help")]
+[JsonSerializable(typeof(ResultDocument<string[]>), TypeInfoPropertyName = "Lines")]
 [JsonSerializable(typeof(ResultDocument<VersionResult>), TypeInfoPropertyName = "Version")]
 [JsonSerializable(typeof(ResultDocument<StatusResult>), TypeInfoPropertyName = "Status")]
 [JsonSerializable(typeof(ResultDocument<DoctorResult>), TypeInfoPropertyName = "Doctor")]

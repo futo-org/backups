@@ -8,6 +8,12 @@ public sealed class SleepInhibitor(Logind logind, PowerManagement desktop, Gnome
 {
     private const string What = "sleep:idle";
 
+    public static IDisposable InhibitSystem(Logind logind, string who, string why) =>
+        Task.Run(() => HoldAsync(logind, who, why)).GetAwaiter().GetResult() ?? (IDisposable)new NothingInhibited();
+
+    private static Task<SafeFileHandle?> HoldAsync(Logind logind, string who, string why) =>
+        logind.InhibitAsync(What, who, why, "block-weak", "block");
+
     public IDisposable Inhibit(string who, string why)
     {
         var (handle, desktopCookie, gnomeCookie) = Task.Run(() => InhibitAsync(who, why)).GetAwaiter().GetResult();
@@ -17,7 +23,7 @@ public sealed class SleepInhibitor(Logind logind, PowerManagement desktop, Gnome
 
     private async Task<(SafeFileHandle? Handle, uint? DesktopCookie, uint? GnomeCookie)> InhibitAsync(string who, string why)
     {
-        var sleep = logind.InhibitAsync(What, who, why, "block-weak", "block");
+        var sleep = HoldAsync(logind, who, why);
         var idle = desktop.InhibitAsync(who, why);
         var suspend = gnome.InhibitSuspendAsync(why);
         return (await sleep.ConfigureAwait(false), await idle.ConfigureAwait(false), await suspend.ConfigureAwait(false));

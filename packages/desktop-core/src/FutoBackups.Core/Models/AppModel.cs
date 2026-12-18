@@ -400,7 +400,9 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         }
     }
 
-    public async Task StartAsync()
+    public Task StartAsync() => StartAsync(CancellationToken.None);
+
+    public async Task StartAsync(CancellationToken cancellation)
     {
         var generation = sessionGeneration;
         var wasPinnedToAnotherServer = needsProductionSignOut;
@@ -461,7 +463,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
         if (SignedIn && HasSession)
         {
-            await RefreshSnapshotsAsync();
+            await RefreshSnapshotsAsync(cancellation);
         }
     }
 

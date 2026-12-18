@@ -1,6 +1,6 @@
 namespace FutoBackups.Linux.Cli.Syntax;
 
-internal static class Verbs
+internal static partial class Verbs
 {
     public const string Executable = "futo-backups-cli";
     public const string Version = "version";
@@ -81,7 +81,7 @@ internal static class Verbs
     public const string RootRequired = "root-required";
     public const string Usage = "usage";
 
-    public static IReadOnlyList<string> Commands { get; } = [Version, Status, Doctor, Setup, Login, Logout];
+    public static IReadOnlyList<string> Commands => [Version, Status, Doctor, Setup, Login, Logout, .. Operations];
 
     public static bool IsSetupOption(string flag) => flag is AcceptTelemetry or Name or ImportKey or SaveKey or Folder
         or Exclude or NoDefaults or ScheduleOption or Retention;

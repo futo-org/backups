@@ -40,17 +40,16 @@ internal sealed class CliApp(ITerminal terminal, Func<uint> effectiveUserId, str
 
         return command.Verb switch
         {
-            Verbs.Setup or Verbs.Login or Verbs.Logout => new AccountCommand(host, version, terminal, command).Run(cancellation),
             Verbs.Status => await StatusAsync(command, cancellation),
             Verbs.Doctor => await DoctorAsync(command, cancellation),
-            _ => Error(command, Verbs.Usage, string.Format(CultureInfo.CurrentCulture, Text.CliUnknownVerb, command.Verb)),
+            _ => new ProfileCommand(host, version, terminal, command).Run(cancellation),
         };
     }
 
     private int Help(CommandLine command)
     {
         var lines = HumanRenderer.HelpLines();
-        if (command.Json) JsonRenderer.Result(terminal.Output, lines, CliJsonContext.Default.Help);
+        if (command.Json) JsonRenderer.Result(terminal.Output, lines, CliJsonContext.Default.Lines);
         else HumanRenderer.Help(terminal.Output, lines);
         return ExitCode.Done;
     }
