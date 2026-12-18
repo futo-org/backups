@@ -278,6 +278,153 @@ public class SettingsViewModelTests
     }
 
     [Fact]
+    public async Task ARetentionChoiceThatCouldNotBeWrittenSaysWhyUntilTheNextChoiceIsWritten()
+    {
+        var world = new AppWorld();
+        using var settings = new SettingsViewModel(await world.SignedInAsync(), new FakeUpdater(), new FakeDialogs(), new FakeFiles());
+        var blocker = Directory.CreateDirectory(world.ConfigFile + ".tmp");
+        var days90 = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days90);
+
+        var changed = NextChange(settings, nameof(SettingsViewModel.RetentionIndex), () => settings.HasRetentionError);
+        settings.RetentionIndex = days90;
+        await changed;
+
+        Assert.NotNull(settings.RetentionError);
+        Assert.True(settings.HasRetentionError);
+        Assert.Equal(settings.Model.LastError, settings.RetentionError);
+
+        blocker.Delete();
+        settings.RetentionIndex = days90;
+
+        Assert.Null(settings.RetentionError);
+        await settings.WaitForRetentionAsync();
+        Assert.Null(settings.RetentionError);
+        Assert.False(settings.HasRetentionError);
+        Assert.Equal(RetentionPreset.Days90.Retention(), Stored(world).SnapshotRetention);
+    }
+
+    [Fact]
+    public async Task ApplyingCustomRulesClearsTheErrorOfAPresetThatCouldNotBeWritten()
+    {
+        var world = new AppWorld();
+        using var settings = new SettingsViewModel(await world.SignedInAsync(), new FakeUpdater(), new FakeDialogs(), new FakeFiles());
+        settings.RetentionIndex = RetentionPresets.All.Length;
+        settings.Retention.Fields.Single(field => field.Field == RetentionField.Within).Draft = "120d";
+        var blocker = Directory.CreateDirectory(world.ConfigFile + ".tmp");
+        var changed = NextChange(settings, nameof(SettingsViewModel.RetentionIndex), () => settings.HasRetentionError);
+        settings.RetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days90);
+        await changed;
+
+        blocker.Delete();
+        await settings.Retention.ApplyCommand.ExecuteAsync(null);
+
+        Assert.Null(settings.RetentionError);
+        Assert.True(settings.Retention.IsSaved);
+        Assert.Equal("120d", Stored(world).SnapshotRetention.Policy?.KeepWithin);
+    }
+
+    [Fact]
+    public async Task APresetWriteThatFailsAfterTheUserLeftThePresetSaysNothing()
+    {
+        var world = new AppWorld(secrets => new AppModelTests.BackgroundStore(secrets));
+        var model = await world.SignedInAsync();
+        var store = (AppModelTests.BackgroundStore)world.Account.Secrets;
+        using var settings = new SettingsViewModel(model, new FakeUpdater(), new FakeDialogs(), new FakeFiles());
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.DeletesWaitFor = release.Task;
+        model.Logout();
+        try
+        {
+            await store.DeleteAsked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            settings.RetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days15);
+            settings.RetentionIndex = RetentionPresets.All.Length;
+            Directory.CreateDirectory(world.ConfigFile + ".tmp");
+        }
+        finally
+        {
+            release.SetResult();
+        }
+
+        await settings.WaitForRetentionAsync();
+
+        Assert.NotNull(model.LastError);
+        Assert.Equal(SnapshotRetention.Standard, model.Config.SnapshotRetention);
+        Assert.Null(settings.RetentionError);
+        Assert.True(settings.IsEditingCustomRetention);
+    }
+
+    [Fact]
+    public async Task APresetWriteThatFailsAfterWriteOnceLockedTheChoiceSaysNothingUnderIt()
+    {
+        var world = new AppWorld(secrets => new AppModelTests.BackgroundStore(secrets));
+        var model = await world.SignedInAsync();
+        var store = (AppModelTests.BackgroundStore)world.Account.Secrets;
+        using var settings = new SettingsViewModel(model, new FakeUpdater(), new FakeDialogs(), new FakeFiles());
+        var shown = new List<string>();
+        settings.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(SettingsViewModel.RetentionError) && settings.RetentionError is { } error) shown.Add(error);
+        };
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.DeletesWaitFor = release.Task;
+        model.Logout();
+        try
+        {
+            await store.DeleteAsked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            settings.RetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days15);
+            model.UpdateConfig(config => config with { WriteOnce = true });
+            Directory.CreateDirectory(world.ConfigFile + ".tmp");
+        }
+        finally
+        {
+            release.SetResult();
+        }
+
+        await settings.WaitForRetentionAsync();
+
+        Assert.NotNull(model.LastError);
+        Assert.Empty(shown);
+        Assert.Null(settings.RetentionError);
+    }
+
+    [Fact]
+    public async Task CustomRulesAppliedWhileAPresetIsAskedAboutShowOnlyTheirOwnError()
+    {
+        var world = new AppWorld();
+        var answer = new TaskCompletionSource<bool>();
+        using var settings = new SettingsViewModel(await world.SignedInAsync(), new FakeUpdater(), new FakeDialogs { Answer = answer }, new FakeFiles());
+        settings.RetentionIndex = RetentionPresets.All.Length;
+        settings.Retention.Fields.Single(field => field.Field == RetentionField.Within).Draft = "120d";
+        settings.RetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days15);
+        var apply = settings.Retention.ApplyCommand.ExecuteAsync(null);
+        Directory.CreateDirectory(world.ConfigFile + ".tmp");
+
+        answer.SetResult(true);
+        await apply;
+
+        Assert.Null(settings.RetentionError);
+        Assert.NotNull(settings.Retention.Error);
+        Assert.Equal(settings.Model.LastError, settings.Retention.Error);
+    }
+
+    [Fact]
+    public async Task TurningOnWriteOnceClearsTheErrorOfARetentionChoiceItLocks()
+    {
+        var world = new AppWorld();
+        using var settings = new SettingsViewModel(await world.SignedInAsync(), new FakeUpdater(), new FakeDialogs(), new FakeFiles());
+        var blocker = Directory.CreateDirectory(world.ConfigFile + ".tmp");
+        var changed = NextChange(settings, nameof(SettingsViewModel.RetentionIndex), () => settings.HasRetentionError);
+        settings.RetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPreset.Days90);
+        await changed;
+        blocker.Delete();
+
+        settings.Model.UpdateConfig(config => config with { WriteOnce = true });
+
+        Assert.Null(settings.RetentionError);
+        Assert.False(settings.HasRetentionError);
+    }
+
+    [Fact]
     public async Task SelectingTheOriginalRetentionWhileAWriteIsPendingRestoresIt()
     {
         var world = new AppWorld(secrets => new AppModelTests.BackgroundStore(secrets));
