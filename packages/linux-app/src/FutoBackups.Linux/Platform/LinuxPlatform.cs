@@ -57,8 +57,7 @@ public sealed class LinuxPlatform : IPlatform, IDisposable
 
     public string Home { get; }
 
-    public string AppVersion { get; } =
-        Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "dev";
+    public string AppVersion { get; } = ApplicationVersion.Read(Assembly.GetExecutingAssembly());
 
 #if DEBUG
     public bool AllowsServerSelection => true;

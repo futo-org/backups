@@ -4,6 +4,53 @@
   <resheader name="version"><value>2.0</value></resheader>
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="CliUnknownVerb" xml:space="preserve"><value>Unknown command: {0}.</value><comment>Linux</comment></data>
+  <data name="CliUnknownFlag" xml:space="preserve"><value>Unknown option: {0}.</value><comment>Linux</comment></data>
+  <data name="CliMissingFlagValue" xml:space="preserve"><value>The {0} option needs a value.</value><comment>Linux</comment></data>
+  <data name="CliUnexpectedFlagValue" xml:space="preserve"><value>The {0} option doesn't take a value.</value><comment>Linux</comment></data>
+  <data name="CliInvalidWait" xml:space="preserve"><value>Give {0} a non-negative number of seconds.</value><comment>Linux</comment></data>
+  <data name="CliUnexpectedArgument" xml:space="preserve"><value>Unexpected argument: {0}.</value><comment>Linux</comment></data>
+  <data name="CliMissingVerb" xml:space="preserve"><value>Choose a command or use {0} to see the available commands.</value><comment>Linux</comment></data>
+  <data name="CliUnexpectedError" xml:space="preserve"><value>The command failed unexpectedly.</value><comment>Linux</comment></data>
+  <data name="CliRootRequired" xml:space="preserve"><value>Use sudo to run {0} as root, or use the FUTO Backups desktop app for a personal account.</value><comment>Linux</comment></data>
+  <data name="CliUsageHelp" xml:space="preserve"><value>Usage: {0} command [options]</value><comment>Linux</comment></data>
+  <data name="CliGlobalOptionsHelp" xml:space="preserve"><value>Global options:</value><comment>Linux</comment></data>
+  <data name="CliHelpEntry" xml:space="preserve"><value>  {0,-23} {1}</value><comment>Linux</comment></data>
+  <data name="CliHelpAliases" xml:space="preserve"><value>{0}, {1}</value><comment>Linux</comment></data>
+  <data name="CliHelpOptionValue" xml:space="preserve"><value>{0} {1}</value><comment>Linux</comment></data>
+  <data name="CliVersionHelp" xml:space="preserve"><value>Show the app version.</value><comment>Linux</comment></data>
+  <data name="CliStatusHelp" xml:space="preserve"><value>Show the state of setup, the service and the snapshot helper.</value><comment>Linux</comment></data>
+  <data name="CliDoctorHelp" xml:space="preserve"><value>Check whether this machine is ready for backups.</value><comment>Linux</comment></data>
+  <data name="CliCheckHelp" xml:space="preserve"><value>Make {0} exit with an error if setup is incomplete or the service is inactive.</value><comment>Linux</comment></data>
+  <data name="CliHelpHelp" xml:space="preserve"><value>Show this help.</value><comment>Linux</comment></data>
+  <data name="CliJsonHelp" xml:space="preserve"><value>Write JSON output and imply {0}.</value><comment>Linux</comment></data>
+  <data name="CliNonInteractiveHelp" xml:space="preserve"><value>Run without prompting for input.</value><comment>Linux</comment></data>
+  <data name="CliYesHelp" xml:space="preserve"><value>Accept informational confirmations.</value><comment>Linux</comment></data>
+  <data name="CliBackupHelp" xml:space="preserve"><value>Select a backup by name.</value><comment>Linux</comment></data>
+  <data name="CliWaitHelp" xml:space="preserve"><value>Set how long to wait for a lock, in seconds.</value><comment>Linux</comment></data>
+  <data name="CliEndFlagsHelp" xml:space="preserve"><value>Stop reading options.</value><comment>Linux</comment></data>
+  <data name="CliStatusSetUp" xml:space="preserve"><value>FUTO Backups is set up on this machine.</value><comment>Linux</comment></data>
+  <data name="CliStatusNotSetUp" xml:space="preserve"><value>FUTO Backups isn't set up on this machine.</value><comment>Linux</comment></data>
+  <data name="CliServiceActive" xml:space="preserve"><value>The {0} unit is active.</value><comment>Linux</comment></data>
+  <data name="CliServiceInactive" xml:space="preserve"><value>The {0} unit is inactive.</value><comment>Linux</comment></data>
+  <data name="CliServiceUnknown" xml:space="preserve"><value>The state of the {0} unit is unknown.</value><comment>Linux</comment></data>
+  <data name="CliHelperMissing" xml:space="preserve"><value>The disk snapshot helper isn't installed.</value><comment>Linux</comment></data>
+  <data name="CliHelperReady" xml:space="preserve"><value>The disk snapshot helper is version {0} and supports protocol {1}.</value><comment>Linux</comment></data>
+  <data name="CliHelperTooOld" xml:space="preserve"><value>The disk snapshot helper is version {0} and uses protocol {1}, but this app needs protocol {2} or later.</value><comment>Linux</comment></data>
+  <data name="CliHelperLegacy" xml:space="preserve"><value>The disk snapshot helper is version {0} and reports no protocol, but this app needs protocol {1} or later.</value><comment>Linux</comment></data>
+  <data name="CliHelperUnknown" xml:space="preserve"><value>The disk snapshot helper's version or protocol couldn't be determined.</value><comment>Linux</comment></data>
+  <data name="CliDoctorLine" xml:space="preserve"><value>{0} [{1}] {2}</value><comment>Linux</comment></data>
+  <data name="CliDoctorServerOk" xml:space="preserve"><value>Server discovery over HTTPS succeeded at {0}.</value><comment>Linux</comment></data>
+  <data name="CliDoctorServerFailed" xml:space="preserve"><value>Server discovery over HTTPS failed at {0}.</value><comment>Linux</comment></data>
+  <data name="CliDoctorClockOk" xml:space="preserve"><value>The system clock is synchronised.</value><comment>Linux</comment></data>
+  <data name="CliDoctorClockWarning" xml:space="preserve"><value>The system clock is out of sync.</value><comment>Linux</comment></data>
+  <data name="CliDoctorClockSkipped" xml:space="preserve"><value>Clock synchronisation information isn't available.</value><comment>Linux</comment></data>
+  <data name="CliDoctorServiceBeforeSetup" xml:space="preserve"><value>The {0} unit can be checked after setup.</value><comment>Linux</comment></data>
+  <data name="CliDoctorSecretsBeforeSetup" xml:space="preserve"><value>Secrets storage will be checked after setup.</value><comment>Linux</comment></data>
+  <data name="CliDoctorSecretsAbsent" xml:space="preserve"><value>The private directory hasn't been created.</value><comment>Linux</comment></data>
+  <data name="CliDoctorSecretsOk" xml:space="preserve"><value>The private directory and any saved secrets are accessible only to their owner.</value><comment>Linux</comment></data>
+  <data name="CliDoctorSecretsFailed" xml:space="preserve"><value>The private directory must have mode 0700 and the secrets file must have mode 0600, without symbolic links.</value><comment>Linux</comment></data>
+  <data name="CliDoctorSecretsUnreadable" xml:space="preserve"><value>The permissions for secrets storage couldn't be checked.</value><comment>Linux</comment></data>
   <data name="CommonAdd" xml:space="preserve"><value>Add</value><comment>Button that adds the exclusion pattern typed in the Folders page. Verb.</comment></data>
   <data name="CommonAlpha" xml:space="preserve"><value>ALPHA</value><comment>Small badge in the window header marking this app as alpha. Keep in capitals.</comment></data>
   <data name="CommonAlphaTooltip" xml:space="preserve"><value>This Windows app is in alpha</value><comment>Tooltip of the ALPHA badge.</comment></data>

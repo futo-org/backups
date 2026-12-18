@@ -331,12 +331,12 @@ jobs:
         with:
           working_directory: packages/linux-app
 
-      - name: Install glib-compile-resources
+      - name: Install glib-compile-resources and dbus-daemon
         run: |
           sudo apt-get update
-          sudo apt-get install -y libglib2.0-dev-bin
+          sudo apt-get install -y libglib2.0-dev-bin dbus-daemon
 
-      - name: Run lin:check
+      - name: Build and test the Linux app and CLI
         working-directory: packages/linux-app
         run: mise run lin:check
 

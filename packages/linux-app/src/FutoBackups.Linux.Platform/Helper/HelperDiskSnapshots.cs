@@ -11,7 +11,7 @@ public sealed class HelperDiskSnapshots(SnapshotHelper helper, Func<TimeSpan, Ca
     public static readonly IReadOnlyList<TimeSpan> BusyRetries =
         [TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(1), .. Enumerable.Repeat(TimeSpan.FromSeconds(2), 12)];
 
-    private const uint MinimumProtocol = 3;
+    public const uint MinimumProtocol = 3;
 
     private const string ServiceUnknownError = "org.freedesktop.DBus.Error.ServiceUnknown";
     private const string NameHasNoOwnerError = "org.freedesktop.DBus.Error.NameHasNoOwner";

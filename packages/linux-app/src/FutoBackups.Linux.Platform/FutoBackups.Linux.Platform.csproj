@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="FutoBackups.Linux.Tests" />
+    <InternalsVisibleTo Include="FutoBackups.Linux.Cli.Tests" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
