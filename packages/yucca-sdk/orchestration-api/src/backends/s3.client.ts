@@ -107,6 +107,14 @@ export const s3DirectoryKey = (location: Pick<S3Location, 'prefix'>, ...parts: s
 export const s3Path = (bucket: string, key: string) =>
   [bucket, ...key.split('/')].map((part) => encodeURIComponent(part)).join('/');
 
+let insecureTlsAgent: Agent | undefined;
+
+const insecureTlsDispatcher = () => (insecureTlsAgent ??= new Agent({ connect: { rejectUnauthorized: false } }));
+
+const release = async (response: Response) => {
+  await response.body?.cancel();
+};
+
 export class S3Client {
   private readonly aws: AwsClient;
   private readonly endpoint: string;
@@ -125,7 +133,7 @@ export class S3Client {
       service: 's3',
     });
     if (location.insecureTls) {
-      this.dispatcher = new Agent({ connect: { rejectUnauthorized: false } });
+      this.dispatcher = insecureTlsDispatcher();
     }
   }
 
@@ -168,6 +176,7 @@ export class S3Client {
       { signal: options.signal, allowMissing: true },
     );
     if (response.status === 404) {
+      await release(response);
       throw new S3RequestError(404, 'NoSuchBucket', `Bucket ${this.location.bucket} does not exist`);
     }
     const page = parseListObjects(await response.text());
@@ -209,15 +218,19 @@ export class S3Client {
 
   async getText(key: string) {
     const response = await this.send('GET', this.url(key), { allowMissing: true });
-    return response.status === 404 ? undefined : await response.text();
+    if (response.status === 404) {
+      await release(response);
+      return;
+    }
+    return await response.text();
   }
 
   async putText(key: string, body: string) {
-    await this.send('PUT', this.url(key), { body });
+    await release(await this.send('PUT', this.url(key), { body }));
   }
 
   async delete(key: string) {
-    await this.send('DELETE', this.url(key), { allowMissing: true });
+    await release(await this.send('DELETE', this.url(key), { allowMissing: true }));
   }
 
   async deleteAll(prefix: string) {

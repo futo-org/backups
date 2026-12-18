@@ -388,6 +388,38 @@ describe(S3Client.name, () => {
     expect(dispatchers).toEqual([expect.any(Agent), undefined]);
   });
 
+  it('shares one connection pool between storages that skip verification', async () => {
+    const dispatchers: unknown[] = [];
+    const recording = ((_: RequestInfo | URL, init?: RequestInit & { dispatcher?: unknown }) => {
+      dispatchers.push(init?.dispatcher);
+      return Promise.resolve(new Response('<ListBucketResult></ListBucketResult>'));
+    }) as typeof fetch;
+
+    await new S3Client(configuration({ insecureTls: true }), recording).check();
+    await new S3Client(configuration({ insecureTls: true, bucket: 'other' }), recording).check();
+
+    expect(dispatchers[0]).toBe(dispatchers[1]);
+  });
+
+  it('reads or releases every response body so connections are reused', async () => {
+    const responses: Response[] = [];
+    const answering = (status: number) =>
+      (() => {
+        const response = new Response(status === 404 ? '<Error><Code>NoSuchKey</Code></Error>' : 'stored', {
+          status,
+        });
+        responses.push(response);
+        return Promise.resolve(response);
+      }) as typeof fetch;
+
+    await new S3Client(configuration(), answering(404)).getText('futo/a/futo-backups.json');
+    await new S3Client(configuration(), answering(200)).putText('futo/a/futo-backups.json', '{}');
+    await new S3Client(configuration(), answering(404)).delete('futo/a/futo-backups.json');
+    await new S3Client(configuration(), answering(200)).delete('futo/a/futo-backups.json');
+
+    expect(responses.map((response) => response.bodyUsed)).toEqual([true, true, true, true]);
+  });
+
   it('round-trips keys and prefixes that contain XML entities', async () => {
     const s3 = fakeS3('backups');
     s3.objects.set('futo/a&amp;b/config', 'x');
