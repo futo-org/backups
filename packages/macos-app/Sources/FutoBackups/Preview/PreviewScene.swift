@@ -7,6 +7,7 @@ enum PreviewScene: String, CaseIterable {
   case welcome
   case welcomeBackupsOff = "welcome-backups-off"
   case welcomeS3SetupFailed = "welcome-s3-setup-failed"
+  case welcomeFutoSignInFailed = "welcome-futo-sign-in-failed"
   case s3FormEmpty = "s3-form-empty"
   case s3FormError = "s3-form-error"
   case s3FormChecked = "s3-form-checked"
@@ -89,6 +90,13 @@ enum PreviewScene: String, CaseIterable {
       let model = PreviewFixture.model(config, signedIn: false)
       model.login =
         ErrorMessage.text(for: S3Error.accessDenied, server: PreviewFixture.host).map(LoginState.failed) ?? .idle
+      return window(model, defaults: defaults)
+    case .welcomeFutoSignInFailed:
+      let config = PreviewFixture.newConfig()
+      let model = PreviewFixture.model(config, signedIn: false)
+      model.login =
+        ErrorMessage.text(for: URLError(.cannotFindHost), server: config.displayName(for: .futo))
+        .map(LoginState.failed) ?? .idle
       return window(model, defaults: defaults)
     case .s3FormEmpty:
       return s3Form(S3StorageFormSeed(), defaults: defaults)

@@ -69,6 +69,7 @@ public enum S3SettingsError: Error, Equatable, Sendable {
   case missingAccessKeyId
   case missingSecretAccessKey
   case relativePrefix
+  case controlCharacterInPrefix
 
   public var message: String {
     switch self {
@@ -77,6 +78,7 @@ public enum S3SettingsError: Error, Equatable, Sendable {
     case .missingAccessKeyId: "Enter an access key ID."
     case .missingSecretAccessKey: "Enter a secret access key."
     case .relativePrefix: "The folder cannot contain . or .. as a part of its path."
+    case .controlCharacterInPrefix: "The folder cannot contain control characters."
     }
   }
 }
@@ -121,8 +123,11 @@ public struct S3StorageDraft: Equatable, Sendable {
   }
 
   static func canonicalPrefix(_ input: String) throws(S3SettingsError) -> String {
-    let segments = input.trimmingCharacters(in: CharacterSet(charactersIn: "/").union(.whitespacesAndNewlines))
-      .split(separator: "/")
+    let trimmed = input.trimmingCharacters(in: CharacterSet(charactersIn: "/").union(.whitespacesAndNewlines))
+    guard !trimmed.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else {
+      throw .controlCharacterInPrefix
+    }
+    let segments = trimmed.split(separator: "/")
     guard !segments.contains(where: { $0 == "." || $0 == ".." }) else { throw .relativePrefix }
     return segments.joined(separator: "/")
   }

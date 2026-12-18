@@ -273,6 +273,28 @@ func aFailureWithNotificationsOffPostsNothingAndNeverAsks(enabled: Bool?) {
 }
 
 @MainActor
+@Test func endingOneDestinationsStreakKeepsTheOtherDestinationsNoticeThatIsBeingAdded() async {
+  let host = FakeHost()
+  host.config = testBothConfig()
+  host.config.schedule = .hourly
+  host.config.failureNotificationsEnabled = true
+  host.config.notificationPermissionRequestedAt = now.addingTimeInterval(-3600)
+  let center = FakeNotificationCenter()
+  center.holdsPost = true
+  let notifier = makeNotifier(host, center)
+
+  let posting = notifier.backupFinished(.failed(.other), scheduled: true, destination: .s3)
+  await center.waitForHeldPost()
+  notifier.endStreak(for: .futo)
+  center.finishPost(accepted: true)
+  await posting?.value
+
+  #expect(center.withdrawAlls == 0)
+  #expect(center.withdrawn == [FailureNotifier.noticeId(for: .futo)])
+  #expect(host.config.failureNotifiedAt(for: .s3) == now)
+}
+
+@MainActor
 @Test func aNoticeCancelledWhileBeingAddedIsWithdrawnAndNotRemembered() async {
   let host = FakeHost()
   let center = FakeNotificationCenter()

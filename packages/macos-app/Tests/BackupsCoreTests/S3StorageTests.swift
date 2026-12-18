@@ -68,6 +68,14 @@ func draftRejectsDotSegmentsInThePrefix(input: String) {
   #expect(S3SettingsError.relativePrefix.message == "The folder cannot contain . or .. as a part of its path.")
 }
 
+@Test(arguments: ["a\rb", "a/\nb", "a\tb", "a\u{7}b", "a\u{0}/b"])
+func draftRejectsControlCharactersInThePrefix(input: String) {
+  var draft = S3StorageDraft(testS3Storage)
+  draft.prefix = input
+  #expect(throws: S3SettingsError.controlCharacterInPrefix) { try draft.storage() }
+  #expect(S3SettingsError.controlCharacterInPrefix.message == "The folder cannot contain control characters.")
+}
+
 @Test func draftKeepsSkippingCertificateVerificationThroughARoundTrip() throws {
   var draft = S3StorageDraft(testS3Storage)
   #expect(!draft.insecureTls)

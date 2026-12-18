@@ -265,6 +265,23 @@ func checkAccessMapsFailures(status: Int, body: String, error: S3Error) async {
   #expect(bucket.keys == ["backups/repo-2/a&b"])
 }
 
+@Test func deletingUnderACarriageReturnPrefixKeepsTheLineFeedSibling() async throws {
+  let bucket = FakeS3Bucket()
+  bucket.put("backups/a\r/repo/config", "x")
+  bucket.put("backups/a\r/repo/data/1", "x")
+  bucket.put("backups/a\n/repo/config", "x")
+  bucket.put("backups/a\n/repo/data/1", "x")
+  try await makeClient(bucket).deleteObjects(under: "backups/a\r/repo/")
+  #expect(bucket.keys.sorted() == ["backups/a\n/repo/config", "backups/a\n/repo/data/1"])
+}
+
+@Test func deleteRequestsEscapeLineBreaksAndTabs() async throws {
+  let bucket = FakeS3Bucket()
+  try await makeClient(bucket).deleteObjects(["backups/a\r\n\tb"])
+  let body = String(decoding: try #require(bucket.requests.first?.body), as: UTF8.self)
+  #expect(body.contains("<Key>backups/a&#13;&#10;&#9;b</Key>"))
+}
+
 @Test func deletingIgnoresListedKeysOutsideThePrefix() async throws {
   let bucket = FakeS3Bucket()
   bucket.respondWith(

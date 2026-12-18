@@ -103,6 +103,7 @@ final class AppModel {
   private var pendingBootstrapError: String? = nil
   private var appActiveObserver: (any NSObjectProtocol)?
   private var backupDeletionTask: Task<Void, Never>?
+  private let s3StorageChange: S3StorageChange
   private(set) var operationDestinations: [Destination] = []
   private let failureNotifier: FailureNotifier
   private let machineProbe = MachineProbe()
@@ -177,6 +178,7 @@ final class AppModel {
     }
     self.store = ConfigStore.standard()
     self.vault = SecretVault(store: KeychainSecretStore())
+    self.s3StorageChange = S3StorageChange(vault: vault)
     self.failureNotifier = FailureNotifier(center: FailureNotifications.shared)
     self.discovery = discovery
     self.transport = transport
@@ -248,6 +250,7 @@ final class AppModel {
     self.config = config
     store = nil
     vault = SecretVault(store: secrets)
+    s3StorageChange = S3StorageChange(vault: vault)
     failureNotifier = FailureNotifier(center: SilentNotificationCenter())
     discovery = Discovery(transport: URLSessionTransport(timeout: 8))
     transport = URLSessionTransport()
@@ -1159,7 +1162,8 @@ final class AppModel {
   }
 
   func backupNow(scheduled: Bool = false) {
-    guard activity == nil, operationTask == nil, !isResetting, backupDeletionTask == nil else { return }
+    guard activity == nil, operationTask == nil, !isResetting, backupDeletionTask == nil, !s3StorageChange.isChanging
+    else { return }
     guard engine != nil else {
       lastError = missingHelperText
       return
@@ -1263,7 +1267,7 @@ final class AppModel {
 
   var canBackUpNow: Bool {
     isSetUp && !config.folders.isEmpty && activity == nil && operationTask == nil && !isResetting
-      && backupDeletionTask == nil
+      && backupDeletionTask == nil && !s3StorageChange.isChanging
   }
 
   var canCancelActivity: Bool {
@@ -1282,7 +1286,9 @@ final class AppModel {
   }
 
   func startBackupDeletion(_ destination: Destination) {
-    guard backupDeletionTask == nil, !isResetting, let repositoryId = config.repositoryId(for: destination) else {
+    guard backupDeletionTask == nil, !isResetting, !s3StorageChange.isChanging,
+      let repositoryId = config.repositoryId(for: destination)
+    else {
       return
     }
     guard destination == .futo else { return startStorageBackupDeletion() }
@@ -1620,7 +1626,7 @@ final class AppModel {
 
   var canChangeRecoveryKey: Bool {
     engine != nil && isSetUp && hasMasterKey && recoveryKeyChangeBlocker == nil && activity == nil
-      && operationTask == nil
+      && operationTask == nil && !s3StorageChange.isChanging
   }
 
   func changeRecoveryKey(to newKey: String) async -> Result<KeyRotationOutcome, RecoveryKeyChangeFailure> {
@@ -1833,18 +1839,26 @@ final class AppModel {
     }
   }
 
+  var canChangeStorage: Bool {
+    activity == nil && operationTask == nil && !isResetting && backupDeletionTask == nil
+  }
+
   func useS3Storage(_ draft: S3StorageDraft) async -> String? {
-    let storage: S3Storage
-    let secret: String
-    do {
-      storage = try draft.storage()
-      secret = try draft.secret(stored: await storedS3Secret())
-      try await vault.set(secret, for: .s3SecretAccessKey)
-    } catch let error as S3SettingsError {
-      return error.message
-    } catch {
-      return error.localizedDescription
+    var refreshesSnapshots = false
+    let result = await s3StorageChange.change(to: draft, canChange: { canChangeStorage }) { storage in
+      refreshesSnapshots = applyS3Storage(storage)
     }
+    switch result {
+    case .changed:
+      if refreshesSnapshots { await refreshSnapshots(in: .s3) }
+      return nil
+    case .busy: return "Another operation is running"
+    case .invalid(let error): return error.message
+    case .failed(let message): return message
+    }
+  }
+
+  private func applyS3Storage(_ storage: S3Storage) -> Bool {
     let changesRepository = storage.destinationKey != config.s3Storage?.destinationKey
     snapshotLoadGenerations.invalidate(.s3)
     if changesRepository {
@@ -1861,9 +1875,9 @@ final class AppModel {
       continueSetup()
     } else {
       recomputeNextRun()
-      await refreshSnapshots(in: .s3)
+      return true
     }
-    return nil
+    return false
   }
 
   func retrySetup() {

@@ -124,7 +124,9 @@ public final class FailureNotifier {
     if host?.config.failureNotifiedAt(for: destination) != nil {
       host?.updateConfig { $0.setFailureNotifiedAt(nil, for: destination) }
     }
-    let streakContinues = Destination.allCases.contains { host?.config.failureNotifiedAt(for: $0) != nil }
+    let streakContinues =
+      !pendingNotices.isEmpty
+      || Destination.allCases.contains { host?.config.failureNotifiedAt(for: $0) != nil }
     if streakContinues {
       center.withdraw(id: Self.noticeId(for: destination))
     } else {
