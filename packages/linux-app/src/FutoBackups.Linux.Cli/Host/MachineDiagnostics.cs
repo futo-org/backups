@@ -11,34 +11,38 @@ namespace FutoBackups.Linux.Cli.Host;
 
 internal sealed class MachineDiagnostics(Profile profile, LaunchProcess launch, Func<SnapshotHelper> snapshotHelper, Discovery discovery)
 {
-    public async Task<StatusResult> StatusAsync()
+    public async Task<StatusResult> StatusAsync(CancellationToken cancellation)
     {
-        var setUp = File.Exists(profile.MachineFile);
-        var service = ServiceAsync();
-        var helper = HelperAsync();
-        return new StatusResult(setUp, await service, await helper);
+        var setUp = PrivateStorage.Exists(profile.StateDirectory, directory: true) && PrivateStorage.Exists(profile.MachineFile);
+        if (setUp) MachineSettings.Load(profile);
+        var service = ServiceAsync(cancellation);
+        var helper = HelperAsync(cancellation);
+        await Task.WhenAll(service, helper);
+        var hint = setUp ? null : string.Format(CultureInfo.CurrentCulture, Text.CliStatusSetupHint, Verbs.Executable, Verbs.Setup);
+        return new StatusResult(setUp, await service, await helper, hint);
     }
 
-    public async Task<DoctorResult> DoctorAsync()
+    public async Task<DoctorResult> DoctorAsync(CancellationToken cancellation)
     {
         var setUp = File.Exists(profile.MachineFile);
-        var checks = await Task.WhenAll(CheckHelperAsync(), CheckServiceAsync(setUp), CheckServerAsync(), CheckClockAsync());
+        var checks = await Task.WhenAll(
+            CheckHelperAsync(cancellation), CheckServiceAsync(setUp, cancellation), CheckServerAsync(cancellation), CheckClockAsync(cancellation));
         return new DoctorResult([.. checks, CheckSecrets(setUp)]);
     }
 
-    private async Task<HelperStatus> HelperAsync()
+    private async Task<HelperStatus> HelperAsync(CancellationToken cancellation)
     {
         var helper = snapshotHelper();
-        var available = await helper.GetAvailabilityAsync();
+        var available = await helper.GetAvailabilityAsync().WaitAsync(cancellation);
         if (available is null) return new HelperStatus(HelperState.Unknown);
         if (!available.Value) return new HelperStatus(HelperState.Missing);
 
-        var version = await helper.VersionAsync();
+        var version = await helper.VersionAsync().WaitAsync(cancellation);
         if (string.IsNullOrWhiteSpace(version)) return new HelperStatus(HelperState.Unknown);
 
         try
         {
-            var protocol = await helper.ProtocolAsync();
+            var protocol = await helper.ProtocolAsync(cancellation);
             var state = protocol is >= HelperDiskSnapshots.MinimumProtocol ? HelperState.Ready : HelperState.TooOld;
             return new HelperStatus(state, version, protocol);
         }
@@ -48,9 +52,9 @@ internal sealed class MachineDiagnostics(Profile profile, LaunchProcess launch, 
         }
     }
 
-    private async Task<ServiceState> ServiceAsync()
+    private async Task<ServiceState> ServiceAsync(CancellationToken cancellation)
     {
-        var result = await launch(CliConstants.Systemctl, CliConstants.ServiceArguments);
+        var result = await launch(CliConstants.Systemctl, CliConstants.ServiceArguments, cancellation);
         return result switch
         {
             { ExitCode: CliConstants.ProcessSucceeded } => ServiceState.Active,
@@ -59,13 +63,13 @@ internal sealed class MachineDiagnostics(Profile profile, LaunchProcess launch, 
         };
     }
 
-    private async Task<CheckResult> CheckHelperAsync()
+    private async Task<CheckResult> CheckHelperAsync(CancellationToken cancellation)
     {
-        var helper = await HelperAsync();
+        var helper = await HelperAsync(cancellation);
         return new CheckResult(Verbs.Helper, helper.Status == HelperState.Ready ? Verbs.Ok : Verbs.Failed, DiagnosticText.Helper(helper));
     }
 
-    private async Task<CheckResult> CheckServiceAsync(bool setUp)
+    private async Task<CheckResult> CheckServiceAsync(bool setUp, CancellationToken cancellation)
     {
         if (!setUp)
         {
@@ -73,7 +77,7 @@ internal sealed class MachineDiagnostics(Profile profile, LaunchProcess launch, 
             return new CheckResult(Verbs.Service, Verbs.Skipped, message);
         }
 
-        var service = await ServiceAsync();
+        var service = await ServiceAsync(cancellation);
         return new CheckResult(Verbs.Service, service switch
         {
             ServiceState.Active => Verbs.Ok,
@@ -82,10 +86,11 @@ internal sealed class MachineDiagnostics(Profile profile, LaunchProcess launch, 
         }, DiagnosticText.Service(service));
     }
 
-    private async Task<CheckResult> CheckServerAsync()
+    private async Task<CheckResult> CheckServerAsync(CancellationToken cancellation)
     {
         var server = AppConfig.ProductionServerUrl;
-        using var timeout = new CancellationTokenSource(CliConstants.DiagnosticTimeout);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeout.CancelAfter(CliConstants.DiagnosticTimeout);
         try
         {
             await discovery.ResolveAsync(server, timeout.Token);
@@ -93,13 +98,14 @@ internal sealed class MachineDiagnostics(Profile profile, LaunchProcess launch, 
         }
         catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException or DiscoveryException or UnexpectedResponseException or YuccaApiException or InvalidOperationException)
         {
+            cancellation.ThrowIfCancellationRequested();
             return new CheckResult(Verbs.Server, Verbs.Failed, string.Format(CultureInfo.CurrentCulture, Text.CliDoctorServerFailed, server.Host));
         }
     }
 
-    private async Task<CheckResult> CheckClockAsync()
+    private async Task<CheckResult> CheckClockAsync(CancellationToken cancellation)
     {
-        var result = await launch(CliConstants.Timedatectl, CliConstants.ClockArguments);
+        var result = await launch(CliConstants.Timedatectl, CliConstants.ClockArguments, cancellation);
         return (result?.ExitCode, result?.Output.Trim()) switch
         {
             (CliConstants.ProcessSucceeded, CliConstants.Synchronized) => new CheckResult(Verbs.Clock, Verbs.Ok, Text.CliDoctorClockOk),

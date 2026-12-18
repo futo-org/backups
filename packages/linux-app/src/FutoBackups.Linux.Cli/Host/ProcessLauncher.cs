@@ -5,12 +5,13 @@ namespace FutoBackups.Linux.Cli.Host;
 
 internal sealed record ProcessResult(int ExitCode, string Output);
 
-internal delegate Task<ProcessResult?> LaunchProcess(string executable, IReadOnlyList<string> arguments);
+internal delegate Task<ProcessResult?> LaunchProcess(string executable, IReadOnlyList<string> arguments, CancellationToken cancellation);
 
 internal static class ProcessLauncher
 {
-    public static async Task<ProcessResult?> RunAsync(string executable, IReadOnlyList<string> arguments)
+    public static async Task<ProcessResult?> RunAsync(string executable, IReadOnlyList<string> arguments, CancellationToken cancellation)
     {
+        cancellation.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = false,
@@ -26,19 +27,21 @@ internal static class ProcessLauncher
 
             try
             {
-                var output = process.StandardOutput.ReadToEndAsync();
-                var drained = Task.WhenAll(output, process.StandardError.BaseStream.CopyToAsync(Stream.Null), process.WaitForExitAsync());
-                await drained.WaitAsync(CliConstants.DiagnosticTimeout);
+                var output = process.StandardOutput.ReadToEndAsync(cancellation);
+                var drained = Task.WhenAll(output, process.StandardError.BaseStream.CopyToAsync(Stream.Null, cancellation), process.WaitForExitAsync(cancellation));
+                await drained.WaitAsync(CliConstants.DiagnosticTimeout, cancellation);
                 return new ProcessResult(process.ExitCode, await output);
             }
-            catch (TimeoutException)
+            catch (Exception error) when (error is TimeoutException or OperationCanceledException)
             {
                 if (!process.HasExited) process.Kill();
+                cancellation.ThrowIfCancellationRequested();
                 return null;
             }
         }
         catch (Exception error) when (error is Win32Exception or IOException or InvalidOperationException)
         {
+            cancellation.ThrowIfCancellationRequested();
             return null;
         }
     }

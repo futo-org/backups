@@ -13,9 +13,25 @@ internal static class HumanRenderer
         Format(Text.CliUsageHelp, Verbs.Executable),
         string.Empty,
         Entry(Verbs.Version, Text.CliVersionHelp),
+        Entry(Verbs.Setup, Text.CliSetupHelp),
+        Entry(Verbs.Login, Text.CliLoginHelp),
+        Entry(Verbs.Logout, Text.CliLogoutHelp),
         Entry(Verbs.Status, Text.CliStatusHelp),
         Entry(Verbs.Doctor, Text.CliDoctorHelp),
         Entry(Format(Text.CliHelpOptionValue, Verbs.Status, Verbs.Check), Format(Text.CliCheckHelp, Verbs.Status)),
+        string.Empty,
+        Text.CliSetupOptionsHelp,
+        Option(Verbs.DeviceName, Verbs.BackupName, Text.CliDeviceHelp),
+        Option(Verbs.ServerOption, Verbs.UrlValue, Text.CliServerHelp),
+        Entry(Verbs.AcceptTelemetry, Text.CliTelemetryHelp),
+        Option(Verbs.ImportKey, Verbs.PathValue, Text.CliImportHelp),
+        Option(Verbs.SaveKey, Verbs.PathValue, Text.CliSaveHelp),
+        Option(Verbs.Name, Verbs.BackupName, Text.CliNameHelp),
+        Option(Verbs.Folder, Verbs.PathValue, Text.CliFolderHelp),
+        Option(Verbs.Exclude, Verbs.PatternValue, Text.CliExcludeHelp),
+        Entry(Verbs.NoDefaults, Text.CliNoDefaultsHelp),
+        Option(Verbs.ScheduleOption, Verbs.ScheduleValue, Text.CliScheduleHelp),
+        Option(Verbs.Retention, Verbs.PresetValue, Text.CliRetentionHelp),
         string.Empty,
         Text.CliGlobalOptionsHelp,
         Entry(Format(Text.CliHelpAliases, Verbs.ShortHelp, Verbs.Help), Text.CliHelpHelp),
@@ -38,6 +54,7 @@ internal static class HumanRenderer
         output.WriteLine(result.SetUp ? Text.CliStatusSetUp : Text.CliStatusNotSetUp);
         output.WriteLine(DiagnosticText.Service(result.Service));
         output.WriteLine(DiagnosticText.Helper(result.Helper));
+        if (result.Hint is not null) output.WriteLine(result.Hint);
     }
 
     public static void Doctor(TextWriter output, DoctorResult result)
@@ -47,6 +64,9 @@ internal static class HumanRenderer
             output.WriteLine(Format(Text.CliDoctorLine, check.Id, check.Status, check.Message));
         }
     }
+
+    private static string Option(string flag, string value, string sentence) =>
+        Entry(Format(Text.CliHelpOptionValue, flag, value), sentence);
 
     private static string Entry(string syntax, string sentence) => Format(Text.CliHelpEntry, syntax, sentence);
 

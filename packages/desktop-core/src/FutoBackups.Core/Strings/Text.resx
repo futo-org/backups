@@ -4,6 +4,72 @@
   <resheader name="version"><value>2.0</value></resheader>
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="CliRepeatedFlag" xml:space="preserve"><value>Give {0} only once.</value><comment>Linux</comment></data>
+  <data name="CliKeyOptionsConflict" xml:space="preserve"><value>Choose either --import-key-file or --save-key-to.</value><comment>Linux</comment></data>
+  <data name="CliInvalidArguments" xml:space="preserve"><value>This command doesn't accept positional arguments.</value><comment>Linux</comment></data>
+  <data name="CliSetupHelp" xml:space="preserve"><value>Sign in and set up the first backup.</value><comment>Linux</comment></data>
+  <data name="CliLoginHelp" xml:space="preserve"><value>Sign in to this machine's account.</value><comment>Linux</comment></data>
+  <data name="CliLogoutHelp" xml:space="preserve"><value>Sign out and keep the backups and recovery key.</value><comment>Linux</comment></data>
+  <data name="CliSetupOptionsHelp" xml:space="preserve"><value>Setup options</value><comment>Linux</comment></data>
+  <data name="CliDeviceHelp" xml:space="preserve"><value>Set the device name for the first sign-in. Also available with login.</value><comment>Linux</comment></data>
+  <data name="CliServerHelp" xml:space="preserve"><value>Select a discovery URL when FUTO_BACKUPS_SERVER_SELECTION=1. Also available with login.</value><comment>Linux</comment></data>
+  <data name="CliTelemetryHelp" xml:space="preserve"><value>Agree to the required collection of usage and diagnostic data.</value><comment>Linux</comment></data>
+  <data name="CliImportHelp" xml:space="preserve"><value>Import a recovery key from a file or use - for standard input.</value><comment>Linux</comment></data>
+  <data name="CliSaveHelp" xml:space="preserve"><value>Save the generated recovery key to a new private file.</value><comment>Linux</comment></data>
+  <data name="CliNameHelp" xml:space="preserve"><value>Name the first backup. The default is system.</value><comment>Linux</comment></data>
+  <data name="CliFolderHelp" xml:space="preserve"><value>Back up this folder. Repeat for more folders. The default is /.</value><comment>Linux</comment></data>
+  <data name="CliExcludeHelp" xml:space="preserve"><value>Exclude a pattern. Repeat for more patterns.</value><comment>Linux</comment></data>
+  <data name="CliNoDefaultsHelp" xml:space="preserve"><value>Omit the default server exclusions.</value><comment>Linux</comment></data>
+  <data name="CliScheduleHelp" xml:space="preserve"><value>Choose manual, hourly, daily@HH:MM, weekly@sun@HH:MM or cron@EXPR.</value><comment>Linux</comment></data>
+  <data name="CliRetentionHelp" xml:space="preserve"><value>Choose 15d, 30d, 60d, 90d, latest-two or never. The default is 60d.</value><comment>Linux</comment></data>
+  <data name="CliProfileBusy" xml:space="preserve"><value>Another command holds the backup lock. Try again later.</value><comment>Linux</comment></data>
+  <data name="CliWaitingForAnotherCommand" xml:space="preserve"><value>Waiting for another command to finish…</value><comment>Linux</comment></data>
+  <data name="CliMissingHelpers" xml:space="preserve"><value>The bundled restic tools are missing. Reinstall FUTO Backups.</value><comment>Linux</comment></data>
+  <data name="CliStorageFailure" xml:space="preserve"><value>Couldn't read or save the system profile or key file. Check the files, their permissions and free space.</value><comment>Linux</comment></data>
+  <data name="CliLoginFailed" xml:space="preserve"><value>Couldn't verify the sign-in. Try signing in again.</value><comment>Linux</comment></data>
+  <data name="CliSetupFailed" xml:space="preserve"><value>Couldn't create the backup. Run setup again to check the connection and resume.</value><comment>Linux</comment></data>
+  <data name="CliConnectionHasBackups" xml:space="preserve"><value>This device connection already has {0} backup(s) that aren't set up here. Choose a different device name with {1}.</value><comment>Linux</comment></data>
+  <data name="CliRepositoryMissing" xml:space="preserve"><value>The backup doesn't belong to this device connection. Check the account and device name.</value><comment>Linux</comment></data>
+  <data name="CliDifferentKey" xml:space="preserve"><value>A different recovery key is already stored on this machine. It hasn't been replaced.</value><comment>Linux</comment></data>
+  <data name="CliOpenToSignIn" xml:space="preserve"><value>Open {0} to sign in. Your code is {1}.</value><comment>Linux</comment></data>
+  <data name="CliTelemetryRequired" xml:space="preserve"><value>Setup requires consent to usage and diagnostic data collection. Use --accept-telemetry to agree.</value><comment>Linux</comment></data>
+  <data name="CliAgreeTelemetry" xml:space="preserve"><value>Agree and continue? [y/N] </value><comment>Linux</comment></data>
+  <data name="CliDeviceName" xml:space="preserve"><value>Device name [{0}] </value><comment>Linux</comment></data>
+  <data name="CliExcludesCount" xml:space="preserve"><value>The backup will use {0} exclusion patterns.</value><comment>Linux</comment></data>
+  <data name="CliKeyFlagRequired" xml:space="preserve"><value>Use --import-key-file or --save-key-to for unattended setup.</value><comment>Linux</comment></data>
+  <data name="CliHasKey" xml:space="preserve"><value>Do you already have a FUTO Backups recovery key? [y/N] </value><comment>Linux</comment></data>
+  <data name="CliEnterKey" xml:space="preserve"><value>Enter the recovery key (hidden) </value><comment>Linux</comment></data>
+  <data name="CliKeyVisibleToRoot" xml:space="preserve"><value>Anyone with root access to this server can read this key from {0}.</value><comment>Linux</comment></data>
+  <data name="CliStoreKeySafely" xml:space="preserve"><value>Save this recovery key somewhere safe away from this machine. You'll need it to restore your backups.</value><comment>Linux</comment></data>
+  <data name="CliConfirmKey" xml:space="preserve"><value>Type the recovery key again on one line (hidden) </value><comment>Linux</comment></data>
+  <data name="CliKeyMismatch" xml:space="preserve"><value>The recovery keys don't match. Try again.</value><comment>Linux</comment></data>
+  <data name="CliSetupComplete" xml:space="preserve"><value>Backup {0} is set up on this machine.</value><comment>Linux</comment></data>
+  <data name="CliSignedIn" xml:space="preserve"><value>Signed in.</value><comment>Linux</comment></data>
+  <data name="CliSignedOut" xml:space="preserve"><value>Signed out.</value><comment>Linux</comment></data>
+  <data name="CliUnchanged" xml:space="preserve"><value>Setup is already complete. These options were ignored — {0}.</value><comment>Linux</comment></data>
+  <data name="CliInputEnded" xml:space="preserve"><value>Input ended before setup was complete.</value><comment>Linux</comment></data>
+  <data name="CliYesShort" xml:space="preserve"><value>y</value><comment>Linux</comment></data>
+  <data name="CliYesLong" xml:space="preserve"><value>yes</value><comment>Linux</comment></data>
+  <data name="CliInvalidName" xml:space="preserve"><value>Use 1 to 32 lower-case letters, digits or hyphens for the backup name. Start with a letter or digit.</value><comment>Linux</comment></data>
+  <data name="CliBackupName" xml:space="preserve"><value>Backup name [{0}] </value><comment>Linux</comment></data>
+  <data name="CliBackupFolder" xml:space="preserve"><value>Folder to back up [{0}] </value><comment>Linux</comment></data>
+  <data name="CliBackupSchedule" xml:space="preserve"><value>Schedule [{0}] </value><comment>Linux</comment></data>
+  <data name="CliBackupRetention" xml:space="preserve"><value>Retention [{0}] </value><comment>Linux</comment></data>
+  <data name="CliInvalidExclude" xml:space="preserve"><value>Use a valid exclusion pattern that leaves the selected folders available.</value><comment>Linux</comment></data>
+  <data name="CliInvalidFolder" xml:space="preserve"><value>Give the absolute path of an existing folder.</value><comment>Linux</comment></data>
+  <data name="CliInvalidSchedule" xml:space="preserve"><value>Give a valid schedule that runs at most once an hour.</value><comment>Linux</comment></data>
+  <data name="CliInvalidRetention" xml:space="preserve"><value>Choose 15d, 30d, 60d, 90d, latest-two or never.</value><comment>Linux</comment></data>
+  <data name="CliCancelled" xml:space="preserve"><value>Cancelled.</value><comment>Linux</comment></data>
+  <data name="CliCommandFailed" xml:space="preserve"><value>The command couldn't finish. Check the connection and try again.</value><comment>Linux</comment></data>
+  <data name="CliKeyMissing" xml:space="preserve"><value>The recovery key is missing. Restore the private secrets file before continuing.</value><comment>Linux</comment></data>
+  <data name="CliInvalidDevice" xml:space="preserve"><value>Use a device name of 1 to 255 characters on one line.</value><comment>Linux</comment></data>
+  <data name="CliDeviceFixed" xml:space="preserve"><value>The device name can't change after sign-in.</value><comment>Linux</comment></data>
+  <data name="CliRenameFailed" xml:space="preserve"><value>Couldn't name the new backup. Run setup again to finish.</value><comment>Linux</comment></data>
+  <data name="CliServerDisabled" xml:space="preserve"><value>Set FUTO_BACKUPS_SERVER_SELECTION=1 to use a custom server.</value><comment>Linux</comment></data>
+  <data name="CliInvalidServer" xml:space="preserve"><value>Give an HTTPS discovery URL without credentials, a query or a fragment. Local development also allows HTTP on loopback.</value><comment>Linux</comment></data>
+  <data name="CliServerFixed" xml:space="preserve"><value>The system profile is already linked to another server.</value><comment>Linux</comment></data>
+  <data name="CliInvalidDestination" xml:space="preserve"><value>Choose a new key file outside the system profile.</value><comment>Linux</comment></data>
+  <data name="CliFileExists" xml:space="preserve"><value>The recovery key file already exists. Choose a new path or use --import-key-file to resume with that key.</value><comment>Linux</comment></data>
   <data name="CliUnknownVerb" xml:space="preserve"><value>Unknown command: {0}.</value><comment>Linux</comment></data>
   <data name="CliUnknownFlag" xml:space="preserve"><value>Unknown option: {0}.</value><comment>Linux</comment></data>
   <data name="CliMissingFlagValue" xml:space="preserve"><value>The {0} option needs a value.</value><comment>Linux</comment></data>
@@ -31,6 +97,7 @@
   <data name="CliEndFlagsHelp" xml:space="preserve"><value>Stop reading options.</value><comment>Linux</comment></data>
   <data name="CliStatusSetUp" xml:space="preserve"><value>FUTO Backups is set up on this machine.</value><comment>Linux</comment></data>
   <data name="CliStatusNotSetUp" xml:space="preserve"><value>FUTO Backups isn't set up on this machine.</value><comment>Linux</comment></data>
+  <data name="CliStatusSetupHint" xml:space="preserve"><value>Run {0} {1} to get started.</value><comment>Linux</comment></data>
   <data name="CliServiceActive" xml:space="preserve"><value>The {0} unit is active.</value><comment>Linux</comment></data>
   <data name="CliServiceInactive" xml:space="preserve"><value>The {0} unit is inactive.</value><comment>Linux</comment></data>
   <data name="CliServiceUnknown" xml:space="preserve"><value>The state of the {0} unit is unknown.</value><comment>Linux</comment></data>

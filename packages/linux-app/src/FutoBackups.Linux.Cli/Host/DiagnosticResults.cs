@@ -29,7 +29,8 @@ internal sealed record HelperStatus(
 internal sealed record StatusResult(
     [property: JsonPropertyName(Verbs.SetUp)] bool SetUp,
     [property: JsonPropertyName(Verbs.Service)] ServiceState Service,
-    [property: JsonPropertyName(Verbs.Helper)] HelperStatus Helper);
+    [property: JsonPropertyName(Verbs.Helper)] HelperStatus Helper,
+    [property: JsonPropertyName(Verbs.Hint)] string? Hint);
 
 internal sealed record CheckResult(
     [property: JsonPropertyName(Verbs.Id)] string Id,

@@ -8,6 +8,35 @@ internal static class Verbs
     public const string Doctor = "doctor";
     public const string Setup = "setup";
 
+    public const string Login = "login";
+    public const string Logout = "logout";
+    public const string AcceptTelemetry = "--accept-telemetry";
+    public const string DeviceName = "--device-name";
+    public const string ServerOption = "--server";
+    public const string ImportKey = "--import-key-file";
+    public const string SaveKey = "--save-key-to";
+    public const string Name = "--name";
+    public const string Folder = "--folder";
+    public const string Exclude = "--exclude";
+    public const string NoDefaults = "--no-default-excludes";
+    public const string ScheduleOption = "--schedule";
+    public const string Retention = "--retention";
+    public const string StandardInput = "-";
+    public const string PathValue = "PATH";
+    public const string UrlValue = "URL";
+    public const string PatternValue = "PATTERN";
+    public const string ScheduleValue = "SPEC";
+    public const string PresetValue = "PRESET";
+    public const string Event = "event";
+    public const string Url = "url";
+    public const string SignedIn = "signedIn";
+    public const string BackupField = "backup";
+    public const string Ignored = "ignored";
+    public const string InputNeeded = "input-needed";
+    public const string Busy = "busy";
+    public const string Storage = "storage";
+    public const string Cancelled = "cancelled";
+    public const string NotSetUp = "not-set-up";
     public const string Json = "--json";
     public const string NonInteractive = "--non-interactive";
     public const string Yes = "--yes";
@@ -40,6 +69,7 @@ internal static class Verbs
     public const string Code = "code";
     public const string Message = "message";
     public const string SetUp = "setUp";
+    public const string Hint = "hint";
     public const string Checks = "checks";
     public const string Id = "id";
     public const string Helper = "helper";
@@ -51,5 +81,10 @@ internal static class Verbs
     public const string RootRequired = "root-required";
     public const string Usage = "usage";
 
-    public static IReadOnlyList<string> Commands { get; } = [Version, Status, Doctor];
+    public static IReadOnlyList<string> Commands { get; } = [Version, Status, Doctor, Setup, Login, Logout];
+
+    public static bool IsSetupOption(string flag) => flag is AcceptTelemetry or Name or ImportKey or SaveKey or Folder
+        or Exclude or NoDefaults or ScheduleOption or Retention;
+
+    public static bool IsLoginOption(string flag) => flag is DeviceName or ServerOption;
 }

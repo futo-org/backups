@@ -1,0 +1,39 @@
+using FutoBackups.Core;
+using FutoBackups.Core.Models;
+using FutoBackups.Core.State;
+using FutoBackups.Core.Support;
+using FutoBackups.Linux.Platform;
+
+namespace FutoBackups.Linux.Cli.Host;
+
+internal sealed class InstancePlatform(Profile profile, string device, string version, bool allowServerSelection,
+    SynchronizationContext dispatcher) : IPlatform
+{
+    public DesktopPlatform Desktop { get; } = profile.Desktop;
+    public string ComputerName => device;
+    public string Home => ServerDefaults.Home;
+    public IDiagnosticReport? Diagnostics { get; set; }
+    public string AppVersion => version;
+    public bool AllowsServerSelection => allowServerSelection;
+    public bool LaunchAtLogin { get => false; set => throw new NotSupportedException(); }
+    public event Action? MachineChanged { add { } remove { } }
+
+    public void Post(Action action) => dispatcher.Post(_ => action(), null);
+    public Task<bool> OpenAsync(Uri url) => Task.FromResult(true);
+    public Task<OwnerCheck> ConfirmOwnerAsync(string message) => Task.FromResult(OwnerCheck.Confirmed);
+    public MachineState Machine() => new(true, false, false, false, []);
+    public IDisposable KeepAwake() => throw new NotSupportedException();
+
+    public void ShowFailureNotification(FailureNotice notice)
+    {
+    }
+
+    public void WithdrawFailureNotifications()
+    {
+    }
+
+    public IReadOnlyList<string> NormalizedFolders(IEnumerable<string> paths) => NativePath.Folders(paths, profile.RuntimeDirectory);
+
+    public IReadOnlyList<string> MandatoryExcludedPaths(IReadOnlyList<string> folders) =>
+        StateFolderExclusions.Paths(profile.PrivateDirectory, folders);
+}

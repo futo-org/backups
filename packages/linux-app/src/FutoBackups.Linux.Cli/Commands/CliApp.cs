@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Cli.Host;
@@ -7,14 +8,18 @@ using FutoBackups.Linux.Cli.Syntax;
 
 namespace FutoBackups.Linux.Cli.Commands;
 
-internal sealed class CliApp(ITerminal terminal, Func<uint> effectiveUserId, string version, MachineDiagnostics diagnostics)
+internal sealed class CliApp(ITerminal terminal, Func<uint> effectiveUserId, string version, MachineDiagnostics diagnostics, AccountHost host)
 {
-    public async Task<int> RunAsync(string[] args)
+    public async Task<int> RunAsync(string[] args, CancellationToken cancellation = default)
     {
         var command = CommandLine.Parse(args);
         try
         {
-            return await ExecuteAsync(command);
+            return await ExecuteAsync(command, cancellation);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            return Error(command, Verbs.Cancelled, Text.CliCancelled, ExitCode.Cancelled);
         }
         catch (Exception)
         {
@@ -22,7 +27,7 @@ internal sealed class CliApp(ITerminal terminal, Func<uint> effectiveUserId, str
         }
     }
 
-    private async Task<int> ExecuteAsync(CommandLine command)
+    private async Task<int> ExecuteAsync(CommandLine command, CancellationToken cancellation)
     {
         if (command.Error is { } error) return Error(command, Verbs.Usage, error);
 
@@ -35,8 +40,9 @@ internal sealed class CliApp(ITerminal terminal, Func<uint> effectiveUserId, str
 
         return command.Verb switch
         {
-            Verbs.Status => await StatusAsync(command),
-            Verbs.Doctor => await DoctorAsync(command),
+            Verbs.Setup or Verbs.Login or Verbs.Logout => new AccountCommand(host, version, terminal, command).Run(cancellation),
+            Verbs.Status => await StatusAsync(command, cancellation),
+            Verbs.Doctor => await DoctorAsync(command, cancellation),
             _ => Error(command, Verbs.Usage, string.Format(CultureInfo.CurrentCulture, Text.CliUnknownVerb, command.Verb)),
         };
     }
@@ -63,9 +69,20 @@ internal sealed class CliApp(ITerminal terminal, Func<uint> effectiveUserId, str
         return exitCode;
     }
 
-    private async Task<int> StatusAsync(CommandLine command)
+    private async Task<int> StatusAsync(CommandLine command, CancellationToken cancellation)
     {
-        var result = await diagnostics.StatusAsync();
+        StatusResult result;
+        try
+        {
+            result = await diagnostics.StatusAsync(cancellation);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
+        {
+            if (command.Json) JsonRenderer.Error(terminal.Output, Verbs.Storage, Text.CliStorageFailure);
+            else terminal.Error.WriteLine(Text.CliStorageFailure);
+            return ExitCode.Storage;
+        }
+
         if (command.Json) JsonRenderer.Result(terminal.Output, result, CliJsonContext.Default.Status);
         else HumanRenderer.Status(terminal.Output, result);
 
@@ -73,9 +90,9 @@ internal sealed class CliApp(ITerminal terminal, Func<uint> effectiveUserId, str
         return command.Has(Verbs.Check) && result.Service != ServiceState.Active ? ExitCode.Failed : ExitCode.Done;
     }
 
-    private async Task<int> DoctorAsync(CommandLine command)
+    private async Task<int> DoctorAsync(CommandLine command, CancellationToken cancellation)
     {
-        var result = await diagnostics.DoctorAsync();
+        var result = await diagnostics.DoctorAsync(cancellation);
         if (command.Json) JsonRenderer.Result(terminal.Output, result, CliJsonContext.Default.Doctor);
         else HumanRenderer.Doctor(terminal.Output, result);
 

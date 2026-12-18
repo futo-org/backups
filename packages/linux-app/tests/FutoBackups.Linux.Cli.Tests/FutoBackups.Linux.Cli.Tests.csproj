@@ -12,6 +12,8 @@
     <PackageReference Include="xunit.v3" Version="4.0.3" />
     <ProjectReference Include="..\..\src\FutoBackups.Linux.Cli\FutoBackups.Linux.Cli.csproj" />
     <Using Include="Xunit" />
+    <Compile Include="..\..\..\desktop-core\tests\FutoBackups.Core.Tests\Fakes.cs" Link="CoreFakes.cs" />
+    <Compile Include="..\..\..\desktop-core\tests\FutoBackups.Core.Tests\Models\AppWorld.cs" Link="AppWorld.cs" />
     <Compile Include="..\FutoBackups.Linux.Tests\PrivateBus.cs" Link="PrivateBus.cs" />
     <Compile Include="..\FutoBackups.Linux.Tests\FakeSnapshotHelper.cs" Link="FakeSnapshotHelper.cs" />
     <None Include="..\..\..\desktop-core\src\FutoBackups.Core\Strings\Text.resx" Link="Text.resx" CopyToOutputDirectory="PreserveNewest" />

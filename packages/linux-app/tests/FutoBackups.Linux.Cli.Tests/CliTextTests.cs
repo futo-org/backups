@@ -39,8 +39,8 @@ public sealed partial class CliTextTests
         var displayed = HumanRenderer.HelpLines().Select(line => line.TrimStart().Split(' ')[0]);
 
         Assert.All(Verbs.Commands, verb => Assert.Contains(verb, displayed));
-        Assert.DoesNotContain(Verbs.Setup, displayed);
         Assert.DoesNotContain(Verbs.Check, displayed);
         Assert.Contains(HumanRenderer.HelpLines(), line => line.TrimStart().StartsWith("status --check ", StringComparison.Ordinal));
+        Assert.DoesNotContain("daemon", displayed);
     }
 }
