@@ -225,7 +225,7 @@ public sealed partial class AppModel
         var changed = false;
         var error = await UpdateConfigOnDiskAsync(config =>
         {
-            changed = !config.IsWriteOnce && retention != config.SnapshotRetention;
+            changed = !(config.IsWriteOnce && !config.IsOn(BackupDestination.S3, HasSession)) && retention != config.SnapshotRetention;
             return changed ? config with { Retention = retention } : config;
         });
         if (error is null && changed)

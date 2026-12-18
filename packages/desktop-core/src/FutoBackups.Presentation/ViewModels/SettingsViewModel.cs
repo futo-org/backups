@@ -276,7 +276,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
     {
         get
         {
-            if (Model.Config.IsWriteOnce) return Array.IndexOf(RetentionPresets.All, RetentionPreset.Never);
+            if (Model.RetentionFollowsWriteOnce) return Array.IndexOf(RetentionPresets.All, RetentionPreset.Never);
             return !editingCustomRetention && RetentionPresets.Matching(shownRetentionDuringSave ?? Model.Config.SnapshotRetention) is { } preset
                 ? Array.IndexOf(RetentionPresets.All, preset)
                 : RetentionPresets.All.Length;
@@ -284,7 +284,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
 
         set
         {
-            if (Model.Config.IsWriteOnce || value < 0 || value == (requestedPresetIndex ?? RetentionIndex)) return;
+            if (Model.RetentionFollowsWriteOnce || value < 0 || value == (requestedPresetIndex ?? RetentionIndex)) return;
             var selection = ++retentionSelection;
             if (value == RetentionPresets.All.Length)
             {
@@ -303,9 +303,13 @@ public sealed partial class SettingsViewModel : ModelViewModel
 
     public bool IsEditingCustomRetention => RetentionIndex == RetentionPresets.All.Length;
 
-    public string RetentionDescription => Model.Config.IsWriteOnce ? Text.SettingsRetentionWriteOnce : Model.Config.SnapshotRetention.Summary + ".";
+    public string RetentionDescription => Model.RetentionFollowsWriteOnce ? Text.SettingsRetentionWriteOnce : Model.Config.SnapshotRetention.Summary + ".";
 
-    public bool CanChangeRetention => !Model.Config.IsWriteOnce;
+    public bool CanChangeRetention => !Model.RetentionFollowsWriteOnce;
+
+    public string WriteOnceTitle => IsS3On ? Text.SettingsWriteOnceFuto : Text.SettingsWriteOnce;
+
+    public string WriteOnceHint => IsS3On ? Text.SettingsWriteOnceFutoHint : Text.SettingsWriteOnceHint;
 
     public bool IsWriteOnce
     {
@@ -605,7 +609,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
         {
             await previous;
             var error = await RequestRetentionAsync(preset, selection);
-            if (selection != retentionSelection || error is not null || Model.Config.IsWriteOnce || Model.Config.SnapshotRetention != preset) return;
+            if (selection != retentionSelection || error is not null || Model.RetentionFollowsWriteOnce || Model.Config.SnapshotRetention != preset) return;
             editingCustomRetention = false;
             Retention.Load();
         }
@@ -631,7 +635,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
 
     private async Task<string?> RequestRetentionAsync(SnapshotRetention retention, int selection)
     {
-        if (selection != retentionSelection || Model.Config.IsWriteOnce || retention == Model.Config.SnapshotRetention) return null;
+        if (selection != retentionSelection || Model.RetentionFollowsWriteOnce || retention == Model.Config.SnapshotRetention) return null;
 
         if (retention.MayDeleteMoreThan(Model.Config.SnapshotRetention))
         {
@@ -652,7 +656,9 @@ public sealed partial class SettingsViewModel : ModelViewModel
         WriteOnceError = null;
         if (on)
         {
-            var confirmed = await dialogs.ConfirmAsync(Text.SettingsWriteOnceConfirmTitle, Text.SettingsWriteOnceConfirmBody, Text.SettingsWriteOnceTurnOn, Text.CommonCancel, ConfirmKind.Destructive);
+            var confirmed = IsS3On
+                ? await dialogs.ConfirmAsync(Text.SettingsWriteOnceConfirmTitleFuto, Text.SettingsWriteOnceConfirmBodyFuto, Text.SettingsWriteOnceTurnOn, Text.CommonCancel, ConfirmKind.Destructive)
+                : await dialogs.ConfirmAsync(Text.SettingsWriteOnceConfirmTitle, Text.SettingsWriteOnceConfirmBody, Text.SettingsWriteOnceTurnOn, Text.CommonCancel, ConfirmKind.Destructive);
             WriteOnceError = confirmed ? await Model.EnableWriteOnceAsync() : null;
         }
         else

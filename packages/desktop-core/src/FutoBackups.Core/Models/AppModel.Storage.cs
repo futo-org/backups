@@ -37,14 +37,14 @@ public sealed partial class AppModel
         }
     }
 
-    public string? UseS3Storage(S3StorageDraft draft)
+    public async Task<string?> UseS3StorageAsync(S3StorageDraft draft)
     {
         if (!CanChangeStorage) return BusyText;
         S3Storage storage;
         try
         {
             storage = draft.Storage();
-            account.Secrets.Set(SecretKey.S3SecretAccessKey, draft.Secret(StoredS3Secret()));
+            await ChangeSecretsAsync(() => Task.Run(() => account.Secrets.Set(SecretKey.S3SecretAccessKey, draft.Secret(StoredS3Secret()))));
         }
         catch (S3SettingsException error)
         {
@@ -55,6 +55,7 @@ public sealed partial class AppModel
             return account.Secrets.FailureMessage(error);
         }
 
+        if (!CanChangeStorage) return BusyText;
         var source = SnapshotSource;
         var previousRepository = Config.S3Repository?.RepositoryId;
         if (Config.S3?.DestinationKey != storage.DestinationKey)
@@ -70,7 +71,7 @@ public sealed partial class AppModel
         }
 
         RefreshSignedIn();
-        if (Config.S3Repository?.RepositoryId is null)
+        if (!IsOn(BackupDestination.S3))
         {
             SetupDestination = BackupDestination.S3;
             RetrySetup();
@@ -152,6 +153,45 @@ public sealed partial class AppModel
         }
 
         SetupDestination = Destinations[0];
+    }
+
+    public bool CanChooseAnotherStorage => !SignedIn && SetupDestination == BackupDestination.S3 && Config.S3 is not null && Config.S3Repository?.RepositoryId is null && Login is LoginState.Failed;
+
+    public void ChooseAnotherStorage()
+    {
+        if (!CanChooseAnotherStorage) return;
+        CancelSetup(BackupDestination.S3);
+        UpdateConfig(config => config.RemovingS3Storage());
+        DeleteS3Secret();
+        HoldRecoveryKey(null);
+        RecoveryKeyStep = null;
+        Login = new LoginState.Idle();
+        SetupDestination = BackupDestination.Futo;
+        RefreshSignedIn();
+    }
+
+    public void CancelEarlierKey()
+    {
+        if (RecoveryKeyStep is not RecoveryKeyStep.ImportKey { EarlierKeyOf: { } destination }) return;
+        onboardingGeneration++;
+        RecoveryKeyStep = null;
+        var source = SnapshotSource;
+        if (destination == BackupDestination.S3)
+        {
+            UpdateConfig(config => config.RemovingS3Storage());
+            DeleteS3Secret();
+        }
+        else
+        {
+            UpdateConfig(config => config.StoppingFuto());
+        }
+
+        if (HasDestinations)
+        {
+            SetupDestination = Destinations[0];
+        }
+
+        TurnedOff(source);
     }
 
     public void RetrySetup()

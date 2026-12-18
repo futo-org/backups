@@ -268,6 +268,16 @@ internal sealed class FakeEngine : IBackupEngine
         return ChangeKey();
     }
 
+    public List<(string EarlierKey, AppConfig Config)> Adoptions { get; } = [];
+
+    public Func<string, AppConfig, Task<ExistingBackupUnlock>> Adopt { get; set; } = (key, _) => Task.FromResult(key == EngineFixture.MasterKey ? ExistingBackupUnlock.Unlocked : ExistingBackupUnlock.WrongKey);
+
+    public Task<ExistingBackupUnlock> AdoptCurrentKeyAsync(string earlierKey, AppConfig config, CancellationToken cancellation = default)
+    {
+        Adoptions.Add((earlierKey, config));
+        return Adopt(earlierKey, config);
+    }
+
     public Func<CancellationToken, Task<bool>> FinishRotation { get; set; } = _ => Task.FromResult(false);
 
     public Task<bool> FinishPendingKeyRotationAsync(AppConfig config, CancellationToken cancellation = default) => FinishRotation(cancellation);

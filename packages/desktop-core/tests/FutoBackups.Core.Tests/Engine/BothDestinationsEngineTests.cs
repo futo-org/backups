@@ -133,6 +133,18 @@ public class BothDestinationsEngineTests
     }
 
     [Fact]
+    public async Task OnlyTheFutoBackupReadsRepositoryStatsAfterABackup()
+    {
+        var fixture = BothFixture();
+
+        await fixture.Engine.BackupAsync(Together, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var stats = fixture.Restic.Invocations.Where(invocation => invocation.Arguments[0] == "stats").ToList();
+        Assert.Single(stats);
+        Assert.DoesNotContain(stats, IsS3);
+    }
+
+    [Fact]
     public async Task OneDestinationGetsTheWholeUploadLimit()
     {
         var futoOnly = BothFixture();

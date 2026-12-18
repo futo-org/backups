@@ -258,6 +258,25 @@ public class DialogViewModelTests
     }
 
     [Fact]
+    public async Task DeletingOneOfTwoBackupsFinishesTheDialogInsteadOfAskingAgain()
+    {
+        var model = await new AppWorld(s3: EngineFixture.S3Storage, both: true).SignedInAsync();
+        using var deletion = new DeleteBackupViewModel(model, new FakeFiles(), BackupDestination.S3);
+        deletion.Understood = true;
+
+        await deletion.PrimaryCommand.ExecuteAsync(null);
+        for (var attempt = 0; attempt < 200 && !deletion.IsFinished; attempt++)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(deletion.IsFinished);
+        Assert.False(deletion.IsIntroducing);
+        Assert.IsType<BackupDeletionState.Deleted>(model.BackupDeletion);
+        Assert.Equal([BackupDestination.Futo], model.Destinations);
+    }
+
+    [Fact]
     public async Task ASettingsFileThatCouldNotBeReadCanBeDismissed()
     {
         var model = await new AppWorld().SignedInAsync();

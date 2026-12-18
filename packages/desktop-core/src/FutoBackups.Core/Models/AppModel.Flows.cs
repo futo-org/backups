@@ -234,7 +234,11 @@ public sealed partial class AppModel
 
     public void DismissRecoveryKeyEntry()
     {
-        if (SignedIn && RecoveryKeyStep is RecoveryKeyStep.ImportKey)
+        if (RecoveryKeyStep is RecoveryKeyStep.ImportKey { EarlierKeyOf: not null })
+        {
+            CancelEarlierKey();
+        }
+        else if (SignedIn && RecoveryKeyStep is RecoveryKeyStep.ImportKey)
         {
             RecoveryKeyStep = null;
         }
@@ -409,7 +413,7 @@ public sealed partial class AppModel
     public async Task<string?> EnterRepositoryKeyAsync(string input, RemoteRepository repository)
     {
         if (RepositoryKeys.NormalizedMasterKey(input) is not { } normalized) return Text.ErrorInvalidRecoveryKey;
-        if (IsSettingUpAnother && engine?.StoredMasterKey() is { } inUse && inUse != normalized) return Text.ErrorBackupUsesOtherKey;
+        if (UsesOtherKeyThanRetainedBackups(normalized)) return Text.ErrorBackupUsesOtherKey;
         EnteredKeyChecks = new Dictionary<string, StoredKeyCheck>();
         var attempt = await UnlockRepositoryAsync(SetupDestination, repository.Id, normalized, false);
         switch (attempt.Kind)
@@ -451,9 +455,12 @@ public sealed partial class AppModel
         var generation = ++onboardingGeneration;
         if (Config.RepositoryFor(SetupDestination) is not null) return Text.ErrorAlreadyHasBackup;
         if (engine is null) return missingHelperText ?? SetupIncomplete;
-        if (IsSettingUpAnother && engine.StoredMasterKey() is { } inUse && RepositoryKeys.NormalizedMasterKey(input) is { } entered && inUse != entered) return Text.ErrorBackupUsesOtherKey;
+        if (RepositoryKeys.NormalizedMasterKey(input) is { } entered && UsesOtherKeyThanRetainedBackups(entered)) return Text.ErrorBackupUsesOtherKey;
         return await ImportKeyAndStartAsync(input, generation);
     }
+
+    private bool UsesOtherKeyThanRetainedBackups(string key) =>
+        Config.RetainsBackupOnCurrentKeyBesides(SetupDestination) && engine?.StoredMasterKey() is { } inUse && inUse != key;
 
     private async Task<string?> ImportKeyAndStartAsync(string key, int generation)
     {
@@ -768,6 +775,14 @@ public sealed partial class AppModel
             return;
         }
 
+        if (Config.RepositoryFor(SetupDestination) is not null && Config.EarlierKeyFor(SetupDestination) is { } earlierKey)
+        {
+            Login = new LoginState.Idle();
+            RecoveryKeyStep = new RecoveryKeyStep.ImportKey(SetupDestination);
+            _ = ResumeIfKeyUnchangedAsync(SetupDestination, earlierKey);
+            return;
+        }
+
         RecoveryKeyStep = null;
         if (engine is null)
         {
@@ -777,6 +792,52 @@ public sealed partial class AppModel
 
         Login = new LoginState.Finishing();
         _ = SetUpRepositoryAsync(offeringExistingRepositories, loginGeneration);
+    }
+
+    private async Task ResumeIfKeyUnchangedAsync(BackupDestination destination, string earlierKey)
+    {
+        var generation = onboardingGeneration;
+        var (current, _) = await Task.Run(() => ReadRecoveryKey(storedOnly: true));
+        if (generation != onboardingGeneration || current is null || Config.EarlierKeyFor(destination) != earlierKey || RepositoryKeys.Fingerprint(current) != earlierKey) return;
+        await ResumeWithCurrentKeyAsync(destination);
+    }
+
+    public async Task<string?> EnterEarlierKeyAsync(string input)
+    {
+        if (RecoveryKeyStep is not RecoveryKeyStep.ImportKey { EarlierKeyOf: { } destination }) return null;
+        if (engine is null) return missingHelperText ?? SetupIncomplete;
+        if (RepositoryKeys.NormalizedMasterKey(input) is not { } normalized) return Text.ErrorInvalidRecoveryKey;
+        if (OperationRunning) return BusyText;
+        var generation = ++onboardingGeneration;
+        var view = Config.For(destination);
+        ExistingBackupUnlock unlock;
+        try
+        {
+            unlock = await Task.Run(() => engine.AdoptCurrentKeyAsync(normalized, view));
+        }
+        catch (Exception error)
+        {
+            if (generation != onboardingGeneration) return null;
+            return Message(error, destination) ?? Text.ErrorKeyChangeCancelled;
+        }
+
+        if (generation != onboardingGeneration || Config.RepositoryFor(destination) != view.RepositoryId) return null;
+        if (unlock != ExistingBackupUnlock.Unlocked) return Text.ErrorKeyDoesNotOpenBackup;
+        await ResumeWithCurrentKeyAsync(destination);
+        return null;
+    }
+
+    private async Task ResumeWithCurrentKeyAsync(BackupDestination destination)
+    {
+        onboardingGeneration++;
+        UpdateConfig(config => config.ClearingEarlierKey(destination));
+        RecoveryKeyStep = null;
+        Login = new LoginState.Idle();
+        RefreshSignedIn();
+        BrowseDestination = destination;
+        RecomputeNextRun();
+        _ = RefreshStorageAsync();
+        await RefreshSnapshotsAsync();
     }
 
     private async Task SetUpRepositoryAsync(bool offeringExisting, int generation)
@@ -1597,6 +1658,30 @@ public sealed partial class AppModel
         if (check == OwnerCheck.Declined) return new KeyChange.Declined();
         if (check == OwnerCheck.Unavailable) return new KeyChange.Failed(OwnerUnavailableMessage);
         if (!CanChangeRecoveryKey) return new KeyChange.Failed(BusyText);
+        var kept = Config.RememberedOnCurrentKey;
+        string? earlierKey = null;
+        if (kept.Count > 0)
+        {
+            var (current, failure) = await Task.Run(() => ReadRecoveryKey(storedOnly: true));
+            if (current is null) return new KeyChange.Failed(failure ?? Text.ErrorMissingKey);
+            earlierKey = RepositoryKeys.Fingerprint(current);
+            if (await UpdateConfigOnDiskAsync(config => config.MarkingEarlierKey(kept, earlierKey)) is { } notSaved) return new KeyChange.Failed(notSaved);
+        }
+
+        void Unmark()
+        {
+            if (earlierKey is { } marked)
+            {
+                UpdateConfig(config => config.UnmarkingEarlierKey(kept, marked));
+            }
+        }
+
+        if (!CanChangeRecoveryKey)
+        {
+            Unmark();
+            return new KeyChange.Failed(BusyText);
+        }
+
         var snapshot = Config;
         var generation = sessionGeneration;
         Activity = ActivityPhase.ChangingRecoveryKey;
@@ -1618,11 +1703,17 @@ public sealed partial class AppModel
         catch (DestinationFailedException failed)
         {
             FinishOperation();
+            Unmark();
             return new KeyChange.Failed(string.Format(CultureInfo.CurrentCulture, Text.DestinationLabelled, failed.Destination.Title(), KeyChangeFailure(failed.InnerException!, failed.Destination)));
         }
         catch (Exception error)
         {
             FinishOperation();
+            if (error is not KeyRotationException { Error: KeyRotationError.RecoveryPending })
+            {
+                Unmark();
+            }
+
             return new KeyChange.Failed(KeyChangeFailure(error, snapshot.DestinationsWithRepositories is [var only] ? only : BackupDestination.Futo));
         }
     }

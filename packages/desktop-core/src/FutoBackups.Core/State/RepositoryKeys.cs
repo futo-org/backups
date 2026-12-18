@@ -36,6 +36,13 @@ public static class RepositoryKeys
             .ToArray();
     }
 
+    public static string Fingerprint(string masterKey)
+    {
+        if (!IsValidMasterKey(masterKey)) throw new InvalidMasterKeyException();
+        var derived = HKDF.DeriveKey(HashAlgorithmName.SHA256, Convert.FromHexString(masterKey), 16, new byte[32], "key-fingerprint"u8.ToArray());
+        return Convert.ToHexStringLower(derived);
+    }
+
     public static string Password(string masterKey, string repositoryId)
     {
         if (!IsValidMasterKey(masterKey)) throw new InvalidMasterKeyException();

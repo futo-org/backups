@@ -545,6 +545,9 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
         return ++keyChanges % 2 == 0 ? KeyRotationOutcome.OldKeyRemovalPending : KeyRotationOutcome.Complete;
     }
 
+    public Task<ExistingBackupUnlock> AdoptCurrentKeyAsync(string earlierKey, AppConfig config, CancellationToken cancellation = default) =>
+        Task.FromResult(RepositoryKeys.NormalizedMasterKey(earlierKey) is null ? ExistingBackupUnlock.WrongKey : ExistingBackupUnlock.Unlocked);
+
     public Task<bool> FinishPendingKeyRotationAsync(AppConfig config, CancellationToken cancellation = default) => Task.FromResult(false);
 
     public Task<long?> RepositorySizeAsync(AppConfig config, CancellationToken cancellation = default) => Task.FromResult<long?>(TotalBytes);

@@ -404,6 +404,38 @@ public class SettingsViewModelTests
     }
 
     [Fact]
+    public async Task WithS3AlsoOnWriteOnceCoversOnlyFutoAndS3RetentionStaysEditable()
+    {
+        var model = await new AppWorld(s3: EngineFixture.S3Storage, both: true).SignedInAsync();
+        var dialogs = new FakeDialogs();
+        using var settings = new SettingsViewModel(model, new FakeUpdater(), dialogs, new FakeFiles());
+
+        settings.IsWriteOnce = true;
+
+        Assert.Equal([$"confirm {Text.SettingsWriteOnceConfirmTitleFuto}"], dialogs.Shown);
+        Assert.True(model.Config.IsWriteOnce);
+        Assert.Equal("Write-once backup on FUTO Cloud", settings.WriteOnceTitle);
+        Assert.Equal("Snapshots on FUTO Cloud can never be deleted. Your own S3 storage still removes old snapshots as set below.", settings.WriteOnceHint);
+        Assert.True(settings.CanChangeRetention);
+        Assert.Equal(model.Config.SnapshotRetention.Summary + ".", settings.RetentionDescription);
+        Assert.NotEqual(Array.IndexOf(RetentionPresets.All, RetentionPreset.Never), settings.RetentionIndex);
+
+        settings.RetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPreset.Never);
+        await settings.WaitForRetentionAsync();
+
+        Assert.Equal(RetentionPreset.Never.Retention(), model.Config.SnapshotRetention);
+    }
+
+    [Fact]
+    public async Task WithOnlyFutoTheWriteOnceRowKeepsItsPlainWording()
+    {
+        var setup = await SettingsAsync();
+
+        Assert.Equal(Text.SettingsWriteOnce, setup.Settings.WriteOnceTitle);
+        Assert.Equal(Text.SettingsWriteOnceHint, setup.Settings.WriteOnceHint);
+    }
+
+    [Fact]
     public async Task TurningOnWriteOnceAsksAsADestructiveChoice()
     {
         var setup = await SettingsAsync();

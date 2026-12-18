@@ -196,7 +196,9 @@ public sealed partial class FlowViewModel : ModelViewModel
 
     public bool IsReadyStep => Stage == AppStage.Onboarding && OnboardingIndex == 1;
 
-    public bool ShowsStepIndicator => Stage == AppStage.Onboarding || (InRecovery && !Model.IsRecoveringLostKey && !Model.IsSettingUpAnother);
+    public bool ShowsStepIndicator => Stage == AppStage.Onboarding || (InRecovery && !Model.IsRecoveringLostKey && !Model.IsSettingUpAnother && !AsksForEarlierKey);
+
+    private bool AsksForEarlierKey => KeyStep is RecoveryKeyStep.ImportKey { EarlierKeyOf: not null };
 
     public IReadOnlyList<StepItem> Steps => Stage == AppStage.Onboarding
         ? StepsFor([Text.CommonFolders, Text.FlowStepReady], OnboardingIndex)
@@ -242,6 +244,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     {
         RecoveryKeyStep.RepositoryKey => Text.FlowEnterItsKey,
         RecoveryKeyStep.NewBackupKey => Text.FlowStartNewBackupTitle,
+        RecoveryKeyStep.ImportKey { EarlierKeyOf: not null } => Text.FlowEnterEarlierKeyTitle,
         _ => Text.FlowEnterYourKey,
     };
 
@@ -249,6 +252,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     {
         RecoveryKeyStep.RepositoryKey chosen => string.Format(CultureInfo.CurrentCulture, Text.FlowEnterKeySavedFor, chosen.Repository.Name),
         RecoveryKeyStep.NewBackupKey => Text.FlowNewBackupKeySubtitle,
+        RecoveryKeyStep.ImportKey { EarlierKeyOf: not null } => Text.FlowEnterEarlierKeySubtitle,
         _ => Text.ErrorMissingKey,
     };
 
@@ -259,7 +263,7 @@ public sealed partial class FlowViewModel : ModelViewModel
         _ => Text.FlowUseThisKey,
     };
 
-    public bool ShowsEntryBack => KeyStep is not RecoveryKeyStep.ImportKey || Model.SignedIn;
+    public bool ShowsEntryBack => KeyStep is not RecoveryKeyStep.ImportKey || Model.SignedIn || AsksForEarlierKey;
 
     public string EntryDraft
     {
@@ -317,7 +321,7 @@ public sealed partial class FlowViewModel : ModelViewModel
 
     public string ReadySchedule => Model.Config.Schedule.Summary;
 
-    public bool CanChooseRetention => !Model.Config.IsWriteOnce;
+    public bool CanChooseRetention => !Model.RetentionFollowsWriteOnce;
 
     public int RetentionIndex
     {
@@ -549,6 +553,15 @@ public sealed partial class FlowViewModel : ModelViewModel
         return Task.CompletedTask;
     }
 
+    public bool ShowsChooseAnotherStorage => Model.CanChooseAnotherStorage;
+
+    [RelayCommand]
+    private void ChooseAnotherStorage()
+    {
+        IsChoosingS3 = false;
+        Model.ChooseAnotherStorage();
+    }
+
     [RelayCommand]
     private void OpenBrowser()
     {
@@ -605,6 +618,7 @@ public sealed partial class FlowViewModel : ModelViewModel
         {
             RecoveryKeyStep.RepositoryKey chosen => await Model.EnterRepositoryKeyAsync(EntryDraft, chosen.Repository),
             RecoveryKeyStep.NewBackupKey => await Model.StartNewBackupWithKeyAsync(EntryDraft),
+            RecoveryKeyStep.ImportKey { EarlierKeyOf: not null } => await Model.EnterEarlierKeyAsync(EntryDraft),
             _ => await Model.ImportRecoveryKeyAsync(EntryDraft),
         };
         if (error is not null)

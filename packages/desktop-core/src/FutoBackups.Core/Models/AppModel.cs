@@ -39,7 +39,7 @@ public abstract record RecoveryKeyStep
 
     public sealed record Confirm : RecoveryKeyStep;
 
-    public sealed record ImportKey : RecoveryKeyStep;
+    public sealed record ImportKey(BackupDestination? EarlierKeyOf = null) : RecoveryKeyStep;
 
     public sealed record ChooseRepository(IReadOnlyList<RemoteRepository> Repositories) : RecoveryKeyStep;
 
@@ -372,9 +372,16 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     public bool CanRestore => Activity is null && operationTask is null && SignedIn && HasDestinations && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && !shuttingDown;
 
     public string? RecoveryKeyChangeBlocker =>
-        Config.KeptRepositoryFor(BackupDestination.Futo) is not null && !HasSession && Config.KeptRepositoryFor(BackupDestination.S3) is not null ? Text.SettingsChangeKeySignInFirst
-        : Config.HasStoppedS3Backup ? Text.SettingsChangeKeyTurnOnS3First
-        : null;
+        Config.KeptRepositoryFor(BackupDestination.Futo) is not null && !HasSession && Config.KeptRepositoryFor(BackupDestination.S3) is not null ? Text.SettingsChangeKeySignInFirst : null;
+
+    public string? RecoveryKeyChangeKeepsCurrentKey => Config.RememberedOnCurrentKey switch
+    {
+        [] => null,
+        [var only] => string.Format(CultureInfo.CurrentCulture, Text.SettingsChangeKeyKeepsCurrentKeyOne, only.DisplayName),
+        var backups => string.Format(CultureInfo.CurrentCulture, Text.SettingsChangeKeyKeepsCurrentKeyMany, string.Join(", ", backups.Select(backup => backup.DisplayName))),
+    };
+
+    public bool RetentionFollowsWriteOnce => Config.IsWriteOnce && !IsOn(BackupDestination.S3);
 
     public bool CanChangeRecoveryKey => engine is not null && SignedIn && HasDestinations && HasMasterKey && RecoveryKeyChangeBlocker is null && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !shuttingDown;
 
@@ -481,12 +488,17 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         RefreshSignedIn();
         if (!SignedIn && (HasSession || Config.S3 is not null))
         {
-            SetupDestination = HasSession ? BackupDestination.Futo : BackupDestination.S3;
+            SetupDestination = HasSession && Config.EarlierKeyFor(BackupDestination.S3) is null ? BackupDestination.Futo : BackupDestination.S3;
             ContinueSetup();
         }
-        else if (SignedIn && Config.S3 is not null && Config.S3Repository?.RepositoryId is null)
+        else if (SignedIn && Config.S3 is not null && !IsOn(BackupDestination.S3))
         {
             SetupDestination = BackupDestination.S3;
+            ContinueSetup();
+        }
+        else if (SignedIn && HasSession && Config.EarlierKeyFor(BackupDestination.Futo) is not null)
+        {
+            SetupDestination = BackupDestination.Futo;
             ContinueSetup();
         }
 

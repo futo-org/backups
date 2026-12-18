@@ -50,6 +50,8 @@ public interface IBackupEngine
 
     Task<KeyRotationOutcome> ChangeMasterKeyAsync(string input, AppConfig config, CancellationToken cancellation = default);
 
+    Task<ExistingBackupUnlock> AdoptCurrentKeyAsync(string earlierKey, AppConfig config, CancellationToken cancellation = default);
+
     Task<bool> FinishPendingKeyRotationAsync(AppConfig config, CancellationToken cancellation = default);
 
     Task<long?> RepositorySizeAsync(AppConfig config, CancellationToken cancellation = default);

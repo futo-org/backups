@@ -143,9 +143,12 @@ public sealed partial class S3StorageFormViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Confirm()
+    private async Task ConfirmAsync()
     {
-        var failure = model.UseS3Storage(Draft);
+        IsBusy = true;
+        Refresh();
+        var failure = await model.UseS3StorageAsync(Draft);
+        IsBusy = false;
         if (failure is not null)
         {
             Error = failure;
@@ -154,6 +157,7 @@ public sealed partial class S3StorageFormViewModel : ObservableObject
             return;
         }
 
+        Refresh();
         saved();
     }
 

@@ -40,6 +40,8 @@ public sealed partial class BackupEngine : IBackupEngine
     internal static readonly TimeSpan ServerInfoLifetime = TimeSpan.FromMinutes(5);
 
     private readonly Outbox outbox;
+    // The snapshot helper runs one backup per user at a time and ties each disk snapshot to that one restic run
+    private Task diskSnapshotRun = Task.CompletedTask;
     private readonly Telemetry telemetry;
     private readonly Dictionary<Uri, (ServerInfo Server, DateTimeOffset FetchedAt)> serverCache = [];
     private readonly Dictionary<(Uri ApiRoot, string Id), (RemoteRepository Repository, DateTimeOffset FetchedAt)> repositoryCache = [];
@@ -470,7 +472,24 @@ public sealed partial class BackupEngine : IBackupEngine
                         throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.ExcludesTooLong, Text.DiskSnapshotExcludesTooLong);
                     }
 
-                    result = await RunBackupCommandAsync(snapshotBackup, Wrapped(fromSnapshots), session.Proxy, output, onActivity, cancellation, fromSnapshots);
+                    var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    Task previous;
+                    lock (gate)
+                    {
+                        previous = diskSnapshotRun;
+                        diskSnapshotRun = finished.Task;
+                    }
+
+                    try
+                    {
+                        await previous.WaitAsync(cancellation);
+                        result = await RunBackupCommandAsync(snapshotBackup, Wrapped(fromSnapshots), session.Proxy, output, onActivity, cancellation, fromSnapshots);
+                    }
+                    finally
+                    {
+                        _ = previous.ContinueWith(_ => finished.SetResult(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                    }
+
                     skipped = skippedFromSnapshots;
                     snapshotRun = fromSnapshots.Run;
                     if (snapshotRun is not null)

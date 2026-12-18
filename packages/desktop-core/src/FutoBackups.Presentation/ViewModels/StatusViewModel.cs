@@ -126,6 +126,7 @@ public sealed partial class StatusViewModel(AppModel model, IDialogs dialogs, IA
         var when = Format.Relative(record.FinishedAt, true);
         var format = record.Status switch
         {
+            BackupStatus.Complete when !string.IsNullOrEmpty(record.Message) => Text.DestinationBackedUpWithWarnings,
             BackupStatus.Complete => Text.DestinationBackedUp,
             BackupStatus.Warn => Text.DestinationBackedUpWithWarnings,
             BackupStatus.Failed or BackupStatus.Incomplete => Text.DestinationFailed,

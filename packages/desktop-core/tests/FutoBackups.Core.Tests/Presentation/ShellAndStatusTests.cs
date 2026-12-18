@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
@@ -30,6 +32,25 @@ public class ShellAndStatusTests
         {
             await Task.Delay(25, TestContext.Current.CancellationToken);
         }
+    }
+
+    [Fact]
+    public async Task ACompleteRunWithAMessageIsListedWithWarnings()
+    {
+        var model = await new AppWorld(s3: EngineFixture.S3Storage, both: true).SignedInAsync();
+        var finished = DateTimeOffset.Now.AddMinutes(-5);
+        model.UpdateConfig(config => config
+            .WithLastRun(BackupDestination.Futo, new RunRecord { StartedAt = finished, FinishedAt = finished, Status = BackupStatus.Complete })
+            .WithLastRun(BackupDestination.S3, new RunRecord { StartedAt = finished, FinishedAt = finished, Status = BackupStatus.Complete, Message = "Could not delete old snapshots: access denied" }));
+        using var status = new StatusViewModel(model, new FakeDialogs(), new FakeShell());
+
+        var when = Format.Relative(finished, true);
+        Assert.Equal(
+            string.Join("\n", [
+                string.Format(CultureInfo.CurrentCulture, Text.DestinationLabelled, BackupDestination.Futo.Title(), string.Format(CultureInfo.CurrentCulture, Text.DestinationBackedUp, when)),
+                string.Format(CultureInfo.CurrentCulture, Text.DestinationLabelled, BackupDestination.S3.Title(), string.Format(CultureInfo.CurrentCulture, Text.DestinationBackedUpWithWarnings, when)),
+            ]),
+            status.DestinationResultsText);
     }
 
     [Fact]

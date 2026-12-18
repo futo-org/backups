@@ -22,6 +22,10 @@ public sealed partial class ChangeRecoveryKeyViewModel(AppModel model) : Observa
 {
     public string NewKey { get; } = RepositoryKeys.GenerateMasterKey();
 
+    public string KeepsCurrentKeyWarning { get; } = model.RecoveryKeyChangeKeepsCurrentKey ?? string.Empty;
+
+    public bool HasKeepsCurrentKeyWarning => KeepsCurrentKeyWarning.Length > 0;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title), nameof(PrimaryText), nameof(SecondaryText), nameof(CloseText), nameof(CanUsePrimary), nameof(IsExplaining), nameof(IsSaving), nameof(IsConfirming), nameof(IsApplying), nameof(IsFinished))]
     public partial ChangeKeyStep Step { get; private set; }

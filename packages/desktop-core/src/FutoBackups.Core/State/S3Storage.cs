@@ -24,7 +24,8 @@ public static class BackupDestinations
 public sealed record DestinationState(
     [property: JsonPropertyName("repositoryId")] string? RepositoryId = null,
     [property: JsonPropertyName("lastRun")] RunRecord? LastRun = null,
-    [property: JsonPropertyName("failureNotifiedAt")] DateTimeOffset? FailureNotifiedAt = null);
+    [property: JsonPropertyName("failureNotifiedAt")] DateTimeOffset? FailureNotifiedAt = null,
+    [property: JsonPropertyName("earlierKey")] string? EarlierKey = null);
 
 public enum S3SettingsProblem
 {
@@ -75,6 +76,14 @@ public sealed record S3Storage(
     [JsonIgnore] public string Location => Prefix.Length == 0 ? $"{Endpoint}/{Bucket}" : $"{Endpoint}/{Bucket}/{Prefix}";
 
     [JsonIgnore] public string BucketLocation => Prefix.Length == 0 ? Bucket : $"{Bucket}/{Prefix}";
+
+    [JsonIgnore] public string DisplayName => DisplayNameOf(Location);
+
+    public static string DisplayNameOf(string location)
+    {
+        var scheme = location.IndexOf("://", StringComparison.Ordinal);
+        return scheme < 0 ? location : location[(scheme + 3)..];
+    }
 
     [JsonIgnore]
     public string HostDisplayName

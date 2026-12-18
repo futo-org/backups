@@ -240,8 +240,8 @@
                     Text="{x:Bind s:Text.SettingsRetentionWarning}"
                     Style="{StaticResource SecondaryTextStyle}"
                     Margin="2,4,0,0" />
-                <controls:SettingRow Glyph="{x:Bind i:Icons.Lock}" Header="{x:Bind s:Text.SettingsWriteOnce}" Description="{x:Bind s:Text.SettingsWriteOnceHint}" Visibility="{x:Bind ViewModel.IsFutoOn, Mode=OneWay}">
-                    <ToggleSwitch IsOn="{x:Bind ViewModel.IsWriteOnce, Mode=TwoWay}" AutomationProperties.Name="{x:Bind s:Text.SettingsWriteOnce}" />
+                <controls:SettingRow Glyph="{x:Bind i:Icons.Lock}" Header="{x:Bind ViewModel.WriteOnceTitle, Mode=OneWay}" Description="{x:Bind ViewModel.WriteOnceHint, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsFutoOn, Mode=OneWay}">
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.IsWriteOnce, Mode=TwoWay}" AutomationProperties.Name="{x:Bind ViewModel.WriteOnceTitle, Mode=OneWay}" />
                 </controls:SettingRow>
                 <TextBlock Text="{x:Bind ViewModel.WriteOnceText, Mode=OneWay}" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind ViewModel.HasWriteOnceText, Mode=OneWay}" />
 
