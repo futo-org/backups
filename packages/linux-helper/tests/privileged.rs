@@ -239,17 +239,74 @@ fn orphans_of_the_backup_are_killed_before_cleanup() {
     let (_, top) = scratch.btrfs("fs");
     let folder = top.join("data");
     sh(&format!("mkdir '{}' && chown {NOBODY} '{}'", folder.display(), folder.display()));
-    let out = scratch.out_dir("out", "setsid sleep 3131 </dev/null >/dev/null 2>&1 &\necho spawned=1\n");
+    let out = scratch.out_dir(
+        "out",
+        "setsid sh -c 'echo $$ > \"$1\"; exec sleep 3131' sh \"${0%/*}/orphan\" &\n\
+         while [ ! -e \"${0%/*}/exit\" ]; do sleep 0.1; done\n",
+    );
     write(&out.join("go"), "");
     let engine = scratch.engine(&scratch.fake_restic());
 
     let mut job = Running::start(&engine, request(&[&folder], &[&out], &out, fake_args(&out), HashMap::new()));
+    let orphan = orphan_pid(&out);
+    let pidfd = sys::pidfd_open(orphan).unwrap();
+    assert_eq!(unsafe { libc::getpgid(orphan as libc::pid_t) }, orphan as libc::pid_t);
+    write(&out.join("exit"), "");
     assert!(job.wait().success());
-    wait_until("the orphan to exec sleep", Duration::from_secs(10), || sh_quiet("pgrep -u 65534 -f '^sleep 3131$'"));
     let cleaned = job.finish();
     assert!(cleaned.problems.is_empty(), "{:?}", cleaned.problems);
     assert_eq!(cleaned.removed, 1);
-    assert!(!sh_quiet("pgrep -u 65534 -f '[s]leep 3131'"));
+    assert_eq!(sys::pidfd_send_signal(pidfd.as_fd(), 0).unwrap_err().raw_os_error(), Some(libc::ESRCH));
+    assert_eq!(snapshot_count(&top), 0);
+}
+
+fn orphan_pid(out: &Path) -> u32 {
+    let mut pid = None;
+    wait_until("the child to report its pid", Duration::from_secs(10), || {
+        pid = std::fs::read_to_string(out.join("orphan")).ok().and_then(|text| text.trim().parse().ok());
+        pid.is_some()
+    });
+    pid.unwrap()
+}
+
+#[test]
+fn wind_down_kills_a_term_ignoring_orphan_and_leaves_a_same_uid_job_running() {
+    if !privileged() {
+        return;
+    }
+    let mut scratch = Scratch::new("btrfs-reap-job");
+    let (_, top) = scratch.btrfs("fs");
+    let folder = top.join("data");
+    std::fs::create_dir(&folder).unwrap();
+    let out = scratch.out_dir(
+        "out",
+        "sh -c 'trap \"\" TERM; echo $$ > \"$1\"; exec sleep 3131' sh \"${0%/*}/orphan\" &\n\
+         while [ ! -e \"${0%/*}/exit\" ]; do sleep 0.1; done\n",
+    );
+    let other_out = scratch.out_dir("other", "echo done=1\n");
+    let engine = scratch.engine(&scratch.fake_restic());
+    let mut other =
+        Running::start(&engine, request(&[&folder], &[&other_out], &other_out, fake_args(&other_out), HashMap::new()));
+    let mut job = Running::start(&engine, request(&[&folder], &[&out], &out, fake_args(&out), HashMap::new()));
+    write(&out.join("go"), "");
+
+    let orphan = orphan_pid(&out);
+    let pidfd = sys::pidfd_open(orphan).unwrap();
+    assert_eq!(unsafe { libc::getpgid(orphan as libc::pid_t) }, job.pgid() as libc::pid_t);
+    sys::pidfd_send_signal(pidfd.as_fd(), libc::SIGTERM).unwrap();
+    write(&out.join("exit"), "");
+
+    assert!(job.wait().success());
+    let cleaned = job.finish();
+    assert!(cleaned.problems.is_empty(), "{:?}", cleaned.problems);
+    assert_eq!(cleaned.removed, 1);
+    assert_eq!(sys::pidfd_send_signal(pidfd.as_fd(), 0).unwrap_err().raw_os_error(), Some(libc::ESRCH));
+    assert_eq!(snapshot_count(&top), 1);
+    sys::pidfd_send_signal(other.pidfd.as_fd(), 0).unwrap();
+
+    write(&other_out.join("go"), "");
+    assert!(other.wait().success());
+    assert_eq!(other.finish().removed, 1);
     assert_eq!(snapshot_count(&top), 0);
 }
 

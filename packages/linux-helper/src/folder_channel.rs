@@ -159,7 +159,7 @@ const fn control_words(descriptors: usize) -> usize {
         .div_ceil(size_of::<usize>())
 }
 
-fn recv(socket: BorrowedFd<'_>, bytes: &mut [u8], descriptors: &mut Vec<OwnedFd>) -> io::Result<usize> {
+pub(crate) fn recv(socket: BorrowedFd<'_>, bytes: &mut [u8], descriptors: &mut Vec<OwnedFd>) -> io::Result<usize> {
     let mut control = [0usize; control_words(SCM_MAX_FD)];
     let mut data = libc::iovec { iov_base: bytes.as_mut_ptr().cast(), iov_len: bytes.len() };
     let mut message: libc::msghdr = unsafe { zeroed() };

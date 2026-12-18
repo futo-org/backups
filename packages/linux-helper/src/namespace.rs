@@ -1,14 +1,15 @@
 use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::io::{self, Read};
-use std::os::fd::{AsFd, AsRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
+use std::os::unix::net::UnixDatagram;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 
 use crate::model::Identity;
 use crate::plan::{Outcome, settle};
-use crate::sys;
+use crate::{folder_channel, reaper, sys};
 
 const NO_FD: RawFd = -1;
 const RECORD: usize = 5;
@@ -86,6 +87,7 @@ struct Child {
     runtime: CString,
     mask: RawFd,
     status: RawFd,
+    mount_socket: RawFd,
     helper_pid: libc::pid_t,
 }
 
@@ -259,6 +261,7 @@ impl Child {
 
     fn enter(&mut self) -> io::Result<()> {
         unsafe {
+            check(libc::setsid() as libc::c_long)?;
             check(libc::unshare(libc::CLONE_NEWNS) as libc::c_long)?;
             check(libc::mount(
                 std::ptr::null(),
@@ -268,6 +271,11 @@ impl Child {
                 std::ptr::null(),
             ) as libc::c_long)?;
         }
+        let root = unsafe { libc::open(c"/".as_ptr(), libc::O_PATH | libc::O_CLOEXEC) };
+        check(root as libc::c_long)?;
+        let root = unsafe { OwnedFd::from_raw_fd(root) };
+        folder_channel::send_frame(unsafe { BorrowedFd::borrow_raw(self.mount_socket) }, &[0], &[root.as_raw_fd()])?;
+        drop(root);
         self.detach_runtime()?;
         self.attach_mask_source()?;
         self.bind()?;
@@ -303,8 +311,17 @@ fn matches_identity(fd: RawFd, expect: Identity) -> bool {
 }
 
 pub fn start(launch: Launch) -> io::Result<Started> {
+    start_guarded(launch, drop)
+}
+
+pub(crate) fn start_guarded(
+    launch: Launch,
+    defer_cleanup: impl FnOnce(reaper::Pending) + Send + 'static,
+) -> io::Result<Started> {
     let count = launch.specs.len();
     let (status_read, status_write) = sys::pipe()?;
+    let (mount_read, mount_write) = UnixDatagram::pair()?;
+    let uid = launch.credentials.uid;
     let mut child = Child {
         trees: vec![NO_FD; count],
         outcomes: vec![Outcome::Live; count],
@@ -315,6 +332,7 @@ pub fn start(launch: Launch) -> io::Result<Started> {
         runtime: sys::cstring(&launch.runtime)?,
         mask: launch.mask.as_ref().map_or(NO_FD, AsRawFd::as_raw_fd),
         status: status_write.as_raw_fd(),
+        mount_socket: mount_write.as_raw_fd(),
         helper_pid: std::process::id() as libc::pid_t,
     };
 
@@ -326,37 +344,73 @@ pub fn start(launch: Launch) -> io::Result<Started> {
         .current_dir("/")
         .stdin(Stdio::null())
         .stdout(Stdio::from(launch.stdout))
-        .stderr(Stdio::from(launch.stderr))
-        .process_group(0);
+        .stderr(Stdio::from(launch.stderr));
     unsafe { command.pre_exec(move || child.enter()) };
 
     let (started_tx, started_rx) = std::sync::mpsc::channel();
     let (exit_tx, exit_rx) = tokio::sync::oneshot::channel();
     let mask = launch.mask;
     std::thread::Builder::new().name("restic".into()).spawn(move || {
-        let spawned = command.spawn();
+        let spawned = reaper::spawn(&mut command);
         drop(status_write);
+        drop(mount_write);
         drop(mask);
-        match spawned {
+        let (mut process, _registration) = match spawned {
+            Ok(process) => process,
             Err(error) => {
                 let _ = started_tx.send(Err(error));
+                return;
             }
-            Ok(mut process) => match sys::pidfd_open(process.id()) {
-                Err(error) => {
+        };
+        let pgid = process.id();
+        let mut mounts = Vec::new();
+        let root_mount = folder_channel::recv(mount_read.as_fd(), &mut [0], &mut mounts).and_then(|_| {
+            let [root] = mounts.as_slice() else {
+                return Err(io::Error::other("the backup process did not report its root mount"));
+            };
+            sys::mount_id(root.as_fd())
+        });
+        let (root_mount, pidfd) = match root_mount {
+            Ok(id) => (Some(id), sys::pidfd_open(pgid)),
+            Err(error) => (None, Err(error)),
+        };
+        let mut startup_error = None;
+        match pidfd {
+            Ok(pidfd) => {
+                if started_tx.send(Ok((pgid, pidfd))).is_err() {
                     let _ = process.kill();
+                }
+            }
+            Err(error) => {
+                let _ = process.kill();
+                startup_error = Some(error);
+            }
+        }
+        let exit = match reaper::wait_for_exit(pgid) {
+            Ok(status) => {
+                if let Err(error) = reaper::kill_job(pgid, uid, root_mount) {
+                    eprintln!("could not confirm that backup group {pgid} stopped: {error}");
+                    defer_cleanup(reaper::Pending { leader: process, _registration, uid, root_mount, _mounts: mounts });
+                } else {
                     let _ = process.wait();
-                    let _ = started_tx.send(Err(error));
+                    drop(mounts);
                 }
-                Ok(pidfd) => {
-                    let _ = started_tx.send(Ok((process.id(), pidfd)));
-                    let _ = exit_tx.send(process.wait());
-                }
-            },
+                Ok(status)
+            }
+            Err(error) => {
+                let _ = process.wait();
+                Err(error)
+            }
+        };
+        if let Some(error) = startup_error {
+            let _ = started_tx.send(Err(error));
+        } else {
+            let _ = exit_tx.send(exit);
         }
     })?;
     let mut report = Vec::with_capacity(count * RECORD);
     let read = std::fs::File::from(status_read).read_to_end(&mut report);
-    let (pid, pidfd) = started_rx.recv().map_err(io::Error::other)??;
+    let (pgid, pidfd) = started_rx.recv().map_err(io::Error::other)??;
     let reported = read.and_then(|_| {
         if report.len() == count * RECORD {
             Ok(())
@@ -371,7 +425,7 @@ pub fn start(launch: Launch) -> io::Result<Started> {
     }
     let outcomes = report.chunks(RECORD).map(|record| Outcome::from_byte(record[0])).collect();
     let errnos = report.chunks(RECORD).map(|record| i32::from_ne_bytes(record[1..].try_into().unwrap())).collect();
-    Ok(Started { pid, pidfd, outcomes, errnos, exit: exit_rx })
+    Ok(Started { pid: pgid, pidfd, outcomes, errnos, exit: exit_rx })
 }
 
 pub fn signal(pidfd: &OwnedFd, signal: libc::c_int) {
