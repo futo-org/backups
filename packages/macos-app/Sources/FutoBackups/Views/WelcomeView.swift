@@ -12,64 +12,73 @@ struct WelcomeView: View {
   }
 
   var body: some View {
-    ZStack {
-      VStack(spacing: 0) {
-        Spacer(minLength: 24)
-        AppGlyph(size: 96)
-          .padding(.bottom, 26)
-        Wordmark(height: 40)
+    GeometryReader { window in
+      ScrollView {
+        content
+          .padding(.horizontal, 40)
+          .frame(maxWidth: .infinity, minHeight: window.size.height)
+      }
+      .scrollBounceBehavior(.basedOnSize)
+    }
+  }
+
+  private var content: some View {
+    VStack(spacing: 0) {
+      Spacer(minLength: 24)
+      AppGlyph(size: s3Form == nil ? 96 : 64)
+        .padding(.bottom, s3Form == nil ? 26 : 18)
+      Wordmark(height: 40)
+      if s3Form == nil {
         Text("Automatic, end-to-end encrypted backups of the folders you care about.")
           .font(.system(size: 15))
           .foregroundStyle(.secondary)
           .multilineTextAlignment(.center)
           .frame(maxWidth: 380)
           .padding(.top, 8)
-        HStack(spacing: 8) {
-          BetaBadge()
-          Text("This Mac app is in beta. Keep another copy of anything you cannot lose.")
+      }
+      HStack(spacing: 8) {
+        BetaBadge()
+        Text("This Mac app is in beta. Keep another copy of anything you cannot lose.")
+          .font(.system(size: 12))
+          .foregroundStyle(.secondary)
+      }
+      .padding(.top, 14)
+      Group {
+        if let seed = s3Form {
+          VStack(spacing: 16) {
+            S3StorageIntro()
+            S3StorageForm(
+              cancelTitle: "Back", confirmTitle: "Continue", seed: seed, cancel: { s3Form = nil },
+              saved: { s3Form = nil })
+          }
+          .frame(maxWidth: 460)
+        } else {
+          loginState
+        }
+      }
+      .padding(.top, s3Form == nil ? 34 : 24)
+      .frame(minHeight: 200, alignment: .top)
+      Spacer(minLength: 24)
+      if AppModel.allowsServerSelection {
+        Button {
+          showServer = true
+        } label: {
+          Label(model.config.serverDisplayName, systemImage: "server.rack")
             .font(.system(size: 12))
             .foregroundStyle(.secondary)
         }
-        .padding(.top, 14)
-        Group {
-          if let seed = s3Form {
-            VStack(spacing: 16) {
-              S3StorageIntro()
-              S3StorageForm(
-                cancelTitle: "Back", confirmTitle: "Continue", seed: seed, cancel: { s3Form = nil },
-                saved: { s3Form = nil })
-            }
-            .frame(maxWidth: 460)
-          } else {
-            loginState
-          }
+        .buttonStyle(.plain)
+        .popover(isPresented: $showServer, arrowEdge: .top) {
+          ServerEditor()
+            .padding(18)
+            .frame(width: 380)
         }
-        .padding(.top, 34)
-        .frame(minHeight: 200, alignment: .top)
-        Spacer(minLength: 24)
-        if AppModel.allowsServerSelection {
-          Button {
-            showServer = true
-          } label: {
-            Label(model.config.serverDisplayName, systemImage: "server.rack")
-              .font(.system(size: 12))
-              .foregroundStyle(.secondary)
-          }
-          .buttonStyle(.plain)
-          .popover(isPresented: $showServer, arrowEdge: .top) {
-            ServerEditor()
-              .padding(18)
-              .frame(width: 380)
-          }
-          .padding(.bottom, 22)
-        } else {
-          Spacer()
-            .frame(height: 22)
-        }
+        .padding(.bottom, 22)
+      } else {
+        Spacer()
+          .frame(height: 22)
       }
-      .padding(.horizontal, 40)
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
   @ViewBuilder

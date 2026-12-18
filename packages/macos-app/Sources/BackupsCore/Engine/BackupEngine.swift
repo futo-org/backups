@@ -1274,13 +1274,14 @@ public actor BackupEngine {
       throw EngineError.missingStorageKey
     }
     return S3Client(
-      storage: storage, secretAccessKey: secret, transport: environment.s3Transport, now: environment.now,
+      storage: storage, secretAccessKey: secret, transport: environment.s3Transport(storage), now: environment.now,
       pageSize: environment.s3PageSize)
   }
 
   public func checkS3Storage(_ storage: S3Storage, secretAccessKey: String) async throws {
     try await S3Client(
-      storage: storage, secretAccessKey: secretAccessKey, transport: environment.s3Transport, now: environment.now
+      storage: storage, secretAccessKey: secretAccessKey, transport: environment.s3Transport(storage),
+      now: environment.now
     ).checkAccess()
   }
 
@@ -1406,7 +1407,9 @@ public actor BackupEngine {
       walkConcurrency: await isFutoRestic() ? 64 : nil,
       readConcurrency: config.readConcurrency.map { max(1, $0) },
       backend: .s3(
-        S3Access(accessKeyId: storage.accessKeyId, secretAccessKey: secret, region: storage.signingRegion)),
+        S3Access(
+          accessKeyId: storage.accessKeyId, secretAccessKey: secret, region: storage.signingRegion,
+          insecureTls: storage.insecureTls)),
       uploadLimitKiB: throttle.activeLimit(at: environment.now()).map { max(1, $0 / 1024) })
   }
 }

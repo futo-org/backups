@@ -10,6 +10,7 @@ struct S3CompatTarget: Decodable, Sendable, CustomTestStringConvertible {
   var region: String?
   var accessKeyId: String
   var secretAccessKey: String
+  var insecureTls: Bool?
 
   var testDescription: String { name }
 }
@@ -21,6 +22,8 @@ private func decodeS3CompatTargets() throws -> [S3CompatTarget] {
 }
 
 private let s3CompatTargets = (try? decodeS3CompatTargets()) ?? []
+
+private let s3CompatTargetsWithUnverifiedCertificates = s3CompatTargets.filter { $0.insecureTls == true }
 
 private let compatResticExecutable: URL? = ProcessInfo.processInfo.environment["FUTO_BACKUPS_RESTIC"].flatMap {
   FileManager.default.isExecutableFile(atPath: $0) ? URL(fileURLWithPath: $0) : nil
@@ -46,25 +49,27 @@ private func realPath(of path: String) -> String {
 private struct S3CompatBucket {
   let target: S3CompatTarget
   let name: String
-  private let transport = S3Client.liveTransport()
 
   init(target: S3CompatTarget) {
     self.target = target
     name = "futo-mac-" + shortId()
   }
 
-  func storage(prefix: String = "", bucket: String? = nil) throws -> S3Storage {
+  func storage(prefix: String = "", bucket: String? = nil, insecureTls: Bool? = nil) throws -> S3Storage {
     var draft = S3StorageDraft()
     draft.endpoint = target.endpoint
     draft.region = target.region ?? ""
     draft.bucket = bucket ?? name
     draft.prefix = prefix
     draft.accessKeyId = target.accessKeyId
+    draft.insecureTls = insecureTls ?? target.insecureTls ?? false
     return try draft.storage()
   }
 
   func client(_ storage: S3Storage, pageSize: Int? = nil) -> S3Client {
-    S3Client(storage: storage, secretAccessKey: target.secretAccessKey, transport: transport, pageSize: pageSize)
+    S3Client(
+      storage: storage, secretAccessKey: target.secretAccessKey, transport: S3Client.liveTransport(for: storage),
+      pageSize: pageSize)
   }
 
   func create() async throws {
@@ -90,7 +95,7 @@ private struct S3CompatBucket {
       HTTPRequest(method: method, url: url, body: body),
       credentials: S3Credentials(accessKeyId: target.accessKeyId, secretAccessKey: target.secretAccessKey),
       region: storage.signingRegion, date: Date())
-    let response = try await transport.send(request)
+    let response = try await S3Client.liveTransport(for: storage).send(request)
     guard (200..<300).contains(response.status) else {
       throw S3CompatFailure.bucketRequest(
         method: method, bucket: name, status: response.status, body: String(decoding: response.body, as: UTF8.self))
@@ -250,6 +255,24 @@ struct S3CompatibilityTests {
         try await engine.checkS3Storage(
           try bucket.storage(bucket: bucket.name + "-missing"), secretAccessKey: target.secretAccessKey)
       }
+    }
+  }
+
+  @Test(arguments: s3CompatTargetsWithUnverifiedCertificates)
+  func checkingReportsAnUnverifiedCertificateUntilVerificationIsSkipped(target: S3CompatTarget) async throws {
+    try await withBucket(target) { bucket in
+      let workspace = try S3CompatWorkspace()
+      defer { workspace.remove() }
+      let engine = try workspace.engine(bucket)
+      let verified = try bucket.storage(insecureTls: false)
+      await #expect(throws: S3Error.certificateNotVerified) {
+        try await engine.checkS3Storage(verified, secretAccessKey: target.secretAccessKey)
+      }
+      #expect(
+        ErrorMessage.text(for: S3Error.certificateNotVerified, server: verified.hostDisplayName)
+          == "The storage's certificate could not be verified. If it is self-signed, turn on Don't verify the certificate."
+      )
+      try await engine.checkS3Storage(try bucket.storage(), secretAccessKey: target.secretAccessKey)
     }
   }
 

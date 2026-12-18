@@ -321,3 +321,50 @@ private let s3Context = ResticContext(
   #expect(argumentAfter(backup.arguments, "--option") == "s3.connections=5")
   #expect(backup.environment["AWS_DEFAULT_REGION"] == "eu-test-1")
 }
+
+struct S3CommandCase: Sendable, CustomTestStringConvertible {
+  let name: String
+  let build: @Sendable (ResticContext) -> ResticInvocation?
+
+  var testDescription: String { name }
+}
+
+private let s3CommandCases = [
+  S3CommandCase(name: "init") { ResticCommand.initialize($0) },
+  S3CommandCase(name: "unlock") { ResticCommand.unlock($0) },
+  S3CommandCase(name: "backup") { ResticCommand.backup($0, paths: ["/data"], excludes: [], host: "mac") },
+  S3CommandCase(name: "snapshots") { ResticCommand.snapshots($0) },
+  S3CommandCase(name: "forget and prune") { ResticCommand.forget($0, host: "mac", retention: .standard) },
+  S3CommandCase(name: "restore") { ResticCommand.restore($0, snapshotId: "abc123", target: "/target") },
+  S3CommandCase(name: "ls") { ResticCommand.ls($0, snapshotId: "abc123", directory: "/data") },
+  S3CommandCase(name: "stats") { ResticCommand.stats($0) },
+  S3CommandCase(name: "cat config") { ResticCommand.catConfig($0) },
+  S3CommandCase(name: "key list") { ResticCommand.keyList($0) },
+  S3CommandCase(name: "key add") { ResticCommand.keyAdd($0, newPasswordFile: "/tmp/new") },
+  S3CommandCase(name: "key remove") { ResticCommand.keyRemove($0, id: "key-1") },
+]
+
+private let unverifiedS3Context: ResticContext = {
+  var context = s3Context
+  context.backend = .s3(
+    S3Access(accessKeyId: "AKID", secretAccessKey: "s3-secret", region: "eu-test-1", insecureTls: true))
+  return context
+}()
+
+@Test(arguments: s3CommandCases)
+func everyCommandSkipsCertificateVerificationOnlyWhenTheStorageAsks(_ testCase: S3CommandCase) throws {
+  let unverified = try #require(testCase.build(unverifiedS3Context))
+  #expect(unverified.arguments.filter { $0 == "--insecure-tls" }.count == 1)
+  let separator = unverified.arguments.firstIndex(of: "--") ?? unverified.arguments.endIndex
+  #expect(try #require(unverified.arguments.firstIndex(of: "--insecure-tls")) < separator)
+  #expect(try !#require(testCase.build(s3Context)).arguments.contains("--insecure-tls"))
+  #expect(try !#require(testCase.build(plainContext)).arguments.contains("--insecure-tls"))
+}
+
+@Test func certificateSkippingFollowsTheSharedOptions() {
+  #expect(
+    ResticCommand.initialize(unverifiedS3Context).arguments == [
+      "init", "--json", "--option", "s3.connections=5", "--cache-dir", "/cache", "--insecure-tls", "--limit-upload",
+      "512",
+    ])
+}

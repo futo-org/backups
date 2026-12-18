@@ -67,6 +67,9 @@ struct FlaggedError: Sendable, CustomTestStringConvertible {
   ErrorCase(EngineError.missingMasterKey, "This Mac's recovery key is missing"),
   ErrorCase(EngineError.restic(code: 1, message: "repository is locked"), "repository is locked"),
   ErrorCase(YuccaError.unauthorized, "Your session expired. Sign in again."),
+  ErrorCase(
+    S3Error.certificateNotVerified,
+    "The storage's certificate could not be verified. If it is self-signed, turn on Don't verify the certificate."),
   ErrorCase(YuccaError.http(status: 503, body: "<html>"), "The server returned an error (HTTP 503). Try again later."),
   ErrorCase(YuccaError.http(status: 429, body: ""), "The server returned an error (HTTP 429). Try again later."),
   ErrorCase(YuccaError.http(status: 403, body: ""), "The server returned an error (HTTP 403)."),

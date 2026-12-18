@@ -53,6 +53,22 @@ struct S3StorageForm: View {
     VStack(alignment: .leading, spacing: 14) {
       Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
         field("Endpoint", text: $draft.endpoint, prompt: "https://s3.example.com")
+        if draft.usesPlainHttp {
+          GridRow {
+            emptyCell
+            Label {
+              Text(
+                "This address is not encrypted. Your backups stay encrypted, but anyone on the network can see and block the traffic."
+              )
+              .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+              Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            }
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+          }
+        }
         field("Region", text: $draft.region, prompt: S3Storage.defaultRegion)
         field("Bucket", text: $draft.bucket, prompt: "")
         field("Folder", text: $draft.prefix, prompt: "Optional")
@@ -64,6 +80,22 @@ struct S3StorageForm: View {
           )
           .textFieldStyle(.roundedBorder)
           .labelsHidden()
+        }
+        if !draft.usesPlainHttp {
+          GridRow {
+            emptyCell
+            VStack(alignment: .leading, spacing: 3) {
+              Toggle("Don't verify the certificate", isOn: $draft.insecureTls)
+                .toggleStyle(.checkbox)
+              Text(
+                "Only for storage with a self-signed certificate. Anyone on the network could intercept the connection."
+              )
+              .font(.system(size: 11))
+              .foregroundStyle(.secondary)
+              .fixedSize(horizontal: false, vertical: true)
+              .padding(.leading, 20)
+            }
+          }
         }
       }
       status
@@ -135,6 +167,10 @@ struct S3StorageForm: View {
         .labelsHidden()
         .autocorrectionDisabled()
     }
+  }
+
+  private var emptyCell: some View {
+    Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
   }
 
   private func label(_ title: String) -> some View {

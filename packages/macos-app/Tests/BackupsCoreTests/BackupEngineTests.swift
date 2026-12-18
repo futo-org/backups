@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Synchronization
 import Testing
 
 @testable import BackupsCore
@@ -2887,6 +2888,41 @@ private func scheduleCalls(_ fixture: EngineFixture, _ engine: BackupEngine) asy
   #expect(argumentAfter(initInvocation.arguments, "--option") == "s3.connections=5")
   let metadata = try #require(fixture.s3.object("backups/s3-new-repo/futo-backups.json"))
   #expect(S3RepositoryMetadata(parsing: metadata) == S3RepositoryMetadata(name: "test-host", connectionType: "macos"))
+}
+
+@Test func unverifiedS3StorageSkipsCertificateChecksInEveryRequest() async throws {
+  let fixture = makeFixture(token: nil, s3Secret: testS3Secret)
+  fixture.restic.set(ResticScript(lines: backupLines), for: "backup")
+  fixture.restic.set(ResticScript(stdout: "[]"), for: "snapshots")
+  let transported = Mutex<[S3Storage]>([])
+  var environment = fixture.environment
+  environment.s3Transport = { storage in
+    transported.withLock { $0.append(storage) }
+    return fixture.s3
+  }
+  let engine = BackupEngine(environment: environment)
+  var storage = testS3Storage
+  storage.insecureTls = true
+  var config = testS3Config(repositoryId: nil)
+  config.useS3Storage(storage)
+  try await engine.checkS3Storage(storage, secretAccessKey: testS3Secret)
+  config.setRepositoryId(try await engine.ensureRepository(config: config, destination: .s3), for: .s3)
+  _ = try await engine.backup(config: config) { _ in }
+  _ = try await engine.snapshots(config: config, destination: .s3)
+  let invocations = fixture.restic.invocations().filter { $0.arguments.first != "version" }
+  #expect(Set(invocations.compactMap(\.arguments.first)).isSuperset(of: ["init", "backup", "snapshots"]))
+  #expect(invocations.allSatisfy { $0.arguments.contains("--insecure-tls") })
+  let storages = transported.withLock { $0 }
+  #expect(!storages.isEmpty)
+  #expect(storages.allSatisfy { $0.insecureTls })
+}
+
+@Test func verifiedS3StorageKeepsCertificateChecks() async throws {
+  let fixture = makeFixture(token: nil, s3Secret: testS3Secret)
+  fixture.restic.set(ResticScript(lines: backupLines), for: "backup")
+  let engine = BackupEngine(environment: fixture.environment)
+  _ = try await engine.backup(config: testS3Config()) { _ in }
+  #expect(fixture.restic.invocations().allSatisfy { !$0.arguments.contains("--insecure-tls") })
 }
 
 @Test func s3RepositoryIsNotRecordedWhenInitFails() async throws {

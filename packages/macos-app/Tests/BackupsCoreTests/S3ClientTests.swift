@@ -117,8 +117,83 @@ func nextPageStartsAfterTheLastEntry(page: S3ListPage, delimiter: String?, start
   #expect(bucket.requests.allSatisfy { $0.url.query()?.contains("max-keys=2") == true })
 }
 
-@Test func liveTransportNeverAnswersFromTheCache() {
-  #expect(S3Client.liveTransport().cachePolicy == .reloadIgnoringLocalCacheData)
+@Test(arguments: [false, true])
+func liveTransportNeverAnswersFromTheCache(insecureTls: Bool) {
+  var storage = testS3Storage
+  storage.insecureTls = insecureTls
+  #expect(S3Client.liveTransport(for: storage).cachePolicy == .reloadIgnoringLocalCacheData)
+}
+
+@Test func verifiedStorageUsesTheSharedSession() {
+  #expect(S3Client.liveTransport(for: testS3Storage).session === URLSession.shared)
+}
+
+@Test func unverifiedStorageGetsItsOwnSessionPerHost() throws {
+  var storage = testS3Storage
+  storage.insecureTls = true
+  storage.endpoint = URL(string: "https://nas.local:9000")!
+  let session = S3Client.liveTransport(for: storage).session
+  #expect(session !== URLSession.shared)
+  #expect(S3Client.liveTransport(for: storage).session === session)
+  let trust = try #require(session.delegate as? S3UnverifiedTrust)
+  #expect(trust.host == "nas.local")
+  #expect(trust.port == 9000)
+
+  var other = storage
+  other.endpoint = URL(string: "https://other.local")!
+  let otherSession = S3Client.liveTransport(for: other).session
+  #expect(otherSession !== session)
+  #expect((otherSession.delegate as? S3UnverifiedTrust)?.port == 443)
+}
+
+@Test(arguments: [
+  ("nas.local", 9000, NSURLAuthenticationMethodServerTrust, true),
+  ("NAS.local", 9000, NSURLAuthenticationMethodServerTrust, true),
+  ("nas.local", 443, NSURLAuthenticationMethodServerTrust, false),
+  ("meta.futo.cloud", 9000, NSURLAuthenticationMethodServerTrust, false),
+  ("nas.local", 9000, NSURLAuthenticationMethodHTTPBasic, false),
+])
+func unverifiedTrustCoversOnlyThatStorage(host: String, port: Int, method: String, trusted: Bool) {
+  let trust = S3UnverifiedTrust(endpoint: URL(string: "https://nas.local:9000")!)
+  let space = URLProtectionSpace(
+    host: host, port: port, protocol: "https", realm: nil, authenticationMethod: method)
+  #expect(trust.trusts(space) == trusted)
+}
+
+private struct FailingTransport: HTTPTransport {
+  let error: any Error
+
+  func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+    throw error
+  }
+}
+
+@Test(arguments: [
+  URLError.Code.serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateHasBadDate,
+  .serverCertificateNotYetValid, .secureConnectionFailed,
+])
+func certificateFailureSuggestsSkippingVerification(code: URLError.Code) async {
+  await #expect(throws: S3Error.certificateNotVerified) {
+    try await makeClient(FailingTransport(error: URLError(code))).checkAccess()
+  }
+  #expect(
+    S3Error.certificateNotVerified.localizedDescription
+      == "The storage's certificate could not be verified. If it is self-signed, turn on Don't verify the certificate."
+  )
+}
+
+@Test func certificateFailureIsUnchangedWhenVerificationIsAlreadySkipped() async {
+  var storage = testS3Storage
+  storage.insecureTls = true
+  await #expect(throws: URLError(.secureConnectionFailed)) {
+    try await makeClient(FailingTransport(error: URLError(.secureConnectionFailed)), storage: storage).checkAccess()
+  }
+}
+
+@Test func otherConnectionFailuresAreUnchanged() async {
+  await #expect(throws: URLError(.cannotConnectToHost)) {
+    try await makeClient(FailingTransport(error: URLError(.cannotConnectToHost))).checkAccess()
+  }
 }
 
 @Test func checkAccessListsOneKeyUnderThePrefix() async throws {

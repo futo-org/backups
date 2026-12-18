@@ -10,13 +10,28 @@ public struct S3Storage: Codable, Equatable, Hashable, Sendable {
   public var bucket: String
   public var prefix: String
   public var accessKeyId: String
+  public var insecureTls: Bool
 
-  public init(endpoint: URL, region: String = "", bucket: String, prefix: String = "", accessKeyId: String) {
+  public init(
+    endpoint: URL, region: String = "", bucket: String, prefix: String = "", accessKeyId: String,
+    insecureTls: Bool = false
+  ) {
     self.endpoint = endpoint
     self.region = region
     self.bucket = bucket
     self.prefix = prefix
     self.accessKeyId = accessKeyId
+    self.insecureTls = insecureTls
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    endpoint = try container.decode(URL.self, forKey: .endpoint)
+    region = try container.decode(String.self, forKey: .region)
+    bucket = try container.decode(String.self, forKey: .bucket)
+    prefix = try container.decode(String.self, forKey: .prefix)
+    accessKeyId = try container.decode(String.self, forKey: .accessKeyId)
+    insecureTls = try container.decodeIfPresent(Bool.self, forKey: .insecureTls) ?? false
   }
 
   public var signingRegion: String { region.isEmpty ? Self.defaultRegion : region }
@@ -50,7 +65,6 @@ public struct S3Storage: Codable, Equatable, Hashable, Sendable {
 
 public enum S3SettingsError: Error, Equatable, Sendable {
   case invalidEndpoint
-  case insecureEndpoint
   case missingBucket
   case missingAccessKeyId
   case missingSecretAccessKey
@@ -59,7 +73,6 @@ public enum S3SettingsError: Error, Equatable, Sendable {
   public var message: String {
     switch self {
     case .invalidEndpoint: "Enter the endpoint as a web address, such as https://s3.example.com."
-    case .insecureEndpoint: "The endpoint must use HTTPS."
     case .missingBucket: "Enter a bucket name."
     case .missingAccessKeyId: "Enter an access key ID."
     case .missingSecretAccessKey: "Enter a secret access key."
@@ -75,6 +88,7 @@ public struct S3StorageDraft: Equatable, Sendable {
   public var prefix = ""
   public var accessKeyId = ""
   public var secretAccessKey = ""
+  public var insecureTls = false
 
   public init() {}
 
@@ -84,6 +98,11 @@ public struct S3StorageDraft: Equatable, Sendable {
     bucket = storage.bucket
     prefix = storage.prefix
     accessKeyId = storage.accessKeyId
+    insecureTls = storage.insecureTls
+  }
+
+  public var usesPlainHttp: Bool {
+    endpoint.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("http://")
   }
 
   public func storage() throws(S3SettingsError) -> S3Storage {
@@ -97,7 +116,8 @@ public struct S3StorageDraft: Equatable, Sendable {
       region: region.trimmingCharacters(in: .whitespacesAndNewlines),
       bucket: bucket,
       prefix: try Self.canonicalPrefix(prefix),
-      accessKeyId: accessKeyId)
+      accessKeyId: accessKeyId,
+      insecureTls: insecureTls && endpoint.scheme == "https")
   }
 
   static func canonicalPrefix(_ input: String) throws(S3SettingsError) -> String {
@@ -116,8 +136,6 @@ public struct S3StorageDraft: Equatable, Sendable {
     return stored
   }
 
-  private static let loopbackHosts: Set<String> = ["localhost", "127.0.0.1"]
-
   static func normalizedEndpoint(_ input: String) throws(S3SettingsError) -> URL {
     var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
     while text.hasSuffix("/") {
@@ -132,7 +150,6 @@ public struct S3StorageDraft: Equatable, Sendable {
       components.path.isEmpty, components.query == nil, components.fragment == nil,
       components.user == nil, components.password == nil
     else { throw .invalidEndpoint }
-    guard scheme == "https" || loopbackHosts.contains(host) else { throw .insecureEndpoint }
     var normalized = URLComponents()
     normalized.scheme = scheme
     normalized.host = host

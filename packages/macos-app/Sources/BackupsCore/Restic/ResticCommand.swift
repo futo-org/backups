@@ -4,11 +4,13 @@ public struct S3Access: Sendable, Equatable {
   public var accessKeyId: String
   public var secretAccessKey: String
   public var region: String
+  public var insecureTls: Bool
 
-  public init(accessKeyId: String, secretAccessKey: String, region: String) {
+  public init(accessKeyId: String, secretAccessKey: String, region: String, insecureTls: Bool = false) {
     self.accessKeyId = accessKeyId
     self.secretAccessKey = secretAccessKey
     self.region = region
+    self.insecureTls = insecureTls
   }
 }
 
@@ -21,6 +23,11 @@ public enum ResticBackend: Sendable, Equatable {
     case .rest: "rest"
     case .s3: "s3"
     }
+  }
+
+  var skipsCertificateVerification: Bool {
+    guard case .s3(let access) = self else { return false }
+    return access.insecureTls
   }
 }
 
@@ -194,6 +201,9 @@ public enum ResticCommand {
       "--option", "\(context.backend.optionPrefix).connections=\(context.connections)",
       "--cache-dir", context.cacheDirectory.path,
     ]
+    if context.backend.skipsCertificateVerification {
+      arguments.append("--insecure-tls")
+    }
     if let uploadLimitKiB = context.uploadLimitKiB {
       arguments += ["--limit-upload", "\(uploadLimitKiB)"]
     }

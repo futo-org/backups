@@ -9,6 +9,9 @@ enum PreviewScene: String, CaseIterable {
   case s3FormEmpty = "s3-form-empty"
   case s3FormError = "s3-form-error"
   case s3FormChecked = "s3-form-checked"
+  case s3FormPlainHttp = "s3-form-plain-http"
+  case s3FormUnverifiedCertificate = "s3-form-unverified-certificate"
+  case s3FormCertificateError = "s3-form-certificate-error"
   case addDestination = "add-destination"
   case addFutoDestination = "add-futo-destination"
   case addingS3Failed = "adding-s3-failed"
@@ -84,6 +87,19 @@ enum PreviewScene: String, CaseIterable {
         defaults: defaults)
     case .s3FormChecked:
       return s3Form(S3StorageFormSeed(draft: PreviewFixture.draft, checked: true), defaults: defaults)
+    case .s3FormPlainHttp:
+      return s3Form(
+        S3StorageFormSeed(draft: PreviewFixture.localDraft(endpoint: "http://192.168.1.20:9000")), defaults: defaults)
+    case .s3FormUnverifiedCertificate:
+      var draft = PreviewFixture.localDraft(endpoint: "https://nas.local:9000")
+      draft.insecureTls = true
+      return s3Form(S3StorageFormSeed(draft: draft, checked: true), defaults: defaults)
+    case .s3FormCertificateError:
+      return s3Form(
+        S3StorageFormSeed(
+          draft: PreviewFixture.localDraft(endpoint: "https://nas.local:9000"),
+          error: ErrorMessage.text(for: S3Error.certificateNotVerified, server: "nas.local:9000")),
+        defaults: defaults)
     case .addDestination:
       var config = PreviewFixture.newConfig()
       config.recoveryKeyConfirmedAt = PreviewFixture.daysAgo(0)
@@ -280,6 +296,16 @@ enum PreviewFixture {
   static var draft: S3StorageDraft {
     var draft = S3StorageDraft(storage)
     draft.secretAccessKey = "K004xPq7mZ2vT9wLr3NcY8sB1dHfJ6gE"
+    return draft
+  }
+
+  static func localDraft(endpoint: String) -> S3StorageDraft {
+    var draft = S3StorageDraft()
+    draft.endpoint = endpoint
+    draft.bucket = "photos-backup"
+    draft.prefix = "futo-backups"
+    draft.accessKeyId = "minio-mac"
+    draft.secretAccessKey = "minio-secret-key"
     return draft
   }
 

@@ -10,6 +10,10 @@ import Testing
   ("https://minio.example.com:9000", "https://minio.example.com:9000"),
   ("http://localhost:9000", "http://localhost:9000"),
   ("http://127.0.0.1:9000/", "http://127.0.0.1:9000"),
+  ("http://s3.example.com", "http://s3.example.com"),
+  ("http://192.168.1.10:9000", "http://192.168.1.10:9000"),
+  ("HTTP://NAS.local:9000", "http://nas.local:9000"),
+  ("192.168.1.10:9000", "https://192.168.1.10:9000"),
 ])
 func endpointIsNormalised(input: String, expected: String) throws {
   #expect(try S3StorageDraft.normalizedEndpoint(input).absoluteString == expected)
@@ -21,8 +25,7 @@ func endpointIsNormalised(input: String, expected: String) throws {
   ("https://s3.example.com/bucket", .invalidEndpoint),
   ("https://s3.example.com?x=1", .invalidEndpoint),
   ("https://key:secret@s3.example.com", .invalidEndpoint),
-  ("http://s3.example.com", .insecureEndpoint),
-  ("http://192.168.1.10:9000", .insecureEndpoint),
+  ("http://s3.example.com/bucket", .invalidEndpoint),
 ])
 func endpointIsRejected(input: String, error: S3SettingsError) {
   #expect(throws: error) { try S3StorageDraft.normalizedEndpoint(input) }
@@ -63,6 +66,56 @@ func draftRejectsDotSegmentsInThePrefix(input: String) {
   draft.prefix = input
   #expect(throws: S3SettingsError.relativePrefix) { try draft.storage() }
   #expect(S3SettingsError.relativePrefix.message == "The folder cannot contain . or .. as a part of its path.")
+}
+
+@Test func draftKeepsSkippingCertificateVerificationThroughARoundTrip() throws {
+  var draft = S3StorageDraft(testS3Storage)
+  #expect(!draft.insecureTls)
+  draft.insecureTls = true
+  let storage = try draft.storage()
+  #expect(storage.insecureTls)
+  #expect(S3StorageDraft(storage).insecureTls)
+  #expect(try S3StorageDraft(storage).storage() == storage)
+  #expect(storage.destinationKey == testS3Storage.destinationKey)
+}
+
+@Test func plainHttpStorageNeverSkipsCertificateVerification() throws {
+  var draft = S3StorageDraft(testS3Storage)
+  draft.insecureTls = true
+  draft.endpoint = "http://192.168.1.10:9000"
+  #expect(try !draft.storage().insecureTls)
+}
+
+@Test(arguments: [
+  ("http://192.168.1.10:9000", true),
+  ("  HTTP://nas.local", true),
+  ("https://nas.local", false),
+  ("nas.local", false),
+  ("", false),
+])
+func draftKnowsWhenTheEndpointIsUnencrypted(endpoint: String, unencrypted: Bool) {
+  var draft = S3StorageDraft()
+  draft.endpoint = endpoint
+  #expect(draft.usesPlainHttp == unencrypted)
+}
+
+@Test func storageSavedBeforeCertificateSkippingStillLoads() throws {
+  let saved = Data(
+    #"{"endpoint":"https://s3.test","region":"eu-test-1","bucket":"bucket","prefix":"backups","accessKeyId":"AKIDTEST"}"#
+      .utf8)
+  let storage = try JSONDecoder().decode(S3Storage.self, from: saved)
+  #expect(storage == testS3Storage)
+  #expect(!storage.insecureTls)
+}
+
+@Test(arguments: [false, true])
+func storageKeepsCertificateSkippingWhenSaved(insecureTls: Bool) throws {
+  var storage = testS3Storage
+  storage.insecureTls = insecureTls
+  let encoded = try JSONEncoder().encode(storage)
+  let object = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+  #expect(object["insecureTls"] as? Bool == insecureTls)
+  #expect(try JSONDecoder().decode(S3Storage.self, from: encoded) == storage)
 }
 
 @Test func draftRequiresBucketAndAccessKeyId() {

@@ -27,7 +27,7 @@ public struct EngineEnvironment: Sendable {
   public var uploadTicks: @Sendable () -> AsyncStream<ContinuousClock.Instant>
   public var networkChanges: @Sendable () -> AsyncStream<Void>
   public var logUnreportedFailure: @Sendable (any Error) -> Void
-  public var s3Transport: any HTTPTransport
+  public var s3Transport: @Sendable (S3Storage) -> any HTTPTransport
   public var s3PageSize: Int?
   public var newRepositoryId: @Sendable () -> String
 
@@ -59,7 +59,7 @@ public struct EngineEnvironment: Sendable {
     },
     networkChanges: @escaping @Sendable () -> AsyncStream<Void> = { NetworkChanges.live() },
     logUnreportedFailure: @escaping @Sendable (any Error) -> Void = EngineDiagnostics.logUnreportedFailure,
-    s3Transport: any HTTPTransport = S3Client.liveTransport(),
+    s3Transport: @escaping @Sendable (S3Storage) -> any HTTPTransport = { S3Client.liveTransport(for: $0) },
     s3PageSize: Int? = nil,
     newRepositoryId: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }
   ) {

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 
 public enum S3Error: Error, Equatable, Sendable {
   case accessDenied
@@ -8,6 +9,7 @@ public enum S3Error: Error, Equatable, Sendable {
   case http(status: Int, code: String?)
   case invalidResponse
   case notDeleted(key: String, code: String)
+  case certificateNotVerified
 }
 
 extension S3Error: LocalizedError {
@@ -22,6 +24,8 @@ extension S3Error: LocalizedError {
     case .invalidResponse: "FUTO Backups could not read the response from the storage."
     case .notDeleted(let key, let code) where code.isEmpty: "The storage did not delete \(key)."
     case .notDeleted(let key, let code): "The storage did not delete \(key) (\(code))."
+    case .certificateNotVerified:
+      "The storage's certificate could not be verified. If it is self-signed, turn on Don't verify the certificate."
     }
   }
 }
@@ -57,8 +61,10 @@ public struct S3ListPage: Equatable, Sendable {
 public struct S3Client: Sendable {
   static let deleteBatchSize = 1000
 
-  public static func liveTransport() -> URLSessionTransport {
-    URLSessionTransport(cachePolicy: .reloadIgnoringLocalCacheData)
+  public static func liveTransport(for storage: S3Storage) -> URLSessionTransport {
+    URLSessionTransport(
+      session: storage.insecureTls ? S3UnverifiedTrust.session(for: storage.endpoint) : .shared,
+      cachePolicy: .reloadIgnoringLocalCacheData)
   }
 
   public let storage: S3Storage
@@ -204,7 +210,20 @@ public struct S3Client: Sendable {
     let request = S3Signer.signed(
       HTTPRequest(method: method, url: url, headers: headers, body: body), credentials: credentials,
       region: storage.signingRegion, date: now())
-    return try await transport.send(request)
+    do {
+      return try await transport.send(request)
+    } catch  where !storage.insecureTls && Self.isCertificateFailure(error) {
+      throw S3Error.certificateNotVerified
+    }
+  }
+
+  private static let certificateFailures: Set<URLError.Code> = [
+    .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateHasBadDate,
+    .serverCertificateNotYetValid, .secureConnectionFailed,
+  ]
+
+  static func isCertificateFailure(_ error: any Error) -> Bool {
+    urlErrorCode(in: error).map(certificateFailures.contains) == true
   }
 
   private static let regionErrorCodes: Set<String> = [
@@ -235,6 +254,45 @@ public struct S3Client: Sendable {
       .replacingOccurrences(of: ">", with: "&gt;")
       .replacingOccurrences(of: "\"", with: "&quot;")
       .replacingOccurrences(of: "'", with: "&apos;")
+  }
+}
+
+final class S3UnverifiedTrust: NSObject, URLSessionDelegate, Sendable {
+  private static let sessions = Mutex<[String: URLSession]>([:])
+
+  let host: String
+  let port: Int
+
+  init(endpoint: URL) {
+    host = endpoint.host()?.lowercased() ?? ""
+    port = endpoint.port ?? 443
+  }
+
+  static func session(for endpoint: URL) -> URLSession {
+    let trust = S3UnverifiedTrust(endpoint: endpoint)
+    return sessions.withLock { sessions in
+      let key = "\(trust.host):\(trust.port)"
+      if let session = sessions[key] {
+        return session
+      }
+      let session = URLSession(configuration: .ephemeral, delegate: trust, delegateQueue: nil)
+      sessions[key] = session
+      return session
+    }
+  }
+
+  func trusts(_ space: URLProtectionSpace) -> Bool {
+    space.authenticationMethod == NSURLAuthenticationMethodServerTrust && space.host.lowercased() == host
+      && space.port == port
+  }
+
+  func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge) async
+    -> (URLSession.AuthChallengeDisposition, URLCredential?)
+  {
+    guard trusts(challenge.protectionSpace), let trust = challenge.protectionSpace.serverTrust else {
+      return (.performDefaultHandling, nil)
+    }
+    return (.useCredential, URLCredential(trust: trust))
   }
 }
 

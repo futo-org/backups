@@ -29,7 +29,7 @@ public protocol HTTPTransport: Sendable {
 }
 
 public struct URLSessionTransport: HTTPTransport {
-  private let session: URLSession
+  let session: URLSession
   private let timeout: TimeInterval
   let cachePolicy: URLRequest.CachePolicy
 

@@ -895,7 +895,7 @@ func makeFixture(
     cloudOnlyScanPriority: .medium,
     uploadTicks: uploadTicks,
     networkChanges: networkChanges,
-    s3Transport: s3,
+    s3Transport: { _ in s3 },
     newRepositoryId: { "s3-new-repo" })
   return EngineFixture(
     environment: environment, api: api, restic: restic, proxy: proxy, secrets: secrets,
