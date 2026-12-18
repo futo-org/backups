@@ -6,6 +6,7 @@ using FutoBackups.Core.Engine;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.S3;
 using FutoBackups.Core.State;
+using FutoBackups.Core.Strings;
 using FutoBackups.ResticWrapper;
 using FutoBackups.YuccaApi;
 
@@ -61,8 +62,10 @@ public sealed class S3CompatibilityTests : IDisposable
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
+    private static HttpClient HttpFor(S3CompatTarget target) => target.InsecureTls ? S3Http.Unverified : Http;
+
     private static S3Storage Storage(S3CompatTarget target, string bucket, string prefix = "nested/backups") =>
-        S3Storage.Create(target.Endpoint, target.Region ?? string.Empty, bucket, prefix, target.AccessKeyId);
+        S3Storage.Create(target.Endpoint, target.Region ?? string.Empty, bucket, prefix, target.AccessKeyId, target.InsecureTls);
 
     private static AppConfig Config(S3Storage storage, string? repositoryId = null) =>
         (AppConfig.Defaults("compat-pc", Path.GetTempPath()) with { S3 = storage, S3Repository = new DestinationState(repositoryId) }).For(BackupDestination.S3);
@@ -92,7 +95,7 @@ public sealed class S3CompatibilityTests : IDisposable
         () => DateTimeOffset.UtcNow)
         {
             WatchNetworkChanges = _ => new NoWatch(),
-            MakeS3 = (storage, secret) => new S3Client(storage, secret, Http, () => DateTimeOffset.UtcNow, PageSize),
+            MakeS3 = (storage, secret) => new S3Client(storage, secret, S3Http.For(storage, Http), () => DateTimeOffset.UtcNow, PageSize),
             TimeZone = TimeZoneInfo.Utc,
         })
         {
@@ -119,7 +122,7 @@ public sealed class S3CompatibilityTests : IDisposable
     public async Task TheSettingsCheckTellsWorkingRejectedAndMissingBucketsApart(string name)
     {
         var target = Target(name);
-        await using var bucket = await S3CompatBucket.CreateAsync(target, Http, Cancellation);
+        await using var bucket = await S3CompatBucket.CreateAsync(target, HttpFor(target), Cancellation);
         var engine = Engine(target);
         var storage = Storage(target, bucket.Name);
 
@@ -133,12 +136,28 @@ public sealed class S3CompatibilityTests : IDisposable
 
     [Theory]
     [MemberData(nameof(Targets))]
+    public async Task TheSettingsCheckExplainsACertificateItCannotVerify(string name)
+    {
+        var target = Target(name);
+        Assert.SkipUnless(target.InsecureTls, "Only a target with insecureTls serves a certificate the check cannot verify.");
+        await using var bucket = await S3CompatBucket.CreateAsync(target, HttpFor(target), Cancellation);
+        var engine = Engine(target);
+        var storage = Storage(target, bucket.Name);
+
+        await engine.CheckS3Async(storage, target.SecretAccessKey, Cancellation);
+        var refused = await Assert.ThrowsAsync<HttpRequestException>(() => engine.CheckS3Async(storage with { InsecureTls = false }, target.SecretAccessKey, Cancellation));
+
+        Assert.Equal(Text.S3CertificateUnverified, ErrorMessage.S3CheckText(refused, storage.HostDisplayName));
+    }
+
+    [Theory]
+    [MemberData(nameof(Targets))]
     public async Task ListingFindsEveryRepositoryAcrossPagesAndOffersOnlyWindowsOnes(string name)
     {
         var target = Target(name);
-        await using var bucket = await S3CompatBucket.CreateAsync(target, Http, Cancellation);
+        await using var bucket = await S3CompatBucket.CreateAsync(target, HttpFor(target), Cancellation);
         var storage = Storage(target, bucket.Name);
-        var client = new S3Client(storage, target.SecretAccessKey, Http, () => DateTimeOffset.UtcNow, PageSize);
+        var client = new S3Client(storage, target.SecretAccessKey, S3Http.For(storage, Http), () => DateTimeOffset.UtcNow, PageSize);
         foreach (var (id, host) in new[] { ("desk", "Desk PC"), ("laptop", "compat-pc"), ("tower", "Tower") })
         {
             await client.WriteMetadataAsync(id, host, YuccaClient.ConnectionType, Cancellation);
@@ -167,7 +186,7 @@ public sealed class S3CompatibilityTests : IDisposable
     public async Task RenamingKeepsMetadataAnotherClientWrote(string name)
     {
         var target = Target(name);
-        await using var bucket = await S3CompatBucket.CreateAsync(target, Http, Cancellation);
+        await using var bucket = await S3CompatBucket.CreateAsync(target, HttpFor(target), Cancellation);
         var storage = Storage(target, bucket.Name);
         await bucket.PutAsync(storage.MetadataKey("shared"), """{"name":"Old","connectionType":"windows","addedByAnotherClient":true,"nested":{"a":1}}""", Cancellation);
 
@@ -185,7 +204,7 @@ public sealed class S3CompatibilityTests : IDisposable
     public async Task DeletingABackupRemovesEveryPageOfItAndLeavesItsNeighbours(string name)
     {
         var target = Target(name);
-        await using var bucket = await S3CompatBucket.CreateAsync(target, Http, Cancellation);
+        await using var bucket = await S3CompatBucket.CreateAsync(target, HttpFor(target), Cancellation);
         var storage = Storage(target, bucket.Name);
         var doomed = Enumerable.Range(0, 7).Select(index => $"{storage.RepositoryPrefix("doomed")}data/{index:00}").Append(storage.MetadataKey("doomed")).ToList();
         foreach (var key in doomed.Append(storage.RepositoryPrefix("doomed-x") + "config").Append(storage.ListPrefix + "doomed.txt"))
@@ -205,9 +224,9 @@ public sealed class S3CompatibilityTests : IDisposable
     public async Task RepositoriesCanLiveAtTheBucketRoot(string name)
     {
         var target = Target(name);
-        await using var bucket = await S3CompatBucket.CreateAsync(target, Http, Cancellation);
+        await using var bucket = await S3CompatBucket.CreateAsync(target, HttpFor(target), Cancellation);
         var storage = Storage(target, bucket.Name, string.Empty);
-        var client = new S3Client(storage, target.SecretAccessKey, Http, () => DateTimeOffset.UtcNow, PageSize);
+        var client = new S3Client(storage, target.SecretAccessKey, S3Http.For(storage, Http), () => DateTimeOffset.UtcNow, PageSize);
         await client.WriteMetadataAsync("root-pc", "compat-pc", YuccaClient.ConnectionType, Cancellation);
         await bucket.PutAsync(storage.MetadataKey("root-mac"), """{"name":"MacBook","connectionType":"macos"}""", Cancellation);
         await bucket.PutAsync("readme.txt", "x", Cancellation);
@@ -230,7 +249,7 @@ public sealed class S3CompatibilityTests : IDisposable
         var target = Target(name);
         var executable = ResticExecutable();
         Assert.SkipWhen(executable is null, "Build the test project on Windows, or put restic on PATH elsewhere, to run restic against the bucket.");
-        await using var bucket = await S3CompatBucket.CreateAsync(target, Http, Cancellation);
+        await using var bucket = await S3CompatBucket.CreateAsync(target, HttpFor(target), Cancellation);
         var storage = Storage(target, bucket.Name);
         var engine = Engine(target, new ResticRunner(executable!));
         var source = Path.Combine(root, "Source Folder");
@@ -267,7 +286,7 @@ public sealed class S3CompatibilityTests : IDisposable
         var target = Target(name);
         var executable = ResticExecutable();
         Assert.SkipWhen(executable is null, "Build the test project on Windows, or put restic on PATH elsewhere, to run restic against the bucket.");
-        await using var bucket = await S3CompatBucket.CreateAsync(target, Http, Cancellation);
+        await using var bucket = await S3CompatBucket.CreateAsync(target, HttpFor(target), Cancellation);
         var storage = Storage(target, bucket.Name);
         var api = new FakeApi();
         var proxy = new FakeProxy();
@@ -314,7 +333,7 @@ public sealed class S3CompatibilityTests : IDisposable
         var target = Target(name);
         var executable = ResticExecutable();
         Assert.SkipWhen(executable is null, "Build the test project on Windows, or put restic on PATH elsewhere, to run restic against the bucket.");
-        await using var bucket = await S3CompatBucket.CreateAsync(target, Http, Cancellation);
+        await using var bucket = await S3CompatBucket.CreateAsync(target, HttpFor(target), Cancellation);
         var storage = Storage(target, bucket.Name);
         var api = new FakeApi();
         var proxy = new FakeProxy();

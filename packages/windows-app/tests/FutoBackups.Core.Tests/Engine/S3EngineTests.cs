@@ -71,6 +71,19 @@ public class S3EngineTests
     }
 
     [Fact]
+    public async Task EveryResticCommandSkipsCertificateVerificationOnlyWhenTheStorageAsks()
+    {
+        var verifying = S3Fixture();
+        var unverified = S3Fixture();
+
+        await verifying.Engine.BackupAsync(EngineFixture.S3Config, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
+        await unverified.Engine.BackupAsync(EngineFixture.S3Config with { S3 = EngineFixture.S3Storage with { InsecureTls = true } }, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.All(verifying.Restic.Invocations, invocation => Assert.DoesNotContain("--insecure-tls", invocation.Arguments));
+        Assert.Equal(["unlock", "backup", "forget"], unverified.Restic.Invocations.Where(invocation => invocation.Arguments.Contains("--insecure-tls")).Select(invocation => invocation.Arguments[0]));
+    }
+
+    [Fact]
     public async Task ChosenUploadConnectionsApplyToS3()
     {
         var fixture = S3Fixture();

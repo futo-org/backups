@@ -16,6 +16,9 @@ public class S3StorageTests
     [InlineData("https://s3.eu-central-003.backblazeb2.com", "https://s3.eu-central-003.backblazeb2.com")]
     [InlineData("http://localhost:9000", "http://localhost:9000")]
     [InlineData("http://127.0.0.1:9000/", "http://127.0.0.1:9000")]
+    [InlineData("http://s3.example.com", "http://s3.example.com")]
+    [InlineData("HTTP://192.168.1.10:9000/", "http://192.168.1.10:9000")]
+    [InlineData("nas.local:9000", "https://nas.local:9000")]
     public void TheEndpointIsNormalised(string entered, string expected) =>
         Assert.Equal(expected, S3Storage.Create(entered, "", "bucket", "", "key").Endpoint);
 
@@ -24,9 +27,61 @@ public class S3StorageTests
     [InlineData("https://s3.example.com/path", S3SettingsProblem.EndpointInvalid)]
     [InlineData("https://s3.example.com?x=1", S3SettingsProblem.EndpointInvalid)]
     [InlineData("ftp://s3.example.com", S3SettingsProblem.EndpointInvalid)]
-    [InlineData("http://s3.example.com", S3SettingsProblem.EndpointInsecure)]
+    [InlineData("http://s3.example.com#top", S3SettingsProblem.EndpointInvalid)]
+    [InlineData("http://user:pass@s3.example.com", S3SettingsProblem.EndpointInvalid)]
     public void AnUnusableEndpointIsRefused(string endpoint, S3SettingsProblem problem) =>
         Assert.Equal(problem, Assert.Throws<S3SettingsException>(() => S3Storage.Create(endpoint, "", "bucket", "", "key")).Problem);
+
+    [Theory]
+    [InlineData("http://s3.example.com", true)]
+    [InlineData(" HTTP://nas.local:9000", true)]
+    [InlineData("https://s3.example.com", false)]
+    [InlineData("s3.example.com", false)]
+    [InlineData("", false)]
+    public void AnEndpointTypedWithHttpIsPlainHttp(string endpoint, bool expected) => Assert.Equal(expected, S3Storage.IsPlainHttp(endpoint));
+
+    [Theory]
+    [InlineData("https://nas.local:9000", true, true)]
+    [InlineData("nas.local:9000", true, true)]
+    [InlineData("https://nas.local:9000", false, false)]
+    [InlineData("http://nas.local:9000", true, false)]
+    public void CertificateVerificationCanBeSkippedOnlyOverHttps(string endpoint, bool asked, bool expected) =>
+        Assert.Equal(expected, S3Storage.Create(endpoint, "", "bucket", "", "key", asked).InsecureTls);
+
+    [Fact]
+    public void TheFormDraftKeepsTheCertificateChoice()
+    {
+        var storage = Storage with { InsecureTls = true };
+
+        var draft = S3StorageDraft.From(storage) with { SecretAccessKey = "secret" };
+
+        Assert.True(draft.InsecureTls);
+        Assert.Equal(storage, draft.Storage());
+        Assert.False(S3StorageDraft.From(Storage).Storage().InsecureTls);
+    }
+
+    [Fact]
+    public void AStorageSavedBeforeTheCertificateChoiceLoadsVerifyingAndSavesUnchanged()
+    {
+        const string Saved = """{"endpoint":"https://s3.example.com","region":"","bucket":"bucket","prefix":"backups","accessKeyId":"key"}""";
+
+        var storage = JsonSerializer.Deserialize<S3Storage>(Saved, ConfigStore.JsonOptions)!;
+        using var resaved = JsonDocument.Parse(JsonSerializer.Serialize(storage, ConfigStore.JsonOptions));
+
+        Assert.False(storage.InsecureTls);
+        Assert.Equal(EngineFixture.S3Storage with { Region = "", AccessKeyId = "key" }, storage);
+        Assert.Equal(["accessKeyId", "bucket", "endpoint", "prefix", "region"], resaved.RootElement.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void SkippingCertificateVerificationIsSavedAndLoadsBack()
+    {
+        var json = JsonSerializer.Serialize(Storage with { InsecureTls = true }, ConfigStore.JsonOptions);
+
+        using var saved = JsonDocument.Parse(json);
+        Assert.True(saved.RootElement.GetProperty("insecureTls").GetBoolean());
+        Assert.True(JsonSerializer.Deserialize<S3Storage>(json, ConfigStore.JsonOptions)!.InsecureTls);
+    }
 
     [Fact]
     public void BucketAndAccessKeyAreRequiredAndTheFolderLosesItsSlashes()
@@ -134,6 +189,22 @@ public class S3StorageTests
         Assert.Contains("s3.connections=5", invocation.Arguments);
         Assert.DoesNotContain(invocation.Arguments, argument => argument.StartsWith("rest.", StringComparison.Ordinal) || argument.Contains("secret", StringComparison.Ordinal));
         Assert.Equal("512", invocation.Arguments[invocation.Arguments.ToList().IndexOf("--limit-upload") + 1]);
+        Assert.DoesNotContain("--insecure-tls", invocation.Arguments);
+    }
+
+    [Fact]
+    public void AnS3ContextThatSkipsCertificateVerificationPassesInsecureTlsToEveryCommand()
+    {
+        var context = new ResticContext(Storage.ResticRepository("repo-1"), "password", "cache", 5) { S3 = new ResticS3Access("AKIDEXAMPLE", "secret", "eu-central-1", InsecureTls: true) };
+
+        var invocations = new[]
+        {
+            ResticCommand.Initialize(context), ResticCommand.Unlock(context), ResticCommand.Snapshots(context), ResticCommand.Stats(context),
+            ResticCommand.Backup(context, [@"C:\Data"], [], "pc"), ResticCommand.Restore(context, "abc", @"C:\Restore"), ResticCommand.Ls(context, "abc", "/"),
+            ResticCommand.CatConfig(context), ResticCommand.KeyList(context), ResticCommand.KeyAdd(context, "new"), ResticCommand.KeyRemove(context, "id"),
+        };
+
+        Assert.All(invocations, invocation => Assert.Single(invocation.Arguments, argument => argument == "--insecure-tls"));
     }
 
     [Fact]

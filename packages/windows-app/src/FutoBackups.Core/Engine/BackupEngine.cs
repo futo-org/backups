@@ -957,7 +957,7 @@ public sealed partial class BackupEngine : IBackupEngine
 
     private async Task<Session> StartS3SessionAsync(AppConfig config, S3Storage s3, string repositoryId, string masterKey)
     {
-        var access = new ResticS3Access(s3.AccessKeyId, S3Secret(), s3.SigningRegion);
+        var access = new ResticS3Access(s3.AccessKeyId, S3Secret(), s3.SigningRegion, s3.InsecureTls);
         var isFutoRestic = await IsFutoResticAsync();
         var context = new ResticContext(
             s3.ResticRepository(repositoryId),

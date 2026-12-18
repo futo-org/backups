@@ -29,7 +29,6 @@ public sealed record DestinationState(
 public enum S3SettingsProblem
 {
     EndpointInvalid,
-    EndpointInsecure,
     BucketMissing,
     AccessKeyMissing,
     SecretMissing,
@@ -39,7 +38,6 @@ public enum S3SettingsProblem
 public sealed class S3SettingsException(S3SettingsProblem problem) : Exception(problem switch
 {
     S3SettingsProblem.EndpointInvalid => Text.S3EndpointInvalid,
-    S3SettingsProblem.EndpointInsecure => Text.S3EndpointInsecure,
     S3SettingsProblem.BucketMissing => Text.S3BucketRequired,
     S3SettingsProblem.AccessKeyMissing => Text.S3AccessKeyRequired,
     S3SettingsProblem.FolderDotSegment => Text.S3FolderDotSegment,
@@ -54,7 +52,8 @@ public sealed record S3Storage(
     [property: JsonPropertyName("region")] string Region,
     [property: JsonPropertyName("bucket")] string Bucket,
     string Prefix,
-    [property: JsonPropertyName("accessKeyId")] string AccessKeyId)
+    [property: JsonPropertyName("accessKeyId")] string AccessKeyId,
+    [property: JsonPropertyName("insecureTls"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool InsecureTls = false)
 {
     [JsonPropertyName("prefix")]
     public string Prefix { get; init => field = CleanedPrefix(value); } = CleanedPrefix(Prefix);
@@ -97,7 +96,9 @@ public sealed record S3Storage(
         return $"s3:{Endpoint}/{string.Join('/', segments.Select(Uri.EscapeDataString))}";
     }
 
-    public static S3Storage Create(string endpoint, string region, string bucket, string prefix, string accessKeyId)
+    public static bool IsPlainHttp(string endpoint) => endpoint.TrimStart().StartsWith("http://", StringComparison.OrdinalIgnoreCase);
+
+    public static S3Storage Create(string endpoint, string region, string bucket, string prefix, string accessKeyId, bool insecureTls = false)
     {
         var normalisedEndpoint = NormalisedEndpoint(endpoint);
         var trimmedBucket = bucket.Trim();
@@ -106,7 +107,8 @@ public sealed record S3Storage(
         if (trimmedKey.Length == 0) throw new S3SettingsException(S3SettingsProblem.AccessKeyMissing);
         var segments = prefix.Trim().Trim('/').Trim().Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (segments.Any(segment => segment is "." or "..")) throw new S3SettingsException(S3SettingsProblem.FolderDotSegment);
-        return new S3Storage(normalisedEndpoint, region.Trim(), trimmedBucket, string.Join('/', segments), trimmedKey);
+        var skipsCertificateCheck = insecureTls && normalisedEndpoint.StartsWith("https://", StringComparison.Ordinal);
+        return new S3Storage(normalisedEndpoint, region.Trim(), trimmedBucket, string.Join('/', segments), trimmedKey, skipsCertificateCheck);
     }
 
     private static string CleanedPrefix(string prefix)
@@ -149,11 +151,8 @@ public sealed record S3Storage(
         }
 
         var host = url.Host.ToLowerInvariant();
-        if (url.Scheme != "https" && !IsLoopback(host)) throw new S3SettingsException(S3SettingsProblem.EndpointInsecure);
         return url.IsDefaultPort ? $"{url.Scheme}://{host}" : $"{url.Scheme}://{host}:{url.Port}";
     }
-
-    private static bool IsLoopback(string host) => host is "localhost" or "127.0.0.1";
 }
 
 public sealed record S3StorageDraft(
@@ -162,13 +161,14 @@ public sealed record S3StorageDraft(
     string Bucket = "",
     string Prefix = "",
     string AccessKeyId = "",
-    string SecretAccessKey = "")
+    string SecretAccessKey = "",
+    bool InsecureTls = false)
 {
     public static S3StorageDraft From(S3Storage? storage) => storage is null
         ? new S3StorageDraft()
-        : new S3StorageDraft(storage.Endpoint, storage.Region, storage.Bucket, storage.Prefix, storage.AccessKeyId);
+        : new S3StorageDraft(storage.Endpoint, storage.Region, storage.Bucket, storage.Prefix, storage.AccessKeyId, InsecureTls: storage.InsecureTls);
 
-    public S3Storage Storage() => S3Storage.Create(Endpoint, Region, Bucket, Prefix, AccessKeyId);
+    public S3Storage Storage() => S3Storage.Create(Endpoint, Region, Bucket, Prefix, AccessKeyId, InsecureTls);
 
     public string Secret(string? stored) => S3Storage.Secret(SecretAccessKey, stored);
 }

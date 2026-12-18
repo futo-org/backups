@@ -5,7 +5,7 @@ using FutoBackups.Core.S3;
 
 namespace FutoBackups.Core.Tests.S3;
 
-public sealed record S3CompatTarget(string Name, string Endpoint, string? Region, string AccessKeyId, string SecretAccessKey)
+public sealed record S3CompatTarget(string Name, string Endpoint, string? Region, string AccessKeyId, string SecretAccessKey, bool InsecureTls = false)
 {
     public const string Variable = "S3_COMPAT_TARGETS";
 

@@ -1,5 +1,8 @@
 using System.ComponentModel;
+using System.Net.Sockets;
+using System.Security.Authentication;
 
+using FutoBackups.Core.S3;
 using FutoBackups.YuccaApi;
 
 namespace FutoBackups.Core.Tests;
@@ -45,6 +48,17 @@ public class ErrorMessageTests
         Assert.Equal("This PC's disk is full. Free up some space, then try again.", ErrorMessage.Text(new IOException("disk full", unchecked((int)0x80070070)), Server));
         Assert.EndsWith("Details: Access to the path is denied.", ErrorMessage.Text(new UnauthorizedAccessException("Access to the path is denied."), Server));
         Assert.StartsWith("FUTO Backups could not use a file or folder on this PC.", ErrorMessage.Text(new Win32Exception(2), Server));
+    }
+
+    [Fact]
+    public void AnS3CheckFailingCertificateVerificationPointsToTheToggle()
+    {
+        var unverified = new HttpRequestException("The SSL connection could not be established.", new AuthenticationException("The remote certificate is invalid."));
+
+        Assert.Equal("The storage's certificate could not be verified. If it is self-signed, turn on Don't verify the certificate.", ErrorMessage.S3CheckText(unverified, Server));
+        Assert.Equal(ConnectionFailure.Insecure.Message(Server), ErrorMessage.Text(unverified, Server));
+        Assert.Equal("The storage did not accept the access key. Check the access key ID and secret access key.", ErrorMessage.S3CheckText(new S3Exception(S3Error.AccessDenied, 403), Server));
+        Assert.Equal(ConnectionFailure.Unreachable.Message(Server), ErrorMessage.S3CheckText(new HttpRequestException(HttpRequestError.ConnectionError, "refused", new SocketException(10061)), Server));
     }
 
     private static YuccaApiException ApiError(int status) => new("error", status, null, new Dictionary<string, IEnumerable<string>>(), null);

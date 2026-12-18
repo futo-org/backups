@@ -8,13 +8,28 @@
     xmlns:vm="using:FutoBackups.ViewModels"
     IsTabStop="False">
     <StackPanel Spacing="12">
-        <TextBox
-            Header="{x:Bind s:Text.S3Endpoint}"
-            PlaceholderText="{x:Bind vm:S3StorageFormViewModel.EndpointPlaceholder}"
-            InputScope="Url"
-            IsSpellCheckEnabled="False"
-            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-            Text="{x:Bind ViewModel.Endpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        <StackPanel Spacing="6">
+            <TextBox
+                Header="{x:Bind s:Text.S3Endpoint}"
+                PlaceholderText="{x:Bind vm:S3StorageFormViewModel.EndpointPlaceholder}"
+                InputScope="Url"
+                IsSpellCheckEnabled="False"
+                IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                Text="{x:Bind ViewModel.Endpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <Grid ColumnSpacing="8" Visibility="{x:Bind ViewModel.UsesHttp, Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon Glyph="{x:Bind i:Icons.Warning}" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                <TextBlock
+                    Grid.Column="1"
+                    Text="{x:Bind s:Text.S3EndpointUnencrypted}"
+                    Style="{StaticResource SecondaryTextStyle}"
+                    TextWrapping="Wrap"
+                    AutomationProperties.LiveSetting="Polite" />
+            </Grid>
+        </StackPanel>
         <TextBox
             Header="{x:Bind s:Text.S3Region}"
             PlaceholderText="{x:Bind vm:S3StorageFormViewModel.RegionPlaceholder}"
@@ -42,6 +57,14 @@
             PlaceholderText="{x:Bind ViewModel.SecretPlaceholder, Mode=OneWay}"
             IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
             Password="{x:Bind ViewModel.SecretAccessKey, Mode=TwoWay}" />
+        <StackPanel Visibility="{x:Bind ViewModel.OffersInsecureTls, Mode=OneWay}">
+            <CheckBox
+                Content="{x:Bind s:Text.S3InsecureTls}"
+                AutomationProperties.HelpText="{x:Bind s:Text.S3InsecureTlsCaption}"
+                IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                IsChecked="{x:Bind ViewModel.InsecureTls, Mode=TwoWay}" />
+            <TextBlock Text="{x:Bind s:Text.S3InsecureTlsCaption}" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" Margin="28,0,0,0" />
+        </StackPanel>
 
         <Grid MinHeight="24">
             <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}">

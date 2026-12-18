@@ -33,7 +33,7 @@ public sealed partial class AppModel
         }
         catch (Exception error)
         {
-            return ErrorMessage.Text(error, storage.HostDisplayName) ?? error.Message;
+            return ErrorMessage.S3CheckText(error, storage.HostDisplayName);
         }
     }
 

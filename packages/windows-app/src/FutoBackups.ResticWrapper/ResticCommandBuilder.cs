@@ -30,6 +30,8 @@ public abstract class ResticCommandBuilder<TSelf>(params string[] command) where
 
     public TSelf NoLock() => Flag("--no-lock");
 
+    public TSelf InsecureTls() => Flag("--insecure-tls");
+
     public TSelf LimitUpload(int? kibibytesPerSecond) => Flag("--limit-upload", kibibytesPerSecond);
 
     public TSelf AwsCredentials(string accessKeyId, string secretAccessKey, string region) =>

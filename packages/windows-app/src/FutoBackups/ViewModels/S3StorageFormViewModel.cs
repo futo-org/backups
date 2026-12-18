@@ -12,7 +12,7 @@ namespace FutoBackups.ViewModels;
 public sealed partial class S3StorageFormViewModel : ObservableObject
 {
     private static readonly string[] DerivedProperties =
-        [nameof(IsChecked), nameof(ShowsCheck), nameof(ShowsConfirm), nameof(ShowsReachable), nameof(HasError), nameof(IsIdle), nameof(IsBusy), nameof(Error)];
+        [nameof(IsChecked), nameof(ShowsCheck), nameof(ShowsConfirm), nameof(ShowsReachable), nameof(HasError), nameof(IsIdle), nameof(IsBusy), nameof(Error), nameof(UsesHttp), nameof(OffersInsecureTls)];
 
     private readonly AppModel model;
     private readonly Action cancel;
@@ -70,6 +70,16 @@ public sealed partial class S3StorageFormViewModel : ObservableObject
         set => Edit(ref field, value);
     } = string.Empty;
 
+    public bool InsecureTls
+    {
+        get;
+        set => Edit(ref field, value);
+    }
+
+    public bool UsesHttp => S3Storage.IsPlainHttp(Endpoint);
+
+    public bool OffersInsecureTls => !UsesHttp;
+
     [ObservableProperty]
     public partial string SecretPlaceholder { get; private set; } = string.Empty;
 
@@ -93,7 +103,7 @@ public sealed partial class S3StorageFormViewModel : ObservableObject
 
     public static string RegionPlaceholder => S3Storage.DefaultRegion;
 
-    private S3StorageDraft Draft => new(Endpoint, Region, Bucket, Prefix, AccessKeyId, SecretAccessKey);
+    private S3StorageDraft Draft => new(Endpoint, Region, Bucket, Prefix, AccessKeyId, SecretAccessKey, InsecureTls);
 
     public void Load()
     {
@@ -105,6 +115,7 @@ public sealed partial class S3StorageFormViewModel : ObservableObject
         Prefix = draft.Prefix;
         AccessKeyId = draft.AccessKeyId;
         SecretAccessKey = string.Empty;
+        InsecureTls = draft.InsecureTls;
         loading = false;
         SecretPlaceholder = model.Config.S3 is not null && model.HasSavedS3Secret ? Text.S3SecretUnchanged : string.Empty;
         checkedDraft = null;
@@ -149,7 +160,7 @@ public sealed partial class S3StorageFormViewModel : ObservableObject
     [RelayCommand]
     private void Cancel() => cancel();
 
-    private void Edit(ref string field, string value, [CallerMemberName] string? propertyName = null)
+    private void Edit<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
     {
         if (!SetProperty(ref field, value, propertyName) || loading) return;
         checkedDraft = null;

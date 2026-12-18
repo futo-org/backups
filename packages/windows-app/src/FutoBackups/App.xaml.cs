@@ -136,7 +136,7 @@ public partial class App : Application
             {
                 AppVersion = platform.AppVersion,
                 CloudOnlyScanner = new PlaceholderScanner(),
-                MakeS3 = (storage, secret) => new S3Client(storage, secret, http, () => DateTimeOffset.UtcNow),
+                MakeS3 = (storage, secret) => new S3Client(storage, secret, S3Http.For(storage, http), () => DateTimeOffset.UtcNow),
             });
         }
         else

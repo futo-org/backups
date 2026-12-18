@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Security.Authentication;
 
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
@@ -2059,8 +2060,41 @@ public class AppModelTests
         var model = await world.SignedInAsync();
 
         Assert.Equal(Text.S3SecretRequired, await model.CheckS3StorageAsync(Draft(EngineFixture.S3Storage, "")));
-        Assert.Equal(Text.S3EndpointInsecure, await model.CheckS3StorageAsync(Draft(EngineFixture.S3Storage with { Endpoint = "http://s3.example.com" }, "secret")));
         Assert.Empty(world.Engine.S3Checks);
+    }
+
+    [Fact]
+    public async Task APlainHttpEndpointOnAnyHostIsChecked()
+    {
+        var world = new World();
+        var model = await world.SignedInAsync();
+
+        Assert.Null(await model.CheckS3StorageAsync(Draft(EngineFixture.S3Storage with { Endpoint = "http://192.168.1.10:9000" }, "secret")));
+
+        Assert.Equal("http://192.168.1.10:9000", Assert.Single(world.Engine.S3Checks).Storage.Endpoint);
+    }
+
+    [Fact]
+    public async Task ACertificateThatFailsVerificationPointsToTheToggle()
+    {
+        var world = new World();
+        world.Engine.CheckS3 = () => Task.FromException(new HttpRequestException("The SSL connection could not be established.", new AuthenticationException("The remote certificate is invalid.")));
+        var model = await world.SignedInAsync();
+
+        var error = await model.CheckS3StorageAsync(Draft(EngineFixture.S3Storage, "secret"));
+
+        Assert.Equal("The storage's certificate could not be verified. If it is self-signed, turn on Don't verify the certificate.", error);
+    }
+
+    [Fact]
+    public async Task TheCheckUsesTheCertificateChoiceFromTheForm()
+    {
+        var world = new World();
+        var model = await world.SignedInAsync();
+
+        Assert.Null(await model.CheckS3StorageAsync(Draft(EngineFixture.S3Storage, "secret") with { InsecureTls = true }));
+
+        Assert.True(Assert.Single(world.Engine.S3Checks).Storage.InsecureTls);
     }
 
     [Fact]

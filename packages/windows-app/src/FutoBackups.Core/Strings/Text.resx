@@ -480,16 +480,19 @@
   <data name="S3Bucket" xml:space="preserve"><value>Bucket</value><comment>Label of the field for the S3 bucket name. Noun, the S3 term.</comment></data>
   <data name="S3BucketNotFound" xml:space="preserve"><value>The bucket does not exist. Check the bucket name.</value></data>
   <data name="S3BucketRequired" xml:space="preserve"><value>Enter a bucket name.</value></data>
+  <data name="S3CertificateUnverified" xml:space="preserve"><value>The storage&apos;s certificate could not be verified. If it is self-signed, turn on Don&apos;t verify the certificate.</value><comment>Error when the S3 storage&apos;s certificate fails verification. "Don&apos;t verify the certificate" is the label of the setting that turns verification off; translate it the same way.</comment></data>
   <data name="S3Change" xml:space="preserve"><value>Change</value><comment>Button in Settings that opens the S3 storage settings to edit them. Verb.</comment></data>
   <data name="S3ChangeSettings" xml:space="preserve"><value>Change S3 Settings</value><comment>Link under a setup error that reopens the S3 storage settings. Verb.</comment></data>
   <data name="S3Check" xml:space="preserve"><value>Check</value><comment>Button that checks the S3 settings and saves them when they work. Verb.</comment></data>
   <data name="S3Checking" xml:space="preserve"><value>Checking</value><comment>Shown next to a progress ring while FUTO Backups checks the S3 settings.</comment></data>
   <data name="S3Endpoint" xml:space="preserve"><value>Endpoint</value><comment>Label of the field for the address of the S3 service. Noun.</comment></data>
-  <data name="S3EndpointInsecure" xml:space="preserve"><value>The endpoint must use HTTPS.</value></data>
   <data name="S3EndpointInvalid" xml:space="preserve"><value>Enter the endpoint as a web address, such as https://s3.example.com.</value><comment>Keep the example address unchanged.</comment></data>
   <data name="S3EndpointPlaceholder" xml:space="preserve"><value>https://s3.example.com</value><comment>Example address shown in the empty endpoint field. Keep it unchanged.</comment></data>
+  <data name="S3EndpointUnencrypted" xml:space="preserve"><value>This address is not encrypted. Your backups stay encrypted, but anyone on the network can see and block the traffic.</value><comment>Warning under the endpoint field while the address starts with http://.</comment></data>
   <data name="S3Folder" xml:space="preserve"><value>Folder</value><comment>Label of the optional field for the folder inside the bucket where backups go. Noun.</comment></data>
   <data name="S3FolderDotSegment" xml:space="preserve"><value>The folder cannot contain . or .. as a part of its path.</value></data>
+  <data name="S3InsecureTls" xml:space="preserve"><value>Don&apos;t verify the certificate</value><comment>Label of the setting that accepts any certificate from the S3 storage.</comment></data>
+  <data name="S3InsecureTlsCaption" xml:space="preserve"><value>Only for storage with a self-signed certificate. Anyone on the network could intercept the connection.</value><comment>Shown under the Don&apos;t verify the certificate setting.</comment></data>
   <data name="S3Intro" xml:space="preserve"><value>Back up to any S3-compatible bucket, such as Backblaze B2, Cloudflare R2 or MinIO.</value><comment>Keep the product names unchanged.</comment></data>
   <data name="S3InvalidResponse" xml:space="preserve"><value>FUTO Backups could not read the response from the storage.</value></data>
   <data name="S3NotDeleted" xml:space="preserve"><value>The storage did not delete {0} ({1}).</value><comment>{0} is the name of a file in the bucket. {1} is the error code the storage returned.</comment></data>

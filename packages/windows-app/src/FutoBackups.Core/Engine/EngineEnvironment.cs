@@ -42,7 +42,7 @@ public sealed record EngineEnvironment(
 
     public Action<string> RemoveRestoreStaging { get; init; } = RestorePlan.RemoveStaging;
 
-    public Func<S3Storage, string, IS3Storage> MakeS3 { get; init; } = (storage, secret) => new S3Client(storage, secret, SharedHttp, () => DateTimeOffset.UtcNow);
+    public Func<S3Storage, string, IS3Storage> MakeS3 { get; init; } = (storage, secret) => new S3Client(storage, secret, S3Http.For(storage, SharedHttp), () => DateTimeOffset.UtcNow);
 
     public Func<string> NewRepositoryId { get; init; } = () => Guid.NewGuid().ToString();
 

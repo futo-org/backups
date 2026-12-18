@@ -6,7 +6,7 @@ using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Restic;
 
-public sealed record ResticS3Access(string AccessKeyId, string SecretAccessKey, string Region);
+public sealed record ResticS3Access(string AccessKeyId, string SecretAccessKey, string Region, bool InsecureTls = false);
 
 public sealed record ResticContext(
     string Repository,
@@ -83,6 +83,8 @@ public static class ResticCommand
     {
         command.Repository(context.Repository).Password(context.Password)
             .Option(context.ConnectionsOption).CacheDir(context.CacheDirectory).LimitUpload(context.UploadLimitKiB);
-        return context.S3 is { } s3 ? command.AwsCredentials(s3.AccessKeyId, s3.SecretAccessKey, s3.Region) : command;
+        if (context.S3 is not { } s3) return command;
+        command.AwsCredentials(s3.AccessKeyId, s3.SecretAccessKey, s3.Region);
+        return s3.InsecureTls ? command.InsecureTls() : command;
     }
 }

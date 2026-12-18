@@ -125,6 +125,9 @@ public static partial class ErrorMessage
         };
     }
 
+    public static string S3CheckText(Exception error, string server) =>
+        error is HttpRequestException { InnerException: AuthenticationException } ? Strings.Text.S3CertificateUnverified : Text(error, server) ?? error.Message;
+
     public static string ResticText(string message, string server)
     {
         if (ConnectionFailures.FromRestic(message) is { } failure) return failure.Message(server);

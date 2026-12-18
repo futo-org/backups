@@ -122,6 +122,7 @@ public sealed class ConfigStoreTests : IDisposable
         var config = new ConfigStore(FilePath).Load("other", Home);
 
         Assert.Equal([BackupDestination.Futo, BackupDestination.S3], config.Destinations(true));
+        Assert.False(config.S3!.InsecureTls);
         Assert.Null(config.DestinationOrder);
         Assert.Equal(DestinationOrder.FutoFirst, config.BackupOrder);
         Assert.True(config.BackupOrder.IsSequential());
@@ -140,6 +141,21 @@ public sealed class ConfigStoreTests : IDisposable
 
         Assert.Contains($"\"destinationOrder\": \"{stored}\"", File.ReadAllText(FilePath), StringComparison.Ordinal);
         Assert.Equal(order, store.Load("pc", Home).BackupOrder);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheCertificateChoiceIsSavedWithTheS3StorageAndLoadsBack(bool insecureTls)
+    {
+        var store = new ConfigStore(FilePath);
+
+        store.Save(AppConfig.Defaults("pc", Home) with { S3 = EngineFixture.S3Storage with { InsecureTls = insecureTls } });
+        var saved = File.ReadAllText(FilePath);
+
+        Assert.Equal(insecureTls, store.Load("pc", Home).S3?.InsecureTls);
+        Assert.Equal(insecureTls, saved.Contains("\"insecureTls\": true", StringComparison.Ordinal));
+        Assert.Equal(insecureTls, saved.Contains("insecureTls", StringComparison.Ordinal));
     }
 
     [Fact]
