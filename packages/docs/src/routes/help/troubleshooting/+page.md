@@ -61,6 +61,38 @@ In the restore window, choose **Select files instead** and pick just what you ne
 **I started a restore by mistake.**
 There is no cancel button for a running restore yet. Let it finish, then restore the correct version over the top.
 
+## Linux app
+
+### Backups do not run after a restart
+
+Turn on **Open at login** under **Settings** → **General**. Scheduled backups resume once FUTO Backups starts after you sign in. If your window manager does not run XDG autostart entries, install `dex` and add the line for your window manager to its configuration.
+
+- In sway, add `exec dex --autostart --environment sway`.
+- In i3, add `exec --no-startup-id dex --autostart --environment i3`.
+- In Hyprland, add `exec-once = dex --autostart --environment Hyprland` to `hyprland.conf`.
+
+Instead of `dex`, you can start systemd's XDG autostart target from the same configuration, for example `exec systemctl --user start xdg-desktop-autostart.target` in sway or i3.
+
+### No tray icon on GNOME
+
+GNOME as most distributions ship it has no tray, so FUTO Backups shows no icon there. It still runs in the background and runs your scheduled backups. To see a backup's progress, open **FUTO Backups** from the app menu. If you want a tray icon, install the "AppIndicator and KStatusNotifierItem Support" GNOME extension. Ubuntu's desktop has it already.
+
+### Keyring
+
+FUTO Backups keeps your sign-in and recovery key in your desktop's keyring. If the app says "Stored in a file, not a keyring", your computer has no keyring that the app can use, so it keeps them in `~/.local/state/futo-backups/secrets.json`, which only your account can read. To move them into a keyring, install one, such as GNOME Keyring or KWallet, then quit FUTO Backups and open it again.
+
+If the keyring is locked, for example after an automatic login, FUTO Backups cannot read your sign-in. It shows "FUTO Backups could not start properly" and does not back up. Unlock the keyring, for example by entering your password when your desktop asks for it, then select **Try Again**.
+
+### Disk snapshot helper missing
+
+**Settings** → **Disk snapshots** says "The disk snapshot helper isn't installed, so FUTO Backups reads folders as they are." Install the `futo-backups-helper` package, the same way that you [installed the app](/getting-started/linux#install-the-app). Backups keep working without it and read your folders as they are.
+
+### No authentication window
+
+Before FUTO Backups shows or changes your recovery key, it checks that it is you. This owner check uses `futo-backups-helper` and a polkit agent, which shows your system's authentication window. If either is missing, you cannot change the key, and **Show Recovery Key** asks you to confirm before it shows the key. To get the authentication window, make sure that the helper is [installed](/getting-started/linux#install-the-app) and a polkit agent is running.
+
+Full desktops usually start an agent for you. On a minimal window manager such as sway or i3, add a polkit agent to its startup configuration, for example `polkit-gnome-authentication-agent-1`, `lxqt-policykit-agent` or `polkit-kde-authentication-agent-1`, then try again.
+
 ## Things that look broken but are not finished
 
 The beta ships some interface that is not wired up yet. If you find these, they are known:
