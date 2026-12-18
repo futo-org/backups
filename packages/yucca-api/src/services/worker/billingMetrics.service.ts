@@ -20,6 +20,8 @@ const toMajorUnits = (minorUnits: number, currency: string) => {
 export class BillingMetricsService implements OnApplicationBootstrap {
   private readonly openSubscriptions: Gauge;
   private readonly expectedMonthlyRevenue: Gauge;
+  private readonly reportedProviders = new Set<string>();
+  private readonly reportedCurrencies = new Set<string>();
 
   constructor(
     private logger: LoggerRepository,
@@ -62,8 +64,11 @@ export class BillingMetricsService implements OnApplicationBootstrap {
       return;
     }
 
-    const providers = new Set([this.provider.name, ...counts.map((row) => row.provider)]);
-    for (const provider of providers) {
+    for (const provider of [this.provider.name, ...counts.map((row) => row.provider)]) {
+      this.reportedProviders.add(provider);
+    }
+
+    for (const provider of this.reportedProviders) {
       for (const status of Object.values(BillingStatus)) {
         const count = counts.find((row) => row.provider === provider && row.status === status)?.count ?? 0;
         this.openSubscriptions.record(count, { provider, status });
@@ -81,7 +86,7 @@ export class BillingMetricsService implements OnApplicationBootstrap {
     const grants = await this.entitlements.getGrants(subscribers.map(({ userId }) => userId));
     const prices = new Map<string, ProviderCurrentPrice>();
     const configured = await this.provider.getCurrentPrice();
-    const revenue = new Map([[configured.currency, 0]]);
+    const revenue = new Map([...this.reportedCurrencies, configured.currency].map((currency) => [currency, 0]));
 
     for (const { userId, providerPriceId, billableBytes } of subscribers) {
       if (entitlementAt(grants.get(userId) ?? [], now)) {
@@ -99,6 +104,7 @@ export class BillingMetricsService implements OnApplicationBootstrap {
     }
 
     for (const [currency, amount] of revenue) {
+      this.reportedCurrencies.add(currency);
       this.expectedMonthlyRevenue.record(toMajorUnits(amount, currency), { provider: this.provider.name, currency });
     }
   }

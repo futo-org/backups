@@ -70,6 +70,21 @@ describe(BillingMetricsService.name, () => {
       expect(gauge.record).toHaveBeenCalledWith(0, { provider: 'stripe', status: 'active' });
     });
 
+    it('zeroes a provider whose last subscription ended since the previous sync', async () => {
+      const metrics = service();
+      subscriptions.countOpenByStatus.mockResolvedValueOnce([{ provider: 'fake', status: 'active', count: 2 }]);
+      await metrics.sync();
+      gauges['billing_subscriptions'].record.mockClear();
+
+      await metrics.sync();
+
+      const gauge = gauges['billing_subscriptions'];
+      expect(gauge.record).toHaveBeenCalledTimes(6);
+      expect(gauge.record).toHaveBeenCalledWith(0, { provider: 'fake', status: 'active' });
+      expect(gauge.record).toHaveBeenCalledWith(0, { provider: 'fake', status: 'new' });
+      expect(gauge.record).toHaveBeenCalledWith(0, { provider: 'fake', status: 'inactive' });
+    });
+
     it('records nothing when the count fails', async () => {
       subscriptions.countOpenByStatus.mockRejectedValue(new Error('db down'));
 
@@ -125,6 +140,22 @@ describe(BillingMetricsService.name, () => {
         provider: 'stripe',
         currency: 'usd',
       });
+    });
+
+    it('zeroes a currency whose last payer left since the previous sync', async () => {
+      const metrics = service();
+      subscriptions.getActiveSubscriberUsage.mockResolvedValueOnce([
+        { userId: 'c', providerPriceId: 'price_eur', billableBytes: 3 * TB },
+      ]);
+      await metrics.sync();
+      gauges['billing_expected_monthly_revenue'].record.mockClear();
+
+      await metrics.sync();
+
+      const gauge = gauges['billing_expected_monthly_revenue'];
+      expect(gauge.record).toHaveBeenCalledTimes(2);
+      expect(gauge.record).toHaveBeenCalledWith(0, { provider: 'stripe', currency: 'eur' });
+      expect(gauge.record).toHaveBeenCalledWith(0, { provider: 'stripe', currency: 'usd' });
     });
 
     it('records nothing when billing is disabled', async () => {
