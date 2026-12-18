@@ -1,6 +1,7 @@
 <script lang="ts">
   import PricingCard from "$lib/components/PricingCard.svelte";
   import type { BillingPricingDto } from "@futo-org/backups-api-client";
+  import { formatDate } from "@futo-org/backups-orchestrator-ui";
   import { Card, CardBody, Text } from "@immich/ui";
   import { t } from "svelte-i18n-lingui";
 
@@ -12,9 +13,7 @@
 
   const startsAt = $derived(
     pricing?.startsAt && new Date(pricing.startsAt) > new Date()
-      ? new Date(pricing.startsAt).toLocaleDateString(undefined, {
-          dateStyle: "long",
-        })
+      ? formatDate(pricing.startsAt)
       : null,
   );
 </script>
@@ -29,7 +28,7 @@
   />
   {#if startsAt}
     <Text size="small" color="muted"
-      >{$t`Free during the beta. Billing starts on ${startsAt}.`}</Text
+      >{$t`Free during the beta. Billing starts on ${startsAt} (UTC).`}</Text
     >
   {/if}
 {:else}

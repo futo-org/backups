@@ -53,4 +53,24 @@ describe('public pricing', () => {
       )
       .toBeVisible();
   });
+
+  it('labels the billing start as its UTC calendar date', async () => {
+    const start = new Date(Date.now() + 30 * 86_400_000);
+    start.setUTCHours(0, 0, 0, 0);
+    await render(PublicPricing, {
+      pricing: { ...pricing, startsAt: start.toISOString() },
+    });
+
+    const day = start.getUTCDate();
+    const year = start.getUTCFullYear();
+    await expect
+      .element(
+        page.getByText(
+          new RegExp(
+            String.raw`Billing starts on \D*${day}\D*${year}\D*\(UTC\)`,
+          ),
+        ),
+      )
+      .toBeVisible();
+  });
 });

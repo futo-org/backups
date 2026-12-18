@@ -304,7 +304,8 @@ describe('Billing (e2e)', () => {
     it('shows the current price without signing in, and reads it again once the provider is back', async () => {
       provider.failCurrentPrice = true;
       try {
-        const { body: failed } = await getPricing();
+        const { body: failed, headers: failedHeaders } = await getPricing();
+        expect(failedHeaders['cache-control']).toBe('no-store');
         expect(failed).toMatchObject({
           pricePerTerabyteMonth: null,
           currency: null,
