@@ -75,6 +75,19 @@ public struct DestinationFailure: Error {
   }
 }
 
+public struct OldKeyMarks: Sendable {
+  public var mark: @Sendable (_ fingerprint: String) async throws -> Void
+  public var clear: @Sendable (_ fingerprint: String) async -> Void
+
+  public init(
+    mark: @escaping @Sendable (_ fingerprint: String) async throws -> Void,
+    clear: @escaping @Sendable (_ fingerprint: String) async -> Void
+  ) {
+    self.mark = mark
+    self.clear = clear
+  }
+}
+
 public enum KeyRotationError: Error, Equatable, Sendable {
   case currentKeyNotFound
   case newKeyRejected
@@ -90,6 +103,7 @@ public enum KeyRotationOutcome: Equatable, Sendable {
 
 private enum KeyRotationStage: String {
   case resume
+  case mark
   case list
   case add
   case verify
@@ -101,7 +115,7 @@ extension BackupEngine {
   static let passwordDirectoryPrefix = "futo-backups-key-"
 
   public func changeMasterKey(
-    to input: String, config: AppConfig, destinations: [Destination]? = nil
+    to input: String, config: AppConfig, destinations: [Destination]? = nil, oldKeyMarks: OldKeyMarks? = nil
   ) async throws -> KeyRotationOutcome {
     if running {
       throw EngineError.busy
@@ -128,6 +142,7 @@ extension BackupEngine {
     var openSessions: [Session] = []
     var proposed: [AbandonedKeys] = []
     var oldMasterKey: String?
+    var markedFingerprint: String?
     do {
       try await cleanUpAbandonedKeys(config: config, token: token)
       try await completePendingKeyRotation(config: config, token: token)
@@ -136,6 +151,12 @@ extension BackupEngine {
       oldMasterKey = previousMasterKey
       guard previousMasterKey != newMasterKey else {
         return .complete
+      }
+      if let oldKeyMarks {
+        stage = .mark
+        let fingerprint = try RepositoryKeys.fingerprint(previousMasterKey)
+        markedFingerprint = fingerprint
+        try await oldKeyMarks.mark(fingerprint)
       }
       var removals: [PendingKeyRemoval] = []
       for target in targets {
@@ -215,6 +236,11 @@ extension BackupEngine {
       }
       if let oldMasterKey, !proposed.isEmpty {
         await revoke(proposed, config: config, masterKey: oldMasterKey, insteadOf: newMasterKey, token: token)
+      }
+      if let oldMasterKey, let markedFingerprint, let oldKeyMarks,
+        !rotationCommitted(from: oldMasterKey, to: newMasterKey)
+      {
+        await oldKeyMarks.clear(markedFingerprint)
       }
       if let futoRepositoryId, failing != .s3 {
         await report(
@@ -372,6 +398,14 @@ extension BackupEngine {
       others + unfinished, previousMasterKey: pending?.previousMasterKey ?? masterKey,
       newMasterKey: pending?.newMasterKey ?? masterKey)
     return unfinished.isEmpty ? .complete : .oldKeyRemovalPending
+  }
+
+  public func settledMasterKeyFingerprint() throws -> String? {
+    guard !running, let stored = try environment.secrets.get(.masterKey) else { return nil }
+    if let pending = try loadPendingKeyRotation(), pending.newMasterKey != stored {
+      return nil
+    }
+    return try RepositoryKeys.fingerprint(stored)
   }
 
   private func isReachable(_ destination: Destination, _ repositoryId: String, in config: AppConfig) -> Bool {

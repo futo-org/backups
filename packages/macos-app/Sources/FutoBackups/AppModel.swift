@@ -216,6 +216,7 @@ final class AppModel {
         }
       }
       hasMasterKey = ((try? await engine?.storedMasterKey()) ?? nil) != nil
+      await clearOldKeysUsingTheSettledKey()
       historyDestination = activeDestinations.first ?? .futo
       if hasDestination && (!isSetUp || pendingSetupDestination != nil) {
         continueSetup()
@@ -1627,10 +1628,14 @@ final class AppModel {
     guard canChangeRecoveryKey else { return .failure(RecoveryKeyChangeFailure("Another operation is running")) }
     let configSnapshot = config
     let generation = sessionGeneration
-    let previousKey = (try? await engine.storedMasterKey()) ?? nil
     activity = .changingRecoveryKey
+    let oldKeyMarks = OldKeyMarks(
+      mark: { fingerprint in try await self.markBackupsKeepingOldKey(fingerprint: fingerprint) },
+      clear: { fingerprint in await self.clearOldKeys(matching: fingerprint) })
     // Unstructured so Cancel or logout never interrupts a half-applied key change.
-    let change = Task { try await engine.changeMasterKey(to: newKey, config: configSnapshot) }
+    let change = Task {
+      try await engine.changeMasterKey(to: newKey, config: configSnapshot, oldKeyMarks: oldKeyMarks)
+    }
     operationDestinations = configSnapshot.destinationsWithRepositories
     operationTask = Task { _ = await change.result }
     let result = await change.result
@@ -1640,15 +1645,29 @@ final class AppModel {
       if generation == sessionGeneration {
         hasMasterKey = true
         config.recoveryKeyConfirmedAt = Date()
-        if let fingerprint = previousKey.flatMap({ try? RepositoryKeys.fingerprint($0) }) {
-          config.markBackupsKeepingOldKey(fingerprint: fingerprint)
-        }
         saveConfig()
       }
       return .success(outcome)
     case .failure(let error):
       return .failure(RecoveryKeyChangeFailure(keyChangeMessage(for: error)))
     }
+  }
+
+  private func markBackupsKeepingOldKey(fingerprint: String) throws {
+    guard config.markBackupsKeepingOldKey(fingerprint: fingerprint) else { return }
+    try saveConfigOrThrow()
+  }
+
+  private func clearOldKeysUsingTheSettledKey() async {
+    guard operationTask == nil, let fingerprint = (try? await engine?.settledMasterKeyFingerprint()) ?? nil else {
+      return
+    }
+    clearOldKeys(matching: fingerprint)
+  }
+
+  private func clearOldKeys(matching fingerprint: String) {
+    guard config.clearOldKeys(matching: fingerprint) else { return }
+    saveConfig()
   }
 
   private func keyChangeMessage(for error: Error) -> String {
@@ -1669,6 +1688,7 @@ final class AppModel {
     guard let engine, operationTask == nil else { return }
     let generation = sessionGeneration
     _ = try? await engine.finishPendingKeyRotation(config: config)
+    await clearOldKeysUsingTheSettledKey()
     guard generation == sessionGeneration, !hasMasterKey else { return }
     if ((try? await engine.storedMasterKey()) ?? nil) != nil {
       hasMasterKey = true
@@ -1758,21 +1778,25 @@ final class AppModel {
   }
 
   private func saveConfig() {
-    guard let store else { return }
     do {
-      if configNeedsMovingAside {
-        if let moved = try store.moveAside(at: Date()) {
-          configLoadFailure = [
-            configLoadFailure, "FUTO Backups kept the unreadable file as \(moved.lastPathComponent).",
-          ]
-          .compactMap { $0 }.joined(separator: ". ")
-        }
-        configNeedsMovingAside = false
-      }
-      try store.save(config)
+      try saveConfigOrThrow()
     } catch {
       lastError = error.localizedDescription
     }
+  }
+
+  private func saveConfigOrThrow() throws {
+    guard let store else { return }
+    if configNeedsMovingAside {
+      if let moved = try store.moveAside(at: Date()) {
+        configLoadFailure = [
+          configLoadFailure, "FUTO Backups kept the unreadable file as \(moved.lastPathComponent).",
+        ]
+        .compactMap { $0 }.joined(separator: ". ")
+      }
+      configNeedsMovingAside = false
+    }
+    try store.save(config)
   }
 
   private func recomputeNextRun() {

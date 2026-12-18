@@ -854,11 +854,125 @@ private func s3Removal(_ fixture: BothKeyFixture) throws -> [PendingKeyRemoval]?
   #expect(try fixture.secrets.get(.pendingKeyRotation) == nil)
 }
 
-private func backsUpToS3(_ fixture: BothKeyFixture, config: AppConfig) async throws -> Bool {
+private func backsUpToS3(
+  _ fixture: BothKeyFixture, config: AppConfig, masterKey: String = newMasterKey
+) async throws -> Bool {
   let run = try await fixture.engine.backup(config: config, destinations: [.s3]) { _ in }
   let backup = fixture.repositories.s3.invocations.last { $0.arguments.first == "backup" }
   return run.status == .complete
-    && backup?.environment["RESTIC_PASSWORD"] == password(newMasterKey, repositoryId: "s3-repo")
+    && backup?.environment["RESTIC_PASSWORD"] == password(masterKey, repositoryId: "s3-repo")
+}
+
+private final class SavedConfig: @unchecked Sendable {
+  private let lock = NSLock()
+  private var saved: AppConfig
+  private var snapshots: [String: AppConfig] = [:]
+
+  init(_ config: AppConfig) {
+    saved = config
+  }
+
+  var config: AppConfig {
+    lock.withLock { saved }
+  }
+
+  func snapshot(at event: String) -> AppConfig? {
+    lock.withLock { snapshots[event] }
+  }
+
+  func record(_ event: String) {
+    lock.withLock {
+      if snapshots[event] == nil {
+        snapshots[event] = saved
+      }
+    }
+  }
+
+  var oldKeyMarks: OldKeyMarks {
+    OldKeyMarks(
+      mark: { fingerprint in self.lock.withLock { _ = self.saved.markBackupsKeepingOldKey(fingerprint: fingerprint) } },
+      clear: { fingerprint in self.lock.withLock { _ = self.saved.clearOldKeys(matching: fingerprint) } })
+  }
+}
+
+private func stoppedS3Mark(_ config: AppConfig?) -> String? {
+  config?.repositoriesByServer?[testS3Storage.destinationKey]?.oldKeyFingerprint
+}
+
+@Test func aCrashRightAfterTheKeyChangeCommitsFindsTheStoppedS3AlreadyMarked() async throws {
+  let fixture = try makeBothKeyFixture()
+  defer { try? FileManager.default.removeItem(at: fixture.temporaryDirectory) }
+  var config = testBothConfig()
+  config.stopS3Storage()
+  let saved = SavedConfig(config)
+  fixture.repositories.futo.setHook { if $0 == "before key add" { saved.record($0) } }
+  fixture.secrets.setHook { if $0 == "set master-key" { saved.record($0) } }
+
+  #expect(
+    try await fixture.engine.changeMasterKey(to: newMasterKey, config: config, oldKeyMarks: saved.oldKeyMarks)
+      == .complete)
+
+  let oldFingerprint = try RepositoryKeys.fingerprint(oldMasterKey)
+  #expect(stoppedS3Mark(saved.snapshot(at: "before key add")) == oldFingerprint)
+  var crashed = try #require(saved.snapshot(at: "set master-key"))
+  #expect(stoppedS3Mark(crashed) == oldFingerprint)
+  let settled = try #require(try await fixture.engine.settledMasterKeyFingerprint())
+  let clearedAfterCrash = crashed.clearOldKeys(matching: settled)
+  #expect(!clearedAfterCrash)
+  crashed.useS3Storage(testS3Storage)
+  #expect(crashed.destinationAwaitingOldKey(signedIn: true) == .s3)
+  #expect(try await fixture.engine.replaceOldKey(oldMasterKey, config: crashed, destination: .s3) == .complete)
+  #expect(fixture.repositories.s3.currentKeys.map(\.password) == [password(newMasterKey, repositoryId: "s3-repo")])
+}
+
+@Test func aKeyChangeThatFailsBeforeCommittingRemovesTheMarks() async throws {
+  let fixture = try makeBothKeyFixture()
+  defer { try? FileManager.default.removeItem(at: fixture.temporaryDirectory) }
+  var config = testBothConfig()
+  config.stopS3Storage()
+  let saved = SavedConfig(config)
+  fixture.repositories.futo.setHook { if $0 == "before key add" { saved.record($0) } }
+  fixture.repositories.futo.override("key add", with: ResticScript(exitCode: 1))
+
+  await #expect(throws: EngineError.self) {
+    _ = try await fixture.engine.changeMasterKey(to: newMasterKey, config: config, oldKeyMarks: saved.oldKeyMarks)
+  }
+
+  #expect(stoppedS3Mark(saved.snapshot(at: "before key add")) == (try RepositoryKeys.fingerprint(oldMasterKey)))
+  #expect(saved.config == config)
+  #expect(try fixture.secrets.get(.masterKey) == oldMasterKey)
+}
+
+@Test func aMarkLeftByAnUnfinishedKeyChangeResumesWithoutAskingForAKey() async throws {
+  let fixture = try makeBothKeyFixture()
+  defer { try? FileManager.default.removeItem(at: fixture.temporaryDirectory) }
+  var config = testBothConfig()
+  config.stopS3Storage()
+  config.markBackupsKeepingOldKey(fingerprint: try RepositoryKeys.fingerprint(oldMasterKey))
+
+  let settled = try #require(try await fixture.engine.settledMasterKeyFingerprint())
+  let cleared = config.clearOldKeys(matching: settled)
+  #expect(cleared)
+  config.useS3Storage(testS3Storage)
+
+  #expect(config.destinationAwaitingOldKey(signedIn: true) == nil)
+  #expect(config.activeDestinations(signedIn: true) == [.futo, .s3])
+  #expect(try await backsUpToS3(fixture, config: config, masterKey: oldMasterKey))
+}
+
+@Test func anUnsettledKeyChangeKeepsTheMarks() async throws {
+  let fixture = try makeBothKeyFixture()
+  defer { try? FileManager.default.removeItem(at: fixture.temporaryDirectory) }
+  try fixture.secrets.set(
+    String(
+      decoding: try JSONEncoder().encode(
+        PendingKeyRotation(
+          removals: [PendingKeyRemoval(destination: .futo, repositoryId: "repo-1", oldKeyId: "key-old")],
+          previousMasterKey: oldMasterKey, newMasterKey: newMasterKey)),
+      as: UTF8.self),
+    for: .pendingKeyRotation)
+
+  #expect(try await fixture.engine.settledMasterKeyFingerprint() == nil)
 }
 
 @Test func changingTheKeyWithStoppedS3LeavesItOnTheOldKeyUntilItsKeyIsEntered() async throws {

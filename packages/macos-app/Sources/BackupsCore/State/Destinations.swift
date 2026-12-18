@@ -190,10 +190,31 @@ extension AppConfig {
     }
   }
 
-  public mutating func markBackupsKeepingOldKey(fingerprint: String) {
-    for key in rememberedKeysKeepingCurrentKey {
+  @discardableResult
+  public mutating func markBackupsKeepingOldKey(fingerprint: String) -> Bool {
+    let keys = rememberedKeysKeepingCurrentKey
+    for key in keys {
       repositoriesByServer?[key]?.oldKeyFingerprint = fingerprint
     }
+    return !keys.isEmpty
+  }
+
+  @discardableResult
+  public mutating func clearOldKeys(matching fingerprint: String) -> Bool {
+    var cleared = false
+    if oldKeyFingerprint == fingerprint {
+      oldKeyFingerprint = nil
+      cleared = true
+    }
+    if s3Repository?.oldKeyFingerprint == fingerprint {
+      s3Repository?.oldKeyFingerprint = nil
+      cleared = true
+    }
+    for (key, repository) in repositoriesByServer ?? [:] where repository.oldKeyFingerprint == fingerprint {
+      repositoriesByServer?[key]?.oldKeyFingerprint = nil
+      cleared = true
+    }
+    return cleared
   }
 
   public func remembers(repositoryId id: String) -> Bool {
