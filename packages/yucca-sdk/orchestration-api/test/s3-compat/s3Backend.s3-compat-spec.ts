@@ -228,24 +228,28 @@ describe.each(targets)('S3 storage on $name', (target) => {
   });
 });
 
-describe.each(targets.filter(({ insecureTls }) => insecureTls))('S3 storage on $name with verification', (target) => {
-  const bucket = `futo-compat-${randomUUID().slice(0, 8)}`;
+const unverifiedTargets = targets.filter(({ insecureTls }) => insecureTls);
 
-  beforeAll(() => createBucket(target, bucket));
-  afterAll(() => removeBucket(target, bucket));
+if (unverifiedTargets.length > 0) {
+  describe.each(unverifiedTargets)('S3 storage on $name with verification', (target) => {
+    const bucket = `futo-compat-${randomUUID().slice(0, 8)}`;
 
-  it('names the certificate as the reason the check fails', async () => {
-    const backend = new S3Backend({
-      type: BackendType.S3,
-      endpoint: target.endpoint,
-      region: target.region,
-      bucket,
-      accessKeyId: target.accessKeyId,
-      secretAccessKey: target.secretAccessKey,
+    beforeAll(() => createBucket(target, bucket));
+    afterAll(() => removeBucket(target, bucket));
+
+    it('names the certificate as the reason the check fails', async () => {
+      const backend = new S3Backend({
+        type: BackendType.S3,
+        endpoint: target.endpoint,
+        region: target.region,
+        bucket,
+        accessKeyId: target.accessKeyId,
+        secretAccessKey: target.secretAccessKey,
+      });
+
+      await expect(backend.verifySession()).rejects.toThrow(
+        "The storage's certificate could not be verified. If it is self-signed, turn on Don't verify the certificate.",
+      );
     });
-
-    await expect(backend.verifySession()).rejects.toThrow(
-      "The storage's certificate could not be verified. If it is self-signed, turn on Don't verify the certificate.",
-    );
   });
-});
+}
