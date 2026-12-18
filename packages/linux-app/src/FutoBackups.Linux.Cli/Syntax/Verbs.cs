@@ -5,6 +5,12 @@ internal static partial class Verbs
     public const string Executable = "futo-backups-cli";
     public const string Version = "version";
     public const string Status = "status";
+    public const string StartService = "--start-service";
+    public const string Cancel = "cancel";
+    public const string Follow = "--follow";
+    public const string Detach = "--detach";
+    public const string Daemon = "daemon";
+    public const string ControlBusy = "busy";
     public const string Doctor = "doctor";
     public const string Setup = "setup";
 
@@ -81,7 +87,7 @@ internal static partial class Verbs
     public const string RootRequired = "root-required";
     public const string Usage = "usage";
 
-    public static IReadOnlyList<string> Commands => [Version, Status, Doctor, Setup, Login, Logout, .. Operations];
+    public static IReadOnlyList<string> Commands => [Version, Status, Doctor, Setup, Login, Logout, Daemon, Cancel, .. Operations];
 
     public static bool IsSetupOption(string flag) => flag is AcceptTelemetry or Name or ImportKey or SaveKey or Folder
         or Exclude or NoDefaults or ScheduleOption or Retention;

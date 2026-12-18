@@ -32,7 +32,8 @@ internal sealed class InstancePlatform(Profile profile, string device, string ve
         return MachineStates.From(probe.ReadWithin(TimeSpan.FromSeconds(3)), hasExternalDisplay: false);
     }
 
-    public MachineState Machine() => new(true, false, false, false, []);
+    public Func<MachineState>? ReadMachine { get; set; }
+    public MachineState Machine() => ReadMachine?.Invoke() ?? new(true, false, false, false, []);
     public Func<IDisposable> InhibitSleep { get; set; } = () =>
         SleepInhibitor.InhibitSystem(new Logind(DBusConnection.System), Text.CommonAppName, Text.StatusBackingUp);
 

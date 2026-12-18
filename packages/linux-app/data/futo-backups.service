@@ -1,0 +1,32 @@
+[Unit]
+Description=FUTO Backups
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/futo-backups-cli daemon
+Restart=always
+RestartSec=10s
+SuccessExitStatus=75
+KillMode=mixed
+TimeoutStartSec=infinity
+TimeoutStopSec=90s
+StateDirectory=futo-backups/service
+StateDirectoryMode=0700
+CacheDirectory=futo-backups
+CacheDirectoryMode=0700
+RuntimeDirectory=futo-backups
+RuntimeDirectoryMode=0700
+UMask=0077
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

@@ -18,10 +18,10 @@ internal sealed partial class BackupOperations
         if (await model.SetThrottleAsync(_ => throttle) is { } error) throw CommandFailure.Storage(error);
     }
 
-    public async Task SetRetentionAsync(SnapshotRetention retention, Func<SnapshotRetention, bool> confirm)
+    public async Task SetRetentionAsync(SnapshotRetention retention, Func<SnapshotRetention, Task<bool>> confirm)
     {
         if (Config.IsWriteOnce) throw CommandFailure.Usage(Text.SettingsRetentionWriteOnce);
-        if (retention.MayDeleteMoreThan(Config.SnapshotRetention) && !confirm(retention))
+        if (retention.MayDeleteMoreThan(Config.SnapshotRetention) && !await confirm(retention))
         {
             throw CommandFailure.Input(Text.CliRetentionUnchanged);
         }

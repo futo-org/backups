@@ -100,15 +100,17 @@ public sealed class MachineHostTests
         Assert.Equal(3, Volatile.Read(ref reads));
     }
 
-    [Fact]
-    public async Task KeepAwakeHoldsTheLogindInhibitorUntilReleased()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task KeepAwakeHoldsTheLogindInhibitorUntilReleased(bool withSession)
     {
         Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
         await using var bus = await PrivateBus.StartAsync();
         using var server = await bus.ConnectAsync();
         using var logind = await LogindTests.FakeLogind.ServeAsync(server, FakeLogindReply.Answers);
         using var client = await bus.ConnectAsync();
-        using var host = await new HostWork().StartAsync(client);
+        using var host = await new HostWork().StartAsync(client, withSession: withSession);
 
         using (var hold = await Task.Run(host.KeepAwake, TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken))
         {
@@ -213,9 +215,9 @@ public sealed class MachineHostTests
         private readonly Channel<Task> tasks = Channel.CreateUnbounded<Task>();
         private readonly ConcurrentQueue<Action> publications = new();
 
-        public async Task<MachineHost> StartAsync(DBusConnection privateConnection, TimeSpan? callTimeout = null)
+        public async Task<MachineHost> StartAsync(DBusConnection privateConnection, TimeSpan? callTimeout = null, bool withSession = true)
         {
-            var host = await Task.Run(() => new MachineHost(privateConnection, privateConnection, LinuxApp.Id, () => "Backing up",
+            var host = await Task.Run(() => new MachineHost(privateConnection, withSession ? privateConnection : null, LinuxApp.Id, () => "Backing up",
                 () => false, Post, task => tasks.Writer.TryWrite(task), TimeProvider.System, () => [], callTimeout), TestContext.Current.CancellationToken);
             try
             {

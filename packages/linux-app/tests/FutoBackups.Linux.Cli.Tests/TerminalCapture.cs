@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using FutoBackups.Linux.Cli.Ipc;
 using FutoBackups.Linux.Cli.Output;
 
 namespace FutoBackups.Linux.Cli.Tests;
@@ -14,7 +15,12 @@ internal sealed class TerminalCapture : ITerminal, IDisposable
     public Func<string?> Hidden { get; set; } = () => throw new InvalidOperationException();
     public string? Input { get; set; }
 
-    public string? ReadLine() => Lines.Dequeue();
+    public Task<string?> ReadAsync(InputKind kind) => Task.FromResult(kind switch
+    {
+        InputKind.Hidden => ReadHidden(),
+        InputKind.StandardInput => ReadKeyInput(),
+        _ => Lines.Dequeue(),
+    });
     public string? ReadHidden() => Hidden();
     public string ReadKeyInput() => Input ?? throw new InvalidOperationException();
 

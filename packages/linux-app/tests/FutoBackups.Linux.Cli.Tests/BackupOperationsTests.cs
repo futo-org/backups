@@ -24,7 +24,7 @@ public sealed class BackupOperationsTests : IAsyncLifetime
         world.Platform.Home = "/root";
         world.Platform.Desktop = DesktopPlatform.Linux;
         world.Engine.SnapshotList = [Snapshot("abcd0011", now.AddDays(-1)), Snapshot("abcd2233", now)];
-        model = await world.SignedInAsync();
+        model = await world.SignedInAsync(retryDelays: [TimeSpan.Zero]);
         model.UpdateConfig(config => config with { Folders = ["/srv"], Excludes = [] });
         operations = new BackupOperations(model, files);
     }
@@ -64,8 +64,62 @@ public sealed class BackupOperationsTests : IAsyncLifetime
         Assert.Null(saved.ActiveRunStartedAt);
     }
 
+    private static Task OnDispatcherAsync(Func<Task> test) => Task.Run(() => Dispatcher.Run(async () =>
+    {
+        await test();
+        return 0;
+    }), TestContext.Current.CancellationToken);
+
+    [Theory]
+    [InlineData(false, BackupStatus.Complete)]
+    [InlineData(true, BackupStatus.Failed)]
+    public Task AJoinedScheduledBackupWaitsForItsRetryOrTheScheduleToBePaused(bool pause, BackupStatus expected) =>
+        OnDispatcherAsync(async () =>
+        {
+            model.UpdateConfig(config => config with { Schedule = Schedule.Hourly, ScheduleAnchor = DateTimeOffset.Now.AddHours(-3), LastRun = null, Runs = [] });
+            var progress = new List<OperationProgress>();
+            Task<CompletedOperation>? joined = null;
+            world.Engine.Backup = _ =>
+            {
+                joined = operations.ObserveRunAsync(progress.Add, TestContext.Current.CancellationToken, CancellationToken.None);
+                return Task.FromResult(new RunRecord
+                {
+                    StartedAt = DateTimeOffset.Now,
+                    FinishedAt = DateTimeOffset.Now,
+                    Status = BackupStatus.Failed,
+                    FailedBeforeReading = true,
+                    Message = ConnectionFailure.Unreachable.Message("FUTO Cloud"),
+                });
+            };
+            model.Tick();
+            Assert.NotNull(joined);
+            Assert.Null(model.Activity);
+            Assert.NotNull(model.Retry);
+            Assert.Empty(model.Config.Runs!);
+            await Task.Yield();
+            Assert.False(joined.IsCompleted);
+
+            if (pause) model.SetSchedulePaused(true);
+            else
+            {
+                world.Engine.Backup = _ =>
+                {
+                    world.Engine.Reporting!(new EngineActivity.BackingUp(new BackupProgress(0.5), new UploadSpeed()));
+                    return Task.FromResult(new RunRecord { Status = BackupStatus.Complete, StartedAt = DateTimeOffset.Now, FinishedAt = DateTimeOffset.Now });
+                };
+                model.Tick();
+                Assert.Contains(new OperationProgress(ActivityPhase.BackingUp, 50), progress);
+            }
+
+            var result = await joined.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Assert.Equal(expected, result.Run.Status);
+            Assert.Equal(result.Run, Assert.Single(operations.History(1)));
+            Assert.Equal(pause ? 1 : 2, world.Engine.BackedUp.Count);
+            Assert.Null(model.Retry);
+        });
+
     [Fact]
-    public async Task CancellationStopsTheRunningBackupAndRecordsIt()
+    public Task CancellationStopsTheRunningBackupAndRecordsIt() => OnDispatcherAsync(async () =>
     {
         using var cancel = new CancellationTokenSource();
         world.Engine.Backup = async token =>
@@ -81,7 +135,7 @@ public sealed class BackupOperationsTests : IAsyncLifetime
         Assert.Equal(9, result.Exit);
         Assert.Equal(BackupStatus.Cancelled, model.Config.LastRun!.Status);
         Assert.True(model.CanBackUpNow);
-    }
+    });
 
     [Fact]
     public async Task RunCannotUseThePreviousResultWhenTheSessionIsGone()
@@ -209,14 +263,14 @@ public sealed class BackupOperationsTests : IAsyncLifetime
     public async Task RetentionRequiresConfirmationBeforeDeletingMoreAndRespectsWriteOnce()
     {
         var requested = RetentionPreset.Days15.Retention();
-        var error = await Assert.ThrowsAsync<CommandFailure>(() => operations.SetRetentionAsync(requested, _ => false));
+        var error = await Assert.ThrowsAsync<CommandFailure>(() => operations.SetRetentionAsync(requested, _ => Task.FromResult(false)));
         Assert.Equal(4, error.Exit);
         Assert.Equal(SnapshotRetention.Standard, model.Config.SnapshotRetention);
-        await operations.SetRetentionAsync(requested, _ => true);
+        await operations.SetRetentionAsync(requested, _ => Task.FromResult(true));
         Assert.Equal(requested, model.Config.SnapshotRetention);
         await operations.SetRetentionAsync(SnapshotRetention.KeepAll, _ => throw new InvalidOperationException());
         model.UpdateConfig(config => config with { WriteOnce = true });
-        await Assert.ThrowsAsync<CommandFailure>(() => operations.SetRetentionAsync(requested, _ => true));
+        await Assert.ThrowsAsync<CommandFailure>(() => operations.SetRetentionAsync(requested, _ => Task.FromResult(true)));
         Assert.Equal(SnapshotRetention.KeepAll, model.Config.SnapshotRetention);
     }
 

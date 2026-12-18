@@ -51,7 +51,8 @@ internal sealed record CommandLine(string? Verb, IReadOnlyDictionary<string, Lis
                     if (token.Value is not null) error ??= Format(Text.CliUnexpectedFlagValue, token.Name);
                     break;
                 case Verbs.Help or Verbs.VersionFlag or Verbs.Json or Verbs.NonInteractive or Verbs.Yes or Verbs.Check
-                    or Verbs.AcceptTelemetry or Verbs.NoDefaults or Verbs.Share or Verbs.IncludePaths or Verbs.All or Verbs.RunNow:
+                    or Verbs.AcceptTelemetry or Verbs.NoDefaults or Verbs.Share or Verbs.IncludePaths or Verbs.All or Verbs.RunNow
+                    or Verbs.Follow or Verbs.Detach or Verbs.StartService:
                     if (token.Value is not null)
                     {
                         if (name == Verbs.Json) flags.TryAdd(name, []);
@@ -87,7 +88,9 @@ internal sealed record CommandLine(string? Verb, IReadOnlyDictionary<string, Lis
         if (flags.ContainsKey(Verbs.VersionFlag)) verb = Verbs.Version;
         foreach (var (flag, values) in flags)
         {
-            if ((Verbs.IsOperationOption(flag) && !operation) ||
+            if ((flag == Verbs.StartService && verb != Verbs.Setup) ||
+                (flag == Verbs.Detach && verb != Verbs.Run) || (flag == Verbs.Follow && verb != Verbs.Status) ||
+                (Verbs.IsOperationOption(flag) && !operation && !(flag == Verbs.RunNow && verb == Verbs.Setup)) ||
                 (Verbs.IsSetupOption(flag) && verb != Verbs.Setup &&
                     !(verb == Verbs.BackupField && arguments is [Verbs.Add, _] &&
                         flag is Verbs.Folder or Verbs.Exclude or Verbs.NoDefaults or Verbs.ScheduleOption or Verbs.Retention)) ||
@@ -105,6 +108,7 @@ internal sealed record CommandLine(string? Verb, IReadOnlyDictionary<string, Lis
 
         if (flags.ContainsKey(Verbs.ImportKey) && flags.ContainsKey(Verbs.SaveKey)) error ??= Text.CliKeyOptionsConflict;
         if (verb is Verbs.Setup or Verbs.Login or Verbs.Logout && positionals.Count > 1) error = Text.CliInvalidArguments;
+        if (verb == Verbs.Daemon && flags.Count != 0) error = Text.CliOperationUsage;
         if (verb == Verbs.Key && error is not null) error = Text.CliOperationUsage;
         if (verb is null) error ??= Format(Text.CliMissingVerb, Verbs.Help);
         return new CommandLine(verb, flags, error) { Arguments = arguments };

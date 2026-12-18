@@ -17,7 +17,11 @@ internal static class CliConstants
     public const UnixFileMode PrivateFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     public const UnixFileMode PrivateDirectoryMode = PrivateFileMode | UnixFileMode.UserExecute;
 
+    public static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan ShutdownBudget = TimeSpan.FromSeconds(80);
+    public static readonly TimeSpan LockPoll = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan DiagnosticTimeout = TimeSpan.FromSeconds(8);
+    public static IReadOnlyList<string> EnableServiceArguments { get; } = ["enable", "--now", ServiceUnit];
     public static IReadOnlyList<string> ServiceArguments { get; } = ["is-active", ServiceUnit];
     public static IReadOnlyList<string> ClockArguments { get; } = ["show", "--property=NTPSynchronized", "--value"];
     public const string Synchronized = "yes";

@@ -1,25 +1,31 @@
 using System.Globalization;
-using System.Text.Json;
 
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Cli.Host;
+using FutoBackups.Linux.Cli.Ipc;
 using FutoBackups.Linux.Cli.Output;
+using FutoBackups.Linux.Cli.Service;
 using FutoBackups.Linux.Cli.Syntax;
 
 namespace FutoBackups.Linux.Cli.Commands;
 
-internal sealed class CliApp(ITerminal terminal, Func<uint> effectiveUserId, string version, MachineDiagnostics diagnostics, AccountHost host)
+internal sealed class CliApp(ITerminal terminal, Func<uint> effectiveUserId, string version, RunCommand run)
 {
+    public CliApp(ITerminal terminal, Func<uint> effectiveUserId, string version, MachineDiagnostics diagnostics, AccountHost host)
+        : this(terminal, effectiveUserId, version, new LocalCommands(diagnostics, host, version).RunOnceAsync)
+    {
+    }
+
     public async Task<int> RunAsync(string[] args, CancellationToken cancellation = default)
     {
         var command = CommandLine.Parse(args);
         try
         {
-            return await ExecuteAsync(command, cancellation);
+            return await ExecuteAsync(args, command, cancellation);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
-            return Error(command, Verbs.Cancelled, Text.CliCancelled, ExitCode.Cancelled);
+            return ExitCode.Cancelled;
         }
         catch (Exception)
         {
@@ -27,7 +33,7 @@ internal sealed class CliApp(ITerminal terminal, Func<uint> effectiveUserId, str
         }
     }
 
-    private async Task<int> ExecuteAsync(CommandLine command, CancellationToken cancellation)
+    private async Task<int> ExecuteAsync(string[] args, CommandLine command, CancellationToken cancellation)
     {
         if (command.Error is { } error) return Error(command, Verbs.Usage, error);
 
@@ -38,12 +44,9 @@ internal sealed class CliApp(ITerminal terminal, Func<uint> effectiveUserId, str
             return Error(command, Verbs.RootRequired, string.Format(CultureInfo.CurrentCulture, Text.CliRootRequired, Verbs.Executable));
         }
 
-        return command.Verb switch
-        {
-            Verbs.Status => await StatusAsync(command, cancellation),
-            Verbs.Doctor => await DoctorAsync(command, cancellation),
-            _ => new ProfileCommand(host, version, terminal, command).Run(cancellation),
-        };
+        var io = new CommandTerminal(terminal.Output, terminal.Error, terminal.Interactive && !command.NonInteractive,
+            command.Value(Verbs.ImportKey) == Verbs.StandardInput, terminal.ReadAsync, cancellation);
+        return await run(args, command, io);
     }
 
     private int Help(CommandLine command)
@@ -66,35 +69,5 @@ internal sealed class CliApp(ITerminal terminal, Func<uint> effectiveUserId, str
         if (command.Json) JsonRenderer.Error(terminal.Output, code, message);
         else terminal.Error.WriteLine(message);
         return exitCode;
-    }
-
-    private async Task<int> StatusAsync(CommandLine command, CancellationToken cancellation)
-    {
-        StatusResult result;
-        try
-        {
-            result = await diagnostics.StatusAsync(cancellation);
-        }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
-        {
-            if (command.Json) JsonRenderer.Error(terminal.Output, Verbs.Storage, Text.CliStorageFailure);
-            else terminal.Error.WriteLine(Text.CliStorageFailure);
-            return ExitCode.Storage;
-        }
-
-        if (result.SetUp) return new ProfileCommand(host, version, terminal, command).Run(cancellation, result);
-        if (command.Json) JsonRenderer.Result(terminal.Output, result, CliJsonContext.Default.Status);
-        else HumanRenderer.Status(terminal.Output, result);
-
-        return ExitCode.NotSetUp;
-    }
-
-    private async Task<int> DoctorAsync(CommandLine command, CancellationToken cancellation)
-    {
-        var result = await diagnostics.DoctorAsync(cancellation);
-        if (command.Json) JsonRenderer.Result(terminal.Output, result, CliJsonContext.Default.Doctor);
-        else HumanRenderer.Doctor(terminal.Output, result);
-
-        return result.Checks.Any(check => check.Status == Verbs.Failed) ? ExitCode.Failed : ExitCode.Done;
     }
 }

@@ -19,6 +19,8 @@ internal interface IBackupInstance
 internal sealed partial class BackupSet<T>(Func<CancellationToken, Task<IReadOnlyList<T>>> open,
     QueuedEngine? engine, Action<Action> post, bool scheduled) : IAsyncDisposable where T : IBackupInstance
 {
+    public Action? Wake { get; init; }
+
     private readonly RunQueue manual = new();
     private readonly CancellationTokenSource stopping = new();
     private TaskCompletionSource? idle;
@@ -91,7 +93,8 @@ internal sealed partial class BackupSet<T>(Func<CancellationToken, Task<IReadOnl
         post(() =>
         {
             tickPosted = false;
-            Tick();
+            if (Wake is null) Tick();
+            else Wake();
         });
     }
 

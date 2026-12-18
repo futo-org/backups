@@ -18,13 +18,12 @@ internal sealed class LifecycleCommand(AccountHost host, string version, ITermin
     public async Task<OperationReply> RunAsync(CancellationToken cancellation)
     {
         var profile = host.Profile;
-        using var held = await ProfileLock.AcquireAsync(profile, command.Value(Verbs.Wait), host.Clock, ui.Waiting, cancellation);
         var state = ProfileState.Load(profile);
         var unlink = command.Verb == Verbs.Unlink;
         var target = unlink ? null : state.Select(command.Arguments[1]);
         if (state.Config is not { } config) throw new CommandFailure(ExitCode.NotSetUp, Verbs.NotSetUp, Text.CliSetupFirst);
         if (!config.IsProductionServer && !host.AllowServerSelection) throw CommandFailure.Usage(Text.CliServerDisabled);
-        if (unlink) ConfirmUnlink();
+        if (unlink) await ConfirmUnlinkAsync();
         var secrets = profile.OpenSecrets();
         if (secrets.Get(SecretKey.PendingKeyRotation) is not null) throw new InvalidDataException();
         if (!unlink && (config.RecoveryKeyConfirmedAt is null || secrets.Get(SecretKey.MasterKey) is not { } key ||
@@ -63,9 +62,9 @@ internal sealed class LifecycleCommand(AccountHost host, string version, ITermin
             names.Length > 0 ? ExitCode.Warnings : ExitCode.Done);
     }
 
-    private void ConfirmUnlink()
+    private async Task ConfirmUnlinkAsync()
     {
-        if (command.Has(Verbs.Yes) || (ui.Interactive && ui.Agree(Text.CliUnlinkConfirm))) return;
+        if (command.Has(Verbs.Yes) || (ui.Interactive && await ui.AgreeAsync(Text.CliUnlinkConfirm))) return;
         throw CommandFailure.Input(Format(Text.CliUnlinkDeclined, Verbs.Yes));
     }
 

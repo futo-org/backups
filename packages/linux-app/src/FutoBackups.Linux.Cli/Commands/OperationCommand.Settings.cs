@@ -45,7 +45,7 @@ internal sealed partial class OperationCommand
         if (arguments is [var value])
         {
             var preset = BackupOptions.ParseRetention(value) ?? throw CommandFailure.Usage(Text.CliInvalidRetention);
-            await operations.SetRetentionAsync(preset.Retention(), Confirm);
+            await operations.SetRetentionAsync(preset.Retention(), ConfirmAsync);
         }
 
         var config = operations.Config;
@@ -53,11 +53,11 @@ internal sealed partial class OperationCommand
         var view = new RetentionView(BackupOptions.FormatRetention(current), current.Summary, config.IsWriteOnce);
         return output.Result(view, Json.Retention, [Format(Text.CliRetentionLine, view.Preset, view.Summary)]);
 
-        bool Confirm(SnapshotRetention proposed)
+        async Task<bool> ConfirmAsync(SnapshotRetention proposed)
         {
             if (command.Has(Verbs.Yes)) return true;
             terminal.Error.WriteLine(Format(Text.SettingsDeleteMoreBody, proposed.Summary));
-            return ui.Interactive && ui.Agree(Text.CliRetentionPrompt);
+            return ui.Interactive && await ui.AgreeAsync(Text.CliRetentionPrompt);
         }
     }
 

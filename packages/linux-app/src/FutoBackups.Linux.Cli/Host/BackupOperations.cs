@@ -39,26 +39,40 @@ internal sealed partial class BackupOperations(AppModel model, LocalFiles files,
         return TrackAsync(RunKind.Backup, () => model.BackUpNow(), progress, cancellation);
     }
 
-    private async Task<CompletedOperation> TrackAsync(RunKind kind, Action start, Action<OperationProgress> progress, CancellationToken cancellation)
+    public Task<CompletedOperation> ObserveRunAsync(Action<OperationProgress> progress, CancellationToken disconnected, CancellationToken stopRetries) =>
+        TrackAsync(RunKind.Backup, null, progress, disconnected, stopRetries);
+
+    private async Task<CompletedOperation> TrackAsync(RunKind kind, Action? start, Action<OperationProgress> progress, CancellationToken cancellation,
+        CancellationToken stopRetries = default)
     {
         cancellation.ThrowIfCancellationRequested();
         var before = Config.Runs;
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         OperationProgress? previous = null;
-        model.LastError = null;
+        CancellationTokenRegistration? retryWait = null;
+        if (start is not null) model.LastError = null;
         model.PropertyChanged += Observe;
         try
         {
-            start();
-            using var registration = cancellation.Register(() => model.Post(() =>
+            if (start is null)
             {
-                if (!finished.Task.IsCompleted) model.Cancel();
-            }));
-            if (model.Activity is not null) await finished.Task;
+                Observe(model, new PropertyChangedEventArgs(nameof(AppModel.Activity)));
+                await finished.Task.WaitAsync(cancellation);
+            }
+            else
+            {
+                start();
+                using var registration = cancellation.Register(() => model.Post(() =>
+                {
+                    if (!finished.Task.IsCompleted) model.Cancel();
+                }));
+                if (model.Activity is not null) await finished.Task;
+            }
         }
         finally
         {
             model.PropertyChanged -= Observe;
+            retryWait?.Dispose();
         }
 
         await model.FlushConfigAsync();
@@ -74,13 +88,20 @@ internal sealed partial class BackupOperations(AppModel model, LocalFiles files,
 
         void Observe(object? sender, PropertyChangedEventArgs args)
         {
-            if (args.PropertyName is not (nameof(AppModel.Activity) or nameof(AppModel.Progress) or nameof(AppModel.Restore))) return;
-            if (model.Activity is not { } phase)
+            if (args.PropertyName is not (nameof(AppModel.Activity) or nameof(AppModel.Progress) or nameof(AppModel.Restore))
+                && !(start is null && args.PropertyName == nameof(AppModel.Retry))) return;
+            if (model.Activity is not { } phase || (start is null && phase == ActivityPhase.Restoring))
             {
-                finished.TrySetResult();
+                if (start is null && model.Retry is not null)
+                {
+                    retryWait ??= stopRetries.Register(() => finished.TrySetCanceled(stopRetries));
+                }
+                else finished.TrySetResult();
                 return;
             }
 
+            retryWait?.Dispose();
+            retryWait = null;
             var fraction = phase switch
             {
                 ActivityPhase.BackingUp => model.Progress?.PercentDone,

@@ -39,8 +39,8 @@ internal sealed class NamedBackups
             (key is not null && message.Contains(key, StringComparison.OrdinalIgnoreCase)) ? Text.CliCommandFailed : message;
     }
 
-    public BackupSet<AppModelInstance> CreateSet(string? only, bool scheduled) =>
-        new(cancellation => OpenAsync(only, cancellation), engine, platform.Post, scheduled);
+    public BackupSet<AppModelInstance> CreateSet(string? only, bool scheduled, Action? wake = null) =>
+        new(cancellation => OpenAsync(only, cancellation), engine, platform.Post, scheduled) { Wake = wake };
 
     private async Task<IReadOnlyList<AppModelInstance>> OpenAsync(string? only, CancellationToken cancellation)
     {

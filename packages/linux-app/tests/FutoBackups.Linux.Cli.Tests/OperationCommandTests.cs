@@ -14,7 +14,7 @@ using FutoBackups.YuccaApi;
 
 namespace FutoBackups.Linux.Cli.Tests;
 
-public sealed class OperationCommandTests : IAsyncLifetime
+public sealed partial class OperationCommandTests : IAsyncLifetime
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("futo-operations-");
     private readonly Profile profile;
