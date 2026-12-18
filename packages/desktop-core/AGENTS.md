@@ -23,8 +23,9 @@ reader would otherwise miss; these are rare. Re-read your diff and delete every 
   restic from `build/helpers` and skip when it has not been built. Every test passes on Windows and Linux; CI runs
   them on both.
 - `S3CompatibilityTests` run the S3 storage against real servers listed in `S3_COMPAT_TARGETS` and skip without it.
-  `mise run core:test:s3-compat` runs them against a local VersityGW (pinned in `mise.toml`) over http and over https
-  with a throwaway self-signed certificate (a target with `"insecureTls": true`), or against the SDK's servers: start
+  `mise run core:test:s3-compat` runs them against a local VersityGW over http and over https with a throwaway
+  self-signed certificate (a target with `"insecureTls": true`) and a local RustFS over http, both native binaries
+  pinned in `mise.toml`, or against the SDK's servers: start
   `packages/yucca-sdk/orchestration-api/test/s3-compat/compose.yml`, run its `bootstrap-garage`, and set
   `S3_COMPAT_TARGETS` to its `targets.json`.
 

@@ -1,4 +1,5 @@
 [tools]
+"github:rustfs/rustfs" = "1.0.7"
 "github:versity/versitygw" = "1.11.0"
 
 [env]
@@ -23,9 +24,9 @@ export FUTO_BACKUPS_RESTIC="${FUTO_BACKUPS_RESTIC:-$(cd ../.. && pwd)/.mise/bin/
 swift test --filter S3CompatibilityTests
 """
 
-[tasks."mac:test:s3-compat:versitygw"]
-description = "Run the S3 compatibility suite against a VersityGW started natively, no Docker needed"
-run = "scripts/s3-compat-versitygw.sh"
+[tasks."mac:test:s3-compat:native"]
+description = "Run the S3 compatibility suite against VersityGW (http and https) and RustFS started natively, no Docker needed"
+run = "scripts/s3-compat-native.sh"
 
 [tasks."mac:preview"]
 description = "Render the main screens to PNGs (light and dark) without touching settings, the Keychain or the network"

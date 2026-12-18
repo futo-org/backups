@@ -289,13 +289,13 @@ jobs:
         # install compiles from source on macOS.
         run: FUTO_BACKUPS_RESTIC="$GITHUB_WORKSPACE/.mise/bin/restic" mise run mac:check
 
-      # macOS runners have no Docker, so the gateway runs natively from the release
-      # binary packages/macos-app/mise.toml pins.
-      - name: Run the S3 compatibility suite against VersityGW
+      # macOS runners have no Docker, so the servers run natively from the release
+      # binaries packages/macos-app/mise.toml pins.
+      - name: Run the S3 compatibility suite against VersityGW and RustFS
         working-directory: packages/macos-app
         run: |
-          mise install github:versity/versitygw
-          FUTO_BACKUPS_RESTIC="$GITHUB_WORKSPACE/.mise/bin/restic" mise run mac:test:s3-compat:versitygw
+          mise install github:versity/versitygw github:rustfs/rustfs
+          FUTO_BACKUPS_RESTIC="$GITHUB_WORKSPACE/.mise/bin/restic" mise run mac:test:s3-compat:native
 
   desktop-core:
     name: Desktop core
@@ -319,7 +319,7 @@ jobs:
         working-directory: packages/desktop-core
         run: mise run core:test
 
-      - name: Run the S3 storage tests against VersityGW
+      - name: Run the S3 storage tests against VersityGW and RustFS
         working-directory: packages/desktop-core
         run: mise run core:test:s3-compat
 
@@ -349,8 +349,8 @@ jobs:
         run: mise run win:check
 
       # windows-latest has no Linux containers, so the S3 tests run against a
-      # native VersityGW (pinned in packages/desktop-core/mise.toml) with restic.exe.
-      - name: Run the S3 storage tests against VersityGW
+      # native VersityGW and RustFS (pinned in packages/desktop-core/mise.toml) with restic.exe.
+      - name: Run the S3 storage tests against VersityGW and RustFS
         working-directory: packages/desktop-core
         run: |
           mise install

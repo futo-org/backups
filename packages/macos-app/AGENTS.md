@@ -14,6 +14,8 @@ reader would otherwise miss; these are rare. Re-read your diff and delete every 
   `mise run mac:lint`, `mise run mac:format`, `mise run mac:check` (lint + build + test).
   The mise env sets `DEVELOPER_DIR` to Xcode; plain `swift` outside mise may fail to load Swift Testing macros.
 - Run `mise run mac:format` before `mise run mac:check`.
+- `mise run mac:test:s3-compat:native` runs the S3 compatibility suite against native VersityGW (http and https) and
+  RustFS binaries pinned in `mise.toml`; `mise run mac:test:s3-compat` runs it against `S3_COMPAT_TARGETS`.
 - Swift 6 language mode, strict concurrency, macOS 26+. Apple frameworks only, except Sparkle 2 in the `FutoBackups`
   target. `BackupsCore` has no dependencies.
 - Tests: Swift Testing (`import Testing`, `@Test`, `#expect`, `#require`), never XCTest. Parameterised tests via
