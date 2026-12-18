@@ -75,7 +75,11 @@
                 /></span
               >
               {#if ticket.metrics.lastBackup}
-                <i>Last backed up <RelativeTime time={ticket.metrics.lastBackup} /></i>
+                <i
+                  >Last backed up <RelativeTime
+                    time={ticket.metrics.lastBackup}
+                  /></i
+                >
               {:else}
                 <i>Never successfully backed up</i>
               {/if}
