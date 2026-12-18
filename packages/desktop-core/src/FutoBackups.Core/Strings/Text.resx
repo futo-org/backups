@@ -21,7 +21,7 @@
   <data name="CliExcludeHelp" xml:space="preserve"><value>Exclude a pattern. Repeat for more patterns.</value><comment>Linux</comment></data>
   <data name="CliNoDefaultsHelp" xml:space="preserve"><value>Omit the default server exclusions.</value><comment>Linux</comment></data>
   <data name="CliScheduleHelp" xml:space="preserve"><value>Choose manual, hourly, daily@HH:MM, weekly@sun@HH:MM or cron@EXPR.</value><comment>Linux</comment></data>
-  <data name="CliRetentionHelp" xml:space="preserve"><value>Choose 15d, 30d, 60d, 90d, latest-two or never. The default is 60d.</value><comment>Linux</comment></data>
+  <data name="CliRetentionHelp" xml:space="preserve"><value>Choose 15d, 30d, 60d, 90d, latest-two or never. New backups default to 60d. Reconnected backups keep all snapshots.</value><comment>Linux</comment></data>
   <data name="CliProfileBusy" xml:space="preserve"><value>Another command holds the backup lock. Try again later.</value><comment>Linux</comment></data>
   <data name="CliWaitingForAnotherCommand" xml:space="preserve"><value>Waiting for another command to finish…</value><comment>Linux</comment></data>
   <data name="CliMissingHelpers" xml:space="preserve"><value>The bundled restic tools are missing. Reinstall FUTO Backups.</value><comment>Linux</comment></data>
@@ -87,6 +87,35 @@
   <data name="CliVersionHelp" xml:space="preserve"><value>Show the app version.</value><comment>Linux</comment></data>
   <data name="CliStatusHelp" xml:space="preserve"><value>Show each backup, the service and the snapshot helper.</value><comment>Linux</comment></data>
   <data name="CliDoctorHelp" xml:space="preserve"><value>Check whether this machine is ready for backups.</value><comment>Linux</comment></data>
+  <data name="CliRemoveHelp" xml:space="preserve"><value>Delete one backup after confirmation in your browser.</value><comment>Linux</comment></data>
+  <data name="CliKeepRemoteHelp" xml:space="preserve"><value>Remove only the local backup settings and keep the recovery key.</value><comment>Linux</comment></data>
+  <data name="CliRenameHelp" xml:space="preserve"><value>Rename one backup locally and on the server.</value><comment>Linux</comment></data>
+  <data name="CliUnlinkHelp" xml:space="preserve"><value>Remove local settings and the recovery key. Backups stay on the server.</value><comment>Linux</comment></data>
+  <data name="CliReconnectHelp" xml:space="preserve"><value>During setup, reconnect this device’s backups with your existing recovery key.</value><comment>Linux</comment></data>
+  <data name="CliLifecycleUsage" xml:space="preserve"><value>Check the backup name, arguments and options for this command.</value><comment>Linux</comment></data>
+  <data name="CliUnlinkConfirm" xml:space="preserve"><value>This removes all local backup settings and the recovery key from this machine. You need the key to restore your backups. Unlink this machine? [y/N] </value><comment>Linux</comment></data>
+  <data name="CliUnlinkDeclined" xml:space="preserve"><value>Unlink cancelled. Confirm interactively or use {0}.</value><comment>Linux</comment></data>
+  <data name="CliUnlinked" xml:space="preserve"><value>This machine is unlinked. Your backups are still on the server.</value><comment>Linux</comment></data>
+  <data name="CliRemoved" xml:space="preserve"><value>Removed backup {0}.</value><comment>Linux</comment></data>
+  <data name="CliDetached" xml:space="preserve"><value>Removed local settings for {0}. The backup and recovery key were kept.</value><comment>Linux</comment></data>
+  <data name="CliRenamed" xml:space="preserve"><value>Renamed backup {0} to {1}.</value><comment>Linux</comment></data>
+  <data name="CliConfirmDeletionInBrowser" xml:space="preserve"><value>Open this link in your browser to confirm deleting backup {0}. The link expires in 15 minutes. {1}</value><comment>Linux</comment></data>
+  <data name="CliOtherRepositories" xml:space="preserve"><value>The connection and recovery key were kept for these backups: {0}.</value><comment>Linux</comment></data>
+  <data name="CliLifecycleMismatch" xml:space="preserve"><value>The backup does not belong to this device connection. No changes were made.</value><comment>Linux</comment></data>
+  <data name="CliAfterDeletion" xml:space="preserve"><value>The repository was deleted, but the device could not be removed. The recovery key was kept. Use {0} to remove the local settings.</value><comment>Linux</comment></data>
+  <data name="CliRenameUnverified" xml:space="preserve"><value>Couldn’t verify the new name on the server. Check the backup before retrying.</value><comment>Linux</comment></data>
+  <data name="CliDeletionUnverified" xml:space="preserve"><value>Couldn’t verify the deletion on this device. The local settings were kept.</value><comment>Linux</comment></data>
+  <data name="CliReconnected" xml:space="preserve"><value>Reconnected backups: {0}.</value><comment>Linux</comment></data>
+  <data name="CliRenamePartial" xml:space="preserve"><value>The local move and the remote rollback failed. Check the backup name on the server before trying again.</value><comment>Linux</comment></data>
+  <data name="CliReconnectQuestion" xml:space="preserve"><value>Reconnect these backups with your existing recovery key? [Y/n] </value><comment>Linux</comment></data>
+  <data name="CliDeviceOccupied" xml:space="preserve"><value>This device already has backups: {0}. Use {1} with {2} to reconnect them or choose a different name with {3}.</value><comment>Linux</comment></data>
+  <data name="CliOtherDevice" xml:space="preserve"><value>Enter a different device name: </value><comment>Linux</comment></data>
+  <data name="CliNoReconnect" xml:space="preserve"><value>There are no backups to reconnect on this device connection. Check the device name.</value><comment>Linux</comment></data>
+  <data name="CliReconnectChanged" xml:space="preserve"><value>The device or its repositories changed during setup. Check the account and try again.</value><comment>Linux</comment></data>
+  <data name="CliReconnectKey" xml:space="preserve"><value>Enter your existing recovery key: </value><comment>Linux</comment></data>
+  <data name="CliReconnectDefaults" xml:space="preserve"><value>The server does not store your previous exclusions, schedule or retention settings. Check the folders, exclusions and schedule before running each backup. All snapshots are kept until you choose a retention policy for that backup.</value><comment>Linux</comment></data>
+  <data name="CliReconnectFolders" xml:space="preserve"><value>The original folders are unavailable. The schedule is paused for {0}. Check the folders before resuming.</value><comment>Linux</comment></data>
+  <data name="CliLifecyclePending" xml:space="preserve"><value>Finish or resolve the pending backup addition before removing the last backup.</value><comment>Linux</comment></data>
   <data name="CliCheckHelp" xml:space="preserve"><value>Make {0} exit with an error if a backup failed, is overdue, or cannot run, or the service is inactive.</value><comment>Linux</comment></data>
   <data name="CliHelpHelp" xml:space="preserve"><value>Show this help.</value><comment>Linux</comment></data>
   <data name="CliJsonHelp" xml:space="preserve"><value>Write JSON output and imply {0}.</value><comment>Linux</comment></data>

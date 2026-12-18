@@ -67,7 +67,7 @@ internal sealed class AppModelInstance : IAsyncDisposable, IBackupInstance
         if (!PrivateStorage.CheckFile(store.FilePath)) throw new InvalidDataException();
     }
 
-    public async Task SignInAsync(Action<LoginState.Waiting> waiting)
+    public async Task SignInAsync(Action<LoginState.Waiting> waiting, bool inspect = false)
     {
         cancellation.ThrowIfCancellationRequested();
         if (services.Engine is null) throw CommandFailure.Failed(Text.CliMissingHelpers);
@@ -100,7 +100,7 @@ internal sealed class AppModelInstance : IAsyncDisposable, IBackupInstance
             throw CommandFailure.Failed(Text.CliLoginFailed);
         }
 
-        await CheckConnectionAsync();
+        await CheckConnectionAsync(inspect: inspect);
         if (Model.Config.AccountId is null)
         {
             Model.UpdateConfig(config => config with { AccountId = Model.Account.Id });
@@ -108,7 +108,7 @@ internal sealed class AppModelInstance : IAsyncDisposable, IBackupInstance
         }
     }
 
-    public async Task CheckConnectionAsync(string? accepting = null)
+    public async Task CheckConnectionAsync(string? accepting = null, bool inspect = false)
     {
         var owner = Model.Account;
         var token = services.Account.Secrets.Get(SecretKey.AccessToken);
@@ -123,6 +123,7 @@ internal sealed class AppModelInstance : IAsyncDisposable, IBackupInstance
             throw CommandFailure.Input(Text.ErrorWrongAccount);
         }
 
+        if (inspect && Model.Config.RepositoryId is null && knownIds is not { Count: > 0 }) return;
         var client = await services.Account.ClientAsync(Model.Config.ServerUrl, token, cancellation);
         var repositories = await client.ListRepositoriesAsync(cancellation);
         RefuseUnknownRepositories(repositories, token, accepting);
@@ -139,7 +140,7 @@ internal sealed class AppModelInstance : IAsyncDisposable, IBackupInstance
         var connection = Model.Account?.ConnectionId ?? throw CommandFailure.Failed(Text.CliLoginFailed);
         var unknown = repositories.Where(repository => repository.ConnectionId == connection &&
             repository.Id != Model.Config.RepositoryId && repository.Id != accepting && knownIds?.Contains(repository.Id) != true).ToList();
-        if (unknown.Count == 0) return;
+        if (unknown.Count == 0 || (Model.Config.RepositoryId is { } id && knownIds?.Contains(id) == true)) return;
         if (knownIds is not { Count: > 0 }) Model.Logout();
         var names = unknown.Select(repository => repository.Name)
             .Where(name => name != token && BackupOptions.ValidName(name)).Take(10);

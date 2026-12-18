@@ -22,6 +22,7 @@ internal sealed record ProfileState(string? Name, AppConfig? Config, MachineSett
 
     public static ProfileState Load(Profile profile)
     {
+        new LifecycleStorage(profile).Recover();
         var machine = PrivateStorage.CheckFile(profile.MachineFile) ? MachineSettings.Load(profile) : null;
         PrivateStorage.EnsureDirectory(profile.PrivateDirectory);
         PrivateStorage.EnsureDirectory(profile.CacheDirectory);

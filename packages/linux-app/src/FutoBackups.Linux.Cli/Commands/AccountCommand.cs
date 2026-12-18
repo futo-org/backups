@@ -75,7 +75,10 @@ internal sealed class AccountCommand(AccountHost host, string version, ITerminal
             Schedule = ServerDefaults.SpreadSchedule(host.Random),
         };
 
+        var reconnect = new ReconnectCommand(host, terminal, command, ui);
+        IReadOnlyList<BackupDefinition>? recovered = null;
         var name = state.Name;
+        if (name is not null && command.Has(Verbs.ReconnectExisting)) throw CommandFailure.Input(Text.CliReconnectChanged);
         string? key = null;
         await using (var instance = await factory.OpenAsync(name, config with { Host = device }, cancellation))
         {
@@ -92,9 +95,10 @@ internal sealed class AccountCommand(AccountHost host, string version, ITerminal
                 await instance.FlushAsync();
             }
 
-            await instance.SignInAsync(ui.Login);
+            if (setup && name is null) recovered = await reconnect.InspectAsync(instance, services, plan, cancellation);
+            else await instance.SignInAsync(ui.Login);
             if (!setup) return new(true, state.Machine is not null, name);
-            if (model.Config.RepositoryId is null)
+            if (recovered is null && model.Config.RepositoryId is null)
             {
                 key = await ui.KeyAsync(model, profile);
                 if (stored is not null && !RepositoryKeys.Matches(key, stored)) throw CommandFailure.Input(Text.CliDifferentKey);
@@ -107,6 +111,7 @@ internal sealed class AccountCommand(AccountHost host, string version, ITerminal
         }
 
         cancellation.ThrowIfCancellationRequested();
+        if (recovered is not null) return await reconnect.PublishAsync(recovered);
         if (name is null) throw new InvalidDataException();
         if (state.Name is null) Directory.Move(profile.SetupDirectory, profile.BackupDirectory(name));
         await using (var instance = await factory.OpenAsync(name, config, cancellation))
