@@ -48,5 +48,5 @@ description = "Fix formatting and the analyzer findings dotnet format can fix; t
 run = "bash scripts/format.sh"
 
 [tasks."lin:package"]
-description = "Build the deb, rpm and Arch packages of the app and the snapshot helper into build/packages: `lin:package [amd64|arm64] [version]`"
+description = "Build the deb, rpm and Arch packages of the CLI, app and snapshot helper into build/packages: `lin:package [amd64|arm64] [version]`"
 run = "bash scripts/package.sh"

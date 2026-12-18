@@ -162,9 +162,21 @@ jobs:
           export SOURCE_DATE_EPOCH
           mise run lin:package "$ARCH" "$VERSION"
 
-      - name: Install the packages on Debian, Ubuntu, Fedora and Arch Linux
+      - name: Install the server packages and upgrade the pre-split desktop packages
         working-directory: packages/linux-app
-        run: bash scripts/package-smoke.sh packages build/packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          previous="$RUNNER_TEMP/previous"
+          legacy=1.40.0
+          machine=$(uname -m)
+          gh release download "linux-v$legacy" -D "$previous" -p SHA256SUMS \
+            -p "futo-backups_${legacy}_${ARCH}.deb" -p "futo-backups-$legacy.$machine.rpm" \
+            -p "futo-backups-$legacy-1-$machine.pkg.tar.zst"
+          (cd "$previous" && sha256sum --check --strict --ignore-missing SHA256SUMS)
+          bash scripts/package-smoke.sh packages build/packages "$previous"
 
       - name: Keep the packages for publishing
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -253,33 +265,27 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/packages
 
-      - name: Download the published packages
+      - name: Download the published checksums
         if: env.MODE == 'repair'
         run: |
           set -euo pipefail
-          files=(SHA256SUMS SHA256SUMS.asc)
-          for package in futo-backups futo-backups-helper; do
-            files+=("${package}_${VERSION}_amd64.deb" "${package}_${VERSION}_arm64.deb"
-              "$package-$VERSION.x86_64.rpm" "$package-$VERSION.aarch64.rpm"
-              "$package-$VERSION-1-x86_64.pkg.tar.zst" "$package-$VERSION-1-aarch64.pkg.tar.zst")
-          done
-          assets=$(gh release view "linux-v$VERSION" --json assets --jq '.assets[].name')
-          mkdir -p "$PACKAGES_DIR"
-          for file in "${files[@]}"; do
-            if ! grep -qxF "$file" <<< "$assets"; then
-              echo "::error::linux-v$VERSION has no $file; only a release published with the signing key can be republished"
-              exit 1
-            fi
-            gh release download "linux-v$VERSION" -D "$PACKAGES_DIR" -p "$file"
-          done
+          gh release download "linux-v$VERSION" -D "$PACKAGES_DIR" -p SHA256SUMS -p SHA256SUMS.asc
 
-      - name: Check the packages
+      - name: Collect and check the complete package set
         run: |
           set -euo pipefail
-          for package in futo-backups futo-backups-helper; do
+          packages=(futo-backups futo-backups-helper)
+          if [ "$MODE" = build ] || [ -f packages/linux-app/packaging/nfpm-cli.yaml ] ||
+            grep -qE ' [*]?futo-backups-cli[_-]' "$PACKAGES_DIR/SHA256SUMS"; then
+            packages+=(futo-backups-cli)
+          fi
+          for package in "${packages[@]}"; do
             for file in "${package}_${VERSION}_amd64.deb" "${package}_${VERSION}_arm64.deb" \
               "$package-$VERSION.x86_64.rpm" "$package-$VERSION.aarch64.rpm" \
               "$package-$VERSION-1-x86_64.pkg.tar.zst" "$package-$VERSION-1-aarch64.pkg.tar.zst"; do
+              if [ "$MODE" = repair ]; then
+                gh release download "linux-v$VERSION" -D "$PACKAGES_DIR" -p "$file"
+              fi
               if [ ! -s "$PACKAGES_DIR/$file" ]; then
                 echo "::error::$file is missing"
                 exit 1
@@ -361,7 +367,7 @@ jobs:
           gh release create "linux-v$VERSION" "${assets[@]}" \
             --target "$SHA" \
             --title "FUTO Backups for Linux $VERSION (alpha)" \
-            --notes "Install it from the FUTO Backups package repository or with one of these packages: see https://docs.futo.cloud/getting-started/linux. Built from v$VERSION." \
+            --notes "Install futo-backups-cli and futo-backups-helper on servers. For the desktop, install futo-backups with the matching futo-backups-cli package. See https://docs.futo.cloud/getting-started/linux. Built from v$VERSION." \
             --latest=false
 
       - name: Check the repository bucket

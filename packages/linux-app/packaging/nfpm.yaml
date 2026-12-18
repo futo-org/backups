@@ -22,33 +22,18 @@ contents:
   - src: /usr/lib/futo-backups/futo-backups
     dst: /usr/bin/futo-backups
     type: symlink
-  - src: Helpers/restic
-    dst: /usr/lib/futo-backups/restic
-    type: symlink
   - src: ./share/
     dst: /usr/share/
     type: tree
   - src: ./doc/
     dst: /usr/share/doc/futo-backups/
     type: tree
-  - src: ./repository/futo-backups.asc
-    dst: /usr/share/futo-backups/repository/futo-backups.asc
-    packager: deb
-  - src: ./repository/futo-backups.sources
-    dst: /usr/share/futo-backups/repository/futo-backups.sources
-    packager: deb
-  - src: ./repository/futo-backups.repo
-    dst: /etc/yum.repos.d/futo-backups.repo
-    type: config|noreplace
-    packager: rpm
-  - src: ./repository/futo-backups.repo
-    dst: /etc/zypp/repos.d/futo-backups.repo
-    type: config|noreplace
-    packager: rpm
 
 overrides:
   deb:
     depends:
+      - futo-backups-cli (= ${PACKAGE_VERSION}-1)
+      - libssl3t64 | libssl3
       - libgtk-4-1 (>= 4.14)
       - libadwaita-1-0 (>= 1.5)
       - libicu78 | libicu77 | libicu76 | libicu74
@@ -57,12 +42,12 @@ overrides:
     recommends:
       - futo-backups-helper
       - gnome-keyring | ksecretd | keepassxc
-    scripts:
-      postinstall: ./deb/postinst
-      postremove: ./deb/postrm
   rpm:
     depends:
+      - futo-backups-cli = ${PACKAGE_VERSION}-1
+      - (openssl-libs or libopenssl3)
       - (gtk4 >= 4.14 or libgtk-4-1 >= 4.14)
+      - libGLESv2.so.2()(64bit)
       - (libadwaita >= 1.5 or libadwaita-1-0 >= 1.5)
       - (librsvg2 or librsvg-2-2)
       - (libicu or icu)
@@ -72,6 +57,8 @@ overrides:
       - (gnome-keyring or kf6-kwallet or keepassxc)
   archlinux:
     depends:
+      - futo-backups-cli=${PACKAGE_VERSION}-1
+      - openssl
       - gtk4>=4.14
       - libadwaita>=1.5
       - icu

@@ -30,6 +30,9 @@ CI runs all of them on `ubuntu-latest`. To run the ZFS cases on their own, run
 
 ## Install layout
 
+The helper depends on `futo-backups-cli` at the same version or newer. The CLI supplies the restic executable and
+its symlink. Installing the helper on a server does not require the desktop package.
+
 | File | Installed as |
 |---|---|
 | `target/release/futo-backups-helper` (deb and rpm) | `/usr/libexec/futo-backups/futo-backups-helper` |

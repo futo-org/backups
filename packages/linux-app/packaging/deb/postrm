@@ -17,5 +17,12 @@ if [ "$1" = purge ]; then
     rm -f "$key"
   fi
   rm -f "$state" "$state.new"
+  if [ -d /var/lib/futo-backups/service ]; then
+    echo "Kept /var/lib/futo-backups/service, which may hold your recovery key. To unlink this machine, reinstall futo-backups-cli and run futo-backups-cli unlink." >&2
+  fi
   rmdir /var/lib/futo-backups 2> /dev/null || true
+fi
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
 fi

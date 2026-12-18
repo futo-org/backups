@@ -190,6 +190,7 @@ jobs:
       macos: ${{ steps.changes.outputs.macos }}
       windows: ${{ steps.changes.outputs.windows }}
       core: ${{ steps.changes.outputs.core }}
+      linux-packages: ${{ steps.changes.outputs.linux-packages }}
       linux: ${{ steps.changes.outputs.linux }}
       linux-helper: ${{ steps.changes.outputs.linux-helper }}
       cli-compat: ${{ steps.changes.outputs.cli-compat }}
@@ -235,6 +236,9 @@ jobs:
               echo "$app=false" >> "$GITHUB_OUTPUT"
             fi
           done
+          if [ "$unknown" = true ] || grep -Eq '^(packages/linux-(app|helper)/(packaging/|data/|scripts/(package|cli[.-]|check-binaries)|mise\.toml$)|\.github/workflows/(ci|linux-release)\.yml$)' <<< "$files"; then
+            echo 'linux-packages=true' >> "$GITHUB_OUTPUT"
+          fi
 
   macos:
     name: macOS app
@@ -354,7 +358,7 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
@@ -367,6 +371,21 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
         run: bash scripts/cli-in-baseline.sh "$ARCH"
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
+        if: matrix.arch == 'amd64' && needs.desktop-changes.outputs.linux-packages == 'true'
+        with:
+          working_directory: packages/linux-app
+          cache: false
+
+      - name: Package and install the CLI and helper without the desktop
+        if: matrix.arch == 'amd64' && needs.desktop-changes.outputs.linux-packages == 'true'
+        working-directory: packages/linux-app
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends clang libglib2.0-dev-bin zlib1g-dev
+          REQUIRE_GLIBC_BASELINE=1 mise run lin:package amd64
+          bash scripts/package-smoke.sh server build/packages
 
   linux-helper:
     name: Linux snapshot helper

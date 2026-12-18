@@ -21,8 +21,8 @@ reader would otherwise miss; these are rare. Re-read your diff and delete every 
   distribution's own GTK and libadwaita: build for what Ubuntu 24.04 ships (GTK 4.14, libadwaita 1.5) and check
   `Adw.Functions.GetMinorVersion()` before calling anything newer.
 - Tests: xUnit v3 on Microsoft.Testing.Platform (`global.json`).
-- `mise run lin:package [amd64|arm64] [version]` builds the deb, rpm and Arch packages of the app and of
-  `packages/linux-helper` into `build/packages/` with nfpm, which mise pins. Its first step, `lin:publish [amd64|arm64]
+- `mise run lin:package [amd64|arm64] [version]` builds the deb, rpm and Arch packages of the CLI, app and
+  snapshot helper into `build/packages/` with nfpm, which mise pins. Its first step, `lin:publish [amd64|arm64]
   [version]`, is the Native AOT build with the helpers and notices in `build/publish/linux-<x64|arm64>/`, which
   `lin:shots` runs. `scripts/package-smoke.sh` installs the packages in containers. The README's Packages and Releases sections describe the release workflow, its secrets and the bucket.
 
@@ -34,9 +34,9 @@ src/FutoBackups.Linux.Platform/   Linux services with no GTK dependency: XDG pat
                                   NetworkManager, USB devices, autostart; fully unit-tested
   Resources/                      the GResource: style.css and the symbolic icons the icon themes don't ship
 tests/FutoBackups.Linux.Tests/
-data/                             desktop entry and its D-Bus activation service, AppStream metainfo, app and tray icons
+data/                             CLI systemd unit, desktop entry, D-Bus activation service, AppStream metainfo and icons
                                   (hicolor), which the packages install
-packaging/                        nfpm config, deb scripts, repository files and AUR PKGBUILD templates
+packaging/                        nfpm configs, service and deb scripts, repository files and AUR PKGBUILD templates
 scripts/                          headless screenshot, AT-SPI and tray harness, and the Ubuntu 24.04 check (README)
 scripts/package*.sh               publish, package, sign the repositories, upload, smoke test, AUR
 ```
@@ -62,6 +62,6 @@ scripts/package*.sh               publish, package, sign the repositories, uploa
   people to type; change them together.
 - Release jobs never restore a cache. Build the GUI on Ubuntu 24.04 and the CLI and helper in AlmaLinux 9 for
   glibc 2.34. `mise run lin:cli-compat` runs the headless tests, builds both and checks them on all three baseline
-  distributions. Use `REQUIRE_GLIBC_BASELINE=1` with `lin:package` to package that helper.
+  distributions. Use `REQUIRE_GLIBC_BASELINE=1` with `lin:package` to package the checked CLI and helper.
 - The repositories' public key goes in `packaging/repository/futo-backups.asc`. Secret keys, even throwaway test keys,
   never get committed.

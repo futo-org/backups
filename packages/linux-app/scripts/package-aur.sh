@@ -17,7 +17,7 @@ checksum() {
   sha256sum "$file" | cut -d' ' -f1
 }
 
-for package in futo-backups futo-backups-helper; do
+for package in futo-backups-cli futo-backups futo-backups-helper; do
   template=$app/packaging/aur/$package-bin
   x86_64=$(checksum "$package-$version-1-x86_64.pkg.tar.zst")
   aarch64=$(checksum "$package-$version-1-aarch64.pkg.tar.zst")
@@ -27,9 +27,11 @@ for package in futo-backups futo-backups-helper; do
   find "$template" -name '*.install' -exec cp {} "$out/$package-bin/" \;
 done
 
-grep -qxF 'provides=("futo-backups=$pkgver")' "$out/futo-backups-bin/PKGBUILD" ||
+grep -qxF 'provides=("futo-backups=$pkgver-$pkgrel")' "$out/futo-backups-bin/PKGBUILD" ||
   { echo "the AUR app must provide its version of futo-backups" >&2; exit 1; }
-grep -qxF 'depends=("futo-backups>=$pkgver" polkit dbus)' "$out/futo-backups-helper-bin/PKGBUILD" ||
-  { echo "the AUR helper must require at least its version of futo-backups" >&2; exit 1; }
+grep -qxF 'provides=("futo-backups-cli=$pkgver-$pkgrel")' "$out/futo-backups-cli-bin/PKGBUILD" ||
+  { echo "the AUR CLI must provide its version of futo-backups-cli" >&2; exit 1; }
+grep -qxF 'depends=("futo-backups-cli>=$pkgver" polkit dbus)' "$out/futo-backups-helper-bin/PKGBUILD" ||
+  { echo "the AUR helper must require at least its version of futo-backups-cli" >&2; exit 1; }
 
 echo "wrote the AUR PKGBUILDs for $version into $out"
