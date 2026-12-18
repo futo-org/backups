@@ -34,6 +34,7 @@ public enum S3SettingsProblem
     AccessKeyMissing,
     SecretMissing,
     FolderDotSegment,
+    FolderControlCharacter,
 }
 
 public sealed class S3SettingsException(S3SettingsProblem problem) : Exception(problem switch
@@ -42,6 +43,7 @@ public sealed class S3SettingsException(S3SettingsProblem problem) : Exception(p
     S3SettingsProblem.BucketMissing => Text.S3BucketRequired,
     S3SettingsProblem.AccessKeyMissing => Text.S3AccessKeyRequired,
     S3SettingsProblem.FolderDotSegment => Text.S3FolderDotSegment,
+    S3SettingsProblem.FolderControlCharacter => Text.S3FolderControlCharacter,
     _ => Text.S3SecretRequired,
 })
 {
@@ -114,7 +116,9 @@ public sealed record S3Storage(
         if (trimmedBucket.Length == 0) throw new S3SettingsException(S3SettingsProblem.BucketMissing);
         var trimmedKey = accessKeyId.Trim();
         if (trimmedKey.Length == 0) throw new S3SettingsException(S3SettingsProblem.AccessKeyMissing);
-        var segments = prefix.Trim().Trim('/').Trim().Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var trimmedPrefix = prefix.Trim().Trim('/').Trim();
+        if (trimmedPrefix.Any(char.IsControl)) throw new S3SettingsException(S3SettingsProblem.FolderControlCharacter);
+        var segments = trimmedPrefix.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (segments.Any(segment => segment is "." or "..")) throw new S3SettingsException(S3SettingsProblem.FolderDotSegment);
         var skipsCertificateCheck = insecureTls && normalisedEndpoint.StartsWith("https://", StringComparison.Ordinal);
         return new S3Storage(normalisedEndpoint, region.Trim(), trimmedBucket, string.Join('/', segments), trimmedKey, skipsCertificateCheck);

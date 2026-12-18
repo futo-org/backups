@@ -121,6 +121,33 @@ public class S3StorageTests
     }
 
     [Theory]
+    [InlineData("a\rb")]
+    [InlineData("a\nb")]
+    [InlineData("a\tb")]
+    [InlineData("a\0b")]
+    public void AFolderWithControlCharactersIsRefused(string entered)
+    {
+        var error = Assert.Throws<S3SettingsException>(() => S3Storage.Create("s3.example.com", "", "bucket", entered, "key"));
+
+        Assert.Equal(S3SettingsProblem.FolderControlCharacter, error.Problem);
+        Assert.Equal("The folder cannot contain control characters.", error.Message);
+    }
+
+    [Theory]
+    [InlineData("photos.2026")]
+    [InlineData("a b")]
+    public void AFolderWithOrdinaryCharactersIsAccepted(string entered) =>
+        Assert.Equal(entered, S3Storage.Create("s3.example.com", "", "bucket", entered, "key").Prefix);
+
+    [Fact]
+    public void AHandEditedFolderWithAControlCharacterStillLoads()
+    {
+        const string json = """{"endpoint":"https://s3.example.com","region":"","bucket":"bucket","prefix":"a\nb","accessKeyId":"key"}""";
+
+        Assert.Equal("a\nb", JsonSerializer.Deserialize<S3Storage>(json, ConfigStore.JsonOptions)!.Prefix);
+    }
+
+    [Theory]
     [InlineData("a//b", "a/b")]
     [InlineData("a/./b", "a/b")]
     [InlineData("a/../b", "b")]

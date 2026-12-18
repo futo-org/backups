@@ -559,6 +559,7 @@
   <data name="S3EndpointPlaceholder" xml:space="preserve"><value>https://s3.example.com</value><comment>Example address shown in the empty endpoint field. Keep it unchanged.</comment></data>
   <data name="S3EndpointUnencrypted" xml:space="preserve"><value>This address is not encrypted. Your backups stay encrypted, but anyone on the network can see and block the traffic.</value><comment>Warning under the endpoint field while the address starts with http://.</comment></data>
   <data name="S3Folder" xml:space="preserve"><value>Folder</value><comment>Label of the optional field for the folder inside the bucket where backups go. Noun.</comment></data>
+  <data name="S3FolderControlCharacter" xml:space="preserve"><value>The folder cannot contain control characters.</value></data>
   <data name="S3FolderDotSegment" xml:space="preserve"><value>The folder cannot contain . or .. as a part of its path.</value></data>
   <data name="S3InsecureTls" xml:space="preserve"><value>Don&apos;t verify the certificate</value><comment>Label of the setting that accepts any certificate from the S3 storage.</comment></data>
   <data name="S3InsecureTlsCaption" xml:space="preserve"><value>Only for storage with a self-signed certificate. Anyone on the network could intercept the connection.</value><comment>Shown under the Don&apos;t verify the certificate setting.</comment></data>
