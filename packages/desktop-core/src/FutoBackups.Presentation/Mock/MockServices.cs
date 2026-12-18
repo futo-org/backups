@@ -287,7 +287,7 @@ internal sealed class MockEngine(ISecretStore secrets, string home, DesktopPlatf
 
     public async Task<BackupRun> BackupAsync(AppConfig config, Action<BackupDestination, EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation)
     {
-        var destinations = config.Target == BackupDestination.Futo ? config.Destinations(secrets.Get(SecretKey.AccessToken) is not null) : [config.Target];
+        var destinations = config.RunDestinations(secrets.Get(SecretKey.AccessToken) is not null);
         var run = ++backups;
         IsRunning = true;
         liveThrottle = config.Throttle;

@@ -4050,6 +4050,28 @@ public class AppModelTests
     }
 
     [Fact]
+    public async Task ABackupRightAfterSigningOutGoesOnlyToS3WhileTheSignInIsStillBeingRemoved()
+    {
+        var world = new AppWorld(secrets => new BackgroundStore(secrets), s3: EngineFixture.S3Storage, both: true);
+        var store = (BackgroundStore)world.Account.Secrets;
+        var model = await world.SignedInAsync();
+        var forgotten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.DeletesWaitFor = forgotten.Task;
+
+        model.Logout();
+        model.BackUpNow();
+        for (var attempt = 0; attempt < 500 && world.Engine.BackedUpTo.Count == 0; attempt++)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.NotNull(world.Account.Secrets.Get(SecretKey.AccessToken));
+        Assert.Equal([BackupDestination.S3], world.Engine.BackedUpTo.Single());
+        forgotten.SetResult();
+        await WaitForSignInRemovedAsync(world);
+    }
+
+    [Fact]
     public async Task RemovingS3KeepsFutoBackupsRunning()
     {
         var world = new AppWorld(s3: EngineFixture.S3Storage, both: true);

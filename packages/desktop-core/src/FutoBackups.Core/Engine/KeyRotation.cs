@@ -9,7 +9,10 @@ using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Engine;
 
-public sealed record RotatingRepository(BackupDestination Destination, string RepositoryId, string OldKeyId);
+public sealed record RotatingRepository(BackupDestination Destination, string RepositoryId, string OldKeyId, string? EarlierMasterKey = null)
+{
+    [JsonIgnore] public bool IsFromEarlierChange => EarlierMasterKey is not null;
+}
 
 public sealed record PendingKeyRotation(
     string RepositoryId,
@@ -18,14 +21,18 @@ public sealed record PendingKeyRotation(
     string NewMasterKey,
     bool Staged = false,
     BackupDestination Destination = BackupDestination.Futo,
-    IReadOnlyList<RotatingRepository>? Others = null)
+    IReadOnlyList<RotatingRepository>? Others = null,
+    string? EarlierMasterKey = null)
 {
-    [JsonIgnore] public IReadOnlyList<RotatingRepository> Repositories => [new(Destination, RepositoryId, OldKeyId), .. Others ?? []];
+    [JsonIgnore] public IReadOnlyList<RotatingRepository> Repositories => [new(Destination, RepositoryId, OldKeyId, EarlierMasterKey), .. Others ?? []];
 
     public static PendingKeyRotation Staging(IReadOnlyList<RotatingRepository> repositories, string previousMasterKey, string newMasterKey) =>
-        new(repositories[0].RepositoryId, repositories[0].OldKeyId, previousMasterKey, newMasterKey, true, repositories[0].Destination, repositories.Count > 1 ? [.. repositories.Skip(1)] : null);
+        new(repositories[0].RepositoryId, repositories[0].OldKeyId, previousMasterKey, newMasterKey, true, repositories[0].Destination, repositories.Count > 1 ? [.. repositories.Skip(1)] : null, repositories[0].EarlierMasterKey);
 
     public PendingKeyRotation Leaving(IReadOnlyList<RotatingRepository> repositories) => Staging(repositories, PreviousMasterKey, NewMasterKey) with { Staged = Staged };
+
+    public IReadOnlyList<RotatingRepository> CarriedIntoNextChange() =>
+        [.. Repositories.Select(repository => repository.IsFromEarlierChange ? repository : repository with { EarlierMasterKey = NewMasterKey })];
 }
 
 public sealed class DestinationFailedException(BackupDestination destination, Exception cause) : Exception(cause.Message, cause)
@@ -76,26 +83,38 @@ public sealed partial class BackupEngine
         var stage = "resume";
         var addedKeyUnverified = false;
         BackupDestination? failing = null;
+        var oldSessions = new List<(RotationView View, Session Session)>();
         var newSessions = new List<(RotationView View, Session Session)>();
         try
         {
             await CompletePendingKeyRotationAsync(config, cancellation);
             var oldMasterKey = RequireMasterKey();
             if (oldMasterKey == newMasterKey) return KeyRotationOutcome.Complete;
+            var earlier = LoadPendingKeyRotation()?.CarriedIntoNextChange() ?? [];
             var rotating = new List<RotatingRepository>();
+            stage = "list";
             foreach (var view in views)
             {
                 failing = view.Destination;
-                stage = "list";
-                await using var oldSession = await StartSessionAsync(view.Config, view.RepositoryId, oldMasterKey, view.Token, cancellation);
+                var oldSession = await StartSessionAsync(view.Config, view.RepositoryId, oldMasterKey, view.Token, cancellation);
+                oldSessions.Add((view, oldSession));
                 rotating.Add(new RotatingRepository(view.Destination, view.RepositoryId, await CurrentKeyIdAsync(oldSession.Context, cancellation)));
-                stage = "stage";
-                Save(PendingKeyRotation.Staging(rotating, oldMasterKey, newMasterKey));
-                addedKeyUnverified = true;
-                stage = "add";
+            }
+
+            failing = null;
+            stage = "stage";
+            var staged = PendingKeyRotation.Staging([.. rotating, .. earlier], oldMasterKey, newMasterKey);
+            Save(staged);
+            addedKeyUnverified = true;
+            stage = "add";
+            foreach (var (view, oldSession) in oldSessions)
+            {
+                failing = view.Destination;
                 await AddKeyAsync(oldSession.Context, RepositoryKeys.Password(newMasterKey, view.RepositoryId), cancellation);
             }
 
+            await DisposeAllAsync(oldSessions);
+            oldSessions.Clear();
             stage = "verify";
             foreach (var view in views)
             {
@@ -107,7 +126,7 @@ public sealed partial class BackupEngine
 
             failing = null;
             stage = "store";
-            Commit(PendingKeyRotation.Staging(rotating, oldMasterKey, newMasterKey));
+            Commit(staged);
             addedKeyUnverified = false;
             stage = "remove";
             Exception? removalError = null;
@@ -125,7 +144,7 @@ public sealed partial class BackupEngine
 
             if (removalError is null)
             {
-                Environment.Secrets.Delete(SecretKey.PendingKeyRotation);
+                Keep(staged with { Staged = false }, earlier);
             }
 
             if (futoConfig is not null)
@@ -148,6 +167,8 @@ public sealed partial class BackupEngine
                 Report(api, futoConfig, "Changed recovery key", new() { ["repositoryId"] = futoRepositoryId, ["stage"] = stage, ["error"] = KeyRotationErrorCode(error) });
             }
 
+            await DisposeAllAsync(oldSessions);
+            oldSessions.Clear();
             await DisposeAllAsync(newSessions);
             newSessions.Clear();
             if (addedKeyUnverified)
@@ -170,6 +191,7 @@ public sealed partial class BackupEngine
         }
         finally
         {
+            await DisposeAllAsync(oldSessions);
             await DisposeAllAsync(newSessions);
         }
     }
@@ -241,9 +263,16 @@ public sealed partial class BackupEngine
         var views = pending.Repositories.Select(repository => (Repository: repository, Config: ViewFor(config, repository.Destination))).ToList();
         var reachable = views.Where(view => view.Config?.RepositoryId == view.Repository.RepositoryId).ToList();
         var waiting = views.Where(view => view.Config?.RepositoryId != view.Repository.RepositoryId && config.Remembers(view.Repository.RepositoryId)).Select(view => view.Repository).ToList();
-        if (superseded || (pending.Staged && reachable.Count != views.Count) || (reachable.Count == 0 && waiting.Count == 0))
+        var rotated = views.Where(view => !view.Repository.IsFromEarlierChange).ToList();
+        if (superseded || (reachable.Count == 0 && waiting.Count == 0))
         {
             Environment.Secrets.Delete(SecretKey.PendingKeyRotation);
+            return false;
+        }
+
+        if (pending.Staged && rotated.Any(view => !reachable.Contains(view)))
+        {
+            KeepEarlierRemovals(pending);
             return false;
         }
 
@@ -258,7 +287,7 @@ public sealed partial class BackupEngine
             if (!resumeStaged)
             {
                 Exception? rollBackError = null;
-                foreach (var (repository, view) in views)
+                foreach (var (repository, view) in rotated)
                 {
                     try
                     {
@@ -271,16 +300,17 @@ public sealed partial class BackupEngine
                 }
 
                 if (rollBackError is not null) throw rollBackError;
-                Environment.Secrets.Delete(SecretKey.PendingKeyRotation);
+                KeepEarlierRemovals(pending);
                 return false;
             }
 
-            foreach (var (repository, view) in views)
+            foreach (var (repository, view) in rotated)
             {
                 await ResumeStagedRotationAsync(view!, repository, pending, cancellation);
             }
 
             Commit(pending);
+            pending = pending with { Staged = false };
             stored = pending.NewMasterKey;
         }
 
@@ -291,20 +321,57 @@ public sealed partial class BackupEngine
 
         foreach (var (repository, view) in reachable)
         {
-            await using var session = await StartSessionAsync(view!, repository.RepositoryId, pending.NewMasterKey, StorageToken(view!), cancellation);
-            await RemoveKeyAsync(repository.OldKeyId, session.Context, cancellation);
+            if (!await RemoveOldKeyAsync(view!, repository, pending.NewMasterKey, cancellation))
+            {
+                waiting.Add(repository);
+            }
         }
 
-        if (waiting.Count == 0)
+        Keep(pending, waiting);
+        return true;
+    }
+
+    private async Task<bool> RemoveOldKeyAsync(AppConfig view, RotatingRepository repository, string currentMasterKey, CancellationToken cancellation)
+    {
+        IEnumerable<string> masterKeys = repository.EarlierMasterKey is { } earlier ? [currentMasterKey, earlier] : [currentMasterKey];
+        foreach (var masterKey in masterKeys)
+        {
+            await using var session = await StartSessionAsync(view, repository.RepositoryId, masterKey, StorageToken(view), cancellation);
+            try
+            {
+                await RemoveKeyAsync(repository.OldKeyId, session.Context, cancellation);
+                return true;
+            }
+            catch (EngineException error) when (repository.IsFromEarlierChange && error.ResticCode == ResticExitCode.WrongPassword)
+            {
+            }
+        }
+
+        return false;
+    }
+
+    private void KeepEarlierRemovals(PendingKeyRotation pending)
+    {
+        var stored = Environment.Secrets.Get(SecretKey.MasterKey);
+        var earlier = pending.Repositories.Where(repository => repository.IsFromEarlierChange).ToList();
+        if (stored is null || earlier.Count == 0)
         {
             Environment.Secrets.Delete(SecretKey.PendingKeyRotation);
-        }
-        else
-        {
-            Save(pending.Leaving(waiting));
+            return;
         }
 
-        return true;
+        Save(PendingKeyRotation.Staging(earlier, stored, stored) with { Staged = false });
+    }
+
+    private void Keep(PendingKeyRotation pending, IReadOnlyList<RotatingRepository> remaining)
+    {
+        if (remaining.Count == 0)
+        {
+            Environment.Secrets.Delete(SecretKey.PendingKeyRotation);
+            return;
+        }
+
+        Save(pending.Leaving(remaining));
     }
 
     public async Task<ExistingBackupUnlock> AdoptCurrentKeyAsync(string earlierKey, AppConfig config, CancellationToken cancellation = default)

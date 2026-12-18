@@ -122,7 +122,7 @@ public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, I
     }
 
     [RelayCommand]
-    private Task RefreshAsync() => Model.HasSession ? Model.RefreshSnapshotsAsync() : Task.CompletedTask;
+    private Task RefreshAsync() => HasSnapshotAccess ? Model.RefreshSnapshotsAsync() : Task.CompletedTask;
 
     [RelayCommand]
     private async Task RevealRestoredAsync()
@@ -255,7 +255,7 @@ public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, I
 
     public bool HasRuns => !HasNoRuns;
 
-    public string RetentionLine => string.Format(CultureInfo.CurrentCulture, Text.HistoryRetentionLine, (Model.Config.IsWriteOnce ? SnapshotRetention.KeepAll : Model.Config.SnapshotRetention).Summary);
+    public string RetentionLine => string.Format(CultureInfo.CurrentCulture, Text.HistoryRetentionLine, (Model.Config.For(Model.SnapshotSource).IsWriteOnce ? SnapshotRetention.KeepAll : Model.Config.SnapshotRetention).Summary);
 
     public IReadOnlyList<SnapshotDay> SnapshotDays
     {
@@ -287,17 +287,19 @@ public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, I
 
     public bool HasSnapshots => Model.Snapshots.Count > 0;
 
-    public bool ShowsSignedOut => !HasSnapshots && !Model.HasSession;
+    private bool HasSnapshotAccess => Model.HasAccess(Model.SnapshotSource);
 
-    public bool ShowsSnapshotsLoading => !HasSnapshots && Model.HasSession && Model.SnapshotsLoad is SnapshotsLoad.Loading or SnapshotsLoad.NotLoaded;
+    public bool ShowsSignedOut => !HasSnapshots && !HasSnapshotAccess;
 
-    public bool ShowsSnapshotsEmpty => !HasSnapshots && Model.HasSession && Model.SnapshotsLoad == SnapshotsLoad.Loaded;
+    public bool ShowsSnapshotsLoading => !HasSnapshots && HasSnapshotAccess && Model.SnapshotsLoad is SnapshotsLoad.Loading or SnapshotsLoad.NotLoaded;
 
-    public bool ShowsSnapshotsFailed => !HasSnapshots && Model.HasSession && Model.SnapshotsLoad == SnapshotsLoad.Failed;
+    public bool ShowsSnapshotsEmpty => !HasSnapshots && HasSnapshotAccess && Model.SnapshotsLoad == SnapshotsLoad.Loaded;
+
+    public bool ShowsSnapshotsFailed => !HasSnapshots && HasSnapshotAccess && Model.SnapshotsLoad == SnapshotsLoad.Failed;
 
     public string SnapshotsError => Model.SnapshotsError ?? string.Empty;
 
-    public bool CanRefreshSnapshots => Model.HasSession && Model.SnapshotsLoad != SnapshotsLoad.Loading;
+    public bool CanRefreshSnapshots => HasSnapshotAccess && Model.SnapshotsLoad != SnapshotsLoad.Loading;
 
     public bool IsRestoring => Model.Activity == ActivityPhase.Restoring;
 

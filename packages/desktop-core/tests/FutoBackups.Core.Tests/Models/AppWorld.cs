@@ -137,7 +137,7 @@ internal sealed class FakeEngine : IBackupEngine
     public async Task<BackupRun> BackupAsync(AppConfig config, Action<BackupDestination, EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation)
     {
         BackedUp.Add(config);
-        var destinations = config.Destinations(SignedIntoFuto());
+        var destinations = config.RunDestinations(SignedIntoFuto());
         BackedUpTo.Add(destinations);
         var reported = destinations is [var first, ..] ? first : BackupDestination.Futo;
         Activities = onActivity;

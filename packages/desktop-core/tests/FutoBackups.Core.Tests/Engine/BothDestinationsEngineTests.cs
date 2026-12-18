@@ -78,6 +78,18 @@ public class BothDestinationsEngineTests
     }
 
     [Fact]
+    public async Task ARunSignedOutOfFutoBacksUpOnlyToS3WhileTheTokenIsStillStored()
+    {
+        var fixture = BothFixture();
+
+        var run = await fixture.Engine.BackupAsync(EngineFixture.Both with { SignedOutOfFuto = true }, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.NotNull(fixture.Secrets.Get(SecretKey.AccessToken));
+        Assert.Equal([BackupDestination.S3], run.Destinations.Select(result => result.Destination));
+        Assert.All(Backups(fixture), invocation => Assert.True(IsS3(invocation)));
+    }
+
+    [Fact]
     public async Task OneDestinationFailingLeavesTheOthersResultComplete()
     {
         var fixture = BothFixture(invocation => Task.FromResult(IsS3(invocation) ? new ResticResult(1, string.Empty, "Fatal: unable to open repository") : Success));

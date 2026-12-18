@@ -302,9 +302,9 @@ public class KeyRotationTests
         Assert.False(fixture.Engine.HasPendingKeyRotation);
     }
 
-    private static (EngineFixture Fixture, Repository Futo, Repository S3) SetupBoth()
+    private static (EngineFixture Fixture, Repository Futo, Repository S3) SetupBoth(DesktopPlatform? platform = null)
     {
-        var fixture = new EngineFixture(Directory.CreateTempSubdirectory().FullName);
+        var fixture = new EngineFixture(Directory.CreateTempSubdirectory().FullName, platform: platform);
         fixture.Secrets.Set(SecretKey.S3SecretAccessKey, "s3-secret");
         var futo = new Repository(OldPassword);
         var s3 = new Repository(RepositoryKeys.Password(EngineFixture.MasterKey, EngineFixture.S3RepositoryId));
@@ -324,6 +324,26 @@ public class KeyRotationTests
         Assert.Equal([RepositoryKeys.Password(newKey, RepositoryId)], futo.Keys.Values);
         Assert.Equal([RepositoryKeys.Password(newKey, EngineFixture.S3RepositoryId)], s3.Keys.Values);
         Assert.Equal(newKey, fixture.Secrets.Get(SecretKey.MasterKey));
+        Assert.False(fixture.Engine.HasPendingKeyRotation);
+    }
+
+    [Fact]
+    public async Task LinuxReKeysEveryDestinationWhenTheAppStoppedAfterTheFirstKeyWasAdded()
+    {
+        var (fixture, futo, s3) = SetupBoth(DesktopPlatform.Linux);
+        var newKey = RepositoryKeys.GenerateMasterKey();
+        futo.CrashAfter = "key add";
+
+        var error = await Assert.ThrowsAsync<KeyRotationException>(() => fixture.Engine.ChangeMasterKeyAsync(newKey, EngineFixture.Both, TestContext.Current.CancellationToken));
+
+        Assert.Equal(KeyRotationError.RecoveryPending, error.Error);
+        Assert.Single(s3.Keys);
+        futo.Restart();
+        Assert.True(await fixture.Engine.FinishPendingKeyRotationAsync(EngineFixture.Both, TestContext.Current.CancellationToken));
+
+        Assert.Equal(newKey, fixture.Secrets.Get(SecretKey.MasterKey));
+        Assert.Equal([RepositoryKeys.Password(newKey, RepositoryId)], futo.Keys.Values);
+        Assert.Equal([RepositoryKeys.Password(newKey, EngineFixture.S3RepositoryId)], s3.Keys.Values);
         Assert.False(fixture.Engine.HasPendingKeyRotation);
     }
 
@@ -492,6 +512,58 @@ public class KeyRotationTests
         await fixture.Engine.FinishPendingKeyRotationAsync(stopped.UsingS3Storage(EngineFixture.S3Storage), TestContext.Current.CancellationToken);
 
         Assert.Equal([RepositoryKeys.Password(newKey, EngineFixture.S3RepositoryId)], s3.Keys.Values);
+        Assert.False(fixture.Engine.HasPendingKeyRotation);
+    }
+
+    [Fact]
+    public async Task AnOldKeyLeftOnAStoppedS3IsStillRemovedAfterTheKeyChangesAgain()
+    {
+        var (fixture, futo, s3) = SetupBoth();
+        var firstKey = RepositoryKeys.GenerateMasterKey();
+        var secondKey = RepositoryKeys.GenerateMasterKey();
+        s3.FailRemove = true;
+        Assert.Equal(KeyRotationOutcome.OldKeyRemovalPending, await fixture.Engine.ChangeMasterKeyAsync(firstKey, EngineFixture.Both, TestContext.Current.CancellationToken));
+        s3.FailRemove = false;
+        var stopped = EngineFixture.Both.RemovingS3Storage();
+
+        Assert.Equal(KeyRotationOutcome.Complete, await fixture.Engine.ChangeMasterKeyAsync(secondKey, stopped, TestContext.Current.CancellationToken));
+
+        Assert.Equal([RepositoryKeys.Password(secondKey, RepositoryId)], futo.Keys.Values);
+        Assert.Equal(2, s3.Keys.Count);
+        Assert.True(fixture.Engine.HasPendingKeyRotation);
+
+        var back = stopped.UsingS3Storage(EngineFixture.S3Storage);
+        Assert.True(await fixture.Engine.FinishPendingKeyRotationAsync(back, TestContext.Current.CancellationToken));
+
+        Assert.Equal([RepositoryKeys.Password(firstKey, EngineFixture.S3RepositoryId)], s3.Keys.Values);
+        Assert.False(fixture.Engine.HasPendingKeyRotation);
+
+        Assert.Equal(ExistingBackupUnlock.Unlocked, await fixture.Engine.AdoptCurrentKeyAsync(firstKey, back.For(BackupDestination.S3), TestContext.Current.CancellationToken));
+
+        Assert.Equal([RepositoryKeys.Password(secondKey, EngineFixture.S3RepositoryId)], s3.Keys.Values);
+    }
+
+    [Fact]
+    public async Task AFailedKeyChangeKeepsTheOldKeyLeftOnAStoppedS3ForRemoval()
+    {
+        var (fixture, futo, s3) = SetupBoth();
+        var firstKey = RepositoryKeys.GenerateMasterKey();
+        s3.FailRemove = true;
+        await fixture.Engine.ChangeMasterKeyAsync(firstKey, EngineFixture.Both, TestContext.Current.CancellationToken);
+        s3.FailRemove = false;
+        var stopped = EngineFixture.Both.RemovingS3Storage();
+        futo.FailVerification = true;
+
+        await Assert.ThrowsAsync<EngineException>(() => fixture.Engine.ChangeMasterKeyAsync(RepositoryKeys.GenerateMasterKey(), stopped, TestContext.Current.CancellationToken));
+
+        futo.FailVerification = false;
+        Assert.Equal(firstKey, fixture.Secrets.Get(SecretKey.MasterKey));
+        Assert.Equal([RepositoryKeys.Password(firstKey, RepositoryId)], futo.Keys.Values);
+        Assert.True(fixture.Engine.HasPendingKeyRotation);
+
+        Assert.True(await fixture.Engine.FinishPendingKeyRotationAsync(stopped.UsingS3Storage(EngineFixture.S3Storage), TestContext.Current.CancellationToken));
+
+        Assert.Equal([RepositoryKeys.Password(firstKey, EngineFixture.S3RepositoryId)], s3.Keys.Values);
         Assert.False(fixture.Engine.HasPendingKeyRotation);
     }
 

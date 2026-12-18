@@ -617,6 +617,7 @@ public class BackupEngineTests
             return new ResticResult(0, string.Empty, string.Empty);
         };
         var record = (await fixture.Engine.BackupAsync(EngineFixture.Config, (_, _) => { }, cancellation: cancellation.Token)).Combined;
+        await fixture.Engine.FlushOutboxAsync();
         Assert.Equal(BackupStatus.Cancelled, record.Status);
         Assert.Equal(["start", "end Cancelled"], fixture.Api.Calls);
     }

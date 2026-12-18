@@ -146,6 +146,8 @@ public sealed record AppConfig
 
     [JsonIgnore] public BackupDestination Target { get; init; }
 
+    [JsonIgnore] public bool SignedOutOfFuto { get; init; }
+
     [JsonIgnore] public bool UsesS3 => Target == BackupDestination.S3;
 
     [JsonIgnore] public S3Storage? ActiveS3 => UsesS3 ? S3 : null;
@@ -201,6 +203,9 @@ public sealed record AppConfig
 
     public IReadOnlyList<BackupDestination> Destinations(bool signedIntoFuto) =>
         [.. Enum.GetValues<BackupDestination>().Where(destination => IsOn(destination, signedIntoFuto))];
+
+    public IReadOnlyList<BackupDestination> RunDestinations(bool holdsFutoToken) =>
+        Target == BackupDestination.Futo ? Destinations(holdsFutoToken && !SignedOutOfFuto) : [Target];
 
     public string? RepositoryFor(BackupDestination destination) => destination == BackupDestination.S3 ? S3Repository?.RepositoryId : RepositoryId;
 

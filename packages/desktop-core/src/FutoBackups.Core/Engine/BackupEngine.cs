@@ -259,7 +259,7 @@ public sealed partial class BackupEngine : IBackupEngine
     }
 
     public IReadOnlyList<BackupDestination> Destinations(AppConfig config) =>
-        config.Target == BackupDestination.Futo ? config.Destinations(Environment.Secrets.Get(SecretKey.AccessToken) is not null) : [config.Target];
+        config.RunDestinations(Environment.Secrets.Get(SecretKey.AccessToken) is not null);
 
     private IReadOnlyList<BackupDestination> RequireDestinations(AppConfig config)
     {

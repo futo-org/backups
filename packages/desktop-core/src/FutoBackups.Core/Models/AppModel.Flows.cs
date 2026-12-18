@@ -1103,7 +1103,7 @@ public sealed partial class AppModel
 
                 try
                 {
-                    run = await engine.BackupAsync(snapshot with { Throttle = Config.Throttle }, (destination, activity) => platform.Post(() => Show(destination, activity, generation)), supportLog, () => shutDownInterrupted, cancellation);
+                    run = await engine.BackupAsync(snapshot with { Throttle = Config.Throttle, SignedOutOfFuto = !HasSession }, (destination, activity) => platform.Post(() => Show(destination, activity, generation)), supportLog, () => shutDownInterrupted, cancellation);
                 }
                 catch (Exception error) when (pending is not null)
                 {

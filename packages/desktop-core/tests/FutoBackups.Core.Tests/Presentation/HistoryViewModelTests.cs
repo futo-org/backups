@@ -264,6 +264,61 @@ public class HistoryViewModelTests
     }
 
     [Fact]
+    public async Task S3SnapshotsShowS3RetentionWhileTheFutoBackupIsWriteOnce()
+    {
+        var world = new AppWorld(s3: EngineFixture.S3Storage, both: true);
+        world.Account.Repositories = () => Task.FromResult<IReadOnlyList<RemoteRepository>>([new RemoteRepository(AppWorld.RepositoryId, "test-pc", true, "connection-1")]);
+        using var history = await HistoryAsync(world);
+        await history.Model.SetRetentionAsync(RetentionPreset.Days15.Retention());
+        history.Model.UpdateConfig(config => config with { WriteOnce = true });
+
+        history.Model.ChooseSnapshotSource(BackupDestination.S3);
+
+        Assert.Equal(BackupDestination.S3, history.Model.SnapshotSource);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.HistoryRetentionLine, RetentionPreset.Days15.Retention().Summary), history.RetentionLine);
+
+        history.Model.ChooseSnapshotSource(BackupDestination.Futo);
+
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.HistoryRetentionLine, Text.RetentionKeepAllSnapshots), history.RetentionLine);
+    }
+
+    [Fact]
+    public async Task WithOnlyS3StorageTheSnapshotListLoadsAndRefreshesWithoutSigningIn()
+    {
+        var world = new AppWorld(s3: EngineFixture.S3Storage, signedIn: false);
+        var listing = new TaskCompletionSource<IReadOnlyList<Snapshot>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Engine.PendingSnapshots.Enqueue(listing);
+        var model = world.Model();
+        var starting = model.StartAsync();
+        using var history = new HistoryViewModel(model, pickers, dialogs, files);
+
+        Assert.False(model.HasSession);
+        Assert.True(history.ShowsSnapshotsLoading);
+        Assert.False(history.ShowsSignedOut);
+
+        listing.SetResult([]);
+        await starting;
+        await WaitUntilAsync(() => model.SnapshotsLoad == SnapshotsLoad.Loaded);
+
+        Assert.True(history.ShowsSnapshotsEmpty);
+        Assert.False(history.ShowsSignedOut);
+        Assert.True(history.CanRefreshSnapshots);
+
+        world.Engine.PendingSnapshots.Enqueue(AppWorld.FailedListing(new EngineException(EngineError.Restic, "Fatal: unable to open repository", 1)));
+        await history.RefreshCommand.ExecuteAsync(null);
+
+        Assert.True(history.ShowsSnapshotsFailed);
+        Assert.False(history.ShowsSignedOut);
+        Assert.True(history.CanRefreshSnapshots);
+
+        world.Engine.SnapshotList = [Snapshot];
+        await history.RefreshCommand.ExecuteAsync(null);
+
+        Assert.True(history.HasSnapshots);
+        Assert.Equal([model.Config.RepositoryFor(BackupDestination.S3)], world.Engine.SnapshotRepositories.Distinct());
+    }
+
+    [Fact]
     public async Task ABrowseThatIsCancelledRestoresNothing()
     {
         using var history = await HistoryAsync(new AppWorld());
