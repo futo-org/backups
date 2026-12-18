@@ -1,9 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage="usage: package-publish.sh [amd64|arm64] [version]"
+usage="usage: package-publish.sh [--cli] [amd64|arm64] [version]"
 app=$(cd "$(dirname "$0")/.." && pwd)
 repo=$(cd "$app/../.." && pwd)
+
+project=FutoBackups.Linux
+executable=futo-backups
+suffix=
+notices=THIRD-PARTY-NOTICES.txt
+if [ "${1:-}" = --cli ]; then
+  shift
+  project=FutoBackups.Linux.Cli
+  executable=futo-backups-cli
+  suffix=-cli
+  notices=$executable.$notices
+fi
 
 case $(uname -m) in
   x86_64) native=amd64 ;;
@@ -27,21 +39,28 @@ if [ "$arch" != "$native" ]; then
   exit 1
 fi
 
-publish=$app/build/publish/$rid
-symbols=$app/build/symbols/$rid
+publish=$app/build/publish$suffix/$rid
+symbols=$app/build/symbols$suffix/$rid
 rm -rf "$publish" "$symbols"
 mkdir -p "$symbols"
 
-dotnet publish "$app/src/FutoBackups.Linux/FutoBackups.Linux.csproj" -c Release -r "$rid" -o "$publish" -nologo \
+dotnet publish "$app/src/$project/$project.csproj" -c Release -r "$rid" -o "$publish" -nologo \
   -p:PublishAot=true -p:StripSymbols=true -p:Version="$version" -p:ContinuousIntegrationBuild=true
 
 find "$publish" \( -name '*.dbg' -o -name '*.pdb' \) -exec mv -t "$symbols" {} +
-for file in futo-backups Helpers/restic Helpers/restic-proxy THIRD-PARTY-NOTICES.txt LICENSE.txt; do
+for file in "$executable" Helpers/restic Helpers/restic-proxy "$notices" LICENSE.txt; do
   if [ ! -s "$publish/$file" ]; then
     echo "the publish has no $file" >&2
     exit 1
   fi
 done
-chmod 0755 "$publish/futo-backups" "$publish/Helpers/restic" "$publish/Helpers/restic-proxy"
+chmod 0755 "$publish/$executable" "$publish/Helpers/restic" "$publish/Helpers/restic-proxy"
 
-echo "published FUTO Backups $version for $arch into $publish"
+if [ "$executable" = futo-backups-cli ]; then
+  if ! bash "$app/scripts/check-binaries.sh" 2.34 "$publish/$executable" "$publish/Helpers/restic" "$publish/Helpers/restic-proxy"; then
+    if [ "${REQUIRE_GLIBC_BASELINE:-0}" = 1 ]; then exit 1; fi
+    echo "warning: run mise run lin:cli-compat for a glibc 2.34 build" >&2
+  fi
+fi
+
+echo "published $executable $version for $arch into $publish"

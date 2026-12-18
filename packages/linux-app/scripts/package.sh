@@ -22,6 +22,11 @@ case $arch in
     ;;
 esac
 
+if [ "${REQUIRE_GLIBC_BASELINE:-0}" = 1 ]; then
+  export PACKAGE_HELPER_BINARY=$app/build/publish-helper/$rid/futo-backups-helper
+  bash "$app/scripts/check-binaries.sh" 2.34 "$app/build/publish-cli/$rid/futo-backups-cli" "$PACKAGE_HELPER_BINARY"
+fi
+
 bash "$app/scripts/package-publish.sh" "$arch" "$version"
 
 data=$app/data

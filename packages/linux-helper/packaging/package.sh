@@ -22,8 +22,12 @@ if [ "$(uname -m)" != "$machine" ]; then
   exit 1
 fi
 
-(cd "$helper" && FUTO_BACKUPS_HELPER_VERSION=$version cargo build --release --locked)
-reported=$("$helper/target/release/futo-backups-helper" --version)
+binary=${PACKAGE_HELPER_BINARY:-}
+if [ -z "$binary" ]; then
+  (cd "$helper" && FUTO_BACKUPS_HELPER_VERSION=$version cargo build --release --locked)
+  binary=$helper/target/release/futo-backups-helper
+fi
+reported=$("$binary" --version)
 if [ "$reported" != "futo-backups-helper $version" ]; then
   echo "the helper reports \"$reported\", not futo-backups-helper $version" >&2
   exit 1
@@ -34,7 +38,7 @@ stage=$helper/target/package/$arch
 rm -rf "$stage"
 mkdir -p "$stage/doc" "$out"
 out=$(cd "$out" && pwd)
-install -m 0755 "$helper/target/release/futo-backups-helper" "$stage/futo-backups-helper"
+install -m 0755 "$binary" "$stage/futo-backups-helper"
 cp -a "$helper/data" "$stage/data"
 cp -a "$packaging/scripts" "$stage/scripts"
 cp "$repo/LICENSE" "$stage/doc/copyright"

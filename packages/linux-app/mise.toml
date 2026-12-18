@@ -11,6 +11,10 @@ run = "dotnet build FutoBackups.Linux.slnx"
 description = "Run the Linux app, platform and CLI unit tests"
 run = "dotnet test --solution FutoBackups.Linux.slnx"
 
+[tasks."lin:test-cli"]
+description = "Run the CLI tests without the GTK app"
+run = "dotnet test --project tests/FutoBackups.Linux.Cli.Tests/FutoBackups.Linux.Cli.Tests.csproj"
+
 [tasks."lin:check"]
 description = "Build the Linux app and CLI and run their tests"
 run = [{ task = "lin:build" }, { task = "lin:test" }, { task = "lin:shots-test" }]
@@ -22,6 +26,14 @@ run = "dotnet run --project src/FutoBackups.Linux/FutoBackups.Linux.csproj --"
 [tasks."lin:publish"]
 description = "Publish the app with Native AOT, its helpers and notices into build/publish/linux-<x64|arm64>: `lin:publish [amd64|arm64] [version]`"
 run = "bash scripts/package-publish.sh"
+
+[tasks."lin:publish-cli"]
+description = "Publish the CLI with Native AOT on this host: lin:publish-cli [amd64|arm64] [version]"
+run = "bash scripts/package-publish.sh --cli"
+
+[tasks."lin:cli-compat"]
+description = "Build and test the CLI and helper on glibc 2.34 and smoke test both in Docker: lin:cli-compat [amd64|arm64] [version]"
+run = "bash scripts/cli-in-baseline.sh"
 
 [tasks."lin:shots"]
 description = "Take the screenshots of the scenarios in scripts/scenarios with the published app: lin:shots <out-dir>"
