@@ -38,6 +38,9 @@ Unbundled (`swift run FutoBackups`) needs `FUTO_BACKUPS_RESTIC` and `FUTO_BACKUP
    menu bar with no Dock icon; Open FUTO Backups in the panel, or opening the app again, brings the window back.
    Quit FUTO Backups in the panel and `osascript -e 'quit app "FUTO Backups"'` stop the process. With Open at login
    on, logging back in starts the app in the menu bar with no window and no Dock icon.
+6. With a bundled restic at `+futo.5` or later, Cancel a running backup: it shows Canceling while restic saves what it
+   uploaded, for up to a minute. Quitting or signing out during a backup gives restic up to 30 seconds to do the same,
+   logging out of macOS or shutting down 20 seconds, and resetting this Mac or deleting the backup stops it at once.
 
 Config lives in `~/Library/Application Support/FUTO Backups/config.json`; the session token and the master key
 (the recovery key, compatible with the standalone app) live in the login Keychain under `org.futo.backups.mac`.

@@ -11,10 +11,11 @@ public struct ResticContext: Sendable, Equatable {
   public var packSizeMiB: Int?
   public var walkConcurrency: Int?
   public var readConcurrency: Int?
+  public var gracefulStop: Bool
 
   public init(
     repository: String, password: String, cacheDirectory: URL, home: String, connections: Int,
-    packSizeMiB: Int? = nil, walkConcurrency: Int? = nil, readConcurrency: Int? = nil
+    packSizeMiB: Int? = nil, walkConcurrency: Int? = nil, readConcurrency: Int? = nil, gracefulStop: Bool = false
   ) {
     self.repository = repository
     self.password = password
@@ -24,6 +25,7 @@ public struct ResticContext: Sendable, Equatable {
     self.packSizeMiB = packSizeMiB
     self.walkConcurrency = walkConcurrency
     self.readConcurrency = readConcurrency
+    self.gracefulStop = gracefulStop
   }
 }
 
@@ -32,6 +34,7 @@ public struct ResticInvocation: Sendable, Equatable {
   public var environment: [String: String]
   public var currentDirectory: String? = nil
   public var retainsStdout = true
+  public var stopsGracefully = false
 }
 
 public enum ResticCommand {
@@ -67,9 +70,13 @@ public enum ResticCommand {
     if let readConcurrency = context.readConcurrency {
       flags += ["--read-concurrency", "\(readConcurrency)"]
     }
+    if context.gracefulStop {
+      flags += ["--graceful-stop"]
+    }
     var result = invocation(context, ["backup"], flags, positional: paths)
     result.currentDirectory = currentDirectory
     result.retainsStdout = false
+    result.stopsGracefully = context.gracefulStop
     result.environment["RESTIC_PROGRESS_FPS"] = "2"
     return result
   }

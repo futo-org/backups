@@ -19,6 +19,14 @@ private let packedContext = ResticContext(
   packSizeMiB: 4,
   walkConcurrency: 2)
 
+private let gracefulContext = ResticContext(
+  repository: "rest:http://repo-id:token@127.0.0.1:54321",
+  password: "secret",
+  cacheDirectory: URL(fileURLWithPath: "/cache"),
+  home: "/home/user",
+  connections: 3,
+  gracefulStop: true)
+
 private let common = ["--option", "rest.connections=3", "--cache-dir", "/cache"]
 
 private let standardEnvironment = [
@@ -36,6 +44,7 @@ struct CommandCase: Sendable {
   var arguments: [String]
   var environment = standardEnvironment
   var retainsStdout = true
+  var stopsGracefully = false
 }
 
 private let commandCases: [CommandCase] = [
@@ -93,6 +102,15 @@ private let commandCases: [CommandCase] = [
         "/p/skip-a", "--exclude", "/p/skip-b", "--pack-size", "4", "--walk-concurrency", "2", "--", "/p/one",
       ],
     environment: progressEnvironment, retainsStdout: false),
+  CommandCase(
+    name: "backup with graceful stop",
+    invocation: ResticCommand.backup(gracefulContext, paths: ["/p/one"], excludes: [], host: "host-a"),
+    arguments: ["backup", "--json"] + common
+      + [
+        "--host", "host-a", "--group-by", "host", "--exclude-caches", "--exclude-cloud-files", "--graceful-stop",
+        "--", "/p/one",
+      ],
+    environment: progressEnvironment, retainsStdout: false, stopsGracefully: true),
   CommandCase(
     name: "forget without pack size",
     invocation: ResticCommand.forget(
@@ -160,6 +178,24 @@ func environmentIsReplacedWithExactlyTheExpectedVariables(_ testCase: CommandCas
 @Test(arguments: commandCases)
 func onlyCommandsWhoseOutputIsReadRetainStdout(_ testCase: CommandCase) {
   #expect(testCase.invocation.retainsStdout == testCase.retainsStdout, "\(testCase.name)")
+}
+
+@Test(arguments: commandCases)
+func onlyGracefulBackupsStopGracefully(_ testCase: CommandCase) {
+  #expect(testCase.invocation.stopsGracefully == testCase.stopsGracefully, "\(testCase.name)")
+}
+
+@Test func gracefulStopLeavesEveryOtherCommandAsItIs() {
+  let commands: [(ResticContext) -> ResticInvocation] = [
+    ResticCommand.initialize, ResticCommand.unlock, ResticCommand.snapshots, ResticCommand.stats,
+    ResticCommand.catConfig, ResticCommand.keyList,
+    { ResticCommand.restore($0, snapshotId: "abc123", target: "/target") },
+    { ResticCommand.ls($0, snapshotId: "abc123", directory: "/p") },
+    { ResticCommand.forget($0, host: "host-a", retention: .standard)! },
+  ]
+  for command in commands {
+    #expect(command(gracefulContext) == command(plainContext))
+  }
 }
 
 @Test func versionInvocation() {
