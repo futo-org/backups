@@ -1,7 +1,7 @@
 ---
 title: Your first backup
 description: Connect your account, save your recovery key and get one backup finished from end to end
-order: 6
+order: 8
 ---
 
 Once the app is installed, setup takes three things: connecting your account, saving your recovery key, and creating a backup. This page covers all three.
@@ -9,6 +9,8 @@ Once the app is installed, setup takes three things: connecting your account, sa
 Immich asks you to connect your account first and shows the recovery key after. The standalone app does it the other way round. Either way you do both.
 
 The Mac and Windows apps have their own setup, which ends with a first backup. See [set up on a Mac](/getting-started/mac#set-up-the-app) or [set up on Windows](/getting-started/windows#set-up-the-app).
+
+For a Linux server, follow [set up the first backup](/getting-started/linux-server#set-up-the-first-backup) and [restore a file](/getting-started/linux-server#restore-a-file) from the command line.
 
 ## Choose where your backups live
 
