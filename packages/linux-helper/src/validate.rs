@@ -1,28 +1,23 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::constants::{
-    MAX_ARGS, MAX_ARGS_BYTES, MAX_BACKUP_PATHS, MAX_CONFIRM_REASON, MAX_ENV, MAX_MESSAGE_FDS, RESTIC_COMMAND,
-    RESTIC_DEVICE_ID_FEATURE, RESTIC_FEATURES_ENV,
+    MAX_ARGS, MAX_ARGS_BYTES, MAX_BACKUP_PATHS, MAX_CONFIRM_REASON, MAX_ENV, RESTIC_COMMAND, RESTIC_DEVICE_ID_FEATURE,
+    RESTIC_FEATURES_ENV,
 };
 
 pub fn counts(folders: usize, writable: usize) -> Result<(), String> {
     if folders == 0 {
         return Err("no folders".into());
     }
-    if folders + writable > MAX_BACKUP_PATHS {
-        return Err(format!(
-            "at most {MAX_BACKUP_PATHS} folders and writable paths together: one D-Bus message carries at most \
-             {MAX_MESSAGE_FDS} file descriptors, and stdout and stderr take two"
-        ));
+    if folders.saturating_add(writable) > MAX_BACKUP_PATHS {
+        return Err(format!("at most {MAX_BACKUP_PATHS} folders and writable paths together"));
     }
     Ok(())
 }
 
 pub fn probe_count(folders: usize) -> Result<(), String> {
-    if folders > MAX_MESSAGE_FDS {
-        return Err(format!(
-            "at most {MAX_MESSAGE_FDS} folders: one D-Bus message carries at most {MAX_MESSAGE_FDS} file descriptors"
-        ));
+    if folders > MAX_BACKUP_PATHS {
+        return Err(format!("at most {MAX_BACKUP_PATHS} folders"));
     }
     Ok(())
 }
@@ -107,11 +102,11 @@ mod tests {
         assert!(counts(1, 0).is_ok());
         assert!(counts(0, 0).is_err());
         assert!(counts(MAX_BACKUP_PATHS, 0).is_ok());
-        assert!(counts(12, 2).is_ok());
-        assert!(counts(12, 3).unwrap_err().contains("at most 14 folders and writable paths together"));
+        assert!(counts(MAX_BACKUP_PATHS - 2, 2).is_ok());
+        assert!(counts(MAX_BACKUP_PATHS - 2, 3).is_err());
         assert!(counts(MAX_BACKUP_PATHS + 1, 0).is_err());
-        assert!(probe_count(MAX_MESSAGE_FDS).is_ok());
-        assert!(probe_count(MAX_MESSAGE_FDS + 1).is_err());
+        assert!(probe_count(MAX_BACKUP_PATHS).is_ok());
+        assert!(probe_count(MAX_BACKUP_PATHS + 1).is_err());
     }
 
     #[test]

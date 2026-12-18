@@ -46,6 +46,13 @@ pub struct Request {
     pub env: HashMap<String, String>,
 }
 
+pub(crate) struct PreparedStart {
+    request: Request,
+    env: std::collections::BTreeMap<String, String>,
+    plan: Plan,
+    writable: Vec<Resolved>,
+}
+
 pub struct Job {
     pub id: String,
     pub uid: u32,
@@ -129,6 +136,17 @@ impl Engine {
     pub fn open(state_dir: &Path, runtime_dir: &Path, restic: PathBuf, wait: Duration) -> io::Result<Option<Engine>> {
         sys::ensure_root_only_dir(state_dir)?;
         sys::ensure_root_only_dir(runtime_dir)?;
+        Self::open_journal(state_dir, runtime_dir, restic, wait)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn open_for_test(state_dir: &Path, runtime_dir: &Path) -> io::Result<Self> {
+        std::fs::create_dir_all(runtime_dir)?;
+        Self::open_journal(state_dir, runtime_dir, "/bin/false".into(), Duration::ZERO)?
+            .ok_or_else(|| io::Error::other("the test journal is locked"))
+    }
+
+    fn open_journal(state_dir: &Path, runtime_dir: &Path, restic: PathBuf, wait: Duration) -> io::Result<Option<Self>> {
         let Some(store) = JournalStore::open(state_dir, wait)? else {
             return Ok(None);
         };
@@ -171,6 +189,10 @@ impl Engine {
     }
 
     pub fn start(&self, request: Request) -> Result<Job, StartError> {
+        self.start_prepared(self.prepare_start(request)?)
+    }
+
+    pub(crate) fn prepare_start(&self, request: Request) -> Result<PreparedStart, StartError> {
         let uid = request.credentials.uid;
         validate::counts(request.folders.len(), request.writable.len()).map_err(StartError::InvalidArgs)?;
         validate::args(&request.args).map_err(StartError::InvalidArgs)?;
@@ -220,6 +242,12 @@ impl Engine {
             return Err(StartError::InvalidArgs(format!("writable path {} contains a folder", path.display())));
         }
 
+        Ok(PreparedStart { request, env, plan, writable })
+    }
+
+    pub(crate) fn start_prepared(&self, prepared: PreparedStart) -> Result<Job, StartError> {
+        let PreparedStart { request, env, plan, writable } = prepared;
+        let uid = request.credentials.uid;
         let job_id = new_job_id().map_err(|error| StartError::Failed(error.to_string()))?;
         locked(&self.active).insert(job_id.clone());
         let reserved = self.reserve(plan.snapshot_units());

@@ -1,4 +1,5 @@
 using FutoBackups.Core.Engine;
+using FutoBackups.Linux.Platform.Helper;
 
 namespace FutoBackups.Linux.Debug;
 
@@ -18,7 +19,7 @@ public sealed class MockDiskSnapshots(string home) : IDiskSnapshotBackups, ISkip
 
     public bool HasMounts { get; set; }
 
-    public int MostDirectories => 14;
+    public int MostDirectories => SnapshotHelper.MaxDirectoriesPerBackup;
 
     public Task<IReadOnlyList<DiskSnapshotProbe>> ProbeAsync(IReadOnlyList<string> folders, CancellationToken cancellation) => Helper switch
     {

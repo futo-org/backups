@@ -40,6 +40,14 @@ fi
 packaged=${packaged%-*}
 reported=$(/usr/lib/futo-backups/futo-backups-helper --version)
 test "$reported" = "futo-backups-helper $packaged" || { echo "the helper reports \"$reported\", not its package version $packaged" >&2; exit 1; }
+if command -v dpkg-query > /dev/null; then
+  dpkg-query -W -f="\${Depends}\n" futo-backups-helper | tr "," "\n" | sed "s/^ *//; s/ *$//" |
+    grep -xF "futo-backups (>= $packaged)" ||
+    { echo "the deb helper must require at least futo-backups $packaged" >&2; exit 1; }
+elif command -v rpm > /dev/null; then
+  rpm -q --requires futo-backups-helper | grep -xF "futo-backups >= $packaged" ||
+    { echo "the rpm helper must require at least futo-backups $packaged" >&2; exit 1; }
+fi
 helper_notices=/usr/lib/futo-backups/futo-backups-helper.THIRD-PARTY-NOTICES.txt
 test -s "$helper_notices" || { echo "missing $helper_notices" >&2; exit 1; }
 grep -qxF "Rust standard library" "$helper_notices"
@@ -101,9 +109,15 @@ if [ "$mode" = packages ]; then
   docker run --rm -v "$dir:/packages:ro" ubuntu:24.04 bash -c "
     set -eu
     apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb xauth dbus desktop-file-utils appstream \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb xauth dbus desktop-file-utils appstream zstd \
       /packages/futo-backups_*_$deb_arch.deb /packages/futo-backups-helper_*_$deb_arch.deb > /dev/null
     $checks
+    for package in /packages/futo-backups-helper-*-$rpm_arch.pkg.tar.zst; do
+      info=\$(tar --zstd -xOf \"\$package\" .PKGINFO)
+      version=\$(sed -n 's/^pkgver = //p' <<< \"\$info\")
+      grep -qxF \"depend = futo-backups>=\${version%-*}\" <<< \"\$info\" ||
+        { echo \"\$package must require at least futo-backups \${version%-*}\" >&2; exit 1; }
+    done
     $validate
     $activation
     added=false

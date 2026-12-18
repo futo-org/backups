@@ -52,7 +52,7 @@ internal static class Bus
             false,
             null);
 
-    private static MessageBuffer PropertyGet(DBusConnection connection, string destination, string path, string @interface, string property)
+    internal static MessageBuffer PropertyGet(DBusConnection connection, string destination, string path, string @interface, string property)
     {
         using var writer = connection.GetMessageWriter();
         writer.WriteMethodCallHeader(destination: destination, path: path, @interface: PropertiesInterface, member: "Get", signature: "ss", flags: MessageFlags.None);

@@ -40,6 +40,7 @@ public sealed class SnapshotHelperTests
 
         var probes = await Bounded(session.Helper.ProbeAsync([home, missing, data], TestContext.Current.CancellationToken));
 
+        Assert.Equal(("h", 1), session.Fake.ProbeMessage);
         Assert.Equal([home, data], session.Fake.Probed.Select(folder => folder.Path));
         Assert.All(session.Fake.Probed, folder => Assert.NotEqual(0, folder.Flags & PathOnlyFlag));
         Assert.Equal(3, probes.Count);
@@ -55,15 +56,15 @@ public sealed class SnapshotHelperTests
         Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
         await using var session = await Session.StartAsync(new FakeSnapshotHelper());
         var parent = session.Folder("parent");
-        var children = Enumerable.Range(0, SnapshotHelper.MaxDescriptorsPerCall - 1).Select(index => session.Folder(Path.Combine("parent", $"child-{index}"))).ToArray();
-        var unrelated = Enumerable.Range(0, SnapshotHelper.MaxDescriptorsPerCall + 2).Select(index => session.Folder($"folder-{index}")).ToArray();
+        var children = Enumerable.Range(0, SnapshotHelper.MaxDirectoriesPerProbe - 1).Select(index => session.Folder(Path.Combine("parent", $"child-{index}"))).ToArray();
+        var unrelated = Enumerable.Range(0, SnapshotHelper.MaxDirectoriesPerProbe + 2).Select(index => session.Folder($"folder-{index}")).ToArray();
         string[] cluster = [parent, .. children];
         string[] folders = [.. unrelated.Zip(children).SelectMany(pair => new[] { pair.First, pair.Second }), parent, .. unrelated.Skip(children.Length)];
 
         var probes = await Bounded(session.Helper.ProbeAsync(folders, TestContext.Current.CancellationToken));
 
         Assert.Equal(3, session.Fake.ProbeBatches.Count);
-        Assert.All(session.Fake.ProbeBatches, batch => Assert.InRange(batch.Count, 1, SnapshotHelper.MaxDescriptorsPerCall));
+        Assert.All(session.Fake.ProbeBatches, batch => Assert.InRange(batch.Count, 1, SnapshotHelper.MaxDirectoriesPerProbe));
         Assert.Contains(session.Fake.ProbeBatches, batch => cluster.All(batch.Contains));
         Assert.Equal(folders, probes.Select(probe => probe.Path));
     }
@@ -73,7 +74,7 @@ public sealed class SnapshotHelperTests
     {
         Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
         await using var session = await Session.StartAsync(new FakeSnapshotHelper());
-        const int budget = SnapshotHelper.MaxDescriptorsPerCall;
+        const int budget = SnapshotHelper.MaxDirectoriesPerProbe;
         var folders = Enumerable.Range(0, budget + 2).Select(index => session.Folder($"folder-{index}")).ToArray();
         var open = new List<SafeFileHandle>();
         var helper = new SnapshotHelper(session.Client) { OpenDirectory = OpenWithinBudget };
@@ -118,7 +119,7 @@ public sealed class SnapshotHelperTests
         Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
         await using var session = await Session.StartAsync(new FakeSnapshotHelper());
         var parent = session.Folder("parent");
-        var children = Enumerable.Range(0, SnapshotHelper.MaxDescriptorsPerCall).Select(index => session.Folder(Path.Combine("parent", $"child-{index}")));
+        var children = Enumerable.Range(0, SnapshotHelper.MaxDirectoriesPerProbe).Select(index => session.Folder(Path.Combine("parent", $"child-{index}")));
 
         await Assert.ThrowsAsync<SnapshotHelperUnavailableException>(() => Bounded(session.Helper.ProbeAsync([parent, .. children], TestContext.Current.CancellationToken)));
 
@@ -131,7 +132,7 @@ public sealed class SnapshotHelperTests
     {
         Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
         await using var session = await Session.StartAsync(new FakeSnapshotHelper());
-        var folders = Enumerable.Range(0, SnapshotHelper.MaxDescriptorsPerCall).Select(index => session.Folder($"folder-{index}"));
+        var folders = Enumerable.Range(0, SnapshotHelper.MaxDirectoriesPerProbe).Select(index => session.Folder($"folder-{index}"));
 
         await Assert.ThrowsAsync<SnapshotHelperUnavailableException>(() => Bounded(session.Helper.ProbeAsync(["/", .. folders], TestContext.Current.CancellationToken)));
 
@@ -144,7 +145,7 @@ public sealed class SnapshotHelperTests
         Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
         await using var session = await Session.StartAsync(new FakeSnapshotHelper());
         var parent = session.Folder("parent");
-        var children = Enumerable.Range(0, SnapshotHelper.MaxDescriptorsPerCall - 1).Select(index => session.Folder(Path.Combine("parent", $"child-{index}")));
+        var children = Enumerable.Range(0, SnapshotHelper.MaxDirectoriesPerProbe - 1).Select(index => session.Folder(Path.Combine("parent", $"child-{index}")));
         var linked = Directory.CreateSymbolicLink(Path.Combine(session.Root, "linked"), session.Folder(Path.Combine("parent", "linked"))).FullName;
 
         await Assert.ThrowsAsync<SnapshotHelperUnavailableException>(() => Bounded(session.Helper.ProbeAsync([parent, .. children, linked], TestContext.Current.CancellationToken)));
@@ -193,7 +194,9 @@ public sealed class SnapshotHelperTests
 
         Assert.Equal(folders, session.Fake.Folders.Select(folder => folder.Path));
         Assert.Equal(request.Writable, session.Fake.Writable.Select(folder => folder.Path));
-        Assert.Equal(SnapshotHelper.MaxDescriptorsPerCall, session.Fake.StartDescriptors);
+        Assert.Equal("hhhasa{ss}", session.Fake.StartSignature);
+        Assert.Equal(3, session.Fake.StartDescriptors);
+        Assert.All(session.Fake.Folders.Concat(session.Fake.Writable), directory => Assert.NotEqual(0, directory.Flags & PathOnlyFlag));
     }
 
     [Fact]

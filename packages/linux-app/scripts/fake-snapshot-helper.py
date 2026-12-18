@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
+import array
 import os
+import socket
+import struct
 import sys
 
 from gi.repository import Gio, GLib
@@ -7,8 +10,9 @@ from gi.repository import Gio, GLib
 HELPER = """
 <node>
   <interface name="org.futo.Backups.Helper1">
-    <method name="Probe"><arg type="ah" direction="in"/><arg type="aa{sv}" direction="out"/></method>
+    <method name="Probe"><arg type="h" direction="in"/><arg type="aa{sv}" direction="out"/></method>
     <property name="Version" type="s" access="read"/>
+    <property name="Protocol" type="u" access="read"/>
   </interface>
 </node>
 """
@@ -42,21 +46,40 @@ def probe(path):
     return entry(path, filesystem, "none", False, reason, detail, nested=GLib.Variant("aa{sv}", []))
 
 
+def read_folders(channel):
+    fds = array.array("i")
+    with socket.socket(fileno=channel) as peer:
+        peer.settimeout(2)
+        try:
+            header, ancillary, flags, _ = peer.recvmsg(5, socket.CMSG_SPACE(64 * fds.itemsize), socket.MSG_CMSG_CLOEXEC)
+            for level, kind, data in ancillary:
+                if (level, kind) == (socket.SOL_SOCKET, socket.SCM_RIGHTS):
+                    fds.frombytes(data)
+            folders, writable = struct.unpack("<HH", header)
+            if flags & socket.MSG_CTRUNC or folders != len(fds) or writable or peer.recv(1):
+                raise ValueError("Invalid folder channel frame")
+            return [os.readlink(f"/proc/self/fd/{fd}") for fd in fds]
+        finally:
+            for fd in fds:
+                os.close(fd)
+
+
 def serve(calls_file, version):
     bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 
     def called(connection, sender, path, interface, method, parameters, invocation):
         handles = invocation.get_message().get_unix_fd_list()
-        descriptors = handles.steal_fds() if handles is not None else []
-        folders = [os.readlink(f"/proc/self/fd/{descriptors[index]}") for index in parameters.unpack()[0]]
-        for descriptor in descriptors:
-            os.close(descriptor)
+        try:
+            folders = read_folders(handles.get(parameters.unpack()[0]))
+        except (OSError, ValueError, struct.error) as error:
+            invocation.return_dbus_error("org.futo.Backups.Helper1.Error.InvalidArgs", str(error))
+            return
         with open(calls_file, "a", encoding="utf-8") as out:
             out.write(f"{method} {' '.join(folders)}\n")
         invocation.return_value(GLib.Variant("(aa{sv})", ([probe(folder) for folder in folders],)))
 
     def read(connection, sender, path, interface, name):
-        return GLib.Variant("s", version)
+        return GLib.Variant("u", 2) if name == "Protocol" else GLib.Variant("s", version)
 
     info = Gio.DBusNodeInfo.new_for_xml(HELPER)
     bus.register_object("/org/futo/Backups/Helper1", info.interfaces[0], called, read, None)

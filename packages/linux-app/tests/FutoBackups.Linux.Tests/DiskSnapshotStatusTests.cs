@@ -182,7 +182,7 @@ public sealed class DiskSnapshotStatusTests : IAsyncLifetime
     [Fact]
     public async Task AsManyFoldersAsASnapshotBackupTakesAreAllReadFromSnapshots()
     {
-        var folders = Enumerable.Range(0, 12).Select(index => $"{Home}/Folder{index}").ToList();
+        var folders = Enumerable.Range(0, MostFolders).Select(index => $"{Home}/Folder{index}").ToList();
         var model = await ModelAsync(folders);
         using var status = Status(model, new FakeSnapshots(Btrfs), new FakeMounts([]));
 
@@ -197,14 +197,14 @@ public sealed class DiskSnapshotStatusTests : IAsyncLifetime
     [Fact]
     public async Task MoreFoldersThanASnapshotBackupTakesAreAllReadAsTheyAreAndSettingsSaysWhy()
     {
-        var folders = Enumerable.Range(0, 13).Select(index => $"{Home}/Folder{index}").ToList();
+        var folders = Enumerable.Range(0, MostFolders + 1).Select(index => $"{Home}/Folder{index}").ToList();
         var model = await ModelAsync(folders);
         using var status = Status(model, new FakeSnapshots(Btrfs), new FakeMounts([]));
 
         status.Refresh();
         await status.Pending;
 
-        var line = string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotTooManyFolders, 12);
+        var line = string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotTooManyFolders, MostFolders);
         Assert.All(folders, folder => Assert.Equal([line], status.LinesFor(folder).Select(shown => shown.Text)));
         Assert.DoesNotContain(status.Groups, group => group.Kind == SnapshotLineKind.Snapshot);
         Assert.Equal(("btrfs", SnapshotLineKind.Live, line), Assert.Single(status.Groups.Select(group => (group.Filesystem, group.Kind, group.Status))));
@@ -212,13 +212,13 @@ public sealed class DiskSnapshotStatusTests : IAsyncLifetime
         Assert.True(status.IsOverCapacity);
         Assert.True(status.ShowsHelperProblem);
         Assert.True(status.CanToggle);
-        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotTooManyFolders, 12), status.HelperProblem);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotTooManyFolders, MostFolders), status.HelperProblem);
     }
 
     [Fact]
     public async Task MoreFoldersThanASnapshotBackupTakesStillListNetworkMountsButReadTheMountsOnlyASnapshotHides()
     {
-        List<string> folders = [Documents, .. Enumerable.Range(0, 12).Select(index => $"{Home}/Folder{index}")];
+        List<string> folders = [Documents, .. Enumerable.Range(0, MostFolders).Select(index => $"{Home}/Folder{index}")];
         var scratch = new DiskSnapshotUnit(Documents + "/scratch", "tmpfs", DiskSnapshotSource.Skipped, DiskSnapshotStatus.NoSnapshots);
         var model = await ModelAsync(folders);
         using var status = Status(model, new FakeSnapshots(asked => [.. asked.Select(folder => new DiskSnapshotProbe(new(folder, "btrfs", DiskSnapshotSource.Snapshot), folder == Documents ? [scratch, Nas] : []))]), new FakeMounts([]));
@@ -226,7 +226,7 @@ public sealed class DiskSnapshotStatusTests : IAsyncLifetime
         status.Refresh();
         await status.Pending;
 
-        var line = string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotTooManyFolders, 12);
+        var line = string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotTooManyFolders, MostFolders);
         Assert.Equal([line, string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotSkipped, "~/Documents/nas")], status.LinesFor(Documents).Select(shown => shown.Text));
         Assert.Contains(status.Groups, group => (group.Filesystem, group.Kind, group.Status) == ("tmpfs", SnapshotLineKind.Live, line));
         Assert.DoesNotContain(status.Groups, group => group.Kind == SnapshotLineKind.Skipped && group.Folders.Contains(scratch.Path));
@@ -546,6 +546,8 @@ public sealed class DiskSnapshotStatusTests : IAsyncLifetime
     }
 
     private static IReadOnlyList<DiskSnapshotProbe> Btrfs(IReadOnlyList<string> folders) => [.. folders.Select(folder => new DiskSnapshotProbe(new(folder, "btrfs", DiskSnapshotSource.Snapshot), []))];
+
+    private const int MostFolders = SnapshotHelper.MaxDirectoriesPerBackup - DiskSnapshotCapacity.Writable;
 
     private sealed class FakeSnapshots(Func<IReadOnlyList<string>, IReadOnlyList<DiskSnapshotProbe>> probe) : IDiskSnapshotBackups
     {

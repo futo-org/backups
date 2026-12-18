@@ -8,49 +8,24 @@ public sealed class HelperDiskSnapshots(SnapshotHelper helper, Func<TimeSpan, Ca
 {
     public const string KernelTooOld = "kernel-too-old";
 
-    public static readonly Version MinimumVersion = new(0, 1, 0);
+    public static readonly IReadOnlyList<TimeSpan> BusyRetries =
+        [TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(1), .. Enumerable.Repeat(TimeSpan.FromSeconds(2), 12)];
 
-    public static readonly IReadOnlyList<TimeSpan> BusyRetries = [TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)];
+    private const uint MinimumProtocol = 2;
 
     private const string ServiceUnknownError = "org.freedesktop.DBus.Error.ServiceUnknown";
     private const string NameHasNoOwnerError = "org.freedesktop.DBus.Error.NameHasNoOwner";
-    private const string UnknownMethodError = "org.freedesktop.DBus.Error.UnknownMethod";
-    private const string UnknownInterfaceError = "org.freedesktop.DBus.Error.UnknownInterface";
-    private const string UnknownObjectError = "org.freedesktop.DBus.Error.UnknownObject";
 
     private readonly Func<TimeSpan, CancellationToken, Task> sleep = sleep ?? Task.Delay;
 
     public int MostDirectories => SnapshotHelper.MaxDirectoriesPerBackup;
 
-    public static bool IsCurrent(string? version)
-    {
-        var numbers = version?.Split('-', '+')[0];
-        return Version.TryParse(numbers, out var parsed) && parsed >= MinimumVersion;
-    }
-
     public async Task<IReadOnlyList<DiskSnapshotProbe>> ProbeAsync(IReadOnlyList<string> folders, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(folders);
-        if (!await helper.IsAvailableAsync().WaitAsync(cancellation).ConfigureAwait(false))
-        {
-            throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.HelperMissing, "The disk snapshot helper is not installed");
-        }
+        await EnsureCurrentAsync(cancellation).ConfigureAwait(false);
 
-        var version = await helper.VersionAsync().WaitAsync(cancellation).ConfigureAwait(false);
-        if (!IsCurrent(version))
-        {
-            throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.HelperOutdated, string.Create(CultureInfo.InvariantCulture, $"The disk snapshot helper is version {version ?? "unknown"}, older than {MinimumVersion}"));
-        }
-
-        IReadOnlyList<FolderProbe> probes;
-        try
-        {
-            probes = await helper.ProbeAsync(folders, cancellation).ConfigureAwait(false);
-        }
-        catch (Exception error) when (Translated(error) is { } translated)
-        {
-            throw translated;
-        }
+        var probes = await RetryBusyAsync(token => helper.ProbeAsync(folders, token), cancellation).ConfigureAwait(false);
 
         if (probes.Any(probe => probe.Reason == KernelTooOld || probe.Nested.Any(unit => unit.Reason == KernelTooOld)))
         {
@@ -63,7 +38,9 @@ public sealed class HelperDiskSnapshots(SnapshotHelper helper, Func<TimeSpan, Ca
     public async Task<DiskSnapshotRun> BackUpAsync(DiskSnapshotRequest request, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var backup = await StartAsync(new BackupRequest(request.Folders, request.Writable, request.Arguments, request.Environment, request.OnStdoutLine, request.OnStderrLine), cancellation).ConfigureAwait(false);
+        await EnsureCurrentAsync(cancellation).ConfigureAwait(false);
+        var helperRequest = new BackupRequest(request.Folders, request.Writable, request.Arguments, request.Environment, request.OnStdoutLine, request.OnStderrLine);
+        var backup = await RetryBusyAsync(token => helper.StartBackupAsync(helperRequest, token), cancellation).ConfigureAwait(false);
         var gate = new Lock();
         var settled = false;
         void Settle(bool cleaningUp)
@@ -96,13 +73,41 @@ public sealed class HelperDiskSnapshots(SnapshotHelper helper, Func<TimeSpan, Ca
         return Run(result, request.Folders);
     }
 
-    private async Task<HelperBackup> StartAsync(BackupRequest request, CancellationToken cancellation)
+    private async Task EnsureCurrentAsync(CancellationToken cancellation)
+    {
+        if (!await helper.IsAvailableAsync().WaitAsync(cancellation).ConfigureAwait(false))
+        {
+            throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.HelperMissing, "The disk snapshot helper is not installed");
+        }
+
+        uint? protocol;
+        try
+        {
+            protocol = await helper.ProtocolAsync().WaitAsync(cancellation).ConfigureAwait(false);
+        }
+        catch (SnapshotHelperUnavailableException error)
+        {
+            throw new DiskSnapshotsUnavailableException(UnavailableCode(error.ErrorName), error.Message, error);
+        }
+        catch (SnapshotHelperRefusedException error)
+        {
+            throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.CreateFailed, error.Message, error);
+        }
+
+        if (protocol is null or < MinimumProtocol)
+        {
+            throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.HelperOutdated, string.Create(CultureInfo.InvariantCulture, $"The disk snapshot helper uses protocol {protocol?.ToString(CultureInfo.InvariantCulture) ?? "unknown"}, older than {MinimumProtocol}"));
+        }
+    }
+
+    private async Task<T> RetryBusyAsync<T>(Func<CancellationToken, Task<T>> call, CancellationToken cancellation)
     {
         for (var attempt = 0; ; attempt++)
         {
             try
             {
-                return await helper.StartBackupAsync(request, cancellation).ConfigureAwait(false);
+                cancellation.ThrowIfCancellationRequested();
+                return await call(cancellation).ConfigureAwait(false);
             }
             catch (SnapshotHelperRefusedException busy) when (busy.ErrorName == SnapshotHelper.BusyError && attempt < BusyRetries.Count)
             {
@@ -131,7 +136,6 @@ public sealed class HelperDiskSnapshots(SnapshotHelper helper, Func<TimeSpan, Ca
     private static string UnavailableCode(string? errorName) => errorName switch
     {
         ServiceUnknownError or NameHasNoOwnerError => DiskSnapshotFailures.HelperMissing,
-        UnknownMethodError or UnknownInterfaceError or UnknownObjectError => DiskSnapshotFailures.HelperOutdated,
         _ => DiskSnapshotFailures.CreateFailed,
     };
 

@@ -9,7 +9,7 @@ license=(LicenseRef-Source-First-1.1)
 depends=('gtk4>=4.14' 'libadwaita>=1.5' icu librsvg ca-certificates)
 optdepends=('futo-backups-helper-bin: read folders from disk snapshots and confirm that it is you before showing the recovery key'
             'gnome-keyring: keep the sign-in and recovery key in a keyring')
-provides=(futo-backups)
+provides=("futo-backups=$pkgver")
 conflicts=(futo-backups)
 options=(!strip !debug)
 _release=https://github.com/futo-org/backups/releases/download/linux-v$pkgver

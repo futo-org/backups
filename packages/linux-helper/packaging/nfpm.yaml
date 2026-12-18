@@ -43,7 +43,7 @@ scripts:
 overrides:
   deb:
     depends:
-      - futo-backups
+      - futo-backups (>= ${PACKAGE_VERSION})
       - polkitd | policykit-1
       - dbus
     suggests:
@@ -52,7 +52,7 @@ overrides:
       - lvm2
   rpm:
     depends:
-      - futo-backups
+      - futo-backups >= ${PACKAGE_VERSION}
       - polkit
       - (dbus or dbus-1)
     suggests:
@@ -61,7 +61,7 @@ overrides:
       - lvm2
   archlinux:
     depends:
-      - futo-backups
+      - futo-backups>=${PACKAGE_VERSION}
       - polkit
       - dbus
     scripts:

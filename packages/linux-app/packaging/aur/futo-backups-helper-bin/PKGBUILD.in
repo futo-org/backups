@@ -6,7 +6,7 @@ pkgdesc='Disk snapshot helper for FUTO Backups'
 arch=(x86_64 aarch64)
 url=https://backups.futo.cloud
 license=(LicenseRef-Source-First-1.1)
-depends=(futo-backups polkit dbus)
+depends=("futo-backups>=$pkgver" polkit dbus)
 optdepends=('btrfs-progs: Btrfs snapshots'
             'zfs-utils: ZFS snapshots'
             'lvm2: LVM thin snapshots')

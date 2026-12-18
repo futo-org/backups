@@ -60,6 +60,7 @@ mod tests {
 
     #[test]
     fn excludes_a_child_reaped_in_the_last_round() {
+        let _children = crate::private_bus::CHILD_PROCESSES.lock().unwrap_or_else(|error| error.into_inner());
         let mut child = std::process::Command::new("/bin/true").spawn().unwrap();
         let mut status = std::mem::MaybeUninit::<libc::siginfo_t>::uninit();
         // Wait for a zombie so the last round can reap it without a scheduling race.

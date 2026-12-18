@@ -9,6 +9,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use futo_backups_helper::constants::BUS_NAME;
+use futo_backups_helper::folder_channel;
 use futo_backups_helper::wire::{FinishedFolder, ProbeFolder};
 use serde_json::json;
 use zbus::export::futures_core::Stream;
@@ -20,12 +21,11 @@ use zbus::{Connection, Fd, MatchRule, MessageStream, OwnedObjectPath, proxy};
     default_path = "/org/futo/Backups/Helper1"
 )]
 trait Helper1 {
-    fn probe(&self, folders: &[Fd<'_>]) -> zbus::Result<Vec<ProbeFolder>>;
+    fn probe(&self, folders_channel: Fd<'_>) -> zbus::Result<Vec<ProbeFolder>>;
 
     fn start_backup(
         &self,
-        folders: &[Fd<'_>],
-        writable: &[Fd<'_>],
+        folders_channel: Fd<'_>,
         stdout: Fd<'_>,
         stderr: Fd<'_>,
         args: &[&str],
@@ -152,17 +152,12 @@ async fn backup(connection: &Connection, helper: &Helper1Proxy<'_>, backup: Back
 
     let args: Vec<&str> = backup.args.iter().map(String::as_str).collect();
     let env: HashMap<&str, &str> = backup.env.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
+    let channel = folder_channel::send(&folders, &writable).map_err(|error| error.to_string())?;
     let path = helper
-        .start_backup(
-            &folders.iter().map(Fd::from).collect::<Vec<_>>(),
-            &writable.iter().map(Fd::from).collect::<Vec<_>>(),
-            Fd::from(&stdout),
-            Fd::from(&stderr),
-            &args,
-            env,
-        )
+        .start_backup(Fd::from(&channel), Fd::from(&stdout), Fd::from(&stderr), &args, env)
         .await
         .map_err(|error| error.to_string())?;
+    drop(channel);
     print(json!({ "started": path.as_str() }));
 
     let cancel_at = backup.cancel_after.map(|seconds| tokio::time::Instant::now() + Duration::from_secs(seconds));
@@ -208,7 +203,8 @@ async fn run(args: Vec<String>) -> Result<(), String> {
         Some("version") => print(json!(helper.version().await.map_err(failed)?)),
         Some("probe") => {
             let folders = args[1..].iter().map(|path| open_path(path)).collect::<Result<Vec<_>, _>>()?;
-            let result = helper.probe(&folders.iter().map(Fd::from).collect::<Vec<_>>()).await.map_err(failed)?;
+            let channel = folder_channel::send(&folders, &[]).map_err(|error| error.to_string())?;
+            let result = helper.probe(Fd::from(&channel)).await.map_err(failed)?;
             print(json!(result.iter().map(probe_json).collect::<Vec<_>>()));
         }
         Some("backup") => backup(&connection, &helper, parse_backup(&args[1..])?).await?,
