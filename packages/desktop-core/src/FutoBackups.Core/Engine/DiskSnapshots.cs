@@ -32,7 +32,10 @@ public sealed record DiskSnapshotRequest(
     IReadOnlyDictionary<string, string> Environment,
     Action<string> OnStdoutLine,
     Action<string> OnStderrLine,
-    Action OnCleanupStarted);
+    Action OnCleanupStarted)
+{
+    public CancellationToken Kill { get; init; }
+}
 
 public sealed record DiskSnapshotRun(int ExitCode, IReadOnlyList<DiskSnapshotUnit> Folders, IReadOnlyList<DiskSnapshotUnit> Nested);
 

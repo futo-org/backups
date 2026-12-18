@@ -17,6 +17,7 @@ public sealed class ResticRunner(string executable, IReadOnlyList<string> inheri
         cancellation.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(executable)
         {
+            RedirectStandardInput = invocation.StopsOnStdinClose,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -66,7 +67,25 @@ public sealed class ResticRunner(string executable, IReadOnlyList<string> inheri
         var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
         var exited = process.WaitForExitAsync(CancellationToken.None);
         var killed = false;
-        await using (cancellation.Register(() => killed = Stop(process)))
+        void Kill()
+        {
+            if (Stop(process)) killed = true;
+        }
+
+        void RequestStop()
+        {
+            if (invocation.StopsOnStdinClose && invocation.Kill.CanBeCanceled)
+            {
+                CloseInput(process);
+            }
+            else
+            {
+                Kill();
+            }
+        }
+
+        await using (cancellation.Register(RequestStop))
+        await using (invocation.Kill.Register(Kill))
         {
             var first = await Task.WhenAny(reading, exited);
             if (first == reading && reading.IsFaulted)
@@ -78,8 +97,24 @@ public sealed class ResticRunner(string executable, IReadOnlyList<string> inheri
             await reading;
         }
 
-        if (killed) cancellation.ThrowIfCancellationRequested();
+        if (killed)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            invocation.Kill.ThrowIfCancellationRequested();
+        }
+
         return new ResticResult(process.ExitCode, stdout.ToString(), await stderr);
+    }
+
+    private static void CloseInput(Process process)
+    {
+        try
+        {
+            process.StandardInput.Close();
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException or ObjectDisposedException)
+        {
+        }
     }
 
     private static bool Stop(Process process)

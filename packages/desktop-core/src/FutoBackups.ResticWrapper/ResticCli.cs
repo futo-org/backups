@@ -53,6 +53,10 @@ public sealed class BackupCommand() : ResticCommandBuilder<BackupCommand>("backu
 
     public BackupCommand ReadConcurrency(int? workers) => Flag("--read-concurrency", workers);
 
+    public BackupCommand GracefulStop() => Flag("--graceful-stop");
+
+    public BackupCommand StopOnStdinClose() => StopsThroughStdin().Flag("--stop-on-stdin-close");
+
     public BackupCommand AddFile(params IEnumerable<string> paths) => Positional(paths);
 }
 
