@@ -16,12 +16,21 @@ namespace FutoBackups.Linux.Tests;
 public sealed class SnapshotHelperTests
 {
     private const int PathOnlyFlag = 0x200000;
-    private const int DefaultPipePages = 16;
+    private const int CloseOnExecFlag = 0x80000;
     private const int FillerLineBytes = 80;
 
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan WindDownWatch = TimeSpan.FromMilliseconds(500);
+
+    [Theory]
+    [InlineData("/usr/lib/futo-backups/futo-backups", true)]
+    [InlineData("/usr/lib/futo-backups/futo-backups-cli", true)]
+    [InlineData("/usr/libexec/futo-backups/futo-backups-cli", true)]
+    [InlineData("/usr/libexec/futo-backups-dev/futo-backups-cli", false)]
+    [InlineData("/opt/futo-backups/futo-backups-cli", false)]
+    public void DiagnosticsRecognizeThePackageInstallDirectories(string path, bool packaged) =>
+        Assert.Equal(packaged, LinuxDiagnosticReport.IsSystemPackage(path));
 
     [Fact]
     public async Task DiagnosticsReadThePrivateHelperAndOmitCredentials()
@@ -446,7 +455,7 @@ public sealed class SnapshotHelperTests
     }
 
     [Fact]
-    public async Task AStalledOutputCallbackDoesNotKeepThePipeOpenOnceStartupIsCancelled()
+    public async Task AStalledOutputCallbackDoesNotKeepTheStreamOpenOnceStartupIsCancelled()
     {
         Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
         await using var session = await Session.StartAsync(new FakeSnapshotHelper { Timing = FinishTiming.WhenReleased, StdoutLines = ["early"] });
@@ -500,7 +509,29 @@ public sealed class SnapshotHelperTests
     }
 
     [Fact]
-    public async Task ABackupStreamsBothPipesAndReportsEachFolder()
+    public void OutputSocketsAreOneWayAndCloseOnExec()
+    {
+        var channel = Descriptors.OpenOutputChannel();
+        using var reader = channel.Read;
+        using var writer = channel.Write;
+        Assert.NotEqual(0, FakeSnapshotHelper.DescriptorFlags(reader) & CloseOnExecFlag);
+        Assert.NotEqual(0, FakeSnapshotHelper.DescriptorFlags(writer) & CloseOnExecFlag);
+        var data = new byte[1];
+        Assert.True(Descriptors.WaitReadable(writer, 0));
+        Assert.Equal(0, RandomAccess.Read(writer, data, 0));
+        Assert.Throws<IOException>(() => RandomAccess.Write(reader, "x"u8, 0));
+
+        RandomAccess.Write(writer, "y"u8, 0);
+        Assert.True(Descriptors.WaitReadable(reader, 0));
+        Assert.Equal(1, RandomAccess.Read(reader, data, 0));
+        Assert.Equal((byte)'y', data[0]);
+        writer.Dispose();
+        Assert.True(Descriptors.WaitReadable(reader, 0));
+        Assert.Equal(0, RandomAccess.Read(reader, data, 0));
+    }
+
+    [Fact]
+    public async Task ABackupStreamsBothOutputSocketsAndReportsEachFolder()
     {
         Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
         await using var session = await Session.StartAsync(new FakeSnapshotHelper
@@ -536,6 +567,9 @@ public sealed class SnapshotHelperTests
         var cleanup = Assert.IsType<HelperCleanup>(result.Cleanup);
         Assert.Equal("removed", cleanup.Status);
         Assert.Empty(cleanup.Units);
+        Assert.StartsWith("socket:[", session.Fake.StdoutTarget, StringComparison.Ordinal);
+        Assert.StartsWith("socket:[", session.Fake.StderrTarget, StringComparison.Ordinal);
+        Assert.NotEqual(session.Fake.StdoutTarget, session.Fake.StderrTarget);
         Assert.Equal(session.Fake.StdoutLines, stdout.All);
         Assert.Equal(session.Fake.StderrLines, stderr.All);
         Assert.Equal([home], session.Fake.Folders.Select(folder => folder.Path));
@@ -584,14 +618,14 @@ public sealed class SnapshotHelperTests
     }
 
     [Fact]
-    public async Task OutputLargerThanAPipeWrittenBeforeTheReplyIsAllDelivered()
+    public async Task LargeOutputWrittenBeforeTheReplyIsAllDelivered()
     {
         Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
         await using var session = await Session.StartAsync(new FakeSnapshotHelper
         {
             Timing = FinishTiming.BeforeReply,
-            StdoutLines = PastAPipeBuffer("status"),
-            StderrLines = PastAPipeBuffer("warning"),
+            StdoutLines = LargeOutput("status"),
+            StderrLines = LargeOutput("warning"),
         });
         var stdout = new Lines();
         var stderr = new Lines();
@@ -808,8 +842,8 @@ public sealed class SnapshotHelperTests
         Assert.Equal("org.freedesktop.DBus.Error.ServiceUnknown", probe.ErrorName);
     }
 
-    private static string[] PastAPipeBuffer(string label) =>
-        Enumerable.Range(0, 4 * DefaultPipePages * Environment.SystemPageSize / FillerLineBytes).Select(index => $"{label} {index:D6} {new string('x', FillerLineBytes)}").ToArray();
+    private static string[] LargeOutput(string label) =>
+        Enumerable.Range(0, 1024 * 1024 / FillerLineBytes).Select(index => $"{label} {index:D6} {new string('x', FillerLineBytes)}").ToArray();
 
     private static async Task Eventually(Func<bool> condition)
     {

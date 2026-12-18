@@ -1,13 +1,13 @@
 # FUTO Backups snapshot helper (Linux)
 
-`futo-backups-helper` is the small root service the Linux desktop app asks to run one restic backup from point-in-time
-disk snapshots. It snapshots every filesystem unit the chosen folders touch (Btrfs subvolumes, ZFS datasets, LVM thin
-volumes), builds a private mount namespace in which each snapshot is bind-mounted read-only over its live path, drops
-to the caller's uid, gid and groups with `no_new_privs`, and execs its own restic. restic records the real paths and
-reads only what the caller could read live. The helper attempts to delete the snapshots when restic exits, the job is
-cancelled, or the caller drops off the bus.
+`futo-backups-helper` is the root service that runs restic backups from point-in-time disk snapshots for desktop
+users and root services. It snapshots the Btrfs subvolumes, ZFS datasets and LVM thin volumes the chosen folders
+touch. In a private mount namespace it bind-mounts each snapshot read-only over its live path, drops privileges
+and runs its own restic with the caller's uid and `no_new_privs`. Restic records the real paths. The helper attempts
+to delete the snapshots when restic exits, the job is cancelled, or the caller drops off the bus.
 
-It is D-Bus activated on the system bus, asks polkit before every privileged method, and exits after a minute idle.
+It is D-Bus activated on the system bus and exits after a minute idle. For uid 0, `StartBackup`, `ConfirmOwner`,
+`RecentLog` and `CleanUp` skip polkit, so a headless server can use the helper without running polkitd.
 
 ## Develop
 
@@ -17,7 +17,7 @@ mise run helper:check        # cargo fmt --check, clippy -D warnings, tests
 mise run helper:integration  # privileged tests with sudo: loop devices, Btrfs, LVM, ZFS, the system bus
 ```
 
-`helper:integration` needs `btrfs-progs`, `lvm2`, `thin-provisioning-tools`, `xfsprogs` and FUTO's restic
+`helper:integration` needs `btrfs-progs`, `lvm2`, `thin-provisioning-tools`, `xfsprogs`, Python 3 and FUTO's restic
 (`mise run restic:install` at the repository root). It creates loop devices, mounts, a test user and polkit rules, and
 removes them again. Extra suites switch on with `FUTO_HELPER_ZFS_TESTS=1` (needs `zfsutils-linux`; never run it in a
 container, the pool lands on the host kernel), `FUTO_HELPER_SWAP_TESTS=1` (adds a swapfile to the host),
@@ -75,7 +75,8 @@ Passing directory fds directly through the system bus can disconnect the client 
 
 Returns recent helper events for the calling uid and path-free service events (startup, version, protocol and idle
 exit). The helper keeps up to 500 lines per uid and 32 service lines in memory until it exits. The uid comes from the bus, and
-events from other users and global snapshot sweeps are excluded. polkit action `org.futo.backups.recent-log` allows
+events from other users and global snapshot sweeps are excluded. Root receives its own events without polkit.
+For non-root callers, the polkit action `org.futo.backups.recent-log` allows
 active sessions and requires administrator authentication for inactive sessions and other callers. A denied request
 returns `AccessDenied`. Set `ALLOW_INTERACTIVE_AUTHORIZATION` to allow polkit to ask.
 
@@ -117,22 +118,31 @@ diagnostic probe does not block the backup's `Probe` or `StartBackup` requests.
   `device-id-for-hardlinks` to `RESTIC_FEATURES`, so directory metadata is not uploaded again on every run (restic
   #3041). Use the same setting for live backups so metadata does not flip between the two modes.
 
-polkit action `org.futo.backups.snapshot-own-folders`, subject `system-bus-name`; set the
-`ALLOW_INTERACTIVE_AUTHORIZATION` message flag to let polkit prompt (it only does for `allow_any`, such as SSH
-sessions). The caller's uid and groups come from the bus (`GetConnectionCredentials`), never from the message: restic
-runs with that uid, those groups, and the account's primary group if the connection has it. The caller's mount
-namespace must belong to the host's user namespace (checked through the process the bus reports), so Flatpak apps and
-other unprivileged sandboxes cannot reach files through restic that their sandbox hides. Root callers are refused. One job per uid.
+The caller's uid comes from the bus (`GetConnectionCredentials`). Only one job can run per uid, including uid 0.
+The caller's mount namespace must belong to the host's user namespace (checked through the process the bus reports),
+so Flatpak apps and other unprivileged sandboxes cannot reach files through restic that their sandbox hides.
+The same namespace and writable path checks apply to root.
+
+For non-root callers the polkit action is `org.futo.backups.snapshot-own-folders` with subject `system-bus-name`.
+Set the `ALLOW_INTERACTIVE_AUTHORIZATION` message flag to let polkit prompt (it only does for `allow_any`, such as
+SSH sessions). Restic runs with the groups the bus reports for the connection, using the account's primary group
+if the connection has it. It reads only what the caller could read live.
+
+For root backups, restic runs with uid and gid 0, supplementary group 0 and only `CAP_DAC_READ_SEARCH` in its
+effective, permitted, inheritable, bounding and ambient sets. It can read other users' private files through the
+read-only snapshots. It cannot remount or unmount them, and normal file permissions still govern writes to live
+paths such as the root-owned cache under `/var/cache/futo-backups`. Without `CAP_SYS_ADMIN`, restic cannot read
+`trusted.*` extended attributes.
 
 A folder whose snapshot cannot be taken or mounted is read live in the same run and reported with its reason.
 StartBackup reports these errors when the backup cannot run through the helper.
 
 | Error | When |
 |---|---|
-| `org.futo.Backups.Helper1.Error.AccessDenied` | polkit said no, or the caller is root |
+| `org.futo.Backups.Helper1.Error.AccessDenied` | polkit denied the request |
 | `org.futo.Backups.Helper1.Error.InvalidArgs` | bad arguments, environment or fds |
 | `org.futo.Backups.Helper1.Error.Busy` | a backup already runs for this user, or another folder request is reading its channel or preparing descriptors |
-| `org.futo.Backups.Helper1.Error.Unsupported` | kernel without `openat2`, `open_tree` or `mount_setattr`, restic missing, the snapshot journal is unreadable, a bus that does not report the caller's groups or process, or a caller in a sandbox with its own user namespace |
+| `org.futo.Backups.Helper1.Error.Unsupported` | kernel without `openat2`, `open_tree` or `mount_setattr`, restic missing, the snapshot journal is unreadable, a bus that does not report the caller's process or a non-root caller's groups, or a caller in a sandbox with its own user namespace |
 | `org.futo.Backups.Helper1.Error.Failed` | the namespace could not be built |
 | `org.futo.Backups.Helper1.Error.NoAgent` | polkit wanted to ask the user, but no authentication agent runs in the caller's session |
 
@@ -168,9 +178,9 @@ caller's connection closes, the helper cancels the job.
 
 ### `ConfirmOwner(s reason) → b`
 
-polkit action `org.futo.backups.confirm-owner` (`auth_self`, always interactive); `reason`, if not empty, replaces
-polkit's message. Returns false when the user cancels or fails, and answers `NoAgent` when no polkit authentication
-agent runs in the caller's session, so nobody could be asked.
+Returns true for root. For other callers, the polkit action is `org.futo.backups.confirm-owner` (`auth_self`,
+always interactive). A nonempty `reason` replaces polkit's message. Returns false when the user cancels or fails,
+and answers `NoAgent` when no polkit authentication agent runs in the caller's session.
 
 ### `Leftovers() → as`
 
@@ -179,11 +189,15 @@ written before the helper began recording the owning uid are excluded.
 
 ### `CleanUp() → u`
 
-polkit action `org.futo.backups.clean-up` (`auth_admin_keep`, `NoAgent` without an authentication agent). Removes
-snapshots left behind by earlier jobs and returns how many it removed. If another pass already owns a pending
-job, this call reports `Busy` after processing the other jobs.
+Removes snapshots left behind by earlier jobs and returns how many it removed. If another pass already owns a
+pending job, this call reports `Busy` after processing the other jobs. For non-root callers the polkit action is
+`org.futo.backups.clean-up` (`auth_admin_keep`, `NoAgent` without an authentication agent).
 
 ## How a backup runs
+
+The helper uses `CAP_SYS_PTRACE` to inspect the mount namespace and root directory of a root caller whose
+capabilities exceed the helper's. It uses `CAP_SETPCAP` to restrict the child's bounding set and lock securebits
+before exec. Restic runs without either capability.
 
 1. Each folder fd is re-resolved in the helper's namespace (`openat2` without symlinks) and must match the fd's device
    and inode. Its mount, from `statx` and `/proc/self/mountinfo`, decides the unit: the Btrfs subvolume holding it

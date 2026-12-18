@@ -17,11 +17,11 @@ internal sealed class BackupOutput
 
     public BackupOutput(Action<string> onStdoutLine, Action<string> onStderrLine)
     {
-        var stdout = Descriptors.CreatePipe();
+        var stdout = Descriptors.OpenOutputChannel();
         (SafeFileHandle Read, SafeFileHandle Write)? stderr = null;
         try
         {
-            stderr = Descriptors.CreatePipe();
+            stderr = Descriptors.OpenOutputChannel();
             stdoutReader = stdout.Read;
             stderrReader = stderr.Value.Read;
             StdoutWriter = stdout.Write;
@@ -75,10 +75,10 @@ internal sealed class BackupOutput
         await Drained.WaitAsync(bound).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
-    private Task Read(SafeFileHandle pipe, Action<string> onLine) => Task.Factory.StartNew(
+    private Task Read(SafeFileHandle reader, Action<string> onLine) => Task.Factory.StartNew(
         () =>
         {
-            using (pipe)
+            using (reader)
             {
                 try
                 {
@@ -89,8 +89,8 @@ internal sealed class BackupOutput
                     var chunk = new byte[ChunkBytes];
                     while (!Volatile.Read(ref closed))
                     {
-                        if (!Descriptors.WaitReadable(pipe, PollMilliseconds)) continue;
-                        var read = RandomAccess.Read(pipe, chunk, 0);
+                        if (!Descriptors.WaitReadable(reader, PollMilliseconds)) continue;
+                        var read = RandomAccess.Read(reader, chunk, 0);
                         if (read == 0) break;
                         lines.Add(chunk.AsSpan(0, read));
                     }

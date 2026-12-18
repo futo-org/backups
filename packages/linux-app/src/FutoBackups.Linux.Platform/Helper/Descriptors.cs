@@ -13,6 +13,8 @@ internal static partial class Descriptors
     private const int Interrupted = 4;
     private const int Unix = 1;
     private const int Stream = 1;
+    private const int ShutRead = 0;
+    private const int ShutWrite = 1;
     private const int SocketLevel = 1;
     private const int Rights = 1;
     private const int DontWait = 0x40;
@@ -39,22 +41,39 @@ internal static partial class Descriptors
         }
     }
 
-    public static unsafe (SafeFileHandle Read, SafeFileHandle Write) CreatePipe()
-    {
-        var fds = stackalloc int[2];
-        if (Pipe2(fds, CloseOnExec) != 0) throw new IOException($"pipe2: {Marshal.GetPInvokeErrorMessage(Marshal.GetLastPInvokeError())}");
-        return (new SafeFileHandle(fds[0], ownsHandle: true), new SafeFileHandle(fds[1], ownsHandle: true));
-    }
-
-    public static unsafe SafeFileHandle OpenFolderChannel(IReadOnlyList<SafeFileHandle> folders, IReadOnlyList<SafeFileHandle> writable)
+    private static unsafe (SafeFileHandle First, SafeFileHandle Second) OpenSocketPair()
     {
         var sockets = stackalloc int[2];
         if (SocketPair(Unix, Stream | CloseOnExec, 0, sockets) != 0) throw new IOException($"socketpair: {Marshal.GetPInvokeErrorMessage(Marshal.GetLastPInvokeError())}");
-        using var sender = new SafeFileHandle(sockets[0], ownsHandle: true);
-        var receiver = new SafeFileHandle(sockets[1], ownsHandle: true);
+        return (new SafeFileHandle(sockets[0], ownsHandle: true), new SafeFileHandle(sockets[1], ownsHandle: true));
+    }
+
+    public static (SafeFileHandle Read, SafeFileHandle Write) OpenOutputChannel()
+    {
+        var (reader, writer) = OpenSocketPair();
         try
         {
-            SendDirectories(sender, folders, writable);
+            if (Shutdown(reader, ShutWrite) != 0 || Shutdown(writer, ShutRead) != 0)
+            {
+                throw new IOException($"shutdown: {Marshal.GetPInvokeErrorMessage(Marshal.GetLastPInvokeError())}");
+            }
+
+            return (reader, writer);
+        }
+        catch
+        {
+            reader.Dispose();
+            writer.Dispose();
+            throw;
+        }
+    }
+
+    public static SafeFileHandle OpenFolderChannel(IReadOnlyList<SafeFileHandle> folders, IReadOnlyList<SafeFileHandle> writable)
+    {
+        var (sender, receiver) = OpenSocketPair();
+        try
+        {
+            using (sender) SendDirectories(sender, folders, writable);
             return receiver;
         }
         catch
@@ -166,8 +185,8 @@ internal static partial class Descriptors
     [LibraryImport("libc", EntryPoint = "open", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
     private static partial int Open(string path, int flags);
 
-    [LibraryImport("libc", EntryPoint = "pipe2", SetLastError = true)]
-    private static unsafe partial int Pipe2(int* fds, int flags);
+    [LibraryImport("libc", EntryPoint = "shutdown", SetLastError = true)]
+    private static partial int Shutdown(SafeFileHandle socket, int how);
 
     [LibraryImport("libc", EntryPoint = "socketpair", SetLastError = true)]
     private static unsafe partial int SocketPair(int domain, int type, int protocol, int* fds);

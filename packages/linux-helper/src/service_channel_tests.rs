@@ -53,15 +53,16 @@ async fn probe_uses_a_single_channel_and_preserves_order() {
 
 async fn start(proxy: &zbus::Proxy<'_>, channel: &UnixStream) -> zbus::Result<OwnedObjectPath> {
     let (_reader, output) = crate::sys::pipe().unwrap();
-    start_with_output(proxy, channel, &output).await
+    start_with_output(proxy, channel, &output, "backup").await
 }
 
 async fn start_with_output(
     proxy: &zbus::Proxy<'_>,
     channel: &UnixStream,
     output: &StdOwnedFd,
+    command: &str,
 ) -> zbus::Result<OwnedObjectPath> {
-    let args = ["backup"];
+    let args = [command];
     let env = HashMap::<String, String>::new();
     proxy
         .call_with_flags(
@@ -90,7 +91,7 @@ async fn rejected(proxy: &zbus::Proxy<'_>, channel: &UnixStream, probe: bool, de
 }
 
 fn set_caller_uid(state: &State, proxy: &zbus::Proxy<'_>, uid: u32) {
-    state.folder_caller_uids.lock().unwrap().insert(proxy.connection().unique_name().unwrap().clone(), uid);
+    state.caller_uids.lock().unwrap().insert(proxy.connection().unique_name().unwrap().clone(), uid);
 }
 
 fn frame(bytes: &[u8], fds: &[i32]) -> UnixStream {
@@ -137,17 +138,31 @@ async fn malformed_channels_fail_on_the_private_bus_before_starting_work() {
 }
 
 #[tokio::test]
-async fn root_is_denied_before_waiting_for_a_folder_frame() {
+async fn only_root_reaches_backup_argument_validation_without_polkit() {
     let bus = PrivateBus::start();
     let (state, _server, proxy) = connect(&bus).await;
-    set_caller_uid(&state, &proxy, 0);
-    assert!(state.folder_readers.lock().unwrap().insert(0));
-    let (_sender, channel) = UnixStream::pair().unwrap();
+    let checks = Arc::new(Mutex::new(Vec::new()));
+    let _authority = zbus::connection::Builder::address(bus.address())
+        .serve_at(
+            "/org/freedesktop/PolicyKit1/Authority",
+            TestAuthority { action: ACTION_SNAPSHOT, checks: checks.clone(), ..Default::default() },
+        )
+        .name("org.freedesktop.PolicyKit1")
+        .build()
+        .await
+        .unwrap();
+    let directory = crate::sys::open_dir_path(None, &bus.path("staging"), 0).unwrap();
+    let (_reader, output) = crate::sys::pipe().unwrap();
+    let request = async |uid| {
+        set_caller_uid(&state, &proxy, uid);
+        let channel = folder_channel::send(std::slice::from_ref(&directory), &[]).unwrap();
+        start_with_output(&proxy, &channel, &output, "restore").await.unwrap_err()
+    };
 
-    let error = tokio::time::timeout(Duration::from_millis(800), start(&proxy, &channel)).await.unwrap().unwrap_err();
-
-    assert_error(error, "org.futo.Backups.Helper1.Error.AccessDenied", "root");
-    assert_eq!(*state.folder_readers.lock().unwrap(), HashSet::from([0]));
+    assert_error(request(0).await, "org.futo.Backups.Helper1.Error.InvalidArgs", "the first argument must be backup");
+    assert!(checks.lock().unwrap().is_empty());
+    assert_error(request(65534).await, "org.futo.Backups.Helper1.Error.AccessDenied", ACTION_SNAPSHOT);
+    assert_eq!(checks.lock().unwrap().len(), 1);
     assert!(state.slots.lock().is_empty());
     assert_eq!(state.next_job.load(Ordering::SeqCst), 1);
 }
@@ -218,7 +233,7 @@ async fn a_probe_can_run_during_authorization_and_denial_precedes_writable_resol
             tokio::select! {
                 biased;
                 () = entered.notified() => panic!("a second StartBackup reached polkit"),
-                result = start_with_output(&proxy, &channel, &output) => result.unwrap_err(),
+                result = start_with_output(&proxy, &channel, &output, "backup") => result.unwrap_err(),
             }
         })
         .await
@@ -493,6 +508,40 @@ async fn cleanup_precedes_finished_and_the_protocol_two_parser_still_reads_finis
 }
 
 #[tokio::test]
+async fn root_can_probe_and_read_only_its_own_events_without_polkit() {
+    let bus = PrivateBus::start();
+    let (state, _server, proxy) = connect(&bus).await;
+    let checks = Arc::new(Mutex::new(Vec::new()));
+    let _authority = serve_log_authority(
+        &bus,
+        TestAuthority { action: ACTION_RECENT_LOG, checks: checks.clone(), ..Default::default() },
+    )
+    .await;
+    set_caller_uid(&state, &proxy, 0);
+    state.recent_log.record(Some(65534), "another user's event".into());
+    state.recent_log.record(None, "service ready".into());
+    for method in ["Probe", "ProbeDiagnostics"] {
+        let folder = crate::sys::open_dir_path(None, &bus.path(""), 0).unwrap();
+        let channel = folder_channel::send(&[folder], &[]).unwrap();
+        let rows: Vec<ProbeFolder> = proxy.call(method, &(Fd::from(&channel),)).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(Path::new(&rows[0].path), bus.path(""));
+    }
+
+    let lines: Vec<String> = proxy.call("RecentLog", &()).await.unwrap();
+    assert_eq!(lines, ["service ready", "probe completed for 1 folder", "probe completed for 1 folder"]);
+    assert!(proxy.call::<_, _, bool>("ConfirmOwner", &("",)).await.unwrap());
+    assert_eq!(proxy.call::<_, _, u32>("CleanUp", &()).await.unwrap(), 0);
+    assert!(checks.lock().unwrap().is_empty());
+
+    set_caller_uid(&state, &proxy, 65534);
+    assert!(!proxy.call::<_, _, bool>("ConfirmOwner", &("",)).await.unwrap());
+    let error = proxy.call::<_, _, u32>("CleanUp", &()).await.unwrap_err();
+    assert_error(error, "org.futo.Backups.Helper1.Error.AccessDenied", ACTION_CLEAN_UP);
+    assert_eq!(checks.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
 async fn recent_log_filters_by_bus_uid_and_keeps_only_the_last_lines() {
     let bus = PrivateBus::start();
     let (state, _server, proxy) = connect(&bus).await;
@@ -564,6 +613,7 @@ async fn a_stalled_diagnostic_probe_does_not_block_a_backup_probe() {
 async fn recent_log_times_out_when_polkit_does_not_reply_and_releases_busy() {
     let bus = PrivateBus::start();
     let (state, _server, proxy) = connect(&bus).await;
+    set_caller_uid(&state, &proxy, 65534);
     let entered = Arc::new(Notify::new());
     let _authority = serve_log_authority(
         &bus,
@@ -591,7 +641,8 @@ async fn recent_log_times_out_when_polkit_does_not_reply_and_releases_busy() {
 #[tokio::test]
 async fn recent_log_denial_is_access_denied() {
     let bus = PrivateBus::start();
-    let (_state, _server, proxy) = connect(&bus).await;
+    let (state, _server, proxy) = connect(&bus).await;
+    set_caller_uid(&state, &proxy, 65534);
     let _authority = log_authority(&bus, false).await;
     let error = proxy.call::<_, _, Vec<String>>("RecentLog", &()).await.unwrap_err();
     assert_error(error, "org.futo.Backups.Helper1.Error.AccessDenied", ACTION_RECENT_LOG);
