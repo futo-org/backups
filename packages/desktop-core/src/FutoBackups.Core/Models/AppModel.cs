@@ -451,7 +451,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         _ = RefreshAnnouncementsAsync();
         if (HasSession)
         {
-            await RefreshAccountAsync();
+            await RefreshAccountAsync(storedToken);
         }
 
         if (SignedIn)
@@ -685,11 +685,11 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     partial void OnRetryChanged(BackupRetry? value) => RecomputeNextRun();
 
-    private string? Message(Exception error)
+    private string? Message(Exception error, string? token)
     {
         if (ErrorMessage.SignsOut(error))
         {
-            ExpireSession();
+            ExpireSession(token);
         }
 
         return ErrorMessage.Text(error, Config.ServerDisplayName);
@@ -698,15 +698,14 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private bool MayHaveEndedTheSession(Exception error) =>
         HasSession && !ErrorMessage.IsCancellation(error) && !ErrorMessage.SignsOut(error) && BackupFailureReasons.From(error) == BackupFailureReason.SignedOut;
 
-    private void ExpireSession()
+    private void ExpireSession(string? token)
     {
-        if (!HasSession) return;
-        var expiredToken = sessionToken;
+        if (!HasSession || token is null || token != sessionToken) return;
         SessionExpired = true;
         sessionToken = null;
         HasSession = false;
         LastError = null;
-        if (expiredToken is not null) _ = ForgetSignInAsync(expiredToken);
+        _ = ForgetSignInAsync(token);
         ResetAnnouncements();
         _ = AbandonRetryAsync();
     }
@@ -771,21 +770,22 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         await client.SubmitStructuredLogAsync(log);
     }
 
-    private async Task RefreshAccountAsync()
+    private async Task RefreshAccountAsync(string? token)
     {
+        if (token is null || token != sessionToken) return;
         var generation = sessionGeneration;
         try
         {
-            var client = await account.ClientAsync(Config.ServerUrl, sessionToken);
+            var client = await account.ClientAsync(Config.ServerUrl, token);
             var info = await client.MeAsync();
-            if (generation != sessionGeneration) return;
+            if (generation != sessionGeneration || token != sessionToken) return;
             Account = info;
             SessionExpired = false;
         }
         catch (Exception error)
         {
-            if (generation != sessionGeneration) return;
-            if (Message(error) is { } text && !SessionExpired)
+            if (generation != sessionGeneration || token != sessionToken) return;
+            if (Message(error, token) is { } text && !SessionExpired)
             {
                 LastError = text;
             }
@@ -795,6 +795,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     public async Task RefreshStorageAsync()
     {
         if (!SignedIn || Config.RepositoryId is not { } repositoryId || sessionToken is not { } listedWith) return;
+        var requestedWith = listedWith;
         var serverUrl = Config.ServerUrl;
         var generation = sessionGeneration;
         try
@@ -838,6 +839,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
                 return;
             }
 
+            requestedWith = sessionToken;
             var estimate = await engine.RepositorySizeAsync(Config);
             if (generation != sessionGeneration || Config.RepositoryId != repositoryId) return;
             RepositorySize = estimate;
@@ -847,7 +849,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         {
             if (generation == sessionGeneration)
             {
-                Message(error);
+                Message(error, requestedWith);
             }
         }
     }

@@ -294,10 +294,10 @@ public sealed partial class AppModel
 
     public async Task<string?> DisableWriteOnceAsync()
     {
-        if (Config.RepositoryId is not { } repositoryId || sessionToken is null) return Text.CommonNotSignedIn;
+        if (Config.RepositoryId is not { } repositoryId || sessionToken is not { } token) return Text.CommonNotSignedIn;
         try
         {
-            var client = await account.ClientAsync(Config.ServerUrl, sessionToken);
+            var client = await account.ClientAsync(Config.ServerUrl, token);
             var url = await client.CreateTicketAsync(TicketActions.DisableWriteOnce, repositoryId);
             if (!await platform.OpenAsync(url)) return Text.SettingsWriteOnceNotOpened;
             WaitingForWriteOnceOff = true;
@@ -306,7 +306,7 @@ public sealed partial class AppModel
         }
         catch (Exception error)
         {
-            return Message(error) ?? error.Message;
+            return Message(error, token) ?? error.Message;
         }
     }
 
@@ -323,11 +323,11 @@ public sealed partial class AppModel
 
     private async Task<string?> UpdateThisRepositoryAsync(string? name, bool? writeOnce)
     {
-        if (Config.RepositoryId is not { } repositoryId || sessionToken is null) return Text.CommonNotSignedIn;
+        if (Config.RepositoryId is not { } repositoryId || sessionToken is not { } token) return Text.CommonNotSignedIn;
         var generation = sessionGeneration;
         try
         {
-            var client = await account.ClientAsync(Config.ServerUrl, sessionToken);
+            var client = await account.ClientAsync(Config.ServerUrl, token);
             var updated = await client.UpdateRepositoryAsync(repositoryId, name, writeOnce);
             if (generation != sessionGeneration || Config.RepositoryId != repositoryId) return Text.CommonNotSignedIn;
             ThisRepository = updated;
@@ -337,7 +337,7 @@ public sealed partial class AppModel
         catch (Exception error)
         {
             if (generation != sessionGeneration) return Text.CommonNotSignedIn;
-            return Message(error) ?? error.Message;
+            return Message(error, token) ?? error.Message;
         }
     }
 

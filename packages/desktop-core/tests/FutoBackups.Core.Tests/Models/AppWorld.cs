@@ -142,7 +142,9 @@ internal sealed class FakeEngine : IBackupEngine
     public Task<IReadOnlyList<Snapshot>> SnapshotsAsync(AppConfig config, CancellationToken cancellation = default) =>
         PendingSnapshots.TryDequeue(out var pending) ? pending.Task : Task.FromResult(SnapshotList);
 
-    public Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(AppConfig config, string snapshotId, string path, CancellationToken cancellation = default) => throw new NotSupportedException();
+    public Func<Task<IReadOnlyList<SnapshotEntry>>> DirectoryEntries { get; set; } = () => throw new NotSupportedException();
+
+    public Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(AppConfig config, string snapshotId, string path, CancellationToken cancellation = default) => DirectoryEntries();
 
     public List<(string SnapshotId, IReadOnlyList<RestoreItem> Items)> FolderRestores { get; } = [];
 
@@ -167,7 +169,9 @@ internal sealed class FakeEngine : IBackupEngine
         return Restore();
     }
 
-    public Task<IReadOnlyList<RemoteRepository>> RepositoriesOfThisTypeAsync(AppConfig config, CancellationToken cancellation = default) => throw new NotSupportedException();
+    public Func<Task<IReadOnlyList<RemoteRepository>>> RepositoriesOfThisType { get; set; } = () => throw new NotSupportedException();
+
+    public Task<IReadOnlyList<RemoteRepository>> RepositoriesOfThisTypeAsync(AppConfig config, CancellationToken cancellation = default) => RepositoriesOfThisType();
 
     public Task<IReadOnlyList<RemoteRepository>> OtherRepositoriesAsync(AppConfig config, CancellationToken cancellation = default) => throw new NotSupportedException();
 
@@ -227,7 +231,10 @@ internal sealed class FakeEngine : IBackupEngine
 
     public long? LocalSize { get; set; }
 
-    public Task<long?> RepositorySizeAsync(AppConfig config, CancellationToken cancellation = default) => Task.FromResult(LocalSize);
+    public Exception? SizeFailure { get; set; }
+
+    public Task<long?> RepositorySizeAsync(AppConfig config, CancellationToken cancellation = default) =>
+        SizeFailure is { } error ? Task.FromException<long?>(error) : Task.FromResult(LocalSize);
 
     public Task UpdateThrottleAsync(Throttle throttle) => Task.CompletedTask;
 
@@ -304,15 +311,19 @@ internal sealed class FakeAccount(ISecretStore secrets) : IAccountService
         return UpdateReply(new RemoteRepository(repositoryId, name ?? "test-pc", worm ?? false, "connection-1"));
     }
 
+    public Func<Task<Uri>> TicketReply { get; set; } = () => Task.FromResult(new Uri("https://futo.cloud/ticket"));
+
     public Task<Uri> CreateTicketAsync(string action, string repositoryId, CancellationToken cancellation = default)
     {
         Tickets.Add((action, repositoryId));
-        return Task.FromResult(new Uri("https://futo.cloud/ticket"));
+        return TicketReply();
     }
 
     public Func<CancellationToken, Task> DeleteConnection { get; set; } = _ => throw new NotSupportedException();
 
     public Task DeleteConnectionAsync(string id, CancellationToken cancellation = default) => DeleteConnection(cancellation);
+
+    public TaskCompletionSource<SupportSession>? PendingSupportSession { get; set; }
 
     public List<string> SupportBatches { get; } = [];
 
@@ -374,7 +385,7 @@ internal sealed class FakeSession(FakeAccount account, Uri server, string? sessi
     public Task SubmitStructuredLogAsync(StructuredLog log, CancellationToken cancellation = default) => account.SubmitStructuredLogAsync(log, cancellation);
 
     public Task<SupportSession> CreateSupportSessionAsync(string jobId, string jobName, bool includesPaths, string clientVersion, CancellationToken cancellation = default) =>
-        Task.FromResult(new SupportSession("session-1", "stream-token", "https://logs.example/batches", DateTimeOffset.Now.AddHours(1)));
+        account.PendingSupportSession?.Task ?? Task.FromResult(new SupportSession("session-1", "stream-token", "https://logs.example/batches", DateTimeOffset.Now.AddHours(1)));
 
     public Task<SupportSession> RefreshSupportSessionAsync(string sessionId, CancellationToken cancellation = default) => CreateSupportSessionAsync(sessionId, "backup", false, "0", cancellation);
 
