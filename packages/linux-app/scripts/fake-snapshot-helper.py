@@ -80,7 +80,7 @@ def serve(calls_file, helper):
         invocation.return_value(GLib.Variant("(aa{sv})", ([probe(folder) for folder in folders],)))
 
     def read(connection, sender, path, interface, name):
-        return GLib.Variant("u", int(protocol or 2)) if name == "Protocol" else GLib.Variant("s", version)
+        return GLib.Variant("u", int(protocol or 3)) if name == "Protocol" else GLib.Variant("s", version)
 
     info = Gio.DBusNodeInfo.new_for_xml(HELPER)
     bus.register_object("/org/futo/Backups/Helper1", info.interfaces[0], called, read, None)

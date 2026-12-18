@@ -55,6 +55,9 @@ fn cleanup() -> Result<(), String> {
     };
     let cleaned = engine.clean_all();
     eprintln!("removed {} leftover snapshots", cleaned.removed);
+    if !cleaned.pending.is_empty() {
+        eprintln!("{} snapshot removals are pending retry", cleaned.pending.len());
+    }
     if cleaned.problems.is_empty() {
         return Ok(());
     }

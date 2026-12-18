@@ -11,7 +11,7 @@ public sealed class HelperDiskSnapshots(SnapshotHelper helper, Func<TimeSpan, Ca
     public static readonly IReadOnlyList<TimeSpan> BusyRetries =
         [TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(1), .. Enumerable.Repeat(TimeSpan.FromSeconds(2), 12)];
 
-    private const uint MinimumProtocol = 2;
+    private const uint MinimumProtocol = 3;
 
     private const string ServiceUnknownError = "org.freedesktop.DBus.Error.ServiceUnknown";
     private const string NameHasNoOwnerError = "org.freedesktop.DBus.Error.NameHasNoOwner";
@@ -155,7 +155,10 @@ public sealed class HelperDiskSnapshots(SnapshotHelper helper, Func<TimeSpan, Ca
         return new DiskSnapshotRun(
             result.ExitCode,
             top.Select((outcome, index) => Unit(outcome, index < folders.Count ? folders[index] : outcome.Path)).ToList(),
-            result.Folders.Where(outcome => outcome.Nested).Select(outcome => Unit(outcome, Spelled(outcome.Path))).ToList());
+            result.Folders.Where(outcome => outcome.Nested).Select(outcome => Unit(outcome, Spelled(outcome.Path))).ToList())
+        {
+            CleanupPending = result.Cleanup?.Status == "pending-retry",
+        };
     }
 
     private static DiskSnapshotUnit Unit(FolderOutcome outcome, string path) => new(path, outcome.Filesystem, Source(outcome.Source), outcome.Reason, outcome.Detail);

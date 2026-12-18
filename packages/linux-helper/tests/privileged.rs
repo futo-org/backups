@@ -1,14 +1,18 @@
 mod common;
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::os::fd::AsFd;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use common::*;
+use futo_backups_helper::constants::ZFS_JOB_PROPERTY;
+use futo_backups_helper::journal::{Cleaned, Item, Journal, JournalStore, clean_items, new_job_id};
 use futo_backups_helper::model::{Method, Reason, Source};
 use futo_backups_helper::plan::Row;
-use futo_backups_helper::{btrfs, reaper, sys};
+use futo_backups_helper::snapshot::{self, HostRemover, JournalSink};
+use futo_backups_helper::{btrfs, reaper, sys, tool, zfs};
 
 fn row<'a>(rows: &'a [Row], path: &Path) -> &'a Row {
     rows.iter().find(|row| row.path == path).unwrap_or_else(|| panic!("no row for {}: {rows:#?}", path.display()))
@@ -376,21 +380,274 @@ fn lvm_thin_volumes_are_snapshotted() {
     assert!(!sh(&format!("lvs --noheadings -o lv_name {vg}")).contains("_futo_"));
 }
 
+fn zfs_tests_enabled() -> bool {
+    let reason = if !enabled("FUTO_HELPER_ZFS_TESTS") {
+        "set FUTO_HELPER_ZFS_TESTS=1 and run as root with OpenZFS installed"
+    } else if unsafe { libc::geteuid() } != 0 {
+        "the tests need root to create file-backed pools"
+    } else {
+        return true;
+    };
+    static SKIP: std::sync::Once = std::sync::Once::new();
+    SKIP.call_once(|| {
+        use std::io::Write;
+        let message = format!("Skipping ZFS tests: {reason}\n");
+        let _ = std::io::stderr().lock().write_all(message.as_bytes());
+    });
+    false
+}
+
+struct ZfsPool<'a> {
+    scratch: &'a Scratch,
+    name: String,
+    image: PathBuf,
+    imported: bool,
+}
+
+impl<'a> ZfsPool<'a> {
+    fn new(scratch: &'a Scratch) -> Self {
+        let id = new_job_id().unwrap();
+        Self::create(scratch, format!("futotest{id}"), scratch.path("vdev.img"))
+    }
+
+    fn create(scratch: &'a Scratch, name: String, image: PathBuf) -> Self {
+        std::fs::File::create(&image).unwrap().set_len(512 * 1024 * 1024).unwrap();
+        tool::run(
+            "zpool",
+            &["create", "-o", "cachefile=none", "-O", "mountpoint=none", &name, image.to_str().unwrap()],
+        )
+        .unwrap();
+        Self { scratch, name, image, imported: true }
+    }
+
+    fn export(&mut self) {
+        tool::run("zpool", &["export", &self.name]).unwrap();
+        self.imported = false;
+    }
+
+    fn import(&mut self, name: Option<&str>) {
+        let mut args = vec!["import", "-N", "-o", "cachefile=none", "-d", self.image.to_str().unwrap(), &self.name];
+        args.extend(name);
+        tool::run("zpool", &args).unwrap();
+        if let Some(name) = name {
+            self.name = name.into();
+        }
+        self.imported = true;
+    }
+}
+
+impl Drop for ZfsPool<'_> {
+    fn drop(&mut self) {
+        if self.imported
+            && let Err(destroy_error) = tool::run("zpool", &["destroy", "-f", &self.name])
+            && let Err(export_error) = tool::run("zpool", &["export", "-f", &self.name])
+        {
+            self.scratch.preserve.set(true);
+            let message = format!(
+                "could not dispose of test pool {} at {}: {destroy_error}; {export_error}",
+                self.name,
+                self.image.display()
+            );
+            if std::thread::panicking() {
+                eprintln!("{message}");
+            } else {
+                panic!("{message}");
+            }
+        }
+    }
+}
+
+struct ZfsJournal {
+    store: JournalStore,
+    journal: RefCell<Journal>,
+    staging_root: PathBuf,
+    job: String,
+}
+
+impl ZfsJournal {
+    fn new(scratch: &Scratch, datasets: &[&str]) -> Self {
+        let journal = Self {
+            store: JournalStore::open(&scratch.dir("state"), Duration::ZERO).unwrap().unwrap(),
+            journal: RefCell::default(),
+            staging_root: scratch.dir("run"),
+            job: new_job_id().unwrap(),
+        };
+        snapshot::create_zfs_snapshots(datasets.iter().copied(), &journal.job, &journal).unwrap();
+        assert!(journal.items().iter().all(|item| matches!(
+            item,
+            Item::Zfs { snapshot_guid: Some(_), pool_guid: Some(_), createtxg: Some(_), .. }
+        )));
+        journal
+    }
+
+    fn items(&self) -> Vec<Item> {
+        self.store.load().unwrap().items(&self.job)
+    }
+
+    fn clean(&self) -> Cleaned {
+        let remover = HostRemover { staging_root: self.staging_root.clone() };
+        clean_items(&self.job, &self.items(), &remover, |item, replacements| {
+            self.store.replace(&mut self.journal.borrow_mut(), &self.job, item, replacements)
+        })
+    }
+
+    fn assert_pending(&self, original: &[Item]) {
+        let cleaned = self.clean();
+        assert_eq!(cleaned.removed, 0);
+        assert!(cleaned.problems.is_empty(), "{cleaned:?}");
+        assert_eq!(cleaned.pending[0].reason, "ZFS pool is not imported");
+        assert_eq!(self.items(), original);
+    }
+
+    fn assert_removed(&self) {
+        let cleaned = self.clean();
+        assert_eq!(cleaned.removed, 1, "{cleaned:?}");
+        assert!(cleaned.pending.is_empty(), "{cleaned:?}");
+        assert!(self.store.load().unwrap().jobs.is_empty());
+    }
+}
+
+impl JournalSink for ZfsJournal {
+    fn record(&self, job: &str, item: Item) -> std::io::Result<()> {
+        let mut journal = self.journal.borrow_mut();
+        journal.add(job, Some(NOBODY), item);
+        self.store.save(&journal)
+    }
+
+    fn replace(&self, job: &str, item: &Item, replacement: Item) -> std::io::Result<()> {
+        self.store.replace(&mut self.journal.borrow_mut(), job, item, &[replacement])
+    }
+}
+
 #[test]
-fn zfs_datasets_are_snapshotted_together() {
-    if !privileged() || !enabled("FUTO_HELPER_ZFS_TESTS") {
+fn zfs_cleanup_keeps_an_exported_pool_entry_until_it_is_imported() {
+    if !zfs_tests_enabled() {
         return;
     }
-    let mut scratch = Scratch::new("zfs");
-    let pool = format!("futotest{}", std::process::id());
-    let image = scratch.path("vdev.img");
+    let scratch = Scratch::new("zfs-export");
+    let mut pool = ZfsPool::new(&scratch);
+    let journal = ZfsJournal::new(&scratch, &[&pool.name]);
+    let items = journal.items();
+
+    pool.export();
+    journal.assert_pending(&items);
+    pool.import(None);
+    journal.assert_removed();
+}
+
+#[test]
+fn zfs_cleanup_removes_a_snapshot_after_renaming_a_nested_dataset() {
+    if !zfs_tests_enabled() {
+        return;
+    }
+    let scratch = Scratch::new("zfs-rename-dataset");
+    let pool = ZfsPool::new(&scratch);
+    let dataset = format!("{}/parent/child", pool.name);
+    let renamed = format!("{}/parent/renamed", pool.name);
+    tool::run("zfs", &["create", "-p", &dataset]).unwrap();
+    let journal = ZfsJournal::new(&scratch, &[&dataset]);
+    tool::run("zfs", &["rename", &dataset, &renamed]).unwrap();
+
+    journal.assert_removed();
+    assert!(tool::run("zfs", &["list", "-H", "-t", "snapshot", "-o", "name", "-r", &pool.name]).unwrap().is_empty());
+}
+
+#[test]
+fn zfs_cleanup_records_and_removes_the_snapshot_under_a_new_pool_name() {
+    if !zfs_tests_enabled() {
+        return;
+    }
+    let scratch = Scratch::new("zfs-rename-pool");
+    let mut pool = ZfsPool::new(&scratch);
+    let journal = ZfsJournal::new(&scratch, &[&pool.name]);
+    let new_name = format!("{}renamed", pool.name);
+
+    pool.export();
+    pool.import(Some(&new_name));
+    let relocated = format!("{}@{}", pool.name, zfs::snapshot_name(&journal.job));
+    tool::run("zfs", &["hold", "test", &relocated]).unwrap();
+    let cleaned = journal.clean();
+    assert_eq!(cleaned.removed, 0);
+    assert_eq!(cleaned.pending[0].path, relocated);
+    assert_eq!(journal.items()[0].path(&journal.job), relocated);
+    assert_eq!(journal.store.load().unwrap().jobs[0].uid, Some(NOBODY));
+
+    tool::run("zfs", &["release", "test", &relocated]).unwrap();
+    journal.assert_removed();
+}
+
+#[test]
+fn zfs_cleanup_does_not_adopt_a_received_replica() {
+    check_replica(false);
+}
+
+#[test]
+fn zfs_cleanup_does_not_adopt_a_replica_with_a_local_job_property() {
+    check_replica(true);
+}
+
+fn check_replica(local_property: bool) {
+    if !zfs_tests_enabled() {
+        return;
+    }
+    let scratch = Scratch::new("zfs-replica");
+    let pool = ZfsPool::new(&scratch);
+    let dataset = format!("{}/original", pool.name);
+    tool::run("zfs", &["create", &dataset]).unwrap();
+    let journal = ZfsJournal::new(&scratch, &[&dataset]);
+    let original = journal.items()[0].path(&journal.job);
+    let copy = format!("{}/copy", pool.name);
+    sh(&format!("zfs send -p {original} | zfs recv -u {copy}"));
+    let replica = format!("{copy}@{}", zfs::snapshot_name(&journal.job));
+    let snapshot_guid = |name: &str| tool::run("zfs", &["get", "-H", "-p", "-o", "value", "guid", name]).unwrap();
+    assert_eq!(snapshot_guid(&replica), snapshot_guid(&original));
+    assert_eq!(
+        tool::run("zfs", &["get", "-H", "-p", "-o", "value,source", ZFS_JOB_PROPERTY, &replica]).unwrap(),
+        format!("{}\treceived\n", journal.job)
+    );
+    if local_property {
+        tool::run("zfs", &["set", &format!("{ZFS_JOB_PROPERTY}={}", journal.job), &replica]).unwrap();
+        assert_eq!(
+            tool::run("zfs", &["get", "-H", "-p", "-o", "value,source", ZFS_JOB_PROPERTY, &replica]).unwrap(),
+            format!("{}\tlocal\n", journal.job)
+        );
+    }
+    tool::run("zfs", &["rename", &dataset, &format!("{}/renamed", pool.name)]).unwrap();
+
+    journal.assert_removed();
+    assert_eq!(
+        tool::run("zfs", &["list", "-H", "-t", "snapshot", "-o", "name", "-r", &pool.name]).unwrap(),
+        format!("{replica}\n")
+    );
+}
+
+#[test]
+fn zfs_cleanup_keeps_an_entry_when_another_pool_uses_its_name() {
+    if !zfs_tests_enabled() {
+        return;
+    }
+    let scratch = Scratch::new("zfs-reused-name");
+    let mut pool = ZfsPool::new(&scratch);
+    let journal = ZfsJournal::new(&scratch, &[&pool.name]);
+    let items = journal.items();
+
+    pool.export();
+    let other = ZfsPool::create(&scratch, pool.name.clone(), scratch.path("other.img"));
+    journal.assert_pending(&items);
+    drop(other);
+    pool.import(None);
+    journal.assert_removed();
+}
+
+#[test]
+fn zfs_datasets_are_snapshotted_together() {
+    if !zfs_tests_enabled() {
+        return;
+    }
+    let scratch = Scratch::new("zfs");
+    let test_pool = ZfsPool::new(&scratch);
+    let pool = &test_pool.name;
     let home = scratch.path("home");
-    sh(&format!(
-        "truncate -s 512M '{}' && zpool create -O mountpoint=none {pool} '{}'",
-        image.display(),
-        image.display()
-    ));
-    scratch.on_drop(format!("zpool destroy -f {pool}"));
     sh(&format!(
         "zfs create -o mountpoint='{}' {pool}/home && zfs create {pool}/home/alice && zfs create {pool}/home/alice/photos",
         home.display()
@@ -877,7 +1134,11 @@ fn failed_removals_count_against_the_snapshot_limit() {
     let stuck = "00000000000000aa";
     let mut seeded = Journal::default();
     for name in 0..MAX_SNAPSHOTS_TOTAL - 1 {
-        seeded.add(stuck, Item::Btrfs { fsid: "00".repeat(16), device: "/dev/null".into(), name: name.to_string() });
+        seeded.add(
+            stuck,
+            None,
+            Item::Btrfs { fsid: "00".repeat(16), device: "/dev/null".into(), name: name.to_string() },
+        );
     }
     store().save(&seeded).unwrap();
     let out = scratch.out_dir("out", "echo done=1\n");

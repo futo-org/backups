@@ -247,12 +247,12 @@ internal sealed class DiskSnapshotRestic(
                     onCleanupStarted();
                 }),
             cancellation);
+        Run = run;
         if (cancellation.IsCancellationRequested && run.ExitCode is not (ResticExitCode.Success or ResticExitCode.CouldNotReadSource))
         {
             throw new OperationCanceledException(cancellation);
         }
 
-        Run = run;
         lock (gate)
         {
             return new ResticResult(run.ExitCode, stdout.ToString(), stderr.ToString());

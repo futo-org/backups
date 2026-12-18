@@ -34,7 +34,7 @@ async fn proxy(bus: &PrivateBus) -> zbus::Proxy<'static> {
 async fn probe_uses_a_single_channel_and_preserves_order() {
     let bus = PrivateBus::start();
     let (_state, _server, proxy) = connect(&bus).await;
-    assert_eq!(proxy.get_property::<u32>("Protocol").await.unwrap(), 2);
+    assert_eq!(proxy.get_property::<u32>("Protocol").await.unwrap(), 3);
     let paths: Vec<_> = (0..MAX_BACKUP_PATHS).rev().map(|i| bus.path(&i.to_string())).collect();
     let folders: Vec<_> = paths
         .iter()
@@ -427,7 +427,7 @@ async fn a_silent_caller_times_out_while_other_bus_calls_complete() {
         );
         assert!(matches!(busy, Err(zbus::Error::MethodError(name, _, _)) if name.as_str() == "org.futo.Backups.Helper1.Error.Busy"));
         assert_eq!(rows.unwrap().len(), 1);
-        assert_eq!(protocol.unwrap(), 2);
+        assert_eq!(protocol.unwrap(), 3);
         assert!(!pending.is_finished());
     })
     .await
@@ -449,4 +449,45 @@ async fn a_silent_caller_times_out_while_other_bus_calls_complete() {
     assert_eq!(std::fs::read_dir(bus.path("staging")).unwrap().count(), 0);
     stop.send(()).unwrap();
     server.join().unwrap();
+}
+
+#[tokio::test]
+async fn cleanup_precedes_finished_and_the_protocol_two_parser_still_reads_finished() {
+    let bus = PrivateBus::start();
+    let (_state, server, proxy) = connect(&bus).await;
+    let client = proxy.connection();
+    let destination = client.unique_name().unwrap().clone().into();
+    let rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .interface("org.futo.Backups.Helper1.Job")
+        .build()
+        .unwrap();
+    let mut signals = zbus::MessageStream::for_match_rule(rule, client, None).await.unwrap();
+    let path = format!("{JOB_PATH_PREFIX}/1");
+    let emitter = SignalEmitter::new(&server, path.as_str()).unwrap().set_destination(destination);
+    let report = FinishedCleanup::from(vec![crate::journal::PendingUnit {
+        path: "tank/home@futo-backups-0123456789abcdef".into(),
+        reason: "ZFS pool is not imported".into(),
+    }]);
+    let folder = FinishedFolder { path: "/home/alice".into(), source: "snapshot".into(), ..Default::default() };
+
+    emit_job_result(&emitter, 3, vec![folder.clone()], report.clone(), "0123456789abcdef").await;
+
+    for member in ["Cleanup", "Finished"] {
+        let signal = tokio::time::timeout(Duration::from_secs(2), next(&mut signals)).await.unwrap().unwrap().unwrap();
+        let header = signal.header();
+        assert_eq!(header.path().unwrap().as_str(), path);
+        assert_eq!(header.sender().unwrap(), server.unique_name().unwrap());
+        assert_eq!(header.destination().unwrap().as_str(), client.unique_name().unwrap().as_str());
+        assert_eq!(header.member().unwrap().as_str(), member);
+        let body = signal.body();
+        if member == "Cleanup" {
+            assert_eq!(body.deserialize::<FinishedCleanup>().unwrap(), report);
+        } else {
+            assert_eq!(body.signature(), "iaa{sv}");
+            let (exit_code, folders): (i32, Vec<FinishedFolder>) = body.deserialize().unwrap();
+            assert_eq!(exit_code, 3);
+            assert_eq!(folders.as_slice(), std::slice::from_ref(&folder));
+        }
+    }
 }

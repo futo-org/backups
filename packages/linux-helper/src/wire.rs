@@ -1,5 +1,6 @@
 use zbus::{DeserializeDict, SerializeDict, Type};
 
+use crate::journal::PendingUnit;
 use crate::model::Source;
 use crate::plan::Row;
 
@@ -36,6 +37,30 @@ pub struct FinishedFolder {
     pub filesystem: String,
     pub detail: String,
     pub nested: bool,
+}
+
+#[derive(SerializeDict, DeserializeDict, Type, Clone, Debug, PartialEq)]
+#[zbus(signature = "a{sv}")]
+pub struct FinishedCleanup {
+    pub status: String,
+    pub units: Vec<CleanupUnit>,
+}
+
+#[derive(SerializeDict, DeserializeDict, Type, Clone, Debug, PartialEq)]
+#[zbus(signature = "a{sv}")]
+pub struct CleanupUnit {
+    pub path: String,
+    pub reason: String,
+}
+
+impl From<Vec<PendingUnit>> for FinishedCleanup {
+    fn from(pending: Vec<PendingUnit>) -> Self {
+        let status = if pending.is_empty() { "removed" } else { "pending-retry" };
+        Self {
+            status: status.into(),
+            units: pending.into_iter().map(|unit| CleanupUnit { path: unit.path, reason: unit.reason }).collect(),
+        }
+    }
 }
 
 fn reason(row: &Row) -> (String, String) {
@@ -164,6 +189,20 @@ mod tests {
         assert_eq!(finished[1].reason, "no-snapshots");
         assert_eq!(finished[1].source, "live");
         assert!(finished[1].nested);
+    }
+
+    #[test]
+    fn cleanup_carries_pending_paths_and_reasons() {
+        let cleanup = FinishedCleanup::from(vec![PendingUnit {
+            path: "tank/home@futo-backups-0123456789abcdef".into(),
+            reason: "ZFS pool is not imported".into(),
+        }]);
+        let message = zbus::Message::signal("/job", "org.futo.Backups.Helper1.Job", "Cleanup").build(&cleanup).unwrap();
+        let decoded: FinishedCleanup = message.body().deserialize().unwrap();
+
+        assert_eq!(decoded.status, "pending-retry");
+        assert_eq!(decoded.units, cleanup.units);
+        assert_eq!(FinishedCleanup::from(Vec::new()).status, "removed");
     }
 
     #[test]

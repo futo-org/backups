@@ -4,8 +4,8 @@
 disk snapshots. It snapshots every filesystem unit the chosen folders touch (Btrfs subvolumes, ZFS datasets, LVM thin
 volumes), builds a private mount namespace in which each snapshot is bind-mounted read-only over its live path, drops
 to the caller's uid, gid and groups with `no_new_privs`, and execs its own restic. restic records the real paths and
-reads only what the caller could read live. The snapshots are deleted when restic exits, the job is cancelled, or the
-caller drops off the bus.
+reads only what the caller could read live. The helper attempts to delete the snapshots when restic exits, the job is
+cancelled, or the caller drops off the bus.
 
 It is D-Bus activated on the system bus, asks polkit before every privileged method, and exits after a minute idle.
 
@@ -22,7 +22,8 @@ mise run helper:integration  # privileged tests with sudo: loop devices, Btrfs, 
 removes them again. Extra suites switch on with `FUTO_HELPER_ZFS_TESTS=1` (needs `zfsutils-linux`; never run it in a
 container, the pool lands on the host kernel), `FUTO_HELPER_SWAP_TESTS=1` (adds a swapfile to the host),
 `FUTO_HELPER_DBUS_TESTS=1` (installs the helper and data files system-wide) and `FUTO_HELPER_DBUS_SNAPSHOT_TESTS=1`.
-CI runs all of them on `ubuntu-latest`.
+CI runs all of them on `ubuntu-latest`. To run the ZFS cases on their own, run
+`FUTO_HELPER_ZFS_TESTS=1 cargo test --test privileged` as root with OpenZFS installed.
 
 `examples/client.rs` is a command-line client of the D-Bus API, used by the system bus tests:
 `cargo run --example client -- probe ~/Documents`.
@@ -57,7 +58,8 @@ release version in `FUTO_BACKUPS_HELPER_VERSION`; other builds report the versio
 
 ### `Protocol` property (`u`)
 
-The helper's wire protocol, currently 2. Clients using the folder channel require this property to be at least 2.
+The helper's wire protocol, currently 3. Protocol 3 adds the `Cleanup` signal and `Leftovers` method. The
+folder channel and `Finished` signature use the protocol 2 format.
 
 ### Folder channel (`h`)
 
@@ -131,8 +133,8 @@ arrives.
 ### Job object `/org/futo/Backups/Helper1/Job/<n>`, interface `org.futo.Backups.Helper1.Job`
 
 - `Cancel()`: interrupts restic (SIGINT, then SIGKILL after 10 seconds). Allowed for the job's user.
-- signal `Finished(i exit_code, aa{sv} folders)`: `exit_code` is restic's exit code, or minus the signal number if it
-  died on one. `folders` has one dict per folder fd, in order, followed by one per nested unit:
+- signal `Finished(i exit_code, aa{sv} folders)`: `exit_code` is restic's exit code, or minus the
+  signal number if it died on one. `folders` has one dict per folder fd, in order, followed by one per nested unit:
 
 | Key | Type | Value |
 |---|---|---|
@@ -143,8 +145,13 @@ arrives.
 | `detail` | `s` | short English detail |
 | `nested` | `b` | false for the folders, true for nested units |
 
-`Finished` is sent to the caller's connection only. The job object goes away after it. If the caller's connection
-closes, the helper cancels the job.
+The helper emits `Cleanup(a{sv} cleanup)` immediately before `Finished` on the same job path. The dictionary contains
+`status` (`s`, either `removed` or `pending-retry`) and `units` (`aa{sv}`). Each pending unit has a storage `path` and a
+short `reason` (both `s`). For example, a ZFS pool may still be waiting to be imported. The cleanup status is independent
+of restic's exit code.
+
+The helper sends both signals only to the caller's connection and removes the job object after `Finished`. If the
+caller's connection closes, the helper cancels the job.
 
 ### `ConfirmOwner(s reason) → b`
 
@@ -152,10 +159,16 @@ polkit action `org.futo.backups.confirm-owner` (`auth_self`, always interactive)
 polkit's message. Returns false when the user cancels or fails, and answers `NoAgent` when no polkit authentication
 agent runs in the caller's session, so nobody could be asked.
 
+### `Leftovers() → as`
+
+Returns the storage paths of pending units from the caller's own finished jobs. Active jobs and journal entries
+written before the helper began recording the owning uid are excluded.
+
 ### `CleanUp() → u`
 
 polkit action `org.futo.backups.clean-up` (`auth_admin_keep`, `NoAgent` without an authentication agent). Removes
-snapshots left behind by earlier jobs and returns how many it removed.
+snapshots left behind by earlier jobs and returns how many it removed. If another pass already owns a pending
+job, this call reports `Busy` after processing the other jobs.
 
 ## How a backup runs
 
@@ -180,9 +193,17 @@ snapshots left behind by earlier jobs and returns how many it removed.
    fd close-on-exec and execs restic.
 4. When restic exits, the helper kills processes restic left behind, removes the snapshots and emits `Finished`.
 
-On start, and from the boot-time `futo-backups-helper --cleanup`, the helper deletes what the journal lists and also
-matches the naming convention, and nothing else. A `journal.json` the helper cannot parse, or one from another
-version, is left in place and nothing is removed: Probe and StartBackup answer `Unsupported` and CleanUp answers
+The helper retries journaled leftovers at startup, during service with a backoff from 30 seconds to 10 minutes,
+and before releasing the bus name on idle exit. The boot-time `futo-backups-helper --cleanup` also retries them.
+Removal requires the helper's naming convention and filesystem-specific ownership checks. ZFS entries for
+unimported pools stay pending. The helper records the pool GUID before creating the snapshots, then saves each
+snapshot's GUID and creation transaction group before mounting it. A received copy can share a snapshot's GUID
+but has a different creation transaction. Cleanup checks both values and the local job property before removing a
+snapshot. If the dataset or pool moved, it saves the new snapshot name first. An unverified identity or a changed
+job property leaves the snapshot pending. Older entries without pool GUIDs use their original names.
+
+A `journal.json` the helper cannot parse, or one from another version, is left in place and nothing is removed:
+Probe and StartBackup answer `Unsupported` and CleanUp answers
 `Failed` until an administrator removes the snapshots it lists and then repairs or deletes the file. The helper reads
 it again at its next activation (it exits after a minute idle).
 

@@ -9,7 +9,7 @@ use std::time::Duration;
 use crate::caller::{self, CallerProcess};
 use crate::constants::{CLEANUP_ATTEMPTS, CLEANUP_RETRY_DELAY, MAX_SNAPSHOTS_PER_JOB, MAX_SNAPSHOTS_TOTAL};
 use crate::inspect::HostInspector;
-use crate::journal::{Cleaned, Item, Journal, JournalStore, clean_items, new_job_id};
+use crate::journal::{Cleaned, Item, Journal, JournalStore, PendingUnit, Remover, clean_items, new_job_id};
 use crate::model::NotSnapshotted;
 use crate::mountinfo::{MountTable, depth};
 use crate::namespace::{self, Credentials, Launch, Spec};
@@ -114,8 +114,8 @@ pub struct Engine {
     staging_root: PathBuf,
     restic: PathBuf,
     snapshots_in_use: Mutex<usize>,
-    active: Mutex<HashSet<String>>,
-    cleaning: Mutex<()>,
+    active: Mutex<HashMap<String, u32>>,
+    cleaning: Mutex<HashSet<String>>,
     unreadable: Option<String>,
 }
 
@@ -123,12 +123,28 @@ fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+struct CleaningJob<'a> {
+    jobs: &'a Mutex<HashSet<String>>,
+    id: &'a str,
+}
+
+impl Drop for CleaningJob<'_> {
+    fn drop(&mut self) {
+        locked(self.jobs).remove(self.id);
+    }
+}
+
 impl JournalSink for Engine {
     fn record(&self, job: &str, item: Item) -> io::Result<()> {
+        let uid = locked(&self.active).get(job).copied().ok_or_else(|| io::Error::other("job is not active"))?;
         let mut guard = locked(&self.journal);
         let (store, journal) = &mut *guard;
-        journal.add(job, item.clone());
+        journal.add(job, Some(uid), item.clone());
         store.save(journal).inspect_err(|_| journal.remove(job, &item))
+    }
+
+    fn replace(&self, job: &str, item: &Item, replacement: Item) -> io::Result<()> {
+        self.replace_items(job, item, &[replacement])
     }
 }
 
@@ -163,8 +179,8 @@ impl Engine {
             staging_root: runtime_dir.to_path_buf(),
             restic,
             snapshots_in_use: Mutex::new(0),
-            active: Mutex::new(HashSet::new()),
-            cleaning: Mutex::new(()),
+            active: Mutex::new(HashMap::new()),
+            cleaning: Mutex::default(),
             unreadable,
         }))
     }
@@ -249,7 +265,7 @@ impl Engine {
         let PreparedStart { request, env, plan, writable } = prepared;
         let uid = request.credentials.uid;
         let job_id = new_job_id().map_err(|error| StartError::Failed(error.to_string()))?;
-        locked(&self.active).insert(job_id.clone());
+        locked(&self.active).insert(job_id.clone(), uid);
         let reserved = self.reserve(plan.snapshot_units());
         let prepared = snapshot::prepare(&plan, &job_id, &self.staging_root, reserved, self);
         let launched = self.launch(&job_id, &plan, &prepared, &writable, request, env);
@@ -365,12 +381,15 @@ impl Engine {
         if survivors > 0 {
             cleaned.problems.push(format!("{survivors} processes of the backup did not exit"));
         }
+        let cleaning = self.claim_cleanup(job).expect("an active job owns its cleanup");
+        let remover = HostRemover { staging_root: self.staging_root.clone() };
         let mut delay = CLEANUP_RETRY_DELAY;
         for attempt in 1..=CLEANUP_ATTEMPTS {
-            let pass = self.clean_job(job);
+            let pass = self.clean_job(&cleaning, &remover);
             cleaned.removed += pass.removed;
             if pass.problems.is_empty() || attempt == CLEANUP_ATTEMPTS {
                 cleaned.problems.extend(pass.problems);
+                cleaned.pending = pass.pending;
                 break;
             }
             std::thread::sleep(delay);
@@ -385,20 +404,28 @@ impl Engine {
         cleaned
     }
 
-    fn clean_job(&self, job: &str) -> Cleaned {
-        let _serialized = locked(&self.cleaning);
+    fn claim_cleanup<'a>(&'a self, job: &'a str) -> Option<CleaningJob<'a>> {
+        if !locked(&self.cleaning).insert(job.into()) {
+            return None;
+        }
+        Some(CleaningJob { jobs: &self.cleaning, id: job })
+    }
+
+    fn replace_items(&self, job: &str, item: &Item, replacements: &[Item]) -> io::Result<()> {
+        let mut guard = locked(&self.journal);
+        let (store, journal) = &mut *guard;
+        store.replace(journal, job, item, replacements)
+    }
+
+    fn clean_job(&self, cleaning: &CleaningJob<'_>, remover: &dyn Remover) -> Cleaned {
+        let job = cleaning.id;
         let items = locked(&self.journal).1.items(job);
-        let remover = HostRemover { staging_root: self.staging_root.clone() };
-        clean_items(job, &items, &remover, |item| {
-            let mut guard = locked(&self.journal);
-            let (store, journal) = &mut *guard;
-            store.forget(journal, job, item)
-        })
+        clean_items(job, &items, remover, |item, replacements| self.replace_items(job, item, replacements))
     }
 
     fn leftover_jobs(&self) -> Vec<String> {
         let active = locked(&self.active);
-        locked(&self.journal).1.job_ids().into_iter().filter(|job| !active.contains(job)).collect()
+        locked(&self.journal).1.job_ids().into_iter().filter(|job| !active.contains_key(job)).collect()
     }
 
     pub fn clean_all(&self) -> Cleaned {
@@ -406,19 +433,44 @@ impl Engine {
         if let Some(problem) = &self.unreadable {
             cleaned.problems.push(problem.clone());
         }
+        let remover = HostRemover { staging_root: self.staging_root.clone() };
         for job in self.leftover_jobs() {
-            cleaned.merge(self.clean_job(&job));
+            let Some(cleaning) = self.claim_cleanup(&job) else {
+                cleaned.skipped_jobs += 1;
+                continue;
+            };
+            cleaned.merge(self.clean_job(&cleaning, &remover));
             let _ = std::fs::remove_dir(self.staging_root.join(&job));
         }
         cleaned
     }
 
     pub fn is_active(&self, job: &str) -> bool {
-        locked(&self.active).contains(job)
+        locked(&self.active).contains_key(job)
     }
 
     pub fn has_leftovers(&self) -> bool {
         !self.leftover_jobs().is_empty()
+    }
+
+    pub fn leftovers(&self, uid: u32) -> Vec<String> {
+        let active = locked(&self.active);
+        locked(&self.journal)
+            .1
+            .jobs
+            .iter()
+            .filter(|record| record.uid == Some(uid) && !active.contains_key(&record.job))
+            .flat_map(|record| record.items.iter().map(|item| item.path(&record.job)))
+            .collect()
+    }
+
+    pub fn pending_for_job(&self, job: &str, reason: &str) -> Vec<PendingUnit> {
+        locked(&self.journal)
+            .1
+            .items(job)
+            .iter()
+            .map(|item| PendingUnit { path: item.path(job), reason: reason.into() })
+            .collect()
     }
 
     pub fn snapshots_off(&self) -> Option<&str> {
@@ -467,18 +519,99 @@ mod tests {
     }
 
     #[test]
+    fn leftovers_are_scoped_to_the_owner_and_exclude_active_and_legacy_jobs() {
+        let dir = std::env::temp_dir().join(format!("futo-helper-leftovers-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let job = |id| format!("{id:016x}");
+        {
+            let store = JournalStore::open(&dir, Duration::ZERO).unwrap().unwrap();
+            let mut journal = Journal::default();
+            journal.add(&job(1), Some(1000), item(1));
+            journal.add(&job(2), Some(2000), item(2));
+            journal.add(&job(3), None, item(3));
+            store.save(&journal).unwrap();
+        }
+
+        let engine = Engine::open_for_test(&dir, &dir.join("run")).unwrap();
+        locked(&engine.active).insert(job(4), 1000);
+        engine.record(&job(4), item(4)).unwrap();
+
+        assert_eq!(engine.leftovers(1000), [item(1).path(&job(1))]);
+        assert_eq!(engine.leftovers(2000), [item(2).path(&job(2))]);
+        assert!(engine.leftovers(0).is_empty());
+        assert!(engine.has_leftovers());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_blocked_leftover_cleanup_does_not_block_an_active_jobs_cleanup() {
+        use std::sync::mpsc;
+
+        struct SlowRemover {
+            entered: mpsc::Sender<()>,
+            release: mpsc::Receiver<()>,
+        }
+
+        impl Remover for SlowRemover {
+            fn remove(&self, _job: &str, _item: &Item) -> Result<Removal, String> {
+                self.entered.send(()).unwrap();
+                self.release.recv_timeout(Duration::from_secs(5)).unwrap();
+                Ok(Removal::Removed)
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!("futo-helper-concurrent-cleanup-{}", new_job_id().unwrap()));
+        std::fs::create_dir(&dir).unwrap();
+        let engine = Engine::open_for_test(&dir, &dir.join("run")).unwrap();
+        let leftover = "0123456789abcdef";
+        let active = "fedcba9876543210";
+        for (job, uid) in [(leftover, 1000), (active, 2000)] {
+            locked(&engine.active).insert(job.into(), uid);
+            engine.record(job, item(1)).unwrap();
+        }
+        locked(&engine.active).remove(leftover);
+
+        std::thread::scope(|scope| {
+            let (entered, started) = mpsc::channel();
+            let (release, wait) = mpsc::channel();
+            let (completed, result) = mpsc::channel();
+            let engine = &engine;
+            let slow = scope.spawn(move || {
+                let cleaning = engine.claim_cleanup(leftover).unwrap();
+                engine.clean_job(&cleaning, &SlowRemover { entered, release: wait })
+            });
+            started.recv_timeout(Duration::from_secs(5)).unwrap();
+            scope.spawn(move || {
+                assert_eq!(engine.clean_all(), Cleaned { skipped_jobs: 1, ..Cleaned::default() });
+                let cleaning = engine.claim_cleanup(active).unwrap();
+                let cleaned = engine.clean_job(&cleaning, &Answer(Ok(Removal::Removed)));
+                completed.send(cleaned).unwrap();
+            });
+
+            let cleaned = result.recv_timeout(Duration::from_secs(2));
+            release.send(()).unwrap();
+            assert_eq!(cleaned.unwrap().removed, 1);
+            assert_eq!(slow.join().unwrap().removed, 1);
+        });
+
+        assert!(locked(&engine.journal).1.jobs.is_empty());
+        drop(engine);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn grants_stop_at_the_total_once_failed_removals_pile_up() {
         let mut journal = Journal::default();
         let mut grants = Vec::new();
         for round in 0..5 {
             let job = format!("{round:016x}");
-            let granted = grant(MAX_SNAPSHOTS_PER_JOB, journal.items_outside(&HashSet::new()));
+            let granted = grant(MAX_SNAPSHOTS_PER_JOB, journal.items_outside(&HashMap::new()));
             grants.push(granted);
             for name in 0..granted {
-                journal.add(&job, item(name));
+                journal.add(&job, None, item(name));
             }
             let items = journal.items(&job);
-            clean_items(&job, &items, &Answer(Err("busy".into())), |item| {
+            clean_items(&job, &items, &Answer(Err("busy".into())), |item, _| {
                 journal.remove(&job, item);
                 Ok(())
             });
@@ -487,11 +620,11 @@ mod tests {
 
         let job = format!("{:016x}", 0);
         let items = journal.items(&job);
-        clean_items(&job, &items, &Answer(Ok(Removal::Removed)), |item| {
+        clean_items(&job, &items, &Answer(Ok(Removal::Removed)), |item, _| {
             journal.remove(&job, item);
             Ok(())
         });
-        assert_eq!(grant(MAX_SNAPSHOTS_PER_JOB, journal.items_outside(&HashSet::new())), 64);
+        assert_eq!(grant(MAX_SNAPSHOTS_PER_JOB, journal.items_outside(&HashMap::new())), 64);
     }
 
     #[test]

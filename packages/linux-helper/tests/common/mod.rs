@@ -55,6 +55,7 @@ pub fn wait_until(what: &str, timeout: Duration, mut done: impl FnMut() -> bool)
 pub struct Scratch {
     pub root: PathBuf,
     undo: Vec<String>,
+    pub preserve: std::cell::Cell<bool>,
 }
 
 impl Scratch {
@@ -73,7 +74,7 @@ impl Scratch {
         let root = base.join(format!("{name}-{random}"));
         std::fs::DirBuilder::new().mode(0o755).create(&root).unwrap();
         std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).unwrap();
-        Self { root, undo: Vec::new() }
+        Self { root, undo: Vec::new(), preserve: std::cell::Cell::new(false) }
     }
 
     pub fn on_drop(&mut self, command: impl Into<String>) {
@@ -156,7 +157,9 @@ impl Drop for Scratch {
                 eprintln!("cleanup failed: {command}");
             }
         }
-        sh_quiet(&format!("rm -rf --one-file-system '{}'", self.root.display()));
+        if !self.preserve.get() {
+            sh_quiet(&format!("rm -rf --one-file-system '{}'", self.root.display()));
+        }
     }
 }
 

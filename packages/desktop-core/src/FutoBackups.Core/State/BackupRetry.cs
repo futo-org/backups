@@ -15,6 +15,11 @@ public sealed record BackupRetry(RunRecord Failure, int Attempt, DateTimeOffset 
         var firstStartedAt = previous?.Failure.StartedAt ?? startedAt;
         if ((previous?.NotAfter ?? schedule.NextRun(firstStartedAt, firstStartedAt, zone)) is not { } notAfter) return null;
         var at = now + delays[attempt - 1];
-        return at < notAfter ? new BackupRetry(failure with { StartedAt = firstStartedAt }, attempt, at, notAfter) : null;
+        var carried = failure with
+        {
+            StartedAt = firstStartedAt,
+            SnapshotCleanupWarning = failure.SnapshotCleanupWarning ?? previous?.Failure.SnapshotCleanupWarning,
+        };
+        return at < notAfter ? new BackupRetry(carried, attempt, at, notAfter) : null;
     }
 }

@@ -33,6 +33,18 @@ public class BackupRetryTests
     }
 
     [Fact]
+    public void AnotherFailureWithoutACleanupWarningKeepsTheEarlierWarning()
+    {
+        var failed = Failure(Unreachable) with { SnapshotCleanupWarning = "cleanup pending" };
+        var first = BackupRetry.After(null, failed, Noon, Schedule.Hourly, Noon, TimeZoneInfo.Utc, BackupRetry.Delays);
+        Assert.NotNull(first);
+
+        var second = BackupRetry.After(first, Failure(Unreachable), first.At, Schedule.Hourly, first.At, TimeZoneInfo.Utc, BackupRetry.Delays);
+
+        Assert.Equal(failed.SnapshotCleanupWarning, second?.Failure.SnapshotCleanupWarning);
+    }
+
+    [Fact]
     public void ItNeverTriesAgainOnceTheNextScheduledBackupIsDue()
     {
         var lastChance = BackupRetry.After(null, Failure(Unreachable), Noon, Schedule.Hourly, Noon.AddMinutes(57), TimeZoneInfo.Utc, BackupRetry.Delays);

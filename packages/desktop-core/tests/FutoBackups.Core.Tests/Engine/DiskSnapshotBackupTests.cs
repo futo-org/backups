@@ -111,6 +111,26 @@ public sealed class DiskSnapshotBackupTests : IDisposable
     }
 
     [Fact]
+    public async Task PendingCleanupAddsAWarningOnlyToTheRunThatReportsIt()
+    {
+        var fixture = Fixture();
+        var cancellation = TestContext.Current.CancellationToken;
+        snapshots.CleanupPending = true;
+
+        var first = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: cancellation);
+        snapshots.CleanupPending = false;
+        var next = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: cancellation);
+
+        var firstEntry = RunEntry.FromBackup(first, null, null);
+        var nextEntry = RunEntry.FromBackup(next, null, null);
+        Assert.Equal(BackupStatus.Complete, first.Status);
+        Assert.Equal(BackupStatus.Complete, firstEntry.Result);
+        Assert.Equal(Text.DiskSnapshotCleanupPending, firstEntry.Note);
+        Assert.Equal(BackupStatus.Complete, nextEntry.Result);
+        Assert.Null(nextEntry.Note);
+    }
+
+    [Fact]
     public async Task SomeFoldersReadLiveMakeThePartialTag()
     {
         var fixture = Fixture();
@@ -1403,20 +1423,25 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         Assert.Equal("abc123", record.SnapshotId);
     }
 
-    [Fact]
-    public async Task AHelperRunCancelledBeforeResticFinishedIsCancelled()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACancelledHelperRunPreservesAnyCleanupWarning(bool cleanupPending)
     {
         var fixture = Fixture();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         snapshots.Backup = async (request, _) =>
         {
             await cancellation.CancelAsync();
-            return new DiskSnapshotRun(130, [], []);
+            return new DiskSnapshotRun(130, [], []) { CleanupPending = cleanupPending };
         };
 
         var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: cancellation.Token);
 
         Assert.Equal(BackupStatus.Cancelled, record.Status);
+        var warning = cleanupPending ? Text.DiskSnapshotCleanupPending : null;
+        Assert.Equal(warning, record.SnapshotCleanupWarning);
+        Assert.Equal(warning, RunEntry.FromBackup(record, null, null).Note);
     }
 
     private sealed class ExcludeReadingRestic(IResticExecuting restic, List<IReadOnlyList<string>> excludes) : IResticExecuting
@@ -1462,6 +1487,8 @@ public sealed class DiskSnapshotBackupTests : IDisposable
 
         public int ExitCode { get; set; }
 
+        public bool CleanupPending { get; set; }
+
         public IReadOnlyList<string> Stderr { get; set; } = [];
 
         public IReadOnlyList<DiskSnapshotUnit> Nested { get; set; } = [];
@@ -1495,7 +1522,10 @@ public sealed class DiskSnapshotBackupTests : IDisposable
             }
 
             request.OnCleanupStarted();
-            return Task.FromResult(new DiskSnapshotRun(ExitCode, request.Folders.Select(folder => new DiskSnapshotUnit(folder, "btrfs", Outcome(folder), Reason(folder))).ToList(), Nested));
+            return Task.FromResult(new DiskSnapshotRun(ExitCode, request.Folders.Select(folder => new DiskSnapshotUnit(folder, "btrfs", Outcome(folder), Reason(folder))).ToList(), Nested)
+            {
+                CleanupPending = CleanupPending,
+            });
         }
     }
 }
