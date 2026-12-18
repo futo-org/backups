@@ -47,42 +47,16 @@ describe(BillingMetricsService.name, () => {
   });
 
   describe('billing_subscriptions', () => {
-    it('records every status of the configured provider, zero-filling the missing ones', async () => {
-      subscriptions.countOpenByStatus.mockResolvedValue([{ provider: 'stripe', status: 'active', count: 42 }]);
+    it('records every status, zero-filling the missing ones', async () => {
+      subscriptions.countOpenByStatus.mockResolvedValue([{ status: 'active', count: 42 }]);
 
       await service().sync();
 
       const gauge = gauges['billing_subscriptions'];
       expect(gauge.record).toHaveBeenCalledTimes(3);
-      expect(gauge.record).toHaveBeenCalledWith(42, { provider: 'stripe', status: 'active' });
-      expect(gauge.record).toHaveBeenCalledWith(0, { provider: 'stripe', status: 'new' });
-      expect(gauge.record).toHaveBeenCalledWith(0, { provider: 'stripe', status: 'inactive' });
-    });
-
-    it('also records subscriptions left with another provider', async () => {
-      subscriptions.countOpenByStatus.mockResolvedValue([{ provider: 'fake', status: 'inactive', count: 2 }]);
-
-      await service().sync();
-
-      const gauge = gauges['billing_subscriptions'];
-      expect(gauge.record).toHaveBeenCalledTimes(6);
-      expect(gauge.record).toHaveBeenCalledWith(2, { provider: 'fake', status: 'inactive' });
-      expect(gauge.record).toHaveBeenCalledWith(0, { provider: 'stripe', status: 'active' });
-    });
-
-    it('zeroes a provider whose last subscription ended since the previous sync', async () => {
-      const metrics = service();
-      subscriptions.countOpenByStatus.mockResolvedValueOnce([{ provider: 'fake', status: 'active', count: 2 }]);
-      await metrics.sync();
-      gauges['billing_subscriptions'].record.mockClear();
-
-      await metrics.sync();
-
-      const gauge = gauges['billing_subscriptions'];
-      expect(gauge.record).toHaveBeenCalledTimes(6);
-      expect(gauge.record).toHaveBeenCalledWith(0, { provider: 'fake', status: 'active' });
-      expect(gauge.record).toHaveBeenCalledWith(0, { provider: 'fake', status: 'new' });
-      expect(gauge.record).toHaveBeenCalledWith(0, { provider: 'fake', status: 'inactive' });
+      expect(gauge.record).toHaveBeenCalledWith(42, { status: 'active' });
+      expect(gauge.record).toHaveBeenCalledWith(0, { status: 'new' });
+      expect(gauge.record).toHaveBeenCalledWith(0, { status: 'inactive' });
     });
 
     it('records nothing when the count fails', async () => {
@@ -108,11 +82,8 @@ describe(BillingMetricsService.name, () => {
       const gauge = gauges['billing_expected_monthly_revenue'];
       const usd = estimateMonthlyCost(2 * TB, '600') + estimateMonthlyCost(0, '600');
       expect(gauge.record).toHaveBeenCalledTimes(2);
-      expect(gauge.record).toHaveBeenCalledWith(usd / 100, { provider: 'stripe', currency: 'usd' });
-      expect(gauge.record).toHaveBeenCalledWith(estimateMonthlyCost(3 * TB, '500') / 100, {
-        provider: 'stripe',
-        currency: 'eur',
-      });
+      expect(gauge.record).toHaveBeenCalledWith(usd / 100, { currency: 'usd' });
+      expect(gauge.record).toHaveBeenCalledWith(estimateMonthlyCost(3 * TB, '500') / 100, { currency: 'eur' });
       expect(provider.getCurrentPrice).toHaveBeenCalledTimes(3);
     });
 
@@ -129,17 +100,14 @@ describe(BillingMetricsService.name, () => {
 
       expect(gauges['billing_expected_monthly_revenue'].record).toHaveBeenCalledWith(
         estimateMonthlyCost(2 * TB, '600') / 100,
-        { provider: 'stripe', currency: 'usd' },
+        { currency: 'usd' },
       );
     });
 
     it("records zero in the configured price's currency when nobody pays", async () => {
       await service().sync();
 
-      expect(gauges['billing_expected_monthly_revenue'].record).toHaveBeenCalledWith(0, {
-        provider: 'stripe',
-        currency: 'usd',
-      });
+      expect(gauges['billing_expected_monthly_revenue'].record).toHaveBeenCalledWith(0, { currency: 'usd' });
     });
 
     it('zeroes a currency whose last payer left since the previous sync', async () => {
@@ -154,8 +122,8 @@ describe(BillingMetricsService.name, () => {
 
       const gauge = gauges['billing_expected_monthly_revenue'];
       expect(gauge.record).toHaveBeenCalledTimes(2);
-      expect(gauge.record).toHaveBeenCalledWith(0, { provider: 'stripe', currency: 'eur' });
-      expect(gauge.record).toHaveBeenCalledWith(0, { provider: 'stripe', currency: 'usd' });
+      expect(gauge.record).toHaveBeenCalledWith(0, { currency: 'eur' });
+      expect(gauge.record).toHaveBeenCalledWith(0, { currency: 'usd' });
     });
 
     it('records nothing when billing is disabled', async () => {

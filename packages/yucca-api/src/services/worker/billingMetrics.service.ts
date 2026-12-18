@@ -20,7 +20,6 @@ const toMajorUnits = (minorUnits: number, currency: string) => {
 export class BillingMetricsService implements OnApplicationBootstrap {
   private readonly openSubscriptions: Gauge;
   private readonly expectedMonthlyRevenue: Gauge;
-  private readonly reportedProviders = new Set<string>();
   private readonly reportedCurrencies = new Set<string>();
 
   constructor(
@@ -31,7 +30,7 @@ export class BillingMetricsService implements OnApplicationBootstrap {
     metricService: MetricService,
   ) {
     this.openSubscriptions = metricService.getGauge('billing_subscriptions', {
-      description: 'Subscriptions that have not ended, by billing provider and status',
+      description: 'Subscriptions that have not ended, by status',
     });
     this.expectedMonthlyRevenue = metricService.getGauge('billing_expected_monthly_revenue', {
       description:
@@ -64,15 +63,8 @@ export class BillingMetricsService implements OnApplicationBootstrap {
       return;
     }
 
-    for (const provider of [this.provider.name, ...counts.map((row) => row.provider)]) {
-      this.reportedProviders.add(provider);
-    }
-
-    for (const provider of this.reportedProviders) {
-      for (const status of Object.values(BillingStatus)) {
-        const count = counts.find((row) => row.provider === provider && row.status === status)?.count ?? 0;
-        this.openSubscriptions.record(count, { provider, status });
-      }
+    for (const status of Object.values(BillingStatus)) {
+      this.openSubscriptions.record(counts.find((row) => row.status === status)?.count ?? 0, { status });
     }
   }
 
@@ -105,7 +97,7 @@ export class BillingMetricsService implements OnApplicationBootstrap {
 
     for (const [currency, amount] of revenue) {
       this.reportedCurrencies.add(currency);
-      this.expectedMonthlyRevenue.record(toMajorUnits(amount, currency), { provider: this.provider.name, currency });
+      this.expectedMonthlyRevenue.record(toMajorUnits(amount, currency), { currency });
     }
   }
 }

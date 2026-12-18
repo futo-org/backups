@@ -119,9 +119,9 @@ describe('Billing metrics (e2e)', () => {
 
     expect(recorded('billing_subscriptions')).toEqual(
       expect.arrayContaining([
-        { value: 1, attributes: { provider: 'fake', status: 'active' } },
-        { value: 1, attributes: { provider: 'fake', status: 'inactive' } },
-        { value: 0, attributes: { provider: 'fake', status: 'new' } },
+        { value: 1, attributes: { status: 'active' } },
+        { value: 1, attributes: { status: 'inactive' } },
+        { value: 0, attributes: { status: 'new' } },
       ]),
     );
   });
@@ -144,8 +144,6 @@ describe('Billing metrics (e2e)', () => {
 
     await app.get(BillingMetricsService).sync();
 
-    expect(recorded('billing_expected_monthly_revenue')).toEqual([
-      { value: 18, attributes: { provider: 'fake', currency: 'usd' } },
-    ]);
+    expect(recorded('billing_expected_monthly_revenue')).toEqual([{ value: 18, attributes: { currency: 'usd' } }]);
   });
 });
