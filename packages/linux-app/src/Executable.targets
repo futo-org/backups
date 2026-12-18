@@ -1,0 +1,49 @@
+<Project>
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <RuntimeIdentifiers>linux-x64;linux-arm64</RuntimeIdentifiers>
+    <HelperArch Condition="'$(RuntimeIdentifier)' == 'linux-arm64'">arm64</HelperArch>
+    <HelperArch Condition="'$(RuntimeIdentifier)' == 'linux-x64'">x64</HelperArch>
+    <HelperArch Condition="'$(HelperArch)' == '' And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">arm64</HelperArch>
+    <HelperArch Condition="'$(HelperArch)' == ''">x64</HelperArch>
+  </PropertyGroup>
+
+  <Import Project="..\..\desktop-core\Helpers.targets" />
+
+  <Target Name="IncludeHelpers" AfterTargets="BuildHelpers">
+    <ItemGroup>
+      <HelperExecutable Include="$(HelpersDirectory)$(HelperArch)\restic;$(HelpersDirectory)$(HelperArch)\restic-proxy" />
+      <Content Include="@(HelperExecutable)" Link="Helpers\%(HelperExecutable.Filename)%(HelperExecutable.Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+  <PropertyGroup>
+    <ThirdPartyNoticesFileName Condition="'$(ThirdPartyNoticesFileName)' == ''">THIRD-PARTY-NOTICES.txt</ThirdPartyNoticesFileName>
+    <NoticesDirectory>$(MSBuildThisFileDirectory)..\build\notices\$([MSBuild]::ValueOrDefault('$(RuntimeIdentifier)', '$(HelperArch)'))\</NoticesDirectory>
+    <ThirdPartyNoticesFile>$(NoticesDirectory)$(ThirdPartyNoticesFileName)</ThirdPartyNoticesFile>
+    <NoticeInputsFile Condition="'$(NoticeInputsFile)' == ''">$(NoticesDirectory)inputs.tsv</NoticeInputsFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="$(MSBuildThisFileDirectory)..\..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(ThirdPartyNoticesFile)" Link="$(ThirdPartyNoticesFileName)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="WriteNoticeInputs" AfterTargets="ResolveReferences">
+    <ItemGroup>
+      <NoticePackage Include="@(ReferenceCopyLocalPaths->'%(NuGetPackageId)/%(NuGetPackageVersion)')" Condition="'%(ReferenceCopyLocalPaths.NuGetPackageVersion)' != '' and '%(ReferenceCopyLocalPaths.ReferenceSourceTarget)' != 'ProjectReference'" />
+      <NoticeInput Include="nuget%09$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))$([System.String]::Copy('%(NoticePackage.Identity)').ToLowerInvariant())" Condition="'@(NoticePackage)' != ''" />
+      <NoticeInput Include="go%09$(HelpersDirectory)$(HelperArch)/restic%09$(HelpersDirectory)restic-LICENSE" />
+      <NoticeInput Include="go%09$(HelpersDirectory)$(HelperArch)/restic-proxy" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(NoticeInputsFile)" Lines="@(NoticeInput->Distinct())" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
+  <Target
+    Name="GenerateThirdPartyNotices"
+    AfterTargets="WriteNoticeInputs"
+    Inputs="$(HelpersRepositoryRoot).mise/tasks/generate-licenses;$(NoticeInputsFile);$(HelpersDirectory)$(HelperArch)/restic;$(HelpersDirectory)$(HelperArch)/restic-proxy;$(HelpersDirectory)restic-LICENSE"
+    Outputs="$(ThirdPartyNoticesFile)">
+    <Exec Command="mise run generate-licenses &quot;$(NoticeInputsFile)&quot; &quot;$(ThirdPartyNoticesFile)&quot;" WorkingDirectory="$(HelpersRepositoryRoot)" />
+  </Target>
+</Project>
