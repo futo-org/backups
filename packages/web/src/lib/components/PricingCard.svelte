@@ -28,7 +28,7 @@
     currency: string;
     minimumMegabyteMonths: number;
     minimumMegabyteMonthsCharge: number | null;
-    billableBytes: number;
+    billableBytes?: number;
   };
 
   const {
@@ -36,7 +36,7 @@
     currency,
     minimumMegabyteMonths,
     minimumMegabyteMonthsCharge,
-    billableBytes,
+    billableBytes = 0,
   }: Props = $props();
 
   const pricePerMegabyte = $derived(

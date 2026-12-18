@@ -28,6 +28,7 @@ import {
   BillingPaymentMethodReplaceRequestDto,
   BillingPaymentMethodResultDto,
   BillingPaymentRequestDto,
+  BillingPricingDto,
   BillingRedirectDto,
   BillingUsageDto,
 } from 'src/dto/billing.dto.js';
@@ -52,6 +53,14 @@ export class BillingController {
   @ZodSerializerDto(BillingDto)
   getBilling(@Auth() auth: AuthDto): Promise<BillingDto> {
     return this.billing.getStatus(auth.id);
+  }
+
+  @Get('/pricing')
+  @Header('Cache-Control', 'public, max-age=300')
+  @ApiOkResponse({ type: BillingPricingDto })
+  @ZodSerializerDto(BillingPricingDto)
+  getBillingPricing(): Promise<BillingPricingDto> {
+    return this.billing.getPricing();
   }
 
   @Get('/usage')

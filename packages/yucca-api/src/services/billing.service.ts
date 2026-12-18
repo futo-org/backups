@@ -3,7 +3,7 @@ import { LoggerRepository } from '@common/server/otel';
 import { ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { BILLING_GRACE_PERIOD_DAYS, BILLING_RETENTION_DAYS } from 'src/constants.js';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
-import { BillingDto, BillingUsageDto } from 'src/dto/billing.dto.js';
+import { BillingDto, BillingPricingDto, BillingUsageDto } from 'src/dto/billing.dto.js';
 import { env } from 'src/env.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
@@ -25,8 +25,12 @@ import {
   toUtcDay,
 } from 'src/utils/usageMath.js';
 
+const PRICING_CACHE_MS = 5 * 60 * 1000;
+
 @Injectable()
 export class BillingService {
+  private pricing?: { readAt: number; pricing: Promise<BillingPricingDto> };
+
   constructor(
     private readonly billingAccounts: BillingAccountRepository,
     private readonly customers: BillingCustomerRepository,
@@ -42,6 +46,36 @@ export class BillingService {
     if (!this.provider.isEnabled()) {
       throw new ServiceUnavailableException('Billing is not enabled');
     }
+  }
+
+  getPricing(): Promise<BillingPricingDto> {
+    const now = Date.now();
+    if (!this.pricing || now - this.pricing.readAt >= PRICING_CACHE_MS) {
+      this.pricing = { readAt: now, pricing: this.readPricing() };
+    }
+
+    return this.pricing.pricing;
+  }
+
+  private async readPricing(): Promise<BillingPricingDto> {
+    let price: ProviderCurrentPrice | undefined;
+
+    if (this.provider.isEnabled()) {
+      try {
+        price = await this.provider.getCurrentPrice();
+      } catch (error) {
+        this.pricing = undefined;
+        this.logger.error(error, 'Pricing shows no price until the current price can be read');
+      }
+    }
+
+    return {
+      pricePerTerabyteMonth: price?.perTerabyteMonth ?? null,
+      currency: price?.currency ?? null,
+      minimumMegabyteMonths: env.BILLING_MINIMUM_MEGABYTE_MONTHS,
+      minimumMegabyteMonthsCharge: price ? env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE : null,
+      startsAt: env.BILLING_STARTS_AT,
+    };
   }
 
   async getStatus(userId: string): Promise<BillingDto> {

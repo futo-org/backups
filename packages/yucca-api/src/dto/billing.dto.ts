@@ -128,6 +128,22 @@ const BillingStatementSchema = z.object({
   documentUrl: z.url().nullable(),
 });
 
+const BillingPricingSchema = z
+  .object({
+    pricePerTerabyteMonth: z
+      .string()
+      .nullable()
+      .describe('Price per terabyte-month for new subscriptions, in cents/minor unit. Null when it cannot be read.'),
+    currency: z.string().nullable().describe('Currency of the price'),
+    minimumMegabyteMonths: z.int().describe('The least usage a period with any usage is charged for'),
+    minimumMegabyteMonthsCharge: z
+      .int()
+      .nullable()
+      .describe('What the least usage costs, in cents/minor unit. Null charges it at the price.'),
+    startsAt: isoDatetimeToDate.nullable().describe('When usage starts being charged, in UTC'),
+  })
+  .meta({ id: 'BillingPricingDto' });
+
 const BillingSchema = z
   .object({
     enabled: z.boolean().describe('Whether this deployment takes payments'),
@@ -226,4 +242,5 @@ export class BillingPaymentFinishRequestDto extends createZodDto(BillingPaymentF
 export class BillingPaymentDto extends createZodDto(BillingPaymentSchema) {}
 export class BillingCountriesDto extends createZodDto(BillingCountriesSchema) {}
 export class BillingDto extends createZodDto(BillingSchema, { codec: true }) {}
+export class BillingPricingDto extends createZodDto(BillingPricingSchema, { codec: true }) {}
 export class BillingUsageDto extends createZodDto(BillingUsageSchema, { codec: true }) {}
