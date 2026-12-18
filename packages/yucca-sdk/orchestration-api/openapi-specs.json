@@ -2558,7 +2558,7 @@
             "items": {
               "$ref": "#/components/schemas/BackendReferenceDto"
             },
-            "description": "Backup schedules that include one of those repositories"
+            "description": "Backup schedules that include one of those repositories, except the one the Immich integration manages"
           },
           "immichIntegration": {
             "type": "boolean",

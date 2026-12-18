@@ -197,11 +197,20 @@ describe('Backend deletion', () => {
     const immich = ctx.module.get(RepositoryIntegrationImmichRepository);
     await immich.upsert(repository.id, schedule.id, { dataFolders: [], backupConfiguration: false, libraries: [] });
     const stored = await readdir(backend.path);
+    await expect(ctx.module.get(BackendService).getBackendReferences(backend.id)).resolves.toMatchObject({
+      schedules: [],
+      immichIntegration: true,
+    });
+    const updated = waitForEvent(ctx.events, 'IntegrationUpdate');
 
     await ctx.module
       .get(BackendService)
       .deleteBackend(backend.id, { deleteData: false, detachSchedules: false, detachImmichIntegration: true });
 
+    await expect(updated).resolves.toMatchObject({
+      type: 'IntegrationUpdate',
+      integrations: { immichIntegration: undefined },
+    });
     await expect(immich.get()).resolves.toBeUndefined();
     await expect(ctx.module.get(ScheduleRepository).get(schedule.id)).resolves.toBeUndefined();
     await expect(ctx.module.get(BackendRepository).getBackend(backend.id)).resolves.toBeUndefined();
