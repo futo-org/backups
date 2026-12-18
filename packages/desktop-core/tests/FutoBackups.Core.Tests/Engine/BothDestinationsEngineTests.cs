@@ -14,9 +14,9 @@ public class BothDestinationsEngineTests
 
     private static readonly AppConfig Together = EngineFixture.Both with { DestinationOrder = DestinationOrder.Together };
 
-    internal static EngineFixture BothFixture(Func<ResticInvocation, Task<ResticResult>>? backup = null)
+    internal static EngineFixture BothFixture(Func<ResticInvocation, Task<ResticResult>>? backup = null, Func<EngineEnvironment, EngineEnvironment>? configure = null)
     {
-        var fixture = new EngineFixture();
+        var fixture = new EngineFixture(configure: configure);
         fixture.Secrets.Set(SecretKey.S3SecretAccessKey, "s3-secret");
         fixture.Restic.Handler = async (invocation, onLine, _) =>
         {

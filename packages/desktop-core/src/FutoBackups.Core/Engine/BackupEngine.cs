@@ -299,11 +299,16 @@ public sealed partial class BackupEngine : IBackupEngine
 
         try
         {
-            var throttle = config.Throttle.SharedBy(shares);
             async Task<RunRecord> Run(BackupDestination destination)
             {
                 try
                 {
+                    Throttle throttle;
+                    lock (gate)
+                    {
+                        throttle = liveThrottle.SharedBy(liveShares);
+                    }
+
                     return await BackupDestinationAsync(config.For(destination) with { Throttle = throttle }, masterKey, ScanCloudOnly, activity => onActivity(destination, activity), isInterrupted, cancellation);
                 }
                 finally

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 using FutoBackups.Core.Engine;
@@ -158,6 +159,24 @@ public class BackupOrderEngineTests
         await backup;
 
         Assert.Equal([new Throttle(2 * 1024 * 1024)], fixture.Proxy.Throttles);
+        Assert.Equal("2048", ArgumentAfter(Backups(fixture).Single(IsS3), "--limit-upload"));
+    }
+
+    [Fact]
+    public async Task AQueuedS3BackupTakesTheUploadLimitInForceWhenItStarts()
+    {
+        var evening = false;
+        var fixture = BothFixture(
+            invocation =>
+            {
+                if (!IsS3(invocation)) Volatile.Write(ref evening, true);
+                return Task.FromResult(Success);
+            },
+            environment => environment with { Now = () => DateTimeOffset.Parse(Volatile.Read(ref evening) ? "2026-11-25T20:00:00Z" : "2026-11-25T12:00:00Z", CultureInfo.InvariantCulture) });
+
+        await fixture.Engine.BackupAsync(InOrder(DestinationOrder.FutoFirst) with { Throttle = new Throttle(2 * 1024 * 1024, "19:00-21:00") }, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Null(ArgumentAfter(Backups(fixture).Single(IsS3), "--limit-upload"));
     }
 
     [Theory]

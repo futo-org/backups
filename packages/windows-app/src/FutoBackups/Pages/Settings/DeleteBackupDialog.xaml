@@ -36,7 +36,7 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Text="{x:Bind s:Text.SettingsDeleteBackupDeleteThem}" TextWrapping="Wrap" />
+            <TextBlock Text="{x:Bind ViewModel.OtherBackupsAdvice, Mode=OneWay}" TextWrapping="Wrap" />
         </StackPanel>
         <TextBlock Text="{x:Bind ViewModel.Detail, Mode=OneWay}" Style="{StaticResource BodySecondaryTextStyle}" Visibility="{x:Bind ViewModel.HasDetail, Mode=OneWay}" />
     </StackPanel>

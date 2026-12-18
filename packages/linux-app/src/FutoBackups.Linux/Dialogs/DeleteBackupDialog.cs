@@ -302,7 +302,9 @@ public sealed class DeleteBackupDialog : IDisposable
             }
         });
         others.Append(list);
-        others.Append(DialogLayout.Paragraph(Text.SettingsDeleteBackupDeleteThem));
+        var advice = DialogLayout.Paragraph(null);
+        bindings.Text(advice, delete, nameof(DeleteBackupViewModel.OtherBackupsAdvice), () => delete.OtherBackupsAdvice);
+        others.Append(advice);
         return others;
     }
 

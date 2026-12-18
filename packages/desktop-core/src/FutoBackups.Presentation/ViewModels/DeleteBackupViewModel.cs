@@ -64,8 +64,8 @@ public sealed partial class DeleteBackupViewModel(AppModel model, IBrowser brows
 
     public string? Message => State switch
     {
-        BackupDeletionState.PcStillLinked when LinuxSessionExpired => Text.SettingsDeleteBackupSignInOrClear,
-        BackupDeletionState.PcStillLinked { OtherRepositories.Count: 0 } => Text.SettingsDeleteBackupStillLinked,
+        BackupDeletionState.PcStillLinked when LinuxSessionExpired => RetainsOtherBackup ? Text.SettingsDeleteBackupSignInOrFinish : Text.SettingsDeleteBackupSignInOrClear,
+        BackupDeletionState.PcStillLinked { OtherRepositories.Count: 0 } => RetainsOtherBackup ? Text.SettingsDeleteBackupStillLinkedRetains : Text.SettingsDeleteBackupStillLinked,
         BackupDeletionState.PcStillLinked => Text.SettingsDeleteBackupOtherBackups,
         BackupDeletionState.Failed failed => failed.Message,
         _ => null,
@@ -77,6 +77,8 @@ public sealed partial class DeleteBackupViewModel(AppModel model, IBrowser brows
 
     public bool HasOtherBackups => OtherBackups.Count > 0;
 
+    public string OtherBackupsAdvice => RetainsOtherBackup ? Text.SettingsDeleteBackupDeleteThemRetains : Text.SettingsDeleteBackupDeleteThem;
+
     public string? Detail => State is BackupDeletionState.PcStillLinked { Detail: { } detail } ? detail : null;
 
     public bool HasDetail => Detail is not null;
@@ -84,7 +86,7 @@ public sealed partial class DeleteBackupViewModel(AppModel model, IBrowser brows
     public string PrimaryText => State switch
     {
         BackupDeletionState.Idle => Text.SettingsDeleteBackupButtonShort,
-        BackupDeletionState.PcStillLinked => Text.SettingsDeleteBackupClearAnyway,
+        BackupDeletionState.PcStillLinked => RetainsOtherBackup ? Text.SettingsDeleteBackupFinishWithoutRemoving : Text.SettingsDeleteBackupClearAnyway,
         _ => string.Empty,
     };
 
