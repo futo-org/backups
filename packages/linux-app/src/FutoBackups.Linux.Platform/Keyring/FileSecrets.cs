@@ -11,6 +11,8 @@ public sealed class FileSecrets(string path) : INamedSecrets
 
     public string FilePath => path;
 
+    public SecretStorage Storage => SecretStorage.File;
+
     public IReadOnlyList<string> Names
     {
         get

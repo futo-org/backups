@@ -270,13 +270,13 @@ public sealed class LinuxApp : IDisposable
             platform.Diagnostics = new LinuxDiagnosticReport(sessionHelper ? new SnapshotHelper(DBusConnection.Session) : null, Log.Recent);
             var mockDisks = new MockDiskSnapshots(platform.Home);
             disks = sessionHelper
-                ? Composition.DiskSnapshots(DBusConnection.Session)
+                ? EngineComposition.DiskSnapshots(DBusConnection.Session)
                 : new DiskSnapshotSources(mockDisks, mockDisks);
             model = MockServices.Model(platform, usePlatformInteractions: true, mounts: disks.Mounts);
         }
         else
         {
-            disks = Composition.DiskSnapshots(DBusConnection.System);
+            disks = EngineComposition.DiskSnapshots(DBusConnection.System);
             (model, secrets) = Composition.RealModel(platform, directories, DBusConnection.Session, disks);
         }
 
