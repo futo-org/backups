@@ -33,7 +33,7 @@ public sealed partial class BackupEngine : IBackupEngine
     private readonly Lock gate = new();
     private bool running;
     private ISupportLogSink? support;
-    private bool? futoRestic;
+    private ResticVersion? resticVersion;
     private IResticProxyHandle? liveProxy;
     private BackingUpActivity? liveTracker;
     private Throttle liveThrottle = Throttle.Unthrottled;
@@ -207,7 +207,10 @@ public sealed partial class BackupEngine : IBackupEngine
     public Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default) =>
         BackupAsync(config, onActivity, support, null, cancellation);
 
-    public async Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation)
+    public Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation) =>
+        BackupAsync(config, onActivity, support, isInterrupted, cancellation, kill: default);
+
+    public async Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation, CancellationToken kill)
     {
         var repositoryId = config.RepositoryId ?? throw new EngineException(EngineError.NoRepository);
         if (config.Folders.Count == 0) throw new EngineException(EngineError.NoFolders);
@@ -288,14 +291,14 @@ public sealed partial class BackupEngine : IBackupEngine
                 var (liveLines, liveArguments) = DiskSnapshotRestic.SplitExcludes(liveExcludes);
                 if (skippedEveryRun.Count == 0 || DiskSnapshotRestic.IsWithinArgumentBudget(direct) || liveLines.Count == 0)
                 {
-                    return await RunBackupCommandAsync(direct, Restic, session.Proxy, output, onActivity, cancellation);
+                    return await RunBackupCommandAsync(direct, Restic, session.Proxy, output, onActivity, cancellation, kill);
                 }
 
                 // Keeping chosen folders on a skipped mount takes patterns that grow with the square of their path length, past what arguments can hold
                 using var excludeFile = await DiskSnapshotRestic.WriteExcludeFileAsync(liveLines, PrepareSnapshotTemporaryDirectory(), cancellation);
                 return await RunBackupCommandAsync(
                     DiskSnapshotRestic.WithExcludeFile(ResticCommand.Backup(session.Context, folders, liveArguments, config.Host, Environment.Platform), excludeFile.Name, Style),
-                    Restic, session.Proxy, output, onActivity, cancellation);
+                    Restic, session.Proxy, output, onActivity, cancellation, kill);
             }
 
             ResticResult result;
@@ -331,7 +334,7 @@ public sealed partial class BackupEngine : IBackupEngine
                     var (snapshotLines, snapshotArguments) = DiskSnapshotRestic.SplitExcludes(snapshotExcludes);
                     using var excludeFile = await DiskSnapshotRestic.WriteSnapshotExcludeFileAsync(snapshotLines, SnapshotTemporaryDirectory, cancellation);
                     var snapshotBackup = DiskSnapshotRestic.WithExcludeFile(
-                        ResticCommand.Backup(session.Context, folders, snapshotArguments, config.Host, Environment.Platform, predictedTag is null ? [] : [predictedTag]), excludeFile.Name, Style);
+                        ResticCommand.Backup(session.Context.ForSnapshotHelper(), folders, snapshotArguments, config.Host, Environment.Platform, predictedTag is null ? [] : [predictedTag]), excludeFile.Name, Style);
                     if (!DiskSnapshotRestic.IsWithinArgumentBudget(snapshotBackup))
                     {
                         throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.ExcludesTooLong, Text.DiskSnapshotExcludesTooLong);
@@ -339,7 +342,7 @@ public sealed partial class BackupEngine : IBackupEngine
 
                     try
                     {
-                        result = await RunBackupCommandAsync(snapshotBackup, Wrapped(fromSnapshots), session.Proxy, output, onActivity, cancellation, fromSnapshots);
+                        result = await RunBackupCommandAsync(snapshotBackup, Wrapped(fromSnapshots), session.Proxy, output, onActivity, cancellation, kill, fromSnapshots);
                     }
                     finally
                     {
@@ -394,6 +397,10 @@ public sealed partial class BackupEngine : IBackupEngine
                 var unread = BackupWarnings.Collect(result.Stderr, Environment.Platform.PathStyle);
                 warnings = new BackupWarnings([.. skippedWarnings.Concat(unread.Items).Take(BackupWarnings.ItemLimit)], skippedWarnings.Count + unread.Total, DiskSnapshotPlan.SkippedEveryRun(skipped));
                 message = warnings.Summary ?? ResticOutput.LastItemError(result.Stderr) ?? output.LastError ?? ResticCommand.FailureMessage(result);
+            }
+            else if (cancellation.IsCancellationRequested)
+            {
+                status = BackupStatus.Cancelled;
             }
             else if (result.ExitCode == ResticExitCode.Interrupted)
             {
@@ -833,7 +840,7 @@ public sealed partial class BackupEngine : IBackupEngine
     }
 
     private async Task<ResticResult> RunBackupCommandAsync(
-        ResticInvocation invocation, IResticExecuting restic, IResticProxyHandle proxy, BackupOutput output, Action<EngineActivity> onActivity, CancellationToken cancellation, DiskSnapshotRestic? snapshots = null)
+        ResticInvocation invocation, IResticExecuting restic, IResticProxyHandle proxy, BackupOutput output, Action<EngineActivity> onActivity, CancellationToken cancellation, CancellationToken kill, DiskSnapshotRestic? snapshots = null)
     {
         void Show(EngineActivity activity)
         {
@@ -867,7 +874,7 @@ public sealed partial class BackupEngine : IBackupEngine
         }, CancellationToken.None);
         try
         {
-            return await restic.RunAsync(invocation, line =>
+            return await restic.RunAsync(invocation with { Kill = kill }, line =>
             {
                 var message = ResticOutput.ParseLine(line);
                 output.Record(message);
@@ -1253,20 +1260,20 @@ public sealed partial class BackupEngine : IBackupEngine
         }
     }
 
-    private async Task<bool> IsFutoResticAsync()
+    private async Task<ResticVersion> ResticVersionAsync()
     {
-        if (futoRestic is { } cached) return cached;
+        if (resticVersion is { } cached) return cached;
         try
         {
             var result = await Restic.RunAsync(ResticCommand.Version());
-            futoRestic = result.ExitCode == ResticExitCode.Success && ResticOutput.ParseVersion(result.Stdout).Contains("+futo.");
+            resticVersion = result.ExitCode == ResticExitCode.Success ? ResticVersion.Parse(ResticOutput.ParseVersion(result.Stdout)) : ResticVersion.Unknown;
         }
         catch (Exception)
         {
-            futoRestic = false;
+            resticVersion = ResticVersion.Unknown;
         }
 
-        return futoRestic.Value;
+        return resticVersion;
     }
 
     internal async Task<Session> StartSessionAsync(AppConfig config, string repositoryId, string masterKey, string token, CancellationToken cancellation)
@@ -1277,15 +1284,16 @@ public sealed partial class BackupEngine : IBackupEngine
         try
         {
             var connections = ResolvedConnections(config, repositoryConfig, Environment.ProcessorCount);
-            var isFutoRestic = await IsFutoResticAsync();
+            var version = await ResticVersionAsync();
             var context = new ResticContext(
                 ResticProxyUrls.Repository(proxy.Address, repositoryId, token),
                 RepositoryKeys.Password(masterKey, repositoryId),
                 Environment.CacheDirectory,
                 connections,
                 Math.Clamp(repositoryConfig.ResticPackSizeMiB, ResticContext.MinPackSizeMiB, ResticContext.MaxPackSizeMiB),
-                isFutoRestic ? 64 : null,
-                config.ReadConcurrency is { } read ? Math.Max(1, read) : null);
+                version.IsFuto ? 64 : null,
+                config.ReadConcurrency is { } read ? Math.Max(1, read) : null,
+                version.StopsGracefully ? BackupStop.OnStdinClose : BackupStop.Kill);
             var watch = Environment.WatchNetworkChanges(() => _ = proxy.NetworkChangedAsync());
             return new Session(proxy, context, watch);
         }

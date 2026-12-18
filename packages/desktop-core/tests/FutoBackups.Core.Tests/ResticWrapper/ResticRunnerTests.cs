@@ -11,6 +11,12 @@ public sealed class ResticRunnerTests
     private static ResticInvocation Command(string windows, string unix, IReadOnlyDictionary<string, string>? environment = null) =>
         new(OperatingSystem.IsWindows() ? ["/d", "/c", windows] : ["-c", unix], environment ?? new Dictionary<string, string>());
 
+    private static ResticInvocation StopsOnStdinClose(CancellationToken kill) =>
+        Command("echo started& sort >nul& echo stopped& exit 130", "echo started; cat >/dev/null; echo stopped; exit 130") with { StopsOnStdinClose = true, Kill = kill };
+
+    private static ResticInvocation IgnoresStdinClose(CancellationToken kill) =>
+        Command("echo started & ping -n 120 127.0.0.1 > nul", "echo started; sleep 120") with { StopsOnStdinClose = true, Kill = kill };
+
     [Fact]
     public async Task OnlyAllowedVariablesAndTheInvocationsOwnReachTheProcess()
     {
@@ -72,6 +78,84 @@ public sealed class ResticRunnerTests
         Assert.True(cancellation.IsCancellationRequested);
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("late", result.Stdout, StringComparison.Ordinal);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task ClosingStdinLetsAStoppableCommandEndOnItsOwn()
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var kill = new CancellationTokenSource();
+        var lines = new List<string>();
+
+        var result = await Shell.RunAsync(StopsOnStdinClose(kill.Token), line =>
+        {
+            lines.Add(line);
+            if (line == "started") stop.Cancel();
+        }, stop.Token);
+
+        Assert.Equal(130, result.ExitCode);
+        Assert.Equal(["started", "stopped"], lines);
+        Assert.False(kill.IsCancellationRequested);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task AStoppableCommandKeepsItsStdinOpenUntilTheStop()
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var kill = new CancellationTokenSource();
+        var waiting = new System.Diagnostics.Stopwatch();
+
+        var result = await Shell.RunAsync(StopsOnStdinClose(kill.Token), line =>
+        {
+            if (line == "started")
+            {
+                waiting.Start();
+                stop.CancelAfter(TimeSpan.FromMilliseconds(500));
+            }
+            else if (line == "stopped")
+            {
+                waiting.Stop();
+            }
+        }, stop.Token);
+
+        Assert.Equal(130, result.ExitCode);
+        Assert.True(waiting.Elapsed >= TimeSpan.FromMilliseconds(400), $"stdin closed {waiting.Elapsed} after the command started");
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task AStoppableCommandThatIgnoresTheClosedStdinIsKilledWhenTheKillTokenFires()
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var kill = new CancellationTokenSource();
+
+        var run = Shell.RunAsync(IgnoresStdinClose(kill.Token), line =>
+        {
+            stop.Cancel();
+            kill.CancelAfter(TimeSpan.FromMilliseconds(200));
+        }, stop.Token);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        Assert.True(kill.IsCancellationRequested);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task AStoppableCommandWithoutAKillTokenIsKilledAtOnce()
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var run = Shell.RunAsync(IgnoresStdinClose(CancellationToken.None), line => stop.Cancel(), stop.Token);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task AKillWithoutAStopStillKills()
+    {
+        using var kill = new CancellationTokenSource();
+
+        var run = Shell.RunAsync(IgnoresStdinClose(kill.Token), line => kill.Cancel(), TestContext.Current.CancellationToken);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
     }
 
     [Fact(Timeout = 30_000)]

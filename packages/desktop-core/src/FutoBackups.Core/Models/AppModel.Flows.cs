@@ -97,7 +97,7 @@ public sealed partial class AppModel
             {
                 login = null;
                 Login = new LoginState.Failed(string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotSaveSettings, Text.ErrorSignInRequiresSavedServer));
-                RevokeToken(server, token);
+                RevokeToken(server, token, Task.CompletedTask);
                 return;
             }
 
@@ -762,6 +762,7 @@ public sealed partial class AppModel
         var cancellation = login = new CancellationTokenSource();
         try
         {
+            await SettledAsync(signOutStop, stopGraces.SignOut + stopGraces.Settle, cancellation.Token);
             var setup = await engine!.SetUpRepositoryAsync(Config, offeringExisting, cancellation.Token);
             if (generation != loginGeneration) return;
             login = null;
@@ -806,10 +807,11 @@ public sealed partial class AppModel
     {
         var serverUrl = Config.ServerUrl;
         var token = sessionToken;
+        var stopping = signOutStop = operationTask ?? Task.CompletedTask;
         sessionToken = null;
         sessionGeneration++;
         onboardingGeneration++;
-        operation?.Cancel();
+        operation?.Stop(stopGraces.SignOut);
         _ = ForgetRetryAsync();
         unlocks?.Cancel();
         unlocks = null;
@@ -836,11 +838,12 @@ public sealed partial class AppModel
         ResetAnnouncements();
         if (token is null) return;
         _ = ForgetSignInAsync();
-        RevokeToken(serverUrl, token);
+        RevokeToken(serverUrl, token, stopping);
     }
 
-    private void RevokeToken(Uri server, string token) => _ = Task.Run(async () =>
+    private void RevokeToken(Uri server, string token, Task stopping) => tokenRevocation = Task.Run(async () =>
     {
+        await SettledAsync(stopping, stopGraces.SignOut + stopGraces.Settle, CancellationToken.None);
         try
         {
             var client = await account.ClientAsync(server, token);
@@ -925,10 +928,10 @@ public sealed partial class AppModel
             Report("Running schedule for 1 repositories", new() { ["lastRun"] = DateTimeOffset.Now, ["repositories"] = new[] { snapshot.RepositoryId } });
         }
 
-        StartOperation(cancellation => RunBackupAsync(engine, snapshot, generation, scheduled, previousError, cancellation));
+        StartOperation(stop => RunBackupAsync(engine, snapshot, generation, scheduled, previousError, stop.Requested, stop.Kill));
     }
 
-    private async Task RunBackupAsync(IBackupEngine engine, AppConfig snapshot, int generation, bool scheduled, string? previousError, CancellationToken cancellation)
+    private async Task RunBackupAsync(IBackupEngine engine, AppConfig snapshot, int generation, bool scheduled, string? previousError, CancellationToken cancellation, CancellationToken kill)
     {
         var started = DateTimeOffset.Now;
         string? token = null;
@@ -939,7 +942,6 @@ public sealed partial class AppModel
         BackupRetry? retry = null;
         var keepsLog = false;
         RunRecord? finalRun = null;
-        var logFinishing = false;
         var completed = false;
         var attempt = (pending?.Attempt ?? 0) + 1;
         try
@@ -967,7 +969,7 @@ public sealed partial class AppModel
                 try
                 {
                     token = sessionToken;
-                    record = await engine.BackupAsync(snapshot with { Throttle = Config.Throttle }, activity => platform.Post(() => Show(activity, generation)), supportLog, () => shutDownInterrupted, cancellation);
+                    record = await engine.BackupAsync(snapshot with { Throttle = Config.Throttle }, activity => platform.Post(() => Show(activity, generation)), supportLog, () => shutDownInterrupted, cancellation, kill);
                 }
                 catch (Exception error) when (pending is not null)
                 {
@@ -1001,7 +1003,6 @@ public sealed partial class AppModel
 
             if (shutDownInterrupted && record.Status is BackupStatus.Incomplete)
             {
-                await FinishLogAsync(record);
                 RecordInterruptedRun(record.StartedAt, record.FinishedAt, supportLog, record.SnapshotCleanupWarning);
                 return;
             }
@@ -1019,8 +1020,6 @@ public sealed partial class AppModel
                 finalRun = record;
             }
 
-            await FinishLogAsync(record);
-            if (generation != sessionGeneration) return;
             var result = RecordBackup(record, BackupRunOutcome.From(record), supportLog, token);
             if (result.Outcome is BackupRunOutcome.Failed { Reason: BackupFailureReason.SignedOut })
             {
@@ -1049,7 +1048,7 @@ public sealed partial class AppModel
             if (shutDownInterrupted)
             {
                 var interrupted = new RunRecord { StartedAt = started, FinishedAt = DateTimeOffset.Now, Status = BackupStatus.Incomplete, SnapshotCleanupWarning = pending?.Failure.SnapshotCleanupWarning };
-                await FinishLogAsync(interrupted);
+                finalRun = interrupted;
                 RecordInterruptedRun(interrupted.StartedAt, interrupted.FinishedAt, supportLog, interrupted.SnapshotCleanupWarning);
                 return;
             }
@@ -1066,8 +1065,7 @@ public sealed partial class AppModel
                 Message = text,
                 SnapshotCleanupWarning = pending?.Failure.SnapshotCleanupWarning,
             };
-            await FinishLogAsync(failed);
-            if (generation != sessionGeneration) return;
+            finalRun = failed;
             var result = RecordBackup(failed, BackupRunOutcome.From(error), supportLog, token);
             AfterBackup(result.Outcome, scheduled);
             ShowCompletion(result.Record);
@@ -1076,7 +1074,7 @@ public sealed partial class AppModel
         {
             try
             {
-                await FinishLogAsync(finalRun);
+                if (supportLog is not null) await FinishSupportLogAsync(supportLog, snapshot, finalRun, previousError);
             }
             finally
             {
@@ -1092,13 +1090,6 @@ public sealed partial class AppModel
         if (completed)
         {
             await RefreshSnapshotsAsync(CancellationToken.None);
-        }
-
-        Task FinishLogAsync(RunRecord? record)
-        {
-            if (logFinishing || supportLog is null) return Task.CompletedTask;
-            logFinishing = true;
-            return FinishSupportLogAsync(supportLog, snapshot, record, previousError);
         }
     }
 
@@ -1242,11 +1233,15 @@ public sealed partial class AppModel
     {
         if (operation is not { } running || Activity?.IsCancellable() == false) return;
         IsCancelling = true;
-        running.Cancel();
+        running.Stop(stopGraces.Cancel);
         NotifyOperationChanged();
     }
 
-    public void MarkShutDownInterrupted() => shutDownInterrupted = true;
+    public void MarkShutDownInterrupted()
+    {
+        shutDownInterrupted = true;
+        operation?.Stop(stopGraces.SystemShutDown);
+    }
 
     public void BeginShutDown(bool interrupted)
     {
@@ -1256,8 +1251,11 @@ public sealed partial class AppModel
             MarkShutDownInterrupted();
         }
 
+        operation?.Stop(ShutDownGrace);
         NotifyOperationChanged();
     }
+
+    private TimeSpan ShutDownGrace => shutDownInterrupted ? stopGraces.SystemShutDown : stopGraces.Quit;
 
     public Task ShutDownAsync() => ShutDownAsync(interrupted: false);
 
@@ -1276,7 +1274,7 @@ public sealed partial class AppModel
         backupDeletion?.Cancel();
         storedKeyChecks?.Cancel();
         await AbandonRetryAsync();
-        await StopRunningWorkAsync();
+        await StopRunningWorkAsync(ShutDownGrace, bounded: true);
         await Task.WhenAll(finishingSupportLogs);
         try
         {
@@ -1286,13 +1284,15 @@ public sealed partial class AppModel
         {
         }
 
+        await SettledAsync(tokenRevocation, stopGraces.Settle, CancellationToken.None);
         await FlushConfigAsync();
         Dispose();
     }
 
     public void Dispose()
     {
-        foreach (var source in new[] { operation, login, storedKeyChecks, backupDeletion, unlocks, startupRotation })
+        operation?.Dispose();
+        foreach (var source in new[] { login, storedKeyChecks, backupDeletion, unlocks, startupRotation })
         {
             source?.Dispose();
         }
@@ -1327,7 +1327,7 @@ public sealed partial class AppModel
         Activity = ActivityPhase.Restoring;
         RestoredFolders = [];
         RestoreStartedAt = DateTimeOffset.Now;
-        StartOperation(cancellation => RunRestoreAsync(engine, snapshot, generation, run, cancellation));
+        StartOperation(stop => RunRestoreAsync(engine, snapshot, generation, run, stop.Requested));
     }
 
     private async Task RunRestoreAsync(IBackupEngine engine, AppConfig snapshot, int generation, Func<IBackupEngine, AppConfig, Action<EngineActivity>, ISupportLogSink?, CancellationToken, Task<IReadOnlyList<string>>> run, CancellationToken cancellation)
@@ -1690,7 +1690,7 @@ public sealed partial class AppModel
             return platform.OpenAsync(url);
         }
 
-        await StopRunningWorkAsync();
+        await StopRunningWorkAsync(TimeSpan.Zero);
         var accessToken = sessionToken;
         try
         {
@@ -1769,7 +1769,18 @@ public sealed partial class AppModel
         return true;
     }
 
-    private async Task StopRunningWorkAsync()
+    private static async Task SettledAsync(Task work, TimeSpan limit, CancellationToken cancellation)
+    {
+        try
+        {
+            await work.WaitAsync(limit, cancellation);
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !cancellation.IsCancellationRequested)
+        {
+        }
+    }
+
+    private async Task StopRunningWorkAsync(TimeSpan grace, bool bounded = false)
     {
         loginGeneration++;
         onboardingGeneration++;
@@ -1779,8 +1790,11 @@ public sealed partial class AppModel
         unlocks = null;
         startupRotation?.Cancel();
         startupRotation = null;
-        var running = Task.WhenAll(operationTask ?? Task.CompletedTask, unlocksSettled, startupRotationSettled, secretWrites);
-        operation?.Cancel();
+        var stopping = operationTask ?? Task.CompletedTask;
+        var running = Task.WhenAll(unlocksSettled, startupRotationSettled, secretWrites);
+        var stop = operation;
+        stop?.Stop(grace);
+        await SettledAsync(stopping, bounded && stop is not null ? grace + stopGraces.Settle : Timeout.InfiniteTimeSpan, CancellationToken.None);
         try
         {
             await running;
@@ -1798,7 +1812,7 @@ public sealed partial class AppModel
     {
         IsResetting = true;
         platform.WithdrawFailureNotifications();
-        await StopRunningWorkAsync();
+        await StopRunningWorkAsync(TimeSpan.Zero);
         await ForgetRetryAsync();
         await Task.WhenAll(finishingSupportLogs);
         IAccountApi? api = null;
@@ -1867,10 +1881,10 @@ public sealed partial class AppModel
         ResetAnnouncements();
     }
 
-    private void StartOperation(Func<CancellationToken, Task> run)
+    private void StartOperation(Func<OperationStop, Task> run)
     {
-        var cancellation = operation = new CancellationTokenSource();
-        var start = new Task<Task>(() => run(cancellation.Token));
+        var stop = operation = new OperationStop();
+        var start = new Task<Task>(() => run(stop));
         operationTask = start.Unwrap();
         NotifyOperationChanged();
         start.RunSynchronously();

@@ -1860,6 +1860,35 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         Assert.Equal(warning, RunEntry.FromBackup(record, null, null).Note);
     }
 
+    [Fact]
+    public async Task AHelperRunThatResticEndsOnAnOutsideSignalIsIncomplete()
+    {
+        var fixture = Fixture();
+        snapshots.Backup = (request, _) => Task.FromResult(new DiskSnapshotRun(ResticExitCode.Interrupted, request.Folders.Select(folder => new DiskSnapshotUnit(folder, "btrfs", DiskSnapshotSource.Snapshot)).ToList(), []));
+
+        var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Incomplete, record.Status);
+    }
+
+    [Theory]
+    [InlineData("0.20.0+futo.5", true)]
+    [InlineData("0.19.1+futo.3+futo.520db2d", false)]
+    [InlineData("0.18.1", false)]
+    public async Task TheHelpersResticStopsGracefullyOnASignalButNeverOnItsStdin(string version, bool graceful)
+    {
+        var fixture = Fixture();
+        fixture.Restic.Handler = (invocation, _, _) => Task.FromResult(new ResticResult(0, invocation.Arguments[0] == "version" ? $$"""{"message_type":"version","version":"{{version}}"}""" : string.Empty, string.Empty));
+        using var kill = new CancellationTokenSource();
+
+        await fixture.Engine.BackupAsync(Config, _ => { }, null, null, TestContext.Current.CancellationToken, kill.Token);
+
+        var request = Assert.Single(snapshots.Requests);
+        Assert.Equal(graceful, request.Arguments.Contains("--graceful-stop"));
+        Assert.DoesNotContain("--stop-on-stdin-close", request.Arguments);
+        Assert.Equal(kill.Token, request.Kill);
+    }
+
     private sealed class ExcludeReadingRestic(IResticExecuting restic, List<IReadOnlyList<string>> excludes) : IResticExecuting
     {
         public Task<ResticResult> RunAsync(ResticInvocation invocation, Action<string>? onLine = null, CancellationToken cancellation = default)

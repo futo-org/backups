@@ -37,9 +37,9 @@ public class ScheduledRetryTests
     private static Task FinishedAsync(AppModel model)
     {
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        model.PropertyChanged += (_, args) =>
+        model.PropertyChanged += (_, _) =>
         {
-            if (args.PropertyName == nameof(AppModel.Completion) && model.Completion is not null)
+            if (model.Completion is not null && model.Activity is null)
             {
                 finished.TrySetResult();
             }

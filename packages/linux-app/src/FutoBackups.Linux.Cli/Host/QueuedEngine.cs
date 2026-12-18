@@ -33,7 +33,10 @@ internal sealed class QueuedEngine(IBackupEngine engine, IReadOnlySet<string>? k
         BackupAsync(config, onActivity, support, null, cancellation);
 
     public Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation) =>
-        claims.RunAsync(() => engine.BackupAsync(config, onActivity, support, isInterrupted, cancellation), cancellation);
+        BackupAsync(config, onActivity, support, isInterrupted, cancellation, default);
+
+    public Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation, CancellationToken kill) =>
+        claims.RunAsync(() => engine.BackupAsync(config, onActivity, support, isInterrupted, cancellation, kill), cancellation);
 
     public Task<IReadOnlyList<Snapshot>> SnapshotsAsync(AppConfig config, CancellationToken cancellation = default) =>
         engine.SnapshotsAsync(config, cancellation);

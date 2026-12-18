@@ -2111,6 +2111,205 @@ public class AppModelTests
         Assert.Null(new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows).ActiveRunStartedAt);
     }
 
+    private static readonly TimeSpan Never = TimeSpan.FromHours(1);
+
+    private static StopGraces GraceOnlyFor(string trigger, TimeSpan grace) => new(
+        Cancel: trigger == "cancel" ? grace : Never,
+        Quit: trigger == "quit" ? grace : Never,
+        SystemShutDown: trigger == "system shut down" ? grace : Never,
+        SignOut: trigger == "sign out" ? grace : Never,
+        Settle: Never);
+
+    private static Task Done(Action action)
+    {
+        action();
+        return Task.CompletedTask;
+    }
+
+    private sealed class BackupThatEndsOnlyWhenKilled
+    {
+        public BackupThatEndsOnlyWhenKilled(FakeEngine engine) => engine.Backup = async cancellation =>
+        {
+            using (cancellation.Register(() => Requested.TrySetResult()))
+            {
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, engine.Kill);
+                }
+                catch (OperationCanceledException)
+                {
+                    Killed.TrySetResult();
+                }
+            }
+
+            return new RunRecord { Status = BackupStatus.Cancelled };
+        };
+
+        public TaskCompletionSource Requested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Killed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    [Fact]
+    public void ABackupGetsAMinuteToStopForTheUserHalfAMinuteForQuittingOrSigningOutAndTwentySecondsForTheSystem() =>
+        Assert.Equal(
+            (TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(20)),
+            (StopGraces.Default.Cancel, StopGraces.Default.Quit, StopGraces.Default.SignOut, StopGraces.Default.SystemShutDown));
+
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("quit")]
+    [InlineData("system shut down")]
+    [InlineData("sign out")]
+    public async Task EachWayOfStoppingABackupGivesResticItsOwnGraceBeforeKillingIt(string trigger)
+    {
+        var grace = TimeSpan.FromMilliseconds(500);
+        var world = new AppWorld();
+        var backup = new BackupThatEndsOnlyWhenKilled(world.Engine);
+        var model = await world.SignedInAsync(stopGraces: GraceOnlyFor(trigger, grace));
+        model.BackUpNow();
+        var clock = Stopwatch.StartNew();
+
+        var stopping = trigger switch
+        {
+            "cancel" => Done(model.Cancel),
+            "quit" => model.ShutDownAsync(),
+            "system shut down" => model.ShutDownAsync(interrupted: true),
+            _ => Done(model.Logout),
+        };
+        await backup.Requested.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await backup.Killed.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var killedAfter = clock.Elapsed;
+        await stopping.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.True(killedAfter >= grace - TimeSpan.FromMilliseconds(100), $"killed after {killedAfter}");
+    }
+
+    [Theory]
+    [InlineData("delete")]
+    [InlineData("reset")]
+    public async Task DeletingTheBackupOrResettingThisPcKillsResticAtOnce(string trigger)
+    {
+        var world = new AppWorld();
+        var backup = new BackupThatEndsOnlyWhenKilled(world.Engine);
+        var model = await world.SignedInAsync(stopGraces: GraceOnlyFor("none", Never));
+        world.Account.Me = () => new TaskCompletionSource<AuthInfo>().Task;
+        model.BackUpNow();
+
+        var stopping = trigger == "delete" ? Done(model.StartBackupDeletion) : model.ResetThisPcAsync();
+        await backup.Killed.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await stopping.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.True(backup.Requested.Task.IsCompleted);
+    }
+
+    [Fact]
+    public async Task QuittingCutsShortTheGraceOfABackupTheUserAlreadyStopped()
+    {
+        var world = new AppWorld();
+        var backup = new BackupThatEndsOnlyWhenKilled(world.Engine);
+        var model = await world.SignedInAsync(stopGraces: GraceOnlyFor("quit", TimeSpan.FromMilliseconds(200)));
+        model.BackUpNow();
+        model.Cancel();
+        await backup.Requested.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        await model.ShutDownAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.True(backup.Killed.Task.IsCompleted);
+    }
+
+    [Fact]
+    public async Task ASystemShutDownDuringAQuitShortensTheStopToTheSystemsGrace()
+    {
+        var world = new AppWorld();
+        var backup = new BackupThatEndsOnlyWhenKilled(world.Engine);
+        var model = await world.SignedInAsync(stopGraces: GraceOnlyFor("system shut down", TimeSpan.FromMilliseconds(200)));
+        model.BackUpNow();
+        var quitting = model.ShutDownAsync();
+        await backup.Requested.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        model.MarkShutDownInterrupted();
+        await quitting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.True(backup.Killed.Task.IsCompleted);
+    }
+
+    [Fact]
+    public async Task QuittingGivesUpOnABackupThatNeverEndsOnceTheGraceAndTheSettlingTimeHavePassed()
+    {
+        var world = new AppWorld();
+        world.Engine.Backup = async _ =>
+        {
+            await new TaskCompletionSource().Task;
+            return new RunRecord();
+        };
+        var model = await world.SignedInAsync(stopGraces: StopGraces.Default with { Quit = TimeSpan.FromMilliseconds(100), Settle = TimeSpan.FromMilliseconds(100) });
+        model.BackUpNow();
+
+        await model.ShutDownAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        model.MarkShutDownInterrupted();
+
+        Assert.True(world.Engine.Kill.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task SigningOutRevokesTheTokenOnlyOnceTheBackupHasStopped()
+    {
+        var world = new AppWorld();
+        var requested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Engine.Backup = async cancellation =>
+        {
+            using (cancellation.Register(() => requested.TrySetResult()))
+            {
+                await stopped.Task;
+            }
+
+            return new RunRecord { Status = BackupStatus.Cancelled };
+        };
+        var revoked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Account.Logout = () =>
+        {
+            revoked.TrySetResult();
+            return Task.CompletedTask;
+        };
+        var model = await world.SignedInAsync();
+        model.BackUpNow();
+
+        model.Logout();
+        await requested.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+        Assert.Empty(world.Account.SignedOutTokens);
+        stopped.SetResult();
+        await revoked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["token"], world.Account.SignedOutTokens);
+    }
+
+    [Fact]
+    public async Task SigningOutStillRevokesTheTokenWhenTheBackupNeverStops()
+    {
+        var world = new AppWorld();
+        world.Engine.Backup = async _ =>
+        {
+            await new TaskCompletionSource().Task;
+            return new RunRecord();
+        };
+        var revoked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Account.Logout = () =>
+        {
+            revoked.TrySetResult();
+            return Task.CompletedTask;
+        };
+        var model = await world.SignedInAsync(stopGraces: StopGraces.Default with { SignOut = TimeSpan.FromMilliseconds(100), Settle = TimeSpan.FromMilliseconds(100) });
+        model.BackUpNow();
+
+        model.Logout();
+
+        await revoked.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.True(world.Engine.Kill.IsCancellationRequested);
+    }
+
     [Fact]
     public async Task ABackupStoppedByTheSystemShuttingDownIsRecordedAsInterrupted()
     {
@@ -2928,9 +3127,9 @@ public class AppModelTests
     private static Task FinishedAsync(AppModel model)
     {
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        model.PropertyChanged += (_, args) =>
+        model.PropertyChanged += (_, _) =>
         {
-            if (args.PropertyName == nameof(AppModel.Completion) && model.Completion is not null)
+            if (model.Completion is not null && model.Activity is null)
             {
                 finished.TrySetResult();
             }
@@ -3309,6 +3508,29 @@ public class AppModelTests
         finish.SetResult(new RunRecord { Status = BackupStatus.Cancelled });
 
         await world.Account.FinalBatchSent.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task QuittingRecordsTheBackupBeforeItsSupportLogFinishesSending()
+    {
+        var world = new AppWorld();
+        world.Account.Me = StreamingAccount;
+        world.Account.BatchReply = () => new TaskCompletionSource<int>().Task;
+        world.Engine.Backup = async cancellation =>
+        {
+            await Task.Delay(Timeout.Infinite, cancellation);
+            return new RunRecord();
+        };
+        var model = await world.SignedInAsync(stopGraces: StopGraces.Default with { Quit = TimeSpan.FromMilliseconds(100), Settle = TimeSpan.FromSeconds(1) });
+        model.SetSupportMode(1, true, false);
+        model.BackUpNow();
+
+        await model.ShutDownAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        var saved = new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows);
+        Assert.Null(saved.ActiveRunStartedAt);
+        Assert.Equal(BackupStatus.Cancelled, saved.LastRun?.Status);
+        Assert.Equal("session-1", saved.Runs![0].SupportCode);
     }
 
     private static Announcement Notice(string id, bool dismissable = true) =>

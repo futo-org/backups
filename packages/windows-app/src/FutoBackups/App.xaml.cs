@@ -88,13 +88,13 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         var dispatcher = DispatcherQueue.GetForCurrentThread();
-        AppNotificationManager.Default.NotificationInvoked += (_, _) => dispatcher.TryEnqueue(() => Window?.ShowFromTray());
+        AppNotificationManager.Default.NotificationInvoked += (_, _) => dispatcher.TryEnqueue(ShowWindowUnlessQuitting);
         if (AppNotificationManager.IsSupported())
         {
             AppNotificationManager.Default.Register(Text.CommonAppName, new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.png")));
         }
 
-        AppInstance.GetCurrent().Activated += (_, _) => dispatcher.TryEnqueue(() => Window?.ShowFromTray());
+        AppInstance.GetCurrent().Activated += (_, _) => dispatcher.TryEnqueue(ShowWindowUnlessQuitting);
         platform = new WindowsPlatform(dispatcher, () => Window is null ? 0 : WinRT.Interop.WindowNative.GetWindowHandle(Window));
         Model = arguments.Contains(MockArgument) ? MockServices.Model(platform) : RealModel(platform);
         Status = new StatusViewModel(Model, Dialogs, Shell);
@@ -160,6 +160,14 @@ public partial class App : Application
         return new AppModel(engine, account, ConfigStore.Standard(desktop), files, platform, missing);
     }
 
+    private void ShowWindowUnlessQuitting()
+    {
+        if (!quitting)
+        {
+            Window?.ShowFromTray();
+        }
+    }
+
     private void QuitApp() => _ = QuitAppAsync();
 
     private async Task QuitAppAsync()
@@ -168,6 +176,7 @@ public partial class App : Application
         quitting = true;
         scheduler?.Stop();
         tray?.Dispose();
+        Window?.AppWindow.Hide();
         try
         {
             await Model.ShutDownAsync();

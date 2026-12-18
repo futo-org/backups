@@ -6,6 +6,13 @@ using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Restic;
 
+public enum BackupStop
+{
+    Kill,
+    OnSignal,
+    OnStdinClose,
+}
+
 public sealed record ResticContext(
     string Repository,
     string Password,
@@ -13,10 +20,13 @@ public sealed record ResticContext(
     int Connections,
     int? PackSizeMiB = null,
     int? WalkConcurrency = null,
-    int? ReadConcurrency = null)
+    int? ReadConcurrency = null,
+    BackupStop BackupStop = BackupStop.Kill)
 {
     public const int MinPackSizeMiB = 4;
     public const int MaxPackSizeMiB = 128;
+
+    public ResticContext ForSnapshotHelper() => BackupStop == BackupStop.OnStdinClose ? this with { BackupStop = BackupStop.OnSignal } : this;
 }
 
 public static class ResticCommand
@@ -45,6 +55,16 @@ public static class ResticCommand
         else
         {
             backup.Exclude(excludes);
+        }
+
+        if (context.BackupStop is not BackupStop.Kill)
+        {
+            backup.GracefulStop();
+        }
+
+        if (context.BackupStop is BackupStop.OnStdinClose)
+        {
+            backup.StopOnStdinClose();
         }
 
         return backup
