@@ -78,7 +78,7 @@ Reasons: `no-snapshots`, `network`, `fuse`, `pool-full`, `qgroups`, `swapfile`, 
   repository directory if the repository is local. They are re-bound live and writable after the snapshot binds.
   A writable path may not contain a folder, have mounts below it, or be read-only where the caller sees it; use
   dedicated directories, for example under `~/.cache`.
-- `stdout`, `stderr`: where restic writes. stdin is `/dev/null`.
+- `stdout`, `stderr`: where restic writes. stdin is `/dev/null`, so restic's `--stop-on-stdin-close` cannot be used.
 - `args`: restic's arguments; `args[0]` must be `backup`. Paths in `args` are the live paths.
 - `env`: restic's whole environment (nothing else is inherited). The helper always adds
   `device-id-for-hardlinks` to `RESTIC_FEATURES`, so directory metadata is not uploaded again on every run (restic
@@ -112,7 +112,9 @@ arrives.
 
 ### Job object `/org/futo/Backups/Helper1/Job/<n>`, interface `org.futo.Backups.Helper1.Job`
 
-- `Cancel()`: interrupts restic (SIGINT, then SIGKILL after 10 seconds). Allowed for the job's user.
+- `Cancel()`: interrupts restic with SIGINT, which a restic started with `--graceful-stop` takes as a request to stop
+  safely. Another `Cancel()` sends SIGINT again, which makes it stop at once. SIGKILL follows 30 seconds after the
+  first. Allowed for the job's user.
 - signal `Finished(i exit_code, aa{sv} folders)`: `exit_code` is restic's exit code, or minus the signal number if it
   died on one. `folders` has one dict per folder fd, in order, followed by one per nested unit:
 
