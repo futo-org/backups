@@ -100,6 +100,46 @@ export class BillingSubscriptionRepository {
     return rows.map(({ provider, status, count }) => ({ provider, status, count: Number(count) }));
   }
 
+  async getActiveSubscriberUsage() {
+    const rows = await this.db
+      .selectFrom('billingSubscriptions')
+      .innerJoin('billingCustomers', 'billingCustomers.id', 'billingSubscriptions.billingCustomerId')
+      .select(['billingCustomers.userId', 'billingSubscriptions.providerPriceId'])
+      .select((eb) =>
+        eb
+          .selectFrom('connections')
+          .innerJoin('connectionMetrics', 'connectionMetrics.connectionId', 'connections.id')
+          .select((inner) =>
+            inner.fn.coalesce(inner.fn.sum<string>('connectionMetrics.billableBytes'), sql<string>`0`).as('sum'),
+          )
+          .where((inner) =>
+            inner.or([
+              inner('connections.userId', '=', inner.ref('billingCustomers.userId')),
+              inner(
+                'connections.userId',
+                'in',
+                inner
+                  .selectFrom('billingAccountMembers')
+                  .innerJoin('billingAccounts', 'billingAccounts.id', 'billingAccountMembers.billingAccountId')
+                  .select('billingAccountMembers.userId')
+                  .whereRef('billingAccounts.ownerId', '=', 'billingCustomers.userId'),
+              ),
+            ]),
+          )
+          .as('billableBytes'),
+      )
+      .where('billingSubscriptions.status', '=', BillingStatus.Active)
+      .where('billingSubscriptions.endedAt', 'is', null)
+      .where('billingCustomers.userId', 'is not', null)
+      .execute();
+
+    return rows.map(({ userId, providerPriceId, billableBytes }) => ({
+      userId: userId!,
+      providerPriceId,
+      billableBytes: Number(billableBytes ?? 0),
+    }));
+  }
+
   getStatements(billingCustomerId: string) {
     return this.db
       .selectFrom('billingStatements')
