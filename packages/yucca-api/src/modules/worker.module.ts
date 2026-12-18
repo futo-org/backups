@@ -36,6 +36,7 @@ import { EmailService } from 'src/services/email.service.js';
 import { TopologyService } from 'src/services/topology.service.js';
 import { BackupOverdueService } from 'src/services/worker/backupOverdue.service.js';
 import { BetaInvitesService } from 'src/services/worker/betaInvites.service.js';
+import { BillingMetricsService } from 'src/services/worker/billingMetrics.service.js';
 import { BillingNoticeService } from 'src/services/worker/billingNotice.service.js';
 import { BillingUsageJobService } from 'src/services/worker/billingUsageJob.service.js';
 import { EmailSchedulerService } from 'src/services/worker/emailScheduler.service.js';
@@ -75,6 +76,7 @@ export const providers = [
   BillingSubscriptionService,
   BillingUsageService,
   BillingUsageJobService,
+  BillingMetricsService,
   BillingNoticeRepository,
   BillingNoticeService,
   EmailRepository,
