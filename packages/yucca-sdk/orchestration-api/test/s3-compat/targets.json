@@ -35,5 +35,12 @@
     "endpoint": "http://127.0.0.1:19106",
     "accessKeyId": "compat",
     "secretAccessKey": "compat-secret-key"
+  },
+  {
+    "name": "MinIO behind a self-signed certificate",
+    "endpoint": "https://127.0.0.1:19107",
+    "accessKeyId": "compat",
+    "secretAccessKey": "compat-secret-key",
+    "insecureTls": true
   }
 ]

@@ -1,9 +1,12 @@
+import { Agent } from 'undici';
 import { BackendType } from '../enum.js';
 import { describeS3Backend, S3Backend, type S3BackendConfiguration } from './s3.backend.js';
 import {
   assertS3Endpoint,
   assertS3Prefix,
+  explainS3Error,
   nextStartAfter,
+  normalizeS3Endpoint,
   normalizeS3Prefix,
   parseListObjects,
   S3Client,
@@ -194,6 +197,15 @@ describe(S3Backend.name, () => {
     });
   });
 
+  it('tells restic to skip certificate verification only when the storage asks for it', async () => {
+    const backend = new S3Backend(configuration({ insecureTls: true }), fakeS3('backups').fetcher);
+
+    await expect(backend.getResticEndpoint('a')).resolves.toMatchObject({ insecureTls: true });
+    await expect(
+      new S3Backend(configuration(), fakeS3('backups').fetcher).getResticEndpoint('a'),
+    ).resolves.not.toHaveProperty('insecureTls');
+  });
+
   it('defaults the region', async () => {
     const backend = new S3Backend(configuration({ region: '' }), fakeS3('backups').fetcher);
 
@@ -363,6 +375,19 @@ describe(S3Client.name, () => {
     });
   });
 
+  it('accepts any certificate only for storage that skips verification', async () => {
+    const dispatchers: unknown[] = [];
+    const recording = ((_: RequestInfo | URL, init?: RequestInit & { dispatcher?: unknown }) => {
+      dispatchers.push(init?.dispatcher);
+      return Promise.resolve(new Response('<ListBucketResult></ListBucketResult>'));
+    }) as typeof fetch;
+
+    await new S3Client(configuration({ insecureTls: true }), recording).check();
+    await new S3Client(configuration(), recording).check();
+
+    expect(dispatchers).toEqual([expect.any(Agent), undefined]);
+  });
+
   it('round-trips keys and prefixes that contain XML entities', async () => {
     const s3 = fakeS3('backups');
     s3.objects.set('futo/a&amp;b/config', 'x');
@@ -379,18 +404,57 @@ describe(S3Client.name, () => {
 });
 
 describe(assertS3Endpoint.name, () => {
-  it.each(['https://s3.example.com', 'https://s3.example.com/', 'http://localhost:9000'])('accepts %s', (endpoint) => {
+  it.each([
+    'https://s3.example.com',
+    'https://s3.example.com/',
+    'http://localhost:9000',
+    'http://s3.example.com',
+    'http://192.168.1.20:9000',
+  ])('accepts %s', (endpoint) => {
     expect(() => assertS3Endpoint(endpoint)).not.toThrow();
   });
 
   it.each([
-    'http://s3.example.com',
+    'ftp://s3.example.com',
     'https://s3.example.com/s3',
     'https://s3.example.com/?x=1',
     'https://s3.example.com/#x',
     'https://user:pass@s3.example.com',
   ])('rejects %s', (endpoint) => {
     expect(() => assertS3Endpoint(endpoint)).toThrow();
+  });
+});
+
+describe(normalizeS3Endpoint.name, () => {
+  it.each([
+    ['s3.example.com', 'https://s3.example.com'],
+    ['nas.local:9000/', 'https://nas.local:9000'],
+    [' http://nas.local:9000/ ', 'http://nas.local:9000'],
+    ['https://s3.example.com//', 'https://s3.example.com'],
+  ])('normalizes %s to %s', (endpoint, expected) => {
+    expect(normalizeS3Endpoint(endpoint)).toBe(expected);
+  });
+});
+
+const fetchFailure = (code: string) =>
+  new TypeError('fetch failed', { cause: Object.assign(new Error(code), { code }) });
+
+describe(explainS3Error.name, () => {
+  it.each([
+    'DEPTH_ZERO_SELF_SIGNED_CERT',
+    'SELF_SIGNED_CERT_IN_CHAIN',
+    'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+    'CERT_HAS_EXPIRED',
+    'ERR_TLS_CERT_ALTNAME_INVALID',
+  ])('points to the certificate toggle for %s', (code) => {
+    expect(explainS3Error(fetchFailure(code))).toBe(
+      "The storage's certificate could not be verified. If it is self-signed, turn on Don't verify the certificate.",
+    );
+  });
+
+  it('reports other connection failures as unreachable', () => {
+    expect(explainS3Error(fetchFailure('ECONNREFUSED'))).toBe('Could not reach that endpoint. Check the address.');
+    expect(explainS3Error(new TypeError('fetch failed'))).toBe('Could not reach that endpoint. Check the address.');
   });
 });
 

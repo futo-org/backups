@@ -13,7 +13,8 @@ import {
 import type { TrafficCounter } from '../proxy/resticProxy.js';
 import { BackendConfiguration } from '../schema/tables/backend.table.js';
 
-export type ResticEndpoint = string | { repository: string; environment: Record<string, string> };
+export type ResticEndpoint =
+  string | { repository: string; environment: Record<string, string>; insecureTls?: boolean };
 
 export abstract class Backend {
   constructor(protected readonly configuration: BackendConfiguration) {}

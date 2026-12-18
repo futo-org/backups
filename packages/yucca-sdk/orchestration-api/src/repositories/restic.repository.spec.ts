@@ -545,6 +545,27 @@ describe(ResticRepository.name, () => {
     }
   }, 30_000);
 
+  it('skips certificate verification only for endpoints that ask for it', async () => {
+    const bin = await mkdtemp(join(tmpdir(), 'restic-recording-'));
+    const recording = join(bin, 'recording');
+    await writeFile(join(bin, 'restic'), `#!/bin/sh\necho "$*" >> ${recording}\nexit 1\n`, { mode: 0o755 });
+    const path = process.env.PATH;
+    process.env.PATH = `${bin}:${path}`;
+    try {
+      const endpoint = { repository: 's3:https://nas.local:9000/bucket/a', environment: {} };
+      await restic.snapshots({ ...endpoint, insecureTls: true }, key, placement).catch(() => null);
+      await restic.snapshots(endpoint, key, placement).catch(() => null);
+
+      const recorded = await readFile(recording, 'utf8');
+      const [insecure, verified] = recorded.trim().split('\n');
+      expect(insecure).toContain('--insecure-tls');
+      expect(verified).not.toContain('--insecure-tls');
+    } finally {
+      process.env.PATH = path;
+      await rm(bin, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   it('reports a missing restic binary with a clear error', async () => {
     await withoutRestic(async () => {
       await expect(restic.isAvailable()).resolves.toBe(false);

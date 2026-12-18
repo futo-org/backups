@@ -1,4 +1,5 @@
 import { AwsClient } from 'aws4fetch';
+import { Agent, type Dispatcher } from 'undici';
 
 export const S3_DEFAULT_REGION = 'us-east-1';
 
@@ -9,6 +10,7 @@ export type S3Location = {
   prefix?: string;
   accessKeyId: string;
   secretAccessKey: string;
+  insecureTls?: boolean;
 };
 
 export type S3ListPage = {
@@ -79,19 +81,17 @@ export const assertS3Prefix = (prefix: string) => {
   }
 };
 
-export const normalizeS3Endpoint = (endpoint: string) => endpoint.trim().replace(/\/+$/, '');
-
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+export const normalizeS3Endpoint = (endpoint: string) => {
+  const trimmed = endpoint.trim().replace(/\/+$/, '');
+  return /^[a-z][\d+.a-z-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+};
 
 export const assertS3Endpoint = (endpoint: string) => {
   if (!URL.canParse(endpoint)) {
     throw new Error(`${endpoint} is not a URL`);
   }
-  const { protocol, hostname, pathname, search, hash, username, password } = new URL(endpoint);
-  if (protocol !== 'https:' && !(protocol === 'http:' && LOOPBACK_HOSTS.has(hostname))) {
-    throw new Error('The S3 endpoint must use https');
-  }
-  if (pathname !== '/' || search || hash || username || password) {
+  const { protocol, pathname, search, hash, username, password } = new URL(endpoint);
+  if (!['http:', 'https:'].includes(protocol) || pathname !== '/' || search || hash || username || password) {
     throw new Error('The S3 endpoint must be only the server address, like https://s3.example.com');
   }
 };
@@ -110,6 +110,7 @@ export const s3Path = (bucket: string, key: string) =>
 export class S3Client {
   private readonly aws: AwsClient;
   private readonly endpoint: string;
+  private readonly dispatcher?: Dispatcher;
 
   constructor(
     private readonly location: S3Location,
@@ -123,6 +124,9 @@ export class S3Client {
       region: location.region || S3_DEFAULT_REGION,
       service: 's3',
     });
+    if (location.insecureTls) {
+      this.dispatcher = new Agent({ connect: { rejectUnauthorized: false } });
+    }
   }
 
   private url(key = '', query: Record<string, string | undefined> = {}) {
@@ -137,7 +141,8 @@ export class S3Client {
 
   private async send(method: string, url: string, { body, signal, allowMissing = false }: S3SendOptions = {}) {
     const request = await this.aws.sign(url, { method, body });
-    const response = await this.fetcher(request, { signal });
+    const init: RequestInit & { dispatcher?: Dispatcher } = { signal, dispatcher: this.dispatcher };
+    const response = await this.fetcher(request, init);
     if (!response.ok && !(allowMissing && response.status === 404)) {
       const text = await response.text();
       const code = xmlValues(text, 'Code')[0];
@@ -250,6 +255,21 @@ export class S3Client {
   }
 }
 
+const UNVERIFIED_CERTIFICATE_CODES = new Set([
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+  'CERT_HAS_EXPIRED',
+  'CERT_NOT_YET_VALID',
+  'ERR_TLS_CERT_ALTNAME_INVALID',
+]);
+
+const isUnverifiedCertificate = (error: unknown) => {
+  const code = (error as { cause?: { code?: unknown } } | undefined)?.cause?.code;
+  return typeof code === 'string' && UNVERIFIED_CERTIFICATE_CODES.has(code);
+};
+
 const S3_REGION_ERRORS = new Set([
   'AuthorizationHeaderMalformed',
   'PermanentRedirect',
@@ -268,6 +288,9 @@ export const explainS3Error = (error: unknown) => {
       return 'Those keys were not accepted. Check the access key ID and secret access key.';
     }
     return `The storage returned an error (HTTP ${error.status}).`;
+  }
+  if (isUnverifiedCertificate(error)) {
+    return "The storage's certificate could not be verified. If it is self-signed, turn on Don't verify the certificate.";
   }
   if (error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError')) {
     return 'Could not reach that endpoint. Check the address.';

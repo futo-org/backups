@@ -1,7 +1,7 @@
 <script lang="ts">
   import { modalIcon } from "$lib/host";
   import { useCreateS3Backend } from "$lib/services/backend.service";
-  import { Field, FormModal, Input, PasswordInput, Stack } from "@immich/ui";
+  import { Field, FormModal, HelperText, Input, PasswordInput, Stack, Switch } from "@immich/ui";
   import { t } from "svelte-i18n-lingui";
 
   type Props = {
@@ -17,6 +17,7 @@
   let prefix = $state("");
   let accessKeyId = $state("");
   let secretAccessKey = $state("");
+  let insecureTls = $state(false);
 
   const mutation = useCreateS3Backend();
 
@@ -25,9 +26,19 @@
       secretAccessKey.length > 0,
   );
 
+  const plainHttp = $derived(/^http:\/\//i.test(endpoint.trim()));
+
   const onSubmit = () =>
     mutation.mutate(
-      { endpoint, region, bucket, prefix, accessKeyId, secretAccessKey },
+      {
+        endpoint,
+        region,
+        bucket,
+        prefix,
+        accessKeyId,
+        secretAccessKey,
+        insecureTls: insecureTls && !plainHttp,
+      },
       {
         onSuccess: ({ backend }) => {
           onCreate?.(backend.id);
@@ -53,7 +64,20 @@
       required
     >
       <Input bind:value={endpoint} type="url" placeholder="https://" autocomplete="off" />
+      {#if plainHttp}
+        <HelperText color="warning"
+          >{$t`This address is not encrypted. Your backups stay encrypted, but anyone on the network can see and block the traffic.`}</HelperText
+        >
+      {/if}
     </Field>
+    {#if !plainHttp}
+      <Field
+        label={$t`Don't verify the certificate`}
+        description={$t`Only for storage with a self-signed certificate. Anyone on the network could intercept the connection.`}
+      >
+        <Switch bind:checked={insecureTls} />
+      </Field>
+    {/if}
     <Field
       label={$t`Region`}
       description={$t`Leave empty for us-east-1.`}

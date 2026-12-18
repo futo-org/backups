@@ -108,8 +108,9 @@ jobs:
           mise run install:frozen
           mise run //packages/yucca-api-client:build
 
-      # MinIO, SeaweedFS, Garage, VersityGW, CloudServer and RustFS, each with
-      # real restic; Ceph RGW runs in the e2e job, which already hosts it.
+      # MinIO (plain and behind a self-signed certificate), SeaweedFS, Garage,
+      # VersityGW, CloudServer and RustFS, each with real restic; Ceph RGW runs
+      # in the e2e job, which already hosts it.
       - name: Run the S3 storage backend against every S3-compatible server
         run: mise run //packages/yucca-sdk/orchestration-api:test:s3-compat
 

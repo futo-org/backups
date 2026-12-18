@@ -134,6 +134,8 @@ export type CreateS3BackendRequestDto = {
     prefix?: string;
     accessKeyId: string;
     secretAccessKey: string;
+    /** Accept any certificate from an https endpoint, for storage with a self-signed certificate */
+    insecureTls?: boolean;
 };
 export type BackendReferenceDto = {
     id: string;

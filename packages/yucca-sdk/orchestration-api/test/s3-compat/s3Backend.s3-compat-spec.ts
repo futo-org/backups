@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Agent } from 'undici';
 import { z } from 'zod';
 import { S3Backend, type S3BackendConfiguration } from '../../src/backends/s3.backend.js';
 import { S3Client } from '../../src/backends/s3.client.js';
@@ -16,6 +17,7 @@ const TargetSchema = z.object({
   region: z.string().default(''),
   accessKeyId: z.string(),
   secretAccessKey: z.string(),
+  insecureTls: z.boolean().default(false),
 });
 
 type Target = z.infer<typeof TargetSchema>;
@@ -36,13 +38,21 @@ const signer = (target: Target) =>
     service: 's3',
   });
 
+const insecureAgent = new Agent({ connect: { rejectUnauthorized: false } });
+
+const send = async (target: Target, url: string, init: RequestInit) => {
+  const dispatcher = target.insecureTls ? insecureAgent : undefined;
+  const options: RequestInit & { dispatcher?: Agent } = { dispatcher };
+  return await fetch(await signer(target).sign(url, init), options);
+};
+
 const createBucket = async (target: Target, bucket: string) => {
   const region = target.region || 'us-east-1';
   const body =
     region === 'us-east-1'
       ? undefined
       : `<CreateBucketConfiguration><LocationConstraint>${region}</LocationConstraint></CreateBucketConfiguration>`;
-  const response = await signer(target).fetch(`${target.endpoint}/${bucket}`, { method: 'PUT', body });
+  const response = await send(target, `${target.endpoint}/${bucket}`, { method: 'PUT', body });
   if (!response.ok) {
     throw new Error(`Creating ${bucket} on ${target.name} failed with ${response.status}: ${await response.text()}`);
   }
@@ -50,7 +60,7 @@ const createBucket = async (target: Target, bucket: string) => {
 
 const removeBucket = async (target: Target, bucket: string) => {
   await new S3Client({ ...target, bucket }).deleteAll('');
-  await signer(target).fetch(`${target.endpoint}/${bucket}`, { method: 'DELETE' });
+  await send(target, `${target.endpoint}/${bucket}`, { method: 'DELETE' });
 };
 
 describe.each(targets)('S3 storage on $name', (target) => {
@@ -67,6 +77,7 @@ describe.each(targets)('S3 storage on $name', (target) => {
     accessKeyId: target.accessKeyId,
     secretAccessKey: target.secretAccessKey,
     connectionType: 'standalone',
+    insecureTls: target.insecureTls,
     ...overrides,
   });
 
@@ -214,5 +225,27 @@ describe.each(targets)('S3 storage on $name', (target) => {
     } finally {
       await removeBucket(target, root);
     }
+  });
+});
+
+describe.each(targets.filter(({ insecureTls }) => insecureTls))('S3 storage on $name with verification', (target) => {
+  const bucket = `futo-compat-${randomUUID().slice(0, 8)}`;
+
+  beforeAll(() => createBucket(target, bucket));
+  afterAll(() => removeBucket(target, bucket));
+
+  it('names the certificate as the reason the check fails', async () => {
+    const backend = new S3Backend({
+      type: BackendType.S3,
+      endpoint: target.endpoint,
+      region: target.region,
+      bucket,
+      accessKeyId: target.accessKeyId,
+      secretAccessKey: target.secretAccessKey,
+    });
+
+    await expect(backend.verifySession()).rejects.toThrow(
+      "The storage's certificate could not be verified. If it is self-signed, turn on Don't verify the certificate.",
+    );
   });
 });

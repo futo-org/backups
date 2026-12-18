@@ -29,6 +29,7 @@ import { SupportContextRepository } from './supportContext.repository.js';
 const DEFAULT_WALK_CONCURRENCY = 64;
 
 type Targetable = {
+  insecureTls(enabled?: boolean): unknown;
   option(option?: string): unknown;
   repository(repository: string): unknown;
   toEnv(): Record<string, string>;
@@ -55,9 +56,12 @@ export class ResticRepository {
   }
 
   private target<T extends Targetable>(builder: T, endpoint: ResticEndpoint, connections: number): T {
-    const { repository, environment } = typeof endpoint === 'string' ? { repository: endpoint } : endpoint;
+    const { repository, environment, insecureTls } = typeof endpoint === 'string' ? { repository: endpoint } : endpoint;
     builder.option(`${repository.startsWith('s3:') ? 's3' : 'rest'}.connections=${connections}`);
     builder.repository(repository);
+    if (insecureTls) {
+      builder.insecureTls();
+    }
     if (environment) {
       const toEnv = builder.toEnv.bind(builder);
       builder.toEnv = () => ({ ...toEnv(), ...environment });

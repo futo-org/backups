@@ -1450,6 +1450,10 @@ msgstr ""
 msgid "Docs"
 msgstr ""
 
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "Don't verify the certificate"
+msgstr ""
+
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
@@ -2994,6 +2998,10 @@ msgstr ""
 msgid "Only changes how this connection is shown here and in emails. The device keeps backing up to it."
 msgstr ""
 
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "Only for storage with a self-signed certificate. Anyone on the network could intercept the connection."
+msgstr ""
+
 #: src/lib/components/ui/PageLayout.svelte
 msgid "Open"
 msgstr ""
@@ -4152,6 +4160,10 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "They get a link to join your family, and can create a FUTO account if they don't have one."
+msgstr ""
+
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "This address is not encrypted. Your backups stay encrypted, but anyone on the network can see and block the traffic."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/notifications/+page.svelte

@@ -12,6 +12,15 @@ services:
       MINIO_ROOT_PASSWORD: compat-secret-key
     ports: ['127.0.0.1:19101:9000']
 
+  minio-tls:
+    image: cgr.dev/chainguard/minio@sha256:3614fc2e165a6ac257b6481a0ce244522e3caeff331dae97ce80620cf1720486
+    command: server --certs-dir /certs /data
+    environment:
+      MINIO_ROOT_USER: compat
+      MINIO_ROOT_PASSWORD: compat-secret-key
+    volumes: ['${S3_COMPAT_CERTS:?the self-signed certificate directory}:/certs:ro']
+    ports: ['127.0.0.1:19107:9000']
+
   seaweedfs:
     image: mirror.gcr.io/chrislusf/seaweedfs@sha256:bb05d66d2963b1cc48073190781c3dd29e2c4c88a2ae2986bf58e38c86d89c6e
     command: server -s3 -s3.config=/etc/seaweedfs/s3.json -dir=/data

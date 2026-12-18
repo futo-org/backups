@@ -189,7 +189,7 @@ export class S3Backend extends Backend {
   }
 
   async getResticEndpoint(id: string): Promise<ResticEndpoint> {
-    const { endpoint, bucket, region, accessKeyId, secretAccessKey } = this.configuration;
+    const { endpoint, bucket, region, accessKeyId, secretAccessKey, insecureTls } = this.configuration;
     return {
       repository: `s3:${normalizeS3Endpoint(endpoint)}/${s3Path(bucket, this.repositoryKey(id))}`,
       environment: {
@@ -197,6 +197,7 @@ export class S3Backend extends Backend {
         AWS_SECRET_ACCESS_KEY: secretAccessKey,
         AWS_DEFAULT_REGION: region || S3_DEFAULT_REGION,
       },
+      ...(insecureTls && { insecureTls }),
     };
   }
 

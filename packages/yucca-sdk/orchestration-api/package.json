@@ -64,6 +64,7 @@
     "rxjs": "catalog:",
     "socket.io": "catalog:",
     "zod": "catalog:",
+    "undici": "catalog:",
     "@futo-org/backups-api-client": "workspace:^"
   },
   "devDependencies": {

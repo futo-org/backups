@@ -77,6 +77,10 @@ const CreateS3BackendRequestSchema = z
     prefix: z.string().trim().default('').describe('Folder in the bucket that holds the repositories'),
     accessKeyId: z.string().trim().min(1),
     secretAccessKey: z.string().min(1),
+    insecureTls: z
+      .boolean()
+      .default(false)
+      .describe('Accept any certificate from an https endpoint, for storage with a self-signed certificate'),
   })
   .meta({ id: 'CreateS3BackendRequestDto' });
 

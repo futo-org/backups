@@ -131,6 +131,7 @@ catalog:
   tsx: ^4.20.6
   typescript: ~6.0.3
   typescript-eslint: ^8.71.1
+  undici: ^8.12.4
   vite: ^8.3.2
   vitest: ^5.0.0
   vitest-browser-svelte: ^3.1.0

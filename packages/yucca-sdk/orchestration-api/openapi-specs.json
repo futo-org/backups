@@ -2437,6 +2437,11 @@
           "secretAccessKey": {
             "type": "string",
             "minLength": 1
+          },
+          "insecureTls": {
+            "default": false,
+            "description": "Accept any certificate from an https endpoint, for storage with a self-signed certificate",
+            "type": "boolean"
           }
         },
         "required": [

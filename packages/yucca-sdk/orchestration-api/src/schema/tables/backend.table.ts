@@ -39,6 +39,7 @@ export type BackendConfiguration =
       accessKeyId: string;
       secretAccessKey: string;
       connectionType?: string;
+      insecureTls?: boolean;
     };
 
 @Table({ name: 'futo_backups_backends' })

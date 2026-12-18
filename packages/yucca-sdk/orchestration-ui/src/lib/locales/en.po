@@ -1450,6 +1450,10 @@ msgstr "Discord account linked. You can head back to Discord."
 msgid "Docs"
 msgstr "Docs"
 
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "Don't verify the certificate"
+msgstr "Don't verify the certificate"
+
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
@@ -2994,6 +2998,10 @@ msgstr "Online"
 msgid "Only changes how this connection is shown here and in emails. The device keeps backing up to it."
 msgstr "Only changes how this connection is shown here and in emails. The device keeps backing up to it."
 
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "Only for storage with a self-signed certificate. Anyone on the network could intercept the connection."
+msgstr "Only for storage with a self-signed certificate. Anyone on the network could intercept the connection."
+
 #: src/lib/components/ui/PageLayout.svelte
 msgid "Open"
 msgstr "Open"
@@ -4153,6 +4161,10 @@ msgstr "These backups will also be taken out of the schedules that use them: {sc
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "They get a link to join your family, and can create a FUTO account if they don't have one."
 msgstr "They get a link to join your family, and can create a FUTO account if they don't have one."
+
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "This address is not encrypted. Your backups stay encrypted, but anyone on the network can see and block the traffic."
+msgstr "This address is not encrypted. Your backups stay encrypted, but anyone on the network can see and block the traffic."
 
 #: ../../web/src/routes/dashboard/notifications/+page.svelte
 msgid "This app doesn't report its backup schedule yet, so missed backups can't be detected. Updating the app turns this on."

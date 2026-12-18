@@ -183,6 +183,7 @@ export class BackendService {
       accessKeyId: dto.accessKeyId,
       secretAccessKey: dto.secretAccessKey,
       connectionType: this.moduleConfig.get().immichIntegration ? 'immich' : 'standalone',
+      ...(dto.insecureTls && { insecureTls: true }),
     };
 
     try {

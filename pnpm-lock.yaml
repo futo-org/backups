@@ -357,6 +357,9 @@ catalogs:
     typescript-eslint:
       specifier: ^8.71.1
       version: 8.71.1
+    undici:
+      specifier: ^8.12.4
+      version: 8.14.1
     vite:
       specifier: ^8.3.2
       version: 8.3.3
@@ -1147,6 +1150,9 @@ importers:
       socket.io:
         specifier: 'catalog:'
         version: 4.8.4
+      undici:
+        specifier: 'catalog:'
+        version: 8.14.1
       zod:
         specifier: 'catalog:'
         version: 4.4.3
@@ -7434,6 +7440,10 @@ packages:
   undici@6.28.0:
     resolution: {integrity: sha512-LIY910g9TI13YS95lrMFrs8Rm/u/irgHeTWoKCoteeJ04CUJ92eEfj0rVn+7VKMPBpUPiUoBKfhNyLI23EE/KA==}
     engines: {node: '>=18.17'}
+
+  undici@8.14.1:
+    resolution: {integrity: sha512-mZ8eZekRw1Cv94xAigmXNwZJqvLz8VSt4w61TYkf61twqjTMog818vNzOIbnnuUeyWE5VrKQHG3607WVwRHEGQ==}
+    engines: {node: '>=22.19.0'}
 
   unicode-emoji-modifier-base@1.0.0:
     resolution: {integrity: sha512-yLSH4py7oFH3oG/9K+XWrz1pSi3dfUrWEnInbxMfArOfc1+33BlGPQtLsOYwvdMy11AwUBetYuaRxSPqgkq+8g==}
@@ -14320,6 +14330,8 @@ snapshots:
   undici-types@8.9.0: {}
 
   undici@6.28.0: {}
+
+  undici@8.14.1: {}
 
   unicode-emoji-modifier-base@1.0.0: {}
 
