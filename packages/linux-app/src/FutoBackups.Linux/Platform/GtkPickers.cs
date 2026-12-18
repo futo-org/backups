@@ -31,7 +31,7 @@ public sealed class GtkPickers(WindowHost host, IKnownFolders known) : IPickers
         var paths = new List<string>();
         for (uint index = 0; index < folders.GetNItems(); index++)
         {
-            if (NativePath.Of(folders.GetObject(index) as Gio.File, runtime) is { } path)
+            if (GioPaths.Of(folders.GetObject(index) as Gio.File, runtime) is { } path)
             {
                 paths.Add(path);
             }
@@ -96,7 +96,7 @@ public sealed class GtkPickers(WindowHost host, IKnownFolders known) : IPickers
         }
 
         if (file is null) return null;
-        return NativePath.Of(file) ?? throw new IOException(file.GetUri());
+        return GioPaths.Of(file) ?? throw new IOException(file.GetUri());
     }
 
     private static async Task<T?> Run<T>(Func<Task<T?>> show)

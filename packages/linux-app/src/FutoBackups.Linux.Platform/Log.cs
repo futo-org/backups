@@ -12,7 +12,7 @@ public static class Log
         Record(message);
     }
 
-    internal static void Record(string message)
+    public static void Record(string message)
     {
         var line = $"{DateTimeOffset.Now:O} {DiagnosticText.SafeLine(message)}";
         lock (Gate)
@@ -22,7 +22,7 @@ public static class Log
         }
     }
 
-    internal static IReadOnlyList<string> Recent()
+    public static IReadOnlyList<string> Recent()
     {
         lock (Gate)
         {

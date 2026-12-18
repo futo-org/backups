@@ -6,11 +6,6 @@ public static partial class NativePath
 {
     private const int MostLinksFollowed = 40;
 
-    public static string? Of(Gio.File? file) => Of(file, Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR"));
-
-    public static string? Of(Gio.File? file, string? runtimeDirectory) =>
-        file?.GetPath() is { Length: > 0 } path && !InPortal(path, runtimeDirectory) ? path : null;
-
     public static IReadOnlyList<string> Folders(IEnumerable<string> paths, string? runtimeDirectory)
     {
         var folders = new List<string>();
@@ -25,8 +20,6 @@ public static partial class NativePath
         return folders;
     }
 
-    // restic matches exclusions against the paths it walks from each backed-up folder, so a path picked through a link
-    // is spelled from every folder whose real location holds it.
     public static IReadOnlyList<string> InFolders(string path, IEnumerable<string> folders)
     {
         if (Path.GetDirectoryName(path) is not { } parent || RealPath(parent) is not { } realParent) return [path];
@@ -46,7 +39,6 @@ public static partial class NativePath
         return spellings.Count > 0 ? spellings : [path];
     }
 
-    // restic archives a root that is a symbolic link as the link alone, so a link at the end of the path is followed first.
     private static string? Folder(string path, string? runtimeDirectory)
     {
         try
@@ -71,7 +63,6 @@ public static partial class NativePath
         return current;
     }
 
-    // A ".." after a linked folder climbs out of that link's target, so the tidied path is kept only when it is the same folder.
     private static string? Followed(string link, string target)
     {
         var joined = Path.TrimEndingDirectorySeparator(Path.Combine(Path.GetDirectoryName(link) ?? "/", target));
@@ -97,7 +88,7 @@ public static partial class NativePath
     private static bool ReachesPortal(string folder, string? runtimeDirectory) =>
         InPortal(folder, runtimeDirectory) || (runtimeDirectory is { Length: > 0 } runtime && RealPath(folder) is { } real && InPortal(real, RealPath(runtime) ?? runtime));
 
-    private static bool InPortal(string path, string? runtimeDirectory) =>
+    public static bool InPortal(string path, string? runtimeDirectory) =>
         runtimeDirectory is { Length: > 0 } runtime && path.StartsWith(Path.Combine(runtime, "doc") + "/", StringComparison.Ordinal);
 
     [LibraryImport("libc", EntryPoint = "realpath", StringMarshalling = StringMarshalling.Utf8)]

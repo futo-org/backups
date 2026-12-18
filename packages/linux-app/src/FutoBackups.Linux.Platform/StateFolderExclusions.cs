@@ -4,7 +4,7 @@ using FutoBackups.Linux.Platform.Mounts;
 
 namespace FutoBackups.Linux.Platform;
 
-internal static partial class StateFolderExclusions
+public static partial class StateFolderExclusions
 {
     private const int CurrentDirectory = -100;
     private const uint MountIdMask = 0x1000;
