@@ -12,7 +12,11 @@ internal static partial class PrivateStorage
     private const int DirectoryType = 0x4000;
     private const int RegularFile = 0x8000;
 
-    public static bool Exists(string path, bool directory = false)
+    public static bool Exists(string path, bool directory = false) => Exists(path, directory ? DirectoryType : RegularFile);
+
+    public static bool IsSocket(string path) => Exists(path, 0xc000);
+
+    private static bool Exists(string path, int type)
     {
         if (Statx(CurrentDirectory, path, NoFollow, BasicStats, out var status) != 0)
         {
@@ -20,8 +24,8 @@ internal static partial class PrivateStorage
             throw new IOException();
         }
 
-        if (status.Owner != NativeUser.GetEffectiveUserId() || (status.Mode & TypeMask) != (directory ? DirectoryType : RegularFile)
-            || (!directory && status.Links != 1)) throw new InvalidDataException();
+        if (status.Owner != NativeUser.GetEffectiveUserId() || (status.Mode & TypeMask) != type
+            || (type != DirectoryType && status.Links != 1)) throw new InvalidDataException();
         return true;
     }
 

@@ -77,21 +77,21 @@ internal sealed partial class OperationCommand(ITerminal terminal, CommandLine c
         if (arguments[0] == Verbs.Verify)
         {
             if (!ui.Interactive) throw CommandFailure.Input(Text.CliVerifyInteractive);
-            await operations.VerifyKeyAsync(ui.Hidden(Text.CliEnterKey));
+            await operations.VerifyKeyAsync(await ui.HiddenAsync(Text.CliEnterKey));
             return output.Result(true, Json.Verified, [Text.CliKeyVerified]);
         }
 
         if (command.Json) throw CommandFailure.Input(Text.CliKeyHidden);
         terminal.Error.WriteLine(Format(Text.CliKeyVisibleToRoot, profile.SecretsFile));
-        if (!command.Has(Verbs.Yes) && (!ui.Interactive || !ui.Agree(Text.CliShowKeyPrompt)))
+        if (!command.Has(Verbs.Yes) && (!ui.Interactive || !await ui.AgreeAsync(Text.CliShowKeyPrompt)))
         {
             throw CommandFailure.Input(Text.CliKeyHidden);
         }
 
         var key = await operations.RevealKeyAsync();
-        return new(ExitCode.Done, () =>
+        return new(ExitCode.Done, async () =>
         {
-            foreach (var line in RepositoryKeys.DisplayLines(key)) terminal.Output.WriteLine(line);
+            foreach (var line in RepositoryKeys.DisplayLines(key)) await terminal.Output.WriteLineAsync(line);
         });
     }
 }

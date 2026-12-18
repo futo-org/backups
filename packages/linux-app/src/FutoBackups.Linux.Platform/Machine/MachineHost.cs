@@ -17,7 +17,8 @@ public sealed class MachineHost : IDisposable
     private readonly Action<Task> observeTask;
     private readonly Func<IReadOnlyList<AttachedUsbDevice>> scanUsbDevices;
     private readonly MachineProbe probe;
-    private readonly SleepInhibitor inhibitor;
+    private readonly SleepInhibitor? inhibitor;
+    private readonly Logind logind;
     private readonly List<IDisposable> watches = [];
     private readonly UsbWatch usbWatch;
     private readonly CoalescedRead<MachineSnapshot> refresher;
@@ -27,7 +28,7 @@ public sealed class MachineHost : IDisposable
     private bool reportsMachineChanges;
     private bool disposed;
 
-    public MachineHost(DBusConnection system, DBusConnection session, string appId, Func<string> keepAwakeReason,
+    public MachineHost(DBusConnection system, DBusConnection? session, string appId, Func<string> keepAwakeReason,
         Func<bool> hasExternalDisplay, Action<Action> post, Action<Task> observeTask, TimeProvider clock,
         Func<IReadOnlyList<AttachedUsbDevice>>? scanUsbDevices = null, TimeSpan? callTimeout = null)
     {
@@ -36,11 +37,11 @@ public sealed class MachineHost : IDisposable
         this.post = post;
         this.observeTask = observeTask;
         this.scanUsbDevices = scanUsbDevices ?? (() => UsbDevices.Scan());
-        var logind = new Logind(system);
+        logind = new Logind(system);
         var power = new UPower(system, callTimeout);
         var network = new NetworkManager(system, callTimeout);
         probe = new MachineProbe(power, network, usbDevices: this.scanUsbDevices);
-        inhibitor = new SleepInhibitor(logind, new PowerManagement(session), new GnomeSession(session, appId));
+        inhibitor = session is null ? null : new SleepInhibitor(logind, new PowerManagement(session), new GnomeSession(session, appId));
         ComputerName = Bounded(() => new Hostname1(system).ComputerNameAsync(), Environment.MachineName);
         refresher = new CoalescedRead<MachineSnapshot>(ReadAsync, Publish);
         snapshot = ReadMachineAtStartup();
@@ -73,7 +74,9 @@ public sealed class MachineHost : IDisposable
 
     public void ExternalDisplayChanged() => Update(snapshot);
 
-    public IDisposable KeepAwake() => inhibitor.Inhibit(Text.CommonAppName, keepAwakeReason());
+    public IDisposable KeepAwake() => inhibitor is null
+        ? SleepInhibitor.InhibitSystem(logind, Text.CommonAppName, keepAwakeReason())
+        : inhibitor.Inhibit(Text.CommonAppName, keepAwakeReason());
 
     public void Dispose()
     {

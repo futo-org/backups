@@ -119,11 +119,25 @@ public sealed class ProfileTests
     [InlineData("setup --save-key-to=file --import-key-file=-")]
     [InlineData("setup --name a --name b")]
     [InlineData("setup --folder")]
-    [InlineData("setup --start-service")]
-    [InlineData("setup --run-now")]
     [InlineData("setup -b other")]
     public void RejectsConflictingAndDeferredOptions(string input) =>
         Assert.NotNull(CommandLine.Parse(input.Split(' ')).Error);
+
+    [Theory]
+    [InlineData("setup --run-now --start-service", true)]
+    [InlineData("backup add work --folder /srv --run-now", true)]
+    [InlineData("run --all --detach", true)]
+    [InlineData("status --follow --check", true)]
+    [InlineData("cancel -b work", true)]
+    [InlineData("daemon", true)]
+    [InlineData("status --detach", false)]
+    [InlineData("restore latest --target /srv --detach", false)]
+    [InlineData("run --follow", false)]
+    [InlineData("cancel --run-now", false)]
+    [InlineData("daemon --json", false)]
+    [InlineData("login --start-service", false)]
+    public void ServiceOptionsAreScopedToTheirCommands(string input, bool valid) =>
+        Assert.Equal(valid, CommandLine.Parse(input.Split(' ')).Error is null);
 
     [Fact]
     public async Task PublishingAKeyNeverReplacesAnExistingPath()

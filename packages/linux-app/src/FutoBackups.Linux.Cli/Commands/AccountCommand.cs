@@ -12,9 +12,8 @@ internal sealed class AccountCommand(AccountHost host, string version, ITerminal
     private readonly SetupTerminal ui = new(terminal, command);
     private readonly Profile profile = host.Profile;
 
-    public async Task<AccountResult> ExecuteAsync(CancellationToken cancellation)
+    public async Task<AccountResult> ExecuteAsync(CancellationToken cancellation, Func<Task>? changeSession = null)
     {
-        using var held = await ProfileLock.AcquireAsync(profile, command.Value(Verbs.Wait), host.Clock, ui.Waiting, cancellation);
         var state = ProfileState.Load(profile);
         var secrets = profile.OpenSecrets();
         var stored = secrets.Get(SecretKey.MasterKey);
@@ -48,15 +47,21 @@ internal sealed class AccountCommand(AccountHost host, string version, ITerminal
         if (setup)
         {
             plan.Validate();
-            if (state.Config?.TelemetryConsentedAt is null) ui.Consent();
+            if (state.Config?.TelemetryConsentedAt is null) await ui.ConsentAsync();
             if (state.Config?.RepositoryId is null) CheckKeyOptions();
         }
 
-        var device = command.Value(Verbs.DeviceName) ?? state.Config?.Host ?? ui.Prompt(Text.CliDeviceName, host.Device);
+        var device = command.Value(Verbs.DeviceName) ?? state.Config?.Host ?? await ui.PromptAsync(Text.CliDeviceName, host.Device);
         if (!BackupOptions.ValidDevice(device)) throw CommandFailure.Usage(Text.CliInvalidDevice);
         if (state.Config is { } existing && existing.Host != device && (signedIn || existing.RepositoryId is not null))
         {
             throw CommandFailure.Input(Text.CliDeviceFixed);
+        }
+
+        if (state.Machine is not null && changeSession is not null)
+        {
+            await changeSession();
+            return new(!logout, true, state.Name);
         }
 
         var platform = new InstancePlatform(profile, device, version, logout || host.AllowServerSelection, SynchronizationContext.Current!);
@@ -103,7 +108,7 @@ internal sealed class AccountCommand(AccountHost host, string version, ITerminal
                 key = await ui.KeyAsync(model, profile);
                 if (stored is not null && !RepositoryKeys.Matches(key, stored)) throw CommandFailure.Input(Text.CliDifferentKey);
                 config = model.Config;
-                if (name is null) (name, config) = plan.Choose(config);
+                if (name is null) (name, config) = await plan.ChooseAsync(config);
                 model.UpdateConfig(_ => plan.ExcludeKeyFile(config));
             }
 

@@ -10,15 +10,22 @@ using FutoBackups.Linux.Cli.Syntax;
 
 namespace FutoBackups.Linux.Cli.Output;
 
-internal sealed record OperationReply(int Exit, Action Write);
+internal sealed record OperationReply(int Exit, Func<Task> WriteAsync)
+{
+    public async Task<int> SendAsync()
+    {
+        await WriteAsync();
+        return Exit;
+    }
+}
 
 internal sealed class OperationOutput(ITerminal terminal, bool json)
 {
     public OperationReply Result<T>(T value, JsonTypeInfo<ResultDocument<T>> type, IEnumerable<string> lines, int exit = ExitCode.Done) =>
-        new(exit, () =>
+        new(exit, async () =>
         {
-            if (json) JsonRenderer.Result(terminal.Output, value, type);
-            else foreach (var line in lines) terminal.Output.WriteLine(Safe(line));
+            if (json) await terminal.Output.WriteLineAsync(JsonRenderer.Serialize(value, type));
+            else foreach (var line in lines) await terminal.Output.WriteLineAsync(Safe(line));
         });
 
     public OperationReply Lines(string[] lines) => Result(lines, CliJsonContext.Default.Lines, lines);

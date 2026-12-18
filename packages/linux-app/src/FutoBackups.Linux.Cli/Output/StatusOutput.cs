@@ -59,6 +59,7 @@ internal static class StatusOutput
         {
             if (command.Json) JsonRenderer.Result(terminal.Output, result, CliJsonContext.Default.Status);
             else HumanRenderer.Status(terminal.Output, result);
+            return Task.CompletedTask;
         });
     }
 }

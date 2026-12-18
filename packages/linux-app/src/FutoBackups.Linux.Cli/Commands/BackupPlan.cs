@@ -21,18 +21,18 @@ internal sealed class BackupPlan(CommandLine command, Profile profile, TimeProvi
         }
     }
 
-    public (string Name, AppConfig Config) Choose(AppConfig config, string? adding = null)
+    public async Task<(string Name, AppConfig Config)> ChooseAsync(AppConfig config, string? adding = null)
     {
-        var name = adding ?? command.Value(Verbs.Name) ?? ui.Prompt(Text.CliBackupName, BackupOptions.DefaultName);
+        var name = adding ?? command.Value(Verbs.Name) ?? await ui.PromptAsync(Text.CliBackupName, BackupOptions.DefaultName);
         if (!BackupOptions.ValidName(name)) throw CommandFailure.Usage(Text.CliInvalidName);
         var folders = command.Has(Verbs.Folder) ? Folders(command.Values(Verbs.Folder))
-            : adding is null ? Folders([ui.Prompt(Text.CliBackupFolder, BackupOptions.DefaultFolder)]) : [];
+            : adding is null ? Folders([await ui.PromptAsync(Text.CliBackupFolder, BackupOptions.DefaultFolder)]) : [];
         var excludes = Excludes(folders);
         var adopting = adding is not null && command.Has(Verbs.Existing);
         var defaultSchedule = adopting ? Verbs.Manual : BackupOptions.Daily(config.Schedule);
         var defaultRetention = adopting ? BackupOptions.FormatRetention(SnapshotRetention.KeepAll) : BackupOptions.DefaultRetention;
-        var schedule = ParseSchedule(command.Value(Verbs.ScheduleOption) ?? ui.Prompt(Text.CliBackupSchedule, defaultSchedule));
-        var retention = ParseRetention(command.Value(Verbs.Retention) ?? ui.Prompt(Text.CliBackupRetention, defaultRetention));
+        var schedule = ParseSchedule(command.Value(Verbs.ScheduleOption) ?? await ui.PromptAsync(Text.CliBackupSchedule, defaultSchedule));
+        var retention = ParseRetention(command.Value(Verbs.Retention) ?? await ui.PromptAsync(Text.CliBackupRetention, defaultRetention));
         return (name, config with { Folders = folders, Excludes = excludes, Schedule = schedule, Retention = retention.Retention() });
     }
 

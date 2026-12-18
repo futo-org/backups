@@ -17,7 +17,6 @@ internal sealed class OperationHost(AccountHost host, string version, ITerminal 
     {
         var profile = host.Profile;
         var ui = new SetupTerminal(terminal, command);
-        using var held = await ProfileLock.AcquireAsync(profile, command.Value(Verbs.Wait), host.Clock, ui.Waiting, cancellation);
         var state = ProfileState.Load(profile);
         if (state.Machine is not { } machine)
         {
@@ -26,8 +25,7 @@ internal sealed class OperationHost(AccountHost host, string version, ITerminal 
 
         var list = command.Verb == Verbs.Backups || command.Verb == Verbs.BackupField && command.Arguments is [Verbs.BackupList];
         var add = command.Verb == Verbs.BackupField && command.Arguments is [Verbs.Add, _];
-        var machineChange = command.Verb == Verbs.Settings && command.Arguments is
-            [Verbs.Throttle or Verbs.UploadConnections or Verbs.ReadConcurrency, _];
+        var machineChange = ChangesMachine;
         var name = command.Value(Verbs.Backup);
         if (name is null && (machineChange || command.Verb == Verbs.Key)) name = state.Name;
         if (status is null && !list && !add && !command.Has(Verbs.All)) name = state.Select(name).Name;
@@ -38,17 +36,8 @@ internal sealed class OperationHost(AccountHost host, string version, ITerminal 
             name = state.Select(name).Name;
         }
 
-        if (machine.ServerUrl != AppConfig.ProductionServerUrl && !host.AllowServerSelection) throw CommandFailure.Usage(Text.CliServerDisabled);
-        var secrets = profile.OpenSecrets();
-        var token = secrets.Get(SecretKey.AccessToken);
-        var key = secrets.Get(SecretKey.MasterKey);
-        if ((token is not null && string.IsNullOrWhiteSpace(token)) || secrets.Get(SecretKey.PendingKeyRotation) is not null ||
-            key is not null && !RepositoryKeys.IsValidMasterKey(key)) throw new InvalidDataException();
-
-        var platform = new InstancePlatform(profile, machine.Host, version, host.AllowServerSelection, SynchronizationContext.Current!);
-        var services = host.Build(profile, platform, secrets);
-        if (services.Engine is null && !list && status is null) throw CommandFailure.Failed(Text.CliMissingHelpers);
-        var named = new NamedBackups(profile, state, platform, secrets, services);
+        var (named, platform, hasEngine) = Open(host, version, state);
+        if (!hasEngine && !list && status is null) throw CommandFailure.Failed(Text.CliMissingHelpers);
         if (add)
         {
             var plan = new BackupPlan(command, profile, host.Clock, ui);
@@ -57,7 +46,7 @@ internal sealed class OperationHost(AccountHost host, string version, ITerminal 
             {
                 Schedule = ServerDefaults.SpreadSchedule(host.Random),
             };
-            (name, var config) = plan.Choose(machine.Overlay(defaults), command.Arguments[1]);
+            (name, var config) = await plan.ChooseAsync(machine.Overlay(defaults), command.Arguments[1]);
             var added = await named.AddAsync(name, command.Value(Verbs.Existing), config, plan.Excludes, cancellation);
             if (!command.Has(Verbs.RunNow))
             {
@@ -73,24 +62,58 @@ internal sealed class OperationHost(AccountHost host, string version, ITerminal 
         {
             if (command.Has(Verbs.All)) return await RunAllAsync(named, instances, cancellation);
             var instance = instances.Single(item => item.Name == name);
-            var operations = named.Operations(instance);
-            var request = new OperationCommand(terminal, command, profile, host.Clock);
-            var reply = add ? output.Completed(await operations.RunAsync(output.Progress, cancellation))
-                : await request.ExecuteAsync(operations, cancellation);
-            await instance.FlushAsync();
-            if (machineChange && MachineSettings.From(instance.Config) != machine) await named.SyncMachineAsync(instance, instances);
-            return reply;
+            return await ExecuteOneAsync(named, instance, instances, cancellation, add);
         }, cancellation);
     }
 
-    private OperationReply List(IReadOnlyList<AppModelInstance> instances)
+    public static (NamedBackups Named, InstancePlatform Platform, bool HasEngine) Open(
+        AccountHost host, string version, ProfileState state, Platform.MachineHost? system = null)
+    {
+        var machine = state.Machine ?? throw new InvalidDataException();
+        var profile = host.Profile;
+        if (machine.ServerUrl != AppConfig.ProductionServerUrl && !host.AllowServerSelection) throw CommandFailure.Usage(Text.CliServerDisabled);
+        var secrets = profile.OpenSecrets();
+        var token = secrets.Get(SecretKey.AccessToken);
+        var key = secrets.Get(SecretKey.MasterKey);
+        if ((token is not null && string.IsNullOrWhiteSpace(token)) || secrets.Get(SecretKey.PendingKeyRotation) is not null ||
+            key is not null && !RepositoryKeys.IsValidMasterKey(key)) throw new InvalidDataException();
+
+        var platform = new InstancePlatform(profile, machine.Host, version, host.AllowServerSelection, SynchronizationContext.Current!);
+        if (system is not null)
+        {
+            platform.ReadMachine = system.Machine;
+            platform.InhibitSleep = system.KeepAwake;
+        }
+
+        var services = host.Build(profile, platform, secrets);
+        return (new NamedBackups(profile, state, platform, secrets, services), platform, services.Engine is not null);
+    }
+
+    public async Task<OperationReply> ExecuteOneAsync(NamedBackups named, AppModelInstance instance,
+        IReadOnlyList<AppModelInstance> instances, CancellationToken cancellation, bool add = false)
+    {
+        var machine = MachineSettings.From(instance.Config);
+        var operations = named.Operations(instance);
+        var request = new OperationCommand(terminal, command, host.Profile, host.Clock);
+        var reply = add ? output.Completed(await operations.RunAsync(output.Progress, cancellation))
+            : await request.ExecuteAsync(operations, cancellation);
+        await instance.FlushAsync();
+        if (ChangesMachine && MachineSettings.From(instance.Config) != machine) await named.SyncMachineAsync(instance, instances);
+        return reply;
+    }
+
+    public bool ChangesMachine => command.Verb == Verbs.Settings && command.Arguments is
+        [Verbs.Throttle or Verbs.UploadConnections or Verbs.ReadConcurrency, _];
+
+    public OperationReply List(IReadOnlyList<AppModelInstance> instances)
     {
         var views = instances.Select(item => BackupView.From(item.Name, item.Config)).ToArray();
         return output.Result(views, CliJsonContext.Default.Backups, views.Select(view => Format(Text.CliBackupDescription,
             view.Name, view.RepositoryId, view.Paused ? Format(Text.CliSchedulePaused, view.Schedule) : view.Schedule)));
     }
 
-    private async Task<OperationReply> RunAllAsync(NamedBackups named, IReadOnlyList<AppModelInstance> instances, CancellationToken cancellation)
+    public async Task<OperationReply> RunAllAsync(NamedBackups named, IReadOnlyList<AppModelInstance> instances, CancellationToken cancellation,
+        Action<AppModelInstance>? starting = null)
     {
         var results = new List<NamedRun>();
         var lines = new List<string>();
@@ -100,6 +123,7 @@ internal sealed class OperationHost(AccountHost host, string version, ITerminal 
             try
             {
                 cancellation.ThrowIfCancellationRequested();
+                starting?.Invoke(instance);
                 var completed = await named.Operations(instance).RunAsync(progress => output.Progress(progress, instance.Name), cancellation);
                 await instance.FlushAsync();
                 var view = RunView.From(completed.Run);

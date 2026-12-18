@@ -1,6 +1,7 @@
 using System.Text;
 
 using FutoBackups.Core.State;
+using FutoBackups.Linux.Cli.Ipc;
 
 namespace FutoBackups.Linux.Cli.Output;
 
@@ -9,9 +10,7 @@ internal interface ITerminal
     TextWriter Output { get; }
     TextWriter Error { get; }
     bool Interactive { get; }
-    string? ReadLine();
-    string? ReadHidden();
-    string ReadKeyInput();
+    Task<string?> ReadAsync(InputKind kind);
 }
 
 internal sealed class ConsoleTerminal(CancellationToken cancellation) : ITerminal
@@ -19,13 +18,12 @@ internal sealed class ConsoleTerminal(CancellationToken cancellation) : ITermina
     public TextWriter Output => Console.Out;
     public TextWriter Error => Console.Error;
     public bool Interactive => !Console.IsInputRedirected && !Console.IsErrorRedirected;
-    public string? ReadLine() => Read(Console.ReadLine);
-
-    public string ReadKeyInput() => Console.IsInputRedirected ? Read(() => KeyInput.Read(Console.In)) : ReadHidden() ?? string.Empty;
-
-    public string? ReadHidden() => Read(HiddenLine);
-
-    private T Read<T>(Func<T> read) => Task.Run(read, cancellation).WaitAsync(cancellation).GetAwaiter().GetResult();
+    public Task<string?> ReadAsync(InputKind kind) => Task.Run(() => kind switch
+    {
+        InputKind.Hidden => HiddenLine(),
+        InputKind.StandardInput => Console.IsInputRedirected ? KeyInput.Read(Console.In) : HiddenLine(),
+        _ => Console.ReadLine(),
+    }, cancellation).WaitAsync(cancellation);
 
     private string? HiddenLine()
     {

@@ -5,6 +5,7 @@ using FutoBackups.Core.Models;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Cli.Host;
+using FutoBackups.Linux.Cli.Ipc;
 using FutoBackups.Linux.Cli.Output;
 using FutoBackups.Linux.Cli.Syntax;
 
@@ -28,21 +29,21 @@ internal sealed class SetupTerminal(ITerminal terminal, CommandLine command)
         }
     }
 
-    public void Consent()
+    public async Task ConsentAsync()
     {
         if (command.Has(Verbs.AcceptTelemetry)) return;
         if (!Interactive) throw CommandFailure.Input(Text.CliTelemetryRequired);
         terminal.Error.WriteLine(Text.FlowTelemetryTitle);
         terminal.Error.WriteLine(Text.FlowTelemetryCollects);
         terminal.Error.WriteLine(Text.FlowTelemetryNever);
-        if (!Agree(Text.CliAgreeTelemetry)) throw CommandFailure.Input(Text.CliTelemetryRequired);
+        if (!await AgreeAsync(Text.CliAgreeTelemetry)) throw CommandFailure.Input(Text.CliTelemetryRequired);
     }
 
-    public string Prompt(string prompt, string fallback)
+    public async Task<string> PromptAsync(string prompt, string fallback)
     {
         if (!Interactive) return fallback;
         terminal.Error.Write(Format(prompt, fallback));
-        var answer = terminal.ReadLine()?.Trim() ?? throw CommandFailure.Input(Text.CliInputEnded);
+        var answer = (await terminal.ReadAsync(InputKind.Line))?.Trim() ?? throw CommandFailure.Input(Text.CliInputEnded);
         return answer.Length == 0 ? fallback : answer;
     }
 
@@ -55,7 +56,7 @@ internal sealed class SetupTerminal(ITerminal terminal, CommandLine command)
     {
         if (command.Value(Verbs.ImportKey) is { } path)
         {
-            if (path == Verbs.StandardInput) return Normalize(terminal.ReadKeyInput());
+            if (path == Verbs.StandardInput) return Normalize(await terminal.ReadAsync(InputKind.StandardInput) ?? throw CommandFailure.Input(Text.CliInputEnded));
             using var file = File.OpenText(path);
             return Normalize(KeyInput.Read(file));
         }
@@ -63,11 +64,11 @@ internal sealed class SetupTerminal(ITerminal terminal, CommandLine command)
         if (command.Has(Verbs.SaveKey)) return await ReadKeyAsync(model);
 
         if (!Interactive) throw CommandFailure.Input(Text.CliKeyFlagRequired);
-        if (!model.HasMasterKey && Agree(Text.CliHasKey))
+        if (!model.HasMasterKey && await AgreeAsync(Text.CliHasKey))
         {
             while (true)
             {
-                if (RepositoryKeys.NormalizedMasterKey(Hidden(Text.CliEnterKey)) is { } imported) return imported;
+                if (RepositoryKeys.NormalizedMasterKey(await HiddenAsync(Text.CliEnterKey)) is { } imported) return imported;
                 terminal.Error.WriteLine(Text.ErrorInvalidRecoveryKey);
             }
         }
@@ -78,7 +79,7 @@ internal sealed class SetupTerminal(ITerminal terminal, CommandLine command)
         foreach (var line in RepositoryKeys.DisplayLines(key)) terminal.Error.WriteLine(line);
         while (true)
         {
-            var entered = Hidden(Text.CliConfirmKey);
+            var entered = await HiddenAsync(Text.CliConfirmKey);
             if (RepositoryKeys.Matches(entered, key)) return entered;
             terminal.Error.WriteLine(Text.CliKeyMismatch);
         }
@@ -102,18 +103,19 @@ internal sealed class SetupTerminal(ITerminal terminal, CommandLine command)
     private static string Normalize(string value) =>
         RepositoryKeys.NormalizedMasterKey(value) ?? throw CommandFailure.Input(Text.ErrorInvalidRecoveryKey);
 
-    public bool Agree(string prompt)
+    public async Task<bool> AgreeAsync(string prompt, bool defaultYes = false)
     {
         terminal.Error.Write(prompt);
-        var answer = terminal.ReadLine()?.Trim() ?? throw CommandFailure.Input(Text.CliInputEnded);
+        var answer = (await terminal.ReadAsync(InputKind.Line))?.Trim() ?? throw CommandFailure.Input(Text.CliInputEnded);
+        if (answer.Length == 0) return defaultYes;
         return string.Equals(answer, Text.CliYesShort, StringComparison.OrdinalIgnoreCase)
             || string.Equals(answer, Text.CliYesLong, StringComparison.OrdinalIgnoreCase);
     }
 
-    public string Hidden(string prompt)
+    public async Task<string> HiddenAsync(string prompt)
     {
         terminal.Error.Write(prompt);
-        return terminal.ReadHidden() ?? throw CommandFailure.Input(Text.CliInputEnded);
+        return await terminal.ReadAsync(InputKind.Hidden) ?? throw CommandFailure.Input(Text.CliInputEnded);
     }
 
     private static string Format(string message, params object[] values) => string.Format(CultureInfo.CurrentCulture, message, values);

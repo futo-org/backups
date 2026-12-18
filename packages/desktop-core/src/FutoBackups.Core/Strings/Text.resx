@@ -122,6 +122,9 @@
   <data name="CliNonInteractiveHelp" xml:space="preserve"><value>Run without prompting for input.</value><comment>Linux</comment></data>
   <data name="CliYesHelp" xml:space="preserve"><value>Accept informational confirmations.</value><comment>Linux</comment></data>
   <data name="CliBackupHelp" xml:space="preserve"><value>Select a backup by name.</value><comment>Linux</comment></data>
+  <data name="CliControlWaiting" xml:space="preserve"><value>Waiting for another command to finish…</value><comment>Linux</comment></data>
+  <data name="CliControlBusy" xml:space="preserve"><value>Another command is using the backup service. Try again later.</value><comment>Linux</comment></data>
+  <data name="CliServiceIncompatible" xml:space="preserve"><value>The running backup service doesn't support this command. After an upgrade it restarts when idle.</value><comment>Linux</comment></data>
   <data name="CliWaitHelp" xml:space="preserve"><value>Set how long to wait for a lock, in seconds.</value><comment>Linux</comment></data>
   <data name="CliEndFlagsHelp" xml:space="preserve"><value>Stop reading options.</value><comment>Linux</comment></data>
   <data name="CliStatusSetUp" xml:space="preserve"><value>FUTO Backups is set up on this machine.</value><comment>Linux</comment></data>
@@ -1024,7 +1027,7 @@
   <data name="CliSupportLine" xml:space="preserve"><value>Backups left in support mode  {0}</value><comment>Linux</comment></data>
   <data name="CliSupportShareLine" xml:space="preserve"><value>Share with FUTO  {0}</value><comment>Linux</comment></data>
   <data name="CliSupportPathsLine" xml:space="preserve"><value>Include paths  {0}</value><comment>Linux</comment></data>
-  <data name="CliRunHelp" xml:space="preserve"><value>Back up now. Press Ctrl+C to cancel.</value><comment>Linux</comment></data>
+  <data name="CliRunHelp" xml:space="preserve"><value>Back up now. Ctrl+C detaches a service job or cancels a local run.</value><comment>Linux</comment></data>
   <data name="CliHistoryHelp" xml:space="preserve"><value>Show recent runs. Use --limit N to list up to 200.</value><comment>Linux</comment></data>
   <data name="CliSnapshotsHelp" xml:space="preserve"><value>List snapshots with their IDs and folders.</value><comment>Linux</comment></data>
   <data name="CliListHelp" xml:space="preserve"><value>Use ls SNAPSHOT [PATH] to list files or the top-level backup folders.</value><comment>Linux</comment></data>
@@ -1053,8 +1056,23 @@
   <data name="CliRunNamed" xml:space="preserve"><value>{0}  {1}</value><comment>Linux</comment></data>
   <data name="CliAddOptions" xml:space="preserve"><value>Use --folder PATH or --existing ID to choose what to back up.</value><comment>Linux</comment></data>
   <data name="CliRunAllHelp" xml:space="preserve"><value>Run all backups in name order.</value><comment>Linux</comment></data>
-  <data name="CliRunNowHelp" xml:space="preserve"><value>Run the backup immediately after adding it.</value><comment>Linux</comment></data>
+  <data name="CliRunNowHelp" xml:space="preserve"><value>Run a backup immediately after setup or after adding it.</value><comment>Linux</comment></data>
   <data name="CliLastBackupTime" xml:space="preserve"><value>  Last backup {0} ({1})</value><comment>Linux</comment></data>
   <data name="CliNextBackupTime" xml:space="preserve"><value>  Next backup {0}</value><comment>Linux</comment></data>
   <data name="CliBackupOverdue" xml:space="preserve"><value>  Backup overdue since {0}</value><comment>Linux</comment></data>
+  <data name="CliDaemonHelp" xml:space="preserve"><value>Run the background service and schedule backups.</value><comment>Linux</comment></data>
+  <data name="CliFollowHelp" xml:space="preserve"><value>Keep showing status while the service is running.</value><comment>Linux</comment></data>
+  <data name="CliDetachHelp" xml:space="preserve"><value>Queue the backup in the service and return immediately.</value><comment>Linux</comment></data>
+  <data name="CliCancelHelp" xml:space="preserve"><value>Cancel the selected backup or restore in the service.</value><comment>Linux</comment></data>
+  <data name="CliStartServiceHelp" xml:space="preserve"><value>Enable and start the background service after setup.</value><comment>Linux</comment></data>
+  <data name="CliServiceRequired" xml:space="preserve"><value>This command needs the background service. Start it and try again.</value><comment>Linux</comment></data>
+  <data name="CliNoActiveJob" xml:space="preserve"><value>No job is running for the selected backup.</value><comment>Linux</comment></data>
+  <data name="CliJobQueued" xml:space="preserve"><value>The service has accepted the backup.</value><comment>Linux</comment></data>
+  <data name="CliJobCancelled" xml:space="preserve"><value>The service received the cancellation request.</value><comment>Linux</comment></data>
+  <data name="CliBackupContinues" xml:space="preserve"><value>The job continues in the service. Use status to check it.</value><comment>Linux</comment></data>
+  <data name="CliEnableServicePrompt" xml:space="preserve"><value>Enable and start the background service now? [Y/n] </value><comment>Linux</comment></data>
+  <data name="CliFirstRunPrompt" xml:space="preserve"><value>Run the first backup now? [Y/n] </value><comment>Linux</comment></data>
+  <data name="CliEnableFailed" xml:space="preserve"><value>Setup finished, but the background service could not be enabled. Check the systemd unit and try again.</value><comment>Linux</comment></data>
+  <data name="CliServiceClosing" xml:space="preserve"><value>The service is restarting after an upgrade.</value><comment>Linux</comment></data>
+  <data name="CliServiceChanging" xml:space="preserve"><value>The backup settings are being reloaded. Try again shortly.</value><comment>Linux</comment></data>
 </root>

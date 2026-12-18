@@ -1,6 +1,7 @@
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Cli.Host;
+using FutoBackups.Linux.Cli.Ipc;
 using FutoBackups.Linux.Cli.Output;
 using FutoBackups.Linux.Cli.Syntax;
 
@@ -37,11 +38,11 @@ internal sealed class ReconnectCommand(AccountHost host, ITerminal terminal, Com
                 }
 
                 terminal.Error.WriteLine(occupied);
-                if (command.Has(Verbs.SaveKey) || !ReconnectRequested())
+                if (command.Has(Verbs.SaveKey) || !await ReconnectRequestedAsync())
                 {
                     model.Logout();
                     terminal.Error.Write(Text.CliOtherDevice);
-                    var deviceName = terminal.ReadLine()?.Trim();
+                    var deviceName = (await terminal.ReadAsync(InputKind.Line))?.Trim();
                     if (deviceName is null || !BackupOptions.ValidDevice(deviceName) ||
                         string.Equals(deviceName, model.Config.Host, StringComparison.OrdinalIgnoreCase))
                     {
@@ -59,7 +60,7 @@ internal sealed class ReconnectCommand(AccountHost host, ITerminal terminal, Com
             else
             {
                 if (!ui.Interactive) throw CommandFailure.Input(Text.CliKeyFlagRequired);
-                key = RepositoryKeys.NormalizedMasterKey(ui.Hidden(Text.CliReconnectKey))
+                key = RepositoryKeys.NormalizedMasterKey(await ui.HiddenAsync(Text.CliReconnectKey))
                     ?? throw CommandFailure.Input(Text.ErrorInvalidRecoveryKey);
             }
 
@@ -83,10 +84,10 @@ internal sealed class ReconnectCommand(AccountHost host, ITerminal terminal, Com
         return new(true, true, backups[0].Name, ignored, [.. backups.Select(item => item.Name)]);
     }
 
-    private bool ReconnectRequested()
+    private async Task<bool> ReconnectRequestedAsync()
     {
         terminal.Error.Write(Text.CliReconnectQuestion);
-        var answer = terminal.ReadLine()?.Trim() ?? throw CommandFailure.Input(Text.CliInputEnded);
+        var answer = (await terminal.ReadAsync(InputKind.Line))?.Trim() ?? throw CommandFailure.Input(Text.CliInputEnded);
         return answer.Length == 0 || string.Equals(answer, Text.CliYesShort, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(answer, Text.CliYesLong, StringComparison.OrdinalIgnoreCase);
     }
