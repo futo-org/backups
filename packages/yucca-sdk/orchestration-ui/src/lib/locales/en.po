@@ -895,8 +895,12 @@ msgstr "Can't reach where this backup is stored"
 #~ msgstr "Can't read repository."
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
-msgid "Can't update Immich to v3.4.0 yet, or not using Immich?"
-msgstr "Can't update Immich to v3.4.0 yet, or not using Immich?"
+#~ msgid "Can't update Immich to v3.4.0 yet, or not using Immich?"
+#~ msgstr "Can't update Immich to v3.4.0 yet, or not using Immich?"
+
+#: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
+msgid "Can't update Immich to v4 yet, or not using Immich?"
+msgstr "Can't update Immich to v4 yet, or not using Immich?"
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
@@ -4404,8 +4408,16 @@ msgid "Until"
 msgstr "Until"
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
-msgid "Update Immich to v3.4.0"
-msgstr "Update Immich to v3.4.0"
+#~ msgid "Update Immich to v3.4.0"
+#~ msgstr "Update Immich to v3.4.0"
+
+#: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
+#~ msgid "Update Immich to v3.4.0 or later"
+#~ msgstr "Update Immich to v3.4.0 or later"
+
+#: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
+msgid "Update Immich to v4 or later"
+msgstr "Update Immich to v4 or later"
 
 #: src/lib/components/settings/SettingsBandwidth.svelte
 msgid "Upload connections"
