@@ -148,21 +148,24 @@ export class BackendService {
 
   async deleteBackend(
     id: string,
-    { deleteData, detachSchedules }: BackendDeleteRequestDto,
+    { deleteData, detachSchedules, detachImmichIntegration }: BackendDeleteRequestDto,
     session?: Session,
   ): Promise<void> {
-    const { backend, repositories, references } = await this.collectReferences(id);
+    const { backend, repositories, references, integration } = await this.collectReferences(id);
 
     if (backend instanceof YuccaBackend && session?.apiKeyId) {
       throw new ForbiddenException('Sign in to FUTO Backups to unlink the account; an API key cannot');
     }
 
-    if (references.immichIntegration) {
+    if (references.immichIntegration && !detachImmichIntegration) {
       throw new ConflictException('The Immich integration backs up to this backend; move it to another backend first');
     }
 
-    if (references.schedules.length > 0 && !detachSchedules) {
-      const names = references.schedules.map(({ name }) => `"${name}"`).join(', ');
+    const immichScheduleId = references.immichIntegration ? integration?.scheduleId : undefined;
+    const otherSchedules = references.schedules.filter((schedule) => schedule.id !== immichScheduleId);
+
+    if (otherSchedules.length > 0 && !detachSchedules) {
+      const names = otherSchedules.map(({ name }) => `"${name}"`).join(', ');
       throw new ConflictException(`Backend is used by backup schedules ${names}; detach them first`);
     }
 
@@ -174,8 +177,13 @@ export class BackendService {
       throw new ConflictException('A restore from this backend is in progress; wait for it to finish');
     }
 
+    if (immichScheduleId) {
+      await this.integrationImmich.delete();
+      await this.scheduleService.removeSchedule(immichScheduleId);
+    }
+
     const repositoryIds = new Set(repositories.map((repository) => repository.id));
-    for (const { id: scheduleId } of references.schedules) {
+    for (const { id: scheduleId } of otherSchedules) {
       const schedule = await this.schedules.get(scheduleId);
       if (!schedule) {
         continue;
@@ -201,7 +209,8 @@ export class BackendService {
     this.telemetry.submitStructuredLog('Deleted backend', {
       backendId: id,
       repositories: repositories.length,
-      detachedSchedules: references.schedules.length,
+      detachedSchedules: otherSchedules.length,
+      detachedImmichIntegration: immichScheduleId !== undefined,
       deleteData,
     });
 
@@ -231,6 +240,6 @@ export class BackendService {
       canDeleteData: result.backend.isDeleteCapable(),
     };
 
-    return { backend: result.backend, repositories, references };
+    return { backend: result.backend, repositories, references, integration };
   }
 }

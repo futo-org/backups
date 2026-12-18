@@ -1,5 +1,6 @@
 <script lang="ts">
   import { modalIcon } from "$lib/host";
+  import { openUrl } from "$lib/utils/url";
   import Suspense from "$lib/components/util/Suspense.svelte";
   import type { BackendDto } from "$lib/fetch-client";
   import {
@@ -29,6 +30,7 @@
   const { backend, onClose }: Props = $props();
 
   let deleteData = $state(false);
+  let deleteBackups = $state(false);
 
   const query = useBackendReferences(() => backend.id);
   const mutation = useDeleteBackend();
@@ -37,7 +39,14 @@
   const isAccount = $derived(backend.type === "yucca");
   const references = $derived(query.data);
   const blocked = $derived(
-    !query.isSuccess || !references || references.immichIntegration,
+    !query.isSuccess ||
+      !references ||
+      (references.immichIntegration && !isAccount),
+  );
+  const connectionsUrl = $derived(
+    isAccount && backend.webUrl
+      ? new URL("/dashboard/connections", backend.webUrl).href
+      : undefined,
   );
 
   const onDelete = () =>
@@ -47,9 +56,17 @@
         dto: {
           deleteData,
           detachSchedules: (references?.schedules.length ?? 0) > 0,
+          detachImmichIntegration: references?.immichIntegration ?? false,
         },
       },
-      { onSuccess: () => onClose(true) },
+      {
+        onSuccess: () => {
+          if (deleteBackups && connectionsUrl) {
+            openUrl(connectionsUrl, "_blank");
+          }
+          onClose(true);
+        },
+      },
     );
 
   const names = (items: { name: string }[]) =>
@@ -66,7 +83,7 @@
     <Suspense {query}>
       {#snippet children(references)}
         <Stack gap={4}>
-          {#if references.immichIntegration}
+          {#if references.immichIntegration && !isAccount}
             <Alert color="warning">
               <Text>
                 {$t`Your Immich backup is stored here. Move it to another storage backend in the Immich backup settings first.`}
@@ -97,7 +114,13 @@
               </Text>
             {/if}
 
-            {#if references.schedules.length > 0}
+            {#if references.immichIntegration}
+              <Alert color="warning">
+                <Text>
+                  {$t`Immich stops backing up to FUTO Backups and its backup schedule is removed. Turn on backups in Immich again to resume.`}
+                </Text>
+              </Alert>
+            {:else if references.schedules.length > 0}
               <Alert color="warning">
                 <Text>
                   {$t({
@@ -105,6 +128,23 @@
                       "These backups will also be taken out of the schedules that use them: {schedules}.",
                     values: { schedules: names(references.schedules) },
                   })}
+                </Text>
+              </Alert>
+            {/if}
+
+            {#if connectionsUrl && references.repositories.length > 0}
+              <Field
+                label={$t`Also delete the backups`}
+                description={$t`Off by default. FUTO Backups opens in a new tab, where you confirm deleting this server and its backups.`}
+              >
+                <Switch bind:checked={deleteBackups} />
+              </Field>
+            {/if}
+
+            {#if deleteBackups}
+              <Alert color="danger">
+                <Text>
+                  {$t`On the page that opens, choose Delete connection, then delete it with its backups. This cannot be undone.`}
                 </Text>
               </Alert>
             {/if}
@@ -193,7 +233,9 @@
         disabled={blocked || mutation.isPending}
         onclick={onDelete}
       >
-        {#if isAccount}
+        {#if isAccount && deleteBackups}
+          {$t`Unlink and delete`}
+        {:else if isAccount}
           {$t`Unlink account`}
         {:else if deleteData}
           {$t`Delete storage and data`}

@@ -66,6 +66,10 @@ const BackendDeleteRequestSchema = z
       .boolean()
       .default(false)
       .describe('Remove the backend repositories from the backup schedules that include them'),
+    detachImmichIntegration: z
+      .boolean()
+      .default(false)
+      .describe('Turn off the Immich integration and remove its schedule when it backs up to this backend'),
   })
   .meta({ id: 'BackendDeleteRequestDto' });
 
