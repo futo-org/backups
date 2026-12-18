@@ -307,6 +307,14 @@ final class AppModel {
     config.recoveryKeyChangeBlocker(signedIn: hasSession)
   }
 
+  var destinationAwaitingOldKey: Destination? {
+    config.destinationAwaitingOldKey(signedIn: hasSession)
+  }
+
+  private var keepsAnotherBackup: Bool {
+    config.keepsBackup(besides: setupDestination ?? .futo)
+  }
+
   private var pendingSetupDestination: Destination? {
     let needsRepository = { (destination: Destination) in
       self.config.wants(destination, signedIn: self.hasSession) && self.config.repositoryId(for: destination) == nil
@@ -616,7 +624,7 @@ final class AppModel {
     case .finished(.unlocked):
       await continueRepository(repository)
       return nil
-    case .finished where isAddingDestination:
+    case .finished where keepsAnotherBackup:
       return Self.differentRecoveryKeyText
     case .finished:
       showRecoveryKeyStep(.repositoryKey(repository, among: repositories, storedKeyFailed: true))
@@ -625,7 +633,10 @@ final class AppModel {
   }
 
   func enterRepositoryKey(_ input: String, for repository: RemoteRepository) async -> String? {
-    guard RepositoryKeys.normalizedMasterKey(input) != nil else { return "That is not a valid recovery key." }
+    guard let entered = RepositoryKeys.normalizedMasterKey(input) else { return "That is not a valid recovery key." }
+    if keepsAnotherBackup, let stored = (try? await engine?.storedMasterKey()) ?? nil, stored != entered {
+      return Self.differentRecoveryKeyText
+    }
     switch await unlockRepository(repository.id, with: .entered(input), in: setupDestination ?? .futo) {
     case .superseded: return nil
     case .failed(let message): return message
@@ -662,7 +673,7 @@ final class AppModel {
   func startNewBackup(withKey input: String) async -> String? {
     onboardingGeneration += 1
     let generation = onboardingGeneration
-    guard config.destinationsWithRepositories.isEmpty else { return "This Mac already has a backup." }
+    guard !keepsAnotherBackup else { return "This Mac already has a backup." }
     guard let engine else { return missingHelperText ?? "Setup incomplete" }
     await stopStoredKeyChecks()
     guard generation == onboardingGeneration, hasDestination else { return nil }
@@ -848,6 +859,53 @@ final class AppModel {
     case .s3: config.stopS3Storage()
     }
     saveConfig()
+  }
+
+  func chooseAnotherStorage() {
+    loginGeneration += 1
+    loginTask?.cancel()
+    loginTask = nil
+    login = .idle
+    onboardingGeneration += 1
+    holdRecoveryKey(nil)
+    setupDestination = nil
+    config.stopS3Storage()
+    saveConfig()
+    stopWorkFor(.s3)
+  }
+
+  func enterOldKey(_ input: String) async -> String? {
+    guard let destination = destinationAwaitingOldKey else { return nil }
+    guard let engine else { return missingHelperText ?? "Setup incomplete" }
+    guard RepositoryKeys.normalizedMasterKey(input) != nil else { return "That is not a valid recovery key." }
+    guard operationTask == nil, activity == nil else { return "Another operation is running" }
+    let configSnapshot = config
+    let generation = sessionGeneration
+    activity = .changingRecoveryKey
+    let change = Task { try await engine.replaceOldKey(input, config: configSnapshot, destination: destination) }
+    operationDestinations = [destination]
+    operationTask = Task { _ = await change.result }
+    let result = await change.result
+    finishOperation()
+    switch result {
+    case .success:
+      guard generation == sessionGeneration, destinationAwaitingOldKey == destination else { return nil }
+      config.clearOldKey(for: destination)
+      saveConfig()
+      recomputeNextRun()
+      Task { await refreshSnapshots(in: destination) }
+      return nil
+    case .failure(let error):
+      return keyChangeMessage(for: error)
+    }
+  }
+
+  func cancelOldKey() {
+    switch destinationAwaitingOldKey {
+    case .futo: stopFuto()
+    case .s3: stopS3Storage()
+    case nil: break
+    }
   }
 
   func cancelLogin() {
@@ -1284,7 +1342,7 @@ final class AppModel {
     case .s3: stopWorkFor(.s3)
     }
     failureNotifier.endStreak(for: destination)
-    backupDeletion = .idle
+    backupDeletion = .deleted
   }
 
   func cancelBackupDeletion() {
@@ -1569,6 +1627,7 @@ final class AppModel {
     guard canChangeRecoveryKey else { return .failure(RecoveryKeyChangeFailure("Another operation is running")) }
     let configSnapshot = config
     let generation = sessionGeneration
+    let previousKey = (try? await engine.storedMasterKey()) ?? nil
     activity = .changingRecoveryKey
     // Unstructured so Cancel or logout never interrupts a half-applied key change.
     let change = Task { try await engine.changeMasterKey(to: newKey, config: configSnapshot) }
@@ -1581,6 +1640,9 @@ final class AppModel {
       if generation == sessionGeneration {
         hasMasterKey = true
         config.recoveryKeyConfirmedAt = Date()
+        if let fingerprint = previousKey.flatMap({ try? RepositoryKeys.fingerprint($0) }) {
+          config.markBackupsKeepingOldKey(fingerprint: fingerprint)
+        }
         saveConfig()
       }
       return .success(outcome)
@@ -1598,6 +1660,7 @@ final class AppModel {
     case .newKeyRejected: return "The backup did not accept the new key."
     case .passwordFileFailed: return "FUTO Backups could not prepare the new key on this Mac."
     case .pendingRotationUnreadable: return "FUTO Backups could not finish an earlier key change."
+    case .oldKeyRejected: return "That key does not open this backup."
     case nil: return message(for: error) ?? "The key change was canceled."
     }
   }
@@ -1766,7 +1829,9 @@ final class AppModel {
     }
     config.useS3Storage(storage)
     saveConfig()
-    if config.repositoryId(for: .s3) == nil || !isSetUp {
+    if config.oldKeyFingerprint(for: .s3) != nil {
+      recomputeNextRun()
+    } else if config.repositoryId(for: .s3) == nil || !isSetUp {
       setupDestination = .s3
       cancelLogin()
       continueSetup()

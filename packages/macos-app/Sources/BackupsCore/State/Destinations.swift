@@ -138,10 +138,83 @@ extension AppConfig {
   }
 
   public func isActive(_ destination: Destination, signedIn: Bool) -> Bool {
+    guard oldKeyFingerprint(for: destination) == nil else { return false }
     switch destination {
-    case .futo: signedIn && usesFuto && repositoryId != nil
-    case .s3: repositoryId(for: .s3) != nil
+    case .futo: return signedIn && usesFuto && repositoryId != nil
+    case .s3: return repositoryId(for: .s3) != nil
     }
+  }
+
+  public func oldKeyFingerprint(for destination: Destination) -> String? {
+    switch destination {
+    case .futo: repositoryId == nil ? nil : oldKeyFingerprint
+    case .s3: repositoryId(for: .s3) == nil ? nil : s3Repository?.oldKeyFingerprint
+    }
+  }
+
+  public func destinationAwaitingOldKey(signedIn: Bool) -> Destination? {
+    Destination.allCases.first { wants($0, signedIn: signedIn) && oldKeyFingerprint(for: $0) != nil }
+  }
+
+  public mutating func clearOldKey(for destination: Destination) {
+    switch destination {
+    case .futo:
+      oldKeyFingerprint = nil
+      repositoriesByServer?[serverURL.absoluteString]?.oldKeyFingerprint = nil
+    case .s3:
+      s3Repository?.oldKeyFingerprint = nil
+      if let storage = s3Storage {
+        repositoriesByServer?[storage.destinationKey]?.oldKeyFingerprint = nil
+      }
+    }
+  }
+
+  public var keyRotationTargets: [Destination] {
+    destinationsWithRepositories.filter { oldKeyFingerprint(for: $0) == nil }
+  }
+
+  public var backupsKeepingCurrentKey: [String] {
+    rememberedKeysKeepingCurrentKey.map(Self.rememberedBackupName)
+  }
+
+  public var keyChangeWarning: String? {
+    let names = backupsKeepingCurrentKey
+    switch names.count {
+    case 0:
+      return nil
+    case 1:
+      return "This backup keeps your current recovery key: \(names[0]). Keep your current key to restore it."
+    default:
+      return "These backups keep your current recovery key: \(names.joined(separator: ", ")). "
+        + "Keep your current key to restore them."
+    }
+  }
+
+  public mutating func markBackupsKeepingOldKey(fingerprint: String) {
+    for key in rememberedKeysKeepingCurrentKey {
+      repositoriesByServer?[key]?.oldKeyFingerprint = fingerprint
+    }
+  }
+
+  public func remembers(repositoryId id: String) -> Bool {
+    repositoryId == id || s3Repository?.id == id || repositoriesByServer?.values.contains { $0.id == id } == true
+  }
+
+  private var rememberedKeysKeepingCurrentKey: [String] {
+    let reKeyed = Set(keyRotationTargets.compactMap { repositoryId(for: $0) })
+    return (repositoriesByServer ?? [:])
+      .filter { $0.value.oldKeyFingerprint == nil && !reKeyed.contains($0.value.id) }
+      .map(\.key)
+      .sorted()
+  }
+
+  static func rememberedBackupName(_ key: String) -> String {
+    guard key.hasPrefix("s3:") else {
+      return URL(string: key).map(serverDisplayName) ?? key
+    }
+    let location = key.dropFirst("s3:".count)
+    guard let schemeEnd = location.range(of: "://") else { return String(location) }
+    return String(location[schemeEnd.upperBound...])
   }
 
   public func wants(_ destination: Destination, signedIn: Bool) -> Bool {
@@ -167,7 +240,7 @@ extension AppConfig {
     s3Storage = storage
     previousS3Storage = nil
     s3Repository = repositoriesByServer?[storage.destinationKey].map {
-      RememberedRepository(id: $0.id, lastRun: $0.lastRun)
+      RememberedRepository(id: $0.id, lastRun: $0.lastRun, oldKeyFingerprint: $0.oldKeyFingerprint)
     }
   }
 
@@ -189,9 +262,6 @@ extension AppConfig {
     if repositoryId != nil, !signedIn, repositoryId(for: .s3) != nil {
       return "Sign in to FUTO Backups to change the recovery key. Your backup there uses it too."
     }
-    if s3Storage == nil, let stopped = previousS3Storage, repositoriesByServer?[stopped.destinationKey] != nil {
-      return "Turn your own S3 storage back on to change the recovery key. Your backup there uses it too."
-    }
     return nil
   }
 
@@ -212,6 +282,7 @@ extension AppConfig {
       repositoryId = nil
       lastRun = nil
       failureNotifiedAt = nil
+      oldKeyFingerprint = nil
     case .s3:
       forgetS3Repository()
       stopS3Storage()
@@ -228,7 +299,8 @@ extension AppConfig {
   private mutating func rememberS3Repository() {
     guard let storage = s3Storage, let repository = s3Repository else { return }
     var remembered = repositoriesByServer ?? [:]
-    remembered[storage.destinationKey] = RememberedRepository(id: repository.id, lastRun: repository.lastRun)
+    remembered[storage.destinationKey] = RememberedRepository(
+      id: repository.id, lastRun: repository.lastRun, oldKeyFingerprint: repository.oldKeyFingerprint)
     repositoriesByServer = remembered
   }
 }

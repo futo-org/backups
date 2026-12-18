@@ -33,6 +33,7 @@ private let compatHost = "compat-mac"
 
 private enum S3CompatFailure: Error {
   case futoContacted
+  case backupsDidNotStartTogether
   case bucketRequest(method: String, bucket: String, status: Int, body: String)
 }
 
@@ -132,10 +133,55 @@ private final class BackupSpans: @unchecked Sendable {
   }
 }
 
+private final class BackupStartHandshake: @unchecked Sendable {
+  private let lock = NSLock()
+  private let timeout: Duration
+  private var arrivals = 0
+  private var waiting: [CheckedContinuation<Bool, Never>] = []
+
+  init(timeout: Duration = .seconds(60)) {
+    self.timeout = timeout
+  }
+
+  func meet() async throws {
+    let met = await withCheckedContinuation { (wait: CheckedContinuation<Bool, Never>) in
+      let released = lock.withLock { () -> [CheckedContinuation<Bool, Never>] in
+        arrivals += 1
+        waiting.append(wait)
+        guard arrivals >= 2 else { return [] }
+        defer { waiting = [] }
+        return waiting
+      }
+      for waiter in released {
+        waiter.resume(returning: true)
+      }
+      if released.isEmpty {
+        let timeout = timeout
+        Task {
+          try? await Task.sleep(for: timeout)
+          self.expire()
+        }
+      }
+    }
+    guard met else { throw S3CompatFailure.backupsDidNotStartTogether }
+  }
+
+  private func expire() {
+    let expired = lock.withLock { () -> [CheckedContinuation<Bool, Never>] in
+      defer { waiting = [] }
+      return waiting
+    }
+    for waiter in expired {
+      waiter.resume(returning: false)
+    }
+  }
+}
+
 private struct FutoOnLocalDisk: ResticExecuting {
   let runner: ResticRunner
   let repository: String
   let spans: BackupSpans
+  let startHandshake: BackupStartHandshake?
 
   func run(_ invocation: ResticInvocation, onLine: @escaping @Sendable (String) -> Void) async throws
     -> ResticResult
@@ -146,6 +192,7 @@ private struct FutoOnLocalDisk: ResticExecuting {
       routed.environment["RESTIC_REPOSITORY"] = repository
     }
     guard invocation.arguments.first == "backup" else { return try await runner.run(routed, onLine: onLine) }
+    try await startHandshake?.meet()
     spans.begin(destination)
     defer { spans.end(destination) }
     return try await runner.run(routed, onLine: onLine)
@@ -191,9 +238,10 @@ private struct S3CompatWorkspace {
         s3PageSize: pageSize))
   }
 
-  func engineForBoth(_ bucket: S3CompatBucket, api: FakeAPI, spans: BackupSpans = BackupSpans()) throws
-    -> BackupEngine
-  {
+  func engineForBoth(
+    _ bucket: S3CompatBucket, api: FakeAPI, spans: BackupSpans = BackupSpans(),
+    startHandshake: BackupStartHandshake? = nil
+  ) throws -> BackupEngine {
     let executable = try #require(compatResticExecutable, "set FUTO_BACKUPS_RESTIC to the FUTO restic binary")
     return BackupEngine(
       environment: EngineEnvironment(
@@ -204,7 +252,7 @@ private struct S3CompatWorkspace {
         makeAPI: { _, _ in api },
         restic: FutoOnLocalDisk(
           runner: ResticRunner(executable: executable), repository: root.appendingPathComponent("futo").path,
-          spans: spans),
+          spans: spans, startHandshake: startHandshake),
         proxyLauncher: proxy,
         cacheDirectory: root.appendingPathComponent("cache"),
         home: root.appendingPathComponent("home").path,
@@ -440,7 +488,7 @@ struct S3CompatibilityTests {
       let workspace = try S3CompatWorkspace()
       defer { workspace.remove() }
       let api = FakeAPI()
-      let engine = try workspace.engineForBoth(bucket, api: api)
+      let engine = try workspace.engineForBoth(bucket, api: api, startHandshake: BackupStartHandshake())
       let storage = try bucket.storage(prefix: "nested/" + shortId())
       var config = workspace.config(storage)
       config.destinationOrder = .together

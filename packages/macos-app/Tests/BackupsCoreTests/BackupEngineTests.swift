@@ -2957,6 +2957,7 @@ private func scheduleCalls(_ fixture: EngineFixture, _ engine: BackupEngine) asy
   #expect(argumentAfter(backup.arguments, "--option") == "s3.connections=12")
   #expect(backup.environment["RESTIC_REPOSITORY"] == "s3:https://s3.test/bucket/backups/s3-repo")
   #expect(!backup.arguments.contains("--pack-size"))
+  #expect(!fixture.restic.commands().contains("stats"))
 }
 
 @Test func s3BackupHasNoUploadLimitDuringQuietHours() async throws {
@@ -3244,8 +3245,12 @@ func oneDestinationFailingLeavesTheOtherComplete(exitCode: Int32, s3Status: Back
     #"{"message_type":"status","percent_done":0.4,"total_files":10,"files_done":4,"total_bytes":100,"bytes_done":40}"#
   let s3Line =
     #"{"message_type":"status","percent_done":0.55,"total_files":10,"files_done":5,"total_bytes":100,"bytes_done":55}"#
-  fixture.restic.set(ResticScript(lines: [futoLine, summaryLine]), for: "backup")
-  fixture.restic.set(ResticScript(lines: [s3Line, summaryLine]), for: "backup", password: try s3Password())
+  let bothDelivered = Barrier(parties: 2)
+  fixture.restic.set(
+    ResticScript(lines: [futoLine, summaryLine], afterLines: { await bothDelivered.arriveAndWait() }), for: "backup")
+  fixture.restic.set(
+    ResticScript(lines: [s3Line, summaryLine], afterLines: { await bothDelivered.arriveAndWait() }), for: "backup",
+    password: try s3Password())
   let log = ActivityLog()
   let engine = BackupEngine(environment: fixture.environment)
   _ = try await engine.backup(config: testBothConfig(order: .together), destinations: [.futo, .s3]) { log.record($0) }
@@ -3324,7 +3329,9 @@ func oneAfterTheOtherRunsEachDestinationToTheEndInTheChosenOrder(
   let afterUnlocks = invocations.drop { $0.arguments.first != "backup" }
   #expect(
     afterUnlocks.map { "\($0.arguments.first ?? "") \(isS3($0) ? Destination.s3 : .futo)" }
-      == expected.flatMap { destination in ["backup", "forget", "stats"].map { "\($0) \(destination)" } })
+      == expected.flatMap { destination in
+        (destination == .futo ? ["backup", "forget", "stats"] : ["backup", "forget"]).map { "\($0) \(destination)" }
+      })
 }
 
 @Test func theSecondDestinationStartsOnlyOnceTheFirstHasFinished() async throws {
@@ -3419,11 +3426,11 @@ func oneAfterTheOtherBacksUpBothFromOneDiskSnapshot(order: DestinationOrder) asy
   #expect(backups.allSatisfy { $0.currentDirectory == resolvedMount })
   let entries = timeline.entries
   let backupIndices = entries.indices.filter { entries[$0] == "backup" }
-  let firstStats = try #require(entries.firstIndex(of: "stats"))
+  let firstForget = try #require(entries.firstIndex(of: "forget"))
   let delete = try #require(entries.firstIndex(of: "delete \(snapshotDate)"))
   #expect(entries.filter { $0 == "create" }.count == 1)
-  #expect(backupIndices[0] < firstStats)
-  #expect(firstStats < backupIndices[1])
+  #expect(backupIndices[0] < firstForget)
+  #expect(firstForget < backupIndices[1])
   #expect(backupIndices[1] < delete)
   #expect(log.all.filter { $0 == .finishing(.removingDiskSnapshot) }.count == 1)
   #expect(try readTestJournal(snapshot.journal).isEmpty)

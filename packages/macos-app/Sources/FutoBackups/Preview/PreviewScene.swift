@@ -6,6 +6,7 @@ import SwiftUI
 enum PreviewScene: String, CaseIterable {
   case welcome
   case welcomeBackupsOff = "welcome-backups-off"
+  case welcomeS3SetupFailed = "welcome-s3-setup-failed"
   case s3FormEmpty = "s3-form-empty"
   case s3FormError = "s3-form-error"
   case s3FormChecked = "s3-form-checked"
@@ -33,6 +34,9 @@ enum PreviewScene: String, CaseIterable {
   case settingsFullBoth = "settings-full-both"
   case settingsFullS3Only = "settings-full-s3-only"
   case settingsRecoveryKeyBlocked = "settings-recovery-key-blocked"
+  case changeKeyRememberedBackup = "change-key-remembered-backup"
+  case changeKeyRememberedBackups = "change-key-remembered-backups"
+  case oldKeyS3 = "old-key-s3"
   case unlinkSheetBoth = "unlink-sheet-both"
   case unlinkSheetS3Only = "unlink-sheet-s3-only"
   case deleteFutoSheet = "delete-futo-sheet"
@@ -44,6 +48,7 @@ enum PreviewScene: String, CaseIterable {
   case futoFailed = "after-run-futo-failed"
   case s3Failed = "after-run-s3-failed"
   case bothFailed = "after-run-both-failed"
+  case s3PruneWarning = "after-run-s3-prune-warning"
   case menuBarS3Failed = "menu-bar-s3-failed"
   case historySourcePicker = "history-source-picker"
   case historyS3 = "history-s3"
@@ -78,6 +83,13 @@ enum PreviewScene: String, CaseIterable {
       config.futoStopped = true
       config.stopS3Storage()
       return window(PreviewFixture.model(config, signedIn: true), defaults: defaults)
+    case .welcomeS3SetupFailed:
+      var config = PreviewFixture.newConfig()
+      config.useS3Storage(PreviewFixture.storage)
+      let model = PreviewFixture.model(config, signedIn: false)
+      model.login =
+        ErrorMessage.text(for: S3Error.accessDenied, server: PreviewFixture.host).map(LoginState.failed) ?? .idle
+      return window(model, defaults: defaults)
     case .s3FormEmpty:
       return s3Form(S3StorageFormSeed(), defaults: defaults)
     case .s3FormError:
@@ -165,6 +177,26 @@ enum PreviewScene: String, CaseIterable {
     case .settingsRecoveryKeyBlocked:
       let model = PreviewFixture.model(PreviewFixture.bothConfig(), signedIn: false)
       return hosted(SettingsView(expandsPerformance: true), model: model, defaults: defaults)
+    case .changeKeyRememberedBackup:
+      var config = PreviewFixture.bothConfig()
+      config.stopS3Storage()
+      return window(PreviewFixture.model(config, signedIn: true), page: .settings, defaults: defaults) {
+        ChangeRecoveryKeySheet()
+      }
+    case .changeKeyRememberedBackups:
+      var config = PreviewFixture.bothConfig()
+      config.stopS3Storage()
+      config.switchServer(to: AppConfig.devServerURL)
+      config.repositoryId = "2d5e8f1a-6b3c-4e9d-a7f0-1c2b3d4e5f60"
+      return window(PreviewFixture.model(config, signedIn: true), page: .settings, defaults: defaults) {
+        ChangeRecoveryKeySheet()
+      }
+    case .oldKeyS3:
+      var config = PreviewFixture.bothConfig()
+      config.stopS3Storage()
+      config.markBackupsKeepingOldKey(fingerprint: "previous-key")
+      config.useS3Storage(PreviewFixture.storage)
+      return window(PreviewFixture.model(config, signedIn: true), defaults: defaults)
     case .unlinkSheetBoth:
       return window(PreviewFixture.bothModel(), page: .settings, defaults: defaults) { ResetThisMacSheet {} }
     case .unlinkSheetS3Only:
@@ -219,6 +251,8 @@ enum PreviewScene: String, CaseIterable {
       return window(PreviewFixture.bothModel(after: PreviewFixture.futoSucceededS3Failed), defaults: defaults)
     case .bothFailed:
       return window(PreviewFixture.bothModel(after: PreviewFixture.bothFailed), defaults: defaults)
+    case .s3PruneWarning:
+      return window(PreviewFixture.bothModel(after: PreviewFixture.s3PruneFailed), defaults: defaults)
     case .menuBarS3Failed:
       let model = PreviewFixture.bothModel(after: PreviewFixture.futoSucceededS3Failed)
       return hosted(MenuBarContent(), model: model, defaults: defaults)
@@ -412,6 +446,13 @@ enum PreviewFixture {
     BackupRun(records: [
       .futo: record(.failed, hoursAgo: 1, message: ConnectionFailure.unavailable.message(server: futoServer)),
       .s3: record(.failed, hoursAgo: 1, message: ConnectionFailure.unreachable.message(server: host)),
+    ])
+  }
+
+  static var s3PruneFailed: BackupRun {
+    BackupRun(records: [
+      .futo: record(.complete, hoursAgo: 1),
+      .s3: record(.complete, hoursAgo: 1, message: "Could not delete old snapshots: repository is already locked"),
     ])
   }
 

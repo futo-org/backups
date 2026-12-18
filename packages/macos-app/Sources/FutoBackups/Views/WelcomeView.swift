@@ -128,6 +128,9 @@ struct WelcomeView: View {
           Button("Change S3 Settings") { s3Form = S3StorageFormSeed() }
             .buttonStyle(.link)
             .font(.system(size: 12))
+          Button("Choose Another Storage") { model.chooseAnotherStorage() }
+            .buttonStyle(.link)
+            .font(.system(size: 12))
         }
       }
     case .waiting, .finishing:

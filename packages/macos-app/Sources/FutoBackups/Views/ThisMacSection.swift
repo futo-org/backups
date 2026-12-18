@@ -10,6 +10,7 @@ enum BackupDeletionState: Equatable {
   case removingThisMac
   case macStillLinked(otherRepositories: [RemoteRepository], detail: String?)
   case failed(String)
+  case deleted
 
   init(error: any Error, server: String) {
     switch error {
@@ -274,12 +275,17 @@ struct DeleteBackupSheet: View {
         stillLinked(otherRepositories, detail: detail)
       case .failed(let message):
         failed(message)
+      case .deleted:
+        EmptyView()
       }
     }
     .padding(28)
     .frame(width: 480)
     .interactiveDismissDisabled(model.backupDeletion.isRunning || model.isResetting)
     .onDisappear { model.dismissBackupDeletion() }
+    .task(id: model.backupDeletion == .deleted) {
+      if model.backupDeletion == .deleted { dismiss() }
+    }
   }
 
   @ViewBuilder

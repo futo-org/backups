@@ -33,6 +33,7 @@ private enum MainScreen {
   case onboarding
   case dashboard
   case recoveryKey
+  case oldRecoveryKey(Destination)
   case welcome
 }
 
@@ -57,7 +58,7 @@ struct MainWindow: View {
 
   private var showsOnboardingBackground: Bool {
     switch screen {
-    case .telemetryConsent, .addDestination, .pendingSetup, .onboarding, .recoveryKey, .welcome: true
+    case .telemetryConsent, .addDestination, .pendingSetup, .onboarding, .recoveryKey, .oldRecoveryKey, .welcome: true
     case .launch, .dashboard: false
     }
   }
@@ -107,6 +108,9 @@ struct MainWindow: View {
       case .recoveryKey:
         RecoveryKeyOnboarding()
           .fullWindow(reservingBanner: reservesTopBanners)
+      case .oldRecoveryKey(let destination):
+        OldRecoveryKeyView(destination: destination)
+          .fullWindow(reservingBanner: reservesTopBanners)
       case .welcome:
         WelcomeView()
           .fullWindow(reservingBanner: reservesTopBanners)
@@ -118,6 +122,7 @@ struct MainWindow: View {
     if !model.sessionLoaded { return .launch }
     if model.config.telemetryConsentedAt == nil { return .telemetryConsent }
     if model.recoveryKeyStep != nil { return .recoveryKey }
+    if let destination = model.destinationAwaitingOldKey { return .oldRecoveryKey(destination) }
     guard model.isSetUp else { return .welcome }
     if let destination = model.otherDestinationToOffer { return .addDestination(destination) }
     if model.isAddingDestination, let destination = model.setupDestination { return .pendingSetup(destination) }

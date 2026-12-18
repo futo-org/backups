@@ -52,6 +52,19 @@ public enum RepositoryKeys {
     return hexString(derived.withUnsafeBytes { Array($0) })
   }
 
+  public static func fingerprint(_ masterKey: String) throws -> String {
+    guard isValidMasterKey(masterKey), let bytes = bytes(fromHex: masterKey) else {
+      throw RepositoryKeysError.invalidMasterKey
+    }
+    let derived = HKDF<SHA256>.deriveKey(
+      inputKeyMaterial: SymmetricKey(data: Data(bytes)),
+      salt: Data(count: 32),
+      info: Data("key-fingerprint".utf8),
+      outputByteCount: 16
+    )
+    return hexString(derived.withUnsafeBytes { Array($0) })
+  }
+
   private static func bytes(fromHex hex: String) -> [UInt8]? {
     var nibbles: [UInt8] = []
     nibbles.reserveCapacity(64)

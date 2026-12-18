@@ -121,9 +121,11 @@ struct StatusSummary {
   static func destinationResult(_ record: RunRecord?) -> (text: String, symbol: String, tint: Color) {
     guard let record else { return ("Not backed up yet", "circle.dashed", .secondary) }
     let when = Format.relative(record.finishedAt, inSentence: true)
+    if record.hasWarnings {
+      return ("Backed up \(when), with warnings", "exclamationmark.triangle.fill", .orange)
+    }
     switch record.status {
-    case .complete: return ("Backed up \(when)", "checkmark.circle.fill", .green)
-    case .warn: return ("Backed up \(when), with warnings", "exclamationmark.triangle.fill", .orange)
+    case .complete, .warn: return ("Backed up \(when)", "checkmark.circle.fill", .green)
     case .failed, .incomplete: return ("Failed \(when)", "xmark.circle.fill", .red)
     case .cancelled, .skipped: return ("Canceled \(when)", "pause.circle.fill", .secondary)
     }

@@ -26,6 +26,10 @@ public struct RunRecord: Codable, Equatable, Sendable {
     self.cloudOnlySkipped = cloudOnlySkipped
     self.warnings = warnings
   }
+
+  public var hasWarnings: Bool {
+    status == .warn || (status == .complete && message != nil)
+  }
 }
 
 public struct RememberedRepository: Codable, Equatable, Sendable {
@@ -33,12 +37,17 @@ public struct RememberedRepository: Codable, Equatable, Sendable {
   public var lastRun: RunRecord?
   public var scheduleAnchor: Date?
   public var failureNotifiedAt: Date?
+  public var oldKeyFingerprint: String?
 
-  public init(id: String, lastRun: RunRecord? = nil, scheduleAnchor: Date? = nil, failureNotifiedAt: Date? = nil) {
+  public init(
+    id: String, lastRun: RunRecord? = nil, scheduleAnchor: Date? = nil, failureNotifiedAt: Date? = nil,
+    oldKeyFingerprint: String? = nil
+  ) {
     self.id = id
     self.lastRun = lastRun
     self.scheduleAnchor = scheduleAnchor
     self.failureNotifiedAt = failureNotifiedAt
+    self.oldKeyFingerprint = oldKeyFingerprint
   }
 }
 
@@ -73,6 +82,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
   public var s3Repository: RememberedRepository?
   public var futoStopped: Bool?
   public var destinationOrder: DestinationOrder?
+  public var oldKeyFingerprint: String?
 
   public static let parallelismChoices = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 128]
 
@@ -90,12 +100,14 @@ public struct AppConfig: Codable, Equatable, Sendable {
     [lastRun?.startedAt, s3Repository?.lastRun?.startedAt].compactMap { $0 }.max() ?? scheduleAnchor
   }
 
-  public var serverDisplayName: String {
-    if serverURL == Self.productionServerURL {
+  public var serverDisplayName: String { Self.serverDisplayName(serverURL) }
+
+  static func serverDisplayName(_ url: URL) -> String {
+    if url == productionServerURL {
       return "futo.cloud"
     }
-    guard let host = serverURL.host() else { return serverURL.absoluteString }
-    return serverURL.port.map { "\(host):\($0)" } ?? host
+    guard let host = url.host() else { return url.absoluteString }
+    return url.port.map { "\(host):\($0)" } ?? host
   }
 
   public static let devServerURL: URL = URL(string: "http://localhost:8081/.well-known/yucca.json")!
@@ -159,7 +171,8 @@ public struct AppConfig: Codable, Equatable, Sendable {
     var remembered = repositoriesByServer ?? [:]
     remembered[serverURL.absoluteString] = repositoryId.map {
       RememberedRepository(
-        id: $0, lastRun: lastRun, scheduleAnchor: scheduleAnchor, failureNotifiedAt: failureNotifiedAt)
+        id: $0, lastRun: lastRun, scheduleAnchor: scheduleAnchor, failureNotifiedAt: failureNotifiedAt,
+        oldKeyFingerprint: oldKeyFingerprint)
     }
     serverURL = url
     let restored = remembered[url.absoluteString]
@@ -167,6 +180,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     lastRun = restored?.lastRun
     scheduleAnchor = restored?.scheduleAnchor
     failureNotifiedAt = restored?.failureNotifiedAt
+    oldKeyFingerprint = restored?.oldKeyFingerprint
     repositoriesByServer = remembered.isEmpty ? nil : remembered
   }
 
@@ -202,6 +216,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     }
     lastRun = nil
     failureNotifiedAt = nil
+    oldKeyFingerprint = nil
     return true
   }
 }

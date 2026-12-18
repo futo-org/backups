@@ -611,7 +611,7 @@ public actor BackupEngine {
         await report(api, config: config, "Finished repository prune", ["repositoryId": .string(repositoryId)])
       }
     }
-    if (lane.status == .complete || lane.status == .warn) && !pruneInterrupted {
+    if let api, lane.status == .complete || lane.status == .warn, !pruneInterrupted {
       var totalSize: Int64?
       var statsError: String?
       do {
@@ -635,7 +635,7 @@ public actor BackupEngine {
           api, config: config, "Failed to read repository stats",
           ["repositoryId": .string(repositoryId), "error": .string(statsError)])
       }
-      if let totalSize, let api {
+      if let totalSize {
         outbox.enqueue {
           try? await api.submitRepositorySize(repositoryId: repositoryId, sizeBytes: totalSize)
         }

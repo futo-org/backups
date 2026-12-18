@@ -786,6 +786,31 @@ final class FakeUploadTicks: @unchecked Sendable {
   }
 }
 
+final class Barrier: @unchecked Sendable {
+  private let lock = NSLock()
+  private var remaining: Int
+  private var waits: [CheckedContinuation<Void, Never>] = []
+
+  init(parties: Int) {
+    remaining = parties
+  }
+
+  func arriveAndWait() async {
+    await withCheckedContinuation { (wait: CheckedContinuation<Void, Never>) in
+      let released = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+        remaining -= 1
+        waits.append(wait)
+        guard remaining <= 0 else { return [] }
+        defer { waits = [] }
+        return waits
+      }
+      for waiting in released {
+        waiting.resume()
+      }
+    }
+  }
+}
+
 final class ActivityLog: @unchecked Sendable {
   private let lock = NSLock()
   private var stored: [EngineActivity] = []

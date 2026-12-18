@@ -237,6 +237,36 @@ private struct ImportRecoveryKeyStep: View {
   }
 }
 
+struct OldRecoveryKeyView: View {
+  @Environment(AppModel.self) private var model
+  let destination: Destination
+  @State private var checking = false
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 22) {
+        StepTitle(
+          systemName: "key.horizontal.fill", tint: .orange, title: "Enter the recovery key for this backup",
+          subtitle: "This backup still uses the recovery key you had before you changed it.")
+        Label(
+          "\(destination.title) · \(model.config.displayName(for: destination))",
+          systemImage: destination == .s3 ? "externaldrive.fill" : "icloud.fill"
+        )
+        .font(.system(size: 13, weight: .medium))
+        RecoveryKeyEntry(action: "Use This Key", checking: $checking) { await model.enterOldKey($0) }
+        Button("Cancel") { model.cancelOldKey() }
+          .buttonStyle(.link)
+          .font(.system(size: 12))
+          .disabled(checking)
+      }
+      .frame(maxWidth: 560)
+      .padding(.horizontal, 40)
+      .padding(.vertical, 48)
+      .frame(maxWidth: .infinity)
+    }
+  }
+}
+
 struct MissingRecoveryKeyNotice: View {
   @State private var entering = false
 
