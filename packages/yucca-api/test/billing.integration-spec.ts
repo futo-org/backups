@@ -120,6 +120,8 @@ describe('Billing (e2e)', () => {
   const createOwnRepository = () =>
     request(app.getHttpServer()).post('/api/repository').set('Cookie', cookie).send({ name: 'backup', worm: false });
 
+  const getPricing = () => request(app.getHttpServer()).get('/api/billing/pricing').expect(200);
+
   const getBilling = async (session = cookie) => {
     const { body } = await request(app.getHttpServer()).get('/api/billing').set('Cookie', session).expect(200);
 
@@ -296,6 +298,51 @@ describe('Billing (e2e)', () => {
     cookie = `yucca-access-token=${session.accessToken}`;
     userId = user.id;
     await testUtils.setFeatureOverride(userId, 'billing', true);
+  });
+
+  describe('public pricing', () => {
+    it('shows the current price without signing in, and reads it again once the provider is back', async () => {
+      provider.failCurrentPrice = true;
+      try {
+        const { body: failed, headers: failedHeaders } = await getPricing();
+        expect(failedHeaders['cache-control']).toBe('no-store');
+        expect(failed).toMatchObject({
+          pricePerTerabyteMonth: null,
+          currency: null,
+          minimumMegabyteMonthsCharge: null,
+        });
+      } finally {
+        provider.failCurrentPrice = false;
+      }
+
+      const { body, headers } = await getPricing();
+
+      expect(headers['cache-control']).toBe('public, max-age=300');
+      expect(Object.keys(body).toSorted()).toEqual([
+        'currency',
+        'minimumMegabyteMonths',
+        'minimumMegabyteMonthsCharge',
+        'pricePerTerabyteMonth',
+        'startsAt',
+      ]);
+      expect(body).toMatchObject({
+        pricePerTerabyteMonth: '600',
+        currency: 'usd',
+        minimumMegabyteMonths: expect.any(Number),
+      });
+    });
+
+    it('serves the price from cache instead of asking the provider on every request', async () => {
+      await getPricing();
+      const before = provider.currentPrice;
+      provider.currentPrice = { perTerabyteMonth: '700', currency: 'usd' };
+      try {
+        const { body } = await getPricing();
+        expect(body.pricePerTerabyteMonth).toBe(before.perTerabyteMonth);
+      } finally {
+        provider.currentPrice = before;
+      }
+    });
   });
 
   describe('checkout', () => {

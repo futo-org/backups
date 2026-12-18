@@ -96,6 +96,7 @@
           </a>
         </ControlBarHeader>
         <ControlBarOverflow>
+          <Button href={Links.Pricing} color="secondary" variant="ghost" class="hidden sm:flex">Pricing</Button>
           <Button href={Links.App} color="secondary" variant="ghost" trailingIcon={mdiOpenInNew} class="hidden sm:flex">
             Open app
           </Button>
@@ -138,6 +139,7 @@
       </main>
       <footer class="text-muted mt-16 flex flex-wrap justify-center gap-4 border-t p-6 text-sm">
         <Link href={Links.Futo}>FUTO</Link>
+        <Link href={Links.Pricing}>Pricing</Link>
         <Link href={Links.Repository}>Source code</Link>
       </footer>
     </div>

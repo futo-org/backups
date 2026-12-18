@@ -39,7 +39,7 @@ Connections appear on their own when you connect a machine. A Mac or PC is named
 
 ## What it costs
 
-You pay for the storage you actually use, and there is no quota. **Current Usage** on the dashboard shows whether your storage is charged yet: until when it is free or, once it is charged, your estimated bill for the current period, including usage carried over from earlier periods.
+You pay for the storage you actually use, and there is no quota. The [pricing page](https://backups.futo.cloud/pricing) shows the current price and estimates your monthly cost for a given size. **Current Usage** on the dashboard shows whether your storage is charged yet: until when it is free or, once it is charged, your estimated bill for the current period, including usage carried over from earlier periods.
 
 One detail worth knowing: for the standalone app, each stored object counts as at least 1 MB. Immich backups are counted at their real size. Very small files therefore look larger in the billed figure than they are on disk.
 

@@ -56,7 +56,7 @@
   import { onMount, untrack } from "svelte";
   import { T, t } from "svelte-i18n-lingui";
   import CancelSubscriptionModal from "./CancelSubscriptionModal.svelte";
-  import PricingCard from "./PricingCard.svelte";
+  import PricingCard from "$lib/components/PricingCard.svelte";
 
   type Action = "manage" | "fixPayment" | "retry" | "keep" | "cancel";
 

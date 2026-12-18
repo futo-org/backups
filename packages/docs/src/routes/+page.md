@@ -15,7 +15,7 @@ Everything is encrypted on your own machine before it is uploaded, with a key th
 - **On Windows.** Back up the folders on your PC from a native app in the system tray. See [set up on Windows](/getting-started/windows).
 - **On a Linux server.** Set up scheduled backups over SSH and restore files from the command line. See [set up a Linux server](/getting-started/linux-server).
 
-You can use any mix of them against the same account.
+You can use any mix of them against the same account. You pay for the storage you use; see [pricing](https://backups.futo.cloud/pricing).
 
 ## What to expect from the beta
 
