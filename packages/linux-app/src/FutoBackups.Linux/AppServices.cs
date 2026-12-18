@@ -130,5 +130,3 @@ public sealed class AppServices
     public static AppServices Create(AppModel model, LinuxPlatform platform, Adw.Application application, WindowHost host, LinuxKnownFolders knownFolders, SecretStorage secretStorage, Action<string> revealPage, Action quit, Func<Task> startAgain, Uri? updateFeed, DiskSnapshotSources disks, DesktopAutostart autostart) =>
         new(model, platform, application, host, knownFolders, secretStorage, revealPage, quit, startAgain, updateFeed, disks, autostart);
 }
-
-public sealed record DiskSnapshotSources(IDiskSnapshotBackups Snapshots, ISkippedMounts Mounts);

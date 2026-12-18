@@ -1,10 +1,11 @@
 using System.Globalization;
 
 using FutoBackups.Core.Strings;
+using FutoBackups.Linux.Platform;
 
 namespace FutoBackups.Linux.Tests;
 
-public sealed class CompositionTests : IDisposable
+public sealed class EngineCompositionTests : IDisposable
 {
     private readonly string home = Directory.CreateTempSubdirectory("futo-composition-").FullName;
 
@@ -27,7 +28,7 @@ public sealed class CompositionTests : IDisposable
         Directory.CreateDirectory(Cache);
         File.SetUnixFileMode(Cache, UnixFileMode.UserRead | UnixFileMode.UserExecute);
 
-        var failure = Composition.CacheFailure(Path.Combine(Cache, "restic"), home);
+        var failure = EngineComposition.CacheFailure(Path.Combine(Cache, "restic"), home);
 
         Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.ErrorCacheFolderUnusable, "~/.cache/futo-backups/restic"), failure);
     }
@@ -38,7 +39,7 @@ public sealed class CompositionTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(Cache)!);
         File.WriteAllText(Cache, string.Empty);
 
-        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.ErrorCacheFolderUnusable, "~/.cache/futo-backups/restic"), Composition.CacheFailure(Path.Combine(Cache, "restic"), home));
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.ErrorCacheFolderUnusable, "~/.cache/futo-backups/restic"), EngineComposition.CacheFailure(Path.Combine(Cache, "restic"), home));
     }
 
     [Fact]
@@ -46,7 +47,7 @@ public sealed class CompositionTests : IDisposable
     {
         var restic = Path.Combine(Cache, "restic");
 
-        Assert.Null(Composition.CacheFailure(restic, home));
+        Assert.Null(EngineComposition.CacheFailure(restic, home));
         Assert.True(Directory.Exists(restic));
     }
 }

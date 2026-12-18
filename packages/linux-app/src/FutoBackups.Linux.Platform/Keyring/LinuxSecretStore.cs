@@ -9,7 +9,7 @@ using Tmds.DBus.Protocol;
 
 namespace FutoBackups.Linux.Platform.Keyring;
 
-public sealed class LinuxSecretStore(PreferredSecrets secrets) : ISecretStore
+public sealed class LinuxSecretStore(INamedSecrets secrets) : ISecretStore
 {
     private readonly Lock gate = new();
     private Dictionary<SecretKey, Func<string?>>? preloaded;
