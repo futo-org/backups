@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Xml;
 using System.Xml.Linq;
 
 using FutoBackups.Core.State;
@@ -113,9 +114,9 @@ public static class S3Xml
         XElement root;
         try
         {
-            root = XDocument.Parse(xml).Root is { Name.LocalName: "ListBucketResult" } parsed ? parsed : throw new S3Exception(S3Error.InvalidResponse);
+            root = ParseKeepingCarriageReturns(xml).Root is { Name.LocalName: "ListBucketResult" } parsed ? parsed : throw new S3Exception(S3Error.InvalidResponse);
         }
-        catch (System.Xml.XmlException error)
+        catch (XmlException error)
         {
             throw new S3Exception(S3Error.InvalidResponse, inner: error);
         }
@@ -133,10 +134,16 @@ public static class S3Xml
         {
             return body.Length > 0 && XDocument.Parse(body).Root is { Name.LocalName: "Error" } root ? Value(root, "Code") : null;
         }
-        catch (System.Xml.XmlException)
+        catch (XmlException)
         {
             return null;
         }
+    }
+
+    private static XDocument ParseKeepingCarriageReturns(string xml)
+    {
+        using var reader = new XmlTextReader(new StringReader(xml)) { Normalization = false, DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+        return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
     }
 
     private static IEnumerable<XElement> Children(XElement parent, string name) => parent.Elements().Where(element => element.Name.LocalName == name);

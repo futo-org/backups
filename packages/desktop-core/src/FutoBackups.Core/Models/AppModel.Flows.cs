@@ -1012,7 +1012,7 @@ public sealed partial class AppModel
 
     public void BackUpNow(bool scheduled = false)
     {
-        if (shuttingDown || Activity is not null || operationTask is not null || IsResetting || backupDeletion is not null) return;
+        if (shuttingDown || Activity is not null || operationTask is not null || changingStorage || IsResetting || backupDeletion is not null) return;
         string? refusal = null;
         if (engine is null)
         {

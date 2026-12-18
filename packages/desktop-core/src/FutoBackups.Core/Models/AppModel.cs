@@ -161,6 +161,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private CancellationTokenSource? operation;
     private Task? operationTask;
     private bool shuttingDown;
+    private bool changingStorage;
     private bool settingsPersistenceClosed;
     private volatile bool shutDownInterrupted;
 
@@ -365,11 +366,11 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public bool NeedsOnboarding => Core.Onboarding.OnboardingConfig.NeedsOnboarding(Config);
 
-    public bool CanBackUpNow => SignedIn && HasDestinations && Config.Folders.Count > 0 && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && engine is not null && !shuttingDown;
+    public bool CanBackUpNow => SignedIn && HasDestinations && Config.Folders.Count > 0 && Activity is null && operationTask is null && !changingStorage && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && engine is not null && !shuttingDown;
 
     public bool CanCancelActivity => operationTask is not null && !IsCancelling && Activity?.IsCancellable() == true;
 
-    public bool CanRestore => Activity is null && operationTask is null && SignedIn && HasDestinations && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && !shuttingDown;
+    public bool CanRestore => Activity is null && operationTask is null && !changingStorage && SignedIn && HasDestinations && !IsResetting && !BackupDeletion.IsRunning && !IsMissingRecoveryKey && !shuttingDown;
 
     public string? RecoveryKeyChangeBlocker =>
         Config.KeptRepositoryFor(BackupDestination.Futo) is not null && !HasSession && Config.KeptRepositoryFor(BackupDestination.S3) is not null ? Text.SettingsChangeKeySignInFirst : null;
@@ -383,11 +384,11 @@ public sealed partial class AppModel : ObservableObject, IDisposable
 
     public bool RetentionFollowsWriteOnce => Config.IsWriteOnce && !IsOn(BackupDestination.S3);
 
-    public bool CanChangeRecoveryKey => engine is not null && SignedIn && HasDestinations && HasMasterKey && RecoveryKeyChangeBlocker is null && Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !shuttingDown;
+    public bool CanChangeRecoveryKey => engine is not null && SignedIn && HasDestinations && HasMasterKey && RecoveryKeyChangeBlocker is null && Activity is null && operationTask is null && !changingStorage && !IsResetting && !BackupDeletion.IsRunning && !shuttingDown;
 
     public string? RestoreUnavailableReason => CanRestore ? null : RestoreRefusal;
 
-    private bool OperationRunning => Activity is not null || operationTask is not null || IsResetting || backupDeletion is not null || BackupDeletion.IsRunning;
+    private bool OperationRunning => Activity is not null || operationTask is not null || changingStorage || IsResetting || backupDeletion is not null || BackupDeletion.IsRunning;
 
     private string? RestoreRefusal
     {
@@ -545,7 +546,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
         RefreshAnnouncementsWhenDue();
         ReportSchedule();
 
-        if (shuttingDown || engine is null || !Config.HasAnyRepository || Config.Folders.Count == 0 || operationTask is not null || Config.SchedulePaused)
+        if (shuttingDown || engine is null || !Config.HasAnyRepository || Config.Folders.Count == 0 || operationTask is not null || changingStorage || Config.SchedulePaused)
         {
             ShowWaiting([]);
             return;
@@ -616,7 +617,7 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     private void RefreshWaiting()
     {
         var now = DateTimeOffset.Now;
-        if (shuttingDown || engine is null || !Config.HasAnyRepository || Config.Folders.Count == 0 || operationTask is not null || Config.SchedulePaused
+        if (shuttingDown || engine is null || !Config.HasAnyRepository || Config.Folders.Count == 0 || operationTask is not null || changingStorage || Config.SchedulePaused
             || !HasDestinations || !SignedIn || IsMissingRecoveryKey || Config.ScheduleReference is null || (Retry is { } retry && now < retry.At))
         {
             ShowWaiting([]);

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Xml;
 
 using FutoBackups.Core.S3;
 using FutoBackups.Core.State;
@@ -166,6 +167,26 @@ public class S3ClientTests
         Assert.Equal([new S3Repository("aaa", null, null)], repositories);
     }
 
+    [Theory]
+    [InlineData("\r", false)]
+    [InlineData("\r", true)]
+    [InlineData("\r\n", false)]
+    [InlineData("\t", false)]
+    [InlineData("\n", true)]
+    public async Task DeletingABackupInAFolderWithControlCharactersDeletesExactlyItsObjects(string separator, bool entitized)
+    {
+        var folder = "a" + separator + "b";
+        string[] ours = [$"{folder}/aaa/config", $"{folder}/aaa/data/00/00aa"];
+        string[] siblings = ["a\nb/aaa/config", "a\rb/aaa/keys/k", "a\r\nb/aaa/config", "a\tb/aaa/config", "a b/aaa/config"];
+        var bucket = new FakeBucket(entitized, [.. ours, .. siblings.Where(key => !key.StartsWith(folder + "/", StringComparison.Ordinal))]);
+        var client = new S3Client(EngineFixture.S3Storage with { Prefix = folder }, "secret", bucket.Client(), () => Now, pageSize: 1);
+
+        Assert.Equal(["aaa"], (await client.ListRepositoriesAsync(TestContext.Current.CancellationToken)).Select(repository => repository.Id));
+        await client.DeleteRepositoryAsync("aaa", TestContext.Current.CancellationToken);
+
+        Assert.Equal(siblings.Where(key => !key.StartsWith(folder + "/", StringComparison.Ordinal)).Order(StringComparer.Ordinal), bucket.Keys);
+    }
+
     [Fact]
     public async Task AnObjectTheStorageWouldNotDeleteIsReported()
     {
@@ -231,5 +252,81 @@ public class S3ClientTests
         var error = await Assert.ThrowsAsync<S3Exception>(() => Client(http).ListRepositoriesAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(S3Error.BucketNotFound, error.Error);
+    }
+
+    private sealed class FakeBucket(bool entitized, IEnumerable<string> keys) : HttpMessageHandler
+    {
+        private readonly SortedSet<string> objects = new(keys, StringComparer.Ordinal);
+        private readonly Lock gate = new();
+
+        public IReadOnlyList<string> Keys
+        {
+            get
+            {
+                lock (gate)
+                {
+                    return [.. objects];
+                }
+            }
+        }
+
+        public HttpClient Client() => new(this, disposeHandler: false);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var key = Uri.UnescapeDataString(request.RequestUri!.AbsolutePath["/bucket".Length..].TrimStart('/'));
+            lock (gate)
+            {
+                if (request.Method == HttpMethod.Delete)
+                {
+                    objects.Remove(key);
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+                }
+
+                if (key.Length > 0) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent(ErrorXml("NoSuchKey")) });
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(List(Query(request.RequestUri))) });
+            }
+        }
+
+        private static Dictionary<string, string> Query(Uri uri) => uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(pair => pair.Split('=', 2))
+            .ToDictionary(pair => Uri.UnescapeDataString(pair[0]), pair => Uri.UnescapeDataString(pair.ElementAtOrDefault(1) ?? string.Empty), StringComparer.Ordinal);
+
+        private string List(Dictionary<string, string> query)
+        {
+            var prefix = query.GetValueOrDefault("prefix", string.Empty);
+            var delimiter = query.GetValueOrDefault("delimiter");
+            var startAfter = query.GetValueOrDefault("start-after");
+            var maxKeys = int.Parse(query.GetValueOrDefault("max-keys", "1000"), CultureInfo.InvariantCulture);
+            var entries = new List<(string Value, bool IsPrefix)>();
+            foreach (var key in objects.Where(key => key.StartsWith(prefix, StringComparison.Ordinal) && (startAfter is null || string.CompareOrdinal(key, startAfter) > 0)))
+            {
+                var cut = delimiter is null ? -1 : key.IndexOf(delimiter, prefix.Length, StringComparison.Ordinal);
+                var entry = cut < 0 ? (key, false) : (key[..(cut + 1)], true);
+                if (!entries.Contains(entry)) entries.Add(entry);
+            }
+
+            var page = entries.Take(maxKeys).ToList();
+            var body = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">");
+            body.Append(CultureInfo.InvariantCulture, $"<IsTruncated>{(entries.Count > page.Count ? "true" : "false")}</IsTruncated>");
+            foreach (var (value, isPrefix) in page)
+            {
+                body.Append(isPrefix ? $"<CommonPrefixes><Prefix>{Text(value)}</Prefix></CommonPrefixes>" : $"<Contents><Key>{Text(value)}</Key><Size>1</Size></Contents>");
+            }
+
+            return body.Append("</ListBucketResult>").ToString();
+        }
+
+        private string Text(string value)
+        {
+            if (!entitized) return value.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal);
+            var text = new StringBuilder();
+            using (var writer = XmlWriter.Create(text, new XmlWriterSettings { ConformanceLevel = ConformanceLevel.Fragment, NewLineHandling = NewLineHandling.Entitize }))
+            {
+                writer.WriteString(value);
+            }
+
+            return text.ToString();
+        }
     }
 }

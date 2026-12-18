@@ -9,7 +9,9 @@ public sealed partial class AppModel
 {
     public bool HasSavedS3Secret => StoredS3Secret() is not null;
 
-    public bool CanChangeStorage => Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !shuttingDown;
+    public bool CanChangeStorage => !changingStorage && StorageIdle;
+
+    private bool StorageIdle => Activity is null && operationTask is null && !IsResetting && !BackupDeletion.IsRunning && !shuttingDown;
 
     public async Task<string?> CheckS3StorageAsync(S3StorageDraft draft)
     {
@@ -44,30 +46,57 @@ public sealed partial class AppModel
         try
         {
             storage = draft.Storage();
-            await ChangeSecretsAsync(() => Task.Run(() => account.Secrets.Set(SecretKey.S3SecretAccessKey, draft.Secret(StoredS3Secret()))));
         }
         catch (S3SettingsException error)
         {
             return error.Message;
         }
-        catch (Exception error)
-        {
-            return account.Secrets.FailureMessage(error);
-        }
 
-        if (!CanChangeStorage) return BusyText;
-        var source = SnapshotSource;
-        var previousRepository = Config.S3Repository?.RepositoryId;
-        if (Config.S3?.DestinationKey != storage.DestinationKey)
+        BackupDestination source;
+        ReserveStorageChange(true);
+        try
         {
-            sessionGeneration++;
-        }
+            string? previousSecret = null;
+            try
+            {
+                await ChangeSecretsAsync(() => Task.Run(() =>
+                {
+                    previousSecret = StoredS3Secret();
+                    account.Secrets.Set(SecretKey.S3SecretAccessKey, draft.Secret(previousSecret));
+                }));
+            }
+            catch (S3SettingsException error)
+            {
+                return error.Message;
+            }
+            catch (Exception error)
+            {
+                return account.Secrets.FailureMessage(error);
+            }
 
-        UpdateConfig(config => config.UsingS3Storage(storage));
-        if (Config.S3Repository?.RepositoryId != previousRepository && SnapshotSource == BackupDestination.S3)
+            if (!StorageIdle)
+            {
+                await RestoreS3SecretAsync(previousSecret);
+                return BusyText;
+            }
+
+            source = SnapshotSource;
+            var previousRepository = Config.S3Repository?.RepositoryId;
+            if (Config.S3?.DestinationKey != storage.DestinationKey)
+            {
+                sessionGeneration++;
+            }
+
+            UpdateConfig(config => config.UsingS3Storage(storage));
+            if (Config.S3Repository?.RepositoryId != previousRepository && SnapshotSource == BackupDestination.S3)
+            {
+                Snapshots = [];
+                SnapshotsLoad = SnapshotsLoad.NotLoaded;
+            }
+        }
+        finally
         {
-            Snapshots = [];
-            SnapshotsLoad = SnapshotsLoad.NotLoaded;
+            ReserveStorageChange(false);
         }
 
         RefreshSignedIn();
@@ -237,6 +266,32 @@ public sealed partial class AppModel
             HoldRecoveryKey(null);
         }
     }
+
+    private void ReserveStorageChange(bool reserved)
+    {
+        changingStorage = reserved;
+        OnPropertyChanged(nameof(CanChangeStorage));
+        SettleBusyRefusal();
+        NotifyOperationChanged();
+    }
+
+    private Task RestoreS3SecretAsync(string? previousSecret) => ChangeSecretsAsync(() => Task.Run(() =>
+    {
+        try
+        {
+            if (previousSecret is null)
+            {
+                account.Secrets.Delete(SecretKey.S3SecretAccessKey);
+            }
+            else
+            {
+                account.Secrets.Set(SecretKey.S3SecretAccessKey, previousSecret);
+            }
+        }
+        catch (Exception)
+        {
+        }
+    }));
 
     private void DeleteS3Secret()
     {

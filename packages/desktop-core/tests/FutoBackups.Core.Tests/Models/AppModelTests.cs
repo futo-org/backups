@@ -4489,6 +4489,73 @@ public class AppModelTests
     }
 
     [Fact]
+    public async Task ABackupDueWhileTheS3SecretIsWrittenWaitsForTheMatchingStorage()
+    {
+        var world = new AppWorld(secrets => new BackgroundStore(secrets), s3: EngineFixture.S3Storage, both: true);
+        var store = (BackgroundStore)world.Account.Secrets;
+        var model = await world.SignedInAsync();
+        model.UpdateConfig(config => config with { ScheduleAnchor = DateTimeOffset.Now.AddDays(-2), LastRun = null });
+        var rotated = EngineFixture.S3Storage with { AccessKeyId = "AKIDROTATED" };
+        var writing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var written = new ManualResetEventSlim();
+        store.BeforeSet = key =>
+        {
+            if (key != SecretKey.S3SecretAccessKey) return;
+            writing.TrySetResult();
+            written.Wait(TimeSpan.FromSeconds(10));
+        };
+        var pairs = new List<(string? AccessKeyId, string? Secret)>();
+        world.Engine.BackupTo = (_, _) =>
+        {
+            pairs.Add((world.Engine.BackedUp[^1].S3?.AccessKeyId, store.Get(SecretKey.S3SecretAccessKey)));
+            return Task.FromResult(new RunRecord { Status = BackupStatus.Complete });
+        };
+
+        var change = model.UseS3StorageAsync(Draft(rotated, "secret-b"));
+        await writing.Task;
+        model.Tick();
+        model.BackUpNow();
+
+        Assert.Empty(world.Engine.BackedUp);
+        Assert.False(model.CanBackUpNow);
+        Assert.False(model.CanChangeStorage);
+        Assert.Equal(Text.ErrorOperationRunning, await model.UseS3StorageAsync(Draft(EngineFixture.S3Storage, "secret-c")));
+        written.Set();
+        Assert.Null(await change);
+        Assert.Equal(rotated, model.Config.S3);
+        Assert.Equal("secret-b", store.Get(SecretKey.S3SecretAccessKey));
+
+        model.Tick();
+
+        Assert.Equal([("AKIDROTATED", "secret-b"), ("AKIDROTATED", "secret-b")], pairs);
+    }
+
+    [Fact]
+    public async Task AStorageChangeRefusedAfterItsSecretIsWrittenPutsTheEarlierSecretBack()
+    {
+        var world = new AppWorld(secrets => new BackgroundStore(secrets), s3: EngineFixture.S3Storage, both: true);
+        var store = (BackgroundStore)world.Account.Secrets;
+        var model = await world.SignedInAsync();
+        var writing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var written = new ManualResetEventSlim();
+        store.BeforeSet = key =>
+        {
+            if (key != SecretKey.S3SecretAccessKey || writing.Task.IsCompleted) return;
+            writing.TrySetResult();
+            written.Wait(TimeSpan.FromSeconds(10));
+        };
+
+        var change = model.UseS3StorageAsync(Draft(EngineFixture.S3Storage with { AccessKeyId = "AKIDROTATED" }, "secret-b"));
+        await writing.Task;
+        model.BeginShutDown(false);
+        written.Set();
+
+        Assert.Equal(Text.ErrorOperationRunning, await change);
+        Assert.Equal(EngineFixture.S3Storage, model.Config.S3);
+        Assert.Equal("secret", store.Get(SecretKey.S3SecretAccessKey));
+    }
+
+    [Fact]
     public void AnInterruptedRunMarksEveryDestinationInterrupted()
     {
         var world = new AppWorld(s3: EngineFixture.S3Storage, both: true);
