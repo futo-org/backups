@@ -512,6 +512,53 @@ public sealed class SettingsPageTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task AConfirmedPresetIsAppliedWhenTheComboReportsTheChoiceItShowedWhileAsking()
+    {
+        using var settings = await SettingsAsync(new StubPlatform(directory));
+        await settings.Model.SetRetentionAsync(RetentionPreset.Never.Retention());
+        using var bindings = new Bindings();
+        var combo = Bound(bindings, settings, nameof(SettingsViewModel.RetentionIndex), () => settings.RetentionIndex, value => settings.RetentionIndex = value, reapplyAlways: true);
+        var latestTwo = Array.IndexOf(RetentionPresets.All, RetentionPreset.LatestTwo);
+        combo.Edit(RetentionPresets.All.Length);
+
+        combo.Edit(latestTwo);
+        combo.Notify();
+        var settled = Raised(settings, nameof(SettingsViewModel.RetentionIndex));
+        dialogs.Answer(true);
+        await settings.WaitForRetentionAsync();
+
+        Assert.Equal(RetentionPreset.LatestTwo.Retention(), settings.Model.Config.SnapshotRetention);
+        await settled;
+        Assert.Single(dialogs.Requests);
+        Assert.Equal(latestTwo, combo.Value);
+        Assert.Equal(latestTwo, settings.RetentionIndex);
+        Assert.False(settings.IsEditingCustomRetention);
+    }
+
+    [Fact]
+    public async Task ChoosingNeverWhileEditingCustomRulesShowsNeverWhenTheComboReportsCustomAgain()
+    {
+        using var settings = await SettingsAsync(new StubPlatform(directory));
+        using var bindings = new Bindings();
+        var combo = Bound(bindings, settings, nameof(SettingsViewModel.RetentionIndex), () => settings.RetentionIndex, value => settings.RetentionIndex = value, reapplyAlways: true);
+        var never = Array.IndexOf(RetentionPresets.All, RetentionPreset.Never);
+        combo.Edit(RetentionPresets.All.Length);
+        settings.Retention.Fields.Single(field => field.Field == RetentionField.Within).Draft = string.Empty;
+        var settled = Raised(settings, nameof(SettingsViewModel.RetentionIndex));
+
+        combo.Edit(never);
+        combo.Notify();
+        await settings.WaitForRetentionAsync();
+
+        Assert.False(settings.IsEditingCustomRetention);
+        await settled;
+        Assert.Empty(dialogs.Requests);
+        Assert.Equal(never, combo.Value);
+        Assert.Equal(never, settings.RetentionIndex);
+        Assert.Equal(SnapshotRetention.KeepAll, settings.Model.Config.SnapshotRetention);
+    }
+
+    [Fact]
     public async Task AFailedAutostartWritePutsTheSwitchBackAndShowsTheError()
     {
         Assert.SkipWhen(Environment.UserName == "root", "root can write into a read-only directory");
@@ -593,6 +640,11 @@ public sealed class SettingsPageTests : IAsyncDisposable
         public void Edit(T value)
         {
             Value = value;
+            Notify();
+        }
+
+        public void Notify()
+        {
             foreach (var handler in edited)
             {
                 handler();

@@ -266,7 +266,7 @@ public sealed class Bindings : IDisposable
         On(source, names, () => Apply(get()));
         onEdited(() =>
         {
-            if (syncing || disposed) return;
+            if (syncing || disposed || EqualityComparer<T>.Default.Equals(shown(), get())) return;
             set(shown());
             var stored = get();
             if (!EqualityComparer<T>.Default.Equals(shown(), stored))
