@@ -43,7 +43,7 @@ public sealed partial class FakeSnapshotHelper : IPathMethodHandler
 
     public string Version { get; init; } = "0.1.0";
 
-    public uint? Protocol { get; init; } = 2;
+    public uint? Protocol { get; init; } = 3;
 
     public string? ProtocolVariant { get; init; }
 
@@ -76,6 +76,8 @@ public sealed partial class FakeSnapshotHelper : IPathMethodHandler
     public int ExitCode { get; init; }
 
     public IReadOnlyList<FolderOutcome> Outcomes { get; init; } = [];
+
+    public IReadOnlyList<HelperCleanupUnit> PendingCleanup { get; init; } = [];
 
     public bool Confirms { get; init; }
 
@@ -341,6 +343,11 @@ public sealed partial class FakeSnapshotHelper : IPathMethodHandler
     {
         stdout?.Dispose();
         stderr?.Dispose();
+        if (Protocol is >= 3)
+        {
+            SendCleanup(connection, caller!, PendingCleanup);
+        }
+
         SendFinished(connection, caller!, ExitCode, Outcomes);
     }
 
@@ -352,6 +359,21 @@ public sealed partial class FakeSnapshotHelper : IPathMethodHandler
             writer.WriteSignalHeader(destination, JobPath, SnapshotHelper.JobInterface, "Finished", "iaa{sv}");
             writer.WriteInt32(exitCode);
             WriteOutcomes(ref writer, outcomes);
+            connection.TrySendMessage(writer.CreateMessage());
+        }
+        finally
+        {
+            writer.Dispose();
+        }
+    }
+
+    private static void SendCleanup(DBusConnection connection, string destination, IReadOnlyList<HelperCleanupUnit> pending)
+    {
+        var writer = connection.GetMessageWriter();
+        try
+        {
+            writer.WriteSignalHeader(destination, JobPath, SnapshotHelper.JobInterface, "Cleanup", "a{sv}");
+            WriteCleanup(ref writer, pending);
             connection.TrySendMessage(writer.CreateMessage());
         }
         finally
@@ -518,6 +540,26 @@ public sealed partial class FakeSnapshotHelper : IPathMethodHandler
         }
 
         writer.WriteArrayEnd(array);
+    }
+
+    private static void WriteCleanup(ref MessageWriter writer, IReadOnlyList<HelperCleanupUnit> pending)
+    {
+        var entry = writer.WriteDictionaryStart();
+        Entry(ref writer, "status", pending.Count == 0 ? "removed" : "pending-retry");
+        writer.WriteDictionaryEntryStart();
+        writer.WriteString("units");
+        writer.WriteSignature("aa{sv}");
+        var units = writer.WriteArrayStart(DBusType.Array);
+        foreach (var unit in pending)
+        {
+            var unitEntry = writer.WriteDictionaryStart();
+            Entry(ref writer, "path", unit.Path);
+            Entry(ref writer, "reason", unit.Reason);
+            writer.WriteDictionaryEnd(unitEntry);
+        }
+
+        writer.WriteArrayEnd(units);
+        writer.WriteDictionaryEnd(entry);
     }
 
     private static void Entry(ref MessageWriter writer, string key, string value)

@@ -303,6 +303,9 @@ public sealed class SnapshotHelperTests
         Assert.Equal(FakeSnapshotHelper.JobPath, backup.Job);
         Assert.Equal(3, result.ExitCode);
         Assert.Equivalent(session.Fake.Outcomes, result.Folders, strict: true);
+        var cleanup = Assert.IsType<HelperCleanup>(result.Cleanup);
+        Assert.Equal("removed", cleanup.Status);
+        Assert.Empty(cleanup.Units);
         Assert.Equal(session.Fake.StdoutLines, stdout.All);
         Assert.Equal(session.Fake.StderrLines, stderr.All);
         Assert.Equal([home], session.Fake.Folders.Select(folder => folder.Path));
@@ -313,7 +316,7 @@ public sealed class SnapshotHelperTests
     }
 
     [Fact]
-    public async Task AFinishedSignalSentBeforeTheReplyIsNotLost()
+    public async Task CleanupArrivingBeforeFinishedAndTheStartReplyIsAttached()
     {
         Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
         await using var session = await Session.StartAsync(new FakeSnapshotHelper
@@ -321,6 +324,7 @@ public sealed class SnapshotHelperTests
             Timing = FinishTiming.BeforeReply,
             StdoutLines = ["done"],
             ExitCode = 0,
+            PendingCleanup = [new HelperCleanupUnit("tank/home@futo-backups-0123456789abcdef", "ZFS pool is not imported")],
             Outcomes = [new FolderOutcome("/home/alice", "live", "no-snapshots", "ext4", "ext4 has no disk snapshots", false)],
         });
         var stdout = new Lines();
@@ -330,7 +334,23 @@ public sealed class SnapshotHelperTests
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal("no-snapshots", Assert.Single(result.Folders).Reason);
+        var cleanup = Assert.IsType<HelperCleanup>(result.Cleanup);
+        Assert.Equal("pending-retry", cleanup.Status);
+        Assert.Equal(Assert.Single(session.Fake.PendingCleanup), Assert.Single(cleanup.Units));
         Assert.Equal(["done"], stdout.All);
+    }
+
+    [Fact]
+    public async Task FinishedWithoutACleanupSignalHasNoCleanupReport()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper { Protocol = 2 });
+
+        var backup = await Bounded(session.Helper.StartBackupAsync(session.Request(), TestContext.Current.CancellationToken));
+        var result = await Bounded(backup.Completion);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Null(result.Cleanup);
     }
 
     [Fact]

@@ -10,11 +10,12 @@ internal sealed class JobWatch(DBusConnection system, TimeSpan bound) : IDisposa
     private const string NoOwnerError = "org.freedesktop.DBus.Error.NameHasNoOwner";
 
     private readonly Lock gate = new();
-    private readonly List<FinishedSignal> early = [];
+    private readonly List<JobSignal> early = [];
     private readonly List<IDisposable> subscriptions = [];
     private readonly HashSet<string> owners = [];
     private readonly TaskCompletionSource<HelperBackupResult> finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private StartedJob? expected;
+    private HelperCleanup? cleanup;
     private bool disposed;
 
     public Task<HelperBackupResult> Finished => finished.Task;
@@ -27,10 +28,9 @@ internal sealed class JobWatch(DBusConnection system, TimeSpan bound) : IDisposa
         {
             Type = MessageType.Signal,
             Interface = SnapshotHelper.JobInterface,
-            Member = "Finished",
             PathNamespace = SnapshotHelper.JobPathPrefix,
         };
-        Keep(await SubscribeAsync(system.AddMatchAsync(rule, ReadFinished, OnFinished, false, UntilDisconnected)).ConfigureAwait(false));
+        Keep(await SubscribeAsync(system.AddMatchAsync(rule, ReadJobSignal, OnJobSignal, false, UntilDisconnected)).ConfigureAwait(false));
     }
 
     public void Expect(StartedJob job)
@@ -117,8 +117,8 @@ internal sealed class JobWatch(DBusConnection system, TimeSpan bound) : IDisposa
         subscription.Dispose();
     }
 
-    private FinishedSignal? ReadFinished(Message message, object? state) =>
-        FromHelper(message.SenderAsString) ? HelperWire.ReadFinished(message, state) : null;
+    private JobSignal? ReadJobSignal(Message message, object? state) =>
+        FromHelper(message.SenderAsString) ? HelperWire.ReadJobSignal(message, state) : null;
 
     private bool FromHelper(string? sender)
     {
@@ -128,7 +128,7 @@ internal sealed class JobWatch(DBusConnection system, TimeSpan bound) : IDisposa
         }
     }
 
-    private void OnFinished(Notification<FinishedSignal?> notification)
+    private void OnJobSignal(Notification<JobSignal?> notification)
     {
         if (notification.IsCompletion)
         {
@@ -150,11 +150,17 @@ internal sealed class JobWatch(DBusConnection system, TimeSpan bound) : IDisposa
         }
     }
 
-    private void Accept(FinishedSignal signal)
+    private void Accept(JobSignal signal)
     {
-        if (signal.Sender == expected?.Helper && signal.Job == expected.Job)
+        if (signal.Sender != expected?.Helper || signal.Job != expected.Job) return;
+        switch (signal)
         {
-            finished.TrySetResult(signal.Result);
+            case CleanupSignal report:
+                cleanup = report.Report;
+                break;
+            case FinishedSignal completed:
+                finished.TrySetResult(completed.Result with { Cleanup = cleanup });
+                break;
         }
     }
 

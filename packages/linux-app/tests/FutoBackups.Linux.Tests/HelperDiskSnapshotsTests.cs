@@ -82,9 +82,28 @@ public sealed class HelperDiskSnapshotsTests
         Assert.Equal(1, session.Fake.StartCalls);
     }
 
+    [Fact]
+    public async Task PendingCleanupIsPassedToTheEngineWithTheOriginalExitCode()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        using var folders = new Folders();
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper
+        {
+            ExitCode = 3,
+            PendingCleanup = [new HelperCleanupUnit("/dev/vg/snapshot", "snapshot removal failed")],
+        });
+        var cancellation = TestContext.Current.CancellationToken;
+
+        var run = await session.Snapshots.BackUpAsync(folders.Request(folders.Real("home")), cancellation).WaitAsync(Bound, cancellation);
+
+        Assert.True(run.CleanupPending);
+        Assert.Equal(3, run.ExitCode);
+    }
+
     [Theory]
     [InlineData(null, null)]
     [InlineData(1u, null)]
+    [InlineData(2u, null)]
     [InlineData(null, "org.freedesktop.DBus.Error.InvalidArgs")]
     public async Task AHelperWithTheOldProtocolIsOutdatedEvenAtTheCurrentRelease(uint? protocol, string? errorName)
     {

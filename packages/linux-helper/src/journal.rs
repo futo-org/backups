@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::os::fd::AsRawFd;
@@ -14,12 +14,27 @@ use crate::{lvm, zfs};
 const VERSION: u32 = 1;
 const JOB_ID_LENGTH: usize = 16;
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, Hash, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Item {
-    Btrfs { fsid: String, device: String, name: String },
-    Zfs { snapshot: String },
-    Lvm { vg: String, lv: String },
+    Btrfs {
+        fsid: String,
+        device: String,
+        name: String,
+    },
+    Zfs {
+        snapshot: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        snapshot_guid: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pool_guid: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        createtxg: Option<String>,
+    },
+    Lvm {
+        vg: String,
+        lv: String,
+    },
 }
 
 impl Item {
@@ -32,7 +47,7 @@ impl Item {
                     && name.len() <= 20
                     && name.chars().all(|c| c.is_ascii_digit())
             }
-            Item::Zfs { snapshot } => zfs::is_job_snapshot(snapshot, job),
+            Item::Zfs { snapshot, .. } => zfs::is_job_snapshot(snapshot, job),
             Item::Lvm { vg, lv } => {
                 let valid = |name: &str| {
                     !name.is_empty()
@@ -44,13 +59,13 @@ impl Item {
         }
     }
 
-    pub fn describe(&self, job: &str) -> String {
+    pub fn path(&self, job: &str) -> String {
         match self {
             Item::Btrfs { fsid, name, .. } => {
-                format!("btrfs {fsid} {}/{job}/{name}", crate::constants::BTRFS_CONTAINER)
+                format!("{fsid}:/{}/{job}/{name}", crate::constants::BTRFS_CONTAINER)
             }
-            Item::Zfs { snapshot } => format!("zfs {snapshot}"),
-            Item::Lvm { vg, lv } => format!("lvm {vg}/{lv}"),
+            Item::Zfs { snapshot, .. } => snapshot.clone(),
+            Item::Lvm { vg, lv } => format!("/dev/{vg}/{lv}"),
         }
     }
 }
@@ -58,6 +73,8 @@ impl Item {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct JobRecord {
     pub job: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<u32>,
     pub items: Vec<Item>,
 }
 
@@ -74,10 +91,11 @@ impl Default for Journal {
 }
 
 impl Journal {
-    pub fn add(&mut self, job: &str, item: Item) {
+    pub fn add(&mut self, job: &str, uid: Option<u32>, item: Item) {
         match self.jobs.iter_mut().find(|record| record.job == job) {
-            Some(record) => record.items.push(item),
-            None => self.jobs.push(JobRecord { job: job.to_owned(), items: vec![item] }),
+            Some(record) if !record.items.contains(&item) => record.items.push(item),
+            Some(_) => {}
+            None => self.jobs.push(JobRecord { job: job.to_owned(), uid, items: vec![item] }),
         }
     }
 
@@ -96,8 +114,8 @@ impl Journal {
         self.jobs.iter().map(|record| record.job.clone()).collect()
     }
 
-    pub fn items_outside(&self, running: &HashSet<String>) -> usize {
-        self.jobs.iter().filter(|record| !running.contains(&record.job)).map(|record| record.items.len()).sum()
+    pub fn items_outside(&self, running: &HashMap<String, u32>) -> usize {
+        self.jobs.iter().filter(|record| !running.contains_key(&record.job)).map(|record| record.items.len()).sum()
     }
 }
 
@@ -169,32 +187,59 @@ impl JournalStore {
         File::open(self.path.parent().unwrap_or(Path::new("/")))?.sync_all()
     }
 
-    pub fn forget(&self, journal: &mut Journal, job: &str, item: &Item) -> io::Result<()> {
-        journal.remove(job, item);
-        self.save(journal).inspect_err(|_| journal.add(job, item.clone()))
+    pub fn replace(&self, journal: &mut Journal, job: &str, item: &Item, replacements: &[Item]) -> io::Result<()> {
+        let mut updated = journal.clone();
+        let uid = updated.jobs.iter().find(|record| record.job == job).and_then(|record| record.uid);
+        updated.remove(job, item);
+        for replacement in replacements {
+            updated.add(job, uid, replacement.clone());
+        }
+        self.save(&updated)?;
+        *journal = updated;
+        Ok(())
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Removal {
     Removed,
     Absent,
+    Pending(&'static str),
+    Relocated(Vec<Item>),
 }
 
 pub trait Remover {
     fn remove(&self, job: &str, item: &Item) -> Result<Removal, String>;
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct PendingUnit {
+    pub path: String,
+    pub reason: String,
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Cleaned {
     pub removed: u32,
+    pub skipped_jobs: usize,
     pub problems: Vec<String>,
+    pub pending: Vec<PendingUnit>,
 }
 
 impl Cleaned {
     pub fn merge(&mut self, other: Cleaned) {
         self.removed += other.removed;
+        self.skipped_jobs += other.skipped_jobs;
         self.problems.extend(other.problems);
+        self.pending.extend(other.pending);
+    }
+
+    fn defer(&mut self, job: &str, item: &Item, reason: &str, problem: Option<String>) {
+        let path = item.path(job);
+        if let Some(problem) = problem {
+            self.problems.push(format!("{path}: {problem}"));
+        }
+        self.pending.push(PendingUnit { path, reason: reason.into() });
     }
 }
 
@@ -202,24 +247,53 @@ pub fn clean_items(
     job: &str,
     items: &[Item],
     remover: &dyn Remover,
-    mut forget: impl FnMut(&Item) -> io::Result<()>,
+    mut replace: impl FnMut(&Item, &[Item]) -> io::Result<()>,
 ) -> Cleaned {
     let mut cleaned = Cleaned::default();
-    for item in items.iter().rev() {
-        if !is_job_id(job) || !item.matches_convention(job) {
-            cleaned.problems.push(format!("not ours, left alone: {}", item.describe(job)));
-        } else {
-            match remover.remove(job, item) {
-                Ok(Removal::Removed) => cleaned.removed += 1,
-                Ok(Removal::Absent) => {}
-                Err(error) => {
-                    cleaned.problems.push(format!("{}: {error}", item.describe(job)));
-                    continue;
-                }
+    let mut remaining: Vec<_> = items.iter().cloned().map(|item| (item, false)).collect();
+    let mut attempted = HashSet::new();
+    while let Some((item, relocated)) = remaining.pop() {
+        if !attempted.insert(item.clone()) {
+            if relocated && !cleaned.pending.iter().any(|unit| unit.path == item.path(job)) {
+                cleaned.defer(job, &item, "snapshot moved during cleanup", None);
             }
+            continue;
         }
-        if let Err(error) = forget(item) {
-            cleaned.problems.push(format!("{}: could not save the journal: {error}", item.describe(job)));
+        let result = if is_job_id(job) && item.matches_convention(job) {
+            remover.remove(job, &item)
+        } else {
+            Err("not a helper snapshot".into())
+        };
+        let replacements = match result {
+            Ok(Removal::Removed) => {
+                cleaned.removed += 1;
+                Vec::new()
+            }
+            Ok(Removal::Absent) => Vec::new(),
+            Ok(Removal::Pending(reason)) => {
+                cleaned.defer(job, &item, reason, None);
+                continue;
+            }
+            Ok(Removal::Relocated(items)) if !relocated => items,
+            Ok(Removal::Relocated(_)) => {
+                cleaned.defer(
+                    job,
+                    &item,
+                    "snapshot moved during cleanup",
+                    Some("snapshot moved during cleanup".into()),
+                );
+                continue;
+            }
+            Err(error) => {
+                cleaned.defer(job, &item, "snapshot removal failed", Some(error));
+                continue;
+            }
+        };
+        if let Err(error) = replace(&item, &replacements) {
+            let reason = "could not save the journal";
+            cleaned.defer(job, &item, reason, Some(format!("{reason}: {error}")));
+        } else {
+            remaining.extend(replacements.into_iter().map(|item| (item, true)));
         }
     }
     cleaned
@@ -244,8 +318,24 @@ mod tests {
             (btrfs("../x"), false),
             (btrfs(""), false),
             (Item::Btrfs { fsid: "zz".into(), device: "/dev/x".into(), name: "1".into() }, false),
-            (Item::Zfs { snapshot: format!("tank/home@futo-backups-{JOB}") }, true),
-            (Item::Zfs { snapshot: "tank/home@keep-me".into() }, false),
+            (
+                Item::Zfs {
+                    snapshot: format!("tank/home@futo-backups-{JOB}"),
+                    snapshot_guid: None,
+                    pool_guid: None,
+                    createtxg: None,
+                },
+                true,
+            ),
+            (
+                Item::Zfs {
+                    snapshot: "tank/home@keep-me".into(),
+                    snapshot_guid: None,
+                    pool_guid: None,
+                    createtxg: None,
+                },
+                false,
+            ),
             (Item::Lvm { vg: "vg0".into(), lv: format!("home_futo_{JOB}") }, true),
             (Item::Lvm { vg: "vg0".into(), lv: "home".into() }, false),
             (Item::Lvm { vg: "-x".into(), lv: format!("home_futo_{JOB}") }, false),
@@ -267,8 +357,8 @@ mod tests {
     #[test]
     fn adds_and_removes_items() {
         let mut journal = Journal::default();
-        journal.add(JOB, btrfs("0"));
-        journal.add(JOB, btrfs("1"));
+        journal.add(JOB, None, btrfs("0"));
+        journal.add(JOB, None, btrfs("1"));
         journal.remove(JOB, &btrfs("0"));
         assert_eq!(journal.items(JOB), vec![btrfs("1")]);
         journal.remove(JOB, &btrfs("1"));
@@ -293,7 +383,8 @@ mod tests {
 
     #[test]
     fn removes_only_items_that_match_journal_and_convention() {
-        let foreign = Item::Zfs { snapshot: "tank/home@keep-me".into() };
+        let foreign =
+            Item::Zfs { snapshot: "tank/home@keep-me".into(), snapshot_guid: None, pool_guid: None, createtxg: None };
         let busy = Item::Lvm { vg: "vg0".into(), lv: format!("home_futo_{JOB}") };
         let gone = btrfs("2");
         let items = vec![btrfs("0"), foreign.clone(), busy.clone(), gone.clone()];
@@ -301,7 +392,7 @@ mod tests {
             FakeRemover { calls: RefCell::new(Vec::new()), failing: Some(busy.clone()), absent: Some(gone.clone()) };
         let mut forgotten = Vec::new();
 
-        let cleaned = clean_items(JOB, &items, &remover, |item| {
+        let cleaned = clean_items(JOB, &items, &remover, |item, _| {
             forgotten.push(item.clone());
             Ok(())
         });
@@ -309,13 +400,13 @@ mod tests {
         assert_eq!(cleaned.removed, 1);
         assert_eq!(cleaned.problems.len(), 2);
         assert!(!remover.calls.borrow().contains(&foreign));
-        assert_eq!(forgotten, vec![gone, foreign, btrfs("0")]);
+        assert_eq!(forgotten, vec![gone, btrfs("0")]);
     }
 
     #[test]
     fn refuses_to_clean_jobs_with_invalid_ids() {
         let remover = FakeRemover { calls: RefCell::new(Vec::new()), failing: None, absent: None };
-        let cleaned = clean_items("../evil", &[btrfs("0")], &remover, |_| Ok(()));
+        let cleaned = clean_items("../evil", &[btrfs("0")], &remover, |_, _| Ok(()));
         assert!(remover.calls.borrow().is_empty());
         assert_eq!(cleaned.removed, 0);
     }
@@ -328,7 +419,7 @@ mod tests {
         let store = JournalStore::open(&dir, Duration::ZERO).unwrap().expect("lock is free");
         assert!(JournalStore::open(&dir, Duration::ZERO).unwrap().is_none());
         let mut journal = Journal::default();
-        journal.add(JOB, btrfs("0"));
+        journal.add(JOB, None, btrfs("0"));
         store.save(&journal).unwrap();
         assert_eq!(store.load().unwrap(), journal);
         std::fs::remove_dir_all(&dir).unwrap();
@@ -341,14 +432,16 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let store = JournalStore::open(&dir, Duration::ZERO).unwrap().expect("lock is free");
         let mut journal = Journal::default();
-        journal.add(JOB, btrfs("0"));
+        journal.add(JOB, None, btrfs("0"));
         store.save(&journal).unwrap();
         let blocker = dir.join(JOURNAL_FILE).with_extension("tmp");
         std::fs::create_dir(&blocker).unwrap();
 
         let items = journal.items(JOB);
         let remover = FakeRemover { calls: RefCell::new(Vec::new()), failing: None, absent: None };
-        let cleaned = clean_items(JOB, &items, &remover, |item| store.forget(&mut journal, JOB, item));
+        let cleaned = clean_items(JOB, &items, &remover, |item, replacements| {
+            store.replace(&mut journal, JOB, item, replacements)
+        });
         assert_eq!(cleaned.removed, 1);
         assert_eq!(cleaned.problems.len(), 1, "{cleaned:?}");
         assert!(cleaned.problems[0].contains("could not save the journal"), "{cleaned:?}");
@@ -357,7 +450,9 @@ mod tests {
 
         std::fs::remove_dir(&blocker).unwrap();
         let remover = FakeRemover { calls: RefCell::new(Vec::new()), failing: None, absent: Some(btrfs("0")) };
-        let cleaned = clean_items(JOB, &items, &remover, |item| store.forget(&mut journal, JOB, item));
+        let cleaned = clean_items(JOB, &items, &remover, |item, replacements| {
+            store.replace(&mut journal, JOB, item, replacements)
+        });
         assert_eq!(cleaned, Cleaned::default());
         assert!(journal.jobs.is_empty());
         assert_eq!(store.load().unwrap(), Journal::default());
@@ -395,10 +490,10 @@ mod tests {
     fn counts_the_snapshots_of_jobs_that_are_not_running() {
         let other = "fedcba9876543210";
         let mut journal = Journal::default();
-        journal.add(JOB, btrfs("0"));
-        journal.add(JOB, btrfs("1"));
-        journal.add(other, btrfs("0"));
-        assert_eq!(journal.items_outside(&HashSet::new()), 3);
-        assert_eq!(journal.items_outside(&HashSet::from([JOB.to_owned()])), 1);
+        journal.add(JOB, None, btrfs("0"));
+        journal.add(JOB, None, btrfs("1"));
+        journal.add(other, None, btrfs("0"));
+        assert_eq!(journal.items_outside(&HashMap::new()), 3);
+        assert_eq!(journal.items_outside(&HashMap::from([(JOB.to_owned(), 1000)])), 1);
     }
 }

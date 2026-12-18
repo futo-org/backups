@@ -54,13 +54,25 @@ public sealed record RunEntry(
     [property: JsonPropertyName("supportLog")] string? SupportLog = null,
     [property: JsonPropertyName("supportCode")] string? SupportCode = null) : IListedRun
 {
+    [JsonPropertyName("snapshotCleanupWarning")] public string? SnapshotCleanupWarning { get; init; }
+
     [JsonPropertyName("cleanUp")] public CleanUpOutcome? CleanUp { get; init; }
 
     [JsonIgnore] public TimeSpan Duration => FinishedAt - StartedAt;
 
     TimeSpan? IListedRun.Duration => Status == BackupStatus.Incomplete && Duration.TotalSeconds < 1 ? null : Duration;
 
-    [JsonIgnore] public string? Note => Message == CleanUp?.Message ? null : Message;
+    [JsonIgnore]
+    public string? Note
+    {
+        get
+        {
+            var message = Message == CleanUp?.Message ? null : Message;
+            return SnapshotCleanupWarning is null || message is null
+                ? message ?? SnapshotCleanupWarning
+                : string.Join('\n', message, SnapshotCleanupWarning);
+        }
+    }
 
     string? IListedRun.Message => Note;
 
@@ -85,7 +97,7 @@ public sealed record RunEntry(
     public bool Matches(string query) => RunHistory.Matches(this, query);
 
     public static RunEntry FromBackup(RunRecord record, string? supportLog, string? supportCode) =>
-        new(RunKind.Backup, record.Status, record.StartedAt, record.FinishedAt, record.Message, supportLog, supportCode) { CleanUp = record.CleanUp };
+        new(RunKind.Backup, record.Status, record.StartedAt, record.FinishedAt, record.Message, supportLog, supportCode) { CleanUp = record.CleanUp, SnapshotCleanupWarning = record.SnapshotCleanupWarning };
 }
 
 public static class RunHistory

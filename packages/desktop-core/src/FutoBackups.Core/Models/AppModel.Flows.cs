@@ -956,6 +956,11 @@ public sealed partial class AppModel
                     throw;
                 }
 
+                if (record.SnapshotCleanupWarning is null && pending?.Failure.SnapshotCleanupWarning is { } warning)
+                {
+                    record = record with { SnapshotCleanupWarning = warning };
+                }
+
                 if (scheduled && generation == sessionGeneration && KeepsRetrying(snapshot) && BackupRetry.After(pending, record, started, snapshot.Schedule, DateTimeOffset.Now, TimeZoneInfo.Local, retryDelays) is { } next)
                 {
                     retry = next;
@@ -978,7 +983,7 @@ public sealed partial class AppModel
             if (generation != sessionGeneration) return;
             if (shutDownInterrupted && record.Status is BackupStatus.Incomplete)
             {
-                RecordInterruptedRun(record.StartedAt, record.FinishedAt, supportLog);
+                RecordInterruptedRun(record.StartedAt, record.FinishedAt, supportLog, record.SnapshotCleanupWarning);
                 return;
             }
 
@@ -1017,7 +1022,7 @@ public sealed partial class AppModel
 
             if (shutDownInterrupted)
             {
-                RecordInterruptedRun(started, DateTimeOffset.Now, supportLog);
+                RecordInterruptedRun(started, DateTimeOffset.Now, supportLog, pending?.Failure.SnapshotCleanupWarning);
                 return;
             }
 
@@ -1025,7 +1030,14 @@ public sealed partial class AppModel
             var status = ErrorMessage.IsCancellation(error) ? BackupStatus.Cancelled : BackupStatus.Failed;
             var finished = DateTimeOffset.Now;
             var from = status == BackupStatus.Failed ? pending?.Failure.StartedAt ?? started : started;
-            var failed = new RunRecord { StartedAt = from, FinishedAt = finished, Status = status, Message = text };
+            var failed = new RunRecord
+            {
+                StartedAt = from,
+                FinishedAt = finished,
+                Status = status,
+                Message = text,
+                SnapshotCleanupWarning = pending?.Failure.SnapshotCleanupWarning,
+            };
             UpdateConfig(config => config with
             {
                 ActiveRunStartedAt = null,
@@ -1122,9 +1134,9 @@ public sealed partial class AppModel
         }
     }
 
-    private void RecordInterruptedRun(DateTimeOffset started, DateTimeOffset finished, SupportLog? supportLog)
+    private void RecordInterruptedRun(DateTimeOffset started, DateTimeOffset finished, SupportLog? supportLog, string? cleanupWarning)
     {
-        var interrupted = new RunRecord { StartedAt = started, FinishedAt = finished, Status = BackupStatus.Incomplete };
+        var interrupted = new RunRecord { StartedAt = started, FinishedAt = finished, Status = BackupStatus.Incomplete, SnapshotCleanupWarning = cleanupWarning };
         UpdateConfig(config => config with
         {
             ActiveRunStartedAt = null,

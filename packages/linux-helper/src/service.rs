@@ -15,12 +15,13 @@ use zbus::{Connection, DBusError, Fd, OwnedObjectPath, fdo, interface};
 use crate::caller::CallerProcess;
 use crate::constants::{
     ACTION_CLEAN_UP, ACTION_CONFIRM_OWNER, ACTION_SNAPSHOT, BUS_NAME, CANCEL_GRACE, IDLE_CHECK_INTERVAL, IDLE_EXIT,
-    JOB_PATH_PREFIX, OBJECT_PATH, PROTOCOL, VERSION,
+    JOB_PATH_PREFIX, LEFTOVER_RETRY_DELAY, LEFTOVER_RETRY_MAX_DELAY, OBJECT_PATH, PROTOCOL, VERSION,
 };
 use crate::engine::{Engine, Launched, Request, StartError};
+use crate::journal::Cleaned;
 use crate::namespace::{self, Credentials};
 use crate::polkit::Verdict;
-use crate::wire::{self, FinishedFolder, ProbeFolder};
+use crate::wire::{self, FinishedCleanup, FinishedFolder, ProbeFolder};
 use crate::{folder_channel, polkit, users, validate};
 
 const FOLDER_PREPARATION_LIMIT: Duration = Duration::from_secs(20);
@@ -183,7 +184,7 @@ pub struct State {
     slots: Slots,
     next_job: AtomicU64,
     busy: AtomicUsize,
-    last_activity: Mutex<Instant>,
+    last_activity: Mutex<tokio::time::Instant>,
     folder_readers: Arc<Mutex<HashSet<u32>>>,
     #[cfg(test)]
     folder_caller_uids: Mutex<HashMap<OwnedUniqueName, u32>>,
@@ -323,7 +324,7 @@ impl State {
             slots: Slots::default(),
             next_job: AtomicU64::new(1),
             busy: AtomicUsize::new(0),
-            last_activity: Mutex::new(Instant::now()),
+            last_activity: Mutex::new(tokio::time::Instant::now()),
             folder_readers: Arc::default(),
             #[cfg(test)]
             folder_caller_uids: Mutex::default(),
@@ -357,19 +358,29 @@ impl State {
     }
 
     fn busy(&self) -> Busy<'_> {
+        let _slots = self.slots.lock();
         self.busy.fetch_add(1, Ordering::SeqCst);
         self.touch();
         Busy(self)
     }
 
     fn touch(&self) {
-        *self.last_activity.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Instant::now();
+        *self.last_activity.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = tokio::time::Instant::now();
     }
 
-    fn idle(&self) -> bool {
-        self.busy.load(Ordering::SeqCst) == 0
-            && self.slots.lock().is_empty()
+    fn idle(&self, jobs: &HashMap<u32, RunningJob>) -> bool {
+        jobs.is_empty()
+            && self.busy.load(Ordering::SeqCst) == 0
             && self.last_activity.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).elapsed() >= IDLE_EXIT
+    }
+
+    fn stop_if_idle(&self) -> bool {
+        let jobs = self.slots.lock();
+        if !self.idle(&jobs) {
+            return false;
+        }
+        self.slots.stopping.store(true, Ordering::SeqCst);
+        true
     }
 }
 
@@ -591,6 +602,17 @@ impl Helper {
         }
     }
 
+    async fn leftovers(
+        &self,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &Connection,
+    ) -> Result<Vec<String>, HelperError> {
+        let _busy = self.state.busy();
+        let uid = caller(connection, &header).await?.uid;
+        let engine = self.state.engine.clone();
+        blocking(move || engine.leftovers(uid)).await
+    }
+
     async fn clean_up(
         &self,
         #[zbus(header)] header: Header<'_>,
@@ -598,17 +620,27 @@ impl Helper {
     ) -> Result<u32, HelperError> {
         let _busy = self.state.busy();
         let caller = caller(connection, &header).await?;
+        if self.state.slots.stopping.load(Ordering::SeqCst) {
+            return Err(HelperError::Unsupported("the helper is stopping".into()));
+        }
         require(connection, &caller, ACTION_CLEAN_UP, true, HashMap::new()).await?;
         if let Some(problem) = self.state.engine.snapshots_off() {
             return Err(HelperError::Failed(problem.into()));
         }
         let engine = self.state.engine.clone();
         let cleaned = blocking(move || engine.clean_all()).await?;
-        for problem in &cleaned.problems {
-            eprintln!("clean up: {problem}");
-        }
-        Ok(cleaned.removed)
+        cleanup_reply(cleaned)
     }
+}
+
+fn cleanup_reply(cleaned: Cleaned) -> Result<u32, HelperError> {
+    for problem in &cleaned.problems {
+        eprintln!("clean up: {problem}");
+    }
+    if cleaned.skipped_jobs > 0 {
+        return Err(HelperError::Busy("a cleanup is already running".into()));
+    }
+    Ok(cleaned.removed)
 }
 
 pub struct JobObject {
@@ -632,7 +664,25 @@ impl JobObject {
     }
 
     #[zbus(signal)]
+    async fn cleanup(emitter: &SignalEmitter<'_>, cleanup: FinishedCleanup) -> zbus::Result<()>;
+
+    #[zbus(signal)]
     async fn finished(emitter: &SignalEmitter<'_>, exit_code: i32, folders: Vec<FinishedFolder>) -> zbus::Result<()>;
+}
+
+async fn emit_job_result(
+    emitter: &SignalEmitter<'_>,
+    exit_code: i32,
+    folders: Vec<FinishedFolder>,
+    cleanup: FinishedCleanup,
+    job_id: &str,
+) {
+    if let Err(error) = JobObject::cleanup(emitter, cleanup).await {
+        eprintln!("backup {job_id}: could not emit Cleanup: {error}");
+    }
+    if let Err(error) = JobObject::finished(emitter, exit_code, folders).await {
+        eprintln!("backup {job_id}: could not emit Finished: {error}");
+    }
 }
 
 async fn still_connected(connection: &Connection, client: &OwnedUniqueName) -> bool {
@@ -681,29 +731,30 @@ async fn run_job(
     let job_id = job.id.clone();
     let uid = job.uid;
     let cleaned = tokio::task::spawn_blocking(move || engine.finish(&job)).await;
-    match cleaned {
+    let pending = match cleaned {
         Ok(cleaned) => {
-            for problem in &cleaned.problems {
+            for problem in cleaned.problems {
                 eprintln!("backup {job_id}: {problem}");
             }
+            cleaned.pending
         }
-        Err(error) => eprintln!("backup {job_id}: cleanup failed: {error}"),
-    }
+        Err(error) => {
+            eprintln!("backup {job_id}: cleanup failed: {error}");
+            state.engine.pending_for_job(&job_id, "snapshot cleanup did not finish")
+        }
+    };
     eprintln!("backup {job_id} for uid {uid} finished with exit code {exit_code}");
 
     let notify_and_remove = async {
         match SignalEmitter::new(&connection, path.clone()) {
             Ok(emitter) => {
                 let emitter = emitter.set_destination(BusName::from(client.clone()));
-                if let Err(error) = JobObject::finished(&emitter, exit_code, folders).await {
-                    eprintln!("backup {job_id}: could not emit Finished: {error}");
-                }
+                emit_job_result(&emitter, exit_code, folders, pending.into(), &job_id).await;
             }
             Err(error) => eprintln!("backup {job_id}: {error}"),
         }
         let _ = connection.object_server().remove::<JobObject, _>(path).await;
     };
-    // Keep shutdown waiting for the notification and object removal after freeing the slot.
     let _busy = state.busy();
     state.slots.finish(uid, notify_and_remove).await;
 }
@@ -725,12 +776,48 @@ async fn watch_clients(state: Arc<State>, mut changes: fdo::NameOwnerChangedStre
     }
 }
 
-pub async fn serve(engine: Engine) -> zbus::Result<()> {
-    let state = State::new(engine);
-    tokio::task::spawn_blocking({
-        let engine = state.engine.clone();
-        move || {
-            let cleaned = engine.clean_all();
+struct CleanupBackoff {
+    deadline: Option<tokio::time::Instant>,
+    delay: Duration,
+}
+
+impl CleanupBackoff {
+    fn new() -> Self {
+        Self { deadline: None, delay: LEFTOVER_RETRY_DELAY }
+    }
+
+    fn due(&mut self, now: tokio::time::Instant, has_leftovers: bool) -> bool {
+        if !has_leftovers {
+            *self = Self::new();
+            return false;
+        }
+        now >= *self.deadline.get_or_insert(now + self.delay)
+    }
+
+    fn retried(&mut self, now: tokio::time::Instant) {
+        self.delay = (self.delay * 2).min(LEFTOVER_RETRY_MAX_DELAY);
+        self.deadline = Some(now + self.delay);
+    }
+}
+
+trait LeftoverCleanup: Send + Sync + 'static {
+    fn has_leftovers(cleanup: Arc<Self>) -> impl Future<Output = Result<bool, HelperError>> + Send;
+    fn clean_all(cleanup: Arc<Self>) -> impl Future<Output = Result<Cleaned, HelperError>> + Send;
+}
+
+impl LeftoverCleanup for Engine {
+    async fn has_leftovers(cleanup: Arc<Self>) -> Result<bool, HelperError> {
+        blocking(move || Engine::has_leftovers(&cleanup)).await
+    }
+
+    async fn clean_all(cleanup: Arc<Self>) -> Result<Cleaned, HelperError> {
+        blocking(move || Engine::clean_all(&cleanup)).await
+    }
+}
+
+async fn clean_leftovers(cleanup: Arc<impl LeftoverCleanup>) {
+    match LeftoverCleanup::clean_all(cleanup).await {
+        Ok(cleaned) => {
             if cleaned.removed > 0 {
                 eprintln!("removed {} snapshots left behind by earlier runs", cleaned.removed);
             }
@@ -738,7 +825,116 @@ pub async fn serve(engine: Engine) -> zbus::Result<()> {
                 eprintln!("leftover: {problem}");
             }
         }
-    });
+        Err(error) => eprintln!("leftover cleanup failed: {error}"),
+    }
+}
+
+struct RetryTask {
+    stop: Arc<Notify>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl RetryTask {
+    fn start(cleanup: Arc<impl LeftoverCleanup>) -> Self {
+        let stop = Arc::new(Notify::new());
+        let task = tokio::spawn(retry_leftovers(cleanup, stop.clone()));
+        Self { stop, task }
+    }
+
+    fn stop(self) -> impl Future<Output = ()> {
+        self.stop.notify_one();
+        async move {
+            if let Err(error) = self.task.await {
+                eprintln!("leftover retry task failed: {error}");
+            }
+        }
+    }
+}
+
+async fn retry_leftovers(cleanup: Arc<impl LeftoverCleanup>, stop: Arc<Notify>) {
+    clean_leftovers(cleanup.clone()).await;
+    let mut backoff = CleanupBackoff::new();
+    let mut checks = tokio::time::interval(IDLE_CHECK_INTERVAL);
+    checks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        let checked = tokio::select! {
+            biased;
+            () = stop.notified() => return,
+            checked = async {
+                checks.tick().await;
+                LeftoverCleanup::has_leftovers(cleanup.clone()).await
+            } => checked,
+        };
+        match checked {
+            Ok(has_leftovers) if backoff.due(tokio::time::Instant::now(), has_leftovers) => {
+                clean_leftovers(cleanup.clone()).await;
+                backoff.retried(tokio::time::Instant::now());
+            }
+            Ok(_) => {}
+            Err(error) => eprintln!("could not check for leftover snapshots: {error}"),
+        }
+    }
+}
+
+async fn serve_until_stopped(
+    state: &State,
+    cleanup: Arc<impl LeftoverCleanup>,
+    terminate: impl Future<Output = ()>,
+    release: impl Future<Output = zbus::Result<bool>>,
+) {
+    tokio::pin!(terminate);
+    loop {
+        let retries = RetryTask::start(cleanup.clone());
+        let idle_exit = loop {
+            tokio::select! {
+                biased;
+                () = &mut terminate => break false,
+                () = tokio::time::sleep(IDLE_CHECK_INTERVAL) => {
+                    if state.idle(&state.slots.lock()) {
+                        break true;
+                    }
+                }
+            }
+        };
+        let stopped = retries.stop();
+        if idle_exit {
+            let finish = async {
+                stopped.await;
+                clean_leftovers(cleanup.clone()).await;
+            };
+            tokio::pin!(finish);
+            tokio::select! {
+                biased;
+                () = &mut terminate => {
+                    state.slots.stop();
+                    finish.await;
+                }
+                () = &mut finish => {
+                    if state.stop_if_idle() {
+                        break;
+                    }
+                    continue;
+                }
+            }
+        } else {
+            state.slots.stop();
+            stopped.await;
+        }
+        while state.busy.load(Ordering::SeqCst) > 0 || !state.slots.lock().is_empty() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        if !idle_exit {
+            clean_leftovers(cleanup.clone()).await;
+        }
+        break;
+    }
+    if let Err(error) = release.await {
+        eprintln!("could not release {BUS_NAME}: {error}");
+    }
+}
+
+pub async fn serve(engine: Engine) -> zbus::Result<()> {
+    let state = State::new(engine);
     let connection =
         zbus::connection::Builder::system().serve_at(OBJECT_PATH, Helper { state: state.clone() }).build().await?;
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
@@ -752,40 +948,188 @@ pub async fn serve(engine: Engine) -> zbus::Result<()> {
         eprintln!("disk snapshots are off: {missing}");
     }
 
-    loop {
+    let stop = async {
         tokio::select! {
-            _ = terminate.recv() => break,
-            _ = &mut watcher => break,
-            () = tokio::time::sleep(IDLE_CHECK_INTERVAL) => {
-                if state.idle() {
-                    break;
-                }
-            }
+            _ = terminate.recv() => {}
+            _ = &mut watcher => {}
         }
-    }
-
-    state.slots.stop();
-    while state.busy.load(Ordering::SeqCst) > 0 || !state.slots.lock().is_empty() {
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    }
-    if let Err(error) = connection.release_name(BUS_NAME).await {
-        eprintln!("could not release {BUS_NAME}: {error}");
-    }
-    let engine = state.engine.clone();
-    if engine.has_leftovers() {
-        let cleaned = blocking(move || engine.clean_all()).await;
-        if let Ok(cleaned) = cleaned {
-            for problem in cleaned.problems {
-                eprintln!("leftover: {problem}");
-            }
-        }
-    }
+    };
+    serve_until_stopped(&state, state.engine.clone(), stop, connection.release_name(BUS_NAME)).await;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct FakeCleanup {
+        leftovers: AtomicBool,
+        calls: tokio::sync::mpsc::UnboundedSender<tokio::time::Instant>,
+        permits: Option<tokio::sync::Semaphore>,
+    }
+
+    impl FakeCleanup {
+        fn new(permits: Option<usize>) -> (Arc<Self>, tokio::sync::mpsc::UnboundedReceiver<tokio::time::Instant>) {
+            let (calls, receiver) = tokio::sync::mpsc::unbounded_channel();
+            (
+                Arc::new(Self {
+                    leftovers: AtomicBool::new(true),
+                    calls,
+                    permits: permits.map(tokio::sync::Semaphore::new),
+                }),
+                receiver,
+            )
+        }
+
+        fn finish_call(&self) {
+            self.permits.as_ref().unwrap().add_permits(1);
+        }
+    }
+
+    impl LeftoverCleanup for FakeCleanup {
+        async fn has_leftovers(cleanup: Arc<Self>) -> Result<bool, HelperError> {
+            Ok(cleanup.leftovers.load(Ordering::SeqCst))
+        }
+
+        async fn clean_all(cleanup: Arc<Self>) -> Result<Cleaned, HelperError> {
+            cleanup.calls.send(tokio::time::Instant::now()).unwrap();
+            if let Some(permits) = &cleanup.permits {
+                permits.acquire().await.unwrap().forget();
+            }
+            Ok(Cleaned::default())
+        }
+    }
+
+    async fn next_call(calls: &mut tokio::sync::mpsc::UnboundedReceiver<tokio::time::Instant>) -> tokio::time::Instant {
+        tokio::time::timeout(Duration::from_secs(1), calls.recv()).await.expect("cleanup not called").unwrap()
+    }
+
+    async fn advance(duration: Duration) {
+        tokio::time::advance(duration).await;
+        tokio::task::yield_now().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn leftover_retries_back_off_to_ten_minutes_and_reset_when_the_journal_empties() {
+        let (cleanup, mut calls) = FakeCleanup::new(None);
+        let retries = RetryTask::start(cleanup.clone());
+        let mut previous = next_call(&mut calls).await;
+        for seconds in [30, 60, 120, 240, 480, 600, 600] {
+            let delay = Duration::from_secs(seconds);
+            advance(delay - IDLE_CHECK_INTERVAL).await;
+            assert!(calls.try_recv().is_err());
+            advance(IDLE_CHECK_INTERVAL).await;
+            let called = calls.try_recv().unwrap();
+            assert_eq!(called - previous, delay);
+            previous = called;
+        }
+
+        cleanup.leftovers.store(false, Ordering::SeqCst);
+        advance(LEFTOVER_RETRY_MAX_DELAY * 2).await;
+        assert!(calls.try_recv().is_err());
+
+        cleanup.leftovers.store(true, Ordering::SeqCst);
+        advance(IDLE_CHECK_INTERVAL).await;
+        advance(LEFTOVER_RETRY_DELAY - IDLE_CHECK_INTERVAL).await;
+        assert!(calls.try_recv().is_err());
+        advance(IDLE_CHECK_INTERVAL).await;
+        assert!(calls.try_recv().is_ok());
+        retries.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stopping_retries_waits_for_a_scheduled_cleanup_to_return() {
+        let (cleanup, mut calls) = FakeCleanup::new(Some(1));
+        let retries = RetryTask::start(cleanup.clone());
+        next_call(&mut calls).await;
+        advance(LEFTOVER_RETRY_DELAY).await;
+        assert!(calls.try_recv().is_ok());
+
+        let stopping = tokio::spawn(retries.stop());
+        advance(LEFTOVER_RETRY_MAX_DELAY).await;
+        assert!(!stopping.is_finished());
+        assert!(calls.try_recv().is_err());
+
+        cleanup.finish_call();
+        stopping.await.unwrap();
+        assert!(calls.try_recv().is_err());
+    }
+
+    #[test]
+    fn explicit_cleanup_reports_busy_if_another_pass_claimed_a_job() {
+        assert!(matches!(
+            cleanup_reply(Cleaned { skipped_jobs: 1, removed: 2, ..Cleaned::default() }),
+            Err(HelperError::Busy(_))
+        ));
+        assert_eq!(cleanup_reply(Cleaned { removed: 2, ..Cleaned::default() }).unwrap(), 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn idle_shutdown_joins_retries_and_restarts_them_if_work_arrives() {
+        for terminate_during_cleanup in [false, true] {
+            let id = crate::journal::new_job_id().unwrap();
+            let directory = std::env::temp_dir().join(format!("futo-helper-idle-{id}"));
+            std::fs::create_dir(&directory).unwrap();
+            let state = State::new(Engine::open_for_test(&directory, &directory.join("run")).unwrap());
+            let (cleanup, mut calls) = FakeCleanup::new(Some(0));
+            let (stop, terminate) = oneshot::channel();
+            let (released, mut release) = oneshot::channel();
+            let task = tokio::spawn({
+                let state = state.clone();
+                let cleanup = cleanup.clone();
+                async move {
+                    serve_until_stopped(&state, cleanup, async { terminate.await.unwrap() }, async {
+                        assert!(state.slots.stopping.load(Ordering::SeqCst));
+                        released.send(()).unwrap();
+                        Ok(true)
+                    })
+                    .await;
+                }
+            });
+
+            next_call(&mut calls).await;
+            advance(IDLE_EXIT).await;
+            assert!(state.idle(&state.slots.lock()));
+            assert!(calls.try_recv().is_err());
+            assert!(!state.slots.stopping.load(Ordering::SeqCst));
+            assert!(release.try_recv().is_err());
+
+            cleanup.finish_call();
+            next_call(&mut calls).await;
+            assert!(!state.slots.stopping.load(Ordering::SeqCst));
+            assert!(release.try_recv().is_err());
+            let busy = state.busy();
+            let cancel = Arc::new(Notify::new());
+            let slot = state.slots.reserve(1000, cancel.clone()).unwrap();
+            if terminate_during_cleanup {
+                stop.send(()).unwrap();
+                tokio::time::timeout(Duration::from_secs(1), cancel.notified()).await.expect("job not cancelled");
+                assert!(matches!(state.slots.reserve(1001, Arc::new(Notify::new())), Err(HelperError::Unsupported(_))));
+                assert!(release.try_recv().is_err());
+                cleanup.finish_call();
+                advance(Duration::from_secs(1)).await;
+                assert!(release.try_recv().is_err());
+            } else {
+                cleanup.finish_call();
+                next_call(&mut calls).await;
+                assert!(release.try_recv().is_err());
+                assert!(!state.slots.stopping.load(Ordering::SeqCst));
+                cleanup.finish_call();
+            }
+            drop(slot);
+            drop(busy);
+            if !terminate_during_cleanup {
+                advance(IDLE_EXIT).await;
+                next_call(&mut calls).await;
+                assert!(release.try_recv().is_err());
+                cleanup.finish_call();
+            }
+            tokio::time::timeout(Duration::from_secs(1), task).await.expect("service did not exit").unwrap();
+            release.try_recv().unwrap();
+            drop(state);
+            std::fs::remove_dir_all(directory).unwrap();
+        }
+    }
 
     fn name() -> OwnedUniqueName {
         OwnedUniqueName::try_from(":1.42").unwrap()

@@ -34,7 +34,10 @@ public sealed record DiskSnapshotRequest(
     Action<string> OnStderrLine,
     Action OnCleanupStarted);
 
-public sealed record DiskSnapshotRun(int ExitCode, IReadOnlyList<DiskSnapshotUnit> Folders, IReadOnlyList<DiskSnapshotUnit> Nested);
+public sealed record DiskSnapshotRun(int ExitCode, IReadOnlyList<DiskSnapshotUnit> Folders, IReadOnlyList<DiskSnapshotUnit> Nested)
+{
+    public bool CleanupPending { get; init; }
+}
 
 public sealed class DiskSnapshotsUnavailableException(string code, string message, Exception? innerException = null) : Exception(message, innerException)
 {

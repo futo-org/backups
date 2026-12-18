@@ -37,12 +37,14 @@ pub const IDLE_EXIT: Duration = Duration::from_secs(60);
 pub const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 pub const CANCEL_GRACE: Duration = Duration::from_secs(10);
 pub const LOCK_WAIT: Duration = Duration::from_secs(20);
+pub const LEFTOVER_RETRY_DELAY: Duration = Duration::from_secs(30);
+pub const LEFTOVER_RETRY_MAX_DELAY: Duration = Duration::from_secs(600);
 pub const CLEANUP_ATTEMPTS: u32 = 6;
 pub const CLEANUP_RETRY_DELAY: Duration = Duration::from_millis(250);
 pub const ORPHAN_ROUNDS: u32 = 20;
 pub const ORPHAN_ROUND_DELAY: Duration = Duration::from_millis(50);
 
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 pub const MAX_BACKUP_PATHS: usize = MAX_SNAPSHOTS_PER_JOB;
 pub const MAX_ARGS: usize = 4096;
 pub const MAX_ARGS_BYTES: usize = 1 << 20;

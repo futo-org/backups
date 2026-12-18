@@ -328,9 +328,16 @@ public sealed partial class BackupEngine : IBackupEngine
                         throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.ExcludesTooLong, Text.DiskSnapshotExcludesTooLong);
                     }
 
-                    result = await RunBackupCommandAsync(snapshotBackup, Wrapped(fromSnapshots), session.Proxy, output, onActivity, cancellation, fromSnapshots);
+                    try
+                    {
+                        result = await RunBackupCommandAsync(snapshotBackup, Wrapped(fromSnapshots), session.Proxy, output, onActivity, cancellation, fromSnapshots);
+                    }
+                    finally
+                    {
+                        snapshotRun = fromSnapshots.Run;
+                    }
+
                     skipped = skippedFromSnapshots;
-                    snapshotRun = fromSnapshots.Run;
                     if (snapshotRun is not null)
                     {
                         var readFolders = snapshotRun.Folders.Where(unit => unit.Source != DiskSnapshotSource.Skipped).Select(unit => unit.Path);
@@ -601,6 +608,7 @@ public sealed partial class BackupEngine : IBackupEngine
             FilesProcessed = summary?.TotalFilesProcessed,
             BytesProcessed = summary?.TotalBytesProcessed,
             Message = message,
+            SnapshotCleanupWarning = snapshotRun?.CleanupPending == true ? Text.DiskSnapshotCleanupPending : null,
             CloudOnlySkipped = cloudOnlySkipped is { Count: > 0 } ? cloudOnlySkipped : null,
             Warnings = keptWarnings,
             CleanUp = cleanUp,

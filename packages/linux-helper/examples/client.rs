@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use futo_backups_helper::constants::BUS_NAME;
 use futo_backups_helper::folder_channel;
-use futo_backups_helper::wire::{FinishedFolder, ProbeFolder};
+use futo_backups_helper::wire::{FinishedCleanup, FinishedFolder, ProbeFolder};
 use serde_json::json;
 use zbus::export::futures_core::Stream;
 use zbus::{Connection, Fd, MatchRule, MessageStream, OwnedObjectPath, proxy};
@@ -81,9 +81,13 @@ fn probe_json(folder: &ProbeFolder) -> serde_json::Value {
     })
 }
 
-fn finished_json(exit_code: i32, folders: &[FinishedFolder]) -> serde_json::Value {
+fn finished_json(exit_code: i32, folders: &[FinishedFolder], cleanup: Option<&FinishedCleanup>) -> serde_json::Value {
     json!({
         "exit_code": exit_code,
+        "cleanup": cleanup.map(|report| json!({
+            "status": report.status,
+            "units": report.units.iter().map(|unit| json!({"path": unit.path, "reason": unit.reason})).collect::<Vec<_>>(),
+        })),
         "folders": folders.iter().map(|folder| json!({
             "path": folder.path, "source": folder.source, "reason": folder.reason, "filesystem": folder.filesystem,
             "detail": folder.detail, "nested": folder.nested,
@@ -142,7 +146,6 @@ async fn backup(connection: &Connection, helper: &Helper1Proxy<'_>, backup: Back
         .msg_type(zbus::message::Type::Signal)
         .sender(BUS_NAME)
         .interface("org.futo.Backups.Helper1.Job")
-        .member("Finished")
         .build()
         .map_err(|error| error.to_string())?;
     let mut signals = MessageStream::for_match_rule(rule, connection, None).await.map_err(|error| error.to_string())?;
@@ -162,6 +165,7 @@ async fn backup(connection: &Connection, helper: &Helper1Proxy<'_>, backup: Back
 
     let cancel_at = backup.cancel_after.map(|seconds| tokio::time::Instant::now() + Duration::from_secs(seconds));
     let mut cancelled = false;
+    let mut cleanup = None;
     loop {
         let deadline = async {
             match cancel_at {
@@ -175,10 +179,16 @@ async fn backup(connection: &Connection, helper: &Helper1Proxy<'_>, backup: Back
                 if message.header().path().map(|signal_path| signal_path.as_str()) != Some(path.as_str()) {
                     continue;
                 }
-                let (exit_code, folders): (i32, Vec<FinishedFolder>) =
-                    message.body().deserialize().map_err(|error| error.to_string())?;
-                print(finished_json(exit_code, &folders));
-                return Ok(());
+                match message.header().member().map(|member| member.as_str()) {
+                    Some("Cleanup") => cleanup = Some(message.body().deserialize::<FinishedCleanup>().map_err(|error| error.to_string())?),
+                    Some("Finished") => {
+                        let (exit_code, folders): (i32, Vec<FinishedFolder>) =
+                            message.body().deserialize().map_err(|error| error.to_string())?;
+                        print(finished_json(exit_code, &folders, cleanup.as_ref()));
+                        return Ok(());
+                    }
+                    _ => {}
+                }
             }
             change = next(&mut owners) => {
                 let gone = change.and_then(|change| change.args().ok().map(|args| args.new_owner().is_none()));

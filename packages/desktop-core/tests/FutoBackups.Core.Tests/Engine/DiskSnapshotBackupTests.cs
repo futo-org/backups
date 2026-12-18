@@ -111,6 +111,26 @@ public sealed class DiskSnapshotBackupTests : IDisposable
     }
 
     [Fact]
+    public async Task PendingCleanupAddsAWarningOnlyToTheRunThatReportsIt()
+    {
+        var fixture = Fixture();
+        var cancellation = TestContext.Current.CancellationToken;
+        snapshots.CleanupPending = true;
+
+        var first = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: cancellation);
+        snapshots.CleanupPending = false;
+        var next = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: cancellation);
+
+        var firstEntry = RunEntry.FromBackup(first, null, null);
+        var nextEntry = RunEntry.FromBackup(next, null, null);
+        Assert.Equal(BackupStatus.Complete, first.Status);
+        Assert.Equal(BackupStatus.Complete, firstEntry.Result);
+        Assert.Equal(Text.DiskSnapshotCleanupPending, firstEntry.Note);
+        Assert.Equal(BackupStatus.Complete, nextEntry.Result);
+        Assert.Null(nextEntry.Note);
+    }
+
+    [Fact]
     public async Task SomeFoldersReadLiveMakeThePartialTag()
     {
         var fixture = Fixture();
@@ -1462,6 +1482,8 @@ public sealed class DiskSnapshotBackupTests : IDisposable
 
         public int ExitCode { get; set; }
 
+        public bool CleanupPending { get; set; }
+
         public IReadOnlyList<string> Stderr { get; set; } = [];
 
         public IReadOnlyList<DiskSnapshotUnit> Nested { get; set; } = [];
@@ -1495,7 +1517,10 @@ public sealed class DiskSnapshotBackupTests : IDisposable
             }
 
             request.OnCleanupStarted();
-            return Task.FromResult(new DiskSnapshotRun(ExitCode, request.Folders.Select(folder => new DiskSnapshotUnit(folder, "btrfs", Outcome(folder), Reason(folder))).ToList(), Nested));
+            return Task.FromResult(new DiskSnapshotRun(ExitCode, request.Folders.Select(folder => new DiskSnapshotUnit(folder, "btrfs", Outcome(folder), Reason(folder))).ToList(), Nested)
+            {
+                CleanupPending = CleanupPending,
+            });
         }
     }
 }

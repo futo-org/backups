@@ -17,6 +17,7 @@ const SNAPSHOT_ATTRS: u64 = sys::MOUNT_ATTR_RDONLY | sys::MOUNT_ATTR_NOSUID | sy
 
 pub trait JournalSink {
     fn record(&self, job: &str, item: Item) -> io::Result<()>;
+    fn replace(&self, job: &str, item: &Item, replacement: Item) -> io::Result<()>;
 }
 
 pub struct Prepared {
@@ -244,13 +245,7 @@ impl Creator<'_> {
     fn zfs_group(&mut self, group: usize, datasets: &BTreeMap<&str, Vec<usize>>) {
         let all: Vec<usize> = datasets.values().flatten().copied().collect();
         let name = zfs::snapshot_name(self.job);
-        for dataset in datasets.keys() {
-            if let Err(error) = self.journal.record(self.job, Item::Zfs { snapshot: format!("{dataset}@{name}") }) {
-                return self.fail(&all, NotSnapshotted::error(format!("journal: {error}")));
-            }
-        }
-        let names: Vec<String> = datasets.keys().map(|dataset| dataset.to_string()).collect();
-        if let Err(error) = zfs::snapshot(&names, self.job) {
+        if let Err(error) = create_zfs_snapshots(datasets.keys().copied(), self.job, self.journal) {
             return self.fail(&all, NotSnapshotted::error(error));
         }
         for (index, (dataset, entries)) in datasets.iter().enumerate() {
@@ -381,6 +376,16 @@ fn snapshot_subvolume(top: BorrowedFd, job_dir: BorrowedFd, subvol: u64) -> Resu
     Ok(snapshot)
 }
 
+pub fn create_zfs_snapshots<'a>(
+    datasets: impl IntoIterator<Item = &'a str>,
+    job: &str,
+    journal: &dyn JournalSink,
+) -> Result<(), String> {
+    let name = zfs::snapshot_name(job);
+    let snapshots: Vec<_> = datasets.into_iter().map(|dataset| format!("{dataset}@{name}")).collect();
+    zfs::snapshot(&snapshots, job, journal)
+}
+
 pub struct HostRemover {
     pub staging_root: PathBuf,
 }
@@ -389,11 +394,7 @@ impl Remover for HostRemover {
     fn remove(&self, job: &str, item: &Item) -> Result<Removal, String> {
         match item {
             Item::Btrfs { fsid, device, name } => self.remove_btrfs(job, fsid, device, name),
-            Item::Zfs { snapshot } => match zfs::job_property(snapshot)? {
-                None => Ok(Removal::Absent),
-                Some(owner) if owner == job => zfs::destroy(snapshot).map(|()| Removal::Removed),
-                Some(owner) => Err(format!("snapshot belongs to job {owner}")),
-            },
+            Item::Zfs { .. } => zfs::remove(item, job),
             Item::Lvm { vg, lv } => match lvm::get(vg, lv)? {
                 None => Ok(Removal::Absent),
                 Some(volume) if volume.tags.iter().any(|tag| tag == LVM_TAG) => {
@@ -491,6 +492,10 @@ mod tests {
 
     impl JournalSink for NoJournal {
         fn record(&self, _job: &str, _item: Item) -> io::Result<()> {
+            Ok(())
+        }
+
+        fn replace(&self, _job: &str, _item: &Item, _replacement: Item) -> io::Result<()> {
             Ok(())
         }
     }

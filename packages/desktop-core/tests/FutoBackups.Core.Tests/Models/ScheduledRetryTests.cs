@@ -89,6 +89,55 @@ public class ScheduledRetryTests
     }
 
     [Fact]
+    public async Task ACompletedScheduledRetryKeepsTheFirstAttemptsSnapshotCleanupWarning()
+    {
+        var world = new AppWorld();
+        var attempts = 0;
+        world.Engine.Backup = _ => Task.FromResult(++attempts == 1
+            ? Unreachable() with { SnapshotCleanupWarning = Text.DiskSnapshotCleanupPending }
+            : Complete());
+        var model = await DueAsync(world, NoWait);
+
+        model.Tick();
+        Assert.NotNull(model.Retry);
+        Assert.Empty(model.Config.Runs!);
+        model.Tick();
+
+        Assert.Equal(2, attempts);
+        var run = Assert.Single(model.Config.Runs!);
+        Assert.Equal(BackupStatus.Complete, run.Status);
+        Assert.Equal(Text.DiskSnapshotCleanupPending, run.Note);
+        Assert.Null(model.Retry);
+    }
+
+    [Theory]
+    [InlineData(false, true, BackupStatus.Failed)]
+    [InlineData(true, true, BackupStatus.Incomplete)]
+    [InlineData(true, false, BackupStatus.Incomplete)]
+    public async Task AFailedOrInterruptedRetryKeepsTheFirstAttemptsCleanupWarning(bool interrupted, bool throws, BackupStatus expected)
+    {
+        var world = new AppWorld();
+        var model = await DueAsync(world, NoWait);
+        world.Engine.Backup = _ => Task.FromResult(Unreachable() with { SnapshotCleanupWarning = Text.DiskSnapshotCleanupPending });
+        model.Tick();
+        Assert.NotNull(model.Retry);
+
+        world.Engine.Backup = _ =>
+        {
+            if (interrupted) model.MarkShutDownInterrupted();
+            return throws
+                ? Task.FromException<RunRecord>(new IOException("restic-proxy closed the connection"))
+                : Task.FromResult(Complete() with { Status = BackupStatus.Incomplete });
+        };
+        model.Tick();
+
+        var run = Assert.Single(model.Config.Runs!);
+        Assert.Equal(expected, run.Status);
+        Assert.Contains(Text.DiskSnapshotCleanupPending, run.Note, StringComparison.Ordinal);
+        Assert.Null(model.Retry);
+    }
+
+    [Fact]
     public async Task AScheduledBackupThatNeverReachesTheServerIsRecordedOnceWithOneNotification()
     {
         var world = new AppWorld();

@@ -70,6 +70,7 @@ public sealed record RunRecord
     [JsonPropertyName("filesProcessed")] public int? FilesProcessed { get; init; }
     [JsonPropertyName("bytesProcessed")] public long? BytesProcessed { get; init; }
     [JsonPropertyName("message")] public string? Message { get; init; }
+    [JsonPropertyName("snapshotCleanupWarning")] public string? SnapshotCleanupWarning { get; init; }
     [JsonPropertyName("cloudOnlySkipped")] public CloudOnlySkip? CloudOnlySkipped { get; init; }
     [JsonPropertyName("warnings")] public BackupWarnings? Warnings { get; init; }
     [JsonIgnore] public CleanUpOutcome? CleanUp { get; init; }

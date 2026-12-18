@@ -4,7 +4,11 @@ namespace FutoBackups.Linux.Platform.Helper;
 
 internal sealed record StartedJob(string Job, string Helper);
 
-internal sealed record FinishedSignal(string Sender, string Job, HelperBackupResult Result);
+internal abstract record JobSignal(string Sender, string Job);
+
+internal sealed record FinishedSignal(string Sender, string Job, HelperBackupResult Result) : JobSignal(Sender, Job);
+
+internal sealed record CleanupSignal(string Sender, string Job, HelperCleanup Report) : JobSignal(Sender, Job);
 
 internal static class HelperWire
 {
@@ -23,13 +27,28 @@ internal static class HelperWire
         return new StartedJob(message.GetBodyReader().ReadObjectPathAsString(), message.SenderAsString ?? string.Empty);
     }
 
-    public static FinishedSignal? ReadFinished(Message message, object? state)
+    public static JobSignal? ReadJobSignal(Message message, object? state) => message.MemberAsString switch
+    {
+        "Finished" => ReadFinished(message),
+        "Cleanup" => ReadCleanup(message),
+        _ => null,
+    };
+
+    private static FinishedSignal? ReadFinished(Message message)
     {
         if (message.SignatureAsString != FinishedSignature) return null;
         var reader = message.GetBodyReader();
         var exitCode = reader.ReadInt32();
         var folders = ReadEntries(ref reader).Select(Outcome).ToArray();
         return new FinishedSignal(message.SenderAsString ?? string.Empty, message.PathAsString ?? string.Empty, new HelperBackupResult(exitCode, folders));
+    }
+
+    private static CleanupSignal? ReadCleanup(Message message)
+    {
+        if (message.SignatureAsString != "a{sv}") return null;
+        var cleanup = message.GetBodyReader().ReadDictionaryOfStringToVariantValue();
+        var units = Entries(cleanup, "units").Select(unit => new HelperCleanupUnit(Text(unit, "path"), Text(unit, "reason"))).ToArray();
+        return new CleanupSignal(message.SenderAsString ?? string.Empty, message.PathAsString ?? string.Empty, new HelperCleanup(Text(cleanup, "status"), units));
     }
 
     private static void Expect(Message message, string signature)

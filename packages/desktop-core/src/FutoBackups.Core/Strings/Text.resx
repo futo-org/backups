@@ -66,6 +66,7 @@
   <data name="DiskSnapshotOpenFailed" xml:space="preserve"><value>Could not open the disk snapshot: {0}</value><comment>Linux</comment></data>
   <data name="DiskSnapshotDeleteFailed" xml:space="preserve"><value>Could not delete the disk snapshot: {0}</value><comment>Linux</comment></data>
   <data name="DiskSnapshotJournalUnreadable" xml:space="preserve"><value>FUTO Backups could not read the record of pending disk snapshots. To back up without disk snapshots, turn them off in Settings.</value><comment>Linux</comment></data>
+  <data name="DiskSnapshotCleanupPending" xml:space="preserve"><value>A disk snapshot could not be removed yet; it will be retried</value><comment>Linux</comment></data>
   <data name="DiskSnapshotBusy" xml:space="preserve"><value>Another backup is using disk snapshots.</value><comment>Linux</comment></data>
   <data name="DiskSnapshotLost" xml:space="preserve"><value>FUTO Backups lost contact with the disk snapshot helper during the backup, so the backup stopped. Try again.</value><comment>Linux</comment></data>
   <data name="DiskSnapshotTagNotCorrected" xml:space="preserve"><value>Backed up, but some folders were read as they are, not from a disk snapshot, and FUTO Backups could not note this on the snapshot.</value><comment>Linux</comment></data>
