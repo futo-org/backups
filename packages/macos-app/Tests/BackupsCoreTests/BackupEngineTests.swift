@@ -3448,6 +3448,31 @@ func oneAfterTheOtherBacksUpBothFromOneDiskSnapshot(order: DestinationOrder) asy
   #expect(argumentAfter(s3Backup.arguments, "--limit-upload") == "2048")
 }
 
+@Test func aQueuedS3BackupTakesTheUploadLimitInForceWhenItStarts() async throws {
+  let fixture = makeFixture(s3Secret: testS3Secret)
+  fixture.restic.set(ResticScript(lines: backupLines), for: "backup")
+  let calendar = Calendar.current
+  let reference = Date(timeIntervalSince1970: 1_700_000_000)
+  let midday = try #require(calendar.date(bySettingHour: 12, minute: 0, second: 0, of: reference))
+  let evening = try #require(calendar.date(bySettingHour: 20, minute: 0, second: 0, of: reference))
+  let clock = Mutex(midday)
+  var environment = fixture.environment
+  environment.now = { clock.withLock { $0 } }
+  fixture.restic.onSuccess { invocation in
+    if invocation.arguments.first == "backup", !isS3(invocation) {
+      clock.withLock { $0 = evening }
+    }
+  }
+  let engine = BackupEngine(environment: environment)
+  var config = testBothConfig(order: .futoFirst)
+  config.throttle = Throttle(bytesPerSec: 2 * 1024 * 1024, quietHours: "19:00-21:00")
+
+  _ = try await engine.backup(config: config, destinations: [.futo, .s3]) { _ in }
+
+  let s3Backup = try #require(fixture.restic.invocations().first { $0.arguments.first == "backup" && isS3($0) })
+  #expect(!s3Backup.arguments.contains("--limit-upload"))
+}
+
 @Test(arguments: [DestinationOrder.futoFirst, .s3First])
 func oneAfterTheOtherReportsOnlyTheFutoRepositoryToFuto(order: DestinationOrder) async throws {
   let fixture = makeFixture(s3Secret: testS3Secret)

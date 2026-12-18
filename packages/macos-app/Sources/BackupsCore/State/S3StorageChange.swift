@@ -43,10 +43,11 @@ public final class S3StorageChange {
     isChanging = true
     defer { isChanging = false }
     let storage: S3Storage
-    let previous = try? await vault.get(.s3SecretAccessKey)
+    let previous: String?
     do {
       storage = try draft.storage()
-      try await vault.set(try draft.secret(stored: previous ?? nil), for: .s3SecretAccessKey)
+      previous = try await vault.get(.s3SecretAccessKey)
+      try await vault.set(try draft.secret(stored: previous), for: .s3SecretAccessKey)
     } catch let error as S3SettingsError {
       return .invalid(error)
     } catch {
@@ -65,8 +66,7 @@ public final class S3StorageChange {
     return .changed(storage)
   }
 
-  private func restore(_ previous: String??) async {
-    guard let previous else { return }
+  private func restore(_ previous: String?) async {
     if let previous {
       try? await vault.set(previous, for: .s3SecretAccessKey)
     } else {

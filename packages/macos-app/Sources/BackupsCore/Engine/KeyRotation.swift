@@ -351,40 +351,59 @@ extension BackupEngine {
     removeStalePasswordDirectories()
     let oldSession = try await startSession(
       config: config, destination: destination, repositoryId: repositoryId, masterKey: oldMasterKey, token: token)
-    let oldKeyId: String
     do {
       let opens = try await environment.restic.run(ResticCommand.catConfig(oldSession.context), onLine: { _ in })
       if opens.exitCode == ResticExitCode.wrongPassword {
         throw KeyRotationError.oldKeyRejected
       }
       try requireSuccess(opens)
-      oldKeyId = try await currentKeyId(oldSession.context)
+      let oldKeyId = try await currentKeyId(oldSession.context)
       if oldMasterKey != masterKey {
+        try journal(
+          PendingKeyRemoval(destination: destination, repositoryId: repositoryId, oldKeyId: oldKeyId),
+          masterKey: masterKey)
         try await addKey(
           oldSession.context, password: try RepositoryKeys.password(masterKey: masterKey, repositoryId: repositoryId))
+      }
+    } catch KeyRotationError.oldKeyRejected {
+      await oldSession.stop()
+      do {
+        return try await removeJournaledKeys(
+          config: config, destination: destination, repositoryId: repositoryId, masterKey: masterKey, token: token)
+      } catch KeyRotationError.newKeyRejected {
+        throw KeyRotationError.oldKeyRejected
       }
     } catch {
       await oldSession.stop()
       throw error
     }
     await oldSession.stop()
+    return try await removeJournaledKeys(
+      config: config, destination: destination, repositoryId: repositoryId, masterKey: masterKey, token: token)
+  }
+
+  private func journal(_ removal: PendingKeyRemoval, masterKey: String) throws {
     let pending = try loadPendingKeyRotation()
-    let earlierRemovals = (pending?.removals ?? []).filter {
+    let removals = pending?.removals ?? []
+    guard !removals.contains(removal) else { return }
+    try storePendingRemovals(
+      [removal] + removals, previousMasterKey: pending?.previousMasterKey ?? masterKey,
+      newMasterKey: pending?.newMasterKey ?? masterKey)
+  }
+
+  private func removeJournaledKeys(
+    config: AppConfig, destination: Destination, repositoryId: String, masterKey: String, token: String?
+  ) async throws -> KeyRotationOutcome {
+    let pending = try loadPendingKeyRotation()
+    let journaled = (pending?.removals ?? []).filter {
       $0.destination == destination && $0.repositoryId == repositoryId
     }
-    let removals =
-      (oldMasterKey == masterKey
-        ? []
-        : [
-          PendingKeyRemoval(
-            destination: destination, repositoryId: repositoryId, oldKeyId: oldKeyId)
-        ]) + earlierRemovals
     let unfinished = try await withSession(
       config: config, destination: destination, repositoryId: repositoryId, masterKey: masterKey, token: token
     ) { context -> [PendingKeyRemoval] in
       try await verifyOpens(context)
       var unfinished: [PendingKeyRemoval] = []
-      for removal in removals {
+      for removal in journaled {
         do {
           try await removeKey(removal.oldKeyId, context: context)
         } catch {
@@ -393,7 +412,7 @@ extension BackupEngine {
       }
       return unfinished
     }
-    let others = (pending?.removals ?? []).filter { !earlierRemovals.contains($0) }
+    let others = (pending?.removals ?? []).filter { !journaled.contains($0) }
     try storePendingRemovals(
       others + unfinished, previousMasterKey: pending?.previousMasterKey ?? masterKey,
       newMasterKey: pending?.newMasterKey ?? masterKey)

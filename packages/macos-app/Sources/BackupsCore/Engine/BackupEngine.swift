@@ -523,8 +523,12 @@ public actor BackupEngine {
     _ lane: BackupLane, source: BackupSource, config: AppConfig,
     onActivity: @escaping @Sendable (EngineActivity) -> Void
   ) async -> BackupLane {
-    guard let session = lane.session else { return lane }
+    guard var session = lane.session else { return lane }
     var lane = lane
+    if lane.destination == .s3 {
+      session.context.uploadLimitKiB = s3UploadLimitKiB(lane.throttle)
+      lane.session = session
+    }
     let output = BackupOutput()
     do {
       lane.result = try await runBackupCommand(
@@ -1410,7 +1414,11 @@ public actor BackupEngine {
         S3Access(
           accessKeyId: storage.accessKeyId, secretAccessKey: secret, region: storage.signingRegion,
           insecureTls: storage.insecureTls)),
-      uploadLimitKiB: throttle.activeLimit(at: environment.now()).map { max(1, $0 / 1024) })
+      uploadLimitKiB: s3UploadLimitKiB(throttle))
+  }
+
+  private func s3UploadLimitKiB(_ throttle: Throttle) -> Int? {
+    throttle.activeLimit(at: environment.now()).map { max(1, $0 / 1024) }
   }
 }
 

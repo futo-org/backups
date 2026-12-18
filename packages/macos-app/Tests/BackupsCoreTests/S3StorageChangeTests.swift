@@ -34,6 +34,25 @@ private final class HeldWriteSecretStore: SecretStore, @unchecked Sendable {
   }
 }
 
+private final class UnreadableSecretStore: SecretStore, @unchecked Sendable {
+  private let lock = NSLock()
+  private var writes: [SecretKey] = []
+
+  var written: [SecretKey] { lock.withLock { writes } }
+
+  func get(_ key: SecretKey) throws -> String? {
+    throw SecretStoreError.keychain(-25293)
+  }
+
+  func set(_ value: String, for key: SecretKey) throws {
+    lock.withLock { writes.append(key) }
+  }
+
+  func delete(_ key: SecretKey) throws {
+    lock.withLock { writes.append(key) }
+  }
+}
+
 private func draft(secret: String = "new-secret") -> S3StorageDraft {
   var draft = S3StorageDraft(testS3Storage)
   draft.endpoint = "https://s3.other.test"
@@ -116,6 +135,23 @@ private func draft(secret: String = "new-secret") -> S3StorageDraft {
   }
   #expect(!applied)
   #expect(store.values[.s3SecretAccessKey] == testS3Secret)
+  #expect(!change.isChanging)
+}
+
+@MainActor
+@Test func anUnreadablePreviousSecretFailsTheChangeBeforeWritingTheNewOne() async throws {
+  let store = UnreadableSecretStore()
+  let change = S3StorageChange(vault: SecretVault(store: store))
+  var applied = false
+
+  let result = await change.change(to: draft(), canChange: { true }) { _ in applied = true }
+
+  guard case .failed = result else {
+    Issue.record("Expected a failed change, got \(result)")
+    return
+  }
+  #expect(!applied)
+  #expect(store.written.isEmpty)
   #expect(!change.isChanging)
 }
 
