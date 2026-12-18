@@ -111,6 +111,23 @@ Forcing deletes the connection and its sessions cascade with it:
 The web modal offers *Sign out and delete* when `sessionCount > 0` and the
 connection holds no repositories.
 
+### Sessions
+
+The web *Sessions* page (`GET /sessions`) lists every session of the caller:
+`web` sign-ins, `device` sessions with their connection, and legacy rows whose
+`kind` predates the column (`null`, shown as *Older sign-ins*). Each row carries
+`createdAt`, `lastSeenAt`, `lastSeenIp` and `userAgent`; `authenticate` refreshes
+the last three at most every 5 minutes, or sooner when the IP changes. Rows from
+before the migration keep `createdAt = null`; their other activity fields fill in
+on their next use.
+
+- `DELETE /sessions/:id` signs out one session, never the caller's own (that is
+  `GET /auth/logout`). Unlike a forced connection delete, the connection stays,
+  so a signed-out device rejoins it on its next login. Minted michael JWTs stay
+  valid until they expire, as above.
+- `DELETE /sessions/others` signs out every other `web` session; device and
+  legacy sessions are left alone.
+
 ### Deleting a connection together with its backups
 
 `force` never deletes backups: it needs only the session cookie, so a stolen

@@ -15,6 +15,7 @@ import { Request } from 'express';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
 import { MetadataKey } from 'src/enum.js';
 import { AuthService } from 'src/services/api/auth.service.js';
+import { requestIp } from 'src/utils/request.js';
 
 interface AuthRouteOptions {
   optional?: boolean;
@@ -52,7 +53,7 @@ export class AuthGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<AuthRequest>();
     try {
-      request.auth = await this.service.authenticate(request.headers);
+      request.auth = await this.service.authenticate(request.headers, requestIp(request));
     } catch (error) {
       if (options.optional && error instanceof UnauthorizedException) {
         return true;

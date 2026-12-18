@@ -25,6 +25,7 @@ import { MetaController } from 'src/controllers/api/meta.controller.js';
 import { MetricsController } from 'src/controllers/api/metrics.controller.js';
 import { RepositoryController } from 'src/controllers/api/repository.controller.js';
 import { ResendWebhookController } from 'src/controllers/api/resendWebhook.controller.js';
+import { SessionController } from 'src/controllers/api/session.controller.js';
 import { SupportLogController } from 'src/controllers/api/supportLog.controller.js';
 import { SupportLogInternalController } from 'src/controllers/api/supportLogInternal.controller.js';
 import { TestingGroupController } from 'src/controllers/api/testingGroup.controller.js';
@@ -70,6 +71,7 @@ import { FamilyService } from 'src/services/api/family.service.js';
 import { MetaService } from 'src/services/api/meta.service.js';
 import { MetricsService } from 'src/services/api/metrics.service.js';
 import { RepositoryService } from 'src/services/api/repository.service.js';
+import { SessionService } from 'src/services/api/session.service.js';
 import { SupportLogService } from 'src/services/api/supportLog.service.js';
 import { TestingGroupService } from 'src/services/api/testingGroup.service.js';
 import { BillingService } from 'src/services/billing.service.js';
@@ -98,6 +100,7 @@ export const controllers = [
   AnnouncementController,
   EmailPreferencesController,
   ResendWebhookController,
+  SessionController,
 ];
 
 export const providers: Provider[] = [
@@ -149,6 +152,7 @@ export const providers: Provider[] = [
   RepositoryService,
   AuthService,
   ConnectionService,
+  SessionService,
   FamilyService,
   DiscordService,
   SupportLogService,
