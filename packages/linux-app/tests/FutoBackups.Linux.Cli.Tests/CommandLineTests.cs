@@ -53,6 +53,8 @@ public sealed class CommandLineTests
     [InlineData("doctor --check", "Unknown option: --check.")]
     [InlineData("status --backup=", "The --backup option needs a value.")]
     [InlineData("status --wait=NaN", "Give --wait a non-negative number of seconds.")]
+    [InlineData("status --wait=-Infinity", "Give --wait a non-negative number of seconds.")]
+    [InlineData("status --wait=Infinity", "Give --wait a non-negative number of seconds.")]
     [InlineData("status --wait=-1", "Give --wait a non-negative number of seconds.")]
     [InlineData("status --wait=", "The --wait option needs a value.")]
     [InlineData("status --wait --yes", "The --wait option needs a value.")]

@@ -4,6 +4,7 @@ using System.Text.Json;
 using FutoBackups.Core.State;
 using FutoBackups.Linux.Cli.Commands;
 using FutoBackups.Linux.Cli.Host;
+using FutoBackups.Linux.Cli.Output;
 using FutoBackups.Linux.Cli.Syntax;
 using FutoBackups.Linux.Platform.Helper;
 using FutoBackups.Linux.Tests;
@@ -41,6 +42,58 @@ public sealed class DiagnosticsTests : IAsyncLifetime
         root.Delete(recursive: true);
     }
 
+    [Theory]
+    [InlineData("status", true)]
+    [InlineData("doctor", true)]
+    [InlineData("doctor", false)]
+    public async Task InterruptStopsPendingChecksAndReturnsOneCancellation(string verb, bool holdProcess)
+    {
+        using var terminal = new TerminalCapture();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var process = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<ProcessResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var serverCheck = new PendingDiscovery();
+        using var http = new HttpClient(serverCheck);
+        var diagnostics = new MachineDiagnostics(profile, (_, _, cancellation) =>
+        {
+            process.SetResult(cancellation);
+            return holdProcess ? release.Task.WaitAsync(cancellation) : Task.FromResult(clock);
+        }, () => new SnapshotHelper(client!), new Discovery(http, retryDelays: []));
+        var host = new AccountHost(profile, "device", false, new Random(1), TimeProvider.System, (_, _, _) => throw new InvalidOperationException());
+        var app = new CliApp(terminal, () => 0, "1.2.3", diagnostics, host);
+        var running = app.RunAsync([verb, "--json"], stop.Token);
+        try
+        {
+            var started = await process.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            var discovery = verb == "doctor"
+                ? await serverCheck.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)
+                : CancellationToken.None;
+            await stop.CancelAsync();
+            Assert.True(started.IsCancellationRequested);
+            Assert.Equal(ExitCode.Cancelled, await running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+            if (verb == "doctor") Assert.True(discovery.IsCancellationRequested);
+            Assert.Empty(terminal.Error.ToString()!);
+            using var json = JsonDocument.Parse(terminal.Output.ToString()!);
+            Assert.Equal("cancelled", json.RootElement.GetProperty("error").GetProperty("code").GetString());
+        }
+        finally
+        {
+            release.TrySetResult(null);
+        }
+    }
+
+    private sealed class PendingDiscovery : HttpMessageHandler
+    {
+        public TaskCompletionSource<CancellationToken> Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Started.SetResult(cancellationToken);
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            throw new InvalidOperationException();
+        }
+    }
+
     [Fact]
     public async Task StatusBeforeSetupShowsMissingHelperAndDoesNotCreateState()
     {
@@ -53,6 +106,7 @@ public sealed class DiagnosticsTests : IAsyncLifetime
             FUTO Backups isn't set up on this machine.
             The state of the futo-backups.service unit is unknown.
             The disk snapshot helper isn't installed.
+            Run futo-backups-cli setup to get started.
 
             """.ReplaceLineEndings("\n"), run.Output);
         Assert.Empty(run.Error);
@@ -87,7 +141,7 @@ public sealed class DiagnosticsTests : IAsyncLifetime
         var status = json.RootElement.GetProperty("result");
         Assert.False(status.GetProperty("setUp").GetBoolean());
         Assert.Equal("active", status.GetProperty("service").GetString());
-        Assert.False(status.TryGetProperty("hint", out _));
+        Assert.Equal("Run futo-backups-cli setup to get started.", status.GetProperty("hint").GetString());
         var helper = status.GetProperty("helper");
         Assert.Equal("too-old", helper.GetProperty("status").GetString());
         Assert.Equal("0.0.1", helper.GetProperty("version").GetString());
@@ -274,10 +328,27 @@ public sealed class DiagnosticsTests : IAsyncLifetime
         Assert.Contains("secrets [failed]", run.Output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task StatusRefusesUnreadableMachineSettingsWithoutPrintingTheirContents()
+    {
+        SetUp();
+        File.WriteAllText(profile.MachineFile, """{"version":2,"private":"sensitive-value"}""");
+        var run = await RunAsync("status", "--json");
+        Assert.Equal(ExitCode.Storage, run.Code);
+        Assert.DoesNotContain("sensitive-value", run.Output + run.Error, StringComparison.Ordinal);
+    }
+
     private void SetUp()
     {
         Directory.CreateDirectory(profile.StateDirectory);
-        File.WriteAllText(profile.MachineFile, "{}");
+        var settings = MachineSettings.From(new AppConfig
+        {
+            Host = "server",
+            AccountId = "account",
+            TelemetryConsentedAt = DateTimeOffset.UnixEpoch,
+            RecoveryKeyConfirmedAt = DateTimeOffset.UnixEpoch,
+        });
+        File.WriteAllText(profile.MachineFile, JsonSerializer.Serialize(settings, MachineJson.Default.MachineSettings));
     }
 
     private async Task ServeHelperAsync(string version, uint? protocol = 3)
@@ -291,12 +362,13 @@ public sealed class DiagnosticsTests : IAsyncLifetime
         using var terminal = new TerminalCapture();
         using var http = new HttpClient(new FakeDiscoveryHandler(httpStatus, discoveryDocument));
         var diagnostics = new MachineDiagnostics(profile, LaunchAsync, () => new SnapshotHelper(client!), new Discovery(http, retryDelays: []));
-        var app = new CliApp(terminal, () => 0, "1.2.3", diagnostics);
+        var host = new AccountHost(profile, "device", false, new Random(1), TimeProvider.System, (_, _, _) => throw new InvalidOperationException());
+        var app = new CliApp(terminal, () => 0, "1.2.3", diagnostics, host);
         var code = await app.RunAsync(args);
         return (code, terminal.Output.ToString()!, terminal.Error.ToString()!);
     }
 
-    private Task<ProcessResult?> LaunchAsync(string executable, IReadOnlyList<string> arguments)
+    private Task<ProcessResult?> LaunchAsync(string executable, IReadOnlyList<string> arguments, CancellationToken cancellation)
     {
         if (executable == "/usr/bin/systemctl")
         {

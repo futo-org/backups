@@ -12,7 +12,10 @@ public sealed class CliAppTests
     [Theory]
     [InlineData("status")]
     [InlineData("doctor")]
-    public async Task NonRootDiagnosticsPointToSudoAndTheDesktopApp(string verb)
+    [InlineData("login")]
+    [InlineData("logout")]
+    [InlineData("setup")]
+    public async Task NonRootCommandsPointToSudoAndTheDesktopApp(string verb)
     {
         var run = await RunAsync(verb);
 
@@ -128,9 +131,10 @@ public sealed class CliAppTests
         using var terminal = new TerminalCapture();
         using var http = new HttpClient(new FakeDiscoveryHandler(HttpStatusCode.OK));
         var profile = new Profile(string.Empty, string.Empty, string.Empty);
-        var diagnostics = new MachineDiagnostics(profile, (_, _) => Task.FromResult<ProcessResult?>(null),
+        var diagnostics = new MachineDiagnostics(profile, (_, _, _) => Task.FromResult<ProcessResult?>(null),
             () => throw new InvalidOperationException(), new Discovery(http));
-        var app = new CliApp(terminal, () => userId, "1.2.3", diagnostics);
+        var host = new AccountHost(profile, "device", false, new Random(1), TimeProvider.System, (_, _, _) => throw new InvalidOperationException());
+        var app = new CliApp(terminal, () => userId, "1.2.3", diagnostics, host);
 
         var code = await app.RunAsync(args);
         return (code, terminal.Output.ToString()!, terminal.Error.ToString()!);

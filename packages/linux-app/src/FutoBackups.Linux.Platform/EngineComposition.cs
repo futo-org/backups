@@ -23,7 +23,7 @@ public static class EngineComposition
 {
     public static DiskSnapshotSources DiskSnapshots(DBusConnection system) => new(new HelperDiskSnapshots(new SnapshotHelper(system)), new SkippedMountFinder());
 
-    public static (IBackupEngine? Engine, IAccountService Account, string? Missing) Build(IPlatform platform, DesktopPlatform desktop, LocalFiles files, ISecretStore secrets, DiskSnapshotSources snapshots, Action<BackupEngine>? configure = null)
+    public static (IBackupEngine? Engine, IAccountService Account, string? Missing) Build(IPlatform platform, DesktopPlatform desktop, LocalFiles files, ISecretStore secrets, DiskSnapshotSources snapshots, Action<BackupEngine>? configure = null, string? temporaryDirectory = null)
     {
         var discovery = new Discovery(new HttpClient { Timeout = TimeSpan.FromSeconds(8) });
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
@@ -58,7 +58,10 @@ public static class EngineComposition
                 DiskSnapshots = snapshots.Snapshots,
                 SkippedMounts = snapshots.Mounts,
                 AlwaysExcluded = platform.MandatoryExcludedPaths,
-            });
+            })
+            {
+                TemporaryDirectory = temporaryDirectory ?? Path.GetTempPath(),
+            };
             configure?.Invoke(engine);
         }
 

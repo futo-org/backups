@@ -13,6 +13,17 @@ internal sealed record ErrorResult(
     [property: JsonPropertyName(Verbs.Code)] string Code,
     [property: JsonPropertyName(Verbs.Message)] string Message);
 
+internal sealed record LoginEvent(
+    [property: JsonPropertyName(Verbs.Event)] string Event,
+    [property: JsonPropertyName(Verbs.Url)] Uri Url,
+    [property: JsonPropertyName(Verbs.Code)] string Code);
+
+internal sealed record AccountResult(
+    [property: JsonPropertyName(Verbs.SignedIn)] bool SignedIn,
+    [property: JsonPropertyName(Verbs.SetUp)] bool SetUp,
+    [property: JsonPropertyName(Verbs.BackupField)] string? Backup,
+    [property: JsonPropertyName(Verbs.Ignored)] string[]? Ignored = null);
+
 internal sealed record VersionResult([property: JsonPropertyName(Verbs.Version)] string Version);
 
 [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -20,5 +31,7 @@ internal sealed record VersionResult([property: JsonPropertyName(Verbs.Version)]
 [JsonSerializable(typeof(ResultDocument<VersionResult>), TypeInfoPropertyName = "Version")]
 [JsonSerializable(typeof(ResultDocument<StatusResult>), TypeInfoPropertyName = "Status")]
 [JsonSerializable(typeof(ResultDocument<DoctorResult>), TypeInfoPropertyName = "Doctor")]
+[JsonSerializable(typeof(LoginEvent))]
+[JsonSerializable(typeof(ResultDocument<AccountResult>), TypeInfoPropertyName = "Account")]
 [JsonSerializable(typeof(ErrorDocument))]
 internal sealed partial class CliJsonContext : JsonSerializerContext;
