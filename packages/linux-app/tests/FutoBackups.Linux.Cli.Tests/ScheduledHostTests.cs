@@ -393,6 +393,8 @@ public sealed partial class OperationCommandTests
             Assert.Equal(0, reply.Exit);
             var file = Assert.Single(reply.Result.GetProperty("restored").EnumerateArray()).GetString();
             Assert.Equal("data", await File.ReadAllTextAsync(file!, Cancellation));
+            var args = Assert.Single(invocations, item => item.Arguments[0] == "restore").Arguments;
+            Assert.Contains("abc123456:/srv", args);
             var history = await SendAsync(service, "history", "--json");
             Assert.Equal("restore", Assert.Single(history.Result.EnumerateArray()).GetProperty("kind").GetString());
         });
@@ -428,7 +430,7 @@ public sealed partial class OperationCommandTests
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), Cancellation);
             await cancel.CancelAsync();
             Assert.Equal(9, await client);
-            Assert.Contains("continues in the service", fixture.Capture.Error.ToString(), StringComparison.Ordinal);
+            Assert.Contains("The job may still be running.", fixture.Capture.Error.ToString(), StringComparison.Ordinal);
             Assert.Equal(0, await fixture.Client.TryExecuteAsync(["status", "--json"], fixture.Terminal));
             Assert.Contains("\"running\"", fixture.Capture.Output.ToString(), StringComparison.Ordinal);
             release.TrySetResult();

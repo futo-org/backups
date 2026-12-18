@@ -1069,7 +1069,7 @@
   <data name="CliNoActiveJob" xml:space="preserve"><value>No job is running for the selected backup.</value><comment>Linux</comment></data>
   <data name="CliJobQueued" xml:space="preserve"><value>The service has accepted the backup.</value><comment>Linux</comment></data>
   <data name="CliJobCancelled" xml:space="preserve"><value>The service received the cancellation request.</value><comment>Linux</comment></data>
-  <data name="CliBackupContinues" xml:space="preserve"><value>The job continues in the service. Use status to check it.</value><comment>Linux</comment></data>
+  <data name="CliBackupContinues" xml:space="preserve"><value>Stopped waiting. The job may still be running. Use status to check.</value><comment>Linux</comment></data>
   <data name="CliEnableServicePrompt" xml:space="preserve"><value>Enable and start the background service now? [Y/n] </value><comment>Linux</comment></data>
   <data name="CliFirstRunPrompt" xml:space="preserve"><value>Run the first backup now? [Y/n] </value><comment>Linux</comment></data>
   <data name="CliEnableFailed" xml:space="preserve"><value>Setup finished, but the background service could not be enabled. Check the systemd unit and try again.</value><comment>Linux</comment></data>

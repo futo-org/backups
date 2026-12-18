@@ -1,5 +1,6 @@
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 
 using FutoBackups.Linux.Cli.Ipc;
 using FutoBackups.Linux.Cli.Output;
@@ -361,6 +362,32 @@ public sealed class ControlTests
         await stream.WriteAsync(payload, Cancellation);
         Assert.Null(await reader.ReadLineAsync(Cancellation));
         Assert.Equal(1, await fixture.Client.TryExecuteAsync(["status"], fixture.Terminal));
+    }
+
+    [Fact]
+    public async Task CancellingBeforeDispatchDoesNotPromiseThatARestoreStarted()
+    {
+        await using var fixture = new ControlFixture();
+        var received = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disconnected = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await fixture.StartAsync(async (_, terminal) =>
+        {
+            using var registration = terminal.Disconnected.Register(() => disconnected.TrySetResult(ExitCode.Busy));
+            received.SetResult();
+            return await disconnected.Task.WaitAsync(Cancellation);
+        });
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        var client = fixture.Client.TryExecuteAsync(["restore", "latest", "--target", "/restore", "--json"],
+            CommandTerminal.OutputOnly(fixture.Capture, cancel.Token));
+        await received.Task.WaitAsync(TimeSpan.FromSeconds(5), Cancellation);
+        await cancel.CancelAsync();
+
+        Assert.Equal(ExitCode.Cancelled, await client.WaitAsync(TimeSpan.FromSeconds(5), Cancellation));
+        await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(5), Cancellation);
+        var reply = JsonSerializer.Deserialize(fixture.Capture.Output.ToString()!, CliJsonContext.Default.ErrorDocument);
+        Assert.Equal("cancelled", reply!.Error.Code);
+        Assert.Equal("Stopped waiting. The job may still be running. Use status to check.", reply.Error.Message);
+        Assert.Empty(fixture.Capture.Error.ToString()!);
     }
 
     [Fact]
