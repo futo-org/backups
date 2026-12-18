@@ -190,6 +190,43 @@ describe('Backend deletion', () => {
     await immich.delete();
   });
 
+  it('turns off the Immich integration when asked, removes its schedule and keeps the repository data', async () => {
+    const backend = await createLocalBackend();
+    const repository = await createRepository(backend.id, 'Immich');
+    const schedule = await createSchedule('Immich', [repository.id]);
+    const immich = ctx.module.get(RepositoryIntegrationImmichRepository);
+    await immich.upsert(repository.id, schedule.id, { dataFolders: [], backupConfiguration: false, libraries: [] });
+    const stored = await readdir(backend.path);
+
+    await ctx.module
+      .get(BackendService)
+      .deleteBackend(backend.id, { deleteData: false, detachSchedules: false, detachImmichIntegration: true });
+
+    await expect(immich.get()).resolves.toBeUndefined();
+    await expect(ctx.module.get(ScheduleRepository).get(schedule.id)).resolves.toBeUndefined();
+    await expect(ctx.module.get(BackendRepository).getBackend(backend.id)).resolves.toBeUndefined();
+    await expect(ctx.module.get(RepositoryRepository).get(repository.id)).resolves.toBeUndefined();
+    await expect(readdir(backend.path)).resolves.toEqual(stored);
+  });
+
+  it('still asks to detach other schedules when turning off the Immich integration', async () => {
+    const backend = await createLocalBackend();
+    const repository = await createRepository(backend.id, 'Immich');
+    const schedule = await createSchedule('Immich', [repository.id]);
+    await createSchedule('Extra', [repository.id]);
+    const immich = ctx.module.get(RepositoryIntegrationImmichRepository);
+    await immich.upsert(repository.id, schedule.id, { dataFolders: [], backupConfiguration: false, libraries: [] });
+
+    await expect(
+      ctx.module
+        .get(BackendService)
+        .deleteBackend(backend.id, { deleteData: false, detachSchedules: false, detachImmichIntegration: true }),
+    ).rejects.toThrow(new ConflictException('Backend is used by backup schedules "Extra"; detach them first'));
+    await expect(immich.get()).resolves.toBeDefined();
+
+    await immich.delete();
+  });
+
   it('unlinks the FUTO Backups account and forgets its repositories, even when logout fails', async () => {
     await ctx.module.get(BackendRepository).updateBackend(REPOSITORY_DEFAULT_CLOUD_UUID, {
       type: BackendType.Yucca,

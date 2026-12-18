@@ -127,6 +127,8 @@ export type BackendDeleteRequestDto = {
     deleteData?: boolean;
     /** Remove the backend repositories from the backup schedules that include them */
     detachSchedules?: boolean;
+    /** Turn off the Immich integration and remove its schedule when it backs up to this backend */
+    detachImmichIntegration?: boolean;
 };
 export type BillingStatus = "new" | "active" | "inactive";
 export type BillingRoute = "provider_merchant" | "self_managed";
