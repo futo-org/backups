@@ -650,11 +650,18 @@ public sealed partial class AppModel
         }
     }
 
-    private Task ForgetSignInAsync() => ChangeSecretsAsync(async () =>
+    private Task ForgetSignInAsync(string? expectedToken = null) => ChangeSecretsAsync(async () =>
     {
         try
         {
-            await account.Secrets.DeleteAsync(SecretKey.AccessToken);
+            if (expectedToken is null)
+            {
+                await account.Secrets.DeleteAsync(SecretKey.AccessToken);
+            }
+            else
+            {
+                await ForgetStoredTokenAsync(expectedToken);
+            }
         }
         catch (Exception)
         {
@@ -666,13 +673,7 @@ public sealed partial class AppModel
     {
         try
         {
-            await Task.Run(() =>
-            {
-                if (account.Secrets.Get(SecretKey.AccessToken) == token)
-                {
-                    account.Secrets.Delete(SecretKey.AccessToken);
-                }
-            });
+            await ForgetStoredTokenAsync(token);
         }
         catch (Exception)
         {
@@ -682,6 +683,14 @@ public sealed partial class AppModel
             }
         }
     }
+
+    private Task ForgetStoredTokenAsync(string token) => Task.Run(async () =>
+    {
+        if (account.Secrets.Get(SecretKey.AccessToken) == token)
+        {
+            await account.Secrets.DeleteAsync(SecretKey.AccessToken);
+        }
+    });
 
     private async Task StopUnlocksAsync()
     {
