@@ -36,10 +36,17 @@ import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.
 import { RepositoryRepository } from '../repositories/repository.repository.js';
 import { RepositoryIntegrationImmichRepository } from '../repositories/repositoryIntegrationImmich.repository.js';
 import { ScheduleRepository } from '../repositories/schedule.repository.js';
+import type { BackendConfiguration } from '../schema/tables/backend.table.js';
 import { RepositoryService } from './repository.service.js';
 import { ScheduleService } from './schedule.service.js';
 import type { Session } from './session.service.js';
 import { TelemetryService } from './telemetry.service.js';
+
+const isSameS3Storage = (existing: BackendConfiguration, added: S3BackendConfiguration) =>
+  existing.type === BackendType.S3 &&
+  normalizeS3Endpoint(existing.endpoint) === added.endpoint &&
+  existing.bucket === added.bucket &&
+  normalizeS3Prefix(existing.prefix) === added.prefix;
 
 @Injectable()
 export class BackendService {
@@ -164,6 +171,11 @@ export class BackendService {
       connectionType: this.moduleConfig.get().immichIntegration ? 'immich' : 'standalone',
       ...(dto.insecureTls && { insecureTls: true }),
     };
+
+    const backends = await this.repository.getBackends();
+    if (backends.some((existing) => isSameS3Storage(existing.configuration, configuration))) {
+      throw new BadRequestException('That S3 storage is already added.');
+    }
 
     try {
       assertS3Endpoint(configuration.endpoint);

@@ -163,13 +163,24 @@ export class S3Backend extends Backend {
   }
 
   async getRepository(id: string): Promise<RepositoryGetResponseDto> {
-    if (!(await this.client.exists(`${this.repositoryKey(id)}/`))) {
+    if (!(await this.existsInBucket(`${this.repositoryKey(id)}/`))) {
       throw new S3RequestError(404, 'NoSuchRepository', `Repository ${id} does not exist`);
     }
 
     return {
       repository: this.toRepository(id, await this.readMetadata(id)),
     };
+  }
+
+  private async existsInBucket(prefix: string) {
+    try {
+      return await this.client.exists(prefix);
+    } catch (error) {
+      if (error instanceof S3RequestError && error.code === 'NoSuchBucket') {
+        throw new S3RequestError(502, error.code, error.message);
+      }
+      throw error;
+    }
   }
 
   async getRepositories(): Promise<RepositoryListResponseDto> {

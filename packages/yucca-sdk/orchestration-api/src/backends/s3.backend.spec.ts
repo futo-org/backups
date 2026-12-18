@@ -178,6 +178,12 @@ describe(S3Backend.name, () => {
     await expect(backend.getResticEndpoint('a/b')).rejects.toThrow('Invalid repository id a/b');
   });
 
+  it('tells a missing bucket apart from a missing repository', async () => {
+    const backend = new S3Backend(configuration({ bucket: 'gone' }), fakeS3('backups').fetcher);
+
+    await expect(backend.getRepository('a')).rejects.toMatchObject({ status: 502, code: 'NoSuchBucket' });
+  });
+
   it('reports a missing repository', async () => {
     const backend = new S3Backend(configuration(), fakeS3('backups').fetcher);
 

@@ -660,6 +660,10 @@ export class RepositoryService {
       if (!this.isImportable(remote, configuration.type)) {
         throw new BadRequestException('Immich can only import Immich backups');
       }
+      const imported = await this.repository.getByBackend(backendId);
+      if (imported.some(({ remoteId }) => remoteId === remote.id)) {
+        throw new BadRequestException('This backup is already added.');
+      }
 
       const localId = randomUUID();
 

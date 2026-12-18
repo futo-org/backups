@@ -23,6 +23,45 @@ const makeService = (backend?: unknown, rows: unknown[] = []) =>
   );
 
 describe(BackendService.name, () => {
+  describe('createS3Backend', () => {
+    it('refuses S3 storage that is already added', async () => {
+      const existing = {
+        type: BackendType.S3,
+        endpoint: 'https://s3.example.com/',
+        region: '',
+        bucket: 'backups',
+        prefix: 'futo/',
+        accessKeyId: 'key',
+        secretAccessKey: 'secret',
+      };
+      const service = new BackendService(
+        ...([
+          { getBackends: jest.fn(() => Promise.resolve([{ id: 's3', configuration: existing }])) },
+          { publish: jest.fn() },
+          { submitStructuredLog: jest.fn() },
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          { get: () => ({}) },
+        ] as unknown as ConstructorParameters<typeof BackendService>),
+      );
+
+      await expect(
+        service.createS3Backend({
+          endpoint: 'https://s3.example.com',
+          region: '',
+          bucket: 'backups',
+          prefix: '/futo',
+          accessKeyId: 'other',
+          secretAccessKey: 'other',
+        }),
+      ).rejects.toThrow('That S3 storage is already added.');
+    });
+  });
+
   afterEach(() => {
     jest.restoreAllMocks();
     jest.mocked(listConnections).mockReset();

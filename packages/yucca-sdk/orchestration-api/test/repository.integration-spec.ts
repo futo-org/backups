@@ -1111,6 +1111,16 @@ describe('Repository', () => {
       await expect(repositoryService.getResticParameters(repository.id)).resolves.toMatchObject({ key: expected });
     });
 
+    it('refuses to add the same backup twice', async () => {
+      const repositoryService = ctx.module.get(RepositoryService);
+      const remoteId = await createForeignRepository();
+      await repositoryService.importRepository(remoteId, ctx.backendId, { key: otherRecoveryKey });
+
+      await expect(
+        repositoryService.importRepository(remoteId, ctx.backendId, { key: otherRecoveryKey }),
+      ).rejects.toThrow('This backup is already added.');
+    });
+
     it('falls back to the key as a restic password', async () => {
       const repositoryService = ctx.module.get(RepositoryService);
       const remoteId = await createForeignRepository();
