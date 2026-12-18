@@ -50,7 +50,7 @@ public actor BackupEngine {
   var running = false
   private var staleCleanupTask: Task<Void, Never>?
   private var serverCache: [URL: ServerInfo] = [:]
-  private var futoResticCache: Bool?
+  private var resticFeaturesCache: ResticFeatures?
   private var reportedSchedule: ReportedSchedule?
   private(set) var desiredSchedule: ReportedSchedule?
   private var scheduleDelivery: Task<Void, Never>?
@@ -161,9 +161,10 @@ public actor BackupEngine {
     return created.id
   }
 
-  public func backup(config: AppConfig, onActivity: @escaping @Sendable (EngineActivity) -> Void) async throws
-    -> RunRecord
-  {
+  public func backup(
+    config: AppConfig, stop: OperationStop = OperationStop(),
+    onActivity: @escaping @Sendable (EngineActivity) -> Void
+  ) async throws -> RunRecord {
     if running {
       throw EngineError.busy
     }
@@ -352,7 +353,7 @@ public actor BackupEngine {
             ResticCommand.backup(
               session.context, paths: backupPaths, excludes: backupExcludes, host: config.host,
               currentDirectory: backupCurrentDirectory, tags: backupTags),
-            proxy: session.proxy, throttle: config.throttle, output: output, onActivity: onActivity)
+            proxy: session.proxy, stop: stop, throttle: config.throttle, output: output, onActivity: onActivity)
         } catch {
           await runSnapshotCleanup()
           snapshotLock?.release()
@@ -381,7 +382,7 @@ public actor BackupEngine {
                 ?? ResticOutput.errorMessage(stderr: result.stderr, exitCode: result.exitCode),
               snapshotMounts: snapshotMounts)
         } else {
-          status = .failed
+          status = result.exitCode == ResticExitCode.interrupted ? .incomplete : .failed
           let detail = ResticOutput.errorMessage(stderr: result.stderr, exitCode: result.exitCode)
           message = ErrorMessage.resticText(detail, server: config.serverDisplayName)
           failureDetail = detail
@@ -534,8 +535,8 @@ public actor BackupEngine {
   }
 
   private func runBackupCommand(
-    _ invocation: ResticInvocation, proxy: any ResticProxyHandle, throttle: Throttle, output: BackupOutput,
-    onActivity: @escaping @Sendable (EngineActivity) -> Void
+    _ invocation: ResticInvocation, proxy: any ResticProxyHandle, stop: OperationStop, throttle: Throttle,
+    output: BackupOutput, onActivity: @escaping @Sendable (EngineActivity) -> Void
   ) async throws -> ResticResult {
     let tracker = BackingUpActivity(throttle: throttle)
     let ticks = environment.uploadTicks()
@@ -548,7 +549,7 @@ public actor BackupEngine {
     }
     do {
       let result = try await runRestic(
-        invocation, interrupting: proxy,
+        invocation, interrupting: proxy, stop: stop,
         onLine: { line in
           let message = ResticOutput.parseLine(line)
           if case .status(let progress) = message {
@@ -568,14 +569,17 @@ public actor BackupEngine {
   }
 
   private func runRestic(
-    _ invocation: ResticInvocation, interrupting proxy: any ResticProxyHandle,
+    _ invocation: ResticInvocation, interrupting proxy: any ResticProxyHandle, stop: OperationStop = OperationStop(),
     onLine: @escaping @Sendable (String) -> Void = { _ in }
   ) async throws -> ResticResult {
     let restic = environment.restic
+    let resetsProxyOnCancel = !invocation.stopsGracefully
     return try await withTaskCancellationHandler {
-      try await restic.run(invocation, onLine: onLine)
+      try await restic.run(invocation, stop: stop, onLine: onLine)
     } onCancel: {
-      try? proxy.networkChanged()
+      if resetsProxyOnCancel {
+        try? proxy.networkChanged()
+      }
     }
   }
 
@@ -1095,8 +1099,8 @@ public actor BackupEngine {
     }
   }
 
-  private func isFutoRestic() async -> Bool {
-    if let cached = futoResticCache {
+  private func resticFeatures() async -> ResticFeatures {
+    if let cached = resticFeaturesCache {
       return cached
     }
     guard
@@ -1105,11 +1109,11 @@ public actor BackupEngine {
       result.exitCode == ResticExitCode.success,
       let version = try? ResticOutput.parseVersion(result.stdout)
     else {
-      return false
+      return ResticFeatures(version: "")
     }
-    let futo = version.contains("+futo.")
-    futoResticCache = futo
-    return futo
+    let features = ResticFeatures(version: version)
+    resticFeaturesCache = features
+    return features
   }
 
   func startSession(
@@ -1120,6 +1124,7 @@ public actor BackupEngine {
       try await environment.proxyLauncher.start(apiRoot: server.apiRoot, throttle: config.throttle),
       changes: environment.networkChanges())
     do {
+      let features = await resticFeatures()
       let context = ResticContext(
         repository: resticProxyRepositoryURL(
           address: proxy.address, repositoryId: repositoryId, accessToken: token),
@@ -1131,8 +1136,9 @@ public actor BackupEngine {
         packSizeMiB: min(
           max(server.resticPackSizeMiB, ResticContext.packSizeRangeMiB.lowerBound),
           ResticContext.packSizeRangeMiB.upperBound),
-        walkConcurrency: await isFutoRestic() ? 64 : nil,
-        readConcurrency: config.readConcurrency.map { max(1, $0) })
+        walkConcurrency: features.walkConcurrency ? 64 : nil,
+        readConcurrency: config.readConcurrency.map { max(1, $0) },
+        gracefulStop: features.gracefulStop)
       return Session(proxy: proxy, context: context)
     } catch {
       await proxy.stop()

@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   static var model: AppModel?
   private var launchedAsLoginItem = false
   private var windowCloseObserver: (any NSObjectProtocol)?
+  private var terminationPending = false
 
   func applicationWillFinishLaunching(_ notification: Notification) {
     FailureNotifications.shared.install()
@@ -75,7 +76,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    MenuBarResidency.shared.terminateReply()
+    let trigger = MenuBarResidency.shared.quitStopTrigger()
+    if terminationPending {
+      Self.model?.stopForQuit(trigger)
+      return .terminateLater
+    }
+    let reply = MenuBarResidency.shared.terminateReply()
+    guard reply == .terminateNow, let stopping = Self.model?.stopForQuit(trigger) else { return reply }
+    terminationPending = true
+    Task.detached {
+      await OperationStop.wait(for: stopping, upTo: trigger.waitLimit)
+      performOnTheMainRunLoop { NSApp.reply(toApplicationShouldTerminate: true) }
+    }
+    return .terminateLater
   }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -116,4 +129,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     guard let model = Self.model, let shown = dockMenuActivity, model.activity == shown else { return }
     model.cancelBackup()
   }
+}
+
+// AppKit's terminate loop runs no main-queue (MainActor) work when terminate: is entered from a main-queue block, so
+// quitting enters terminate: from the main run loop, and the reply does not wait on the main actor.
+func performOnTheMainRunLoop(_ body: @escaping @MainActor () -> Void) {
+  let main = CFRunLoopGetMain()
+  CFRunLoopPerformBlock(main, CFRunLoopMode.commonModes.rawValue) {
+    MainActor.assumeIsolated(body)
+  }
+  CFRunLoopWakeUp(main)
 }

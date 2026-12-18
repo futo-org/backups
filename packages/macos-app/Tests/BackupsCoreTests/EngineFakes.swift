@@ -179,6 +179,7 @@ final class FakeRestic: ResticExecuting, @unchecked Sendable {
   private var gateWaits: [CheckedContinuation<Void, Never>] = []
   private var timeline: CallTimeline?
   private var succeeded: (@Sendable (ResticInvocation) -> Void)?
+  private var stops: [String: OperationStop] = [:]
 
   func onSuccess(_ hook: @escaping @Sendable (ResticInvocation) -> Void) {
     lock.withLock { succeeded = hook }
@@ -204,6 +205,10 @@ final class FakeRestic: ResticExecuting, @unchecked Sendable {
     invocations().map { $0.arguments.first ?? "" }
   }
 
+  func stop(of command: String) -> OperationStop? {
+    lock.withLock { stops[command] }
+  }
+
   func gateNextBackup(checkingCancellation: Bool = false) {
     lock.withLock {
       gateActive = true
@@ -225,6 +230,13 @@ final class FakeRestic: ResticExecuting, @unchecked Sendable {
     for wait in waits {
       wait.resume()
     }
+  }
+
+  func run(
+    _ invocation: ResticInvocation, stop: OperationStop, onLine: @escaping @Sendable (String) -> Void
+  ) async throws -> ResticResult {
+    lock.withLock { stops[invocation.arguments.first ?? ""] = stop }
+    return try await run(invocation, onLine: onLine)
   }
 
   func run(_ invocation: ResticInvocation, onLine: @escaping @Sendable (String) -> Void) async throws

@@ -12,7 +12,7 @@ final class MenuBarResidency {
 
   func quit() {
     quitPolicy.chooseQuit()
-    NSApp.terminate(nil)
+    performOnTheMainRunLoop { NSApp.terminate(nil) }
   }
 
   func updateWillRelaunch() {
@@ -57,6 +57,10 @@ final class MenuBarResidency {
       hideToMenuBar()
       return .terminateCancel
     }
+  }
+
+  func quitStopTrigger() -> StopTrigger {
+    StopTrigger(quitting: Self.currentQuitEvent())
   }
 
   static func launchedAsLoginItem() -> Bool {

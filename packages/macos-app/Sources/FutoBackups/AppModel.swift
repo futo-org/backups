@@ -87,6 +87,9 @@ final class AppModel {
   private var loginTask: Task<Void, Never>?
   private var loginGeneration = 0
   private var operationTask: Task<Void, Never>?
+  private var operationStop: OperationStop?
+  private var isQuitting = false
+  private var signOutTask: Task<Void, Never>?
   private var pendingRecoveryKey: String?
   private var pendingRecoveryKeyConfirmed = false
   private var storedKeyCheckTask: Task<Void, Never>?
@@ -722,7 +725,7 @@ final class AppModel {
     sessionToken = nil
     sessionGeneration += 1
     onboardingGeneration += 1
-    operationTask?.cancel()
+    let stopping = stopOperation(.signOut)
     account = nil
     snapshots = []
     snapshotsLoad = .notLoaded
@@ -736,9 +739,12 @@ final class AppModel {
     loginTask = nil
     login = .idle
     restartAnnouncements(for: .signOut)
-    Task {
+    signOutTask = Task {
       if let token {
         _ = try? await self.vault.delete(.accessToken, ifEquals: token)
+        if let stopping {
+          await OperationStop.wait(for: stopping, upTo: StopTrigger.signOut.waitLimit)
+        }
         guard let server = try? await self.discovery.resolve(serverURL) else { return }
         let client = YuccaClient(apiRoot: server.apiRoot, transport: self.transport, accessToken: token)
         try? await client.logout()
@@ -903,7 +909,7 @@ final class AppModel {
   }
 
   func backupNow(scheduled: Bool = false) {
-    guard activity == nil, operationTask == nil, !isResetting, backupDeletionTask == nil else { return }
+    guard activity == nil, operationTask == nil, !isResetting, backupDeletionTask == nil, !isQuitting else { return }
     guard engine != nil else {
       lastError = missingHelperText
       return
@@ -931,7 +937,9 @@ final class AppModel {
     guard let engine else { return }
     let configSnapshot = config
     let generation = sessionGeneration
+    let stop = OperationStop()
     activity = .preparing
+    operationStop = stop
     operationTask = Task {
       let wakeLock =
         configSnapshot.keepsAwake
@@ -947,7 +955,7 @@ final class AppModel {
       }
       do {
         _ = try? await engine.finishPendingKeyRotation(config: configSnapshot)
-        let record = try await engine.backup(config: configSnapshot) { activity in
+        let record = try await engine.backup(config: configSnapshot, stop: stop) { activity in
           Task { @MainActor in
             guard self.operationTask != nil, generation == self.sessionGeneration else { return }
             self.show(activity)
@@ -999,9 +1007,32 @@ final class AppModel {
   }
 
   func cancelBackup() {
-    guard let operationTask, activity?.isCancellable ?? true else { return }
+    guard operationTask != nil, activity?.isCancellable ?? true else { return }
     isCancelling = true
-    operationTask.cancel()
+    stopOperation(.cancel)
+  }
+
+  @discardableResult
+  func stopForQuit(_ trigger: StopTrigger) -> Task<Void, Never>? {
+    let signingOut = signOutTask
+    guard operationTask != nil || signingOut != nil else { return nil }
+    isQuitting = true
+    if operationTask != nil {
+      isCancelling = true
+    }
+    scheduler?.stop()
+    let stopping = stopOperation(trigger)
+    return Task.detached {
+      await stopping?.value
+      await signingOut?.value
+    }
+  }
+
+  @discardableResult
+  private func stopOperation(_ trigger: StopTrigger) -> Task<Void, Never>? {
+    operationStop?.request(trigger)
+    operationTask?.cancel()
+    return operationTask
   }
 
   func resetThisMac() async {
@@ -1063,8 +1094,7 @@ final class AppModel {
     loginGeneration += 1
     loginTask?.cancel()
     loginTask = nil
-    let running = operationTask
-    running?.cancel()
+    let running = stopOperation(.discard)
     await running?.value
   }
 
@@ -1109,6 +1139,7 @@ final class AppModel {
     activity = nil
     activityProgress.clear()
     operationTask = nil
+    operationStop = nil
     isCancelling = false
     snapshots = []
     snapshotsLoad = .notLoaded
@@ -1403,6 +1434,7 @@ final class AppModel {
     activity = nil
     activityProgress.clear()
     operationTask = nil
+    operationStop = nil
     isCancelling = false
   }
 
