@@ -311,6 +311,28 @@ describe(S3Backend.name, () => {
     expect(decodeURIComponent(url.pathname)).toBe('/backups/a#b?c%2Fd e/id');
   });
 
+  it('refuses write-once repositories it cannot protect', async () => {
+    const s3 = fakeS3('backups');
+    const backend = new S3Backend(configuration(), s3.fetcher);
+
+    await expect(backend.createRepository({ name: 'Immich', worm: true })).rejects.toThrow(
+      'Write-once backups are not available on S3 storage',
+    );
+    await expect(backend.updateRepository('a', { worm: true })).rejects.toThrow(
+      'Write-once backups are not available on S3 storage',
+    );
+    expect(s3.requests).toHaveLength(0);
+  });
+
+  it('reports repositories as not write-once', async () => {
+    const { repository } = await new S3Backend(configuration(), fakeS3('backups').fetcher).createRepository({
+      name: 'Immich',
+      worm: false,
+    });
+
+    expect(repository.worm).toBe(false);
+  });
+
   it('describes the backend by where it stores repositories', () => {
     expect(describeS3Backend(configuration())).toBe('https://s3.example.com/backups/futo');
     expect(describeS3Backend(configuration({ prefix: '' }))).toBe('https://s3.example.com/backups');
@@ -386,6 +408,35 @@ describe(S3Client.name, () => {
     await new S3Client(configuration(), recording).check();
 
     expect(dispatchers).toEqual([expect.any(Agent), undefined]);
+  });
+
+  it('gives up on a request the storage never answers', async () => {
+    const hanging = ((_: RequestInfo | URL, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      })) as typeof fetch;
+
+    await expect(new S3Client(configuration(), hanging, undefined, 50).getText('futo/a/x')).rejects.toMatchObject({
+      name: 'TimeoutError',
+    });
+  });
+
+  it('gives up on a response body that never finishes', async () => {
+    const stalled = ((_: RequestInfo | URL, init?: RequestInit) =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('<ListBucketResult>'));
+              init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason));
+            },
+          }),
+        ),
+      )) as typeof fetch;
+
+    await expect(new S3Client(configuration(), stalled, undefined, 50).listPrefixes('futo/')).rejects.toMatchObject({
+      name: 'TimeoutError',
+    });
   });
 
   it('shares one connection pool between storages that skip verification', async () => {

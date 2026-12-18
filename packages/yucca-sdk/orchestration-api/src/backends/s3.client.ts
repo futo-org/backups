@@ -107,6 +107,8 @@ export const s3DirectoryKey = (location: Pick<S3Location, 'prefix'>, ...parts: s
 export const s3Path = (bucket: string, key: string) =>
   [bucket, ...key.split('/')].map((part) => encodeURIComponent(part)).join('/');
 
+const S3_REQUEST_TIMEOUT_MS = 60_000;
+
 let insecureTlsAgent: Agent | undefined;
 
 const insecureTlsDispatcher = () => (insecureTlsAgent ??= new Agent({ connect: { rejectUnauthorized: false } }));
@@ -124,6 +126,7 @@ export class S3Client {
     private readonly location: S3Location,
     private readonly fetcher: typeof fetch = fetch,
     private readonly pageSize?: number,
+    private readonly requestTimeoutMs = S3_REQUEST_TIMEOUT_MS,
   ) {
     this.endpoint = normalizeS3Endpoint(location.endpoint);
     this.aws = new AwsClient({
@@ -149,7 +152,11 @@ export class S3Client {
 
   private async send(method: string, url: string, { body, signal, allowMissing = false }: S3SendOptions = {}) {
     const request = await this.aws.sign(url, { method, body });
-    const init: RequestInit & { dispatcher?: Dispatcher } = { signal, dispatcher: this.dispatcher };
+    const timeout = AbortSignal.timeout(this.requestTimeoutMs);
+    const init: RequestInit & { dispatcher?: Dispatcher } = {
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      dispatcher: this.dispatcher,
+    };
     const response = await this.fetcher(request, init);
     if (!response.ok && !(allowMissing && response.status === 404)) {
       const text = await response.text();

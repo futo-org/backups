@@ -11,6 +11,7 @@ import {
   TicketCreateRequestDto,
   TicketCreateResponseDto,
 } from '@futo-org/backups-api-client';
+import { BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { BackendType } from '../enum.js';
@@ -117,11 +118,11 @@ export class S3Backend extends Backend {
     await this.client.putText(this.metadataKey(id), JSON.stringify(content));
   }
 
-  private toRepository(id: string, { name, connectionType }: S3Metadata, worm = false): RepositoryWithMetricsDto {
+  private toRepository(id: string, { name, connectionType }: S3Metadata): RepositoryWithMetricsDto {
     return {
       id,
       name: name ?? UNKNOWN_REPOSITORY_NAME,
-      worm,
+      worm: false,
       siteCode: null,
       storageClusterCode: null,
       connectionId: '',
@@ -133,23 +134,31 @@ export class S3Backend extends Backend {
     };
   }
 
+  private assertNotWorm(worm: boolean | undefined) {
+    if (worm) {
+      throw new BadRequestException('Write-once backups are not available on S3 storage');
+    }
+  }
+
   async createRepository(dto: RepositoryCreateRequestDto): Promise<RepositoryCreateResponseDto> {
+    this.assertNotWorm(dto.worm);
     const id = randomUUID();
     const metadata = { name: dto.name, connectionType: this.configuration.connectionType };
     await this.updateMetadata(id, metadata);
 
     return {
-      repository: this.toRepository(id, metadata, dto.worm),
+      repository: this.toRepository(id, metadata),
     };
   }
 
   async updateRepository(id: string, dto: RepositoryUpdateRequestDto): Promise<RepositoryUpdateResponseDto> {
+    this.assertNotWorm(dto.worm);
     if (dto.name !== undefined) {
       await this.updateMetadata(id, { name: dto.name });
     }
 
     return {
-      repository: this.toRepository(id, await this.readMetadata(id), dto.worm),
+      repository: this.toRepository(id, await this.readMetadata(id)),
     };
   }
 

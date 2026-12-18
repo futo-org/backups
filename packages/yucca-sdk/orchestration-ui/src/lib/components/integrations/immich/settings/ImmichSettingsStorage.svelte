@@ -142,7 +142,7 @@
         <Button onclick={() => handleDisableWormRepository(repository.id, true)}>
           {$t`Disable write-only`}
         </Button>
-      {:else}
+      {:else if repository?.backends?.primary.type === "yucca"}
         <Field
           label={$t`Write-only`}
           description={$t`Once written, backups can't be removed.`}
