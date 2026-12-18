@@ -24,6 +24,7 @@ import { ResticRepository } from '../repositories/restic.repository.js';
 import { ScheduleRepository } from '../repositories/schedule.repository.js';
 import { ImmichRepositoryConfig } from '../schema/tables/repositoryIntegrationImmich.table.js';
 import { getSelectedImmichLibraries } from '../utils/immich.js';
+import { getIntegrationsConfig } from '../utils/integrationsConfig.js';
 import { BackendService } from './backend.service.js';
 import { RepositoryService } from './repository.service.js';
 import { ScheduleService } from './schedule.service.js';
@@ -70,16 +71,8 @@ export class IntegrationsService {
     await this.syncImmichRepositoryPaths(integration.id, integration.configuration, immichIntegration);
   }
 
-  async getIntegrationsConfig(): Promise<IntegrationsResponseDto> {
-    const { immichIntegration: immichState } = this.moduleConfig.get();
-    const immichIntegration = await this.repositoryIntegrationImmich.get();
-
-    return {
-      immichState: immichState
-        ? { dataPath: immichState.dataPath, dataFolders: immichState.dataFolders, libraries: immichState.libraries }
-        : undefined,
-      immichIntegration,
-    };
+  getIntegrationsConfig(): Promise<IntegrationsResponseDto> {
+    return getIntegrationsConfig(this.moduleConfig, this.repositoryIntegrationImmich);
   }
 
   async getImmichBackupStatus(): Promise<ImmichBackupStatusDto> {

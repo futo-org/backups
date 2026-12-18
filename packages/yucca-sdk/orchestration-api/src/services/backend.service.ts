@@ -23,9 +23,11 @@ import { BackendType } from '../enum.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
 import { JobRepository } from '../repositories/job.repository.js';
+import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.js';
 import { RepositoryRepository } from '../repositories/repository.repository.js';
 import { RepositoryIntegrationImmichRepository } from '../repositories/repositoryIntegrationImmich.repository.js';
 import { ScheduleRepository } from '../repositories/schedule.repository.js';
+import { getIntegrationsConfig } from '../utils/integrationsConfig.js';
 import { RepositoryService } from './repository.service.js';
 import { ScheduleService } from './schedule.service.js';
 import type { Session } from './session.service.js';
@@ -43,6 +45,7 @@ export class BackendService {
     private readonly scheduleService: ScheduleService,
     private readonly integrationImmich: RepositoryIntegrationImmichRepository,
     private readonly jobs: JobRepository,
+    private readonly moduleConfig: ModuleConfigRepository,
   ) {}
 
   async getBackends(): Promise<BackendsResponseDto> {
@@ -162,10 +165,9 @@ export class BackendService {
     }
 
     const immichScheduleId = references.immichIntegration ? integration?.scheduleId : undefined;
-    const otherSchedules = references.schedules.filter((schedule) => schedule.id !== immichScheduleId);
 
-    if (otherSchedules.length > 0 && !detachSchedules) {
-      const names = otherSchedules.map(({ name }) => `"${name}"`).join(', ');
+    if (references.schedules.length > 0 && !detachSchedules) {
+      const names = references.schedules.map(({ name }) => `"${name}"`).join(', ');
       throw new ConflictException(`Backend is used by backup schedules ${names}; detach them first`);
     }
 
@@ -180,10 +182,14 @@ export class BackendService {
     if (immichScheduleId) {
       await this.integrationImmich.delete();
       await this.scheduleService.removeSchedule(immichScheduleId);
+      this.events.publish({
+        type: 'IntegrationUpdate',
+        integrations: await getIntegrationsConfig(this.moduleConfig, this.integrationImmich),
+      });
     }
 
     const repositoryIds = new Set(repositories.map((repository) => repository.id));
-    for (const { id: scheduleId } of otherSchedules) {
+    for (const { id: scheduleId } of references.schedules) {
       const schedule = await this.schedules.get(scheduleId);
       if (!schedule) {
         continue;
@@ -209,7 +215,7 @@ export class BackendService {
     this.telemetry.submitStructuredLog('Deleted backend', {
       backendId: id,
       repositories: repositories.length,
-      detachedSchedules: otherSchedules.length,
+      detachedSchedules: references.schedules.length,
       detachedImmichIntegration: immichScheduleId !== undefined,
       deleteData,
     });
@@ -232,11 +238,12 @@ export class BackendService {
       this.schedules.getByRepositories(repositoryIds),
       this.integrationImmich.get(),
     ]);
+    const immichIntegration = integration !== undefined && repositoryIds.includes(integration.id);
 
     const references: BackendReferencesResponseDto = {
       repositories: repositories.map((repository) => ({ id: repository.id, name: repository.name ?? 'Unknown' })),
-      schedules,
-      immichIntegration: integration !== undefined && repositoryIds.includes(integration.id),
+      schedules: immichIntegration ? schedules.filter(({ id }) => id !== integration.scheduleId) : schedules,
+      immichIntegration,
       canDeleteData: result.backend.isDeleteCapable(),
     };
 

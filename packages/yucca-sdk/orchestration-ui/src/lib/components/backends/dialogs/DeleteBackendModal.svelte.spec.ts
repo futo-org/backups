@@ -247,7 +247,6 @@ it('unlinks from Immich by turning off the Immich integration', async () => {
     references({
       canDeleteData: false,
       repositories: [{ id: 'r', name: 'Immich' }],
-      schedules: [{ id: 's', name: 'Immich' }],
       immichIntegration: true,
     }),
     account,
@@ -266,11 +265,37 @@ it('unlinks from Immich by turning off the Immich integration', async () => {
 
   expect(futoBackupsDeleteBackend).toHaveBeenCalledWith('cloud', {
     deleteData: false,
-    detachSchedules: true,
+    detachSchedules: false,
     detachImmichIntegration: true,
   });
   await vi.waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
   expect(openUrl).not.toHaveBeenCalled();
+});
+
+it('still lists the other schedules it takes the backups out of when unlinking from Immich', async () => {
+  await open(
+    references({
+      canDeleteData: false,
+      repositories: [
+        { id: 'r', name: 'Immich' },
+        { id: 'o', name: 'Laptop' },
+      ],
+      schedules: [{ id: 'x', name: 'Nightly laptop' }],
+      immichIntegration: true,
+    }),
+    account,
+  );
+
+  await expect
+    .element(
+      page.getByText('Immich stops backing up to FUTO Backups', {
+        exact: false,
+      }),
+    )
+    .toBeVisible();
+  await expect
+    .element(page.getByText('Nightly laptop', { exact: false }))
+    .toBeVisible();
 });
 
 it('opens FUTO Backups to delete the backups when unlinking and deleting', async () => {
@@ -287,15 +312,14 @@ it('opens FUTO Backups to delete the backups when unlinking and deleting', async
   await expect
     .element(page.getByText('This cannot be undone', { exact: false }))
     .toBeVisible();
+  vi.mocked(futoBackupsDeleteBackend).mockReturnValue(new Promise(() => {}));
   await page
     .getByRole('button', { name: 'Unlink and delete', exact: true })
     .click();
 
-  await vi.waitFor(() =>
-    expect(openUrl).toHaveBeenCalledWith(
-      'https://backups.example/dashboard/connections',
-      '_blank',
-    ),
+  expect(openUrl).toHaveBeenCalledWith(
+    'https://backups.example/dashboard/connections',
+    '_blank',
   );
 });
 

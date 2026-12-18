@@ -49,7 +49,10 @@
       : undefined,
   );
 
-  const onDelete = () =>
+  const onDelete = () => {
+    if (deleteBackups && connectionsUrl) {
+      openUrl(connectionsUrl, "_blank");
+    }
     mutation.mutate(
       {
         id: backend.id,
@@ -59,15 +62,9 @@
           detachImmichIntegration: references?.immichIntegration ?? false,
         },
       },
-      {
-        onSuccess: () => {
-          if (deleteBackups && connectionsUrl) {
-            openUrl(connectionsUrl, "_blank");
-          }
-          onClose(true);
-        },
-      },
+      { onSuccess: () => onClose(true) },
     );
+  };
 
   const names = (items: { name: string }[]) =>
     items.map(({ name }) => name).join(", ");
@@ -120,7 +117,9 @@
                   {$t`Immich stops backing up to FUTO Backups and its backup schedule is removed. Turn on backups in Immich again to resume.`}
                 </Text>
               </Alert>
-            {:else if references.schedules.length > 0}
+            {/if}
+
+            {#if references.schedules.length > 0}
               <Alert color="warning">
                 <Text>
                   {$t({
