@@ -47,7 +47,7 @@ public sealed class LinuxDiagnosticReport(SnapshotHelper? helper, Func<IReadOnly
             "[App log]",
             .. appLines.TakeLast(200).DefaultIfEmpty("No recent app log entries.").Select(DiagnosticText.SafeLine),
             "[Helper log]",
-            .. helperLines.Select(DiagnosticText.SafeLine),
+            .. helperLines,
         ];
     }
 
@@ -86,7 +86,9 @@ public sealed class LinuxDiagnosticReport(SnapshotHelper? helper, Func<IReadOnly
         var polkit = ReadAsync("Polkit availability", helper.HasPolkitAsync, available => [available ? "available" : "unavailable"], cancellation);
         var protocol = ReadAsync("Helper protocol", helper.ProtocolAsync, value => [value?.ToString(CultureInfo.InvariantCulture) ?? "unknown"], cancellation);
         var version = ReadAsync("Helper version", helper.ReadVersionAsync, value => [DiagnosticText.SafeLine(value ?? "unknown")], cancellation);
-        var recent = ReadAsync("RecentLog", helper.RecentLogAsync, lines => lines.Length == 0 ? ["No recent helper log entries."] : lines, cancellation, labelValues: false);
+        var recent = ReadAsync("RecentLog", helper.RecentLogAsync,
+            lines => lines.Length == 0 ? ["No recent helper log entries."] : lines.Select(line => DiagnosticText.HelperLine(line, context.PathRedactor)).ToArray(),
+            cancellation, labelValues: false);
         var probes = ReadAsync("Probe", _ => ProbeFolders(context.Folders, helper),
             rows => ProbeFacts(rows, context.PathRedactor), cancellation, labelValues: false);
         return ([.. await presence.ConfigureAwait(false), .. await version.ConfigureAwait(false),

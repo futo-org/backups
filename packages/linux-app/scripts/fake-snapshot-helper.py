@@ -74,7 +74,7 @@ def serve(calls_file, helper):
         if method == "RecentLog":
             with open(calls_file, "a", encoding="utf-8") as out:
                 out.write("RecentLog\n")
-            invocation.return_value(GLib.Variant("(as)", (["mock snapshot helper started", "server token=mock-server-token"],)))
+            invocation.return_value(GLib.Variant("(as)", (["probe completed for 2 folders", "server token=mock-server-token"],)))
             return
         handles = invocation.get_message().get_unix_fd_list()
         try:

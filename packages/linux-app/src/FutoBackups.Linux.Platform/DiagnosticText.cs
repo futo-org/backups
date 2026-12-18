@@ -1,9 +1,19 @@
 using System.Text.RegularExpressions;
 
+using FutoBackups.Core.Support;
+
 namespace FutoBackups.Linux.Platform;
 
 public static partial class DiagnosticText
 {
+    internal static string HelperLine(string text, PathRedactor? redactor) =>
+        redactor is null || HelperStatus().IsMatch(text) ? SafeLine(text) : redactor.OpaquePlaceholder(text);
+
+    [GeneratedRegex(@"\A(?:exiting after idle timeout|backup could not start|probe completed for [0-9]+ folders?|" +
+        @"serving org\.futo\.Backups\.Helper1, version [0-9.]+, protocol [0-9]+|" +
+        @"backup [a-f0-9]{16} (?:exited with code -?[0-9]+|for uid [0-9]+ started as /org/futo/Backups/Helper1/Job/[0-9]+ \(restic pid [0-9]+\)))\z")]
+    private static partial Regex HelperStatus();
+
     public static string SafeLine(string text)
     {
         if (text.Length > 4096) return "<long text omitted>";

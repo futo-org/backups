@@ -103,6 +103,35 @@ public sealed class SnapshotHelperTests
     }
 
     [Fact]
+    public async Task DiagnosticsHideUnstructuredHelperLinesUnlessPathSharingIsEnabled()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        const string cleanup = "backup 0123456789abcdef: tank/private-client/project@futo-backups-0123456789abcdef: snapshot has a hold";
+        const string continuation = "cannot destroy private-pool/client: dataset is busy";
+        const string exit = "backup 0123456789abcdef exited with code 0";
+        const string probe = "probe completed for 2 folders";
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper
+        {
+            RecentLog = [probe, exit, cleanup, continuation, $"{exit} private-pool/client", "server_token=mock-server-token"],
+        });
+        var report = new LinuxDiagnosticReport(session.Helper, () => []);
+        var shown = new DiagnosticContext("1", [], true, null, null, null);
+        var redactor = new PathRedactor();
+
+        var visible = await Bounded(report.CollectAsync(shown, TestContext.Current.CancellationToken));
+        var hidden = await Bounded(report.CollectAsync(shown with { PathRedactor = redactor }, TestContext.Current.CancellationToken));
+
+        Assert.Contains(continuation, visible);
+        Assert.Contains(visible, line => line.Contains("private-client", StringComparison.Ordinal));
+        Assert.Contains(exit, hidden);
+        Assert.Contains(probe, hidden);
+        Assert.Contains(redactor.OpaquePlaceholder(cleanup), hidden);
+        Assert.Contains(redactor.OpaquePlaceholder(continuation), hidden);
+        Assert.DoesNotContain(hidden, line => line.Contains("private-", StringComparison.Ordinal));
+        Assert.DoesNotContain(visible.Concat(hidden), line => line.Contains("mock-server-token", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task DiagnosticsHidePoolNamesInFolderAndNestedProbeDetails()
     {
         Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
