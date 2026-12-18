@@ -261,6 +261,12 @@ public sealed partial class AppModel
         Report("Updated keep awake", new() { ["enabled"] = enabled });
     }
 
+    public void AcknowledgeDiskSnapshotsNotice(DateTimeOffset now)
+    {
+        if (Config.DiskSnapshotsNoticeAcknowledgedAt is not null) return;
+        UpdateConfig(config => config with { DiskSnapshotsNoticeAcknowledgedAt = now });
+    }
+
     public void SetDiskSnapshots(bool enabled)
     {
         if (enabled == Config.UsesDiskSnapshots) return;

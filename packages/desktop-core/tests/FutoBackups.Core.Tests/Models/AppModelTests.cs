@@ -1918,6 +1918,92 @@ public class AppModelTests
         Assert.Null(run.Duration);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASuccessfulScheduledRunPersistsSnapshotHistoryAndKeepsRoutineFallbackOutOfHistory(bool usedSnapshot)
+    {
+        var world = new AppWorld();
+        var finished = DateTimeOffset.UnixEpoch.AddDays(1);
+        var reason = usedSnapshot ? null : Text.DiskSnapshotHelperMissing;
+        world.Engine.Backup = _ => Task.FromResult(new RunRecord
+        {
+            StartedAt = finished.AddMinutes(-1),
+            FinishedAt = finished,
+            Status = BackupStatus.Complete,
+            DiskSnapshotFallback = reason is null ? null : new DiskSnapshotFallback(reason),
+            DiskSnapshotsWorked = usedSnapshot ? new(finished, world.Engine.BackedUp[^1].Folders) : null,
+        });
+        var model = await world.SignedInAsync();
+        var recorded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(AppModel.Completion) && model.Completion is not null)
+            {
+                recorded.TrySetResult();
+            }
+        };
+
+        model.BackUpNow(scheduled: true);
+        await recorded.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await model.FlushConfigAsync();
+
+        var saved = new ConfigStore(world.ConfigFile).Load("test-pc", @"C:\Users\test", DesktopPlatform.Windows);
+        Assert.Equal(usedSnapshot ? finished : null, saved.DiskSnapshotsWorked?.At);
+        if (usedSnapshot)
+        {
+            Assert.Equal(saved.Folders, saved.DiskSnapshotsWorked?.Units);
+        }
+        Assert.Equal(BackupStatus.Complete, saved.LastRun?.Status);
+        Assert.Equal(reason, saved.LastRun?.DiskSnapshotFallback?.Reason);
+        Assert.Equal(reason, saved.LastDiskSnapshotFallback?.Reason);
+        Assert.Null(saved.LastRun?.Message);
+        var entry = Assert.Single(saved.Runs!);
+        Assert.Equal(BackupStatus.Complete, entry.Result);
+        Assert.Null(entry.Note);
+        Assert.Equal(StatusTint.Success, model.Completion?.Tint);
+        Assert.False(model.Status.NeedsAttention);
+        Assert.Empty(world.Platform.Notices);
+    }
+
+    [Theory]
+    [InlineData(BackupStatus.Failed)]
+    [InlineData(BackupStatus.Cancelled)]
+    [InlineData(BackupStatus.Incomplete)]
+    public async Task OnlyACompletedBackupReplacesTheSavedDiskSnapshotFallback(BackupStatus inconclusive)
+    {
+        var world = new AppWorld();
+        world.Platform.Desktop = DesktopPlatform.Linux;
+        using var model = await world.SignedInAsync();
+        var fallback = new DiskSnapshotFallback(Text.DiskSnapshotHelperMissing, model.Config.Folders, model.Config.Excludes);
+        var store = new ConfigStore(world.ConfigFile);
+        var cancellation = TestContext.Current.CancellationToken;
+
+        async Task RunAsync(RunRecord record)
+        {
+            world.Engine.Backup = _ => Task.FromResult(record);
+            var finished = FinishedAsync(model);
+            model.BackUpNow();
+            await finished.WaitAsync(TimeSpan.FromSeconds(10), cancellation);
+            Assert.Same(record, model.Config.LastRun);
+            await model.FlushConfigAsync();
+        }
+
+        await RunAsync(new RunRecord { Status = BackupStatus.Warn, DiskSnapshotFallback = fallback });
+        Assert.Equal(fallback, model.Config.LastDiskSnapshotFallback);
+
+        await RunAsync(new RunRecord { Status = inconclusive });
+        Assert.Equal(fallback, model.Config.LastDiskSnapshotFallback);
+        var saved = store.Load("test-pc", world.Platform.Home, model.Desktop);
+        Assert.Null(saved.LastRun?.DiskSnapshotFallback);
+        Assert.Equal(fallback.Reason, saved.LastDiskSnapshotFallback?.Reason);
+        Assert.True(saved.LastDiskSnapshotFallback?.AppliesTo(saved));
+
+        await RunAsync(new RunRecord { Status = BackupStatus.Complete, DiskSnapshotsWorked = new(DateTimeOffset.UnixEpoch, model.Config.Folders) });
+        Assert.Null(model.Config.LastDiskSnapshotFallback);
+        Assert.Null(store.Load("test-pc", world.Platform.Home, model.Desktop).LastDiskSnapshotFallback);
+    }
+
     [Fact]
     public void ABackupInterruptedByClosingTheAppIsReportedAtTheNextStart()
     {

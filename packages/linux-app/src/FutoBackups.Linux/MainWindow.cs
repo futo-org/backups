@@ -63,7 +63,7 @@ public sealed class MainWindow : IDisposable
     {
         this.services = services;
         Account = new AccountViewModel(services.Model);
-        Flow = new FlowViewModel(services.Model, services.KnownFolders, services.Pickers, services.Dialogs, services.Clipboard, services.Browser, services.Updater, services.AppShell, services.Mounts);
+        Flow = new FlowViewModel(services.Model, services.KnownFolders, services.Pickers, services.Dialogs, services.Clipboard, services.Browser, services.Updater, services.AppShell, services.Mounts, services.ConfirmSnapshotFoldersAsync);
         FlowFailure = new StartupFailureViewModel(services.Model);
         MainFailure = new StartupFailureViewModel(services.Model);
 
@@ -251,7 +251,14 @@ public sealed class MainWindow : IDisposable
 
     public void ShowSidebar() => split.SetShowContent(false);
 
-    public void WindowShown() => Apply(completion.WindowShown(services.Shell.IsCompletionOpen, CurrentCompletion()));
+    public void WindowShown()
+    {
+        Apply(completion.WindowShown(services.Shell.IsCompletionOpen, CurrentCompletion()));
+        if (ShowsMain && current?.Tag == Overview)
+        {
+            services.Snapshots.RefreshNotice();
+        }
+    }
 
     public void Dispose()
     {

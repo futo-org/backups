@@ -94,6 +94,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     private readonly IUpdater updater;
     private readonly IAppShell shell;
     private readonly ISkippedMounts mounts;
+    private readonly Func<IReadOnlyList<string>, Task<bool>>? confirmFolders;
     private readonly Dictionary<string, FolderSize> sizes;
     private readonly List<string> chosenFolders = [];
     private CancellationTokenSource? sizing;
@@ -105,10 +106,11 @@ public sealed partial class FlowViewModel : ModelViewModel
     private RecoveryKeyStep? entryErrorStep;
     private int chosenRetentionIndex = Array.IndexOf(RetentionPresets.All, RetentionPresets.Standard);
 
-    public FlowViewModel(AppModel model, IKnownFolders known, IPickers pickers, IDialogs dialogs, IClipboard clipboard, IBrowser browser, IUpdater updater, IAppShell shell, ISkippedMounts? mounts = null)
+    public FlowViewModel(AppModel model, IKnownFolders known, IPickers pickers, IDialogs dialogs, IClipboard clipboard, IBrowser browser, IUpdater updater, IAppShell shell, ISkippedMounts? mounts = null, Func<IReadOnlyList<string>, Task<bool>>? confirmFolders = null)
         : base(model)
     {
         this.mounts = mounts ?? new NoSkippedMounts();
+        this.confirmFolders = confirmFolders;
         this.known = known;
         this.pickers = pickers;
         this.dialogs = dialogs;
@@ -700,11 +702,13 @@ public sealed partial class FlowViewModel : ModelViewModel
     private bool CanContinueWithFolders() => !IsChoosingBundle;
 
     [RelayCommand(CanExecute = nameof(CanContinueWithFolders))]
-    private void FoldersContinue()
+    private async Task FoldersContinueAsync()
     {
         if (IsChoosingBundle) return;
         ShowsFolderError = chosenFolders.Count == 0;
-        if (!ShowsFolderError)
+        if (ShowsFolderError) return;
+        if (confirmFolders is not null && !await confirmFolders(chosenFolders.ToList())) return;
+        if (IsFoldersStep)
         {
             OnboardingIndex = 1;
         }

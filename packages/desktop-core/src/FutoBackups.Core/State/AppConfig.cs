@@ -59,6 +59,18 @@ public sealed record CloudOnlySkip(
     };
 }
 
+public sealed record DiskSnapshotFallback(
+    [property: JsonPropertyName("reason")] string Reason,
+    [property: JsonPropertyName("folders")] IReadOnlyList<string>? Folders = null,
+    [property: JsonPropertyName("excludes")] IReadOnlyList<string>? Excludes = null)
+{
+    public bool AppliesTo(AppConfig config) => config.UsesDiskSnapshots && config.MatchesFolderSelection(Folders, Excludes);
+}
+
+public sealed record DiskSnapshotsWorked(
+    [property: JsonPropertyName("at")] DateTimeOffset At,
+    [property: JsonPropertyName("units")] IReadOnlyList<string> Units);
+
 public sealed record RunRecord
 {
     [JsonPropertyName("startedAt")] public DateTimeOffset StartedAt { get; init; }
@@ -71,10 +83,12 @@ public sealed record RunRecord
     [JsonPropertyName("bytesProcessed")] public long? BytesProcessed { get; init; }
     [JsonPropertyName("message")] public string? Message { get; init; }
     [JsonPropertyName("snapshotCleanupWarning")] public string? SnapshotCleanupWarning { get; init; }
+    [JsonPropertyName("diskSnapshotFallback")] public DiskSnapshotFallback? DiskSnapshotFallback { get; init; }
     [JsonPropertyName("cloudOnlySkipped")] public CloudOnlySkip? CloudOnlySkipped { get; init; }
     [JsonPropertyName("warnings")] public BackupWarnings? Warnings { get; init; }
     [JsonIgnore] public CleanUpOutcome? CleanUp { get; init; }
     [JsonIgnore] public bool FailedBeforeReading { get; init; }
+    [JsonIgnore] public DiskSnapshotsWorked? DiskSnapshotsWorked { get; init; }
 
     public BackupWarnings? WarningsForSnapshot(string snapshotId) => SnapshotId == snapshotId ? Warnings : null;
 }
@@ -132,9 +146,15 @@ public sealed record AppConfig
     [JsonPropertyName("keepAwake")] public bool? KeepAwake { get; init; }
     [JsonPropertyName("writeOnce")] public bool? WriteOnce { get; init; }
     [JsonPropertyName("usesDiskSnapshots")] public bool UsesDiskSnapshots { get; init; } = true;
+    [JsonPropertyName("diskSnapshotsWorked")] public DiskSnapshotsWorked? DiskSnapshotsWorked { get; init; }
+    [JsonPropertyName("lastDiskSnapshotFallback")] public DiskSnapshotFallback? LastDiskSnapshotFallback { get; init; }
     [JsonPropertyName("diskSnapshotsNoticeAcknowledgedAt")] public DateTimeOffset? DiskSnapshotsNoticeAcknowledgedAt { get; init; }
     [JsonPropertyName("waitingForConditionsSince")] public DateTimeOffset? WaitingForConditionsSince { get; init; }
     [JsonPropertyName("dismissedAnnouncements")] public IReadOnlyList<string>? DismissedAnnouncements { get; init; }
+
+    internal bool MatchesFolderSelection(IReadOnlyList<string>? folders, IReadOnlyList<string>? excludes) =>
+        folders is not null && folders.Order(StringComparer.Ordinal).SequenceEqual(Folders.Order(StringComparer.Ordinal), StringComparer.Ordinal)
+        && excludes?.SequenceEqual(Excludes, StringComparer.Ordinal) == true;
 
     [JsonIgnore] public SnapshotRetention SnapshotRetention => Retention ?? SnapshotRetention.Standard;
 

@@ -224,7 +224,11 @@ public sealed partial class BackupEngine : IBackupEngine
         BackupWarnings? warnings = null;
         string? snapshotFailure = null;
         string? readLiveMessage = null;
+        var plannedSnapshots = false;
         DiskSnapshotRun? snapshotRun = null;
+        DiskSnapshotPlan? plan = null;
+        var excludes = config.Excludes;
+        IReadOnlyList<string> snapshotExcludes = [];
         TagCorrection? correction = null;
         string? predictedTag = null;
         string? actualTag = null;
@@ -245,9 +249,8 @@ public sealed partial class BackupEngine : IBackupEngine
             await Restic.RunAsync(ResticCommand.Unlock(session.Context), null, cancellation);
             cancellation.ThrowIfCancellationRequested();
             var folders = config.Folders.ToList();
-            var excludes = Exclusions.EndingWith(await Task.Run(() => Environment.AlwaysExcluded(folders), cancellation), config.Excludes, Style);
+            excludes = Exclusions.EndingWith(await Task.Run(() => Environment.AlwaysExcluded(folders), cancellation), config.Excludes, Style);
             cloudOnlyScan = Task.Run(() => Environment.CloudOnlyScanner.Scan(folders, excludes, scanCancellation.Token), CancellationToken.None);
-            DiskSnapshotPlan? plan = null;
             void ReadLive(string code, string text)
             {
                 snapshotFailure = code;
@@ -276,7 +279,7 @@ public sealed partial class BackupEngine : IBackupEngine
             var skippedEveryRun = DiskSnapshotPlan.NotBackedUp([.. plan?.Skipped.Where(unit => DiskSnapshotReasons.IsSkippedEveryRun(unit.Reason)) ?? [], .. await Environment.SkippedMounts.FindAsync(folders, cancellation)], folders, excludes, Style);
             var skippedFromSnapshots = DiskSnapshotPlan.NotBackedUp([.. plan?.Skipped ?? [], .. skippedEveryRun], folders, excludes, Style);
             var liveExcludes = DiskSnapshotPlan.Excluding(excludes, skippedEveryRun, folders, Style);
-            var snapshotExcludes = DiskSnapshotPlan.Excluding(excludes, skippedFromSnapshots, folders, Style);
+            snapshotExcludes = DiskSnapshotPlan.Excluding(excludes, skippedFromSnapshots, folders, Style);
             var skipped = skippedEveryRun;
             async Task<ResticResult> BackUpLiveAsync()
             {
@@ -296,6 +299,11 @@ public sealed partial class BackupEngine : IBackupEngine
 
             ResticResult result;
             var tag = overCapacity ? null : plan?.Tag(snapshotExcludes, Style);
+            plannedSnapshots = tag is not null;
+            if (tag is null && plan is not null)
+            {
+                readLiveMessage ??= DiskSnapshotFailures.NoSnapshotText(plan.Probes.Select(probe => probe.Folder));
+            }
             List<string> writable = [];
             try
             {
@@ -344,6 +352,11 @@ public sealed partial class BackupEngine : IBackupEngine
                         var skippedInRun = snapshotRun.Folders.Concat(snapshotRun.Nested).Where(unit => unit.Source == DiskSnapshotSource.Skipped);
                         skipped = DiskSnapshotPlan.NotBackedUp(skipped.Concat(skippedInRun), readFolders, excludes, Style);
                         actualTag = DiskSnapshotPlan.TagFor(snapshotRun.Folders, snapshotRun.Nested, snapshotExcludes, Style);
+                        if (actualTag is null)
+                        {
+                            readLiveMessage = DiskSnapshotFailures.NoSnapshotText(snapshotRun.Folders);
+                        }
+
                         if (predictedTag is not null && actualTag != predictedTag && output.Summary?.SnapshotId is { } snapshotId)
                         {
                             correction = await CorrectTagAsync(session, madeApi, config, repositoryId, snapshotId, predictedTag, actualTag, cancellation);
@@ -367,20 +380,19 @@ public sealed partial class BackupEngine : IBackupEngine
             if (result.ExitCode == ResticExitCode.Success && skippedWarnings.Count == 0)
             {
                 status = BackupStatus.Complete;
-                message = readLiveMessage;
             }
             else if (result.ExitCode == ResticExitCode.Success)
             {
                 status = BackupStatus.Warn;
                 warnings = new BackupWarnings([.. skippedWarnings.Take(BackupWarnings.ItemLimit)], skippedWarnings.Count, DiskSnapshotPlan.SkippedEveryRun(skipped));
-                message = Joined(skipped.Count == 1 ? DiskSnapshotReasons.SkippedMessage(skipped[0]) : warnings.Summary, readLiveMessage);
+                message = skipped.Count == 1 ? DiskSnapshotReasons.SkippedMessage(skipped[0]) : warnings.Summary;
             }
             else if (result.ExitCode == ResticExitCode.CouldNotReadSource)
             {
                 status = BackupStatus.Warn;
                 var unread = BackupWarnings.Collect(result.Stderr, Environment.Platform.PathStyle);
                 warnings = new BackupWarnings([.. skippedWarnings.Concat(unread.Items).Take(BackupWarnings.ItemLimit)], skippedWarnings.Count + unread.Total, DiskSnapshotPlan.SkippedEveryRun(skipped));
-                message = Joined(warnings.Summary ?? ResticOutput.LastItemError(result.Stderr) ?? output.LastError ?? ResticCommand.FailureMessage(result), readLiveMessage);
+                message = warnings.Summary ?? ResticOutput.LastItemError(result.Stderr) ?? output.LastError ?? ResticCommand.FailureMessage(result);
             }
             else if (result.ExitCode == ResticExitCode.Interrupted)
             {
@@ -499,11 +511,6 @@ public sealed partial class BackupEngine : IBackupEngine
             }
         }
 
-        if (status is BackupStatus.Complete or BackupStatus.Warn)
-        {
-            message = WithTagCorrectionNote(message, correction);
-        }
-
         CloudOnlySkip? cloudOnlySkipped = null;
         if (cloudOnlyScan is not null)
         {
@@ -539,6 +546,30 @@ public sealed partial class BackupEngine : IBackupEngine
         {
             status = BackupStatus.Incomplete;
             message = null;
+        }
+
+        var worked = DiskSnapshotPlan.KeepInScope(config.DiskSnapshotsWorked, config.Folders, excludes, Style);
+        var (snapshotHistory, snapshotWarning) = TrackDiskSnapshots(worked, plan, snapshotRun, snapshotExcludes, output.ReadData || status is BackupStatus.Complete or BackupStatus.Warn, finishedAt);
+        if (config.UsesDiskSnapshots && snapshotWarning is not null)
+        {
+            if (status is BackupStatus.Complete or BackupStatus.Warn)
+            {
+                status = BackupStatus.Warn;
+                message = Joined(message, Joined(snapshotWarning, snapshotFailure is null ? null : readLiveMessage));
+            }
+            else if (status == BackupStatus.Failed && caughtFailure is DiskSnapshotBackupRefusedException or DiskSnapshotBackupLostException)
+            {
+                message = Joined(message, snapshotWarning);
+                if (message?.Contains(caughtFailure.Message, StringComparison.Ordinal) != true)
+                {
+                    message = Joined(message, caughtFailure.Message);
+                }
+            }
+        }
+
+        if (status is BackupStatus.Complete or BackupStatus.Warn)
+        {
+            message = WithTagCorrectionNote(message, correction);
         }
 
         var endStatus = status;
@@ -609,11 +640,51 @@ public sealed partial class BackupEngine : IBackupEngine
             BytesProcessed = summary?.TotalBytesProcessed,
             Message = message,
             SnapshotCleanupWarning = snapshotRun?.CleanupPending == true ? Text.DiskSnapshotCleanupPending : null,
+            DiskSnapshotFallback = readLiveMessage is not null && status is BackupStatus.Complete or BackupStatus.Warn
+                ? new DiskSnapshotFallback(readLiveMessage, plannedSnapshots ? config.Folders : null, plannedSnapshots ? config.Excludes : null)
+                : null,
+            DiskSnapshotsWorked = snapshotHistory,
             CloudOnlySkipped = cloudOnlySkipped is { Count: > 0 } ? cloudOnlySkipped : null,
             Warnings = keptWarnings,
             CleanUp = cleanUp,
             FailedBeforeReading = status == BackupStatus.Failed && !output.ReadData,
         };
+    }
+
+    private (DiskSnapshotsWorked? Worked, string? Warning) TrackDiskSnapshots(
+        DiskSnapshotsWorked? previous, DiskSnapshotPlan? plan, DiskSnapshotRun? run, IReadOnlyList<string> snapshotExcludes, bool readData, DateTimeOffset finishedAt)
+    {
+        var read = run is not null && readData
+            ? DiskSnapshotPlan.InScope(run.Folders, run.Nested, snapshotExcludes, Style)
+                .Where(unit => unit.Source == DiskSnapshotSource.Snapshot)
+                .Select(unit => DiskSnapshotPlan.NormalizeUnitPath(unit.Path, Style)).ToList()
+            : [];
+        var reported = (run is null ? plan?.Units ?? [] : run.Folders.Concat(run.Nested))
+            .Select(unit => (Path: DiskSnapshotPlan.NormalizeUnitPath(unit.Path, Style), Unit: unit))
+            .DistinctBy(report => report.Path, Style.Comparer)
+            .ToDictionary(report => report.Path, report => report.Unit, Style.Comparer);
+        var lost = new List<(string Path, string? Detail)>();
+        foreach (var path in (previous?.Units ?? []).Select(path => DiskSnapshotPlan.NormalizeUnitPath(path, Style)).Except(read, Style.Comparer))
+        {
+            var report = reported.GetValueOrDefault(path);
+            if (report is null)
+            {
+                var coveringPath = reported.Keys.Where(ancestor => Style.IsStrictlyUnder(ancestor, path)).MaxBy(ancestor => ancestor.Length);
+                if (coveringPath is not null)
+                {
+                    report = reported[coveringPath];
+                    if (report.Reason != DiskSnapshotReasons.Error) continue;
+                }
+            }
+
+            if (report?.Reason == DiskSnapshotReasons.NoSnapshots) continue;
+            lost.Add((path, report?.Detail));
+        }
+
+        var units = read.Union(lost.Select(unit => unit.Path), Style.Comparer).Order(Style.Comparer).ToList();
+        var lastWorked = read.Count == 0 && previous is not null ? previous.At : finishedAt;
+        var worked = units.Count == 0 ? null : new DiskSnapshotsWorked(lastWorked, units);
+        return (worked, lost.Count == 0 ? null : DiskSnapshotFailures.LostSnapshotsText(lost));
     }
 
     public async Task<long?> RepositorySizeAsync(AppConfig config, CancellationToken cancellation = default)

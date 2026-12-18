@@ -56,6 +56,12 @@
   <data name="ConditionPower" xml:space="preserve"><value>power</value><comment>Name of a backup condition, used after Waiting for. Lower case: Waiting for power.</comment></data>
   <data name="ConditionUnmeteredConnection" xml:space="preserve"><value>an unmetered connection</value><comment>Name of a backup condition, used after Waiting for, as in Waiting for an unmetered connection.</comment></data>
   <data name="ConditionWaitingFor" xml:space="preserve"><value>Waiting for {0}</value><comment>Shown instead of the next backup time while a scheduled backup waits. {0} is a list of conditions, such as power and Ethernet.</comment></data>
+  <data name="DiskSnapshotsUnavailable" xml:space="preserve"><value>Disk snapshots are unavailable for these folders.</value></data>
+  <data name="DiskSnapshotsPartiallyUnavailable" xml:space="preserve"><value>Could not use disk snapshots for: {0}</value><comment>Linux</comment></data>
+  <data name="DiskSnapshotUnitProblem" xml:space="preserve"><value>{0}: {1}</value><comment>Linux</comment></data>
+  <data name="DiskSnapshotsLastRunFallback" xml:space="preserve"><value>The last backup read your folders as they are. {0}</value><comment>Linux</comment></data>
+  <data name="DiskSnapshotsNoticeBody" xml:space="preserve"><value>FUTO Backups reads files as they are. If a file changes during a backup, it can be backed up mid-change.</value><comment>Linux</comment></data>
+  <data name="DiskSnapshotsNoticeAcknowledge" xml:space="preserve"><value>Got it</value><comment>Linux</comment></data>
   <data name="DiskSnapshotHelperMissing" xml:space="preserve"><value>The disk snapshot helper isn't installed, so FUTO Backups reads folders as they are.</value><comment>Linux</comment></data>
   <data name="DiskSnapshotHelperOutdated" xml:space="preserve"><value>The disk snapshot helper is out of date, so FUTO Backups reads folders as they are. Update FUTO Backups to fix it.</value><comment>Linux</comment></data>
   <data name="DiskSnapshotUnsupported" xml:space="preserve"><value>This computer's kernel is too old for disk snapshots, so FUTO Backups reads folders as they are.</value><comment>Linux</comment></data>

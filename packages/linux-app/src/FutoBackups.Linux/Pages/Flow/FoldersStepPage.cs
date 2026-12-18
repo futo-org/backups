@@ -100,7 +100,11 @@ public sealed class FoldersStepPage : IFlowPage
         form.Append(chosen);
         form.Append(addRow);
         form.Append(error);
-        form.Append(proceed);
+        var checking = FormPage.Spinner(bindings, flow.FoldersContinueCommand);
+        bindings.Sensitive(bundles, flow.FoldersContinueCommand, nameof(IAsyncRelayCommand.IsRunning), () => !flow.FoldersContinueCommand.IsRunning);
+        bindings.Sensitive(chosen, flow.FoldersContinueCommand, nameof(IAsyncRelayCommand.IsRunning), () => !flow.FoldersContinueCommand.IsRunning);
+        bindings.Sensitive(addRow, flow.FoldersContinueCommand, nameof(IAsyncRelayCommand.IsRunning), () => !flow.FoldersContinueCommand.IsRunning);
+        form.Append(FormPage.Row(12, proceed, checking));
     }
 
     public string Tag => scaffold.Tag;

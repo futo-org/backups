@@ -16,8 +16,9 @@ public sealed partial class MockDriver
         var mock = services.Snapshots.Source as MockDiskSnapshots;
         switch (name)
         {
-            case "helper" when mock is not null && Enum.TryParse<MockHelper>(argument, true, out var helper):
+            case "helper" or "helper-without-refresh" when mock is not null && Enum.TryParse<MockHelper>(argument, true, out var helper):
                 mock.Helper = helper;
+                if (name == "helper-without-refresh") return;
                 break;
             case "mounts" when mock is not null:
                 mock.HasMounts = argument != "off";
