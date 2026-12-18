@@ -89,6 +89,17 @@ export class BillingSubscriptionRepository {
       .execute();
   }
 
+  async countOpenByStatus() {
+    const rows = await this.db
+      .selectFrom('billingSubscriptions')
+      .select(['provider', 'status', (eb) => eb.fn.countAll<string>().as('count')])
+      .where('endedAt', 'is', null)
+      .groupBy(['provider', 'status'])
+      .execute();
+
+    return rows.map(({ provider, status, count }) => ({ provider, status, count: Number(count) }));
+  }
+
   getStatements(billingCustomerId: string) {
     return this.db
       .selectFrom('billingStatements')
