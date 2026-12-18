@@ -10,7 +10,7 @@ export const keyList = jest.fn();
 export const prune = jest.fn();
 export const unlock = jest.fn();
 export const version = Promise.resolve({ version: '0.0.0' });
-export const features = jest.fn(() => ({ walkConcurrency: false, iexcludeScopedGlob: false }));
+export const features = jest.fn(() => ({ walkConcurrency: false, iexcludeScopedGlob: false, gracefulStop: false }));
 
 export class TryParseError extends Error {
   error: unknown[] | string = [];
@@ -19,3 +19,4 @@ export class TryParseError extends Error {
 export class ResticBackupCommandCouldNotReadSourceDataError extends TryParseError {}
 export class ResticWrongPasswordError extends TryParseError {}
 export class ResticRepositoryDoesNotExistError extends TryParseError {}
+export class ResticInterruptedError extends TryParseError {}

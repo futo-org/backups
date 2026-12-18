@@ -19,6 +19,7 @@ import type { BackupJobs } from '../utils/backupState.js';
 import { explainConnectivityFailure } from '../utils/connectivity.js';
 import {
   getJobStatus,
+  type Interruption,
   LeadershipLostError,
   ShutdownInterruptedError,
   TaskCancelledError,
@@ -28,6 +29,7 @@ import type { JobHandler, JobItem } from '../utils/types.js';
 import { DatabaseRepository } from './database.repository.js';
 import { LoggingRepository } from './logging.repository.js';
 import { ModuleConfigRepository } from './moduleConfig.repository.js';
+import { ResticRepository } from './restic.repository.js';
 import { StorageRepository } from './storage.repository.js';
 import { SupportContextRepository } from './supportContext.repository.js';
 
@@ -100,6 +102,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
     private readonly supportMode: SupportModeService,
     private readonly supportContext: SupportContextRepository,
     private readonly database: DatabaseRepository,
+    private readonly restic: ResticRepository,
   ) {
     this.logger.setContext(JobRepository.name);
   }
@@ -146,8 +149,13 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
   }
 
   stepDown() {
-    this.running?.controller.abort(new LeadershipLostError());
+    this.interruptRunning(new LeadershipLostError());
     return this.dispatching ?? Promise.resolve();
+  }
+
+  private interruptRunning(reason: Interruption) {
+    this.running?.controller.abort(reason);
+    this.restic.interruptBackups(reason);
   }
 
   private async interrupt(statuses: JobStatus[]) {
@@ -657,7 +665,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
 
   async beforeApplicationShutdown() {
     this.stopped = true;
-    this.running?.controller.abort(new ShutdownInterruptedError());
+    this.interruptRunning(new ShutdownInterruptedError());
     await this.dispatching;
   }
 

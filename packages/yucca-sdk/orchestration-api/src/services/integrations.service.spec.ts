@@ -33,6 +33,7 @@ const createService = (db: Kysely<DB>) =>
       {} as never,
       {} as never,
       {} as never,
+      { interruptBackups: () => {} } as never,
     ),
     {} as never,
     { get: () => {} } as never,

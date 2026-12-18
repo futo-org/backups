@@ -12,7 +12,12 @@ import { ModuleConfigRepository } from '../src/repositories/moduleConfig.reposit
 import { BootstrapService } from '../src/services/bootstrap.service.js';
 import { OnboardingService } from '../src/services/onboarding.service.js';
 import { RepositoryService } from '../src/services/repository.service.js';
-import { RESTIC_NOT_FOUND_MESSAGE, ResticNotFoundError } from '../src/utils/errors.js';
+import {
+  LeadershipLostError,
+  RESTIC_NOT_FOUND_MESSAGE,
+  ResticNotFoundError,
+  TaskCancelledError,
+} from '../src/utils/errors.js';
 import { SupportSession } from '../src/utils/supportSession.js';
 import { createTestingModule, TestContext, waitForEvent } from './testUtils.js';
 
@@ -303,6 +308,33 @@ describe(JobRepository.name, () => {
 
     await expect(waiting).rejects.toThrow('stopped being the leader');
     await expect(getJob(id)).resolves.toMatchObject({ status: JobStatus.Incomplete });
+  });
+
+  it('interrupts restic once it is no longer the leader, even while a cancelled job is still stopping', async () => {
+    const jobs = ctx.module.get(JobRepository);
+    const started = Promise.withResolvers<void>();
+    const stopped = Promise.withResolvers<void>();
+    ctx.resticMock.forget.mockImplementationOnce((...args: unknown[]) => {
+      started.resolve();
+      const signal = args[5] as AbortSignal;
+      return stopped.promise.then(() => {
+        throw signal.reason;
+      }) as never;
+    });
+    const id = await jobs.queue(forget('snapshot-1'));
+    const settled = jobs.wait(id).catch((error: unknown) => error);
+    await started.promise;
+    await jobs.cancel(id);
+    ctx.resticMock.interruptBackups.mockClear();
+
+    const steppingDown = jobs.stepDown();
+    const interruptions = ctx.resticMock.interruptBackups.mock.calls.map(([reason]) => reason);
+    stopped.resolve();
+    await steppingDown;
+
+    expect(interruptions).toEqual([expect.any(LeadershipLostError)]);
+    await expect(settled).resolves.toBeInstanceOf(TaskCancelledError);
+    await expect(getJob(id)).resolves.toMatchObject({ status: JobStatus.Cancelled });
   });
 
   it('keeps the verdict of a leader that took over while the job was still finishing', async () => {
