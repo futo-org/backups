@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+dir="$1"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 \
+  -subj /CN=localhost -addext 'subjectAltName=IP:127.0.0.1,DNS:localhost' \
+  -keyout "$dir/private.key" -out "$dir/public.crt" 2>/dev/null
+# MinIO runs as a non-root user that does not own the bind-mounted files.
+chmod 755 "$dir"
+chmod 644 "$dir/private.key" "$dir/public.crt"

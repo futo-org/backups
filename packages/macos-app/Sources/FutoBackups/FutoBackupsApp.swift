@@ -3,6 +3,17 @@ import BackupsCore
 import SwiftUI
 
 @main
+enum Launcher {
+  @MainActor
+  static func main() {
+    if let directory = PreviewRenderer.outputDirectory {
+      PreviewRenderer.render(into: directory)
+    } else {
+      FutoBackupsApp.main()
+    }
+  }
+}
+
 struct FutoBackupsApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
   @State private var model: AppModel
@@ -86,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
-    guard let model = Self.model, model.signedIn else { return nil }
+    guard let model = Self.model, model.isSetUp else { return nil }
     let item: NSMenuItem
     switch QuickBackupAction(model: model) {
     case .cancel(let activity):

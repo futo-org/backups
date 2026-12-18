@@ -37,7 +37,11 @@ public interface IDialogs
 
     Task ShowDeleteBackupAsync();
 
-    Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot);
+    Task ShowDeleteBackupAsync(BackupDestination destination) => ShowDeleteBackupAsync();
+
+    Task ShowS3StorageAsync() => Task.CompletedTask;
+
+    Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot, BackupDestination source);
 }
 
 public interface IPickers

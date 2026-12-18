@@ -23,13 +23,15 @@ public sealed class LinuxDialogs(WindowHost host, AlertPresenter? presentAlert =
 
     public Func<Task>? ShowExclusions { get; set; }
 
-    public Func<Snapshot, Task<IReadOnlyList<SnapshotEntry>?>>? Browse { get; set; }
+    public Func<Snapshot, BackupDestination, Task<IReadOnlyList<SnapshotEntry>?>>? Browse { get; set; }
 
     public Func<Task>? ShowChangeRecoveryKey { get; set; }
 
     public Func<Task>? ShowUnlink { get; set; }
 
-    public Func<Task>? ShowDeleteBackup { get; set; }
+    public Func<BackupDestination, Task>? ShowDeleteBackup { get; set; }
+
+    public Func<Task>? ShowS3Storage { get; set; }
 
     public event Action? Closed;
 
@@ -107,7 +109,11 @@ public sealed class LinuxDialogs(WindowHost host, AlertPresenter? presentAlert =
 
     public Task ShowUnlinkAsync() => ShowUnlink?.Invoke() ?? Task.CompletedTask;
 
-    public Task ShowDeleteBackupAsync() => ShowDeleteBackup?.Invoke() ?? Task.CompletedTask;
+    public Task ShowDeleteBackupAsync() => ShowDeleteBackupAsync(BackupDestination.Futo);
 
-    public Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot) => Browse?.Invoke(snapshot) ?? Task.FromResult<IReadOnlyList<SnapshotEntry>?>(null);
+    public Task ShowDeleteBackupAsync(BackupDestination destination) => ShowDeleteBackup?.Invoke(destination) ?? Task.CompletedTask;
+
+    public Task ShowS3StorageAsync() => ShowS3Storage?.Invoke() ?? Task.CompletedTask;
+
+    public Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot, BackupDestination source) => Browse?.Invoke(snapshot, source) ?? Task.FromResult<IReadOnlyList<SnapshotEntry>?>(null);
 }

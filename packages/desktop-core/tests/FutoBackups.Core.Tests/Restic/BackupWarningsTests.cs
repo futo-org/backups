@@ -27,6 +27,19 @@ public class BackupWarningsTests
     }
 
     [Fact]
+    public void WarningsFromBothDestinationsAreListedTogetherAndAFileMissedByBothCountsOnce()
+    {
+        var futo = new BackupWarnings([new BackupWarning(@"C:\Data\locked.db", "Locked"), new BackupWarning(@"C:\Data\a.txt", "Access is denied.")], 2);
+        var s3 = new BackupWarnings([new BackupWarning(@"c:\data\LOCKED.db", "Locked"), new BackupWarning(@"C:\Data\b.txt", "Access is denied.")], 3);
+
+        var merged = BackupWarnings.Merging([futo, s3], PathStyle.Windows);
+
+        Assert.Equal([@"C:\Data\locked.db", @"C:\Data\a.txt", @"C:\Data\b.txt"], merged.Items.Select(item => item.Path));
+        Assert.Equal(4, merged.Total);
+        Assert.Same(futo, BackupWarnings.Merging([futo], PathStyle.Windows));
+    }
+
+    [Fact]
     public void TheHeadlineAndListTitleCountEveryWarning()
     {
         var warnings = new BackupWarnings([new BackupWarning(@"C:\a", "x")], 3);

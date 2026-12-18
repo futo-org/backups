@@ -1,4 +1,5 @@
 import Foundation
+import Testing
 
 @testable import BackupsCore
 
@@ -179,6 +180,12 @@ final class FakeRestic: ResticExecuting, @unchecked Sendable {
   private var gateWaits: [CheckedContinuation<Void, Never>] = []
   private var timeline: CallTimeline?
   private var succeeded: (@Sendable (ResticInvocation) -> Void)?
+  private var runningBackups = 0
+  private var mostBackupsAtOnce = 0
+
+  var peakConcurrentBackups: Int {
+    lock.withLock { mostBackupsAtOnce }
+  }
 
   func onSuccess(_ hook: @escaping @Sendable (ResticInvocation) -> Void) {
     lock.withLock { succeeded = hook }
@@ -239,6 +246,17 @@ final class FakeRestic: ResticExecuting, @unchecked Sendable {
           ?? ResticScript(),
         gateActive && command == "backup", gateChecksCancellation
       )
+    }
+    if command == "backup" {
+      lock.withLock {
+        runningBackups += 1
+        mostBackupsAtOnce = max(mostBackupsAtOnce, runningBackups)
+      }
+    }
+    defer {
+      if command == "backup" {
+        lock.withLock { runningBackups -= 1 }
+      }
     }
     if gated {
       await withCheckedContinuation { (wait: CheckedContinuation<Void, Never>) in
@@ -769,6 +787,53 @@ final class FakeUploadTicks: @unchecked Sendable {
   }
 }
 
+final class Barrier: @unchecked Sendable {
+  private let lock = NSLock()
+  private let timeout: Duration
+  private var remaining: Int
+  private var waits: [CheckedContinuation<Bool, Never>] = []
+
+  init(parties: Int, timeout: Duration = .seconds(10)) {
+    remaining = parties
+    self.timeout = timeout
+  }
+
+  func arriveAndWait() async {
+    let met = await withCheckedContinuation { (wait: CheckedContinuation<Bool, Never>) in
+      let released = lock.withLock { () -> [CheckedContinuation<Bool, Never>] in
+        remaining -= 1
+        waits.append(wait)
+        guard remaining <= 0 else { return [] }
+        defer { waits = [] }
+        return waits
+      }
+      for waiting in released {
+        waiting.resume(returning: true)
+      }
+      if released.isEmpty {
+        let timeout = timeout
+        Task {
+          try? await Task.sleep(for: timeout)
+          self.expire()
+        }
+      }
+    }
+    if !met {
+      Issue.record("Not every party reached the barrier within \(timeout)")
+    }
+  }
+
+  private func expire() {
+    let expired = lock.withLock { () -> [CheckedContinuation<Bool, Never>] in
+      defer { waits = [] }
+      return waits
+    }
+    for waiting in expired {
+      waiting.resume(returning: false)
+    }
+  }
+}
+
 final class ActivityLog: @unchecked Sendable {
   private let lock = NSLock()
   private var stored: [EngineActivity] = []
@@ -803,6 +868,7 @@ struct EngineFixture {
   var apiTokens: TokenLog
   var diskSnapshots: FakeDiskSnapshots
   var restoreDirectories: FakeRestoreDirectories
+  var s3: FakeS3Bucket
 }
 
 extension EngineFixture {
@@ -825,7 +891,8 @@ func makeFixture(
   dataVolumePath: @escaping @Sendable (String) -> String? = { _ in nil },
   cloudOnlyScanner: any CloudOnlyScanning = NoCloudOnlyScan(),
   uploadTicks: @escaping @Sendable () -> AsyncStream<ContinuousClock.Instant> = { AsyncStream { $0.finish() } },
-  networkChanges: @escaping @Sendable () -> AsyncStream<Void> = { AsyncStream { $0.finish() } }
+  networkChanges: @escaping @Sendable () -> AsyncStream<Void> = { AsyncStream { $0.finish() } },
+  s3Secret: String? = nil, s3: FakeS3Bucket = FakeS3Bucket()
 ) -> EngineFixture {
   let api = FakeAPI()
   let restic = FakeRestic()
@@ -836,6 +903,9 @@ func makeFixture(
   }
   if let masterKey {
     secretValues[.masterKey] = masterKey
+  }
+  if let s3Secret {
+    secretValues[.s3SecretAccessKey] = s3Secret
   }
   let secrets = InMemorySecretStore(secretValues)
   let discoverCount = Counter()
@@ -872,11 +942,13 @@ func makeFixture(
     cloudOnlyScanner: cloudOnlyScanner,
     cloudOnlyScanPriority: .medium,
     uploadTicks: uploadTicks,
-    networkChanges: networkChanges)
+    networkChanges: networkChanges,
+    s3Transport: { _ in s3 },
+    newRepositoryId: { "s3-new-repo" })
   return EngineFixture(
     environment: environment, api: api, restic: restic, proxy: proxy, secrets: secrets,
     discoverCount: discoverCount, apiTokens: apiTokens, diskSnapshots: diskSnapshots,
-    restoreDirectories: restoreDirectories)
+    restoreDirectories: restoreDirectories, s3: s3)
 }
 
 func testConfig(
@@ -891,6 +963,33 @@ func testConfig(
     config.telemetryConsentedAt = Date(timeIntervalSince1970: 1_690_000_000)
   }
   return config
+}
+
+func testS3Config(repositoryId: String? = "s3-repo", folders: [String] = ["/data"]) -> AppConfig {
+  var config = testConfig(repositoryId: nil, folders: folders)
+  config.useS3Storage(testS3Storage)
+  config.setRepositoryId(repositoryId, for: .s3)
+  return config
+}
+
+func testBothConfig(
+  futoRepositoryId: String = "repo-1", s3RepositoryId: String = "s3-repo", order: DestinationOrder? = nil
+) -> AppConfig {
+  var config = testS3Config(repositoryId: s3RepositoryId)
+  config.repositoryId = futoRepositoryId
+  config.destinationOrder = order
+  return config
+}
+
+struct NotASingleDestinationRun: Error {}
+
+extension BackupEngine {
+  func backup(config: AppConfig, onActivity: @escaping @Sendable (EngineActivity) -> Void) async throws -> RunRecord {
+    let run = try await backup(
+      config: config, destinations: config.destinationsWithRepositories, onActivity: onActivity)
+    guard run.records.count == 1, let record = run.records.values.first else { throw NotASingleDestinationRun() }
+    return record
+  }
 }
 
 func argumentAfter(_ arguments: [String], _ flag: String) -> String? {

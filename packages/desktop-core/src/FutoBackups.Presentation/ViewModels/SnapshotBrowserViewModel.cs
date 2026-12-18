@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Util;
 using FutoBackups.ResticWrapper;
@@ -85,15 +86,18 @@ public sealed partial class SnapshotBrowserViewModel : ObservableObject, IDispos
     private readonly CancellationTokenSource closing = new();
     private CancellationTokenSource? listing;
 
-    public SnapshotBrowserViewModel(Snapshot snapshot, AppModel model)
+    public SnapshotBrowserViewModel(Snapshot snapshot, BackupDestination source, AppModel model)
     {
         this.model = model;
         Snapshot = snapshot;
+        Source = source;
         model.PropertyChanged += ModelChanged;
         _ = ShowAsync();
     }
 
     public Snapshot Snapshot { get; }
+
+    public BackupDestination Source { get; }
 
     internal PathStyle Style => model.Desktop.PathStyle;
 
@@ -257,12 +261,12 @@ public sealed partial class SnapshotBrowserViewModel : ObservableObject, IDispos
         IReadOnlyList<SnapshotEntry> entries;
         try
         {
-            entries = atRoot ? SnapshotListing.Roots(Snapshot.Paths, Style) : await model.ListDirectoryAsync(Snapshot, trail[^1].Path, cancellation.Token);
+            entries = atRoot ? SnapshotListing.Roots(Snapshot.Paths, Style) : await model.ListDirectoryAsync(Source, Snapshot, trail[^1].Path, cancellation.Token);
         }
         catch (Exception error) when (!cancellation.IsCancellationRequested)
         {
             IsLoading = false;
-            Failure = model.Describe(error);
+            Failure = model.Describe(error, Source);
             OnPropertyChanged(nameof(EmptyText));
             OnPropertyChanged(nameof(ShowsRetry));
             return;

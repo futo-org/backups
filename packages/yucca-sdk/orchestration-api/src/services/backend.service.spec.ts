@@ -6,6 +6,7 @@ const { getAuth, listConnections } = await import('@futo-org/backups-api-client'
 const { YuccaBackend } = await import('../backends/yucca.backend.js');
 const { BackendType } = await import('../enum.js');
 const { BackendService } = await import('./backend.service.js');
+const { explainS3Error, S3RequestError } = await import('../backends/s3.client.js');
 const { LoggingRepository } = await import('../repositories/logging.repository.js');
 const { CloudSignedOutError } = await import('../utils/errors.js');
 
@@ -22,6 +23,45 @@ const makeService = (backend?: unknown, rows: unknown[] = []) =>
   );
 
 describe(BackendService.name, () => {
+  describe('createS3Backend', () => {
+    it('refuses S3 storage that is already added', async () => {
+      const existing = {
+        type: BackendType.S3,
+        endpoint: 'https://s3.example.com/',
+        region: '',
+        bucket: 'backups',
+        prefix: 'futo/',
+        accessKeyId: 'key',
+        secretAccessKey: 'secret',
+      };
+      const service = new BackendService(
+        ...([
+          { getBackends: jest.fn(() => Promise.resolve([{ id: 's3', configuration: existing }])) },
+          { publish: jest.fn() },
+          { submitStructuredLog: jest.fn() },
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          { get: () => ({}) },
+        ] as unknown as ConstructorParameters<typeof BackendService>),
+      );
+
+      await expect(
+        service.createS3Backend({
+          endpoint: 'https://s3.example.com',
+          region: '',
+          bucket: 'backups',
+          prefix: '/futo',
+          accessKeyId: 'other',
+          secretAccessKey: 'other',
+        }),
+      ).rejects.toThrow('That S3 storage is already added.');
+    });
+  });
+
   afterEach(() => {
     jest.restoreAllMocks();
     jest.mocked(listConnections).mockReset();
@@ -121,5 +161,23 @@ describe(BackendService.name, () => {
       await expect(makeService().getFeatures()).resolves.toEqual({ features: {} });
       expect(getAuth).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('explainS3Error', () => {
+  it.each([
+    [new S3RequestError(404, 'NoSuchBucket', 'raw'), 'That bucket does not exist. Check the bucket name.'],
+    [
+      new S3RequestError(400, 'AuthorizationHeaderMalformed', 'raw'),
+      'The bucket is in a different region. Check the region.',
+    ],
+    [
+      new S3RequestError(403, 'SignatureDoesNotMatch', 'raw'),
+      'Those keys were not accepted. Check the access key ID and secret access key.',
+    ],
+    [new S3RequestError(500, 'InternalError', 'raw'), 'The storage returned an error (HTTP 500).'],
+    [new TypeError('fetch failed'), 'Could not reach that endpoint. Check the address.'],
+  ])('explains %p', (error, message) => {
+    expect(explainS3Error(error)).toBe(message);
   });
 });

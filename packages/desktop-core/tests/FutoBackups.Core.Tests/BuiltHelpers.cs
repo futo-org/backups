@@ -7,12 +7,18 @@ namespace FutoBackups.Core.Tests;
 
 public static class BuiltHelpers
 {
-    public static string Locate(Helper helper)
+    public static string? Built(Helper helper)
     {
         var arch = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64";
         var executable = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "build", "helpers", arch, helper.FileName(DesktopPlatform.Current)));
-        Assert.SkipUnless(File.Exists(executable), $"Build the test project to build {helper.FileName(DesktopPlatform.Current)} first.");
-        return executable;
+        return File.Exists(executable) ? executable : null;
+    }
+
+    public static string Locate(Helper helper)
+    {
+        var executable = Built(helper);
+        Assert.SkipWhen(executable is null, $"Build the test project to build {helper.FileName(DesktopPlatform.Current)} first.");
+        return executable!;
     }
 
     public static ResticRunner Restic() => new(Locate(Helper.Restic), DesktopPlatform.Current.ResticVariables);

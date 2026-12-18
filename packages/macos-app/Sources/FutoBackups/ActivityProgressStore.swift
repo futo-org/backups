@@ -9,6 +9,7 @@ final class ActivityProgressStore {
   private(set) var speed: UploadSpeed?
   private(set) var restore: RestoreStep?
   private(set) var wholePercentFraction: Double?
+  private(set) var destinations: [DestinationProgress] = []
 
   @ObservationIgnored private var throttle = PublishThrottle<ActivitySample>(interval: .milliseconds(500))
   @ObservationIgnored private var flushTask: Task<Void, Never>?
@@ -36,6 +37,7 @@ final class ActivityProgressStore {
     flushTask = nil
     throttle.reset()
     show(progress: nil, speed: nil, restore: nil, fraction: nil)
+    if !destinations.isEmpty { destinations = [] }
   }
 
   private func flush() {
@@ -50,6 +52,7 @@ final class ActivityProgressStore {
     case .backup(let backup):
       show(
         progress: backup.progress, speed: backup.speed, restore: nil, fraction: backup.progress.wholePercentFraction)
+      if destinations != backup.destinations { destinations = backup.destinations }
     case .restore(let step):
       show(progress: nil, speed: nil, restore: step, fraction: step.overallFraction?.wholePercentFraction)
     }

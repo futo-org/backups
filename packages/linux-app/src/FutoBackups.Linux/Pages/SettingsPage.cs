@@ -37,6 +37,7 @@ public sealed class SettingsPage : IPage
         Adw.PreferencesGroup[] groups =
         [
             AccountGroup.Create(context),
+            StorageGroup.Create(context),
             OtherDevicesGroup.Create(context),
             ScheduleGroup.Create(context),
             BandwidthGroup.Create(context),

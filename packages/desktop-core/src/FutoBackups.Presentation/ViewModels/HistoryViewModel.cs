@@ -62,11 +62,11 @@ public sealed record RunItem(string Title, string Detail, StatusIcon Icon, bool 
 
     public string SupportCodeText => SupportCode is { } code ? string.Format(CultureInfo.CurrentCulture, Text.HistorySupportCode, code) : string.Empty;
 
-    public static RunItem From(RunEntry run) => From(run, run);
+    public static RunItem From(RunEntry run, bool labelled = false) => From(run, run, labelled);
 
-    public static RunItem From(IListedRun run, RunEntry entry) => new(
+    public static RunItem From(IListedRun run, RunEntry entry, bool labelled = false) => new(
         run.Title,
-        string.Join(" · ", new[] { Format.Absolute(run.StartedAt), run.Duration is { } duration ? RunHistory.DurationText(duration) : null, run.Message }.OfType<string>()),
+        string.Join(" · ", new[] { Format.Absolute(run.StartedAt), run.Duration is { } duration ? RunHistory.DurationText(duration) : null, labelled ? entry.Target.Title() : null, run.Message }.OfType<string>()),
         run is RunEntry { Kind: RunKind.Restore, Result: BackupStatus.Complete } ? StatusIcon.Download : run.Result switch
         {
             BackupStatus.Complete => StatusIcon.Check,
@@ -122,7 +122,7 @@ public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, I
     }
 
     [RelayCommand]
-    private Task RefreshAsync() => Model.HasSession ? Model.RefreshSnapshotsAsync() : Task.CompletedTask;
+    private Task RefreshAsync() => HasSnapshotAccess ? Model.RefreshSnapshotsAsync() : Task.CompletedTask;
 
     [RelayCommand]
     private async Task RevealRestoredAsync()
@@ -159,18 +159,20 @@ public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, I
     [RelayCommand]
     private async Task BrowseAsync(SnapshotItem item)
     {
-        if (await dialogs.BrowseSnapshotAsync(item.Snapshot) is not { } selection) return;
+        var source = Model.SnapshotSource;
+        if (await dialogs.BrowseSnapshotAsync(item.Snapshot, source) is not { } selection) return;
         var target = await PickTargetAsync();
         if (target is null) return;
-        Model.RestoreSelection(item.Snapshot, selection, target);
+        Model.RestoreSelection(source, item.Snapshot, selection, target);
     }
 
     [RelayCommand]
     private async Task RestoreAsync(SnapshotItem item)
     {
+        var source = Model.SnapshotSource;
         var target = await PickTargetAsync();
         if (target is null) return;
-        Model.RestoreSnapshot(item.Snapshot, target);
+        Model.RestoreSnapshot(source, item.Snapshot, target);
     }
 
     private async Task<string?> PickTargetAsync()
@@ -227,7 +229,8 @@ public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, I
     {
         get
         {
-            var finished = RunHistory.FilteredActivity(Model.Config.Runs, RunFilters[runFilterIndex], runQuery).Select(pair => RunItem.From(pair.Run, pair.Entry));
+            var labelled = Model.Config.S3 is not null || Model.Config.Runs?.Any(run => run.Target == BackupDestination.S3) == true;
+            var finished = RunHistory.FilteredActivity(Model.Config.Runs, RunFilters[runFilterIndex], runQuery).Select(pair => RunItem.From(pair.Run, pair.Entry, labelled));
             return runFilterIndex == 0 && CurrentRun() is { } current && Matches(current, runQuery.Trim())
                 ? [current, .. finished]
                 : finished.ToList();
@@ -254,7 +257,7 @@ public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, I
 
     public bool HasRuns => !HasNoRuns;
 
-    public string RetentionLine => string.Format(CultureInfo.CurrentCulture, Text.HistoryRetentionLine, (Model.Config.IsWriteOnce ? SnapshotRetention.KeepAll : Model.Config.SnapshotRetention).Summary);
+    public string RetentionLine => string.Format(CultureInfo.CurrentCulture, Text.HistoryRetentionLine, (Model.Config.For(Model.SnapshotSource).IsWriteOnce ? SnapshotRetention.KeepAll : Model.Config.SnapshotRetention).Summary);
 
     public IReadOnlyList<SnapshotDay> SnapshotDays
     {
@@ -265,24 +268,40 @@ public sealed partial class HistoryViewModel(AppModel model, IPickers pickers, I
             return snapshots
                 .GroupBy(snapshot => snapshot.Time.ToLocalTime().Date)
                 .Select(day => new SnapshotDay(Format.Day(day.Key), day.Select((snapshot, index) =>
-                    new SnapshotItem(snapshot, snapshot == latest, index == 0, Model.Config.LastRun?.WarningsForSnapshot(snapshot.Id), Model.CanRestore, Model.RestoreUnavailableReason)).ToList()))
+                    new SnapshotItem(snapshot, snapshot == latest, index == 0, Model.Config.LastRunFor(Model.SnapshotSource)?.WarningsForSnapshot(snapshot.Id), Model.CanRestore, Model.RestoreUnavailableReason)).ToList()))
                 .ToList();
+        }
+    }
+
+    public static IReadOnlyList<string> SnapshotSourceLabels => [.. Enum.GetValues<BackupDestination>().Select(destination => destination.Title())];
+
+    public bool ShowsSnapshotSource => Model.HasBothDestinations;
+
+    public int SnapshotSourceIndex
+    {
+        get => (int)Model.SnapshotSource;
+        set
+        {
+            if (value < 0 || value == SnapshotSourceIndex) return;
+            Model.ChooseSnapshotSource((BackupDestination)value);
         }
     }
 
     public bool HasSnapshots => Model.Snapshots.Count > 0;
 
-    public bool ShowsSignedOut => !HasSnapshots && !Model.HasSession;
+    private bool HasSnapshotAccess => Model.HasAccess(Model.SnapshotSource);
 
-    public bool ShowsSnapshotsLoading => !HasSnapshots && Model.HasSession && Model.SnapshotsLoad is SnapshotsLoad.Loading or SnapshotsLoad.NotLoaded;
+    public bool ShowsSignedOut => !HasSnapshots && !HasSnapshotAccess;
 
-    public bool ShowsSnapshotsEmpty => !HasSnapshots && Model.HasSession && Model.SnapshotsLoad == SnapshotsLoad.Loaded;
+    public bool ShowsSnapshotsLoading => !HasSnapshots && HasSnapshotAccess && Model.SnapshotsLoad is SnapshotsLoad.Loading or SnapshotsLoad.NotLoaded;
 
-    public bool ShowsSnapshotsFailed => !HasSnapshots && Model.HasSession && Model.SnapshotsLoad == SnapshotsLoad.Failed;
+    public bool ShowsSnapshotsEmpty => !HasSnapshots && HasSnapshotAccess && Model.SnapshotsLoad == SnapshotsLoad.Loaded;
+
+    public bool ShowsSnapshotsFailed => !HasSnapshots && HasSnapshotAccess && Model.SnapshotsLoad == SnapshotsLoad.Failed;
 
     public string SnapshotsError => Model.SnapshotsError ?? string.Empty;
 
-    public bool CanRefreshSnapshots => Model.HasSession && Model.SnapshotsLoad != SnapshotsLoad.Loading;
+    public bool CanRefreshSnapshots => HasSnapshotAccess && Model.SnapshotsLoad != SnapshotsLoad.Loading;
 
     public bool IsRestoring => Model.Activity == ActivityPhase.Restoring;
 

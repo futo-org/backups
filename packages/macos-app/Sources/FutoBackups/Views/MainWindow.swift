@@ -1,3 +1,4 @@
+import BackupsCore
 import SwiftUI
 
 enum SidebarItem: String, CaseIterable, Identifiable {
@@ -27,9 +28,12 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 private enum MainScreen {
   case launch
   case telemetryConsent
+  case addDestination(Destination)
+  case pendingSetup(Destination)
   case onboarding
   case dashboard
   case recoveryKey
+  case oldRecoveryKey(Destination)
   case welcome
 }
 
@@ -54,7 +58,7 @@ struct MainWindow: View {
 
   private var showsOnboardingBackground: Bool {
     switch screen {
-    case .telemetryConsent, .onboarding, .recoveryKey, .welcome: true
+    case .telemetryConsent, .addDestination, .pendingSetup, .onboarding, .recoveryKey, .oldRecoveryKey, .welcome: true
     case .launch, .dashboard: false
     }
   }
@@ -85,6 +89,12 @@ struct MainWindow: View {
       case .telemetryConsent:
         TelemetryConsentView()
           .fullWindow(reservingBanner: reservesTopBanners)
+      case .addDestination(let destination):
+        AddDestinationView(destination: destination)
+          .fullWindow(reservingBanner: reservesTopBanners)
+      case .pendingSetup(let destination):
+        PendingSetupView(destination: destination)
+          .fullWindow(reservingBanner: reservesTopBanners)
       case .onboarding:
         FirstRunOnboarding()
           .fullWindow(reservingBanner: reservesTopBanners)
@@ -98,6 +108,9 @@ struct MainWindow: View {
       case .recoveryKey:
         RecoveryKeyOnboarding()
           .fullWindow(reservingBanner: reservesTopBanners)
+      case .oldRecoveryKey(let destination):
+        OldRecoveryKeyView(destination: destination)
+          .fullWindow(reservingBanner: reservesTopBanners)
       case .welcome:
         WelcomeView()
           .fullWindow(reservingBanner: reservesTopBanners)
@@ -108,16 +121,25 @@ struct MainWindow: View {
   private var screen: MainScreen {
     if !model.sessionLoaded { return .launch }
     if model.config.telemetryConsentedAt == nil { return .telemetryConsent }
-    if model.signedIn { return model.needsOnboarding ? .onboarding : .dashboard }
-    return model.recoveryKeyStep == nil ? .welcome : .recoveryKey
+    if model.recoveryKeyStep != nil { return .recoveryKey }
+    if let destination = model.destinationAwaitingOldKey { return .oldRecoveryKey(destination) }
+    guard model.isSetUp else { return .welcome }
+    if let destination = model.otherDestinationToOffer { return .addDestination(destination) }
+    if model.isAddingDestination, let destination = model.setupDestination { return .pendingSetup(destination) }
+    return model.needsOnboarding ? .onboarding : .dashboard
   }
 
   private var showsTopAnnouncements: Bool {
-    screen != .dashboard && !model.visibleAnnouncements.isEmpty
+    !isDashboard && !model.visibleAnnouncements.isEmpty
+  }
+
+  private var isDashboard: Bool {
+    if case .dashboard = screen { return true }
+    return false
   }
 
   private var showsConfigLoadFailure: Bool {
-    model.sessionLoaded && !model.signedIn && model.configLoadFailure != nil
+    model.sessionLoaded && !model.isSetUp && model.configLoadFailure != nil
   }
 
   private var showsTopBanners: Bool {
@@ -217,11 +239,11 @@ struct AccountChip: View {
             .font(.system(size: 13, weight: .bold, design: .rounded))
             .foregroundStyle(.white))
       VStack(alignment: .leading, spacing: 1) {
-        Text(model.account?.email ?? "Signed in")
+        Text(title)
           .font(.system(size: 12, weight: .semibold))
           .lineLimit(1)
           .truncationMode(.middle)
-        Text(model.config.serverDisplayName)
+        Text(model.activeDestinations.map { model.config.displayName(for: $0) }.joined(separator: " + "))
           .font(.system(size: 11))
           .foregroundStyle(.secondary)
           .lineLimit(1)
@@ -234,13 +256,17 @@ struct AccountChip: View {
         .fill(Color.primary.opacity(0.05)))
   }
 
+  private var title: String {
+    model.hasSession ? model.account?.email ?? "Signed in" : Destination.s3.title
+  }
+
   private var initial: String {
     String(model.account?.email.first ?? "F").uppercased()
   }
 }
 
 extension View {
-  fileprivate func fullWindow(reservingBanner: Bool) -> some View {
+  func fullWindow(reservingBanner: Bool) -> some View {
     toolbar(removing: .title)
       .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
       .ignoresSafeArea(edges: reservingBanner ? [] : .top)

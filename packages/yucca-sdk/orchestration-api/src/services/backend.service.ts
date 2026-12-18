@@ -8,6 +8,14 @@ import {
 import { randomUUID } from 'node:crypto';
 import { Backend } from '../backends/backend.js';
 import { createBackend } from '../backends/createBackend.js';
+import { describeS3Backend, S3Backend, S3BackendConfiguration } from '../backends/s3.backend.js';
+import {
+  assertS3Endpoint,
+  assertS3Prefix,
+  explainS3Error,
+  normalizeS3Endpoint,
+  normalizeS3Prefix,
+} from '../backends/s3.client.js';
 import { YuccaBackend } from '../backends/yucca.backend.js';
 import { IMMICH_INTEGRATION_LOCK, REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
 import {
@@ -18,6 +26,7 @@ import {
   BackendsResponseDto,
   BackendUsageResponseDto,
   CreateLocalBackendRequestDto,
+  CreateS3BackendRequestDto,
 } from '../dto/backend.dto.js';
 import { BackendType } from '../enum.js';
 import { EventsGateway } from '../events/events.gateway.js';
@@ -28,11 +37,18 @@ import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.
 import { RepositoryRepository } from '../repositories/repository.repository.js';
 import { RepositoryIntegrationImmichRepository } from '../repositories/repositoryIntegrationImmich.repository.js';
 import { ScheduleRepository } from '../repositories/schedule.repository.js';
+import type { BackendConfiguration } from '../schema/tables/backend.table.js';
 import { getIntegrationsConfig } from '../utils/integrationsConfig.js';
 import { RepositoryService } from './repository.service.js';
 import { ScheduleService } from './schedule.service.js';
 import type { Session } from './session.service.js';
 import { TelemetryService } from './telemetry.service.js';
+
+const isSameS3Storage = (existing: BackendConfiguration, added: S3BackendConfiguration) =>
+  existing.type === BackendType.S3 &&
+  normalizeS3Endpoint(existing.endpoint) === added.endpoint &&
+  existing.bucket === added.bucket &&
+  normalizeS3Prefix(existing.prefix) === added.prefix;
 
 @Injectable()
 export class BackendService {
@@ -74,7 +90,7 @@ export class BackendService {
             ? backend.configuration.url || 'FUTO Backups'
             : backend.configuration.type === BackendType.Local
               ? backend.configuration.path
-              : backend.configuration.endpoint,
+              : describeS3Backend(backend.configuration),
         isOnline: statuses[idx].error === undefined,
         signedOut: instances[idx].isSignedOut(),
         error: statuses[idx].error,
@@ -136,6 +152,53 @@ export class BackendService {
     this.telemetry.submitStructuredLog('Created backend', {
       backendId: id,
       type: BackendType.Local,
+    });
+
+    this.events.publish({
+      type: 'BackendCreate',
+      backend,
+    });
+
+    return { backend };
+  }
+
+  async createS3Backend(dto: CreateS3BackendRequestDto): Promise<BackendResponseDto> {
+    const configuration: S3BackendConfiguration = {
+      type: BackendType.S3,
+      endpoint: normalizeS3Endpoint(dto.endpoint),
+      region: dto.region,
+      bucket: dto.bucket,
+      prefix: normalizeS3Prefix(dto.prefix),
+      accessKeyId: dto.accessKeyId,
+      secretAccessKey: dto.secretAccessKey,
+      connectionType: this.moduleConfig.get().immichIntegration ? 'immich' : 'standalone',
+      ...(dto.insecureTls && { insecureTls: true }),
+    };
+
+    const backends = await this.repository.getBackends();
+    if (backends.some((existing) => isSameS3Storage(existing.configuration, configuration))) {
+      throw new BadRequestException('That S3 storage is already added.');
+    }
+
+    try {
+      assertS3Endpoint(configuration.endpoint);
+      assertS3Prefix(configuration.prefix ?? '');
+      await new S3Backend(configuration).checkOnline();
+    } catch (error) {
+      throw new BadRequestException(explainS3Error(error));
+    }
+
+    const { id } = await this.repository.updateBackend(randomUUID(), configuration);
+    const backend = {
+      type: BackendType.S3,
+      id,
+      description: describeS3Backend(configuration),
+      isOnline: true,
+    };
+
+    this.telemetry.submitStructuredLog('Created backend', {
+      backendId: id,
+      type: BackendType.S3,
     });
 
     this.events.publish({

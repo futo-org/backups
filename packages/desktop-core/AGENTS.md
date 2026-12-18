@@ -2,7 +2,9 @@
 
 The .NET engine shared by the FUTO Backups desktop apps: backup, restore, key rotation and deletion orchestration,
 app state and flows (AppModel), the view models every front end binds to, the restic wrapper and the yucca-api client.
-`packages/windows-app` builds its WinUI front end on it. It mirrors `packages/macos-app`'s BackupsCore.
+`packages/windows-app` builds its WinUI front end on it. It mirrors `packages/macos-app`'s BackupsCore. Besides FUTO
+Backups it backs up straight to the user's own S3-compatible bucket, alongside FUTO Backups or without signing in; each
+run backs up to every place that is on, one after another (FUTO Backups first by default) or at the same time.
 
 ## Zero comments
 
@@ -20,6 +22,12 @@ reader would otherwise miss; these are rare. Re-read your diff and delete every 
 - Tests: xUnit v3 on Microsoft.Testing.Platform (`global.json`). `ResticIntegrationTests` run against the real
   restic from `build/helpers` and skip when it has not been built. Every test passes on Windows and Linux; CI runs
   them on both.
+- `S3CompatibilityTests` run the S3 storage against real servers listed in `S3_COMPAT_TARGETS` and skip without it.
+  `mise run core:test:s3-compat` runs them against a local VersityGW over http and over https with a throwaway
+  self-signed certificate (a target with `"insecureTls": true`) and a local RustFS over http, both native binaries
+  pinned in `mise.toml`, or against the SDK's servers: start
+  `packages/yucca-sdk/orchestration-api/test/s3-compat/compose.yml`, run its `bootstrap-garage`, and set
+  `S3_COMPAT_TARGETS` to its `targets.json`.
 
 ## Layout
 
@@ -27,6 +35,7 @@ reader would otherwise miss; these are rare. Re-read your diff and delete every 
 src/FutoBackups.Core/          library, all logic, fully unit-tested, no UI
   Api/                         the account and repository calls the app makes, over the generated client
   Restic/                      how the app calls restic, restic-proxy over a pipe or socket pair, snapshot listings, warnings
+  S3/                          SigV4 client for backing up to the user's own S3-compatible bucket
   Util/                        display formatting, and restic's exclude matching for checks outside a backup run
   State/                       config, the secret store seam, keys, schedule, retention, exclusions, run history
   Engine/                      backup, restore, key rotation, deletion and reset orchestration

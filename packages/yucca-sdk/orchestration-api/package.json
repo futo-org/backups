@@ -50,6 +50,7 @@
   },
   "dependencies": {
     "@futo-org/restic-wrapper": "catalog:",
+    "aws4fetch": "catalog:",
     "@nestjs/event-emitter": "catalog:",
     "@nestjs/jwt": "catalog:",
     "@immich/sql-tools": "catalog:",
@@ -63,6 +64,7 @@
     "rxjs": "catalog:",
     "socket.io": "catalog:",
     "zod": "catalog:",
+    "undici": "catalog:",
     "@futo-org/backups-api-client": "workspace:^"
   },
   "devDependencies": {

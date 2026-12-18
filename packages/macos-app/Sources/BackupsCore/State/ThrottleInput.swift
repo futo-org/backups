@@ -80,6 +80,11 @@ public struct QuietHours: Equatable, Sendable {
 }
 
 extension Throttle {
+  public func shared(by count: Int) -> Throttle {
+    guard count > 1, bytesPerSec > 0 else { return self }
+    return Throttle(bytesPerSec: max(1, bytesPerSec / count), quietHours: quietHours)
+  }
+
   public func activeLimit(at date: Date, calendar: Calendar = .current) -> Int? {
     guard bytesPerSec > 0 else { return nil }
     let parts = quietHours.split(separator: "-", maxSplits: 1)

@@ -491,7 +491,9 @@ private struct ReadyStep: View {
   }
 
   private var existingHostnames: [String]? {
-    model.snapshotsLoad == .loaded ? model.snapshots.map(\.hostname) : nil
+    let destinations = model.activeDestinations
+    guard destinations.allSatisfy({ model.snapshotsLoad(for: $0) == .loaded }) else { return nil }
+    return destinations.flatMap { model.snapshots(for: $0).map(\.hostname) }
   }
 
   private func requestFinish(backUpNow: Bool) {

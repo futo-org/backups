@@ -25,6 +25,7 @@ public sealed class ChangeRecoveryKeyDialog : IDisposable
     public const string ResultPage = "result";
     public const string SavedCheck = "change-key-saved";
     public const string TypedEntry = "change-key-typed";
+    public const string KeepsCurrentKeyRow = "change-key-keeps-current-key";
 
     private const int Width = 480;
     private const int MinimumWidth = 360;
@@ -254,6 +255,14 @@ public sealed class ChangeRecoveryKeyDialog : IDisposable
         list.Append(Point(LinuxIcons.Computer, Text.SettingsChangeKeyOnlyThisPc));
         list.Append(Point(LinuxIcons.StatusNames(StatusIcon.Key), Text.SettingsChangeKeyCurrentStops));
         list.Append(Point(LinuxIcons.Warning, Text.SettingsChangeKeyNoReencrypt));
+        if (change.HasKeepsCurrentKeyWarning)
+        {
+            var keeps = Point(LinuxIcons.Warning, change.KeepsCurrentKeyWarning);
+            keeps.SetName(KeepsCurrentKeyRow);
+            keeps.AddCssClass("warning");
+            list.Append(keeps);
+        }
+
         var content = DialogLayout.Content();
         content.Append(Heading(Text.SettingsChangeKeyTitle));
         content.Append(DialogLayout.Paragraph(Text.SettingsChangeKeyExplain, "dim-label"));

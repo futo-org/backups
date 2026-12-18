@@ -9,7 +9,7 @@ struct MenuBarContent: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       MenuBarStatus(progress: model.activityProgress)
-      if model.signedIn, model.activity == .backingUp {
+      if model.isSetUp, model.activity == .backingUp {
         MenuBarUploadSpeed(progress: model.activityProgress)
       }
       if let error = model.lastError ?? model.setupError {
@@ -24,9 +24,11 @@ struct MenuBarContent: View {
         .lineLimit(3)
         .copyable(error)
       }
-      if model.signedIn {
+      if model.isSetUp {
         VStack(spacing: 8) {
-          InfoRow(label: "Last backup", value: model.config.lastRun.map { Format.relative($0.finishedAt) } ?? "Never")
+          InfoRow(
+            label: "Last backup",
+            value: model.lastRuns.map(\.record.finishedAt).max().map { Format.relative($0) } ?? "Never")
           InfoRow(label: "Next backup", value: nextBackup)
         }
         .padding(10)
@@ -87,7 +89,7 @@ struct MenuBarLabel: View {
     let status = StatusSummary(model: model, progress: nil)
     Image(nsImage: MenuBarIcon.image(status.menuBarBadge))
       .accessibilityLabel("FUTO Backups")
-      .accessibilityValue(model.signedIn ? status.title : "Not signed in")
+      .accessibilityValue(model.isSetUp ? status.title : "Not signed in")
   }
 }
 
@@ -185,9 +187,9 @@ private struct MenuBarStatus: View {
       StatusRing(
         progress: status.progress, busy: status.busy, symbol: status.symbol, tint: status.tint, size: 42)
       VStack(alignment: .leading, spacing: 2) {
-        Text(model.signedIn ? status.title : "Not signed in")
+        Text(model.isSetUp ? status.title : "Not signed in")
           .font(.system(size: 14, weight: .semibold, design: .rounded))
-        Text(model.signedIn ? status.compactSubtitle ?? status.subtitle : "Open FUTO Backups to sign in.")
+        Text(model.isSetUp ? status.compactSubtitle ?? status.subtitle : "Open FUTO Backups to sign in.")
           .font(.system(size: 11))
           .foregroundStyle(.secondary)
           .lineLimit(2)

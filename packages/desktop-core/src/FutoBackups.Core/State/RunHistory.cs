@@ -52,9 +52,12 @@ public sealed record RunEntry(
     [property: JsonPropertyName("finishedAt")] DateTimeOffset FinishedAt,
     [property: JsonPropertyName("message")] string? Message = null,
     [property: JsonPropertyName("supportLog")] string? SupportLog = null,
-    [property: JsonPropertyName("supportCode")] string? SupportCode = null) : IListedRun
+    [property: JsonPropertyName("supportCode")] string? SupportCode = null,
+    [property: JsonPropertyName("destination")] BackupDestination? Destination = null) : IListedRun
 {
     [JsonPropertyName("cleanUp")] public CleanUpOutcome? CleanUp { get; init; }
+
+    [JsonIgnore] public BackupDestination Target => Destination ?? BackupDestination.Futo;
 
     [JsonIgnore] public TimeSpan Duration => FinishedAt - StartedAt;
 

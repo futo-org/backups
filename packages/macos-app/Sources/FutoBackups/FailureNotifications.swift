@@ -81,3 +81,16 @@ extension NotificationAuthorization {
     }
   }
 }
+
+@MainActor
+final class SilentNotificationCenter: FailureNotificationCenter {
+  func authorization() async -> NotificationAuthorization { .notDetermined }
+
+  func requestAuthorization() async -> NotificationAuthorization? { nil }
+
+  func post(_ notice: FailureNotice, id: String, isCurrent: @escaping @MainActor () -> Bool) async -> Bool { false }
+
+  func withdraw(id: String) {}
+
+  func withdrawAll() {}
+}

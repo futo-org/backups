@@ -1,3 +1,4 @@
+using FutoBackups.Core.Api;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.Restic;
@@ -255,6 +256,86 @@ public class DialogViewModelTests
         Assert.Equal((false, true), (before, deletion.CanUsePrimary));
         Assert.Equal(Text.SettingsDeleteBackupDialogTitle, deletion.Title);
         Assert.IsType<BackupDeletionState.Idle>(deletion.Model.BackupDeletion);
+    }
+
+    [Fact]
+    public async Task DeletingOneOfTwoBackupsFinishesTheDialogInsteadOfAskingAgain()
+    {
+        var model = await new AppWorld(s3: EngineFixture.S3Storage, both: true).SignedInAsync();
+        using var deletion = new DeleteBackupViewModel(model, new FakeFiles(), BackupDestination.S3);
+        deletion.Understood = true;
+
+        await deletion.PrimaryCommand.ExecuteAsync(null);
+        for (var attempt = 0; attempt < 200 && !deletion.IsFinished; attempt++)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(deletion.IsFinished);
+        Assert.False(deletion.IsIntroducing);
+        Assert.IsType<BackupDeletionState.Deleted>(model.BackupDeletion);
+        Assert.Equal([BackupDestination.Futo], model.Destinations);
+    }
+
+    [Fact]
+    public async Task APcStillLinkedAfterDeletingFutoFinishesWithoutClearingTheRetainedS3Backup()
+    {
+        var world = new AppWorld(s3: EngineFixture.S3Storage, both: true);
+        var model = await world.SignedInAsync();
+        world.Account.Repositories = () => Task.FromResult<IReadOnlyList<RemoteRepository>>([]);
+        world.Account.DeleteConnection = _ => Task.FromException(new HttpRequestException("offline"));
+        using var deletion = new DeleteBackupViewModel(model, new FakeFiles());
+        deletion.Understood = true;
+
+        await deletion.PrimaryCommand.ExecuteAsync(null);
+        for (var attempt = 0; attempt < 200 && model.BackupDeletion is not BackupDeletionState.PcStillLinked; attempt++)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.IsType<BackupDeletionState.PcStillLinked>(model.BackupDeletion);
+        Assert.Equal(Text.SettingsDeleteBackupFinishWithoutRemoving, deletion.PrimaryText);
+        Assert.Equal(Text.SettingsDeleteBackupStillLinkedRetains, deletion.Message);
+        Assert.Equal(Text.SettingsDeleteBackupDeleteThemRetains, deletion.OtherBackupsAdvice);
+
+        await deletion.PrimaryCommand.ExecuteAsync(null);
+
+        Assert.True(deletion.IsFinished);
+        Assert.Equal([BackupDestination.S3], model.Destinations);
+        Assert.Equal(EngineFixture.MasterKey, world.Account.Secrets.Get(SecretKey.MasterKey));
+        Assert.True(File.Exists(world.ConfigFile));
+    }
+
+    [Fact]
+    public async Task APcStillLinkedWithNothingElseToKeepClearsLocalDataAnyway()
+    {
+        var world = new AppWorld();
+        var model = await world.SignedInAsync();
+        world.Account.Repositories = () => Task.FromResult<IReadOnlyList<RemoteRepository>>([]);
+        world.Account.DeleteConnection = _ => Task.FromException(new HttpRequestException("offline"));
+        using var deletion = new DeleteBackupViewModel(model, new FakeFiles());
+        deletion.Understood = true;
+
+        await deletion.PrimaryCommand.ExecuteAsync(null);
+        for (var attempt = 0; attempt < 200 && model.BackupDeletion is not BackupDeletionState.PcStillLinked; attempt++)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.IsType<BackupDeletionState.PcStillLinked>(model.BackupDeletion);
+        Assert.Equal(Text.SettingsDeleteBackupClearAnyway, deletion.PrimaryText);
+        Assert.Equal(Text.SettingsDeleteBackupStillLinked, deletion.Message);
+        Assert.Equal(Text.SettingsDeleteBackupDeleteThem, deletion.OtherBackupsAdvice);
+        var finished = false;
+        deletion.PropertyChanged += (_, args) => finished |= args.PropertyName == nameof(DeleteBackupViewModel.IsFinished) && deletion.IsFinished;
+
+        await deletion.PrimaryCommand.ExecuteAsync(null);
+
+        Assert.True(finished);
+        Assert.Null(world.Account.Secrets.Get(SecretKey.AccessToken));
+        Assert.Null(world.Account.Secrets.Get(SecretKey.MasterKey));
+        Assert.False(model.SignedIn);
+        Assert.Null(model.Config.RepositoryId);
     }
 
     [Fact]

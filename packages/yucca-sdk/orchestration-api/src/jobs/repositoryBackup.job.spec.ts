@@ -1,6 +1,6 @@
 import { jest } from '@jest/globals';
 import { PassThrough } from 'node:stream';
-import { newResticRepositoryMock } from '../../test/mocks.js';
+import { newDatabaseHooksMock, newResticRepositoryMock } from '../../test/mocks.js';
 import {
   CloudSignedOutError,
   RestoreOnlyRepositoryError,
@@ -9,6 +9,10 @@ import {
 } from '../utils/errors.js';
 import { JobContext } from './jobContext.js';
 import { RepositoryBackupJob } from './repositoryBackup.job.js';
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+const newContext = (signal = new AbortController().signal) => new JobContext(signal, new PassThrough());
 
 const readLog = (context: JobContext) =>
   String((context.logWriter as PassThrough).read() ?? '')
@@ -297,5 +301,69 @@ describe(RepositoryBackupJob.name, () => {
     expect(restic.backup.mock.calls[0][9]).toEqual([
       { paths: ['/data'], patterns: expect.not.arrayContaining(['**/.yucca']) },
     ]);
+  });
+
+  it('lets only one backup at a time dump the database, back it up and clean it up', async () => {
+    const { job, restic, moduleConfig } = makeJob();
+    const databaseHooks = newDatabaseHooksMock();
+    moduleConfig.get.mockReturnValue({ statePath: '/data/.yucca', databaseHooks });
+    const events: string[] = [];
+    databaseHooks.dump.mockImplementation(() => {
+      events.push('dump');
+      return Promise.resolve('state.dump');
+    });
+    databaseHooks.cleanup.mockImplementation(() => {
+      events.push('cleanup');
+      return Promise.resolve();
+    });
+    let finishFirstBackup!: () => void;
+    restic.backup
+      .mockImplementationOnce(async () => {
+        events.push('backup');
+        await new Promise<void>((resolve) => (finishFirstBackup = resolve));
+        return undefined as never;
+      })
+      .mockImplementation(() => {
+        events.push('backup');
+        return Promise.resolve(undefined as never);
+      });
+
+    const first = job.run({ repositoryId: 'repository-1' }, newContext());
+    while (!finishFirstBackup) {
+      await settle();
+    }
+    const second = job.run({ repositoryId: 'repository-1' }, newContext());
+    for (let tick = 0; tick < 20; tick++) {
+      await settle();
+    }
+    expect(events).toEqual(['dump', 'backup']);
+
+    finishFirstBackup();
+    await Promise.all([first, second]);
+
+    expect(events).toEqual(['dump', 'backup', 'cleanup', 'dump', 'backup', 'cleanup']);
+  });
+
+  it('stops waiting for the database dump of another backup when cancelled', async () => {
+    const { job, restic, moduleConfig } = makeJob();
+    moduleConfig.get.mockReturnValue({ statePath: '/data/.yucca', databaseHooks: newDatabaseHooksMock() });
+    let finishFirstBackup!: () => void;
+    restic.backup.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (finishFirstBackup = resolve));
+      return undefined as never;
+    });
+    const first = job.run({ repositoryId: 'repository-1' }, newContext());
+    while (!finishFirstBackup) {
+      await settle();
+    }
+    const controller = new AbortController();
+
+    const second = job.run({ repositoryId: 'repository-1' }, newContext(controller.signal));
+    controller.abort(new Error('cancelled'));
+
+    await expect(second).rejects.toThrow();
+    expect(restic.backup).toHaveBeenCalledTimes(1);
+    finishFirstBackup();
+    await first;
   });
 });

@@ -355,6 +355,39 @@
         ]
       }
     },
+    "/api/futo-backups/backend/s3": {
+      "post": {
+        "description": "Add a storage backend that writes to a bucket on an S3-compatible service, after checking access.",
+        "operationId": "futoBackupsCreateS3Backend",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateS3BackendRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackendResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Create an S3 backend",
+        "tags": [
+          "Backend"
+        ]
+      }
+    },
     "/api/futo-backups/backend/{id}/references": {
       "get": {
         "description": "List the repositories and backup schedules that would be affected by removing a backend.",
@@ -2528,6 +2561,49 @@
           "backend"
         ]
       },
+      "CreateS3BackendRequestDto": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Base URL of the S3-compatible service, e.g. https://s3.amazonaws.com"
+          },
+          "region": {
+            "default": "",
+            "description": "Signing region; us-east-1 when empty",
+            "type": "string"
+          },
+          "bucket": {
+            "type": "string",
+            "minLength": 1
+          },
+          "prefix": {
+            "default": "",
+            "description": "Folder in the bucket that holds the repositories",
+            "type": "string"
+          },
+          "accessKeyId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "secretAccessKey": {
+            "type": "string",
+            "minLength": 1
+          },
+          "insecureTls": {
+            "default": false,
+            "description": "Accept any certificate from an https endpoint, for storage with a self-signed certificate",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "endpoint",
+          "bucket",
+          "accessKeyId",
+          "secretAccessKey"
+        ]
+      },
       "BackendReferenceDto": {
         "type": "object",
         "properties": {
@@ -3726,6 +3802,9 @@
           "paused": {
             "type": "boolean"
           },
+          "concurrent": {
+            "type": "boolean"
+          },
           "cron": {
             "type": "string"
           },
@@ -3746,6 +3825,7 @@
           "id",
           "name",
           "paused",
+          "concurrent",
           "cron",
           "repositories"
         ]
@@ -4083,6 +4163,9 @@
             "type": "boolean"
           },
           "repositoryId": {
+            "type": "string"
+          },
+          "backendId": {
             "type": "string"
           }
         },
@@ -4785,6 +4868,10 @@
             "default": false,
             "type": "boolean"
           },
+          "concurrent": {
+            "default": false,
+            "type": "boolean"
+          },
           "cron": {
             "type": "string"
           },
@@ -4859,6 +4946,9 @@
             "type": "string"
           },
           "paused": {
+            "type": "boolean"
+          },
+          "concurrent": {
             "type": "boolean"
           },
           "cron": {

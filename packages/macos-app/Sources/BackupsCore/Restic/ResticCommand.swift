@@ -1,5 +1,36 @@
 import Foundation
 
+public struct S3Access: Sendable, Equatable {
+  public var accessKeyId: String
+  public var secretAccessKey: String
+  public var region: String
+  public var insecureTls: Bool
+
+  public init(accessKeyId: String, secretAccessKey: String, region: String, insecureTls: Bool = false) {
+    self.accessKeyId = accessKeyId
+    self.secretAccessKey = secretAccessKey
+    self.region = region
+    self.insecureTls = insecureTls
+  }
+}
+
+public enum ResticBackend: Sendable, Equatable {
+  case rest
+  case s3(S3Access)
+
+  var optionPrefix: String {
+    switch self {
+    case .rest: "rest"
+    case .s3: "s3"
+    }
+  }
+
+  var skipsCertificateVerification: Bool {
+    guard case .s3(let access) = self else { return false }
+    return access.insecureTls
+  }
+}
+
 public struct ResticContext: Sendable, Equatable {
   public static let packSizeRangeMiB = 4...128
 
@@ -11,10 +42,13 @@ public struct ResticContext: Sendable, Equatable {
   public var packSizeMiB: Int?
   public var walkConcurrency: Int?
   public var readConcurrency: Int?
+  public var backend: ResticBackend
+  public var uploadLimitKiB: Int?
 
   public init(
     repository: String, password: String, cacheDirectory: URL, home: String, connections: Int,
-    packSizeMiB: Int? = nil, walkConcurrency: Int? = nil, readConcurrency: Int? = nil
+    packSizeMiB: Int? = nil, walkConcurrency: Int? = nil, readConcurrency: Int? = nil,
+    backend: ResticBackend = .rest, uploadLimitKiB: Int? = nil
   ) {
     self.repository = repository
     self.password = password
@@ -24,6 +58,8 @@ public struct ResticContext: Sendable, Equatable {
     self.packSizeMiB = packSizeMiB
     self.walkConcurrency = walkConcurrency
     self.readConcurrency = readConcurrency
+    self.backend = backend
+    self.uploadLimitKiB = uploadLimitKiB
   }
 }
 
@@ -142,12 +178,18 @@ public enum ResticCommand {
   }
 
   private static func environment(_ context: ResticContext) -> [String: String] {
-    [
+    var environment = [
       "RESTIC_REPOSITORY": context.repository,
       "RESTIC_PASSWORD": context.password,
       "HOME": context.home,
       "PATH": standardPath,
     ]
+    if case .s3(let access) = context.backend {
+      environment["AWS_ACCESS_KEY_ID"] = access.accessKeyId
+      environment["AWS_SECRET_ACCESS_KEY"] = access.secretAccessKey
+      environment["AWS_DEFAULT_REGION"] = access.region
+    }
+    return environment
   }
 
   private static func invocation(
@@ -155,7 +197,16 @@ public enum ResticCommand {
     positional: [String] = []
   ) -> ResticInvocation {
     var arguments = command + ["--json"]
-    arguments += ["--option", "rest.connections=\(context.connections)", "--cache-dir", context.cacheDirectory.path]
+    arguments += [
+      "--option", "\(context.backend.optionPrefix).connections=\(context.connections)",
+      "--cache-dir", context.cacheDirectory.path,
+    ]
+    if context.backend.skipsCertificateVerification {
+      arguments.append("--insecure-tls")
+    }
+    if let uploadLimitKiB = context.uploadLimitKiB {
+      arguments += ["--limit-upload", "\(uploadLimitKiB)"]
+    }
     arguments += flags
     if !positional.isEmpty {
       arguments += ["--"] + positional

@@ -336,6 +336,11 @@ msgstr ""
 msgid "6 hours"
 msgstr ""
 
+#: src/lib/components/backends/dialogs/SelectBackendModal.svelte
+#: src/lib/components/onboarding/steps/OnboardingStepBackupServices.svelte
+msgid "A bucket on any S3-compatible service."
+msgstr ""
+
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 #~ msgid "A device is still signed in to this connection. Sign out on that device, or remove the backup from its FUTO Backups app, then try again."
 #~ msgstr ""
@@ -385,6 +390,10 @@ msgstr ""
 msgid "About your backups"
 msgstr ""
 
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "Access key ID"
+msgstr ""
+
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 #~ msgid "Access to the service will end when the beta concludes and will be available again at launch."
 #~ msgstr ""
@@ -392,6 +401,10 @@ msgstr ""
 #: ../../web/src/routes/dashboard/sessions/+page.svelte
 #: src/lib/components/backends/BackendItem.svelte
 msgid "Active"
+msgstr ""
+
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "Add"
 msgstr ""
 
 #: src/lib/components/schedules/RepositoryPicker.svelte
@@ -418,6 +431,11 @@ msgstr ""
 
 #: src/lib/components/backups/ExcludeField.svelte
 msgid "Add pattern"
+msgstr ""
+
+#: src/lib/components/backends/BackendsList.svelte
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "Add S3 storage"
 msgstr ""
 
 #: src/lib/components/ui/PathPickerModal.svelte
@@ -869,6 +887,10 @@ msgstr ""
 msgid "Browsers and devices signed in to your account. Sign out anything you don't recognize."
 msgstr ""
 
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "Bucket"
+msgstr ""
+
 #: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
 msgid "Buddy Backups"
 msgstr ""
@@ -981,6 +1003,10 @@ msgstr ""
 msgid "Checking backup status"
 msgstr ""
 
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "Checking…"
+msgstr ""
+
 #: src/lib/components/backends/dialogs/CreateLocalBackendModal.svelte
 #~ msgid "Choose backend folder"
 #~ msgstr ""
@@ -1091,6 +1117,10 @@ msgstr "Test String {name}"
 #: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
 #: src/lib/components/onboarding/steps/OnboardingStepConfirmRecoveryKey.svelte
 msgid "Confirm"
+msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
+msgid "Confirm {storage}"
 msgstr ""
 
 #: src/lib/components/onboarding/restore-point-flow/RestorePointFlow3ConfirmRestore.svelte
@@ -1443,6 +1473,10 @@ msgstr ""
 msgid "Docs"
 msgstr ""
 
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "Don't verify the certificate"
+msgstr ""
+
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
@@ -1522,6 +1556,10 @@ msgstr ""
 
 #: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
 msgid "End-to-end encrypted"
+msgstr ""
+
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "Endpoint"
 msgstr ""
 
 #: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
@@ -1608,6 +1646,10 @@ msgstr ""
 #~ msgid "Existing Local Storage"
 #~ msgstr ""
 
+#: src/lib/components/backends/dialogs/SelectBackendModal.svelte
+msgid "Existing S3 storage"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Expires {0}"
 msgstr ""
@@ -1633,6 +1675,10 @@ msgstr ""
 
 #: src/lib/components/backups/run-history/RepositoryRunHistoryPage.svelte
 msgid "Failed only"
+msgstr ""
+
+#: src/lib/services/backend.service.ts
+msgid "Failed to add S3 storage"
 msgstr ""
 
 #: src/lib/services/job.service.ts
@@ -1863,6 +1909,10 @@ msgstr ""
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "Fix payment details"
+msgstr ""
+
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "Folder in bucket"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/PricingCard.svelte
@@ -2364,6 +2414,10 @@ msgstr ""
 msgid "Leave"
 msgstr ""
 
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "Leave empty for us-east-1."
+msgstr ""
+
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Leave family"
@@ -2465,6 +2519,10 @@ msgstr ""
 #: src/lib/components/onboarding/OnboardingLogin.svelte
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
 msgid "Log in with FUTO Backups"
+msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
+msgid "Log in with your FUTO Backups account to store backups in the cloud, or keep them in a folder on this server or in your own S3 bucket."
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
@@ -2878,6 +2936,11 @@ msgstr ""
 msgid "Off by default. Only this server's settings are removed."
 msgstr ""
 
+#: src/lib/components/schedules/dialogs/ConfigureScheduleModal.svelte
+#: src/lib/components/schedules/dialogs/CreateScheduleModal.svelte
+msgid "Off: one after another, in the order above."
+msgstr ""
+
 #: src/lib/components/backends/BackendItem.svelte
 #: src/lib/components/backups/BackupItem.svelte
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
@@ -2943,6 +3006,10 @@ msgstr ""
 msgid "Only changes how this connection is shown here and in emails. The device keeps backing up to it."
 msgstr ""
 
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "Only for storage with a self-signed certificate. Anyone on the network could intercept the connection."
+msgstr ""
+
 #: src/lib/components/ui/PageLayout.svelte
 msgid "Open"
 msgstr ""
@@ -2957,6 +3024,10 @@ msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "Open the Backups page on your Immich server to enable FUTO Backups."
+msgstr ""
+
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "Optional. Backups are stored under this folder."
 msgstr ""
 
 #: src/lib/components/backups/dialogs/RestoreSnapshotModal.svelte
@@ -3176,6 +3247,10 @@ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepConfirmRecoveryKey.svelte
 msgid "Recovery key does not match. Check you entered it exactly as saved."
+msgstr ""
+
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "Region"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
@@ -3515,6 +3590,11 @@ msgstr ""
 msgid "Rotated the secret of \"{name}\""
 msgstr ""
 
+#: src/lib/components/schedules/dialogs/ConfigureScheduleModal.svelte
+#: src/lib/components/schedules/dialogs/CreateScheduleModal.svelte
+msgid "Run backups at the same time"
+msgstr ""
+
 #: src/lib/components/integrations/immich/settings/ImmichSettingsSchedule.svelte
 msgid "Run backups automatically"
 msgstr ""
@@ -3557,13 +3637,21 @@ msgstr ""
 
 #: src/lib/components/backends/BackendItem.svelte
 #: src/lib/components/backups/BackupItem.svelte
-msgid "S3 server"
-msgstr ""
+#~ msgid "S3 server"
+#~ msgstr ""
 
 #: src/lib/components/backends/BackendItem.svelte
 #: src/lib/components/backups/BackupItem.svelte
 #~ msgid "S3 Server"
 #~ msgstr ""
+
+#: src/lib/components/backends/BackendItem.svelte
+#: src/lib/components/backends/dialogs/SelectBackendModal.svelte
+#: src/lib/components/backups/BackupItem.svelte
+#: src/lib/components/integrations/immich/ImmichOnboardingSetupFlow.svelte
+#: src/lib/components/onboarding/steps/OnboardingStepBackupServices.svelte
+msgid "S3 storage"
+msgstr ""
 
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "Saturday"
@@ -3621,6 +3709,10 @@ msgstr ""
 
 #: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
 msgid "Secret"
+msgstr ""
+
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "Secret access key"
 msgstr ""
 
 #: src/lib/components/ui/PathPickerModal.svelte
@@ -4019,6 +4111,10 @@ msgstr ""
 msgid "That browser is signed out the next time it loads a page."
 msgstr ""
 
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "The address of your S3-compatible service, such as https://s3.us-west-004.backblazeb2.com."
+msgstr ""
+
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 msgid "The backup data in {path} will be permanently deleted. This cannot be undone."
 msgstr ""
@@ -4115,6 +4211,10 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "They get a link to join your family, and can create a FUTO account if they don't have one."
+msgstr ""
+
+#: src/lib/components/backends/dialogs/CreateS3BackendModal.svelte
+msgid "This address is not encrypted. Your backups stay encrypted, but anyone on the network can see and block the traffic."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/notifications/+page.svelte
@@ -4483,6 +4583,10 @@ msgstr ""
 
 #: src/lib/components/onboarding/upsell/UpsellHowItWorks.svelte
 msgid "Use recommended settings or customise later."
+msgstr ""
+
+#: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
+msgid "Use S3 storage"
 msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte

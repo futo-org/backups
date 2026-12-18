@@ -283,7 +283,7 @@ public sealed class LinuxApp : IDisposable
         platform.Open = services.Browser.LaunchAsync;
         services.Dialogs.ShowAbout = ShowAbout;
         services.Dialogs.ShowExclusions = () => ExclusionListDialog.ShowAsync(services);
-        services.Dialogs.Browse = snapshot => SnapshotBrowserDialog.ShowAsync(services, snapshot);
+        services.Dialogs.Browse = (snapshot, source) => SnapshotBrowserDialog.ShowAsync(services, snapshot, source);
         WireDestructiveFlows(services);
         window = new MainWindow(application, services);
         host.Window = window.Window;
@@ -319,7 +319,8 @@ public sealed class LinuxApp : IDisposable
     {
         services.Dialogs.ShowChangeRecoveryKey = () => ChangeRecoveryKeyDialog.ShowAsync(services);
         services.Dialogs.ShowUnlink = () => UnlinkDialog.ShowAsync(services);
-        services.Dialogs.ShowDeleteBackup = () => DeleteBackupDialog.ShowAsync(services);
+        services.Dialogs.ShowDeleteBackup = destination => DeleteBackupDialog.ShowAsync(services, destination);
+        services.Dialogs.ShowS3Storage = () => S3StorageDialog.ShowAsync(services);
         services.Platform.AskToRevealWithoutOwnerCheck = () => OwnerCheckAlert.AskAsync(services.Dialogs, services.SecretStorage);
     }
 

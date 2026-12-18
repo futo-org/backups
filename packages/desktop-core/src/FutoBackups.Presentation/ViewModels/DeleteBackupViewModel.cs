@@ -5,15 +5,20 @@ using CommunityToolkit.Mvvm.Input;
 
 using FutoBackups.Core;
 using FutoBackups.Core.Models;
+using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 
 namespace FutoBackups.Presentation.ViewModels;
 
-public sealed partial class DeleteBackupViewModel(AppModel model, IBrowser browser) : ModelViewModel(model)
+public sealed partial class DeleteBackupViewModel(AppModel model, IBrowser browser, BackupDestination destination = BackupDestination.Futo) : ModelViewModel(model)
 {
     private BackupDeletionState State => Model.BackupDeletion;
 
-    public bool IsFinished => Model.IsResetting && State is BackupDeletionState.Idle;
+    private bool IsS3 => destination == BackupDestination.S3;
+
+    private BackupDestination? KeptDestination => Model.Destinations.Where(other => other != destination).Cast<BackupDestination?>().FirstOrDefault();
+
+    public bool IsFinished => (Model.IsResetting && State is BackupDeletionState.Idle) || State is BackupDeletionState.Deleted;
 
     public string? Title => State switch
     {
@@ -26,7 +31,21 @@ public sealed partial class DeleteBackupViewModel(AppModel model, IBrowser brows
 
     public bool IsIntroducing => State is BackupDeletionState.Idle;
 
-    public string Explanation => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplain, Model.Config.Host);
+    private bool RetainsOtherBackup => Model.Config.RetainsBackupBesides(destination);
+
+    public string Explanation => (IsS3, KeptDestination, RetainsOtherBackup) switch
+    {
+        (true, not null, _) => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainStorageKeeps, Model.Config.Host, Model.Config.For(BackupDestination.S3).DestinationDisplayName),
+        (true, null, true) => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainStorageRetains, Model.Config.Host, Model.Config.For(BackupDestination.S3).DestinationDisplayName),
+        (true, null, false) => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainStorage, Model.Config.Host, Model.Config.For(BackupDestination.S3).DestinationDisplayName),
+        (false, not null, _) => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainKeeps, Model.Config.Host),
+        (false, null, true) => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplainRetains, Model.Config.Host),
+        _ => string.Format(CultureInfo.CurrentCulture, Text.SettingsDeleteBackupExplain, Model.Config.Host),
+    };
+
+    public bool ShowsBrowserNote => !IsS3;
+
+    public string UnderstoodText => IsS3 ? Text.SettingsDeleteBackupUnderstoodStorage : Text.SettingsDeleteBackupUnderstood;
 
     [ObservableProperty]
     public partial bool Understood { get; set; }
@@ -35,6 +54,7 @@ public sealed partial class DeleteBackupViewModel(AppModel model, IBrowser brows
     {
         BackupDeletionState.Starting => Text.SettingsDeleteBackupOpeningBrowser,
         BackupDeletionState.RemovingThisPc => Text.SettingsDeleteBackupRemovingPc,
+        BackupDeletionState.DeletingFromStorage => Text.SettingsDeleteBackupDeleting,
         _ => null,
     };
 
@@ -44,8 +64,8 @@ public sealed partial class DeleteBackupViewModel(AppModel model, IBrowser brows
 
     public string? Message => State switch
     {
-        BackupDeletionState.PcStillLinked when LinuxSessionExpired => Text.SettingsDeleteBackupSignInOrClear,
-        BackupDeletionState.PcStillLinked { OtherRepositories.Count: 0 } => Text.SettingsDeleteBackupStillLinked,
+        BackupDeletionState.PcStillLinked when LinuxSessionExpired => RetainsOtherBackup ? Text.SettingsDeleteBackupSignInOrFinish : Text.SettingsDeleteBackupSignInOrClear,
+        BackupDeletionState.PcStillLinked { OtherRepositories.Count: 0 } => RetainsOtherBackup ? Text.SettingsDeleteBackupStillLinkedRetains : Text.SettingsDeleteBackupStillLinked,
         BackupDeletionState.PcStillLinked => Text.SettingsDeleteBackupOtherBackups,
         BackupDeletionState.Failed failed => failed.Message,
         _ => null,
@@ -57,6 +77,8 @@ public sealed partial class DeleteBackupViewModel(AppModel model, IBrowser brows
 
     public bool HasOtherBackups => OtherBackups.Count > 0;
 
+    public string OtherBackupsAdvice => RetainsOtherBackup ? Text.SettingsDeleteBackupDeleteThemRetains : Text.SettingsDeleteBackupDeleteThem;
+
     public string? Detail => State is BackupDeletionState.PcStillLinked { Detail: { } detail } ? detail : null;
 
     public bool HasDetail => Detail is not null;
@@ -64,7 +86,7 @@ public sealed partial class DeleteBackupViewModel(AppModel model, IBrowser brows
     public string PrimaryText => State switch
     {
         BackupDeletionState.Idle => Text.SettingsDeleteBackupButtonShort,
-        BackupDeletionState.PcStillLinked => Text.SettingsDeleteBackupClearAnyway,
+        BackupDeletionState.PcStillLinked => RetainsOtherBackup ? Text.SettingsDeleteBackupFinishWithoutRemoving : Text.SettingsDeleteBackupClearAnyway,
         _ => string.Empty,
     };
 
@@ -86,7 +108,7 @@ public sealed partial class DeleteBackupViewModel(AppModel model, IBrowser brows
 
     public string CloseText => State switch
     {
-        BackupDeletionState.RemovingThisPc => string.Empty,
+        BackupDeletionState.RemovingThisPc or BackupDeletionState.DeletingFromStorage => string.Empty,
         BackupDeletionState.PcStillLinked or BackupDeletionState.Failed => Text.CommonClose,
         _ => Text.CommonCancel,
     };
@@ -99,10 +121,10 @@ public sealed partial class DeleteBackupViewModel(AppModel model, IBrowser brows
         switch (State)
         {
             case BackupDeletionState.Idle:
-                Model.StartBackupDeletion();
+                Model.StartBackupDeletion(destination);
                 break;
             case BackupDeletionState.PcStillLinked:
-                await Model.ResetThisPcAsync();
+                await Model.ClearDeletedBackupAsync();
                 break;
         }
     }
@@ -121,7 +143,7 @@ public sealed partial class DeleteBackupViewModel(AppModel model, IBrowser brows
                     Model.DismissBackupDeletion();
                 }
 
-                Model.StartBackupDeletion();
+                Model.StartBackupDeletion(destination);
                 break;
         }
     }

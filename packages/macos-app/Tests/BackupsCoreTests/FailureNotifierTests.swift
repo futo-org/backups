@@ -95,8 +95,8 @@ private final class FakeHost: FailureNotificationHost {
     saves += 1
   }
 
-  func failureNotice(for reason: BackupFailureReason) -> FailureNotice {
-    FailureNotice(title: FailureNotice.title, body: "\(reason)")
+  func failureNotice(for reason: BackupFailureReason, destination: Destination) -> FailureNotice {
+    FailureNotice(title: FailureNotice.title, body: destination == .futo ? "\(reason)" : "\(destination): \(reason)")
   }
 }
 
@@ -126,7 +126,7 @@ private func makeNotifier(_ host: FakeHost, _ center: FakeNotificationCenter) ->
 
   await notifier.backupFinished(.failed(.other), scheduled: true)?.value
   #expect(center.posted.count == 2)
-  #expect(Set(center.submitted.map(\.id)).count == 2)
+  #expect(center.submitted.map(\.id) == Array(repeating: FailureNotifier.noticeId(for: .futo), count: 2))
 }
 
 @MainActor
@@ -270,6 +270,28 @@ func aFailureWithNotificationsOffPostsNothingAndNeverAsks(enabled: Bool?) {
 
   #expect(center.withdrawn == center.submitted.map(\.id))
   #expect(host.config.failureNotifiedAt == nil)
+}
+
+@MainActor
+@Test func endingOneDestinationsStreakKeepsTheOtherDestinationsNoticeThatIsBeingAdded() async {
+  let host = FakeHost()
+  host.config = testBothConfig()
+  host.config.schedule = .hourly
+  host.config.failureNotificationsEnabled = true
+  host.config.notificationPermissionRequestedAt = now.addingTimeInterval(-3600)
+  let center = FakeNotificationCenter()
+  center.holdsPost = true
+  let notifier = makeNotifier(host, center)
+
+  let posting = notifier.backupFinished(.failed(.other), scheduled: true, destination: .s3)
+  await center.waitForHeldPost()
+  notifier.endStreak(for: .futo)
+  center.finishPost(accepted: true)
+  await posting?.value
+
+  #expect(center.withdrawAlls == 0)
+  #expect(center.withdrawn == [FailureNotifier.noticeId(for: .futo)])
+  #expect(host.config.failureNotifiedAt(for: .s3) == now)
 }
 
 @MainActor
@@ -566,4 +588,56 @@ func onlyTurningTheScheduleOnWithNotificationsOnAsksForPermission(
   let notifier = makeNotifier(host, center)
   await notifier.scheduleChanged(from: previous)
   #expect(center.requests == requests)
+}
+
+@MainActor
+@Test func eachDestinationKeepsItsOwnFailureStreak() async {
+  let host = FakeHost()
+  host.config = testBothConfig()
+  host.config.schedule = .hourly
+  host.config.failureNotificationsEnabled = true
+  host.config.notificationPermissionRequestedAt = now.addingTimeInterval(-3600)
+  let center = FakeNotificationCenter()
+  let notifier = makeNotifier(host, center)
+
+  await notifier.backupFinished(.failed(.unreachable), scheduled: true, destination: .s3)?.value
+  await notifier.backupFinished(.failed(.other), scheduled: true, destination: .futo)?.value
+  #expect(center.posted.map(\.body) == ["s3: unreachable", "other"])
+  #expect(host.config.failureNotifiedAt(for: .s3) == now)
+  #expect(host.config.failureNotifiedAt(for: .futo) == now)
+
+  #expect(notifier.backupFinished(.failed(.unreachable), scheduled: true, destination: .s3) == nil)
+  notifier.backupFinished(.succeeded, scheduled: true, destination: .futo)
+  #expect(host.config.failureNotifiedAt(for: .futo) == nil)
+  #expect(host.config.failureNotifiedAt(for: .s3) == now)
+  #expect(center.withdrawAlls == 0)
+  #expect(center.withdrawn == [center.submitted[1].id])
+
+  notifier.backupFinished(.succeeded, scheduled: true, destination: .s3)
+  #expect(host.config.failureNotifiedAt(for: .s3) == nil)
+  #expect(center.withdrawAlls == 1)
+}
+
+@MainActor
+@Test func aRestartedNotifierWithdrawsOnlyTheRecoveredDestinationsNotice() async {
+  let host = FakeHost()
+  host.config = testBothConfig()
+  host.config.schedule = .hourly
+  host.config.failureNotificationsEnabled = true
+  host.config.notificationPermissionRequestedAt = now.addingTimeInterval(-3600)
+  let center = FakeNotificationCenter()
+  await makeNotifier(host, center).backupFinished(.failed(.other), scheduled: true, destination: .futo)?.value
+  await makeNotifier(host, center).backupFinished(.failed(.unreachable), scheduled: true, destination: .s3)?.value
+  let delivered = center.submitted.map(\.id)
+  #expect(host.config.failureNotifiedAt(for: .futo) == now)
+  #expect(host.config.failureNotifiedAt(for: .s3) == now)
+
+  let restarted = makeNotifier(host, center)
+  restarted.backupFinished(.succeeded, scheduled: true, destination: .s3)
+
+  #expect(host.config.failureNotifiedAt(for: .s3) == nil)
+  #expect(host.config.failureNotifiedAt(for: .futo) == now)
+  #expect(center.withdrawAlls == 0)
+  #expect(center.withdrawn == [delivered[1]])
+  #expect(!center.withdrawn.contains(delivered[0]))
 }

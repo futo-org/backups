@@ -95,10 +95,24 @@
                         <TextBlock Text="{x:Bind s:Text.FlowAlphaNotice}" Style="{StaticResource SecondaryTextStyle}" VerticalAlignment="Center" />
                     </StackPanel>
 
-                    <StackPanel Margin="0,34,0,0" MinHeight="200" HorizontalAlignment="Center">
+                    <StackPanel Margin="0,34,0,0" MinHeight="200" HorizontalAlignment="Center" Visibility="{x:Bind Flow.IsChoosingS3, Mode=OneWay}">
+                        <StackPanel Spacing="16" Width="420">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="{x:Bind s:Text.StorageS3}" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+                                <TextBlock Text="{x:Bind s:Text.S3Intro}" Style="{StaticResource StepSubtitleStyle}" TextAlignment="Center" HorizontalAlignment="Center" />
+                            </StackPanel>
+                            <controls:S3StorageForm ViewModel="{x:Bind Flow.S3Form}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Margin="0,34,0,0" MinHeight="200" HorizontalAlignment="Center" Visibility="{x:Bind Flow.ShowsLoginState, Mode=OneWay}">
                         <StackPanel Spacing="14" Visibility="{x:Bind Flow.IsLoginIdle, Mode=OneWay}">
-                            <Button Content="{x:Bind s:Text.CommonSignIn}" Style="{StaticResource AccentButtonStyle}" Padding="32,10" FontSize="16" HorizontalAlignment="Center" Command="{x:Bind Flow.SignInCommand}" />
-                            <TextBlock Text="{x:Bind s:Text.FlowApproveInBrowser}" Style="{StaticResource SecondaryTextStyle}" HorizontalAlignment="Center" />
+                            <TextBlock Text="{x:Bind s:Text.WelcomeBackupsOff}" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="420" HorizontalAlignment="Center" Visibility="{x:Bind Flow.AreBackupsOff, Mode=OneWay}" />
+                            <Button Content="{x:Bind s:Text.CommonSignIn}" Style="{StaticResource AccentButtonStyle}" Padding="32,10" FontSize="16" HorizontalAlignment="Center" Command="{x:Bind Flow.SignInCommand}" Visibility="{x:Bind Flow.IsSignedOutOnWelcome, Mode=OneWay}" />
+                            <TextBlock Text="{x:Bind s:Text.FlowApproveInBrowser}" Style="{StaticResource SecondaryTextStyle}" HorizontalAlignment="Center" Visibility="{x:Bind Flow.IsSignedOutOnWelcome, Mode=OneWay}" />
+                            <Button Content="{x:Bind s:Text.WelcomeBackUpToFuto}" Style="{StaticResource AccentButtonStyle}" Padding="32,10" FontSize="16" HorizontalAlignment="Center" Command="{x:Bind Flow.SignInCommand}" Visibility="{x:Bind Flow.IsSignedInWithoutBackups, Mode=OneWay}" />
+                            <TextBlock Text="{x:Bind Flow.WelcomeSignedInText, Mode=OneWay}" Style="{StaticResource SecondaryTextStyle}" HorizontalAlignment="Center" Visibility="{x:Bind Flow.IsSignedInWithoutBackups, Mode=OneWay}" />
+                            <HyperlinkButton Content="{x:Bind s:Text.S3UseOwn}" FontSize="12" HorizontalAlignment="Center" Command="{x:Bind Flow.ChooseS3Command}" />
                             <controls:ServerEditor Width="420" Margin="0,16,0,0" Visibility="{x:Bind Flow.AllowsServerSelection, Mode=OneWay}" />
                         </StackPanel>
                         <StackPanel Spacing="18" Visibility="{x:Bind Flow.IsLoginWaiting, Mode=OneWay}">
@@ -158,7 +172,9 @@
                                 <FontIcon Glyph="{x:Bind i:Icons.Warning}" FontSize="16" Foreground="{ThemeResource SystemFillColorCautionBrush}" VerticalAlignment="Top" />
                                 <TextBlock Text="{x:Bind Flow.LoginError, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" MaxWidth="390" />
                             </StackPanel>
-                            <Button Content="{x:Bind s:Text.CommonTryAgain}" Style="{StaticResource AccentButtonStyle}" Padding="32,10" FontSize="16" HorizontalAlignment="Center" Command="{x:Bind Flow.SignInCommand}" />
+                            <Button Content="{x:Bind s:Text.CommonTryAgain}" Style="{StaticResource AccentButtonStyle}" Padding="32,10" FontSize="16" HorizontalAlignment="Center" Command="{x:Bind Flow.TryAgainCommand}" />
+                            <HyperlinkButton Content="{x:Bind s:Text.S3ChangeSettings}" FontSize="12" HorizontalAlignment="Center" Command="{x:Bind Flow.ChooseS3Command}" Visibility="{x:Bind Flow.UsesS3, Mode=OneWay}" />
+                            <HyperlinkButton Content="{x:Bind s:Text.S3ChooseAnotherStorage}" FontSize="12" HorizontalAlignment="Center" Command="{x:Bind Flow.ChooseAnotherStorageCommand}" Visibility="{x:Bind Flow.ShowsChooseAnotherStorage, Mode=OneWay}" />
                         </StackPanel>
                     </StackPanel>
                 </StackPanel>
@@ -267,7 +283,7 @@
                     <StackPanel Spacing="18" Visibility="{x:Bind Flow.IsChooseStep, Mode=OneWay}">
                         <StackPanel Spacing="6">
                             <TextBlock Text="{x:Bind s:Text.FlowContinueExistingTitle}" Style="{StaticResource StepHeadingStyle}" />
-                            <TextBlock Text="{x:Bind s:Text.FlowContinueExistingSubtitle}" Style="{StaticResource StepSubtitleStyle}" />
+                            <TextBlock Text="{x:Bind Flow.ContinueExistingSubtitle, Mode=OneWay}" Style="{StaticResource StepSubtitleStyle}" />
                         </StackPanel>
                         <Border Style="{StaticResource CardStyle}" Padding="4">
                             <ItemsControl ItemsSource="{x:Bind Flow.Repositories, Mode=OneWay}" IsTabStop="False">

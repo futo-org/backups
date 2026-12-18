@@ -91,6 +91,29 @@ jobs:
       - name: Run integration tests against the cluster
         run: mise test:integration:k3d
 
+  s3-compat:
+    name: S3 Compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+
+      - name: Install deps and build the API client
+        run: |
+          mise run install:frozen
+          mise run //packages/yucca-api-client:build
+
+      # MinIO (plain and behind a self-signed certificate), SeaweedFS, Garage,
+      # VersityGW, CloudServer and RustFS, each with real restic; Ceph RGW runs
+      # in the e2e job, which already hosts it.
+      - name: Run the S3 storage backend against every S3-compatible server
+        run: mise run //packages/yucca-sdk/orchestration-api:test:s3-compat
+
   e2e:
     name: End-to-end Tests
     # This job hosts the whole k3d stack — Ceph, postgres, michael, a vite dev
@@ -266,6 +289,14 @@ jobs:
         # install compiles from source on macOS.
         run: FUTO_BACKUPS_RESTIC="$GITHUB_WORKSPACE/.mise/bin/restic" mise run mac:check
 
+      # macOS runners have no Docker, so the servers run natively from the release
+      # binaries packages/macos-app/mise.toml pins.
+      - name: Run the S3 compatibility suite against VersityGW and RustFS
+        working-directory: packages/macos-app
+        run: |
+          mise install github:versity/versitygw github:rustfs/rustfs
+          FUTO_BACKUPS_RESTIC="$GITHUB_WORKSPACE/.mise/bin/restic" mise run mac:test:s3-compat:native
+
   desktop-core:
     name: Desktop core
     needs: desktop-changes
@@ -287,6 +318,10 @@ jobs:
       - name: Run core:test
         working-directory: packages/desktop-core
         run: mise run core:test
+
+      - name: Run the S3 storage tests against VersityGW and RustFS
+        working-directory: packages/desktop-core
+        run: mise run core:test:s3-compat
 
   windows:
     name: Windows app
@@ -312,6 +347,14 @@ jobs:
       - name: Run win:check
         working-directory: packages/windows-app
         run: mise run win:check
+
+      # windows-latest has no Linux containers, so the S3 tests run against a
+      # native VersityGW and RustFS (pinned in packages/desktop-core/mise.toml) with restic.exe.
+      - name: Run the S3 storage tests against VersityGW and RustFS
+        working-directory: packages/desktop-core
+        run: |
+          mise install
+          mise run core:test:s3-compat
 
   linux:
     name: Linux app

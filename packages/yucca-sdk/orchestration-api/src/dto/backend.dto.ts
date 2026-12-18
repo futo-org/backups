@@ -45,6 +45,21 @@ const BackendFeaturesResponseSchema = z
 
 const CreateLocalBackendRequestSchema = z.object({ path: z.string() }).meta({ id: 'CreateLocalBackendRequestDto' });
 
+const CreateS3BackendRequestSchema = z
+  .object({
+    endpoint: z.string().trim().min(1).describe('Base URL of the S3-compatible service, e.g. https://s3.amazonaws.com'),
+    region: z.string().trim().default('').describe('Signing region; us-east-1 when empty'),
+    bucket: z.string().trim().min(1),
+    prefix: z.string().trim().default('').describe('Folder in the bucket that holds the repositories'),
+    accessKeyId: z.string().trim().min(1),
+    secretAccessKey: z.string().min(1),
+    insecureTls: z
+      .boolean()
+      .default(false)
+      .describe('Accept any certificate from an https endpoint, for storage with a self-signed certificate'),
+  })
+  .meta({ id: 'CreateS3BackendRequestDto' });
+
 const BackendReferenceSchema = z.object({ id: z.string(), name: z.string() }).meta({ id: 'BackendReferenceDto' });
 
 const BackendReferencesResponseSchema = z
@@ -83,5 +98,6 @@ export class BackendResponseDto extends createZodDto(BackendResponseSchema) {}
 export class BackendUsageResponseDto extends createZodDto(BackendUsageResponseSchema) {}
 export class BackendFeaturesResponseDto extends createZodDto(BackendFeaturesResponseSchema) {}
 export class CreateLocalBackendRequestDto extends createZodDto(CreateLocalBackendRequestSchema) {}
+export class CreateS3BackendRequestDto extends createZodDto(CreateS3BackendRequestSchema) {}
 export class BackendReferencesResponseDto extends createZodDto(BackendReferencesResponseSchema) {}
 export class BackendDeleteRequestDto extends createZodDto(BackendDeleteRequestSchema) {}

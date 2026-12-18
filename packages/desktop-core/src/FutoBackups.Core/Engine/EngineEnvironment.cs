@@ -3,6 +3,7 @@ using System.Threading.Channels;
 
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.S3;
 using FutoBackups.Core.State;
 using FutoBackups.ResticWrapper;
 using FutoBackups.YuccaApi;
@@ -51,6 +52,14 @@ public sealed record EngineEnvironment(
 
     public Action<string> RemoveRestoreStaging { get; init; } = RestorePlan.RemoveStaging;
 
+    public Func<S3Storage, string, IS3Storage> MakeS3 { get; init; } = (storage, secret) => new S3Client(storage, secret, S3Http.For(storage, SharedHttp), () => DateTimeOffset.UtcNow);
+
+    public Func<string> NewRepositoryId { get; init; } = () => Guid.NewGuid().ToString();
+
+    public TimeZoneInfo TimeZone { get; init; } = TimeZoneInfo.Local;
+
+    private static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromSeconds(30) };
+
     private static IDisposable WatchSystemNetwork(Action changed) => new NetworkWatch(changed);
 }
 
@@ -95,13 +104,17 @@ public enum FinishingStep
 
 public abstract record EngineActivity
 {
+    public sealed record Waiting : EngineActivity;
+
     public sealed record Preparing : EngineActivity;
 
-    public sealed record BackingUp(BackupProgress Progress, UploadSpeed Speed) : EngineActivity;
+    public sealed record BackingUp(BackupProgress Progress, UploadSpeed? Speed) : EngineActivity;
 
     public sealed record Finishing(FinishingStep Step) : EngineActivity;
 
     public sealed record Pruning : EngineActivity;
+
+    public sealed record Done : EngineActivity;
 
     public sealed record Restoring(RestoreStep Step) : EngineActivity;
 

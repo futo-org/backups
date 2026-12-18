@@ -29,12 +29,14 @@
   <data name="CommonFutoCloud" xml:space="preserve"><value>FUTO Cloud</value><comment>Name of the hosted FUTO backup service. Product name.</comment></data>
   <data name="CommonHistory" xml:space="preserve"><value>History</value><comment>Navigation item for the page listing past backups and restores. Noun.</comment></data>
   <data name="CommonLoading" xml:space="preserve"><value>Loading</value><comment>Accessible name of a progress ring while content loads.</comment></data>
+  <data name="CommonNotNow" xml:space="preserve"><value>Not Now</value><comment>Button that dismisses an offer. Verb.</comment></data>
   <data name="CommonNotSignedIn" xml:space="preserve"><value>Not signed in</value><comment>Status shown when the user is signed out. Used in the tray and in error messages.</comment></data>
   <data name="CommonOneFile" xml:space="preserve"><value>1 file</value><comment>Exactly one file.</comment></data>
   <data name="CommonOpenBrowser" xml:space="preserve"><value>Open Browser</value><comment>Button in the sign-in dialog that opens the web browser. Verb.</comment></data>
   <data name="CommonOverview" xml:space="preserve"><value>Overview</value><comment>Navigation item for the main page, and its accessible name.</comment></data>
   <data name="CommonPrint" xml:space="preserve"><value>Print</value><comment>Accessible name of the icon button that prints the recovery key. Verb.</comment></data>
   <data name="CommonRemove" xml:space="preserve"><value>Remove</value><comment>Menu item that removes a chosen folder from the list of folders to back up. Verb.</comment></data>
+  <data name="CommonSave" xml:space="preserve"><value>Save</value><comment>Button that saves the settings just checked. Verb.</comment></data>
   <data name="CommonSaveToFile" xml:space="preserve"><value>Save to File</value><comment>Accessible name of the icon button that saves the recovery key to a file. Verb.</comment></data>
   <data name="CommonSaved" xml:space="preserve"><value>Saved</value><comment>Label shown briefly after the recovery key was saved to a file. Past tense.</comment></data>
   <data name="CommonSchedule" xml:space="preserve"><value>Schedule</value><comment>Heading above the schedule options. Noun.</comment></data>
@@ -56,6 +58,13 @@
   <data name="ConditionPower" xml:space="preserve"><value>power</value><comment>Name of a backup condition, used after Waiting for. Lower case: Waiting for power.</comment></data>
   <data name="ConditionUnmeteredConnection" xml:space="preserve"><value>an unmetered connection</value><comment>Name of a backup condition, used after Waiting for, as in Waiting for an unmetered connection.</comment></data>
   <data name="ConditionWaitingFor" xml:space="preserve"><value>Waiting for {0}</value><comment>Shown instead of the next backup time while a scheduled backup waits. {0} is a list of conditions, such as power and Ethernet.</comment></data>
+  <data name="DestinationBackedUp" xml:space="preserve"><value>Backed up {0}</value><comment>{0} is a relative time, such as 5 minutes ago.</comment></data>
+  <data name="DestinationBackedUpWithWarnings" xml:space="preserve"><value>Backed up {0}, with warnings</value><comment>{0} is a relative time, such as 5 minutes ago.</comment></data>
+  <data name="DestinationCancelled" xml:space="preserve"><value>Cancelled {0}</value><comment>{0} is a relative time, such as 5 minutes ago.</comment></data>
+  <data name="DestinationFailed" xml:space="preserve"><value>Failed {0}</value><comment>{0} is a relative time, such as 5 minutes ago.</comment></data>
+  <data name="DestinationLabelled" xml:space="preserve"><value>{0}: {1}</value><comment>{0} is where backups go, such as FUTO Backups or Your own S3 storage. {1} is a message about it.</comment></data>
+  <data name="DestinationNotBackedUp" xml:space="preserve"><value>Not backed up yet</value></data>
+  <data name="DestinationThen" xml:space="preserve"><value>Then: {0}</value><comment>Shown while a backup runs, naming the place that backs up after the current one. {0} is where backups go, such as FUTO Backups or Your own S3 storage.</comment></data>
   <data name="DiskSnapshotHelperMissing" xml:space="preserve"><value>The disk snapshot helper isn't installed, so FUTO Backups reads folders as they are.</value><comment>Linux</comment></data>
   <data name="DiskSnapshotHelperOutdated" xml:space="preserve"><value>The disk snapshot helper is out of date, so FUTO Backups reads folders as they are. Update FUTO Backups to fix it.</value><comment>Linux</comment></data>
   <data name="DiskSnapshotUnsupported" xml:space="preserve"><value>This computer's kernel is too old for disk snapshots, so FUTO Backups reads folders as they are.</value><comment>Linux</comment></data>
@@ -77,6 +86,7 @@
   <data name="ErrorAlreadyHasRecoveryKey" xml:space="preserve"><value>This PC already has a recovery key.</value></data>
   <data name="ErrorBackupRunning" xml:space="preserve"><value>A backup is running. Wait for it to finish, then try again.</value></data>
   <data name="ErrorBackupToolProblem" xml:space="preserve"><value>FUTO Backups ran into a problem. Try again, or contact FUTO support if it keeps happening. Details: {0}</value><comment>Error when the bundled backup tool failed for an unrecognised reason. {0} is the technical detail.</comment></data>
+  <data name="ErrorBackupUsesOtherKey" xml:space="preserve"><value>That backup uses a different recovery key than this PC&apos;s other backup. Choose another backup, or start a new one.</value></data>
   <data name="ErrorBusy" xml:space="preserve"><value>Another backup or restore is running. Wait for it to finish, then try again.</value></data>
   <data name="ErrorCacheFolderUnusable" xml:space="preserve"><value>FUTO Backups could not create its cache folder, {0}. Check that your user account owns it and the folder it is in, then quit FUTO Backups and open it again.</value><comment>Linux</comment></data>
   <data name="ErrorConfigFileEmpty" xml:space="preserve"><value>The configuration file is empty.</value><comment>Shown when the settings file exists but has no content.</comment></data>
@@ -124,6 +134,7 @@
   <data name="ErrorMissingHelper" xml:space="preserve"><value>A part of FUTO Backups is missing. Reinstall FUTO Backups to fix it.</value></data>
   <data name="ErrorMissingHelperNamed" xml:space="preserve"><value>{0} is missing from FUTO Backups. Reinstall FUTO Backups to fix it.</value><comment>Start-up error. {0} is the file name of a program that comes with FUTO Backups, such as restic.exe.</comment></data>
   <data name="ErrorMissingKey" xml:space="preserve"><value>This PC's recovery key is missing. Enter it to keep backing up.</value></data>
+  <data name="ErrorMissingStorageKey" xml:space="preserve"><value>The secret access key for your storage is missing. Enter it again in Settings.</value></data>
   <data name="ErrorNoFolders" xml:space="preserve"><value>No folders are selected. Choose a folder to back up.</value></data>
   <data name="ErrorNoFoldersSelected" xml:space="preserve"><value>No folders selected</value><comment>Short reason shown when a backup cannot start because no folders are chosen.</comment></data>
   <data name="ErrorNoRepository" xml:space="preserve"><value>This PC has no backup yet. Finish setting up FUTO Backups.</value></data>
@@ -174,6 +185,7 @@
   <data name="FlowChooseOtherFolders" xml:space="preserve"><value>Choose Other Folders</value><comment>Accessible name of the button that opens a folder picker. Verb.</comment></data>
   <data name="FlowConfirmKeySubtitle" xml:space="preserve"><value>To make sure that your copy is correct, enter the key exactly as you saved it. Spaces and capital letters do not matter.</value></data>
   <data name="FlowConfirmKeyTitle" xml:space="preserve"><value>Confirm your recovery key</value><comment>Heading of the step where the user types the recovery key again.</comment></data>
+  <data name="FlowContinueExistingS3Subtitle" xml:space="preserve"><value>Choose the backup in your own S3 storage to continue.</value></data>
   <data name="FlowContinueExistingSubtitle" xml:space="preserve"><value>Choose the backup for this PC to continue.</value></data>
   <data name="FlowContinueExistingTitle" xml:space="preserve"><value>Continue an existing backup</value><comment>Heading of the step where the user chooses an existing backup of this PC to continue.</comment></data>
   <data name="FlowContinueThisBackup" xml:space="preserve"><value>Continue This Backup</value><comment>Button that continues the backup the user chose. Verb.</comment></data>
@@ -186,6 +198,8 @@
   <data name="FlowEnterKeyError" xml:space="preserve"><value>Enter your recovery key. A recovery key has 64 characters (0–9 and A–F).</value></data>
   <data name="FlowEnterKeySavedFor" xml:space="preserve"><value>Enter the recovery key you saved for {0}.</value><comment>{0} is the name of a backup, usually the name of a PC.</comment></data>
   <data name="FlowEnterYourKey" xml:space="preserve"><value>Enter your recovery key</value><comment>Heading of the step where the user types a recovery key. Verb phrase.</comment></data>
+  <data name="FlowEnterEarlierKeyTitle" xml:space="preserve"><value>Enter the recovery key for this backup</value><comment>Heading of the step that asks for the recovery key a backup still uses after the user changed their key. Verb phrase.</comment></data>
+  <data name="FlowEnterEarlierKeySubtitle" xml:space="preserve"><value>This backup still uses the recovery key you had before you changed it.</value><comment>Shown under the heading that asks for the recovery key a backup still uses.</comment></data>
   <data name="FlowEnteredKeyChecking" xml:space="preserve"><value>Checking the key you entered</value><comment>Shown under a backup in the list of backups to reconnect to, after the user typed a recovery key for another backup.</comment></data>
   <data name="FlowEnteredKeyDoesNotOpen" xml:space="preserve"><value>The key you entered does not open this backup</value><comment>Shown under a backup in the list of backups to reconnect to, after the user typed a recovery key for another backup.</comment></data>
   <data name="FlowEnteredKeyOpens" xml:space="preserve"><value>The key you entered opens this backup</value><comment>Shown under a backup in the list of backups to reconnect to, after the user typed a recovery key for another backup.</comment></data>
@@ -377,6 +391,10 @@
   <data name="NotificationServerProblem" xml:space="preserve"><value>The backup stopped because of a problem with {0}.</value><comment>First sentence of a notification when a scheduled backup failed because the server returned an error or an answer FUTO Backups could not read. {0} is the server name, such as FUTO Cloud. A sentence about when it will try again may follow.</comment></data>
   <data name="NotificationSignedOut" xml:space="preserve"><value>FUTO Backups signed you out. To keep backing up this PC, sign in again.</value></data>
   <data name="NotificationStopped" xml:space="preserve"><value>The backup stopped because of an error.</value><comment>First sentence of a Windows notification. A sentence about when it will try again may follow.</comment></data>
+  <data name="OfferFutoBody" xml:space="preserve"><value>Keep a second copy on FUTO Cloud. Both backups use the same recovery key.</value></data>
+  <data name="OfferLater" xml:space="preserve"><value>You can add it later in Settings.</value></data>
+  <data name="OfferOtherTitle" xml:space="preserve"><value>Also back up to {0}?</value><comment>{0} is the storage, such as FUTO Backups or your own S3 storage. Question.</comment></data>
+  <data name="OfferS3Body" xml:space="preserve"><value>Keep a second copy in any S3-compatible bucket. Both backups use the same recovery key.</value></data>
   <data name="OverviewAddFolders" xml:space="preserve"><value>Add Folders</value><comment>Accessible name of the button that opens the list of folders. Verb.</comment></data>
   <data name="OverviewCancelBackup" xml:space="preserve"><value>Cancel Backup</value><comment>Button in a confirmation dialog and tray menu item that stops the running backup. Verb.</comment></data>
   <data name="OverviewCancelBackupBody" xml:space="preserve"><value>FUTO Backups stops safely. No snapshot is made, but what was uploaded is kept and the next backup continues from it.</value></data>
@@ -524,6 +542,40 @@
   <data name="RunRestoreFailed" xml:space="preserve"><value>Restore failed</value><comment>Title of a failed restore in the activity list.</comment></data>
   <data name="RunRestoreStoppedEarly" xml:space="preserve"><value>Restore stopped early</value><comment>Title of a restore that stopped before it finished, in the activity list.</comment></data>
   <data name="RunSeconds" xml:space="preserve"><value>{0} s</value><comment>Duration of a run. {0} is seconds. s is an abbreviation.</comment></data>
+  <data name="S3AccessDenied" xml:space="preserve"><value>The storage did not accept the access key. Check the access key ID and secret access key.</value><comment>Error when the S3 storage rejects the keys the user entered.</comment></data>
+  <data name="S3AccessKeyId" xml:space="preserve"><value>Access key ID</value><comment>Label of the field for the S3 access key ID. Keep "access key ID" as the S3 term.</comment></data>
+  <data name="S3AccessKeyRequired" xml:space="preserve"><value>Enter an access key ID.</value></data>
+  <data name="S3Bucket" xml:space="preserve"><value>Bucket</value><comment>Label of the field for the S3 bucket name. Noun, the S3 term.</comment></data>
+  <data name="S3BucketNotFound" xml:space="preserve"><value>The bucket does not exist. Check the bucket name.</value></data>
+  <data name="S3BucketRequired" xml:space="preserve"><value>Enter a bucket name.</value></data>
+  <data name="S3CertificateUnverified" xml:space="preserve"><value>The storage&apos;s certificate could not be verified. If it is self-signed, turn on Don&apos;t verify the certificate.</value><comment>Error when the S3 storage&apos;s certificate fails verification. "Don&apos;t verify the certificate" is the label of the setting that turns verification off; translate it the same way.</comment></data>
+  <data name="S3Change" xml:space="preserve"><value>Change</value><comment>Button in Settings that opens the S3 storage settings to edit them. Verb.</comment></data>
+  <data name="S3ChangeSettings" xml:space="preserve"><value>Change S3 Settings</value><comment>Link under a setup error that reopens the S3 storage settings. Verb.</comment></data>
+  <data name="S3ChooseAnotherStorage" xml:space="preserve"><value>Choose Another Storage</value><comment>Link under a setup error for the user&apos;s own S3 storage that drops those settings and goes back to choosing where to back up. Verb.</comment></data>
+  <data name="S3Check" xml:space="preserve"><value>Check</value><comment>Button that checks the S3 settings and saves them when they work. Verb.</comment></data>
+  <data name="S3Checking" xml:space="preserve"><value>Checking</value><comment>Shown next to a progress ring while FUTO Backups checks the S3 settings.</comment></data>
+  <data name="S3Endpoint" xml:space="preserve"><value>Endpoint</value><comment>Label of the field for the address of the S3 service. Noun.</comment></data>
+  <data name="S3EndpointInvalid" xml:space="preserve"><value>Enter the endpoint as a web address, such as https://s3.example.com.</value><comment>Keep the example address unchanged.</comment></data>
+  <data name="S3EndpointPlaceholder" xml:space="preserve"><value>https://s3.example.com</value><comment>Example address shown in the empty endpoint field. Keep it unchanged.</comment></data>
+  <data name="S3EndpointUnencrypted" xml:space="preserve"><value>This address is not encrypted. Your backups stay encrypted, but anyone on the network can see and block the traffic.</value><comment>Warning under the endpoint field while the address starts with http://.</comment></data>
+  <data name="S3Folder" xml:space="preserve"><value>Folder</value><comment>Label of the optional field for the folder inside the bucket where backups go. Noun.</comment></data>
+  <data name="S3FolderControlCharacter" xml:space="preserve"><value>The folder cannot contain control characters.</value></data>
+  <data name="S3FolderDotSegment" xml:space="preserve"><value>The folder cannot contain . or .. as a part of its path.</value></data>
+  <data name="S3InsecureTls" xml:space="preserve"><value>Don&apos;t verify the certificate</value><comment>Label of the setting that accepts any certificate from the S3 storage.</comment></data>
+  <data name="S3InsecureTlsCaption" xml:space="preserve"><value>Only for storage with a self-signed certificate. Anyone on the network could intercept the connection.</value><comment>Shown under the Don&apos;t verify the certificate setting.</comment></data>
+  <data name="S3Intro" xml:space="preserve"><value>Back up to any S3-compatible bucket, such as Backblaze B2, Cloudflare R2 or MinIO.</value><comment>Keep the product names unchanged.</comment></data>
+  <data name="S3InvalidResponse" xml:space="preserve"><value>FUTO Backups could not read the response from the storage.</value></data>
+  <data name="S3NotDeleted" xml:space="preserve"><value>The storage did not delete {0} ({1}).</value><comment>{0} is the name of a file in the bucket. {1} is the error code the storage returned.</comment></data>
+  <data name="S3Optional" xml:space="preserve"><value>Optional</value><comment>Placeholder of the S3 fields the user may leave empty.</comment></data>
+  <data name="S3Reachable" xml:space="preserve"><value>FUTO Backups can reach this bucket.</value><comment>Shown after the S3 settings were checked successfully.</comment></data>
+  <data name="S3Region" xml:space="preserve"><value>Region</value><comment>Label of the field for the S3 region. Noun.</comment></data>
+  <data name="S3ReturnedError" xml:space="preserve"><value>The storage returned an error (HTTP {0}).</value><comment>{0} is the HTTP status code, a number such as 400.</comment></data>
+  <data name="S3ReturnedErrorTryLater" xml:space="preserve"><value>The storage returned an error (HTTP {0}). Try again later.</value><comment>{0} is the HTTP status code, a number such as 503.</comment></data>
+  <data name="S3SecretAccessKey" xml:space="preserve"><value>Secret access key</value><comment>Label of the field for the S3 secret access key.</comment></data>
+  <data name="S3SecretRequired" xml:space="preserve"><value>Enter a secret access key.</value></data>
+  <data name="S3SecretUnchanged" xml:space="preserve"><value>Unchanged</value><comment>Placeholder of the secret access key field when a key is already saved. Leaving it empty keeps that key.</comment></data>
+  <data name="S3UseOwn" xml:space="preserve"><value>Use Your Own S3 Storage</value><comment>Button and link that open the S3 storage settings. Verb.</comment></data>
+  <data name="S3WrongRegion" xml:space="preserve"><value>The bucket is in a different region. Check the region.</value></data>
   <data name="ScheduleCronInvalid" xml:space="preserve"><value>Enter a valid cron expression, for example 0 3 * * *</value><comment>Error under the cron field. Keep the example 0 3 * * * as it is.</comment></data>
   <data name="ScheduleCronLabel" xml:space="preserve"><value>Cron expression</value><comment>Label of the field for a cron expression. Keep the word cron.</comment></data>
   <data name="ScheduleCronNeverRuns" xml:space="preserve"><value>This schedule never runs.</value><comment>Message under the cron field when the expression has no future times, such as 30 February.</comment></data>
@@ -548,7 +600,16 @@
   <data name="SettingsBackupName" xml:space="preserve"><value>Backup name</value><comment>Setting title. The name of this PC's backup.</comment></data>
   <data name="SettingsBackupNameHint" xml:space="preserve"><value>Shown on the FUTO Backups dashboard.</value><comment>Description under Backup name.</comment></data>
   <data name="SettingsBackupNameRequired" xml:space="preserve"><value>Enter a backup name.</value><comment>Error when the backup name is empty.</comment></data>
+  <data name="SettingsBackupOrder" xml:space="preserve"><value>Back up</value><comment>Setting title. Whether this PC backs up to each place one after another or to both at the same time.</comment></data>
+  <data name="SettingsBackupOrderFutoFirst" xml:space="preserve"><value>FUTO Backups first, then your own S3 storage</value><comment>Choice in the Back up setting.</comment></data>
+  <data name="SettingsBackupOrderHint" xml:space="preserve"><value>One after another uses your full upload speed for each.</value><comment>Caption under the Back up setting.</comment></data>
+  <data name="SettingsBackupOrderS3First" xml:space="preserve"><value>Your own S3 storage first, then FUTO Backups</value><comment>Choice in the Back up setting.</comment></data>
+  <data name="SettingsBackupOrderTogether" xml:space="preserve"><value>Both at the same time</value><comment>Choice in the Back up setting.</comment></data>
   <data name="SettingsBandwidth" xml:space="preserve"><value>Bandwidth</value><comment>Section heading.</comment></data>
+  <data name="SettingsBandwidthBoth" xml:space="preserve"><value>Each place gets half of the limit while both back up. Changes to your own S3 storage apply from the next backup.</value></data>
+  <data name="SettingsBandwidthNextBackup" xml:space="preserve"><value>Changes apply from the next backup.</value><comment>Note under the upload limit when backups go to the user&apos;s own S3 storage.</comment></data>
+  <data name="SettingsBandwidthOneAfterAnother" xml:space="preserve"><value>Changes to your own S3 storage apply from the next backup.</value><comment>Note under the upload limit when this PC backs up to both places one after another.</comment></data>
+  <data name="SettingsBandwidthS3AtStart" xml:space="preserve"><value>Your own S3 storage uses the limit in effect when its backup starts.</value><comment>Note under the quiet hours when backups go to the user&apos;s own S3 storage, which cannot change its upload limit while a backup runs.</comment></data>
   <data name="SettingsChangeKeyButton" xml:space="preserve"><value>Change Key</value><comment>Button in a dialog that changes the recovery key. Verb.</comment></data>
   <data name="SettingsChangeKeyChangedComplete" xml:space="preserve"><value>This PC's backup now uses your new key. The old key no longer opens it.</value></data>
   <data name="SettingsChangeKeyChangedPending" xml:space="preserve"><value>This PC's backup now uses your new key. The old key will stop working after the next backup.</value></data>
@@ -564,6 +625,9 @@
   <data name="SettingsChangeKeyNoHelper" xml:space="preserve"><value>Install futo-backups-helper to change the recovery key. FUTO Backups asks for your password through a polkit authentication agent.</value><comment>Linux</comment></data>
   <data name="SettingsChangeKeyNoReencrypt" xml:space="preserve"><value>FUTO Backups does not re-encrypt your backup. Anyone who already opened it with the old key can still read it.</value></data>
   <data name="SettingsChangeKeyOnlyThisPc" xml:space="preserve"><value>Only this PC's backup changes. Other PCs and the FUTO Backups standalone app keep the key they use now.</value></data>
+  <data name="SettingsChangeKeySignInFirst" xml:space="preserve"><value>Sign in to FUTO Backups to change the recovery key. Your backup there uses it too.</value><comment>Shown under the disabled Change Recovery Key button while signed out of FUTO Backups but still backing up to the user's own S3 storage.</comment></data>
+  <data name="SettingsChangeKeyKeepsCurrentKeyOne" xml:space="preserve"><value>This backup keeps your current recovery key: {0}. Keep your current key to restore it.</value><comment>Shown before changing the recovery key. {0} is the name of a backup the change leaves on the current key, such as s3.example.com/bucket/folder or futo.cloud.</comment></data>
+  <data name="SettingsChangeKeyKeepsCurrentKeyMany" xml:space="preserve"><value>These backups keep your current recovery key: {0}. Keep your current key to restore them.</value><comment>Shown before changing the recovery key. {0} is a comma-separated list of backups the change leaves on the current key.</comment></data>
   <data name="SettingsChangeKeySaveSubtitle" xml:space="preserve"><value>You need it to restore this PC's backup. If you lose it, FUTO cannot recover it.</value></data>
   <data name="SettingsChangeKeySaveTitle" xml:space="preserve"><value>Save your new recovery key</value></data>
   <data name="SettingsChangeKeySavedCheck" xml:space="preserve"><value>I saved my new recovery key somewhere safe.</value></data>
@@ -579,20 +643,36 @@
   <data name="SettingsDeleteBackupConfirmBody" xml:space="preserve"><value>Sign in again, then click Permanently Delete. This window updates after FUTO Cloud deletes the backup.</value></data>
   <data name="SettingsDeleteBackupConfirmTitle" xml:space="preserve"><value>Confirm the deletion in your browser</value></data>
   <data name="SettingsDeleteBackupDeleteThem" xml:space="preserve"><value>Delete them from the FUTO Backups website, or clear this PC's local data now and leave them listed.</value></data>
+  <data name="SettingsDeleteBackupDeleteThemRetains" xml:space="preserve"><value>Delete them from the FUTO Backups website, or finish now and leave them listed. FUTO Backups signs out and keeps this PC's settings and recovery key for your other backup.</value></data>
   <data name="SettingsDeleteBackupDeletedTitle" xml:space="preserve"><value>Backup deleted</value><comment>Title of the dialog shown after the backup was deleted.</comment></data>
+  <data name="SettingsDeleteBackupDeleting" xml:space="preserve"><value>Deleting the backup</value><comment>Shown next to a progress ring while the backup is deleted from the user&apos;s S3 storage.</comment></data>
   <data name="SettingsDeleteBackupDialogTitle" xml:space="preserve"><value>Delete this PC's backup?</value><comment>Title of a confirmation dialog. Question.</comment></data>
   <data name="SettingsDeleteBackupExplain" xml:space="preserve"><value>FUTO Cloud will permanently delete the backup that {0} uses, and all its history. You cannot undo this. The backups of your other PCs do not change. Then FUTO Backups removes this PC from your account and clears its settings, sign-in, recovery key and cache.</value><comment>{0} is the host name of the server, such as backups.futo.org.</comment></data>
+  <data name="SettingsDeleteBackupExplainKeeps" xml:space="preserve"><value>FUTO Cloud will permanently delete the backup that {0} uses, and all its history. You cannot undo this. The backups of your other PCs do not change. Then FUTO Backups removes this PC from your account and signs out. Backups to your own S3 storage continue.</value><comment>{0} is the name of this PC.</comment></data>
+  <data name="SettingsDeleteBackupExplainRetains" xml:space="preserve"><value>FUTO Cloud will permanently delete the backup that {0} uses, and all its history. You cannot undo this. The backups of your other PCs do not change. Then FUTO Backups removes this PC from your account and signs out. The recovery key stays on this PC for your other backup.</value><comment>{0} is the host name of the server, such as backups.futo.org.</comment></data>
+  <data name="SettingsDeleteBackupExplainStorage" xml:space="preserve"><value>FUTO Backups will permanently delete the backup that {0} uses from {1}, and all its history. You cannot undo this. Then FUTO Backups clears this PC&apos;s settings, recovery key and cache.</value><comment>{0} is the name of this PC. {1} is the host name of the storage, such as s3.example.com.</comment></data>
+  <data name="SettingsDeleteBackupExplainStorageKeeps" xml:space="preserve"><value>FUTO Backups will permanently delete the backup that {0} uses from {1}, and all its history. You cannot undo this. Then FUTO Backups stops backing up to your storage. Backups to FUTO Backups continue.</value><comment>{0} is the name of this PC. {1} is the host name of the storage, such as s3.example.com.</comment></data>
+  <data name="SettingsDeleteBackupExplainStorageRetains" xml:space="preserve"><value>FUTO Backups will permanently delete the backup that {0} uses from {1}, and all its history. You cannot undo this. Then FUTO Backups stops backing up to your storage. The recovery key stays on this PC for your other backup.</value><comment>{0} is the name of this PC. {1} is the host name of the storage, such as s3.example.com.</comment></data>
   <data name="SettingsDeleteBackupFailedTitle" xml:space="preserve"><value>Could not delete the backup</value></data>
+  <data name="SettingsDeleteBackupFinishWithoutRemoving" xml:space="preserve"><value>Finish Without Removing This PC</value><comment>Button that signs out and keeps this PC&apos;s settings and recovery key for its other backup, without removing the PC from the account. Verb.</comment></data>
   <data name="SettingsDeleteBackupHint" xml:space="preserve"><value>Permanently delete this PC's backup and its history from FUTO Cloud, and remove this PC from your account.</value></data>
+  <data name="SettingsDeleteBackupHintFutoKeeps" xml:space="preserve"><value>Permanently delete it and its history, and remove this PC from your account. Backups to your own S3 storage continue.</value></data>
+  <data name="SettingsDeleteBackupHintStorage" xml:space="preserve"><value>Permanently delete this PC&apos;s backup and its history from your storage.</value></data>
+  <data name="SettingsDeleteBackupHintStorageKeeps" xml:space="preserve"><value>Permanently delete it and its history. Backups to FUTO Backups continue.</value></data>
   <data name="SettingsDeleteBackupNotOpened" xml:space="preserve"><value>The deletion page didn't open. Check your default browser, then click Open Browser Again, or copy this link into a browser:</value><comment>Linux</comment></data>
   <data name="SettingsDeleteBackupOpenAgain" xml:space="preserve"><value>Open Browser Again</value><comment>Button that opens the web browser again. Verb.</comment></data>
   <data name="SettingsDeleteBackupOpeningBrowser" xml:space="preserve"><value>Opening your browser</value><comment>Shown next to a progress ring.</comment></data>
   <data name="SettingsDeleteBackupOtherBackups" xml:space="preserve"><value>FUTO Cloud deleted this PC's backup. This PC is still linked to other backups, so FUTO Backups did not remove it from your account:</value></data>
   <data name="SettingsDeleteBackupRemovingPc" xml:space="preserve"><value>Removing this PC from your account</value></data>
   <data name="SettingsDeleteBackupSignInOrClear" xml:space="preserve"><value>FUTO Cloud deleted this computer's backup. You can clear its local data now, or close this window and sign in to try removing this computer from your account again.</value><comment>Linux</comment></data>
+  <data name="SettingsDeleteBackupSignInOrFinish" xml:space="preserve"><value>FUTO Cloud deleted this computer's backup. You can finish now, or close this window and sign in to try removing this computer from your account again. Finishing signs out and keeps this computer's settings and recovery key for your other backup.</value><comment>Linux</comment></data>
   <data name="SettingsDeleteBackupStillLinked" xml:space="preserve"><value>FUTO Cloud deleted this PC's backup, but FUTO Backups could not remove this PC from your account. Try again, or clear this PC's local data anyway. This PC then stays listed in your account.</value></data>
+  <data name="SettingsDeleteBackupStillLinkedRetains" xml:space="preserve"><value>FUTO Cloud deleted this PC's backup, but FUTO Backups could not remove this PC from your account. Try again, or finish without removing it. FUTO Backups then signs out and keeps this PC's settings and recovery key for your other backup. This PC stays listed in your account.</value></data>
   <data name="SettingsDeleteBackupTitle" xml:space="preserve"><value>Delete this PC's backup</value><comment>Title of a row in Settings. Verb phrase.</comment></data>
+  <data name="SettingsDeleteBackupTitleFuto" xml:space="preserve"><value>Delete this PC&apos;s backup on FUTO Cloud</value><comment>Title of a row in Settings when the PC backs up to two places. Verb phrase.</comment></data>
+  <data name="SettingsDeleteBackupTitleStorage" xml:space="preserve"><value>Delete this PC&apos;s backup in your storage</value><comment>Title of a row in Settings when the PC backs up to two places. Verb phrase.</comment></data>
   <data name="SettingsDeleteBackupUnderstood" xml:space="preserve"><value>I understand that FUTO Cloud will permanently delete this PC's backup history.</value></data>
+  <data name="SettingsDeleteBackupUnderstoodStorage" xml:space="preserve"><value>I understand that FUTO Backups will permanently delete this PC&apos;s backup history.</value></data>
   <data name="SettingsDeleteMoreBody" xml:space="preserve"><value>“{0}” can delete snapshots that your current setting keeps. It applies to backups that start after this change. You cannot recover deleted snapshots.</value><comment>{0} is a summary of the new retention rule, such as Keep all snapshots within 60 days.</comment></data>
   <data name="SettingsDeleteMoreTitle" xml:space="preserve"><value>Delete more old snapshots?</value><comment>Title of a confirmation dialog. Question. A snapshot is one saved version of a backup.</comment></data>
   <data name="SettingsDeleteOldSnapshots" xml:space="preserve"><value>Delete old snapshots</value><comment>Title of a row in Settings. Verb phrase.</comment></data>
@@ -664,7 +744,9 @@
   <data name="SettingsServerUrlPlaceholder" xml:space="preserve"><value>https://…/.well-known/yucca.json</value><comment>Example address shown in the empty box. Keep it unchanged.</comment></data>
   <data name="SettingsSignedIn" xml:space="preserve"><value>Signed in</value><comment>Shown instead of the account email when the email is not known. Status.</comment></data>
   <data name="SettingsSimultaneousUploads" xml:space="preserve"><value>Simultaneous uploads</value><comment>Title of a Settings row.</comment></data>
+  <data name="SettingsSimultaneousUploadsBothHint" xml:space="preserve"><value>Connections to each place at once. Automatic follows FUTO Cloud&apos;s recommendation.</value></data>
   <data name="SettingsSimultaneousUploadsHint" xml:space="preserve"><value>Connections to FUTO Cloud at once. Automatic follows the server's recommendation.</value></data>
+  <data name="SettingsSimultaneousUploadsStorageHint" xml:space="preserve"><value>Connections to your storage at once.</value><comment>Description of the Simultaneous uploads row when backups go to the user&apos;s own S3 storage.</comment></data>
   <data name="SettingsSnapshots" xml:space="preserve"><value>Snapshots</value><comment>Section heading. Snapshots are saved versions of the backup.</comment></data>
   <data name="SettingsStorage" xml:space="preserve"><value>Storage</value><comment>Title of the Settings row that shows where the backup is stored. Noun.</comment></data>
   <data name="SettingsStoredOn" xml:space="preserve"><value>Stored on {0}</value><comment>{0} is the server name, such as FUTO Cloud.</comment></data>
@@ -688,7 +770,11 @@
   <data name="SettingsUnlinkConfirm" xml:space="preserve"><value>I have my recovery key. Without it, I cannot restore this PC's backup.</value></data>
   <data name="SettingsUnlinkDialogTitle" xml:space="preserve"><value>Unlink this PC?</value><comment>Title of a confirmation dialog. Question.</comment></data>
   <data name="SettingsUnlinkExplain" xml:space="preserve"><value>This removes FUTO Backups' settings, sign-in, recovery key and cache from this PC. Your backup stays on FUTO Cloud and this PC stays listed in your account. To continue it later, sign in and enter your recovery key.</value></data>
+  <data name="SettingsUnlinkExplainBoth" xml:space="preserve"><value>This removes FUTO Backups&apos; settings, sign-in, recovery key and cache from this PC. Your backups stay on FUTO Cloud and in your storage, and this PC stays listed in your account. To continue them later, sign in, enter your storage settings and your recovery key.</value></data>
+  <data name="SettingsUnlinkExplainStorage" xml:space="preserve"><value>This removes FUTO Backups&apos; settings, recovery key and cache from this PC. Your backup stays in your storage. To continue it later, enter your storage settings and your recovery key.</value></data>
   <data name="SettingsUnlinkHint" xml:space="preserve"><value>Remove FUTO Backups' settings, sign-in and recovery key from this PC. Its backup stays on FUTO Cloud and this PC stays listed in your account.</value></data>
+  <data name="SettingsUnlinkHintBoth" xml:space="preserve"><value>Remove FUTO Backups&apos; settings, sign-in and recovery key from this PC. Its backups stay on FUTO Cloud and in your storage, and this PC stays listed in your account.</value></data>
+  <data name="SettingsUnlinkHintStorage" xml:space="preserve"><value>Remove FUTO Backups&apos; settings and recovery key from this PC. Its backup stays in your storage.</value></data>
   <data name="SettingsUnlinkTitle" xml:space="preserve"><value>Unlink this PC</value><comment>Title of a row in Settings. Verb phrase.</comment></data>
   <data name="SettingsUnlinking" xml:space="preserve"><value>Unlinking this PC</value><comment>Shown next to a progress ring.</comment></data>
   <data name="SettingsUpdateReady" xml:space="preserve"><value>Version {0} is ready. It installs the next time FUTO Backups starts.</value><comment>{0} is the version number of the downloaded update, such as 1.26.0.</comment></data>
@@ -708,9 +794,14 @@
   <data name="SettingsWriteOnce" xml:space="preserve"><value>Write-once backup</value><comment>Setting title. A write-once backup can never have its snapshots removed.</comment></data>
   <data name="SettingsWriteOnceConfirmBody" xml:space="preserve"><value>Once written, backups can't be removed, not even by you. Old snapshots are kept for ever, so storage keeps growing. Turning this off later needs confirmation in your browser.</value><comment>Body of the dialog before turning on write-once.</comment></data>
   <data name="SettingsWriteOnceConfirmTitle" xml:space="preserve"><value>Turn on write-once?</value><comment>Title of the dialog before turning on write-once.</comment></data>
+  <data name="SettingsWriteOnceConfirmTitleFuto" xml:space="preserve"><value>Turn on write-once on FUTO Cloud?</value><comment>Title of the dialog before turning on write-once while the user&apos;s own S3 storage is also on.</comment></data>
+  <data name="SettingsWriteOnceConfirmBodyFuto" xml:space="preserve"><value>Once written, backups on FUTO Cloud can&apos;t be removed, not even by you. Old snapshots there are kept for ever, so storage keeps growing. Your own S3 storage still removes old snapshots as set. Turning this off later needs confirmation in your browser.</value><comment>Body of the dialog before turning on write-once while the user&apos;s own S3 storage is also on.</comment></data>
   <data name="SettingsWriteOnceHint" xml:space="preserve"><value>Once written, backups can't be removed. Turning this off needs confirmation in your browser.</value><comment>Description under Write-once backup.</comment></data>
+  <data name="SettingsWriteOnceFuto" xml:space="preserve"><value>Write-once backup on FUTO Cloud</value><comment>Setting title while the user&apos;s own S3 storage is also on. A write-once backup can never have its snapshots removed.</comment></data>
+  <data name="SettingsWriteOnceFutoHint" xml:space="preserve"><value>Snapshots on FUTO Cloud can never be deleted. Your own S3 storage still removes old snapshots as set below.</value><comment>Description under Write-once backup on FUTO Cloud.</comment></data>
   <data name="SettingsWriteOnceTurnOn" xml:space="preserve"><value>Turn On</value><comment>Button in the write-once dialog. Verb.</comment></data>
   <data name="SettingsWriteOnceWaiting" xml:space="preserve"><value>Confirm in your browser to turn off write-once.</value><comment>Shown after the browser opens to confirm turning off write-once.</comment></data>
+  <data name="SnapshotsSource" xml:space="preserve"><value>Backups in</value><comment>Label of the picker that chooses which storage to browse and restore from.</comment></data>
   <data name="SettingsWriteOnceNotOpened" xml:space="preserve"><value>The approval page didn't open, so write-once is still on. Check your default browser, then try again.</value><comment>Linux</comment></data>
   <data name="StartupCrashHint" xml:space="preserve"><value>FUTO Backups stopped before it could open. Try opening it again. If this keeps happening, copy the details below and send them to FUTO support.</value><comment>Linux</comment></data>
   <data name="StartupReportFailed" xml:space="preserve"><value>The report could not be sent. Check your connection and try again.</value><comment>Shown on the start-up error bar when sending the report failed.</comment></data>
@@ -727,6 +818,7 @@
   <data name="StatusBackupInterruptedSubtitle" xml:space="preserve"><value>The backup stopped {0} because FUTO Backups closed or this PC shut down. The next backup continues from what was uploaded.</value><comment>{0} is when the backup stopped, written to fit in a sentence, such as today at 14:30.</comment></data>
   <data name="StatusBackupMissing" xml:space="preserve"><value>This PC's backup is missing</value></data>
   <data name="StatusBackupMissingSubtitle" xml:space="preserve"><value>Start a new backup to keep this PC protected.</value></data>
+  <data name="StatusBackupToFailed" xml:space="preserve"><value>Backup to {0} failed</value><comment>{0} is the storage, such as FUTO Backups or your own S3 storage.</comment></data>
   <data name="StatusBringingFilesBack" xml:space="preserve"><value>Bringing your files back</value><comment>Subtitle while a restore is starting.</comment></data>
   <data name="StatusCancelled" xml:space="preserve"><value>Cancelled</value><comment>Option in the activity filter, and status of a cancelled run.</comment></data>
   <data name="StatusCancelling" xml:space="preserve"><value>Cancelling</value><comment>Title while a cancel is in progress.</comment></data>
@@ -797,6 +889,20 @@
   <data name="StatusUploadLimitedTo" xml:space="preserve"><value>limited to {0}</value><comment>Lower case, shown after the average speed. {0} is an upload speed limit such as 5 Mbit/s.</comment></data>
   <data name="StatusUploadSummary" xml:space="preserve"><value>{0} now, average {1}, peak {2}</value><comment>Description of the upload speed graph for screen readers. {0} is the current speed, {1} the average and {2} the highest speed.</comment></data>
   <data name="StatusUploadingLastChanges" xml:space="preserve"><value>Uploading the last changes</value><comment>Subtitle while a backup is finishing.</comment></data>
+  <data name="StorageBackUpHere" xml:space="preserve"><value>Back Up Here</value><comment>Button that turns backing up to FUTO Backups back on. Verb.</comment></data>
+  <data name="StorageEachKeepsOwn" xml:space="preserve"><value>Each place keeps its own backup. Stopping does not delete anything.</value></data>
+  <data name="StorageS3" xml:space="preserve"><value>Your own S3 storage</value><comment>Choice that backs up to an S3-compatible bucket the user owns. Keep S3.</comment></data>
+  <data name="StorageS3Hint" xml:space="preserve"><value>Back up to any S3-compatible bucket.</value><comment>Shown in the storage row in Settings before S3 storage is set up.</comment></data>
+  <data name="StorageS3InSentence" xml:space="preserve"><value>your own S3 storage</value><comment>The user&apos;s own S3-compatible storage, used inside a sentence.</comment></data>
+  <data name="StorageSettingUp" xml:space="preserve"><value>Setting up</value><comment>Shown next to a progress ring while a storage is set up.</comment></data>
+  <data name="StorageSetUp" xml:space="preserve"><value>Set Up</value><comment>Button that sets up backing up to this storage. Verb.</comment></data>
+  <data name="StorageSignedInOff" xml:space="preserve"><value>Signed in as {0}. Not backing up here.</value><comment>{0} is the account email.</comment></data>
+  <data name="StorageSignedInOn" xml:space="preserve"><value>Signed in as {0} · {1}</value><comment>{0} is the account email. {1} is the server name, such as futo.cloud.</comment></data>
+  <data name="StorageStop" xml:space="preserve"><value>Stop Backing Up Here</value><comment>Button that turns off backing up to this storage without deleting anything. Verb.</comment></data>
+  <data name="StorageStopBody" xml:space="preserve"><value>Your backup there stays where it is. Backups to {0} continue.</value><comment>{0} is the other storage, such as FUTO Backups or your own S3 storage.</comment></data>
+  <data name="StorageStopLastBody" xml:space="preserve"><value>This is the only place this PC backs up to. No backups will run until you set up storage again. Your backup stays where it is.</value></data>
+  <data name="StorageStopTitle" xml:space="preserve"><value>Stop backing up to {0}?</value><comment>{0} is the storage, such as FUTO Backups or your own S3 storage. Question.</comment></data>
+  <data name="StorageYourAccount" xml:space="preserve"><value>your FUTO account</value><comment>Used instead of the account email when it is not known.</comment></data>
   <data name="StatusRemovingDiskSnapshot" xml:space="preserve"><value>Removing the disk snapshot</value><comment>Linux</comment></data>
   <data name="TrayCheckForUpdates" xml:space="preserve"><value>Check for Updates</value><comment>Accessible name of the tray icon button that looks for a new version. Verb.</comment></data>
   <data name="TrayFlyoutLastBackup" xml:space="preserve"><value>Last backup</value><comment>Label in the tray panel, beside when the last backup finished.</comment></data>
@@ -825,4 +931,7 @@
   <data name="UpdatesRestartNow" xml:space="preserve"><value>Restart Now</value><comment>Button that restarts FUTO Backups to install the update. Verb.</comment></data>
   <data name="UpdatesUpToDateBody" xml:space="preserve"><value>Version {0} is the newest version.</value><comment>{0} is the version number of the app, such as 1.26.0.</comment></data>
   <data name="UpdatesUpToDateTitle" xml:space="preserve"><value>FUTO Backups is up to date</value></data>
+  <data name="WelcomeBackupsOff" xml:space="preserve"><value>Backups are off. Choose where to back up to turn them back on.</value></data>
+  <data name="WelcomeBackUpToFuto" xml:space="preserve"><value>Back Up to FUTO Backups</value><comment>Button on the welcome screen when signed in but not backing up. Verb.</comment></data>
+  <data name="WelcomeSignedInAs" xml:space="preserve"><value>You are signed in as {0}.</value><comment>{0} is the account email.</comment></data>
 </root>

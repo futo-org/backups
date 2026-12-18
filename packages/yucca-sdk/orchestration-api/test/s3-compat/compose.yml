@@ -1,0 +1,55 @@
+name: yucca-s3-compat
+
+# Every S3-compatible server the S3 storage backend is checked against, on
+# fixed loopback ports with throwaway credentials. Docker Hub images come
+# through the GCR mirror, which CI is not rate-limited on.
+services:
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:3614fc2e165a6ac257b6481a0ce244522e3caeff331dae97ce80620cf1720486
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: compat
+      MINIO_ROOT_PASSWORD: compat-secret-key
+    ports: ['127.0.0.1:19101:9000']
+
+  minio-tls:
+    image: cgr.dev/chainguard/minio@sha256:3614fc2e165a6ac257b6481a0ce244522e3caeff331dae97ce80620cf1720486
+    command: server --certs-dir /certs /data
+    environment:
+      MINIO_ROOT_USER: compat
+      MINIO_ROOT_PASSWORD: compat-secret-key
+    volumes: ['${S3_COMPAT_CERTS:?the self-signed certificate directory}:/certs:ro']
+    ports: ['127.0.0.1:19107:9000']
+
+  seaweedfs:
+    image: mirror.gcr.io/chrislusf/seaweedfs@sha256:bb05d66d2963b1cc48073190781c3dd29e2c4c88a2ae2986bf58e38c86d89c6e
+    command: server -s3 -s3.config=/etc/seaweedfs/s3.json -dir=/data
+    volumes: ['./seaweedfs.json:/etc/seaweedfs/s3.json:ro']
+    ports: ['127.0.0.1:19102:8333']
+
+  garage:
+    image: mirror.gcr.io/dxflrs/garage@sha256:4c9b34c113e61358466e83fd6e7d66e6d18657ede14b776eb78a93ee8da7cf6a
+    volumes: ['./garage.toml:/etc/garage.toml:ro']
+    ports: ['127.0.0.1:19103:3900']
+
+  versitygw:
+    image: mirror.gcr.io/versity/versitygw@sha256:a13b9adbda0ea9d4b1d929e4bed327e4eccc18d13c23f7e5d192d987dde5651d
+    command: --access compat --secret compat-secret-key posix /tmp
+    ports: ['127.0.0.1:19104:7070']
+
+  cloudserver:
+    image: mirror.gcr.io/zenko/cloudserver@sha256:b53e57829cf7df357323e60a19c9f98d2218f1b7ccb1d7cea5761a5a227a9ee3
+    environment:
+      S3BACKEND: mem
+      REMOTE_MANAGEMENT_DISABLE: '1'
+      SCALITY_ACCESS_KEY_ID: compat
+      SCALITY_SECRET_ACCESS_KEY: compat-secret-key
+    ports: ['127.0.0.1:19105:8000']
+
+  rustfs:
+    image: mirror.gcr.io/rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    environment:
+      RUSTFS_ACCESS_KEY: compat
+      RUSTFS_SECRET_KEY: compat-secret-key
+    command: /data
+    ports: ['127.0.0.1:19106:9000']

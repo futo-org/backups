@@ -6,6 +6,7 @@ using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.S3;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Support;
@@ -122,27 +123,56 @@ internal sealed class FakeEngine : IBackupEngine
 
     public Func<bool>? Interrupted { get; private set; }
 
-    public Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default) =>
+    public Func<BackupDestination, CancellationToken, Task<RunRecord>>? BackupTo { get; set; }
+
+    public Func<bool> SignedIntoFuto { get; set; } = () => true;
+
+    public List<IReadOnlyList<BackupDestination>> BackedUpTo { get; } = [];
+
+    public Action<BackupDestination, EngineActivity>? Activities { get; private set; }
+
+    public Task<BackupRun> BackupAsync(AppConfig config, Action<BackupDestination, EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default) =>
         BackupAsync(config, onActivity, support, null, cancellation);
 
-    public Task<RunRecord> BackupAsync(AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation)
+    public async Task<BackupRun> BackupAsync(AppConfig config, Action<BackupDestination, EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation)
     {
         BackedUp.Add(config);
-        Reporting = onActivity;
+        var destinations = config.RunDestinations(SignedIntoFuto());
+        BackedUpTo.Add(destinations);
+        var reported = destinations is [var first, ..] ? first : BackupDestination.Futo;
+        Activities = onActivity;
+        Reporting = activity => onActivity(reported, activity);
         Support = support;
         Interrupted = isInterrupted;
         support?.Add("stdout", "backup", @"open C:\Users\test\Documents\taxes.pdf");
-        return Backup(cancellation);
+        if (destinations.Count == 0) throw new EngineException(EngineError.NoRepository);
+        var runs = await Task.WhenAll(destinations.Select(async destination => new DestinationRun(destination, await (BackupTo?.Invoke(destination, cancellation) ?? Backup(cancellation)))));
+        return new BackupRun(runs);
     }
 
     public IReadOnlyList<Snapshot> SnapshotList { get; set; } = [];
 
     public Queue<TaskCompletionSource<IReadOnlyList<Snapshot>>> PendingSnapshots { get; } = new();
 
-    public Task<IReadOnlyList<Snapshot>> SnapshotsAsync(AppConfig config, CancellationToken cancellation = default) =>
-        PendingSnapshots.TryDequeue(out var pending) ? pending.Task : Task.FromResult(SnapshotList);
+    public Func<AppConfig, Task<IReadOnlyList<Snapshot>>>? SnapshotsFor { get; set; }
 
-    public Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(AppConfig config, string snapshotId, string path, CancellationToken cancellation = default) => throw new NotSupportedException();
+    public List<string?> SnapshotRepositories { get; } = [];
+
+    public Task<IReadOnlyList<Snapshot>> SnapshotsAsync(AppConfig config, CancellationToken cancellation = default)
+    {
+        SnapshotRepositories.Add(config.RepositoryId);
+        return PendingSnapshots.TryDequeue(out var pending) ? pending.Task : SnapshotsFor?.Invoke(config) ?? Task.FromResult(SnapshotList);
+    }
+
+    public List<BackupDestination> ListedFrom { get; } = [];
+
+    public List<BackupDestination> RestoredFrom { get; } = [];
+
+    public Task<IReadOnlyList<SnapshotEntry>> ListDirectoryAsync(AppConfig config, string snapshotId, string path, CancellationToken cancellation = default)
+    {
+        ListedFrom.Add(config.Target);
+        return Task.FromResult<IReadOnlyList<SnapshotEntry>>([]);
+    }
 
     public List<(string SnapshotId, IReadOnlyList<RestoreItem> Items)> FolderRestores { get; } = [];
 
@@ -151,12 +181,14 @@ internal sealed class FakeEngine : IBackupEngine
     public Task<IReadOnlyList<string>> RestoreAsync(AppConfig config, string snapshotId, IReadOnlyList<RestoreItem> items, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default)
     {
         FolderRestores.Add((snapshotId, items));
+        RestoredFrom.Add(config.Target);
         return Restoring(support);
     }
 
     public Task<IReadOnlyList<string>> RestoreAsync(AppConfig config, string snapshotId, IReadOnlyList<SnapshotEntry> selection, string target, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default)
     {
         SelectionRestores.Add((snapshotId, selection, target));
+        RestoredFrom.Add(config.Target);
         return Restoring(support);
     }
 
@@ -170,6 +202,38 @@ internal sealed class FakeEngine : IBackupEngine
     public Task<IReadOnlyList<RemoteRepository>> RepositoriesOfThisTypeAsync(AppConfig config, CancellationToken cancellation = default) => throw new NotSupportedException();
 
     public Task<IReadOnlyList<RemoteRepository>> OtherRepositoriesAsync(AppConfig config, CancellationToken cancellation = default) => throw new NotSupportedException();
+
+    public IReadOnlyList<RemoteRepository> StoredRepositories { get; set; } = [new RemoteRepository(AppWorld.RepositoryId, "test-pc", false, ConnectionType: DesktopPlatform.Windows.ConnectionType)];
+
+    public TaskCompletionSource? HoldRepositories { get; set; }
+
+    public async Task<IReadOnlyList<RemoteRepository>> RepositoriesAsync(AppConfig config, CancellationToken cancellation = default)
+    {
+        var listed = StoredRepositories;
+        if (HoldRepositories is { } hold) await hold.Task;
+        return listed;
+    }
+
+    public List<(S3Storage Storage, string Secret)> S3Checks { get; } = [];
+
+    public Func<Task> CheckS3 { get; set; } = () => Task.CompletedTask;
+
+    public Task CheckS3Async(S3Storage storage, string secretAccessKey, CancellationToken cancellation = default)
+    {
+        S3Checks.Add((storage, secretAccessKey));
+        return CheckS3();
+    }
+
+    public List<string?> S3Deletions { get; } = [];
+
+    public Task DeleteS3RepositoryAsync(AppConfig config, CancellationToken cancellation = default)
+    {
+        S3Deletions.Add(config.RepositoryId);
+        return Task.CompletedTask;
+    }
+
+    public Task<RemoteRepository> RenameS3RepositoryAsync(AppConfig config, string name, CancellationToken cancellation = default) =>
+        Task.FromResult(new RemoteRepository(config.RepositoryId!, name, false, ConnectionType: DesktopPlatform.Windows.ConnectionType));
 
     public Func<string, string, bool>? KeyOpens { get; set; }
 
@@ -219,6 +283,16 @@ internal sealed class FakeEngine : IBackupEngine
     {
         KeyChanges++;
         return ChangeKey();
+    }
+
+    public List<(string EarlierKey, AppConfig Config)> Adoptions { get; } = [];
+
+    public Func<string, AppConfig, Task<ExistingBackupUnlock>> Adopt { get; set; } = (key, _) => Task.FromResult(key == EngineFixture.MasterKey ? ExistingBackupUnlock.Unlocked : ExistingBackupUnlock.WrongKey);
+
+    public Task<ExistingBackupUnlock> AdoptCurrentKeyAsync(string earlierKey, AppConfig config, CancellationToken cancellation = default)
+    {
+        Adoptions.Add((earlierKey, config));
+        return Adopt(earlierKey, config);
     }
 
     public Func<CancellationToken, Task<bool>> FinishRotation { get; set; } = _ => Task.FromResult(false);
@@ -508,6 +582,8 @@ internal sealed class AppWorld
 {
     public const string RepositoryId = "repo-1";
 
+    public const string S3RepositoryId = "s3-repo";
+
     private readonly string directory = Directory.CreateTempSubdirectory("futo-app-").FullName;
 
     public FakeEngine Engine { get; } = new();
@@ -516,15 +592,29 @@ internal sealed class AppWorld
 
     public FakePlatform Platform { get; } = new();
 
-    public AppWorld(Func<ISecretStore, ISecretStore>? wrapSecrets = null, Uri? server = null, bool withRepository = true, string? accountId = null)
+    public AppWorld(Func<ISecretStore, ISecretStore>? wrapSecrets = null, Uri? server = null, bool withRepository = true, string? accountId = null, S3Storage? s3 = null, bool signedIn = true, bool both = false)
     {
-        ISecretStore secrets = new InMemorySecretStore(new() { [SecretKey.AccessToken] = "token", [SecretKey.MasterKey] = EngineFixture.MasterKey });
+        var stored = new Dictionary<SecretKey, string> { [SecretKey.MasterKey] = EngineFixture.MasterKey };
+        if (signedIn)
+        {
+            stored[SecretKey.AccessToken] = "token";
+        }
+
+        if (s3 is not null)
+        {
+            stored[SecretKey.S3SecretAccessKey] = "secret";
+        }
+
+        ISecretStore secrets = new InMemorySecretStore(stored);
         Account = new FakeAccount(wrapSecrets?.Invoke(secrets) ?? secrets);
         Engine.Secrets = Account.Secrets;
+        Engine.SignedIntoFuto = () => secrets.Get(SecretKey.AccessToken) is not null;
         new ConfigStore(ConfigFile).Save(AppConfig.Defaults("test-pc", @"C:\Users\test", DesktopPlatform.Windows) with
         {
+            S3 = s3,
+            S3Repository = s3 is null || !withRepository ? null : new DestinationState(both ? S3RepositoryId : RepositoryId),
             ServerUrl = server ?? AppConfig.ProductionServerUrl,
-            RepositoryId = withRepository ? RepositoryId : null,
+            RepositoryId = withRepository && (s3 is null || both) ? RepositoryId : null,
             AccountId = accountId,
             Folders = [@"C:\Users\test\Documents"],
             RecoveryKeyConfirmedAt = DateTimeOffset.Parse("2026-11-01T00:00:00Z", CultureInfo.InvariantCulture),

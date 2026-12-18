@@ -73,7 +73,8 @@ public sealed record StatusInput(
     string? SessionUnavailable = null,
     DateTimeOffset? LastSuccess = null,
     bool NoBackupFinished = false,
-    bool Retrying = false);
+    bool Retrying = false,
+    BackupDestination? FailedDestination = null);
 
 public sealed record StatusSummary(
     string Title,
@@ -159,7 +160,7 @@ public sealed record StatusSummary(
         {
             BackupStatus.Complete => new StatusSummary(Text.StatusProtected, string.Format(CultureInfo.CurrentCulture, Text.StatusLastBackupProtected, when, input.ProtectedText), StatusIcon.Check, StatusTint.Success, StatusAction.BackUp, Time: lastRun.FinishedAt),
             BackupStatus.Warn => new StatusSummary(Text.StatusBackedUpWithWarnings, lastRun.Message ?? Text.StatusCouldNotReadSome, StatusIcon.Warning, StatusTint.Caution, StatusAction.BackUp, NeedsAttention: true),
-            BackupStatus.Failed => new StatusSummary(offline ? Text.StatusOffline : Text.StatusLastBackupFailed, failedSubtitle, StatusIcon.Cross, StatusTint.Critical, StatusAction.TryAgain, NeedsAttention: true, Time: lastRun.FinishedAt),
+            BackupStatus.Failed => new StatusSummary(input.FailedDestination is { } failedAt ? string.Format(CultureInfo.CurrentCulture, Text.StatusBackupToFailed, failedAt.InSentence()) : offline ? Text.StatusOffline : Text.StatusLastBackupFailed, failedSubtitle, StatusIcon.Cross, StatusTint.Critical, StatusAction.TryAgain, NeedsAttention: true, Time: lastRun.FinishedAt),
             BackupStatus.Incomplete => new StatusSummary(Text.StatusBackupInterrupted, string.Format(CultureInfo.CurrentCulture, Text.StatusBackupInterruptedSubtitle, when), StatusIcon.Pause, StatusTint.Caution, StatusAction.BackUp, NeedsAttention: true, Time: lastRun.FinishedAt),
             _ => new StatusSummary(Text.StatusBackupCancelled, Stopped(when, input.LastSuccess, input.NoBackupFinished), StatusIcon.Pause, StatusTint.Neutral, StatusAction.BackUp, Time: lastRun.FinishedAt),
         };
@@ -194,7 +195,7 @@ public static class ActivityPhases
 {
     public static ActivityPhase Phase(this EngineActivity activity) => activity switch
     {
-        EngineActivity.Preparing => ActivityPhase.Preparing,
+        EngineActivity.Waiting or EngineActivity.Preparing => ActivityPhase.Preparing,
         EngineActivity.BackingUp => ActivityPhase.BackingUp,
         EngineActivity.Finishing { Step: FinishingStep.RemovingDiskSnapshot } => ActivityPhase.RemovingDiskSnapshot,
         EngineActivity.Finishing => ActivityPhase.Finishing,

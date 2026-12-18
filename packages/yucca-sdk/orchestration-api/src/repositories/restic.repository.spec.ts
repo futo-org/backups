@@ -2,7 +2,7 @@ import { ResticBackupCommandCouldNotReadSourceDataError } from '@futo-org/restic
 import { jest } from '@jest/globals';
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -510,6 +510,60 @@ describe(ResticRepository.name, () => {
     controller.abort();
 
     await expect(restic.snapshot(repository, key, placement, 'latest', controller.signal)).rejects.toThrow();
+  }, 30_000);
+
+  it('runs against an endpoint that carries its own environment', async () => {
+    const endpoint = { repository, environment: { AWS_ACCESS_KEY_ID: 'unused' } };
+
+    await expect(restic.snapshots(endpoint, key, placement)).resolves.toEqual([]);
+  }, 30_000);
+
+  it('hands S3 credentials to restic through its environment and sizes S3 connections', async () => {
+    const bin = await mkdtemp(join(tmpdir(), 'restic-recording-'));
+    const recording = join(bin, 'recording');
+    await writeFile(
+      join(bin, 'restic'),
+      `#!/bin/sh\necho "$RESTIC_REPOSITORY $AWS_ACCESS_KEY_ID $AWS_SECRET_ACCESS_KEY $*" > ${recording}\nexit 1\n`,
+      { mode: 0o755 },
+    );
+    const path = process.env.PATH;
+    process.env.PATH = `${bin}:${path}`;
+    try {
+      const endpoint = {
+        repository: 's3:https://s3.example.com/bucket/a',
+        environment: { AWS_ACCESS_KEY_ID: 'key-id', AWS_SECRET_ACCESS_KEY: 'secret' },
+      };
+      await restic.snapshots(endpoint, key, placement).catch(() => null);
+
+      const recorded = await readFile(recording, 'utf8');
+      expect(recorded).toMatch(/^s3:https:\/\/s3\.example\.com\/bucket\/a key-id secret snapshots /);
+      expect(recorded).toContain('--option s3.connections=2');
+      expect(recorded.slice(recorded.indexOf(' snapshots '))).not.toContain('secret');
+    } finally {
+      process.env.PATH = path;
+      await rm(bin, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it('skips certificate verification only for endpoints that ask for it', async () => {
+    const bin = await mkdtemp(join(tmpdir(), 'restic-recording-'));
+    const recording = join(bin, 'recording');
+    await writeFile(join(bin, 'restic'), `#!/bin/sh\necho "$*" >> ${recording}\nexit 1\n`, { mode: 0o755 });
+    const path = process.env.PATH;
+    process.env.PATH = `${bin}:${path}`;
+    try {
+      const endpoint = { repository: 's3:https://nas.local:9000/bucket/a', environment: {} };
+      await restic.snapshots({ ...endpoint, insecureTls: true }, key, placement).catch(() => null);
+      await restic.snapshots(endpoint, key, placement).catch(() => null);
+
+      const recorded = await readFile(recording, 'utf8');
+      const [insecure, verified] = recorded.trim().split('\n');
+      expect(insecure).toContain('--insecure-tls');
+      expect(verified).not.toContain('--insecure-tls');
+    } finally {
+      process.env.PATH = path;
+      await rm(bin, { recursive: true, force: true });
+    }
   }, 30_000);
 
   it('reports a missing restic binary with a clear error', async () => {

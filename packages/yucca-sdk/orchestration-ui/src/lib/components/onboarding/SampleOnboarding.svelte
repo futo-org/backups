@@ -2,6 +2,7 @@
   import type { OnboardingStatusResponseDto } from "$lib/fetch-client";
   import {
     handleSetupLocalStorage,
+    handleSetupS3Storage,
     handleStartYuccaLogin,
   } from "$lib/services/backend.service";
   import {
@@ -27,6 +28,18 @@
 
   let code = $state("");
   let confirming = $state(false);
+  let choosingStorage = $state(false);
+
+  const chooseStorage = async (
+    setup: (onCreate: () => void) => Promise<unknown>,
+  ) => {
+    choosingStorage = true;
+    try {
+      await setup(onFinish);
+    } finally {
+      choosingStorage = false;
+    }
+  };
 
   // svelte-ignore state_referenced_locally
   let stage: "intro" | "telemetry" | "key" | "key-import" | "connect" = $state(
@@ -109,11 +122,12 @@
       {onCancel}
     />
   </StepModal>
-{:else if stage === "connect"}
+{:else if stage === "connect" && !choosingStorage}
   <StepModal title={$t`Choose where backups are stored`} onClose={onCancel}>
     <StepConnectAccount
       onConnect={() => handleStartYuccaLogin(onFinish)}
-      onLocalStorage={() => handleSetupLocalStorage(onFinish)}
+      onLocalStorage={() => void chooseStorage(handleSetupLocalStorage)}
+      onS3Storage={() => void chooseStorage(handleSetupS3Storage)}
     />
   </StepModal>
 {/if}

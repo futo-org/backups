@@ -78,7 +78,11 @@ struct StatusSummary {
         symbol: "folder.badge.plus", tint: Brand.accent, action: .addFolders, menuBarBadge: .idle)
       return
     }
-    guard let lastRun = model.config.lastRun else {
+    let runs = model.lastRuns
+    guard let status = BackupStatus.worst(of: runs.map(\.record.status)),
+      let latest = runs.map(\.record.finishedAt).max(),
+      let worst = runs.first(where: { $0.record.status == status })
+    else {
       let count = model.config.folders.count
       self.init(
         title: "Ready for your first backup",
@@ -86,10 +90,12 @@ struct StatusSummary {
         symbol: "icloud.and.arrow.up", tint: Brand.accent, action: .backUp, menuBarBadge: .idle)
       return
     }
-    let when = Format.relative(lastRun.finishedAt, inSentence: true)
-    switch lastRun.status {
+    let when = Format.relative(latest, inSentence: true)
+    let lastRun = worst.record
+    let othersSucceeded = runs.contains { $0.record.status == .complete || $0.record.status == .warn }
+    switch status {
     case .complete:
-      let protected = model.snapshots.first.map { "\(Format.bytes($0.totalBytesProcessed)) protected" }
+      let protected = model.primarySnapshots.first.map { "\(Format.bytes($0.totalBytesProcessed)) protected" }
       self.init(
         title: "Your files are protected",
         subtitle: (["Last backup \(when)"] + [protected].compactMap { $0 }).joined(separator: " · "),
@@ -101,7 +107,7 @@ struct StatusSummary {
         symbol: "exclamationmark", tint: .orange, action: .backUp, menuBarBadge: .alert)
     case .failed, .incomplete:
       self.init(
-        title: "Last backup failed",
+        title: othersSucceeded ? "Backup to \(worst.destination.titleInSentence) failed" : "Last backup failed",
         subtitle: lastRun.message ?? "Make sure that this Mac is connected to the internet, then try again.",
         symbol: "xmark", tint: .red, action: .backUp, menuBarBadge: .alert)
     case .cancelled, .skipped:
@@ -109,6 +115,31 @@ struct StatusSummary {
         title: "Backup canceled", subtitle: "Stopped \(when).", symbol: "pause",
         tint: .secondary, action: .backUp, menuBarBadge: .idle)
     }
+  }
+
+  @MainActor
+  static func destinationResult(_ record: RunRecord?) -> (text: String, symbol: String, tint: Color) {
+    guard let record else { return ("Not backed up yet", "circle.dashed", .secondary) }
+    let when = Format.relative(record.finishedAt, inSentence: true)
+    if record.hasWarnings {
+      return ("Backed up \(when), with warnings", "exclamationmark.triangle.fill", .orange)
+    }
+    switch record.status {
+    case .complete, .warn: return ("Backed up \(when)", "checkmark.circle.fill", .green)
+    case .failed, .incomplete: return ("Failed \(when)", "xmark.circle.fill", .red)
+    case .cancelled, .skipped: return ("Canceled \(when)", "pause.circle.fill", .secondary)
+    }
+  }
+
+  @MainActor
+  static func destinationsProgress(_ destinations: [DestinationProgress]) -> String? {
+    let running = destinations.filter { !$0.isWaiting }
+    guard !running.isEmpty else { return nil }
+    let percents = running.map { progress in
+      "\(progress.destination.title): \(progress.percentDone.formatted(.percent.precision(.fractionLength(0))))"
+    }.joined(separator: ", ")
+    let next = destinations.filter(\.isWaiting).map { "Then: \($0.destination.title)" }
+    return ([percents] + next).joined(separator: " · ")
   }
 
   @MainActor

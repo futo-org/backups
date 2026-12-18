@@ -3,6 +3,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Updateable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
+import type { ResticEndpoint } from '../backends/backend.js';
 import { FilesystemListingRequestDto, FilesystemListingResponseDto } from '../dto/filesystem.dto.js';
 import {
   GetSnapshotResponseDto,
@@ -482,7 +483,7 @@ export class RepositoryService {
 
   async getResticParameters(
     repository: string | { backendId: string; remoteId: string },
-  ): Promise<{ endpoint: string; key: ResticKey; placement: ResticPlacement; traffic?: TrafficCounter }> {
+  ): Promise<{ endpoint: ResticEndpoint; key: ResticKey; placement: ResticPlacement; traffic?: TrafficCounter }> {
     let backendId: string;
     let remoteId: string;
     let localId: string | undefined;
@@ -525,7 +526,7 @@ export class RepositoryService {
     id: string,
     options: {
       resticParameters?: {
-        endpoint: string;
+        endpoint: ResticEndpoint;
         key: ResticKey;
         placement: ResticPlacement;
       };
@@ -659,6 +660,10 @@ export class RepositoryService {
       if (!this.isImportable(remote, configuration.type)) {
         throw new BadRequestException('Immich can only import Immich backups');
       }
+      const imported = await this.repository.getByBackend(backendId);
+      if (imported.some(({ remoteId }) => remoteId === remote.id)) {
+        throw new BadRequestException('This backup is already added.');
+      }
 
       const localId = randomUUID();
 
@@ -741,11 +746,11 @@ export class RepositoryService {
 
   private isImportable({ connectionType }: { connectionType?: string }, backendType: BackendType) {
     return (
-      !this.moduleConfig.get().immichIntegration || backendType !== BackendType.Yucca || connectionType === 'immich'
+      !this.moduleConfig.get().immichIntegration || backendType === BackendType.Local || connectionType === 'immich'
     );
   }
 
-  private async findPassword(endpoint: string, placement: ResticPlacement, remoteId: string, key: string) {
+  private async findPassword(endpoint: ResticEndpoint, placement: ResticPlacement, remoteId: string, key: string) {
     const candidates = [key];
     const recoveryKey = key.replaceAll(/\s/g, '').toLowerCase();
     if (RECOVERY_KEY_PATTERN.test(recoveryKey)) {

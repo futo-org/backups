@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="FutoBackups.Controls.S3StorageForm"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:s="using:FutoBackups.Core.Strings"
+    xmlns:i="using:FutoBackups"
+    xmlns:vm="using:FutoBackups.Presentation.ViewModels"
+    IsTabStop="False">
+    <StackPanel Spacing="12">
+        <StackPanel Spacing="6">
+            <TextBox
+                Header="{x:Bind s:Text.S3Endpoint}"
+                PlaceholderText="{x:Bind vm:S3StorageFormViewModel.EndpointPlaceholder}"
+                InputScope="Url"
+                IsSpellCheckEnabled="False"
+                IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                Text="{x:Bind ViewModel.Endpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <Grid ColumnSpacing="8" Visibility="{x:Bind ViewModel.UsesHttp, Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon Glyph="{x:Bind i:Icons.Warning}" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                <TextBlock
+                    Grid.Column="1"
+                    Text="{x:Bind s:Text.S3EndpointUnencrypted}"
+                    Style="{StaticResource SecondaryTextStyle}"
+                    TextWrapping="Wrap"
+                    AutomationProperties.LiveSetting="Polite" />
+            </Grid>
+        </StackPanel>
+        <TextBox
+            Header="{x:Bind s:Text.S3Region}"
+            PlaceholderText="{x:Bind vm:S3StorageFormViewModel.RegionPlaceholder}"
+            IsSpellCheckEnabled="False"
+            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+            Text="{x:Bind ViewModel.Region, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBox
+            Header="{x:Bind s:Text.S3Bucket}"
+            IsSpellCheckEnabled="False"
+            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+            Text="{x:Bind ViewModel.Bucket, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBox
+            Header="{x:Bind s:Text.S3Folder}"
+            PlaceholderText="{x:Bind s:Text.S3Optional}"
+            IsSpellCheckEnabled="False"
+            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+            Text="{x:Bind ViewModel.Prefix, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBox
+            Header="{x:Bind s:Text.S3AccessKeyId}"
+            IsSpellCheckEnabled="False"
+            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+            Text="{x:Bind ViewModel.AccessKeyId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        <PasswordBox
+            Header="{x:Bind s:Text.S3SecretAccessKey}"
+            PlaceholderText="{x:Bind ViewModel.SecretPlaceholder, Mode=OneWay}"
+            IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+            Password="{x:Bind ViewModel.SecretAccessKey, Mode=TwoWay}" />
+        <StackPanel Visibility="{x:Bind ViewModel.OffersInsecureTls, Mode=OneWay}">
+            <CheckBox
+                Content="{x:Bind s:Text.S3InsecureTls}"
+                AutomationProperties.HelpText="{x:Bind s:Text.S3InsecureTlsCaption}"
+                IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                IsChecked="{x:Bind ViewModel.InsecureTls, Mode=TwoWay}" />
+            <TextBlock Text="{x:Bind s:Text.S3InsecureTlsCaption}" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" Margin="28,0,0,0" />
+        </StackPanel>
+
+        <Grid MinHeight="24">
+            <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}">
+                <ProgressRing IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Width="16" Height="16" AutomationProperties.AccessibilityView="Raw" />
+                <TextBlock Text="{x:Bind s:Text.S3Checking}" Style="{StaticResource SecondaryTextStyle}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+            <Grid ColumnSpacing="8" Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon Glyph="{x:Bind i:Icons.Warning}" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                <TextBlock
+                    Grid.Column="1"
+                    Text="{x:Bind ViewModel.Error, Mode=OneWay}"
+                    TextWrapping="Wrap"
+                    IsTextSelectionEnabled="True"
+                    AutomationProperties.LiveSetting="Assertive" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.ShowsReachable, Mode=OneWay}">
+                <FontIcon Glyph="{x:Bind i:Icons.CheckMark}" FontSize="14" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                <TextBlock Text="{x:Bind s:Text.S3Reachable}" FontWeight="SemiBold" Foreground="{ThemeResource SystemFillColorSuccessBrush}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+        </Grid>
+
+        <Grid>
+            <Button Content="{x:Bind ViewModel.CancelText, Mode=OneWay}" Command="{x:Bind ViewModel.CancelCommand, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
+            <Button
+                Content="{x:Bind s:Text.S3Check}"
+                Style="{StaticResource AccentButtonStyle}"
+                Padding="20,6"
+                HorizontalAlignment="Right"
+                Command="{x:Bind ViewModel.CheckCommand, Mode=OneWay}"
+                IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.ShowsCheck, Mode=OneWay}" />
+            <Button
+                Content="{x:Bind ViewModel.ConfirmText, Mode=OneWay}"
+                Style="{StaticResource AccentButtonStyle}"
+                Padding="20,6"
+                HorizontalAlignment="Right"
+                Command="{x:Bind ViewModel.ConfirmCommand, Mode=OneWay}"
+                IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.ShowsConfirm, Mode=OneWay}" />
+        </Grid>
+    </StackPanel>
+</UserControl>

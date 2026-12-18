@@ -83,6 +83,7 @@ const ConfigureImmichIntegrationRequestSchema = z
     retentionPolicy: RetentionPolicySchema.nullable().optional(),
     paused: z.boolean().optional(),
     repositoryId: z.string().optional(),
+    backendId: z.string().optional(),
   })
   .meta({ id: 'ConfigureImmichIntegrationRequestDto' });
 

@@ -16,6 +16,7 @@ import {
 } from '@futo-org/restic-wrapper';
 import { Injectable } from '@nestjs/common';
 import type { ChildProcess } from 'node:child_process';
+import type { ResticEndpoint } from '../backends/backend.js';
 import { RepositorySnapshotRestoreRequestDto } from '../dto/repository.dto.js';
 import { resticUserAgent } from '../utils/clientHeaders.js';
 import { explainMissingRestic, ResticNotFoundError } from '../utils/errors.js';
@@ -26,6 +27,13 @@ import { ModuleConfigRepository } from './moduleConfig.repository.js';
 import { SupportContextRepository } from './supportContext.repository.js';
 
 const DEFAULT_WALK_CONCURRENCY = 64;
+
+type Targetable = {
+  insecureTls(enabled?: boolean): unknown;
+  option(option?: string): unknown;
+  repository(repository: string): unknown;
+  toEnv(): Record<string, string>;
+};
 
 type Traceable = {
   httpUserAgent(userAgent: string): unknown;
@@ -47,6 +55,20 @@ export class ResticRepository {
     return this.moduleConfig.get().cachePath;
   }
 
+  private target<T extends Targetable>(builder: T, endpoint: ResticEndpoint, connections: number): T {
+    const { repository, environment, insecureTls } = typeof endpoint === 'string' ? { repository: endpoint } : endpoint;
+    builder.option(`${repository.startsWith('s3:') ? 's3' : 'rest'}.connections=${connections}`);
+    builder.repository(repository);
+    if (insecureTls) {
+      builder.insecureTls();
+    }
+    if (environment) {
+      const toEnv = builder.toEnv.bind(builder);
+      builder.toEnv = () => ({ ...toEnv(), ...environment });
+    }
+    return builder;
+  }
+
   private traced<T extends Traceable>(command: string, builder: T): T {
     builder.httpUserAgent(resticUserAgent());
     const session = this.supportContext.current();
@@ -58,11 +80,9 @@ export class ResticRepository {
     return builder;
   }
 
-  async init(repository: string, key: ResticKey, placement: ResticPlacement) {
+  async init(repository: ResticEndpoint, key: ResticKey, placement: ResticPlacement) {
     const { connections } = await this.config.getResticOptions(placement);
-    await this.traced('init', init())
-      .option(`rest.connections=${connections}`)
-      .repository(repository)
+    await this.traced('init', this.target(init(), repository, connections))
       .cacheDir(this.cacheDir)
       .password(toResticPassword(key))
       .run()
@@ -70,7 +90,7 @@ export class ResticRepository {
   }
 
   async backup(
-    repository: string,
+    repository: ResticEndpoint,
     key: ResticKey,
     placement: ResticPlacement,
     paths: string[],
@@ -88,10 +108,8 @@ export class ResticRepository {
 
     // restic's default parent match includes the hostname, which in a container changes on every recreate and
     // would force a full re-read.
-    return await this.traced('backup', backup())
-      .option(`rest.connections=${connections}`)
+    return await this.traced('backup', this.target(backup(), repository, connections))
       .packSize(packSizeMib)
-      .repository(repository)
       .cacheDir(this.cacheDir)
       .password(toResticPassword(key))
       .tag(...tags)
@@ -148,7 +166,7 @@ export class ResticRepository {
   }
 
   async restore(
-    repository: string,
+    repository: ResticEndpoint,
     key: ResticKey,
     placement: ResticPlacement,
     snapshotId: string,
@@ -159,9 +177,7 @@ export class ResticRepository {
     const write = createSampledLogWriter(log);
     const { connections } = await this.config.getResticOptions(placement);
 
-    let command = this.traced('restore', restore())
-      .option(`rest.connections=${connections}`)
-      .repository(repository)
+    let command = this.traced('restore', this.target(restore(), repository, connections))
       .cacheDir(this.cacheDir)
       .password(toResticPassword(key))
       .snapshot(snapshotId)
@@ -176,11 +192,9 @@ export class ResticRepository {
     return await command.run().catch(explainMissingRestic);
   }
 
-  async ls(repository: string, key: ResticKey, placement: ResticPlacement, snapshotId: string, path: string) {
+  async ls(repository: ResticEndpoint, key: ResticKey, placement: ResticPlacement, snapshotId: string, path: string) {
     const { connections } = await this.config.getResticOptions(placement);
-    return await this.traced('ls', ls())
-      .option(`rest.connections=${connections}`)
-      .repository(repository)
+    return await this.traced('ls', this.target(ls(), repository, connections))
       .cacheDir(this.cacheDir)
       .password(toResticPassword(key))
       .snapshot(snapshotId)
@@ -190,11 +204,9 @@ export class ResticRepository {
       .catch(explainMissingRestic);
   }
 
-  async stats(repository: string, key: ResticKey, placement: ResticPlacement, signal?: AbortSignal) {
+  async stats(repository: ResticEndpoint, key: ResticKey, placement: ResticPlacement, signal?: AbortSignal) {
     const { connections } = await this.config.getResticOptions(placement);
-    return await this.traced('stats', stats())
-      .option(`rest.connections=${connections}`)
-      .repository(repository)
+    return await this.traced('stats', this.target(stats(), repository, connections))
       .cacheDir(this.cacheDir)
       .password(toResticPassword(key))
       .signal(signal)
@@ -203,12 +215,10 @@ export class ResticRepository {
       .catch(explainMissingRestic);
   }
 
-  async snapshots(repository: string, key: ResticKey, placement: ResticPlacement) {
+  async snapshots(repository: ResticEndpoint, key: ResticKey, placement: ResticPlacement) {
     const { connections } = await this.config.getResticOptions(placement);
-    return await this.traced('snapshots', snapshots())
-      .option(`rest.connections=${connections}`)
+    return await this.traced('snapshots', this.target(snapshots(), repository, connections))
       .noLock()
-      .repository(repository)
       .cacheDir(this.cacheDir)
       .password(toResticPassword(key))
       .run()
@@ -216,17 +226,15 @@ export class ResticRepository {
   }
 
   async snapshot(
-    repository: string,
+    repository: ResticEndpoint,
     key: ResticKey,
     placement: ResticPlacement,
     snapshotId: string,
     signal?: AbortSignal,
   ) {
     const { connections } = await this.config.getResticOptions(placement);
-    return await this.traced('snapshots', snapshots())
-      .option(`rest.connections=${connections}`)
+    return await this.traced('snapshots', this.target(snapshots(), repository, connections))
       .noLock()
-      .repository(repository)
       .cacheDir(this.cacheDir)
       .password(toResticPassword(key))
       .snapshot(snapshotId)
@@ -236,7 +244,7 @@ export class ResticRepository {
   }
 
   async forget(
-    repository: string,
+    repository: ResticEndpoint,
     key: ResticKey,
     placement: ResticPlacement,
     snapshotId: string,
@@ -244,9 +252,7 @@ export class ResticRepository {
     signal?: AbortSignal,
   ) {
     const { connections } = await this.config.getResticOptions(placement);
-    return await this.traced('forget', forget())
-      .option(`rest.connections=${connections}`)
-      .repository(repository)
+    return await this.traced('forget', this.target(forget(), repository, connections))
       .cacheDir(this.cacheDir)
       .password(toResticPassword(key))
       .snapshot(snapshotId)
@@ -257,7 +263,7 @@ export class ResticRepository {
   }
 
   async forgetByPolicy(
-    repository: string,
+    repository: ResticEndpoint,
     key: ResticKey,
     placement: ResticPlacement,
     policy: RetentionPolicy,
@@ -266,9 +272,7 @@ export class ResticRepository {
     const { connections } = await this.config.getResticOptions(placement);
     // Policies are measured from each group's newest snapshot, so grouping by the container's hostname leaves the
     // snapshots of every previous container in a group that never expires.
-    return await this.traced('forget', forget())
-      .option(`rest.connections=${connections}`)
-      .repository(repository)
+    return await this.traced('forget', this.target(forget(), repository, connections))
       .cacheDir(this.cacheDir)
       .password(toResticPassword(key))
       .signal(signal)
@@ -284,12 +288,10 @@ export class ResticRepository {
       .catch(explainMissingRestic);
   }
 
-  async prune(repository: string, key: ResticKey, placement: ResticPlacement, signal?: AbortSignal) {
+  async prune(repository: ResticEndpoint, key: ResticKey, placement: ResticPlacement, signal?: AbortSignal) {
     const { connections, packSizeMib } = await this.config.getResticOptions(placement);
-    return await this.traced('prune', prune())
-      .option(`rest.connections=${connections}`)
+    return await this.traced('prune', this.target(prune(), repository, connections))
       .packSize(packSizeMib)
-      .repository(repository)
       .cacheDir(this.cacheDir)
       .password(toResticPassword(key))
       .signal(signal)
@@ -297,23 +299,19 @@ export class ResticRepository {
       .catch(explainMissingRestic);
   }
 
-  async keyList(repository: string, key: ResticKey, placement: ResticPlacement) {
+  async keyList(repository: ResticEndpoint, key: ResticKey, placement: ResticPlacement) {
     const { connections } = await this.config.getResticOptions(placement);
-    return await this.traced('key list', keyList())
-      .option(`rest.connections=${connections}`)
-      .repository(repository)
+    return await this.traced('key list', this.target(keyList(), repository, connections))
       .cacheDir(this.cacheDir)
       .password(toResticPassword(key))
       .run()
       .catch(explainMissingRestic);
   }
 
-  async unlockAll(repository: string, key: ResticKey, placement: ResticPlacement) {
+  async unlockAll(repository: ResticEndpoint, key: ResticKey, placement: ResticPlacement) {
     const { connections } = await this.config.getResticOptions(placement);
-    return await this.traced('unlock', unlock())
-      .option(`rest.connections=${connections}`)
+    return await this.traced('unlock', this.target(unlock(), repository, connections))
       .removeAll()
-      .repository(repository)
       .cacheDir(this.cacheDir)
       .password(toResticPassword(key))
       .run()

@@ -28,11 +28,15 @@ public sealed class WindowsDialogs : IDialogs
 
     public Task ShowUnlinkAsync() => DialogHost.ShowAsync(new UnlinkDialog());
 
-    public Task ShowDeleteBackupAsync() => DialogHost.ShowAsync(new DeleteBackupDialog());
+    public Task ShowDeleteBackupAsync() => ShowDeleteBackupAsync(BackupDestination.Futo);
 
-    public async Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot)
+    public Task ShowDeleteBackupAsync(BackupDestination destination) => DialogHost.ShowAsync(new DeleteBackupDialog(destination));
+
+    public Task ShowS3StorageAsync() => DialogHost.ShowAsync(new S3StorageDialog());
+
+    public async Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot, BackupDestination source)
     {
-        var browser = new SnapshotBrowser(snapshot, App.Model);
+        var browser = new SnapshotBrowser(snapshot, source, App.Model);
         return await DialogHost.ShowAsync(browser) == ContentDialogResult.Primary ? browser.ViewModel.SelectedEntries : null;
     }
 }

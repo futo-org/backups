@@ -36,6 +36,7 @@
                 <FontIcon Grid.Row="2" Glyph="{x:Bind i:Icons.Warning}" FontSize="18" VerticalAlignment="Top" />
                 <TextBlock Grid.Row="2" Grid.Column="1" Text="{x:Bind s:Text.SettingsChangeKeyNoReencrypt}" TextWrapping="Wrap" />
             </Grid>
+            <InfoBar Severity="Warning" IsOpen="{x:Bind ViewModel.HasKeepsCurrentKeyWarning}" IsClosable="False" Message="{x:Bind ViewModel.KeepsCurrentKeyWarning}" />
         </StackPanel>
         <StackPanel Spacing="14" Visibility="{x:Bind ViewModel.IsSaving, Mode=OneWay}">
             <TextBlock Text="{x:Bind s:Text.SettingsChangeKeySaveSubtitle}" Style="{StaticResource BodySecondaryTextStyle}" />

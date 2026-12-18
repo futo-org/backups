@@ -1,10 +1,16 @@
 [tools]
 dotnet = "11.0.100"
 "dotnet:NSwag.ConsoleCore" = "14.8.0"
+"github:rustfs/rustfs" = "1.0.7"
+"github:versity/versitygw" = "1.11.0"
 
 [tasks."core:test"]
 description = "Run the unit tests of the shared desktop engine"
 run = "dotnet test --project tests/FutoBackups.Core.Tests"
+
+[tasks."core:test:s3-compat"]
+description = "Run the S3 storage tests against a local VersityGW and RustFS, or against the servers S3_COMPAT_TARGETS lists (JSON shaped like packages/yucca-sdk/orchestration-api/test/s3-compat/targets.json)"
+run = "bash scripts/s3-compat.sh"
 
 [tasks."core:api"]
 description = "Regenerate the yucca-api client from the OpenAPI spec in packages/yucca-api-client"

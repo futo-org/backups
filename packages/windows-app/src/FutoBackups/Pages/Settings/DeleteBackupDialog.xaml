@@ -16,8 +16,8 @@
     <StackPanel Spacing="16" Width="440">
         <StackPanel Spacing="16" Visibility="{x:Bind ViewModel.IsIntroducing, Mode=OneWay}">
             <TextBlock Text="{x:Bind ViewModel.Explanation, Mode=OneWay}" TextWrapping="Wrap" />
-            <TextBlock Text="{x:Bind s:Text.SettingsDeleteBackupBrowserOpens}" TextWrapping="Wrap" />
-            <CheckBox Content="{x:Bind s:Text.SettingsDeleteBackupUnderstood}" IsChecked="{x:Bind ViewModel.Understood, Mode=TwoWay}" />
+            <TextBlock Text="{x:Bind s:Text.SettingsDeleteBackupBrowserOpens}" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.ShowsBrowserNote, Mode=OneWay}" />
+            <CheckBox Content="{x:Bind ViewModel.UnderstoodText, Mode=OneWay}" IsChecked="{x:Bind ViewModel.Understood, Mode=TwoWay}" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="12" Visibility="{x:Bind ViewModel.ShowsProgress, Mode=OneWay}">
             <ProgressRing IsActive="{x:Bind ViewModel.ShowsProgress, Mode=OneWay}" Width="20" Height="20" />
@@ -36,7 +36,7 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Text="{x:Bind s:Text.SettingsDeleteBackupDeleteThem}" TextWrapping="Wrap" />
+            <TextBlock Text="{x:Bind ViewModel.OtherBackupsAdvice, Mode=OneWay}" TextWrapping="Wrap" />
         </StackPanel>
         <TextBlock Text="{x:Bind ViewModel.Detail, Mode=OneWay}" Style="{StaticResource BodySecondaryTextStyle}" Visibility="{x:Bind ViewModel.HasDetail, Mode=OneWay}" />
     </StackPanel>

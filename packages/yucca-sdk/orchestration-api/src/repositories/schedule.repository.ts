@@ -37,7 +37,7 @@ export class ScheduleRepository {
   private selectSchedules() {
     return this.db
       .selectFrom('futo_backups_schedule')
-      .select(['id', 'name', 'paused', 'cron', 'lastRun', 'lastFinished'])
+      .select(['id', 'name', 'paused', 'concurrent', 'cron', 'lastRun', 'lastFinished'])
       .select((eb) =>
         eb
           .fn<string[]>('array', [

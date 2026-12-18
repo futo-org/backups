@@ -364,6 +364,35 @@ public sealed class FlowViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task GoingBackWhileTheS3FormIsCheckingStaysOnTheFormUntilItFinishes()
+    {
+        var world = new AppWorld(signedIn: false);
+        var checking = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Engine.CheckS3 = () => checking.Task;
+        using var flow = await SignedInFlowAsync(world, PathStyle.Windows);
+        flow.ChooseS3Command.Execute(null);
+        var form = flow.S3Form;
+        form.Endpoint = EngineFixture.S3Storage.Endpoint;
+        form.Region = EngineFixture.S3Storage.Region;
+        form.Bucket = EngineFixture.S3Storage.Bucket;
+        form.AccessKeyId = EngineFixture.S3Storage.AccessKeyId;
+        form.SecretAccessKey = "secret";
+        Assert.True(flow.IsWelcome);
+
+        var check = form.CheckCommand.ExecuteAsync(null);
+        Assert.True(form.IsBusy);
+
+        Assert.True(flow.GoBack());
+        Assert.True(flow.IsChoosingS3);
+
+        checking.SetResult();
+        await check;
+        Assert.False(form.IsBusy);
+        Assert.True(flow.GoBack());
+        Assert.False(flow.IsChoosingS3);
+    }
+
+    [Fact]
     public void QuittingAsksTheShellAndUpdateChoicesFollowTheUpdater()
     {
         updater.IsAvailable = false;

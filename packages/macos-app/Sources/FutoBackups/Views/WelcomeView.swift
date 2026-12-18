@@ -5,52 +5,79 @@ import SwiftUI
 struct WelcomeView: View {
   @Environment(AppModel.self) private var model
   @State private var showServer = false
+  @State private var s3Form: S3StorageFormSeed?
+
+  init(s3Form: S3StorageFormSeed? = nil) {
+    _s3Form = State(initialValue: s3Form)
+  }
 
   var body: some View {
-    ZStack {
-      VStack(spacing: 0) {
-        Spacer(minLength: 24)
-        AppGlyph(size: 96)
-          .padding(.bottom, 26)
-        Wordmark(height: 40)
+    GeometryReader { window in
+      ScrollView {
+        content
+          .padding(.horizontal, 40)
+          .frame(maxWidth: .infinity, minHeight: window.size.height)
+      }
+      .scrollBounceBehavior(.basedOnSize)
+    }
+  }
+
+  private var content: some View {
+    VStack(spacing: 0) {
+      Spacer(minLength: 24)
+      AppGlyph(size: s3Form == nil ? 96 : 64)
+        .padding(.bottom, s3Form == nil ? 26 : 18)
+      Wordmark(height: 40)
+      if s3Form == nil {
         Text("Automatic, end-to-end encrypted backups of the folders you care about.")
           .font(.system(size: 15))
           .foregroundStyle(.secondary)
           .multilineTextAlignment(.center)
           .frame(maxWidth: 380)
           .padding(.top, 8)
-        HStack(spacing: 8) {
-          BetaBadge()
-          Text("This Mac app is in beta. Keep another copy of anything you cannot lose.")
+      }
+      HStack(spacing: 8) {
+        BetaBadge()
+        Text("This Mac app is in beta. Keep another copy of anything you cannot lose.")
+          .font(.system(size: 12))
+          .foregroundStyle(.secondary)
+      }
+      .padding(.top, 14)
+      Group {
+        if let seed = s3Form {
+          VStack(spacing: 16) {
+            S3StorageIntro()
+            S3StorageForm(
+              cancelTitle: "Back", confirmTitle: "Continue", seed: seed, cancel: { s3Form = nil },
+              saved: { s3Form = nil })
+          }
+          .frame(maxWidth: 460)
+        } else {
+          loginState
+        }
+      }
+      .padding(.top, s3Form == nil ? 34 : 24)
+      .frame(minHeight: 200, alignment: .top)
+      Spacer(minLength: 24)
+      if AppModel.allowsServerSelection {
+        Button {
+          showServer = true
+        } label: {
+          Label(model.config.serverDisplayName, systemImage: "server.rack")
             .font(.system(size: 12))
             .foregroundStyle(.secondary)
         }
-        .padding(.top, 14)
-        loginState
-          .padding(.top, 34)
-          .frame(minHeight: 200, alignment: .top)
-        Spacer(minLength: 24)
-        if AppModel.allowsServerSelection {
-          Button {
-            showServer = true
-          } label: {
-            Label(model.config.serverDisplayName, systemImage: "server.rack")
-              .font(.system(size: 12))
-              .foregroundStyle(.secondary)
-          }
-          .buttonStyle(.plain)
-          .popover(isPresented: $showServer, arrowEdge: .top) {
-            ServerEditor()
-              .padding(18)
-              .frame(width: 380)
-          }
-          .padding(.bottom, 22)
-        } else {
-          Spacer()
-            .frame(height: 22)
+        .buttonStyle(.plain)
+        .popover(isPresented: $showServer, arrowEdge: .top) {
+          ServerEditor()
+            .padding(18)
+            .frame(width: 380)
         }
+        .padding(.bottom, 22)
+      } else {
+        Spacer()
+          .frame(height: 22)
       }
-      .padding(.horizontal, 40)
     }
   }
 
@@ -59,15 +86,64 @@ struct WelcomeView: View {
     switch model.login {
     case .idle:
       VStack(spacing: 14) {
-        Button("Sign In") { model.startLogin() }
-          .buttonStyle(.borderedProminent)
-          .tint(Brand.fill)
-          .controlSize(.extraLarge)
-          .keyboardShortcut(.defaultAction)
-        Text("You will approve this Mac in your browser.")
+        if model.config.onboardingCompletedAt != nil {
+          Text("Backups are off. Choose where to back up to turn them back on.")
+            .font(.system(size: 13, weight: .medium))
+            .multilineTextAlignment(.center)
+        }
+        if model.hasSession {
+          Button("Back Up to FUTO Backups") { model.resumeFuto() }
+            .buttonStyle(.borderedProminent)
+            .tint(Brand.fill)
+            .controlSize(.extraLarge)
+            .keyboardShortcut(.defaultAction)
+          Text("You are signed in as \(model.account?.email ?? "your FUTO account").")
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+        } else {
+          Button("Sign In") { model.startLogin() }
+            .buttonStyle(.borderedProminent)
+            .tint(Brand.fill)
+            .controlSize(.extraLarge)
+            .keyboardShortcut(.defaultAction)
+          Text("You will approve this Mac in your browser.")
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+        }
+        Button("Use Your Own S3 Storage") { s3Form = S3StorageFormSeed() }
+          .buttonStyle(.link)
           .font(.system(size: 12))
-          .foregroundStyle(.secondary)
+          .padding(.top, 6)
       }
+    case .failed(let message):
+      VStack(spacing: 14) {
+        LoginFailure(message: message)
+        Button("Try Again") {
+          if model.hasDestination { model.retrySetup() } else { model.startLogin() }
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Brand.fill)
+        .controlSize(.extraLarge)
+        if model.config.s3Storage != nil {
+          Button("Change S3 Settings") { s3Form = S3StorageFormSeed() }
+            .buttonStyle(.link)
+            .font(.system(size: 12))
+        }
+        Button("Choose Another Storage") { model.chooseAnotherStorage() }
+          .buttonStyle(.link)
+          .font(.system(size: 12))
+      }
+    case .waiting, .finishing:
+      LoginProgress()
+    }
+  }
+}
+
+struct LoginProgress: View {
+  @Environment(AppModel.self) private var model
+
+  var body: some View {
+    switch model.login {
     case .waiting(let userCode, let url):
       VStack(spacing: 18) {
         Text("Make sure that your browser shows this code")
@@ -104,23 +180,25 @@ struct WelcomeView: View {
         Text("Setting up your encrypted backup")
           .foregroundStyle(.secondary)
       }
-    case .failed(let message):
-      VStack(spacing: 14) {
-        Label {
-          Text(message)
-        } icon: {
-          Image(systemName: "exclamationmark.triangle.fill")
-            .foregroundStyle(.orange)
-        }
-        .multilineTextAlignment(.center)
-        .copyable(message)
-        .frame(maxWidth: 420)
-        Button("Try Again") { model.startLogin() }
-          .buttonStyle(.borderedProminent)
-          .tint(Brand.fill)
-          .controlSize(.extraLarge)
-      }
+    case .idle, .failed:
+      EmptyView()
     }
+  }
+}
+
+struct LoginFailure: View {
+  let message: String
+
+  var body: some View {
+    Label {
+      Text(message)
+    } icon: {
+      Image(systemName: "exclamationmark.triangle.fill")
+        .foregroundStyle(.orange)
+    }
+    .multilineTextAlignment(.center)
+    .copyable(message)
+    .frame(maxWidth: 420)
   }
 }
 

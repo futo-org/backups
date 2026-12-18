@@ -31,7 +31,7 @@
   const BackendNames: Record<BackendType, string> = {
     yucca: msg`FUTO Backups`,
     local: msg`Local storage`,
-    s3: msg`S3 server`,
+    s3: msg`S3 storage`,
   };
 
   const BackendDescriptions: Record<BackendType, string> = {

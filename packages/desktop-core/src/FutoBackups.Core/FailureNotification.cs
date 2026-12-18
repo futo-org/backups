@@ -130,7 +130,7 @@ public sealed record FailureNotice(string Title, string Body)
 
 public static class FailureNotificationConfig
 {
-    public static string ServerName(this AppConfig config) => config.IsProductionServer ? Text.CommonFutoCloud : config.ServerDisplayName;
+    public static string ServerName(this AppConfig config) => config.UsesS3 ? config.DestinationDisplayName : config.IsProductionServer ? Text.CommonFutoCloud : config.ServerDisplayName;
 
     public static bool ShowsFailureNotificationHint(this AppConfig config, bool notificationsOn) =>
         config.Schedule.Kind != ScheduleKind.Manual && !notificationsOn && config.FailureNotificationHintDismissedAt is null;

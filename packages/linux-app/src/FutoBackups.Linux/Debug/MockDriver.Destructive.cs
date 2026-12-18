@@ -59,6 +59,9 @@ public sealed partial class MockDriver
                 rememberedSettings = window.CreatedPage(MainWindow.Settings) is SettingsPage page ? new WeakReference(page.ViewModel) : null;
                 rememberedKey = services.Model.RecoveryKey();
                 break;
+            case "s3-fill" when dialog is not null:
+                FillS3Rows(dialog, argument);
+                break;
             case "report":
                 ReportDestructive(dialog, argument);
                 break;

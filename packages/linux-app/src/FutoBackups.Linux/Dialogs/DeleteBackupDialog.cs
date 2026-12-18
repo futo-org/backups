@@ -1,4 +1,5 @@
 using FutoBackups.Core.Models;
+using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Binding;
 using FutoBackups.Linux.Pages.Flow;
@@ -32,7 +33,7 @@ public sealed class DeleteBackupDialog : IDisposable
         Dialog.SetContentWidth(Width);
         Dialog.SetSizeRequest(MinimumWidth, MinimumHeight);
         Dialog.SetCanClose(false);
-        A11y.DialogName(Dialog, Text.SettingsDeleteBackupTitle);
+        A11y.DialogName(Dialog, delete.Title ?? Text.SettingsDeleteBackupTitle);
 
         var title = Adw.WindowTitle.New(string.Empty, string.Empty);
         var close = DialogLayout.HeaderButton(delete.CloseText);
@@ -100,10 +101,10 @@ public sealed class DeleteBackupDialog : IDisposable
 
     public Adw.Dialog Dialog { get; }
 
-    public static Task ShowAsync(AppServices services)
+    public static Task ShowAsync(AppServices services, BackupDestination destination = BackupDestination.Futo)
     {
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var delete = new DeleteBackupViewModel(services.Model, new Reopening(services.Platform));
+        var delete = new DeleteBackupViewModel(services.Model, new Reopening(services.Platform), destination);
         var dialog = new DeleteBackupDialog(services.Platform, delete);
         void Closed()
         {
@@ -156,10 +157,12 @@ public sealed class DeleteBackupDialog : IDisposable
         var intro = Section(nameof(DeleteBackupViewModel.IsIntroducing), () => delete.IsIntroducing);
         var explanation = DialogLayout.Paragraph(null);
         bindings.Text(explanation, delete, nameof(DeleteBackupViewModel.Explanation), () => delete.Explanation);
-        var understood = DialogLayout.CheckRow(Text.SettingsDeleteBackupUnderstood, UnderstoodCheck, out var check);
+        var understood = DialogLayout.CheckRow(delete.UnderstoodText, UnderstoodCheck, out var check);
         bindings.Check(check, delete, nameof(DeleteBackupViewModel.Understood), () => delete.Understood, value => delete.Understood = value);
+        var browserOpens = DialogLayout.Paragraph(Text.SettingsDeleteBackupBrowserOpens);
+        browserOpens.SetVisible(delete.ShowsBrowserNote);
         intro.Append(explanation);
-        intro.Append(DialogLayout.Paragraph(Text.SettingsDeleteBackupBrowserOpens));
+        intro.Append(browserOpens);
         intro.Append(understood);
         return intro;
     }
@@ -299,7 +302,9 @@ public sealed class DeleteBackupDialog : IDisposable
             }
         });
         others.Append(list);
-        others.Append(DialogLayout.Paragraph(Text.SettingsDeleteBackupDeleteThem));
+        var advice = DialogLayout.Paragraph(null);
+        bindings.Text(advice, delete, nameof(DeleteBackupViewModel.OtherBackupsAdvice), () => delete.OtherBackupsAdvice);
+        others.Append(advice);
         return others;
     }
 

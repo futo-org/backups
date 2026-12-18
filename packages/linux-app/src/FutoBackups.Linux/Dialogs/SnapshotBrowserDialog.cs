@@ -1,6 +1,7 @@
 using System.Windows.Input;
 
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Core.Util;
 using FutoBackups.Linux.Binding;
@@ -33,10 +34,10 @@ public sealed class SnapshotBrowserDialog : IDisposable
     private bool closed;
     private bool emptyPending;
 
-    private SnapshotBrowserDialog(AppServices services, Snapshot snapshot)
+    private SnapshotBrowserDialog(AppServices services, Snapshot snapshot, BackupDestination source)
     {
         known = services.KnownFolders;
-        browser = new SnapshotBrowserViewModel(snapshot, services.Model);
+        browser = new SnapshotBrowserViewModel(snapshot, source, services.Model);
         Dialog = Adw.Dialog.New();
         Dialog.SetTitle(Text.RestoreFiles);
         Dialog.SetContentWidth(720);
@@ -178,9 +179,9 @@ public sealed class SnapshotBrowserDialog : IDisposable
         _ => BrowserClick.None,
     };
 
-    public static Task<IReadOnlyList<SnapshotEntry>?> ShowAsync(AppServices services, Snapshot snapshot)
+    public static Task<IReadOnlyList<SnapshotEntry>?> ShowAsync(AppServices services, Snapshot snapshot, BackupDestination source)
     {
-        var dialog = new SnapshotBrowserDialog(services, snapshot);
+        var dialog = new SnapshotBrowserDialog(services, snapshot, source);
         var done = new TaskCompletionSource<IReadOnlyList<SnapshotEntry>?>();
         void Closed()
         {

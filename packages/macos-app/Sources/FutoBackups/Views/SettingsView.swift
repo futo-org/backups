@@ -16,32 +16,18 @@ struct SettingsView: View {
   @State private var quietEnd = SettingsView.clockDate(ClockTime(hour: 7, minute: 0))
   @State private var recoveryKey: String?
   @State private var changingRecoveryKey = false
+  @State private var performanceExpanded: Bool
+
+  init(expandsPerformance: Bool = false) {
+    _performanceExpanded = State(initialValue: expandsPerformance)
+  }
 
   var body: some View {
     Form {
-      Section {
-        HStack(spacing: 12) {
-          Circle()
-            .fill(Brand.gradient)
-            .frame(width: 40, height: 40)
-            .overlay(
-              Text(String(model.account?.email.first ?? "F").uppercased())
-                .font(.system(size: 17, weight: .bold, design: .rounded))
-                .foregroundStyle(.white))
-          VStack(alignment: .leading, spacing: 2) {
-            Text(model.account?.email ?? "Signed in")
-              .font(.system(size: 13, weight: .semibold))
-            Text("\(model.config.host) · \(model.config.serverDisplayName)")
-              .font(.system(size: 12))
-              .foregroundStyle(.secondary)
-          }
-          Spacer()
-          Button("Sign Out", role: .destructive) { model.logout() }
-            .buttonStyle(.bordered)
-            .tint(.red)
-        }
-        .padding(.vertical, 4)
+      if model.hasSession {
+        accountSection
       }
+      StorageSection()
       BackupConditionsSection()
       Section("Bandwidth") {
         TextField(text: $limitDraft, prompt: Text("Unlimited")) {
@@ -57,6 +43,11 @@ struct SettingsView: View {
         .onChange(of: limitDraft) { _, _ in limitError = nil }
         if let limitError {
           InlineError(text: limitError)
+        }
+        if let note = bandwidthNote {
+          Text(note)
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
         Toggle(isOn: $quietEnabled) {
           SettingLabel(
@@ -81,6 +72,11 @@ struct SettingsView: View {
           if let quietError {
             InlineError(text: quietError)
           }
+        }
+        if model.config.s3Storage != nil {
+          Text("Your own S3 storage uses the limit in effect when its backup starts.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
       }
       RetentionSection()
@@ -114,6 +110,11 @@ struct SettingsView: View {
           Button("Change Recovery Key") { changingRecoveryKey = true }
             .buttonStyle(.bordered)
             .disabled(!model.canChangeRecoveryKey)
+          if let blocker = model.recoveryKeyChangeBlocker {
+            Text(blocker)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
         }
         .padding(.vertical, 4)
         .sheet(isPresented: $changingRecoveryKey, onDismiss: reloadRevealedRecoveryKey) {
@@ -171,14 +172,14 @@ struct SettingsView: View {
         }
       }
       Section("Advanced") {
-        DisclosureGroup("Performance") {
+        DisclosureGroup("Performance", isExpanded: $performanceExpanded) {
           Picker(selection: uploadConnectionsBinding) {
             Text("Automatic").tag(Int?.none)
             ForEach(AppConfig.parallelismChoices, id: \.self) { Text("\($0)").tag(Int?.some($0)) }
           } label: {
             SettingLabel(
               systemName: "arrow.up.arrow.down", tint: .blue, title: "Simultaneous uploads",
-              detail: "Connections to FUTO Cloud at once. Automatic follows the server's recommendation.")
+              detail: uploadsDetail)
           }
           .padding(.top, 6)
           Picker(selection: readConcurrencyBinding) {
@@ -210,7 +211,53 @@ struct SettingsView: View {
     }
     .onAppear(perform: syncDrafts)
     .onDisappear {
-      if model.signedIn { applyChangedLimit() }
+      if model.isSetUp { applyChangedLimit() }
+    }
+  }
+
+  private var accountSection: some View {
+    Section {
+      HStack(spacing: 12) {
+        Circle()
+          .fill(Brand.gradient)
+          .frame(width: 40, height: 40)
+          .overlay(
+            Text(String(model.account?.email.first ?? "F").uppercased())
+              .font(.system(size: 17, weight: .bold, design: .rounded))
+              .foregroundStyle(.white))
+        VStack(alignment: .leading, spacing: 2) {
+          Text(model.account?.email ?? "Signed in")
+            .font(.system(size: 13, weight: .semibold))
+          Text("\(model.config.host) · \(model.config.serverDisplayName)")
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+        }
+        Spacer()
+        Button("Sign Out", role: .destructive) { model.logout() }
+          .buttonStyle(.bordered)
+          .tint(.red)
+      }
+      .padding(.vertical, 4)
+    }
+  }
+
+  private var bandwidthNote: String? {
+    let destinations = model.activeDestinations
+    if destinations.count > 1 {
+      guard model.config.backupOrder.runsTogether else {
+        return "Changes to your own S3 storage apply from the next backup."
+      }
+      return
+        "Each place gets half of the limit while both back up. Changes to your own S3 storage apply from the next backup."
+    }
+    return destinations == [.s3] ? "Changes apply from the next backup." : nil
+  }
+
+  private var uploadsDetail: String {
+    switch model.activeDestinations {
+    case [.s3]: "Connections to your storage at once."
+    case [.futo, .s3]: "Connections to each place at once. Automatic follows FUTO Cloud's recommendation."
+    default: "Connections to FUTO Cloud at once. Automatic follows the server's recommendation."
     }
   }
 

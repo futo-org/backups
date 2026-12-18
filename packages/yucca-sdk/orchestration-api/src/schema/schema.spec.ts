@@ -264,6 +264,7 @@ describe('Postgres orchestration schema', () => {
       name: 'Ordered',
       cron: '0 0 * * *',
       paused: true,
+      concurrent: false,
       lastRun: lastRun.toISOString(),
       lastFinished: undefined,
       repositories: [second.id, first.id],

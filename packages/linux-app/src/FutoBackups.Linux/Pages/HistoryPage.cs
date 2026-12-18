@@ -33,6 +33,8 @@ public static class RestoreResult
 
 public sealed class HistoryPage : IPage
 {
+    public const string SnapshotSourceDropDown = "history-snapshot-source";
+
     private readonly record struct ActivityRowKey(RunItem Run, bool HasSupportLog, int Occurrence);
 
     private const string ListChild = "list";
@@ -102,6 +104,21 @@ public sealed class HistoryPage : IPage
         retention.AddCssClass("dim-label");
         retention.SetWrap(true);
         retention.SetXalign(0);
+        retention.SetHexpand(true);
+        var source = Gtk.DropDown.NewFromStrings([.. HistoryViewModel.SnapshotSourceLabels]);
+        source.SetName(SnapshotSourceDropDown);
+        source.SetEnableSearch(false);
+        source.SetValign(Gtk.Align.Center);
+        source.SetTooltipText(Text.SnapshotsSource);
+        A11y.Label(source, Text.SnapshotsSource);
+        var sourceLabel = Gtk.Label.New(Text.SnapshotsSource);
+        sourceLabel.SetValign(Gtk.Align.Center);
+        var sourcePicker = Gtk.Box.New(Gtk.Orientation.Horizontal, 8);
+        sourcePicker.Append(sourceLabel);
+        sourcePicker.Append(source);
+        var snapshotsHeader = Gtk.Box.New(Gtk.Orientation.Horizontal, 12);
+        snapshotsHeader.Append(retention);
+        snapshotsHeader.Append(sourcePicker);
 
         days = Gtk.Box.New(Gtk.Orientation.Vertical, 18);
         snapshotsStack = Gtk.Stack.New();
@@ -151,7 +168,7 @@ public sealed class HistoryPage : IPage
         var main = Gtk.Box.New(Gtk.Orientation.Vertical, 24);
         main.SetMarginTop(12);
         main.SetMarginBottom(24);
-        main.Append(retention);
+        main.Append(snapshotsHeader);
         main.Append(snapshotsStack);
         main.Append(activity);
         scroller = Gtk.ScrolledWindow.New();
@@ -185,10 +202,13 @@ public sealed class HistoryPage : IPage
             var current = bin.GetCurrentBreakpoint();
             var narrow = current == narrowBreakpoint || current == stackedBreakpoint;
             header.SetOrientation(narrow ? Gtk.Orientation.Vertical : Gtk.Orientation.Horizontal);
+            snapshotsHeader.SetOrientation(narrow ? Gtk.Orientation.Vertical : Gtk.Orientation.Horizontal);
             SetCompact(narrow);
             SetRowsLayout(current is not null, current == stackedBreakpoint);
         });
         bindings.Text(retention, history, nameof(HistoryViewModel.RetentionLine), () => history.RetentionLine);
+        bindings.Visible(sourcePicker, history, nameof(HistoryViewModel.ShowsSnapshotSource), () => history.ShowsSnapshotSource);
+        bindings.Selected(source, history, nameof(HistoryViewModel.SnapshotSourceIndex), () => history.SnapshotSourceIndex, index => history.SnapshotSourceIndex = index);
         bindings.On(history, nameof(HistoryViewModel.SnapshotDays), () => snapshots.Show(history.SnapshotDays));
         bindings.On(history, [nameof(HistoryViewModel.HasSnapshots), nameof(HistoryViewModel.ShowsSnapshotsLoading), nameof(HistoryViewModel.ShowsSnapshotsEmpty), nameof(HistoryViewModel.ShowsSnapshotsFailed), nameof(HistoryViewModel.ShowsSignedOut)], ShowSnapshotsState);
         bindings.On(history, nameof(HistoryViewModel.CanRefreshSnapshots), actionsChanged);

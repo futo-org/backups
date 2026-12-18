@@ -4,6 +4,7 @@ using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.S3;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Platform;
@@ -149,6 +150,7 @@ public partial class App : Application
                 Platform = desktop,
                 AppVersion = platform.AppVersion,
                 CloudOnlyScanner = new PlaceholderScanner(),
+                MakeS3 = (storage, secret) => new S3Client(storage, secret, S3Http.For(storage, http), () => DateTimeOffset.UtcNow),
             });
         }
         else

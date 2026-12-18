@@ -65,6 +65,9 @@ struct ChangeRecoveryKeySheet: View {
           systemName: "exclamationmark.triangle.fill", tint: .red,
           text: "FUTO Backups does not re-encrypt your backup. Anyone who already opened it with the old key can "
             + "still read it.")
+        if let warning = model.config.keyChangeWarning {
+          ChangeKeyPoint(systemName: "externaldrive.fill.badge.exclamationmark", tint: .orange, text: warning)
+        }
       }
       .padding(18)
       .frame(maxWidth: .infinity, alignment: .leading)

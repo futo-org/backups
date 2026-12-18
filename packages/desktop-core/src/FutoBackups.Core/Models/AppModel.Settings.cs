@@ -225,7 +225,7 @@ public sealed partial class AppModel
         var changed = false;
         var error = await UpdateConfigOnDiskAsync(config =>
         {
-            changed = !config.IsWriteOnce && retention != config.SnapshotRetention;
+            changed = !(config.IsWriteOnce && !config.IsOn(BackupDestination.S3, HasSession)) && retention != config.SnapshotRetention;
             return changed ? config with { Retention = retention } : config;
         });
         if (error is null && changed)
@@ -254,6 +254,12 @@ public sealed partial class AppModel
         Tick();
     }
 
+    public void SetDestinationOrder(DestinationOrder order)
+    {
+        if (order == Config.BackupOrder) return;
+        UpdateConfig(config => config with { DestinationOrder = order });
+    }
+
     public void SetKeepAwake(bool enabled)
     {
         if (enabled == Config.KeepsAwake) return;
@@ -272,7 +278,25 @@ public sealed partial class AppModel
     {
         var trimmed = name.Trim();
         if (trimmed.Length == 0) return Text.SettingsBackupNameRequired;
-        return await UpdateThisRepositoryAsync(trimmed, null);
+        return PrimaryDestination == BackupDestination.S3 ? await RenameS3RepositoryAsync(trimmed) : await UpdateThisRepositoryAsync(trimmed, null);
+    }
+
+    private async Task<string?> RenameS3RepositoryAsync(string name)
+    {
+        if (engine is null) return missingHelperText ?? SetupIncomplete;
+        if (Config.S3Repository?.RepositoryId is not { } repositoryId) return Text.ErrorNoRepositoryYet;
+        var generation = sessionGeneration;
+        try
+        {
+            var renamed = await engine.RenameS3RepositoryAsync(Config.For(BackupDestination.S3), name);
+            if (generation != sessionGeneration || Config.S3Repository?.RepositoryId != repositoryId) return null;
+            ThisRepository = renamed;
+            return null;
+        }
+        catch (Exception error)
+        {
+            return Message(error, BackupDestination.S3) ?? error.Message;
+        }
     }
 
     public async Task<string?> EnableWriteOnceAsync()
@@ -318,19 +342,19 @@ public sealed partial class AppModel
     private async Task<string?> UpdateThisRepositoryAsync(string? name, bool? writeOnce)
     {
         if (Config.RepositoryId is not { } repositoryId || sessionToken is null) return Text.CommonNotSignedIn;
-        var generation = sessionGeneration;
+        var generation = FutoSession;
         try
         {
             var client = await account.ClientAsync(Config.ServerUrl, sessionToken);
             var updated = await client.UpdateRepositoryAsync(repositoryId, name, writeOnce);
-            if (generation != sessionGeneration || Config.RepositoryId != repositoryId) return Text.CommonNotSignedIn;
+            if (generation != FutoSession || Config.RepositoryId != repositoryId) return Text.CommonNotSignedIn;
             ThisRepository = updated;
             Report("Updated repository", new() { ["repositoryId"] = repositoryId });
             return null;
         }
         catch (Exception error)
         {
-            if (generation != sessionGeneration) return Text.CommonNotSignedIn;
+            if (generation != FutoSession) return Text.CommonNotSignedIn;
             return Message(error) ?? error.Message;
         }
     }

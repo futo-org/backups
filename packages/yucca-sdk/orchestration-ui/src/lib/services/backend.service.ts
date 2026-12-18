@@ -1,16 +1,19 @@
 import CreateLocalBackend from '$lib/components/backends/dialogs/CreateLocalBackendModal.svelte';
+import CreateS3Backend from '$lib/components/backends/dialogs/CreateS3BackendModal.svelte';
 import DeleteBackendModal from '$lib/components/backends/dialogs/DeleteBackendModal.svelte';
 import OAuthDeviceFlow from '$lib/components/backends/dialogs/OAuthDeviceFlowModal.svelte';
 import ReconfigureRepositoryBackendModal from '$lib/components/backups/dialogs/ReconfigureRepositoryBackendModal.svelte';
 import { SocketEvent } from '$lib/events';
 import {
   futoBackupsCreateLocalBackend,
+  futoBackupsCreateS3Backend,
   futoBackupsDeleteBackend,
   futoBackupsGetBackendReferences,
   futoBackupsGetBackends,
   type BackendDeleteRequestDto,
   type BackendDto,
   type CreateLocalBackendRequestDto,
+  type CreateS3BackendRequestDto,
   type LocalRepositoryDto,
   type RepositoryBackendDto,
 } from '$lib/fetch-client';
@@ -185,9 +188,7 @@ export const handleStartYuccaLogin = (
 
 export const handleSetupLocalStorage = (
   onCreate?: (backendId: string) => void,
-) => {
-  void modalManager.show(CreateLocalBackend, { onCreate });
-};
+) => modalManager.show(CreateLocalBackend, { onCreate });
 
 export const useCreateLocalBackend = () =>
   createMutation(
@@ -196,6 +197,19 @@ export const useCreateLocalBackend = () =>
         futoBackupsCreateLocalBackend(dto),
       onError: (error) =>
         handleError(error, gt`Failed to create local backend`),
+    }),
+    () => queryClient,
+  );
+
+export const handleSetupS3Storage = (onCreate?: (backendId: string) => void) =>
+  modalManager.show(CreateS3Backend, { onCreate });
+
+export const useCreateS3Backend = () =>
+  createMutation(
+    () => ({
+      mutationFn: (dto: CreateS3BackendRequestDto) =>
+        futoBackupsCreateS3Backend(dto),
+      onError: (error) => handleError(error, gt`Failed to add S3 storage`),
     }),
     () => queryClient,
   );

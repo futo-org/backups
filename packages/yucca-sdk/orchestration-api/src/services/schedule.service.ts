@@ -5,7 +5,7 @@ import { CronJob, CronTime } from 'cron';
 import { Selectable, Updateable } from 'kysely';
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  ScheduleCreateRequestDto,
+  ScheduleCreateRequest,
   ScheduleCreateResponseDto,
   ScheduleDefaultsDto,
   ScheduleListResponseDto,
@@ -391,7 +391,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
       throw new NotFoundException('Schedule not found');
     }
 
-    const { repositories } = schedule;
+    const { repositories, concurrent } = schedule;
 
     const lastRun = new Date();
 
@@ -399,6 +399,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
       scheduleId: id,
       lastRun,
       repositories,
+      concurrent,
     });
 
     await this.schedule.updateSchedule(id, { lastRun });
@@ -423,6 +424,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
 
     const jobIds = await this.jobs.queueAll(
       toQueue.map((repositoryId) => ({ name: JobName.RepositoryBackup, data: { repositoryId } })),
+      { concurrent },
     );
 
     for (const repositoryId of skipped) {
@@ -459,7 +461,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
     });
   }
 
-  async createSchedule({ repositories, paused, ...dto }: ScheduleCreateRequestDto): Promise<ScheduleCreateResponseDto> {
+  async createSchedule({ repositories, paused, ...dto }: ScheduleCreateRequest): Promise<ScheduleCreateResponseDto> {
     const id = randomUUID();
 
     await this.schedule.create({
@@ -529,7 +531,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
 
   async applyScheduleUpdate(
     scheduleId: string,
-    { name, paused, cron, repositories }: ScheduleUpdateRequestDto,
+    { name, paused, concurrent, cron, repositories }: ScheduleUpdateRequestDto,
   ): Promise<ScheduleUpdateResponseDto> {
     const linked = new Set(await this.schedule.getRepositoryIds(scheduleId));
 
@@ -540,6 +542,10 @@ export class ScheduleService implements BeforeApplicationShutdown {
 
     if (typeof paused === 'boolean') {
       set.paused = paused;
+    }
+
+    if (typeof concurrent === 'boolean') {
+      set.concurrent = concurrent;
     }
 
     if (Array.isArray(repositories)) {

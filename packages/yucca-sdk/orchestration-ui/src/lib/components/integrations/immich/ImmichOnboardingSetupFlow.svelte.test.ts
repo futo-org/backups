@@ -6,7 +6,10 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DateTime, Settings } from 'luxon';
-import { handleStartYuccaLogin } from '$lib/services/backend.service';
+import {
+  handleSetupS3Storage,
+  handleStartYuccaLogin,
+} from '$lib/services/backend.service';
 import { useConfigureAndStartImmichIntegration } from '$lib/services/integrations.service';
 import {
   handleConfirmRecoveryKey,
@@ -58,7 +61,7 @@ const startSetup = async (status: Partial<OnboardingStatusResponseDto>) => {
 
 const openBetaDisclaimer = async () => {
   await startSetup({});
-  await button('Confirm').click();
+  await button('Confirm FUTO Cloud').click();
   await button('Log in with FUTO Backups').click();
   await expect.element(page.getByText('FUTO Backups is in beta')).toBeVisible();
 };
@@ -81,10 +84,10 @@ describe('Immich onboarding', () => {
     const integration = {
       isPending: false,
       mutate: (
-        _: undefined,
+        backendId: string | undefined,
         { onSuccess }: { onSuccess: (data: { repositoryId: string }) => void },
       ) => {
-        configure();
+        configure(backendId);
         onSuccess({ repositoryId: 'repository' });
       },
     } as unknown as ReturnType<typeof useConfigureAndStartImmichIntegration>;
@@ -102,12 +105,13 @@ describe('Immich onboarding', () => {
     });
     vi.mocked(handleConfirmRecoveryKey).mockClear();
     vi.mocked(handleCreateBackup).mockClear();
+    vi.mocked(handleStartYuccaLogin).mockClear();
   });
 
   it('runs a new installation through every step to its first backup', async () => {
     await startSetup({ hasTelemetry: 'none', hasOnboardedKey: false });
     await button('Continue').click();
-    await button('Confirm').click();
+    await button('Confirm FUTO Cloud').click();
     await button('Log in with FUTO Backups').click();
     await tick('I saved my recovery key somewhere safe.');
     await button('Continue').click();
@@ -122,6 +126,32 @@ describe('Immich onboarding', () => {
     expect(handleConfirmRecoveryKey).toHaveBeenCalledOnce();
     expect(configure).toHaveBeenCalledOnce();
     expect(handleCreateBackup).toHaveBeenCalledExactlyOnceWith('repository');
+  });
+
+  it('backs up to S3 storage chosen instead of FUTO Cloud', async () => {
+    vi.mocked(handleSetupS3Storage).mockImplementation((onCreate) => {
+      onCreate?.('s3-backend');
+      return Promise.resolve();
+    });
+    await startSetup({});
+    await button('Confirm S3 Bucket').click();
+    await expect
+      .element(page.getByText('FUTO Backups is in beta'))
+      .toBeVisible();
+    await createBackup();
+
+    await expect.element(page.getByText('S3 storage')).toBeVisible();
+    expect(handleStartYuccaLogin).not.toHaveBeenCalled();
+    expect(configure).toHaveBeenCalledExactlyOnceWith('s3-backend');
+  });
+
+  it('returns to the storage choice when the S3 form is cancelled', async () => {
+    vi.mocked(handleSetupS3Storage).mockResolvedValue(undefined);
+    await startSetup({});
+    await button('Confirm S3 Bucket').click();
+
+    await expect.element(button('Confirm FUTO Cloud')).toBeVisible();
+    expect(configure).not.toHaveBeenCalled();
   });
 
   it('keeps the created backup without starting it when the first backup dialog is closed', async () => {

@@ -374,7 +374,7 @@ public class FoldersAndOverviewTests
         var model = await world.SignedInAsync();
         var snapshot = new Snapshot("snap-1", "snap-1", DateTimeOffset.Now, [root], "test-pc", [], null, null, null);
 
-        using var browser = new SnapshotBrowserViewModel(snapshot, model);
+        using var browser = new SnapshotBrowserViewModel(snapshot, model.SnapshotSource, model);
 
         var row = Assert.Single(browser.Rows);
         Assert.Equal((tree, shown), (row.Entry.Path, row.DisplayPath));
@@ -385,7 +385,7 @@ public class FoldersAndOverviewTests
     {
         var model = await new AppWorld().SignedInAsync();
         var snapshot = new Snapshot("snap-1", "snap-1", DateTimeOffset.Now, [@"C:\Users\Sam\Pictures"], "test-pc", [], null, null, null);
-        using var browser = new SnapshotBrowserViewModel(snapshot, model);
+        using var browser = new SnapshotBrowserViewModel(snapshot, model.SnapshotSource, model);
 
         var before = browser.DefaultButton;
         browser.Rows[0].IsIncluded = true;

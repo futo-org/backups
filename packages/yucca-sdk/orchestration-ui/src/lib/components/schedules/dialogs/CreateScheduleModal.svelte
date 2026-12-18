@@ -2,7 +2,7 @@
   import { modalIcon } from "$lib/host";
   import { useCreateSchedule } from "$lib/services/schedule.service";
   import { isValidCron } from "$lib/utils/cron";
-  import { Field, FormModal, Input, Stack } from "@immich/ui";
+  import { Field, FormModal, Input, Stack, Switch } from "@immich/ui";
   import ScheduleEditor from "../ScheduleEditor.svelte";
   import RepositoryPicker from "../RepositoryPicker.svelte";
   import { t } from "svelte-i18n-lingui";
@@ -16,12 +16,13 @@
   let name = $state("");
   let cron = $state("@daily");
   let repositories = $state<string[]>([]);
+  let concurrent = $state(false);
 
   const mutation = useCreateSchedule();
 
   const onSubmit = () =>
     mutation.mutate(
-      { name, cron, repositories },
+      { name, cron, repositories, concurrent },
       { onSuccess: () => onClose() },
     );
 </script>
@@ -46,5 +47,14 @@
     <ScheduleEditor bind:cron />
 
     <RepositoryPicker bind:repositories />
+
+    {#if repositories.length > 1}
+      <Field
+        label={$t`Run backups at the same time`}
+        description={$t`Off: one after another, in the order above.`}
+      >
+        <Switch bind:checked={concurrent} />
+      </Field>
+    {/if}
   </Stack>
 </FormModal>

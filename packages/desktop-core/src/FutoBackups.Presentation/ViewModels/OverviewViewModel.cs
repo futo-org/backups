@@ -179,15 +179,38 @@ public sealed partial class OverviewViewModel(AppModel model, IDialogs dialogs) 
 
     public string NextBackupTooltip => Model.NextBackupBlocker is null && Model.NextRun is { } next ? Format.Absolute(next) : string.Empty;
 
-    public BackupWarnings? Warnings => Model.Activity is null && Model.Config.LastRun is { Status: BackupStatus.Warn, Warnings: { Total: > 0 } warnings } ? warnings : null;
+    private IEnumerable<RunRecord> LastRuns => Model.Destinations.DefaultIfEmpty(BackupDestination.Futo).Select(Model.Config.LastRunFor).OfType<RunRecord>();
+
+    public BackupWarnings? Warnings =>
+        Model.Activity is null && LastRuns.Where(run => run is { Status: BackupStatus.Warn, Warnings.Total: > 0 }).Select(run => run.Warnings!).ToList() is { Count: > 0 } all
+            ? BackupWarnings.Merging(all, Model.Desktop.PathStyle)
+            : null;
 
     public bool HasWarnings => Warnings is not null;
 
-    public string LastResultDetail => Model.Activity is null && Model.Config.LastRun is { Status: BackupStatus.Complete or BackupStatus.Warn } run ? RunSummary.Detail(run) : string.Empty;
+    public string LastResultDetail => Model.Activity is null && Model.Config.CombinedLastRun(Model.Destinations) is { Status: BackupStatus.Complete or BackupStatus.Warn } run ? RunSummary.Detail(run) : string.Empty;
 
     public bool HasLastResultDetail => LastResultDetail.Length > 0;
 
-    public CloudOnlySkip? CloudOnly => Model.Activity is null && Model.Config.LastRun?.CloudOnlySkipped is { Count: > 0 } skip ? skip : null;
+    public CloudOnlySkip? CloudOnly => Model.Activity is null && LastRuns.Select(run => run.CloudOnlySkipped).FirstOrDefault(skip => skip is { Count: > 0 }) is { } skip ? skip : null;
+
+    public bool OffersOtherDestination
+    {
+        get => Model.OffersOtherDestination;
+        set
+        {
+            if (!value)
+            {
+                Model.DismissOtherDestinationOffer();
+            }
+        }
+    }
+
+    public string OtherDestinationTitle => string.Format(CultureInfo.CurrentCulture, Text.OfferOtherTitle, Model.OtherDestination.InSentence());
+
+    public string OtherDestinationBody => Model.OtherDestination == BackupDestination.S3 ? Text.OfferS3Body : Text.OfferFutoBody;
+
+    public string OtherDestinationAction => Model.OtherDestination == BackupDestination.S3 ? Text.S3UseOwn : Model.HasSession ? Text.StorageBackUpHere : Text.CommonSignIn;
 
     public bool ShowsCloudOnlyNotice => CloudOnly is not null;
 
@@ -208,6 +231,27 @@ public sealed partial class OverviewViewModel(AppModel model, IDialogs dialogs) 
 
     [RelayCommand]
     private void StartReplacement() => Model.StartReplacementBackup();
+
+    [RelayCommand]
+    private async Task SetUpOtherDestinationAsync()
+    {
+        if (Model.OtherDestination == BackupDestination.S3)
+        {
+            await dialogs.ShowS3StorageAsync();
+            return;
+        }
+
+        if (Model.HasSession)
+        {
+            Model.LastError = Model.BackUpToFuto();
+            return;
+        }
+
+        await Model.StartLoginAsync();
+    }
+
+    [RelayCommand]
+    private void DismissOtherDestination() => Model.DismissOtherDestinationOffer();
 
     [RelayCommand]
     private async Task ShowWarningsAsync()

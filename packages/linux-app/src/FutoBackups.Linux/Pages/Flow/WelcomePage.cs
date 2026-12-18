@@ -23,6 +23,8 @@ public sealed class WelcomePage : IFlowPage
     private readonly Gtk.Button signIn;
     private readonly Gtk.Button openBrowser;
     private readonly Gtk.Button tryAgain;
+    private readonly Gtk.Button backUpToFuto;
+    private readonly Gtk.Button useOwnStorage;
     private readonly Gtk.Label settingUp;
     private readonly Gtk.Label loginError;
 
@@ -65,6 +67,9 @@ public sealed class WelcomePage : IFlowPage
         signIn = Centered(FormPage.Pill(Text.CommonSignIn, suggested: true));
         openBrowser = Centered(FormPage.Pill(Text.CommonOpenBrowser, suggested: true));
         tryAgain = Centered(FormPage.Pill(Text.CommonTryAgain, suggested: true));
+        backUpToFuto = Centered(FormPage.Pill(Text.WelcomeBackUpToFuto, suggested: true));
+        useOwnStorage = Centered(FormPage.Wrapping(Gtk.Button.NewWithLabel(Text.S3UseOwn)));
+        useOwnStorage.AddCssClass("flat");
         settingUp = Gtk.Label.New(Text.FlowSettingUpBackup);
         loginError = Gtk.Label.New(null);
         login = Gtk.Stack.New();
@@ -106,7 +111,9 @@ public sealed class WelcomePage : IFlowPage
         bindings.OnDispose(() => scaffold.Page.OnShown -= Shown);
         bindings.Command(signIn, flow.SignInCommand);
         bindings.Command(openBrowser, flow.OpenBrowserCommand);
-        bindings.Command(tryAgain, flow.SignInCommand);
+        bindings.Command(tryAgain, flow.TryAgainCommand);
+        bindings.Command(backUpToFuto, flow.SignInCommand);
+        bindings.Command(useOwnStorage, flow.ChooseS3Command);
         bindings.On(flow, [nameof(FlowViewModel.IsLoginWaiting), nameof(FlowViewModel.IsLoginFinishing), nameof(FlowViewModel.IsLoginFailed), nameof(FlowViewModel.IsLoginIdle)], ShowLogin);
         bindings.On(flow, nameof(FlowViewModel.LoginError), () => loginError.SetText(flow.LoginError));
 
@@ -134,7 +141,7 @@ public sealed class WelcomePage : IFlowPage
     {
         var target = login.GetVisibleChildName() switch
         {
-            Idle => signIn,
+            Idle => signIn.GetVisible() ? signIn : backUpToFuto,
             Waiting => openBrowser,
             Failed => tryAgain,
             _ => null,
@@ -188,16 +195,42 @@ public sealed class WelcomePage : IFlowPage
         }
     }
 
+    private static Gtk.Label Caption(string? text)
+    {
+        var label = Gtk.Label.New(text);
+        label.AddCssClass("caption");
+        label.AddCssClass("dim-label");
+        label.SetJustify(Gtk.Justification.Center);
+        label.SetWrap(true);
+        return label;
+    }
+
     private Gtk.Box IdleChild()
     {
-        var hint = Gtk.Label.New(Text.FlowApproveInBrowser);
-        hint.AddCssClass("caption");
-        hint.AddCssClass("dim-label");
-        hint.SetJustify(Gtk.Justification.Center);
-        hint.SetWrap(true);
+        var flow = context.Flow;
+        var bindings = scaffold.Bindings;
+        var backupsOff = Gtk.Label.New(Text.WelcomeBackupsOff);
+        backupsOff.AddCssClass("heading");
+        backupsOff.SetJustify(Gtk.Justification.Center);
+        backupsOff.SetWrap(true);
+        bindings.Visible(backupsOff, flow, nameof(FlowViewModel.AreBackupsOff), () => flow.AreBackupsOff);
+
+        var hint = Caption(Text.FlowApproveInBrowser);
+        bindings.Visible(signIn, flow, nameof(FlowViewModel.IsSignedOutOnWelcome), () => flow.IsSignedOutOnWelcome);
+        bindings.Visible(hint, flow, nameof(FlowViewModel.IsSignedOutOnWelcome), () => flow.IsSignedOutOnWelcome);
+
+        var signedIn = Caption(null);
+        bindings.Text(signedIn, flow, nameof(FlowViewModel.WelcomeSignedInText), () => flow.WelcomeSignedInText);
+        bindings.Visible(backUpToFuto, flow, nameof(FlowViewModel.IsSignedInWithoutBackups), () => flow.IsSignedInWithoutBackups);
+        bindings.Visible(signedIn, flow, nameof(FlowViewModel.IsSignedInWithoutBackups), () => flow.IsSignedInWithoutBackups);
+
         var idle = Column(14);
+        idle.Append(backupsOff);
         idle.Append(signIn);
         idle.Append(hint);
+        idle.Append(backUpToFuto);
+        idle.Append(signedIn);
+        idle.Append(useOwnStorage);
         return idle;
     }
 
@@ -279,9 +312,19 @@ public sealed class WelcomePage : IFlowPage
         loginError.SetJustify(Gtk.Justification.Center);
         var message = FormPage.Row(8, icon, loginError);
         message.SetHalign(Gtk.Align.Center);
+        var changeSettings = Centered(FormPage.Wrapping(Gtk.Button.NewWithLabel(Text.S3ChangeSettings)));
+        changeSettings.AddCssClass("flat");
+        scaffold.Bindings.Command(changeSettings, context.Flow.ChooseS3Command);
+        scaffold.Bindings.Visible(changeSettings, context.Flow, nameof(FlowViewModel.UsesS3), () => context.Flow.UsesS3);
+        var chooseAnother = Centered(FormPage.Wrapping(Gtk.Button.NewWithLabel(Text.S3ChooseAnotherStorage)));
+        chooseAnother.AddCssClass("flat");
+        scaffold.Bindings.Command(chooseAnother, context.Flow.ChooseAnotherStorageCommand);
+        scaffold.Bindings.Visible(chooseAnother, context.Flow, nameof(FlowViewModel.ShowsChooseAnotherStorage), () => context.Flow.ShowsChooseAnotherStorage);
         var failed = Column(14);
         failed.Append(message);
         failed.Append(tryAgain);
+        failed.Append(changeSettings);
+        failed.Append(chooseAnother);
         return failed;
     }
 }

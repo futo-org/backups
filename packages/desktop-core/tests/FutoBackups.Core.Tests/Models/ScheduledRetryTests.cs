@@ -443,7 +443,7 @@ public class ScheduledRetryTests
         world.Engine.Restore = () => restoring.Task;
         var model = await DueAsync(world);
         model.Tick();
-        model.RestoreSnapshot(new Snapshot("snap-1", "snap-1", DateTimeOffset.Parse("2026-11-20T12:00:00Z", CultureInfo.InvariantCulture), [@"C:\Users\test\Documents"], "test-pc", [], null, null, null), @"C:\Users\test\Restored");
+        model.RestoreSnapshot(model.SnapshotSource, new Snapshot("snap-1", "snap-1", DateTimeOffset.Parse("2026-11-20T12:00:00Z", CultureInfo.InvariantCulture), [@"C:\Users\test\Documents"], "test-pc", [], null, null, null), @"C:\Users\test\Restored");
 
         model.SetSchedulePaused(true);
 

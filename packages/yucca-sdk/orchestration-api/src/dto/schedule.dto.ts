@@ -22,6 +22,7 @@ export const ScheduleSchema = z
     id: z.string(),
     name: z.string(),
     paused: z.boolean(),
+    concurrent: z.boolean(),
     cron: z.string(),
     repositories: z.array(z.string()),
     lastRun: z.string().optional(),
@@ -33,6 +34,7 @@ const ScheduleCreateRequestSchema = z
   .object({
     name: z.string(),
     paused: z.boolean().optional().default(false),
+    concurrent: z.boolean().optional().default(false),
     cron: CronExpressionSchema,
     repositories: z.array(z.string()),
   })
@@ -44,6 +46,7 @@ const ScheduleUpdateRequestSchema = z
   .object({
     name: z.string().optional(),
     paused: z.boolean().optional(),
+    concurrent: z.boolean().optional(),
     cron: CronExpressionSchema.optional(),
     repositories: z.array(z.string()).optional(),
   })
@@ -58,6 +61,7 @@ const ScheduleListResponseSchema = z
 export class ScheduleDefaultsDto extends createZodDto(ScheduleDefaultsSchema) {}
 export class ScheduleDto extends createZodDto(ScheduleSchema) {}
 export class ScheduleCreateRequestDto extends createZodDto(ScheduleCreateRequestSchema) {}
+export type ScheduleCreateRequest = z.input<typeof ScheduleCreateRequestSchema>;
 export class ScheduleCreateResponseDto extends createZodDto(ScheduleCreateResponseSchema) {}
 export class ScheduleUpdateRequestDto extends createZodDto(ScheduleUpdateRequestSchema) {}
 export class ScheduleUpdateResponseDto extends createZodDto(ScheduleUpdateResponseSchema) {}

@@ -9,6 +9,8 @@ public sealed record Throttle(
 {
     public static readonly Throttle Unthrottled = new();
 
+    public Throttle SharedBy(int destinations) => destinations <= 1 || BytesPerSec <= 0 ? this : this with { BytesPerSec = Math.Max(1, BytesPerSec / destinations) };
+
     public long? ActiveLimit(DateTime localTime)
     {
         if (BytesPerSec <= 0) return null;

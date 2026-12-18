@@ -284,3 +284,87 @@ func forgetFlagsForPresets(preset: RetentionPreset, flags: [String]) throws {
 func forgetRefusesUnprunableRetention(retention: SnapshotRetention) {
   #expect(ResticCommand.forget(plainContext, host: "host-a", retention: retention) == nil)
 }
+
+private let s3Context = ResticContext(
+  repository: "s3:https://s3.test/bucket/backups/repo-id",
+  password: "secret",
+  cacheDirectory: URL(fileURLWithPath: "/cache"),
+  home: "/home/user",
+  connections: 5,
+  backend: .s3(S3Access(accessKeyId: "AKID", secretAccessKey: "s3-secret", region: "eu-test-1")),
+  uploadLimitKiB: 512)
+
+@Test func s3RepositoriesUseAwsEnvironmentAndS3Options() {
+  let invocation = ResticCommand.initialize(s3Context)
+  #expect(
+    invocation.arguments == [
+      "init", "--json", "--option", "s3.connections=5", "--cache-dir", "/cache", "--limit-upload", "512",
+    ])
+  #expect(
+    invocation.environment == [
+      "RESTIC_REPOSITORY": "s3:https://s3.test/bucket/backups/repo-id",
+      "RESTIC_PASSWORD": "secret",
+      "HOME": "/home/user",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "AWS_ACCESS_KEY_ID": "AKID",
+      "AWS_SECRET_ACCESS_KEY": "s3-secret",
+      "AWS_DEFAULT_REGION": "eu-test-1",
+    ])
+  #expect(!invocation.arguments.contains { $0.contains("s3-secret") || $0.contains("AKID") })
+}
+
+@Test func s3BackupWithoutALimitHasNoLimitUploadFlag() {
+  var unlimited = s3Context
+  unlimited.uploadLimitKiB = nil
+  let backup = ResticCommand.backup(unlimited, paths: ["/data"], excludes: [], host: "mac")
+  #expect(!backup.arguments.contains("--limit-upload"))
+  #expect(argumentAfter(backup.arguments, "--option") == "s3.connections=5")
+  #expect(backup.environment["AWS_DEFAULT_REGION"] == "eu-test-1")
+}
+
+struct S3CommandCase: Sendable, CustomTestStringConvertible {
+  let name: String
+  let build: @Sendable (ResticContext) -> ResticInvocation?
+
+  var testDescription: String { name }
+}
+
+private let s3CommandCases = [
+  S3CommandCase(name: "init") { ResticCommand.initialize($0) },
+  S3CommandCase(name: "unlock") { ResticCommand.unlock($0) },
+  S3CommandCase(name: "backup") { ResticCommand.backup($0, paths: ["/data"], excludes: [], host: "mac") },
+  S3CommandCase(name: "snapshots") { ResticCommand.snapshots($0) },
+  S3CommandCase(name: "forget and prune") { ResticCommand.forget($0, host: "mac", retention: .standard) },
+  S3CommandCase(name: "restore") { ResticCommand.restore($0, snapshotId: "abc123", target: "/target") },
+  S3CommandCase(name: "ls") { ResticCommand.ls($0, snapshotId: "abc123", directory: "/data") },
+  S3CommandCase(name: "stats") { ResticCommand.stats($0) },
+  S3CommandCase(name: "cat config") { ResticCommand.catConfig($0) },
+  S3CommandCase(name: "key list") { ResticCommand.keyList($0) },
+  S3CommandCase(name: "key add") { ResticCommand.keyAdd($0, newPasswordFile: "/tmp/new") },
+  S3CommandCase(name: "key remove") { ResticCommand.keyRemove($0, id: "key-1") },
+]
+
+private let unverifiedS3Context: ResticContext = {
+  var context = s3Context
+  context.backend = .s3(
+    S3Access(accessKeyId: "AKID", secretAccessKey: "s3-secret", region: "eu-test-1", insecureTls: true))
+  return context
+}()
+
+@Test(arguments: s3CommandCases)
+func everyCommandSkipsCertificateVerificationOnlyWhenTheStorageAsks(_ testCase: S3CommandCase) throws {
+  let unverified = try #require(testCase.build(unverifiedS3Context))
+  #expect(unverified.arguments.filter { $0 == "--insecure-tls" }.count == 1)
+  let separator = unverified.arguments.firstIndex(of: "--") ?? unverified.arguments.endIndex
+  #expect(try #require(unverified.arguments.firstIndex(of: "--insecure-tls")) < separator)
+  #expect(try !#require(testCase.build(s3Context)).arguments.contains("--insecure-tls"))
+  #expect(try !#require(testCase.build(plainContext)).arguments.contains("--insecure-tls"))
+}
+
+@Test func certificateSkippingFollowsTheSharedOptions() {
+  #expect(
+    ResticCommand.initialize(unverifiedS3Context).arguments == [
+      "init", "--json", "--option", "s3.connections=5", "--cache-dir", "/cache", "--insecure-tls", "--limit-upload",
+      "512",
+    ])
+}

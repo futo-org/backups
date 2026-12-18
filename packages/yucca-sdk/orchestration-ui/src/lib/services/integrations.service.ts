@@ -47,7 +47,7 @@ export const useConfigureImmichIntegration = () =>
 export const useConfigureAndStartImmichIntegration = () =>
   createMutation(
     () => ({
-      mutationFn: async () => {
+      mutationFn: async (backendId?: string) => {
         const { immichState } = await futoBackupsGetIntegrations();
         if (!immichState) {
           throw new Error(gt`No Immich instance detected.`);
@@ -60,6 +60,7 @@ export const useConfigureAndStartImmichIntegration = () =>
           dataFolders: immichState.dataFolders,
           backupConfiguration: true,
           libraries: ['all'],
+          backendId,
         });
 
         return { repositoryId };

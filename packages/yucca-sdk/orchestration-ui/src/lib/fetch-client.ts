@@ -108,6 +108,19 @@ export type CreateLocalBackendRequestDto = {
 export type BackendResponseDto = {
     backend: BackendDto;
 };
+export type CreateS3BackendRequestDto = {
+    /** Base URL of the S3-compatible service, e.g. https://s3.amazonaws.com */
+    endpoint: string;
+    /** Signing region; us-east-1 when empty */
+    region?: string;
+    bucket: string;
+    /** Folder in the bucket that holds the repositories */
+    prefix?: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+    /** Accept any certificate from an https endpoint, for storage with a self-signed certificate */
+    insecureTls?: boolean;
+};
 export type BackendReferenceDto = {
     id: string;
     name: string;
@@ -418,6 +431,7 @@ export type ScheduleDto = {
     id: string;
     name: string;
     paused: boolean;
+    concurrent: boolean;
     cron: string;
     repositories: string[];
     lastRun?: string;
@@ -501,6 +515,7 @@ export type ConfigureImmichIntegrationRequestDto = {
     retentionPolicy?: (RetentionPolicyDto) | null;
     paused?: boolean;
     repositoryId?: string;
+    backendId?: string;
 };
 export type ConfigureImmichIntegrationResponseDto = {
     repositoryId: string;
@@ -680,6 +695,7 @@ export type ResticEndpointRepositoryListResponseDto = {
 export type ScheduleCreateRequestDto = {
     name: string;
     paused?: boolean;
+    concurrent?: boolean;
     cron: string;
     repositories: string[];
 };
@@ -699,6 +715,7 @@ export type ScheduleListResponseDto = {
 export type ScheduleUpdateRequestDto = {
     name?: string;
     paused?: boolean;
+    concurrent?: boolean;
     cron?: string;
     repositories?: string[];
 };
@@ -893,6 +910,19 @@ export function futoBackupsCreateLocalBackend(createLocalBackendRequestDto: Crea
         ...opts,
         method: "POST",
         body: createLocalBackendRequestDto
+    })));
+}
+/**
+ * Create an S3 backend
+ */
+export function futoBackupsCreateS3Backend(createS3BackendRequestDto: CreateS3BackendRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: BackendResponseDto;
+    }>("/api/futo-backups/backend/s3", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: createS3BackendRequestDto
     })));
 }
 /**

@@ -1,3 +1,5 @@
+﻿using System.Globalization;
+
 using CommunityToolkit.Mvvm.Input;
 
 using FutoBackups.Core;
@@ -103,6 +105,36 @@ public sealed partial class StatusViewModel(AppModel model, IDialogs dialogs, IA
 
     public string? SidebarProgress => HasProgress ? ProgressText : null;
 
+    public string DestinationProgressText => Model.DestinationProgress.Count > 0
+        ? string.Join(" · ", [
+            string.Join(", ", Model.DestinationProgress.OrderBy(pair => pair.Key).Select(pair => string.Format(CultureInfo.CurrentCulture, Text.DestinationLabelled, pair.Key.Title(), $"{(int)(pair.Value.PercentDone * 100)}%"))),
+            .. Model.WaitingDestinations.Select(waiting => string.Format(CultureInfo.CurrentCulture, Text.DestinationThen, waiting.Title())),
+        ])
+        : string.Empty;
+
+    public bool HasDestinationProgress => DestinationProgressText.Length > 0;
+
+    public string DestinationResultsText => Model.Activity is null && Model.HasBothDestinations
+        ? string.Join("\n", Model.Destinations.Select(destination => string.Format(CultureInfo.CurrentCulture, Text.DestinationLabelled, destination.Title(), DestinationResult(Model.Config.LastRunFor(destination)))))
+        : string.Empty;
+
+    public bool HasDestinationResults => DestinationResultsText.Length > 0;
+
+    private static string DestinationResult(RunRecord? record)
+    {
+        if (record is null) return Text.DestinationNotBackedUp;
+        var when = Format.Relative(record.FinishedAt, true);
+        var format = record.Status switch
+        {
+            BackupStatus.Complete when !string.IsNullOrEmpty(record.Message) => Text.DestinationBackedUpWithWarnings,
+            BackupStatus.Complete => Text.DestinationBackedUp,
+            BackupStatus.Warn => Text.DestinationBackedUpWithWarnings,
+            BackupStatus.Failed or BackupStatus.Incomplete => Text.DestinationFailed,
+            _ => Text.DestinationCancelled,
+        };
+        return string.Format(CultureInfo.CurrentCulture, format, when);
+    }
+
     public bool HasSidebarProgress => SidebarProgress is not null;
 
     public bool ShowsBackUpAction => Summary.Action is StatusAction.BackUp or StatusAction.TryAgain;
@@ -121,7 +153,7 @@ public sealed partial class StatusViewModel(AppModel model, IDialogs dialogs, IA
 
     public bool CanBackUp => Model.CanBackUpNow;
 
-    public bool IsUploading => Model.Activity == ActivityPhase.BackingUp && !Model.IsCancelling;
+    public bool IsUploading => Model.Activity == ActivityPhase.BackingUp && !Model.IsCancelling && Model.Speed is not null;
 
     public UploadSpeed? Speed => Model.Speed;
 

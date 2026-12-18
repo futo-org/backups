@@ -8,7 +8,7 @@ public struct BackupProgress: Equatable, Sendable {
   public var bytesDone: Int64
   public var secondsRemaining: Int?
 
-  init(
+  public init(
     percentDone: Double = 0, totalFiles: Int = 0, filesDone: Int = 0, totalBytes: Int64 = 0, bytesDone: Int64 = 0,
     secondsRemaining: Int? = nil
   ) {
@@ -62,7 +62,7 @@ public struct Snapshot: Equatable, Sendable, Identifiable {
   public var totalBytesProcessed: Int64?
   public var dataAdded: Int64?
 
-  init(
+  public init(
     id: String, shortId: String, time: Date, paths: [String], hostname: String, tags: [String],
     totalFilesProcessed: Int?, totalBytesProcessed: Int64?, dataAdded: Int64?
   ) {

@@ -726,7 +726,8 @@ struct ResticIntegrationTests {
       ResticCommand.keyAdd(workspace.context, newPasswordFile: passwordFile.path), onLine: { _ in })
     #expect(added.exitCode == ResticExitCode.success)
     let pending = PendingKeyRotation(
-      repositoryId: repositoryId, oldKeyId: oldKeyId, previousMasterKey: oldKey, newMasterKey: newKey)
+      removals: [PendingKeyRemoval(destination: .futo, repositoryId: repositoryId, oldKeyId: oldKeyId)],
+      previousMasterKey: oldKey, newMasterKey: newKey)
     let secrets = InMemorySecretStore([
       .accessToken: "tok", .masterKey: oldKey,
       .pendingKeyRotation: String(decoding: try JSONEncoder().encode(pending), as: UTF8.self),

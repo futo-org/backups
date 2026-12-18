@@ -34,12 +34,7 @@ public static class AccountGroup
             avatar.SetText(settings.Email);
         });
         bindings.On(settings, nameof(SettingsViewModel.ServerLine), () => account.SetSubtitle(settings.ServerLine));
-
-        var storage = Rows.Action(Text.SettingsStorage, settings.StorageText);
-        var manage = SettingsContext.Button(Text.SettingsManageAccount);
-        bindings.Command(manage, settings.OpenAccountCommand);
-        storage.AddSuffix(manage);
-        bindings.On(settings, nameof(SettingsViewModel.StorageText), () => storage.SetSubtitle(settings.StorageText));
+        bindings.Visible(account, settings, nameof(SettingsViewModel.HasSession), () => settings.HasSession);
 
         var name = Rows.Action(Text.SettingsBackupName, Text.SettingsBackupNameHint);
         var entry = SettingsContext.SuffixEntry(name, NameEntry, 14, Text.SettingsBackupName, Text.SettingsBackupNameHint);
@@ -48,7 +43,6 @@ public static class AccountGroup
         context.Message(error, settings.Name, nameof(TextSetting.Error), () => settings.Name.Error);
 
         group.Add(account);
-        group.Add(storage);
         group.Add(name);
         group.Add(error.Row);
         return group;

@@ -25,11 +25,13 @@ public enum ActivitySample: Equatable, Sendable {
 
 public struct BackupSample: Equatable, Sendable {
   public var progress: BackupProgress
-  public var speed: UploadSpeed
+  public var speed: UploadSpeed?
+  public var destinations: [DestinationProgress]
 
-  public init(progress: BackupProgress, speed: UploadSpeed) {
+  public init(progress: BackupProgress, speed: UploadSpeed?, destinations: [DestinationProgress] = []) {
     self.progress = progress
     self.speed = speed
+    self.destinations = destinations
   }
 }
 
@@ -47,7 +49,8 @@ extension EngineActivity {
 
   public var sample: ActivitySample? {
     switch self {
-    case .backingUp(let progress, let speed): return .backup(BackupSample(progress: progress, speed: speed))
+    case .backingUp(let progress, let speed, let destinations):
+      return .backup(BackupSample(progress: progress, speed: speed, destinations: destinations))
     case .restoring(let step): return .restore(step)
     default: return nil
     }

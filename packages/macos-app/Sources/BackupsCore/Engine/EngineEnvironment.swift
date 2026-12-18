@@ -27,6 +27,9 @@ public struct EngineEnvironment: Sendable {
   public var uploadTicks: @Sendable () -> AsyncStream<ContinuousClock.Instant>
   public var networkChanges: @Sendable () -> AsyncStream<Void>
   public var logUnreportedFailure: @Sendable (any Error) -> Void
+  public var s3Transport: @Sendable (S3Storage) -> any HTTPTransport
+  public var s3PageSize: Int?
+  public var newRepositoryId: @Sendable () -> String
 
   public init(
     secrets: any SecretStore,
@@ -55,7 +58,10 @@ public struct EngineEnvironment: Sendable {
       UploadSpeedMeter.ticks(every: .seconds(1))
     },
     networkChanges: @escaping @Sendable () -> AsyncStream<Void> = { NetworkChanges.live() },
-    logUnreportedFailure: @escaping @Sendable (any Error) -> Void = EngineDiagnostics.logUnreportedFailure
+    logUnreportedFailure: @escaping @Sendable (any Error) -> Void = EngineDiagnostics.logUnreportedFailure,
+    s3Transport: @escaping @Sendable (S3Storage) -> any HTTPTransport = { S3Client.liveTransport(for: $0) },
+    s3PageSize: Int? = nil,
+    newRepositoryId: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }
   ) {
     self.secrets = secrets
     self.discover = discover
@@ -82,6 +88,9 @@ public struct EngineEnvironment: Sendable {
     self.uploadTicks = uploadTicks
     self.networkChanges = networkChanges
     self.logUnreportedFailure = logUnreportedFailure
+    self.s3Transport = s3Transport
+    self.s3PageSize = s3PageSize
+    self.newRepositoryId = newRepositoryId
   }
 }
 
@@ -90,6 +99,7 @@ public enum EngineError: Error, Equatable, Sendable {
   case noRepository
   case noFolders
   case missingMasterKey
+  case missingStorageKey
   case busy
   case restic(code: Int32, message: String)
 }
@@ -122,9 +132,21 @@ public enum FinishingStep: Equatable, Sendable {
   case checkingCloudOnlyFiles
 }
 
+public struct DestinationProgress: Equatable, Sendable {
+  public var destination: Destination
+  public var percentDone: Double
+  public var isWaiting: Bool
+
+  public init(destination: Destination, percentDone: Double, isWaiting: Bool = false) {
+    self.destination = destination
+    self.percentDone = percentDone
+    self.isWaiting = isWaiting
+  }
+}
+
 public enum EngineActivity: Equatable, Sendable {
   case preparing
-  case backingUp(BackupProgress, UploadSpeed)
+  case backingUp(BackupProgress, UploadSpeed?, destinations: [DestinationProgress] = [])
   case finishing(FinishingStep)
   case pruning
   case restoring(RestoreStep)

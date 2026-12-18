@@ -17,6 +17,7 @@ const schedule = {
   id: 'schedule',
   name: 'Immich',
   paused: false,
+  concurrent: false,
   cron: '0 2 * * *',
   repositories: [],
 };

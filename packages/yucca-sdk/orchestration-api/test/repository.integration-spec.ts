@@ -15,9 +15,11 @@ import {
 } from '@futo-org/restic-wrapper';
 import { jest } from '@jest/globals';
 import { BadRequestException, GoneException, NotFoundException } from '@nestjs/common';
+import { SchedulerRegistry } from '@nestjs/schedule';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir } from 'node:fs/promises';
 import { LocalBackend } from '../src/backends/local.backend.js';
+import { S3Backend } from '../src/backends/s3.backend.js';
 import { BackendType, JobName, TaskStatus, TicketAction } from '../src/enum.js';
 import { ResticProxyPool } from '../src/proxy/resticProxyPool.js';
 import { BackendRepository } from '../src/repositories/backend.repository.js';
@@ -29,6 +31,7 @@ import { RepositoryIntegrationImmichRepository } from '../src/repositories/repos
 import { AuthService } from '../src/services/auth.service.js';
 import { IntegrationsService } from '../src/services/integrations.service.js';
 import { RepositoryService } from '../src/services/repository.service.js';
+import { ScheduleService } from '../src/services/schedule.service.js';
 import { TelemetryService } from '../src/services/telemetry.service.js';
 import { YuccaService } from '../src/services/yucca.service.js';
 import {
@@ -653,6 +656,156 @@ describe('Repository', () => {
     }
   });
 
+  it('backs up one schedule to FUTO Backups and to S3 storage, reporting only the FUTO repository', async () => {
+    const repositoryService = ctx.module.get(RepositoryService);
+    const yuccaBackendId = randomUUID();
+    const s3BackendId = randomUUID();
+    const yuccaRemoteId = randomUUID();
+    const s3RemoteId = randomUUID();
+
+    jest.spyOn(ResticProxyPool.prototype, 'isAvailable').mockResolvedValue(false);
+    (createResticUrl as jest.Mock).mockResolvedValue({ url: 'rest:http://yucca.test/restic' });
+    (createRepository as jest.Mock).mockResolvedValueOnce(remoteRepository(yuccaRemoteId, 'Photos'));
+    (getRepository as jest.Mock).mockResolvedValue(remoteRepository(yuccaRemoteId, 'Photos'));
+    jest.spyOn(S3Backend.prototype, 'createRepository').mockResolvedValue(remoteRepository(s3RemoteId, 'Photos'));
+    jest.spyOn(S3Backend.prototype, 'verifySession').mockResolvedValue();
+    (submitMetricBackupStart as jest.Mock).mockClear();
+    ctx.resticMock.backup.mockReset();
+
+    await ctx.module.get(BackendRepository).updateBackend(yuccaBackendId, {
+      type: BackendType.Yucca,
+      url: 'http://yucca.test',
+      accessToken: 'test-token',
+    });
+    await ctx.module.get(BackendRepository).updateBackend(s3BackendId, {
+      type: BackendType.S3,
+      endpoint: 'https://s3.example.com',
+      region: 'eu-central-1',
+      bucket: 'photos-backup',
+      prefix: 'futo-backups',
+      accessKeyId: 'key-id',
+      secretAccessKey: 'secret',
+    });
+    const { repository: futo } = await repositoryService.createRepository(
+      { name: 'Photos', worm: false, paths: ['/tmp/photos'] },
+      yuccaBackendId,
+    );
+    const { repository: own } = await repositoryService.createRepository(
+      { name: 'Photos', worm: false, paths: ['/tmp/photos'] },
+      s3BackendId,
+    );
+    const { schedule } = await ctx.module.get(ScheduleService).createSchedule({
+      name: 'Everywhere',
+      paused: false,
+      cron: '0 0 1 1 *',
+      repositories: [futo.id, own.id],
+    });
+    const finished = waitForEvent(
+      ctx.events,
+      'ScheduleUpdate',
+      (event) =>
+        event.type === 'ScheduleUpdate' &&
+        event.scheduleId === schedule.id &&
+        event.schedule.lastFinished !== undefined,
+    );
+
+    try {
+      void ctx.module.get(SchedulerRegistry).getCronJob(schedule.id).fireOnTick();
+      await finished;
+
+      expect(ctx.resticMock.backup.mock.calls.map((call) => call[0])).toEqual(
+        expect.arrayContaining([
+          'rest:http://yucca.test/restic',
+          {
+            repository: `s3:https://s3.example.com/photos-backup/futo-backups/${s3RemoteId}`,
+            environment: {
+              AWS_ACCESS_KEY_ID: 'key-id',
+              AWS_SECRET_ACCESS_KEY: 'secret',
+              AWS_DEFAULT_REGION: 'eu-central-1',
+            },
+          },
+        ]),
+      );
+      expect(ctx.resticMock.backup).toHaveBeenCalledTimes(2);
+      expect((submitMetricBackupStart as jest.Mock).mock.calls.map((call) => call[0])).toEqual([yuccaRemoteId]);
+    } finally {
+      jest.restoreAllMocks();
+      await ctx.module.get(ScheduleService).removeSchedule(schedule.id);
+      await repositoryService.deleteRepository(futo.id);
+      await repositoryService.deleteRepository(own.id);
+      await ctx.db.deleteFrom('futo_backups_backends').where('id', 'in', [yuccaBackendId, s3BackendId]).execute();
+    }
+  });
+
+  it('still backs up to FUTO Backups when the S3 storage in the same schedule cannot be reached', async () => {
+    const repositoryService = ctx.module.get(RepositoryService);
+    const yuccaBackendId = randomUUID();
+    const s3BackendId = randomUUID();
+
+    jest.spyOn(ResticProxyPool.prototype, 'isAvailable').mockResolvedValue(false);
+    (createResticUrl as jest.Mock).mockResolvedValue({ url: 'rest:http://yucca.test/restic' });
+    (createRepository as jest.Mock).mockResolvedValueOnce(remoteRepository(randomUUID(), 'Photos'));
+    jest.spyOn(S3Backend.prototype, 'createRepository').mockResolvedValue(remoteRepository(randomUUID(), 'Photos'));
+    ctx.resticMock.backup.mockReset();
+
+    await ctx.module.get(BackendRepository).updateBackend(yuccaBackendId, {
+      type: BackendType.Yucca,
+      url: 'http://yucca.test',
+      accessToken: 'test-token',
+    });
+    await ctx.module.get(BackendRepository).updateBackend(s3BackendId, {
+      type: BackendType.S3,
+      endpoint: 'http://127.0.0.1:1',
+      region: '',
+      bucket: 'photos-backup',
+      prefix: 'futo-backups',
+      accessKeyId: 'key-id',
+      secretAccessKey: 'secret',
+    });
+    const { repository: own } = await repositoryService.createRepository(
+      { name: 'Photos', worm: false, paths: ['/tmp/photos'] },
+      s3BackendId,
+    );
+    const { repository: futo } = await repositoryService.createRepository(
+      { name: 'Photos', worm: false, paths: ['/tmp/photos'] },
+      yuccaBackendId,
+    );
+    const { schedule } = await ctx.module.get(ScheduleService).createSchedule({
+      name: 'Everywhere',
+      paused: false,
+      cron: '0 0 1 1 *',
+      repositories: [own.id, futo.id],
+    });
+    const finished = waitForEvent(
+      ctx.events,
+      'ScheduleUpdate',
+      (event) =>
+        event.type === 'ScheduleUpdate' &&
+        event.scheduleId === schedule.id &&
+        event.schedule.lastFinished !== undefined,
+    );
+
+    try {
+      void ctx.module.get(SchedulerRegistry).getCronJob(schedule.id).fireOnTick();
+      await finished;
+
+      const { repositories } = await repositoryService.getRepositories();
+      const states = Object.fromEntries(
+        repositories
+          .filter(({ id }) => id === own.id || id === futo.id)
+          .map(({ id, backupState }) => [id === own.id ? 's3' : 'futo', backupState?.last?.status]),
+      );
+      expect(states).toEqual({ s3: 'failed', futo: 'complete' });
+      expect(ctx.resticMock.backup.mock.calls.map((call) => call[0])).toEqual(['rest:http://yucca.test/restic']);
+    } finally {
+      jest.restoreAllMocks();
+      await ctx.module.get(ScheduleService).removeSchedule(schedule.id);
+      await repositoryService.deleteRepository(futo.id);
+      await repositoryService.deleteRepository(own.id);
+      await ctx.db.deleteFrom('futo_backups_backends').where('id', 'in', [yuccaBackendId, s3BackendId]).execute();
+    }
+  });
+
   it('syncs the metrics itself when a backup has no retention policy to prune by', async () => {
     const repositoryService = ctx.module.get(RepositoryService);
     const jobs = ctx.module.get(JobRepository);
@@ -956,6 +1109,16 @@ describe('Repository', () => {
       expect(passwordsTried()).toEqual([expected]);
       expect(await ctx.module.get(RepositoryRepository).get(repository.id)).toMatchObject({ password: expected });
       await expect(repositoryService.getResticParameters(repository.id)).resolves.toMatchObject({ key: expected });
+    });
+
+    it('refuses to add the same backup twice', async () => {
+      const repositoryService = ctx.module.get(RepositoryService);
+      const remoteId = await createForeignRepository();
+      await repositoryService.importRepository(remoteId, ctx.backendId, { key: otherRecoveryKey });
+
+      await expect(
+        repositoryService.importRepository(remoteId, ctx.backendId, { key: otherRecoveryKey }),
+      ).rejects.toThrow('This backup is already added.');
     });
 
     it('falls back to the key as a restic password', async () => {

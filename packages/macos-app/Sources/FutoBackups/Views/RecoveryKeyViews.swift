@@ -2,15 +2,25 @@ import AppKit
 import BackupsCore
 import SwiftUI
 
+struct RepositoryChoiceFailure: Equatable {
+  var repositoryId: String
+  var message: String
+}
+
 struct RecoveryKeyOnboarding: View {
   @Environment(AppModel.self) private var model
   @State private var key: String?
+  private let choiceFailure: RepositoryChoiceFailure?
+
+  init(choiceFailure: RepositoryChoiceFailure? = nil) {
+    self.choiceFailure = choiceFailure
+  }
 
   var body: some View {
     ZStack {
       ScrollView {
         VStack(spacing: 0) {
-          if !model.isRecoveringLostKey {
+          if !model.isRecoveringLostKey, !model.isAddingDestination {
             StepIndicator(current: model.recoveryKeyStep == .save ? 1 : 2)
               .padding(.bottom, 30)
           }
@@ -22,7 +32,7 @@ struct RecoveryKeyOnboarding: View {
           case .importKey:
             ImportRecoveryKeyStep()
           case .chooseRepository(let list):
-            ChooseRepositoryStep(repositories: list)
+            ChooseRepositoryStep(repositories: list, failure: choiceFailure)
           case .repositoryKey(let repository, let list, let storedKeyFailed):
             RepositoryKeyStep(repository: repository, repositories: list, storedKeyFailed: storedKeyFailed)
               .id(repository.id)
@@ -227,6 +237,36 @@ private struct ImportRecoveryKeyStep: View {
   }
 }
 
+struct OldRecoveryKeyView: View {
+  @Environment(AppModel.self) private var model
+  let destination: Destination
+  @State private var checking = false
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 22) {
+        StepTitle(
+          systemName: "key.horizontal.fill", tint: .orange, title: "Enter the recovery key for this backup",
+          subtitle: "This backup still uses the recovery key you had before you changed it.")
+        Label(
+          "\(destination.title) · \(model.config.displayName(for: destination))",
+          systemImage: destination == .s3 ? "externaldrive.fill" : "icloud.fill"
+        )
+        .font(.system(size: 13, weight: .medium))
+        RecoveryKeyEntry(action: "Use This Key", checking: $checking) { await model.enterOldKey($0) }
+        Button("Cancel") { model.cancelOldKey() }
+          .buttonStyle(.link)
+          .font(.system(size: 12))
+          .disabled(checking)
+      }
+      .frame(maxWidth: 560)
+      .padding(.horizontal, 40)
+      .padding(.vertical, 48)
+      .frame(maxWidth: .infinity)
+    }
+  }
+}
+
 struct MissingRecoveryKeyNotice: View {
   @State private var entering = false
 
@@ -394,11 +434,18 @@ private struct ChooseRepositoryStep: View {
   @State private var errorMessage: String?
   @State private var starting = false
 
+  init(repositories: [RemoteRepository], failure: RepositoryChoiceFailure?) {
+    self.repositories = repositories
+    _failedId = State(initialValue: failure?.repositoryId)
+    _errorMessage = State(initialValue: failure?.message)
+  }
+
   var body: some View {
     VStack(spacing: 22) {
       StepTitle(
         systemName: "externaldrive.fill.badge.checkmark", tint: Brand.accent, title: "Continue an existing backup",
-        subtitle: "Choose the backup for this Mac to continue.")
+        subtitle: model.setupDestination == .s3
+          ? "Choose the backup in your own S3 storage to continue." : "Choose the backup for this Mac to continue.")
       VStack(spacing: 0) {
         ForEach(Array(repositories.enumerated()), id: \.element.id) { index, repository in
           if index > 0 {
@@ -438,10 +485,16 @@ private struct ChooseRepositoryStep: View {
             .foregroundStyle(.red)
         }
       }
-      Button("Back") { model.showRecoveryKeyStep(.save) }
-        .buttonStyle(.link)
-        .font(.system(size: 12))
-        .disabled(verifyingId != nil || starting)
+      Group {
+        if model.isAddingDestination {
+          Button("Cancel") { model.cancelDestinationSetup() }
+        } else {
+          Button("Back") { model.showRecoveryKeyStep(.save) }
+        }
+      }
+      .buttonStyle(.link)
+      .font(.system(size: 12))
+      .disabled(verifyingId != nil || starting)
     }
   }
 

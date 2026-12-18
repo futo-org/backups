@@ -1419,6 +1419,70 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         Assert.Equal(BackupStatus.Cancelled, record.Status);
     }
 
+    [Fact]
+    public async Task AnS3BackupFromSnapshotsHandsTheHelperItsCredentialsAndCertificateChoice()
+    {
+        var fixture = Fixture();
+        fixture.UseS3();
+        var config = EngineFixture.S3Only with { S3 = EngineFixture.S3Storage with { InsecureTls = true }, Folders = [Documents, Photos], Excludes = [] };
+
+        var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(snapshots.Requests);
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.StartsWith("s3:https://s3.example.com/", request.Environment["RESTIC_REPOSITORY"], StringComparison.Ordinal);
+        Assert.Equal("AKIDEXAMPLE", request.Environment["AWS_ACCESS_KEY_ID"]);
+        Assert.Equal("s3-secret", request.Environment["AWS_SECRET_ACCESS_KEY"]);
+        Assert.Equal("eu-central-1", request.Environment["AWS_DEFAULT_REGION"]);
+        Assert.Contains("--insecure-tls", request.Arguments);
+        Assert.Equal("device-id-for-hardlinks", request.Environment["RESTIC_FEATURES"]);
+    }
+
+    [Fact]
+    public async Task BackingUpToBothAtOnceRunsOneSnapshotBackupAtATime()
+    {
+        var fixture = Fixture();
+        fixture.Secrets.Set(SecretKey.S3SecretAccessKey, "s3-secret");
+        var config = EngineFixture.Both with { DestinationOrder = DestinationOrder.Together, Folders = [Documents, Photos], Excludes = [] };
+        var bothProbed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var probes = 0;
+        snapshots.Probe = folders =>
+        {
+            if (Interlocked.Increment(ref probes) == 2)
+            {
+                bothProbed.SetResult();
+            }
+
+            return folders.Select(folder => Probe(folder, DiskSnapshotSource.Snapshot)).ToList();
+        };
+        var gate = new Lock();
+        var running = 0;
+        var mostAtOnce = 0;
+        snapshots.Backup = async (request, cancellation) =>
+        {
+            lock (gate)
+            {
+                mostAtOnce = Math.Max(mostAtOnce, ++running);
+            }
+
+            await bothProbed.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellation);
+            request.OnStdoutLine(Summary);
+            request.OnCleanupStarted();
+            lock (gate)
+            {
+                running--;
+            }
+
+            return new DiskSnapshotRun(0, request.Folders.Select(folder => new DiskSnapshotUnit(folder, "btrfs", DiskSnapshotSource.Snapshot)).ToList(), []);
+        };
+
+        var run = await fixture.Engine.BackupAsync(config, (_, _) => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.All(run.Destinations, result => Assert.Equal(BackupStatus.Complete, result.Record.Status));
+        Assert.Equal(2, snapshots.Requests.Count);
+        Assert.Equal(1, mostAtOnce);
+    }
+
     private sealed class ExcludeReadingRestic(IResticExecuting restic, List<IReadOnlyList<string>> excludes) : IResticExecuting
     {
         public Task<ResticResult> RunAsync(ResticInvocation invocation, Action<string>? onLine = null, CancellationToken cancellation = default)

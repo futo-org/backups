@@ -404,6 +404,10 @@ dotnet_diagnostic.CA1716.severity = none
 # CA1859 trades read-only interfaces for concrete types to save a virtual call; the interfaces at these private boundaries are deliberate.
 dotnet_diagnostic.CA1859.severity = none
 
+[src/FutoBackups.Core/S3/S3Http.cs]
+# CA5359 forbids accepting any certificate; this client exists only for S3 storage the user marked "Don't verify the certificate".
+dotnet_diagnostic.CA5359.severity = none
+
 [src/FutoBackups/**.cs]
 # x:Bind paths and XAML event handlers bind to instance members, so code-behind members that only read App state cannot be static.
 dotnet_diagnostic.CA1822.severity = none

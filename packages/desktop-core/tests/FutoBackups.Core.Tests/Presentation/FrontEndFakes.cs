@@ -16,6 +16,10 @@ internal sealed class FakeDialogs : IDialogs
 
     public IReadOnlyList<SnapshotEntry>? Browsed { get; set; }
 
+    public List<BackupDestination> BrowsedFrom { get; } = [];
+
+    public Action? WhileBrowsing { get; set; }
+
     public List<ConfirmKind> Kinds { get; } = [];
 
     public TaskCompletionSource<bool>? Answer { get; set; }
@@ -41,9 +45,11 @@ internal sealed class FakeDialogs : IDialogs
 
     public Task ShowDeleteBackupAsync() => Show("delete-backup");
 
-    public Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot)
+    public Task<IReadOnlyList<SnapshotEntry>?> BrowseSnapshotAsync(Snapshot snapshot, BackupDestination source)
     {
         Shown.Add($"browse {snapshot.Id}");
+        BrowsedFrom.Add(source);
+        WhileBrowsing?.Invoke();
         return Task.FromResult(Browsed);
     }
 
@@ -66,10 +72,12 @@ internal sealed class FakePickers : IPickers
 
     public Exception? PickFailure { get; set; }
 
+    public Task<string?>? Pending { get; set; }
+
     public Task<string?> PickFolderAsync(string? commitText = null, StandardFolder? startIn = null)
     {
         Requests.Add($"folder {commitText} {startIn}".TrimEnd());
-        return PickFailure is { } failure ? Task.FromException<string?>(failure) : Task.FromResult(Results.Dequeue());
+        return PickFailure is { } failure ? Task.FromException<string?>(failure) : Pending ?? Task.FromResult(Results.Dequeue());
     }
 
     public Task<IReadOnlyList<string>> PickFoldersAsync(string? commitText = null, StandardFolder? startIn = null)

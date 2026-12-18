@@ -14,7 +14,7 @@ public protocol FailureNotificationCenter: AnyObject {
 public protocol FailureNotificationHost: AnyObject {
   var config: AppConfig { get }
   func updateConfig(_ change: (inout AppConfig) -> Void)
-  func failureNotice(for reason: BackupFailureReason) -> FailureNotice
+  func failureNotice(for reason: BackupFailureReason, destination: Destination) -> FailureNotice
 }
 
 @MainActor
@@ -27,14 +27,18 @@ public final class FailureNotifier {
   @ObservationIgnored private let now: () -> Date
   @ObservationIgnored private var authorizationRequest: Task<NotificationAuthorization?, Never>?
   @ObservationIgnored private var generation = 0
-  @ObservationIgnored private var pendingNotice: UUID?
+  @ObservationIgnored private var pendingNotices: [Destination: UUID] = [:]
 
   public init(center: any FailureNotificationCenter, now: @escaping () -> Date = Date.init) {
     self.center = center
     self.now = now
   }
 
-  public var isPostingNotice: Bool { pendingNotice != nil }
+  public var isPostingNotice: Bool { !pendingNotices.isEmpty }
+
+  public static func noticeId(for destination: Destination) -> String {
+    "backup-failed.\(destination.rawValue)"
+  }
 
   public var toggle: FailureNotificationToggle {
     FailureNotificationToggle(
@@ -66,7 +70,7 @@ public final class FailureNotifier {
       $0.failureNotificationHintDismissedAt = $0.failureNotificationHintDismissedAt ?? now()
     }
     guard enabled else {
-      pendingNotice = nil
+      pendingNotices = [:]
       return
     }
     _ = await requestAuthorization()
@@ -80,36 +84,58 @@ public final class FailureNotifier {
     generation += 1
     authorizationRequest = nil
     isRequestingAuthorization = false
-    pendingNotice = nil
+    pendingNotices = [:]
   }
 
   @discardableResult
-  public func backupFinished(_ outcome: BackupRunOutcome, scheduled: Bool) -> Task<Void, Never>? {
+  public func backupFinished(
+    _ outcome: BackupRunOutcome, scheduled: Bool, destination: Destination = .futo
+  ) -> Task<Void, Never>? {
     guard let host else { return nil }
     let step = FailureNoticeStep.after(
       outcome, scheduled: scheduled, notifies: host.config.notifiesOnFailure,
-      streakNotified: host.config.failureNotifiedAt != nil, noticePending: pendingNotice != nil)
+      streakNotified: host.config.failureNotifiedAt(for: destination) != nil,
+      noticePending: pendingNotices[destination] != nil)
     switch step {
     case .nothing:
       return nil
     case .endStreak:
-      endStreak()
+      endStreak(for: destination)
       return nil
     case .post(let reason):
-      return post(reason)
+      return post(reason, destination: destination)
     }
   }
 
   public func endStreak() {
-    pendingNotice = nil
-    if host?.config.failureNotifiedAt != nil {
-      host?.updateConfig { $0.failureNotifiedAt = nil }
+    pendingNotices = [:]
+    if Destination.allCases.contains(where: { host?.config.failureNotifiedAt(for: $0) != nil }) {
+      host?.updateConfig { config in
+        for destination in Destination.allCases {
+          config.setFailureNotifiedAt(nil, for: destination)
+        }
+      }
     }
     center.withdrawAll()
   }
 
+  public func endStreak(for destination: Destination) {
+    pendingNotices[destination] = nil
+    if host?.config.failureNotifiedAt(for: destination) != nil {
+      host?.updateConfig { $0.setFailureNotifiedAt(nil, for: destination) }
+    }
+    let streakContinues =
+      !pendingNotices.isEmpty
+      || Destination.allCases.contains { host?.config.failureNotifiedAt(for: $0) != nil }
+    if streakContinues {
+      center.withdraw(id: Self.noticeId(for: destination))
+    } else {
+      center.withdrawAll()
+    }
+  }
+
   public func cancelPendingNotice() {
-    pendingNotice = nil
+    pendingNotices = [:]
   }
 
   private func requestAuthorization() async -> NotificationAuthorization? {
@@ -137,28 +163,28 @@ public final class FailureNotifier {
     host?.updateConfig { $0.notificationPermissionRequestedAt = now() }
   }
 
-  private func post(_ reason: BackupFailureReason) -> Task<Void, Never> {
+  private func post(_ reason: BackupFailureReason, destination: Destination) -> Task<Void, Never> {
     let token = UUID()
-    pendingNotice = token
+    pendingNotices[destination] = token
     return Task {
       if let authorizationRequest {
         _ = await authorizationRequest.value
       }
-      guard pendingNotice == token, host?.config.notifiesOnFailure == true,
-        let notice = host?.failureNotice(for: reason)
+      guard pendingNotices[destination] == token, host?.config.notifiesOnFailure == true,
+        let notice = host?.failureNotice(for: reason, destination: destination)
       else {
-        if pendingNotice == token { pendingNotice = nil }
+        if pendingNotices[destination] == token { pendingNotices[destination] = nil }
         return
       }
-      let id = "backup-failed.\(token.uuidString)"
-      let accepted = await center.post(notice, id: id) { self.pendingNotice == token }
-      guard pendingNotice == token else {
-        if accepted { center.withdraw(id: id) }
+      let id = Self.noticeId(for: destination)
+      let accepted = await center.post(notice, id: id) { self.pendingNotices[destination] == token }
+      guard pendingNotices[destination] == token else {
+        if accepted, host?.config.failureNotifiedAt(for: destination) == nil { center.withdraw(id: id) }
         return
       }
-      pendingNotice = nil
+      pendingNotices[destination] = nil
       if accepted {
-        host?.updateConfig { $0.failureNotifiedAt = now() }
+        host?.updateConfig { $0.setFailureNotifiedAt(now(), for: destination) }
       }
     }
   }

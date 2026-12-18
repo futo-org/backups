@@ -2,6 +2,8 @@ using System.ComponentModel;
 
 using CommunityToolkit.Mvvm.Input;
 
+using FutoBackups.Core.Strings;
+
 using Microsoft.UI.Xaml.Controls;
 
 namespace FutoBackups.Pages.Settings;
@@ -17,6 +19,8 @@ public sealed partial class UnlinkDialog : ContentDialog, INotifyPropertyChanged
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    public string Explanation { get; } = App.Model.Config.S3 is null ? Text.SettingsUnlinkExplain : App.Model.HasSession ? Text.SettingsUnlinkExplainBoth : Text.SettingsUnlinkExplainStorage;
 
     public string? RevealedKey { get; private set; }
 

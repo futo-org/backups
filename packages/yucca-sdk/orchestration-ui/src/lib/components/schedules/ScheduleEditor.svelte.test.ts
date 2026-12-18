@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   id: '1cbf642b-c244-42f2-a886-77ad1d3ae343',
+  otherId: '6a3c2f8e-0d55-4c3b-9a1e-2b7f4d9c8e10',
   defaults: {
     daily: '23 3 * * *',
     weekly: '23 3 * * 2',
@@ -21,7 +22,10 @@ const state = vi.hoisted(() => ({
 
 vi.mock('$lib/services/repository.service', () => ({
   useRepositories: () => ({
-    data: [{ id: state.id, name: 'Immich', worm: false }],
+    data: [
+      { id: state.id, name: 'Immich', worm: false },
+      { id: state.otherId, name: 'S3 storage', worm: false },
+    ],
   }),
   useRepositoryEventHandler: () => ({}),
 }));
@@ -102,6 +106,8 @@ const nextRuns = () =>
   page.getByRole('list', { name: 'Next runs' }).getByRole('listitem');
 
 const created = () => state.create.mock.lastCall?.[0];
+const toggle = () =>
+  page.getByRole('switch', { name: 'Run backups at the same time' });
 
 describe('Schedule dialogs', () => {
   beforeEach(() => {
@@ -210,6 +216,7 @@ describe('Schedule dialogs', () => {
       name: 'Nightly',
       cron: '23 3 * * *',
       paused: false,
+      concurrent: false,
       repositories: [state.id],
     };
     await render(ConfigureScheduleModal, { schedule, onClose: vi.fn() });
@@ -352,6 +359,7 @@ describe('Schedule dialogs', () => {
         name: 'Nightly',
         cron,
         paused: false,
+        concurrent: false,
         repositories: [state.id],
       };
       await render(ConfigureScheduleModal, { schedule, onClose: vi.fn() });
@@ -365,4 +373,46 @@ describe('Schedule dialogs', () => {
       });
     },
   );
+
+  describe('backing up at the same time', () => {
+    it('offers the choice once a schedule has more than one repository and saves one after another by default', async () => {
+      await openCreate();
+      await expect.element(toggle()).not.toBeInTheDocument();
+
+      await button('Add S3 storage').click();
+      await expect.element(toggle()).not.toBeChecked();
+      await expect
+        .element(page.getByText('Off: one after another, in the order above.'))
+        .toBeVisible();
+      await button('Save').click();
+      expect(created()).toMatchObject({
+        repositories: [state.id, state.otherId],
+        concurrent: false,
+      });
+
+      await toggle().click();
+      await button('Save').click();
+      expect(created()).toMatchObject({ concurrent: true });
+    });
+
+    it('opens a schedule with its choice and saves the change', async () => {
+      const schedule: ScheduleDto = {
+        id: 'schedule',
+        name: 'Nightly',
+        cron: '@daily',
+        paused: false,
+        concurrent: true,
+        repositories: [state.id, state.otherId],
+      };
+      await render(ConfigureScheduleModal, { schedule, onClose: vi.fn() });
+      await expect.element(toggle()).toBeChecked();
+
+      await toggle().click();
+      await button('Save').click();
+      expect(state.update.mock.lastCall?.[0]).toMatchObject({
+        id: schedule.id,
+        dto: { concurrent: false },
+      });
+    });
+  });
 });

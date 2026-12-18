@@ -6,7 +6,9 @@ using System.Text.Json;
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Restic;
+using FutoBackups.Core.S3;
 using FutoBackups.Core.State;
+using FutoBackups.Core.Support;
 using FutoBackups.ResticWrapper;
 using FutoBackups.YuccaApi;
 
@@ -17,6 +19,7 @@ public sealed record RecordedRequest(HttpMethod Method, Uri Url, IReadOnlyDictio
 public sealed class FakeHttp : HttpMessageHandler
 {
     private readonly Queue<Func<HttpResponseMessage>> responses = new();
+    private readonly Lock gate = new();
 
     public List<RecordedRequest> Requests { get; } = [];
 
@@ -39,13 +42,21 @@ public sealed class FakeHttp : HttpMessageHandler
     {
         var headers = request.Headers.Concat(request.Content?.Headers.AsEnumerable() ?? []).ToDictionary(header => header.Key, header => string.Join(", ", header.Value), StringComparer.OrdinalIgnoreCase);
         var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
-        Requests.Add(new RecordedRequest(request.Method, request.RequestUri!, headers, body));
-        return responses.Dequeue()();
+        Func<HttpResponseMessage> respond;
+        lock (gate)
+        {
+            Requests.Add(new RecordedRequest(request.Method, request.RequestUri!, headers, body));
+            respond = responses.Dequeue();
+        }
+
+        return respond();
     }
 }
 
 public sealed class FakeRestic : IResticExecuting
 {
+    private readonly Lock gate = new();
+
     public List<ResticInvocation> Invocations { get; } = [];
 
     public Func<ResticInvocation, Action<string>?, CancellationToken, Task<ResticResult>> Handler { get; set; } =
@@ -53,7 +64,11 @@ public sealed class FakeRestic : IResticExecuting
 
     public async Task<ResticResult> RunAsync(ResticInvocation invocation, Action<string>? onLine = null, CancellationToken cancellation = default)
     {
-        Invocations.Add(invocation);
+        lock (gate)
+        {
+            Invocations.Add(invocation);
+        }
+
         cancellation.ThrowIfCancellationRequested();
         return await Handler(invocation, onLine, cancellation);
     }
@@ -75,9 +90,12 @@ public sealed class FakeProxy : IResticProxyLaunching, IResticProxyHandle
 
     public List<FakeProxy> Launched { get; } = [];
 
+    public List<Throttle> StartThrottles { get; } = [];
+
     public Task<IResticProxyHandle> StartAsync(Uri apiRoot, Throttle throttle, CancellationToken cancellation = default)
     {
         Started++;
+        StartThrottles.Add(throttle);
         if (!LaunchesSeparateHandles) return Task.FromResult<IResticProxyHandle>(this);
         var handle = new FakeProxy();
         Launched.Add(handle);
@@ -136,20 +154,25 @@ public sealed class FakeApi : IYuccaRepositoryApi
         return Task.FromResult(new RemoteRepository("repo-1", name, false, ConnectionType: "windows", SiteCode: CreatedSiteCode));
     }
 
+    public List<string> ReportedRepositories { get; } = [];
+
     public Task SubmitBackupStartAsync(string repositoryId, CancellationToken cancellation = default)
     {
+        ReportedRepositories.Add(repositoryId);
         Calls.Add("start");
         return Task.CompletedTask;
     }
 
     public Task SubmitBackupEndAsync(string repositoryId, BackupStatus status, long durationMs, CancellationToken cancellation = default)
     {
+        ReportedRepositories.Add(repositoryId);
         Calls.Add($"end {status}");
         return Task.CompletedTask;
     }
 
     public Task SubmitRepositorySizeAsync(string repositoryId, long sizeBytes, CancellationToken cancellation = default)
     {
+        ReportedRepositories.Add(repositoryId);
         Calls.Add($"size {sizeBytes}");
         return Task.CompletedTask;
     }
@@ -174,8 +197,43 @@ public sealed class FakeApi : IYuccaRepositoryApi
     }
 }
 
+public sealed class FakeS3 : IS3Storage
+{
+    public List<string> Calls { get; } = [];
+
+    public List<S3Repository> Repositories { get; } = [];
+
+    public Exception? Failure { get; set; }
+
+    public Task CheckAsync(CancellationToken cancellation = default)
+    {
+        Calls.Add("check");
+        return Failure is { } failure ? Task.FromException(failure) : Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<S3Repository>> ListRepositoriesAsync(CancellationToken cancellation = default)
+    {
+        Calls.Add("list");
+        return Task.FromResult<IReadOnlyList<S3Repository>>(Repositories);
+    }
+
+    public Task WriteMetadataAsync(string repositoryId, string name, string connectionType, CancellationToken cancellation = default)
+    {
+        Calls.Add($"metadata {repositoryId} {name} {connectionType}");
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteRepositoryAsync(string repositoryId, CancellationToken cancellation = default)
+    {
+        Calls.Add($"delete {repositoryId}");
+        return Task.CompletedTask;
+    }
+}
+
 public sealed class EngineFixture
 {
+    public static readonly S3Storage S3Storage = new("https://s3.example.com", "eu-central-1", "bucket", "backups", "AKIDEXAMPLE");
+
     public const string MasterKey = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
     public FakeRestic Restic { get; } = new();
@@ -183,6 +241,10 @@ public sealed class EngineFixture
     public FakeProxy Proxy { get; } = new();
 
     public FakeApi Api { get; } = new();
+
+    public FakeS3 S3 { get; } = new();
+
+    public List<(S3Storage Storage, string Secret)> S3Clients { get; } = [];
 
     public List<string> ApiTokens { get; } = [];
 
@@ -209,6 +271,13 @@ public sealed class EngineFixture
             Platform = platform ?? DesktopPlatform.Windows,
             WatchNetworkChanges = _ => new NoWatch(),
             UploadTickInterval = TimeSpan.FromMilliseconds(10),
+            MakeS3 = (storage, secret) =>
+            {
+                S3Clients.Add((storage, secret));
+                return S3;
+            },
+            NewRepositoryId = () => "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+            TimeZone = TimeZoneInfo.Utc,
         };
         Engine = new BackupEngine(configure?.Invoke(environment) ?? environment)
         {
@@ -223,10 +292,42 @@ public sealed class EngineFixture
         TelemetryConsentedAt = DateTimeOffset.Parse("2026-11-01T00:00:00Z", CultureInfo.InvariantCulture),
     };
 
+    public const string S3RepositoryId = "s3-repo";
+
+    public static AppConfig S3Only => Config with { RepositoryId = null, S3 = S3Storage, S3Repository = new DestinationState("repo-1") };
+
+    public static AppConfig S3Config => S3Only.For(BackupDestination.S3);
+
+    public static AppConfig Both => Config with { S3 = S3Storage, S3Repository = new DestinationState(S3RepositoryId) };
+
+    public void UseS3()
+    {
+        Secrets.Delete(SecretKey.AccessToken);
+        Secrets.Set(SecretKey.S3SecretAccessKey, "s3-secret");
+    }
+
     private sealed class NoWatch : IDisposable
     {
         public void Dispose()
         {
         }
+    }
+}
+
+internal static class SingleDestinationBackups
+{
+    public static Task<RunRecord> BackupAsync(this BackupEngine engine, AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support = null, CancellationToken cancellation = default) =>
+        engine.BackupAsync(config, onActivity, support, null, cancellation);
+
+    public static async Task<RunRecord> BackupAsync(this BackupEngine engine, AppConfig config, Action<EngineActivity> onActivity, ISupportLogSink? support, Func<bool>? isInterrupted, CancellationToken cancellation)
+    {
+        var run = await engine.BackupAsync(config, (_, activity) =>
+        {
+            if (activity is not EngineActivity.Done)
+            {
+                onActivity(activity);
+            }
+        }, support, isInterrupted, cancellation);
+        return run.Combined;
     }
 }

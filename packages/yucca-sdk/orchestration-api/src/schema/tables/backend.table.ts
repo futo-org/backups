@@ -28,14 +28,18 @@ export type BackendConfiguration =
       /**
        * S3 backup backend
        *
-       * * Discovers repositories by ListBuckets
-       * * Repository ID corresponds to bucket ID
+       * * Discovers repositories by listing `${prefix}/` in the bucket
+       * * Repository ID corresponds to `${prefix}/${id}`
        */
       type: BackendType.S3;
       endpoint: string;
       region: string;
+      bucket: string;
+      prefix?: string;
       accessKeyId: string;
       secretAccessKey: string;
+      connectionType?: string;
+      insecureTls?: boolean;
     };
 
 @Table({ name: 'futo_backups_backends' })

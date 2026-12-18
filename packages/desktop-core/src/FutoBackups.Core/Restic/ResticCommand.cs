@@ -6,6 +6,8 @@ using FutoBackups.ResticWrapper;
 
 namespace FutoBackups.Core.Restic;
 
+public sealed record ResticS3Access(string AccessKeyId, string SecretAccessKey, string Region, bool InsecureTls = false);
+
 public sealed record ResticContext(
     string Repository,
     string Password,
@@ -17,6 +19,12 @@ public sealed record ResticContext(
 {
     public const int MinPackSizeMiB = 4;
     public const int MaxPackSizeMiB = 128;
+
+    public ResticS3Access? S3 { get; init; }
+
+    public int? UploadLimitKiB { get; init; }
+
+    public string ConnectionsOption => $"{(S3 is null ? "rest" : "s3")}.connections={Connections}";
 }
 
 public static class ResticCommand
@@ -90,7 +98,12 @@ public static class ResticCommand
     public static string FailureMessage(ResticResult result) =>
         ResticOutput.LastError(result.Stderr) ?? string.Format(CultureInfo.CurrentCulture, Text.ErrorResticExited, result.ExitCode);
 
-    private static T In<T>(this T command, ResticContext context) where T : ResticCommandBuilder<T> =>
+    private static T In<T>(this T command, ResticContext context) where T : ResticCommandBuilder<T>
+    {
         command.Repository(context.Repository).Password(context.Password)
-            .Option($"rest.connections={context.Connections}").CacheDir(context.CacheDirectory);
+            .Option(context.ConnectionsOption).CacheDir(context.CacheDirectory).LimitUpload(context.UploadLimitKiB);
+        if (context.S3 is not { } s3) return command;
+        command.AwsCredentials(s3.AccessKeyId, s3.SecretAccessKey, s3.Region);
+        return s3.InsecureTls ? command.InsecureTls() : command;
+    }
 }
