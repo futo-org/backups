@@ -12,7 +12,7 @@ if [ -z "${S3_COMPAT_TARGETS+set}" ]; then
   gateways=()
   trap 'for gateway in "${gateways[@]}"; do kill "$gateway" 2>/dev/null || true; wait "$gateway" 2>/dev/null || true; done; rm -rf "$data"' EXIT
 
-  openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=127.0.0.1" \
+  MSYS2_ARG_CONV_EXCL="/CN=" openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=127.0.0.1" \
     -addext "subjectAltName=IP:127.0.0.1,DNS:localhost" \
     -keyout "$data/tls.key" -out "$data/tls.crt" >"$data/openssl.log" 2>&1 || { cat "$data/openssl.log" >&2; exit 1; }
 
