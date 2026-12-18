@@ -1792,6 +1792,10 @@ final class AppModel {
   }
 
   private func saveConfigOrThrow() throws {
+    try save(config)
+  }
+
+  private func save(_ config: AppConfig) throws {
     guard let store else { return }
     if configNeedsMovingAside {
       if let moved = try store.moveAside(at: Date()) {
@@ -1846,7 +1850,7 @@ final class AppModel {
   func useS3Storage(_ draft: S3StorageDraft) async -> String? {
     var refreshesSnapshots = false
     let result = await s3StorageChange.change(to: draft, canChange: { canChangeStorage }) { storage in
-      refreshesSnapshots = applyS3Storage(storage)
+      refreshesSnapshots = try applyS3Storage(storage)
     }
     switch result {
     case .changed:
@@ -1858,22 +1862,26 @@ final class AppModel {
     }
   }
 
-  private func applyS3Storage(_ storage: S3Storage) -> Bool {
+  private func applyS3Storage(_ storage: S3Storage) throws -> Bool {
+    var proposed = config
+    proposed.useS3Storage(storage)
+    try save(proposed)
     let changesRepository = storage.destinationKey != config.s3Storage?.destinationKey
     snapshotLoadGenerations.invalidate(.s3)
     if changesRepository {
       stopWorkFor(.s3)
       failureNotifier.endStreak(for: .s3)
     }
-    config.useS3Storage(storage)
-    saveConfig()
-    if config.oldKeyFingerprint(for: .s3) != nil {
+    config = proposed
+    let interruptedSetup = changesRepository && setupDestination == .s3 && loginTask != nil
+    switch S3StorageFollowUp(after: config, interruptedSetup: interruptedSetup, isSetUp: isSetUp) {
+    case .awaitOldKey:
       recomputeNextRun()
-    } else if config.repositoryId(for: .s3) == nil || !isSetUp {
+    case .setUp:
       setupDestination = .s3
       cancelLogin()
       continueSetup()
-    } else {
+    case .refreshSnapshots:
       recomputeNextRun()
       return true
     }

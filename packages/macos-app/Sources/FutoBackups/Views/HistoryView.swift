@@ -2,9 +2,16 @@ import AppKit
 import BackupsCore
 import SwiftUI
 
+struct SnapshotBrowsing: Identifiable {
+  let browser: SnapshotBrowser
+  let destination: Destination
+
+  var id: ObjectIdentifier { ObjectIdentifier(browser) }
+}
+
 struct HistoryView: View {
   @Environment(AppModel.self) private var model
-  @State private var browser: SnapshotBrowser?
+  @State private var browsing: SnapshotBrowsing?
 
   private var destination: Destination {
     model.activeDestinations.contains(model.historyDestination)
@@ -64,7 +71,7 @@ struct HistoryView: View {
                     snapshot: snapshot, latest: snapshot.id == snapshots.first?.id,
                     warnings: model.config.lastRun(for: destination)?.warnings(forSnapshot: snapshot.id),
                     restore: { restore(snapshot) },
-                    browse: { browser = model.snapshotBrowser(for: snapshot, in: destination) })
+                    browse: { browse(snapshot, in: destination) })
                 }
               }
               .background(CardBackground())
@@ -88,13 +95,13 @@ struct HistoryView: View {
         .disabled(model.snapshotsLoad(for: destination) == .loading)
       }
     }
-    .sheet(item: $browser) { browser in
+    .sheet(item: $browsing) { browsing in
       SnapshotBrowserView(
-        browser: browser, canRestore: model.canRestore,
-        restore: { entries in restore(entries, from: browser, in: destination) },
-        close: { self.browser = nil }
+        browser: browsing.browser, canRestore: model.canRestore,
+        restore: { entries in restore(entries, from: browsing) },
+        close: { self.browsing = nil }
       )
-      .onDisappear { browser.close() }
+      .onDisappear { browsing.browser.close() }
     }
   }
 
@@ -156,10 +163,15 @@ struct HistoryView: View {
     }
   }
 
-  private func restore(_ entries: [SnapshotEntry], from browser: SnapshotBrowser, in destination: Destination) {
+  private func browse(_ snapshot: Snapshot, in destination: Destination) {
+    browsing = SnapshotBrowsing(
+      browser: model.snapshotBrowser(for: snapshot, in: destination), destination: destination)
+  }
+
+  private func restore(_ entries: [SnapshotEntry], from browsing: SnapshotBrowsing) {
     if let url = chooseRestoreFolder() {
-      model.restore(snapshot: browser.snapshot, from: destination, selection: entries, to: url)
-      self.browser = nil
+      model.restore(snapshot: browsing.browser.snapshot, from: browsing.destination, selection: entries, to: url)
+      self.browsing = nil
     }
   }
 

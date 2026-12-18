@@ -8,6 +8,24 @@ public enum S3StorageChangeResult: Equatable, Sendable {
   case failed(String)
 }
 
+public enum S3StorageFollowUp: Equatable, Sendable {
+  case awaitOldKey
+  case setUp
+  case refreshSnapshots
+
+  public init(after config: AppConfig, interruptedSetup: Bool, isSetUp: Bool) {
+    if interruptedSetup {
+      self = .setUp
+    } else if config.oldKeyFingerprint(for: .s3) != nil {
+      self = .awaitOldKey
+    } else if config.repositoryId(for: .s3) == nil || !isSetUp {
+      self = .setUp
+    } else {
+      self = .refreshSnapshots
+    }
+  }
+}
+
 @MainActor
 @Observable
 public final class S3StorageChange {
@@ -19,7 +37,7 @@ public final class S3StorageChange {
   }
 
   public func change(
-    to draft: S3StorageDraft, canChange: () -> Bool, apply: (S3Storage) -> Void
+    to draft: S3StorageDraft, canChange: () -> Bool, apply: (S3Storage) throws -> Void
   ) async -> S3StorageChangeResult {
     guard !isChanging, canChange() else { return .busy }
     isChanging = true
@@ -38,7 +56,12 @@ public final class S3StorageChange {
       await restore(previous)
       return .busy
     }
-    apply(storage)
+    do {
+      try apply(storage)
+    } catch {
+      await restore(previous)
+      return .failed(error.localizedDescription)
+    }
     return .changed(storage)
   }
 

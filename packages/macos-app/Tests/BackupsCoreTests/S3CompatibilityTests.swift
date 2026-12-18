@@ -35,6 +35,7 @@ private enum S3CompatFailure: Error {
   case futoContacted
   case backupsDidNotStartTogether
   case bucketRequest(method: String, bucket: String, status: Int, body: String)
+  case listingDidNotAdvance(prefix: String, startAfter: String?)
 }
 
 private func shortId() -> String {
@@ -279,7 +280,17 @@ private func put(_ client: S3Client, _ key: String, _ text: String) async throws
 }
 
 private func objectKeys(_ client: S3Client, under prefix: String) async throws -> [String] {
-  try await client.listPage(prefix: prefix, delimiter: nil, maxKeys: nil, startAfter: nil).within(prefix).keys
+  var keys: [String] = []
+  var startAfter: String?
+  while true {
+    let page = try await client.listPage(prefix: prefix, delimiter: nil, maxKeys: nil, startAfter: startAfter)
+    keys += page.within(prefix).keys
+    guard page.isTruncated else { return keys }
+    guard let next = page.nextStartAfter(delimiter: nil), next != startAfter else {
+      throw S3CompatFailure.listingDidNotAdvance(prefix: prefix, startAfter: startAfter)
+    }
+    startAfter = next
+  }
 }
 
 @Suite(.enabled(if: s3CompatTargetsJSON != nil, "set S3_COMPAT_TARGETS to a JSON list of S3 servers to run"))
