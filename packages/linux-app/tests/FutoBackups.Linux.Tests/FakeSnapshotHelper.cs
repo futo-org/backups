@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using System.Text;
 
 using FutoBackups.Linux.Platform.Helper;
@@ -20,7 +22,7 @@ public enum FinishTiming
 
 public sealed record ReceivedDirectory(string Path, int Flags);
 
-public sealed class FakeSnapshotHelper : IPathMethodHandler
+public sealed partial class FakeSnapshotHelper : IPathMethodHandler
 {
     public const string JobPath = SnapshotHelper.JobPathPrefix + "/1";
     public const string InterruptedLine = "signal interrupt received, cleaning up";
@@ -28,6 +30,7 @@ public sealed class FakeSnapshotHelper : IPathMethodHandler
     private readonly Lock gate = new();
     private readonly TaskCompletionSource cancelled = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly List<MethodContext> heldProtocolReads = [];
     private MethodContext? heldStart;
     private SafeFileHandle? stdout;
     private SafeFileHandle? stderr;
@@ -40,9 +43,23 @@ public sealed class FakeSnapshotHelper : IPathMethodHandler
 
     public string Version { get; init; } = "0.1.0";
 
+    public uint? Protocol { get; init; } = 2;
+
+    public string? ProtocolVariant { get; init; }
+
+    public (string Name, string Message)? ProtocolError { get; init; }
+
+    public bool HoldProtocolGet { get; init; }
+
+    public bool EmptyProtocolReply { get; init; }
+
     public IReadOnlyList<FolderProbe> ProbeRows { get; init; } = [];
 
     public string? ProbeError { get; init; }
+
+    public int BusyProbes { get; init; }
+
+    public int ProbeCalls { get; private set; }
 
     public string? StartError { get; init; }
 
@@ -77,6 +94,10 @@ public sealed class FakeSnapshotHelper : IPathMethodHandler
     public Dictionary<string, string> Environment { get; } = [];
 
     public MessageFlags StartFlags { get; private set; }
+
+    public (string? Signature, int Count) ProbeMessage { get; private set; }
+
+    public string? StartSignature { get; private set; }
 
     public int StartDescriptors { get; private set; }
 
@@ -139,6 +160,19 @@ public sealed class FakeSnapshotHelper : IPathMethodHandler
         }
     }
 
+    public void ReleaseProtocolReads()
+    {
+        lock (gate)
+        {
+            foreach (var context in heldProtocolReads)
+            {
+                context.Dispose();
+            }
+
+            heldProtocolReads.Clear();
+        }
+    }
+
     public ValueTask HandleMethodAsync(MethodContext context)
     {
         try
@@ -159,12 +193,18 @@ public sealed class FakeSnapshotHelper : IPathMethodHandler
         switch (request.MemberAsString)
         {
             case "Get" when request.InterfaceAsString == "org.freedesktop.DBus.Properties":
-                Reply(context, "v", (ref MessageWriter writer) => writer.WriteVariantString(Version));
+                GetProperty(context);
+                break;
+            case "Probe" when ++ProbeCalls <= BusyProbes:
+                context.ReplyError(SnapshotHelper.BusyError, "busy in the fake");
                 break;
             case "Probe":
                 {
                     var reader = request.GetBodyReader();
-                    var folders = ReadDirectories(ref reader);
+                    ProbeMessage = (request.SignatureAsString, request.UnixFdCount);
+                    var (directories, folderCount) = ReadDirectories(ref reader);
+                    if (folderCount != directories.Count) throw new IOException("A probe supplied writable paths");
+                    var folders = directories;
                     var first = Probed.Count;
                     ProbeBatches.Add(folders.Select(folder => folder.Path).ToArray());
                     Probed.AddRange(folders);
@@ -220,8 +260,9 @@ public sealed class FakeSnapshotHelper : IPathMethodHandler
     {
         var request = context.Request;
         var reader = request.GetBodyReader();
-        Folders.AddRange(ReadDirectories(ref reader));
-        Writable.AddRange(ReadDirectories(ref reader));
+        var (directories, folderCount) = ReadDirectories(ref reader);
+        Folders.AddRange(directories.Take(folderCount));
+        Writable.AddRange(directories.Skip(folderCount));
         var output = reader.ReadHandle<SafeFileHandle>();
         var errors = reader.ReadHandle<SafeFileHandle>();
         Arguments.AddRange(reader.ReadArrayOfString());
@@ -233,6 +274,7 @@ public sealed class FakeSnapshotHelper : IPathMethodHandler
 
         StartFlags = request.MessageFlags;
         StartDescriptors = request.UnixFdCount;
+        StartSignature = request.SignatureAsString;
         if (++StartCalls <= BusyStarts)
         {
             output.Dispose();
@@ -326,21 +368,103 @@ public sealed class FakeSnapshotHelper : IPathMethodHandler
         }
     }
 
-    private static List<ReceivedDirectory> ReadDirectories(ref Reader reader)
+    private void GetProperty(MethodContext context)
     {
-        var directories = new List<ReceivedDirectory>();
-        var end = reader.ReadArrayStart(DBusType.UnixFd);
-        while (reader.HasNext(end))
+        var reader = context.Request.GetBodyReader();
+        if (reader.ReadString() == SnapshotHelper.Interface)
         {
-            using var handle = reader.ReadHandle<SafeFileHandle>();
-            var fd = handle.DangerousGetHandle().ToInt32();
-            var target = new FileInfo($"/proc/self/fd/{fd}").LinkTarget ?? string.Empty;
-            var flags = File.ReadLines($"/proc/self/fdinfo/{fd}").First(line => line.StartsWith("flags:", StringComparison.Ordinal))["flags:".Length..].Trim();
-            directories.Add(new ReceivedDirectory(target, Convert.ToInt32(flags, 8)));
+            switch (reader.ReadString())
+            {
+                case "Version":
+                    Reply(context, "v", (ref MessageWriter writer) => writer.WriteVariantString(Version));
+                    return;
+                case "Protocol" when HoldProtocolGet:
+                    lock (gate)
+                    {
+                        context.DisposesAsynchronously = true;
+                        heldProtocolReads.Add(context);
+                    }
+
+                    return;
+                case "Protocol" when ProtocolError is { } error:
+                    context.ReplyError(error.Name, error.Message);
+                    return;
+                case "Protocol" when EmptyProtocolReply:
+                    Reply(context, null, null);
+                    return;
+                case "Protocol" when ProtocolVariant is { } variant:
+                    Reply(context, "v", (ref MessageWriter writer) => writer.WriteVariantString(variant));
+                    return;
+                case "Protocol" when Protocol is uint protocol:
+                    Reply(context, "v", (ref MessageWriter writer) => writer.WriteVariantUInt32(protocol));
+                    return;
+            }
         }
 
-        return directories;
+        context.ReplyError("org.freedesktop.DBus.Error.UnknownProperty", "Unknown helper property");
     }
+
+    private static unsafe (List<ReceivedDirectory> Directories, int FolderCount) ReadDirectories(ref Reader reader)
+    {
+        const int closeOnExec = 0x40000000;
+        const int dontWait = 0x40;
+        using var channel = reader.ReadHandle<SafeFileHandle>();
+        var bytes = stackalloc byte[5];
+        var data = new Descriptors.IoVector { Base = bytes, Length = 5 };
+        var control = stackalloc nuint[128];
+        var message = new Descriptors.SocketMessage
+        {
+            Vector = &data,
+            VectorCount = 1,
+            Control = control,
+            ControlLength = (nuint)(128 * sizeof(nuint)),
+        };
+
+        var length = ReceiveMessage(channel, &message, closeOnExec | dontWait);
+        if (length < 0) throw new IOException($"recvmsg: {Marshal.GetPInvokeErrorMessage(Marshal.GetLastPInvokeError())}");
+        var handles = new List<SafeFileHandle>();
+        try
+        {
+            if (message.ControlLength != 0)
+            {
+                var rights = (Descriptors.ControlMessage*)control;
+                if (rights->Level != 1 || rights->Type != 1) throw new IOException("Expected SCM_RIGHTS");
+                var descriptors = new Span<int>(rights + 1, (int)(rights->Length - (nuint)sizeof(Descriptors.ControlMessage)) / sizeof(int));
+                foreach (var fd in descriptors)
+                {
+                    handles.Add(new SafeFileHandle(fd, ownsHandle: true));
+                }
+            }
+
+            if (length != 4 || (message.Flags & ~closeOnExec) != 0) throw new IOException("Invalid folder channel frame");
+            var folders = BinaryPrimitives.ReadUInt16LittleEndian(new ReadOnlySpan<byte>(bytes, 2));
+            var writable = BinaryPrimitives.ReadUInt16LittleEndian(new ReadOnlySpan<byte>(bytes + 2, 2));
+            if (handles.Count != folders + writable) throw new IOException("Incorrect count in the folder channel frame");
+            message.Control = null;
+            message.ControlLength = 0;
+            if (ReceiveMessage(channel, &message, dontWait) != 0) throw new IOException("Expected EOF after the folder channel frame");
+
+            return (handles.Select(ReadDirectory).ToList(), folders);
+        }
+        finally
+        {
+            foreach (var handle in handles)
+            {
+                handle.Dispose();
+            }
+        }
+    }
+
+    private static ReceivedDirectory ReadDirectory(SafeFileHandle handle)
+    {
+        var fd = handle.DangerousGetHandle().ToInt32();
+        var target = new FileInfo($"/proc/self/fd/{fd}").LinkTarget ?? string.Empty;
+        var flags = File.ReadLines($"/proc/self/fdinfo/{fd}").First(line => line.StartsWith("flags:", StringComparison.Ordinal))["flags:".Length..].Trim();
+        return new ReceivedDirectory(target, Convert.ToInt32(flags, 8));
+    }
+
+    [LibraryImport("libc", EntryPoint = "recvmsg", SetLastError = true)]
+    private static unsafe partial nint ReceiveMessage(SafeFileHandle socket, Descriptors.SocketMessage* message, int flags);
 
     private static void WriteProbes(ref MessageWriter writer, IReadOnlyList<FolderProbe> probes)
     {

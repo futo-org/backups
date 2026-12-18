@@ -4,6 +4,7 @@ pub mod caller;
 pub mod config;
 pub mod constants;
 pub mod engine;
+pub mod folder_channel;
 pub mod inspect;
 pub mod journal;
 pub mod kernel;
@@ -23,3 +24,7 @@ pub mod users;
 pub mod validate;
 pub mod wire;
 pub mod zfs;
+
+#[cfg(test)]
+#[path = "../tests/common/private_bus.rs"]
+mod private_bus;

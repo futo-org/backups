@@ -52,12 +52,28 @@ Bus name `org.futo.Backups.Helper1`, object `/org/futo/Backups/Helper1`, interfa
 
 ### `Version` property (`s`)
 
-The helper's version, so the app can tell a missing helper from an old one. `packaging/package.sh` builds it with the
+The helper's release version. `packaging/package.sh` builds it with the
 release version in `FUTO_BACKUPS_HELPER_VERSION`; other builds report the version in `Cargo.toml`.
 
-### `Probe(ah folders) → aa{sv}`
+### `Protocol` property (`u`)
 
-One dict per folder fd, in order, for up to 16 folders. Read-only and allowed for any caller.
+The helper's wire protocol, currently 2. Clients using the folder channel require this property to be at least 2.
+
+### Folder channel (`h`)
+
+Pass one end of a close-on-exec `AF_UNIX` stream socket pair over D-Bus. On the other end, send a four-byte header
+(two little-endian unsigned 16-bit counts for folders and writable paths) with the directory fds in a single
+`SCM_RIGHTS` message, folders first, then writable paths. Close the sending end after writing the frame. The helper
+requires an exact match between the header and the received directory fds, followed by EOF within two seconds.
+Open each directory fd with `O_PATH`. At most 64 directory fds can be sent per call, matching the per-job snapshot budget.
+
+Passing directory fds directly through the system bus can disconnect the client under SELinux, which allows the bus to pass the socket.
+
+### `Probe(h folders_channel) → aa{sv}`
+
+One dict per folder fd, in order. Read-only and allowed for any caller. The writable count must be zero.
+A header with both counts zero checks the helper without probing any folders.
+Returns `org.futo.Backups.Helper1.Error.Busy` while another folder request for the same uid is reading its channel or preparing descriptors. Clients can retry with a fresh channel.
 
 | Key | Type | Value |
 |---|---|---|
@@ -72,14 +88,12 @@ One dict per folder fd, in order, for up to 16 folders. Read-only and allowed fo
 Reasons: `no-snapshots`, `network`, `fuse`, `pool-full`, `qgroups`, `swapfile`, `luks-in-lv`, `kernel-too-old`,
 `error`.
 
-### `StartBackup(ah folders, ah writable, h stdout, h stderr, as args, a{ss} env) → o job`
+### `StartBackup(h folders_channel, h stdout, h stderr, as args, a{ss} env) → o job`
 
-- `folders`: `O_PATH` directory fds the app opened as the user, so permissions and symlinks are the user's.
-- At most 14 `folders` and `writable` fds together (InvalidArgs above that). The system bus carries at most 16 file
-  descriptors in one message (`max_message_unix_fds` in `/usr/share/dbus-1/system.conf`), and `stdout` and `stderr`
-  take two of them.
-- `writable`: `O_PATH` directory fds of paths restic must be able to write: the restic cache dir, `TMPDIR` and the
-  repository directory if the repository is local. They are re-bound live and writable after the snapshot binds.
+- `folders_channel`: Send at least one folder and up to 64 folders and writable paths together. Use `O_PATH`
+  directory fds the app opened as the user, so permissions and symlinks are the user's.
+- Writable paths are directories restic must be able to write: the restic cache dir, `TMPDIR` and the repository
+  directory if the repository is local. They are re-bound live and writable after the snapshot binds.
   A writable path may not contain a folder, have mounts below it, or be read-only where the caller sees it; use
   dedicated directories, for example under `~/.cache`.
 - `stdout`, `stderr`: where restic writes. stdin is `/dev/null`.
@@ -96,13 +110,13 @@ namespace must belong to the host's user namespace (checked through the process 
 other unprivileged sandboxes cannot reach files through restic that their sandbox hides. Root callers are refused. One job per uid.
 
 A folder whose snapshot cannot be taken or mounted is read live in the same run and reported with its reason.
-StartBackup only fails when the backup cannot run at all, and the app then runs restic itself:
+StartBackup reports these errors when the backup cannot run through the helper.
 
 | Error | When |
 |---|---|
 | `org.futo.Backups.Helper1.Error.AccessDenied` | polkit said no, or the caller is root |
 | `org.futo.Backups.Helper1.Error.InvalidArgs` | bad arguments, environment or fds |
-| `org.futo.Backups.Helper1.Error.Busy` | a backup already runs for this user |
+| `org.futo.Backups.Helper1.Error.Busy` | a backup already runs for this user, or another folder request is reading its channel or preparing descriptors |
 | `org.futo.Backups.Helper1.Error.Unsupported` | kernel without `openat2`, `open_tree` or `mount_setattr`, restic missing, the snapshot journal is unreadable, a bus that does not report the caller's groups or process, or a caller in a sandbox with its own user namespace |
 | `org.futo.Backups.Helper1.Error.Failed` | the namespace could not be built |
 | `org.futo.Backups.Helper1.Error.NoAgent` | polkit wanted to ask the user, but no authentication agent runs in the caller's session |

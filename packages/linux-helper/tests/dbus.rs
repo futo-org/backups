@@ -1,4 +1,8 @@
 mod common;
+#[path = "common/private_bus.rs"]
+mod private_bus;
+
+use futo_backups_helper::journal;
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -568,5 +572,118 @@ fn snapshots_through_the_bus(scratch: &mut Scratch) {
     assert_eq!(client_json(&["version"]), Value::from(futo_backups_helper::constants::VERSION));
     wait_until("the restarted helper to remove the leftover snapshot", Duration::from_secs(40), || {
         job_snapshots(&top) == 0
+    });
+}
+
+struct PrivateHelper(Child);
+
+impl Drop for PrivateHelper {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn probes_and_backs_up_over_a_private_bus_with_directory_channels() {
+    use futo_backups_helper::constants::{ACTION_SNAPSHOT, BUS_NAME};
+    use zbus::connection::Builder;
+    use zbus::fdo::DBusProxy;
+
+    if !privileged() {
+        return;
+    }
+    let bus = private_bus::PrivateBus::start();
+    let scratch = Scratch::new("private-dbus-channel");
+    let restic = scratch.fake_restic();
+    write(
+        &restic,
+        r#"#!/bin/sh
+printf '%s\n' channel-backup
+printf '%s\n' channel-stderr >&2
+/bin/cat "$2/file" > "$3/copied"
+"#,
+    );
+    let writable = scratch.out_dir("writable", "");
+    let folders: Vec<_> = (0..18).map(|index| scratch.dir(&format!("folder-{index}"))).collect();
+    write(&folders[0].join("file"), "the contents of the backup folder");
+    let mut child = PrivateHelper(
+        Command::new(env!("CARGO_BIN_EXE_futo-backups-helper"))
+            .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address())
+            .env("STATE_DIRECTORY", scratch.path("state"))
+            .env("RUNTIME_DIRECTORY", scratch.path("runtime"))
+            .env("FUTO_BACKUPS_HELPER_RESTIC", &restic)
+            .spawn()
+            .unwrap(),
+    );
+    let example = scratch.path("client");
+    std::fs::copy(client_binary(), &example).unwrap();
+    let run = |args: Vec<&str>| {
+        let mut client = Command::new("setpriv");
+        client
+            .args(["--reuid=65534", "--regid=65534", "--groups=65534"])
+            .arg(&example)
+            .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address())
+            .args(args);
+        client
+    };
+
+    tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
+        let authority = Builder::address(bus.address())
+            .serve_at(
+                "/org/freedesktop/PolicyKit1/Authority",
+                private_bus::TestAuthority { action: ACTION_SNAPSHOT, authorized: true, ..Default::default() },
+            )
+            .name("org.freedesktop.PolicyKit1")
+            .build()
+            .await
+            .unwrap();
+        let names = DBusProxy::new(&authority).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !names.name_has_owner(BUS_NAME.try_into().unwrap()).await.unwrap() {
+                assert!(child.0.try_wait().unwrap().is_none());
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        })
+        .await
+        .unwrap();
+
+        let paths: Vec<_> = folders.iter().map(|folder| folder.to_str().unwrap()).collect();
+        let mut probe = run([vec!["probe"], paths.clone()].concat());
+        let probe = tokio::task::spawn_blocking(move || probe.output().unwrap()).await.unwrap();
+        assert!(probe.status.success(), "{}", String::from_utf8_lossy(&probe.stderr));
+        let rows: Vec<Value> = serde_json::from_slice(&probe.stdout).unwrap();
+        assert_eq!(rows.iter().map(|row| row["path"].as_str().unwrap()).collect::<Vec<_>>(), paths);
+
+        let writable_path = writable.to_str().unwrap();
+        let stdout = writable.join("stdout");
+        let stderr = writable.join("stderr");
+        let mut command = run([
+            vec![
+                "backup",
+                "--writable",
+                writable_path,
+                "--stdout",
+                stdout.to_str().unwrap(),
+                "--stderr",
+                stderr.to_str().unwrap(),
+            ],
+            paths.clone(),
+            vec!["--", "backup", paths[0], writable_path],
+        ]
+        .concat());
+        let result = tokio::task::spawn_blocking(move || {
+            RunningBackup::launch(&mut command, Duration::ZERO).unwrap().finished()
+        })
+        .await
+        .unwrap();
+        assert_eq!(result["exit_code"], 0);
+        assert_eq!(
+            result["folders"].as_array().unwrap().iter().map(|row| row["path"].as_str().unwrap()).collect::<Vec<_>>(),
+            paths
+        );
+        assert_eq!(std::fs::read_to_string(writable.join("copied")).unwrap(), "the contents of the backup folder");
+        assert_eq!(std::fs::read_to_string(stdout).unwrap(), "channel-backup\n");
+        assert_eq!(std::fs::read_to_string(stderr).unwrap(), "channel-stderr\n");
     });
 }

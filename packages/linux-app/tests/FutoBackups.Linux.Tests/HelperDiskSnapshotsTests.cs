@@ -11,15 +11,6 @@ public sealed class HelperDiskSnapshotsTests
 {
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(15);
 
-    [Theory]
-    [InlineData("0.1.0", true)]
-    [InlineData("0.2.0-rc.1", true)]
-    [InlineData("1.0.0+abc", true)]
-    [InlineData("0.0.9", false)]
-    [InlineData("garbage", false)]
-    [InlineData(null, false)]
-    public void OnlyAHelperAtLeastAsNewAsTheAppNeedsIsCurrent(string? version, bool current) => Assert.Equal(current, HelperDiskSnapshots.IsCurrent(version));
-
     [Fact]
     public async Task ProbesOfBtrfsZfsExt4NfsAndFuseBecomeThePlanInTheFoldersOwnSpelling()
     {
@@ -76,16 +67,102 @@ public sealed class HelperDiskSnapshotsTests
     }
 
     [Fact]
-    public async Task AnOlderHelperIsOutdatedAndIsNotAskedToProbe()
+    public async Task ACurrentProtocolAllowsAnUnrecognizedReleaseVersion()
     {
         Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
         using var folders = new Folders();
-        await using var session = await Session.StartAsync(new FakeSnapshotHelper { Version = "0.0.9" });
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper { Version = "unrecognized" });
+        var home = folders.Real("home");
+        var cancellation = TestContext.Current.CancellationToken;
 
-        var error = await Assert.ThrowsAsync<DiskSnapshotsUnavailableException>(() => session.Snapshots.ProbeAsync([folders.Real("home")], TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken));
+        Assert.Single(await session.Snapshots.ProbeAsync([home], cancellation).WaitAsync(Bound, cancellation));
+        await session.Snapshots.BackUpAsync(folders.Request(home), cancellation).WaitAsync(Bound, cancellation);
 
-        Assert.Equal(DiskSnapshotFailures.HelperOutdated, error.Code);
-        Assert.Empty(session.Fake.Probed);
+        Assert.Equal([home], Assert.Single(session.Fake.ProbeBatches));
+        Assert.Equal(1, session.Fake.StartCalls);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(1u, null)]
+    [InlineData(null, "org.freedesktop.DBus.Error.InvalidArgs")]
+    public async Task AHelperWithTheOldProtocolIsOutdatedEvenAtTheCurrentRelease(uint? protocol, string? errorName)
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        using var folders = new Folders();
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper
+        {
+            Protocol = protocol,
+            ProtocolError = errorName is null ? null : (errorName, "No such property Protocol"),
+        });
+        var home = folders.Real("home");
+        var cancellation = TestContext.Current.CancellationToken;
+
+        var probe = await Assert.ThrowsAsync<DiskSnapshotsUnavailableException>(() => session.Snapshots.ProbeAsync([home], cancellation).WaitAsync(Bound, cancellation));
+        var backup = await Assert.ThrowsAsync<DiskSnapshotsUnavailableException>(() => session.Snapshots.BackUpAsync(folders.Request(home), cancellation).WaitAsync(Bound, cancellation));
+
+        Assert.Equal(DiskSnapshotFailures.HelperOutdated, probe.Code);
+        Assert.Equal(DiskSnapshotFailures.HelperOutdated, backup.Code);
+        Assert.Empty(session.Fake.ProbeBatches);
+        Assert.Equal(0, session.Fake.StartCalls);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("2")]
+    public async Task AnInvalidProtocolReplyIsACreateFailure(string? variant)
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        using var folders = new Folders();
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper
+        {
+            ProtocolVariant = variant,
+            EmptyProtocolReply = variant is null,
+        });
+        var cancellation = TestContext.Current.CancellationToken;
+
+        var probe = await Assert.ThrowsAsync<DiskSnapshotsUnavailableException>(() => session.Snapshots.ProbeAsync([folders.Real("home")], cancellation).WaitAsync(Bound, cancellation));
+        var backup = await Assert.ThrowsAsync<DiskSnapshotsUnavailableException>(() => session.Snapshots.BackUpAsync(folders.Request(), cancellation).WaitAsync(Bound, cancellation));
+
+        Assert.Equal(DiskSnapshotFailures.CreateFailed, probe.Code);
+        Assert.Equal(DiskSnapshotFailures.CreateFailed, backup.Code);
+        Assert.IsType<SnapshotHelperUnavailableException>(probe.InnerException);
+        Assert.IsType<SnapshotHelperUnavailableException>(backup.InnerException);
+        Assert.Empty(session.Fake.ProbeBatches);
+        Assert.Equal(0, session.Fake.StartCalls);
+    }
+
+    [Theory]
+    [InlineData(null, DiskSnapshotFailures.CreateFailed)]
+    [InlineData("org.freedesktop.DBus.Error.NoReply", DiskSnapshotFailures.CreateFailed)]
+    [InlineData("org.freedesktop.DBus.Error.InvalidArgs", DiskSnapshotFailures.CreateFailed)]
+    [InlineData("org.freedesktop.DBus.Error.UnknownInterface", DiskSnapshotFailures.CreateFailed)]
+    [InlineData("org.freedesktop.DBus.Error.NameHasNoOwner", DiskSnapshotFailures.HelperMissing)]
+    public async Task AFailedProtocolReadUsesTheHelperFailurePath(string? errorName, string expected)
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        using var folders = new Folders();
+        var fake = new FakeSnapshotHelper
+        {
+            HoldProtocolGet = errorName is null,
+            ProtocolError = errorName is null ? null : (errorName, "The property query failed"),
+        };
+        await using var session = await Session.StartAsync(fake, timeout: TimeSpan.FromSeconds(1));
+        var cancellation = TestContext.Current.CancellationToken;
+
+        var probe = await Assert.ThrowsAsync<DiskSnapshotsUnavailableException>(() => session.Snapshots.ProbeAsync([], cancellation).WaitAsync(Bound, cancellation));
+        var backup = await Assert.ThrowsAsync<DiskSnapshotsUnavailableException>(() => session.Snapshots.BackUpAsync(folders.Request(), cancellation).WaitAsync(Bound, cancellation));
+
+        Assert.Equal(expected, probe.Code);
+        Assert.Equal(expected, backup.Code);
+        if (errorName is null)
+        {
+            Assert.IsType<TimeoutException>(probe.InnerException?.InnerException);
+            Assert.IsType<TimeoutException>(backup.InnerException?.InnerException);
+        }
+
+        Assert.Empty(fake.ProbeBatches);
+        Assert.Equal(0, fake.StartCalls);
     }
 
     [Fact]
@@ -164,7 +241,7 @@ public sealed class HelperDiskSnapshotsTests
     [InlineData(SnapshotHelper.UnsupportedError, DiskSnapshotFailures.CreateFailed)]
     [InlineData(SnapshotHelper.FailedError, DiskSnapshotFailures.CreateFailed)]
     [InlineData(SnapshotHelper.AccessDeniedError, DiskSnapshotFailures.NotAllowed)]
-    [InlineData("org.freedesktop.DBus.Error.UnknownMethod", DiskSnapshotFailures.HelperOutdated)]
+    [InlineData("org.freedesktop.DBus.Error.UnknownMethod", DiskSnapshotFailures.CreateFailed)]
     public async Task AStartTheHelperCannotRunIsUnavailableSoTheRunReadsLive(string errorName, string code)
     {
         Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
@@ -220,6 +297,68 @@ public sealed class HelperDiskSnapshotsTests
 
         Assert.False(error.IsBusy);
         Assert.Empty(session.Sleeps);
+    }
+
+    [Fact]
+    public async Task AProbeThatIsBusyOnceRetriesAndTheBackupUsesTheSnapshot()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        using var folders = new Folders();
+        var home = folders.Real("home");
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper
+        {
+            BusyProbes = 1,
+            ProbeRows = [new FolderProbe(home, "btrfs", "btrfs", true, string.Empty, string.Empty, [])],
+            Outcomes = [new FolderOutcome(home, "snapshot", string.Empty, "btrfs", string.Empty, false)],
+        });
+        var cancellation = TestContext.Current.CancellationToken;
+
+        var probes = await session.Snapshots.ProbeAsync([home], cancellation).WaitAsync(Bound, cancellation);
+        Assert.Equal(DiskSnapshotSource.Snapshot, Assert.Single(probes).Folder.Source);
+        var run = await session.Snapshots.BackUpAsync(folders.Request(home), cancellation).WaitAsync(Bound, cancellation);
+
+        Assert.Equal(DiskSnapshotSource.Snapshot, Assert.Single(run.Folders).Source);
+        Assert.Equal(HelperDiskSnapshots.BusyRetries[0], Assert.Single(session.Sleeps));
+        Assert.Equal(2, session.Fake.ProbeCalls);
+        Assert.Equal(1, session.Fake.StartCalls);
+    }
+
+    [Fact]
+    public async Task AProbeThatStaysBusyRefusesAfterTheRetryWindow()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        using var folders = new Folders();
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper { BusyProbes = int.MaxValue });
+        var cancellation = TestContext.Current.CancellationToken;
+
+        var error = await Assert.ThrowsAsync<DiskSnapshotBackupRefusedException>(() => session.Snapshots.ProbeAsync([folders.Real("home")], cancellation).WaitAsync(Bound, cancellation));
+
+        Assert.True(error.IsBusy);
+        Assert.Equal(HelperDiskSnapshots.BusyRetries, session.Sleeps);
+        Assert.True(session.Sleeps.Sum(delay => delay.TotalSeconds) > 22);
+        Assert.Equal(HelperDiskSnapshots.BusyRetries.Count + 1, session.Fake.ProbeCalls);
+        Assert.Equal(0, session.Fake.StartCalls);
+    }
+
+    [Fact]
+    public async Task CancellingDuringABusyProbeRetryStopsTheWait()
+    {
+        Assert.SkipUnless(PrivateBus.IsAvailable, "needs dbus-daemon");
+        using var folders = new Folders();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var session = await Session.StartAsync(new FakeSnapshotHelper { BusyProbes = int.MaxValue }, sleep: (_, token) =>
+        {
+            waiting.SetResult();
+            return Task.Delay(Timeout.InfiniteTimeSpan, token);
+        });
+        var probe = session.Snapshots.ProbeAsync([folders.Real("home")], cancellation.Token);
+        await waiting.Task.WaitAsync(Bound, TestContext.Current.CancellationToken);
+
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => probe.WaitAsync(Bound, TestContext.Current.CancellationToken));
+        Assert.Equal(1, session.Fake.ProbeCalls);
     }
 
     [Fact]
@@ -414,14 +553,14 @@ public sealed class HelperDiskSnapshotsTests
         private readonly PrivateBus bus;
         private readonly DBusConnection client;
 
-        private Session(PrivateBus bus, DBusConnection server, DBusConnection client, FakeSnapshotHelper fake, TimeSpan? timeout, Func<string, SafeFileHandle>? opener)
+        private Session(PrivateBus bus, DBusConnection server, DBusConnection client, FakeSnapshotHelper fake, TimeSpan? timeout, Func<string, SafeFileHandle>? opener, Func<TimeSpan, CancellationToken, Task>? sleep)
         {
             this.bus = bus;
             this.client = client;
             Server = server;
             Fake = fake;
             var helper = new SnapshotHelper(client, timeout ?? TimeSpan.FromSeconds(30)) { OpenDirectory = opener ?? Descriptors.OpenDirectory };
-            Snapshots = new HelperDiskSnapshots(helper, (delay, _) =>
+            Snapshots = new HelperDiskSnapshots(helper, sleep ?? ((delay, _) =>
             {
                 lock (Sleeps)
                 {
@@ -429,7 +568,7 @@ public sealed class HelperDiskSnapshotsTests
                 }
 
                 return Task.CompletedTask;
-            });
+            }));
         }
 
         public DBusConnection Server { get; }
@@ -442,7 +581,7 @@ public sealed class HelperDiskSnapshotsTests
 
         public Task<DBusConnection> ConnectMonitorAsync() => bus.ConnectAsync();
 
-        public static async Task<Session> StartAsync(FakeSnapshotHelper? fake, TimeSpan? timeout = null, Func<string, SafeFileHandle>? opener = null)
+        public static async Task<Session> StartAsync(FakeSnapshotHelper? fake, TimeSpan? timeout = null, Func<string, SafeFileHandle>? opener = null, Func<TimeSpan, CancellationToken, Task>? sleep = null)
         {
             var bus = await PrivateBus.StartAsync();
             var server = await bus.ConnectAsync();
@@ -452,12 +591,13 @@ public sealed class HelperDiskSnapshotsTests
             }
 
             var client = await bus.ConnectAsync();
-            return new Session(bus, server, client, fake ?? new FakeSnapshotHelper(), timeout, opener);
+            return new Session(bus, server, client, fake ?? new FakeSnapshotHelper(), timeout, opener, sleep);
         }
 
         public async ValueTask DisposeAsync()
         {
             Fake.CloseOutputs();
+            Fake.ReleaseProtocolReads();
             client.Dispose();
             Server.Dispose();
             await bus.DisposeAsync();

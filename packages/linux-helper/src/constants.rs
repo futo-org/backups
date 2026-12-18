@@ -42,8 +42,8 @@ pub const CLEANUP_RETRY_DELAY: Duration = Duration::from_millis(250);
 pub const ORPHAN_ROUNDS: u32 = 20;
 pub const ORPHAN_ROUND_DELAY: Duration = Duration::from_millis(50);
 
-pub const MAX_MESSAGE_FDS: usize = 16;
-pub const MAX_BACKUP_PATHS: usize = MAX_MESSAGE_FDS - 2;
+pub const PROTOCOL: u32 = 2;
+pub const MAX_BACKUP_PATHS: usize = MAX_SNAPSHOTS_PER_JOB;
 pub const MAX_ARGS: usize = 4096;
 pub const MAX_ARGS_BYTES: usize = 1 << 20;
 pub const MAX_ENV: usize = 256;
@@ -51,7 +51,6 @@ pub const MAX_ENTRIES: usize = 2048;
 pub const MAX_SUBVOLUME_REFS: usize = 4 * MAX_ENTRIES;
 pub const MAX_SNAPSHOTS_PER_JOB: usize = 64;
 pub const MAX_SNAPSHOTS_TOTAL: usize = 256;
-pub const MAX_CONCURRENT_PROBES: usize = 4;
 pub const MAX_CONFIRM_REASON: usize = 256;
 
 pub const TOOL_PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";

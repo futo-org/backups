@@ -27,4 +27,9 @@ for package in futo-backups futo-backups-helper; do
   find "$template" -name '*.install' -exec cp {} "$out/$package-bin/" \;
 done
 
+grep -qxF 'provides=("futo-backups=$pkgver")' "$out/futo-backups-bin/PKGBUILD" ||
+  { echo "the AUR app must provide its version of futo-backups" >&2; exit 1; }
+grep -qxF 'depends=("futo-backups>=$pkgver" polkit dbus)' "$out/futo-backups-helper-bin/PKGBUILD" ||
+  { echo "the AUR helper must require at least its version of futo-backups" >&2; exit 1; }
+
 echo "wrote the AUR PKGBUILDs for $version into $out"

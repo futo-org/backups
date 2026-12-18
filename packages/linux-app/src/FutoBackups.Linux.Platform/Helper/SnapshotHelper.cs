@@ -22,8 +22,8 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
     public const string UnsupportedError = ErrorPrefix + "Unsupported";
     public const string FailedError = ErrorPrefix + "Failed";
     public const string NoAgentError = ErrorPrefix + "NoAgent";
-    public const int MaxDescriptorsPerCall = 16;
-    public const int MaxDirectoriesPerBackup = MaxDescriptorsPerCall - 2;
+    public const int MaxDirectoriesPerBackup = 64;
+    public const int MaxDirectoriesPerProbe = MaxDirectoriesPerBackup;
     public const int MaxArguments = 4096;
     public const int MaxArgumentBytes = 1 << 20;
 
@@ -67,6 +67,27 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
         }
     }
 
+    public async Task<uint?> ProtocolAsync()
+    {
+        try
+        {
+            var protocol = await CallAsync(Bus.PropertyGet(system, BusName, ObjectPath, Interface, "Protocol"), static (message, _) =>
+                message.Signature.IsEmpty ? (VariantValue?)null : message.GetBodyReader().ReadVariantValue(), timeout, CancellationToken.None).ConfigureAwait(false);
+            return protocol switch
+            {
+                { Type: VariantValueType.UInt32 } value => value.GetUInt32(),
+                _ => throw new SnapshotHelperUnavailableException(null, "The snapshot helper returned an invalid Protocol value"),
+            };
+        }
+        catch (SnapshotHelperUnavailableException error) when (error.ErrorName == "org.freedesktop.DBus.Error.UnknownProperty" ||
+            (error.ErrorName == "org.freedesktop.DBus.Error.InvalidArgs" &&
+             (error.Message.Contains("unknown property", StringComparison.OrdinalIgnoreCase) ||
+              error.Message.Contains("no such property", StringComparison.OrdinalIgnoreCase))))
+        {
+            return null;
+        }
+    }
+
     public Task<IReadOnlyList<FolderProbe>> ProbeAsync(IReadOnlyList<string> folders, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(folders);
@@ -101,7 +122,8 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
                 }
 
                 cancellation.ThrowIfCancellationRequested();
-                var replies = await CallAsync(Probe(opened.Select(folder => folder.Handle).ToArray()), HelperWire.ReadProbes, timeout, cancellation).ConfigureAwait(false);
+                using var channel = Descriptors.OpenFolderChannel(opened.Select(folder => folder.Handle).ToArray(), []);
+                var replies = await CallAsync(Probe(channel), HelperWire.ReadProbes, timeout, cancellation).ConfigureAwait(false);
                 if (replies.Length != opened.Count) throw new SnapshotHelperUnavailableException(null, $"The snapshot helper answered for {replies.Length} of {opened.Count} folders");
                 for (var reply = 0; reply < replies.Length; reply++)
                 {
@@ -227,15 +249,15 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
             clusters[^1].Add(folder);
         }
 
-        if (clusters.Any(cluster => cluster.Count > MaxDescriptorsPerCall))
+        if (clusters.Any(cluster => cluster.Count > MaxDirectoriesPerProbe))
         {
-            throw new SnapshotHelperUnavailableException(null, $"At most {MaxDescriptorsPerCall} folders that sit inside one another can be probed together");
+            throw new SnapshotHelperUnavailableException(null, $"At most {MaxDirectoriesPerProbe} folders that sit inside one another can be probed together");
         }
 
         var batches = new List<List<(int Index, string Key)>> { new() };
         foreach (var cluster in clusters)
         {
-            if (batches[^1].Count + cluster.Count > MaxDescriptorsPerCall) batches.Add([]);
+            if (batches[^1].Count + cluster.Count > MaxDirectoriesPerProbe) batches.Add([]);
             batches[^1].AddRange(cluster);
         }
 
@@ -261,8 +283,9 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
                 writable.Add(OpenDirectory(directory));
             }
 
+            using var channel = Descriptors.OpenFolderChannel(folders, writable);
             cancellation.ThrowIfCancellationRequested();
-            return system.CallMethodAsync(StartBackup(request, folders, writable, stdout, stderr), HelperWire.ReadStarted, null);
+            return system.CallMethodAsync(StartBackup(request, channel, stdout, stderr), HelperWire.ReadStarted, null);
         }
         finally
         {
@@ -420,14 +443,13 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
 
     private delegate void BodyWriter(ref MessageWriter writer);
 
-    private MessageBuffer Probe(SafeFileHandle[] folders) =>
-        Call(BusName, ObjectPath, Interface, "Probe", "ah", MessageFlags.None, (ref MessageWriter writer) => WriteHandles(ref writer, folders));
+    private MessageBuffer Probe(SafeFileHandle channel) =>
+        Call(BusName, ObjectPath, Interface, "Probe", "h", MessageFlags.None, (ref MessageWriter writer) => writer.WriteHandle(channel));
 
-    private MessageBuffer StartBackup(BackupRequest request, List<SafeFileHandle> folders, List<SafeFileHandle> writable, SafeFileHandle stdout, SafeFileHandle stderr) =>
-        Call(BusName, ObjectPath, Interface, "StartBackup", "ahahhhasa{ss}", request.AllowInteractiveAuthorization ? MessageFlags.AllowInteractiveAuthorization : MessageFlags.None, (ref MessageWriter writer) =>
+    private MessageBuffer StartBackup(BackupRequest request, SafeFileHandle channel, SafeFileHandle stdout, SafeFileHandle stderr) =>
+        Call(BusName, ObjectPath, Interface, "StartBackup", "hhhasa{ss}", request.AllowInteractiveAuthorization ? MessageFlags.AllowInteractiveAuthorization : MessageFlags.None, (ref MessageWriter writer) =>
         {
-            WriteHandles(ref writer, folders);
-            WriteHandles(ref writer, writable);
+            writer.WriteHandle(channel);
             writer.WriteHandle(stdout);
             writer.WriteHandle(stderr);
             writer.WriteArray(request.Arguments);
@@ -460,16 +482,5 @@ public sealed class SnapshotHelper(DBusConnection system, TimeSpan? callTimeout 
         {
             writer.Dispose();
         }
-    }
-
-    private static void WriteHandles(ref MessageWriter writer, IEnumerable<SafeFileHandle> handles)
-    {
-        var start = writer.WriteArrayStart(DBusType.UnixFd);
-        foreach (var handle in handles)
-        {
-            writer.WriteHandle(handle);
-        }
-
-        writer.WriteArrayEnd(start);
     }
 }

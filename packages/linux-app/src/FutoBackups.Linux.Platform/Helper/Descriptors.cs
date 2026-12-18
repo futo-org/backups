@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 
 using Microsoft.Win32.SafeHandles;
@@ -10,6 +11,12 @@ internal static partial class Descriptors
     private const int CloseOnExec = 0x80000;
     private const short Readable = 0x1;
     private const int Interrupted = 4;
+    private const int Unix = 1;
+    private const int Stream = 1;
+    private const int SocketLevel = 1;
+    private const int Rights = 1;
+    private const int DontWait = 0x40;
+    private const int NoSignal = 0x4000;
 
     private static readonly int DirectoryOnly = RuntimeInformation.ProcessArchitecture is Architecture.Arm64 or Architecture.Arm ? 0x4000 : 0x10000;
 
@@ -37,6 +44,96 @@ internal static partial class Descriptors
         var fds = stackalloc int[2];
         if (Pipe2(fds, CloseOnExec) != 0) throw new IOException($"pipe2: {Marshal.GetPInvokeErrorMessage(Marshal.GetLastPInvokeError())}");
         return (new SafeFileHandle(fds[0], ownsHandle: true), new SafeFileHandle(fds[1], ownsHandle: true));
+    }
+
+    public static unsafe SafeFileHandle OpenFolderChannel(IReadOnlyList<SafeFileHandle> folders, IReadOnlyList<SafeFileHandle> writable)
+    {
+        var sockets = stackalloc int[2];
+        if (SocketPair(Unix, Stream | CloseOnExec, 0, sockets) != 0) throw new IOException($"socketpair: {Marshal.GetPInvokeErrorMessage(Marshal.GetLastPInvokeError())}");
+        using var sender = new SafeFileHandle(sockets[0], ownsHandle: true);
+        var receiver = new SafeFileHandle(sockets[1], ownsHandle: true);
+        try
+        {
+            SendDirectories(sender, folders, writable);
+            return receiver;
+        }
+        catch
+        {
+            receiver.Dispose();
+            throw;
+        }
+    }
+
+    private static unsafe void SendDirectories(SafeFileHandle sender, IReadOnlyList<SafeFileHandle> folders, IReadOnlyList<SafeFileHandle> writable)
+    {
+        const int headerLength = 4;
+        var header = stackalloc byte[headerLength];
+        BinaryPrimitives.WriteUInt16LittleEndian(new Span<byte>(header, 2), (ushort)folders.Count);
+        BinaryPrimitives.WriteUInt16LittleEndian(new Span<byte>(header + 2, 2), (ushort)writable.Count);
+
+        var vector = new IoVector { Base = header, Length = headerLength };
+        var message = new SocketMessage { Vector = &vector, VectorCount = 1 };
+        var count = folders.Count + writable.Count;
+        var controlLength = sizeof(ControlMessage) + count * sizeof(int);
+        var control = stackalloc nuint[(controlLength + sizeof(nuint) - 1) / sizeof(nuint)];
+        if (count != 0)
+        {
+            *(ControlMessage*)control = new ControlMessage { Length = (nuint)controlLength, Level = SocketLevel, Type = Rights };
+            var descriptors = (int*)((ControlMessage*)control + 1);
+            foreach (var folder in folders)
+            {
+                *descriptors++ = (int)folder.DangerousGetHandle();
+            }
+
+            foreach (var path in writable)
+            {
+                *descriptors++ = (int)path.DangerousGetHandle();
+            }
+
+            message.Control = control;
+            message.ControlLength = (nuint)controlLength;
+        }
+
+        nint sent;
+        int error;
+        do
+        {
+            sent = SendMessage(sender, &message, DontWait | NoSignal);
+            error = Marshal.GetLastPInvokeError();
+        }
+        while (sent < 0 && error == Interrupted);
+
+        GC.KeepAlive(folders);
+        GC.KeepAlive(writable);
+        if (sent < 0) throw new IOException($"sendmsg: {Marshal.GetPInvokeErrorMessage(error)}");
+        if (sent != headerLength) throw new IOException("The folder channel header was only partially sent");
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal unsafe struct IoVector
+    {
+        public void* Base;
+        public nuint Length;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal unsafe struct SocketMessage
+    {
+        public void* Name;
+        public uint NameLength;
+        public IoVector* Vector;
+        public nuint VectorCount;
+        public void* Control;
+        public nuint ControlLength;
+        public int Flags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct ControlMessage
+    {
+        public nuint Length;
+        public int Level;
+        public int Type;
     }
 
     public static unsafe bool WaitReadable(SafeFileHandle handle, int milliseconds)
@@ -71,6 +168,12 @@ internal static partial class Descriptors
 
     [LibraryImport("libc", EntryPoint = "pipe2", SetLastError = true)]
     private static unsafe partial int Pipe2(int* fds, int flags);
+
+    [LibraryImport("libc", EntryPoint = "socketpair", SetLastError = true)]
+    private static unsafe partial int SocketPair(int domain, int type, int protocol, int* fds);
+
+    [LibraryImport("libc", EntryPoint = "sendmsg", SetLastError = true)]
+    private static unsafe partial nint SendMessage(SafeFileHandle socket, SocketMessage* message, int flags);
 
     [LibraryImport("libc", EntryPoint = "poll", SetLastError = true)]
     private static unsafe partial int Poll(PollDescriptor* descriptors, nuint count, int timeout);
