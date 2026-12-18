@@ -8,6 +8,7 @@ namespace FutoBackups.Linux.Pages.Settings;
 public static class SnapshotsGroup
 {
     public const string RetentionRow = "settings-retention";
+    public const string RetentionErrorRow = "settings-retention-choice-error";
     public const string WriteOnceRow = "settings-write-once";
     public const string FieldEntryPrefix = "settings-retention-";
     public const string ResetButton = "settings-retention-reset";
@@ -29,6 +30,10 @@ public static class SnapshotsGroup
         bindings.Selected(choices, settings, nameof(SettingsViewModel.RetentionIndex), () => settings.RetentionIndex, value => settings.RetentionIndex = value);
         bindings.Sensitive(choices, settings, nameof(SettingsViewModel.CanChangeRetention), () => settings.CanChangeRetention);
         group.Add(choices);
+        var choiceError = Rows.Error();
+        choiceError.Row.SetName(RetentionErrorRow);
+        context.Message(choiceError, settings, nameof(SettingsViewModel.RetentionError), () => settings.RetentionError);
+        group.Add(choiceError.Row);
 
         var rows = new List<Gtk.Widget>();
         var errors = new List<(MessageRow Row, Func<string?> Text)>();

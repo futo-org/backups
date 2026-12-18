@@ -131,6 +131,7 @@
                         Width="{StaticResource SettingControlWidth}"
                         AutomationProperties.Name="{x:Bind s:Text.SettingsDeleteOldSnapshots}" />
                 </controls:SettingRow>
+                <TextBlock Text="{x:Bind ViewModel.RetentionError, Mode=OneWay}" Style="{StaticResource InlineErrorStyle}" AutomationProperties.LiveSetting="Assertive" Visibility="{x:Bind ViewModel.HasRetentionError, Mode=OneWay}" />
                 <Border Style="{StaticResource CardStyle}" Visibility="{x:Bind ViewModel.IsEditingCustomRetention, Mode=OneWay}">
                     <StackPanel Spacing="10">
                         <ItemsControl ItemsSource="{x:Bind ViewModel.Retention.Fields}" IsTabStop="False">

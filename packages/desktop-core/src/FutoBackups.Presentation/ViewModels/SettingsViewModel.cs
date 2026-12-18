@@ -203,6 +203,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
         {
             if (Model.Config.IsWriteOnce || value < 0 || value == (requestedPresetIndex ?? RetentionIndex)) return;
             var selection = ++retentionSelection;
+            RetentionError = null;
             if (value == RetentionPresets.All.Length)
             {
                 requestedPresetIndex = null;
@@ -219,6 +220,12 @@ public sealed partial class SettingsViewModel : ModelViewModel
     }
 
     public bool IsEditingCustomRetention => RetentionIndex == RetentionPresets.All.Length;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRetentionError))]
+    public partial string? RetentionError { get; private set; }
+
+    public bool HasRetentionError => RetentionError is not null;
 
     public string RetentionDescription => Model.Config.IsWriteOnce ? Text.SettingsRetentionWriteOnce : Model.Config.SnapshotRetention.Summary + ".";
 
@@ -371,6 +378,8 @@ public sealed partial class SettingsViewModel : ModelViewModel
             else Retention?.Refresh();
         }
 
+        if (Model.Config.IsWriteOnce) RetentionError = null;
+
         if (!Model.SignedIn || !Model.HasMasterKey)
         {
             HideRecoveryKey();
@@ -466,6 +475,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
         {
             await previous;
             var error = await RequestRetentionAsync(preset, selection);
+            if (selection == retentionSelection && !Model.Config.IsWriteOnce) RetentionError = error;
             if (selection != retentionSelection || error is not null || Model.Config.IsWriteOnce || Model.Config.SnapshotRetention != preset) return;
             editingCustomRetention = false;
             Retention.Load();
@@ -487,6 +497,7 @@ public sealed partial class SettingsViewModel : ModelViewModel
     {
         var selection = retentionSelection;
         await presetSave;
+        RetentionError = null;
         return await RequestRetentionAsync(retention, selection);
     }
 

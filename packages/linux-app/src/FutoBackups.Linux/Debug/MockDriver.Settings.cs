@@ -141,6 +141,8 @@ public sealed partial class MockDriver
             $"retention-daily={settings?.Retention.Fields.Single(field => field.Field == RetentionField.Daily).Draft}",
             $"retention-saved={settings?.Retention.IsSaved}",
             $"retention-error={settings?.Retention.Error}",
+            $"retention-choice-row={Shown<Adw.PreferencesRow>(SnapshotsGroup.RetentionErrorRow, row => row.GetVisible().ToString())}",
+            $"retention-choice-error={settings?.RetentionError}",
             $"retention-reset={Shown<Gtk.Button>(SnapshotsGroup.ResetButton, button => button.IsSensitive().ToString())}",
             $"page={window.CurrentPage}",
             $"unsaved={string.Join(',', (page?.UnsavedSettings() ?? []).Select(setting => setting.Replace(' ', '-')))}",
