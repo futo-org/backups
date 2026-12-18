@@ -16,7 +16,7 @@ use crate::namespace::{self, Credentials, Launch, Spec};
 use crate::plan::{self, Outcome, Plan, Row};
 use crate::resolve::{self, Resolved, Unresolved};
 use crate::snapshot::{self, HostRemover, JournalSink};
-use crate::{config, kernel, reaper, sys, validate};
+use crate::{config, kernel, sys, validate};
 
 #[derive(Debug)]
 pub enum StartError {
@@ -64,6 +64,10 @@ pub struct Job {
 }
 
 impl Job {
+    pub fn pgid(&self) -> u32 {
+        self.pid
+    }
+
     pub fn wait_blocking(&mut self) -> io::Result<ExitStatus> {
         let (_sender, placeholder) = tokio::sync::oneshot::channel();
         std::mem::replace(&mut self.exit, placeholder).blocking_recv().map_err(io::Error::other)?
@@ -116,6 +120,7 @@ pub struct Engine {
     snapshots_in_use: Mutex<usize>,
     active: Mutex<HashMap<String, u32>>,
     cleaning: Mutex<HashSet<String>>,
+    deferred: Arc<Mutex<HashMap<String, crate::reaper::Pending>>>,
     unreadable: Option<String>,
 }
 
@@ -158,7 +163,7 @@ impl Engine {
     #[cfg(test)]
     pub(crate) fn open_for_test(state_dir: &Path, runtime_dir: &Path) -> io::Result<Self> {
         std::fs::create_dir_all(runtime_dir)?;
-        Self::open_journal(state_dir, runtime_dir, "/bin/false".into(), Duration::ZERO)?
+        Self::open_journal(state_dir, runtime_dir, "/bin/false".into(), Duration::from_secs(1))?
             .ok_or_else(|| io::Error::other("the test journal is locked"))
     }
 
@@ -181,6 +186,7 @@ impl Engine {
             snapshots_in_use: Mutex::new(0),
             active: Mutex::new(HashMap::new()),
             cleaning: Mutex::default(),
+            deferred: Arc::default(),
             unreadable,
         }))
     }
@@ -273,7 +279,7 @@ impl Engine {
         let (started, failures) = match launched {
             Ok(launched) => launched,
             Err(error) => {
-                for problem in self.wind_down(&job_id, uid, reserved).problems {
+                for problem in self.wind_down(&job_id, reserved).problems {
                     eprintln!("job {job_id}: {problem}");
                 }
                 return Err(error);
@@ -329,17 +335,24 @@ impl Engine {
         } else {
             None
         };
-        let started = namespace::start(Launch {
-            runtime: self.staging_root.clone(),
-            mask,
-            program: self.restic.clone(),
-            args: request.args,
-            env,
-            stdout: request.stdout,
-            stderr: request.stderr,
-            credentials: request.credentials,
-            specs,
-        })
+        let deferred = self.deferred.clone();
+        let id = job_id.to_owned();
+        let started = namespace::start_guarded(
+            Launch {
+                runtime: self.staging_root.clone(),
+                mask,
+                program: self.restic.clone(),
+                args: request.args,
+                env,
+                stdout: request.stdout,
+                stderr: request.stderr,
+                credentials: request.credentials,
+                specs,
+            },
+            move |pending| {
+                locked(&deferred).insert(id, pending);
+            },
+        )
         .map_err(|error| StartError::Failed(format!("could not start the backup namespace: {error}")))?;
         drop(writable_trees);
 
@@ -372,15 +385,11 @@ impl Engine {
     }
 
     pub fn finish(&self, job: &Job) -> Cleaned {
-        self.wind_down(&job.id, job.uid, job.reserved)
+        self.wind_down(&job.id, job.reserved)
     }
 
-    fn wind_down(&self, job: &str, uid: u32, reserved: usize) -> Cleaned {
-        let survivors = reaper::kill_orphans(uid);
+    fn wind_down(&self, job: &str, reserved: usize) -> Cleaned {
         let mut cleaned = Cleaned::default();
-        if survivors > 0 {
-            cleaned.problems.push(format!("{survivors} processes of the backup did not exit"));
-        }
         let cleaning = self.claim_cleanup(job).expect("an active job owns its cleanup");
         let remover = HostRemover { staging_root: self.staging_root.clone() };
         let mut delay = CLEANUP_RETRY_DELAY;
@@ -419,13 +428,30 @@ impl Engine {
 
     fn clean_job(&self, cleaning: &CleaningJob<'_>, remover: &dyn Remover) -> Cleaned {
         let job = cleaning.id;
+        let pending = locked(&self.deferred).remove(job);
+        if let Some(mut processes) = pending
+            && !processes.stopped()
+        {
+            locked(&self.deferred).insert(job.into(), processes);
+            return Cleaned {
+                pending: self.pending_for_job(job, "waiting for backup processes to exit"),
+                ..Cleaned::default()
+            };
+        }
         let items = locked(&self.journal).1.items(job);
         clean_items(job, &items, remover, |item, replacements| self.replace_items(job, item, replacements))
     }
 
     fn leftover_jobs(&self) -> Vec<String> {
         let active = locked(&self.active);
-        locked(&self.journal).1.job_ids().into_iter().filter(|job| !active.contains_key(job)).collect()
+        let mut jobs = locked(&self.journal).1.job_ids();
+        for job in locked(&self.deferred).keys() {
+            if !jobs.contains(job) {
+                jobs.push(job.clone());
+            }
+        }
+        jobs.retain(|job| !active.contains_key(job));
+        jobs
     }
 
     pub fn clean_all(&self) -> Cleaned {
@@ -516,6 +542,50 @@ mod tests {
 
     fn item(name: usize) -> Item {
         Item::Btrfs { fsid: "ab".repeat(16), device: "/dev/vda3".into(), name: name.to_string() }
+    }
+
+    #[test]
+    fn delayed_reaping_keeps_the_journal_until_a_retry_confirms_the_process_group_is_empty() {
+        use std::os::unix::process::CommandExt;
+        use std::process::Command;
+
+        let _children = crate::private_bus::CHILD_PROCESSES.lock().unwrap_or_else(|error| error.into_inner());
+        let id = new_job_id().unwrap();
+        let dir = std::env::temp_dir().join(format!("futo-helper-deferred-{id}"));
+        std::fs::create_dir(&dir).unwrap();
+        let engine = Engine::open_for_test(&dir, &dir.join("run")).unwrap();
+        locked(&engine.active).insert(id.clone(), 1000);
+        engine.record(&id, item(1)).unwrap();
+        let (mut leader, registration) =
+            crate::reaper::spawn(Command::new("/bin/sleep").arg("60").process_group(0)).unwrap();
+        let mut member =
+            Command::new("/bin/sleep").arg("60").process_group(leader.id() as libc::pid_t).spawn().unwrap();
+        leader.kill().unwrap();
+        crate::reaper::wait_for_exit(leader.id()).unwrap();
+        locked(&engine.deferred).insert(
+            id.clone(),
+            crate::reaper::Pending {
+                leader,
+                _registration: registration,
+                uid: unsafe { libc::getuid() },
+                root_mount: None,
+                _mounts: Vec::new(),
+            },
+        );
+        let result = engine.wind_down(&id, 0);
+        assert_eq!(result.removed, 0);
+        assert_eq!(result.pending[0].path, item(1).path(&id));
+        assert_eq!(engine.leftovers(1000), [item(1).path(&id)]);
+        assert!(engine.has_leftovers());
+        match member.wait() {
+            Ok(status) => assert!(!status.success()),
+            Err(error) => assert_eq!(error.raw_os_error(), Some(libc::ECHILD)),
+        }
+        let cleaning = engine.claim_cleanup(&id).unwrap();
+        let result = engine.clean_job(&cleaning, &Answer(Ok(Removal::Removed)));
+        assert_eq!(result.removed, 1);
+        assert!(!engine.has_leftovers());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

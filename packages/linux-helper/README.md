@@ -204,7 +204,10 @@ job, this call reports `Busy` after processing the other jobs.
    paths the same way (one inside another writable path is resolved beneath that bind and its device and inode
    verified), sets the caller's groups, gid and uid, `PR_SET_NO_NEW_PRIVS` and `PR_SET_PDEATHSIG`, marks every other
    fd close-on-exec and execs restic.
-4. When restic exits, the helper kills processes restic left behind, removes the snapshots and emits `Finished`.
+4. Each backup runs in its own session and process group. When restic exits, the helper stops remaining group
+   members and checks the job's private root mount to find adopted processes that changed sessions. It keeps the
+   leader's PID reserved until the group is clear. If processes remain after the initial retries, the helper reports
+   pending cleanup, keeps the snapshots journaled and checks again before removing them on a later pass.
 
 The helper retries journaled leftovers at startup, during service with a backoff from 30 seconds to 10 minutes,
 and before releasing the bus name on idle exit. The boot-time `futo-backups-helper --cleanup` also retries them.
