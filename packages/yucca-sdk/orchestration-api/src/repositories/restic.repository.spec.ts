@@ -2,13 +2,19 @@ import { ResticBackupCommandCouldNotReadSourceDataError } from '@futo-org/restic
 import { jest } from '@jest/globals';
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdir, mkdtemp, readdir, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { setTimeout } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { ResticNotFoundError } from '../utils/errors.js';
+import {
+  type Interruption,
+  LeadershipLostError,
+  ResticNotFoundError,
+  ShutdownInterruptedError,
+  TaskCancelledError,
+} from '../utils/errors.js';
 import { buildExcludeScopes, type ExcludeScope } from '../utils/exclude.js';
 import type { SupportLogLine } from '../utils/supportLogShipper.js';
 import { SupportSession } from '../utils/supportSession.js';
@@ -19,11 +25,11 @@ const key = new Uint8Array(32).fill(7);
 const placement = { siteCode: null, storageClusterCode: null };
 const DAY = 24 * 60 * 60 * 1000;
 
-const withRestic = async <T>(resticVersion: string, run: () => Promise<T>) => {
+const withRestic = async <T>(resticVersion: string, run: () => Promise<T>, backupScript = 'exit 1') => {
   const bin = await mkdtemp(join(tmpdir(), 'restic-version-'));
   await writeFile(
     join(bin, 'restic'),
-    `#!/bin/sh\n[ "$1" = version ] && echo '{"message_type":"version","version":"${resticVersion}","go_version":"go","go_os":"linux","go_arch":"amd64"}' && exit 0\nexit 1\n`,
+    `#!/bin/sh\n[ "$1" = version ] && echo '{"message_type":"version","version":"${resticVersion}","go_version":"go","go_os":"linux","go_arch":"amd64"}' && exit 0\n${backupScript}\n`,
     { mode: 0o755 },
   );
   const path = process.env.PATH;
@@ -52,6 +58,19 @@ const resticScopesExclusions = async () => {
   const { stdout } = await promisify(execFile)('restic', ['backup', '--help']);
   return stdout.includes('--iexclude-scoped-glob');
 };
+
+const resticStopsGracefully = async () => {
+  const { stdout } = await promisify(execFile)('restic', ['backup', '--help']);
+  return stdout.includes('--stop-on-stdin-close');
+};
+
+const cancel = (controller: AbortController) => controller.abort(new TaskCancelledError());
+
+const exists = (path: string) =>
+  access(path).then(
+    () => true,
+    () => false,
+  );
 
 describe(ResticRepository.name, () => {
   let dir: string;
@@ -294,6 +313,191 @@ describe(ResticRepository.name, () => {
     },
     30_000,
   );
+
+  const interrupt = (reason: Interruption) => (controller: AbortController) => {
+    controller.abort(reason);
+    restic.interruptBackups(reason);
+  };
+
+  const stopBackup = async (
+    stops: Array<(controller: AbortController) => void>,
+    backupScript: string,
+    resticVersion = '0.20.0+futo.5',
+  ) => {
+    const started = join(dir, 'started');
+    const controller = new AbortController();
+
+    return await withRestic(
+      resticVersion,
+      async () => {
+        const settled = restic
+          .backup(repository, key, placement, [source], undefined, controller.signal)
+          .catch((error_: unknown) => error_);
+        for (let attempt = 0; attempt < 1000 && !(await exists(started)); attempt++) {
+          await setTimeout(10);
+        }
+
+        const stoppedAt = performance.now();
+        for (const stop of stops) {
+          stop(controller);
+        }
+        const error = await settled;
+        return { error, elapsed: performance.now() - stoppedAt };
+      },
+      `touch '${started}'\n${backupScript}`,
+    );
+  };
+
+  it.each([
+    ['0.20.0+futo.5', true],
+    ['0.20.0+futo.5.abc1234', true],
+    ['0.20.0+futo.6', true],
+    ['0.20.0+futo.4', false],
+    ['0.19.1+futo.3', false],
+    ['0.20.0', false],
+  ])(
+    'knows whether restic %s can stop a backup gracefully',
+    async (resticVersion, supported) => {
+      const args = await withRestic(resticVersion, () => backupCommandLine());
+
+      expect(args.includes('--graceful-stop')).toBe(supported);
+      expect(args.includes('--stop-on-stdin-close')).toBe(supported);
+    },
+    30_000,
+  );
+
+  describe('when a running backup is stopped', () => {
+    const { stopGraceMs, shutdownStopGraceMs } = ResticRepository;
+
+    afterEach(() => {
+      ResticRepository.stopGraceMs = stopGraceMs;
+      ResticRepository.shutdownStopGraceMs = shutdownStopGraceMs;
+    });
+
+    it('waits for restic to save its progress after a user cancel', async () => {
+      ResticRepository.shutdownStopGraceMs = 50;
+      const stopped = join(dir, 'stopped');
+
+      const { error } = await stopBackup([cancel], `cat >/dev/null\nsleep 0.5\ntouch '${stopped}'\nexit 130`);
+
+      expect(error).toBeInstanceOf(TaskCancelledError);
+      await expect(exists(stopped)).resolves.toBe(true);
+    }, 30_000);
+
+    it('kills restic that ignores a user cancel once the grace is over', async () => {
+      ResticRepository.stopGraceMs = 300;
+
+      const { error, elapsed } = await stopBackup([cancel], 'exec sleep 30');
+
+      expect(error).toBeInstanceOf(TaskCancelledError);
+      expect(elapsed).toBeGreaterThanOrEqual(290);
+      expect(elapsed).toBeLessThan(10_000);
+    }, 30_000);
+
+    it('gives restic less time to stop when the server shuts down', async () => {
+      ResticRepository.shutdownStopGraceMs = 300;
+
+      const { error, elapsed } = await stopBackup([interrupt(new ShutdownInterruptedError())], 'exec sleep 30');
+
+      expect(error).toBeInstanceOf(ShutdownInterruptedError);
+      expect(elapsed).toBeGreaterThanOrEqual(290);
+      expect(elapsed).toBeLessThan(10_000);
+    }, 30_000);
+
+    it('kills restic at once when this instance stops being the leader', async () => {
+      ResticRepository.shutdownStopGraceMs = 30_000;
+
+      const { error, elapsed } = await stopBackup([interrupt(new LeadershipLostError())], 'exec sleep 30');
+
+      expect(error).toBeInstanceOf(LeadershipLostError);
+      expect(elapsed).toBeLessThan(5000);
+    }, 30_000);
+
+    it('cuts a user cancel short when the server shuts down meanwhile', async () => {
+      ResticRepository.stopGraceMs = 30_000;
+      ResticRepository.shutdownStopGraceMs = 300;
+
+      const { error, elapsed } = await stopBackup([cancel, interrupt(new ShutdownInterruptedError())], 'exec sleep 30');
+
+      expect(error).toBeInstanceOf(TaskCancelledError);
+      expect(elapsed).toBeGreaterThanOrEqual(290);
+      expect(elapsed).toBeLessThan(10_000);
+    }, 30_000);
+
+    it.each([
+      ['a user cancel', cancel, TaskCancelledError],
+      ['a shutdown', interrupt(new ShutdownInterruptedError()), ShutdownInterruptedError],
+    ])(
+      'kills restic at once when this instance stops being the leader during %s',
+      async (_, first, reason) => {
+        ResticRepository.stopGraceMs = 30_000;
+        ResticRepository.shutdownStopGraceMs = 30_000;
+
+        const { error, elapsed } = await stopBackup([first, interrupt(new LeadershipLostError())], 'exec sleep 30');
+
+        expect(error).toBeInstanceOf(reason);
+        expect(elapsed).toBeLessThan(5000);
+      },
+      30_000,
+    );
+
+    it('kills a restic without graceful stop at once', async () => {
+      const { error, elapsed } = await stopBackup([cancel], 'exec sleep 30', '0.19.1+futo.3');
+
+      expect(error).toBeInstanceOf(TaskCancelledError);
+      expect(elapsed).toBeLessThan(5000);
+    }, 30_000);
+
+    it('arms no kill for a restic that failed to start', async () => {
+      ResticRepository.shutdownStopGraceMs = 12_345;
+      const controller = new AbortController();
+      await withRestic('0.20.0+futo.5', () => restic.isAvailable());
+      await withoutRestic(() =>
+        expect(restic.backup(repository, key, placement, [source], undefined, controller.signal)).rejects.toThrow(
+          ResticNotFoundError,
+        ),
+      );
+      const timers = jest.spyOn(globalThis, 'setTimeout');
+
+      interrupt(new ShutdownInterruptedError())(controller);
+      const delays = timers.mock.calls.map(([, delay]) => delay);
+      timers.mockRestore();
+
+      expect(delays).not.toContain(ResticRepository.shutdownStopGraceMs);
+    }, 30_000);
+
+    it('keeps what a cancelled backup saved and releases its lock', async () => {
+      if (!(await resticStopsGracefully())) {
+        return;
+      }
+
+      ResticRepository.stopGraceMs = 30_000;
+      await writeFile(join(source, 'large'), '');
+      await truncate(join(source, 'large'), 2 ** 40);
+      const controller = new AbortController();
+      const reading = Promise.withResolvers<void>();
+
+      const run = restic.backup(
+        repository,
+        key,
+        placement,
+        [source],
+        (event) => {
+          if (event.message_type === 'status' && (event.bytes_done ?? 0) > 0) {
+            reading.resolve();
+          }
+        },
+        controller.signal,
+      );
+      await Promise.race([reading.promise, run]);
+      controller.abort(new TaskCancelledError());
+
+      await expect(run).rejects.toBeInstanceOf(TaskCancelledError);
+      await expect(readdir(join(repository, 'locks'))).resolves.toEqual([]);
+      await expect(readdir(join(repository, 'index'))).resolves.not.toEqual([]);
+      await expect(restic.snapshots(repository, key, placement)).resolves.toEqual([]);
+    }, 60_000);
+  });
 
   describe('with a nested backup root under an excluded folder', () => {
     it('leaves out a nested backup path', async () => {
