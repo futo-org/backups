@@ -6,7 +6,7 @@ cleanup() {
   if [ ! -f "$journal" ] || ! grep -q '"items"' "$journal"; then
     return 0
   fi
-  if output=$(/usr/lib/futo-backups/futo-backups-helper --cleanup 2>&1); then
+  if output=$(/usr/libexec/futo-backups/futo-backups-helper --cleanup 2>&1); then
     return 0
   fi
   printf '%s\n' "$output" >&2

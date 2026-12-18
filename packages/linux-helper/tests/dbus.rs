@@ -13,7 +13,7 @@ use serde_json::Value;
 const USER: &str = "futohelpertest";
 const RULE: &str = "/etc/polkit-1/rules.d/49-futo-backups-test.rules";
 const CONFIG: &str = "/etc/futo-backups/helper.conf";
-const HELPER: &str = "/usr/lib/futo-backups/futo-backups-helper";
+const HELPER: &str = "/usr/libexec/futo-backups/futo-backups-helper";
 const BUSY: &str = "org.futo.Backups.Helper1.Error.Busy";
 const RELOAD_BUS: &str = "dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ReloadConfig >/dev/null";
 const STARTED_WITHIN: Duration = Duration::from_secs(60);
