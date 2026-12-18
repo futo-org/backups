@@ -151,7 +151,10 @@ export const handleRemoveSchedule = async (id: string, name: string) => {
   }
 };
 
-export const getScheduleActions = (schedule: ScheduleDto, t: typeof gt) => {
+export const getScheduleActions = (
+  schedule: ScheduleDto,
+  t: typeof gt,
+): Record<'Resume' | 'Pause' | 'Configure' | 'Delete', ActionItem> => {
   const Resume: ActionItem = {
     title: t(msg`Resume`),
     icon: mdiPlay,

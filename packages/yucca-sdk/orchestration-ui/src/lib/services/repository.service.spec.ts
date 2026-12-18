@@ -247,7 +247,7 @@ describe('getRepositoryActions', () => {
     expect(ManageOnWebApp.$if?.()).toBe(true);
     expect(ManageOnWebApp.title).toBe('Manage on backups.futo.cloud');
 
-    void ManageOnWebApp.onAction({
+    void ManageOnWebApp.onAction?.({
       action: ManageOnWebApp,
       event: new Event('click'),
     });

@@ -4,6 +4,10 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [tailwindcss(), sveltekit()],
+  resolve: {
+    // the linked SDK resolves its own @immich/ui copy, so its toasts would ignore the app's toastManager options
+    dedupe: ['@immich/ui'],
+  },
   server: {
     proxy: {
       '/api': {

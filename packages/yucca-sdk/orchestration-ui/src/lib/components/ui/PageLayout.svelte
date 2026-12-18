@@ -56,7 +56,8 @@
                   size="small"
                   color={action.color ?? "secondary"}
                   leadingIcon={action.icon}
-                  onclick={(event: MouseEvent) =>action.onAction({ action, event })}
+                  {...("href" in action && { href: action.href })}
+                  onclick={(event: MouseEvent) => action.onAction?.({ action, event })}
                 >
                   {action.title}
                 </Button>

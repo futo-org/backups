@@ -151,7 +151,7 @@ export const getSnapshotActions = (
   t: typeof gt,
   immich?: boolean,
   restoreOnly?: boolean,
-) => {
+): Record<'Restore' | 'Rollback' | 'Delete', ActionItem> => {
   const removeSnapshot = useRemoveSnapshot(repositoryId);
 
   const Restore: ActionItem = {
