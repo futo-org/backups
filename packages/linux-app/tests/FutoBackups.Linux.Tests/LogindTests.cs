@@ -55,9 +55,9 @@ public sealed class LogindTests
         using var server = await bus.ConnectAsync();
         using var fake = await FakeLogind.ServeAsync(server, FakeLogindReply.Answers);
         using var client = await bus.ConnectAsync();
+        using var machine = await new MachineHostTests.HostWork().StartAsync(client);
         var platform = (LinuxPlatform)RuntimeHelpers.GetUninitializedObject(typeof(LinuxPlatform));
-        PlatformInhibitor(platform) = new SleepInhibitor(new Logind(client), new PowerManagement(client), new GnomeSession(client, LinuxApp.Id));
-        PlatformKeepAwakeReason(platform) = () => "Backing up";
+        PlatformMachine(platform) = machine;
 
         using (var hold = await Task.Run(platform.KeepAwake, TestContext.Current.CancellationToken).WaitAsync(Bound, TestContext.Current.CancellationToken))
         {
@@ -69,11 +69,8 @@ public sealed class LogindTests
         Assert.True(await fake.InhibitorReleasedAsync(Bound));
     }
 
-    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "inhibitor")]
-    private static extern ref SleepInhibitor PlatformInhibitor(LinuxPlatform platform);
-
-    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "keepAwakeReason")]
-    private static extern ref Func<string> PlatformKeepAwakeReason(LinuxPlatform platform);
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "machine")]
+    private static extern ref MachineHost PlatformMachine(LinuxPlatform platform);
 
     [Fact]
     public async Task ALogindWithoutBlockWeakIsAskedToBlock()
@@ -358,7 +355,7 @@ public sealed class LogindTests
         Assert.Null(await new Logind(client).InhibitAsync("sleep:idle", "FUTO Backups", "Backing up", "block").WaitAsync(Bound, TestContext.Current.CancellationToken));
     }
 
-    private sealed class FakeLogind(FakeLogindReply reply) : IPathMethodHandler, IDisposable
+    internal sealed class FakeLogind(FakeLogindReply reply) : IPathMethodHandler, IDisposable
     {
         private readonly Lock gate = new();
         private readonly TaskCompletionSource held = new(TaskCreationOptions.RunContinuationsAsynchronously);
