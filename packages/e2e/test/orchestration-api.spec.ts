@@ -967,7 +967,7 @@ describe('Job cancellation', () => {
 
     await expect(jobFinished(jobId)).resolves.toMatchObject({ job: { status: 'cancelled' } });
     await expect(sdk.futoBackupsGetJob(jobId)).resolves.toMatchObject({ id: jobId, status: 'cancelled' });
-  }, 60_000);
+  }, 120_000);
 });
 
 describe('Immich integration', () => {

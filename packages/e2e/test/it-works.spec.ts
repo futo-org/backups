@@ -16,7 +16,7 @@ it('can connect to the orchestrator API', async () => {
 it("can load FUTO's restic build", async () => {
   await expect(version).resolves.toEqual(
     expect.objectContaining({
-      version: expect.stringMatching(/^0\.19\.1\+futo\./),
+      version: expect.stringMatching(/^0\.20\.0\+futo\.5(\.|$)/),
     }),
   );
 });
