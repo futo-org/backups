@@ -147,6 +147,22 @@ public sealed class BindingsTests
     }
 
     [Fact]
+    public void AShownValueTheWidgetReportsAgainLaterIsNotWrittenBack()
+    {
+        var source = new Source { Index = 5 };
+        var combo = new Widget<int>(5);
+        var writes = new List<int>();
+        using var bindings = new Bindings();
+        bindings.TwoWay(combo.Get, combo.Show, combo.OnEdited, source, [nameof(Source.Index)], () => source.Index, writes.Add, reapplyAlways: true);
+
+        combo.Edit(0);
+        combo.Notify();
+
+        Assert.Equal([0], writes);
+        Assert.Equal(5, combo.Value);
+    }
+
+    [Fact]
     public void ReplacingTheLabelsBeforeTheIndexNeverWritesTheIndexBack()
     {
         var source = new Source { Labels = ["One", "Two"], Index = 1 };
@@ -292,13 +308,18 @@ public sealed class BindingsTests
 
         public void Edit(T value) => Set(value);
 
-        private void Set(T value)
+        public void Notify()
         {
-            Value = value;
             foreach (var handler in edited)
             {
                 handler();
             }
+        }
+
+        private void Set(T value)
+        {
+            Value = value;
+            Notify();
         }
     }
 }
