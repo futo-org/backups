@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { Backend } from '../backends/backend.js';
 import { createBackend } from '../backends/createBackend.js';
 import { YuccaBackend } from '../backends/yucca.backend.js';
-import { REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
+import { IMMICH_INTEGRATION_LOCK, REPOSITORY_DEFAULT_CLOUD_UUID } from '../const.js';
 import {
   BackendDeleteRequestDto,
   BackendFeaturesResponseDto,
@@ -23,6 +23,7 @@ import { BackendType } from '../enum.js';
 import { EventsGateway } from '../events/events.gateway.js';
 import { BackendRepository } from '../repositories/backend.repository.js';
 import { JobRepository } from '../repositories/job.repository.js';
+import { LockRepository } from '../repositories/lock.repository.js';
 import { ModuleConfigRepository } from '../repositories/moduleConfig.repository.js';
 import { RepositoryRepository } from '../repositories/repository.repository.js';
 import { RepositoryIntegrationImmichRepository } from '../repositories/repositoryIntegrationImmich.repository.js';
@@ -46,6 +47,7 @@ export class BackendService {
     private readonly integrationImmich: RepositoryIntegrationImmichRepository,
     private readonly jobs: JobRepository,
     private readonly moduleConfig: ModuleConfigRepository,
+    private readonly lock: LockRepository,
   ) {}
 
   async getBackends(): Promise<BackendsResponseDto> {
@@ -149,7 +151,11 @@ export class BackendService {
     return references;
   }
 
-  async deleteBackend(
+  deleteBackend(id: string, dto: BackendDeleteRequestDto, session?: Session): Promise<void> {
+    return this.lock.tryWithLock(IMMICH_INTEGRATION_LOCK, () => this.deleteBackendLocked(id, dto, session));
+  }
+
+  private async deleteBackendLocked(
     id: string,
     { deleteData, detachSchedules, detachImmichIntegration }: BackendDeleteRequestDto,
     session?: Session,

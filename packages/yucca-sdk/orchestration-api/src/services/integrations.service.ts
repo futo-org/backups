@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { join } from 'node:path';
-import { IMMICH_DATABASE_DUMP_ALERT_FEATURE } from '../const.js';
+import { IMMICH_DATABASE_DUMP_ALERT_FEATURE, IMMICH_INTEGRATION_LOCK } from '../const.js';
 import {
   ConfigureImmichDatabaseDumpRequestDto,
   ConfigureImmichIntegrationRequestDto,
@@ -118,8 +118,6 @@ export class IntegrationsService {
     };
   }
 
-  private static ImmichIntegrationConfig = Symbol('ImmichIntegrationConfig');
-
   async configureImmichIntegration(dto: ConfigureImmichIntegrationRequestDto): Promise<{ repositoryId: string }> {
     const { immichIntegration } = this.moduleConfig.get();
     if (!immichIntegration) {
@@ -133,7 +131,7 @@ export class IntegrationsService {
       }
     }
 
-    return this.lock.tryWithLock(IntegrationsService.ImmichIntegrationConfig, async () => {
+    return this.lock.tryWithLock(IMMICH_INTEGRATION_LOCK, async () => {
       const existingConfiguration = await this.repositoryIntegrationImmich.get();
 
       let repositoryId: string | undefined = dto.repositoryId ?? existingConfiguration?.id;
