@@ -16,6 +16,7 @@ Before you begin, make sure you have [joined the beta](/getting-started/beta) an
 ```bash
 docker run -d --name futo-backups \
   --restart always \
+  --stop-timeout 60 \
   -p 127.0.0.1:22676:22676 \
   -v "$HOME/.yucca:/data" \
   -v futo-backups-cache:/cache \
@@ -45,6 +46,7 @@ services:
     tmpfs:
       - /tmp:size=1g
     restart: always
+    stop_grace_period: 1m
 
 volumes:
   data:
@@ -63,7 +65,7 @@ docker compose up -d
 | Mount | Purpose |
 | --- | --- |
 | `/data` | The app's own state: its database, settings and your encryption key. Never delete this volume |
-| `/cache` | Working files that make later backups faster. Safe to delete: the app rebuilds it on the next run. See [disk writes and the cache](#disk-writes-and-the-cache) |
+| `/cache` | Working files that make later backups faster, and the progress of an interrupted backup. Safe to delete: the app rebuilds it on the next run, but an interrupted backup then reads its files again. See [disk writes and the cache](#disk-writes-and-the-cache) |
 | `/source/...` | The **source** of your backups: the folders you want backed up. Add one mount per folder |
 | `/backends/...` | Optional. A **destination**: a local disk to store backups on, such as an external drive |
 | `/tmp` | Scratch space for data on its way to storage. The examples put it in memory; see [disk writes and the cache](#disk-writes-and-the-cache) |
@@ -114,7 +116,7 @@ Two places take most of the app's writes to local storage.
 
 **Data on its way to storage.** Before uploading, the app packs new data into chunks of roughly 16 MB and writes each one to `/tmp`, deleting it once it is sent. Every byte that gets uploaded passes through there once; unchanged files are not uploaded again, so they do not. Without a mount of its own, `/tmp` is part of the container and lives on the host's disk where Docker keeps its data, so a 1 TB first backup also writes about 1 TB to that disk. The examples above mount `/tmp` as `tmpfs`, which keeps it in memory instead. At any moment it holds about one chunk per upload connection, usually a few hundred MB, so `size=1g` leaves plenty of room. If memory is tight, drop the line and accept the writes; do not set a much smaller size, or uploads fail when it fills up.
 
-**`/cache`.** The app keeps a local copy of your backups' index and folder listings there, so that it does not have to download them on every run. It grows mostly with the number of files rather than their size: roughly 100 MB per million files, plus about 50 MB per TB of data, plus a little for every snapshot that changed something. A few GB is enough for most libraries. It is written mostly on the first backup and after that only when things change, and it is safe to delete at any time; the next run downloads what it needs again.
+**`/cache`.** The app keeps a local copy of your backups' index and folder listings there, so that it does not have to download them on every run. It grows mostly with the number of files rather than their size: roughly 100 MB per million files, plus about 50 MB per TB of data, plus a little for every snapshot that changed something. A few GB is enough for most libraries. It is written mostly on the first backup and after that only when things change, and it is safe to delete at any time; the next run downloads what it needs again. It also holds the progress of a backup that was interrupted, for example by a restart or an update. After you delete it, that backup reads the files it had already stored again, though it does not upload them again.
 
 > [!WARNING]
 > SD cards and eMMC, such as the built-in storage of a Raspberry Pi or a small NAS, wear out under sustained writes. If Docker keeps its data on one, the first backup alone writes your whole library to it unless `/tmp` is a `tmpfs`. Keep the `tmpfs` line, and put `/cache` on an SSD or hard drive, for example `-v /mnt/ssd/futo-backups-cache:/cache`.
@@ -149,14 +151,14 @@ With PostgreSQL, the database holds your settings and your encryption key, not `
 
 ### Run several copies
 
-With `YUCCA_DATABASE_URL` set, you can run more than one copy of the container against the same database, for example several replicas of a Kubernetes Deployment behind one Service. Every copy serves the web app and the API. One copy at a time runs backups and schedules. If it stops, another takes over, usually within seconds and within about half a minute if its machine goes down. A backup that was running on the stopped copy is marked incomplete and runs again at its next scheduled time; backups still waiting their turn are kept and run on the new copy. A database failover interrupts the running backup the same way.
+With `YUCCA_DATABASE_URL` set, you can run more than one copy of the container against the same database, for example several replicas of a Kubernetes Deployment behind one Service. Every copy serves the web app and the API. One copy at a time runs backups and schedules. If it stops, another takes over, usually within seconds and within about half a minute if its machine goes down. A backup that was running on the stopped copy is marked incomplete and runs again on the copy that takes over, usually a minute later; backups still waiting their turn are kept and run on the new copy. A database failover interrupts the running backup the same way.
 
 Every copy must see the same files:
 
 - The same `/data`, on a volume they can all write to at once, such as a ReadWriteMany volume. Backup logs are written there.
 - The same folders under `/source` and `/backends`, at the same paths, because any copy may end up running a backup.
 
-`/cache` can stay separate for each copy.
+`/cache` can stay separate for each copy, but a backup interrupted on one copy and run again on another reads its files again.
 
 ## Ports and access
 
@@ -187,6 +189,12 @@ Open the app and it walks you through setup. Some of the wording mentions Immich
 3. **Connect your FUTO account.** This is where your backups will be stored.
 
 After that you land on the dashboard, with **Backups**, **Schedules**, **Restic Endpoints** and **Configure** in the sidebar.
+
+## Stopping the container
+
+When the container stops while a backup is running, for example with `docker stop` or for an update, the backup first saves its progress, so that the next run continues where it left off instead of starting over. The backup gets up to 20 seconds for that, and the rest of the app can take a while longer to shut down, so the examples above give the container 60 seconds to stop: `--stop-timeout 60` with `docker run`, `stop_grace_period: 1m` with Compose. Docker's default is 10 seconds: if you started the container from an earlier version of this guide, add the setting and recreate the container. In Kubernetes, set `terminationGracePeriodSeconds: 60` in the pod spec.
+
+If saving takes longer than 20 seconds, for example on a slow upload, or the container is stopped sooner, the backup still runs again, but continues from the progress it saved last. It saves its progress every 10 minutes. Either way, a file it was in the middle of reading is read again from the start.
 
 ## Updating
 
