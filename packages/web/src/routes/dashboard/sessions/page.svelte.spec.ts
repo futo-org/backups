@@ -91,7 +91,7 @@ describe('sessions page', () => {
       .not.toBeInTheDocument();
   });
 
-  it('warns that a signed-out device stops backing up', async () => {
+  it('warns that a signed-out device keeps the storage access it already has', async () => {
     await render(SessionsPage, {
       data: data([
         session({
@@ -111,9 +111,8 @@ describe('sessions page', () => {
       .click();
     await page.getByRole('menuitem', { name: 'Sign out' }).click();
 
-    expect(dialog()?.prompt).toMatch(
-      /stops backing up until you sign in on it again/,
-    );
+    expect(dialog()?.prompt).toMatch(/can no longer get new access/);
+    expect(dialog()?.prompt).toMatch(/keeps working until it expires/);
     await vi.waitFor(() => expect(revokeSession).toHaveBeenCalledWith('nas'));
   });
 

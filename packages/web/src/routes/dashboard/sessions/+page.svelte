@@ -79,9 +79,9 @@
       return $t`That browser is signed out the next time it loads a page.`;
     }
     if (session.kind === "device") {
-      return $t`The device stops backing up until you sign in on it again. Its backups are kept, and it rejoins the same connection when you sign back in.`;
+      return $t`The device can no longer get new access to your account. Storage access it already has keeps working until it expires, so a backup in progress may still finish. Its backups are kept, and it rejoins the same connection when you sign in on it again.`;
     }
-    return $t`If this is a device that backs up, it stops until you sign in on it again. Its backups are kept.`;
+    return $t`If this is a device that backs up, it can no longer get new access to your account, though storage access it already has keeps working until it expires. Its backups are kept, and you can sign in on it again.`;
   };
 
   const signOutAction = (session: UserSessionDto): ActionItem => ({

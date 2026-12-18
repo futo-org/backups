@@ -2098,8 +2098,12 @@ msgid "ID {id}"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/sessions/+page.svelte
-msgid "If this is a device that backs up, it stops until you sign in on it again. Its backups are kept."
+msgid "If this is a device that backs up, it can no longer get new access to your account, though storage access it already has keeps working until it expires. Its backups are kept, and you can sign in on it again."
 msgstr ""
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+#~ msgid "If this is a device that backs up, it stops until you sign in on it again. Its backups are kept."
+#~ msgstr ""
 
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "If you owe less than {0}, we wait and add it to a later bill, unless your subscription is ending."
@@ -4025,8 +4029,12 @@ msgid "The country of your billing address."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/sessions/+page.svelte
-msgid "The device stops backing up until you sign in on it again. Its backups are kept, and it rejoins the same connection when you sign back in."
+msgid "The device can no longer get new access to your account. Storage access it already has keeps working until it expires, so a backup in progress may still finish. Its backups are kept, and it rejoins the same connection when you sign in on it again."
 msgstr ""
+
+#: ../../web/src/routes/dashboard/sessions/+page.svelte
+#~ msgid "The device stops backing up until you sign in on it again. Its backups are kept, and it rejoins the same connection when you sign back in."
+#~ msgstr ""
 
 #: ../../web/src/routes/login/invite/+page.svelte
 msgid "The FUTO Backups beta is open to everyone. Sign in to join."

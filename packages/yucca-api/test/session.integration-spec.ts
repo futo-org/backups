@@ -121,6 +121,8 @@ describe('SessionController (e2e)', () => {
       const current = await createWebSession(user.id);
       const otherBrowser = await createWebSession(user.id);
       const device = await testUtils.createSession(user.id, connection.id);
+      const other = await testUtils.createUser('bar', 'bar@example.com', 'bar');
+      const otherUsersBrowser = await createWebSession(other.user.id);
 
       const { body } = await request(app.getHttpServer())
         .delete('/api/sessions/others')
@@ -131,6 +133,10 @@ describe('SessionController (e2e)', () => {
       await request(app.getHttpServer()).get('/api/auth').set('Cookie', cookie(otherBrowser.accessToken)).expect(401);
       await request(app.getHttpServer()).get('/api/auth').set('Cookie', cookie(current.accessToken)).expect(200);
       await request(app.getHttpServer()).get('/api/auth').set('Cookie', cookie(device.accessToken)).expect(200);
+      await request(app.getHttpServer())
+        .get('/api/auth')
+        .set('Cookie', cookie(otherUsersBrowser.accessToken))
+        .expect(200);
     });
   });
 });

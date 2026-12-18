@@ -118,7 +118,8 @@ The web *Sessions* page (`GET /sessions`) lists every session of the caller:
 `kind` predates the column (`null`, shown as *Older sign-ins*). Each row carries
 `createdAt`, `lastSeenAt`, `lastSeenIp` and `userAgent`; `authenticate` refreshes
 the last three at most every 5 minutes, or sooner when the IP changes. Rows from
-before the migration have `createdAt = null` and fill in on their next use.
+before the migration keep `createdAt = null`; their other activity fields fill in
+on their next use.
 
 - `DELETE /sessions/:id` signs out one session, never the caller's own (that is
   `GET /auth/logout`). Unlike a forced connection delete, the connection stays,
