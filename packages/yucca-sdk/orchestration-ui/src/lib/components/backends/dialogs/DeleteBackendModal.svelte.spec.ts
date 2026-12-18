@@ -12,9 +12,11 @@ import { backendKeys } from '$lib/services/backend.service';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
+import { openUrl } from '$lib/utils/url';
 import DeleteBackendModal from './DeleteBackendModal.svelte';
 
 vi.mock('$lib/fetch-client', { spy: true });
+vi.mock('$lib/utils/url', { spy: true });
 
 const backend: BackendDto = {
   id: 'backend-1',
@@ -62,6 +64,7 @@ beforeEach(() => {
   queryClient.clear();
   configureYucca({ api: 'orchestrator', language: 'en' });
   vi.mocked(futoBackupsDeleteBackend).mockResolvedValue(undefined as never);
+  vi.mocked(openUrl).mockReturnValue(null);
   vi.mocked(futoBackupsOnboardingStatus).mockResolvedValue(
     onboardingStatus(false),
   );
@@ -82,6 +85,7 @@ it('keeps the backup data by default', async () => {
   expect(futoBackupsDeleteBackend).toHaveBeenCalledWith('backend-1', {
     deleteData: false,
     detachSchedules: false,
+    detachImmichIntegration: false,
   });
   await vi.waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
 });
@@ -103,6 +107,7 @@ it('warns that the data is deleted when opted in', async () => {
   expect(futoBackupsDeleteBackend).toHaveBeenCalledWith('backend-1', {
     deleteData: true,
     detachSchedules: false,
+    detachImmichIntegration: false,
   });
 });
 
@@ -123,6 +128,7 @@ it('takes the backups out of the schedules that use them', async () => {
   expect(futoBackupsDeleteBackend).toHaveBeenCalledWith('backend-1', {
     deleteData: false,
     detachSchedules: true,
+    detachImmichIntegration: false,
   });
 });
 
@@ -166,6 +172,7 @@ it('says nothing else changes for a backend without backups', async () => {
   expect(futoBackupsDeleteBackend).toHaveBeenCalledWith('backend-1', {
     deleteData: false,
     detachSchedules: false,
+    detachImmichIntegration: false,
   });
 });
 
@@ -216,6 +223,7 @@ it('unlinks the FUTO Backups account and keeps its backups in the cloud', async 
   expect(futoBackupsDeleteBackend).toHaveBeenCalledWith('cloud', {
     deleteData: false,
     detachSchedules: false,
+    detachImmichIntegration: false,
   });
   await vi.waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
 });
@@ -232,4 +240,96 @@ it('warns that unlinking turns off the login when the server requires one', asyn
       page.getByText('anyone who can reach it can open it', { exact: false }),
     )
     .toBeVisible();
+});
+
+it('unlinks from Immich by turning off the Immich integration', async () => {
+  const onClose = await open(
+    references({
+      canDeleteData: false,
+      repositories: [{ id: 'r', name: 'Immich' }],
+      immichIntegration: true,
+    }),
+    account,
+  );
+
+  await expect
+    .element(
+      page.getByText('Immich stops backing up to FUTO Backups', {
+        exact: false,
+      }),
+    )
+    .toBeVisible();
+  await page
+    .getByRole('button', { name: 'Unlink account', exact: true })
+    .click();
+
+  expect(futoBackupsDeleteBackend).toHaveBeenCalledWith('cloud', {
+    deleteData: false,
+    detachSchedules: false,
+    detachImmichIntegration: true,
+  });
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
+  expect(openUrl).not.toHaveBeenCalled();
+});
+
+it('still lists the other schedules it takes the backups out of when unlinking from Immich', async () => {
+  await open(
+    references({
+      canDeleteData: false,
+      repositories: [
+        { id: 'r', name: 'Immich' },
+        { id: 'o', name: 'Laptop' },
+      ],
+      schedules: [{ id: 'x', name: 'Nightly laptop' }],
+      immichIntegration: true,
+    }),
+    account,
+  );
+
+  await expect
+    .element(
+      page.getByText('Immich stops backing up to FUTO Backups', {
+        exact: false,
+      }),
+    )
+    .toBeVisible();
+  await expect
+    .element(page.getByText('Nightly laptop', { exact: false }))
+    .toBeVisible();
+});
+
+it('opens FUTO Backups to delete the backups when unlinking and deleting', async () => {
+  await open(
+    references({
+      canDeleteData: false,
+      repositories: [{ id: 'r', name: 'Immich' }],
+      immichIntegration: true,
+    }),
+    { ...account, webUrl: 'https://backups.example' },
+  );
+
+  await page.getByRole('switch', { name: 'Also delete the backups' }).click();
+  await expect
+    .element(page.getByText('This cannot be undone', { exact: false }))
+    .toBeVisible();
+  vi.mocked(futoBackupsDeleteBackend).mockReturnValue(new Promise(() => {}));
+  await page
+    .getByRole('button', { name: 'Unlink and delete', exact: true })
+    .click();
+
+  expect(openUrl).toHaveBeenCalledWith(
+    'https://backups.example/dashboard/connections',
+    '_blank',
+  );
+});
+
+it('does not offer deleting the backups without a FUTO Backups web address', async () => {
+  await open(references({ canDeleteData: false }), account);
+
+  await expect
+    .element(page.getByRole('button', { name: 'Unlink account', exact: true }))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole('switch', { name: 'Also delete the backups' }))
+    .not.toBeInTheDocument();
 });
