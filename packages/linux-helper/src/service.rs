@@ -923,9 +923,7 @@ async fn serve_until_stopped(
         while state.busy.load(Ordering::SeqCst) > 0 || !state.slots.lock().is_empty() {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        if !idle_exit {
-            clean_leftovers(cleanup.clone()).await;
-        }
+        clean_leftovers(cleanup.clone()).await;
         break;
     }
     if let Err(error) = release.await {
@@ -1108,6 +1106,7 @@ mod tests {
                 assert!(release.try_recv().is_err());
                 cleanup.finish_call();
                 advance(Duration::from_secs(1)).await;
+                assert!(calls.try_recv().is_err());
                 assert!(release.try_recv().is_err());
             } else {
                 cleanup.finish_call();
@@ -1120,10 +1119,10 @@ mod tests {
             drop(busy);
             if !terminate_during_cleanup {
                 advance(IDLE_EXIT).await;
-                next_call(&mut calls).await;
-                assert!(release.try_recv().is_err());
-                cleanup.finish_call();
             }
+            next_call(&mut calls).await;
+            assert!(release.try_recv().is_err());
+            cleanup.finish_call();
             tokio::time::timeout(Duration::from_secs(1), task).await.expect("service did not exit").unwrap();
             release.try_recv().unwrap();
             drop(state);
