@@ -82,11 +82,11 @@ internal sealed class CliApp(ITerminal terminal, Func<uint> effectiveUserId, str
             return ExitCode.Storage;
         }
 
+        if (result.SetUp) return new ProfileCommand(host, version, terminal, command).Run(cancellation, result);
         if (command.Json) JsonRenderer.Result(terminal.Output, result, CliJsonContext.Default.Status);
         else HumanRenderer.Status(terminal.Output, result);
 
-        if (!result.SetUp) return ExitCode.NotSetUp;
-        return command.Has(Verbs.Check) && result.Service != ServiceState.Active ? ExitCode.Failed : ExitCode.Done;
+        return ExitCode.NotSetUp;
     }
 
     private async Task<int> DoctorAsync(CommandLine command, CancellationToken cancellation)

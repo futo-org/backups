@@ -21,12 +21,12 @@ internal sealed record InstanceServices(IBackupEngine? Engine, IAccountService A
     }
 }
 
-internal sealed class InstanceFactory(Profile profile, InstancePlatform platform, LinuxSecretStore secrets, InstanceServices services)
+internal sealed class InstanceFactory(Profile profile, InstancePlatform platform, LinuxSecretStore secrets, InstanceServices services, IReadOnlySet<string>? knownIds = null)
 {
-    public async Task<AppModelInstance> OpenAsync(string? name, AppConfig config, CancellationToken cancellation)
+    public async Task<AppModelInstance> OpenAsync(string? name, AppConfig config, CancellationToken cancellation, ConfigStore? staged = null)
     {
         if (config.RepositoryId is null) config = config with { RecoveryKeyConfirmedAt = null };
-        var store = profile.Store(name);
+        var store = staged ?? profile.Store(name);
         if (!File.Exists(store.FilePath) || !AppModelInstance.IsSaved(store, config))
         {
             store.Save(config);
@@ -35,7 +35,7 @@ internal sealed class InstanceFactory(Profile profile, InstancePlatform platform
 
         var files = new LocalFiles(store.FilePath, profile.CacheDirectory);
         var model = new AppModel(services.Engine, services.Account, store, files, platform, null);
-        var instance = new AppModelInstance(model, store, services, platform, cancellation);
+        var instance = new AppModelInstance(model, store, services, platform, name, knownIds, cancellation);
         try
         {
             if (model.ConfigLoadFailure is not null) throw new InvalidDataException();

@@ -6,20 +6,25 @@ using FutoBackups.Core.Api;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
+using FutoBackups.Linux.Cli.Output;
 using FutoBackups.Linux.Cli.Syntax;
 
 namespace FutoBackups.Linux.Cli.Host;
 
-internal sealed class AppModelInstance : IAsyncDisposable
+internal sealed class AppModelInstance : IAsyncDisposable, IBackupInstance
 {
+    private readonly IReadOnlySet<string>? knownIds;
     private readonly ConfigStore store;
     private readonly InstanceServices services;
     private readonly CancellationToken cancellation;
     private readonly CancellationTokenRegistration registration;
 
-    public AppModelInstance(AppModel model, ConfigStore store, InstanceServices services, InstancePlatform platform, CancellationToken cancellation)
+    public AppModelInstance(AppModel model, ConfigStore store, InstanceServices services, InstancePlatform platform, string? name, IReadOnlySet<string>? knownIds, CancellationToken cancellation)
     {
+        Name = name ?? string.Empty;
+        this.knownIds = knownIds;
         Model = model;
+        Model.PropertyChanged += Observe;
         this.store = store;
         this.services = services;
         this.cancellation = cancellation;
@@ -27,6 +32,22 @@ internal sealed class AppModelInstance : IAsyncDisposable
     }
 
     public AppModel Model { get; }
+    public string Name { get; }
+    public AppConfig Config => Model.Config;
+    public bool SessionExpired => Model.SessionExpired;
+    public bool IsBusy => Model.Activity is not null || Model.IsResetting || Model.BackupDeletion.IsRunning;
+    public event Action? Changed;
+
+    public void Tick() => Model.Tick();
+    public void Cancel() => Model.Cancel();
+
+    private void Observe(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(Model.SessionExpired) or nameof(Model.Activity) or nameof(Model.IsResetting) or nameof(Model.BackupDeletion))
+        {
+            Changed?.Invoke();
+        }
+    }
 
     public async Task FlushAsync()
     {
@@ -87,7 +108,7 @@ internal sealed class AppModelInstance : IAsyncDisposable
         }
     }
 
-    private async Task CheckConnectionAsync()
+    public async Task CheckConnectionAsync(string? accepting = null)
     {
         var owner = Model.Account;
         var token = services.Account.Secrets.Get(SecretKey.AccessToken);
@@ -104,21 +125,22 @@ internal sealed class AppModelInstance : IAsyncDisposable
 
         var client = await services.Account.ClientAsync(Model.Config.ServerUrl, token, cancellation);
         var repositories = await client.ListRepositoriesAsync(cancellation);
-        RefuseUnknownRepositories(repositories, token);
-        if (Model.Config.RepositoryId is not null && repositories.Count(repository => repository.ConnectionId == owner.ConnectionId) != 1)
+        RefuseUnknownRepositories(repositories, token, accepting);
+        if (Model.Config.RepositoryId is { } current && !repositories.Any(repository => repository.Id == current &&
+            (repository.ConnectionId == owner.ConnectionId || knownIds?.Contains(current) == true || accepting == current)))
         {
             Model.Logout();
             throw CommandFailure.Failed(Text.CliRepositoryMissing);
         }
     }
 
-    private void RefuseUnknownRepositories(IEnumerable<RemoteRepository> repositories, string? token)
+    private void RefuseUnknownRepositories(IEnumerable<RemoteRepository> repositories, string? token, string? accepting = null)
     {
         var connection = Model.Account?.ConnectionId ?? throw CommandFailure.Failed(Text.CliLoginFailed);
         var unknown = repositories.Where(repository => repository.ConnectionId == connection &&
-            repository.Id != Model.Config.RepositoryId).ToList();
+            repository.Id != Model.Config.RepositoryId && repository.Id != accepting && knownIds?.Contains(repository.Id) != true).ToList();
         if (unknown.Count == 0) return;
-        Model.Logout();
+        if (knownIds is not { Count: > 0 }) Model.Logout();
         var names = unknown.Select(repository => repository.Name)
             .Where(name => name != token && BackupOptions.ValidName(name)).Take(10);
         var message = string.Format(CultureInfo.CurrentCulture, Text.CliConnectionHasBackups,
@@ -173,10 +195,30 @@ internal sealed class AppModelInstance : IAsyncDisposable
         cancellation.ThrowIfCancellationRequested();
     }
 
-    public async ValueTask DisposeAsync()
+    public async Task AdoptAsync(string id)
     {
+        if (knownIds?.Contains(id) == true) throw CommandFailure.Input(Text.CliBackupAlreadyAttached);
+        if (!Model.HasSession || !Model.HasMasterKey) throw CommandFailure.Failed(Text.CliKeyMissing);
+        if (await Model.ShowExistingBackupsAsync() is not null) throw CommandFailure.Failed(Text.CliSetupFailed);
+        cancellation.ThrowIfCancellationRequested();
+        var available = Model.RecoveryKeyStep is RecoveryKeyStep.ChooseRepository choose
+            ? choose.Repositories.Where(repo => knownIds?.Contains(repo.Id) != true).ToList() : [];
+        var repository = available.SingleOrDefault(repo => repo.Id == id)
+            ?? throw new CommandFailure(ExitCode.NotFound, Verbs.NotFound, Text.CliBackupUnavailable);
+        if (await Model.ChooseRepositoryAsync(repository, available) is not null) throw CommandFailure.Failed(Text.CliSetupFailed);
+        cancellation.ThrowIfCancellationRequested();
+        if (Model.RecoveryKeyStep is RecoveryKeyStep.RepositoryKey) throw CommandFailure.Input(Text.ErrorKeyDoesNotOpenBackup);
+        if (!Model.HasSession || !Model.SignedIn || Model.Config.RepositoryId != id) throw CommandFailure.Failed(Text.CliSetupFailed);
+        await FlushAsync();
+    }
+
+    public ValueTask DisposeAsync() => new(ShutDownAsync(interrupted: false));
+
+    public async Task ShutDownAsync(bool interrupted)
+    {
+        Model.PropertyChanged -= Observe;
         registration.Dispose();
-        await Model.ShutDownAsync();
+        await Model.ShutDownAsync(interrupted);
         VerifyConfig();
         if (!Model.HasSession && services.Account.Secrets.Get(SecretKey.AccessToken) is not null && Model.SessionLoaded)
         {

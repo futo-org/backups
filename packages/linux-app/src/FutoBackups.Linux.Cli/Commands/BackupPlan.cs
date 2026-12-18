@@ -21,12 +21,23 @@ internal sealed class BackupPlan(CommandLine command, Profile profile, TimeProvi
         }
     }
 
-    public (string Name, AppConfig Config) Choose(AppConfig config)
+    public (string Name, AppConfig Config) Choose(AppConfig config, string? adding = null)
     {
-        var name = command.Value(Verbs.Name) ?? ui.Prompt(Text.CliBackupName, BackupOptions.DefaultName);
+        var name = adding ?? command.Value(Verbs.Name) ?? ui.Prompt(Text.CliBackupName, BackupOptions.DefaultName);
         if (!BackupOptions.ValidName(name)) throw CommandFailure.Usage(Text.CliInvalidName);
-        var folders = Folders(command.Has(Verbs.Folder) ? command.Values(Verbs.Folder)
-            : [ui.Prompt(Text.CliBackupFolder, BackupOptions.DefaultFolder)]);
+        var folders = command.Has(Verbs.Folder) ? Folders(command.Values(Verbs.Folder))
+            : adding is null ? Folders([ui.Prompt(Text.CliBackupFolder, BackupOptions.DefaultFolder)]) : [];
+        var excludes = Excludes(folders);
+        var adopting = adding is not null && command.Has(Verbs.Existing);
+        var defaultSchedule = adopting ? Verbs.Manual : BackupOptions.Daily(config.Schedule);
+        var defaultRetention = adopting ? BackupOptions.FormatRetention(SnapshotRetention.KeepAll) : BackupOptions.DefaultRetention;
+        var schedule = ParseSchedule(command.Value(Verbs.ScheduleOption) ?? ui.Prompt(Text.CliBackupSchedule, defaultSchedule));
+        var retention = ParseRetention(command.Value(Verbs.Retention) ?? ui.Prompt(Text.CliBackupRetention, defaultRetention));
+        return (name, config with { Folders = folders, Excludes = excludes, Schedule = schedule, Retention = retention.Retention() });
+    }
+
+    public List<string> Excludes(IReadOnlyList<string> folders)
+    {
         var excludes = command.Has(Verbs.NoDefaults) ? [] : Exclusions.RestorableDefaults(folders, ServerDefaults.Home, profile.Desktop).ToList();
         foreach (var pattern in command.Values(Verbs.Exclude).Select(BackupOptions.NormalizeExclusion))
         {
@@ -34,10 +45,8 @@ internal sealed class BackupPlan(CommandLine command, Profile profile, TimeProvi
             if (!excludes.Contains(pattern, StringComparer.Ordinal)) excludes.Add(pattern);
         }
 
-        ui.Excludes(excludes.Count);
-        var schedule = ParseSchedule(command.Value(Verbs.ScheduleOption) ?? ui.Prompt(Text.CliBackupSchedule, BackupOptions.Daily(config.Schedule)));
-        var retention = ParseRetention(command.Value(Verbs.Retention) ?? ui.Prompt(Text.CliBackupRetention, BackupOptions.DefaultRetention));
-        return (name, config with { Folders = folders, Excludes = excludes, Schedule = schedule, Retention = retention.Retention() });
+        if (folders.Count > 0) ui.Excludes(excludes.Count);
+        return excludes;
     }
 
     public AppConfig ExcludeKeyFile(AppConfig config)

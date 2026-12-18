@@ -2,6 +2,22 @@ namespace FutoBackups.Linux.Cli.Syntax;
 
 internal static partial class Verbs
 {
+    public const string Backups = "backups";
+    public const string BackupList = "list";
+    public const string Existing = "--existing";
+    public const string All = "--all";
+    public const string RunNow = "--run-now";
+    public const string BackupNameField = "name";
+    public const string RepositoryId = "repositoryId";
+    public const string RepositoryValue = "ID";
+    public const string NextRun = "nextRun";
+    public const string LastRun = "lastRun";
+    public const string Overdue = "overdue";
+    public const string Activity = "activity";
+    public const string WaitingFor = "waitingFor";
+    public const string SignedOut = "signed-out";
+    public const string Attention = "needs-attention";
+    public const string Running = "running";
     public const string Run = "run";
     public const string Snapshots = "snapshots";
     public const string List = "ls";
@@ -84,12 +100,12 @@ internal static partial class Verbs
     public const string ShareField = "shareWithFuto";
     public const string IncludePathsField = "includePaths";
 
-    public static bool IsOperationValue(string flag) => flag is Target or PathOption or Limit or QuietHours or Runs;
+    public static bool IsOperationValue(string flag) => flag is Target or PathOption or Limit or QuietHours or Runs or Existing;
 
-    public static bool IsOperationOption(string flag) => IsOperationValue(flag) || flag is Share or IncludePaths;
+    public static bool IsOperationOption(string flag) => IsOperationValue(flag) || flag is Share or IncludePaths or All or RunNow;
 
     public static IReadOnlyList<string> Operations { get; } =
     [
-        Run, Snapshots, List, Restore, History, Schedule, Pause, Resume, Folders, Excludes, RetentionCommand, Settings, Support, Key,
+        BackupField, Backups, Run, Snapshots, List, Restore, History, Schedule, Pause, Resume, Folders, Excludes, RetentionCommand, Settings, Support, Key,
     ];
 }

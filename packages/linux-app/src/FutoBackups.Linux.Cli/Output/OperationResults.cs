@@ -8,7 +8,8 @@ namespace FutoBackups.Linux.Cli.Output;
 internal sealed record ProgressEvent(
     [property: JsonPropertyName(Verbs.Event)] string Event,
     [property: JsonPropertyName(Verbs.Phase)] string Phase,
-    [property: JsonPropertyName(Verbs.Percent)] double? Percent);
+    [property: JsonPropertyName(Verbs.Percent)] double? Percent,
+    [property: JsonPropertyName(Verbs.BackupField)] string? Backup = null);
 
 internal sealed record RunView(
     [property: JsonPropertyName(Verbs.Kind)] string Kind,
@@ -19,16 +20,18 @@ internal sealed record RunView(
     [property: JsonPropertyName(Verbs.Restored)] string[]? Restored,
     [property: JsonPropertyName(Verbs.StoppedEarly)] bool? StoppedEarly)
 {
+    public static string StatusCode(BackupStatus status) => status switch
+    {
+        BackupStatus.Complete => Verbs.Complete,
+        BackupStatus.Warn => Verbs.Warn,
+        BackupStatus.Cancelled => Verbs.Cancelled,
+        BackupStatus.Incomplete => Verbs.Incomplete,
+        BackupStatus.Skipped => Verbs.Skipped,
+        _ => Verbs.Failed,
+    };
+
     public static RunView From(RunEntry run, string[]? restored = null, bool? stoppedEarly = null) =>
-        new(run.Kind == RunKind.Backup ? Verbs.BackupField : Verbs.Restore, run.Result switch
-        {
-            BackupStatus.Complete => Verbs.Complete,
-            BackupStatus.Warn => Verbs.Warn,
-            BackupStatus.Cancelled => Verbs.Cancelled,
-            BackupStatus.Incomplete => Verbs.Incomplete,
-            BackupStatus.Skipped => Verbs.Skipped,
-            _ => Verbs.Failed,
-        }, run.StartedAt, run.FinishedAt, run.Message, restored, stoppedEarly);
+        new(run.Kind == RunKind.Backup ? Verbs.BackupField : Verbs.Restore, StatusCode(run.Result), run.StartedAt, run.FinishedAt, run.Message, restored, stoppedEarly);
 }
 
 internal sealed record SnapshotView(

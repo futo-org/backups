@@ -25,6 +25,13 @@ internal sealed class InstancePlatform(Profile profile, string device, string ve
     public void Post(Action action) => dispatcher.Post(_ => action(), null);
     public Task<bool> OpenAsync(Uri url) => Task.FromResult(true);
     public Task<OwnerCheck> ConfirmOwnerAsync(string message) => Task.FromResult(OwnerCheck.Confirmed);
+    public static MachineState ReadStatusMachine()
+    {
+        var system = DBusConnection.System;
+        var probe = new MachineProbe(new UPower(system), new NetworkManager(system));
+        return MachineStates.From(probe.ReadWithin(TimeSpan.FromSeconds(3)), hasExternalDisplay: false);
+    }
+
     public MachineState Machine() => new(true, false, false, false, []);
     public Func<IDisposable> InhibitSleep { get; set; } = () =>
         SleepInhibitor.InhibitSystem(new Logind(DBusConnection.System), Text.CommonAppName, Text.StatusBackingUp);

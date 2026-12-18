@@ -36,29 +36,34 @@ internal sealed class OperationOutput(ITerminal terminal, bool json)
         if (run.Message is not null) yield return run.Message;
     }
 
-    public void Progress(OperationProgress progress)
+    public void Progress(OperationProgress progress) => Progress(progress, null);
+
+    public static string Phase(ActivityPhase phase) => phase switch
     {
-        var phase = progress.Phase switch
-        {
-            ActivityPhase.Preparing => Verbs.Preparing,
-            ActivityPhase.BackingUp => Verbs.BackingUp,
-            ActivityPhase.Finishing => Verbs.Finishing,
-            ActivityPhase.RemovingDiskSnapshot => Verbs.RemovingDiskSnapshot,
-            ActivityPhase.Pruning => Verbs.Pruning,
-            ActivityPhase.Restoring => Verbs.Restoring,
-            _ => Verbs.Unknown,
-        };
+        ActivityPhase.Preparing => Verbs.Preparing,
+        ActivityPhase.BackingUp => Verbs.BackingUp,
+        ActivityPhase.Finishing => Verbs.Finishing,
+        ActivityPhase.RemovingDiskSnapshot => Verbs.RemovingDiskSnapshot,
+        ActivityPhase.Pruning => Verbs.Pruning,
+        ActivityPhase.Restoring => Verbs.Restoring,
+        _ => Verbs.Unknown,
+    };
+
+    public void Progress(OperationProgress progress, string? name)
+    {
+        var phase = Phase(progress.Phase);
         try
         {
             if (json)
             {
-                var item = new ProgressEvent(Verbs.Progress, phase, progress.Percent);
+                var item = new ProgressEvent(Verbs.Progress, phase, progress.Percent, name);
                 terminal.Output.WriteLine(JsonSerializer.Serialize(item, CliJsonContext.Default.ProgressEvent));
                 terminal.Output.Flush();
             }
             else
             {
-                terminal.Error.WriteLine(progress.Percent is { } percent ? Format(Text.CliProgressPercent, phase, percent) : phase);
+                var line = progress.Percent is { } percent ? Format(Text.CliProgressPercent, phase, percent) : phase;
+                terminal.Error.WriteLine(name is null ? line : Format(Text.CliRunNamed, name, line));
             }
         }
         catch (IOException)

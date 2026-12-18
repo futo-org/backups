@@ -37,7 +37,7 @@ internal sealed record CommandLine(string? Verb, IReadOnlyDictionary<string, Lis
             {
                 case Verbs.Backup or Verbs.Wait or Verbs.DeviceName or Verbs.ServerOption or Verbs.ImportKey or Verbs.SaveKey
                     or Verbs.Name or Verbs.Folder or Verbs.Exclude or Verbs.ScheduleOption or Verbs.Retention
-                    or Verbs.Target or Verbs.PathOption or Verbs.Limit or Verbs.QuietHours or Verbs.Runs:
+                    or Verbs.Target or Verbs.PathOption or Verbs.Limit or Verbs.QuietHours or Verbs.Runs or Verbs.Existing:
                     if (string.IsNullOrWhiteSpace(token.Value))
                     {
                         error ??= Format(Text.CliMissingFlagValue, token.Name);
@@ -47,7 +47,7 @@ internal sealed record CommandLine(string? Verb, IReadOnlyDictionary<string, Lis
                     if (name == Verbs.Wait && !IsWait(token.Value)) error ??= Format(Text.CliInvalidWait, name);
                     break;
                 case Verbs.Help or Verbs.VersionFlag or Verbs.Json or Verbs.NonInteractive or Verbs.Yes or Verbs.Check
-                    or Verbs.AcceptTelemetry or Verbs.NoDefaults or Verbs.Share or Verbs.IncludePaths:
+                    or Verbs.AcceptTelemetry or Verbs.NoDefaults or Verbs.Share or Verbs.IncludePaths or Verbs.All or Verbs.RunNow:
                     if (token.Value is not null)
                     {
                         if (name == Verbs.Json) flags.TryAdd(name, []);
@@ -82,7 +82,9 @@ internal sealed record CommandLine(string? Verb, IReadOnlyDictionary<string, Lis
         foreach (var (flag, values) in flags)
         {
             if ((Verbs.IsOperationOption(flag) && !operation) ||
-                (Verbs.IsSetupOption(flag) && verb != Verbs.Setup) ||
+                (Verbs.IsSetupOption(flag) && verb != Verbs.Setup &&
+                    !(verb == Verbs.BackupField && arguments is [Verbs.Add, _] &&
+                        flag is Verbs.Folder or Verbs.Exclude or Verbs.NoDefaults or Verbs.ScheduleOption or Verbs.Retention)) ||
                 (Verbs.IsLoginOption(flag) && verb is not (Verbs.Setup or Verbs.Login)) ||
                 (flag == Verbs.Backup && verb is Verbs.Setup or Verbs.Login or Verbs.Logout))
             {

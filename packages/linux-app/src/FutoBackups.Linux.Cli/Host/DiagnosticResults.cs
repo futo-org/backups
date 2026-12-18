@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 
+using FutoBackups.Linux.Cli.Output;
 using FutoBackups.Linux.Cli.Syntax;
 
 namespace FutoBackups.Linux.Cli.Host;
@@ -30,7 +31,8 @@ internal sealed record StatusResult(
     [property: JsonPropertyName(Verbs.SetUp)] bool SetUp,
     [property: JsonPropertyName(Verbs.Service)] ServiceState Service,
     [property: JsonPropertyName(Verbs.Helper)] HelperStatus Helper,
-    [property: JsonPropertyName(Verbs.Hint)] string? Hint);
+    [property: JsonPropertyName(Verbs.Hint)] string? Hint,
+    [property: JsonPropertyName(Verbs.Backups)] BackupStatusView[]? Backups = null);
 
 internal sealed record CheckResult(
     [property: JsonPropertyName(Verbs.Id)] string Id,

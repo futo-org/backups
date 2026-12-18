@@ -1,7 +1,10 @@
 using System.Net;
 using System.Text.Json;
 
+using FutoBackups.Core.Api;
 using FutoBackups.Core.State;
+using FutoBackups.Core.Tests;
+using FutoBackups.Core.Tests.Models;
 using FutoBackups.Linux.Cli.Commands;
 using FutoBackups.Linux.Cli.Host;
 using FutoBackups.Linux.Cli.Output;
@@ -17,6 +20,7 @@ namespace FutoBackups.Linux.Cli.Tests;
 public sealed class DiagnosticsTests : IAsyncLifetime
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("futo-cli-tests-");
+    private readonly List<RemoteRepository> repositories = [];
     private PrivateBus? bus;
     private DBusConnection? client;
     private DBusConnection? server;
@@ -122,6 +126,7 @@ public sealed class DiagnosticsTests : IAsyncLifetime
     public async Task StatusCheckRequiresTheUnitToBeActive(string state, int processCode, int expected)
     {
         SetUp();
+        SetUpBackup("system", AppWorld.RepositoryId);
         service = new ProcessResult(processCode, state);
 
         Assert.Equal(expected, (await RunAsync("status", "--check")).Code);
@@ -344,11 +349,104 @@ public sealed class DiagnosticsTests : IAsyncLifetime
         var settings = MachineSettings.From(new AppConfig
         {
             Host = "server",
-            AccountId = "account",
+            AccountId = "user-1",
             TelemetryConsentedAt = DateTimeOffset.UnixEpoch,
             RecoveryKeyConfirmedAt = DateTimeOffset.UnixEpoch,
         });
         File.WriteAllText(profile.MachineFile, JsonSerializer.Serialize(settings, MachineJson.Default.MachineSettings));
+    }
+
+    private void SetUpBackup(string name, string id, RunRecord? lastRun = null, bool paused = false)
+    {
+        PrivateStorage.EnsureDirectory(profile.BackupsDirectory);
+        PrivateStorage.EnsureDirectory(profile.BackupDirectory(name));
+        var config = MachineSettings.Load(profile).Overlay(new AppConfig
+        {
+            Folders = [root.FullName],
+            OnboardingCompletedAt = DateTimeOffset.UtcNow,
+            RepositoryId = id,
+            Schedule = Schedule.Hourly,
+            SchedulePaused = paused,
+            LastRun = lastRun,
+            KeepAwake = false,
+        });
+        profile.Store(name).Save(config);
+        repositories.Add(new RemoteRepository(id, name, false, "connection-1", "linux"));
+        var secrets = profile.OpenSecrets();
+        secrets.Set(SecretKey.AccessToken, "test-session");
+        secrets.Set(SecretKey.MasterKey, EngineFixture.MasterKey);
+    }
+
+    [Fact]
+    public async Task OneShotStatusReportsUnmetConditionsWithoutStartingOrReschedulingTheBackup()
+    {
+        SetUp();
+        var now = DateTimeOffset.UtcNow;
+        var last = new RunRecord { StartedAt = now.AddHours(-3), FinishedAt = now.AddHours(-2), Status = BackupStatus.Complete };
+        SetUpBackup("system", AppWorld.RepositoryId, last);
+        var store = profile.Store("system");
+        var config = ProfileState.Load(profile).Select("system").Config with { Conditions = new BackupConditions { Ethernet = true } };
+        store.Save(config);
+        var report = await RunAsync("status", "--json");
+        Assert.Equal(ExitCode.Done, report.Code);
+        using var document = JsonDocument.Parse(report.Output);
+        var backup = document.RootElement.GetProperty("result").GetProperty("backups")[0];
+        Assert.Equal("ethernet", backup.GetProperty("waitingFor")[0].GetString());
+        Assert.Contains("ethernet", (await RunAsync("status")).Output, StringComparison.Ordinal);
+        var unchanged = ProfileState.Load(profile).Select("system").Config;
+        Assert.Equal(last, unchanged.LastRun);
+        Assert.Null(unchanged.WaitingForConditionsSince);
+    }
+
+    [Fact]
+    public async Task MonitoringChecksOnlyTheSelectedBackupAndNeverStartsADueBackup()
+    {
+        SetUp();
+        var now = DateTimeOffset.UtcNow;
+        var complete = new RunRecord { StartedAt = now.AddHours(-2), FinishedAt = now.AddMinutes(-100), Status = BackupStatus.Complete };
+        SetUpBackup("alpha", "repo-a", complete, paused: true);
+        SetUpBackup("system", "repo-b", complete);
+        var all = await RunAsync("status", "--json", "--check");
+        Assert.Equal(ExitCode.Failed, all.Code);
+        using var document = JsonDocument.Parse(all.Output);
+        var backups = document.RootElement.GetProperty("result").GetProperty("backups");
+        Assert.Equal(2, backups.GetArrayLength());
+        Assert.Equal("alpha", backups[0].GetProperty("name").GetString());
+        Assert.True(backups[0].GetProperty("paused").GetBoolean());
+        Assert.False(backups[0].GetProperty("overdue").GetBoolean());
+        Assert.False(backups[0].TryGetProperty("nextRun", out _));
+        Assert.True(backups[1].GetProperty("overdue").GetBoolean());
+        Assert.Equal("complete", backups[1].GetProperty("lastRun").GetProperty("status").GetString());
+        Assert.Equal(ExitCode.Done, (await RunAsync("status", "--check", "-b", "alpha")).Code);
+        Assert.Equal(ExitCode.NotFound, (await RunAsync("status", "-b", "missing")).Code);
+        var human = await RunAsync("status");
+        Assert.Equal(ExitCode.Done, human.Code);
+        Assert.Contains("Backup overdue since", human.Output, StringComparison.Ordinal);
+        Assert.Equal(complete, ProfileState.Load(profile).Select("system").Config.LastRun);
+    }
+
+    [Theory]
+    [InlineData(BackupStatus.Failed, ExitCode.Failed)]
+    [InlineData(BackupStatus.Incomplete, ExitCode.Failed)]
+    [InlineData(BackupStatus.Warn, ExitCode.Done)]
+    [InlineData(BackupStatus.Complete, ExitCode.Done)]
+    public async Task MonitoringDistinguishesBackupFailuresFromWarnings(BackupStatus status, int expected)
+    {
+        SetUp();
+        var now = DateTimeOffset.UtcNow;
+        SetUpBackup("system", AppWorld.RepositoryId, new RunRecord
+        {
+            StartedAt = now.AddMinutes(-5),
+            FinishedAt = now,
+            Status = status,
+            Message = "test-session",
+        });
+        var run = await RunAsync("status", "--check", "--json");
+        Assert.Equal(expected, run.Code);
+        Assert.DoesNotContain("test-session", run.Output + run.Error, StringComparison.Ordinal);
+        Assert.Equal(ExitCode.Done, (await RunAsync("status")).Code);
+        profile.OpenSecrets().Delete(SecretKey.AccessToken);
+        Assert.Equal(ExitCode.Failed, (await RunAsync("status", "--check")).Code);
     }
 
     private async Task ServeHelperAsync(string version, uint? protocol = 3)
@@ -362,7 +460,11 @@ public sealed class DiagnosticsTests : IAsyncLifetime
         using var terminal = new TerminalCapture();
         using var http = new HttpClient(new FakeDiscoveryHandler(httpStatus, discoveryDocument));
         var diagnostics = new MachineDiagnostics(profile, LaunchAsync, () => new SnapshotHelper(client!), new Discovery(http, retryDelays: []));
-        var host = new AccountHost(profile, "device", false, new Random(1), TimeProvider.System, (_, _, _) => throw new InvalidOperationException());
+        var host = new AccountHost(profile, "device", false, new Random(1), TimeProvider.System,
+            (_, _, secrets) => new InstanceServices(new FakeEngine(), new FakeAccount(secrets)
+            {
+                Repositories = () => Task.FromResult<IReadOnlyList<RemoteRepository>>(repositories),
+            }));
         var app = new CliApp(terminal, () => 0, "1.2.3", diagnostics, host);
         var code = await app.RunAsync(args);
         return (code, terminal.Output.ToString()!, terminal.Error.ToString()!);
