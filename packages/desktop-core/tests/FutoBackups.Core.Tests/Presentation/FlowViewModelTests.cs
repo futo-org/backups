@@ -57,8 +57,9 @@ public sealed class FlowViewModelTests : IDisposable
         return await posted.ReadAsync(deadline.Token);
     }
 
-    private static async Task ApplyPostedCallbackAsync(ChannelReader<Action> posted)
+    private static async Task ApplyFolderSizeAsync(FlowViewModel flow, ChannelReader<Action> posted)
     {
+        await flow.PendingBundle.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         var apply = await ReadPostedCallbackAsync(posted);
         apply();
     }
@@ -76,11 +77,43 @@ public sealed class FlowViewModelTests : IDisposable
 
         var posted = world.Platform.CapturePosts();
         using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Current), pickers, dialogs, files, files, updater, shell);
-        await ApplyPostedCallbackAsync(posted);
+        await ApplyFolderSizeAsync(flow, posted);
 
         var chosen = Assert.Single(flow.ChosenFolders);
         Assert.True(flow.IsFoldersStep);
         Assert.Equal((nameof(StandardFolder.Documents), documents, new FolderSize.Bytes(10).Text), (chosen.Name, chosen.Path, chosen.SizeText));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnboardingContinuesToReadyOnlyWhenFoldersAreConfirmed(bool confirmed)
+    {
+        var documents = Directory.CreateDirectory(Path.Combine(home, nameof(StandardFolder.Documents))).FullName;
+        var world = new AppWorld();
+        world.Platform.Desktop = DesktopPlatform.Current;
+        using var model = world.Model();
+        model.UpdateConfig(config => config with { Folders = [], OnboardingCompletedAt = null });
+        await model.StartAsync();
+
+        var posted = world.Platform.CapturePosts();
+        var confirmation = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Current), pickers, dialogs, files, files, updater, shell,
+            confirmFolders: folders =>
+            {
+                Assert.Equal([documents], folders);
+                return confirmation.Task;
+            });
+        await ApplyFolderSizeAsync(flow, posted);
+
+        var continuing = flow.FoldersContinueCommand.ExecuteAsync(null);
+        Assert.True(flow.IsFoldersStep);
+        Assert.False(continuing.IsCompleted);
+        confirmation.SetResult(confirmed);
+        await continuing;
+
+        Assert.Equal(confirmed, flow.IsReadyStep);
+        Assert.Equal(!confirmed, flow.IsFoldersStep);
     }
 
     [Fact]
@@ -99,7 +132,7 @@ public sealed class FlowViewModelTests : IDisposable
 
         var posted = world.Platform.CapturePosts();
         using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Current), pickers, dialogs, files, files, updater, shell, mounts);
-        await ApplyPostedCallbackAsync(posted);
+        await ApplyFolderSizeAsync(flow, posted);
 
         Assert.Equal(new FolderSize.Bytes(10).Text, Assert.Single(flow.ChosenFolders).SizeText);
         Assert.Equal([documents], Assert.Single(mounts.Asked));
@@ -120,7 +153,7 @@ public sealed class FlowViewModelTests : IDisposable
 
         var posted = world.Platform.CapturePosts();
         using var flow = new FlowViewModel(model, new FakeKnownFolders(home, PathStyle.Current), pickers, dialogs, files, files, updater, shell);
-        await ApplyPostedCallbackAsync(posted);
+        await ApplyFolderSizeAsync(flow, posted);
 
         var chosen = Assert.Single(flow.ChosenFolders);
         Assert.Equal((target, new FolderSize.Bytes(10).Text), (chosen.Path, chosen.SizeText));

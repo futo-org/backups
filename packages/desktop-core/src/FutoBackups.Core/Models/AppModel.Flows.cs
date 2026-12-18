@@ -979,6 +979,11 @@ public sealed partial class AppModel
 
             finalRun = record;
             if (generation != sessionGeneration) return;
+            if (record.DiskSnapshotsWorked is not null || Config.DiskSnapshotsWorked is not null)
+            {
+                UpdateConfig(config => config with { DiskSnapshotsWorked = DiskSnapshotPlan.KeepInScope(record.DiskSnapshotsWorked, config.Folders, config.Excludes, Style) });
+            }
+
             if (shutDownInterrupted && record.Status is BackupStatus.Incomplete)
             {
                 await FinishLogAsync(record);
@@ -1000,7 +1005,13 @@ public sealed partial class AppModel
             }
 
             await FinishLogAsync(record);
-            UpdateConfig(config => config with { LastRun = record, ActiveRunStartedAt = null, Runs = RunHistory.Adding(config.Runs, BackupEntry(record, supportLog)) });
+            UpdateConfig(config => config with
+            {
+                LastRun = record,
+                LastDiskSnapshotFallback = record.Status is BackupStatus.Complete or BackupStatus.Warn ? record.DiskSnapshotFallback : config.LastDiskSnapshotFallback,
+                ActiveRunStartedAt = null,
+                Runs = RunHistory.Adding(config.Runs, BackupEntry(record, supportLog)),
+            });
             if (record.Status is BackupStatus.Failed)
             {
                 if (BackupFailureReasons.FromMessage(record.Message) == BackupFailureReason.SignedOut)
@@ -1093,7 +1104,7 @@ public sealed partial class AppModel
 
     private static string AttemptLine(int attempt, RunRecord record, BackupRetry? retry)
     {
-        var reason = record.Message is { } message ? $" ({message})" : "";
+        var reason = (record.Message ?? record.DiskSnapshotFallback?.Reason) is { } message ? $" ({message})" : "";
         return retry is null
             ? $"attempt {attempt} {record.Status.ToString().ToLowerInvariant()}{reason}, not trying again"
             : $"attempt {attempt} failed before restic read any data{reason}, trying again at {retry.At.ToString("O", CultureInfo.InvariantCulture)}";

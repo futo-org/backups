@@ -1,6 +1,7 @@
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Binding;
+using FutoBackups.Linux.Platform;
 using FutoBackups.Linux.Widgets;
 using FutoBackups.Presentation.ViewModels;
 
@@ -55,6 +56,7 @@ public sealed class OverviewPage : IPage
         column.Append(MissingOnService());
         column.Append(MissingKey());
         column.Append(StatusCard());
+        column.Append(DiskSnapshotsNotice());
         column.Append(SpeedCard());
         column.Append(Tiles());
         column.Append(Schedule());
@@ -102,9 +104,7 @@ public sealed class OverviewPage : IPage
 
     public bool Compact { get; set; }
 
-    public void Shown()
-    {
-    }
+    public void Shown() => services.Snapshots.RefreshNotice();
 
     public void Hidden()
     {
@@ -703,6 +703,19 @@ public sealed class OverviewPage : IPage
         chip.Append(icon);
         chip.Append(name);
         return chip;
+    }
+
+    private Gtk.ListBox DiskSnapshotsNotice()
+    {
+        var row = Rows.Action(Text.DiskSnapshotsUnavailable, Text.DiskSnapshotsNoticeBody);
+        row.AddPrefix(Decoration(LinuxIcons.Warning, "warning"));
+        var acknowledge = Gtk.Button.NewWithLabel(Text.DiskSnapshotsNoticeAcknowledge);
+        acknowledge.SetValign(Gtk.Align.Center);
+        bindings.Clicked(acknowledge, services.Snapshots.AcknowledgeNotice);
+        row.AddSuffix(acknowledge);
+        var list = Notice(row);
+        bindings.Visible(list, services.Snapshots, nameof(DiskSnapshotStatus.ShowsNotice), () => services.Snapshots.ShowsNotice);
+        return list;
     }
 
     private Gtk.ListBox FailureNotificationPrompt()

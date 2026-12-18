@@ -2,7 +2,9 @@ using System.Globalization;
 
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
+using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
+using FutoBackups.Linux.Dialogs;
 using FutoBackups.Linux.Platform;
 using FutoBackups.Linux.Platform.Helper;
 using FutoBackups.Linux.Platform.Mounts;
@@ -219,7 +221,7 @@ public sealed class DiskSnapshotStatusTests : IAsyncLifetime
     public async Task MoreFoldersThanASnapshotBackupTakesStillListNetworkMountsButReadTheMountsOnlyASnapshotHides()
     {
         List<string> folders = [Documents, .. Enumerable.Range(0, MostFolders).Select(index => $"{Home}/Folder{index}")];
-        var scratch = new DiskSnapshotUnit(Documents + "/scratch", "tmpfs", DiskSnapshotSource.Skipped, DiskSnapshotStatus.NoSnapshots);
+        var scratch = new DiskSnapshotUnit(Documents + "/scratch", "tmpfs", DiskSnapshotSource.Skipped, DiskSnapshotReasons.NoSnapshots);
         var model = await ModelAsync(folders);
         using var status = Status(model, new FakeSnapshots(asked => [.. asked.Select(folder => new DiskSnapshotProbe(new(folder, "btrfs", DiskSnapshotSource.Snapshot), folder == Documents ? [scratch, Nas] : []))]), new FakeMounts([]));
 
@@ -276,6 +278,271 @@ public sealed class DiskSnapshotStatusTests : IAsyncLifetime
         Assert.True(status.CanToggle);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(DiskSnapshotFailures.HelperMissing)]
+    [InlineData(DiskSnapshotFailures.Unsupported)]
+    public async Task UnavailableSnapshotsAreOfferedOnceAndSettingsContinuesToShowWhy(string? failure)
+    {
+        var model = await ModelAsync([Documents]);
+        var snapshots = new FakeSnapshots(folders => failure is null ? Live(folders) : throw new DiskSnapshotsUnavailableException(failure, "helper unavailable"));
+        using var status = new DiskSnapshotStatus(model, snapshots, new FakeMounts([]), (_, _) => Task.CompletedTask, clock: new FixedClock());
+
+        Assert.False(status.ShowsNotice);
+        Assert.True(await status.CheckOnboardingNoticeAsync([Videos]));
+        Assert.Equal([Videos], Assert.Single(snapshots.Asked));
+        Assert.Equal([Documents], model.Config.Folders);
+        Assert.Null(model.Config.DiskSnapshotsNoticeAcknowledgedAt);
+
+        status.RefreshNotice();
+        await status.Pending;
+        Assert.True(status.ShowsNotice);
+        Assert.True(status.ShowsHelperProblem);
+        Assert.NotEmpty(status.HelperProblem);
+        if (failure is null)
+        {
+            Assert.Equal(Text.DiskSnapshotsUnavailable, status.HelperProblem);
+            Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotLive, "ext4"), Assert.Single(status.Groups).Status);
+        }
+
+        status.AcknowledgeNotice();
+        await model.FlushConfigAsync();
+
+        Assert.False(status.ShowsNotice);
+        Assert.False(await status.CheckOnboardingNoticeAsync([Videos]));
+        var store = new ConfigStore(Path.Combine(MockServices.Folder, "config.json"));
+        Assert.Equal(DateTimeOffset.UnixEpoch, store.Load("test", Home, model.Desktop).DiskSnapshotsNoticeAcknowledgedAt);
+
+        model.UpdateConfig(config => config with { Folders = [Pictures] });
+        await status.Pending;
+
+        Assert.False(status.ShowsNotice);
+        Assert.True(status.ShowsHelperProblem);
+    }
+
+    [Fact]
+    public async Task AHiddenWindowDoesNotPresentTheOnboardingNotice()
+    {
+        var model = await ModelAsync([Documents]);
+        var snapshots = new FakeSnapshots(Live);
+        using var status = Status(model, snapshots, new FakeMounts([]));
+        var host = new WindowHost();
+        var presentations = 0;
+        var dialogs = new LinuxDialogs(host, (_, _, _, _, _) =>
+        {
+            presentations++;
+            return Task.FromResult(Alerts.Confirm);
+        });
+
+        Assert.False(await AppServices.ConfirmSnapshotFoldersAsync([Videos], status, host, dialogs));
+        Assert.Equal([Videos], Assert.Single(snapshots.Asked));
+        Assert.Equal(0, presentations);
+        Assert.Null(model.Config.DiskSnapshotsNoticeAcknowledgedAt);
+    }
+
+    [Fact]
+    public async Task AFolderProbeThatTimesOutOffersTheOnboardingNoticeOnce()
+    {
+        var model = await ModelAsync([Documents]);
+        var snapshots = new StuckOpeningFolders();
+        using var status = new DiskSnapshotStatus(model, snapshots, new FakeMounts([]), (_, _) => Task.CompletedTask, TimeSpan.FromMilliseconds(50));
+
+        Assert.True(await status.CheckOnboardingNoticeAsync([Videos]).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.Equal([Videos], Assert.Single(snapshots.Asked));
+        status.AcknowledgeNotice();
+        Assert.False(await status.CheckOnboardingNoticeAsync([Videos]));
+        Assert.Single(snapshots.Asked);
+    }
+
+    [Fact]
+    public async Task AnUnreachableMountCannotHoldUpTheOnboardingNotice()
+    {
+        var model = await ModelAsync([Documents]);
+        var snapshots = new FakeSnapshots(Btrfs);
+        var mounts = new StuckMounts();
+        using var status = new DiskSnapshotStatus(model, snapshots, mounts, (_, _) => Task.CompletedTask, TimeSpan.FromSeconds(1));
+
+        var notice = status.CheckOnboardingNoticeAsync([Videos]);
+        var timeout = TimeSpan.FromSeconds(10);
+        var cancellation = TestContext.Current.CancellationToken;
+        var mountCancellation = await mounts.Entered.Task.WaitAsync(timeout, cancellation);
+        Assert.True(await notice.WaitAsync(timeout, cancellation));
+        Assert.True(mountCancellation.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task AFolderChangeOnlyOffersTheNoticeWhenNoSnapshotUnitWillBeRead()
+    {
+        var model = await ModelAsync([Documents]);
+        var nested = new DiskSnapshotUnit(Documents + "/pool", "btrfs", DiskSnapshotSource.Snapshot);
+        var snapshots = new FakeSnapshots(folders => [.. Live(folders).Select(probe => probe.Folder.Path == Documents ? probe with { Nested = [nested] } : probe)]);
+        using var status = Status(model, snapshots, new FakeMounts([]));
+
+        Assert.False(await status.CheckOnboardingNoticeAsync([]));
+        Assert.False(await status.CheckOnboardingNoticeAsync([Documents]));
+        status.RefreshNotice();
+        await status.Pending;
+        Assert.False(status.ShowsNotice);
+        Assert.False(status.ShowsHelperProblem);
+
+        model.UpdateConfig(config => config with { Folders = [Videos] });
+        await status.Pending;
+        Assert.True(status.ShowsNotice);
+
+        model.SetDiskSnapshots(false);
+        await status.Pending;
+        Assert.False(status.ShowsNotice);
+        Assert.False(await status.CheckOnboardingNoticeAsync([Videos]));
+        Assert.Null(model.Config.DiskSnapshotsNoticeAcknowledgedAt);
+    }
+
+    [Fact]
+    public async Task ABackupThatWasDeniedSnapshotsShowsItsReasonForThoseFolders()
+    {
+        var model = await ModelAsync([Documents, Pictures]);
+        using var status = Status(model, new FakeSnapshots(Btrfs), new FakeMounts([]));
+        var reason = DiskSnapshotFailures.ReadLiveText(DiskSnapshotFailures.NotAllowed, "denied");
+        status.RefreshNotice();
+        await status.Pending;
+        Assert.False(status.ShowsNotice);
+
+        model.UpdateConfig(config => config with
+        {
+            LastDiskSnapshotFallback = new DiskSnapshotFallback(reason, config.Folders, config.Excludes),
+        });
+        await status.Pending;
+
+        Assert.True(status.ShowsNotice);
+        Assert.True(status.ShowsHelperProblem);
+        Assert.Contains(reason, status.HelperProblem, StringComparison.Ordinal);
+
+        model.UpdateConfig(config => config with { Folders = [Pictures, Documents] });
+        await status.Pending;
+
+        Assert.True(status.ShowsNotice);
+        Assert.True(status.ShowsHelperProblem);
+        Assert.Contains(reason, status.HelperProblem, StringComparison.Ordinal);
+
+        model.UpdateConfig(config => config with { Folders = [Pictures] });
+        await status.Pending;
+
+        Assert.False(status.ShowsNotice);
+        Assert.False(status.ShowsHelperProblem);
+    }
+
+    [Theory]
+    [InlineData(BackupStatus.Complete)]
+    [InlineData(BackupStatus.Warn)]
+    public async Task AConclusiveSnapshotBackupClearsAnUnavailableNoticeFromAProbe(BackupStatus result)
+    {
+        var model = await ModelAsync([Documents]);
+        var snapshotsWork = false;
+        var snapshots = new FakeSnapshots(folders => snapshotsWork ? Btrfs(folders) : Live(folders));
+        using var status = Status(model, snapshots, new FakeMounts([]));
+        status.RefreshNotice();
+        await status.Pending;
+        Assert.True(status.ShowsNotice);
+        Assert.True(status.ShowsHelperProblem);
+        Assert.Null(model.Config.LastDiskSnapshotFallback);
+
+        snapshotsWork = true;
+        model.UpdateConfig(config => config with { LastRun = new RunRecord { Status = result, SnapshotId = "abc123" } });
+        await status.Pending;
+
+        Assert.False(status.ShowsNotice);
+        Assert.False(status.ShowsHelperProblem);
+        Assert.Empty(status.HelperProblem);
+        Assert.Null(model.Config.LastDiskSnapshotFallback);
+    }
+
+    [Fact]
+    public async Task ACompleteSnapshotBackupKeepsTheNoticeHiddenWhenAFollowUpProbeWouldTimeOut()
+    {
+        var model = await ModelAsync([Documents]);
+        var snapshots = new StuckOpeningFolders { Stuck = false };
+        using var status = new DiskSnapshotStatus(model, snapshots, new FakeMounts([]), (_, _) => Task.CompletedTask, TimeSpan.FromMilliseconds(50));
+        var timeout = TimeSpan.FromSeconds(10);
+        var cancellation = TestContext.Current.CancellationToken;
+        status.RefreshNotice();
+        await status.Pending.WaitAsync(timeout, cancellation);
+        Assert.False(status.ShowsNotice);
+        Assert.False(status.ShowsHelperProblem);
+
+        snapshots.Stuck = true;
+        model.UpdateConfig(config => config with { LastRun = new RunRecord { Status = BackupStatus.Complete, SnapshotId = "abc123" } });
+        await status.Pending.WaitAsync(timeout, cancellation);
+
+        Assert.False(status.ShowsNotice);
+        Assert.False(status.ShowsHelperProblem);
+        Assert.Equal([Documents], Assert.Single(snapshots.Asked));
+    }
+
+    [Fact]
+    public async Task ClearingARunFallbackKeepsTheNoticeHiddenWhenAFollowUpProbeWouldTimeOut()
+    {
+        var model = await ModelAsync([Documents]);
+        var snapshots = new StuckOpeningFolders { Stuck = false };
+        using var status = new DiskSnapshotStatus(model, snapshots, new FakeMounts([]), (_, _) => Task.CompletedTask, TimeSpan.FromMilliseconds(50));
+        var timeout = TimeSpan.FromSeconds(10);
+        var cancellation = TestContext.Current.CancellationToken;
+        var reason = DiskSnapshotFailures.ReadLiveText(DiskSnapshotFailures.NotAllowed, "denied");
+        model.UpdateConfig(config => config with
+        {
+            LastDiskSnapshotFallback = new DiskSnapshotFallback(reason, config.Folders, config.Excludes),
+        });
+        await status.Pending.WaitAsync(timeout, cancellation);
+        Assert.Equal(SnapshotHelperState.Ready, status.Helper);
+        Assert.True(status.ShowsNotice);
+        Assert.True(status.ShowsHelperProblem);
+
+        snapshots.Stuck = true;
+        model.UpdateConfig(config => config with
+        {
+            LastRun = new RunRecord { Status = BackupStatus.Complete, SnapshotId = "abc123" },
+            LastDiskSnapshotFallback = null,
+        });
+        await status.Pending.WaitAsync(timeout, cancellation);
+
+        Assert.False(status.ShowsNotice);
+        Assert.False(status.ShowsHelperProblem);
+        Assert.Equal([Documents], Assert.Single(snapshots.Asked));
+    }
+
+    [Fact]
+    public async Task InconclusiveRunsKeepTheNoticeAndSettingsWarningUntilSnapshotsWork()
+    {
+        var model = await ModelAsync([Documents, Pictures]);
+        var snapshots = new FakeSnapshots(Btrfs);
+        using var status = Status(model, snapshots, new FakeMounts([]));
+        var reason = DiskSnapshotFailures.ReadLiveText(DiskSnapshotFailures.NotAllowed, "denied");
+        var fallback = new DiskSnapshotFallback(reason, model.Config.Folders, model.Config.Excludes);
+        model.UpdateConfig(config => config with
+        {
+            LastRun = new RunRecord { Status = BackupStatus.Complete, DiskSnapshotFallback = fallback },
+            LastDiskSnapshotFallback = fallback,
+        });
+        await status.Pending;
+        Assert.Equal(SnapshotHelperState.Ready, status.Helper);
+
+        foreach (var result in new[] { BackupStatus.Failed, BackupStatus.Cancelled, BackupStatus.Incomplete })
+        {
+            var pending = status.Pending;
+            model.UpdateConfig(config => config with { LastRun = new RunRecord { Status = result } });
+
+            Assert.Same(pending, status.Pending);
+            Assert.True(status.ShowsNotice);
+            Assert.True(status.ShowsHelperProblem);
+            Assert.Contains(reason, status.HelperProblem, StringComparison.Ordinal);
+            Assert.Null(model.Config.DiskSnapshotsNoticeAcknowledgedAt);
+        }
+
+        model.UpdateConfig(config => config with { LastRun = new RunRecord { Status = BackupStatus.Complete }, LastDiskSnapshotFallback = null });
+        await status.Pending;
+        Assert.False(status.ShowsNotice);
+        Assert.False(status.ShowsHelperProblem);
+        Assert.Empty(status.HelperProblem);
+    }
+
     [Fact]
     public async Task AHelperThatFailsToProbeShowsWhy()
     {
@@ -330,6 +597,36 @@ public sealed class DiskSnapshotStatusTests : IAsyncLifetime
         var skipped = Assert.Single(status.Groups);
         Assert.Equal(SnapshotLineKind.Skipped, skipped.Kind);
         Assert.Equal([Nas.Path], skipped.Folders);
+    }
+
+    [Fact]
+    public async Task ARunThatClearsTheFallbackWithTheSettingOffRechecksAHelperThatWasMissing()
+    {
+        var model = await ModelAsync([Documents]);
+        var missing = true;
+        var snapshots = new FakeSnapshots(folders => Volatile.Read(ref missing) ? throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.HelperMissing, "no") : Btrfs(folders));
+        using var status = Status(model, snapshots, new FakeMounts([]));
+        model.UpdateConfig(config => config with
+        {
+            LastRun = new RunRecord { Status = BackupStatus.Complete, SnapshotId = "a" },
+            LastDiskSnapshotFallback = new DiskSnapshotFallback(DiskSnapshotFailures.ReadLiveText(DiskSnapshotFailures.HelperMissing, "no")),
+        });
+        await status.Pending;
+        model.SetDiskSnapshots(false);
+        await status.Pending;
+        Volatile.Write(ref missing, false);
+
+        model.UpdateConfig(config => config with
+        {
+            LastRun = new RunRecord { Status = BackupStatus.Complete, SnapshotId = "b" },
+            LastDiskSnapshotFallback = null,
+        });
+        await status.Pending;
+
+        Assert.Equal(SnapshotHelperState.Ready, status.Helper);
+        Assert.True(status.CanToggle);
+        Assert.False(status.ShowsHelperProblem);
+        Assert.False(status.ShowsNotice);
     }
 
     [Fact]
@@ -397,7 +694,61 @@ public sealed class DiskSnapshotStatusTests : IAsyncLifetime
         Assert.Equal([[Documents, Pictures], []], snapshots.Asked);
         Assert.Equal(SnapshotHelperState.Ready, status.Helper);
         Assert.True(status.CanToggle);
+        Assert.Equal(enabled, status.ShowsNotice);
+        Assert.Equal(enabled, status.ShowsHelperProblem);
+        Assert.Equal(enabled ? Text.DiskSnapshotsUnavailable : string.Empty, status.HelperProblem);
         Assert.Equal([new SnapshotLine(SnapshotLineKind.Skipped, string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotSkipped, "~/Documents/nas"))], status.LinesFor(Documents));
+    }
+
+    [Fact]
+    public async Task ReopeningOverviewSupersedesAnInFlightProbe()
+    {
+        var model = await ModelAsync([Documents]);
+        var snapshots = new HeldFirstProbe(Btrfs, Live);
+        using var status = Status(model, snapshots, new FakeMounts([]));
+        var cancellation = TestContext.Current.CancellationToken;
+        var timeout = TimeSpan.FromSeconds(10);
+        status.Refresh();
+        var first = status.Pending;
+        await snapshots.Entered.Task.WaitAsync(timeout, cancellation);
+
+        status.RefreshNotice();
+        Assert.NotSame(first, status.Pending);
+        await status.Pending.WaitAsync(timeout, cancellation);
+        Assert.True(status.ShowsNotice);
+        Assert.True(status.ShowsHelperProblem);
+        var revision = status.Revision;
+
+        snapshots.Release.SetResult();
+        await first.WaitAsync(timeout, cancellation);
+
+        Assert.Equal(revision, status.Revision);
+        Assert.True(status.ShowsNotice);
+        Assert.True(status.ShowsHelperProblem);
+        Assert.Equal(SnapshotLineKind.Live, Assert.Single(status.Groups).Kind);
+    }
+
+    [Fact]
+    public async Task ACompleteSnapshotBackupSupersedesAnInFlightUnavailableProbe()
+    {
+        var model = await ModelAsync([Documents]);
+        var snapshots = new HeldFirstProbe(Live, Btrfs);
+        using var status = Status(model, snapshots, new FakeMounts([]));
+        var cancellation = TestContext.Current.CancellationToken;
+        var timeout = TimeSpan.FromSeconds(10);
+        status.Refresh();
+        var first = status.Pending;
+        await snapshots.Entered.Task.WaitAsync(timeout, cancellation);
+
+        model.UpdateConfig(config => config with { LastRun = new RunRecord { Status = BackupStatus.Complete, SnapshotId = "abc123" } });
+        var followUp = status.Pending;
+        snapshots.Release.SetResult();
+        await Task.WhenAll(first, followUp).WaitAsync(timeout, cancellation);
+
+        Assert.False(status.ShowsNotice);
+        Assert.False(status.ShowsHelperProblem);
+        Assert.Equal(1, status.Revision);
+        Assert.Equal(SnapshotLineKind.Snapshot, Assert.Single(status.Groups).Kind);
     }
 
     [Fact]
@@ -549,6 +900,14 @@ public sealed class DiskSnapshotStatusTests : IAsyncLifetime
 
     private const int MostFolders = SnapshotHelper.MaxDirectoriesPerBackup - DiskSnapshotCapacity.Writable;
 
+    private static IReadOnlyList<DiskSnapshotProbe> Live(IReadOnlyList<string> folders) =>
+        [.. folders.Select(folder => new DiskSnapshotProbe(new(folder, "ext4", DiskSnapshotSource.Live, DiskSnapshotReasons.NoSnapshots), []))];
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch;
+    }
+
     private sealed class FakeSnapshots(Func<IReadOnlyList<string>, IReadOnlyList<DiskSnapshotProbe>> probe) : IDiskSnapshotBackups
     {
         public int MostDirectories => SnapshotHelper.MaxDirectoriesPerBackup;
@@ -568,8 +927,33 @@ public sealed class DiskSnapshotStatusTests : IAsyncLifetime
         public Task<DiskSnapshotRun> BackUpAsync(DiskSnapshotRequest request, CancellationToken cancellation) => throw new NotSupportedException();
     }
 
+    private sealed class HeldFirstProbe(
+        Func<IReadOnlyList<string>, IReadOnlyList<DiskSnapshotProbe>> first,
+        Func<IReadOnlyList<string>, IReadOnlyList<DiskSnapshotProbe>> subsequent) : IDiskSnapshotBackups
+    {
+        private int calls;
+
+        public int MostDirectories => SnapshotHelper.MaxDirectoriesPerBackup;
+
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<IReadOnlyList<DiskSnapshotProbe>> ProbeAsync(IReadOnlyList<string> folders, CancellationToken cancellation)
+        {
+            if (Interlocked.Increment(ref calls) != 1) return subsequent(folders);
+            Entered.SetResult();
+            await Release.Task.WaitAsync(cancellation);
+            return first(folders);
+        }
+
+        public Task<DiskSnapshotRun> BackUpAsync(DiskSnapshotRequest request, CancellationToken cancellation) => throw new NotSupportedException();
+    }
+
     private sealed class StuckOpeningFolders : IDiskSnapshotBackups
     {
+        public bool Stuck { get; set; } = true;
+
         public int MostDirectories => SnapshotHelper.MaxDirectoriesPerBackup;
 
         public List<IReadOnlyList<string>> Asked { get; } = [];
@@ -581,15 +965,26 @@ public sealed class DiskSnapshotStatusTests : IAsyncLifetime
                 Asked.Add(folders);
             }
 
-            if (folders.Count > 0)
+            if (Stuck && folders.Count > 0)
             {
                 await Task.Delay(Timeout.Infinite, cancellation);
             }
 
-            return [];
+            return Btrfs(folders);
         }
 
         public Task<DiskSnapshotRun> BackUpAsync(DiskSnapshotRequest request, CancellationToken cancellation) => throw new NotSupportedException();
+    }
+
+    private sealed class StuckMounts : ISkippedMounts
+    {
+        public TaskCompletionSource<CancellationToken> Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<IReadOnlyList<DiskSnapshotUnit>> FindAsync(IReadOnlyList<string> folders, CancellationToken cancellation)
+        {
+            Entered.SetResult(cancellation);
+            return new TaskCompletionSource<IReadOnlyList<DiskSnapshotUnit>>().Task;
+        }
     }
 
     private sealed class FakeMounts(IReadOnlyList<DiskSnapshotUnit> units) : ISkippedMounts

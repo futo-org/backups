@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.Input;
 
 using FutoBackups.Core.Engine;
 using FutoBackups.Core.Models;
+using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Dialogs;
 using FutoBackups.Linux.Platform;
 using FutoBackups.Linux.Platform.Keyring;
@@ -107,6 +108,23 @@ public sealed class AppServices
             field = value;
             HelperVersionChanged?.Invoke();
         }
+    }
+
+    public Task<bool> ConfirmSnapshotFoldersAsync(IReadOnlyList<string> folders) =>
+        ConfirmSnapshotFoldersAsync(folders, Snapshots, Host, Dialogs);
+
+    internal static async Task<bool> ConfirmSnapshotFoldersAsync(IReadOnlyList<string> folders, DiskSnapshotStatus snapshots, WindowHost host, LinuxDialogs dialogs)
+    {
+        if (!await snapshots.CheckOnboardingNoticeAsync(folders)) return true;
+        if (host.Visible is null) return false;
+
+        var answer = await dialogs.AlertAsync(
+            Text.DiskSnapshotsUnavailable, Text.DiskSnapshotsNoticeBody,
+            [new(Alerts.Confirm, Text.DiskSnapshotsNoticeAcknowledge, Adw.ResponseAppearance.Suggested)],
+            Alerts.Confirm, Alerts.Cancel);
+        if (answer != Alerts.Confirm) return false;
+        snapshots.AcknowledgeNotice();
+        return true;
     }
 
     public static AppServices Create(AppModel model, LinuxPlatform platform, Adw.Application application, WindowHost host, LinuxKnownFolders knownFolders, SecretStorage secretStorage, Action<string> revealPage, Action quit, Func<Task> startAgain, Uri? updateFeed, DiskSnapshotSources disks, DesktopAutostart autostart) =>

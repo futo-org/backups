@@ -42,7 +42,6 @@ public sealed partial class DiskSnapshotStatus : ObservableObject, IDisposable
     public const int MostSkippedLines = 3;
     public const string PoolFull = "pool-full";
     public const string Quotas = "qgroups";
-    public const string NoSnapshots = "no-snapshots";
 
     public static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(300);
 
@@ -55,6 +54,7 @@ public sealed partial class DiskSnapshotStatus : ObservableObject, IDisposable
     private readonly ISkippedMounts mounts;
     private readonly Func<TimeSpan, CancellationToken, Task> delay;
     private readonly TimeSpan probeLimit;
+    private readonly TimeProvider clock;
     private readonly CancellationTokenSource stopping = new();
     private readonly Bindings bindings = new();
     private Dictionary<string, IReadOnlyList<SnapshotLine>> lines = new(StringComparer.Ordinal);
@@ -62,15 +62,18 @@ public sealed partial class DiskSnapshotStatus : ObservableObject, IDisposable
     private string failure = string.Empty;
     private int mostFolders;
     private long requested;
+    private long applied;
+    private bool unavailable;
     private bool disposed;
 
-    public DiskSnapshotStatus(AppModel model, IDiskSnapshotBackups snapshots, ISkippedMounts mounts, Func<TimeSpan, CancellationToken, Task>? delay = null, TimeSpan? probeLimit = null)
+    public DiskSnapshotStatus(AppModel model, IDiskSnapshotBackups snapshots, ISkippedMounts mounts, Func<TimeSpan, CancellationToken, Task>? delay = null, TimeSpan? probeLimit = null, TimeProvider? clock = null)
     {
         this.model = model;
         this.snapshots = snapshots;
         this.mounts = mounts;
         this.delay = delay ?? Task.Delay;
         this.probeLimit = probeLimit ?? ProbeLimit;
+        this.clock = clock ?? TimeProvider.System;
         watched = model.Config;
         bindings.OnAny(model, ModelChanged);
     }
@@ -91,7 +94,11 @@ public sealed partial class DiskSnapshotStatus : ObservableObject, IDisposable
 
     public bool IsOverCapacity { get; private set => SetProperty(ref field, value); }
 
-    public bool ShowsHelperProblem => Helper is SnapshotHelperState.Missing or SnapshotHelperState.Outdated or SnapshotHelperState.Unsupported or SnapshotHelperState.Failing || IsOverCapacity;
+    public bool ShowsHelperProblem => HelperIsBroken || IsOverCapacity || unavailable || RunFallback is not null;
+
+    private bool HelperIsBroken => Helper is SnapshotHelperState.Missing or SnapshotHelperState.Outdated or SnapshotHelperState.Unsupported or SnapshotHelperState.Failing;
+
+    public bool ShowsNotice => CanOfferNotice(model.Config.Folders.Count) && (unavailable || RunFallback is not null);
 
     public string HelperProblem => Helper switch
     {
@@ -100,6 +107,8 @@ public sealed partial class DiskSnapshotStatus : ObservableObject, IDisposable
         SnapshotHelperState.Unsupported => Text.DiskSnapshotUnsupported,
         SnapshotHelperState.Failing => string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotCreateFailed, failure),
         _ when IsOverCapacity => DiskSnapshotFailures.ReadLiveText(DiskSnapshotFailures.TooManyFolders, mostFolders.ToString(CultureInfo.CurrentCulture)),
+        _ when RunFallback is { } fallback => string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotsLastRunFallback, fallback.Reason),
+        _ when unavailable => Text.DiskSnapshotsUnavailable,
         _ => string.Empty,
     };
 
@@ -116,6 +125,34 @@ public sealed partial class DiskSnapshotStatus : ObservableObject, IDisposable
         var config = model.Config;
         Pending = ReadAfterPauseAsync(request, config.Folders.ToList(), config.Excludes.ToList(), config.UsesDiskSnapshots);
     }
+
+    public void RefreshNotice()
+    {
+        if (CanOfferNotice(model.Config.Folders.Count)) Refresh();
+    }
+
+    public async Task<bool> CheckOnboardingNoticeAsync(IReadOnlyList<string> folders)
+    {
+        if (!CanOfferNotice(folders.Count)) return false;
+
+        var excludes = model.Config.Excludes;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stopping.Token);
+        deadline.CancelAfter(probeLimit);
+        var cancellation = deadline.Token;
+        Reading? reading = null;
+        try
+        {
+            reading = await Task.Run(() => ReadAsync(folders, true, cancellation, useProbeDeadline: false), CancellationToken.None).WaitAsync(cancellation);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+
+        return CanOfferNotice(folders.Count) && (cancellation.IsCancellationRequested
+            || reading is not null && reading.IsUnavailable(GroupsOf(reading.Probes, reading.Skipped, folders, excludes), folders.Count));
+    }
+
+    public void AcknowledgeNotice() => model.AcknowledgeDiskSnapshotsNotice(clock.GetUtcNow());
 
     public void SetEnabled(bool enabled) => model.SetDiskSnapshots(enabled);
 
@@ -219,7 +256,7 @@ public sealed partial class DiskSnapshotStatus : ObservableObject, IDisposable
         PoolFull when PoolPercent(folder.Detail) is { } percent => string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotPoolFull, percent),
         Quotas => Text.FolderSnapshotQuotas,
         DiskSnapshotFailures.TooManyFolders => string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotTooManyFolders, folder.Detail),
-        NoSnapshots or DiskSnapshotReasons.Network or DiskSnapshotReasons.Fuse when folder.Filesystem.Length > 0 => string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotLive, folder.Filesystem),
+        DiskSnapshotReasons.NoSnapshots or DiskSnapshotReasons.Network or DiskSnapshotReasons.Fuse when folder.Filesystem.Length > 0 => string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotLive, folder.Filesystem),
         _ => Text.FolderSnapshotNotPossible,
     };
 
@@ -245,14 +282,39 @@ public sealed partial class DiskSnapshotStatus : ObservableObject, IDisposable
         return kept;
     }
 
+    private DiskSnapshotFallback? RunFallback =>
+        model.Config.LastDiskSnapshotFallback is { } fallback && fallback.AppliesTo(model.Config) ? fallback : null;
+
+    private bool CanOfferNotice(int folderCount) =>
+        !disposed && IsEnabled && folderCount > 0 && model.Config.DiskSnapshotsNoticeAcknowledgedAt is null;
+
     private void ModelChanged()
     {
         var now = model.Config;
-        var toggled = now.UsesDiskSnapshots != watched.UsesDiskSnapshots;
-        if (!toggled && now.LastRun?.FinishedAt == watched.LastRun?.FinishedAt
-            && now.Folders.SequenceEqual(watched.Folders, StringComparer.Ordinal)
-            && now.Excludes.SequenceEqual(watched.Excludes, StringComparer.Ordinal)) return;
+        if (ReferenceEquals(now, watched)) return;
+        var previous = watched;
         watched = now;
+        var toggled = now.UsesDiskSnapshots != previous.UsesDiskSnapshots;
+        var selectionChanged = toggled || !now.Folders.SequenceEqual(previous.Folders, StringComparer.Ordinal)
+            || !now.Excludes.SequenceEqual(previous.Excludes, StringComparer.Ordinal);
+        if (selectionChanged) unavailable = false;
+
+        var fallbackChanged = now.LastDiskSnapshotFallback != previous.LastDiskSnapshotFallback;
+        if (selectionChanged || fallbackChanged || now.DiskSnapshotsNoticeAcknowledgedAt != previous.DiskSnapshotsNoticeAcknowledgedAt)
+        {
+            OnPropertyChanged(nameof(ShowsNotice));
+        }
+
+        if (selectionChanged || fallbackChanged)
+        {
+            OnPropertyChanged(nameof(ShowsHelperProblem));
+            OnPropertyChanged(nameof(HelperProblem));
+        }
+
+        var recheckProbe = (unavailable || applied != requested) && !ReferenceEquals(now.LastRun, previous.LastRun)
+            && now.LastRun?.Status is BackupStatus.Complete or BackupStatus.Warn;
+        var probeFallback = fallbackChanged && (now.LastDiskSnapshotFallback is not null || HelperIsBroken);
+        if (!selectionChanged && !probeFallback && !recheckProbe) return;
         if (toggled)
         {
             OnPropertyChanged(nameof(IsEnabled));
@@ -280,19 +342,24 @@ public sealed partial class DiskSnapshotStatus : ObservableObject, IDisposable
         model.Post(() =>
         {
             if (disposed || request != requested) return;
+            applied = request;
             Apply(reading, folders, excludes);
         });
     }
 
-    private async Task<Reading> ReadAsync(IReadOnlyList<string> folders, bool enabled, CancellationToken cancellation)
+    private async Task<Reading> ReadAsync(IReadOnlyList<string> folders, bool enabled, CancellationToken cancellation, bool useProbeDeadline = true)
     {
         var helper = SnapshotHelperState.Ready;
         var detail = string.Empty;
         var most = DiskSnapshotCapacity.MostFolders(snapshots);
         IReadOnlyList<DiskSnapshotProbe>? probes = null;
+        var foldersTimedOut = false;
         try
         {
-            var probed = await ProbeFoldersAsync(folders, cancellation).ConfigureAwait(false);
+            var (probed, timedOut) = useProbeDeadline
+                ? await ProbeFoldersAsync(folders, cancellation).ConfigureAwait(false)
+                : (await snapshots.ProbeAsync(folders, cancellation).ConfigureAwait(false), false);
+            foldersTimedOut = timedOut;
             probes = enabled && probed is not null ? ReadLiveBeyond(probed, most) : null;
         }
         catch (DiskSnapshotsUnavailableException unavailable)
@@ -305,6 +372,11 @@ public sealed partial class DiskSnapshotStatus : ObservableObject, IDisposable
                 _ => SnapshotHelperState.Failing,
             };
             detail = unavailable.Message;
+        }
+        catch (DiskSnapshotBackupRefusedException refused) when (!refused.IsBusy)
+        {
+            helper = SnapshotHelperState.Failing;
+            detail = refused.Message;
         }
         catch (Exception error) when (error is DiskSnapshotBackupRefusedException or DiskSnapshotBackupLostException or OperationCanceledException)
         {
@@ -319,21 +391,21 @@ public sealed partial class DiskSnapshotStatus : ObservableObject, IDisposable
         {
         }
 
-        return new Reading(helper, detail, probes, skipped, enabled && helper == SnapshotHelperState.Ready && folders.Count > most, most);
+        return new Reading(helper, detail, probes, skipped, enabled && helper == SnapshotHelperState.Ready && folders.Count > most, most, foldersTimedOut);
     }
 
-    private async Task<IReadOnlyList<DiskSnapshotProbe>?> ProbeFoldersAsync(IReadOnlyList<string> folders, CancellationToken cancellation)
+    private async Task<(IReadOnlyList<DiskSnapshotProbe>? Probes, bool TimedOut)> ProbeFoldersAsync(IReadOnlyList<string> folders, CancellationToken cancellation)
     {
         using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         bounded.CancelAfter(probeLimit);
         try
         {
-            return await snapshots.ProbeAsync(folders, bounded.Token).ConfigureAwait(false);
+            return (await snapshots.ProbeAsync(folders, bounded.Token).ConfigureAwait(false), false);
         }
-        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+        catch (OperationCanceledException) when (bounded.IsCancellationRequested && !cancellation.IsCancellationRequested)
         {
             await snapshots.ProbeAsync([], cancellation).ConfigureAwait(false);
-            return null;
+            return (null, true);
         }
     }
 
@@ -351,10 +423,12 @@ public sealed partial class DiskSnapshotStatus : ObservableObject, IDisposable
         mostFolders = reading.MostFolders;
         Helper = reading.Helper;
         IsOverCapacity = reading.OverCapacity;
+        var groups = GroupsOf(reading.Probes, reading.Skipped, folders, excludes);
+        unavailable = IsEnabled && reading.IsUnavailable(groups, folders.Count);
         OnPropertyChanged(nameof(CanToggle));
         OnPropertyChanged(nameof(ShowsHelperProblem));
         OnPropertyChanged(nameof(HelperProblem));
-        var groups = GroupsOf(reading.Probes, reading.Skipped, folders, excludes);
+        OnPropertyChanged(nameof(ShowsNotice));
         if (!SameGroups(groups, Groups))
         {
             Groups = groups;
@@ -371,5 +445,10 @@ public sealed partial class DiskSnapshotStatus : ObservableObject, IDisposable
     [GeneratedRegex("([0-9]+)%")]
     private static partial Regex PercentPattern();
 
-    private sealed record Reading(SnapshotHelperState Helper, string Detail, IReadOnlyList<DiskSnapshotProbe>? Probes, IReadOnlyList<DiskSnapshotUnit> Skipped, bool OverCapacity, int MostFolders);
+    private sealed record Reading(SnapshotHelperState Helper, string Detail, IReadOnlyList<DiskSnapshotProbe>? Probes, IReadOnlyList<DiskSnapshotUnit> Skipped, bool OverCapacity, int MostFolders, bool FoldersTimedOut)
+    {
+        public bool IsUnavailable(IReadOnlyList<SnapshotSourceGroup> groups, int folderCount) =>
+            folderCount > 0 && (Helper != SnapshotHelperState.Ready || OverCapacity || FoldersTimedOut
+                || (Probes is not null && groups.All(group => group.Kind != SnapshotLineKind.Snapshot)));
+    }
 }

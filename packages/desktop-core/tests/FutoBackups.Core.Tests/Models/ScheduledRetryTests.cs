@@ -361,7 +361,9 @@ public class ScheduledRetryTests
     {
         var world = new AppWorld();
         var attempts = 0;
-        world.Engine.Backup = _ => Task.FromResult(++attempts == 1 ? Unreachable() : Complete());
+        var reason = Text.DiskSnapshotHelperMissing;
+        var complete = Complete() with { DiskSnapshotFallback = new(reason) };
+        world.Engine.Backup = _ => Task.FromResult(++attempts == 1 ? Unreachable() : complete);
         var model = await DueAsync(world, NoWait);
         model.SetSupportMode(2, false, false);
         model.Tick();
@@ -377,7 +379,7 @@ public class ScheduledRetryTests
         var run = Assert.Single(model.Config.Runs!);
         var log = await File.ReadAllLinesAsync(run.SupportLog!, TestContext.Current.CancellationToken);
         Assert.Contains(log, line => line.Contains("attempt 1 failed before restic read any data", StringComparison.Ordinal));
-        Assert.Contains(log, line => line.Contains("attempt 2 complete", StringComparison.Ordinal) && line.Contains("not trying again", StringComparison.Ordinal));
+        Assert.Contains(log, line => line.Contains($"attempt 2 complete ({reason}), not trying again", StringComparison.Ordinal));
         Assert.Equal(2, log.Count(line => line.Contains("\"stream\":\"stdout\"", StringComparison.Ordinal)));
         Assert.Equal(1, model.Config.SupportModeRunsRemaining);
     }

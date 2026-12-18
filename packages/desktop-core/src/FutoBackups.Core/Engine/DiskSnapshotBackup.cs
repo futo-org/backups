@@ -10,11 +10,39 @@ internal sealed record DiskSnapshotPlan(IReadOnlyList<DiskSnapshotProbe> Probes)
 {
     public string? Tag(IReadOnlyList<string> excludes, PathStyle style) => TagFor(Probes.Select(probe => probe.Folder), Probes.SelectMany(probe => probe.Nested), excludes, style);
 
+    public IEnumerable<DiskSnapshotUnit> Units => Probes.SelectMany(probe => probe.Nested.Prepend(probe.Folder));
+
     public static string? TagFor(IEnumerable<DiskSnapshotUnit> folders, IEnumerable<DiskSnapshotUnit> nested, IReadOnlyList<string> excludes, PathStyle style)
     {
-        var read = folders.Concat(nested.Where(unit => !Exclusions.IsExcluded(unit.Path, excludes, style))).Where(unit => unit.Source != DiskSnapshotSource.Skipped).ToList();
+        var read = InScope(folders, nested, excludes, style).Where(unit => unit.Source != DiskSnapshotSource.Skipped).ToList();
         if (read.Count > 0 && read.All(unit => unit.Source == DiskSnapshotSource.Snapshot)) return DiskSnapshotTags.Full;
         return read.Any(unit => unit.Source == DiskSnapshotSource.Snapshot) ? DiskSnapshotTags.Partial : null;
+    }
+
+    public static IEnumerable<DiskSnapshotUnit> InScope(IEnumerable<DiskSnapshotUnit> folders, IEnumerable<DiskSnapshotUnit> nested, IReadOnlyList<string> excludes, PathStyle style)
+    {
+        var roots = folders.ToList();
+        var paths = roots.Select(unit => NormalizeUnitPath(unit.Path, style)).ToList();
+        return roots.Concat(nested.Where(unit => InScope(unit.Path, paths, excludes, style)));
+    }
+
+    public static string NormalizeUnitPath(string path, PathStyle style) =>
+        style.HasDriveLetters ? path : style.TrimTrailingSeparators(path);
+
+    private static bool InScope(string path, IReadOnlyList<string> folders, IReadOnlyList<string> excludes, PathStyle style)
+    {
+        var normalized = NormalizeUnitPath(path, style);
+        return folders.Any(folder => style.PathEquals(folder, normalized))
+            || (folders.Any(folder => style.IsStrictlyUnder(folder, normalized)) && !Exclusions.IsExcluded(normalized, excludes, style));
+    }
+
+    public static DiskSnapshotsWorked? KeepInScope(DiskSnapshotsWorked? worked, IReadOnlyList<string> folders, IReadOnlyList<string> excludes, PathStyle style)
+    {
+        if (worked?.Units is not { Count: > 0 }) return null;
+
+        var paths = folders.Select(folder => NormalizeUnitPath(folder, style)).ToList();
+        var units = worked.Units.Where(path => InScope(path, paths, excludes, style)).ToList();
+        return units.Count > 0 ? worked with { Units = units } : null;
     }
 
     public IReadOnlyList<DiskSnapshotUnit> Skipped => Probes.SelectMany(probe => probe.Nested).Where(unit => unit.Source == DiskSnapshotSource.Skipped).ToList();

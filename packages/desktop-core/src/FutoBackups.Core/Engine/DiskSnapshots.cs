@@ -81,6 +81,10 @@ public sealed class NoSkippedMounts : ISkippedMounts
 
 public static class DiskSnapshotReasons
 {
+    public const string NoSnapshots = "no-snapshots";
+
+    public const string Error = "error";
+
     public const string Network = "network";
 
     public const string Fuse = "fuse";
@@ -131,6 +135,20 @@ public static class DiskSnapshotFailures
     public const string TooManyFolders = "too-many-folders";
 
     public const string ExcludesTooLong = "excludes-too-long";
+
+    internal static string LostSnapshotsText(IEnumerable<(string Path, string? Detail)> lost)
+    {
+        var units = lost.Select(unit => string.IsNullOrWhiteSpace(unit.Detail)
+            ? unit.Path
+            : string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotUnitProblem, unit.Path, unit.Detail));
+        return string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotsPartiallyUnavailable, string.Join(" · ", units));
+    }
+
+    internal static string NoSnapshotText(IEnumerable<DiskSnapshotUnit> folders)
+    {
+        var details = folders.Select(unit => unit.Detail).Where(detail => !string.IsNullOrWhiteSpace(detail)).Distinct(StringComparer.Ordinal).ToList();
+        return details.Count == 0 ? Text.DiskSnapshotsUnavailable : Text.DiskSnapshotsUnavailable + " " + string.Join(" · ", details);
+    }
 
     public static string ReadLiveText(string code, string detail) => code switch
     {

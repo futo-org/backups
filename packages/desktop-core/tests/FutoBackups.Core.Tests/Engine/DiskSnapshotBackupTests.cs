@@ -1,11 +1,14 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Text;
 
 using FutoBackups.Core.Engine;
+using FutoBackups.Core.Models;
 using FutoBackups.Core.Restic;
 using FutoBackups.Core.State;
 using FutoBackups.Core.Status;
 using FutoBackups.Core.Strings;
+using FutoBackups.Core.Tests.Models;
 using FutoBackups.Core.Util;
 using FutoBackups.ResticWrapper;
 
@@ -25,6 +28,8 @@ public sealed class DiskSnapshotBackupTests : IDisposable
     private string Cache => Path.Combine(directory, "restic");
 
     private static AppConfig Config => EngineFixture.Config with { Folders = [Documents, Photos], Excludes = [] };
+
+    private static DiskSnapshotsWorked Worked => new(DateTimeOffset.UnixEpoch, Config.Folders);
 
     private readonly FakeSkippedMounts mounts = new();
 
@@ -47,7 +52,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
     private static DiskSnapshotUnit Rclone => new(Documents + "/drive", "fuse.rclone", DiskSnapshotSource.Skipped, DiskSnapshotReasons.Fuse);
 
     private static DiskSnapshotProbe Probe(string path, DiskSnapshotSource source, params DiskSnapshotUnit[] nested) =>
-        new(new DiskSnapshotUnit(path, source == DiskSnapshotSource.Snapshot ? "btrfs" : "ext4", source, source == DiskSnapshotSource.Snapshot ? string.Empty : "no-snapshots"), nested);
+        new(new DiskSnapshotUnit(path, source == DiskSnapshotSource.Snapshot ? "btrfs" : "ext4", source, source == DiskSnapshotSource.Snapshot ? string.Empty : DiskSnapshotReasons.NoSnapshots), nested);
 
     private static string? TagOf(IReadOnlyList<string> arguments) => arguments.Select((argument, index) => (argument, index)).Where(pair => pair.argument == "--tag").Select(pair => arguments[pair.index + 1]).SingleOrDefault();
 
@@ -91,6 +96,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         var request = Assert.Single(snapshots.Requests);
         Assert.Equal(BackupStatus.Complete, record.Status);
         Assert.Equal("abc123", record.SnapshotId);
+        Assert.Equal(record.FinishedAt, record.DiskSnapshotsWorked?.At);
         Assert.Equal("backup", request.Arguments[0]);
         Assert.Equal(DiskSnapshotTags.Full, TagOf(request.Arguments));
         Assert.Equal([Documents, Photos], request.Folders);
@@ -135,9 +141,16 @@ public sealed class DiskSnapshotBackupTests : IDisposable
     {
         var fixture = Fixture();
         snapshots.Probe = _ => [Probe(Documents, DiskSnapshotSource.Snapshot), Probe(Photos, DiskSnapshotSource.Live)];
+        snapshots.Outcome = folder => folder == Documents ? DiskSnapshotSource.Snapshot : DiskSnapshotSource.Live;
 
-        await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var config = Config with { DiskSnapshotsWorked = new(DateTimeOffset.UnixEpoch, [Documents]) };
+        var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Equal([Documents], record.DiskSnapshotsWorked?.Units);
+        Assert.Equal(record.FinishedAt, record.DiskSnapshotsWorked?.At);
+        Assert.Null(record.Message);
+        Assert.Null(record.DiskSnapshotFallback);
         Assert.Equal(DiskSnapshotTags.Partial, TagOf(Assert.Single(snapshots.Requests).Arguments));
     }
 
@@ -152,25 +165,293 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         Assert.Equal(DiskSnapshotTags.Partial, TagOf(Assert.Single(snapshots.Requests).Arguments));
     }
 
-    [Fact]
-    public async Task WithNoFolderOnASnapshotFilesystemResticRunsDirectlyWithoutATag()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WithNoFolderOnASnapshotFilesystemResticRunsDirectlyWithoutATag(bool workedBefore)
     {
         var fixture = Fixture();
-        snapshots.Probe = folders => folders.Select(folder => Probe(folder, DiskSnapshotSource.Live)).ToList();
+        const string detail = "xfs has no disk snapshots";
+        snapshots.Probe = folders => folders.Select(folder => new DiskSnapshotProbe(new(folder, "xfs", DiskSnapshotSource.Live, DiskSnapshotReasons.NoSnapshots, detail), [])).ToList();
+        var config = Config with { DiskSnapshotsWorked = workedBefore ? Worked : null };
 
-        var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
         Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Equal(Text.DiskSnapshotsUnavailable + " " + detail, record.DiskSnapshotFallback?.Reason);
+        Assert.Null(record.Message);
+        Assert.Null(record.DiskSnapshotsWorked);
         Assert.Empty(snapshots.Requests);
         var backup = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup");
         Assert.Null(TagOf(backup.Arguments));
         Assert.Equal("device-id-for-hardlinks", backup.Environment["RESTIC_FEATURES"]);
     }
 
+    [Fact]
+    public async Task TheBackupDropsAUnitOnAnUnsupportedFilesystemEvenWhenTheProbePredictedASnapshot()
+    {
+        var fixture = Fixture();
+        snapshots.Outcome = folder => folder == Photos ? DiskSnapshotSource.Live : DiskSnapshotSource.Snapshot;
+        snapshots.Reason = folder => folder == Photos ? DiskSnapshotReasons.NoSnapshots : string.Empty;
+        snapshots.Detail = folder => folder == Photos ? "xfs has no disk snapshots" : string.Empty;
+        var config = Config with { DiskSnapshotsWorked = Worked, WriteOnce = true };
+
+        var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Null(record.Message);
+        Assert.Equal(record.FinishedAt, record.DiskSnapshotsWorked?.At);
+        Assert.Equal([Documents], record.DiskSnapshotsWorked?.Units);
+    }
+
+    [Fact]
+    public async Task ABackupKeepsPreviouslySnapshottedUnitsInScopeAndAddsNewOnes()
+    {
+        var fixture = Fixture();
+        var pool = new DiskSnapshotUnit(Documents + "/pool", "btrfs", DiskSnapshotSource.Snapshot);
+        var excluded = pool with { Path = Documents + "/excluded" };
+        snapshots.Nested = [pool, excluded];
+        var model = await SnapshotModelAsync(fixture, [Documents, Photos], []);
+
+        await BackUpAsync(model);
+        var first = Assert.IsType<RunRecord>(model.Config.LastRun);
+        Assert.Equal(first.FinishedAt, model.Config.DiskSnapshotsWorked?.At);
+        Assert.Equal([Documents, excluded.Path, pool.Path, Photos], model.Config.DiskSnapshotsWorked?.Units);
+
+        const string music = "/home/test/Music";
+        model.UpdateConfig(config => config with { Folders = [music, Documents], Excludes = [excluded.Path] });
+        model.AcknowledgeDiskSnapshotsNotice(first.FinishedAt);
+        snapshots.Probe = _ => throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.HelperMissing, "no helper");
+
+        var loss = string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotsPartiallyUnavailable, Documents + " · " + pool.Path);
+        var warning = loss + " · " + Text.DiskSnapshotHelperMissing;
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            await BackUpAsync(model);
+            Assert.Equal(BackupStatus.Warn, model.Config.LastRun?.Status);
+            Assert.Equal(warning, model.Config.LastRun?.Message);
+            Assert.Equal(warning, model.Config.Runs?[0].Note);
+            Assert.Equal(Text.DiskSnapshotHelperMissing, model.Config.LastRun?.DiskSnapshotFallback?.Reason);
+            Assert.Equal(first.FinishedAt, model.Config.DiskSnapshotsWorked?.At);
+            Assert.Equal([Documents, pool.Path], model.Config.DiskSnapshotsWorked?.Units);
+        }
+
+        snapshots.Probe = _ => [Probe(music, DiskSnapshotSource.Snapshot), Probe(Documents, DiskSnapshotSource.Snapshot, pool)];
+        snapshots.Nested = [pool with { Source = DiskSnapshotSource.Live, Reason = "pool-full", Detail = "thin pool is full" }];
+        await BackUpAsync(model);
+
+        Assert.Equal(BackupStatus.Warn, model.Config.LastRun?.Status);
+        Assert.Equal(model.Config.LastRun?.FinishedAt, model.Config.DiskSnapshotsWorked?.At);
+        Assert.Equal([Documents, pool.Path, music], model.Config.DiskSnapshotsWorked?.Units);
+    }
+
+    [Fact]
+    public async Task AnInspectionErrorKeepsUnreportedNestedSnapshotHistory()
+    {
+        var fixture = Fixture();
+        const string pool = Documents + "/pool";
+        const string detail = "failed to inspect btrfs subvolumes";
+        snapshots.Probe = _ => [new(new(Documents, "btrfs", DiskSnapshotSource.Live, DiskSnapshotReasons.Error, detail), [])];
+        var worked = new DiskSnapshotsWorked(DateTimeOffset.UnixEpoch, [Documents, pool]);
+        var config = Config with { Folders = [Documents], DiskSnapshotsWorked = worked };
+
+        var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Warn, record.Status);
+        Assert.Equal(worked.At, record.DiskSnapshotsWorked?.At);
+        Assert.Equal(worked.Units, record.DiskSnapshotsWorked?.Units);
+        var poolWarning = string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotUnitProblem, pool, detail);
+        Assert.Contains(poolWarning, record.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TooManyNestedFilesystemsWarnsForAnUnreportedSnapshotUnit()
+    {
+        var fixture = Fixture();
+        const string pool = Documents + "/pool";
+        const string detail = "too many nested filesystems";
+        snapshots.Probe = _ => [new(new(Documents, "btrfs", DiskSnapshotSource.Live, DiskSnapshotReasons.Error, detail), []), Probe(Photos, DiskSnapshotSource.Snapshot)];
+        snapshots.Outcome = folder => folder == Documents ? DiskSnapshotSource.Live : DiskSnapshotSource.Snapshot;
+        snapshots.Reason = folder => folder == Documents ? DiskSnapshotReasons.Error : string.Empty;
+        snapshots.Detail = folder => folder == Documents ? detail : string.Empty;
+        var config = Config with { DiskSnapshotsWorked = new(DateTimeOffset.UnixEpoch, [pool, Photos]) };
+
+        var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Warn, record.Status);
+        Assert.Equal([pool, Photos], record.DiskSnapshotsWorked?.Units);
+        var poolWarning = string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotUnitProblem, pool, detail);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotsPartiallyUnavailable, poolWarning), record.Message);
+    }
+
     [Theory]
-    [InlineData(true)]
+    [InlineData(DiskSnapshotReasons.Error, BackupStatus.Warn)]
+    [InlineData(DiskSnapshotReasons.NoSnapshots, BackupStatus.Complete)]
+    [InlineData("pool-full", BackupStatus.Complete)]
+    public async Task OnlyTheClosestReportedAncestorCanConfirmThatANestedUnitIsGone(string reason, BackupStatus expected)
+    {
+        var fixture = Fixture();
+        const string mount = Documents + "/mount";
+        const string pool = mount + "/pool";
+        const string detail = "mount detail";
+        snapshots.Nested = [new(mount, "btrfs", DiskSnapshotSource.Live, reason, detail)];
+        snapshots.Probe = _ => [Probe(Documents, DiskSnapshotSource.Snapshot, [.. snapshots.Nested]), Probe(Photos, DiskSnapshotSource.Snapshot)];
+        var config = Config with { DiskSnapshotsWorked = new(DateTimeOffset.UnixEpoch, [pool]) };
+
+        var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, record.Status);
+        if (expected == BackupStatus.Warn)
+        {
+            Assert.Equal([Documents, pool, Photos], record.DiskSnapshotsWorked?.Units);
+            var poolWarning = string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotUnitProblem, pool, detail);
+            Assert.Contains(poolWarning, record.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Equal([Documents, Photos], record.DiskSnapshotsWorked?.Units);
+            Assert.Null(record.Message);
+        }
+    }
+
+    [Fact]
+    public async Task ARunThatNoLongerReportsAMountPrunesItsHistoryEvenIfTheProbeReportedAnErrorThere()
+    {
+        var fixture = Fixture();
+        const string mount = Documents + "/mount";
+        const string pool = mount + "/pool";
+        var probeOnlyMount = new DiskSnapshotUnit(mount, "btrfs", DiskSnapshotSource.Live, DiskSnapshotReasons.Error, "failed to inspect mount");
+        snapshots.Probe = _ => [Probe(Documents, DiskSnapshotSource.Snapshot, probeOnlyMount), Probe(Photos, DiskSnapshotSource.Snapshot)];
+        fixture.Restic.Handler = (invocation, _, _) => Task.FromResult(new ResticResult(0, invocation.Arguments[0] == "tag" ? Retagged : string.Empty, string.Empty));
+        var config = Config with { DiskSnapshotsWorked = new(DateTimeOffset.UnixEpoch, [pool]) };
+
+        var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Single(snapshots.Requests);
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Null(record.Message);
+        Assert.Equal([Documents, Photos], record.DiskSnapshotsWorked?.Units);
+    }
+
+    [Theory]
+    [InlineData(Documents, Documents + "/")]
+    [InlineData("/", "//")]
+    public async Task AFolderWithATrailingSeparatorMatchesItsSnapshotHistory(string path, string configuredPath)
+    {
+        var fixture = Fixture();
+        const string detail = "thin pool is full";
+        snapshots.Probe = _ => [new(new(configuredPath, "xfs", DiskSnapshotSource.Live, "pool-full", detail), []), Probe(Photos, DiskSnapshotSource.Snapshot)];
+        snapshots.Outcome = folder => folder == configuredPath ? DiskSnapshotSource.Live : DiskSnapshotSource.Snapshot;
+        snapshots.Reason = folder => folder == configuredPath ? "pool-full" : string.Empty;
+        snapshots.Detail = folder => folder == configuredPath ? detail : string.Empty;
+        var config = Config with { Folders = [configuredPath, Photos], DiskSnapshotsWorked = new(DateTimeOffset.UnixEpoch, [path, Photos]) };
+
+        var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Warn, record.Status);
+        Assert.Equal([path, Photos], record.DiskSnapshotsWorked?.Units);
+        var warning = string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotUnitProblem, path, detail);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotsPartiallyUnavailable, warning), record.Message);
+    }
+
+    [Theory]
+    [InlineData(Documents, Documents + "/")]
+    [InlineData("/", "//")]
+    public async Task ASuccessfulSnapshotReadWithATrailingSeparatorKeepsCanonicalHistory(string path, string configuredPath)
+    {
+        var fixture = Fixture();
+        var config = Config with { Folders = [configuredPath, Photos], DiskSnapshotsWorked = new(DateTimeOffset.UnixEpoch, [path, Photos]) };
+
+        var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Null(record.Message);
+        Assert.Equal([path, Photos], record.DiskSnapshotsWorked?.Units);
+    }
+
+    [Theory]
     [InlineData(false)]
-    public async Task AnUnavailableHelperBacksUpDirectlyInTheSameAttemptAndSaysWhy(bool atProbe)
+    [InlineData(true)]
+    public async Task RenamingOrRemovingANestedSubvolumeForgetsItsOldPath(bool renamed)
+    {
+        var fixture = Fixture();
+        var nested = new DiskSnapshotUnit(Documents + "/pool", "btrfs", DiskSnapshotSource.Snapshot);
+        snapshots.Nested = [nested];
+        snapshots.Probe = _ => [Probe(Documents, DiskSnapshotSource.Snapshot, [.. snapshots.Nested]), Probe(Photos, DiskSnapshotSource.Snapshot)];
+        using var model = await SnapshotModelAsync(fixture, [Documents, Photos], []);
+        await BackUpAsync(model);
+        Assert.Equal([Documents, nested.Path, Photos], model.Config.DiskSnapshotsWorked?.Units);
+
+        var newPath = Documents + "/renamed";
+        snapshots.Nested = renamed ? [nested with { Path = newPath }] : [];
+        await BackUpAsync(model);
+
+        Assert.Equal(BackupStatus.Complete, model.Config.LastRun?.Status);
+        Assert.Null(model.Config.LastRun?.Message);
+        Assert.Equal(renamed ? [Documents, newPath, Photos] : new[] { Documents, Photos }, model.Config.DiskSnapshotsWorked?.Units);
+    }
+
+    [Fact]
+    public async Task ATaggedBackupDoesNotEstablishSnapshotHistoryOnUpgrade()
+    {
+        var fixture = Fixture();
+        snapshots.Probe = _ => throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.HelperMissing, "no helper");
+        var folders = Config.Folders;
+        var previous = new Snapshot("abcdef", "abcdef", DateTimeOffset.UnixEpoch.AddDays(1), folders, Config.Host, [DiskSnapshotTags.Full], null, null, null);
+        using var model = await SnapshotModelAsync(fixture, folders, [], [previous]);
+
+        Assert.Equal(previous, Assert.Single(model.Snapshots));
+        Assert.Null(model.Config.DiskSnapshotsWorked);
+        Assert.Null(model.Config.DiskSnapshotsNoticeAcknowledgedAt);
+        await BackUpAsync(model);
+
+        Assert.Equal(BackupStatus.Complete, model.Config.LastRun?.Status);
+        Assert.Null(model.Config.LastRun?.Message);
+        Assert.Null(model.Config.DiskSnapshotsWorked);
+    }
+
+    private static async Task<AppModel> SnapshotModelAsync(EngineFixture fixture, IReadOnlyList<string> folders, IReadOnlyList<string> excludes, IReadOnlyList<Snapshot>? previous = null)
+    {
+        var world = new AppWorld();
+        world.Platform.Desktop = DesktopPlatform.Linux;
+        world.Platform.Home = "/home/test";
+        var store = new ConfigStore(world.ConfigFile);
+        var config = store.Load(Config.Host, world.Platform.Home, world.Platform.Desktop);
+        store.Save(config with { Folders = folders, Excludes = excludes });
+        world.Engine.SnapshotList = previous ?? [];
+        world.Engine.Backup = cancellation => fixture.Engine.BackupAsync(world.Engine.BackedUp[^1], _ => { }, cancellation: cancellation);
+        return await world.SignedInAsync();
+    }
+
+    private static async Task BackUpAsync(AppModel model)
+    {
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Changed(object? sender, PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName == nameof(AppModel.CanBackUpNow) && model.CanBackUpNow)
+            {
+                finished.TrySetResult();
+            }
+        }
+
+        model.PropertyChanged += Changed;
+        try
+        {
+            model.BackUpNow();
+            await finished.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            model.PropertyChanged -= Changed;
+        }
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task AnUnavailableHelperBacksUpDirectlyInTheSameAttemptAndSaysWhy(bool atProbe, bool workedBefore)
     {
         var fixture = Fixture();
         var unavailable = new DiskSnapshotsUnavailableException("unsupported", "the kernel is too old");
@@ -193,16 +474,49 @@ public sealed class DiskSnapshotBackupTests : IDisposable
             return Task.FromResult(new ResticResult(0, string.Empty, string.Empty));
         };
 
-        var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var config = Config with { DiskSnapshotsWorked = workedBefore ? Worked : null };
+        var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: TestContext.Current.CancellationToken);
         await fixture.Engine.FlushOutboxAsync();
 
-        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Equal(workedBefore ? BackupStatus.Warn : BackupStatus.Complete, record.Status);
+        Assert.Equal(workedBefore ? Worked.Units : null, record.DiskSnapshotsWorked?.Units);
+        Assert.Equal(workedBefore ? Worked.At : null, record.DiskSnapshotsWorked?.At);
+        Assert.Null(record.Warnings);
+        Assert.Equal(!atProbe, record.DiskSnapshotFallback?.AppliesTo(config));
         Assert.Equal("abc123", record.SnapshotId);
         Assert.Null(TagOf(fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "backup").Arguments));
         Assert.Equal("unsupported", fixture.Api.Logs.Single(log => log.Summary == "Failed to create disk snapshot").Data["error"]);
-        Assert.Equal("disk snapshot: unsupported", fixture.Api.Logs.Single(log => log.Summary == "Backup finished").Data["error"]);
-        Assert.Equal(Text.DiskSnapshotUnsupported, record.Message);
+        var loss = string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotsPartiallyUnavailable, Documents + " · " + Photos);
+        Assert.Equal(workedBefore ? loss + " · " + Text.DiskSnapshotUnsupported : null, record.Message);
+        var telemetryError = Assert.IsType<string>(fixture.Api.Logs.Single(log => log.Summary == "Backup finished").Data["error"]);
+        if (workedBefore)
+        {
+            Assert.StartsWith(string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotsPartiallyUnavailable, "<path:"), telemetryError, StringComparison.Ordinal);
+            Assert.DoesNotContain(Documents, telemetryError, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Equal("disk snapshot: unsupported", telemetryError);
+        }
+        Assert.Equal(Text.DiskSnapshotUnsupported, record.DiskSnapshotFallback?.Reason);
         Assert.Contains("forget", fixture.Restic.Commands);
+    }
+
+    [Fact]
+    public async Task ReadingOnlyANestedUnitFromASnapshotCounts()
+    {
+        var fixture = Fixture();
+        var nested = new DiskSnapshotUnit(Documents + "/pool", "btrfs", DiskSnapshotSource.Snapshot);
+        snapshots.Probe = _ => [Probe(Documents, DiskSnapshotSource.Live, nested), Probe(Photos, DiskSnapshotSource.Live)];
+        snapshots.Outcome = _ => DiskSnapshotSource.Live;
+        snapshots.Nested = [nested];
+
+        var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(record.FinishedAt, record.DiskSnapshotsWorked?.At);
+        Assert.Equal([nested.Path], record.DiskSnapshotsWorked?.Units);
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Null(record.DiskSnapshotFallback);
     }
 
     public static TheoryData<string, string> ReadLiveReasons => new()
@@ -223,12 +537,13 @@ public sealed class DiskSnapshotBackupTests : IDisposable
 
         var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
-        Assert.Equal((BackupStatus.Complete, message), (record.Status, record.Message));
+        Assert.Equal((BackupStatus.Complete, message), (record.Status, record.DiskSnapshotFallback?.Reason));
+        Assert.Null(record.Message);
         Assert.Contains("forget", fixture.Restic.Commands);
     }
 
     [Fact]
-    public async Task APruneFailureAfterALiveFallbackKeepsTheReasonBesideIt()
+    public async Task APruneFailureAfterALiveFallbackKeepsTheFallbackOutOfHistory()
     {
         var fixture = Fixture();
         snapshots.Probe = _ => throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.HelperMissing, "no helper");
@@ -237,20 +552,48 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
         var pruneFailure = string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotDeleteOldSnapshots, ResticCommand.FailureMessage(new ResticResult(1, string.Empty, "repository is locked")));
-        Assert.Equal((BackupStatus.Complete, Text.DiskSnapshotHelperMissing + " · " + pruneFailure), (record.Status, record.Message));
+        Assert.Equal((BackupStatus.Complete, pruneFailure), (record.Status, record.Message));
+        Assert.Equal(Text.DiskSnapshotHelperMissing, record.DiskSnapshotFallback?.Reason);
+        var history = RunEntry.FromBackup(record, null, null);
+        Assert.Equal(BackupStatus.Warn, history.Result);
+        Assert.Null(history.Note);
     }
 
-    [Fact]
-    public async Task ASkippedMountBesideALiveFallbackListsBothReasons()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task AFileWarningIncludesSnapshotRegressionsInHistory(bool workedBefore, bool unreadable)
     {
         var fixture = Fixture();
-        snapshots.Probe = _ => throw new DiskSnapshotsUnavailableException(DiskSnapshotFailures.HelperOutdated, "old helper");
-        mounts.Units = [Rclone];
+        const string detail = "thin pool is full";
+        const string unreadFile = Documents + "/secret.txt";
+        snapshots.Probe = folders => folders.Select(folder => new DiskSnapshotProbe(new(folder, "ext4", DiskSnapshotSource.Live, "pool-full", detail), [])).ToList();
+        if (unreadable)
+        {
+            var stderr = $$"""{"message_type":"error","error":{"message":"permission denied"},"during":"archival","item":"{{unreadFile}}"}""";
+            fixture.Restic.Handler = (invocation, _, _) => Task.FromResult(invocation.Arguments[0] == "backup"
+                ? new ResticResult(ResticExitCode.CouldNotReadSource, string.Empty, stderr)
+                : new ResticResult(0, string.Empty, string.Empty));
+        }
+        else
+        {
+            mounts.Units = [Rclone];
+        }
 
-        var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var config = Config with { DiskSnapshotsWorked = workedBefore ? Worked : null };
+        var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
+        var fileWarning = unreadable ? Text.StatusCouldNotBackUpOneFile : string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotSkippedFuse, Rclone.Path);
+        var reason = Text.DiskSnapshotsUnavailable + " " + detail;
         Assert.Equal(BackupStatus.Warn, record.Status);
-        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.FolderSnapshotSkippedFuse, Rclone.Path) + " · " + Text.DiskSnapshotHelperOutdated, record.Message);
+        Assert.Equal(unreadable ? unreadFile : Rclone.Path, Assert.Single(record.Warnings!.Items).Path);
+        Assert.Equal(reason, record.DiskSnapshotFallback?.Reason);
+        var units = string.Join(" · ", config.Folders.Select(path => string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotUnitProblem, path, detail)));
+        var loss = string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotsPartiallyUnavailable, units);
+        Assert.Equal(workedBefore ? fileWarning + " · " + loss : fileWarning, record.Message);
+        Assert.Equal(record.Message, RunEntry.FromBackup(record, null, null).Note);
     }
 
     [Fact]
@@ -267,7 +610,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         Assert.Empty(snapshots.Requests);
         Assert.Contains("backup", fixture.Restic.Commands);
         Assert.Equal(BackupStatus.Complete, record.Status);
-        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotCreateFailed, string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotWritableSkipped, Cache)), record.Message);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotCreateFailed, string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotWritableSkipped, Cache)), record.DiskSnapshotFallback?.Reason);
         Assert.Equal(DiskSnapshotFailures.WritableSkipped, fixture.Api.Logs.Single(log => log.Summary == "Failed to create disk snapshot").Data["error"]);
     }
 
@@ -569,7 +912,8 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         Assert.All(feeds, unit => Assert.True(Exclusions.IsExcluded(unit.Path + "/f", excludes, PathStyle.Unix)));
         Assert.False(Exclusions.IsExcluded(Documents + "/notes.txt", excludes, PathStyle.Unix));
         Assert.Equal(BackupStatus.Warn, record.Status);
-        Assert.EndsWith(string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotCreateFailed, Text.DiskSnapshotExcludesTooLong), record.Message, StringComparison.Ordinal);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.StatusFoldersNotBackedUp, feeds.Count), record.Message);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotCreateFailed, Text.DiskSnapshotExcludesTooLong), record.DiskSnapshotFallback?.Reason);
         Assert.Equal(DiskSnapshotFailures.ExcludesTooLong, fixture.Api.Logs.Single(log => log.Summary == "Failed to create disk snapshot").Data["error"]);
     }
 
@@ -586,7 +930,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         Assert.Empty(snapshots.Requests);
         Assert.Contains("backup", fixture.Restic.Commands);
         Assert.Equal(BackupStatus.Complete, record.Status);
-        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotTooManyFolders, 12), record.Message);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotTooManyFolders, 12), record.DiskSnapshotFallback?.Reason);
         Assert.Equal(DiskSnapshotFailures.TooManyFolders, fixture.Api.Logs.Single(log => log.Summary == "Failed to create disk snapshot").Data["error"]);
     }
 
@@ -616,7 +960,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
             Assert.Empty(snapshots.Requests);
             Assert.Contains("backup", fixture.Restic.Commands);
             Assert.Equal(BackupStatus.Complete, record.Status);
-            Assert.StartsWith(string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotCreateFailed, string.Empty), record.Message, StringComparison.Ordinal);
+            Assert.StartsWith(string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotCreateFailed, string.Empty), record.DiskSnapshotFallback?.Reason, StringComparison.Ordinal);
         }
         finally
         {
@@ -657,17 +1001,32 @@ public sealed class DiskSnapshotBackupTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AHelperThatRefusesTheBackupFailsItWithItsReason(bool busy)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task AHelperThatRefusesTheBackupFailsItWithItsReason(bool busy, bool workedBefore)
     {
         var fixture = Fixture();
         snapshots.Backup = (_, _) => throw new DiskSnapshotBackupRefusedException("polkit said no", busy);
 
-        var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var config = Config with { DiskSnapshotsWorked = workedBefore ? Worked : null };
+        var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: TestContext.Current.CancellationToken);
 
         Assert.Equal(BackupStatus.Failed, record.Status);
-        Assert.Equal(busy ? Text.DiskSnapshotBusy : string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotCreateFailed, "polkit said no"), record.Message);
+        var reason = busy ? Text.DiskSnapshotBusy : string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotCreateFailed, "polkit said no");
+        if (workedBefore)
+        {
+            Assert.StartsWith(reason, record.Message, StringComparison.Ordinal);
+            Assert.Contains(Documents, record.Message, StringComparison.Ordinal);
+            Assert.Contains(Photos, record.Message, StringComparison.Ordinal);
+            Assert.Contains("polkit said no", record.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Equal(reason, record.Message);
+        }
+
         Assert.DoesNotContain("backup", fixture.Restic.Commands);
     }
 
@@ -1074,23 +1433,78 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         Assert.Equal(nas.Path, Assert.Single(record.Warnings!.Items).Path);
     }
 
-    [Fact]
-    public async Task ABackupThatReadLessFromSnapshotsThanPredictedIsRetagged()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ABackupThatReadLessFromSnapshotsThanPredictedIsRetagged(bool workedBefore)
     {
         var fixture = Fixture();
+        const string detail = "could not mount the snapshot";
         snapshots.Outcome = folder => folder == Photos ? DiskSnapshotSource.Live : DiskSnapshotSource.Snapshot;
+        snapshots.Detail = folder => folder == Photos ? detail : string.Empty;
         fixture.Restic.Handler = (invocation, _, _) => Task.FromResult(invocation.Arguments[0] == "tag"
             ? new ResticResult(0, """{"message_type":"changed","old_snapshot_id":"abc123","new_snapshot_id":"def456"}""" + "\n" + """{"message_type":"summary","changed_snapshots":1}""", string.Empty)
             : new ResticResult(0, string.Empty, string.Empty));
 
-        var record = await fixture.Engine.BackupAsync(Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        var config = Config with { DiskSnapshotsWorked = workedBefore ? Worked : null };
+        var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+        if (!workedBefore)
+        {
+            Assert.Equal([Documents], record.DiskSnapshotsWorked?.Units);
+            var repeated = await fixture.Engine.BackupAsync(config with { DiskSnapshotsWorked = record.DiskSnapshotsWorked }, _ => { }, cancellation: TestContext.Current.CancellationToken);
+            Assert.Equal(BackupStatus.Complete, repeated.Status);
+            Assert.Null(repeated.Message);
+            Assert.Equal([Documents], repeated.DiskSnapshotsWorked?.Units);
+        }
 
-        var retag = fixture.Restic.Invocations.Single(invocation => invocation.Arguments[0] == "tag");
+        var retag = fixture.Restic.Invocations.First(invocation => invocation.Arguments[0] == "tag");
         Assert.Equal(["--remove", DiskSnapshotTags.Full, "--add", DiskSnapshotTags.Partial], retag.Arguments.SkipWhile(argument => argument != "--remove").Take(4));
         Assert.Equal("abc123", retag.Arguments[^1]);
-        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Equal(workedBefore ? BackupStatus.Warn : BackupStatus.Complete, record.Status);
         Assert.Equal("def456", record.SnapshotId);
-        Assert.Null(record.Message);
+        Assert.Equal(record.FinishedAt, record.DiskSnapshotsWorked?.At);
+        Assert.Null(record.DiskSnapshotFallback);
+        Assert.Equal(workedBefore
+            ? string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotsPartiallyUnavailable, string.Format(CultureInfo.CurrentCulture, Text.DiskSnapshotUnitProblem, Photos, detail))
+            : null, record.Message);
+    }
+
+    [Theory]
+    [InlineData(false, DiskSnapshotSource.Live, true)]
+    [InlineData(false, DiskSnapshotSource.Skipped, true)]
+    [InlineData(true, DiskSnapshotSource.Skipped, true)]
+    [InlineData(false, DiskSnapshotSource.Skipped, false)]
+    public async Task LosingANestedSnapshotWarnsOnlyInScopeEvenWhenTheTagStaysTheSame(bool excluded, DiskSnapshotSource source, bool mixed)
+    {
+        var fixture = Fixture();
+        var nested = new DiskSnapshotUnit(Documents + "/pool", "btrfs", DiskSnapshotSource.Snapshot);
+        const string detail = "snapshot limit reached";
+        var photos = mixed ? DiskSnapshotSource.Live : DiskSnapshotSource.Snapshot;
+        snapshots.Probe = _ => [Probe(Documents, DiskSnapshotSource.Snapshot, nested), Probe(Photos, photos)];
+        snapshots.Outcome = folder => folder == Photos ? photos : DiskSnapshotSource.Snapshot;
+        snapshots.Nested = [nested with { Source = source, Detail = detail }];
+        var config = Config with { Excludes = excluded ? [nested.Path] : [] };
+        config = config with { DiskSnapshotsWorked = new(DateTimeOffset.UnixEpoch, [Documents, nested.Path]) };
+
+        var record = await fixture.Engine.BackupAsync(config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(excluded ? BackupStatus.Complete : BackupStatus.Warn, record.Status);
+        Assert.Equal(mixed ? DiskSnapshotTags.Partial : DiskSnapshotTags.Full, TagOf(Assert.Single(snapshots.Requests).Arguments));
+        Assert.DoesNotContain("tag", fixture.Restic.Commands);
+        Assert.Equal(record.FinishedAt, record.DiskSnapshotsWorked?.At);
+        Assert.Null(record.DiskSnapshotFallback);
+        if (excluded)
+        {
+            Assert.Null(record.Message);
+            Assert.DoesNotContain(nested.Path, record.DiskSnapshotsWorked!.Units);
+        }
+        else
+        {
+            Assert.Contains(nested.Path, record.DiskSnapshotsWorked!.Units);
+            Assert.Contains(nested.Path, record.Message, StringComparison.Ordinal);
+            Assert.Contains(detail, record.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(Photos, record.Message, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -1108,6 +1522,8 @@ public sealed class DiskSnapshotBackupTests : IDisposable
         Assert.Contains(DiskSnapshotTags.Full, retag.Arguments);
         Assert.DoesNotContain("--add", retag.Arguments);
         Assert.Equal("def456", record.SnapshotId);
+        Assert.Null(record.DiskSnapshotsWorked);
+        Assert.Equal(Text.DiskSnapshotsUnavailable, record.DiskSnapshotFallback?.Reason);
         Assert.Null(record.Message);
     }
 
@@ -1497,6 +1913,8 @@ public sealed class DiskSnapshotBackupTests : IDisposable
 
         public Func<string, string> Reason { get; set; } = _ => string.Empty;
 
+        public Func<string, string> Detail { get; set; } = _ => string.Empty;
+
         public Task<IReadOnlyList<DiskSnapshotProbe>> ProbeAsync(IReadOnlyList<string> folders, CancellationToken cancellation)
         {
             Probes++;
@@ -1522,7 +1940,7 @@ public sealed class DiskSnapshotBackupTests : IDisposable
             }
 
             request.OnCleanupStarted();
-            return Task.FromResult(new DiskSnapshotRun(ExitCode, request.Folders.Select(folder => new DiskSnapshotUnit(folder, "btrfs", Outcome(folder), Reason(folder))).ToList(), Nested)
+            return Task.FromResult(new DiskSnapshotRun(ExitCode, request.Folders.Select(folder => new DiskSnapshotUnit(folder, "btrfs", Outcome(folder), Reason(folder), Detail(folder))).ToList(), Nested)
             {
                 CleanupPending = CleanupPending,
             });
