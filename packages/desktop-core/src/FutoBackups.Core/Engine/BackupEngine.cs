@@ -38,8 +38,8 @@ public sealed partial class BackupEngine : IBackupEngine
     private BackingUpActivity? liveTracker;
     private Throttle liveThrottle = Throttle.Unthrottled;
     private Task scheduleReports = Task.CompletedTask;
-    private ReportedSchedule? reportedSchedule;
-    private ReportedSchedule? latestSchedule;
+    private readonly Dictionary<string, ReportedSchedule> reportedSchedules = [];
+    private readonly Dictionary<string, ReportedSchedule> latestSchedules = [];
 
     private sealed record ReportedSchedule(Uri ServerUrl, string Token, string RepositoryId, ScheduleReport Report);
 
@@ -132,26 +132,27 @@ public sealed partial class BackupEngine : IBackupEngine
         if (config.RepositoryId is not { } repositoryId || Environment.Secrets.Get(SecretKey.AccessToken) is not { } token || ScheduleReport.For(config, zone) is not { } report) return Task.CompletedTask;
         lock (gate)
         {
-            latestSchedule = new ReportedSchedule(config.ServerUrl, token, repositoryId, report);
-            return scheduleReports = ReportLatestScheduleAfterAsync(scheduleReports, cancellation);
+            var request = new ReportedSchedule(config.ServerUrl, token, repositoryId, report);
+            latestSchedules[repositoryId] = request;
+            return scheduleReports = ReportScheduleAfterAsync(scheduleReports, request, cancellation);
         }
     }
 
-    private async Task ReportLatestScheduleAfterAsync(Task previous, CancellationToken cancellation)
+    private async Task ReportScheduleAfterAsync(Task previous, ReportedSchedule request, CancellationToken cancellation)
     {
         await Task.WhenAny(previous);
-        ReportedSchedule? latest;
         lock (gate)
         {
-            latest = latestSchedule;
+            if (!ReferenceEquals(latestSchedules.GetValueOrDefault(request.RepositoryId), request)) return;
+            latestSchedules.Remove(request.RepositoryId);
+            if (reportedSchedules.GetValueOrDefault(request.RepositoryId) == request) return;
         }
 
-        if (latest is null || latest == reportedSchedule) return;
-        var server = await ServerInfoAsync(latest.ServerUrl, cancellation);
-        await Environment.MakeApi(server.ApiRoot, latest.Token).ReportScheduleAsync(latest.RepositoryId, latest.Report, cancellation);
+        var server = await ServerInfoAsync(request.ServerUrl, cancellation);
+        await Environment.MakeApi(server.ApiRoot, request.Token).ReportScheduleAsync(request.RepositoryId, request.Report, cancellation);
         lock (gate)
         {
-            reportedSchedule = latest;
+            reportedSchedules[request.RepositoryId] = request;
         }
     }
 

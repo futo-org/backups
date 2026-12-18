@@ -1270,7 +1270,7 @@ public class BackupEngineTests
         var fixture = new EngineFixture();
         var config = EngineFixture.Config;
         var hold = new TaskCompletionSource();
-        fixture.Api.HoldSchedules = hold;
+        fixture.Api.HoldSchedule = _ => hold.Task;
 
         var first = fixture.Engine.ReportScheduleAsync(config, Paris, TestContext.Current.CancellationToken);
         var second = fixture.Engine.ReportScheduleAsync(config with { SchedulePaused = true }, Paris, TestContext.Current.CancellationToken);
@@ -1287,7 +1287,7 @@ public class BackupEngineTests
         var fixture = new EngineFixture();
         var config = EngineFixture.Config;
         var hold = new TaskCompletionSource();
-        fixture.Api.HoldSchedules = hold;
+        fixture.Api.HoldSchedule = _ => hold.Task;
 
         var first = fixture.Engine.ReportScheduleAsync(config, Paris, TestContext.Current.CancellationToken);
         var second = fixture.Engine.ReportScheduleAsync(config with { SchedulePaused = true }, Paris, TestContext.Current.CancellationToken);
@@ -1309,6 +1309,160 @@ public class BackupEngineTests
         await fixture.Engine.ReportScheduleAsync(EngineFixture.Config, Paris, TestContext.Current.CancellationToken);
 
         Assert.Single(fixture.Api.Schedules);
+    }
+
+    [Fact]
+    public async Task AReportBurstKeepsTheLatestScheduleForEachRepository()
+    {
+        var fixture = new EngineFixture();
+        var firstRepository = EngineFixture.Config;
+        var secondRepository = firstRepository with { RepositoryId = "repo-2" };
+        var cancellation = TestContext.Current.CancellationToken;
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Api.HoldSchedule = _ => hold.Task;
+
+        var first = fixture.Engine.ReportScheduleAsync(firstRepository, Paris, cancellation);
+        var superseded = fixture.Engine.ReportScheduleAsync(firstRepository with { Schedule = Schedule.Manual }, Paris, cancellation);
+        var latestFirst = fixture.Engine.ReportScheduleAsync(firstRepository with { SchedulePaused = true }, Paris, cancellation);
+        var latestSecond = fixture.Engine.ReportScheduleAsync(secondRepository, Paris, cancellation);
+        hold.SetResult();
+        await Task.WhenAll(first, superseded, latestFirst, latestSecond);
+
+        Assert.Equal(
+            [("repo-1", false), ("repo-1", true), ("repo-2", false)],
+            fixture.Api.Schedules.Select(schedule => (schedule.RepositoryId, schedule.Report.Paused)));
+    }
+
+    [Fact]
+    public async Task RepeatingAScheduleDoesNotSuppressAChangeForAnotherRepository()
+    {
+        var fixture = new EngineFixture();
+        var firstRepository = EngineFixture.Config;
+        var secondRepository = firstRepository with { RepositoryId = "repo-2" };
+        var cancellation = TestContext.Current.CancellationToken;
+        await fixture.Engine.ReportScheduleAsync(firstRepository, Paris, cancellation);
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Api.HoldSchedule = _ => hold.Task;
+
+        var firstSecond = fixture.Engine.ReportScheduleAsync(secondRepository, Paris, cancellation);
+        var latestSecond = fixture.Engine.ReportScheduleAsync(secondRepository with { SchedulePaused = true }, Paris, cancellation);
+        var repeatedFirst = fixture.Engine.ReportScheduleAsync(firstRepository, Paris, cancellation);
+        hold.SetResult();
+        await Task.WhenAll(firstSecond, latestSecond, repeatedFirst);
+
+        Assert.Equal(
+            [("repo-1", false), ("repo-2", false), ("repo-2", true)],
+            fixture.Api.Schedules.Select(schedule => (schedule.RepositoryId, schedule.Report.Paused)));
+    }
+
+    [Fact]
+    public async Task AFailedScheduleIsRetriedAndAnotherRepositoryStillReports()
+    {
+        var fixture = new EngineFixture();
+        var firstRepository = EngineFixture.Config;
+        var paused = firstRepository with { SchedulePaused = true };
+        var secondRepository = firstRepository with { RepositoryId = "repo-2" };
+        var cancellation = TestContext.Current.CancellationToken;
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Api.HoldSchedule = _ => hold.Task;
+        fixture.Api.RejectsSchedule = (id, report) => id == firstRepository.RepositoryId && report.Paused;
+
+        var first = fixture.Engine.ReportScheduleAsync(firstRepository, Paris, cancellation);
+        var rejected = fixture.Engine.ReportScheduleAsync(paused, Paris, cancellation);
+        var other = fixture.Engine.ReportScheduleAsync(secondRepository, Paris, cancellation);
+        hold.SetResult();
+        await first;
+        await Assert.ThrowsAsync<HttpRequestException>(() => rejected);
+        await other;
+
+        Assert.Equal(
+            [("repo-1", false), ("repo-2", false)],
+            fixture.Api.Schedules.Select(schedule => (schedule.RepositoryId, schedule.Report.Paused)));
+
+        fixture.Api.RejectsSchedule = null;
+        await fixture.Engine.ReportScheduleAsync(paused, Paris, cancellation);
+
+        Assert.Equal(
+            [("repo-1", false), ("repo-2", false), ("repo-1", true)],
+            fixture.Api.Schedules.Select(schedule => (schedule.RepositoryId, schedule.Report.Paused)));
+    }
+
+    [Fact]
+    public async Task AQueuedScheduleFailureReachesTheRepositoryThatSubmittedIt()
+    {
+        var fixture = new EngineFixture();
+        var cancellation = TestContext.Current.CancellationToken;
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Api.HoldSchedule = _ => hold.Task;
+        fixture.Api.RejectsSchedule = (id, _) => id == "repo-2";
+
+        var first = fixture.Engine.ReportScheduleAsync(EngineFixture.Config, Paris, cancellation);
+        var update = fixture.Engine.ReportScheduleAsync(EngineFixture.Config with { SchedulePaused = true }, Paris, cancellation);
+        var rejected = fixture.Engine.ReportScheduleAsync(EngineFixture.Config with { RepositoryId = "repo-2" }, Paris, cancellation);
+        hold.SetResult();
+
+        await Task.WhenAll(first, update);
+        await Assert.ThrowsAsync<HttpRequestException>(() => rejected);
+    }
+
+    [Fact]
+    public async Task AFailedScheduleIsRetriedOnlyByItsOwnRepository()
+    {
+        var fixture = new EngineFixture();
+        var firstRepository = EngineFixture.Config;
+        var secondRepository = firstRepository with { RepositoryId = "repo-2" };
+        var cancellation = TestContext.Current.CancellationToken;
+        List<string> attempts = [];
+        fixture.Api.HoldSchedule = id =>
+        {
+            attempts.Add(id);
+            return Task.CompletedTask;
+        };
+        fixture.Api.RejectsSchedule = (id, _) => id == firstRepository.RepositoryId;
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => fixture.Engine.ReportScheduleAsync(firstRepository, Paris, cancellation));
+        await fixture.Engine.ReportScheduleAsync(secondRepository, Paris, cancellation);
+        await fixture.Engine.ReportScheduleAsync(secondRepository with { SchedulePaused = true }, Paris, cancellation);
+
+        Assert.Equal(["repo-1", "repo-2", "repo-2"], attempts);
+    }
+
+    [Fact]
+    public async Task AScheduleRevertedDuringAnotherRepositorysReportIsNotSent()
+    {
+        var fixture = new EngineFixture();
+        var firstRepository = EngineFixture.Config;
+        var secondRepository = firstRepository with { RepositoryId = "repo-2" };
+        var thirdRepository = firstRepository with { RepositoryId = "repo-3" };
+        var cancellation = TestContext.Current.CancellationToken;
+        await fixture.Engine.ReportScheduleAsync(firstRepository, Paris, cancellation);
+        await fixture.Engine.ReportScheduleAsync(secondRepository, Paris, cancellation);
+        var thirdHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Api.HoldSchedule = id =>
+        {
+            if (id == firstRepository.RepositoryId) firstEntered.TrySetResult();
+            return id switch
+            {
+                "repo-3" => thirdHeld.Task,
+                "repo-1" => firstHeld.Task,
+                _ => Task.CompletedTask,
+            };
+        };
+
+        var third = fixture.Engine.ReportScheduleAsync(thirdRepository, Paris, cancellation);
+        var firstPaused = fixture.Engine.ReportScheduleAsync(firstRepository with { SchedulePaused = true }, Paris, cancellation);
+        var secondPaused = fixture.Engine.ReportScheduleAsync(secondRepository with { SchedulePaused = true }, Paris, cancellation);
+        thirdHeld.SetResult();
+        await firstEntered.Task.WaitAsync(cancellation);
+        var secondReverted = fixture.Engine.ReportScheduleAsync(secondRepository, Paris, cancellation);
+        firstHeld.SetResult();
+        await Task.WhenAll(third, firstPaused, secondPaused, secondReverted);
+
+        Assert.Equal(
+            [("repo-1", false), ("repo-2", false), ("repo-3", false), ("repo-1", true)],
+            fixture.Api.Schedules.Select(schedule => (schedule.RepositoryId, schedule.Report.Paused)));
     }
 
     [Fact]
