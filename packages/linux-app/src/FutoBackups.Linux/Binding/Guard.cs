@@ -8,8 +8,6 @@ namespace FutoBackups.Linux.Binding;
 
 public static class Guard
 {
-    private const UnixFileMode OwnerOnlyDirectory = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-
     private static AppModel? model;
     private static SynchronizationContext? context;
 
@@ -52,18 +50,7 @@ public static class Guard
         OnUnhandled(error, source);
     }
 
-    public static void LogCrash(object? error)
-    {
-        try
-        {
-            Log.Record($"Unhandled error ({error?.GetType().Name ?? "unknown"})");
-            Directory.CreateDirectory(Path.GetDirectoryName(CrashLog)!, OwnerOnlyDirectory);
-            File.AppendAllText(CrashLog, $"{DateTimeOffset.Now:O} {error}\n\n");
-        }
-        catch (Exception)
-        {
-        }
-    }
+    public static void LogCrash(object? error) => CrashReport.Write(CrashLog, error);
 
     public static GLib.SourceFunc Source(Func<bool> body, bool keepAfterError = false) => () =>
     {

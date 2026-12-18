@@ -11,7 +11,7 @@ public static partial class FolderDrops
         var paths = new List<string>();
         foreach (var file in files)
         {
-            if (file.IsNative() && NativePath.Of(file, runtimeDirectory) is { } path && !paths.Contains(path, StringComparer.Ordinal))
+            if (file.IsNative() && GioPaths.Of(file, runtimeDirectory) is { } path && !paths.Contains(path, StringComparer.Ordinal))
             {
                 paths.Add(path);
             }
