@@ -6,7 +6,7 @@ import PublicPricing from './PublicPricing.svelte';
 const pricing = {
   pricePerTerabyteMonth: '650',
   currency: 'usd',
-  minimumMegabyteMonths: 512_000,
+  minimumMegabyteMonths: 500_000,
   minimumMegabyteMonthsCharge: 300,
   startsAt: null as string | null,
 };
@@ -21,7 +21,7 @@ describe('public pricing', () => {
     });
 
     await expect
-      .element(page.getByText(/\$3\.00 for 512 GB included/))
+      .element(page.getByText(/\$3\.00 for 500 GB included/))
       .toBeVisible();
     await expect
       .element(page.getByText(/\$6\.50 per TB after that/))
@@ -35,7 +35,7 @@ describe('public pricing', () => {
     });
 
     await expect
-      .element(page.getByText(/\$3\.00 for 512 GB included/))
+      .element(page.getByText(/\$3\.00 for 500 GB included/))
       .toBeVisible();
     await expect
       .element(page.getByText(/Billing starts on/))
