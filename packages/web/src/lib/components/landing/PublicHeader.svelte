@@ -19,11 +19,11 @@
       href="https://docs.futo.cloud"
       variant="ghost"
       color="secondary"
-      class="hidden sm:inline-flex"
-      >{$t`Docs`}</Button
+      class="hidden sm:inline-flex">{$t`Docs`}</Button
     >
-    <Button href={defaults.baseUrl + "api/auth/oidc/login"} class="whitespace-nowrap"
-      >{$t`Log in`}</Button
+    <Button
+      href={defaults.baseUrl + "api/auth/oidc/login"}
+      class="whitespace-nowrap">{$t`Log in`}</Button
     >
   </HStack>
 </header>

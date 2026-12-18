@@ -19,23 +19,25 @@
 </script>
 
 <div class="flex flex-col gap-2">
-{#if pricing?.pricePerTerabyteMonth && pricing.currency}
-  <PricingCard
-    pricePerTerabyteMonth={pricing.pricePerTerabyteMonth}
-    currency={pricing.currency}
-    minimumMegabyteMonths={pricing.minimumMegabyteMonths}
-    minimumMegabyteMonthsCharge={pricing.minimumMegabyteMonthsCharge}
-  />
-  {#if startsAt}
-    <Text size="small" color="muted"
-      >{$t`Free during the beta. Billing starts on ${startsAt} (UTC).`}</Text
-    >
+  {#if pricing?.pricePerTerabyteMonth && pricing.currency}
+    <PricingCard
+      pricePerTerabyteMonth={pricing.pricePerTerabyteMonth}
+      currency={pricing.currency}
+      minimumMegabyteMonths={pricing.minimumMegabyteMonths}
+      minimumMegabyteMonthsCharge={pricing.minimumMegabyteMonthsCharge}
+    />
+    {#if startsAt}
+      <Text size="small" color="muted"
+        >{$t`Free during the beta. Billing starts on ${startsAt} (UTC).`}</Text
+      >
+    {/if}
+  {:else}
+    <Card>
+      <CardBody>
+        <Text
+          >{$t`Pricing is not available right now. Try again in a few minutes.`}</Text
+        >
+      </CardBody>
+    </Card>
   {/if}
-{:else}
-  <Card>
-    <CardBody>
-      <Text>{$t`Pricing is not available right now. Try again in a few minutes.`}</Text>
-    </CardBody>
-  </Card>
-{/if}
 </div>

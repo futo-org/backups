@@ -78,9 +78,7 @@
         <Text
           >{$t`One price per terabyte, billed monthly by the megabyte. Use any mix of Immich, the container and the apps against the same account.`}</Text
         >
-        <a class="text-primary underline" href="/pricing"
-          >{$t`See pricing`}</a
-        >
+        <a class="text-primary underline" href="/pricing">{$t`See pricing`}</a>
       </div>
       <PublicPricing pricing={data.pricing} />
     </section>
