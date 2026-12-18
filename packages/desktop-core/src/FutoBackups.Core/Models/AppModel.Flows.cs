@@ -810,15 +810,27 @@ public sealed partial class AppModel
         if (OperationRunning) return BusyText;
         var generation = ++onboardingGeneration;
         var view = Config.For(destination);
+        var cancellation = operation = new CancellationTokenSource();
+        Activity = ActivityPhase.ChangingRecoveryKey;
+        var adoption = Task.Run(() => engine.AdoptCurrentKeyAsync(normalized, view, cancellation.Token));
+        operationTask = adoption;
+        NotifyOperationChanged();
         ExistingBackupUnlock unlock;
         try
         {
-            unlock = await Task.Run(() => engine.AdoptCurrentKeyAsync(normalized, view));
+            unlock = await adoption;
         }
         catch (Exception error)
         {
             if (generation != onboardingGeneration) return null;
             return Message(error, destination) ?? Text.ErrorKeyChangeCancelled;
+        }
+        finally
+        {
+            if (operationTask == adoption)
+            {
+                FinishOperation();
+            }
         }
 
         if (generation != onboardingGeneration || Config.RepositoryFor(destination) != view.RepositoryId) return null;

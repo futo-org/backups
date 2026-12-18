@@ -370,7 +370,7 @@ public sealed partial class FlowViewModel : ModelViewModel
     {
         if (IsWelcome && IsChoosingS3)
         {
-            IsChoosingS3 = false;
+            IsChoosingS3 = S3Form.IsBusy;
         }
         else if (IsWelcome && IsLoginWaiting)
         {

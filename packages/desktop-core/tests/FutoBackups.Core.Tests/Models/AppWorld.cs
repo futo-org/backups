@@ -205,7 +205,14 @@ internal sealed class FakeEngine : IBackupEngine
 
     public IReadOnlyList<RemoteRepository> StoredRepositories { get; set; } = [new RemoteRepository(AppWorld.RepositoryId, "test-pc", false, ConnectionType: DesktopPlatform.Windows.ConnectionType)];
 
-    public Task<IReadOnlyList<RemoteRepository>> RepositoriesAsync(AppConfig config, CancellationToken cancellation = default) => Task.FromResult(StoredRepositories);
+    public TaskCompletionSource? HoldRepositories { get; set; }
+
+    public async Task<IReadOnlyList<RemoteRepository>> RepositoriesAsync(AppConfig config, CancellationToken cancellation = default)
+    {
+        var listed = StoredRepositories;
+        if (HoldRepositories is { } hold) await hold.Task;
+        return listed;
+    }
 
     public List<(S3Storage Storage, string Secret)> S3Checks { get; } = [];
 

@@ -326,6 +326,16 @@ public class DialogViewModelTests
         Assert.Equal(Text.SettingsDeleteBackupClearAnyway, deletion.PrimaryText);
         Assert.Equal(Text.SettingsDeleteBackupStillLinked, deletion.Message);
         Assert.Equal(Text.SettingsDeleteBackupDeleteThem, deletion.OtherBackupsAdvice);
+        var finished = false;
+        deletion.PropertyChanged += (_, args) => finished |= args.PropertyName == nameof(DeleteBackupViewModel.IsFinished) && deletion.IsFinished;
+
+        await deletion.PrimaryCommand.ExecuteAsync(null);
+
+        Assert.True(finished);
+        Assert.Null(world.Account.Secrets.Get(SecretKey.AccessToken));
+        Assert.Null(world.Account.Secrets.Get(SecretKey.MasterKey));
+        Assert.False(model.SignedIn);
+        Assert.Null(model.Config.RepositoryId);
     }
 
     [Fact]

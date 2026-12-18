@@ -929,18 +929,20 @@ public sealed partial class AppModel : ObservableObject, IDisposable
     {
         if (engine is null) return;
         var generation = sessionGeneration;
+        var storage = Config.S3;
+        bool StillShowing() => generation == sessionGeneration && PrimaryDestination == BackupDestination.S3 && Config.S3 == storage && Config.S3Repository?.RepositoryId == repositoryId;
         try
         {
             var s3 = Config.For(BackupDestination.S3);
             AutomaticConnections = Core.Engine.BackupEngine.ResolvedConnections(s3 with { UploadConnections = null }, null, Environment.ProcessorCount);
             MissingOnService = false;
             var repositories = await engine.RepositoriesAsync(s3);
-            if (generation != sessionGeneration || Config.S3Repository?.RepositoryId != repositoryId) return;
+            if (!StillShowing()) return;
             ThisRepository = repositories.FirstOrDefault(repository => repository.Id == repositoryId);
             OtherDevices = repositories.Where(repository => repository.Id != repositoryId).ToList();
             if (operationTask is not null) return;
             var estimate = await engine.RepositorySizeAsync(s3);
-            if (generation != sessionGeneration || Config.S3Repository?.RepositoryId != repositoryId) return;
+            if (!StillShowing()) return;
             RepositorySize = estimate;
             RepositorySizeEstimated = estimate is not null;
         }

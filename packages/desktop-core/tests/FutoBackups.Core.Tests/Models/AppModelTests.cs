@@ -4693,6 +4693,34 @@ public class AppModelTests
     }
 
     [Fact]
+    public async Task AnS3RefreshStillLoadingWhenSigningIntoFutoLeavesTheFutoBackupShown()
+    {
+        var world = new AppWorld(s3: EngineFixture.S3Storage, signedIn: false);
+        world.Engine.SetUp = () => Task.FromResult<RepositorySetup>(new RepositorySetup.Ready(RepositoryId));
+        world.Engine.LocalSize = 100;
+        var model = await world.SignedInAsync();
+        world.Engine.StoredRepositories = [new RemoteRepository(RepositoryId, "s3-pc", false, ConnectionType: "windows"), new RemoteRepository("s3-laptop", "s3-laptop", false, ConnectionType: "windows")];
+        var listed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Engine.HoldRepositories = listed;
+        var refreshing = model.RefreshStorageAsync();
+
+        await model.StartLoginAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await model.RefreshStorageAsync();
+        Assert.Equal(BackupDestination.Futo, model.PrimaryDestination);
+        Assert.Equal("test-pc", model.ThisRepository?.Name);
+        Assert.Empty(model.OtherDevices);
+        Assert.Equal(100, model.RepositorySize);
+
+        world.Engine.LocalSize = 7;
+        listed.SetResult();
+        await refreshing;
+
+        Assert.Equal("test-pc", model.ThisRepository?.Name);
+        Assert.Empty(model.OtherDevices);
+        Assert.Equal(100, model.RepositorySize);
+    }
+
+    [Fact]
     public async Task FinishingOnboardingWithOneDestinationOffersTheOther()
     {
         var world = new AppWorld(s3: EngineFixture.S3Storage, signedIn: false);
@@ -4844,6 +4872,44 @@ public class AppModelTests
         Assert.True(model.IsOn(BackupDestination.S3));
         model.BackUpNow();
         Assert.Equal([BackupDestination.Futo, BackupDestination.S3], world.Engine.BackedUpTo[^1]);
+    }
+
+    [Fact]
+    public async Task ResettingThisPcWhileTheEarlierKeyIsAdoptedWaitsAndLeavesNoSecretsBehind()
+    {
+        var (world, model, newKey) = await RotatedWithStoppedS3Async();
+        await model.ChangeRecoveryKeyAsync(newKey);
+        await model.UseS3StorageAsync(Draft(EngineFixture.S3Storage, "secret"));
+        var adopting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Engine.Adopt = async (_, _) =>
+        {
+            adopting.SetResult();
+            await released.Task;
+            world.Account.Secrets.Set(SecretKey.PendingKeyRotation, "pending");
+            return ExistingBackupUnlock.Unlocked;
+        };
+
+        var entering = model.EnterEarlierKeyAsync(EngineFixture.MasterKey);
+        await adopting.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.False(model.CanChangeStorage);
+        Assert.NotNull(await model.UseS3StorageAsync(Draft(EngineFixture.S3Storage, "secret")));
+
+        var resetting = model.ResetThisPcAsync();
+        Assert.False(resetting.IsCompleted);
+
+        released.SetResult();
+        Assert.True(await resetting);
+        Assert.Null(await entering);
+
+        foreach (var key in Enum.GetValues<SecretKey>())
+        {
+            Assert.Null(world.Account.Secrets.Get(key));
+        }
+
+        Assert.False(model.SignedIn);
+        Assert.Null(model.RecoveryKeyStep);
     }
 
     [Fact]
