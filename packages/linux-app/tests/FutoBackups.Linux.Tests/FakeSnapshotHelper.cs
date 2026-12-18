@@ -104,6 +104,10 @@ public sealed partial class FakeSnapshotHelper : IPathMethodHandler
 
     public int StartDescriptors { get; private set; }
 
+    public string? StdoutTarget { get; private set; }
+
+    public string? StderrTarget { get; private set; }
+
     public int Cancels { get; private set; }
 
     public Task Cancelled => cancelled.Task;
@@ -272,6 +276,8 @@ public sealed partial class FakeSnapshotHelper : IPathMethodHandler
         Writable.AddRange(directories.Skip(folderCount));
         var output = reader.ReadHandle<SafeFileHandle>();
         var errors = reader.ReadHandle<SafeFileHandle>();
+        StdoutTarget = Descriptors.PathOf(output);
+        StderrTarget = Descriptors.PathOf(errors);
         Arguments.AddRange(reader.ReadArrayOfString());
         var environment = reader.ReadDictionaryStart();
         while (reader.HasNext(environment))
@@ -387,11 +393,11 @@ public sealed partial class FakeSnapshotHelper : IPathMethodHandler
         }
     }
 
-    private static void Write(SafeFileHandle pipe, IReadOnlyList<string> lines)
+    private static void Write(SafeFileHandle output, IReadOnlyList<string> lines)
     {
         foreach (var line in lines)
         {
-            RandomAccess.Write(pipe, Encoding.UTF8.GetBytes(line + "\n"), 0);
+            RandomAccess.Write(output, Encoding.UTF8.GetBytes(line + "\n"), 0);
         }
     }
 
@@ -486,8 +492,14 @@ public sealed partial class FakeSnapshotHelper : IPathMethodHandler
     {
         var fd = handle.DangerousGetHandle().ToInt32();
         var target = new FileInfo($"/proc/self/fd/{fd}").LinkTarget ?? string.Empty;
+        return new ReceivedDirectory(target, DescriptorFlags(handle));
+    }
+
+    internal static int DescriptorFlags(SafeFileHandle handle)
+    {
+        var fd = handle.DangerousGetHandle().ToInt32();
         var flags = File.ReadLines($"/proc/self/fdinfo/{fd}").First(line => line.StartsWith("flags:", StringComparison.Ordinal))["flags:".Length..].Trim();
-        return new ReceivedDirectory(target, Convert.ToInt32(flags, 8));
+        return Convert.ToInt32(flags, 8);
     }
 
     [LibraryImport("libc", EntryPoint = "recvmsg", SetLastError = true)]

@@ -459,6 +459,16 @@ fn helper_serves_the_system_bus() {
     refused(client(&[]).args(backup_args(&read_only.display().to_string())), "read-only mount");
     refused(client(&[]).args(backup_args(&crowded.display().to_string())), "has mounts below it");
 
+    let root_out = scratch.dir("root-out");
+    write(&root_out.join("probe.sh"), "id -u\n");
+    write(&root_out.join("go"), "");
+    let path = root_out.to_str().unwrap();
+    let mut root = Command::new(client_binary());
+    root.args(["backup", "--writable", path, &plain_arg, "--", "backup", path]);
+    let finished = RunningBackup::launch(&mut root, Duration::ZERO).unwrap().finished();
+    assert_eq!(finished["exit_code"], 0, "{finished}");
+    assert_eq!(std::fs::read_to_string(root_out.join("report")).unwrap(), "0\n");
+
     if enabled("FUTO_HELPER_DBUS_SNAPSHOT_TESTS") {
         snapshots_through_the_bus(&mut scratch);
     }
@@ -577,11 +587,94 @@ fn snapshots_through_the_bus(scratch: &mut Scratch) {
 
 struct PrivateHelper(Child);
 
+impl PrivateHelper {
+    fn start(bus: &private_bus::PrivateBus, scratch: &Scratch, restic: &Path) -> Self {
+        Self(
+            Command::new(env!("CARGO_BIN_EXE_futo-backups-helper"))
+                .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address())
+                .env("STATE_DIRECTORY", scratch.path("state"))
+                .env("RUNTIME_DIRECTORY", scratch.path("runtime"))
+                .env("FUTO_BACKUPS_HELPER_RESTIC", restic)
+                .spawn()
+                .unwrap(),
+        )
+    }
+}
+
 impl Drop for PrivateHelper {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
+}
+
+#[test]
+fn root_backs_up_a_private_file_from_a_snapshot_with_only_dac_read_search() {
+    if !privileged() {
+        return;
+    }
+    let bus = private_bus::PrivateBus::start();
+    let mut scratch = Scratch::new("root-backup");
+    let (_, top) = scratch.btrfs("fs");
+    let folder = top.join("data");
+    std::fs::create_dir(&folder).unwrap();
+    let secret = folder.join("secret");
+    write(&secret, "before");
+    sh(&format!("chown {NOBODY}:{NOBODY} '{0}' && chmod 0600 '{0}'", secret.display()));
+    let cache = scratch.dir("cache");
+    let restic = scratch.fake_restic();
+    write(
+        &restic,
+        r#"#!/usr/bin/python3
+import ctypes, errno, os, pathlib, sys, time
+
+folder, cache = map(pathlib.Path, sys.argv[2:])
+(cache / "status").write_text(pathlib.Path("/proc/self/status").read_text())
+while not (cache / "go").exists():
+    time.sleep(0.05)
+(cache / "copy").write_bytes((folder / "secret").read_bytes())
+libc = ctypes.CDLL(None, use_errno=True)
+if libc.mount(b"tmpfs", os.fsencode(folder), b"tmpfs", 0, None) != -1 or ctypes.get_errno() != errno.EPERM:
+    sys.exit(1)
+"#,
+    );
+    let _helper = PrivateHelper::start(&bus, &scratch, &restic);
+    let root = || {
+        let mut command = Command::new(client_binary());
+        command.env("DBUS_SYSTEM_BUS_ADDRESS", bus.address());
+        command
+    };
+    wait_until("the private helper to start", STARTED_WITHIN, || {
+        root().arg("version").output().unwrap().status.success()
+    });
+    let confirmation = root().arg("confirm").output().unwrap();
+    assert_eq!(confirmation.stdout, b"true\n");
+    let cleanup = root().arg("clean-up").output().unwrap();
+    assert_eq!(cleanup.stdout, b"0\n");
+    let folder = folder.to_str().unwrap();
+    let path = cache.to_str().unwrap();
+    let stderr = scratch.path("stderr");
+    let mut command = root();
+    command.args(["backup", "--stderr"]).arg(&stderr).args(["--writable", path, folder, "--", "backup", folder, path]);
+    let running = RunningBackup::launch(&mut command, Duration::ZERO).unwrap();
+    let busy = root().args(["backup", folder, "--", "backup"]).output().unwrap();
+    assert!(!busy.status.success() && String::from_utf8_lossy(&busy.stderr).contains(BUSY), "{busy:?}");
+    write(&secret, "after");
+    write(&cache.join("go"), "");
+    let result = running.finished();
+    assert_eq!(result["exit_code"], 0, "{result}: {}", std::fs::read_to_string(stderr).unwrap());
+    assert_eq!(result["folders"][0]["source"], "snapshot", "{result}");
+    assert_eq!(std::fs::read_to_string(cache.join("copy")).unwrap(), "before");
+    let status = std::fs::read_to_string(cache.join("status")).unwrap();
+    let fields: std::collections::HashMap<_, _> = status.lines().filter_map(|line| line.split_once(':')).collect();
+    for field in ["Uid", "Gid"] {
+        assert_eq!(fields[field].split_whitespace().collect::<Vec<_>>(), ["0"; 4], "{status}");
+    }
+    assert_eq!(fields["Groups"].trim(), "0");
+    for field in ["CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"] {
+        assert_eq!(fields[field].trim(), "0000000000000004", "{field} in {status}");
+    }
+    assert_eq!(fields["NoNewPrivs"].trim(), "1");
 }
 
 #[test]
@@ -607,15 +700,7 @@ printf '%s\n' channel-stderr >&2
     let writable = scratch.out_dir("writable", "");
     let folders: Vec<_> = (0..18).map(|index| scratch.dir(&format!("folder-{index}"))).collect();
     write(&folders[0].join("file"), "the contents of the backup folder");
-    let mut child = PrivateHelper(
-        Command::new(env!("CARGO_BIN_EXE_futo-backups-helper"))
-            .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address())
-            .env("STATE_DIRECTORY", scratch.path("state"))
-            .env("RUNTIME_DIRECTORY", scratch.path("runtime"))
-            .env("FUTO_BACKUPS_HELPER_RESTIC", &restic)
-            .spawn()
-            .unwrap(),
-    );
+    let mut child = PrivateHelper::start(&bus, &scratch, &restic);
     let example = scratch.path("client");
     std::fs::copy(client_binary(), &example).unwrap();
     let run = |args: Vec<&str>| {

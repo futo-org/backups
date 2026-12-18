@@ -256,7 +256,7 @@ impl Engine {
                 return Err(StartError::InvalidArgs(format!("writable path {} {problem}", resolved.path.display())));
             }
         }
-        let plan = Self::plan(&resolved, Some(request.credentials.clone()));
+        let plan = Self::plan(&resolved, (uid != 0).then(|| request.credentials.clone()));
         if let Some(path) = writable.iter().map(|resolved| &resolved.path).find(|path| {
             plan.entries.iter().any(|entry| entry.path.starts_with(path))
                 || resolved.iter().flatten().any(|folder| folder.path.starts_with(path))

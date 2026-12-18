@@ -103,6 +103,63 @@ fn check(result: libc::c_long) -> io::Result<()> {
     if result < 0 { Err(failed(errno())) } else { Ok(()) }
 }
 
+const CAP_DAC_READ_SEARCH: u32 = 2;
+const CAP_SYS_ADMIN: u32 = 21;
+const LINUX_CAPABILITY_VERSION_3: u32 = 0x2008_0522;
+
+#[repr(C)]
+struct CapabilityHeader {
+    version: u32,
+    pid: libc::pid_t,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct CapabilityData {
+    effective: u32,
+    permitted: u32,
+    inheritable: u32,
+}
+
+fn root_capabilities() -> [CapabilityData; 2] {
+    let read = 1 << CAP_DAC_READ_SEARCH;
+    [CapabilityData { effective: read, permitted: read, inheritable: read }, CapabilityData::default()]
+}
+
+fn drop_root_capabilities() -> io::Result<()> {
+    let securebits = libc::SECBIT_NOROOT
+        | libc::SECBIT_NOROOT_LOCKED
+        | libc::SECBIT_NO_SETUID_FIXUP
+        | libc::SECBIT_NO_SETUID_FIXUP_LOCKED;
+    let mut header = CapabilityHeader { version: LINUX_CAPABILITY_VERSION_3, pid: 0 };
+    let wanted = root_capabilities();
+    let mut actual = [CapabilityData::default(); 2];
+    unsafe {
+        for capability in 0.. {
+            let bounded = libc::prctl(libc::PR_CAPBSET_READ, capability, 0, 0, 0);
+            if bounded < 0 && errno() == libc::EINVAL && capability > CAP_SYS_ADMIN {
+                break;
+            }
+            check(bounded as libc::c_long)?;
+            if capability == CAP_DAC_READ_SEARCH {
+                if bounded != 1 {
+                    return Err(failed(libc::EPERM));
+                }
+            } else if bounded == 1 {
+                check(libc::prctl(libc::PR_CAPBSET_DROP, capability, 0, 0, 0) as libc::c_long)?;
+            }
+        }
+        check(libc::prctl(libc::PR_SET_SECUREBITS, securebits, 0, 0, 0) as libc::c_long)?;
+        check(libc::syscall(libc::SYS_capset, &header, wanted.as_ptr()))?;
+        check(libc::prctl(libc::PR_CAP_AMBIENT, libc::PR_CAP_AMBIENT_RAISE, CAP_DAC_READ_SEARCH, 0, 0) as libc::c_long)?;
+        check(libc::syscall(libc::SYS_capget, &mut header, actual.as_mut_ptr()))?;
+        if actual != wanted || libc::prctl(libc::PR_CAPBSET_READ, CAP_SYS_ADMIN, 0, 0, 0) != 0 {
+            return Err(failed(libc::EPERM));
+        }
+    }
+    Ok(())
+}
+
 impl Child {
     fn target(&self, spec: &Spec, parent: Option<Outcome>) -> Result<RawFd, i32> {
         let fd = match (parent, spec.parent) {
@@ -226,7 +283,9 @@ impl Child {
             check(libc::syscall(libc::SYS_setgroups, groups.len(), groups.as_ptr()))?;
             check(libc::syscall(libc::SYS_setresgid, *gid, *gid, *gid))?;
             check(libc::syscall(libc::SYS_setresuid, *uid, *uid, *uid))?;
-            if libc::syscall(libc::SYS_setresuid, 0, 0, 0) == 0 {
+            if *uid == 0 {
+                drop_root_capabilities()?;
+            } else if libc::syscall(libc::SYS_setresuid, 0, 0, 0) == 0 {
                 return Err(failed(libc::EPERM));
             }
             check(libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) as libc::c_long)?;
@@ -430,4 +489,16 @@ pub(crate) fn start_guarded(
 
 pub fn signal(pidfd: &OwnedFd, signal: libc::c_int) {
     let _ = sys::pidfd_send_signal(pidfd.as_fd(), signal);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn root_keeps_only_dac_read_search_in_all_three_capability_sets() {
+        let [low, high] = root_capabilities();
+        assert_eq!(low, CapabilityData { effective: 4, permitted: 4, inheritable: 4 });
+        assert_eq!(high, CapabilityData::default());
+    }
 }

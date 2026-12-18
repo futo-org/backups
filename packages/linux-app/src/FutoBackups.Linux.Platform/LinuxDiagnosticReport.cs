@@ -132,7 +132,7 @@ public sealed class LinuxDiagnosticReport(SnapshotHelper? helper, Func<IReadOnly
         var installType = File.Exists("/.flatpak-info") ? "Flatpak"
             : Environment.GetEnvironmentVariable("SNAP") is not null ? "Snap"
             : Environment.GetEnvironmentVariable("APPIMAGE") is not null ? "AppImage"
-            : appPath.StartsWith("/usr/lib/futo-backups/", StringComparison.Ordinal) ? SystemPackage()
+            : IsSystemPackage(appPath) ? SystemPackage()
             : "standalone or development build";
         return
         [
@@ -148,6 +148,10 @@ public sealed class LinuxDiagnosticReport(SnapshotHelper? helper, Func<IReadOnly
             $"AppArmor: {ReadSetting("/sys/module/apparmor/parameters/enabled") switch { "Y" => AppArmorMode(), "N" => "disabled", _ => "unavailable" }}",
         ];
     }
+
+    internal static bool IsSystemPackage(string appPath) =>
+        appPath.StartsWith("/usr/lib/futo-backups/", StringComparison.Ordinal) ||
+        appPath.StartsWith("/usr/libexec/futo-backups/", StringComparison.Ordinal);
 
     private static string SystemPackage() =>
         File.Exists("/var/lib/dpkg/status") ? "DEB package"

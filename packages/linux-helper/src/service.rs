@@ -228,7 +228,7 @@ pub struct State {
     folder_readers: Arc<Mutex<HashSet<u32>>>,
     diagnostic_readers: Arc<Mutex<HashSet<u32>>>,
     #[cfg(test)]
-    folder_caller_uids: Mutex<HashMap<OwnedUniqueName, u32>>,
+    caller_uids: Mutex<HashMap<OwnedUniqueName, u32>>,
 }
 
 struct FolderSlot {
@@ -377,7 +377,7 @@ impl State {
             folder_readers: Arc::default(),
             diagnostic_readers: Arc::default(),
             #[cfg(test)]
-            folder_caller_uids: Mutex::default(),
+            caller_uids: Mutex::default(),
         })
     }
 
@@ -391,12 +391,14 @@ impl State {
         header: &Header<'_>,
         deadline: Instant,
     ) -> Result<Caller, HelperError> {
-        let caller = tokio::time::timeout_at(deadline.into(), caller(connection, header))
-            .await
-            .map_err(|_| folder_timeout())??;
+        tokio::time::timeout_at(deadline.into(), self.caller(connection, header)).await.map_err(|_| folder_timeout())?
+    }
+
+    async fn caller(&self, connection: &Connection, header: &Header<'_>) -> Result<Caller, HelperError> {
+        let caller = caller(connection, header).await?;
         #[cfg(test)]
         let caller = {
-            let uid = self.folder_caller_uids.lock().unwrap().get(&caller.name).copied().unwrap_or(caller.uid);
+            let uid = self.caller_uids.lock().unwrap().get(&caller.name).copied().unwrap_or(caller.uid);
             Caller { uid, ..caller }
         };
         Ok(caller)
@@ -455,6 +457,9 @@ async fn caller(connection: &Connection, header: &Header<'_>) -> Result<Caller, 
 }
 
 fn credentials(caller: &Caller) -> Result<Credentials, HelperError> {
+    if caller.uid == 0 {
+        return Ok(Credentials { uid: 0, gid: 0, groups: vec![0] });
+    }
     users::credentials(caller.uid, caller.groups.as_deref()).map_err(HelperError::Unsupported)
 }
 
@@ -465,6 +470,9 @@ async fn require(
     interactive: bool,
     details: HashMap<&str, &str>,
 ) -> Result<(), HelperError> {
+    if caller.uid == 0 {
+        return Ok(());
+    }
     match polkit::authorized(connection, &caller.name, action, interactive, details).await? {
         Verdict::Authorized => Ok(()),
         Verdict::NotAuthorized => Err(HelperError::AccessDenied(format!("not authorized for {action}"))),
@@ -515,7 +523,9 @@ impl Helper {
             .finish(std::convert::identity)
             .await?;
         if !rows.is_empty() {
-            self.state.recent_log.record(Some(uid), format!("probe completed for {} folders", rows.len()));
+            let count = rows.len();
+            let noun = if count == 1 { "folder" } else { "folders" };
+            self.state.recent_log.record(Some(uid), format!("probe completed for {count} {noun}"));
         }
         Ok(rows)
     }
@@ -540,7 +550,7 @@ impl Helper {
     ) -> Result<Vec<String>, HelperError> {
         let _busy = self.state.busy();
         let started = Instant::now();
-        let caller = tokio::time::timeout(FOLDER_PREPARATION_LIMIT, caller(connection, &header))
+        let caller = tokio::time::timeout(FOLDER_PREPARATION_LIMIT, self.state.caller(connection, &header))
             .await
             .map_err(|_| HelperError::Failed("the caller lookup did not answer in time".into()))??;
         let deadline = started + if caller.interactive { SNAPSHOT_PROMPT_LIMIT } else { FOLDER_PREPARATION_LIMIT };
@@ -586,9 +596,6 @@ impl Helper {
         let deadline = started + folder_channel::READ_LIMIT;
         let _busy = self.state.busy();
         let mut caller = self.state.folder_caller(connection, &header, deadline).await?;
-        if caller.uid == 0 {
-            return Err(HelperError::AccessDenied("backups as root are not supported".into()));
-        }
         let uid = caller.uid;
         let cancel = Arc::new(Notify::new());
         let slot = self.state.slots.reserve(uid, cancel.clone())?;
@@ -687,7 +694,10 @@ impl Helper {
     ) -> Result<bool, HelperError> {
         let _busy = self.state.busy();
         validate::confirm_reason(&reason).map_err(HelperError::InvalidArgs)?;
-        let caller = caller(connection, &header).await?;
+        let caller = self.state.caller(connection, &header).await?;
+        if caller.uid == 0 {
+            return Ok(true);
+        }
         let details =
             if reason.is_empty() { HashMap::new() } else { HashMap::from([("polkit.message", reason.as_str())]) };
         match polkit::authorized(connection, &caller.name, ACTION_CONFIRM_OWNER, true, details).await? {
@@ -703,7 +713,7 @@ impl Helper {
         #[zbus(connection)] connection: &Connection,
     ) -> Result<Vec<String>, HelperError> {
         let _busy = self.state.busy();
-        let uid = caller(connection, &header).await?.uid;
+        let uid = self.state.caller(connection, &header).await?.uid;
         let engine = self.state.engine.clone();
         blocking(move || engine.leftovers(uid)).await
     }
@@ -714,7 +724,7 @@ impl Helper {
         #[zbus(connection)] connection: &Connection,
     ) -> Result<u32, HelperError> {
         let _busy = self.state.busy();
-        let caller = caller(connection, &header).await?;
+        let caller = self.state.caller(connection, &header).await?;
         if self.state.slots.stopping.load(Ordering::SeqCst) {
             return Err(HelperError::Unsupported("the helper is stopping".into()));
         }
