@@ -1,4 +1,4 @@
-using FutoBackups.ViewModels;
+using FutoBackups.Presentation.ViewModels;
 
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
@@ -12,7 +12,7 @@ public sealed partial class SettingsPage : Page
         InitializeComponent();
     }
 
-    public SettingsViewModel ViewModel { get; } = new(App.Model);
+    public SettingsViewModel ViewModel { get; } = new(App.Model, App.Updater, App.Dialogs, App.Browser);
 
     public StatusViewModel Status => App.Status;
 

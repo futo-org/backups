@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Velopack" Version="1.2.161" />
+    <PackageReference Include="xunit.v3" Version="4.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\desktop-core\src\FutoBackups.Core\FutoBackups.Core.csproj" />
+    <ProjectReference Include="..\..\..\desktop-core\src\FutoBackups.UpdateSigning\FutoBackups.UpdateSigning.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\FutoBackups\Platform\CredentialManagerSecretStore.cs" Link="Platform\CredentialManagerSecretStore.cs" />
+    <Compile Include="..\..\src\FutoBackups\Platform\PlaceholderScanner.cs" Link="Platform\PlaceholderScanner.cs" />
+    <Compile Include="..\..\src\FutoBackups\Platform\UpdateFeedSource.cs" Link="Platform\UpdateFeedSource.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\src\FutoBackups\Pages\Flow\FlowPage.xaml;..\..\src\FutoBackups\Pages\HistoryPage.xaml;..\..\src\FutoBackups\Pages\History\SnapshotBrowser.xaml" Link="Pages\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

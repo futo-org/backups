@@ -1,4 +1,4 @@
-using FutoBackups.ViewModels;
+using FutoBackups.Presentation.ViewModels;
 
 using Microsoft.UI.Xaml.Controls;
 
@@ -18,7 +18,7 @@ public sealed partial class HistoryPage : Page
         };
     }
 
-    public HistoryViewModel ViewModel { get; } = new(App.Model);
+    public HistoryViewModel ViewModel { get; } = new(App.Model, App.Pickers, App.Dialogs, App.Files);
 
     public StatusViewModel Status => App.Status;
 }

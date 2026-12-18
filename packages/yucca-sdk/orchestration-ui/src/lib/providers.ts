@@ -14,9 +14,13 @@ type GetAnnouncements = () => Promise<orchestrationApiClient.AnnouncementDto[]>;
 
 type GetFeatures = () => Promise<Record<string, boolean>>;
 
-export type YuccaBilling = orchestrationApiClient.BackendBillingDto;
+export type YuccaBilling = {
+  startsAt: string | null;
+  started: boolean;
+  estimate: { amount: number; currency: string } | null;
+};
 
-type GetBilling = () => Promise<YuccaBilling | null>;
+type GetBilling = () => Promise<YuccaBilling>;
 
 export type YuccaProvider = {
   api: YuccaApi;
@@ -81,26 +85,30 @@ const featureReaders: Record<YuccaApi, GetFeatures> = {
   customer: () => yuccaApiClient.getAuth().then(({ features }) => features),
 };
 
+const toYuccaBilling = ({
+  enabled,
+  startsAt,
+  started,
+  estimate,
+}: Pick<
+  orchestrationApiClient.BillingDto,
+  'enabled' | 'startsAt' | 'started' | 'estimate'
+>): YuccaBilling =>
+  enabled
+    ? {
+        startsAt,
+        started,
+        estimate: estimate && {
+          amount: estimate.amount,
+          currency: estimate.currency,
+        },
+      }
+    : { startsAt: null, started: false, estimate: null };
+
 const billingReaders: Record<YuccaApi, GetBilling> = {
   orchestrator: () =>
-    orchestrationApiClient
-      .futoBackupsGetBilling()
-      .then(({ billing }) => billing),
-  customer: () =>
-    yuccaApiClient
-      .getBilling()
-      .then(({ enabled, startsAt, started, estimate }) =>
-        enabled
-          ? {
-              startsAt,
-              started,
-              estimate: estimate && {
-                amount: estimate.amount,
-                currency: estimate.currency,
-              },
-            }
-          : { startsAt: null, started: false, estimate: null },
-      ),
+    orchestrationApiClient.futoBackupsGetBilling().then(toYuccaBilling),
+  customer: () => yuccaApiClient.getBilling().then(toYuccaBilling),
 };
 
 const KEY = '__yucca_provider__';

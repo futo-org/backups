@@ -25,6 +25,10 @@ const BillingRedirectSchema = z
 const BillingPaymentFormSchema = z.object({
   publishableKey: z.string(),
   customerSessionClientSecret: z.string(),
+  ipConfirmationUrl: z
+    .url()
+    .nullable()
+    .describe("POST this URL from client to confirm the client's IP for billing purposes"),
 });
 
 const BillingCheckoutSchema = z
@@ -44,6 +48,12 @@ const BillingPaymentMethodSchema = z
       .describe('What the card form on the billing page needs, for subscriptions paid there'),
   })
   .meta({ id: 'BillingPaymentMethodDto' });
+
+const BillingIpConfirmationQuerySchema = z
+  .object({
+    token: z.string().min(1),
+  })
+  .meta({ id: 'BillingIpConfirmationQueryDto' });
 
 const BillingPaymentMethodReplaceRequestSchema = z
   .object({
@@ -207,6 +217,7 @@ export class BillingCheckoutRequestDto extends createZodDto(BillingCheckoutReque
 export class BillingRedirectDto extends createZodDto(BillingRedirectSchema) {}
 export class BillingCheckoutDto extends createZodDto(BillingCheckoutSchema) {}
 export class BillingPaymentMethodDto extends createZodDto(BillingPaymentMethodSchema) {}
+export class BillingIpConfirmationQueryDto extends createZodDto(BillingIpConfirmationQuerySchema) {}
 export class BillingPaymentMethodReplaceRequestDto extends createZodDto(BillingPaymentMethodReplaceRequestSchema) {}
 export class BillingPaymentMethodFinishRequestDto extends createZodDto(BillingPaymentMethodFinishRequestSchema) {}
 export class BillingPaymentMethodResultDto extends createZodDto(BillingPaymentMethodResultSchema) {}

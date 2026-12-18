@@ -67,12 +67,12 @@ private struct FullDiskAccessStep: View {
   var body: some View {
     VStack(spacing: 22) {
       StepTitle(
-        systemName: "lock.shield.fill", tint: Brand.blue, title: "Allow Full Disk Access",
+        systemName: "lock.shield.fill", tint: Brand.accent, title: "Allow Full Disk Access",
         subtitle: "FUTO Backups needs this permission to back up your Mac reliably.")
       Card {
         VStack(alignment: .leading, spacing: 16) {
           Reason(
-            systemName: "camera.aperture", tint: Brand.blue,
+            systemName: "camera.aperture", tint: Brand.accent,
             text: "Each backup reads from a frozen snapshot of your disk, so files that change during the backup "
               + "stay consistent. FUTO Backups needs Full Disk Access to read that snapshot.")
           Reason(
@@ -155,7 +155,7 @@ private struct ChooseFoldersStep: View {
 
   var body: some View {
     VStack(spacing: 22) {
-      StepTitle(systemName: "folder.fill", tint: Brand.blue, title: "Choose what to back up")
+      StepTitle(systemName: "folder.fill", tint: Brand.accent, title: "Choose what to back up")
       HStack(spacing: 10) {
         ForEach(FolderBundle.allCases) { bundle in
           BundleCard(bundle: bundle, selected: selection.bundle == bundle) {
@@ -257,11 +257,11 @@ private struct BundleCard: View {
     Button(action: action) {
       VStack(alignment: .leading, spacing: 8) {
         HStack {
-          IconTile(systemName: bundle.systemName, tint: selected ? Brand.blue : .gray, size: 30)
+          IconTile(systemName: bundle.systemName, tint: selected ? Brand.accent : .gray, size: 30)
           Spacer()
           Image(systemName: selected ? "checkmark.circle.fill" : "circle")
             .font(.system(size: 16))
-            .foregroundStyle(selected ? AnyShapeStyle(Brand.blue) : AnyShapeStyle(.tertiary))
+            .foregroundStyle(selected ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.tertiary))
         }
         Text(bundle.title)
           .font(.system(size: 13, weight: .semibold))
@@ -276,7 +276,7 @@ private struct BundleCard: View {
       .background(CardBackground())
       .overlay(
         RoundedRectangle(cornerRadius: 14, style: .continuous)
-          .strokeBorder(Brand.blue.opacity(selected ? 0.8 : 0), lineWidth: 1.5)
+          .strokeBorder(Brand.accent.opacity(selected ? 0.8 : 0), lineWidth: 1.5)
       )
       .contentShape(Rectangle())
     }
@@ -417,7 +417,7 @@ private struct ReadyStep: View {
         subtitle: "This Mac encrypts your files before it uploads them.")
       Card {
         VStack(alignment: .leading, spacing: 14) {
-          SummaryRow(systemName: "folder.fill", tint: Brand.blue, title: "Folders", value: foldersSummary) {
+          SummaryRow(systemName: "folder.fill", tint: Brand.accent, title: "Folders", value: foldersSummary) {
             Text(selection.paths.map(Format.abbreviatedPath).joined(separator: ", "))
               .font(.system(size: 11))
               .foregroundStyle(.secondary)

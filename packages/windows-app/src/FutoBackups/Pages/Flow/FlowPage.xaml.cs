@@ -1,4 +1,4 @@
-using FutoBackups.ViewModels;
+using FutoBackups.Presentation.ViewModels;
 
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -12,7 +12,7 @@ public sealed partial class FlowPage : Page
         InitializeComponent();
     }
 
-    public FlowViewModel Flow { get; } = new(App.Model);
+    public FlowViewModel Flow { get; } = new(App.Model, App.KnownFolders, App.Pickers, App.Dialogs, App.Files, App.Browser, App.Updater, App.Shell);
 
     private void Escape_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) => args.Handled = Flow.GoBack();
 }

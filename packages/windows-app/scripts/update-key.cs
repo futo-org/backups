@@ -1,4 +1,4 @@
-#:project ../src/FutoBackups.UpdateSigning/FutoBackups.UpdateSigning.csproj
+#:project ../../desktop-core/src/FutoBackups.UpdateSigning/FutoBackups.UpdateSigning.csproj
 
 using FutoBackups.UpdateSigning;
 

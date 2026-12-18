@@ -10,5 +10,13 @@ export function toOpenableUrl(url: string) {
 }
 
 export function openUrl(url: string, target: string) {
-  window.open(toOpenableUrl(url), target);
+  const tab = window.open(
+    toOpenableUrl(new URL(url, globalThis.location.href).href),
+    target,
+  );
+  if (tab) {
+    tab.opener = null;
+  }
+
+  return tab;
 }

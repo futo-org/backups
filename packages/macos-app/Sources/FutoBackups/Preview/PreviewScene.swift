@@ -277,7 +277,7 @@ enum PreviewScene: String, CaseIterable {
       content
         .environment(model)
         .environment(Updater(startingUpdater: false))
-        .tint(Brand.blue)
+        .tint(Brand.controlTint)
         .defaultAppStorage(defaults))
   }
 }

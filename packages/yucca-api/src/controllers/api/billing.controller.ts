@@ -1,5 +1,16 @@
 import { FeatureFlags } from '@common/server';
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, type RawBodyRequest } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Query,
+  Req,
+  type RawBodyRequest,
+} from '@nestjs/common';
 import { ApiCreatedResponse, ApiExcludeEndpoint, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { type Request } from 'express';
 import { ZodSerializerDto } from 'nestjs-zod';
@@ -9,6 +20,7 @@ import {
   BillingCheckoutRequestDto,
   BillingCountriesDto,
   BillingDto,
+  BillingIpConfirmationQueryDto,
   BillingPaymentDto,
   BillingPaymentFinishRequestDto,
   BillingPaymentMethodDto,
@@ -23,12 +35,7 @@ import { Auth, AuthRoute, RequireFeature } from 'src/middleware/auth.guard.js';
 import { BillingCheckoutService } from 'src/services/api/billingCheckout.service.js';
 import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
-
-const contextOf = (request: Request) => {
-  const gatewayPeer = request.get('x-forwarded-for')?.split(',').at(-1)?.trim();
-
-  return { ipAddress: gatewayPeer || request.ip || null };
-};
+import { requestIp } from 'src/utils/request.js';
 
 @ApiTags('billing')
 @Controller('/billing')
@@ -69,7 +76,7 @@ export class BillingController {
   @RequireFeature(FeatureFlags.billing.key)
   @ApiCreatedResponse({ type: BillingCheckoutDto })
   startBillingCheckout(@Auth() auth: AuthDto, @Body() dto: BillingCheckoutRequestDto): Promise<BillingCheckoutDto> {
-    return this.checkouts.startCheckout(auth.id, dto);
+    return this.checkouts.startCheckout(auth, dto);
   }
 
   @Post('/subscription')
@@ -82,7 +89,7 @@ export class BillingController {
     @Body() dto: BillingPaymentRequestDto,
     @Req() request: Request,
   ): Promise<BillingPaymentDto> {
-    return this.checkouts.pay(auth.id, dto, contextOf(request));
+    return this.checkouts.pay(auth, dto, requestIp(request));
   }
 
   @Post('/subscription/confirm')
@@ -110,7 +117,7 @@ export class BillingController {
   @RequireFeature(FeatureFlags.billing.key)
   @ApiCreatedResponse({ type: BillingPaymentMethodDto })
   startBillingPaymentMethod(@Auth() auth: AuthDto): Promise<BillingPaymentMethodDto> {
-    return this.checkouts.startPaymentMethod(auth.id);
+    return this.checkouts.startPaymentMethod(auth);
   }
 
   @Post('/payment-method/replace')
@@ -123,7 +130,7 @@ export class BillingController {
     @Body() dto: BillingPaymentMethodReplaceRequestDto,
     @Req() request: Request,
   ): Promise<BillingPaymentMethodResultDto> {
-    return this.checkouts.replacePaymentMethod(auth.id, dto.confirmationToken, contextOf(request));
+    return this.checkouts.replacePaymentMethod(auth, dto.confirmationToken, requestIp(request));
   }
 
   @Post('/payment-method/finish')
@@ -136,6 +143,13 @@ export class BillingController {
     @Body() dto: BillingPaymentMethodFinishRequestDto,
   ): Promise<BillingPaymentMethodResultDto> {
     return this.checkouts.finishPaymentMethod(auth.id, dto.setupIntent);
+  }
+
+  @Post('/ip-confirmation')
+  @Header('Access-Control-Allow-Origin', '*')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  confirmBillingIp(@Query() { token }: BillingIpConfirmationQueryDto, @Req() request: Request): Promise<void> {
+    return this.checkouts.confirmIp(token, requestIp(request));
   }
 
   @Post('/payment/retry')

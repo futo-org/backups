@@ -1,0 +1,428 @@
+using System.Text;
+
+using FutoBackups.Linux.Platform.Helper;
+
+using Microsoft.Win32.SafeHandles;
+
+using Tmds.DBus.Protocol;
+
+namespace FutoBackups.Linux.Tests;
+
+public enum FinishTiming
+{
+    AfterReply,
+    BeforeReply,
+    OnCancel,
+    WhenReleased,
+    WindDownWhenReleased,
+    CleanUpWhenReleased,
+}
+
+public sealed record ReceivedDirectory(string Path, int Flags);
+
+public sealed class FakeSnapshotHelper : IPathMethodHandler
+{
+    public const string JobPath = SnapshotHelper.JobPathPrefix + "/1";
+    public const string InterruptedLine = "signal interrupt received, cleaning up";
+
+    private readonly Lock gate = new();
+    private readonly TaskCompletionSource cancelled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private MethodContext? heldStart;
+    private SafeFileHandle? stdout;
+    private SafeFileHandle? stderr;
+    private string? caller;
+    private DBusConnection? served;
+
+    public string Path => SnapshotHelper.ObjectPath;
+
+    public bool HandlesChildPaths => true;
+
+    public string Version { get; init; } = "0.1.0";
+
+    public IReadOnlyList<FolderProbe> ProbeRows { get; init; } = [];
+
+    public string? ProbeError { get; init; }
+
+    public string? StartError { get; init; }
+
+    public int BusyStarts { get; init; }
+
+    public int StartCalls { get; private set; }
+
+    public FinishTiming Timing { get; init; } = FinishTiming.AfterReply;
+
+    public IReadOnlyList<string> StdoutLines { get; init; } = [];
+
+    public IReadOnlyList<string> StderrLines { get; init; } = [];
+
+    public int ExitCode { get; init; }
+
+    public IReadOnlyList<FolderOutcome> Outcomes { get; init; } = [];
+
+    public bool Confirms { get; init; }
+
+    public string? ConfirmError { get; init; }
+
+    public bool KnowsConfirmOwner { get; init; } = true;
+
+    public List<ReceivedDirectory> Probed { get; } = [];
+
+    public List<ReceivedDirectory> Folders { get; } = [];
+
+    public List<ReceivedDirectory> Writable { get; } = [];
+
+    public List<string> Arguments { get; } = [];
+
+    public Dictionary<string, string> Environment { get; } = [];
+
+    public MessageFlags StartFlags { get; private set; }
+
+    public int StartDescriptors { get; private set; }
+
+    public int Cancels { get; private set; }
+
+    public Task Cancelled => cancelled.Task;
+
+    public Task Held => held.Task;
+
+    public List<IReadOnlyList<string>> ProbeBatches { get; } = [];
+
+    public List<string> ConfirmReasons { get; } = [];
+
+    public Task ServeAsync(DBusConnection connection) => Task.Run(async () =>
+    {
+        served = connection;
+        connection.AddMethodHandler(this);
+        await connection.RequestNameAsync(SnapshotHelper.BusName, RequestNameOptions.Default).ConfigureAwait(false);
+    });
+
+    public void FinishNow()
+    {
+        lock (gate)
+        {
+            Finish(served!);
+        }
+    }
+
+    public void ReleaseReply()
+    {
+        lock (gate)
+        {
+            Reply(heldStart!, "o", (ref MessageWriter writer) => writer.WriteObjectPath(JobPath));
+            heldStart!.Dispose();
+        }
+    }
+
+    public bool ReaderClosedStdout()
+    {
+        lock (gate)
+        {
+            try
+            {
+                Write(stdout!, ["still writing"]);
+                return false;
+            }
+            catch (IOException)
+            {
+                return true;
+            }
+        }
+    }
+
+    public void CloseOutputs()
+    {
+        lock (gate)
+        {
+            stdout?.Dispose();
+            stderr?.Dispose();
+        }
+    }
+
+    public ValueTask HandleMethodAsync(MethodContext context)
+    {
+        try
+        {
+            Handle(context);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            context.ReplyError("org.futo.Tests.Failed", error.ToString());
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    private void Handle(MethodContext context)
+    {
+        var request = context.Request;
+        switch (request.MemberAsString)
+        {
+            case "Get" when request.InterfaceAsString == "org.freedesktop.DBus.Properties":
+                Reply(context, "v", (ref MessageWriter writer) => writer.WriteVariantString(Version));
+                break;
+            case "Probe":
+                {
+                    var reader = request.GetBodyReader();
+                    var folders = ReadDirectories(ref reader);
+                    var first = Probed.Count;
+                    ProbeBatches.Add(folders.Select(folder => folder.Path).ToArray());
+                    Probed.AddRange(folders);
+                    if (ProbeError is { } probeError)
+                    {
+                        context.ReplyError(probeError, "refused by the fake");
+                        break;
+                    }
+
+                    Reply(context, "aa{sv}", (ref MessageWriter writer) => WriteProbes(ref writer, folders.Select((folder, index) => ProbeRow(first + index) with { Path = folder.Path }).ToArray()));
+                    break;
+                }
+
+            case "StartBackup":
+                StartBackup(context);
+                break;
+            case "Cancel" when request.PathAsString == JobPath:
+                Cancels++;
+                Reply(context, null, null);
+                cancelled.TrySetResult();
+                lock (gate)
+                {
+                    if (Timing is FinishTiming.OnCancel or FinishTiming.WindDownWhenReleased && stderr is not null)
+                    {
+                        Write(stderr, [InterruptedLine]);
+                        if (Timing == FinishTiming.OnCancel) Finish(context.Connection);
+                    }
+                }
+
+                break;
+            case "ConfirmOwner" when !KnowsConfirmOwner:
+                context.ReplyUnknownMethodError();
+                break;
+            case "ConfirmOwner":
+                ConfirmReasons.Add(request.GetBodyReader().ReadString());
+                if (ConfirmError is { } error)
+                {
+                    context.ReplyError(error, "refused by the fake");
+                }
+                else
+                {
+                    Reply(context, "b", (ref MessageWriter writer) => writer.WriteBool(Confirms));
+                }
+
+                break;
+            default:
+                context.ReplyUnknownMethodError();
+                break;
+        }
+    }
+
+    private void StartBackup(MethodContext context)
+    {
+        var request = context.Request;
+        var reader = request.GetBodyReader();
+        Folders.AddRange(ReadDirectories(ref reader));
+        Writable.AddRange(ReadDirectories(ref reader));
+        var output = reader.ReadHandle<SafeFileHandle>();
+        var errors = reader.ReadHandle<SafeFileHandle>();
+        Arguments.AddRange(reader.ReadArrayOfString());
+        var environment = reader.ReadDictionaryStart();
+        while (reader.HasNext(environment))
+        {
+            Environment[reader.ReadString()] = reader.ReadString();
+        }
+
+        StartFlags = request.MessageFlags;
+        StartDescriptors = request.UnixFdCount;
+        if (++StartCalls <= BusyStarts)
+        {
+            output.Dispose();
+            errors.Dispose();
+            context.ReplyError(SnapshotHelper.BusyError, "busy in the fake");
+            return;
+        }
+
+        if (StartError is { } error)
+        {
+            output.Dispose();
+            errors.Dispose();
+            context.ReplyError(error, "refused by the fake");
+            return;
+        }
+
+        lock (gate)
+        {
+            caller = request.SenderAsString;
+            stdout = output;
+            stderr = errors;
+            if (Timing == FinishTiming.WhenReleased)
+            {
+                WriteLines(output, errors);
+                context.DisposesAsynchronously = true;
+                heldStart = context;
+                held.TrySetResult();
+                return;
+            }
+        }
+
+        if (Timing == FinishTiming.BeforeReply)
+        {
+            WriteLines(output, errors);
+            FinishNow();
+        }
+
+        Reply(context, "o", (ref MessageWriter writer) => writer.WriteObjectPath(JobPath));
+        if (Timing != FinishTiming.BeforeReply)
+        {
+            WriteLines(output, errors);
+        }
+
+        if (Timing == FinishTiming.AfterReply)
+        {
+            FinishNow();
+        }
+        else if (Timing == FinishTiming.CleanUpWhenReleased)
+        {
+            CloseOutputs();
+        }
+    }
+
+    private FolderProbe ProbeRow(int index) =>
+        index < ProbeRows.Count ? ProbeRows[index] : new FolderProbe(string.Empty, "ext4", "none", false, "no-snapshots", string.Empty, []);
+
+    private void WriteLines(SafeFileHandle output, SafeFileHandle errors)
+    {
+        Write(output, StdoutLines);
+        Write(errors, StderrLines);
+    }
+
+    private void Finish(DBusConnection connection)
+    {
+        stdout?.Dispose();
+        stderr?.Dispose();
+        SendFinished(connection, caller!, ExitCode, Outcomes);
+    }
+
+    public static void SendFinished(DBusConnection connection, string destination, int exitCode, IReadOnlyList<FolderOutcome> outcomes)
+    {
+        var writer = connection.GetMessageWriter();
+        try
+        {
+            writer.WriteSignalHeader(destination, JobPath, SnapshotHelper.JobInterface, "Finished", "iaa{sv}");
+            writer.WriteInt32(exitCode);
+            WriteOutcomes(ref writer, outcomes);
+            connection.TrySendMessage(writer.CreateMessage());
+        }
+        finally
+        {
+            writer.Dispose();
+        }
+    }
+
+    private static void Write(SafeFileHandle pipe, IReadOnlyList<string> lines)
+    {
+        foreach (var line in lines)
+        {
+            RandomAccess.Write(pipe, Encoding.UTF8.GetBytes(line + "\n"), 0);
+        }
+    }
+
+    private static List<ReceivedDirectory> ReadDirectories(ref Reader reader)
+    {
+        var directories = new List<ReceivedDirectory>();
+        var end = reader.ReadArrayStart(DBusType.UnixFd);
+        while (reader.HasNext(end))
+        {
+            using var handle = reader.ReadHandle<SafeFileHandle>();
+            var fd = handle.DangerousGetHandle().ToInt32();
+            var target = new FileInfo($"/proc/self/fd/{fd}").LinkTarget ?? string.Empty;
+            var flags = File.ReadLines($"/proc/self/fdinfo/{fd}").First(line => line.StartsWith("flags:", StringComparison.Ordinal))["flags:".Length..].Trim();
+            directories.Add(new ReceivedDirectory(target, Convert.ToInt32(flags, 8)));
+        }
+
+        return directories;
+    }
+
+    private static void WriteProbes(ref MessageWriter writer, IReadOnlyList<FolderProbe> probes)
+    {
+        var array = writer.WriteArrayStart(DBusType.Array);
+        foreach (var probe in probes)
+        {
+            var entry = writer.WriteDictionaryStart();
+            Entry(ref writer, "path", probe.Path);
+            Entry(ref writer, "filesystem", probe.Filesystem);
+            Entry(ref writer, "method", probe.Method);
+            Entry(ref writer, "snapshot", probe.Snapshot);
+            Entry(ref writer, "reason", probe.Reason);
+            Entry(ref writer, "detail", probe.Detail);
+            writer.WriteDictionaryEntryStart();
+            writer.WriteString("nested");
+            writer.WriteSignature("aa{sv}");
+            var nested = writer.WriteArrayStart(DBusType.Array);
+            foreach (var unit in probe.Nested)
+            {
+                var unitEntry = writer.WriteDictionaryStart();
+                Entry(ref writer, "path", unit.Path);
+                Entry(ref writer, "filesystem", unit.Filesystem);
+                Entry(ref writer, "method", unit.Method);
+                Entry(ref writer, "snapshot", unit.Snapshot);
+                Entry(ref writer, "source", unit.Source);
+                Entry(ref writer, "reason", unit.Reason);
+                Entry(ref writer, "detail", unit.Detail);
+                writer.WriteDictionaryEnd(unitEntry);
+            }
+
+            writer.WriteArrayEnd(nested);
+            writer.WriteDictionaryEnd(entry);
+        }
+
+        writer.WriteArrayEnd(array);
+    }
+
+    private static void WriteOutcomes(ref MessageWriter writer, IReadOnlyList<FolderOutcome> outcomes)
+    {
+        var array = writer.WriteArrayStart(DBusType.Array);
+        foreach (var outcome in outcomes)
+        {
+            var entry = writer.WriteDictionaryStart();
+            Entry(ref writer, "path", outcome.Path);
+            Entry(ref writer, "source", outcome.Source);
+            Entry(ref writer, "reason", outcome.Reason);
+            Entry(ref writer, "filesystem", outcome.Filesystem);
+            Entry(ref writer, "detail", outcome.Detail);
+            Entry(ref writer, "nested", outcome.Nested);
+            writer.WriteDictionaryEnd(entry);
+        }
+
+        writer.WriteArrayEnd(array);
+    }
+
+    private static void Entry(ref MessageWriter writer, string key, string value)
+    {
+        writer.WriteDictionaryEntryStart();
+        writer.WriteString(key);
+        writer.WriteVariantString(value);
+    }
+
+    private static void Entry(ref MessageWriter writer, string key, bool value)
+    {
+        writer.WriteDictionaryEntryStart();
+        writer.WriteString(key);
+        writer.WriteVariantBool(value);
+    }
+
+    private delegate void BodyWriter(ref MessageWriter writer);
+
+    private static void Reply(MethodContext context, string? signature, BodyWriter? body)
+    {
+        var writer = context.CreateReplyWriter(signature);
+        try
+        {
+            body?.Invoke(ref writer);
+            context.Reply(writer.CreateMessage());
+        }
+        finally
+        {
+            writer.Dispose();
+        }
+    }
+}

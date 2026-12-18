@@ -9,6 +9,7 @@ export const BILLING_DELETION_DAYS = 90;
 export const BILLING_REMINDER_DAYS = [14, 7, 3, 1];
 export const BILLING_NOTICE_LOOKBACK_DAYS = 7;
 export const PAYMENT_PENDING_MS = 15 * 60_000;
+export const IP_CONFIRMATION_MS = 60 * 60_000;
 export const RECONCILE_DAYS = 35;
 export const NEVER_METERED = new Date(0);
 export const STRIPE_MAX_EVENT_AGE_DAYS = 35;

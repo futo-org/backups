@@ -2,7 +2,7 @@ import { jest } from '@jest/globals';
 
 jest.unstable_mockModule('@futo-org/backups-api-client', () => import('../../test/mocks/yucca-api-client.js'));
 
-const { getAuth, getBilling, listConnections } = await import('@futo-org/backups-api-client');
+const { getAuth, listConnections } = await import('@futo-org/backups-api-client');
 const { YuccaBackend } = await import('../backends/yucca.backend.js');
 const { BackendType } = await import('../enum.js');
 const { BackendService } = await import('./backend.service.js');
@@ -27,7 +27,6 @@ describe(BackendService.name, () => {
     jest.restoreAllMocks();
     jest.mocked(listConnections).mockReset();
     jest.mocked(getAuth).mockReset();
-    jest.mocked(getBilling).mockReset();
   });
 
   describe('getBackends', () => {
@@ -122,43 +121,6 @@ describe(BackendService.name, () => {
     it('reports no flags without a FUTO Backups account', async () => {
       await expect(makeService().getFeatures()).resolves.toEqual({ features: {} });
       expect(getAuth).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('getBilling', () => {
-    it('returns when the FUTO Backups account starts being charged and its estimate', async () => {
-      jest.mocked(getBilling).mockResolvedValue({
-        enabled: true,
-        startsAt: '2027-01-01T00:00:00.000Z',
-        started: false,
-        estimate: { megabyteMonths: 10, carriedOverMegabyteMonths: 0, amount: 320, currency: 'eur' },
-      } as never);
-
-      await expect(makeService(new YuccaBackend(cloudConfiguration)).getBilling()).resolves.toEqual({
-        billing: {
-          startsAt: '2027-01-01T00:00:00.000Z',
-          started: false,
-          estimate: { amount: 320, currency: 'eur' },
-        },
-      });
-    });
-
-    it('reports nothing charged when the deployment takes no payments', async () => {
-      jest.mocked(getBilling).mockResolvedValue({
-        enabled: false,
-        startsAt: '2026-01-01T00:00:00.000Z',
-        started: true,
-        estimate: null,
-      } as never);
-
-      await expect(makeService(new YuccaBackend(cloudConfiguration)).getBilling()).resolves.toEqual({
-        billing: { startsAt: null, started: false, estimate: null },
-      });
-    });
-
-    it('reports no billing without a FUTO Backups account', async () => {
-      await expect(makeService().getBilling()).resolves.toEqual({ billing: null });
-      expect(getBilling).not.toHaveBeenCalled();
     });
   });
 });

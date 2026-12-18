@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Install the restic build the standalone image ships into .mise/bin, or with `windows <dir>` build restic.exe for arm64 and x64 into <dir>"
+#MISE description="Install the restic build the standalone image ships into .mise/bin, or with `windows <dir>` or `linux <dir>` build restic for that system on arm64 and x64 into <dir>"
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../../.." && pwd)
@@ -36,13 +36,18 @@ checkout_pinned_source() {
   sed -i.orig -E "s/^const Version = \"([^\"]+)\"$/const Version = \"\1+futo.$commit\"/" "$source/internal/global/global.go"
 }
 
-if [ "${1:-}" = windows ]; then
-  out=${2:?usage: restic:install windows <dir>}
+if [ "${1:-}" = windows ] || [ "${1:-}" = linux ]; then
+  os=$1
+  name=restic
+  if [ "$os" = windows ]; then
+    name=restic.exe
+  fi
+  out=${2:?usage: restic:install $os <dir>}
   mkdir -p "$out"
   out=$(cd "$out" && pwd)
   marker="$out/.restic-image"
-  if [ -f "$out/arm64/restic.exe" ] && [ -f "$out/x64/restic.exe" ] && [ -f "$out/restic-LICENSE" ] && [ "$(cat "$marker" 2>/dev/null)" = "$image" ]; then
-    touch "$out/arm64/restic.exe" "$out/x64/restic.exe"
+  if [ -f "$out/arm64/$name" ] && [ -f "$out/x64/$name" ] && [ -f "$out/restic-LICENSE" ] && [ "$(cat "$marker" 2>/dev/null)" = "$image" ]; then
+    touch "$out/arm64/$name" "$out/x64/$name"
     exit 0
   fi
 
@@ -51,7 +56,7 @@ if [ "${1:-}" = windows ]; then
   checkout_pinned_source "$source"
   for pair in arm64:arm64 x64:amd64; do
     mkdir -p "$out/${pair%%:*}"
-    (cd "$source" && CGO_ENABLED=0 GOOS=windows GOARCH=${pair##*:} go build -trimpath -ldflags "-s -w" -tags disable_grpc_modules -o "$out/${pair%%:*}/restic.exe" ./cmd/restic)
+    (cd "$source" && CGO_ENABLED=0 GOOS=$os GOARCH=${pair##*:} go build -trimpath -ldflags "-s -w" -tags disable_grpc_modules -o "$out/${pair%%:*}/$name" ./cmd/restic)
   done
   cp "$source/LICENSE" "$out/restic-LICENSE"
   printf '%s\n' "$image" >"$marker"

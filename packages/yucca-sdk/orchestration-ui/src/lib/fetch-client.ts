@@ -102,22 +102,6 @@ export type BackendFeaturesResponseDto = {
         [key: string]: boolean;
     };
 };
-export type BackendBillingDto = {
-    /** When usage starts being charged, in UTC */
-    startsAt: string | null;
-    /** Whether usage is being charged */
-    started: boolean;
-    /** Estimated bill of the current period, including usage carried over from earlier periods. Null without a subscription */
-    estimate: {
-        /** In the minor unit of the currency */
-        amount: number;
-        currency: string;
-    } | null;
-};
-export type BackendBillingResponseDto = {
-    /** Billing of the connected FUTO Backups account, null when none is connected */
-    billing: (BackendBillingDto) | null;
-};
 export type CreateLocalBackendRequestDto = {
     path: string;
 };
@@ -156,6 +140,143 @@ export type BackendDeleteRequestDto = {
     deleteData?: boolean;
     /** Remove the backend repositories from the backup schedules that include them */
     detachSchedules?: boolean;
+};
+export type BillingStatus = "new" | "active" | "inactive";
+export type BillingRoute = "provider_merchant" | "self_managed";
+export type BillingInactiveReason = "payment_failed" | "cancelled";
+export type BillingStatementDto = {
+    id: string;
+    status: string;
+    periodStart: string;
+    periodEnd: string;
+    /** Usage in this period */
+    megabyteMonths: number;
+    /** Usage from earlier periods charged in this statement */
+    carriedOverMegabyteMonths: number;
+    /** Whether this period was not charged and its usage carried to a later period */
+    carriedForward: boolean;
+    subtotal: number;
+    tax: number;
+    total: number;
+    currency: string;
+    documentUrl: string | null;
+};
+export type BillingDto = {
+    /** Whether FUTO Backups takes payments */
+    enabled: boolean;
+    /** Whether new backups need an active subscription */
+    required: boolean;
+    /** When usage starts being charged, in UTC */
+    startsAt: string | null;
+    /** Whether usage is being charged */
+    started: boolean;
+    /** How long backups continue after a failed payment */
+    gracePeriodDays: number;
+    /** How long data is kept after a subscription ends */
+    retentionDays: number;
+    status: (BillingStatus) | null;
+    route: (BillingRoute) | null;
+    currentPeriodStart: string | null;
+    currentPeriodEnd: string | null;
+    cancelAt: string | null;
+    /** Why the subscription is inactive, when it is */
+    inactiveReason: (BillingInactiveReason) | null;
+    /** When the current payment failure started */
+    paymentFailedAt: string | null;
+    /** Currency of the price and the minimum charge */
+    currency: string | null;
+    /** Minimum required charge, in cents/minor unit. */
+    minimumCharge: number | null;
+    estimate: {
+        megabyteMonths: number;
+        /** Usage from earlier periods not charged yet */
+        carriedOverMegabyteMonths: number;
+        /** In the minor unit of the currency, including carried-over usage */
+        amount: number;
+        currency: string;
+    } | null;
+    statements: BillingStatementDto[];
+    /** Backups this account pays for, or must pay for to keep. 0 when someone else pays. */
+    activeBackups: number;
+    /** The family's owner, when someone else pays for this account */
+    payer: {
+        name: string;
+        backupsAllowed: boolean;
+    } | null;
+    /** When the family this account left today stops paying for its backups */
+    coveredUntil: string | null;
+    /** Free storage granted to this account, or to the family's owner when someone else pays */
+    entitlement: {
+        /** When storage stops being free. Null when it never does. */
+        endsAt: string | null;
+    } | null;
+};
+export type BillingCountriesDto = {
+    countries: {
+        /** ISO 3166-1 alpha-2 code checkout accepts */
+        code: string;
+        /** Whether FUTO Backups can take payments from this country */
+        supported: boolean;
+        /** Where this country pays, when it can */
+        route: ("provider_merchant" | "self_managed" | null) | null;
+    }[];
+};
+export type BillingCheckoutRequestDto = {
+    country: string;
+};
+export type BillingCheckoutDto = {
+    /** Where to send the browser to pay on Stripe's page */
+    url: string | null;
+    /** What the card form needs, for countries paid there */
+    payment: {
+        publishableKey: string;
+        customerSessionClientSecret: string;
+        /** POST this URL from client to confirm the client's IP for billing purposes */
+        ipConfirmationUrl: string | null;
+    } | null;
+};
+export type BillingPaymentRequestDto = {
+    country: string;
+    /** The ConfirmationToken the card form made */
+    confirmationToken: string;
+};
+export type BillingPaymentStatus = "active" | "requires_action";
+export type BillingPaymentDto = {
+    status: BillingPaymentStatus;
+    subscription: string;
+    /** For the bank check the browser must show, when one is needed */
+    clientSecret: string | null;
+};
+export type BillingPaymentFinishRequestDto = {
+    /** The subscription whose bank check just finished */
+    subscription: string;
+};
+export type BillingPaymentMethodDto = {
+    /** Where to send the browser to change the card on Stripe's page */
+    url: string | null;
+    /** What the card form needs, for subscriptions paid there */
+    form: {
+        publishableKey: string;
+        customerSessionClientSecret: string;
+        /** POST this URL from client to confirm the client's IP for billing purposes */
+        ipConfirmationUrl: string | null;
+        country: string;
+    } | null;
+};
+export type BillingPaymentMethodReplaceRequestDto = {
+    /** The ConfirmationToken the card form made */
+    confirmationToken: string;
+};
+export type BillingPaymentMethodStatus = "replaced" | "requires_action";
+export type BillingPaymentMethodResultDto = {
+    status: BillingPaymentMethodStatus;
+    setupIntent: string;
+    /** For the bank check the browser must show, when one is needed */
+    clientSecret: string | null;
+};
+export type BillingPaymentMethodFinishRequestDto = {
+    /** The card setup whose bank check just finished */
+    setupIntent: string;
 };
 export type BandwidthDto = {
     bytesPerSec: number;
@@ -777,17 +898,6 @@ export function futoBackupsGetFeatures(opts?: Oazapfts.RequestOpts) {
     }));
 }
 /**
- * Get billing
- */
-export function futoBackupsGetBilling(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchJson<{
-        status: 200;
-        data: BackendBillingResponseDto;
-    }>("/api/futo-backups/backend/billing", {
-        ...opts
-    }));
-}
-/**
  * Create a local backend
  */
 export function futoBackupsCreateLocalBackend(createLocalBackendRequestDto: CreateLocalBackendRequestDto, opts?: Oazapfts.RequestOpts) {
@@ -832,6 +942,105 @@ export function futoBackupsDeleteBackend(id: string, backendDeleteRequestDto: Ba
         ...opts,
         method: "DELETE",
         body: backendDeleteRequestDto
+    })));
+}
+/**
+ * Get billing
+ */
+export function futoBackupsGetBilling(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingDto;
+    }>("/api/futo-backups/backend/billing", {
+        ...opts
+    }));
+}
+/**
+ * List billing countries
+ */
+export function futoBackupsGetBillingCountries(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingCountriesDto;
+    }>("/api/futo-backups/backend/billing/countries", {
+        ...opts
+    }));
+}
+/**
+ * Start a checkout
+ */
+export function futoBackupsStartCheckout(billingCheckoutRequestDto: BillingCheckoutRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: BillingCheckoutDto;
+    }>("/api/futo-backups/backend/billing/checkout", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: billingCheckoutRequestDto
+    })));
+}
+/**
+ * Subscribe
+ */
+export function futoBackupsCreateSubscription(billingPaymentRequestDto: BillingPaymentRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingPaymentDto;
+    }>("/api/futo-backups/backend/billing/subscription", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: billingPaymentRequestDto
+    })));
+}
+/**
+ * Confirm a subscription
+ */
+export function futoBackupsConfirmSubscription(billingPaymentFinishRequestDto: BillingPaymentFinishRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingPaymentDto;
+    }>("/api/futo-backups/backend/billing/subscription/confirm", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: billingPaymentFinishRequestDto
+    })));
+}
+/**
+ * Start changing the card
+ */
+export function futoBackupsStartPaymentMethod(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: BillingPaymentMethodDto;
+    }>("/api/futo-backups/backend/billing/payment-method/start", {
+        ...opts,
+        method: "POST"
+    }));
+}
+/**
+ * Replace the card
+ */
+export function futoBackupsReplacePaymentMethod(billingPaymentMethodReplaceRequestDto: BillingPaymentMethodReplaceRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingPaymentMethodResultDto;
+    }>("/api/futo-backups/backend/billing/payment-method/replace", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: billingPaymentMethodReplaceRequestDto
+    })));
+}
+/**
+ * Finish changing the card
+ */
+export function futoBackupsFinishPaymentMethod(billingPaymentMethodFinishRequestDto: BillingPaymentMethodFinishRequestDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingPaymentMethodResultDto;
+    }>("/api/futo-backups/backend/billing/payment-method/finish", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: billingPaymentMethodFinishRequestDto
     })));
 }
 /**

@@ -3,7 +3,8 @@
     x:Name="Root"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:vm="using:FutoBackups.ViewModels"
+    xmlns:i="using:FutoBackups"
+    xmlns:vm="using:FutoBackups.Presentation.ViewModels"
     Visibility="{x:Bind ViewModel.HasItems, Mode=OneWay}">
     <ItemsControl ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}" IsTabStop="False">
         <ItemsControl.ItemsPanel>
@@ -16,7 +17,7 @@
                 <InfoBar
                     Title="{x:Bind Title}"
                     Message="{x:Bind Message}"
-                    Severity="{x:Bind Severity}"
+                    Severity="{x:Bind i:Converters.AnnouncementBarSeverity(Severity)}"
                     IsOpen="True"
                     IsClosable="{x:Bind IsClosable}"
                     CloseButtonCommand="{Binding ViewModel.DismissCommand, ElementName=Root}"

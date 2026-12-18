@@ -43,30 +43,6 @@ const BackendFeaturesResponseSchema = z
   })
   .meta({ id: 'BackendFeaturesResponseDto' });
 
-const BackendBillingSchema = z
-  .object({
-    startsAt: z.iso.datetime().nullable().describe('When usage starts being charged, in UTC'),
-    started: z.boolean().describe('Whether usage is being charged'),
-    estimate: z
-      .object({
-        amount: z.int().describe('In the minor unit of the currency'),
-        currency: z.string(),
-      })
-      .nullable()
-      .describe(
-        'Estimated bill of the current period, including usage carried over from earlier periods. Null without a subscription',
-      ),
-  })
-  .meta({ id: 'BackendBillingDto' });
-
-const BackendBillingResponseSchema = z
-  .object({
-    billing: BackendBillingSchema.nullable().describe(
-      'Billing of the connected FUTO Backups account, null when none is connected',
-    ),
-  })
-  .meta({ id: 'BackendBillingResponseDto' });
-
 const CreateLocalBackendRequestSchema = z.object({ path: z.string() }).meta({ id: 'CreateLocalBackendRequestDto' });
 
 const CreateS3BackendRequestSchema = z
@@ -113,7 +89,6 @@ export class BackendsResponseDto extends createZodDto(BackendsResponseSchema) {}
 export class BackendResponseDto extends createZodDto(BackendResponseSchema) {}
 export class BackendUsageResponseDto extends createZodDto(BackendUsageResponseSchema) {}
 export class BackendFeaturesResponseDto extends createZodDto(BackendFeaturesResponseSchema) {}
-export class BackendBillingResponseDto extends createZodDto(BackendBillingResponseSchema) {}
 export class CreateLocalBackendRequestDto extends createZodDto(CreateLocalBackendRequestSchema) {}
 export class CreateS3BackendRequestDto extends createZodDto(CreateS3BackendRequestSchema) {}
 export class BackendReferencesResponseDto extends createZodDto(BackendReferencesResponseSchema) {}

@@ -219,7 +219,7 @@ struct DeviceCode: View {
                 .fill(Color.primary.opacity(0.06))
                 .overlay(
                   RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Brand.blue.opacity(0.35), lineWidth: 1)))
+                    .strokeBorder(Brand.accent.opacity(0.35), lineWidth: 1)))
         }
       }
     }

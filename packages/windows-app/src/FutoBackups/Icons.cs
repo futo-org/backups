@@ -1,5 +1,6 @@
 using FutoBackups.Core.Onboarding;
 using FutoBackups.Core.Status;
+using FutoBackups.ResticWrapper;
 
 namespace FutoBackups;
 
@@ -28,6 +29,7 @@ public static class Icons
     public const string Hide = "\uED1A";
     public const string History = "\uE81C";
     public const string Home = "\uE80F";
+    public const string InternetSharing = "\uE704";
     public const string KeepAwake = "\uEC32";
     public const string Laptop = "\uE7F8";
     public const string Lock = "\uE72E";
@@ -58,7 +60,7 @@ public static class Icons
     public const string Usb = "\uECF0";
     public const string Warning = "\uE7BA";
 
-    public static string For(StatusIcon icon) => icon switch
+    public static string ForStatus(StatusIcon icon) => icon switch
     {
         StatusIcon.Check => CheckMark,
         StatusIcon.Cross => Cancel,
@@ -73,10 +75,16 @@ public static class Icons
         _ => Contact,
     };
 
-    public static string For(FolderBundle bundle) => bundle switch
+    public static string ForBundle(FolderBundle bundle) => bundle switch
     {
         FolderBundle.Essentials => Document,
         FolderBundle.EssentialsAndMedia => Photo,
         _ => Home,
     };
+
+    public static string ForEntry(ResticNodeKind kind) => kind == ResticNodeKind.Directory ? Folder : Document;
+
+    public static string Chevron(bool expanded) => expanded ? ChevronDown : ChevronRight;
+
+    public static string PauseOrPlay(bool paused) => paused ? Play : Pause;
 }

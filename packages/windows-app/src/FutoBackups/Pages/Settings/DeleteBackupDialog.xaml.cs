@@ -1,6 +1,6 @@
 using FutoBackups.Core.State;
 using FutoBackups.Platform;
-using FutoBackups.ViewModels;
+using FutoBackups.Presentation.ViewModels;
 
 using Microsoft.UI.Xaml.Controls;
 
@@ -10,7 +10,7 @@ public sealed partial class DeleteBackupDialog : ContentDialog
 {
     public DeleteBackupDialog(BackupDestination destination)
     {
-        ViewModel = new DeleteBackupViewModel(App.Model, destination);
+        ViewModel = new DeleteBackupViewModel(App.Model, App.Browser, destination);
         InitializeComponent();
         ViewModel.PropertyChanged += (_, args) =>
         {

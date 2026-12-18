@@ -1,0 +1,34 @@
+<Project>
+  <PropertyGroup>
+    <HelpersDirectory>$(MSBuildThisFileDirectory)build/helpers/</HelpersDirectory>
+    <HelpersRepositoryRoot>$(MSBuildThisFileDirectory)../../</HelpersRepositoryRoot>
+    <HelpersOs Condition="$([MSBuild]::IsOSPlatform('Windows'))">windows</HelpersOs>
+    <HelpersOs Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux</HelpersOs>
+    <HelperExtension Condition="'$(HelpersOs)' == 'windows'">.exe</HelperExtension>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <HelperArchitecture Include="arm64" GoArch="arm64" />
+    <HelperArchitecture Include="x64" GoArch="amd64" />
+    <ResticProxySource Include="$(HelpersRepositoryRoot)packages/restic-proxy/**/*.go;$(HelpersRepositoryRoot)packages/restic-proxy/go.mod;$(HelpersRepositoryRoot)packages/restic-proxy/go.sum" />
+  </ItemGroup>
+
+  <Target Name="BuildHelpers" BeforeTargets="BeforeBuild" DependsOnTargets="BuildRestic;BuildResticProxy" Condition="'$(HelpersOs)' != ''" />
+
+  <Target
+    Name="BuildRestic"
+    Inputs="$(HelpersRepositoryRoot)packages/standalone-app/Dockerfile;$(HelpersRepositoryRoot).mise/tasks/restic/install"
+    Outputs="$(HelpersDirectory)arm64/restic$(HelperExtension);$(HelpersDirectory)x64/restic$(HelperExtension);$(HelpersDirectory)restic-LICENSE">
+    <Exec Command="mise run restic:install $(HelpersOs) &quot;$(HelpersDirectory.TrimEnd('/'))&quot;" WorkingDirectory="$(HelpersRepositoryRoot)" />
+  </Target>
+
+  <Target
+    Name="BuildResticProxy"
+    Inputs="@(ResticProxySource)"
+    Outputs="@(HelperArchitecture->'$(HelpersDirectory)%(Identity)/restic-proxy$(HelperExtension)')">
+    <Exec
+      Command="mise exec -- go build -trimpath -ldflags &quot;-s -w&quot; -o &quot;$(HelpersDirectory)%(HelperArchitecture.Identity)/restic-proxy$(HelperExtension)&quot; ."
+      EnvironmentVariables="CGO_ENABLED=0;GOOS=$(HelpersOs);GOARCH=%(HelperArchitecture.GoArch)"
+      WorkingDirectory="$(HelpersRepositoryRoot)packages/restic-proxy" />
+  </Target>
+</Project>

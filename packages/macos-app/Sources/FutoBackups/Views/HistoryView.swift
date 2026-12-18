@@ -36,7 +36,7 @@ struct HistoryView: View {
             dismiss: { model.restoredFolders = [] })
         }
         if case .restoring = model.activity {
-          Banner(systemName: "arrow.down.circle.fill", tint: Brand.blue, text: "Restoring files") {}
+          Banner(systemName: "arrow.down.circle.fill", tint: Brand.accent, text: "Restoring files") {}
         }
         if snapshots.isEmpty {
           switch model.snapshotsLoad(for: destination) {
@@ -200,10 +200,10 @@ struct SnapshotRow: View {
           if latest {
             Text("Latest")
               .font(.system(size: 10, weight: .bold))
-              .foregroundStyle(Brand.blue)
+              .foregroundStyle(Brand.accent)
               .padding(.horizontal, 6)
               .padding(.vertical, 2)
-              .background(Capsule().fill(Brand.blue.opacity(0.14)))
+              .background(Capsule().fill(Brand.accent.opacity(0.14)))
           }
         }
         Text(

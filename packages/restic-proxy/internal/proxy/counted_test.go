@@ -49,7 +49,7 @@ func TestCount_OnlyCountsWhatThePacedBodyLetsThrough(t *testing.T) {
 	done := make(chan error, 1)
 	started := time.Now()
 	go func() {
-		_, err := io.ReadAll(count(newPaced(t.Context(), io.NopCloser(bytes.NewReader(payload)), current), &total))
+		_, err := io.ReadAll(count(pace(t.Context(), io.NopCloser(bytes.NewReader(payload)), current), &total))
 		done <- err
 	}()
 

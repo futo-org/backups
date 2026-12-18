@@ -1,7 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Req } from '@nestjs/common';
 import { ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiParam } from '@nestjs/swagger';
 import {
-  BackendBillingResponseDto,
   BackendDeleteRequestDto,
   BackendFeaturesResponseDto,
   BackendReferencesResponseDto,
@@ -50,17 +49,6 @@ export class BackendController {
   })
   getFeatures(): Promise<BackendFeaturesResponseDto> {
     return this.service.getFeatures();
-  }
-
-  @Get('billing')
-  @ApiOkResponse({ type: BackendBillingResponseDto })
-  @ApiOperation({
-    operationId: 'futoBackupsGetBilling',
-    summary: 'Get billing',
-    description: 'Get when the connected FUTO Backups account starts being charged, and its current estimate.',
-  })
-  getBilling(): Promise<BackendBillingResponseDto> {
-    return this.service.getBilling();
   }
 
   @Post('local')

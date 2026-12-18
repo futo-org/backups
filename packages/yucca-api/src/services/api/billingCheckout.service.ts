@@ -1,3 +1,4 @@
+import { JwtRepository } from '@common/server/jwt';
 import {
   BadRequestException,
   ConflictException,
@@ -6,14 +7,15 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { PAYMENT_PENDING_MS } from 'src/constants.js';
+import { IP_CONFIRMATION_MS, PAYMENT_PENDING_MS } from 'src/constants.js';
+import { AuthDto } from 'src/dto/api/auth.dto.js';
 import {
   BillingCheckoutRequestDto,
   BillingCountriesDto,
   BillingPaymentFinishRequestDto,
   BillingPaymentRequestDto,
 } from 'src/dto/billing.dto.js';
-import { DatabaseLock } from 'src/enum.js';
+import { DatabaseLock, JwtAudience } from 'src/enum.js';
 import { env } from 'src/env.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
 import {
@@ -28,7 +30,7 @@ import { UserRepository } from 'src/repositories/user.repository.js';
 import { BillingEvidenceSource, BillingRoute, BillingStatus } from 'src/schema/enum.js';
 import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
-import { BillingSubscription, CheckoutRequestContext } from 'src/types/billing.js';
+import { BillingSubscription } from 'src/types/billing.js';
 import { isOpen, routeForCountry } from 'src/utils/billing.js';
 import { CHECKOUT_COUNTRIES, countryName } from 'src/utils/country.js';
 import { toHttpError } from 'src/utils/exceptions.js';
@@ -44,9 +46,10 @@ export class BillingCheckoutService {
     private readonly provider: BillingProviderRepository,
     private readonly users: UserRepository,
     private readonly database: DatabaseRepository,
+    private readonly jwt: JwtRepository,
   ) {}
 
-  async startCheckout(userId: string, dto: BillingCheckoutRequestDto) {
+  async startCheckout({ id: userId, connectionId }: AuthDto, dto: BillingCheckoutRequestDto) {
     this.billing.ensureEnabled();
 
     const route = routeForCountry(dto.country);
@@ -63,8 +66,9 @@ export class BillingCheckoutService {
       const cancelledPayments = await this.refuseIfPaymentInProgress(customer.providerCustomerId);
       if (route === BillingRoute.SelfManaged) {
         const payment = await this.provider.startPayment(customer.providerCustomerId);
+        const ipConfirmationUrl = connectionId ? this.createIpConfirmationUrl(userId) : null;
 
-        return { checkout: { url: null, payment }, cancelledPayments };
+        return { checkout: { url: null, payment: { ...payment, ipConfirmationUrl } }, cancelledPayments };
       }
 
       const checkout = await this.provider.startCheckout({
@@ -89,7 +93,7 @@ export class BillingCheckoutService {
     return checkout;
   }
 
-  async pay(userId: string, dto: BillingPaymentRequestDto, context: CheckoutRequestContext) {
+  async pay({ id: userId, connectionId }: AuthDto, dto: BillingPaymentRequestDto, requestIp: string | null) {
     this.billing.ensureEnabled();
     if (routeForCountry(dto.country) !== BillingRoute.SelfManaged) {
       throw new UnprocessableEntityException(`Pay for ${countryName(dto.country)} through Stripe's page`);
@@ -99,6 +103,7 @@ export class BillingCheckoutService {
       await this.refuseIfFamilyMember(userId);
       const { customer, sub } = await this.getOrCreateCustomer(userId);
       await this.refuseIfSubscribed(customer.id);
+      const ipAddress = this.taxEvidenceIp(connectionId, customer, requestIp);
       await this.closeOpenCheckouts(customer.id);
       const cancelledPayments = await this.refuseIfPaymentInProgress(
         customer.providerCustomerId,
@@ -120,7 +125,7 @@ export class BillingCheckoutService {
         throw toHttpError(error);
       }
 
-      await this.recordTaxEvidence(customer.id, dto.country, card, context);
+      await this.recordTaxEvidence(customer.id, dto.country, card, ipAddress);
       return { payment: result, cancelledPayments };
     });
 
@@ -216,7 +221,7 @@ export class BillingCheckoutService {
     return { url: await this.provider.createManagementUrl(customer.providerCustomerId, env.BILLING_RETURN_URL) };
   }
 
-  async startPaymentMethod(userId: string) {
+  async startPaymentMethod({ id: userId, connectionId }: AuthDto) {
     this.billing.ensureEnabled();
     const customer = await this.customers.getCustomerByUser(userId);
 
@@ -228,8 +233,9 @@ export class BillingCheckoutService {
 
     if (subscription?.route === BillingRoute.SelfManaged && subscription.billingCountry) {
       const form = await this.provider.startPayment(customer.providerCustomerId);
+      const ipConfirmationUrl = connectionId ? this.createIpConfirmationUrl(userId) : null;
 
-      return { url: null, form: { ...form, country: subscription.billingCountry } };
+      return { url: null, form: { ...form, ipConfirmationUrl, country: subscription.billingCountry } };
     }
 
     const returnUrl = new URL(env.BILLING_RETURN_URL);
@@ -237,8 +243,9 @@ export class BillingCheckoutService {
     return { url: await this.provider.createManagementUrl(customer.providerCustomerId, returnUrl.href), form: null };
   }
 
-  replacePaymentMethod(userId: string, confirmationToken: string, context: CheckoutRequestContext) {
+  replacePaymentMethod({ id: userId, connectionId }: AuthDto, confirmationToken: string, requestIp: string | null) {
     return this.withSelfManagedSubscription(userId, async (subscription, customer) => {
+      const ipAddress = this.taxEvidenceIp(connectionId, customer, requestIp);
       const card = await this.readCard(confirmationToken, subscription.billingCountry);
       const result = await this.provider.replacePaymentMethod({
         providerCustomerId: customer.providerCustomerId,
@@ -246,7 +253,7 @@ export class BillingCheckoutService {
         confirmationToken,
       });
 
-      await this.recordTaxEvidence(customer.id, subscription.billingCountry, card, context);
+      await this.recordTaxEvidence(customer.id, subscription.billingCountry, card, ipAddress);
       return result;
     });
   }
@@ -271,6 +278,21 @@ export class BillingCheckoutService {
     });
   }
 
+  async confirmIp(token: string, ipAddress: string | null) {
+    let payload: { sub: string };
+    try {
+      payload = this.jwt.verify(token, { audience: JwtAudience.BillingIpConfirmation });
+    } catch {
+      throw new BadRequestException('This link to confirm your IP address has expired. Reload the page and try again.');
+    }
+
+    const confirmation = await this.customers.updateConfirmedIp(payload.sub, ipAddress);
+
+    if (confirmation.numUpdatedRows === 0n) {
+      throw new NotFoundException('Start a checkout before confirming your IP address');
+    }
+  }
+
   async retryPayment(userId: string) {
     this.billing.ensureEnabled();
     const providerSubscriptionId = await this.database.withLock(DatabaseLock.UserBilling, userId, async () => {
@@ -292,7 +314,7 @@ export class BillingCheckoutService {
     userId: string,
     changeCard: (
       subscription: BillingSubscription & { billingCountry: string },
-      customer: { id: string; providerCustomerId: string },
+      customer: { id: string; providerCustomerId: string; confirmedIp: string | null; confirmedIpAt: Date | null },
     ) => Promise<ProviderPaymentMethodResult>,
   ) {
     this.billing.ensureEnabled();
@@ -412,11 +434,38 @@ export class BillingCheckoutService {
     return card;
   }
 
+  private createIpConfirmationUrl(userId: string) {
+    const token = this.jwt.sign(
+      {},
+      { subject: userId, audience: JwtAudience.BillingIpConfirmation, expiresIn: IP_CONFIRMATION_MS / 1000 },
+    );
+    const url = new URL('/api/billing/ip-confirmation', env.WEB_BASE_URL);
+    url.searchParams.set('token', token);
+
+    return url.href;
+  }
+
+  private taxEvidenceIp(
+    connectionId: string | null,
+    { confirmedIp, confirmedIpAt }: { confirmedIp: string | null; confirmedIpAt: Date | null },
+    requestIp: string | null,
+  ) {
+    if (!connectionId) {
+      return requestIp;
+    }
+
+    if (!confirmedIp || !confirmedIpAt || confirmedIpAt.getTime() <= Date.now() - IP_CONFIRMATION_MS) {
+      throw new UnprocessableEntityException('We could not confirm your IP address. Reload the page and try again.');
+    }
+
+    return confirmedIp;
+  }
+
   private async recordTaxEvidence(
     billingCustomerId: string,
     billingCountry: string,
     { billingPostcode, cardCountry }: ProviderCard,
-    { ipAddress }: CheckoutRequestContext,
+    ipAddress: string | null,
   ) {
     const declared = {
       billingCustomerId,

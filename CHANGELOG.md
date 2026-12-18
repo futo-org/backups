@@ -1,5 +1,93 @@
 # Changelog
 
+## [1.40.0](https://github.com/futo-org/backups/compare/v1.39.1...v1.40.0) (2026-12-17)
+
+
+### Features
+
+* **desktop core:** back up from disk snapshots ([#521](https://github.com/futo-org/backups/issues/521)) ([31dfdc2](https://github.com/futo-org/backups/commit/31dfdc2df20b960dd5c5589fdd1b07939947a306))
+* **desktop core:** list clean-up and waiting runs in history ([#555](https://github.com/futo-org/backups/issues/555)) ([e7d2eee](https://github.com/futo-org/backups/commit/e7d2eee170ea454a160e68055d6ca9bd584f222d))
+* **desktop core:** per-platform interface text ([#512](https://github.com/futo-org/backups/issues/512)) ([2e96435](https://github.com/futo-org/backups/commit/2e964350f5442a18cfedd57d87f9c1724a4b87a0))
+* **desktop core:** presentation seams for the linux front end ([#519](https://github.com/futo-org/backups/issues/519)) ([90911b0](https://github.com/futo-org/backups/commit/90911b02bfdc035a196ccc670a24da5fcaa480f7))
+* **desktop core:** retry scheduled backups that fail before restic starts ([#558](https://github.com/futo-org/backups/issues/558)) ([7487fba](https://github.com/futo-org/backups/commit/7487fbae00c2fde671ac66ff1cf2df71a5822ca1))
+* **linux app:** app shell ([#526](https://github.com/futo-org/backups/issues/526)) ([9fa7d15](https://github.com/futo-org/backups/commit/9fa7d152fccf853a6b8d45cec859dedad9f4a010))
+* **linux app:** back up from disk snapshots ([#546](https://github.com/futo-org/backups/issues/546)) ([3b5f722](https://github.com/futo-org/backups/commit/3b5f722ce7de060d5632df3a21894c33a56986ba))
+* **linux app:** change key, unlink and delete backup ([#545](https://github.com/futo-org/backups/issues/545)) ([6b4bf2f](https://github.com/futo-org/backups/commit/6b4bf2f6703159f0ac271e289c81275d8e4bc62f))
+* **linux app:** folders ([#530](https://github.com/futo-org/backups/issues/530)) ([7f67594](https://github.com/futo-org/backups/commit/7f6759449bbfb5c9042cf08053b494272cdf1144))
+* **linux app:** history ([#531](https://github.com/futo-org/backups/issues/531)) ([730f93a](https://github.com/futo-org/backups/commit/730f93a64023406014a5cab1d8b2322c6f45b88b))
+* **linux app:** linux system services ([#522](https://github.com/futo-org/backups/issues/522)) ([8fdb06d](https://github.com/futo-org/backups/commit/8fdb06d8996a21b21696575277b352871387cf62))
+* **linux app:** onboarding and sign-in ([#528](https://github.com/futo-org/backups/issues/528)) ([d270fd8](https://github.com/futo-org/backups/commit/d270fd8eda53184dd954492b6da2572026888b2b))
+* **linux app:** overview ([#529](https://github.com/futo-org/backups/issues/529)) ([9010b7a](https://github.com/futo-org/backups/commit/9010b7a7e694f6404a2bb1f9cbe14a4494190290))
+* **linux app:** scaffold the project ([#507](https://github.com/futo-org/backups/issues/507)) ([7b9ea66](https://github.com/futo-org/backups/commit/7b9ea6634e8fe4c3d6e35d5d76370ef972abefc4))
+* **linux app:** settings ([#538](https://github.com/futo-org/backups/issues/538)) ([8e3a165](https://github.com/futo-org/backups/commit/8e3a165e9d0f14cb586eea373f639df5fec2a2e8))
+* **linux app:** show attention, results and status announcements everywhere ([#566](https://github.com/futo-org/backups/issues/566)) ([f73aa71](https://github.com/futo-org/backups/commit/f73aa714072bd61461c6ed3669a82cf34856aeb9))
+* **linux app:** snapshot helper client ([#523](https://github.com/futo-org/backups/issues/523)) ([f07262c](https://github.com/futo-org/backups/commit/f07262c05531e38b0803711c5502290bb3d85b1a))
+* **linux app:** warn when the desktop does not start login items ([#567](https://github.com/futo-org/backups/issues/567)) ([0b3d496](https://github.com/futo-org/backups/commit/0b3d496f7cb0db9f4bbb04955e91cc5ef793d276))
+* **linux helper:** snapshot helper ([#510](https://github.com/futo-org/backups/issues/510)) ([79d265b](https://github.com/futo-org/backups/commit/79d265b43a346e5fd8820e526bb0e7ccd6593db5))
+
+
+### Bug Fixes
+
+* **deps:** bump Node to 26.15.1 ([#615](https://github.com/futo-org/backups/issues/615)) ([d3e968e](https://github.com/futo-org/backups/commit/d3e968ef0aae1fbdf9b07dec840289e46f0964a6))
+* **desktop core:** an expired session shows only the signed-out state ([#553](https://github.com/futo-org/backups/issues/553)) ([fbdacb0](https://github.com/futo-org/backups/commit/fbdacb04c036c15027f84b3b11584599cf76eb8c))
+* **desktop core:** do not show a setting as saved when it could not be written ([#560](https://github.com/futo-org/backups/issues/560)) ([6cac35d](https://github.com/futo-org/backups/commit/6cac35d960803c1572e86304478fc00bb6a305c6))
+* **desktop core:** failure notifications name server and local causes ([#550](https://github.com/futo-org/backups/issues/550)) ([45dabb9](https://github.com/futo-org/backups/commit/45dabb9f2c4a039633c8b68801f7a391e448ab77))
+* **desktop core:** follow system time zone changes while running ([#547](https://github.com/futo-org/backups/issues/547)) ([d8aca51](https://github.com/futo-org/backups/commit/d8aca514a004a00a39e2e8f9b344e160c3dbbfef))
+* **desktop core:** honour connections_math and site and cluster settings ([#559](https://github.com/futo-org/backups/issues/559)) ([479dfb7](https://github.com/futo-org/backups/commit/479dfb7c9e81df3aaf047b9e9888a64c50178b8e))
+* **desktop core:** refuse a sign-in with a different account ([#552](https://github.com/futo-org/backups/issues/552)) ([92f773c](https://github.com/futo-org/backups/commit/92f773c83708dc43cee5798b797a53c67119374d))
+* **desktop core:** say when a saved custom schedule never runs or runs too often ([#548](https://github.com/futo-org/backups/issues/548)) ([fae231a](https://github.com/futo-org/backups/commit/fae231a800d65ab351fb41de23250a68cb6277df))
+* **desktop core:** say when the disk or quota is full ([#551](https://github.com/futo-org/backups/issues/551)) ([23e4376](https://github.com/futo-org/backups/commit/23e43765a2f3b183ea6e6d964ef047faf504644d))
+* **desktop core:** say why an action is refused while something else runs ([#562](https://github.com/futo-org/backups/issues/562)) ([92db5c7](https://github.com/futo-org/backups/commit/92db5c79940b792d3f59e5ab2946ea1c03339651))
+* **desktop core:** status reflects sign-out and missing recovery key ([#520](https://github.com/futo-org/backups/issues/520)) ([3504d56](https://github.com/futo-org/backups/commit/3504d56a742b617f861df4739ed8e82f6800f992))
+* **desktop core:** status shows the last backup when paused or offline ([#549](https://github.com/futo-org/backups/issues/549)) ([b35cfe0](https://github.com/futo-org/backups/commit/b35cfe0da601ab0335ea0069edc26d9442b240c3))
+* **desktop core:** the upload speed card follows a limit changed during a backup ([#556](https://github.com/futo-org/backups/issues/556)) ([ab6480d](https://github.com/futo-org/backups/commit/ab6480da0c9b2296c63bcb42726d9a6e6903804c))
+* **desktop core:** write config and secrets off the UI thread ([#561](https://github.com/futo-org/backups/issues/561)) ([88b6bf4](https://github.com/futo-org/backups/commit/88b6bf4a2179ba345b638027e426014ef8fff933))
+* **desktop core:** write-once backups keep every snapshot ([#554](https://github.com/futo-org/backups/issues/554)) ([3b82f7b](https://github.com/futo-org/backups/commit/3b82f7b9a98be7311303fd9db579143d00fd8a5b))
+* keep backups from selecting nothing, links or the app's own secrets ([#563](https://github.com/futo-org/backups/issues/563)) ([2f04530](https://github.com/futo-org/backups/commit/2f045304a370c121001f9b5ada1f6986c76e79ca))
+* **linux app:** let the user suspend during a backup ([#565](https://github.com/futo-org/backups/issues/565)) ([a589c8b](https://github.com/futo-org/backups/commit/a589c8b42567b6ee4ecf5bcb71956759451e4d46))
+* **linux app:** one instance per user, honest quits and early startup errors ([#564](https://github.com/futo-org/backups/issues/564)) ([2552da9](https://github.com/futo-org/backups/commit/2552da9dd91fb92e25dad0ac04f2e2d058e39b39))
+* **macos-app:** readable Cancel button and dark mode controls ([#614](https://github.com/futo-org/backups/issues/614)) ([465ff3e](https://github.com/futo-org/backups/commit/465ff3e4627b97ea51d9be119d9632c03f811851))
+* **michael:** disable otel exemplar reservoirs ([#610](https://github.com/futo-org/backups/issues/610)) ([7123c9f](https://github.com/futo-org/backups/commit/7123c9fbe9f53d0d976a1191504df18cf74bc1f5))
+* **restic-proxy:** slow uploads already in flight when a limit is set ([#557](https://github.com/futo-org/backups/issues/557)) ([4f58fd1](https://github.com/futo-org/backups/commit/4f58fd1f31aee9cdd31a1fcb2a05cc975e6b55fe))
+
+
+### Code Refactoring
+
+* **desktop core:** aot-safe yucca-api client ([#513](https://github.com/futo-org/backups/issues/513)) ([3edcb1c](https://github.com/futo-org/backups/commit/3edcb1c278a744eb7dbc7c0b69a152d68a8f1d31))
+* **desktop core:** platform-neutral core ([#509](https://github.com/futo-org/backups/issues/509)) ([8158528](https://github.com/futo-org/backups/commit/815852853181844f96a20cf4bb38a74c5e011318))
+* **desktop core:** shared presentation layer ([#511](https://github.com/futo-org/backups/issues/511)) ([3e639d9](https://github.com/futo-org/backups/commit/3e639d977128bff102b0de78ba82ec9016d31df4))
+* move the shared .NET code to packages/desktop-core ([#501](https://github.com/futo-org/backups/issues/501)) ([42648ae](https://github.com/futo-org/backups/commit/42648ae3523e8177a2a183f1ae7132bfc75b59ea))
+
+
+### Continuous Integration
+
+* **linux app:** packages and signed repositories ([#527](https://github.com/futo-org/backups/issues/527)) ([108033a](https://github.com/futo-org/backups/commit/108033a96f3c9b887c6ddb485f5c8b9ca571b19c))
+
+## [1.39.1](https://github.com/futo-org/backups/compare/v1.39.0...v1.39.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **macos-app:** use Brand.accent on the Add Folder tile ([#607](https://github.com/futo-org/backups/issues/607)) ([6788bf3](https://github.com/futo-org/backups/commit/6788bf369472a79c6847d148abfd6463fb676cda))
+* **windows app:** list the nupkg with python since the runner has no unzip ([#606](https://github.com/futo-org/backups/issues/606)) ([83eda17](https://github.com/futo-org/backups/commit/83eda177e2506afac0da2ccecf22f960970f2c9c))
+
+## [1.39.0](https://github.com/futo-org/backups/compare/v1.38.0...v1.39.0) (2026-12-17)
+
+
+### Features
+
+* free storage entitlements for users and email domains ([#599](https://github.com/futo-org/backups/issues/599)) ([2847223](https://github.com/futo-org/backups/commit/2847223431de80c479e89a43ad3a1339e4f2126c))
+* **macos-app:** icon toolbar button and Add Folder tile on the Folders page ([#605](https://github.com/futo-org/backups/issues/605)) ([94ade0d](https://github.com/futo-org/backups/commit/94ade0db68cf28d8c61821ced0e7e26a74ee2791))
+* make billing and families ga ([#603](https://github.com/futo-org/backups/issues/603)) ([10dbe41](https://github.com/futo-org/backups/commit/10dbe413e7ae67935345f3e57de1c19a37799e01))
+* switch branding to the Ember logo and palette ([#604](https://github.com/futo-org/backups/issues/604)) ([ccfaa5d](https://github.com/futo-org/backups/commit/ccfaa5d716516fbb4009ceeb3b08ce5438c61e0e))
+* **yucca sdk:** billing from integration ([#601](https://github.com/futo-org/backups/issues/601)) ([2483198](https://github.com/futo-org/backups/commit/248319856300603070af90135c62cc7cba4f43d4))
+* **yucca-api:** email users about billing start, failed payments and cancellations ([#598](https://github.com/futo-org/backups/issues/598)) ([990c1fa](https://github.com/futo-org/backups/commit/990c1fa2d4775cb5e881926f9d65b2b1146a03fc))
+
+
+### Bug Fixes
+
+* **web:** clarify when storage billing is charged ([#602](https://github.com/futo-org/backups/issues/602)) ([126289d](https://github.com/futo-org/backups/commit/126289d489287edd9c707aa09b00d5dc979dcfb3))
+
 ## [1.38.0](https://github.com/futo-org/backups/compare/v1.37.0...v1.38.0) (2026-12-17)
 
 

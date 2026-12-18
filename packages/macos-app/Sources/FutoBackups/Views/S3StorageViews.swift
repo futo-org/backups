@@ -270,7 +270,7 @@ struct StorageSection: View {
         }
       }
     } label: {
-      SettingLabel(systemName: "icloud.fill", tint: Brand.blue, title: Destination.futo.title, detail: futoDetail)
+      SettingLabel(systemName: "icloud.fill", tint: Brand.accent, title: Destination.futo.title, detail: futoDetail)
     }
     .labeledContentStyle(.centered)
     .padding(.vertical, 4)

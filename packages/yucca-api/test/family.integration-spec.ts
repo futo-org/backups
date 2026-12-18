@@ -74,20 +74,24 @@ describe('FamilyController (e2e)', () => {
     it('gives every user a family of one that they own', async () => {
       await expect(family(member)).resolves.toMatchObject({
         isOwner: true,
-        canInvite: false,
+        canInvite: true,
         members: [{ userId: member.user.id, isOwner: true, billableBytes: 0 }],
         invites: [],
         totalBillableBytes: 0,
       });
     });
 
-    it('lets owners with the flag invite', async () => {
-      await expect(family(owner)).resolves.toMatchObject({ isOwner: true, canInvite: true });
+    it('does not let owners with the flag turned off invite', async () => {
+      await testUtils.setFeatureOverride(member.user.id, 'families', false);
+
+      await expect(family(member)).resolves.toMatchObject({ isOwner: true, canInvite: false });
     });
   });
 
   describe('POST /family/invites', () => {
     it('requires the families feature', async () => {
+      await testUtils.setFeatureOverride(member.user.id, 'families', false);
+
       await request(app.getHttpServer())
         .post('/api/family/invites')
         .set('Cookie', as(member))

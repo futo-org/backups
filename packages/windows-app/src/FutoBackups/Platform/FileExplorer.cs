@@ -8,12 +8,6 @@ namespace FutoBackups.Platform;
 
 public static class FileExplorer
 {
-    public static readonly Uri HelpUrl = new("https://docs.futo.cloud");
-
-    public static readonly Uri SupportUrl = new("https://docs.futo.cloud/help/support");
-
-    public static readonly Uri IssuesUrl = new("https://github.com/futo-org/backups/issues");
-
     public static async Task OpenAsync(string folder)
     {
         var existing = folder;

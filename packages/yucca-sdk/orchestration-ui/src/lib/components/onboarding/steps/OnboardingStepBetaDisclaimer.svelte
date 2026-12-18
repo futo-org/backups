@@ -5,7 +5,7 @@
   import percentDiscountSvg from "@material-symbols/svg-400/outlined/percent_discount-fill.svg?raw";
   import verifiedUserSvg from "@material-symbols/svg-400/outlined/verified_user-fill.svg?raw";
   import { useBilling } from "$lib/services/backend.service";
-  import { formatUtcDate } from "$lib/utils/format";
+  import { formatDate } from "$lib/utils/format";
   import { toIconPath } from "$lib/utils/icon";
   import OnboardingStepLayout, {
     type OnboardingStepAction,
@@ -33,10 +33,10 @@
       {
         icon: toIconPath(percentDiscountSvg),
         title: startsAt
-          ? $t`Free until ${formatUtcDate(startsAt)}`
+          ? $t`Free until ${formatDate(startsAt)}`
           : $t`Not charged yet`,
         value: startsAt
-          ? $t`Your storage is free until ${formatUtcDate(startsAt)} (UTC).`
+          ? $t`Your storage is free until ${formatDate(startsAt)} (UTC).`
           : $t`Your storage isn't charged yet.`,
       },
     ];

@@ -52,7 +52,7 @@ struct RecoveryKeyOnboarding: View {
 
 struct OnboardingBackground: View {
   var body: some View {
-    RadialGradient(colors: [Brand.blue.opacity(0.2), .clear], center: .top, startRadius: 0, endRadius: 520)
+    RadialGradient(colors: [Brand.accent.opacity(0.2), .clear], center: .top, startRadius: 0, endRadius: 520)
       .ignoresSafeArea()
   }
 }
@@ -230,7 +230,7 @@ private struct ImportRecoveryKeyStep: View {
   var body: some View {
     VStack(spacing: 22) {
       StepTitle(
-        systemName: "key.horizontal.fill", tint: Brand.blue, title: "Enter your recovery key",
+        systemName: "key.horizontal.fill", tint: Brand.accent, title: "Enter your recovery key",
         subtitle: "This Mac's recovery key is missing. Enter it to keep backing up.")
       RecoveryKeyEntry(action: "Use This Key", checking: $checking) { await model.importRecoveryKey($0) }
     }
@@ -272,7 +272,7 @@ private struct EnterRecoveryKeySheet: View {
   var body: some View {
     VStack(spacing: 22) {
       StepTitle(
-        systemName: "key.horizontal.fill", tint: Brand.blue, title: "Enter your recovery key",
+        systemName: "key.horizontal.fill", tint: Brand.accent, title: "Enter your recovery key",
         subtitle: "This Mac's recovery key is missing. Enter it to keep backing up.")
       RecoveryKeyEntry(action: "Use This Key", checking: $checking) { await model.importRecoveryKey($0) }
       Button("Cancel") { dismiss() }
@@ -300,11 +300,11 @@ private struct NewBackupKeyStep: View {
     VStack(spacing: 22) {
       if repositories.isEmpty {
         StepTitle(
-          systemName: "key.horizontal.fill", tint: Brand.blue, title: "Use your existing recovery key",
+          systemName: "key.horizontal.fill", tint: Brand.accent, title: "Use your existing recovery key",
           subtitle: "Enter the recovery key you saved on another device. This Mac will encrypt its backups with it.")
       } else {
         StepTitle(
-          systemName: "plus.circle.fill", tint: Brand.blue, title: "Start a new backup",
+          systemName: "plus.circle.fill", tint: Brand.accent, title: "Start a new backup",
           subtitle: "Enter your recovery key. This Mac will encrypt its new backup with it.")
       }
       RecoveryKeyEntry(action: repositories.isEmpty ? "Use This Key" : "Start New Backup", checking: $checking) {
@@ -330,7 +330,7 @@ private struct RepositoryKeyStep: View {
   var body: some View {
     VStack(spacing: 22) {
       StepTitle(
-        systemName: "key.horizontal.fill", tint: Brand.blue, title: "Enter its recovery key",
+        systemName: "key.horizontal.fill", tint: Brand.accent, title: "Enter its recovery key",
         subtitle: storedKeyFailed
           ? "The key on this Mac does not open \(repository.name). Enter the one you saved for it."
           : "Enter the recovery key you saved for \(repository.name).")
@@ -413,7 +413,7 @@ private struct ChooseRepositoryStep: View {
   var body: some View {
     VStack(spacing: 22) {
       StepTitle(
-        systemName: "externaldrive.fill.badge.checkmark", tint: Brand.blue, title: "Continue an existing backup",
+        systemName: "externaldrive.fill.badge.checkmark", tint: Brand.accent, title: "Continue an existing backup",
         subtitle: model.setupDestination == .s3
           ? "Choose the backup in your own S3 storage to continue." : "Choose the backup for this Mac to continue.")
       VStack(spacing: 0) {
@@ -506,7 +506,7 @@ private struct RepositoryRow: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      IconTile(systemName: "laptopcomputer", tint: Brand.blue, size: 32)
+      IconTile(systemName: "laptopcomputer", tint: Brand.accent, size: 32)
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 8) {
           Text(repository.name)
@@ -514,10 +514,10 @@ private struct RepositoryRow: View {
           if repository.name == model.config.host {
             Text("This Mac")
               .font(.system(size: 10, weight: .bold))
-              .foregroundStyle(Brand.blue)
+              .foregroundStyle(Brand.accent)
               .padding(.horizontal, 6)
               .padding(.vertical, 2)
-              .background(Capsule().fill(Brand.blue.opacity(0.14)))
+              .background(Capsule().fill(Brand.accent.opacity(0.14)))
           }
         }
         Text(detail)
@@ -587,7 +587,7 @@ struct KeyField: View {
           .fill(Color.primary.opacity(0.05))
           .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-              .strokeBorder(invalid ? Color.red : Brand.blue.opacity(0.4), lineWidth: invalid ? 1.5 : 1)))
+              .strokeBorder(invalid ? Color.red : Brand.accent.opacity(0.4), lineWidth: invalid ? 1.5 : 1)))
   }
 }
 
@@ -607,10 +607,10 @@ struct RecoveryKeyCard: View {
     .frame(maxWidth: .infinity)
     .background(
       RoundedRectangle(cornerRadius: 14, style: .continuous)
-        .fill(Brand.blue.opacity(0.1))
+        .fill(Brand.accent.opacity(0.1))
         .overlay(
           RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .strokeBorder(Brand.blue.opacity(0.3), lineWidth: 1)))
+            .strokeBorder(Brand.accent.opacity(0.3), lineWidth: 1)))
   }
 }
 

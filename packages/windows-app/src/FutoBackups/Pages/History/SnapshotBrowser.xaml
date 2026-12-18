@@ -5,12 +5,13 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:s="using:FutoBackups.Core.Strings"
     xmlns:i="using:FutoBackups"
-    xmlns:vm="using:FutoBackups.ViewModels"
+    xmlns:vm="using:FutoBackups.Presentation.ViewModels"
     Style="{StaticResource DefaultContentDialogStyle}"
     PrimaryButtonText="{x:Bind ViewModel.RestoreTitle, Mode=OneWay}"
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanRestore, Mode=OneWay}"
+    AutomationProperties.HelpText="{x:Bind ViewModel.RestoreHelp, Mode=OneWay}"
     CloseButtonText="{x:Bind s:Text.CommonCancel}"
-    DefaultButton="{x:Bind ViewModel.DefaultButton, Mode=OneWay}">
+    DefaultButton="{x:Bind i:Converters.Button(ViewModel.DefaultButton), Mode=OneWay}">
     <ContentDialog.Resources>
         <x:Double x:Key="ContentDialogMaxWidth">720</x:Double>
     </ContentDialog.Resources>
@@ -132,7 +133,7 @@
                                     IsEnabled="{x:Bind IsSelectable, Mode=OneWay}"
                                     AutomationProperties.Name="{x:Bind Entry.Name}"
                                     ToolTipService.ToolTip="{x:Bind CoveredHelp, Mode=OneWay}" />
-                                <FontIcon Grid.Column="1" Glyph="{x:Bind Glyph}" FontSize="18" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                <FontIcon Grid.Column="1" Glyph="{x:Bind i:Icons.ForEntry(Entry.Kind)}" FontSize="18" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="1">
                                     <TextBlock Text="{x:Bind Entry.Name}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock
@@ -161,14 +162,20 @@
             </Grid>
         </Border>
 
-        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="12">
-            <TextBlock Text="{x:Bind ViewModel.SelectionText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
-            <HyperlinkButton
-                Content="{x:Bind s:Text.RestoreClear}"
-                Padding="0"
-                FontSize="12"
-                Command="{x:Bind ViewModel.ClearCommand}"
-                Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
+        <StackPanel Grid.Row="3">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="{x:Bind ViewModel.SelectionText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+                <HyperlinkButton
+                    Content="{x:Bind s:Text.RestoreClear}"
+                    Padding="0"
+                    FontSize="12"
+                    Command="{x:Bind ViewModel.ClearCommand}"
+                    Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
+            </StackPanel>
+            <TextBlock
+                Text="{x:Bind ViewModel.RestoreHelp, Mode=OneWay}"
+                Style="{StaticResource SecondaryTextStyle}"
+                TextWrapping="Wrap" />
         </StackPanel>
     </Grid>
 </ContentDialog>

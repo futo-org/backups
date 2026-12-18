@@ -4,9 +4,12 @@ monorepo_root = true
 config_roots = [
   "packages/admin-web",
   "packages/common",
+  "packages/desktop-core",
   "packages/docs",
   "packages/emails",
   "packages/futo-backups-bot",
+  "packages/linux-app",
+  "packages/linux-helper",
   "packages/macos-app",
   "packages/windows-app",
   "packages/restic-proxy",
@@ -19,7 +22,7 @@ config_roots = [
 ]
 
 [tools]
-node = "26.12.1"
+node = "26.15.1"
 pnpm = "10.28.1"
 wrangler = "4.127.0"
 go = "1.27.5"

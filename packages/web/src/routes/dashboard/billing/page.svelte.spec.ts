@@ -2,9 +2,11 @@ import type { BillingDto } from '@futo-org/backups-api-client';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { tick } from 'svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { queryClient } from '@futo-org/backups-orchestrator-ui';
-import { BILLING_POLL_INTERVAL_MS } from '$lib/constants';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import {
+  BILLING_POLL_INTERVAL_MS,
+  queryClient,
+} from '@futo-org/backups-orchestrator-ui';
 import BillingPage from './+page.svelte';
 
 const {
@@ -147,6 +149,12 @@ const refetchWith = async (next: BillingDto) => {
   await queryClient.refetchQueries();
 };
 
+const cardForm = {
+  publishableKey: 'pk_test_fake',
+  customerSessionClientSecret: 'cuss_1',
+  ipConfirmationUrl: null,
+};
+
 const chooseCountry = async (name: string) => {
   await page.getByRole('button', { name: 'Billing country' }).click();
   await page.getByRole('option', { name }).click();
@@ -156,10 +164,7 @@ const openCardForm = async () => {
   const stripe = fakeStripe();
   startBillingCheckout.mockResolvedValue({
     url: null,
-    payment: {
-      publishableKey: 'pk_test_fake',
-      customerSessionClientSecret: 'cuss_1',
-    },
+    payment: cardForm,
   });
 
   await render(BillingPage, { data: data() });
@@ -316,14 +321,23 @@ describe('billing page', () => {
       .not.toBeInTheDocument();
   });
 
+  it('opens the card form without a separate request to confirm the IP address', async () => {
+    const fetched = vi.spyOn(globalThis, 'fetch');
+    onTestFinished(() => fetched.mockRestore());
+
+    await openCardForm();
+
+    expect(fetched).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
+
   it('offers a reload when the card form fails to load', async () => {
     loadStripe.mockRejectedValue(new Error('Failed to load Stripe.js'));
     startBillingCheckout.mockResolvedValue({
       url: null,
-      payment: {
-        publishableKey: 'pk_test_fake',
-        customerSessionClientSecret: 'cuss_1',
-      },
+      payment: cardForm,
     });
 
     await render(BillingPage, { data: data() });
@@ -505,7 +519,7 @@ describe('billing page', () => {
     await page.getByRole('button', { name: 'Subscribe' }).click();
 
     await expect
-      .element(page.getByText('Your card was declined.'))
+      .element(page.getByText('Your card was declined.', { exact: false }))
       .toBeInTheDocument();
     await expect
       .element(page.getByRole('button', { name: 'Subscribe' }))
@@ -957,11 +971,7 @@ describe('billing page', () => {
 
     startBillingPaymentMethod.mockResolvedValue({
       url: null,
-      form: {
-        publishableKey: 'pk_test_fake',
-        customerSessionClientSecret: 'cuss_1',
-        country: 'US',
-      },
+      form: { ...cardForm, country: 'US' },
     });
 
     replaceBillingPaymentMethod.mockResolvedValue({

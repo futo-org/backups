@@ -27,7 +27,7 @@ struct OverviewView: View {
           CloudOnlyNotice(skipped: skipped)
         }
         HStack(spacing: 14) {
-          StatTile(systemName: "calendar", tint: Brand.blue, label: "Next backup", value: nextBackup)
+          StatTile(systemName: "calendar", tint: Brand.accent, label: "Next backup", value: nextBackup)
           StatTile(
             systemName: "externaldrive.fill", tint: .teal, label: "Protected",
             value: model.primarySnapshots.first.map { Format.bytes($0.totalBytesProcessed) } ?? "—")
@@ -215,9 +215,14 @@ struct BackUpNowToolbarButton: View {
   var body: some View {
     switch QuickBackupAction(model: model) {
     case .cancel:
-      Button("Cancel") { model.cancelBackup() }
+      let title = model.activity == .restoring ? "Cancel Restore" : "Cancel Backup"
+      Button(title, systemImage: "xmark") { model.cancelBackup() }
+        .labelStyle(.iconOnly)
+        .help(title)
     case .backUp(let enabled):
-      Button("Back Up Now") { model.backupNow() }
+      Button("Back Up Now", systemImage: "icloud.and.arrow.up") { model.backupNow() }
+        .labelStyle(.iconOnly)
+        .help("Back Up Now")
         .disabled(!enabled)
     }
   }

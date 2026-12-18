@@ -34,7 +34,7 @@ struct CloudOnlyNotice: View {
   var body: some View {
     Card(padding: 16) {
       HStack(spacing: 12) {
-        IconTile(systemName: "icloud.slash.fill", tint: Brand.blue, size: 32)
+        IconTile(systemName: "icloud.slash.fill", tint: Brand.accent, size: 32)
         VStack(alignment: .leading, spacing: 2) {
           Text(skipped.headline)
             .font(.system(size: 13, weight: .semibold))
@@ -62,7 +62,7 @@ struct CloudOnlyFilesSheet: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
       HStack(alignment: .top, spacing: 14) {
-        IconTile(systemName: "icloud.slash.fill", tint: Brand.blue, size: 40)
+        IconTile(systemName: "icloud.slash.fill", tint: Brand.accent, size: 40)
         VStack(alignment: .leading, spacing: 4) {
           Text("Stored only in the cloud")
             .font(.system(size: 20, weight: .bold, design: .rounded))

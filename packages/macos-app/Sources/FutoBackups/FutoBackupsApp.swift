@@ -31,7 +31,7 @@ struct FutoBackupsApp: App {
       MainWindow()
         .environment(model)
         .environment(updater)
-        .tint(Brand.blue)
+        .tint(Brand.controlTint)
         .registersMainWindowOpener()
     }
     .windowToolbarStyle(.unified)
@@ -47,7 +47,7 @@ struct FutoBackupsApp: App {
       MenuBarContent()
         .environment(model)
         .environment(updater)
-        .tint(Brand.blue)
+        .tint(Brand.controlTint)
         .registersMainWindowOpener()
     } label: {
       MenuBarLabel(model: model)

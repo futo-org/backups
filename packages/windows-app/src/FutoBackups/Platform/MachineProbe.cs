@@ -7,6 +7,7 @@ using FutoBackups.Core.State;
 using Microsoft.Win32;
 
 using Windows.Devices.Enumeration;
+using Windows.Networking.Connectivity;
 
 namespace FutoBackups.Platform;
 
@@ -63,6 +64,7 @@ public sealed partial class MachineProbe : IDisposable
         };
         watcher.Start();
         NetworkChange.NetworkAddressChanged += OnNetworkChanged;
+        NetworkInformation.NetworkStatusChanged += OnNetworkStatusChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
     }
@@ -77,7 +79,7 @@ public sealed partial class MachineProbe : IDisposable
             devices = attached.Values.DistinctBy(device => (device.VendorId, device.ProductId)).OrderBy(device => device.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
 
-        return new MachineState(IsOnPower(), IsOnEthernet(), HasExternalDisplay(), devices);
+        return new MachineState(IsOnPower(), IsOnEthernet(), IsOnMeteredConnection(), HasExternalDisplay(), devices);
     }
 
     public static IDisposable KeepAwake() => new PowerRequest("FUTO Backups is backing up");
@@ -86,11 +88,14 @@ public sealed partial class MachineProbe : IDisposable
     {
         watcher.Stop();
         NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
+        NetworkInformation.NetworkStatusChanged -= OnNetworkStatusChanged;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
     }
 
     private void OnNetworkChanged(object? sender, EventArgs e) => Changed?.Invoke();
+
+    private void OnNetworkStatusChanged(object sender) => Changed?.Invoke();
 
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e) => Changed?.Invoke();
 
@@ -117,6 +122,12 @@ public sealed partial class MachineProbe : IDisposable
             adapter.OperationalStatus == OperationalStatus.Up
             && adapter.NetworkInterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.GigabitEthernet or NetworkInterfaceType.FastEthernetT or NetworkInterfaceType.FastEthernetFx or NetworkInterfaceType.Ethernet3Megabit
             && adapter.GetIPProperties().GatewayAddresses.Any(gateway => !gateway.Address.Equals(IPAddress.Any) && !gateway.Address.Equals(IPAddress.IPv6Any)));
+
+    private static bool IsOnMeteredConnection()
+    {
+        var cost = NetworkInformation.GetInternetConnectionProfile()?.GetConnectionCost();
+        return cost is not null && (cost.NetworkCostType is NetworkCostType.Fixed or NetworkCostType.Variable || cost.Roaming || cost.OverDataLimit);
+    }
 
     private static bool HasExternalDisplay()
     {

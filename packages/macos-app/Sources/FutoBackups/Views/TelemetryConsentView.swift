@@ -17,7 +17,7 @@ struct TelemetryConsentView: View {
         Card {
           VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .center, spacing: 12) {
-              IconTile(systemName: "chart.bar.xaxis", tint: Brand.blue)
+              IconTile(systemName: "chart.bar.xaxis", tint: Brand.accent)
               Text(
                 "FUTO Backups collects usage and diagnostic data to learn how people use it and to find problems."
               )
