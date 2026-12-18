@@ -126,6 +126,18 @@ describe('Billing metrics (e2e)', () => {
     );
   });
 
+  it('adds up subscriptions of the same status across billing providers', async () => {
+    await subscribe(await payer('fake', 0));
+    await subscribe(await payer('stripe', 0), { provider: BillingProviderName.Stripe });
+
+    await app.get(BillingMetricsService).sync();
+
+    expect(recorded('billing_subscriptions')).toEqual(
+      expect.arrayContaining([{ value: 2, attributes: { status: 'active' } }]),
+    );
+    expect(recorded('billing_subscriptions')).toHaveLength(3);
+  });
+
   it("prices each active payer's family storage, leaving out entitled, inactive and ended payers", async () => {
     const owner = await payer('owner', 2 * TB);
     const member = await payer('member', 1 * TB);
