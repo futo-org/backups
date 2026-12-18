@@ -957,4 +957,56 @@
   <data name="UpdatesRestartNow" xml:space="preserve"><value>Restart Now</value><comment>Button that restarts FUTO Backups to install the update. Verb.</comment></data>
   <data name="UpdatesUpToDateBody" xml:space="preserve"><value>Version {0} is the newest version.</value><comment>{0} is the version number of the app, such as 1.26.0.</comment></data>
   <data name="UpdatesUpToDateTitle" xml:space="preserve"><value>FUTO Backups is up to date</value></data>
+  <data name="CliOperationFailed" xml:space="preserve"><value>The requested operation could not start.</value><comment>Linux</comment></data>
+  <data name="CliSnapshotListFailed" xml:space="preserve"><value>The list of snapshots could not be loaded.</value><comment>Linux</comment></data>
+  <data name="CliSnapshotRequired" xml:space="preserve"><value>Give a snapshot ID, a unique prefix or latest.</value><comment>Linux</comment></data>
+  <data name="CliSnapshotNotFound" xml:space="preserve"><value>No snapshot matches that ID.</value><comment>Linux</comment></data>
+  <data name="CliSnapshotAmbiguous" xml:space="preserve"><value>More than one snapshot matches that prefix. Give a longer ID.</value><comment>Linux</comment></data>
+  <data name="CliFolderNotFound" xml:space="preserve"><value>The selected folder was not found.</value><comment>Linux</comment></data>
+  <data name="CliRestoreTarget" xml:space="preserve"><value>Choose an existing restore folder using its absolute path.</value><comment>Linux</comment></data>
+  <data name="CliSnapshotPathNotFound" xml:space="preserve"><value>That path is missing from the snapshot.</value><comment>Linux</comment></data>
+  <data name="CliSnapshotPath" xml:space="preserve"><value>Give an absolute path within the snapshot, without . or .. components.</value><comment>Linux</comment></data>
+  <data name="CliRetentionUnchanged" xml:space="preserve"><value>Snapshot retention was left unchanged.</value><comment>Linux</comment></data>
+  <data name="CliAbsoluteFolder" xml:space="preserve"><value>Give an absolute folder path.</value><comment>Linux</comment></data>
+  <data name="CliExcludeNotFound" xml:space="preserve"><value>That exclusion is not in this backup.</value><comment>Linux</comment></data>
+  <data name="CliSupportCount" xml:space="preserve"><value>Choose between 1 and 20 backups for support mode.</value><comment>Linux</comment></data>
+  <data name="CliOperationUsage" xml:space="preserve"><value>Check the command and its arguments with --help.</value><comment>Linux</comment></data>
+  <data name="CliBadParallelism" xml:space="preserve"><value>Choose one of {0} or {1}.</value><comment>Linux</comment></data>
+  <data name="CliBadRate" xml:space="preserve"><value>Choose a whole number from 1 to {0} KiB/s or use {1}.</value><comment>Linux</comment></data>
+  <data name="CliBadQuietHours" xml:space="preserve"><value>Use HH:MM-HH:MM for quiet hours.</value><comment>Linux</comment></data>
+  <data name="CliBadHistoryLimit" xml:space="preserve"><value>Choose a history limit from 1 to 200.</value><comment>Linux</comment></data>
+  <data name="CliBackupNotFound" xml:space="preserve"><value>No backup has that name.</value><comment>Linux</comment></data>
+  <data name="CliShowKeyPrompt" xml:space="preserve"><value>Show the recovery key? [y/N] </value><comment>Linux</comment></data>
+  <data name="CliKeyHidden" xml:space="preserve"><value>The recovery key was not shown. Use an interactive terminal or explicitly confirm with --yes without JSON output.</value><comment>Linux</comment></data>
+  <data name="CliVerifyInteractive" xml:space="preserve"><value>Use an interactive terminal to verify the recovery key.</value><comment>Linux</comment></data>
+  <data name="CliKeyVerified" xml:space="preserve"><value>The recovery key matches.</value><comment>Linux</comment></data>
+  <data name="CliRetentionPrompt" xml:space="preserve"><value>Apply this rule? [y/N] </value><comment>Linux</comment></data>
+  <data name="CliProgressPercent" xml:space="preserve"><value>{0}  {1:0.#}%</value><comment>Linux</comment></data>
+  <data name="CliRunLine" xml:space="preserve"><value>{0:O}  {1}  {2}</value><comment>Linux</comment></data>
+  <data name="CliSnapshotLine" xml:space="preserve"><value>{0}  {1:O}  {2}  {3}</value><comment>Linux</comment></data>
+  <data name="CliEntryLine" xml:space="preserve"><value>{0}  {1}</value><comment>Linux</comment></data>
+  <data name="CliSchedulePaused" xml:space="preserve"><value>{0} (paused)</value><comment>Linux</comment></data>
+  <data name="CliRetentionLine" xml:space="preserve"><value>{0}  {1}</value><comment>Linux</comment></data>
+  <data name="CliRateLine" xml:space="preserve"><value>Upload limit in bytes per second  {0}</value><comment>Linux</comment></data>
+  <data name="CliQuietLine" xml:space="preserve"><value>Quiet hours  {0}</value><comment>Linux</comment></data>
+  <data name="CliConnectionsLine" xml:space="preserve"><value>Upload connections  {0}</value><comment>Linux</comment></data>
+  <data name="CliReadLine" xml:space="preserve"><value>Read concurrency  {0}</value><comment>Linux</comment></data>
+  <data name="CliDiskLine" xml:space="preserve"><value>Disk snapshots  {0}</value><comment>Linux</comment></data>
+  <data name="CliSupportLine" xml:space="preserve"><value>Backups left in support mode  {0}</value><comment>Linux</comment></data>
+  <data name="CliSupportShareLine" xml:space="preserve"><value>Share with FUTO  {0}</value><comment>Linux</comment></data>
+  <data name="CliSupportPathsLine" xml:space="preserve"><value>Include paths  {0}</value><comment>Linux</comment></data>
+  <data name="CliRunHelp" xml:space="preserve"><value>Back up now. Press Ctrl+C to cancel.</value><comment>Linux</comment></data>
+  <data name="CliHistoryHelp" xml:space="preserve"><value>Show recent runs. Use --limit N to list up to 200.</value><comment>Linux</comment></data>
+  <data name="CliSnapshotsHelp" xml:space="preserve"><value>List snapshots with their IDs and folders.</value><comment>Linux</comment></data>
+  <data name="CliListHelp" xml:space="preserve"><value>Use ls SNAPSHOT [PATH] to list files or the top-level backup folders.</value><comment>Linux</comment></data>
+  <data name="CliRestoreHelp" xml:space="preserve"><value>Use restore SNAPSHOT --target DIR. Repeat --path PATH to select files. Give an ID, a unique prefix or latest.</value><comment>Linux</comment></data>
+  <data name="CliPauseHelp" xml:space="preserve"><value>Pause scheduled backups.</value><comment>Linux</comment></data>
+  <data name="CliResumeHelp" xml:space="preserve"><value>Resume scheduled backups.</value><comment>Linux</comment></data>
+  <data name="CliShowScheduleHelp" xml:space="preserve"><value>Show the schedule or give a new schedule.</value><comment>Linux</comment></data>
+  <data name="CliFoldersHelp" xml:space="preserve"><value>List folders or use add PATH… or remove PATH….</value><comment>Linux</comment></data>
+  <data name="CliExcludesHelp" xml:space="preserve"><value>List exclusions or use add PATTERN…, remove PATTERN… or reset to restore missing defaults.</value><comment>Linux</comment></data>
+  <data name="CliShowRetentionHelp" xml:space="preserve"><value>Show retention or give a preset. A rule that could delete more snapshots needs confirmation.</value><comment>Linux</comment></data>
+  <data name="CliSettingsHelp" xml:space="preserve"><value>Use show, throttle off|KiB/s [--quiet-hours HH:MM-HH:MM], upload-connections N|auto, read-concurrency N|auto or disk-snapshots on|off.</value><comment>Linux</comment></data>
+  <data name="CliSupportHelp" xml:space="preserve"><value>Use on [--runs N] [--share-with-futo] [--include-paths], off or logs. By default only one run is logged locally without paths.</value><comment>Linux</comment></data>
+  <data name="CliKeyHelp" xml:space="preserve"><value>Use show to reveal the recovery key after confirmation or verify to check a key privately.</value><comment>Linux</comment></data>
 </root>

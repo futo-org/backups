@@ -1,6 +1,5 @@
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
-using FutoBackups.Core.Util;
 using FutoBackups.Linux.Cli.Host;
 using FutoBackups.Linux.Cli.Syntax;
 using FutoBackups.Linux.Platform;
@@ -18,7 +17,7 @@ internal sealed class BackupPlan(CommandLine command, Profile profile, TimeProvi
         var folders = command.Has(Verbs.Folder) ? Folders(command.Values(Verbs.Folder)) : [BackupOptions.DefaultFolder];
         foreach (var pattern in command.Values(Verbs.Exclude))
         {
-            if (Exclusions.CoversAnyFolder(Normalize(pattern), folders, PathStyle.Unix)) throw CommandFailure.Usage(Text.CliInvalidExclude);
+            if (Exclusions.CoversAnyFolder(BackupOptions.NormalizeExclusion(pattern), folders, PathStyle.Unix)) throw CommandFailure.Usage(Text.CliInvalidExclude);
         }
     }
 
@@ -29,7 +28,7 @@ internal sealed class BackupPlan(CommandLine command, Profile profile, TimeProvi
         var folders = Folders(command.Has(Verbs.Folder) ? command.Values(Verbs.Folder)
             : [ui.Prompt(Text.CliBackupFolder, BackupOptions.DefaultFolder)]);
         var excludes = command.Has(Verbs.NoDefaults) ? [] : Exclusions.RestorableDefaults(folders, ServerDefaults.Home, profile.Desktop).ToList();
-        foreach (var pattern in command.Values(Verbs.Exclude).Select(Normalize))
+        foreach (var pattern in command.Values(Verbs.Exclude).Select(BackupOptions.NormalizeExclusion))
         {
             if (Exclusions.CoversAnyFolder(pattern, folders, PathStyle.Unix)) throw CommandFailure.Usage(Text.CliInvalidExclude);
             if (!excludes.Contains(pattern, StringComparer.Ordinal)) excludes.Add(pattern);
@@ -66,7 +65,7 @@ internal sealed class BackupPlan(CommandLine command, Profile profile, TimeProvi
                 Verbs.DeviceName => command.Value(flag) != config.Host,
                 Verbs.ServerOption => command.Value(flag) != config.ServerUrl.AbsoluteUri,
                 Verbs.Folder => !command.Values(flag).SequenceEqual(config.Folders),
-                Verbs.Exclude => command.Values(flag).Select(Normalize).Any(pattern => !config.Excludes.Contains(pattern)),
+                Verbs.Exclude => command.Values(flag).Select(BackupOptions.NormalizeExclusion).Any(pattern => !config.Excludes.Contains(pattern)),
                 Verbs.NoDefaults => config.Excludes.Any(pattern => Exclusions.IsDefault(pattern, ServerDefaults.Home, profile.Desktop)),
                 Verbs.ScheduleOption => BackupOptions.ParseSchedule(command.Value(flag)!, clock) != config.Schedule,
                 Verbs.Retention => BackupOptions.ParseRetention(command.Value(flag)!) != RetentionPresets.Matching(config.SnapshotRetention),
@@ -94,17 +93,6 @@ internal sealed class BackupPlan(CommandLine command, Profile profile, TimeProvi
         }
 
         return result;
-    }
-
-    private static string Normalize(string input)
-    {
-        var pattern = Exclusions.NormalizedPattern(input, ServerDefaults.Home, PathStyle.Unix);
-        if (pattern is null || pattern.Any(char.IsControl) || ExcludePattern.Parse(pattern.TrimStart('!'), PathStyle.Unix) is null)
-        {
-            throw CommandFailure.Usage(Text.CliInvalidExclude);
-        }
-
-        return pattern;
     }
 
     private Schedule ParseSchedule(string value) =>

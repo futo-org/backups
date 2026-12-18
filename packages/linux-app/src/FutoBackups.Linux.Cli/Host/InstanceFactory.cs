@@ -42,7 +42,7 @@ internal sealed class InstanceFactory(Profile profile, InstancePlatform platform
             await secrets.PrepareAsync([SecretKey.AccessToken, SecretKey.MasterKey]);
             try
             {
-                await model.StartAsync();
+                await model.StartAsync(cancellation);
             }
             finally
             {

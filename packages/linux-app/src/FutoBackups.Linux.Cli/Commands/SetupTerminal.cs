@@ -101,7 +101,7 @@ internal sealed class SetupTerminal(ITerminal terminal, CommandLine command)
     private static string Normalize(string value) =>
         RepositoryKeys.NormalizedMasterKey(value) ?? throw CommandFailure.Input(Text.ErrorInvalidRecoveryKey);
 
-    private bool Agree(string prompt)
+    public bool Agree(string prompt)
     {
         terminal.Error.Write(prompt);
         var answer = terminal.ReadLine()?.Trim() ?? throw CommandFailure.Input(Text.CliInputEnded);
@@ -109,7 +109,7 @@ internal sealed class SetupTerminal(ITerminal terminal, CommandLine command)
             || string.Equals(answer, Text.CliYesLong, StringComparison.OrdinalIgnoreCase);
     }
 
-    private string Hidden(string prompt)
+    public string Hidden(string prompt)
     {
         terminal.Error.Write(prompt);
         return terminal.ReadHidden() ?? throw CommandFailure.Input(Text.CliInputEnded);

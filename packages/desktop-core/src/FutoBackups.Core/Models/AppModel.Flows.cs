@@ -1091,7 +1091,7 @@ public sealed partial class AppModel
 
         if (completed)
         {
-            await RefreshSnapshotsAsync();
+            await RefreshSnapshotsAsync(CancellationToken.None);
         }
 
         Task FinishLogAsync(RunRecord? record)
@@ -1492,8 +1492,9 @@ public sealed partial class AppModel
 
     public string Describe(Exception error) => ErrorMessage.Text(error, Config.ServerDisplayName) ?? error.Message;
 
-    public async Task RefreshSnapshotsAsync()
+    public async Task RefreshSnapshotsAsync(CancellationToken cancellation = default)
     {
+        cancellation.ThrowIfCancellationRequested();
         if (Config.RepositoryId is null) return;
         if (engine is null)
         {
@@ -1522,7 +1523,18 @@ public sealed partial class AppModel
         IReadOnlyList<Snapshot> result;
         try
         {
-            result = await engine.SnapshotsAsync(Config);
+            result = await engine.SnapshotsAsync(Config, cancellation);
+            cancellation.ThrowIfCancellationRequested();
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            if (generation == sessionGeneration)
+            {
+                snapshotsPending.Remove(request);
+                SettleSnapshots();
+            }
+
+            throw;
         }
         catch (Exception error)
         {

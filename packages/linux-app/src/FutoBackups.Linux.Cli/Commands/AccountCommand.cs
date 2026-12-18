@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 using FutoBackups.Core.State;
 using FutoBackups.Core.Strings;
 using FutoBackups.Linux.Cli.Host;
@@ -14,39 +12,7 @@ internal sealed class AccountCommand(AccountHost host, string version, ITerminal
     private readonly SetupTerminal ui = new(terminal, command);
     private readonly Profile profile = host.Profile;
 
-    public int Run(CancellationToken cancellation)
-    {
-        try
-        {
-            ui.Result(Dispatcher.Run(() => ExecuteAsync(cancellation)));
-            return ExitCode.Done;
-        }
-        catch (CommandFailure failure)
-        {
-            return Error(failure);
-        }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
-        {
-            return Error(new CommandFailure(ExitCode.Cancelled, Verbs.Cancelled, Text.CliCancelled));
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
-        {
-            return Error(CommandFailure.Storage(Text.CliStorageFailure));
-        }
-        catch (Exception)
-        {
-            return Error(CommandFailure.Failed(Text.CliCommandFailed));
-        }
-    }
-
-    private int Error(CommandFailure failure)
-    {
-        if (command.Json) JsonRenderer.Error(terminal.Output, failure.Code, failure.Message);
-        else terminal.Error.WriteLine(failure.Message);
-        return failure.Exit;
-    }
-
-    private async Task<AccountResult> ExecuteAsync(CancellationToken cancellation)
+    public async Task<AccountResult> ExecuteAsync(CancellationToken cancellation)
     {
         using var held = await ProfileLock.AcquireAsync(profile, command.Value(Verbs.Wait), host.Clock, ui.Waiting, cancellation);
         var state = ProfileState.Load(profile);

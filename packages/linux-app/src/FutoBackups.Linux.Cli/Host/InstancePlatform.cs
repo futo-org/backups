@@ -1,8 +1,12 @@
 using FutoBackups.Core;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.State;
+using FutoBackups.Core.Strings;
 using FutoBackups.Core.Support;
 using FutoBackups.Linux.Platform;
+using FutoBackups.Linux.Platform.DBus;
+
+using Tmds.DBus.Protocol;
 
 namespace FutoBackups.Linux.Cli.Host;
 
@@ -22,7 +26,10 @@ internal sealed class InstancePlatform(Profile profile, string device, string ve
     public Task<bool> OpenAsync(Uri url) => Task.FromResult(true);
     public Task<OwnerCheck> ConfirmOwnerAsync(string message) => Task.FromResult(OwnerCheck.Confirmed);
     public MachineState Machine() => new(true, false, false, false, []);
-    public IDisposable KeepAwake() => throw new NotSupportedException();
+    public Func<IDisposable> InhibitSleep { get; set; } = () =>
+        SleepInhibitor.InhibitSystem(new Logind(DBusConnection.System), Text.CommonAppName, Text.StatusBackingUp);
+
+    public IDisposable KeepAwake() => InhibitSleep();
 
     public void ShowFailureNotification(FailureNotice notice)
     {
