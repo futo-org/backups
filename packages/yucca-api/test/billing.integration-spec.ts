@@ -1940,16 +1940,49 @@ describe('Billing (e2e)', () => {
         ).toEqual({ billingCycleAnchor: provider.subscriptions.get('sub_1')!.billingCycleAnchor });
       });
 
-      it('fails the run rather than guess when no billing cycle anchor can be found', async () => {
-        await subscribe({ startedAt: startOfUtcDay(addUtcDays(toUtcDay(new Date()), -1)) });
+      it('skips a subscription whose billing cycle anchor cannot be found and still bills the others', async () => {
+        const yesterday = addUtcDays(toUtcDay(new Date()), -1);
+        await subscribe({ startedAt: startOfUtcDay(yesterday) });
         await testUtils.createRepository(userId);
-        await recordMeter(addUtcDays(toUtcDay(new Date()), -1), 1000 * MB, 10);
+        await recordMeter(yesterday, 1000 * MB, 10);
         await recordMeter(toUtcDay(new Date()), 1000 * MB, 10);
         await db.updateTable('billingSubscriptions').set({ billingCycleAnchor: null }).execute();
         provider.subscriptions.delete('sub_1');
 
-        await expect(usage.runJobs(new Date())).rejects.toThrow('has no billing cycle anchor');
-        expect(await getUsageRecords()).toEqual([]);
+        const other = await testUtils.createUser('Other', 'other@example.test', 'other');
+        const customer = await db
+          .insertInto('billingCustomers')
+          .values({ userId: other.user.id, provider: BillingProviderName.Fake, providerCustomerId: 'cus_other' })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        await db
+          .insertInto('billingSubscriptions')
+          .values({
+            billingCustomerId: customer.id,
+            provider: BillingProviderName.Fake,
+            providerSubscriptionId: 'sub_other',
+            providerPriceId: 'price_1',
+            route: BillingRoute.ProviderMerchant,
+            status: BillingStatus.Active,
+            currency: 'usd',
+            startedAt: startOfUtcDay(yesterday),
+            currentPeriodStart: startOfUtcDay(yesterday),
+            currentPeriodEnd: startOfUtcDay(addUtcDays(yesterday, 30)),
+            billingCycleAnchor: startOfUtcDay(yesterday),
+            syncedAt: new Date(),
+          })
+          .execute();
+        const repository = await testUtils.createRepository(other.user.id);
+        await recordMeterAt(repository.id, noonOf(yesterday), 1000 * MB, 10);
+        await recordMeterAt(repository.id, noonOf(toUtcDay(new Date())), 1000 * MB, 10);
+
+        await usage.runJobs(new Date());
+
+        const billed = dayMegabyteMonths(1000 * MB, billingMonthDaysOn(startOfUtcDay(yesterday), yesterday));
+        expect(await getUsageRecords()).toEqual([{ day: yesterday, megabyteMonths: billed }]);
+        expect(provider.meterEvents).toEqual([
+          expect.objectContaining({ providerCustomerId: 'cus_other', megabyteMonths: expect.any(Number) }),
+        ]);
       });
 
       it('bills a day after the current period by the next month before the subscription syncs', async () => {

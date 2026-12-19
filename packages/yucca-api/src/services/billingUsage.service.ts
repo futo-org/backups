@@ -116,7 +116,17 @@ export class BillingUsageService {
         continue;
       }
 
-      const billingCycleAnchor = await this.billingSubscriptions.billingCycleAnchorOf(subscription);
+      let billingCycleAnchor: Date;
+
+      try {
+        billingCycleAnchor = await this.billingSubscriptions.billingCycleAnchorOf(subscription);
+      } catch (error) {
+        this.logger.error(
+          error,
+          `Usage for subscription ${subscription.id} waits until its billing cycle anchor can be read`,
+        );
+        continue;
+      }
 
       for (const day of days) {
         const dayStart = startOfUtcDay(day);
