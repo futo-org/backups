@@ -281,12 +281,30 @@ describe('Billing metrics (e2e)', () => {
     expect(recorded('billing_entitled_users')).toEqual([{ value: 2, attributes: undefined }]);
   });
 
-  it('sums outstanding statements and those whose period ended in the last 30 days', async () => {
+  it('sums outstanding statements, those paid in the last 30 days and the rest whose period ended then', async () => {
     const id = await subscribe(await payer('payer', 0));
     await statement(id, 'in_open', { status: 'open', total: 1250 });
     await statement(id, 'in_lost', { status: 'uncollectible', total: 800, periodEnd: daysFromNow(-60) });
-    await statement(id, 'in_paid', { status: 'paid', total: 4200 });
-    await statement(id, 'in_old', { status: 'paid', total: 9900, periodEnd: daysFromNow(-45) });
+    await statement(id, 'in_paid', { status: 'paid', total: 4200, paidAt: daysFromNow(-9) });
+    await statement(id, 'in_old', {
+      status: 'paid',
+      total: 9900,
+      periodEnd: daysFromNow(-45),
+      paidAt: daysFromNow(-44),
+    });
+    await statement(id, 'in_late', {
+      status: 'paid',
+      total: 300,
+      periodEnd: daysFromNow(-60),
+      paidAt: daysFromNow(-2),
+    });
+    await statement(id, 'in_early', {
+      status: 'paid',
+      total: 700,
+      periodEnd: daysFromNow(-5),
+      paidAt: daysFromNow(-35),
+    });
+    await statement(id, 'in_unknown', { status: 'paid', total: 5000, paidAt: null });
 
     await app.get(BillingMetricsService).sync();
 
@@ -304,7 +322,7 @@ describe('Billing metrics (e2e)', () => {
     );
     expect(recorded('billing_statements_amount_30d')).toEqual(
       expect.arrayContaining([
-        { value: 42, attributes: { currency: 'usd', status: 'paid' } },
+        { value: 45, attributes: { currency: 'usd', status: 'paid' } },
         { value: 12.5, attributes: { currency: 'usd', status: 'open' } },
       ]),
     );
