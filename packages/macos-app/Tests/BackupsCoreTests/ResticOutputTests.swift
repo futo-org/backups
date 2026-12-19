@@ -174,3 +174,26 @@ func errorMessagePrecedence(_ name: String, _ stderr: String, _ exitCode: Int32,
 func lastItemErrorReadsTheLastStderrErrorLine(_ stderr: String, _ expected: String?) {
   #expect(ResticOutput.lastItemError(stderr: stderr) == expected)
 }
+
+@Test(
+  arguments: [
+    ("0.20.0+futo.5", 5, true),
+    ("0.20.0+futo.5.520db2d", 5, true),
+    ("0.20.0+futo.5.dev.520db2d", 5, true),
+    ("0.20.0+futo.5+futo.520db2d", 5, true),
+    ("0.21.0+futo.12", 12, true),
+    ("0.20.0+futo.4", 4, false),
+    ("0.20.0+futo.4.520db2d", 4, false),
+    ("0.19.1+futo.3", 3, false),
+    ("0.19.1+futo.3+futo.520db2d", 3, false),
+    ("0.19.1+futo.1e904f0", 1, false),
+    ("0.20.0+futo.1234567", 1, false),
+    ("0.17.0", nil, false),
+    ("", nil, false),
+  ] as [(version: String, revision: Int?, gracefulStop: Bool)])
+func futoRevisionDecidesTheFeatures(_ version: String, _ revision: Int?, _ gracefulStop: Bool) {
+  let features = ResticFeatures(version: version)
+  #expect(features.futoRevision == revision, "\(version)")
+  #expect(features.gracefulStop == gracefulStop, "\(version)")
+  #expect(features.walkConcurrency == (revision != nil), "\(version)")
+}

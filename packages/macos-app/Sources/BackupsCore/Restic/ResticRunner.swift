@@ -9,6 +9,17 @@ public struct ResticResult: Equatable, Sendable {
 
 public protocol ResticExecuting: Sendable {
   func run(_ invocation: ResticInvocation, onLine: @escaping @Sendable (String) -> Void) async throws -> ResticResult
+  func run(
+    _ invocation: ResticInvocation, stop: OperationStop, onLine: @escaping @Sendable (String) -> Void
+  ) async throws -> ResticResult
+}
+
+extension ResticExecuting {
+  public func run(
+    _ invocation: ResticInvocation, stop: OperationStop, onLine: @escaping @Sendable (String) -> Void
+  ) async throws -> ResticResult {
+    try await run(invocation, onLine: onLine)
+  }
 }
 
 public struct ResticRunner: ResticExecuting {
@@ -23,6 +34,12 @@ public struct ResticRunner: ResticExecuting {
   public func run(_ invocation: ResticInvocation, onLine: @escaping @Sendable (String) -> Void) async throws
     -> ResticResult
   {
+    try await run(invocation, stop: OperationStop(), onLine: onLine)
+  }
+
+  public func run(
+    _ invocation: ResticInvocation, stop: OperationStop, onLine: @escaping @Sendable (String) -> Void
+  ) async throws -> ResticResult {
     let process = ProcessBox()
     process.value.executableURL = executable
     process.value.arguments = invocation.arguments
@@ -43,7 +60,9 @@ public struct ResticRunner: ResticExecuting {
     let retainsStdout = invocation.retainsStdout
     let state = LaunchState()
     let join = RunnerJoin()
-    let grace = terminationGrace
+    let killing =
+      invocation.stopsGracefully
+      ? KillSchedule(stop: stop, grace: StopTrigger.cancel.grace) : KillSchedule(stop: nil, grace: terminationGrace)
 
     return try await withTaskCancellationHandler {
       let result = try await withCheckedThrowingContinuation {
@@ -69,7 +88,7 @@ public struct ResticRunner: ResticExecuting {
           return
         }
         if state.markRunning() {
-          process.stop(killingAfter: grace)
+          process.stop(killing: killing)
         }
         let outputThread = Thread {
           join.deliver(
@@ -86,7 +105,7 @@ public struct ResticRunner: ResticExecuting {
       return result
     } onCancel: {
       if state.requestCancel() {
-        process.stop(killingAfter: grace)
+        process.stop(killing: killing)
       }
     }
   }
@@ -98,16 +117,30 @@ private func closeHandles(_ handles: FileHandle...) {
   }
 }
 
+private struct KillSchedule: Sendable {
+  let stop: OperationStop?
+  let grace: Duration
+
+  func deadline(stoppingAt requested: ContinuousClock.Instant) -> ContinuousClock.Instant {
+    stop?.killDeadline ?? requested.advanced(by: grace)
+  }
+}
+
 private final class ProcessBox: @unchecked Sendable {
   let value = Process()
 
-  func stop(killingAfter grace: Duration) {
+  func stop(killing schedule: KillSchedule) {
     value.terminate()
     let identifier = value.processIdentifier
+    let requested = ContinuousClock.now
     Task.detached {
-      try? await Task.sleep(for: grace)
-      if self.value.isRunning {
-        _ = kill(identifier, SIGKILL)
+      while self.value.isRunning {
+        let remaining = ContinuousClock.now.duration(to: schedule.deadline(stoppingAt: requested))
+        guard remaining > .zero else {
+          _ = kill(identifier, SIGKILL)
+          return
+        }
+        try? await Task.sleep(for: min(remaining, .milliseconds(100)))
       }
     }
   }

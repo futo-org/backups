@@ -27,7 +27,26 @@ private func shInvocation(_ script: String, environment: [String: String] = ["PA
   ResticInvocation(arguments: ["-c", script], environment: environment)
 }
 
+private func gracefulInvocation(_ script: String) -> ResticInvocation {
+  var invocation = shInvocation(script)
+  invocation.stopsGracefully = true
+  return invocation
+}
+
+private func waitForFirstLine(_ sink: LineCollector) async throws -> String {
+  let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+  while sink.snapshot().isEmpty, ContinuousClock.now < deadline {
+    try await Task.sleep(for: .milliseconds(10))
+  }
+  return try #require(sink.snapshot().first)
+}
+
 private let sh = URL(fileURLWithPath: "/bin/sh")
+
+private let ignoresSigterm = "trap '' TERM; echo $$; exec sleep 60"
+
+private let flushesOnSigterm =
+  "trap 'echo term; sleep 1; echo flushed; exit 130' TERM; echo ready; while :; do sleep 0.05; done"
 
 @Test func stdoutLinesStderrAndExitCode() async throws {
   let sink = LineCollector()
@@ -240,6 +259,105 @@ private let bigPipeScript = #"head -c 4194304 /dev/zero | tr "\0" a >&2; head -c
     _ = try await task.value
   }
   #expect(ContinuousClock.now - start < .seconds(5))
+}
+
+@Test func aGracefulStopSignalsOnceAndWaitsPastTheTerminationGrace() async throws {
+  let sink = LineCollector()
+  let runner = ResticRunner(executable: sh, terminationGrace: .milliseconds(100))
+  let stop = OperationStop()
+  let task = Task {
+    try await runner.run(gracefulInvocation(flushesOnSigterm), stop: stop) { line in
+      sink.append(line)
+    }
+  }
+  let first = try await waitForFirstLine(sink)
+  try #require(first == "ready")
+  let start = ContinuousClock.now
+  stop.request(.cancel)
+  task.cancel()
+  await #expect(throws: CancellationError.self) {
+    _ = try await task.value
+  }
+  let elapsed = ContinuousClock.now - start
+  #expect(sink.snapshot() == ["ready", "term", "flushed"])
+  #expect(elapsed >= .seconds(1), "elapsed \(elapsed)")
+  #expect(elapsed < .seconds(5), "elapsed \(elapsed)")
+}
+
+@Test func discardingKillsAGracefulRunAtOnce() async throws {
+  let sink = LineCollector()
+  let runner = ResticRunner(executable: sh, terminationGrace: .seconds(30))
+  let stop = OperationStop()
+  let task = Task {
+    try await runner.run(gracefulInvocation(ignoresSigterm), stop: stop) { line in
+      sink.append(line)
+    }
+  }
+  let first = try await waitForFirstLine(sink)
+  let pid = try #require(pid_t(first))
+  let start = ContinuousClock.now
+  stop.request(.discard)
+  task.cancel()
+  await #expect(throws: CancellationError.self) {
+    _ = try await task.value
+  }
+  #expect(ContinuousClock.now - start < .seconds(2))
+  #expect(kill(pid, 0) == -1 && errno == ESRCH)
+}
+
+@Test func aLaterStopShortensTheGraceOfOneAlreadyUnderway() async throws {
+  let sink = LineCollector()
+  let runner = ResticRunner(executable: sh, terminationGrace: .seconds(30))
+  let stop = OperationStop()
+  let task = Task {
+    try await runner.run(gracefulInvocation(ignoresSigterm), stop: stop) { line in
+      sink.append(line)
+    }
+  }
+  let first = try await waitForFirstLine(sink)
+  let pid = try #require(pid_t(first))
+  let start = ContinuousClock.now
+  stop.request(.cancel)
+  task.cancel()
+  try await Task.sleep(for: .milliseconds(300))
+  #expect(kill(pid, 0) == 0)
+  stop.request(.discard)
+  await #expect(throws: CancellationError.self) {
+    _ = try await task.value
+  }
+  let elapsed = ContinuousClock.now - start
+  #expect(elapsed >= .milliseconds(300), "elapsed \(elapsed)")
+  #expect(elapsed < .seconds(5), "elapsed \(elapsed)")
+  #expect(kill(pid, 0) == -1 && errno == ESRCH)
+}
+
+@Test func hardStopsKeepTheTerminationGraceWhateverTheStopAsks() async throws {
+  let sink = LineCollector()
+  let runner = ResticRunner(executable: sh, terminationGrace: .milliseconds(300))
+  let stop = OperationStop()
+  let task = Task {
+    try await runner.run(shInvocation(ignoresSigterm), stop: stop) { line in
+      sink.append(line)
+    }
+  }
+  let first = try await waitForFirstLine(sink)
+  let pid = try #require(pid_t(first))
+  let start = ContinuousClock.now
+  stop.request(.cancel)
+  task.cancel()
+  await #expect(throws: CancellationError.self) {
+    _ = try await task.value
+  }
+  let elapsed = ContinuousClock.now - start
+  #expect(elapsed >= .milliseconds(300), "elapsed \(elapsed)")
+  #expect(elapsed < .seconds(5), "elapsed \(elapsed)")
+  #expect(kill(pid, 0) == -1 && errno == ESRCH)
+}
+
+@Test func anInterruptedExitWithoutACancelIsReturned() async throws {
+  let runner = ResticRunner(executable: sh)
+  let result = try await runner.run(gracefulInvocation("exit 130"), stop: OperationStop(), onLine: { _ in })
+  #expect(result.exitCode == ResticExitCode.interrupted)
 }
 
 @Test func currentDirectorySetsWorkingDirectory() async throws {

@@ -34,3 +34,16 @@ func quitEventsDecideWhetherToQuit(event: QuitEvent?, expected: QuitDecision) {
   #expect(policy.decision(for: nil) == .stayInMenuBar)
   #expect(!policy.quitChosen)
 }
+
+@Test(
+  "a quit with a reason is the session ending and gets the shorter stop",
+  arguments: [
+    (nil, StopTrigger.quit),
+    (QuitEvent(hasQuitReason: false, senderBundleIdentifier: "com.apple.Terminal"), .quit),
+    (QuitEvent(hasQuitReason: false, senderBundleIdentifier: nil), .quit),
+    (QuitEvent(hasQuitReason: true, senderBundleIdentifier: nil), .sessionEnd),
+    (QuitEvent(hasQuitReason: true, senderBundleIdentifier: QuitPolicy.dockBundleIdentifier), .sessionEnd),
+  ] as [(QuitEvent?, StopTrigger)])
+func quitEventsChooseTheStopTrigger(event: QuitEvent?, expected: StopTrigger) {
+  #expect(StopTrigger(quitting: event) == expected)
+}

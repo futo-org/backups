@@ -43,3 +43,9 @@ public struct QuitPolicy: Equatable, Sendable {
     return event.hasQuitReason || event.senderBundleIdentifier != Self.dockBundleIdentifier ? .quit : .stayInMenuBar
   }
 }
+
+extension StopTrigger {
+  public init(quitting event: QuitEvent?) {
+    self = event?.hasQuitReason == true ? .sessionEnd : .quit
+  }
+}
