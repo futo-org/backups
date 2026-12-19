@@ -4,7 +4,7 @@ import { INestApplication } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Kysely, sql } from 'kysely';
-import { MB, MB_PER_TB } from 'src/constants.js';
+import { BILLING_RETENTION_DAYS, MB, MB_PER_TB } from 'src/constants.js';
 import { DatabaseLock } from 'src/enum.js';
 import { env } from 'src/env.js';
 import { BillingProviderRepository, ProviderSubscription } from 'src/repositories/billingProvider.repository.js';
@@ -2832,12 +2832,12 @@ describe('Billing (e2e)', () => {
           .returning('id')
           .executeTakeFirstOrThrow();
 
-      const billFor = (billingSubscriptionId: string) =>
+      const billFor = (billingSubscriptionId: string, endedDay: string) =>
         db
           .insertInto('billingUsageRecords')
           .values({
             billingSubscriptionId,
-            day: startOfUtcDay(addUtcDays(previousEnd, -1)),
+            day: startOfUtcDay(addUtcDays(endedDay, -1)),
             userIds: [userId],
             billableBytes: 1000 * MB,
             megabyteMonths: 33,
@@ -2847,7 +2847,7 @@ describe('Billing (e2e)', () => {
           })
           .execute();
 
-      const resubscribe = async ({ previouslyBilled = true } = {}) => {
+      const resubscribe = async ({ previouslyBilled = true, endedDay = previousEnd } = {}) => {
         const customer = await db
           .insertInto('billingCustomers')
           .values({ userId, provider: BillingProviderName.Fake, providerCustomerId: `cus_${userId}` })
@@ -2856,12 +2856,12 @@ describe('Billing (e2e)', () => {
         const previous = await insertSubscription(
           customer.id,
           'sub_previous',
-          startOfUtcDay(addUtcDays(today, -20)),
-          startOfUtcDay(previousEnd),
+          startOfUtcDay(addUtcDays(endedDay, -14)),
+          startOfUtcDay(endedDay),
         );
 
         await (previouslyBilled
-          ? billFor(previous.id)
+          ? billFor(previous.id, endedDay)
           : db
               .updateTable('billingSubscriptions')
               .set({ status: BillingStatus.New, inactiveReason: null })
@@ -2873,10 +2873,10 @@ describe('Billing (e2e)', () => {
         return next.id;
       };
 
-      const storeEachDay = async (megabytesOn: (day: string) => number) => {
+      const storeEachDay = async (megabytesOn: (day: string) => number, from = -7) => {
         await testUtils.createRepository(userId);
 
-        for (const day of [...daysFrom(-7), today]) {
+        for (const day of [...daysFrom(from), today]) {
           await recordMeter(day, megabytesOn(day) * MB, 10);
         }
       };
@@ -2918,6 +2918,19 @@ describe('Billing (e2e)', () => {
         expect(await getBilling()).toMatchObject({ estimate: { megabyteMonths: 6 * 33 } });
         const { periods } = await getBillingUsage();
         expect(periods.map(({ usage }: { usage: unknown[] }) => usage.length)).toEqual([6]);
+      });
+
+      it('bills at most the retention period between subscriptions', async () => {
+        const endedDay = addUtcDays(today, -40);
+        const subscriptionId = await resubscribe({ endedDay });
+        await storeEachDay(() => 1000, -41);
+
+        await usage.runJobs(new Date());
+
+        expect(await recordedDaysFor(subscriptionId)).toEqual([
+          ...Array.from({ length: BILLING_RETENTION_DAYS }, (_, index) => addUtcDays(endedDay, index)),
+          ...daysFrom(-2),
+        ]);
       });
 
       it('reports the days between subscriptions no earlier than the next subscription starts', async () => {

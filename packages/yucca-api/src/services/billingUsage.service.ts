@@ -1,7 +1,7 @@
 import { billableBytes, MS_PER_DAY } from '@common/server';
 import { LoggerRepository } from '@common/server/otel';
 import { Injectable } from '@nestjs/common';
-import { BILLING_GRACE_PERIOD_DAYS, NEVER_METERED, RECONCILE_DAYS } from 'src/constants.js';
+import { BILLING_GRACE_PERIOD_DAYS, BILLING_RETENTION_DAYS, NEVER_METERED, RECONCILE_DAYS } from 'src/constants.js';
 import { env } from 'src/env.js';
 import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
 import { BillingProviderRepository, ProviderPrice } from 'src/repositories/billingProvider.repository.js';
@@ -97,6 +97,7 @@ export class BillingUsageService {
       const startDay = firstUsageDayFrom(subscription.startedAt);
       const previousEndedAt = await this.usage.getPreviousSubscriptionEnd(ownerId, subscription.startedAt);
       const resumedDay = previousEndedAt ? firstUsageDayFrom(previousEndedAt) : startDay;
+      const retainedUntilDay = [addUtcDays(resumedDay, BILLING_RETENTION_DAYS), startDay].toSorted()[0];
       const firstDay = subscription.lastRecordedDay ? addUtcDays(subscription.lastRecordedDay, 1) : resumedDay;
       const billingStartDay = env.BILLING_STARTS_AT ? toUtcDay(env.BILLING_STARTS_AT) : firstDay;
       const from = [firstDay, billingStartDay].toSorted().at(-1) ?? firstDay;
@@ -114,6 +115,11 @@ export class BillingUsageService {
         const dayStart = startOfUtcDay(day);
         const dayEnd = startOfUtcDay(addUtcDays(day, 1));
         const isUnsubscribed = resumedDay <= day && day < startDay;
+
+        if (isUnsubscribed && day >= retainedUntilDay) {
+          continue;
+        }
+
         const alreadyBilled = await this.usage.getBilledUserIds(day);
         const isEntitled = (userId: string) => this.isEntitledOn(grants.get(userId), day);
         const payerOf = (userId: string) => {
