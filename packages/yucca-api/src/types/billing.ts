@@ -29,6 +29,7 @@ export type UsageRecord = Omit<Selectable<BillingUsageRecordTable>, 'day'> & { d
 
 export type UnreportedUsage = UsageRecord & {
   providerCustomerId: string;
+  startedAt: Date;
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
   cancelAt: Date | null;

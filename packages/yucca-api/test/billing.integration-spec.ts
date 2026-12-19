@@ -2799,6 +2799,216 @@ describe('Billing (e2e)', () => {
       expect(recorded.map(({ day }) => day)).toEqual([addUtcDays(today, -2), addUtcDays(today, -1)]);
     });
 
+    describe('after resubscribing', () => {
+      const today = toUtcDay(new Date());
+      const previousEnd = addUtcDays(today, -6);
+      const restart = addUtcDays(today, -2);
+      const daysFrom = (from: number) =>
+        Array.from({ length: 1 - from }, (_, index) => addUtcDays(today, from + index)).filter((day) => day < today);
+
+      const insertSubscription = (
+        billingCustomerId: string,
+        providerSubscriptionId: string,
+        startedAt: Date,
+        endedAt: Date | null = null,
+      ) =>
+        db
+          .insertInto('billingSubscriptions')
+          .values({
+            billingCustomerId,
+            provider: BillingProviderName.Fake,
+            providerSubscriptionId,
+            providerPriceId: 'price_1',
+            route: BillingRoute.ProviderMerchant,
+            status: endedAt ? BillingStatus.Inactive : BillingStatus.Active,
+            inactiveReason: endedAt ? BillingInactiveReason.Cancelled : null,
+            currency: 'usd',
+            startedAt,
+            currentPeriodStart: startedAt,
+            currentPeriodEnd: endedAt ?? startOfUtcDay(addUtcDays(today, 20)),
+            endedAt,
+            syncedAt: new Date(),
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+
+      const billFor = (billingSubscriptionId: string) =>
+        db
+          .insertInto('billingUsageRecords')
+          .values({
+            billingSubscriptionId,
+            day: startOfUtcDay(addUtcDays(previousEnd, -1)),
+            userIds: [userId],
+            billableBytes: 1000 * MB,
+            megabyteMonths: 33,
+            unitAmountDecimal: '0.001',
+            currency: 'usd',
+            reportedAt: new Date(),
+          })
+          .execute();
+
+      const resubscribe = async ({ previouslyBilled = true } = {}) => {
+        const customer = await db
+          .insertInto('billingCustomers')
+          .values({ userId, provider: BillingProviderName.Fake, providerCustomerId: `cus_${userId}` })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        const previous = await insertSubscription(
+          customer.id,
+          'sub_previous',
+          startOfUtcDay(addUtcDays(today, -20)),
+          startOfUtcDay(previousEnd),
+        );
+
+        await (previouslyBilled
+          ? billFor(previous.id)
+          : db
+              .updateTable('billingSubscriptions')
+              .set({ status: BillingStatus.New, inactiveReason: null })
+              .where('id', '=', previous.id)
+              .execute());
+
+        const next = await insertSubscription(customer.id, 'sub_next', startOfUtcDay(restart));
+
+        return next.id;
+      };
+
+      const storeEachDay = async (megabytesOn: (day: string) => number) => {
+        await testUtils.createRepository(userId);
+
+        for (const day of [...daysFrom(-7), today]) {
+          await recordMeter(day, megabytesOn(day) * MB, 10);
+        }
+      };
+
+      const recordedFor = async (billingSubscriptionId: string) => {
+        const records = await db
+          .selectFrom('billingUsageRecords')
+          .select(['day', 'megabyteMonths', 'entitled'])
+          .where('billingSubscriptionId', '=', billingSubscriptionId)
+          .orderBy('day')
+          .execute();
+
+        return records.map(({ day, megabyteMonths, entitled }) => ({
+          day: toUtcDay(day),
+          megabyteMonths: Number(megabyteMonths),
+          entitled,
+        }));
+      };
+
+      const recordedDaysFor = async (billingSubscriptionId: string) => {
+        const records = await recordedFor(billingSubscriptionId);
+
+        return records.map(({ day }) => day);
+      };
+
+      it('bills the days data was held between subscriptions on the first statement of the next, once', async () => {
+        const subscriptionId = await resubscribe();
+        await storeEachDay(() => 1000);
+
+        await usage.runJobs(new Date());
+        await usage.runJobs(new Date());
+
+        expect(await recordedFor(subscriptionId)).toEqual(
+          daysFrom(-6).map((day) => ({ day, megabyteMonths: 33, entitled: false })),
+        );
+        expect(provider.meterEvents.map(({ key, megabyteMonths }) => ({ key, megabyteMonths }))).toEqual([
+          { key: `${subscriptionId}:${addUtcDays(today, -1)}`, megabyteMonths: 6 * 33 },
+        ]);
+        expect(await getBilling()).toMatchObject({ estimate: { megabyteMonths: 6 * 33 } });
+        const { periods } = await getBillingUsage();
+        expect(periods.map(({ usage }: { usage: unknown[] }) => usage.length)).toEqual([6]);
+      });
+
+      it('reports the days between subscriptions no earlier than the next subscription starts', async () => {
+        await resubscribe();
+        await storeEachDay(() => 1000);
+        await db.deleteFrom('repositoryMeterHistory').where('timestamp', '>=', startOfUtcDay(restart)).execute();
+        await db
+          .updateTable('repositoryMeter')
+          .set({ timestamp: startOfUtcDay(restart) })
+          .execute();
+
+        await usage.runJobs(new Date());
+
+        expect(
+          provider.meterEvents.map(({ key, megabyteMonths, timestamp }) => ({ key, megabyteMonths, timestamp })),
+        ).toEqual([expect.objectContaining({ megabyteMonths: 4 * 33, timestamp: startOfUtcDay(restart) })]);
+      });
+
+      it('bills nothing between subscriptions for days that held no data', async () => {
+        const subscriptionId = await resubscribe();
+        await storeEachDay((day) => (day < addUtcDays(previousEnd, 2) ? 1000 : 0));
+
+        await usage.runJobs(new Date());
+
+        expect(await recordedFor(subscriptionId)).toEqual([
+          { day: previousEnd, megabyteMonths: 33, entitled: false },
+          { day: addUtcDays(previousEnd, 1), megabyteMonths: 33, entitled: false },
+          { day: addUtcDays(previousEnd, 2), megabyteMonths: 33, entitled: false },
+          { day: restart, megabyteMonths: 0, entitled: false },
+          { day: addUtcDays(restart, 1), megabyteMonths: 0, entitled: false },
+        ]);
+      });
+
+      it('bills no day between subscriptions when nothing was stored', async () => {
+        const subscriptionId = await resubscribe();
+        await storeEachDay(() => 0);
+
+        await usage.runJobs(new Date());
+
+        expect(await recordedDaysFor(subscriptionId)).toEqual([restart, addUtcDays(restart, 1)]);
+      });
+
+      it('records entitled days between subscriptions as free', async () => {
+        const subscriptionId = await resubscribe();
+        await db
+          .insertInto('billingEntitlements')
+          .values({
+            userId,
+            createdAt: new Date('2026-01-01'),
+            endsAt: startOfUtcDay(addUtcDays(previousEnd, 2)),
+            reason: 'test',
+            createdBy: 'test-admin',
+          })
+          .execute();
+        await storeEachDay(() => 1000);
+
+        await usage.runJobs(new Date());
+
+        expect(await recordedFor(subscriptionId)).toEqual(
+          daysFrom(-6).map((day) => ({
+            day,
+            megabyteMonths: day < addUtcDays(previousEnd, 2) ? 0 : 33,
+            entitled: day < addUtcDays(previousEnd, 2),
+          })),
+        );
+      });
+
+      it('starts at the subscription’s own start when the earlier one was never paid for', async () => {
+        const subscriptionId = await resubscribe({ previouslyBilled: false });
+        await storeEachDay(() => 1000);
+
+        await usage.runJobs(new Date());
+
+        expect(await recordedDaysFor(subscriptionId)).toEqual([restart, addUtcDays(restart, 1)]);
+      });
+
+      it('leaves a first subscription starting at its own start', async () => {
+        const customer = await db
+          .insertInto('billingCustomers')
+          .values({ userId, provider: BillingProviderName.Fake, providerCustomerId: `cus_${userId}` })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        const { id } = await insertSubscription(customer.id, 'sub_first', startOfUtcDay(restart));
+        await storeEachDay(() => 1000);
+
+        await usage.runJobs(new Date());
+
+        expect(await recordedDaysFor(id)).toEqual([restart, addUtcDays(restart, 1)]);
+      });
+    });
+
     it('counts usage in the period its noon timestamp falls in', async () => {
       const today = toUtcDay(new Date());
       const renewal = new Date(startOfUtcDay(addUtcDays(today, -2)).getTime() + 18 * 3_600_000);

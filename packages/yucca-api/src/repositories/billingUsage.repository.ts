@@ -4,7 +4,7 @@ import { InjectKysely } from 'nestjs-kysely';
 import { DB } from 'src/schema/index.js';
 import { BillingUsageRecordTable } from 'src/schema/tables/billingUsageRecord.table.js';
 import { BillingSubscriptionToRecord, RepositoryReading, UnreportedUsage, UsageRecord } from 'src/types/billing.js';
-import { startOfUtcDay, toUsageRecord, toUtcDay } from 'src/utils/usageMath.js';
+import { firstUsageDayFrom, startOfUtcDay, toUsageRecord, toUtcDay } from 'src/utils/usageMath.js';
 
 @Injectable()
 export class BillingUsageRepository {
@@ -40,6 +40,26 @@ export class BillingUsageRepository {
       ...row,
       lastRecordedDay: row.lastRecordedDay ? toUtcDay(new Date(row.lastRecordedDay)) : null,
     }));
+  }
+
+  async getPreviousSubscriptionEnd(userId: string, before: Date) {
+    const row = await this.db
+      .selectFrom('billingSubscriptions')
+      .innerJoin('billingCustomers', 'billingCustomers.id', 'billingSubscriptions.billingCustomerId')
+      .select(({ fn }) => fn.max('billingSubscriptions.endedAt').as('endedAt'))
+      .where('billingCustomers.userId', '=', userId)
+      .where('billingSubscriptions.endedAt', '<=', before)
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('billingUsageRecords')
+            .select('billingUsageRecords.id')
+            .whereRef('billingUsageRecords.billingSubscriptionId', '=', 'billingSubscriptions.id'),
+        ),
+      )
+      .executeTakeFirst();
+
+    return row?.endedAt ? new Date(row.endedAt) : null;
   }
 
   getFamilyStays(ownerId: string, from: Date) {
@@ -141,12 +161,19 @@ export class BillingUsageRepository {
     };
   }
 
-  getUsageRecords(billingSubscriptionId: string, fromDay: string, untilDay: string): Promise<UsageRecord[]> {
+  async getUsageRecords(billingSubscriptionId: string, fromDay: string, untilDay: string): Promise<UsageRecord[]> {
+    const subscription = await this.db
+      .selectFrom('billingSubscriptions')
+      .select('startedAt')
+      .where('id', '=', billingSubscriptionId)
+      .executeTakeFirst();
+    const includesDaysBeforeStart = subscription !== undefined && fromDay <= firstUsageDayFrom(subscription.startedAt);
+
     return this.db
       .selectFrom('billingUsageRecords')
       .selectAll()
       .where('billingSubscriptionId', '=', billingSubscriptionId)
-      .where('day', '>=', startOfUtcDay(fromDay))
+      .$if(!includesDaysBeforeStart, (qb) => qb.where('day', '>=', startOfUtcDay(fromDay)))
       .where('day', '<', startOfUtcDay(untilDay))
       .orderBy('day')
       .execute()
@@ -161,6 +188,7 @@ export class BillingUsageRepository {
       .selectAll('billingUsageRecords')
       .select([
         'billingCustomers.providerCustomerId',
+        'billingSubscriptions.startedAt',
         'billingSubscriptions.currentPeriodStart',
         'billingSubscriptions.currentPeriodEnd',
         'billingSubscriptions.cancelAt',
