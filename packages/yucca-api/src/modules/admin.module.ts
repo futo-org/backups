@@ -24,6 +24,7 @@ import { RepositoryController } from 'src/controllers/admin/repository.controlle
 import { SessionController } from 'src/controllers/admin/session.controller.js';
 import { SettingsController } from 'src/controllers/admin/settings.controller.js';
 import { StatsController } from 'src/controllers/admin/stats.controller.js';
+import { StorageOfferController } from 'src/controllers/admin/storageOffer.controller.js';
 import { TestingGroupController } from 'src/controllers/admin/testingGroup.controller.js';
 import { UserController } from 'src/controllers/admin/user.controller.js';
 import { adminEnv } from 'src/env.admin.js';
@@ -55,6 +56,7 @@ import { ResticJwtRepository } from 'src/repositories/resticJwt.repository.js';
 import { SessionRepository } from 'src/repositories/session.repository.js';
 import { SettingsRepository } from 'src/repositories/settings.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
+import { StorageOfferRepository } from 'src/repositories/storageOffer.repository.js';
 import { SupportLogSessionRepository } from 'src/repositories/supportLogSession.repository.js';
 import { TestingGroupRepository } from 'src/repositories/testingGroup.repository.js';
 import { TopologyRepository } from 'src/repositories/topology.repository.js';
@@ -80,6 +82,8 @@ import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
 import { DatabaseService } from 'src/services/database.service.js';
 import { EmailService } from 'src/services/email.service.js';
+import { StorageGrantEmailService } from 'src/services/storageGrantEmail.service.js';
+import { StorageOfferService } from 'src/services/storageOffer.service.js';
 import { TopologyService } from 'src/services/topology.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 
@@ -88,6 +92,7 @@ export const imports = [KyselyModule.forRoot(getKyselyConfig())];
 export const controllers = [
   AuthController,
   BillingController,
+  StorageOfferController,
   UserController,
   SessionController,
   RepositoryController,
@@ -135,6 +140,9 @@ export const providers: Provider[] = [
   BillingCustomerRepository,
   BillingDashboardRepository,
   BillingEntitlementRepository,
+  StorageOfferRepository,
+  StorageGrantEmailService,
+  StorageOfferService,
   BillingSubscriptionRepository,
   BillingUsageRepository,
   { provide: BillingProviderRepository, useClass: BillingProviderStripeRepository },

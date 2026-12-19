@@ -27,6 +27,8 @@ export const testUtils = {
     const db = getDb();
     await db.deleteFrom('announcements').execute();
     await db.deleteFrom('emailSuppressions').execute();
+    await db.deleteFrom('storageOfferClaims').execute();
+    await db.deleteFrom('storageOffers').execute();
     await db.deleteFrom('billingEntitlements').execute();
     await db.deleteFrom('billingUsageRecords').execute();
     await db.deleteFrom('billingStatements').execute();

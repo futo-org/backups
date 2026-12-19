@@ -62,6 +62,7 @@
   description="Grant a storage allowance on a user’s page or unlimited storage to an email domain. Families share the owner’s allowance."
 >
   {#snippet actions()}
+    <Button variant="outline" href="/billing/free-storage/offers">Discord offers</Button>
     <Button leadingIcon={mdiGiftOutline} onclick={grantToDomain}>Grant to domain</Button>
   {/snippet}
 </PageHeader>

@@ -254,6 +254,46 @@ export type BillingDomainEntitlementCreateDto = {
     reason: string;
     domain: string;
 };
+export type StorageOfferDto = {
+    name: string;
+    freeGigabytes: number;
+    requiresSubscription: boolean;
+    keepMinimum: boolean;
+    endsAt: string | null;
+    roleIds: string[];
+    discordUserIds: string[];
+    emailTemplate: ("generic" | "thank_you" | null) | null;
+    id: string;
+    createdAt: string;
+    createdBy: string;
+    closedAt: string | null;
+    closedBy: string | null;
+    claimCount: number;
+};
+export type StorageOfferListDto = {
+    offers: StorageOfferDto[];
+};
+export type StorageOfferCreateDto = {
+    name: string;
+    freeGigabytes: number;
+    requiresSubscription: boolean;
+    keepMinimum: boolean;
+    endsAt: string | null;
+    roleIds: string[];
+    discordUserIds: string[];
+    emailTemplate: ("generic" | "thank_you" | null) | null;
+};
+export type StorageOfferClaimsDto = {
+    claims: {
+        entitlementId: string;
+        userId: string;
+        email: string;
+        discordUserId: string;
+        claimedAt: string;
+        revokedAt: string | null;
+        storedBytes: number;
+    }[];
+};
 export type UserSortField = "createdAt" | "email";
 export type SortOrder = "asc" | "desc";
 export type UserDto = {
@@ -1115,6 +1155,38 @@ export function revokeBillingEntitlement(id: string, opts?: Oazapfts.RequestOpts
         status: 200;
         data: BillingEntitlementDto;
     }>(`/api/billing/entitlements/${encodeURIComponent(id)}/revoke`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+export function listStorageOffers(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: StorageOfferListDto;
+    }>("/api/billing/storage-offers", {
+        ...opts
+    }));
+}
+export function createStorageOffer(storageOfferCreateDto: StorageOfferCreateDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: StorageOfferDto;
+    }>("/api/billing/storage-offers", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: storageOfferCreateDto
+    })));
+}
+export function getStorageOfferClaims(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: StorageOfferClaimsDto;
+    }>(`/api/billing/storage-offers/${encodeURIComponent(id)}/claims`, {
+        ...opts
+    }));
+}
+export function closeStorageOffer(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/billing/storage-offers/${encodeURIComponent(id)}/close`, {
         ...opts,
         method: "POST"
     }));

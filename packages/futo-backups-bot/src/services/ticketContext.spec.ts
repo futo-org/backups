@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import { Message } from 'discord.js';
 import { env } from 'src/env.js';
 import { InviteService } from 'src/services/invite.service.js';
+import { StorageOfferService } from 'src/services/storageOffer.service.js';
 import { SupportService } from 'src/services/support.service.js';
 import { Mocks, newMocks } from '../../test/mocks.js';
 
@@ -33,6 +34,7 @@ describe('support ticket context and activity', () => {
       mocks.logger as never,
       mocks.discord as never,
       mocks.api as never,
+      new StorageOfferService(mocks.discord as never, mocks.api as never),
       new InviteService(mocks.logger as never, mocks.discord as never, mocks.api as never),
       mocks.freshdeskSync as never,
       mocks.columbo as never,

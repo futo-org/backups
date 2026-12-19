@@ -19,6 +19,7 @@ import { BillingController } from 'src/controllers/api/billing.controller.js';
 import { ConnectionController } from 'src/controllers/api/connection.controller.js';
 import { DiscordController } from 'src/controllers/api/discord.controller.js';
 import { DiscordInternalController } from 'src/controllers/api/discordInternal.controller.js';
+import { DiscordStorageOfferController } from 'src/controllers/api/discordStorageOffer.controller.js';
 import { EmailPreferencesController } from 'src/controllers/api/emailPreferences.controller.js';
 import { FamilyController } from 'src/controllers/api/family.controller.js';
 import { MetaController } from 'src/controllers/api/meta.controller.js';
@@ -54,6 +55,7 @@ import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedul
 import { SessionRepository } from 'src/repositories/session.repository.js';
 import { SettingsRepository } from 'src/repositories/settings.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
+import { StorageOfferRepository } from 'src/repositories/storageOffer.repository.js';
 import { SupportLogSessionRepository } from 'src/repositories/supportLogSession.repository.js';
 import { TestingGroupRepository } from 'src/repositories/testingGroup.repository.js';
 import { TicketRepository } from 'src/repositories/ticket.repository.js';
@@ -78,6 +80,8 @@ import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
 import { BillingUsageService } from 'src/services/billingUsage.service.js';
 import { DatabaseService } from 'src/services/database.service.js';
+import { StorageGrantEmailService } from 'src/services/storageGrantEmail.service.js';
+import { StorageOfferService } from 'src/services/storageOffer.service.js';
 import { TopologyService } from 'src/services/topology.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 
@@ -86,6 +90,7 @@ export const imports = [KyselyModule.forRoot(getKyselyConfig()), ScheduleModule.
 export const controllers = [
   AuthController,
   BillingController,
+  DiscordStorageOfferController,
   MetaController,
   ConnectionController,
   FamilyController,
@@ -141,6 +146,9 @@ export const providers: Provider[] = [
   AnnouncementRepository,
   BillingCustomerRepository,
   BillingEntitlementRepository,
+  StorageOfferRepository,
+  StorageGrantEmailService,
+  StorageOfferService,
   BillingSubscriptionRepository,
   BillingUsageRepository,
   { provide: BillingProviderRepository, useClass: BillingProviderStripeRepository },

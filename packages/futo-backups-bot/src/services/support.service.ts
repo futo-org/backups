@@ -26,6 +26,7 @@ import { DiscordRepository } from 'src/repositories/discord.repository.js';
 import { DiscordLink, UserSummary, YuccaApiRepository } from 'src/repositories/yuccaApi.repository.js';
 import { FreshdeskSyncService } from 'src/services/freshdeskSync.service.js';
 import { InviteService } from 'src/services/invite.service.js';
+import { StorageOfferService } from 'src/services/storageOffer.service.js';
 import { isStaff } from 'src/utils/staff.js';
 import { TicketContext } from 'src/utils/ticketContext.js';
 import { formatVersions } from 'src/utils/versions.js';
@@ -60,6 +61,7 @@ export class SupportService implements OnApplicationBootstrap {
     private readonly logger: LoggerRepository,
     private readonly discord: DiscordRepository,
     private readonly api: YuccaApiRepository,
+    private readonly offers: StorageOfferService,
     private readonly invite: InviteService,
     private readonly freshdeskSync: FreshdeskSyncService,
     private readonly columbo: ColumboRepository,
@@ -131,6 +133,15 @@ export class SupportService implements OnApplicationBootstrap {
       return;
     }
     try {
+      if (interaction.isChatInputCommand() && interaction.commandName === 'storage-offer') {
+        return await this.offers.post(interaction);
+      }
+      if (interaction.isButton() && interaction.customId.startsWith(`${ComponentId.ClaimStorage}:`)) {
+        return await this.offers.preview(interaction, (onLinked) => this.startLinkFlow(interaction, onLinked));
+      }
+      if (interaction.isButton() && interaction.customId.startsWith(`${ComponentId.ConfirmStorage}:`)) {
+        return await this.offers.claim(interaction);
+      }
       if (interaction.isButton() && interaction.customId.startsWith(`${ComponentId.ClaimInvite}:`)) {
         return await this.invite.onClaimInvite(interaction);
       }

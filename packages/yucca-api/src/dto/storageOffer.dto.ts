@@ -1,0 +1,61 @@
+import { isoDatetimeToDate, storageGrantTemplates } from '@common/server';
+import { createZodDto } from 'nestjs-zod';
+import { FreeGigabytesSchema } from 'src/dto/admin/billing.dto.js';
+import { z } from 'zod';
+
+const discordId = z.string().regex(/^[1-9]\d{16,19}$/);
+const fields = {
+  name: z.string().trim().min(1).max(100),
+  freeGigabytes: FreeGigabytesSchema,
+  requiresSubscription: z.boolean(),
+  keepMinimum: z.boolean(),
+  endsAt: isoDatetimeToDate.nullable(),
+  roleIds: z.array(discordId).max(250),
+  discordUserIds: z.array(discordId).max(1000),
+  emailTemplate: z.enum(storageGrantTemplates).nullable(),
+};
+
+const create = z
+  .strictObject(fields)
+  .refine((o) => o.roleIds.length + o.discordUserIds.length > 0, 'Choose at least one Discord role or user')
+  .refine((o) => !o.keepMinimum || o.requiresSubscription, 'Keeping the base price requires a subscription')
+  .meta({ id: 'StorageOfferCreateDto' });
+
+const offer = z
+  .object({
+    ...fields,
+    id: z.uuid(),
+    createdAt: isoDatetimeToDate,
+    createdBy: z.string(),
+    closedAt: isoDatetimeToDate.nullable(),
+    closedBy: z.string().nullable(),
+    claimCount: z.number(),
+  })
+  .meta({ id: 'StorageOfferDto' });
+
+const claims = z
+  .object({
+    claims: z.array(
+      z.object({
+        entitlementId: z.uuid(),
+        userId: z.uuid(),
+        email: z.string(),
+        discordUserId: discordId,
+        claimedAt: isoDatetimeToDate,
+        revokedAt: isoDatetimeToDate.nullable(),
+        storedBytes: z.number(),
+      }),
+    ),
+  })
+  .meta({ id: 'StorageOfferClaimsDto' });
+
+const member = z.strictObject({ discordUserId: discordId, roleIds: z.array(discordId).max(250) });
+
+export class StorageOfferCreateDto extends createZodDto(create) {}
+export class StorageOfferDto extends createZodDto(offer) {}
+export class StorageOfferListDto extends createZodDto(
+  z.object({ offers: z.array(offer) }).meta({ id: 'StorageOfferListDto' }),
+) {}
+export class StorageOfferClaimsDto extends createZodDto(claims) {}
+export class StorageOfferMemberDto extends createZodDto(member) {}
+export class StorageOfferClaimDto extends createZodDto(member.extend({ expectedUserId: z.uuid() })) {}

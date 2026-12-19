@@ -11,6 +11,7 @@ import { TranscriptStorageRepository } from './repositories/transcriptStorage.re
 import { YuccaApiRepository } from './repositories/yuccaApi.repository.js';
 import { FreshdeskSyncService } from './services/freshdeskSync.service.js';
 import { InviteService } from './services/invite.service.js';
+import { StorageOfferService } from './services/storageOffer.service.js';
 import { SupportService } from './services/support.service.js';
 import { SweepService } from './services/sweep.service.js';
 import { TesterRoleService } from './services/testerRole.service.js';
@@ -27,6 +28,7 @@ export const providers = [
   TranscriptStorageRepository,
   FreshdeskSyncService,
   InviteService,
+  StorageOfferService,
   SupportService,
   SweepService,
   TesterRoleService,

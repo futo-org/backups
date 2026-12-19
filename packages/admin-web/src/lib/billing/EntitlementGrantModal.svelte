@@ -1,4 +1,6 @@
 <script lang="ts">
+  import StorageEmailOptions from './StorageEmailOptions.svelte';
+  import StorageBillingOptions, { type BillingMode } from './StorageBillingOptions.svelte';
   import {
     addBillingDomainEntitlement,
     addUserBillingEntitlement,
@@ -36,20 +38,7 @@
     }
   });
   let domain = $state('');
-  const billingOptions = [
-    { value: 'free', label: 'No subscription required', detail: 'No card needed within the allowance.' },
-    {
-      value: 'waived',
-      label: 'Free with a subscription',
-      detail: 'Pay nothing within the allowance.',
-    },
-    {
-      value: 'base',
-      label: 'Subscription at the base price',
-      detail: 'Adds storage to the plan’s included amount.',
-    },
-  ] as const;
-  let billingMode = $state<(typeof billingOptions)[number]['value']>('free');
+  let billingMode = $state<BillingMode>('free');
   let unlimited = $state(false);
   let amount = $state('');
   let forever = $state(true);
@@ -69,11 +58,6 @@
   );
   const domainInvalid = $derived(!user && !/^[^\s@]+\.[^\s@]+$/.test(normalizedDomain));
 
-  const emailOptions = [
-    { value: 'generic', label: 'Generic' },
-    { value: 'thank_you', label: 'Thank you' },
-    { value: 'none', label: 'No email' },
-  ] as const;
   let template = $state<StorageGrantTemplate | 'none'>('generic');
   const emailTemplate = $derived(user && !user.disabled && template !== 'none' ? template : undefined);
   const terms = $derived({
@@ -160,26 +144,7 @@
           <Input bind:value={domain} placeholder="example.org" />
         </Field>
       {/if}
-      <fieldset>
-        <legend class="mb-2 text-sm font-medium">Billing</legend>
-        <div class="divide-y overflow-hidden rounded-lg border">
-          {#each billingOptions as option (option.value)}
-            <label class="flex cursor-pointer items-start gap-3 px-3 py-2.5 has-checked:bg-primary-50">
-              <input
-                type="radio"
-                name="billingMode"
-                value={option.value}
-                bind:group={billingMode}
-                class="mt-1 size-4 shrink-0 accent-primary"
-              />
-              <span class="flex flex-col gap-0.5 text-sm">
-                <span class="font-medium">{option.label}</span>
-                <span class="text-slate-600 dark:text-slate-300">{option.detail}</span>
-              </span>
-            </label>
-          {/each}
-        </div>
-      </fieldset>
+      <StorageBillingOptions bind:billingMode />
       <Field label="Never expires">
         <Switch bind:checked={forever} />
       </Field>
@@ -194,19 +159,7 @@
         {#if user.disabled}
           <p class="text-sm text-slate-600 dark:text-slate-300">This account is disabled. No email will be sent.</p>
         {:else}
-          <fieldset class="min-w-0">
-            <legend class="mb-2 text-sm font-medium">Email notification</legend>
-            <div class="grid grid-cols-3 rounded-lg border bg-slate-50 p-1 dark:bg-slate-900">
-              {#each emailOptions as option (option.value)}
-                <label
-                  class="cursor-pointer rounded-md py-1.5 text-center text-sm font-medium has-checked:bg-primary has-checked:text-white has-focus-visible:ring-2 has-focus-visible:ring-primary"
-                >
-                  <input type="radio" class="sr-only" name="template" value={option.value} bind:group={template} />
-                  {option.label}
-                </label>
-              {/each}
-            </div>
-          </fieldset>
+          <StorageEmailOptions bind:template />
           {#if preview}
             <div class="rounded-lg border text-sm">
               <div class="space-y-1 border-b px-4 py-3">

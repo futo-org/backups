@@ -76,7 +76,7 @@ export class UserBillingReasonDto extends createZodDto(UserBillingReasonSchema) 
 export class UserBillingCancelDto extends createZodDto(UserBillingCancelSchema) {}
 export class UserBillingProviderUrlDto extends createZodDto(UserBillingProviderUrlSchema) {}
 
-const FreeGigabytesSchema = z
+export const FreeGigabytesSchema = z
   .int()
   .positive()
   .max(Math.floor(Number.MAX_SAFE_INTEGER / 1_000_000_000));

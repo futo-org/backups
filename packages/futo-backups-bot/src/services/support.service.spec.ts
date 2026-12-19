@@ -1,7 +1,8 @@
 import { jest } from '@jest/globals';
-import { MessageFlags, ThreadChannel } from 'discord.js';
+import { ChannelType, MessageFlags, ThreadChannel } from 'discord.js';
 import { ComponentId } from 'src/enum.js';
 import { InviteService } from 'src/services/invite.service.js';
+import { StorageOfferService } from 'src/services/storageOffer.service.js';
 import { SupportService } from 'src/services/support.service.js';
 import { Mocks, newMocks } from '../../test/mocks.js';
 
@@ -96,10 +97,105 @@ describe(SupportService.name, () => {
       mocks.logger as never,
       mocks.discord as never,
       mocks.api as never,
+      new StorageOfferService(mocks.discord as never, mocks.api as never),
       new InviteService(mocks.logger as never, mocks.discord as never, mocks.api as never),
       mocks.freshdeskSync as never,
       mocks.columbo as never,
     );
+  });
+
+  describe('Discord storage offers', () => {
+    const id = '00000000-0000-4000-8000-000000000001';
+    const terms = {
+      allowance: '250 GB of free storage',
+      terms: 'No card needed.',
+      expires: 'No expiry.',
+      note: 'Only the largest applies.',
+      familyNotice: null,
+      thankYou: true,
+      keepMinimum: false,
+    };
+    const preview = { ...terms, status: 'available' as const, userId: 'account', account: 'ow•••@example.org' };
+    const command = (roles: string[]) =>
+      newCommandInteraction(
+        {},
+        {
+          commandName: 'storage-offer',
+          channel: { type: ChannelType.GuildText },
+          channelId: 'channel',
+          options: { getString: () => id },
+          member: { roles },
+        },
+      );
+    const click = () => newButtonInteraction(`${ComponentId.ClaimStorage}:${id}`);
+
+    it('only lets staff post in this guild and never mentions an audience', async () => {
+      await sut.handleInteraction(command([]));
+      expect(mocks.api.getStorageOffer).not.toHaveBeenCalled();
+      mocks.api.getStorageOffer.mockResolvedValueOnce({ status: 'closed' });
+      await sut.handleInteraction(command(['staff-role']));
+      expect(mocks.discord.sendMessage).not.toHaveBeenCalled();
+      mocks.api.getStorageOffer.mockResolvedValueOnce({ status: 'open', ...terms });
+      await sut.handleInteraction(command(['staff-role']));
+      expect(mocks.discord.sendMessage).toHaveBeenCalledWith(
+        'channel',
+        expect.objectContaining({ content: expect.stringContaining('250 GB'), allowedMentions: { parse: [] } }),
+      );
+      expect(JSON.stringify(mocks.discord.sendMessage.mock.calls[0])).toContain(`storage-claim:${id}`);
+    });
+
+    it('does not start linking for ineligible members', async () => {
+      const interaction = click();
+      mocks.discord.storageRoleIds.mockResolvedValue([]);
+      mocks.api.previewStorageOffer.mockResolvedValue({ status: 'ineligible' });
+      await sut.handleInteraction(interaction);
+      expect((interaction as { editReply: jest.Mock }).editReply).toHaveBeenCalledWith(
+        expect.objectContaining({ components: [] }),
+      );
+      expect(mocks.api.createLinkRequest).not.toHaveBeenCalled();
+      expect(mocks.api.claimStorageOffer).not.toHaveBeenCalled();
+    });
+
+    it('privately previews an existing link and checks current roles again when confirming', async () => {
+      const interaction = click();
+      mocks.discord.storageRoleIds.mockResolvedValueOnce(['role']).mockResolvedValueOnce([]);
+      mocks.api.previewStorageOffer.mockResolvedValue(preview);
+      await sut.handleInteraction(interaction);
+      expect((interaction as { deferReply: jest.Mock }).deferReply).toHaveBeenCalledWith({
+        flags: MessageFlags.Ephemeral,
+      });
+      expect(mocks.api.previewStorageOffer).toHaveBeenCalledWith(id, '123456789', ['role']);
+      expect((interaction as { editReply: jest.Mock }).editReply).toHaveBeenCalledWith(
+        expect.objectContaining({ content: expect.stringContaining(preview.account) }),
+      );
+      expect(mocks.api.claimStorageOffer).not.toHaveBeenCalled();
+      mocks.api.claimStorageOffer.mockResolvedValue({ status: 'ineligible' });
+      const confirm = newButtonInteraction(`${ComponentId.ConfirmStorage}:${id}:account`, { deferUpdate: jest.fn() });
+      await sut.handleInteraction(confirm);
+      expect(mocks.api.claimStorageOffer).toHaveBeenCalledWith(id, '123456789', [], 'account');
+      expect((confirm as { editReply: jest.Mock }).editReply).toHaveBeenCalledWith({
+        content: expect.stringContaining('selected Discord members'),
+        components: [],
+      });
+      expect(mocks.discord.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('returns to confirmation after signup without automatically redeeming the offer', async () => {
+      const interaction = click();
+      mocks.discord.storageRoleIds.mockResolvedValue(['role']);
+      mocks.api.previewStorageOffer.mockResolvedValueOnce({ status: 'link_required' }).mockResolvedValueOnce(preview);
+      mocks.api.createLinkRequest.mockResolvedValue({ code: 'test-link', expiresAt: new Date(Date.now() + 60_000) });
+      mocks.api.getLink.mockResolvedValue(link);
+      await sut.handleInteraction(interaction);
+      expect(mocks.api.previewStorageOffer).toHaveBeenCalledTimes(2);
+      expect(JSON.stringify((interaction as { editReply: jest.Mock }).editReply.mock.calls)).toContain(
+        '/link/discord?code=test-link',
+      );
+      expect(JSON.stringify((interaction as { editReply: jest.Mock }).editReply.mock.calls)).toContain(
+        `storage-confirm:${id}:account`,
+      );
+      expect(mocks.api.claimStorageOffer).not.toHaveBeenCalled();
+    });
   });
 
   describe('guild scoping', () => {
