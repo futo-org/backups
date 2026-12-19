@@ -8,6 +8,7 @@ import { BetaInvitesRepository } from 'src/repositories/betaInvites.repository.j
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
 import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
+import { BillingMetricsRepository } from 'src/repositories/billingMetrics.repository.js';
 import { BillingNoticeRepository } from 'src/repositories/billingNotice.repository.js';
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
 import { BillingProviderStripeRepository } from 'src/repositories/billingProviderStripe.repository.js';
@@ -76,6 +77,7 @@ export const providers = [
   BillingSubscriptionService,
   BillingUsageService,
   BillingUsageJobService,
+  BillingMetricsRepository,
   BillingMetricsService,
   BillingNoticeRepository,
   BillingNoticeService,

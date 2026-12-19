@@ -221,7 +221,7 @@ export class BillingService {
     };
   }
 
-  private async estimate(billingSubscriptionId: string, periodStart: Date, periodEnd: Date) {
+  async estimate(billingSubscriptionId: string, periodStart: Date, periodEnd: Date) {
     const usage = await this.usage.getUsageRecords(
       billingSubscriptionId,
       firstUsageDayFrom(periodStart),
@@ -300,6 +300,9 @@ export class BillingService {
       megabyteMonths,
       carriedOverMegabyteMonths: carriedOver.megabyteMonths,
       carriedOverPeriods: carriedOver.periods,
+      carriedOverAmount: unitAmountDecimal
+        ? amountForMegabyteMonths(carriedOver.chargedMegabyteMonths, unitAmountDecimal)
+        : 0,
       chargedMegabyteMonths: chargedTotal,
       amount,
     };
