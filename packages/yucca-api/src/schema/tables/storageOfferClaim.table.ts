@@ -30,4 +30,10 @@ export class StorageOfferClaimTable {
 
   @Column({ type: 'timestamp with time zone' })
   claimedAt!: Date;
+
+  @Column({ type: 'timestamp with time zone', nullable: true, index: true })
+  emailDueAt!: Date | null;
+
+  @Column({ type: 'integer', default: 0 })
+  emailAttempts!: Generated<number>;
 }

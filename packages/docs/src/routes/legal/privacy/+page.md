@@ -4,7 +4,7 @@ description: What FUTO Cloud collects when you use a FUTO Account, how it is use
 order: 2
 ---
 
-**Last updated:** November 13, 2026
+**Last updated:** December 19, 2026
 
 ## 1. Scope of This Policy
 
@@ -56,6 +56,8 @@ Connection and backup names are not part of your encrypted backup content. We st
 
 The support bot only processes messages posted in support tickets. It does not process the content of messages in any other channel.
 
+**Discord storage offers:** Staff can select eligible Discord roles or individual Discord user IDs. When you use a claim button, we check your Discord user ID and current server roles. Linking your account connects your Discord user ID and username with your FUTO Account. When you confirm, we record the offer, your Discord user ID, your Backups account, and the claim date. This lets us apply the allowance and prevent duplicate claims.
+
 ## 3. Use of Your Information
 
 **Providing FUTO Cloud:** Account information is used to create and secure your account, store and return your backups, bill your subscription, and respond to support requests.
@@ -83,6 +85,8 @@ We do not sell your information, and we do not use it for advertising.
 ## 5. Data Retention and Deletion
 
 We keep your information while your account is active. Once your subscription ends (a cancellation takes effect at the end of the current billing period) or you delete your account, your backup data will no longer be available for export and is deleted from our systems within 90 days. Billing records are kept as long as tax law requires.
+
+If you delete your Backups account, we remove the link to that account from your storage claims. We keep the offer, Discord user ID, and claim date so that the same Discord account cannot claim that offer again.
 
 Support conversations are kept as long as we need them to support you, and are not deleted on a fixed schedule. Support tickets on Discord are deleted from Discord 14 days after they close, and a transcript is kept on our own systems. You can ask us to delete your support conversations at any time.
 

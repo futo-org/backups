@@ -16,10 +16,18 @@ const storageTerms = z.object({
   keepMinimum: z.boolean(),
 });
 const unavailable = z.object({
-  status: z.enum(['closed', 'link_required', 'link_changed', 'already_claimed', 'disabled', 'ineligible']),
+  status: z.enum([
+    'closed',
+    'link_required',
+    'link_changed',
+    'already_claimed',
+    'already_granted',
+    'disabled',
+    'ineligible',
+  ]),
 });
 const storageAnnouncement = z.union([
-  z.object({ status: z.literal('closed') }),
+  z.object({ status: z.enum(['closed', 'not_found']) }),
   storageTerms.extend({ status: z.literal('open') }),
 ]);
 const storagePreview = z.union([

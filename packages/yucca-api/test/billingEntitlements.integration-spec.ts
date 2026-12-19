@@ -9,11 +9,16 @@ import { apiEnv } from 'src/env.api.js';
 import { env } from 'src/env.js';
 import { AdminOidcRepository } from 'src/repositories/adminOidc.repository.js';
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
+import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
+import { StorageOfferRepository } from 'src/repositories/storageOffer.repository.js';
 import { BillingProviderName, BillingRoute, BillingStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { BillingEntitlementTable } from 'src/schema/tables/billingEntitlement.table.js';
 import { BillingUsageService } from 'src/services/billingUsage.service.js';
+import { StorageGrantEmailService } from 'src/services/storageGrantEmail.service.js';
+import { StorageOfferService } from 'src/services/storageOffer.service.js';
+import { StorageOfferEmailService } from 'src/services/worker/storageOfferEmail.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 import { addUtcDays, startOfUtcDay, toUtcDay } from 'src/utils/usageMath.js';
 import request from 'supertest';
@@ -227,6 +232,13 @@ describe('Billing entitlements (e2e)', () => {
     await testUtils.setFeatureOverride(userId, 'billing', true);
   });
 
+  const sendDue = () =>
+    new StorageOfferEmailService(
+      adminApp.get(DatabaseRepository),
+      adminApp.get(StorageOfferRepository),
+      adminApp.get(StorageGrantEmailService),
+    ).sendDue();
+
   describe('Discord storage offers', () => {
     const path = '/api/billing/storage-offers';
     const botPath = '/api/internal/discord/storage-offers';
@@ -329,7 +341,10 @@ describe('Billing entitlements (e2e)', () => {
       const id = await create();
       await link();
       const results = await Promise.all([bot(id, 'claim'), bot(id, 'claim')]);
-      expect(results.map((r) => r.status).toSorted()).toEqual(['already_claimed', 'claimed']);
+      expect(results.map((r) => r.status).toSorted()).toEqual(['already_granted', 'claimed']);
+      expect(email.send).not.toHaveBeenCalled();
+      await Promise.all([sendDue(), sendDue()]);
+      await sendDue();
       expect(email.send).toHaveBeenCalledTimes(1);
       expect(email.send.mock.calls[0][0]).toMatchObject({
         to: 'owner@example.com',
@@ -387,6 +402,7 @@ describe('Billing entitlements (e2e)', () => {
           endsAt,
           revokedAt: null,
         });
+        await sendDue();
         expect(email.send).not.toHaveBeenCalled();
       },
     );
@@ -415,7 +431,60 @@ describe('Billing entitlements (e2e)', () => {
       expect(await bot(id, 'preview')).toEqual({ status: 'already_claimed' });
       expect(await bot(id, 'claim', { expectedUserId: user.id })).toEqual({ status: 'already_claimed' });
       expect(await db.selectFrom('billingEntitlements').selectAll().execute()).toHaveLength(0);
+      await sendDue();
+      expect(email.send).not.toHaveBeenCalled();
+    });
+
+    it('does not email recipients whose grants were revoked while waiting', async () => {
+      const id = await create();
+      await link();
+      expect(await bot(id, 'claim')).toEqual({ status: 'claimed' });
+      const grant = await db.selectFrom('billingEntitlements').select('id').executeTakeFirstOrThrow();
+      await admin().post(`/api/billing/entitlements/${grant.id}/revoke`).set('Cookie', adminCookie).expect(200);
+      await sendDue();
+      expect(email.send).not.toHaveBeenCalled();
+    });
+
+    it('queues a burst of claims without occupying the API email sender', async () => {
+      const id = await create();
+      const recipients = Array.from({ length: 52 }, (_, index) => ({
+        id: crypto.randomUUID(),
+        sub: `supporter-${index}`,
+        name: 'Supporter',
+        email: `supporter-${index}@example.org`,
+      }));
+      const links = recipients.map(({ id }, index) => ({
+        userId: id,
+        discordUserId: String(123_456_789_012_345_000n + BigInt(index)),
+        discordUsername: 'supporter',
+      }));
+      await db.insertInto('users').values(recipients).execute();
+      await db.insertInto('discordLinks').values(links).execute();
+      const service = app.get(StorageOfferService);
+      const results = await Promise.all(
+        links.map((user) =>
+          service.claim(id, {
+            roleIds: member.roleIds,
+            discordUserId: user.discordUserId,
+            expectedUserId: user.userId,
+          }),
+        ),
+      );
+      expect(results.every((result) => result.status === 'claimed')).toBe(true);
+      expect(email.send).not.toHaveBeenCalled();
+      await grant(grantPath(), {
+        reason: 'separate manual grant',
+        freeGigabytes: 50,
+        endsAt: null,
+        emailTemplate: 'generic',
+      });
       expect(email.send).toHaveBeenCalledTimes(1);
+      expect(email.send.mock.calls[0][0].to).toBe('owner@example.com');
+      await sendDue();
+      expect(email.send).toHaveBeenCalledTimes(51);
+      await sendDue();
+      expect(new Set(email.send.mock.calls.map(([message]) => message.to)).size).toBe(53);
+      expect(email.send).toHaveBeenCalledTimes(53);
     });
 
     it('rechecks expiry and keeps a successful claim when notification fails', async () => {
@@ -427,8 +496,15 @@ describe('Billing entitlements (e2e)', () => {
       email.send.mockRejectedValueOnce(new Error('Email unavailable'));
       const other = await create({ emailTemplate: 'generic' });
       expect(await bot(other, 'claim')).toMatchObject({ status: 'claimed' });
-      expect(await bot(other, 'claim')).toMatchObject({ status: 'already_claimed' });
+      await sendDue();
+      expect(await bot(other, 'claim')).toMatchObject({ status: 'already_granted' });
+      await sendDue();
       expect(email.send).toHaveBeenCalledTimes(1);
+      await db.updateTable('storageOfferClaims').set({ emailDueAt: longAgo }).where('offerId', '=', other).execute();
+      await sendDue();
+      await sendDue();
+      expect(email.send).toHaveBeenCalledTimes(2);
+      expect(email.send.mock.calls[1][1]?.idempotencyKey).toBe(email.send.mock.calls[0][1]?.idempotencyKey);
     });
   });
 

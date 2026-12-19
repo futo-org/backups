@@ -12,7 +12,9 @@ import { BillingService } from 'src/services/billing.service.js';
 import { EntitlementGrant } from 'src/utils/entitlement.js';
 
 type Recipient = { id: string; email: string; disabled: boolean };
-type Grant = EntitlementGrant & { id: string };
+type Grant = Pick<EntitlementGrant, 'freeGigabytes' | 'requiresSubscription' | 'keepMinimum' | 'endsAt'> & {
+  id: string;
+};
 
 @Injectable()
 export class StorageGrantEmailService {

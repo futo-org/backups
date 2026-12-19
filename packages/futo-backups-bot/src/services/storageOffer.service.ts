@@ -6,6 +6,7 @@ import {
   ButtonStyle,
   ChannelType,
   ChatInputCommandInteraction,
+  DiscordAPIError,
   MessageFlags,
 } from 'discord.js';
 import { ComponentId } from 'src/enum.js';
@@ -15,6 +16,8 @@ import { isStaff } from 'src/utils/staff.js';
 import { z } from 'zod';
 
 const messages = {
+  not_found: 'No offer has that ID. Copy the ID from Discord offers in admin.',
+  already_granted: 'This offer has already been applied to your linked FUTO Backups account.',
   closed: 'This storage offer has closed or expired.',
   ineligible:
     'This offer is only available to selected Discord members. If you think you qualify, please contact support.',
@@ -58,27 +61,37 @@ export class StorageOfferService {
       return;
     }
     const offer = await this.api.getStorageOffer(id.data);
-    if (offer.status === 'closed') {
-      await interaction.editReply({ content: messages.closed });
+    if (offer.status !== 'open') {
+      await interaction.editReply({ content: messages[offer.status] });
       return;
     }
     const title = offer.thankYou ? 'A little thank you from FUTO Backups' : 'FUTO Backups storage offer';
-    await this.discord.sendMessage(interaction.channelId, {
-      content: [
-        `**${title}**`,
-        `Eligible members can claim **${offer.allowance}**.`,
-        offer.terms,
-        offer.expires,
-        'Confirm your account privately using the button below.',
-      ].join('\n\n'),
-      allowedMentions: { parse: [] },
-      components: [
-        button(
-          `${ComponentId.ClaimStorage}:${id.data}`,
-          offer.keepMinimum ? 'Claim extra storage' : 'Claim free storage',
-        ),
-      ],
-    });
+    try {
+      await this.discord.sendMessage(interaction.channelId, {
+        content: [
+          `**${title}**`,
+          `Eligible members can claim **${offer.allowance}**.`,
+          offer.terms,
+          offer.expires,
+          'Confirm your account privately using the button below.',
+        ].join('\n\n'),
+        allowedMentions: { parse: [] },
+        components: [
+          button(
+            `${ComponentId.ClaimStorage}:${id.data}`,
+            offer.keepMinimum ? 'Claim extra storage' : 'Claim free storage',
+          ),
+        ],
+      });
+    } catch (error) {
+      if (error instanceof DiscordAPIError && error.status === 403) {
+        await interaction.editReply({
+          content: 'I cannot post here. Check the bot’s View Channel and Send Messages permissions.',
+        });
+        return;
+      }
+      throw error;
+    }
     await interaction.editReply({ content: 'Storage offer posted.' });
   }
 
@@ -98,7 +111,8 @@ export class StorageOfferService {
           result.terms,
           result.expires,
           result.note,
-          'You can claim this offer once. If this is the wrong account, contact support before confirming.',
+          'If this is the wrong account, contact support before confirming.',
+          'To limit each offer to one claim per account, we keep your Discord ID and claim date even if you delete your Backups account.',
         ]
           .filter(Boolean)
           .join('\n\n'),
@@ -114,6 +128,7 @@ export class StorageOfferService {
 
   async claim(interaction: ButtonInteraction) {
     await interaction.deferUpdate();
+    await interaction.editReply({ content: 'Claiming your storage…', components: [] });
     const [, id, expectedUserId] = interaction.customId.split(':');
     const roleIds = await this.discord.storageRoleIds(interaction.user.id);
     const result = await this.api.claimStorageOffer(id, interaction.user.id, roleIds, expectedUserId);

@@ -1,5 +1,5 @@
 import { jest } from '@jest/globals';
-import { ChannelType, MessageFlags, ThreadChannel } from 'discord.js';
+import { ChannelType, DiscordAPIError, MessageFlags, ThreadChannel } from 'discord.js';
 import { ComponentId } from 'src/enum.js';
 import { InviteService } from 'src/services/invite.service.js';
 import { StorageOfferService } from 'src/services/storageOffer.service.js';
@@ -142,6 +142,24 @@ describe(SupportService.name, () => {
         expect.objectContaining({ content: expect.stringContaining('250 GB'), allowedMentions: { parse: [] } }),
       );
       expect(JSON.stringify(mocks.discord.sendMessage.mock.calls[0])).toContain(`storage-claim:${id}`);
+    });
+
+    it('distinguishes an unknown offer from a denied post', async () => {
+      const unknown = command(['staff-role']);
+      mocks.api.getStorageOffer.mockResolvedValueOnce({ status: 'not_found' });
+      await sut.handleInteraction(unknown);
+      expect((unknown as { editReply: jest.Mock }).editReply).toHaveBeenCalledWith({
+        content: expect.stringContaining('No offer'),
+      });
+      const denied = command(['staff-role']);
+      mocks.api.getStorageOffer.mockResolvedValueOnce({ status: 'open', ...terms });
+      mocks.discord.sendMessage.mockRejectedValueOnce(
+        new DiscordAPIError({ message: 'Missing Permissions', code: 50_013 }, 50_013, 403, 'POST', '/messages', {}),
+      );
+      await sut.handleInteraction(denied);
+      expect((denied as { editReply: jest.Mock }).editReply).toHaveBeenCalledWith({
+        content: expect.stringContaining('Send Messages'),
+      });
     });
 
     it('does not start linking for ineligible members', async () => {

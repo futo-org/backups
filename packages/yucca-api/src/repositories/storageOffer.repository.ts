@@ -8,7 +8,10 @@ import { StorageOfferTable } from 'src/schema/tables/storageOffer.table.js';
 type Offer = Selectable<StorageOfferTable>;
 type LinkedUser = { id: string; email: string; disabled: boolean };
 type Preview =
-  | { status: 'closed' | 'ineligible' | 'already_claimed' | 'link_required' | 'disabled' }
+  | {
+      status:
+        'closed' | 'link_changed' | 'ineligible' | 'already_claimed' | 'already_granted' | 'link_required' | 'disabled';
+    }
   | { status: 'available'; user: LinkedUser; offer: Offer };
 
 export const isOpen = (offer: Offer | undefined, now: Date): offer is Offer =>
@@ -74,7 +77,39 @@ export class StorageOfferRepository {
       .execute();
   }
 
-  async preview(id: string, member: StorageOfferMemberDto, db = this.db): Promise<Preview> {
+  dueEmails(now: Date) {
+    return this.db
+      .selectFrom('storageOfferClaims')
+      .select(['id', 'emailAttempts'])
+      .where('emailDueAt', '<=', now)
+      .orderBy('emailDueAt')
+      .limit(50)
+      .execute();
+  }
+
+  emailRecipient(id: string, now: Date) {
+    return this.db
+      .selectFrom('storageOfferClaims as claim')
+      .innerJoin('storageOffers as offer', 'offer.id', 'claim.offerId')
+      .innerJoin('billingEntitlements as grant', 'grant.id', 'claim.entitlementId')
+      .innerJoin('users', 'users.id', 'grant.userId')
+      .select(['users.id as userId', 'users.email', 'users.disabled', 'offer.emailTemplate'])
+      .select(['grant.id', 'grant.freeGigabytes', 'grant.requiresSubscription', 'grant.keepMinimum', 'grant.endsAt'])
+      .where('claim.id', '=', id)
+      .where('grant.revokedAt', 'is', null)
+      .where((eb) => eb.or([eb('grant.endsAt', 'is', null), eb('grant.endsAt', '>', now)]))
+      .executeTakeFirst();
+  }
+
+  recordEmailAttempt(id: string, nextAttempt: Date | null) {
+    return this.db
+      .updateTable('storageOfferClaims')
+      .set((eb) => ({ emailDueAt: nextAttempt, emailAttempts: eb('emailAttempts', '+', 1) }))
+      .where('id', '=', id)
+      .execute();
+  }
+
+  async preview(id: string, member: StorageOfferMemberDto, db = this.db, expectedUserId?: string): Promise<Preview> {
     const query = db.selectFrom('storageOffers').selectAll().where('id', '=', id);
     const offer = await (db.isTransaction ? query.forUpdate() : query).executeTakeFirst();
     if (!isOpen(offer, new Date())) {
@@ -90,18 +125,24 @@ export class StorageOfferRepository {
       .select(['users.id', 'users.email', 'users.disabled'])
       .where('discordLinks.discordUserId', '=', discordUserId);
     const user = await (db.isTransaction ? link.forShare() : link).executeTakeFirst();
+    if (user && expectedUserId && user.id !== expectedUserId) {
+      return { status: 'link_changed' };
+    }
     const claimed = await db
       .selectFrom('storageOfferClaims')
-      .select('id')
+      .leftJoin('billingEntitlements as grant', 'grant.id', 'storageOfferClaims.entitlementId')
+      .select(['storageOfferClaims.discordUserId', 'grant.userId', 'grant.revokedAt'])
       .where('offerId', '=', id)
       .where((eb) =>
         user
-          ? eb.or([eb('discordUserId', '=', discordUserId), eb('userId', '=', user.id)])
+          ? eb.or([eb('discordUserId', '=', discordUserId), eb('storageOfferClaims.userId', '=', user.id)])
           : eb('discordUserId', '=', discordUserId),
       )
       .executeTakeFirst();
     if (claimed) {
-      return { status: 'already_claimed' };
+      const sameGrant =
+        user && claimed.userId === user.id && claimed.discordUserId === discordUserId && !claimed.revokedAt;
+      return { status: sameGrant ? 'already_granted' : 'already_claimed' };
     }
     if (!user) {
       return { status: 'link_required' };
@@ -114,14 +155,11 @@ export class StorageOfferRepository {
 
   claim(id: string, member: StorageOfferMemberDto, expectedUserId: string) {
     return this.db.transaction().execute(async (db) => {
-      const preview = await this.preview(id, member, db);
+      const preview = await this.preview(id, member, db, expectedUserId);
       if (preview.status !== 'available') {
         return preview;
       }
       const { user, offer } = preview;
-      if (user.id !== expectedUserId) {
-        return { status: 'link_changed' } as const;
-      }
       const createdAt = new Date();
       if (!isOpen(offer, createdAt)) {
         return { status: 'closed' } as const;
@@ -138,7 +176,7 @@ export class StorageOfferRepository {
           createdBy: offer.createdBy,
           createdAt,
         })
-        .returningAll()
+        .returning('id')
         .executeTakeFirstOrThrow();
       await db
         .insertInto('storageOfferClaims')
@@ -148,9 +186,10 @@ export class StorageOfferRepository {
           userId: user.id,
           entitlementId: entitlement.id,
           claimedAt: createdAt,
+          emailDueAt: offer.emailTemplate ? createdAt : null,
         })
         .execute();
-      return { status: 'claimed', user, entitlement, emailTemplate: offer.emailTemplate } as const;
+      return { status: 'claimed', entitlementId: entitlement.id } as const;
     });
   }
 }

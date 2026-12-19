@@ -5,7 +5,6 @@ import { StorageOfferClaimDto, StorageOfferCreateDto, StorageOfferMemberDto } fr
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { isOpen, StorageOfferRepository } from 'src/repositories/storageOffer.repository.js';
 import { BillingService } from 'src/services/billing.service.js';
-import { StorageGrantEmailService } from 'src/services/storageGrantEmail.service.js';
 
 const describe = (offer: StorageOfferCreateDto, member = false) => {
   const { allowance, terms, expires, familyNotice, note } = storageGrantMessage(
@@ -30,7 +29,6 @@ export class StorageOfferService {
     private readonly offers: StorageOfferRepository,
     private readonly accounts: BillingAccountRepository,
     private readonly billing: BillingService,
-    private readonly notifications: StorageGrantEmailService,
     private readonly logger: LoggerRepository,
   ) {}
 
@@ -66,6 +64,9 @@ export class StorageOfferService {
 
   async announcement(id: string) {
     const offer = await this.offers.get(id);
+    if (!offer) {
+      return { status: 'not_found' };
+    }
     return isOpen(offer, new Date()) ? { status: 'open', ...describe(offer) } : { status: 'closed' };
   }
 
@@ -90,9 +91,7 @@ export class StorageOfferService {
     if (result.status !== 'claimed') {
       return result;
     }
-    const { entitlement, user, emailTemplate } = result;
-    this.logger.info(`Storage offer ${id} claimed as entitlement ${entitlement.id}`);
-    await this.notifications.send(user, entitlement, emailTemplate);
+    this.logger.info(`Storage offer ${id} claimed as entitlement ${result.entitlementId}`);
     return { status: 'claimed' };
   }
 }

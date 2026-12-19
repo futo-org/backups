@@ -80,7 +80,6 @@ import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
 import { BillingUsageService } from 'src/services/billingUsage.service.js';
 import { DatabaseService } from 'src/services/database.service.js';
-import { StorageGrantEmailService } from 'src/services/storageGrantEmail.service.js';
 import { StorageOfferService } from 'src/services/storageOffer.service.js';
 import { TopologyService } from 'src/services/topology.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
@@ -147,7 +146,6 @@ export const providers: Provider[] = [
   BillingCustomerRepository,
   BillingEntitlementRepository,
   StorageOfferRepository,
-  StorageGrantEmailService,
   StorageOfferService,
   BillingSubscriptionRepository,
   BillingUsageRepository,
