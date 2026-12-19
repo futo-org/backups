@@ -69,6 +69,7 @@ export class BillingMetricsService implements OnApplicationBootstrap {
   private readonly carriedOverAmount: Gauge;
   private readonly carriedOverSubscriptions: Gauge;
   private readonly expectedMonthlyRevenue: Gauge;
+  private readonly payingStorage: Gauge;
   private readonly reportedCurrencies = new Set<string>();
   private readonly reportedSeries = new Map<Gauge, Map<string, Attributes>>();
 
@@ -138,6 +139,10 @@ export class BillingMetricsService implements OnApplicationBootstrap {
     });
     this.carriedOverSubscriptions = metricService.getGauge('billing_carried_over_subscriptions', {
       description: 'Subscriptions carrying usage below the minimum charge into their open billing period',
+    });
+    this.payingStorage = metricService.getGauge('billing_paying_storage_bytes', {
+      description:
+        'Actual stored bytes of active payers with a positive expected monthly charge, including family and allowance usage',
     });
     this.expectedMonthlyRevenue = metricService.getGauge('billing_expected_monthly_revenue', {
       description:
@@ -334,7 +339,8 @@ export class BillingMetricsService implements OnApplicationBootstrap {
     const configured = await this.provider.getCurrentPrice();
     const revenue = new Map([...this.reportedCurrencies, configured.currency].map((currency) => [currency, 0]));
 
-    for (const { userId, providerPriceId, billableBytes } of subscribers) {
+    const storage = new Map<string, number>();
+    for (const { userId, providerPriceId, billableBytes, storedBytes } of subscribers) {
       const entitlement = entitlementAt(grants.get(userId) ?? [], now);
       const excess = chargeableBytes(billableBytes, entitlement);
       if (waivesMinimum(billableBytes, entitlement)) {
@@ -348,12 +354,17 @@ export class BillingMetricsService implements OnApplicationBootstrap {
       }
 
       const { perTerabyteMonth, currency } = price;
-      revenue.set(currency, (revenue.get(currency) ?? 0) + estimateMonthlyCost(excess, perTerabyteMonth));
+      const amount = estimateMonthlyCost(excess, perTerabyteMonth);
+      addTo(revenue, currency, amount);
+      if (amount > 0) {
+        addTo(storage, currency, storedBytes);
+      }
     }
 
     for (const [currency, amount] of revenue) {
       this.reportedCurrencies.add(currency);
       this.expectedMonthlyRevenue.record(toMajorUnits(amount, currency), { currency });
+      this.payingStorage.record(storage.get(currency) ?? 0, { currency });
     }
   }
 }

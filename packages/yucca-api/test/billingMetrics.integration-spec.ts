@@ -215,6 +215,35 @@ describe('Billing metrics (e2e)', () => {
     await app.get(BillingMetricsService).sync();
 
     expect(recorded('billing_expected_monthly_revenue')).toEqual([{ value: 18, attributes: { currency: 'usd' } }]);
+    expect(recorded('billing_paying_storage_bytes')).toEqual([{ value: 3 * TB, attributes: { currency: 'usd' } }]);
+  });
+
+  it('counts actual storage for paying customers, including usage covered by the base price', async () => {
+    env.BILLING_MINIMUM_MEGABYTE_MONTHS = 500_000;
+    env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE = 300;
+    provider.prices.set('price_1', '0.00065');
+
+    await subscribe(await payer('small', TB / 4));
+    await db
+      .updateTable('connectionMetrics')
+      .set({ sizeBytes: TB / 5 })
+      .execute();
+    await subscribe(await payer('large', TB));
+    await subscribe(await payer('empty', 0));
+
+    await app.get(BillingMetricsService).sync();
+
+    expect(recorded('billing_expected_monthly_revenue')).toEqual([{ value: 12.25, attributes: { currency: 'usd' } }]);
+    expect(recorded('billing_paying_storage_bytes')).toEqual([{ value: 1.2 * TB, attributes: { currency: 'usd' } }]);
+  });
+
+  it('excludes data with a zero charge even when there is no grant', async () => {
+    await subscribe(await payer('rounds-down', 1_000_000));
+
+    await app.get(BillingMetricsService).sync();
+
+    expect(recorded('billing_expected_monthly_revenue')).toEqual([{ value: 0, attributes: { currency: 'usd' } }]);
+    expect(recorded('billing_paying_storage_bytes')).toEqual([{ value: 0, attributes: { currency: 'usd' } }]);
   });
 
   it('splits open subscriptions into states and counts recent endings and the coming week', async () => {
