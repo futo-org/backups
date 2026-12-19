@@ -105,4 +105,29 @@ describe(JobRepository.name, () => {
       'Failed to add job handler for OtherSnapshotForgetJob, repository-snapshot-forget is already handled by SnapshotForgetJob',
     );
   });
+
+  it('logs a failed dispatch instead of rejecting', async () => {
+    const error = new Error('relation "futo_backups_jobs" does not exist');
+    const logged: unknown[][] = [];
+    const repository = new JobRepository(
+      {
+        updateTable: () => {
+          throw error;
+        },
+      } as never,
+      { getProviders: () => [] } as never,
+      new Reflector(),
+      { hasLock: () => true } as never,
+      {} as never,
+      {} as never,
+      { setContext: () => {}, error: (...args: unknown[]) => logged.push(args) } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    await expect((repository as unknown as { dispatch: () => Promise<void> }).dispatch()).resolves.toBeUndefined();
+    expect(logged).toEqual([['Failed to dispatch jobs:', error]]);
+  });
 });
