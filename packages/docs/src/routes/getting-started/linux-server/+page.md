@@ -44,7 +44,15 @@ sudo zypper install ./futo-backups-cli-*.rpm ./futo-backups-helper-*.rpm
 
 ### Upgrading an existing installation
 
-Download the packages you use from the new release and install them in one transaction, with the same command as a first install. If you also have the desktop app, upgrade it at the same time. It requires the matching CLI version because the CLI package now supplies the backup tools.
+Download the packages you use from the new release and install them in one transaction. On a server without the desktop app, that is the same command as a first install.
+
+If you also have the desktop app, download its package from the same release and upgrade it in the same transaction. It requires the matching CLI version because the CLI package now supplies the backup tools.
+
+```bash
+sudo apt install ./futo-backups_*.deb ./futo-backups-cli_*.deb ./futo-backups-helper_*.deb
+sudo dnf install ./futo-backups-[0-9]*.rpm ./futo-backups-cli-*.rpm ./futo-backups-helper-*.rpm
+sudo zypper install ./futo-backups-[0-9]*.rpm ./futo-backups-cli-*.rpm ./futo-backups-helper-*.rpm
+```
 
 When an upgrade replaces the CLI, the service lets active jobs finish and waits to start any new scheduled runs. A live status display may close. Once the service is idle, systemd restarts it on the new version. If a command reports that the service is restarting or incompatible, wait for the restart and try again. Use `sudo futo-backups-cli status` to check that the service is active again.
 
