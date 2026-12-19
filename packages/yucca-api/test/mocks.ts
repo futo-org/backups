@@ -49,6 +49,7 @@ export const newBillingAccountRepositoryMock = (): jest.Mocked<RepositoryInterfa
     markInviteEmailSent: jest.fn(),
     countBackups: jest.fn(),
     sumBillableBytes: jest.fn(),
+    sumBillableBytesByOwner: jest.fn(),
     getLastLeftFamilyAt: jest.fn(),
     getOwnersLeftSince: jest.fn(),
   };

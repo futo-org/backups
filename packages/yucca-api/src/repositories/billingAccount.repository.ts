@@ -104,12 +104,48 @@ export class BillingAccountRepository {
     return Number(count);
   }
 
-  sumBillableBytes(ownerId: string): Promise<number> {
-    return this.sumConnectionMetric(ownerId, 'billableBytes');
+  async sumBillableBytes(ownerId: string): Promise<number> {
+    const usage = await this.sumBillableBytesByOwner([ownerId]);
+    return usage.get(ownerId) ?? 0;
   }
 
-  sumStoredBytes(ownerId: string): Promise<number> {
-    return this.sumConnectionMetric(ownerId, 'sizeBytes');
+  sumBillableBytesByOwner(ownerIds: string[]) {
+    return this.sumConnectionMetrics(ownerIds, 'billableBytes');
+  }
+
+  private async sumConnectionMetrics(
+    ownerIds: string[],
+    metric: 'billableBytes' | 'sizeBytes',
+  ): Promise<Map<string, number>> {
+    if (ownerIds.length === 0) {
+      return new Map();
+    }
+
+    const payers = this.db
+      .selectFrom('users')
+      .select(['id as ownerId', 'id as userId'])
+      .where('id', 'in', ownerIds)
+      .union(
+        this.db
+          .selectFrom('billingAccountMembers')
+          .innerJoin('billingAccounts', 'billingAccounts.id', 'billingAccountMembers.billingAccountId')
+          .select(['billingAccounts.ownerId', 'billingAccountMembers.userId'])
+          .where('billingAccounts.ownerId', 'in', ownerIds),
+      );
+    const rows = await this.db
+      .selectFrom(payers.as('members'))
+      .innerJoin('connections', 'connections.userId', 'members.userId')
+      .innerJoin('connectionMetrics', 'connectionMetrics.connectionId', 'connections.id')
+      .select(['members.ownerId as id', (eb) => eb.fn.sum<string>(`connectionMetrics.${metric}`).as('bytes')])
+      .groupBy('members.ownerId')
+      .execute();
+
+    return new Map(rows.map(({ id, bytes }) => [id, Number(bytes ?? 0)]));
+  }
+
+  async sumStoredBytes(ownerId: string): Promise<number> {
+    const usage = await this.sumConnectionMetrics([ownerId], 'sizeBytes');
+    return usage.get(ownerId) ?? 0;
   }
 
   async getFamilyMemberIds(): Promise<Set<string>> {
@@ -121,30 +157,6 @@ export class BillingAccountRepository {
       .execute();
 
     return new Set(members.map(({ userId }) => userId));
-  }
-
-  private async sumConnectionMetric(ownerId: string, metric: 'billableBytes' | 'sizeBytes'): Promise<number> {
-    const { sum } = await this.db
-      .selectFrom('connections')
-      .innerJoin('connectionMetrics', 'connectionMetrics.connectionId', 'connections.id')
-      .select((eb) => eb.fn.coalesce(eb.fn.sum<string>(`connectionMetrics.${metric}`), sql`0`).as('sum'))
-      .where((eb) =>
-        eb.or([
-          eb('connections.userId', '=', ownerId),
-          eb(
-            'connections.userId',
-            'in',
-            eb
-              .selectFrom('billingAccountMembers')
-              .innerJoin('billingAccounts', 'billingAccounts.id', 'billingAccountMembers.billingAccountId')
-              .select('billingAccountMembers.userId')
-              .where('billingAccounts.ownerId', '=', ownerId),
-          ),
-        ]),
-      )
-      .executeTakeFirstOrThrow();
-
-    return Number(sum);
   }
 
   async countMembers(billingAccountId: string): Promise<number> {

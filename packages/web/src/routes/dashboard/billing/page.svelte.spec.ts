@@ -1099,6 +1099,202 @@ describe('billing page', () => {
       .toBeVisible();
   });
 
+  it('shows a subscription offer without hiding access warnings, and warns before cancellation', async () => {
+    const offer = {
+      endsAt: null,
+      freeGigabytes: 250,
+      overQuota: false,
+      active: false,
+    };
+    const account = billing({
+      required: true,
+      activeBackups: 1,
+      billableBytes: 150_000_000_000,
+      subscriptionEntitlement: offer,
+    });
+    await render(BillingPage, { data: data({ billing: account }) });
+
+    await expect
+      .element(page.getByText('Subscribe to get 250 GB of free storage.'))
+      .toBeVisible();
+    await expect.element(page.getByText(/at risk/)).toBeVisible();
+    await expect
+      .element(page.getByText(/^Estimated \S*\$0\.00 per month$/))
+      .toBeVisible();
+
+    await refetchWith({
+      ...account,
+      status: 'active',
+      cancelAt: '2027-01-31T00:00:00Z',
+      subscriptionEntitlement: { ...offer, active: true },
+    });
+    await expect
+      .element(
+        page.getByText('Your subscription includes 250 GB of free storage.'),
+      )
+      .toBeVisible();
+    await expect
+      .element(
+        page.getByText(
+          'Backups and restores stop when your subscription ends.',
+        ),
+      )
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/still being charged/))
+      .not.toBeInTheDocument();
+  });
+
+  it('adds a bonus to the base storage and keeps the base charge in the monthly estimate', async () => {
+    const account = billing({
+      required: true,
+      pricePerTerabyteMonth: '650',
+      minimumMegabyteMonths: 500_000,
+      minimumMegabyteMonthsCharge: 300,
+      billableBytes: 100_000_000_000,
+      subscriptionEntitlement: {
+        endsAt: null,
+        active: false,
+        freeGigabytes: 250,
+        keepMinimum: true,
+      },
+    });
+    await render(BillingPage, { data: data({ billing: account }) });
+    await expect
+      .element(
+        page.getByText('Subscribe to get an extra 250 GB at the base price.'),
+      )
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/\$3\.00 for 750 GB included/))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/^Estimated \S*\$3\.00 per month$/))
+      .toBeVisible();
+    const amount = page.getByRole('textbox', { name: 'Estimated size' });
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '750');
+    await expect
+      .element(page.getByText(/^\S*\$3\.00 per month$/))
+      .toBeVisible();
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '1750');
+    await expect
+      .element(page.getByText(/^\S*\$9\.50 per month$/))
+      .toBeVisible();
+
+    await refetchWith({
+      ...account,
+      status: 'active',
+      subscriptionEntitlement: {
+        endsAt: null,
+        active: true,
+        freeGigabytes: 250,
+        keepMinimum: true,
+        minimumWaivedGigabytes: 100,
+        minimumWaivedUntil: '2027-01-31T00:00:00Z',
+      },
+    });
+    await expect
+      .element(
+        page.getByText('Your plan includes an extra 250 GB at the base price.'),
+      )
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/waived up to 100 GB of storage until .*2027/))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/^Estimated \S*\$0\.00 per month$/))
+      .toBeVisible();
+  });
+
+  it('asks a paused subscriber to fix payment without asking them to subscribe again', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          status: 'inactive',
+          inactiveReason: 'payment_failed',
+          subscriptionEntitlement: {
+            active: false,
+            endsAt: null,
+            freeGigabytes: 250,
+          },
+        }),
+      }),
+    });
+    await expect
+      .element(page.getByText(/Update your payment details to resume/))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/Subscribe to get/))
+      .not.toBeInTheDocument();
+  });
+
+  it('keeps the base price with unlimited bonus storage', async () => {
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          minimumMegabyteMonths: 500_000,
+          minimumMegabyteMonthsCharge: 300,
+          subscriptionEntitlement: {
+            active: true,
+            endsAt: null,
+            keepMinimum: true,
+          },
+          status: 'active',
+          billableBytes: 2_000_000_000_000,
+        }),
+      }),
+    });
+    await expect
+      .element(page.getByText(/\$3\.00 for unlimited storage/))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/^Estimated \S*\$3\.00 per month$/))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/per TB after that/))
+      .not.toBeInTheDocument();
+  });
+
+  it('applies free storage before the minimum and warns when the allowance is exceeded', async () => {
+    const covered = billing({
+      required: true,
+      activeBackups: 1,
+      pricePerTerabyteMonth: '650',
+      billableBytes: 100_000_000_000,
+      entitlement: { endsAt: null, freeGigabytes: 100, overQuota: false },
+    });
+    await render(BillingPage, { data: data({ billing: covered }) });
+
+    await expect
+      .element(page.getByText('You have 100 GB of free storage.'))
+      .toBeVisible();
+    await expect.element(page.getByText('First 100 GB free')).toBeVisible();
+    await expect.element(page.getByText('Subscribe (optional)')).toBeVisible();
+    await expect
+      .element(page.getByText(/^Estimated \S*\$0\.00 per month$/))
+      .toBeVisible();
+    await expect.element(page.getByText(/at risk/)).not.toBeInTheDocument();
+
+    await refetchWith({
+      ...covered,
+      billableBytes: 1_100_000_000_000,
+      entitlement: null,
+      storageAllowance: { endsAt: null, freeGigabytes: 100, overQuota: true },
+    });
+    await expect
+      .element(page.getByText('Storage usage exceeds the free allowance.'))
+      .toBeVisible();
+    await expect
+      .element(page.getByText('Subscribe (optional)'))
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByText(/^Estimated \S*\$6\.50 per month$/))
+      .toBeVisible();
+    await expect.element(page.getByText(/at risk/)).toBeVisible();
+  });
+
   it('does not put backups at risk while storage is free', async () => {
     await render(BillingPage, {
       data: data({
@@ -1113,6 +1309,9 @@ describe('billing page', () => {
 
     await expect
       .element(page.getByText('All of your storage is free.'))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/^Estimated \S*\$0\.00 per month$/))
       .toBeVisible();
     await expect.element(page.getByText(/at risk/)).not.toBeInTheDocument();
   });

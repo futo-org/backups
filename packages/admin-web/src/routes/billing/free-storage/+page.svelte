@@ -1,7 +1,7 @@
 <script lang="ts">
   import { listBillingEntitlements, type BillingEntitlementDto } from '$lib/api/fetch-client';
   import EntitlementGrantModal from '$lib/billing/EntitlementGrantModal.svelte';
-  import { entitlementStatus } from '$lib/billing/entitlement';
+  import { entitlementStatus, storageAllowance } from '$lib/billing/entitlement';
   import { confirmRevokeEntitlement } from '$lib/billing/revoke';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
@@ -59,7 +59,7 @@
 
 <PageHeader
   title="Free storage"
-  description="Accounts and email domains whose storage is free, forever or until a date. An owner's free storage covers their whole family."
+  description="Grant a storage allowance on a user’s page or unlimited storage to an email domain. Families share the owner’s allowance."
 >
   {#snippet actions()}
     <Button leadingIcon={mdiGiftOutline} onclick={grantToDomain}>Grant to domain</Button>
@@ -70,27 +70,44 @@
   <EmptyState {loading} {failed} onRetry={load} message="No free storage granted yet." />
 {:else}
   <div class="overflow-x-auto">
-    <Table striped spacing="small">
+    <Table
+      striped
+      spacing="small"
+      class="min-w-[60rem] [&_th]:px-1 [&_tr]:grid [&_tr]:grid-cols-[2fr_7rem_8rem_8rem_6rem_1.6fr_8rem_6rem]"
+    >
       <TableHeader>
         <TableHeading>Target</TableHeading>
-        <TableHeading>Free until</TableHeading>
+        <TableHeading>Allowance</TableHeading>
+        <TableHeading>Subscription</TableHeading>
+        <TableHeading>Expires</TableHeading>
         <TableHeading>Status</TableHeading>
         <TableHeading>Reason</TableHeading>
         <TableHeading>Created</TableHeading>
-        <TableHeading class="w-24"><span class="sr-only">Actions</span></TableHeading>
+        <TableHeading><span class="sr-only">Actions</span></TableHeading>
       </TableHeader>
       <TableBody>
         {#each entitlements as entitlement (entitlement.id)}
           {@const status = entitlementStatus(entitlement)}
           <TableRow>
-            <TableCell class="break-all">
+            <TableCell class="break-normal wrap-anywhere">
               {#if entitlement.domain}
                 @{entitlement.domain}
               {:else if entitlement.userId}
                 <Link href="/users/{entitlement.userId}">{entitlement.email ?? entitlement.userId}</Link>
               {/if}
             </TableCell>
-            <TableCell>{entitlement.endsAt ? formatUtcDate(entitlement.endsAt) : 'Forever'}</TableCell>
+            <TableCell>{storageAllowance(entitlement.freeGigabytes)}</TableCell>
+            <TableCell
+              >{entitlement.requiresSubscription ? 'Required' : 'Optional'}
+              {#if entitlement.requiresSubscription}
+                <div class="text-xs break-normal text-gray-500 dark:text-gray-400">
+                  {entitlement.keepMinimum ? 'Base price applies' : 'Base price waived'}
+                </div>
+              {/if}</TableCell
+            >
+            <TableCell class="break-normal"
+              >{entitlement.endsAt ? formatUtcDate(entitlement.endsAt) : 'Never'}</TableCell
+            >
             <TableCell>
               <Badge
                 size="small"
@@ -100,9 +117,10 @@
                   : undefined}>{status.label}</Badge
               >
             </TableCell>
-            <TableCell>{entitlement.reason}</TableCell>
+            <TableCell class="break-normal wrap-anywhere">{entitlement.reason}</TableCell>
             <TableCell title={formatDateTime(entitlement.createdAt)}>
-              {formatRelative(entitlement.createdAt)} by {entitlement.createdBy}
+              <div class="break-normal">{formatRelative(entitlement.createdAt)}</div>
+              <div class="text-xs text-gray-500 dark:text-gray-400">by {entitlement.createdBy}</div>
             </TableCell>
             <TableCell>
               {#if !entitlement.revokedAt}

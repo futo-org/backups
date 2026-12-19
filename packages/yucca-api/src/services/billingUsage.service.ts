@@ -12,7 +12,7 @@ import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
 import { RepositoryReading, UnreportedUsage } from 'src/types/billing.js';
 import { isChargeDue, isEndingPeriod } from 'src/utils/billing.js';
-import { entitlementDuring, EntitlementGrant } from 'src/utils/entitlement.js';
+import { chargeableBytes, entitlementDuring, waivesMinimum } from 'src/utils/entitlement.js';
 import {
   addUtcDays,
   amountForMegabyteMonths,
@@ -66,14 +66,34 @@ export class BillingUsageService {
     const endedSince = new Date(now.getTime() - this.provider.usageLimits.maxEventAgeDays * MS_PER_DAY);
     const prices = new Map<string, ProviderPrice>();
     const subscriptions = await this.usage.getSubscriptionsToRecord(endedSince);
-    const isPaying = (ownerId: string, day: string) =>
-      subscriptions.some(
-        ({ userId, status, startedAt, endedAt }) =>
-          userId === ownerId &&
-          status !== BillingStatus.New &&
-          firstUsageDayFrom(startedAt) <= day &&
-          (endedAt === null || day < firstUsageDayFrom(endedAt)),
-      );
+    const byUser = new Map<string, typeof subscriptions>();
+    for (const subscription of subscriptions) {
+      if (subscription.userId) {
+        const group = byUser.get(subscription.userId) ?? [];
+        group.push(subscription);
+        byUser.set(subscription.userId, group);
+      }
+    }
+    const subscriptionOn = (ownerId: string, day: string) =>
+      byUser
+        .get(ownerId)
+        ?.find(
+          ({ status, startedAt, endedAt }) =>
+            status !== BillingStatus.New &&
+            firstUsageDayFrom(startedAt) <= day &&
+            (endedAt === null || day < firstUsageDayFrom(endedAt)),
+        );
+
+    // Use the same UTC noon cutoff as subscription starts and ends, even on late meter readings.
+    const activeOn = (ownerId: string, day: string) => {
+      const subscription = subscriptionOn(ownerId, day);
+      if (!subscription) {
+        return false;
+      }
+      const { statusChanges, status } = subscription;
+      const latest = statusChanges.find(({ changedAt }) => firstUsageDayFrom(changedAt) <= day);
+      return (latest?.toStatus ?? statusChanges.at(-1)?.fromStatus ?? status) === BillingStatus.Active;
+    };
 
     for (const subscription of subscriptions) {
       const ownerId = subscription.userId;
@@ -114,36 +134,59 @@ export class BillingUsageService {
         const dayStart = startOfUtcDay(day);
         const dayEnd = startOfUtcDay(addUtcDays(day, 1));
         const alreadyBilled = await this.usage.getBilledUserIds(day);
-        const isEntitled = (userId: string) => this.isEntitledOn(grants.get(userId), day);
+        const dayGrants = new Map(
+          [...grants].map(([id, rules]) => {
+            const eligible = rules.filter((grant) => !grant.requiresSubscription || activeOn(id, day));
+            return [id, entitlementDuring(eligible, dayStart, dayEnd)];
+          }),
+        );
+        // A former owner's finite grant cannot absorb a paying member's entire day above the family limit.
+        for (const [id, grant] of dayGrants) {
+          if (
+            grant?.freeGigabytes === undefined ||
+            subscriptionOn(id, day) ||
+            !stays.some(
+              (stay) => stay.ownerId === id && stay.joinedAt < dayEnd && (!stay.leftAt || stay.leftAt > dayStart),
+            )
+          ) {
+            continue;
+          }
+          const familyStays = await this.usage.getFamilyStays(id, dayStart);
+          const members = familyStays
+            .filter((stay) => stay.ownerId === id && stay.joinedAt < dayEnd)
+            .map((stay) => stay.userId);
+          const peak = await this.billableBytesForDay([...new Set([id, ...members])], dayStart, dayEnd);
+          if (chargeableBytes(peak, grant) > 0) {
+            dayGrants.delete(id);
+          }
+        }
         const payerOf = (userId: string) => {
           const owners = stays
             .filter((stay) => stay.userId === userId && stay.joinedAt < dayEnd)
             .filter(({ leftAt }) => leftAt === null || leftAt > dayStart)
             .map((stay) => stay.ownerId);
 
-          return [...owners, userId].find((id) => isPaying(id, day) || isEntitled(id));
+          return [...owners, userId].find((id) => subscriptionOn(id, day) || dayGrants.get(id));
         };
         const userIds = familyIds.filter((userId) => payerOf(userId) === ownerId && !alreadyBilled.has(userId));
         const ownerPayerId = payerOf(ownerId);
 
         const bytes = userIds.length > 0 ? await this.billableBytesForDay(userIds, dayStart, dayEnd) : 0;
-        const entitled = isEntitled(ownerId) || (ownerPayerId !== undefined && isEntitled(ownerPayerId));
+        const familyGrant = ownerPayerId && ownerPayerId !== ownerId ? dayGrants.get(ownerPayerId) : null;
+        const entitlement = dayGrants.get(ownerId) ?? familyGrant;
+        const excess = chargeableBytes(bytes, entitlement);
         await this.usage.createUsageRecord({
           billingSubscriptionId: subscription.id,
           day,
           userIds,
           billableBytes: bytes,
-          entitled,
-          megabyteMonths: entitled ? 0 : dayMegabyteMonths(bytes),
+          entitled: (!!familyGrant && userIds.length === 0) || waivesMinimum(bytes, entitlement),
+          megabyteMonths: dayMegabyteMonths(excess),
           unitAmountDecimal: price.unitAmountDecimal,
           currency: price.currency,
         });
       }
     }
-  }
-
-  private isEntitledOn(grants: EntitlementGrant[] = [], day: string) {
-    return entitlementDuring(grants, startOfUtcDay(day), startOfUtcDay(addUtcDays(day, 1))) !== null;
   }
 
   private async billableBytesForDay(userIds: string[], from: Date, until: Date) {

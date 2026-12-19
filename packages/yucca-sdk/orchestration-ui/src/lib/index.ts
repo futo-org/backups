@@ -64,5 +64,6 @@ export {
   checkoutState,
   isBillingOpen,
   isPaymentFailing,
+  isStorageCovered,
   pollUntilActive,
 } from './utils/billing';

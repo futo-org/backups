@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely, sql } from 'kysely';
+import { Kysely } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
+import { countEntitledUsers } from 'src/repositories/billingEntitlement.repository.js';
 import { BillingStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 
@@ -75,24 +76,8 @@ export class BillingMetricsRepository {
     return Number(count);
   }
 
-  async countEntitledUsers(now: Date) {
-    const { count } = await this.db
-      .selectFrom('users')
-      .innerJoin('billingEntitlements', (join) =>
-        join.on((eb) =>
-          eb.or([
-            eb('billingEntitlements.userId', '=', eb.ref('users.id')),
-            eb('billingEntitlements.domain', '=', sql<string>`lower(split_part("users"."email", '@', 2))`),
-          ]),
-        ),
-      )
-      .select((eb) => eb.fn.count<string>('users.id').distinct().as('count'))
-      .where('billingEntitlements.createdAt', '<=', now)
-      .where('billingEntitlements.revokedAt', 'is', null)
-      .where((eb) => eb.or([eb('billingEntitlements.endsAt', 'is', null), eb('billingEntitlements.endsAt', '>', now)]))
-      .executeTakeFirstOrThrow();
-
-    return Number(count);
+  countEntitledUsers(now: Date) {
+    return countEntitledUsers(this.db, now);
   }
 
   async sumOutstandingStatements() {

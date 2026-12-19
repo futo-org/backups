@@ -3,6 +3,9 @@ import type { BillingDto } from '$lib/fetch-client';
 
 export type CheckoutState = 'pending' | 'complete' | null;
 
+export const isStorageCovered = (billing: Pick<BillingDto, 'entitlement'>) =>
+  !!billing.entitlement && !billing.entitlement.overQuota;
+
 export const isBillingOpen = (
   billing: Pick<BillingDto, 'status' | 'payer' | 'inactiveReason'>,
 ) =>

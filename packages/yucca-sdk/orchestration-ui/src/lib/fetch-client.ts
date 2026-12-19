@@ -194,11 +194,41 @@ export type BillingDto = {
     } | null;
     /** When the family this account left today stops paying for its backups */
     coveredUntil: string | null;
-    /** Free storage granted to this account, or to the family's owner when someone else pays */
+    /** Free storage covering all current usage without a subscription. */
     entitlement: {
+        /** Free decimal GB shared by the family. Omitted for unlimited storage. */
+        freeGigabytes?: number;
+        /** Whether current billable storage exceeds the allowance. */
+        overQuota?: boolean;
         /** When storage stops being free. Null when it never does. */
         endsAt: string | null;
     } | null;
+    /** Limited storage available without a subscription, including when over quota. */
+    storageAllowance?: {
+        /** Free decimal GB shared by the family. Omitted for unlimited storage. */
+        freeGigabytes?: number;
+        /** Whether current billable storage exceeds the allowance. */
+        overQuota?: boolean;
+        /** When storage stops being free. Null when it never does. */
+        endsAt: string | null;
+    };
+    /** Larger allowance available with a subscription. Replaces the subscription-free allowance. */
+    subscriptionEntitlement?: {
+        /** Free decimal GB shared by the family. Omitted for unlimited storage. */
+        freeGigabytes?: number;
+        /** Whether current billable storage exceeds the allowance. */
+        overQuota?: boolean;
+        /** When storage stops being free. Null when it never does. */
+        endsAt: string | null;
+        /** Whether the payer has an active subscription. */
+        active: boolean;
+        /** This allowance is additional to the base plan, whose minimum still applies. */
+        keepMinimum?: boolean;
+        /** Storage covered by a separate grant that also waives the minimum. */
+        minimumWaivedGigabytes?: number;
+        /** When the separate base price waiver ends. */
+        minimumWaivedUntil?: string;
+    };
 };
 export type BillingCountriesDto = {
     countries: {

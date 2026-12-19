@@ -1,9 +1,49 @@
 import { Injectable } from '@nestjs/common';
 import { Insertable, Kysely, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
+import { BillingStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { BillingEntitlementTable } from 'src/schema/tables/billingEntitlement.table.js';
 import { EntitlementGrant } from 'src/utils/entitlement.js';
+
+const activeSubscriberIds = (db: Kysely<DB>) =>
+  db
+    .selectFrom('billingSubscriptions')
+    .innerJoin('billingCustomers', 'billingCustomers.id', 'billingSubscriptions.billingCustomerId')
+    .select('billingCustomers.userId')
+    .where('billingSubscriptions.status', '=', BillingStatus.Active)
+    .where('billingSubscriptions.endedAt', 'is', null);
+
+export const countEntitledUsers = async (db: Kysely<DB>, now: Date) => {
+  const row = await db
+    .selectFrom('users')
+    .leftJoin('billingAccountMembers', 'billingAccountMembers.userId', 'users.id')
+    .leftJoin('billingAccounts', 'billingAccounts.id', 'billingAccountMembers.billingAccountId')
+    .innerJoin('users as payers', (join) =>
+      join.onRef('payers.id', '=', sql<string>`coalesce("billingAccounts"."ownerId", "users"."id")`),
+    )
+    .innerJoin('billingEntitlements', (join) =>
+      join.on((eb) =>
+        eb.or([
+          eb('billingEntitlements.userId', '=', eb.ref('payers.id')),
+          eb('billingEntitlements.domain', '=', sql<string>`lower(split_part("payers"."email", '@', 2))`),
+        ]),
+      ),
+    )
+    .select((eb) => eb.fn.count<string>('users.id').distinct().as('count'))
+    .where('billingEntitlements.createdAt', '<=', now)
+    .where('billingEntitlements.revokedAt', 'is', null)
+    .where((eb) =>
+      eb.or([
+        eb('billingEntitlements.requiresSubscription', '=', false),
+        eb('payers.id', 'in', activeSubscriberIds(db)),
+      ]),
+    )
+    .where((eb) => eb.or([eb('billingEntitlements.endsAt', 'is', null), eb('billingEntitlements.endsAt', '>', now)]))
+    .executeTakeFirstOrThrow();
+
+  return Number(row.count);
+};
 
 @Injectable()
 export class BillingEntitlementRepository {
@@ -57,6 +97,9 @@ export class BillingEntitlementRepository {
     const rows = await this.forUsers([...new Set(userIds)])
       .select([
         'users.id as userId',
+        'billingEntitlements.freeGigabytes',
+        'billingEntitlements.requiresSubscription',
+        'billingEntitlements.keepMinimum',
         'billingEntitlements.endsAt',
         'billingEntitlements.revokedAt',
         'billingEntitlements.createdAt',

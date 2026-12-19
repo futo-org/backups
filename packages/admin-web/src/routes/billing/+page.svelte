@@ -126,7 +126,7 @@
     {@render kpi('Inactive', counts.inactive, `${formatNumber(counts.paused)} paused for non-payment`)}
     {@render kpi('Cancelling', counts.cancelling, `${formatNumber(counts.endedRecently)} ended recently`)}
     {@render kpi('Billing customers', overview.customers, 'Have a Stripe customer')}
-    {@render kpi('Free storage', overview.entitledUsers, 'Users covered now', '/billing/free-storage')}
+    {@render kpi('Free storage', overview.entitledUsers, 'Users with an allowance', '/billing/free-storage')}
   </div>
 
   <Card class="mb-6">

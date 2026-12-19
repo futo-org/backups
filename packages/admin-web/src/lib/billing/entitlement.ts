@@ -1,11 +1,26 @@
-import type { BillingEntitlementDto } from '$lib/api/fetch-client';
+import type { BillingEntitlementDto, UserBillingEntitlementsDto } from '$lib/api/fetch-client';
 import { formatUtcDate } from '$lib/utils/format';
 
-export const describeFreeStorage = (endsAt: string | null) =>
-  endsAt === null ? 'Free forever' : `Free until ${formatUtcDate(endsAt)}`;
+export const storageAllowance = (freeGigabytes?: number | null) =>
+  freeGigabytes === undefined || freeGigabytes === null ? 'Unlimited' : `${freeGigabytes.toLocaleString()} GB`;
+
+export const describeFreeStorage = ({
+  endsAt,
+  freeGigabytes,
+  requiresSubscription,
+  keepMinimum,
+}: NonNullable<UserBillingEntitlementsDto['current']>) => {
+  const terms = keepMinimum
+    ? 'extra at the base price'
+    : requiresSubscription
+      ? 'free with subscription'
+      : 'free without subscription';
+  return `${storageAllowance(freeGigabytes)} ${terms}${endsAt ? ` until ${formatUtcDate(endsAt)}` : ''}`;
+};
 
 export const entitlementStatus = (
-  entitlement: Pick<BillingEntitlementDto, 'endsAt' | 'revokedAt'>,
+  entitlement: Pick<BillingEntitlementDto, 'endsAt' | 'revokedAt' | 'requiresSubscription'>,
+  familyMember = false,
   now = Date.now(),
 ) => {
   if (entitlement.revokedAt) {
@@ -14,5 +29,8 @@ export const entitlementStatus = (
   if (entitlement.endsAt && new Date(entitlement.endsAt).getTime() <= now) {
     return { color: 'secondary', label: 'Ended' } as const;
   }
-  return { color: 'success', label: 'Active' } as const;
+  if (familyMember) {
+    return { color: 'secondary', label: 'On hold' } as const;
+  }
+  return { color: 'success', label: entitlement.requiresSubscription ? 'Available' : 'Active' } as const;
 };

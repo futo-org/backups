@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ExpressionBuilder, Kysely, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
+import { countEntitledUsers } from 'src/repositories/billingEntitlement.repository.js';
 import { BillingInactiveReason, BillingNoticeKind, BillingStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { BillingSubscription } from 'src/types/billing.js';
@@ -140,28 +141,8 @@ export class BillingDashboardRepository {
     return toCount(row.count);
   }
 
-  async countEntitledUsers(now: Date) {
-    const row = await this.db
-      .selectFrom('users')
-      .leftJoin('billingAccountMembers', 'billingAccountMembers.userId', 'users.id')
-      .leftJoin('billingAccounts', 'billingAccounts.id', 'billingAccountMembers.billingAccountId')
-      .innerJoin('users as payers', (join) =>
-        join.onRef('payers.id', '=', sql<string>`coalesce("billingAccounts"."ownerId", "users"."id")`),
-      )
-      .innerJoin('billingEntitlements', (join) =>
-        join.on((eb) =>
-          eb.or([
-            eb('billingEntitlements.userId', '=', eb.ref('payers.id')),
-            eb('billingEntitlements.domain', '=', sql<string>`lower(split_part("payers"."email", '@', 2))`),
-          ]),
-        ),
-      )
-      .select((eb) => eb.fn.count<string>('users.id').distinct().as('count'))
-      .where('billingEntitlements.revokedAt', 'is', null)
-      .where((eb) => eb.or([eb('billingEntitlements.endsAt', 'is', null), eb('billingEntitlements.endsAt', '>', now)]))
-      .executeTakeFirstOrThrow();
-
-    return toCount(row.count);
+  countEntitledUsers(now: Date) {
+    return countEntitledUsers(this.db, now);
   }
 
   async getCurrentPeriodUsage() {

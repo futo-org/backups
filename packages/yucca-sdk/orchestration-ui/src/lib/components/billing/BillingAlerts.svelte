@@ -3,6 +3,7 @@
   import {
     isBillingOpen,
     isPaymentFailing,
+    isStorageCovered,
     type CheckoutState,
   } from "$lib/utils/billing";
   import { formatDate, formatMoney } from "$lib/utils/format";
@@ -19,14 +20,70 @@
 
   const { billing, checkout, isPaymentFixed, paymentAction }: Props = $props();
 
-  const isEntitled = $derived(billing.entitlement !== null);
+  const isEntitled = $derived(isStorageCovered(billing));
 
-  const freeStorage = $derived.by(() => {
-    if (!billing.entitlement) {
+  const allowance = $derived(billing.storageAllowance ?? billing.entitlement);
+  const subscriberGrant = $derived(billing.subscriptionEntitlement);
+  const subscriberTitle = $derived.by(() => {
+    if (
+      !subscriberGrant ||
+      (!subscriberGrant.active && isPaymentFailing(billing))
+    ) {
       return null;
     }
 
-    const { endsAt } = billing.entitlement;
+    const { freeGigabytes, active, keepMinimum } = subscriberGrant;
+    if (keepMinimum) {
+      if (billing.payer) {
+        return freeGigabytes === undefined
+          ? $t`Your family gets unlimited storage at the base price with an active subscription.`
+          : $t`Your family gets an extra ${freeGigabytes} GB at the base price with an active subscription.`;
+      }
+      if (active) {
+        return freeGigabytes === undefined
+          ? $t`Your plan includes unlimited storage at the base price.`
+          : $t`Your plan includes an extra ${freeGigabytes} GB at the base price.`;
+      }
+      return freeGigabytes === undefined
+        ? $t`Subscribe to get unlimited storage at the base price.`
+        : $t`Subscribe to get an extra ${freeGigabytes} GB at the base price.`;
+    }
+
+    if (billing.payer) {
+      return freeGigabytes === undefined
+        ? $t`Your family gets unlimited free storage with an active subscription.`
+        : $t`Your family gets ${freeGigabytes} GB of free storage with an active subscription.`;
+    }
+
+    if (active) {
+      return freeGigabytes === undefined
+        ? $t`Your subscription includes unlimited free storage.`
+        : $t`Your subscription includes ${freeGigabytes} GB of free storage.`;
+    }
+
+    return freeGigabytes === undefined
+      ? $t`Subscribe to get unlimited free storage.`
+      : $t`Subscribe to get ${freeGigabytes} GB of free storage.`;
+  });
+
+  const freeStorage = $derived.by(() => {
+    if (!allowance) {
+      return null;
+    }
+
+    const { endsAt, freeGigabytes } = allowance;
+
+    if (freeGigabytes !== undefined) {
+      if (billing.payer) {
+        return endsAt === null
+          ? $t`Your family shares ${freeGigabytes} GB of free storage.`
+          : $t`Your family shares ${freeGigabytes} GB of free storage until ${formatDate(endsAt)} (UTC).`;
+      }
+
+      return endsAt === null
+        ? $t`You have ${freeGigabytes} GB of free storage.`
+        : $t`You have ${freeGigabytes} GB of free storage until ${formatDate(endsAt)} (UTC).`;
+    }
 
     if (billing.payer) {
       return endsAt === null
@@ -58,8 +115,72 @@
       {/if}
     </Alert>
   {/if}
-  {#if freeStorage}
-    <Alert color="success" title={freeStorage} />
+  {#if subscriberGrant && subscriberTitle}
+    <Alert
+      color={subscriberGrant.overQuota
+        ? "warning"
+        : subscriberGrant.active
+          ? "success"
+          : "info"}
+      title={subscriberTitle}
+    >
+      {#if subscriberGrant.keepMinimum}
+        {#if subscriberGrant.minimumWaivedGigabytes !== undefined}
+          <Text
+            >{subscriberGrant.minimumWaivedUntil
+              ? $t`The base price is waived up to ${subscriberGrant.minimumWaivedGigabytes} GB of storage until ${formatDate(subscriberGrant.minimumWaivedUntil)} (UTC).`
+              : $t`The base price is waived up to ${subscriberGrant.minimumWaivedGigabytes} GB of storage.`}</Text
+          >
+        {:else}
+          <Text
+            >{$t`The monthly base price applies even if you use no storage.`}</Text
+          >
+        {/if}
+        {#if subscriberGrant.overQuota}
+          <Text
+            >{$t`Usage above the plan and extra storage is billed at the standard rate.`}</Text
+          >
+        {/if}
+      {:else if subscriberGrant.overQuota}
+        <Text>{$t`Storage usage exceeds the free allowance.`}</Text>
+      {/if}
+      {#if subscriberGrant.endsAt}
+        <Text
+          >{$t`This allowance ends on ${formatDate(subscriberGrant.endsAt)} (UTC).`}</Text
+        >
+      {/if}
+      {#if allowance?.freeGigabytes !== undefined}
+        <Text
+          >{$t`Without a subscription, the allowance is ${allowance.freeGigabytes} GB.`}</Text
+        >
+      {/if}
+      {#if !subscriberGrant.keepMinimum && subscriberGrant.freeGigabytes !== undefined && !billing.payer}
+        <Text
+          >{$t`Standard minimum charges apply if you exceed the allowance.`}</Text
+        >
+      {/if}
+    </Alert>
+  {:else if freeStorage}
+    <Alert
+      color={allowance?.overQuota ? "warning" : "success"}
+      title={freeStorage}
+    >
+      {#if allowance?.freeGigabytes !== undefined}
+        {#if allowance.overQuota}
+          <Text>{$t`Storage usage exceeds the free allowance.`}</Text>
+        {/if}
+        {#if !billing.payer && !isBillingOpen(billing) && !allowance.overQuota}
+          <Text
+            >{$t`You can back up and restore within this allowance without a subscription or card.`}</Text
+          >
+        {/if}
+        {#if !billing.payer}
+          <Text
+            >{$t`A subscription covers storage above this amount. Standard minimum charges apply to excess usage.`}</Text
+          >
+        {/if}
+      {/if}
+    </Alert>
   {/if}
 
   {#if isPaymentFixed && !isPaymentFailing(billing)}

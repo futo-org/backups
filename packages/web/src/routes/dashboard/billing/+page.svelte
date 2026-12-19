@@ -50,6 +50,7 @@
     FormatStorageMonths,
     isBillingOpen,
     isPaymentFailing,
+    isStorageCovered,
   } from "@futo-org/backups-orchestrator-ui";
   import { handleError } from "$lib/utils/handle-error";
   import { mdiCreditCardOutline, mdiDownload, mdiOpenInNew } from "@mdi/js";
@@ -71,8 +72,16 @@
   const checkout = $derived(
     checkoutState(data.isReturningFromCheckout || paid, billing),
   );
+  const subscriptionAllowance = $derived(
+    billing.subscriptionEntitlement ??
+      billing.storageAllowance ??
+      billing.entitlement,
+  );
   const isOpen = $derived(isBillingOpen(billing));
   const isFailing = $derived(isPaymentFailing(billing));
+  const coveredWithoutSubscription = $derived(
+    !isOpen && isStorageCovered(billing),
+  );
 
   const price = $derived(
     !billing.payer && billing.pricePerTerabyteMonth && billing.currency
@@ -189,7 +198,7 @@
 <Stack gap={6}>
   <Stack gap={2}>
     <Heading tag="h1" size="medium">{$t`Billing`}</Heading>
-    {#if !billing.payer}
+    {#if !billing.payer && !coveredWithoutSubscription}
       <Text color="muted"
         >{$t`You pay each month for the storage you've used, after deduplication and compression. Restores are free.`}</Text
       >
@@ -243,6 +252,12 @@
             minimumMegabyteMonths={billing.minimumMegabyteMonths}
             minimumMegabyteMonthsCharge={billing.minimumMegabyteMonthsCharge}
             billableBytes={billing.billableBytes}
+            keepMinimum={billing.subscriptionEntitlement?.keepMinimum}
+            minimumWaivedGigabytes={billing.subscriptionEntitlement
+              ?.minimumWaivedGigabytes}
+            freeGigabytes={subscriptionAllowance
+              ? (subscriptionAllowance.freeGigabytes ?? Infinity)
+              : 0}
           />
         {/if}
         <Stack gap={6} class="h-full">
@@ -342,7 +357,11 @@
           {:else}
             <Card class="grow">
               <CardHeader>
-                <CardTitle>{$t`Subscribe`}</CardTitle>
+                <CardTitle
+                  >{coveredWithoutSubscription
+                    ? $t`Subscribe (optional)`
+                    : $t`Subscribe`}</CardTitle
+                >
               </CardHeader>
               <CardBody>
                 <BillingSubscribe

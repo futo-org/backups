@@ -260,16 +260,22 @@ describe('Billing metrics (e2e)', () => {
     expect(recorded('billing_customers')).toEqual([{ value: 8, attributes: undefined }]);
   });
 
-  it('counts users covered by free storage in force, by their own or their domain grant', async () => {
+  it('counts users with an allowance in force through their payer, including family members', async () => {
     const own = await payer('own', 0);
     await testUtils.createUser('domain', 'domain@covered.example', 'domain');
     const revoked = await payer('revoked', 0);
     const expired = await payer('expired', 0);
     await payer('uncovered', 0);
+    const subscriber = await payer('subscriber', 0);
+    const pending = await payer('pending', 0);
+    await subscribe(subscriber);
+    await testUtils.joinFamily(await payer('member', 0), subscriber);
     await db
       .insertInto('billingEntitlements')
       .values([
         { userId: own, reason: 'test', createdBy: 'test-admin' },
+        { userId: subscriber, requiresSubscription: true, reason: 'test', createdBy: 'test-admin' },
+        { userId: pending, requiresSubscription: true, reason: 'test', createdBy: 'test-admin' },
         { domain: 'covered.example', reason: 'test', createdBy: 'test-admin' },
         { userId: revoked, reason: 'test', createdBy: 'test-admin', revokedAt: daysFromNow(-1) },
         { userId: expired, reason: 'test', createdBy: 'test-admin', endsAt: daysFromNow(-1) },
@@ -278,7 +284,7 @@ describe('Billing metrics (e2e)', () => {
 
     await app.get(BillingMetricsService).sync();
 
-    expect(recorded('billing_entitled_users')).toEqual([{ value: 2, attributes: undefined }]);
+    expect(recorded('billing_entitled_users')).toEqual([{ value: 4, attributes: undefined }]);
   });
 
   it('sums outstanding statements, those paid in the last 30 days and the rest whose period ended then', async () => {

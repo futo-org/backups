@@ -4,12 +4,11 @@ import { BILLING_DELETION_DAYS, BILLING_GRACE_PERIOD_DAYS, BILLING_RETENTION_DAY
 import { BillingOverviewDto, BillingPaymentFailureDetailsDto } from 'src/dto/admin/billing.dto.js';
 import { env } from 'src/env.js';
 import { BillingDashboardRepository } from 'src/repositories/billingDashboard.repository.js';
-import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
 import { BillingStatus } from 'src/schema/enum.js';
 import { BillingService } from 'src/services/billing.service.js';
 import { isBackupAllowed } from 'src/utils/billing.js';
-import { entitlementAt } from 'src/utils/entitlement.js';
+import { isCovered } from 'src/utils/entitlement.js';
 import { amountForMegabyteMonths, chargedMegabyteMonths } from 'src/utils/usageMath.js';
 
 const BILLING_DASHBOARD_PAGE = 50;
@@ -47,7 +46,6 @@ export class BillingDashboardService {
     private readonly dashboard: BillingDashboardRepository,
     private readonly billing: BillingService,
     private readonly provider: BillingProviderRepository,
-    private readonly entitlements: BillingEntitlementRepository,
   ) {}
 
   async getOverview(now = new Date()): Promise<BillingOverviewDto> {
@@ -270,10 +268,10 @@ export class BillingDashboardService {
     const familyPayers = await this.dashboard.getFamilyPayers(userIds);
     const payerIds = [...new Set(familyPayers.values())];
     const [grants, payerSubscriptions] = await Promise.all([
-      this.entitlements.getGrants([...new Set([...userIds, ...payerIds])]),
+      this.billing.getCurrentEntitlements([...new Set([...userIds, ...payerIds])], now),
       this.dashboard.getLatestSubscriptions(payerIds),
     ]);
-    const isEntitled = (id: string) => entitlementAt(grants.get(id) ?? [], now) !== null;
+    const isEntitled = (id: string) => isCovered(grants.get(id)?.withoutSubscription);
 
     return new Set(
       userIds.filter((userId) => {

@@ -2842,6 +2842,17 @@
           "entitlement": {
             "type": "object",
             "properties": {
+              "freeGigabytes": {
+                "description": "Free decimal GB shared by the family. Omitted for unlimited storage.",
+                "type": "integer",
+                "exclusiveMinimum": true,
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "overQuota": {
+                "description": "Whether current billable storage exceeds the allowance.",
+                "type": "boolean"
+              },
               "endsAt": {
                 "type": "string",
                 "description": "When storage stops being free. Null when it never does.",
@@ -2851,8 +2862,78 @@
             "required": [
               "endsAt"
             ],
-            "description": "Free storage granted to this account, or to the family's owner when someone else pays",
+            "description": "Free storage covering all current usage without a subscription.",
             "nullable": true
+          },
+          "storageAllowance": {
+            "description": "Limited storage available without a subscription, including when over quota.",
+            "type": "object",
+            "properties": {
+              "freeGigabytes": {
+                "description": "Free decimal GB shared by the family. Omitted for unlimited storage.",
+                "type": "integer",
+                "exclusiveMinimum": true,
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "overQuota": {
+                "description": "Whether current billable storage exceeds the allowance.",
+                "type": "boolean"
+              },
+              "endsAt": {
+                "type": "string",
+                "description": "When storage stops being free. Null when it never does.",
+                "nullable": true
+              }
+            },
+            "required": [
+              "endsAt"
+            ]
+          },
+          "subscriptionEntitlement": {
+            "description": "Larger allowance available with a subscription. Replaces the subscription-free allowance.",
+            "type": "object",
+            "properties": {
+              "freeGigabytes": {
+                "description": "Free decimal GB shared by the family. Omitted for unlimited storage.",
+                "type": "integer",
+                "exclusiveMinimum": true,
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "overQuota": {
+                "description": "Whether current billable storage exceeds the allowance.",
+                "type": "boolean"
+              },
+              "endsAt": {
+                "type": "string",
+                "description": "When storage stops being free. Null when it never does.",
+                "nullable": true
+              },
+              "active": {
+                "type": "boolean",
+                "description": "Whether the payer has an active subscription."
+              },
+              "keepMinimum": {
+                "description": "This allowance is additional to the base plan, whose minimum still applies.",
+                "type": "boolean"
+              },
+              "minimumWaivedGigabytes": {
+                "description": "Storage covered by a separate grant that also waives the minimum.",
+                "type": "integer",
+                "exclusiveMinimum": true,
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "minimumWaivedUntil": {
+                "description": "When the separate base price waiver ends.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "endsAt",
+              "active"
+            ]
           }
         },
         "required": [

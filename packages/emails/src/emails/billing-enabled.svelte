@@ -9,6 +9,7 @@
   import TextLink from '../lib/text-link.svelte';
 
   let {
+    exceededGigabytes,
     startsAt,
     started,
     usage,
@@ -16,6 +17,7 @@
     billingUrl,
     backupsUrl,
   }: {
+    exceededGigabytes?: number;
     startsAt: string;
     started: boolean;
     usage: BillingUsage | null;
@@ -34,8 +36,14 @@
       >Action needed: your backups have stopped</Heading
     >
     <Text>
-      Billing for FUTO Backups started on {date} (UTC), and your account has no payment method. We stopped your backups and
-      restores until you subscribe.
+      {#if exceededGigabytes}
+        Your account is using more than its {exceededGigabytes} GB of free storage. Backups and restores have stopped. Subscribe
+        or reduce usage to within your allowance to resume them.
+        <TextLink href={backupsUrl}>Review your backups</TextLink>
+      {:else}
+        Billing for FUTO Backups started on {date} (UTC), and your account has no payment method. We stopped your backups
+        and restores until you subscribe.
+      {/if}
     </Text>
     <BillingAtRisk {usage} {retention} />
   {:else if started}

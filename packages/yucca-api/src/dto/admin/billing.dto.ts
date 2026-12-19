@@ -76,12 +76,20 @@ export class UserBillingReasonDto extends createZodDto(UserBillingReasonSchema) 
 export class UserBillingCancelDto extends createZodDto(UserBillingCancelSchema) {}
 export class UserBillingProviderUrlDto extends createZodDto(UserBillingProviderUrlSchema) {}
 
+const FreeGigabytesSchema = z
+  .int()
+  .positive()
+  .max(Math.floor(Number.MAX_SAFE_INTEGER / 1_000_000_000));
+
 const BillingEntitlementSchema = z
   .object({
     id: z.uuid(),
     userId: z.uuid().nullable(),
     email: z.string().nullable(),
     domain: z.string().nullable(),
+    freeGigabytes: FreeGigabytesSchema.nullable(),
+    requiresSubscription: z.boolean(),
+    keepMinimum: z.boolean(),
     endsAt: isoDatetimeToDate.nullable().describe('Null when it never ends'),
     revokedAt: isoDatetimeToDate.nullable(),
     revokedBy: z.string().nullable(),
@@ -92,14 +100,31 @@ const BillingEntitlementSchema = z
   .meta({ id: 'BillingEntitlementDto' });
 
 const EntitlementFields = {
+  requiresSubscription: z
+    .boolean()
+    .optional()
+    .describe('Only discount storage while the payer is subscribed. Defaults to false.'),
+  keepMinimum: z
+    .boolean()
+    .optional()
+    .describe('Keep the base plan charge and add this storage to the plan. Requires a subscription.'),
   endsAt: isoDatetimeToDate.nullable().describe('When storage stops being free; null keeps it free forever'),
   reason: StaffReasonSchema,
 };
 
-const UserBillingEntitlementCreateSchema = z.object(EntitlementFields).meta({ id: 'UserBillingEntitlementCreateDto' });
+const validMinimum = (grant: { keepMinimum?: boolean; requiresSubscription?: boolean }) =>
+  !grant.keepMinimum || grant.requiresSubscription === true;
+
+const UserBillingEntitlementCreateSchema = z
+  .strictObject({
+    ...EntitlementFields,
+    freeGigabytes: FreeGigabytesSchema.optional().describe('Whole GB of free storage. Omit for unlimited storage.'),
+  })
+  .refine(validMinimum, 'Keeping the base price requires a subscription')
+  .meta({ id: 'UserBillingEntitlementCreateDto' });
 
 const BillingDomainEntitlementCreateSchema = z
-  .object({
+  .strictObject({
     ...EntitlementFields,
     domain: z
       .string()
@@ -108,6 +133,7 @@ const BillingDomainEntitlementCreateSchema = z
       .transform((domain) => domain.replace(/^@/, ''))
       .pipe(z.string().regex(/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, 'Enter a domain')),
   })
+  .refine(validMinimum, 'Keeping the base price requires a subscription')
   .meta({ id: 'BillingDomainEntitlementCreateDto' });
 
 const BillingEntitlementListSchema = z
@@ -116,10 +142,19 @@ const BillingEntitlementListSchema = z
 
 const UserBillingEntitlementsSchema = z
   .object({
+    familyOwnerId: z.uuid().optional().describe("When present, the family owner's grants determine current storage."),
     current: z
-      .object({ endsAt: isoDatetimeToDate.nullable() })
+      .object({
+        endsAt: isoDatetimeToDate.nullable(),
+        freeGigabytes: FreeGigabytesSchema.optional(),
+        overQuota: z.boolean().optional(),
+        requiresSubscription: z.boolean().optional(),
+        keepMinimum: z.boolean().optional(),
+        minimumWaivedGigabytes: FreeGigabytesSchema.optional(),
+        minimumWaivedUntil: isoDatetimeToDate.optional(),
+      })
       .nullable()
-      .describe("The entitlement that makes this user's storage free now, if any"),
+      .describe("This user's largest eligible free storage allowance, if any"),
     entitlements: z.array(BillingEntitlementSchema).describe("This user's own entitlements and their domain's"),
   })
   .meta({ id: 'UserBillingEntitlementsDto' });
@@ -254,7 +289,7 @@ const BillingOverviewSchema = z
     recentDays: z.number().describe('Window of the "recently" figures'),
     subscriptions: BillingSubscriptionCountsSchema,
     customers: z.number(),
-    entitledUsers: z.number().describe('Users whose storage is free now'),
+    entitledUsers: z.number().describe('Users with a storage allowance through their current payer'),
     currencies: z.array(BillingCurrencyTotalsSchema),
     outstanding: listOf(BillingOutstandingStatementSchema),
     paymentFailures: listOf(BillingPaymentFailureSchema),

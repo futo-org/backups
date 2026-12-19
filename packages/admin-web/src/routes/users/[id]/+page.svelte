@@ -156,7 +156,7 @@
       <UserConnectionsSection userId={user.id} />
       <UserFamilySection userId={user.id} />
       <UserBillingSection userId={user.id} />
-      <UserFreeStorageSection userId={user.id} />
+      <UserFreeStorageSection userId={user.id} class="lg:col-span-2" />
       <UserFeaturesSection userId={user.id} class="lg:col-span-2" />
       <UserRepositoriesSection userId={user.id} class="lg:col-span-2" />
       <UserSupportLogsSection userId={user.id} class="lg:col-span-2" />

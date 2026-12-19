@@ -6313,10 +6313,22 @@ namespace FutoBackups.YuccaApi
         public System.DateTimeOffset? CoveredUntil { get; set; } = default!;
 
         /// <summary>
-        /// Free storage granted to this account, or to the family's owner when someone else pays
+        /// Free storage covering all current usage without a subscription.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("entitlement")]
         public Entitlement? Entitlement { get; set; } = default!;
+
+        /// <summary>
+        /// Limited storage available without a subscription, including when over quota.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("storageAllowance")]
+        public StorageAllowance? StorageAllowance { get; set; } = default!;
+
+        /// <summary>
+        /// Larger allowance available with a subscription. Replaces the subscription-free allowance.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("subscriptionEntitlement")]
+        public SubscriptionEntitlement? SubscriptionEntitlement { get; set; } = default!;
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
@@ -8095,10 +8107,112 @@ namespace FutoBackups.YuccaApi
     {
 
         /// <summary>
+        /// Free decimal GB shared by the family. Omitted for unlimited storage.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("freeGigabytes")]
+        public long? FreeGigabytes { get; set; } = default!;
+
+        /// <summary>
+        /// Whether current billable storage exceeds the allowance.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("overQuota")]
+        public bool? OverQuota { get; set; } = default!;
+
+        /// <summary>
         /// When storage stops being free. Null when it never does.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("endsAt")]
         public System.DateTimeOffset? EndsAt { get; set; } = default!;
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class StorageAllowance
+    {
+
+        /// <summary>
+        /// Free decimal GB shared by the family. Omitted for unlimited storage.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("freeGigabytes")]
+        public long? FreeGigabytes { get; set; } = default!;
+
+        /// <summary>
+        /// Whether current billable storage exceeds the allowance.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("overQuota")]
+        public bool? OverQuota { get; set; } = default!;
+
+        /// <summary>
+        /// When storage stops being free. Null when it never does.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("endsAt")]
+        public System.DateTimeOffset? EndsAt { get; set; } = default!;
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.8.0.0 (NJsonSchema v11.6.2.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class SubscriptionEntitlement
+    {
+
+        /// <summary>
+        /// Free decimal GB shared by the family. Omitted for unlimited storage.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("freeGigabytes")]
+        public long? FreeGigabytes { get; set; } = default!;
+
+        /// <summary>
+        /// Whether current billable storage exceeds the allowance.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("overQuota")]
+        public bool? OverQuota { get; set; } = default!;
+
+        /// <summary>
+        /// When storage stops being free. Null when it never does.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("endsAt")]
+        public System.DateTimeOffset? EndsAt { get; set; } = default!;
+
+        /// <summary>
+        /// Whether the payer has an active subscription.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("active")]
+        public bool Active { get; set; } = default!;
+
+        /// <summary>
+        /// This allowance is additional to the base plan, whose minimum still applies.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("keepMinimum")]
+        public bool? KeepMinimum { get; set; } = default!;
+
+        /// <summary>
+        /// Storage covered by a separate grant that also waives the minimum.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("minimumWaivedGigabytes")]
+        public long? MinimumWaivedGigabytes { get; set; } = default!;
+
+        /// <summary>
+        /// When the separate base price waiver ends.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("minimumWaivedUntil")]
+        public System.DateTimeOffset? MinimumWaivedUntil { get; set; } = default!;
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 

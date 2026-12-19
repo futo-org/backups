@@ -144,6 +144,16 @@ const BillingPricingSchema = z
   })
   .meta({ id: 'BillingPricingDto' });
 
+const StorageAllowanceSchema = z.object({
+  freeGigabytes: z
+    .int()
+    .positive()
+    .optional()
+    .describe('Free decimal GB shared by the family. Omitted for unlimited storage.'),
+  overQuota: z.boolean().optional().describe('Whether current billable storage exceeds the allowance.'),
+  endsAt: isoDatetimeToDate.nullable().describe('When storage stops being free. Null when it never does.'),
+});
+
 const BillingSchema = z
   .object({
     enabled: z.boolean().describe('Whether this deployment takes payments'),
@@ -206,12 +216,27 @@ const BillingSchema = z
     coveredUntil: isoDatetimeToDate
       .nullable()
       .describe('When the family this user left today stops paying for their backups'),
-    entitlement: z
-      .object({
-        endsAt: isoDatetimeToDate.nullable().describe('When storage stops being free. Null when it never does.'),
-      })
-      .nullable()
-      .describe("Free storage granted to this account, or to the family's owner when someone else pays"),
+    entitlement: StorageAllowanceSchema.nullable().describe(
+      'Free storage covering all current usage without a subscription.',
+    ),
+    storageAllowance: StorageAllowanceSchema.optional().describe(
+      'Limited storage available without a subscription, including when over quota.',
+    ),
+    subscriptionEntitlement: StorageAllowanceSchema.extend({
+      active: z.boolean().describe('Whether the payer has an active subscription.'),
+      keepMinimum: z
+        .boolean()
+        .optional()
+        .describe('This allowance is additional to the base plan, whose minimum still applies.'),
+      minimumWaivedGigabytes: z
+        .int()
+        .positive()
+        .optional()
+        .describe('Storage covered by a separate grant that also waives the minimum.'),
+      minimumWaivedUntil: isoDatetimeToDate.optional().describe('When the separate base price waiver ends.'),
+    })
+      .optional()
+      .describe('Larger allowance available with a subscription. Replaces the subscription-free allowance.'),
   })
   .meta({ id: 'BillingDto' });
 

@@ -44,8 +44,11 @@ export const estimateMonthlyCost = (billableBytes: number, perTerabyteMonth: str
   return amountForMegabyteMonths(megabyteMonths, unitAmountDecimal);
 };
 
+export const hasActiveSubscription = (subscription?: BillingSubscription) =>
+  isOpen(subscription) && subscription.status === BillingStatus.Active;
+
 export const isBackupAllowed = (subscription?: BillingSubscription) =>
-  !isPaymentFailed(subscription) && (!isBillingRequired() || subscription?.status === BillingStatus.Active);
+  !isPaymentFailed(subscription) && (!isBillingRequired() || hasActiveSubscription(subscription));
 
 export const dueBillingReminder = (startsAt: Date, noticedAt: Date, now: Date) =>
   now < startsAt

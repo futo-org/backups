@@ -19,7 +19,6 @@ import {
 import { DatabaseLock } from 'src/enum.js';
 import { env } from 'src/env.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
-import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
 import { BillingNoticeRepository } from 'src/repositories/billingNotice.repository.js';
 import { BillingProviderRepository, ProviderCurrentPrice } from 'src/repositories/billingProvider.repository.js';
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
@@ -27,9 +26,10 @@ import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { EmailAudienceRepository } from 'src/repositories/emailAudience.repository.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
 import { BillingInactiveReason, BillingNoticeKind, BillingStatus } from 'src/schema/enum.js';
-import { dueBillingReminder, estimateMonthlyCost } from 'src/utils/billing.js';
+import { BillingService } from 'src/services/billing.service.js';
+import { dueBillingReminder, estimateMonthlyCost, hasActiveSubscription } from 'src/utils/billing.js';
 import { formatEmailBytes, formatEmailCard, formatEmailMoney } from 'src/utils/email.js';
-import { entitlementAt } from 'src/utils/entitlement.js';
+import { chargeableBytes, Entitlement, isCovered, waivesMinimum } from 'src/utils/entitlement.js';
 import { formatUtcDay, toUtcDay } from 'src/utils/usageMath.js';
 
 type Recipient = { userId: string; email: string };
@@ -38,7 +38,7 @@ type Notice = { kind: BillingNoticeKind; reference: string; render: () => Promis
 
 type SubscriptionToNotify = Awaited<ReturnType<BillingNoticeRepository['getSubscriptionsToNotify']>>[number];
 
-const PAYER_NOTICES = [BillingNoticeKind.Enabled, BillingNoticeKind.Reminder];
+const PAYER_NOTICES = [BillingNoticeKind.Enabled, BillingNoticeKind.Reminder, BillingNoticeKind.AllowanceExceeded];
 
 const SUBSCRIPTION_NOTICES = [
   BillingNoticeKind.PaymentFailed,
@@ -69,7 +69,7 @@ export class BillingNoticeService {
     private readonly notices: BillingNoticeRepository,
     private readonly audience: EmailAudienceRepository,
     private readonly billingAccounts: BillingAccountRepository,
-    private readonly entitlements: BillingEntitlementRepository,
+    private readonly billing: BillingService,
     private readonly subscriptions: BillingSubscriptionRepository,
     private readonly provider: BillingProviderRepository,
     private readonly suppressions: EmailSuppressionRepository,
@@ -106,20 +106,27 @@ export class BillingNoticeService {
     let price: Promise<ProviderCurrentPrice> | undefined;
     const currentPrice = () => (price ??= this.provider.getCurrentPrice());
 
-    const entitled = await this.getEntitledUserIds(
+    const grants = await this.billing.getCurrentEntitlements(
       users.flatMap(({ userId }) => (userId ? [userId] : [])),
       now,
     );
 
     for (const { userId, email } of users) {
-      if (!userId || familyMembers.has(userId) || entitled.has(userId)) {
+      if (!userId || familyMembers.has(userId)) {
+        continue;
+      }
+
+      const allowances = grants.get(userId);
+      if (isCovered(allowances?.withoutSubscription)) {
         continue;
       }
 
       const notices = sent.filter((notice) => notice.userId === userId);
 
       try {
-        await this.notifyPayer({ userId, email }, notices, startsAt, now, currentPrice);
+        const grant = allowances?.subscriberOnly ?? allowances?.withoutSubscription;
+        const exceeded = allowances?.withoutSubscription?.overQuota ? allowances.withoutSubscription : undefined;
+        await this.notifyPayer({ userId, email }, notices, startsAt, now, currentPrice, grant ?? undefined, exceeded);
       } catch (error) {
         this.logger.error(error, `Failed to send a billing notice to user ${userId}`);
       }
@@ -132,10 +139,12 @@ export class BillingNoticeService {
     startsAt: Date,
     now: Date,
     currentPrice: () => Promise<ProviderCurrentPrice>,
+    grant?: Entitlement,
+    exceeded?: Entitlement,
   ) {
     const enabled = notices.find(({ kind }) => kind === BillingNoticeKind.Enabled);
     const subscription = await this.subscriptions.getLatestSubscriptionByUser(recipient.userId);
-    const subscribed = subscription?.status === BillingStatus.Active;
+    const subscribed = hasActiveSubscription(subscription);
     const common = {
       startsAt: formatUtcDay(startsAt),
       retention: retentionFrom(startsAt > now ? startsAt : now),
@@ -143,13 +152,31 @@ export class BillingNoticeService {
       backupsUrl: webUrl('/dashboard/backups'),
     };
 
+    if (startsAt <= now && exceeded && !subscribed && !subscription?.paymentFailedAt) {
+      const kind = BillingNoticeKind.AllowanceExceeded;
+      const reference = `${exceeded.freeGigabytes}:${exceeded.endsAt?.toISOString() ?? 'permanent'}`;
+      if (notices.some((notice) => notice.kind === kind && notice.reference === reference)) {
+        return;
+      }
+      const usage = await this.getUsage(recipient.userId, currentPrice, grant);
+      if (usage.backups > 0) {
+        await this.send(now, recipient, {
+          kind,
+          reference,
+          render: () =>
+            renderBillingEnabledEmail({ ...common, started: true, usage, exceededGigabytes: exceeded.freeGigabytes }),
+        });
+      }
+      return;
+    }
+
     if (!enabled) {
       if (subscribed) {
         await this.notices.record(recipient.userId, BillingNoticeKind.Enabled, FeatureFlags.billing.key, now);
         return;
       }
 
-      const usage = await this.getUsage(recipient.userId, currentPrice);
+      const usage = await this.getUsage(recipient.userId, currentPrice, grant);
       await this.send(now, recipient, {
         kind: BillingNoticeKind.Enabled,
         reference: FeatureFlags.billing.key,
@@ -169,7 +196,7 @@ export class BillingNoticeService {
       return;
     }
 
-    const usage = await this.getUsage(recipient.userId, currentPrice);
+    const usage = await this.getUsage(recipient.userId, currentPrice, grant);
 
     if (usage.storedBytes === 0) {
       return;
@@ -192,12 +219,17 @@ export class BillingNoticeService {
     const notices = await this.notices.getNotices(SUBSCRIPTION_NOTICES);
     const sent = new Set(notices.map(({ userId, kind, reference }) => noticeKey(userId, kind, reference)));
 
-    const entitled = await this.getEntitledUserIds(
+    const grants = await this.billing.getCurrentEntitlements(
       subscriptions.map(({ userId }) => userId),
       now,
     );
 
-    for (const subscription of subscriptions.filter(({ userId }) => !entitled.has(userId))) {
+    for (const subscription of subscriptions) {
+      const allowances = grants.get(subscription.userId);
+      if (isCovered(allowances?.withoutSubscription)) {
+        continue;
+      }
+
       for (const notice of this.subscriptionNotices(subscription, now)) {
         if (sent.has(noticeKey(subscription.userId, notice.kind, notice.reference))) {
           continue;
@@ -299,12 +331,6 @@ export class BillingNoticeService {
     return notices;
   }
 
-  private async getEntitledUserIds(userIds: string[], now: Date) {
-    const grants = await this.entitlements.getGrants(userIds);
-
-    return new Set([...grants].filter(([, userGrants]) => entitlementAt(userGrants, now) !== null).map(([id]) => id));
-  }
-
   private async getPaymentDetails(providerSubscriptionId: string) {
     let failure;
 
@@ -326,19 +352,23 @@ export class BillingNoticeService {
       : null;
   }
 
-  private async getUsage(ownerId: string, currentPrice: () => Promise<ProviderCurrentPrice>) {
+  private async getUsage(ownerId: string, currentPrice: () => Promise<ProviderCurrentPrice>, grant?: Entitlement) {
     const [storedBytes, billableBytes, backups] = await Promise.all([
       this.billingAccounts.sumStoredBytes(ownerId),
       this.billingAccounts.sumBillableBytes(ownerId),
       this.billingAccounts.countBackups(ownerId),
     ]);
     const { perTerabyteMonth, currency } = await currentPrice();
+    const excess = chargeableBytes(billableBytes, grant);
 
     return {
       storedBytes,
       storedData: formatEmailBytes(storedBytes),
       backups,
-      monthlyCost: formatEmailMoney(estimateMonthlyCost(billableBytes, perTerabyteMonth), currency),
+      monthlyCost: formatEmailMoney(
+        waivesMinimum(billableBytes, grant) ? 0 : estimateMonthlyCost(excess, perTerabyteMonth),
+        currency,
+      ),
     };
   }
 

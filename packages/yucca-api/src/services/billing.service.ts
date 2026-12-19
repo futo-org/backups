@@ -1,7 +1,7 @@
 import { FAMILY_REJOIN_WAIT_DAYS, FeatureFlags } from '@common/server';
 import { LoggerRepository } from '@common/server/otel';
 import { ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { BILLING_GRACE_PERIOD_DAYS, BILLING_RETENTION_DAYS } from 'src/constants.js';
+import { BILLING_GRACE_PERIOD_DAYS, BILLING_RETENTION_DAYS, MB } from 'src/constants.js';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
 import { BillingDto, BillingPricingDto, BillingUsageDto } from 'src/dto/billing.dto.js';
 import { env } from 'src/env.js';
@@ -14,6 +14,7 @@ import { BillingUsageRepository } from 'src/repositories/billingUsage.repository
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { BillingSubscription, CarriedOver, StatementPeriod, UsageRecord } from 'src/types/billing.js';
 import {
+  hasActiveSubscription,
   isBackupAllowed,
   isBillingRequired,
   isChargeDue,
@@ -21,7 +22,7 @@ import {
   isOpen,
   isPaymentFailed,
 } from 'src/utils/billing.js';
-import { entitlementAt } from 'src/utils/entitlement.js';
+import { allowancesAt, chargeableBytes, isCovered, StorageAllowances } from 'src/utils/entitlement.js';
 import {
   addUtcDays,
   amountForMegabyteMonths,
@@ -98,8 +99,11 @@ export class BillingService {
     const payer = payerId === userId ? undefined : await this.users.getById(payerId);
     const activeBackups = payerId === userId ? await this.billingAccounts.countBackups(userId) : 0;
     const billableBytes = payerId === userId ? await this.billingAccounts.sumBillableBytes(userId) : 0;
-    const payerSubscription = payer ? await this.subscriptions.getLatestSubscriptionByUser(payerId) : undefined;
-    const entitlement = await this.getEntitlement(payerId);
+    const payerSubscription = payer ? await this.subscriptions.getLatestSubscriptionByUser(payerId) : subscription;
+    const { withoutSubscription: entitlement, subscriberOnly } = await this.getUserAllowances(
+      payerId,
+      payerId === userId ? billableBytes : undefined,
+    );
     let price: ProviderCurrentPrice | undefined;
 
     if (this.provider.isEnabled()) {
@@ -166,13 +170,18 @@ export class BillingService {
       activeBackups,
       billableBytes,
       payer: payer
-        ? { name: payer.name, backupsAllowed: entitlement !== null || isBackupAllowed(payerSubscription) }
+        ? { name: payer.name, backupsAllowed: isCovered(entitlement) || isBackupAllowed(payerSubscription) }
         : null,
       coveredUntil:
-        payerId === userId && entitlement === null && !isBackupAllowed(subscription)
+        payerId === userId && !isCovered(entitlement) && !isBackupAllowed(subscription)
           ? await this.getFamilyCoverEnd(userId)
           : null,
-      entitlement,
+      // Older apps treat any non-null entitlement as full coverage.
+      entitlement: isCovered(entitlement) ? entitlement : null,
+      storageAllowance: entitlement?.freeGigabytes === undefined ? undefined : entitlement,
+      subscriptionEntitlement: subscriberOnly
+        ? { ...subscriberOnly, active: hasActiveSubscription(payerSubscription) }
+        : undefined,
     };
   }
 
@@ -361,9 +370,50 @@ export class BillingService {
   }
 
   async getEntitlement(userId: string) {
-    const grants = await this.entitlements.getGrants([userId]);
+    const { withoutSubscription, subscriberOnly } = await this.getUserAllowances(userId);
+    if (subscriberOnly) {
+      const subscription = await this.subscriptions.getLatestSubscriptionByUser(userId);
+      if (hasActiveSubscription(subscription)) {
+        return { ...subscriberOnly, requiresSubscription: true };
+      }
+    }
 
-    return entitlementAt(grants.get(userId) ?? [], new Date());
+    return withoutSubscription;
+  }
+
+  private async getUserAllowances(userId: string, billableBytes?: number) {
+    const knownUsage = billableBytes === undefined ? undefined : new Map([[userId, billableBytes]]);
+    const current = await this.getCurrentEntitlements([userId], new Date(), knownUsage);
+
+    return current.get(userId) ?? { withoutSubscription: null, subscriberOnly: null };
+  }
+
+  async getCurrentEntitlements(userIds: string[], now: Date, knownUsage = new Map<string, number>()) {
+    const grants = await this.entitlements.getGrants(userIds);
+    const current = new Map<string, StorageAllowances>();
+    const limited: string[] = [];
+
+    for (const [id, rules] of grants) {
+      const allowances = allowancesAt(rules, now);
+      if (allowances.withoutSubscription || allowances.subscriberOnly) {
+        current.set(id, allowances);
+        if (!knownUsage.has(id) && Object.values(allowances).some((grant) => grant?.freeGigabytes !== undefined)) {
+          limited.push(id);
+        }
+      }
+    }
+
+    const usage = await this.billingAccounts.sumBillableBytesByOwner(limited);
+    for (const [id, allowances] of current) {
+      for (const grant of Object.values(allowances)) {
+        if (grant?.freeGigabytes !== undefined) {
+          const includedBytes = grant.keepMinimum ? env.BILLING_MINIMUM_MEGABYTE_MONTHS * MB : 0;
+          grant.overQuota = chargeableBytes(knownUsage.get(id) ?? usage.get(id) ?? 0, grant) > includedBytes;
+        }
+      }
+    }
+
+    return current;
   }
 
   async getPayerId(userId: string) {
@@ -380,7 +430,12 @@ export class BillingService {
     const payerId = await this.getPayerId(userId);
     const subscription = await this.subscriptions.getLatestSubscriptionByUser(payerId);
 
-    if (isBackupAllowed(subscription) || (await this.getEntitlement(payerId)) !== null) {
+    if (isBackupAllowed(subscription)) {
+      return;
+    }
+
+    const { withoutSubscription: entitlement } = await this.getUserAllowances(payerId);
+    if (isCovered(entitlement)) {
       return;
     }
 
@@ -388,6 +443,14 @@ export class BillingService {
 
     if (coveredUntil) {
       return;
+    }
+
+    if (entitlement?.overQuota && !isPaymentFailed(subscription)) {
+      throw new ForbiddenException(
+        payerId === userId
+          ? 'Your storage exceeds your free allowance. Subscribe on the billing page to resume backups and restores.'
+          : "Your family exceeds its free storage allowance. Ask your family's owner to subscribe to resume backups and restores.",
+      );
     }
 
     if (payerId !== userId) {
@@ -412,9 +475,23 @@ export class BillingService {
     for (const ownerId of ownersLeftToday) {
       const ownerSubscription = await this.subscriptions.getLatestSubscriptionByUser(ownerId);
 
-      if (isBackupAllowed(ownerSubscription) || (await this.getEntitlement(ownerId)) !== null) {
+      if (isBackupAllowed(ownerSubscription)) {
         return startOfUtcDay(addUtcDays(today, 1));
       }
+
+      const { withoutSubscription } = await this.getUserAllowances(ownerId);
+      if (!isCovered(withoutSubscription)) {
+        continue;
+      }
+      if (withoutSubscription?.freeGigabytes !== undefined) {
+        // Leaving removes the member from the current family sum, but not from today's allowance.
+        const usage = await this.billingAccounts.sumBillableBytesByOwner([ownerId, userId]);
+        const total = (usage.get(ownerId) ?? 0) + (usage.get(userId) ?? 0);
+        if (chargeableBytes(total, withoutSubscription) > 0) {
+          continue;
+        }
+      }
+      return startOfUtcDay(addUtcDays(today, 1));
     }
 
     return null;
