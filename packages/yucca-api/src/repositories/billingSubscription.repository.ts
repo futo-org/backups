@@ -221,6 +221,7 @@ export class BillingSubscriptionRepository {
             tax: eb.ref('excluded.tax'),
             total: eb.ref('excluded.total'),
             documentUrl: eb.ref('excluded.documentUrl'),
+            paidAt: eb.ref('excluded.paidAt'),
             syncedAt: eb.ref('excluded.syncedAt'),
           }))
           .where('billingStatements.syncedAt', '<', statement.syncedAt),

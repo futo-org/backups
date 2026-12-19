@@ -850,6 +850,7 @@ describe('Billing (e2e)', () => {
       megabyteMonths: 2_202_010,
       currency: 'usd',
       documentUrl: null,
+      paidAt: null,
     };
 
     const selfManaged = { ...pastDue, route: BillingRoute.SelfManaged, billingCountry: 'US' };
@@ -1123,13 +1124,15 @@ describe('Billing (e2e)', () => {
         megabyteMonths: 0,
         currency: 'usd',
         documentUrl: null,
+        paidAt: null,
       };
 
       provider.invoices.set('in_1', invoice);
       const held = provider.holdNextRead(2);
       const older = deliver({ id: 'evt_created', type: 'invoice.created', invoiceId: 'in_1' }).expect(204).then();
       await held.started;
-      provider.invoices.set('in_1', { ...invoice, status: 'paid', megabyteMonths: 123, total: 77 });
+      const paidAt = new Date(Date.now() - DAY);
+      provider.invoices.set('in_1', { ...invoice, status: 'paid', megabyteMonths: 123, total: 77, paidAt });
 
       let newerSettled = false;
       const newer = deliver({ id: 'evt_paid', type: 'invoice.paid', invoiceId: 'in_1' })
@@ -1144,6 +1147,7 @@ describe('Billing (e2e)', () => {
       expect(await getBilling()).toEqual(
         expect.objectContaining({ statements: [expect.objectContaining({ status: 'paid', total: 77 })] }),
       );
+      expect(await db.selectFrom('billingStatements').select('paidAt').execute()).toEqual([{ paidAt }]);
     });
 
     it('records every invoice when more arrive at once than the database has lock connections', async () => {
@@ -1163,6 +1167,7 @@ describe('Billing (e2e)', () => {
           megabyteMonths: 0,
           currency: 'usd',
           documentUrl: null,
+          paidAt: null,
         });
       }
 
@@ -1188,6 +1193,7 @@ describe('Billing (e2e)', () => {
         megabyteMonths: 123,
         currency: 'usd',
         documentUrl: 'https://invoices.example/in_1.pdf',
+        paidAt: null,
       });
 
       await deliver({ id: 'evt_paid', type: 'invoice.paid', subscriptionId: 'sub_1', invoiceId: 'in_1' }).expect(204);
@@ -1219,6 +1225,7 @@ describe('Billing (e2e)', () => {
         megabyteMonths: 0,
         currency: 'usd',
         documentUrl: null,
+        paidAt: null,
       });
 
       await deliver({ id: 'evt_once', type: 'invoice.paid', invoiceId: 'in_once' }).expect(204);
@@ -1834,6 +1841,7 @@ describe('Billing (e2e)', () => {
           megabyteMonths: 0,
           currency: 'usd',
           documentUrl: null,
+          paidAt: null,
         });
 
         await deliver({
@@ -1912,6 +1920,7 @@ describe('Billing (e2e)', () => {
           megabyteMonths: 0,
           currency: 'usd',
           documentUrl: null,
+          paidAt: null,
         });
 
         await deliver({
@@ -1952,6 +1961,7 @@ describe('Billing (e2e)', () => {
           megabyteMonths: 66,
           currency: 'usd',
           documentUrl: null,
+          paidAt: null,
         });
 
         await deliver({
@@ -1992,6 +2002,7 @@ describe('Billing (e2e)', () => {
           megabyteMonths: 0,
           currency: 'usd',
           documentUrl: null,
+          paidAt: null,
         });
 
         await deliver({
@@ -2036,6 +2047,7 @@ describe('Billing (e2e)', () => {
             megabyteMonths: 0,
             currency: 'usd',
             documentUrl: null,
+            paidAt: null,
           });
           await deliver({ id: `evt_${invoiceId}`, type: 'invoice.paid', subscriptionId: 'sub_1', invoiceId }).expect(
             204,
@@ -2088,6 +2100,7 @@ describe('Billing (e2e)', () => {
             megabyteMonths: 0,
             currency: 'usd',
             documentUrl: null,
+            paidAt: null,
           });
           await deliver({ id: `evt_${invoiceId}`, type: 'invoice.created', subscriptionId: 'sub_1', invoiceId }).expect(
             204,
@@ -2213,6 +2226,7 @@ describe('Billing (e2e)', () => {
             megabyteMonths: 0,
             currency: 'usd',
             documentUrl: null,
+            paidAt: null,
           });
           await deliver({ id: `evt_${invoiceId}`, type: 'invoice.paid', subscriptionId: 'sub_1', invoiceId }).expect(
             204,
@@ -2354,6 +2368,7 @@ describe('Billing (e2e)', () => {
         megabyteMonths: 2,
         currency: 'usd',
         documentUrl: null,
+        paidAt: null,
       };
 
       provider.invoices.set('in_1', invoice);
@@ -2777,6 +2792,7 @@ describe('Billing (e2e)', () => {
         megabyteMonths: 0,
         currency: 'usd',
         documentUrl: null,
+        paidAt: null,
       });
 
       await deliver({ id: 'evt_created', type: 'invoice.created', subscriptionId: 'sub_1', invoiceId: 'in_1' }).expect(
@@ -2977,6 +2993,7 @@ describe('Billing (e2e)', () => {
           megabyteMonths: 66,
           currency: 'usd',
           documentUrl: null,
+          paidAt: null,
         });
 
         await deliver({ id: `evt_${id}`, type: 'invoice.paid', subscriptionId: 'sub_1', invoiceId: id }).expect(204);

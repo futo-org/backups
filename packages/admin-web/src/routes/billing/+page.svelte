@@ -77,7 +77,7 @@
     void refresh();
   });
 
-  const usage = (megabyteMonths: number) => `${formatBytes(megabyteMonths * 1024 ** 2)}-months`;
+  const usage = (megabyteMonths: number) => `${formatBytes(megabyteMonths * 1_000_000)}-months`;
 </script>
 
 {#snippet kpi(label: string, value: number, detail: string, href?: string)}
@@ -426,7 +426,7 @@
           <TableHeading>Stopped</TableHeading>
           <TableHeading>Retention</TableHeading>
           <TableHeading>Deleted by</TableHeading>
-          <TableHeading>Last email</TableHeading>
+          <TableHeading>Last notice</TableHeading>
         </TableHeader>
         <TableBody>
           {#each overview.retention.items as row (row.subscriptionId)}
@@ -455,11 +455,11 @@
     </DashboardList>
 
     <DashboardList
-      title="Billing emails"
-      description="Notices the worker sent, most recent first."
+      title="Billing notices"
+      description="Notices the worker recorded, most recent first."
       total={overview.notices.recent.total}
       shown={overview.notices.recent.items.length}
-      empty="No billing emails sent yet."
+      empty="No billing notices recorded yet."
     >
       {#snippet summary()}
         {#if notices.counts.length > 0}
@@ -475,8 +475,8 @@
       <Table striped spacing="small">
         <TableHeader>
           <TableHeading>Customer</TableHeading>
-          <TableHeading>Email</TableHeading>
-          <TableHeading>Sent</TableHeading>
+          <TableHeading>Notice</TableHeading>
+          <TableHeading>Recorded</TableHeading>
         </TableHeader>
         <TableBody>
           {#each overview.notices.recent.items as notice (notice.id)}

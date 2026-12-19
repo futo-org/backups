@@ -4,16 +4,18 @@ import { BILLING_DELETION_DAYS, BILLING_GRACE_PERIOD_DAYS, BILLING_RETENTION_DAY
 import { BillingOverviewDto, BillingPaymentFailureDetailsDto } from 'src/dto/admin/billing.dto.js';
 import { env } from 'src/env.js';
 import { BillingDashboardRepository } from 'src/repositories/billingDashboard.repository.js';
+import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
 import { BillingStatus } from 'src/schema/enum.js';
 import { BillingService } from 'src/services/billing.service.js';
+import { entitlementAt } from 'src/utils/entitlement.js';
 import { amountForMegabyteMonths, chargedMegabyteMonths } from 'src/utils/usageMath.js';
 
 const BILLING_DASHBOARD_PAGE = 50;
 const BILLING_DASHBOARD_RECENT_DAYS = 30;
 const BILLING_DASHBOARD_RENEWAL_DAYS = 7;
 const BILLING_DASHBOARD_STALE_USAGE_DAYS = 2;
-const BILLING_DASHBOARD_CARRY_CANDIDATES = 100;
+const BILLING_DASHBOARD_CARRY_BATCH = 100;
 const BILLING_DASHBOARD_PROVIDER_LOOKUPS = 20;
 
 const daysAfter = (at: Date, days: number) => new Date(at.getTime() + days * MS_PER_DAY);
@@ -44,6 +46,7 @@ export class BillingDashboardService {
     private readonly dashboard: BillingDashboardRepository,
     private readonly billing: BillingService,
     private readonly provider: BillingProviderRepository,
+    private readonly entitlements: BillingEntitlementRepository,
   ) {}
 
   async getOverview(now = new Date()): Promise<BillingOverviewDto> {
@@ -190,14 +193,33 @@ export class BillingDashboardService {
   }
 
   private async getCarriedOver(): Promise<BillingOverviewDto['carriedOver']> {
-    const candidates = await this.dashboard.getCarryCandidates(BILLING_DASHBOARD_CARRY_CANDIDATES);
+    const items: BillingOverviewDto['carriedOver']['items'] = [];
+    let total = 0;
+
+    for (let offset = 0; ; offset += BILLING_DASHBOARD_CARRY_BATCH) {
+      const candidates = await this.dashboard.getCarryCandidates(BILLING_DASHBOARD_CARRY_BATCH, offset);
+      const carrying = await this.getCarryingBalances(candidates);
+
+      total += carrying.length;
+      items.push(...carrying.slice(0, BILLING_DASHBOARD_PAGE - items.length));
+
+      if (candidates.length < BILLING_DASHBOARD_CARRY_BATCH) {
+        return { total, items };
+      }
+    }
+  }
+
+  private async getCarryingBalances(
+    candidates: Awaited<ReturnType<BillingDashboardRepository['getCarryCandidates']>>,
+  ): Promise<BillingOverviewDto['carriedOver']['items']> {
     const balances = await Promise.all(
       candidates.map(async (row) => ({
         row,
         carried: await this.billing.getCarriedOver(row.subscriptionId, row.currentPeriodStart),
       })),
     );
-    const items = balances
+
+    return balances
       .filter(({ carried }) => carried.periods > 0)
       .map(({ row, carried }) => ({
         ...toSubscriptionRef(row),
@@ -208,13 +230,16 @@ export class BillingDashboardService {
           : 0,
         currentPeriodEnd: row.currentPeriodEnd,
       }));
-
-    return { total: items.length, items: items.slice(0, BILLING_DASHBOARD_PAGE) };
   }
 
   private async getRetention(now: Date): Promise<BillingOverviewDto['retention']> {
     const stopped = await this.dashboard.getStoppedSubscriptions(daysAfter(now, -BILLING_DELETION_DAYS));
+    const entitled = await this.getEntitledUserIds(
+      stopped.flatMap(({ userId }) => (userId ? [userId] : [])),
+      now,
+    );
     const retained = stopped
+      .filter(({ userId }) => !userId || !entitled.has(userId))
       .flatMap((row) => {
         const stoppedAt = this.stoppedAt(row);
 
@@ -238,6 +263,12 @@ export class BillingDashboardService {
       total: retained.length,
       items: page.map((item) => ({ ...item, lastNotice: (item.userId && notices.get(item.userId)) || null })),
     };
+  }
+
+  private async getEntitledUserIds(userIds: string[], now: Date) {
+    const grants = await this.entitlements.getGrants(userIds);
+
+    return new Set([...grants].filter(([, userGrants]) => entitlementAt(userGrants, now) !== null).map(([id]) => id));
   }
 
   private stoppedAt(row: { endedAt: Date | null; inactiveSince: Date | null; paymentFailedAt: Date | null }) {

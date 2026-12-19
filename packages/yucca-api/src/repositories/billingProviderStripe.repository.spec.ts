@@ -428,6 +428,7 @@ describe(BillingProviderStripeRepository.name, () => {
       total: 63,
       currency: 'usd',
       invoice_pdf: null,
+      status_transitions: { paid_at: 1_792_100_000 },
       lines: {
         data: [
           {
@@ -448,6 +449,7 @@ describe(BillingProviderStripeRepository.name, () => {
       periodStart: new Date(1_789_000_000_000),
       periodEnd: new Date(1_792_000_000_000),
       megabyteMonths: 1_015_838,
+      paidAt: new Date(1_792_100_000_000),
     });
   });
 

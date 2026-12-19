@@ -41,6 +41,7 @@ describe(BillingDashboardService.name, () => {
     isEnabled: jest.Mock<() => boolean>;
     getPaymentFailure: jest.Mock<(id: string) => Promise<unknown>>;
   };
+  let entitlements: { getGrants: jest.Mock<(userIds: string[]) => Promise<Map<string, unknown[]>>> };
   let sut: BillingDashboardService;
   const original = { ...env };
 
@@ -78,7 +79,12 @@ describe(BillingDashboardService.name, () => {
       isEnabled: jest.fn<() => boolean>().mockReturnValue(true),
       getPaymentFailure: jest.fn<(id: string) => Promise<unknown>>(),
     };
-    sut = new BillingDashboardService(dashboard as never, billing as never, provider as never);
+    entitlements = {
+      getGrants: jest
+        .fn<(userIds: string[]) => Promise<Map<string, unknown[]>>>()
+        .mockImplementation((userIds) => Promise.resolve(new Map(userIds.map((id) => [id, []])))),
+    };
+    sut = new BillingDashboardService(dashboard as never, billing as never, provider as never, entitlements as never);
     Object.assign(env, { BILLING_MINIMUM_MEGABYTE_MONTHS: 100, BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE: null });
   });
 
@@ -195,6 +201,58 @@ describe(BillingDashboardService.name, () => {
           }),
         ],
       });
+    });
+
+    it('scans every candidate batch, counting all balances but returning only the first page', async () => {
+      const candidates = Array.from({ length: 230 }, (_, index) => subscriptionRow({ subscriptionId: `sub-${index}` }));
+      dashboard.getCarryCandidates.mockImplementation((limit: never, offset: never) =>
+        Promise.resolve(candidates.slice(offset, (offset as number) + (limit as number))),
+      );
+      billing.getCarriedOver.mockImplementation((id: never) =>
+        Promise.resolve(
+          Number((id as string).slice(4)) % 3 === 2
+            ? { megabyteMonths: 120, chargedMegabyteMonths: 150, periods: 1, unitAmountDecimal: '0.2' }
+            : { megabyteMonths: 0, chargedMegabyteMonths: 0, periods: 0 },
+        ),
+      );
+
+      const { carriedOver } = await sut.getOverview(now);
+
+      expect(dashboard.getCarryCandidates.mock.calls).toEqual([
+        [100, 0],
+        [100, 100],
+        [100, 200],
+      ]);
+      expect(billing.getCarriedOver).toHaveBeenCalledTimes(230);
+      expect(carriedOver.total).toBe(76);
+      expect(carriedOver.items).toHaveLength(50);
+      expect(carriedOver.items[0].subscriptionId).toBe('sub-2');
+      expect(carriedOver.items.at(-1)?.subscriptionId).toBe('sub-149');
+    });
+
+    it('leaves accounts whose free storage still covers them out of retention', async () => {
+      env.BILLING_STARTS_AT = new Date('2026-09-15T00:00:00Z');
+      dashboard.getStoppedSubscriptions.mockResolvedValue([
+        subscriptionRow({ status: BillingStatus.Inactive, endedAt: new Date('2026-12-01T00:00:00Z') }),
+        subscriptionRow({
+          subscriptionId: 'uncovered',
+          userId: 'uncovered-user',
+          status: BillingStatus.Inactive,
+          endedAt: new Date('2026-12-01T00:00:00Z'),
+        }),
+      ]);
+      entitlements.getGrants.mockResolvedValue(
+        new Map([
+          ['00000000-0000-0000-0000-00000000000u', [{ endsAt: null, revokedAt: null, createdAt: new Date(0) }]],
+          ['uncovered-user', [{ endsAt: new Date('2026-12-01T00:00:00Z'), revokedAt: null, createdAt: new Date(0) }]],
+        ]),
+      );
+
+      const { retention } = await sut.getOverview(now);
+
+      expect(entitlements.getGrants).toHaveBeenCalledWith(['00000000-0000-0000-0000-00000000000u', 'uncovered-user']);
+      expect(retention.total).toBe(1);
+      expect(retention.items.map((item) => item.subscriptionId)).toEqual(['uncovered']);
     });
 
     it('dates retention from the pause or the end of access, dropping data already past deletion', async () => {

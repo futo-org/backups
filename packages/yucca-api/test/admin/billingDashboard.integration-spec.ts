@@ -2,6 +2,7 @@ import { MetricService } from '@common/server/otel';
 import { jest } from '@jest/globals';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { env } from 'src/env.js';
 import { AdminOidcRepository } from 'src/repositories/adminOidc.repository.js';
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
 import { BillingInactiveReason, BillingNoticeKind, BillingProviderName, BillingStatus } from 'src/schema/enum.js';
@@ -111,6 +112,7 @@ describe('BillingController dashboard (e2e)', () => {
         total: 1000,
         periodStart: daysFromNow(-40),
         periodEnd: daysFromNow(-10),
+        paidAt: daysFromNow(-9),
       });
 
       const carol = await subscribe('carol@example.test');
@@ -204,6 +206,120 @@ describe('BillingController dashboard (e2e)', () => {
       expect(body.notices.recent.items[0]).toMatchObject({
         userId: carol.user.id,
         kind: BillingNoticeKind.PaymentPaused,
+      });
+    });
+
+    it('estimates only the usage inside the current period, even after its end has passed', async () => {
+      const { subscription } = await subscribe('henry@example.test');
+      await testUtils.updateSubscription(subscription.id, {
+        currentPeriodStart: utcDay(-20),
+        currentPeriodEnd: utcDay(-5),
+      });
+      await testUtils.createUsageRecord(subscription.id, { day: utcDay(-21), megabyteMonths: 700_000 });
+      await testUtils.createUsageRecord(subscription.id, { day: utcDay(-10), megabyteMonths: 100_000 });
+      await testUtils.createUsageRecord(subscription.id, { day: utcDay(-6), megabyteMonths: 100_000 });
+      await testUtils.createUsageRecord(subscription.id, { day: utcDay(-5), megabyteMonths: 300_000 });
+      await testUtils.createUsageRecord(subscription.id, { day: utcDay(-2), megabyteMonths: 300_000 });
+
+      const { body } = await get('overview').expect(200);
+
+      expect(body.currencies).toEqual([
+        { currency: 'usd', currentPeriodEstimate: 100_000, outstanding: 0, outstandingCount: 0, paidRecently: 0 },
+      ]);
+    });
+
+    it('counts statements by when they were paid, not when their period ended', async () => {
+      const { subscription } = await subscribe('iris@example.test');
+      await testUtils.createStatement(subscription.id, 'in_old_paid_recently', 'paid', {
+        total: 700,
+        periodStart: daysFromNow(-130),
+        periodEnd: daysFromNow(-100),
+        paidAt: daysFromNow(-2),
+      });
+      await testUtils.createStatement(subscription.id, 'in_recent_paid_long_ago', 'paid', {
+        total: 50,
+        periodStart: daysFromNow(-35),
+        periodEnd: daysFromNow(-5),
+        paidAt: daysFromNow(-45),
+      });
+      await testUtils.createStatement(subscription.id, 'in_unknown_payment', 'paid', {
+        total: 9,
+        periodStart: daysFromNow(-30),
+        periodEnd: daysFromNow(-1),
+      });
+
+      const { body } = await get('overview').expect(200);
+
+      expect(body.currencies).toEqual([
+        { currency: 'usd', currentPeriodEstimate: 0, outstanding: 0, outstandingCount: 0, paidRecently: 700 },
+      ]);
+    });
+
+    it('keeps accounts still covered by free storage out of retention after their subscription ends', async () => {
+      const originalStartsAt = env.BILLING_STARTS_AT;
+      env.BILLING_STARTS_AT = daysFromNow(-60);
+
+      try {
+        const endedAt = daysFromNow(-10);
+        const permanent = await subscribe('permanent@example.test');
+        const domain = await subscribe('someone@covered.test');
+        const lapsed = await subscribe('lapsed@example.test');
+        const uncovered = await subscribe('uncovered@example.test');
+
+        for (const { subscription } of [permanent, domain, lapsed, uncovered]) {
+          await testUtils.updateSubscription(subscription.id, { status: BillingStatus.Inactive, endedAt });
+        }
+
+        await testUtils.createEntitlement({ userId: permanent.user.id });
+        await testUtils.createEntitlement({ domain: 'covered.test' });
+        await testUtils.createEntitlement({ userId: lapsed.user.id, endsAt: daysFromNow(-1) });
+
+        const { body } = await get('overview').expect(200);
+
+        expect(body.retention.total).toBe(2);
+        expect(body.retention.items.map((item: { userId: string }) => item.userId).toSorted()).toEqual(
+          [lapsed.user.id, uncovered.user.id].toSorted(),
+        );
+      } finally {
+        env.BILLING_STARTS_AT = originalStartsAt;
+      }
+    });
+
+    it('finds a carried balance beyond the first batch of candidates', async () => {
+      const settledStart = utcDay(-35);
+      const settledEnd = utcDay(-5);
+
+      for (let index = 0; index < 105; index++) {
+        const { subscription } = await subscribe(`settled-${index}@example.test`);
+        await testUtils.updateSubscription(subscription.id, {
+          currentPeriodStart: settledEnd,
+          currentPeriodEnd: utcDay(10),
+        });
+        await testUtils.createStatement(subscription.id, `in_settled_${index}`, 'paid', {
+          total: 0,
+          periodStart: settledStart,
+          periodEnd: settledEnd,
+        });
+      }
+
+      const { user, subscription } = await subscribe('carrying@example.test');
+      await testUtils.updateSubscription(subscription.id, {
+        startedAt: settledStart,
+        currentPeriodStart: settledEnd,
+        currentPeriodEnd: utcDay(25),
+      });
+      await testUtils.createStatement(subscription.id, 'in_carrying', 'paid', {
+        total: 0,
+        periodStart: settledStart,
+        periodEnd: settledEnd,
+      });
+      await testUtils.createUsageRecord(subscription.id, { day: utcDay(-20), megabyteMonths: 10 });
+
+      const { body } = await get('overview').expect(200);
+
+      expect(body.carriedOver).toEqual({
+        total: 1,
+        items: [expect.objectContaining({ userId: user.id, periods: 1 })],
       });
     });
 

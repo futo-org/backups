@@ -194,6 +194,7 @@ export class BillingSubscriptionService {
         total: invoice.total,
         currency: invoice.currency,
         documentUrl: invoice.documentUrl,
+        paidAt: invoice.paidAt,
         syncedAt: new Date(),
       });
 

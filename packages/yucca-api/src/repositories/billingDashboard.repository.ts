@@ -168,6 +168,9 @@ export class BillingDashboardRepository {
       .where(
         sql<boolean>`"billingUsageRecords"."day" + interval '12 hours' >= "billingSubscriptions"."currentPeriodStart"`,
       )
+      .where(
+        sql<boolean>`"billingUsageRecords"."day" + interval '12 hours' < "billingSubscriptions"."currentPeriodEnd"`,
+      )
       .groupBy(['billingSubscriptions.id', 'billingSubscriptions.currency'])
       .execute();
 
@@ -188,7 +191,7 @@ export class BillingDashboardRepository {
         'currency',
         eb.fn.sum<string>('total').filterWhere('status', 'in', OUTSTANDING_STATUSES).as('outstanding'),
         eb.fn.countAll<string>().filterWhere('status', 'in', OUTSTANDING_STATUSES).as('outstandingCount'),
-        eb.fn.sum<string>('total').filterWhere('status', '=', 'paid').filterWhere('periodEnd', '>=', since).as('paid'),
+        eb.fn.sum<string>('total').filterWhere('status', '=', 'paid').filterWhere('paidAt', '>=', since).as('paid'),
       ])
       .groupBy('currency')
       .execute();
@@ -296,7 +299,7 @@ export class BillingDashboardRepository {
     );
   }
 
-  async getCarryCandidates(limit: number) {
+  async getCarryCandidates(limit: number, offset: number) {
     return this.subscriptions()
       .where('billingSubscriptions.endedAt', 'is', null)
       .where('billingSubscriptions.status', '!=', BillingStatus.New)
@@ -314,7 +317,9 @@ export class BillingDashboardRepository {
         ),
       )
       .orderBy('billingSubscriptions.currentPeriodEnd')
+      .orderBy('billingSubscriptions.id')
       .limit(limit)
+      .offset(offset)
       .execute();
   }
 

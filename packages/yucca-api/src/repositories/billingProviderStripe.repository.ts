@@ -598,6 +598,7 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
       total: invoice.total,
       currency: invoice.currency,
       documentUrl: invoice.invoice_pdf ?? null,
+      paidAt: invoice.status_transitions.paid_at ? fromUnix(invoice.status_transitions.paid_at) : null,
     };
   }
 }
