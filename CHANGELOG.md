@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.43.0](https://github.com/futo-org/backups/compare/v1.42.1...v1.43.0) (2026-12-19)
+
+
+### Features
+
+* **admin-web:** billing dashboard ([#679](https://github.com/futo-org/backups/issues/679)) ([1c53731](https://github.com/futo-org/backups/commit/1c53731c203e72319edcb6a9cdecb3bb644dfc13))
+* **api:** export billing gauges from the metrics worker ([#680](https://github.com/futo-org/backups/issues/680)) ([69dc429](https://github.com/futo-org/backups/commit/69dc429a31bda1b30efdabbbd08efa88075df510))
+
+
+### Bug Fixes
+
+* **api:** count paid billing statements by payment time in gauges ([#681](https://github.com/futo-org/backups/issues/681)) ([5d48bc6](https://github.com/futo-org/backups/commit/5d48bc6647c3e52c5a3e22f596965ab47b9c24a1))
+* **billing:** charge a carried balance after three billing periods even when under the minimum charge ([#677](https://github.com/futo-org/backups/issues/677)) ([beed2a3](https://github.com/futo-org/backups/commit/beed2a3ddcb9d5c5903cb9f94a763901caa56faa))
+* **orchestration-api:** handle every fire-and-forget promise and forbid void-discarding them ([#683](https://github.com/futo-org/backups/issues/683)) ([8163bd8](https://github.com/futo-org/backups/commit/8163bd8739c0eef79c94b1fa36f8ca24a3094607))
+* **orchestration-api:** log failed job dispatch instead of crashing the process ([#682](https://github.com/futo-org/backups/issues/682)) ([1bcdd42](https://github.com/futo-org/backups/commit/1bcdd4252f7ab2a3c3b8fe0d07ebd57e229d27b9))
+* **orchestration-ui:** say a scheduled backup "starts between" its window ([#613](https://github.com/futo-org/backups/issues/613)) ([4e6da85](https://github.com/futo-org/backups/commit/4e6da85bae5114e09b3e990a333c2e4898ea7649))
+* **web:** show the real last backup time in the delete confirmation ([#617](https://github.com/futo-org/backups/issues/617)) ([fef3d0f](https://github.com/futo-org/backups/commit/fef3d0feba032b643a5ee8e9cd1cde78e866845b))
+
 ## [1.42.1](https://github.com/futo-org/backups/compare/v1.42.0...v1.42.1) (2026-12-19)
 
 
