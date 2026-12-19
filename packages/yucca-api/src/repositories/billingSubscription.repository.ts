@@ -174,6 +174,19 @@ export class BillingSubscriptionRepository {
       .execute();
   }
 
+  getPaidStatementsMissingPaidAt(provider: BillingProviderName, limit: number) {
+    return this.db
+      .selectFrom('billingStatements')
+      .select('providerInvoiceId')
+      .where('provider', '=', provider)
+      .where('status', '=', 'paid')
+      .where('paidAt', 'is', null)
+      .orderBy('syncedAt')
+      .orderBy('id')
+      .limit(limit)
+      .execute();
+  }
+
   getCustomerStatement(billingCustomerId: string, providerInvoiceId: string) {
     return this.db
       .selectFrom('billingStatements')

@@ -7,6 +7,7 @@ import { Kysely, sql } from 'kysely';
 import { MB, MB_PER_TB } from 'src/constants.js';
 import { DatabaseLock } from 'src/enum.js';
 import { env } from 'src/env.js';
+import { BillingDashboardRepository } from 'src/repositories/billingDashboard.repository.js';
 import { BillingProviderRepository, ProviderSubscription } from 'src/repositories/billingProvider.repository.js';
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import {
@@ -42,6 +43,21 @@ const unpaid = {
 };
 
 const pastDue = { status: BillingStatus.Active, inactiveReason: null, paymentFailing: true };
+
+const paidInvoice = (providerInvoiceId: string, paidAt: Date | null) => ({
+  providerInvoiceId,
+  providerSubscriptionId: 'sub_1',
+  status: 'paid',
+  periodStart: new Date(Date.now() - 40 * DAY),
+  periodEnd: new Date(Date.now() - 10 * DAY),
+  subtotal: 50,
+  tax: 0,
+  total: 50,
+  megabyteMonths: 10,
+  currency: 'usd',
+  documentUrl: null,
+  paidAt,
+});
 
 describe('Billing (e2e)', () => {
   let app: INestApplication<App>;
@@ -230,6 +246,9 @@ describe('Billing (e2e)', () => {
 
     return provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths);
   };
+
+  const getPaidAt = async () =>
+    db.selectFrom('billingStatements').select(['providerInvoiceId', 'paidAt']).orderBy('providerInvoiceId').execute();
 
   const getUsageRecords = async () => {
     const records = await db.selectFrom('billingUsageRecords').selectAll().orderBy('day').execute();
@@ -1493,6 +1512,66 @@ describe('Billing (e2e)', () => {
         expect(await getBilling()).toMatchObject({ status: BillingStatus.Active });
       } finally {
         error.mockRestore();
+      }
+    });
+  });
+
+  describe('payment time backfill', () => {
+    it('fills in the provider payment time of statements paid before it was recorded', async () => {
+      await subscribe();
+      provider.invoices.set('in_1', paidInvoice('in_1', null));
+      await subscriptions.syncStatement('in_1');
+      const paidAt = new Date(Date.now() - 2 * DAY);
+      provider.invoices.set('in_1', paidInvoice('in_1', paidAt));
+      const since = new Date(Date.now() - 30 * DAY);
+      const totals = new BillingDashboardRepository(db);
+
+      expect(await totals.getStatementTotals(since)).toEqual([expect.objectContaining({ currency: 'usd', paid: 0 })]);
+
+      await usage.runJobs(new Date());
+
+      expect(await getPaidAt()).toEqual([{ providerInvoiceId: 'in_1', paidAt }]);
+      expect(await totals.getStatementTotals(since)).toEqual([expect.objectContaining({ currency: 'usd', paid: 50 })]);
+    });
+
+    it('leaves statements that already have a payment time alone', async () => {
+      await subscribe();
+      const paidAt = new Date(Date.now() - 2 * DAY);
+      provider.invoices.set('in_1', paidInvoice('in_1', paidAt));
+      await subscriptions.syncStatement('in_1');
+      const getInvoice = jest.spyOn(provider, 'getInvoice');
+
+      try {
+        await usage.runJobs(new Date());
+
+        expect(getInvoice).not.toHaveBeenCalled();
+        expect(await getPaidAt()).toEqual([{ providerInvoiceId: 'in_1', paidAt }]);
+      } finally {
+        getInvoice.mockRestore();
+      }
+    });
+
+    it('backfills the remaining statements when one cannot be read from the provider', async () => {
+      await subscribe();
+      provider.invoices.set('in_1', paidInvoice('in_1', null));
+      provider.invoices.set('in_2', paidInvoice('in_2', null));
+      await subscriptions.syncStatement('in_1');
+      await subscriptions.syncStatement('in_2');
+      const paidAt = new Date(Date.now() - 2 * DAY);
+      provider.invoices.delete('in_1');
+      provider.invoices.set('in_2', paidInvoice('in_2', paidAt));
+      const warn = jest.spyOn(app.get(LoggerRepository), 'warn');
+
+      try {
+        await usage.runJobs(new Date());
+
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('payment time of statement in_1'));
+        expect(await getPaidAt()).toEqual([
+          { providerInvoiceId: 'in_1', paidAt: null },
+          { providerInvoiceId: 'in_2', paidAt },
+        ]);
+      } finally {
+        warn.mockRestore();
       }
     });
   });

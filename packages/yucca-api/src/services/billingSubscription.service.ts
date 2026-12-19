@@ -1,5 +1,6 @@
 import { LoggerRepository } from '@common/server/otel';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { PAID_AT_BACKFILL_LIMIT } from 'src/constants.js';
 import { DatabaseLock } from 'src/enum.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
 import { BillingProviderRepository, InvalidProviderEventError } from 'src/repositories/billingProvider.repository.js';
@@ -204,6 +205,22 @@ export class BillingSubscriptionService {
 
       return subscription;
     });
+  }
+
+  async backfillPaidAt() {
+    const statements = await this.subscriptions.getPaidStatementsMissingPaidAt(
+      this.provider.name,
+      PAID_AT_BACKFILL_LIMIT,
+    );
+
+    for (const { providerInvoiceId } of statements) {
+      try {
+        await this.syncStatement(providerInvoiceId);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.warn(`Could not backfill the payment time of statement ${providerInvoiceId}: ${message}`);
+      }
+    }
   }
 
   private async getCustomer(providerCustomerId: string, sub: string | null) {
