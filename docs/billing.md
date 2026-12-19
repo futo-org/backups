@@ -39,16 +39,55 @@ in the specification.
 
 ## Free storage (entitlements)
 
-Staff grant free storage from admin-web, on a user's page or, for a whole email domain, on the
-Free storage page. A grant (`billingEntitlements`) targets one user or a domain and lasts forever
-or until `endsAt`; revoking it ends it at once. A domain grant is a live rule that also covers
-users who sign up later.
+After a contributor signs up, find their account in **Admin → Users**. Under **Free storage**,
+choose **Grant free storage**, enter a whole number of GB, and add a staff-only reason. Leave
+**Never expires** on or set an end date (midnight UTC). Select **Unlimited storage** for no
+storage limit. The grant follows the account if the email changes. No Discord connection is needed.
 
-- It covers the payer, so an owner's grant makes the whole family's storage free. A member's own
-  grant only counts once they pay for themselves.
-- While it is in force, backups need no subscription.
-- Days it covers are recorded with `entitled` set and no usage, so a subscriber pays nothing for
-  them. A period in which every day is covered is not charged the minimum.
+| Billing choice | Subscription needed | What the payer owes |
+|---|---|---|
+| No subscription required (default) | No | Backups and restores within the allowance need no card or checkout. Subscribers also get the allowance. |
+| Free with a subscription | Yes | No storage charge for a period fully covered by the allowance. The usual plan minimum applies to excess usage. |
+| Subscription at the base price | Yes | The base price still applies. The grant adds storage to the amount included in the plan. Unlimited storage still costs the base price. |
+
+For example, on a plan with 500 GB for $3 per month, a 250 GB grant at the base price gives the
+payer 750 GB for $3. Normal usage charges apply beyond that. The price and included storage use
+the billing configuration above. The standard timing for reporting and collecting payments is unchanged.
+
+Both subscriber options require an active subscription when billing is enforced. Scheduled cancellation
+keeps the benefit until the subscription ends. A payment failure that makes the subscription inactive
+stops the benefit. Daily usage applies the subscription status at noon UTC, including when
+meter readings arrive late. When checkout spans noon, the first confirmed status applies from
+the first billed day. An account with a separate grant for 50 GB without subscribing keeps that 50 GB.
+
+The admin API accepts `POST /api/user/{id}/billing/entitlements` with a body such as
+`{"freeGigabytes": 100, "endsAt": null, "reason": "Discord support"}`. Omit `freeGigabytes` for
+unlimited storage. Both flags default to false. Set `requiresSubscription` for free storage with a
+subscription. Set both `requiresSubscription` and `keepMinimum` for extra storage at the base price.
+The API rejects `keepMinimum` without `requiresSubscription`. The same three choices are available
+on `POST /api/billing/entitlements/domains`, where storage is unlimited. Existing grants keep their
+original terms. Domain rules also cover future signups.
+
+- Grants never add together. The largest eligible allowance sets the storage discount. A smaller
+  grant that waives the base price still waives it within its own limit. If two allowances have
+  the same size, the waiver wins. Revoking a grant immediately removes its access benefit.
+- The payer's allowance covers the whole family once. A member's own grant applies when they
+  pay for themselves.
+- 1 GB is 1,000,000,000 billable bytes after the normal per-connection object-size rules.
+  Without a subscription, usage up to and including the unconditional allowance is covered.
+  Above it, new repositories and new backup and restore URLs require a subscription. This
+  uses the latest connection metrics, so an in-progress upload can exceed the allowance.
+  Going over does not start a subscription or charge an unsubscribed account.
+- Each UTC day uses eligible grants in force during any part of that day. The worker keeps
+  the full daily peak and subtracts the largest allowance before converting excess bytes to
+  MB-months. A day covered by a waiver has `entitled` set. The plan minimum is waived only
+  when every day in that period qualifies. A bonus at the base price alone leaves `entitled`
+  unset even on days with zero usage. Earlier balances still carry forward.
+
+Deploy both database migrations, the API and the worker before using the new admin controls.
+Older versions can interpret restricted grants as unconditional or unlimited. Rollback stops if any grant
+depends on a setting that would be lost, including expired or revoked grants. Preserve the
+grant history and resolve those rows before attempting a downgrade.
 
 ## Emails
 
@@ -59,6 +98,7 @@ one, so a user never gets the same email twice. Nothing is sent without Stripe o
 |---|---|---|
 | Billing is on | Users with the `billing` flag who pay for themselves (not covered by a family owner) and have no active subscription | Once, after `BILLING_STARTS_AT` is set. Shows the start date and, for users with backups, their usage and estimated monthly cost |
 | Reminder | The same users, if they have stored data | 14, 7, 3 and 1 days before `BILLING_STARTS_AT`. Only the most urgent reminder whose window opened after the first email is sent, and moving the start date starts the countdown again |
+| Allowance exceeded | Payers without an active subscription | Once per allowance size and end date when billing is enforced and billable storage exceeds the free allowance. Explains how to resume backups. |
 | Payment failed | The subscription owner | When a payment fails, with the date backups pause (`BILLING_GRACE_PERIOD_DAYS` later). Shows the amount due, the card and Stripe's decline reason from the open invoice; when the bank asks for authentication, the button opens Stripe's hosted invoice page |
 | Backups paused | The subscription owner | When the grace period ends and the subscription becomes inactive, with the same payment details |
 | Cancelled | The subscription owner | When a cancellation is scheduled, with the backups and billable data it covers |
@@ -68,5 +108,5 @@ Every email that mentions retention says the data is kept until at least `BILLIN
 days after backups stop, may be deleted any time after that, and is deleted by `BILLING_DELETION_DAYS` (90)
 days after at the latest, with both dates spelled out.
 
-Users with free storage get none of these emails while it lasts. Disabled accounts and addresses that bounced or complained are skipped; a skipped email is tried again
+These emails are skipped while a grant covers all current storage without a subscription. Disabled accounts and addresses that bounced or complained are skipped; a skipped email is tried again
 on the next run. Backups-paused and subscription-ended emails are not sent for events more than 7 days old.

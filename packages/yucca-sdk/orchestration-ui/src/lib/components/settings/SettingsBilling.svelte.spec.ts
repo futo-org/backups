@@ -277,6 +277,25 @@ describe('without a subscription', () => {
       .toBeVisible();
   });
 
+  it('allows a finite grant without starting checkout or requesting a payment method', async () => {
+    await open(
+      unsubscribed({
+        activeBackups: 2,
+        entitlement: { endsAt: null, freeGigabytes: 100, overQuota: false },
+      }),
+    );
+    await expect
+      .element(page.getByText('You have 100 GB of free storage.'))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/without a subscription or card/))
+      .toBeVisible();
+    await expect.element(page.getByText(/at risk/)).not.toBeInTheDocument();
+    expect(futoBackupsStartCheckout).not.toHaveBeenCalled();
+    expect(futoBackupsStartPaymentMethod).not.toHaveBeenCalled();
+    expect(futoBackupsCreateSubscription).not.toHaveBeenCalled();
+  });
+
   it('says the storage is free and does not put backups at risk', async () => {
     await open(
       unsubscribed({

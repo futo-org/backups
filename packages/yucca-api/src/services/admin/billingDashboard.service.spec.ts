@@ -35,13 +35,15 @@ const empty = { total: 0, items: [] };
 
 describe(BillingDashboardService.name, () => {
   let dashboard: { [k: string]: jest.Mock<(...args: never[]) => Promise<unknown>> };
-  let billing: { getCarriedOver: jest.Mock<(...args: never[]) => Promise<unknown>> };
+  let billing: {
+    getCurrentEntitlements: jest.Mock<() => Promise<Map<string, unknown>>>;
+    getCarriedOver: jest.Mock<(...args: never[]) => Promise<unknown>>;
+  };
   let provider: {
     name: BillingProviderName;
     isEnabled: jest.Mock<() => boolean>;
     getPaymentFailure: jest.Mock<(id: string) => Promise<unknown>>;
   };
-  let entitlements: { getGrants: jest.Mock<(userIds: string[]) => Promise<Map<string, unknown[]>>> };
   let sut: BillingDashboardService;
   const original = { ...env };
 
@@ -75,18 +77,16 @@ describe(BillingDashboardService.name, () => {
       getNoticeCounts: resolve([]),
       getRecentNotices: resolve(empty),
     };
-    billing = { getCarriedOver: jest.fn<(...args: never[]) => Promise<unknown>>() };
+    billing = {
+      getCurrentEntitlements: jest.fn<() => Promise<Map<string, unknown>>>().mockResolvedValue(new Map()),
+      getCarriedOver: jest.fn<(...args: never[]) => Promise<unknown>>(),
+    };
     provider = {
       name: BillingProviderName.Stripe,
       isEnabled: jest.fn<() => boolean>().mockReturnValue(true),
       getPaymentFailure: jest.fn<(id: string) => Promise<unknown>>(),
     };
-    entitlements = {
-      getGrants: jest
-        .fn<(userIds: string[]) => Promise<Map<string, unknown[]>>>()
-        .mockImplementation((userIds) => Promise.resolve(new Map(userIds.map((id) => [id, []])))),
-    };
-    sut = new BillingDashboardService(dashboard as never, billing as never, provider as never, entitlements as never);
+    sut = new BillingDashboardService(dashboard as never, billing as never, provider as never);
     Object.assign(env, { BILLING_MINIMUM_MEGABYTE_MONTHS: 100, BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE: null });
   });
 
@@ -243,16 +243,25 @@ describe(BillingDashboardService.name, () => {
           endedAt: new Date('2026-12-01T00:00:00Z'),
         }),
       ]);
-      entitlements.getGrants.mockResolvedValue(
+      billing.getCurrentEntitlements.mockResolvedValue(
         new Map([
-          ['00000000-0000-0000-0000-00000000000u', [{ endsAt: null, revokedAt: null, createdAt: new Date(0) }]],
-          ['uncovered-user', [{ endsAt: new Date('2026-12-01T00:00:00Z'), revokedAt: null, createdAt: new Date(0) }]],
+          ['00000000-0000-0000-0000-00000000000u', { withoutSubscription: { endsAt: null }, subscriberOnly: null }],
+          [
+            'uncovered-user',
+            {
+              withoutSubscription: { endsAt: null, freeGigabytes: 100, overQuota: true },
+              subscriberOnly: { endsAt: null },
+            },
+          ],
         ]),
       );
 
       const { retention } = await sut.getOverview(now);
 
-      expect(entitlements.getGrants).toHaveBeenCalledWith(['00000000-0000-0000-0000-00000000000u', 'uncovered-user']);
+      expect(billing.getCurrentEntitlements).toHaveBeenCalledWith(
+        ['00000000-0000-0000-0000-00000000000u', 'uncovered-user'],
+        now,
+      );
       expect(retention.total).toBe(1);
       expect(retention.items.map((item) => item.subscriptionId)).toEqual(['uncovered']);
     });

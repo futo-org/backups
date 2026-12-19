@@ -23,12 +23,13 @@ export class BillingEntitlementService {
 
   async getUserEntitlements(userId: string): Promise<UserBillingEntitlementsDto> {
     await this.getUser(userId);
+    const payerId = await this.billing.getPayerId(userId);
     const [current, entitlements] = await Promise.all([
-      this.billing.getEntitlement(userId),
+      this.billing.getEntitlement(payerId),
       this.entitlements.getForUser(userId),
     ]);
 
-    return { current, entitlements };
+    return { familyOwnerId: payerId === userId ? undefined : payerId, current, entitlements };
   }
 
   async listEntitlements(): Promise<BillingEntitlementListDto> {
@@ -38,11 +39,14 @@ export class BillingEntitlementService {
   async addUserEntitlement(
     auth: AuthDto,
     userId: string,
-    { endsAt, reason }: UserBillingEntitlementCreateDto,
+    { endsAt, reason, freeGigabytes, requiresSubscription, keepMinimum }: UserBillingEntitlementCreateDto,
   ): Promise<BillingEntitlementDto> {
     const user = await this.getUser(userId);
     const entitlement = await this.entitlements.create({
       userId,
+      freeGigabytes,
+      requiresSubscription,
+      keepMinimum,
       endsAt: this.toEndsAt(endsAt),
       reason,
       createdBy: auth.sub,
@@ -55,10 +59,12 @@ export class BillingEntitlementService {
 
   async addDomainEntitlement(
     auth: AuthDto,
-    { domain, endsAt, reason }: BillingDomainEntitlementCreateDto,
+    { domain, endsAt, reason, requiresSubscription, keepMinimum }: BillingDomainEntitlementCreateDto,
   ): Promise<BillingEntitlementDto> {
     const entitlement = await this.entitlements.create({
       domain,
+      requiresSubscription,
+      keepMinimum,
       endsAt: this.toEndsAt(endsAt),
       reason,
       createdBy: auth.sub,

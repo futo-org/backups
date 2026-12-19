@@ -1,4 +1,5 @@
 import type { Insertable, Selectable } from 'kysely';
+import type { BillingStatus } from 'src/schema/enum.js';
 import type { BillingSubscriptionTable } from 'src/schema/tables/billingSubscription.table.js';
 import type { BillingUsageRecordTable } from 'src/schema/tables/billingUsageRecord.table.js';
 
@@ -14,7 +15,10 @@ export type BillingSubscriptionWithCustomer = BillingSubscription & {
   providerCustomerId: string;
 };
 
-export type BillingSubscriptionToRecord = BillingSubscriptionWithCustomer & { lastRecordedDay: string | null };
+export type BillingSubscriptionToRecord = BillingSubscriptionWithCustomer & {
+  lastRecordedDay: string | null;
+  statusChanges: { toStatus: BillingStatus; fromStatus: BillingStatus | null; changedAt: Date }[];
+};
 
 export type RepositoryReading = {
   repositoryId: string;

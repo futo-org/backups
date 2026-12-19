@@ -11,7 +11,7 @@ import { BillingSubscriptionRepository } from 'src/repositories/billingSubscript
 import { BillingInactiveReason, BillingNoticeKind, BillingStatus } from 'src/schema/enum.js';
 import { BillingService } from 'src/services/billing.service.js';
 import { estimateMonthlyCost } from 'src/utils/billing.js';
-import { entitlementAt } from 'src/utils/entitlement.js';
+import { chargeableBytes, entitlementAt, waivesMinimum } from 'src/utils/entitlement.js';
 
 const toMajorUnits = (minorUnits: number, currency: string) => {
   const format = new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase() });
@@ -101,7 +101,7 @@ export class BillingMetricsService implements OnApplicationBootstrap {
       description: 'Billing customers created with the provider',
     });
     this.entitledUsers = metricService.getGauge('billing_entitled_users', {
-      description: 'Users covered by free storage in force, through their own or their email domain grant',
+      description: 'Users whose payer has a storage allowance in force, including users above the allowance',
     });
     this.outstandingStatements = metricService.getGauge('billing_statements_outstanding', {
       description: 'Open or uncollectible statements, by currency and status',
@@ -141,7 +141,7 @@ export class BillingMetricsService implements OnApplicationBootstrap {
     });
     this.expectedMonthlyRevenue = metricService.getGauge('billing_expected_monthly_revenue', {
       description:
-        "Monthly run-rate before tax, in the currency's major unit: each active, non-entitled payer's current billable bytes at their subscription's price, minimum included",
+        "Monthly run-rate before tax, in the currency's major unit: each active payer's current bytes above their free allowance at their subscription's price, minimum included",
     });
   }
 
@@ -335,7 +335,9 @@ export class BillingMetricsService implements OnApplicationBootstrap {
     const revenue = new Map([...this.reportedCurrencies, configured.currency].map((currency) => [currency, 0]));
 
     for (const { userId, providerPriceId, billableBytes } of subscribers) {
-      if (entitlementAt(grants.get(userId) ?? [], now)) {
+      const entitlement = entitlementAt(grants.get(userId) ?? [], now);
+      const excess = chargeableBytes(billableBytes, entitlement);
+      if (waivesMinimum(billableBytes, entitlement)) {
         continue;
       }
 
@@ -346,7 +348,7 @@ export class BillingMetricsService implements OnApplicationBootstrap {
       }
 
       const { perTerabyteMonth, currency } = price;
-      revenue.set(currency, (revenue.get(currency) ?? 0) + estimateMonthlyCost(billableBytes, perTerabyteMonth));
+      revenue.set(currency, (revenue.get(currency) ?? 0) + estimateMonthlyCost(excess, perTerabyteMonth));
     }
 
     for (const [currency, amount] of revenue) {

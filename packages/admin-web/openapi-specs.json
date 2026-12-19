@@ -3569,6 +3569,7 @@
               "kind": {
                 "type": "string",
                 "enum": [
+                  "allowance_exceeded",
                   "enabled",
                   "reminder",
                   "payment_failed",
@@ -3626,6 +3627,7 @@
           "kind": {
             "type": "string",
             "enum": [
+              "allowance_exceeded",
               "enabled",
               "reminder",
               "payment_failed",
@@ -3670,7 +3672,7 @@
           },
           "entitledUsers": {
             "type": "number",
-            "description": "Users whose storage is free now"
+            "description": "Users with a storage allowance through their current payer"
           },
           "currencies": {
             "type": "array",
@@ -3806,6 +3808,7 @@
                     "kind": {
                       "type": "string",
                       "enum": [
+                        "allowance_exceeded",
                         "enabled",
                         "reminder",
                         "payment_failed",
@@ -3965,6 +3968,18 @@
             "type": "string",
             "nullable": true
           },
+          "freeGigabytes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199,
+            "nullable": true
+          },
+          "requiresSubscription": {
+            "type": "boolean"
+          },
+          "keepMinimum": {
+            "type": "boolean"
+          },
           "endsAt": {
             "example": "2024-01-01T00:00:00.000Z",
             "type": "string",
@@ -4002,6 +4017,9 @@
           "userId",
           "email",
           "domain",
+          "freeGigabytes",
+          "requiresSubscription",
+          "keepMinimum",
           "endsAt",
           "revokedAt",
           "revokedBy",
@@ -4027,6 +4045,14 @@
       "BillingDomainEntitlementCreateDto": {
         "type": "object",
         "properties": {
+          "requiresSubscription": {
+            "description": "Only discount storage while the payer is subscribed. Defaults to false.",
+            "type": "boolean"
+          },
+          "keepMinimum": {
+            "description": "Keep the base plan charge and add this storage to the plan. Requires a subscription.",
+            "type": "boolean"
+          },
           "endsAt": {
             "example": "2024-01-01T00:00:00.000Z",
             "type": "string",
@@ -4048,7 +4074,8 @@
           "endsAt",
           "reason",
           "domain"
-        ]
+        ],
+        "additionalProperties": false
       },
       "UserDto": {
         "type": "object",
@@ -4625,6 +4652,12 @@
       "UserBillingEntitlementsDto": {
         "type": "object",
         "properties": {
+          "familyOwnerId": {
+            "description": "When present, the family owner's grants determine current storage.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
           "current": {
             "type": "object",
             "properties": {
@@ -4634,12 +4667,39 @@
                 "format": "date-time",
                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
                 "nullable": true
+              },
+              "freeGigabytes": {
+                "type": "integer",
+                "exclusiveMinimum": true,
+                "maximum": 9007199,
+                "minimum": 0
+              },
+              "overQuota": {
+                "type": "boolean"
+              },
+              "requiresSubscription": {
+                "type": "boolean"
+              },
+              "keepMinimum": {
+                "type": "boolean"
+              },
+              "minimumWaivedGigabytes": {
+                "type": "integer",
+                "exclusiveMinimum": true,
+                "maximum": 9007199,
+                "minimum": 0
+              },
+              "minimumWaivedUntil": {
+                "example": "2024-01-01T00:00:00.000Z",
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
               }
             },
             "required": [
               "endsAt"
             ],
-            "description": "The entitlement that makes this user's storage free now, if any",
+            "description": "This user's largest eligible free storage allowance, if any",
             "nullable": true
           },
           "entitlements": {
@@ -4658,6 +4718,14 @@
       "UserBillingEntitlementCreateDto": {
         "type": "object",
         "properties": {
+          "requiresSubscription": {
+            "description": "Only discount storage while the payer is subscribed. Defaults to false.",
+            "type": "boolean"
+          },
+          "keepMinimum": {
+            "description": "Keep the base plan charge and add this storage to the plan. Requires a subscription.",
+            "type": "boolean"
+          },
           "endsAt": {
             "example": "2024-01-01T00:00:00.000Z",
             "type": "string",
@@ -4670,12 +4738,20 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 500
+          },
+          "freeGigabytes": {
+            "description": "Whole GB of free storage. Omit for unlimited storage.",
+            "type": "integer",
+            "exclusiveMinimum": true,
+            "maximum": 9007199,
+            "minimum": 0
           }
         },
         "required": [
           "endsAt",
           "reason"
-        ]
+        ],
+        "additionalProperties": false
       },
       "FamilyAdminDto": {
         "type": "object",

@@ -47,6 +47,7 @@ export enum BillingStatus {
 }
 
 export enum BillingNoticeKind {
+  AllowanceExceeded = 'allowance_exceeded',
   Enabled = 'enabled',
   Reminder = 'reminder',
   PaymentFailed = 'payment_failed',

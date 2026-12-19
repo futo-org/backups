@@ -142,7 +142,7 @@ export type BillingRetentionDto = {
     keptUntil: string;
     deletedBy: string;
     lastNotice: {
-        kind: "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
+        kind: "allowance_exceeded" | "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
         createdAt: string;
     } | null;
 };
@@ -151,7 +151,7 @@ export type BillingNoticeDto = {
     userId: string | null;
     email: string | null;
     id: string;
-    kind: "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
+    kind: "allowance_exceeded" | "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
     createdAt: string;
 };
 export type BillingOverviewDto = {
@@ -160,7 +160,7 @@ export type BillingOverviewDto = {
     recentDays: number;
     subscriptions: BillingSubscriptionCountsDto;
     customers: number;
-    /** Users whose storage is free now */
+    /** Users with a storage allowance through their current payer */
     entitledUsers: number;
     currencies: BillingCurrencyTotalsDto[];
     outstanding: {
@@ -196,7 +196,7 @@ export type BillingOverviewDto = {
     };
     notices: {
         counts: {
-            kind: "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
+            kind: "allowance_exceeded" | "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
             count: number;
         }[];
         recent: {
@@ -230,6 +230,9 @@ export type BillingEntitlementDto = {
     userId: string | null;
     email: string | null;
     domain: string | null;
+    freeGigabytes: number | null;
+    requiresSubscription: boolean;
+    keepMinimum: boolean;
     /** Null when it never ends */
     endsAt: string | null;
     revokedAt: string | null;
@@ -242,6 +245,10 @@ export type BillingEntitlementListDto = {
     entitlements: BillingEntitlementDto[];
 };
 export type BillingDomainEntitlementCreateDto = {
+    /** Only discount storage while the payer is subscribed. Defaults to false. */
+    requiresSubscription?: boolean;
+    /** Keep the base plan charge and add this storage to the plan. Requires a subscription. */
+    keepMinimum?: boolean;
     /** When storage stops being free; null keeps it free forever */
     endsAt: string | null;
     reason: string;
@@ -377,17 +384,31 @@ export type UserBillingCancelDto = {
     immediately: boolean;
 };
 export type UserBillingEntitlementsDto = {
-    /** The entitlement that makes this user's storage free now, if any */
+    /** When present, the family owner's grants determine current storage. */
+    familyOwnerId?: string;
+    /** This user's largest eligible free storage allowance, if any */
     current: {
         endsAt: string | null;
+        freeGigabytes?: number;
+        overQuota?: boolean;
+        requiresSubscription?: boolean;
+        keepMinimum?: boolean;
+        minimumWaivedGigabytes?: number;
+        minimumWaivedUntil?: string;
     } | null;
     /** This user's own entitlements and their domain's */
     entitlements: BillingEntitlementDto[];
 };
 export type UserBillingEntitlementCreateDto = {
+    /** Only discount storage while the payer is subscribed. Defaults to false. */
+    requiresSubscription?: boolean;
+    /** Keep the base plan charge and add this storage to the plan. Requires a subscription. */
+    keepMinimum?: boolean;
     /** When storage stops being free; null keeps it free forever */
     endsAt: string | null;
     reason: string;
+    /** Whole GB of free storage. Omit for unlimited storage. */
+    freeGigabytes?: number;
 };
 export type FamilyMemberAdminDto = {
     userId: string;

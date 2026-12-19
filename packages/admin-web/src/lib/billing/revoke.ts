@@ -6,7 +6,7 @@ export const confirmRevokeEntitlement = async (entitlement: Pick<BillingEntitlem
   const target = entitlement.domain ? `everyone on @${entitlement.domain}` : (entitlement.email ?? 'this user');
   const confirmed = await modalManager.showDialog({
     title: 'Revoke free storage',
-    prompt: `Revoke free storage from ${target}? Their storage is billed from now on.`,
+    prompt: `Revoke this grant for ${target}? Any other active grants will still apply.`,
     confirmText: 'Revoke',
     confirmColor: 'danger',
   });

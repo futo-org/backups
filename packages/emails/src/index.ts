@@ -118,6 +118,7 @@ export interface BillingUsage {
 }
 
 export interface BillingEnabledEmailProps {
+  exceededGigabytes?: number;
   startsAt: string;
   started: boolean;
   usage: BillingUsage | null;
@@ -126,7 +127,10 @@ export interface BillingEnabledEmailProps {
   backupsUrl: string;
 }
 
-const billingEnabledSubject = ({ started, usage, startsAt }: BillingEnabledEmailProps) => {
+const billingEnabledSubject = ({ started, usage, startsAt, exceededGigabytes }: BillingEnabledEmailProps) => {
+  if (exceededGigabytes) {
+    return 'Your backups have stopped because you exceeded your free storage allowance';
+  }
   if (!started) {
     return `FUTO Backups billing starts on ${startsAt}`;
   }

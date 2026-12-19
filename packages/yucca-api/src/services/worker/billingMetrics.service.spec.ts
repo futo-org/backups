@@ -1,5 +1,6 @@
 import { jest } from '@jest/globals';
 import { MB, MB_PER_TB } from 'src/constants.js';
+import { BillingNoticeKind } from 'src/schema/enum.js';
 import { estimateMonthlyCost } from 'src/utils/billing.js';
 import { BillingMetricsService } from './billingMetrics.service.js';
 
@@ -119,13 +120,54 @@ describe(BillingMetricsService.name, () => {
       expect(provider.getCurrentPrice).toHaveBeenCalledTimes(3);
     });
 
+    it('projects revenue only on storage above a quota', async () => {
+      subscriptions.getActiveSubscriberUsage.mockResolvedValue([
+        { userId: 'a', providerPriceId: 'price_usd', billableBytes: 2 * TB },
+        { userId: 'b', providerPriceId: 'price_usd', billableBytes: TB },
+      ]);
+      const grant = { createdAt: new Date(0), endsAt: null, revokedAt: null, freeGigabytes: 1000 };
+      entitlements.getGrants.mockResolvedValue(
+        new Map([
+          ['a', [grant]],
+          ['b', [grant]],
+        ]),
+      );
+
+      await service().sync();
+
+      expect(gauges['billing_expected_monthly_revenue'].record).toHaveBeenCalledWith(
+        estimateMonthlyCost(TB, '600') / 100,
+        { currency: 'usd' },
+      );
+    });
+
+    it('includes the base price in projected revenue even for unlimited bonus storage', async () => {
+      subscriptions.getActiveSubscriberUsage.mockResolvedValue([
+        { userId: 'a', providerPriceId: 'price_usd', billableBytes: TB },
+      ]);
+      const bonus = {
+        createdAt: new Date(0),
+        endsAt: null,
+        revokedAt: null,
+        freeGigabytes: null,
+        requiresSubscription: true,
+        keepMinimum: true,
+      };
+      entitlements.getGrants.mockResolvedValue(new Map([['a', [bonus]]]));
+      await service().sync();
+      expect(gauges['billing_expected_monthly_revenue'].record).toHaveBeenCalledWith(
+        estimateMonthlyCost(0, '600') / 100,
+        { currency: 'usd' },
+      );
+    });
+
     it('leaves out payers with an entitlement', async () => {
       subscriptions.getActiveSubscriberUsage.mockResolvedValue([
         { userId: 'a', providerPriceId: 'price_usd', billableBytes: 2 * TB },
         { userId: 'b', providerPriceId: 'price_usd', billableBytes: 5 * TB },
       ]);
       entitlements.getGrants.mockResolvedValue(
-        new Map([['b', [{ createdAt: new Date(0), endsAt: null, revokedAt: null }]]]),
+        new Map([['b', [{ createdAt: new Date(0), endsAt: null, revokedAt: null, freeGigabytes: null }]]]),
       );
 
       await service().sync();
@@ -324,7 +366,10 @@ describe(BillingMetricsService.name, () => {
       expect(gauges['billing_notices_recorded_24h'].record).toHaveBeenCalledWith(1, { kind: 'payment_failed' });
       expect(gauges['billing_notices_recorded_24h'].record).toHaveBeenCalledWith(0, { kind: 'reminder' });
       expect(gauges['billing_notices_recorded_30d'].record).toHaveBeenCalledWith(9, { kind: 'payment_failed' });
-      expect(gauges['billing_notices_recorded_30d'].record).toHaveBeenCalledTimes(6);
+      expect(gauges['billing_notices_recorded_30d'].record).toHaveBeenCalledWith(0, { kind: 'allowance_exceeded' });
+      expect(gauges['billing_notices_recorded_30d'].record).toHaveBeenCalledTimes(
+        Object.values(BillingNoticeKind).length,
+      );
     });
   });
 

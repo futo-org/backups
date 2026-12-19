@@ -188,6 +188,87 @@ describe('Billing notices (e2e)', () => {
       expect(sent().map(({ to }) => to)).toEqual(['owner@example.com']);
     });
 
+    it.each([
+      [false, '$0.00'],
+      [true, '$3.00'],
+    ] as const)('estimates the unlocked storage with keepMinimum=%s at %s', async (keepMinimum, expected) => {
+      const payer = await createPayer();
+      env.BILLING_MINIMUM_MEGABYTE_MONTHS = 125_952;
+      env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE = 300;
+      await db
+        .insertInto('billingEntitlements')
+        .values({
+          userId: payer.id,
+          requiresSubscription: true,
+          freeGigabytes: 2000,
+          keepMinimum,
+          createdAt: before(60),
+          reason: 'Contributor',
+          createdBy: 'admin',
+        })
+        .execute();
+
+      await notify(before(30));
+
+      expect(sent()).toHaveLength(1);
+      expect(sent()[0].textBody).toContain(expected);
+    });
+
+    it.each([true, false])(
+      'warns once when an unsubscribed payer exceeds their allowance (previous notice: %s)',
+      async (previousNotice) => {
+        const user = await createPayer();
+        if (previousNotice) {
+          await notify(before(30));
+          email.send.mockClear();
+        }
+        await db
+          .insertInto('billingEntitlements')
+          .values({
+            userId: user.id,
+            freeGigabytes: 2000,
+            createdAt: before(10),
+            reason: 'Support',
+            createdBy: 'admin',
+          })
+          .execute();
+        await notify(before(-1));
+        expect(sent()).toHaveLength(0);
+        await db
+          .updateTable('connectionMetrics')
+          .set({ billableBytes: 2 * TB + 1 })
+          .execute();
+        await notify(before(-2));
+        await notify(before(-3));
+        expect(sent()).toHaveLength(1);
+        expect(sent()[0].tag).toBe('billing-allowance-exceeded');
+        expect(sent()[0].textBody).toContain('2000 GB');
+        expect(sent()[0].textBody).toContain('deleting entire backups');
+      },
+    );
+
+    it('skips covered payers and estimates only the excess for others', async () => {
+      const covered = await createPayer({ name: 'covered', storedBytes: TB });
+      const above = await createPayer({ name: 'above' });
+      await db
+        .insertInto('billingEntitlements')
+        .values(
+          [covered, above].map(({ id }) => ({
+            userId: id,
+            freeGigabytes: 1000,
+            createdAt: before(60),
+            reason: 'Contributor',
+            createdBy: 'admin',
+          })),
+        )
+        .execute();
+
+      await notify(before(30));
+
+      expect(sent().map(({ to }) => to)).toEqual(['above@example.com']);
+      expect(sent()[0].textBody).toContain('$6.50');
+    });
+
     it('does not email payers with free storage until it ends', async () => {
       const user = await createPayer();
       await db
@@ -418,6 +499,25 @@ describe('Billing notices (e2e)', () => {
       expect(sent()[0].textBody).not.toContain('Amount due');
     });
 
+    it('does not suppress failed payment notices for subscription discounts', async () => {
+      const user = await createPayer({ billing: false });
+      await subscribe(user.id, { paymentFailedAt: new Date('2027-03-01T10:00:00Z') });
+      await db
+        .insertInto('billingEntitlements')
+        .values({
+          userId: user.id,
+          requiresSubscription: true,
+          reason: 'test',
+          createdBy: 'test-admin',
+          createdAt: before(60),
+        })
+        .execute();
+
+      await notify(new Date('2027-03-01T10:05:00Z'));
+
+      expect(subjects()).toEqual(['Action needed: your FUTO Backups payment failed']);
+    });
+
     it('does not email about a failed payment while the payer has free storage', async () => {
       const user = await createPayer({ name: 'futo', billing: false });
       await subscribe(user.id, { paymentFailedAt: new Date('2027-03-01T10:00:00Z') });
@@ -484,44 +584,61 @@ describe('Billing notices (e2e)', () => {
       env.BILLING_STARTS_AT = null;
     });
 
-    it('emails when the subscription is cancelled and when it ends, with the backups it keeps', async () => {
-      env.BILLING_STARTS_AT = new Date('2027-01-01T00:00:00Z');
-      const user = await createPayer();
-      await testUtils.createRepository(user.id, 'documents');
-      const cancelAt = new Date('2027-03-20T00:00:00Z');
-      const id = await subscribe(user.id, { cancelAt });
+    it.each([undefined, false, true])(
+      'shows full storage in both cancellation emails (keepMinimum: %s)',
+      async (keepMinimum) => {
+        env.BILLING_STARTS_AT = new Date('2027-01-01T00:00:00Z');
+        const user = await createPayer();
+        await testUtils.createRepository(user.id, 'documents');
+        if (keepMinimum !== undefined) {
+          await db
+            .insertInto('billingEntitlements')
+            .values({
+              userId: user.id,
+              requiresSubscription: true,
+              keepMinimum,
+              freeGigabytes: 3000,
+              reason: 'test',
+              createdBy: 'test-admin',
+              createdAt: before(60),
+            })
+            .execute();
+        }
+        const cancelAt = new Date('2027-03-20T00:00:00Z');
+        const id = await subscribe(user.id, { cancelAt });
 
-      await notify(new Date('2027-03-05T00:00:00Z'));
-      await notify(new Date('2027-03-06T00:00:00Z'));
-      await db
-        .updateTable('billingSubscriptions')
-        .set({ status: BillingStatus.Inactive, inactiveReason: BillingInactiveReason.Cancelled, endedAt: cancelAt })
-        .where('id', '=', id)
-        .execute();
-      await notify(new Date('2027-03-20T00:10:00Z'));
-      await notify(new Date('2027-03-21T00:10:00Z'));
+        await notify(new Date('2027-03-05T00:00:00Z'));
+        await notify(new Date('2027-03-06T00:00:00Z'));
+        await db
+          .updateTable('billingSubscriptions')
+          .set({ status: BillingStatus.Inactive, inactiveReason: BillingInactiveReason.Cancelled, endedAt: cancelAt })
+          .where('id', '=', id)
+          .execute();
+        await notify(new Date('2027-03-20T00:10:00Z'));
+        await notify(new Date('2027-03-21T00:10:00Z'));
 
-      expect(sent()).toEqual([
-        expect.objectContaining({
-          tag: 'billing-cancellation-scheduled',
-          subject: 'You cancelled your FUTO Backups subscription',
-        }),
-        expect.objectContaining({
-          tag: 'billing-cancellation-ended',
-          subject: 'Your FUTO Backups subscription has ended',
-        }),
-      ]);
-      for (const { textBody } of sent()) {
-        expect(textBody).toContain('2 backups with 2 TB of billable data');
-        expect(textBody).toContain('20 March 2027');
-      }
-      expect(sent()[0].textBody).toContain('After 20 March 2027, backups and restores stop');
-      for (const { textBody } of sent()) {
-        expect(textBody).toContain('kept until at least 19 April 2027');
-        expect(textBody).toContain('deleted by 18 June 2027 at the latest');
-      }
-      expect(sent()[1].textBody).toContain('so backups and restores have stopped');
-    });
+        expect(sent()).toEqual([
+          expect.objectContaining({
+            tag: 'billing-cancellation-scheduled',
+            subject: 'You cancelled your FUTO Backups subscription',
+          }),
+          expect.objectContaining({
+            tag: 'billing-cancellation-ended',
+            subject: 'Your FUTO Backups subscription has ended',
+          }),
+        ]);
+        for (const { textBody } of sent()) {
+          expect(textBody).toContain('2 backups with 2 TB of billable data');
+          expect(textBody).toContain('20 March 2027');
+        }
+        expect(sent()[0].textBody).toContain('After 20 March 2027, backups and restores stop');
+        for (const { textBody } of sent()) {
+          expect(textBody).toContain('kept until at least 19 April 2027');
+          expect(textBody).toContain('deleted by 18 June 2027 at the latest');
+        }
+        expect(sent()[1].textBody).toContain('so backups and restores have stopped');
+      },
+    );
 
     it('does not claim backups stop while billing has no start date', async () => {
       const user = await createPayer();

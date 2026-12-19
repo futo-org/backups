@@ -7,6 +7,7 @@ export const noticeLabels: Record<BillingNoticeDto['kind'], string> = {
   enabled: 'Billing is on',
   reminder: 'Reminder',
   payment_failed: 'Payment failed',
+  allowance_exceeded: 'Allowance exceeded',
   payment_paused: 'Backups paused',
   cancellation_scheduled: 'Cancelled',
   cancellation_ended: 'Subscription ended',

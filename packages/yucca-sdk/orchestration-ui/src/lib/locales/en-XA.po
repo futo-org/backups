@@ -25,6 +25,14 @@ msgstr ""
 msgid "{0} for {1} included"
 msgstr ""
 
+#: ../../web/src/lib/components/PricingCard.svelte
+msgid "{0} for the next {1}"
+msgstr ""
+
+#: ../../web/src/lib/components/PricingCard.svelte
+msgid "{0} for unlimited storage"
+msgstr ""
+
 #: ../../web/src/routes/family/join/+page.svelte
 msgid "{0} invited you to their FUTO Backups family. They will pay for the storage your backups use."
 msgstr ""
@@ -66,6 +74,7 @@ msgstr ""
 msgid "{0} per TB"
 msgstr ""
 
+#: ../../web/src/lib/components/PricingCard.svelte
 #: ../../web/src/lib/components/PricingCard.svelte
 msgid "{0} per TB after that"
 msgstr ""
@@ -378,6 +387,10 @@ msgstr ""
 msgid "A payment failed. Your storage is free for now, so your backups continue. Update your payment details to pay what you owe."
 msgstr ""
 
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "A subscription covers storage above this amount. Standard minimum charges apply to excess usage."
+msgstr ""
+
 #: src/lib/services/job.service.ts
 msgid "About {duration} remaining"
 msgstr ""
@@ -528,6 +541,10 @@ msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "Approve the connection from Immich and save your recovery key. FUTO cannot recover a lost key."
+msgstr ""
+
+#: src/lib/components/billing/BillingEndsAlert.svelte
+msgid "At your current usage, the base price still applies until your subscription ends."
 msgstr ""
 
 #: src/lib/components/backups/run-history/RepositoryRunHistoryItem.svelte
@@ -1902,6 +1919,10 @@ msgstr ""
 
 #: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
 msgid "Finished, but reported problems such as skipped files."
+msgstr ""
+
+#: ../../web/src/lib/components/PricingCard.svelte
+msgid "First {0} free"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
@@ -3950,6 +3971,10 @@ msgstr ""
 msgid "Something went wrong. Try again in a few minutes."
 msgstr ""
 
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Standard minimum charges apply if you exceed the allowance."
+msgstr ""
+
 #: src/lib/components/onboarding/steps/OnboardingStep4FirstBackup.svelte
 #: src/lib/components/onboarding/upsell/UpsellHowItWorks.svelte
 msgid "Start backup"
@@ -4042,6 +4067,11 @@ msgstr ""
 msgid "Storage location"
 msgstr ""
 
+#: src/lib/components/billing/BillingAlerts.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Storage usage exceeds the free allowance."
+msgstr ""
+
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "Storage Used"
 msgstr ""
@@ -4073,6 +4103,26 @@ msgstr ""
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Subscribe"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "Subscribe (optional)"
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Subscribe to get {0} GB of free storage."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Subscribe to get an extra {0} GB at the base price."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Subscribe to get unlimited free storage."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Subscribe to get unlimited storage at the base price."
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
@@ -4172,6 +4222,14 @@ msgstr ""
 msgid "The backup was stopped before it finished."
 msgstr ""
 
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "The base price is waived up to {0} GB of storage until {1} (UTC)."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "The base price is waived up to {0} GB of storage."
+msgstr ""
+
 #: src/lib/components/billing/PaymentForm.svelte
 msgid "The billing country must be {0}, the one you chose. Choose another country above to pay from there."
 msgstr ""
@@ -4195,6 +4253,10 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "The invite link sent to {0} will stop working."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "The monthly base price applies even if you use no storage."
 msgstr ""
 
 #: src/lib/components/settings/SettingsSupportMode.svelte
@@ -4256,6 +4318,10 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "They get a link to join your family, and can create a FUTO account if they don't have one."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "This allowance ends on {0} (UTC)."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/notifications/+page.svelte
@@ -4599,6 +4665,10 @@ msgstr ""
 msgid "Usage"
 msgstr ""
 
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Usage above the plan and extra storage is billed at the standard rate."
+msgstr ""
+
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #: ../../web/src/routes/dashboard/billing/usage/+page.svelte
 #: ../../web/src/routes/dashboard/billing/usage/+page.svelte
@@ -4823,6 +4893,14 @@ msgstr ""
 msgid "With warnings only"
 msgstr ""
 
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Without a subscription, the allowance is {0} GB until {1} (UTC)."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Without a subscription, the allowance is {0} GB."
+msgstr ""
+
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
@@ -4851,6 +4929,10 @@ msgstr ""
 msgid "You are signed in as {0}."
 msgstr ""
 
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "You can back up and restore within this allowance without a subscription or card."
+msgstr ""
+
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "You can close this window and the backup will continue in the background."
 msgstr ""
@@ -4870,6 +4952,14 @@ msgstr ""
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #~ msgid "You cannot join a family again for 30 days."
 #~ msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "You have {0} GB of free storage until {1} (UTC)."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "You have {0} GB of free storage."
+msgstr ""
 
 #: ../../web/src/routes/testing-groups/join/+page.svelte
 msgid "You joined {0}. The features it unlocks are turned on for your account."
@@ -5041,6 +5131,30 @@ msgstr ""
 msgid "Your endpoints"
 msgstr ""
 
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Your family gets {0} GB of free storage with an active subscription."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Your family gets an extra {0} GB at the base price with an active subscription."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Your family gets unlimited free storage with an active subscription."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Your family gets unlimited storage at the base price with an active subscription."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Your family shares {0} GB of free storage until {1} (UTC)."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Your family shares {0} GB of free storage."
+msgstr ""
+
 #: src/lib/components/onboarding/steps/OnboardingStepTelemetry.svelte
 msgid "Your files and recovery key are never collected and never leave your device unencrypted."
 msgstr ""
@@ -5113,6 +5227,14 @@ msgstr ""
 #~ msgid "Your photos, files, and recovery key are never collected and never leave your device unencrypted."
 #~ msgstr ""
 
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Your plan includes an extra {0} GB at the base price."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Your plan includes unlimited storage at the base price."
+msgstr ""
+
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "Your restore failed"
 msgstr ""
@@ -5148,6 +5270,14 @@ msgstr ""
 
 #: src/lib/components/billing/BillingEndsAlert.svelte
 msgid "Your subscription ends on {0} (UTC)."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Your subscription includes {0} GB of free storage."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Your subscription includes unlimited free storage."
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStep1FinishSetup.svelte

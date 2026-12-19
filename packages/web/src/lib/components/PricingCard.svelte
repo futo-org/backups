@@ -29,6 +29,9 @@
     minimumMegabyteMonths: number;
     minimumMegabyteMonthsCharge: number | null;
     billableBytes?: number;
+    freeGigabytes?: number;
+    keepMinimum?: boolean;
+    minimumWaivedGigabytes?: number;
   };
 
   const {
@@ -37,6 +40,9 @@
     minimumMegabyteMonths,
     minimumMegabyteMonthsCharge,
     billableBytes = 0,
+    freeGigabytes = 0,
+    keepMinimum = false,
+    minimumWaivedGigabytes = 0,
   }: Props = $props();
 
   const pricePerMegabyte = $derived(
@@ -57,7 +63,21 @@
     return Math.round(charged * pricePerMegabyte);
   };
 
+  const estimatedCost = (megabytes: number) => {
+    const waived = keepMinimum ? minimumWaivedGigabytes : freeGigabytes;
+    if (waived > 0 && megabytes <= waived * MEGABYTES_PER_GIGABYTE) {
+      return 0;
+    }
+    return costOf(
+      Math.max(0, megabytes - freeGigabytes * MEGABYTES_PER_GIGABYTE),
+    );
+  };
+
   const minimumPrice = $derived(costOf(minimumMegabyteMonths));
+  const includedMegabytes = $derived(
+    minimumMegabyteMonths +
+      (keepMinimum ? freeGigabytes * MEGABYTES_PER_GIGABYTE : 0),
+  );
 
   const steps = (from: number, to: number, step: number) =>
     Array.from(
@@ -123,9 +143,25 @@
   <CardBody>
     <Stack gap={6}>
       <Stack gap={2}>
-        {#if minimumMegabyteMonths > 0}
+        {#if freeGigabytes === Infinity}
           <Text fontWeight="bold" class="text-3xl"
-            >{$t`${formatMoney(minimumPrice, currency)} for ${formatMegabytes(minimumMegabyteMonths)} included`}</Text
+            >{$t`${formatMoney(keepMinimum ? minimumPrice : 0, currency)} for unlimited storage`}</Text
+          >
+        {:else if freeGigabytes > 0 && !keepMinimum}
+          <Text fontWeight="bold" class="text-3xl"
+            >{$t`First ${formatMegabytes(freeGigabytes * MEGABYTES_PER_GIGABYTE)} free`}</Text
+          >
+          {#if minimumMegabyteMonths > 0}
+            <Text
+              >{$t`${formatMoney(minimumPrice, currency)} for the next ${formatMegabytes(minimumMegabyteMonths)}`}</Text
+            >
+          {/if}
+          <Text
+            >{$t`${formatUnitPrice(pricePerTerabyteMonth, currency)} per TB after that`}</Text
+          >
+        {:else if includedMegabytes > 0}
+          <Text fontWeight="bold" class="text-3xl"
+            >{$t`${formatMoney(minimumPrice, currency)} for ${formatMegabytes(includedMegabytes)} included`}</Text
           >
           <Text
             >{$t`${formatUnitPrice(pricePerTerabyteMonth, currency)} per TB after that`}</Text
@@ -143,7 +179,7 @@
             >{$t`For the ${formatMegabytes(currentMegabytes)} you store now`}</Text
           >
           <Text fontWeight="bold" class="text-xl"
-            >{$t`Estimated ${formatMoney(costOf(currentMegabytes), currency)} per month`}</Text
+            >{$t`Estimated ${formatMoney(estimatedCost(currentMegabytes), currency)} per month`}</Text
           >
         </Stack>
       {/if}
@@ -186,7 +222,7 @@
           <div class="flex items-baseline justify-between">
             <Text size="small" color="muted">{$t`Estimated cost`}</Text>
             <Text fontWeight="bold"
-              >{$t`${formatMoney(costOf(size), currency)} per month`}</Text
+              >{$t`${formatMoney(estimatedCost(size), currency)} per month`}</Text
             >
           </div>
         {/if}

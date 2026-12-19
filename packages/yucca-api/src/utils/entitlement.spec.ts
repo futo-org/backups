@@ -1,4 +1,11 @@
-import { EntitlementGrant, entitlementAt, entitlementDuring, entitlementEnd } from 'src/utils/entitlement.js';
+import {
+  allowancesAt,
+  entitlementAt,
+  entitlementDuring,
+  entitlementEnd,
+  EntitlementGrant,
+  waivesMinimum,
+} from 'src/utils/entitlement.js';
 
 const at = (iso: string) => new Date(iso);
 
@@ -6,6 +13,9 @@ const grant = (overrides: Partial<EntitlementGrant> = {}): EntitlementGrant => (
   createdAt: at('2027-01-10T12:00:00.000Z'),
   endsAt: null,
   revokedAt: null,
+  freeGigabytes: null,
+  requiresSubscription: false,
+  keepMinimum: false,
   ...overrides,
 });
 
@@ -110,7 +120,75 @@ describe('entitlementDuring', () => {
   });
 });
 
+describe('allowancesAt', () => {
+  const now = at('2027-01-11T00:00:00Z');
+
+  it('keeps a smaller waiver when the larger bonus retains the base price', () => {
+    const bonus = grant({ freeGigabytes: 250, requiresSubscription: true, keepMinimum: true });
+    const endsAt = at('2027-02-01T00:00:00Z');
+    const free = grant({ freeGigabytes: 50, endsAt });
+    for (const grants of [
+      [free, bonus],
+      [bonus, free],
+    ]) {
+      const { subscriberOnly } = allowancesAt(grants, now);
+      expect(subscriberOnly).toMatchObject({
+        keepMinimum: true,
+        freeGigabytes: 250,
+        minimumWaivedGigabytes: 50,
+        minimumWaivedUntil: endsAt,
+      });
+      expect(waivesMinimum(50_000_000_000, subscriberOnly)).toBe(true);
+      expect(waivesMinimum(50_000_000_001, subscriberOnly)).toBe(false);
+    }
+    expect(waivesMinimum(0, entitlementAt([bonus], now))).toBe(false);
+  });
+
+  it('prefers a waiver to a same-size bonus in either order', () => {
+    const bonus = grant({ requiresSubscription: true, keepMinimum: true });
+    const waived = grant({ requiresSubscription: true, endsAt: at('2027-02-01T00:00:00Z') });
+    for (const grants of [
+      [waived, bonus],
+      [bonus, waived],
+    ]) {
+      expect(allowancesAt(grants, now).subscriberOnly).toEqual({ endsAt: waived.endsAt });
+    }
+  });
+
+  it('does not advertise a subscription when the free allowance is at least as large', () => {
+    const conditional = grant({ freeGigabytes: 50, requiresSubscription: true });
+    for (const freeGigabytes of [50, 100, null]) {
+      expect(allowancesAt([conditional, grant({ freeGigabytes })], now).subscriberOnly).toBeNull();
+    }
+  });
+
+  it('falls back to the free allowance when a larger subscription discount expires', () => {
+    const limited = grant({ freeGigabytes: 50 });
+    const discount = grant({ requiresSubscription: true, endsAt: now });
+    expect(allowancesAt([limited, discount], now)).toEqual({
+      withoutSubscription: { freeGigabytes: 50, endsAt: null },
+      subscriberOnly: null,
+    });
+  });
+});
+
 describe('entitlementAt', () => {
+  it('uses the largest active allowance without stacking and falls back when it ends', () => {
+    const small = grant({ freeGigabytes: 50 });
+    const large = grant({ freeGigabytes: 100, endsAt: at('2027-02-01T00:00:00Z') });
+    const now = at('2027-01-31T00:00:00Z');
+
+    for (const grants of [
+      [small, large],
+      [large, small],
+    ]) {
+      expect(entitlementAt(grants, now)).toEqual({ endsAt: large.endsAt, freeGigabytes: 100 });
+      expect(entitlementAt(grants, at('2027-02-01T00:00:00Z'))).toEqual({ endsAt: null, freeGigabytes: 50 });
+      expect(entitlementAt([...grants, grant()], now)).toEqual({ endsAt: null });
+      expect(entitlementAt([grant(), ...grants], now)).toEqual({ endsAt: null });
+    }
+  });
+
   it('is in force from creation until it ends', () => {
     const dated = grant({ endsAt: at('2027-02-01T00:00:00.000Z') });
 

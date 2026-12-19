@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Insertable, Kysely } from 'kysely';
+import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import { InjectKysely } from 'nestjs-kysely';
 import { DB } from 'src/schema/index.js';
 import { BillingUsageRecordTable } from 'src/schema/tables/billingUsageRecord.table.js';
@@ -25,6 +26,15 @@ export class BillingUsageRepository {
       .selectAll('billingSubscriptions')
       .select(['billingCustomers.userId', 'billingCustomers.providerCustomerId'])
       .select((eb) =>
+        jsonArrayFrom(
+          eb
+            .selectFrom('billingStatusChanges')
+            .select(['toStatus', 'fromStatus', 'changedAt'])
+            .whereRef('billingStatusChanges.billingSubscriptionId', '=', 'billingSubscriptions.id')
+            .orderBy('changedAt', 'desc'),
+        ).as('statusChanges'),
+      )
+      .select((eb) =>
         eb
           .selectFrom('billingUsageRecords')
           .select(({ fn }) => fn.max('billingUsageRecords.day').as('day'))
@@ -38,6 +48,7 @@ export class BillingUsageRepository {
 
     return rows.map((row) => ({
       ...row,
+      statusChanges: row.statusChanges.map((change) => ({ ...change, changedAt: new Date(change.changedAt) })),
       lastRecordedDay: row.lastRecordedDay ? toUtcDay(new Date(row.lastRecordedDay)) : null,
     }));
   }
@@ -63,6 +74,19 @@ export class BillingUsageRepository {
       .where((eb) => eb.or([eb('leftAt', 'is', null), eb('leftAt', '>', from)]))
       .orderBy('joinedAt')
       .execute();
+  }
+
+  async getFamilyUserIdsDuring(ownerId: string, from: Date, until: Date) {
+    const members = await this.db
+      .selectFrom('billingAccountMemberHistory')
+      .select('userId')
+      .distinct()
+      .where('ownerId', '=', ownerId)
+      .where('userId', '!=', ownerId)
+      .where('joinedAt', '<', until)
+      .where((eb) => eb.or([eb('leftAt', 'is', null), eb('leftAt', '>', from)]))
+      .execute();
+    return [ownerId, ...members.map(({ userId }) => userId)];
   }
 
   async getBilledUserIds(day: string) {
