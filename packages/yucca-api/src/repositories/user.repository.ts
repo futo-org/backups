@@ -137,7 +137,11 @@ export class UserRepository {
   }
 
   getBySub(sub: string) {
-    return this.db.selectFrom('users').select(['id', 'disabled']).where('sub', '=', sub).executeTakeFirst();
+    return this.db
+      .selectFrom('users')
+      .select(['id', 'disabled', 'name', 'email'])
+      .where('sub', '=', sub)
+      .executeTakeFirst();
   }
 
   getByAccessToken(accessToken: string) {

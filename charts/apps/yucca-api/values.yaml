@@ -63,6 +63,7 @@ secretData:
   # Signing secret of the Resend webhook (bounces, complaints) at
   # /api/webhooks/resend; prod gets the one Resend issues for that endpoint.
   RESEND_WEBHOOK_SECRET: whsec_ZGV2LXJlc2VuZC13ZWJob29rLXNlY3JldA==
+  CLERK_WEBHOOK_SECRET: whsec_ZGV2LWNsZXJrLXdlYmhvb2stc2VjcmV0
   # Sends family invite emails. Any value satisfies the mock Resend; without
   # one in prod, invites are still created and shared by link, only unmailed.
   RESEND_API_KEY: "dev token"

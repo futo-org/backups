@@ -122,6 +122,13 @@ tolerance). Complaints become `complained`; permanent bounces become `bounced`; 
 ignored. Resend keeps its own suppression list too; this one makes the composer's counts honest and
 covers addresses before they ever reach Resend.
 
+**Clerk webhook.** yucca-api otherwise learns a user's email and name only at OIDC login. Point a
+Clerk webhook for `user.updated` at `https://<app>/api/webhooks/clerk` and put its signing secret in
+yucca-api's `CLERK_WEBHOOK_SECRET` (Svix-verified like Resend's). The user is matched on
+`users.sub` = Clerk user id, falling back to the Clerk `external_id` (the pre-migration Zitadel sub
+for users not yet remapped). The primary email replaces `users.email`; a non-empty first + last
+name replaces `users.name`. Suppressions keyed on the old address are left alone.
+
 Whether existing users count as opted in to marketing is a policy call (it differs by
 jurisdiction), not something this code decides; it only guarantees every marketing email can be
 refused with one click and stays refused.
@@ -153,6 +160,7 @@ A campaign moves through `stage` = `draft` → `scheduled` → `dispatched`.
 | `EMAIL_UNSUBSCRIBE_SECRET` | HMAC key for unsubscribe links; read by every yucca-api role (secret) | unset → marketing sends refused, unsubscribe endpoints 404 |
 | `EMAIL_POSTAL_ADDRESS` | Postal address in the marketing footer (yucca-api admin and worker) | unset → omitted |
 | `RESEND_WEBHOOK_SECRET` | `whsec_…` signing secret of the Resend webhook (yucca-api, secret) | unset → webhook 404 |
+| `CLERK_WEBHOOK_SECRET` | `whsec_…` signing secret of the Clerk `user.updated` webhook (yucca-api, secret) | unset → webhook 404 |
 
 The boundary rule from [feature-flags.md](feature-flags.md) applies: these are deployment config
 (env/Secret/cluster-settings), not feature flags. In staging/prod the token rides in the

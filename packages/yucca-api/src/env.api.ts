@@ -36,6 +36,7 @@ const schema = z
 
     // whsec_… signing secret of the Resend webhook that reports bounces and spam complaints.
     RESEND_WEBHOOK_SECRET: z.string().default(''),
+    CLERK_WEBHOOK_SECRET: z.string().default(''),
   })
   .and(jwtKeys);
 
