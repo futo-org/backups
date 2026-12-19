@@ -21,7 +21,7 @@ msgstr ""
 msgid "{0} {1}-months"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+#: ../../web/src/lib/components/PricingCard.svelte
 msgid "{0} for {1} included"
 msgstr ""
 
@@ -58,15 +58,15 @@ msgstr ""
 msgid "{0} pays for your storage. Your backups stay encrypted with your own key, and nobody else in the family can see them."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+#: ../../web/src/lib/components/PricingCard.svelte
 msgid "{0} per month"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+#: ../../web/src/lib/components/PricingCard.svelte
 msgid "{0} per TB"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+#: ../../web/src/lib/components/PricingCard.svelte
 msgid "{0} per TB after that"
 msgstr ""
 
@@ -357,6 +357,11 @@ msgstr ""
 msgid "A memorable name for this backup"
 msgstr ""
 
+#: ../../web/src/lib/components/landing/PriceEstimator.svelte
+#: ../../web/src/lib/components/landing/PublicPricing.svelte
+msgid "a month"
+msgstr ""
+
 #: src/lib/components/backups/ExcludeField.svelte
 msgid "A name like node_modules matches at any depth. Patterns starting with / match from the root."
 msgstr ""
@@ -566,6 +571,10 @@ msgstr ""
 #: src/lib/components/onboarding/steps/OnboardingStepImportRecoveryKey.svelte
 #: src/lib/components/ui/PageLayout.svelte
 msgid "Back"
+msgstr ""
+
+#: ../../web/src/routes/+page.svelte
+msgid "Back up Immich, Mac, Windows, Docker and Linux to FUTO. Your computer locks your files before they leave it. We store them. Only you can open them."
 msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
@@ -778,6 +787,10 @@ msgstr ""
 msgid "Backups paused"
 msgstr ""
 
+#: ../../web/src/routes/+page.svelte
+msgid "Backups run on a schedule. We keep each version for 60 days by default. You can restore any of them."
+msgstr ""
+
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "Backups will run"
 msgstr ""
@@ -824,7 +837,7 @@ msgstr ""
 msgid "billed"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+#: ../../web/src/lib/components/PricingCard.svelte
 msgid "Billed monthly, per MB"
 msgstr ""
 
@@ -879,6 +892,15 @@ msgstr ""
 
 #: src/lib/services/job.service.ts
 msgid "Calculating time remaining…"
+msgstr ""
+
+#: ../../web/src/routes/+page.svelte
+msgid "Can FUTO see my files?"
+msgstr ""
+
+#: ../../web/src/routes/+page.svelte
+#: ../../web/src/routes/pricing/+page.svelte
+msgid "Can I back up more than one computer?"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/SelectRepositoryModal.svelte
@@ -1241,6 +1263,10 @@ msgstr ""
 #~ msgid "Create A Restic Endpoint"
 #~ msgstr ""
 
+#: ../../web/src/routes/+page.svelte
+msgid "Create an account"
+msgstr ""
+
 #: src/lib/components/settings/apiKeys/CreateApiKeyModal.svelte
 #~ msgid "Create An API Key"
 #~ msgstr ""
@@ -1439,6 +1465,16 @@ msgstr ""
 msgid "Discord account linked. You can head back to Discord."
 msgstr ""
 
+#: ../../web/src/routes/pricing/+page.svelte
+msgid "Do I pay for each device?"
+msgstr ""
+
+#: ../../web/src/lib/components/landing/PlatformLinks.svelte
+msgid "Docker"
+msgstr ""
+
+#: ../../web/src/lib/components/landing/PublicFooter.svelte
+#: ../../web/src/lib/components/landing/PublicHeader.svelte
 #: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
 msgid "Docs"
 msgstr ""
@@ -1476,6 +1512,10 @@ msgstr ""
 
 #: src/lib/components/backups/metrics-history/MetricsHistoryModal.svelte
 msgid "Duration: {duration}"
+msgstr ""
+
+#: ../../web/src/lib/components/landing/PublicPricing.svelte
+msgid "Each extra TB"
 msgstr ""
 
 #: src/lib/components/schedules/dialogs/ConfigureScheduleModal.svelte
@@ -1536,7 +1576,7 @@ msgstr ""
 msgid "Enter a name for this backup"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+#: ../../web/src/lib/components/PricingCard.svelte
 msgid "Enter a size of 0 or more, like 1.5"
 msgstr ""
 
@@ -1558,7 +1598,7 @@ msgstr ""
 #~ msgid "Estimated"
 #~ msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+#: ../../web/src/lib/components/PricingCard.svelte
 msgid "Estimated {0} per month"
 msgstr ""
 
@@ -1566,11 +1606,11 @@ msgstr ""
 #~ msgid "Estimated {size}"
 #~ msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+#: ../../web/src/lib/components/PricingCard.svelte
 msgid "Estimated cost"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+#: ../../web/src/lib/components/PricingCard.svelte
 msgid "Estimated size"
 msgstr ""
 
@@ -1581,6 +1621,10 @@ msgstr ""
 
 #: src/lib/components/backups/metrics-history/MetricsHistoryModal.svelte
 msgid "Event"
+msgstr ""
+
+#: ../../web/src/lib/components/landing/PublicPricing.svelte
+msgid "every megabyte"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
@@ -1865,7 +1909,7 @@ msgstr ""
 msgid "Fix payment details"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+#: ../../web/src/lib/components/PricingCard.svelte
 msgid "For the {0} you store now"
 msgstr ""
 
@@ -1888,6 +1932,10 @@ msgstr ""
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 #~ msgid "Free during the beta"
 #~ msgstr ""
+
+#: ../../web/src/lib/components/landing/PublicPricing.svelte
+msgid "Free during the beta. We start to charge on {0} (UTC)."
+msgstr ""
 
 #: src/lib/components/dashboard/DashboardCurrentUsage.svelte
 #~ msgid "Free in beta"
@@ -1912,6 +1960,10 @@ msgstr ""
 
 #: src/lib/components/settings/SettingsBandwidth.svelte
 msgid "From"
+msgstr ""
+
+#: ../../web/src/routes/+page.svelte
+msgid "From {0} a month"
 msgstr ""
 
 #: src/lib/components/billing/BillingAlerts.svelte
@@ -2027,6 +2079,10 @@ msgstr ""
 #~ msgid "Go back"
 #~ msgstr ""
 
+#: ../../web/src/routes/+page.svelte
+msgid "Go back in time"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "Go to Family"
@@ -2061,6 +2117,11 @@ msgstr ""
 msgid "Hosted cloud backup storage from FUTO."
 msgstr ""
 
+#: ../../web/src/routes/+page.svelte
+#: ../../web/src/routes/pricing/+page.svelte
+msgid "How do you work out my bill?"
+msgstr ""
+
 #: src/lib/components/onboarding/upsell/UpsellHowItWorks.svelte
 msgid "How it works"
 msgstr ""
@@ -2071,6 +2132,10 @@ msgstr ""
 
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "How much storage your backups are using."
+msgstr ""
+
+#: ../../web/src/lib/components/landing/PriceEstimator.svelte
+msgid "How much you store"
 msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsSchedule.svelte
@@ -2113,9 +2178,17 @@ msgstr ""
 msgid "If you owe less than {0}, we wait and add it to a later bill, unless your subscription is ending."
 msgstr ""
 
+#: ../../web/src/lib/components/landing/PriceEstimator.svelte
+msgid "If you store"
+msgstr ""
+
 #: src/lib/components/integrations/immich/ImmichDatabaseDumpAlert.svelte
 #~ msgid "Ignore"
 #~ msgstr ""
+
+#: ../../web/src/lib/components/landing/PlatformLinks.svelte
+msgid "Immich"
+msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichDatabaseDumpAlert.svelte
 #~ msgid "Immich database backups are still enabled"
@@ -2421,6 +2494,10 @@ msgstr ""
 msgid "Linked as {email}"
 msgstr ""
 
+#: ../../web/src/lib/components/landing/PlatformLinks.svelte
+msgid "Linux server"
+msgstr ""
+
 #: src/lib/components/backups/metrics-history/MetricsHistoryModal.svelte
 msgid "Load more"
 msgstr ""
@@ -2442,6 +2519,14 @@ msgstr ""
 #: src/lib/components/onboarding/steps/OnboardingStepBackupServices.svelte
 #~ msgid "Local Storage"
 #~ msgstr ""
+
+#: ../../web/src/routes/+page.svelte
+msgid "Locked on your computer"
+msgstr ""
+
+#: ../../web/src/lib/components/landing/PublicHeader.svelte
+msgid "Log in"
+msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
 #: src/lib/services/backend.service.ts
@@ -2475,8 +2560,6 @@ msgstr ""
 #~ msgid "Logging into FUTO Backups"
 #~ msgstr ""
 
-#: ../../web/src/routes/+page.svelte
-#: ../../web/src/routes/+page.svelte
 #: ../../web/src/routes/link/discord/+page.svelte
 msgid "Login"
 msgstr ""
@@ -2507,6 +2590,10 @@ msgstr ""
 
 #: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
 msgid "Lowercase letters, digits, dashes and underscores. It becomes the username in the restic URL."
+msgstr ""
+
+#: ../../web/src/lib/components/landing/PlatformLinks.svelte
+msgid "Mac"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/+layout.svelte
@@ -2807,6 +2894,14 @@ msgstr ""
 msgid "No usage recorded yet."
 msgstr ""
 
+#: ../../web/src/routes/pricing/+page.svelte
+msgid "No. You pay only for the storage you use."
+msgstr ""
+
+#: ../../web/src/routes/+page.svelte
+msgid "No. Your computer encrypts your files and folder names with AES-256 before it sends them. FUTO stores only the encrypted data. FUTO never has your key."
+msgstr ""
+
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #~ msgid "Nobody is paying for your storage, so backups and restores have stopped. We keep your data for {0} days without payment. Subscribe to keep it."
 #~ msgstr ""
@@ -2935,6 +3030,10 @@ msgstr ""
 msgid "One email per matching backup."
 msgstr ""
 
+#: ../../web/src/routes/pricing/+page.svelte
+msgid "One price for all your backups. You pay for the storage you use."
+msgstr ""
+
 #: src/lib/components/backends/BackendItem.svelte
 msgid "Online"
 msgstr ""
@@ -3016,6 +3115,10 @@ msgstr ""
 msgid "Per connection"
 msgstr ""
 
+#: ../../web/src/lib/components/landing/PublicPricing.svelte
+msgid "per TB a month"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "Period (UTC)"
 msgstr ""
@@ -3077,7 +3180,12 @@ msgstr ""
 msgid "Previous page"
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+#: ../../web/src/lib/components/landing/PublicFooter.svelte
+#: ../../web/src/lib/components/landing/PublicHeader.svelte
+#: ../../web/src/lib/components/landing/PublicPricing.svelte
+#: ../../web/src/lib/components/PricingCard.svelte
+#: ../../web/src/routes/pricing/+page.svelte
+#: ../../web/src/routes/pricing/+page.svelte
 msgid "Pricing"
 msgstr ""
 
@@ -3132,6 +3240,11 @@ msgstr ""
 
 #: src/lib/components/backups/dialogs/CancelJobModal.svelte
 msgid "Pruning will stop and will need to be started again."
+msgstr ""
+
+#: ../../web/src/routes/+page.svelte
+#: ../../web/src/routes/pricing/+page.svelte
+msgid "Questions"
 msgstr ""
 
 #: src/lib/components/backups/BackupStateBadge.svelte
@@ -3623,6 +3736,10 @@ msgstr ""
 msgid "Secret"
 msgstr ""
 
+#: ../../web/src/routes/+page.svelte
+msgid "See prices"
+msgstr ""
+
 #: src/lib/components/ui/PathPickerModal.svelte
 msgid "Select {name}"
 msgstr ""
@@ -3901,6 +4018,10 @@ msgstr ""
 msgid "Storage backends"
 msgstr ""
 
+#: ../../web/src/lib/components/landing/PublicPricing.svelte
+msgid "Storage included"
+msgstr ""
+
 #: src/lib/components/settings/SettingsNotifications.svelte
 msgid "Storage issues"
 msgstr ""
@@ -3965,6 +4086,10 @@ msgstr ""
 
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "Sunday"
+msgstr ""
+
+#: ../../web/src/lib/components/landing/PublicFooter.svelte
+msgid "Support"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
@@ -4099,6 +4224,10 @@ msgstr ""
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 #~ msgid "The service may be reset and your backup data may be deleted when the beta ends."
 #~ msgstr ""
+
+#: ../../web/src/routes/+page.svelte
+msgid "Then nobody can open your backups. FUTO does not have a copy of the key. Keep it in a safe place when you set up."
+msgstr ""
 
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
 msgid "There is no backup here"
@@ -4391,7 +4520,7 @@ msgstr ""
 msgid "Unable to update your email preferences."
 msgstr ""
 
-#: ../../web/src/routes/dashboard/billing/PricingCard.svelte
+#: ../../web/src/lib/components/PricingCard.svelte
 msgid "Unit"
 msgstr ""
 
@@ -4567,12 +4696,24 @@ msgstr ""
 msgid "Warnings"
 msgstr ""
 
+#: ../../web/src/routes/+page.svelte
+msgid "We cannot read your files"
+msgstr ""
+
+#: ../../web/src/lib/components/landing/PublicPricing.svelte
+msgid "We cannot show prices right now. Try again in a few minutes."
+msgstr ""
+
 #: src/lib/components/billing/BillingNewCard.svelte
 msgid "We charge your overdue payment to this card now, and use it for future payments."
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepTelemetry.svelte
 msgid "We collect usage and diagnostic data to understand how FUTO Backups is used and to find problems."
+msgstr ""
+
+#: ../../web/src/lib/components/landing/PublicPricing.svelte
+msgid "We count"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
@@ -4591,6 +4732,10 @@ msgstr ""
 msgid "We ran into an error setting up backups..."
 msgstr ""
 
+#: ../../web/src/routes/+page.svelte
+msgid "We store only encrypted data. We cannot look inside it. So we cannot use it or sell it."
+msgstr ""
+
 #: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 msgid "We will never wipe your backups, including when the beta ends."
@@ -4602,6 +4747,10 @@ msgstr ""
 
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "Weekly"
+msgstr ""
+
+#: ../../web/src/routes/+page.svelte
+msgid "What if I lose my recovery key?"
 msgstr ""
 
 #: src/lib/components/settings/apiKeys/CreateApiKeyModal.svelte
@@ -4646,6 +4795,10 @@ msgstr ""
 msgid "Where your backup is stored"
 msgstr ""
 
+#: ../../web/src/lib/components/landing/PlatformLinks.svelte
+msgid "Windows"
+msgstr ""
+
 #: src/lib/components/settings/SettingsBandwidth.svelte
 msgid "With the same start and end time, the limit never applies."
 msgstr ""
@@ -4670,6 +4823,11 @@ msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsStorage.svelte
 msgid "Write-only"
+msgstr ""
+
+#: ../../web/src/routes/+page.svelte
+#: ../../web/src/routes/pricing/+page.svelte
+msgid "Yes. Connect Immich, Docker, Mac, Windows and Linux to one account. You get one bill for all of them."
 msgstr ""
 
 #: ../../web/src/routes/testing-groups/join/+page.svelte
@@ -4729,6 +4887,18 @@ msgstr ""
 msgid "You need a FUTO Backups account to join."
 msgstr ""
 
+#: ../../web/src/lib/components/landing/PriceEstimator.svelte
+msgid "You pay"
+msgstr ""
+
+#: ../../web/src/lib/components/landing/bill-answer.ts
+msgid "You pay {0} each month. That covers up to {1}. For each TB above that, you pay {2}. We count every megabyte. For example, {3} costs {4} a month."
+msgstr ""
+
+#: ../../web/src/lib/components/landing/bill-answer.ts
+msgid "You pay {0} for each TB you store. We count every megabyte. For example, {1} costs {2} a month."
+msgstr ""
+
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #~ msgid "You pay each month for the storage you used, after deduplication and compression. Restores are free."
 #~ msgstr ""
@@ -4743,6 +4913,10 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "You pay for the storage of everyone in your family. You see how much each member stores, never what: their backups stay encrypted with their own keys."
+msgstr ""
+
+#: ../../web/src/lib/components/landing/bill-answer.ts
+msgid "You pay for the storage you use. We count every megabyte."
 msgstr ""
 
 #: src/lib/components/billing/BillingSubscribe.svelte
@@ -4835,8 +5009,16 @@ msgstr ""
 msgid "Your backups stay yours: they are encrypted with a key only you control, and nobody else in the family can see them."
 msgstr ""
 
+#: ../../web/src/routes/+page.svelte
+msgid "Your backups."
+msgstr ""
+
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "Your browser blocked the payment page."
+msgstr ""
+
+#: ../../web/src/routes/+page.svelte
+msgid "Your computer encrypts your files with AES-256. Only your recovery key can open them."
 msgstr ""
 
 #: ../../web/src/routes/login/invite/+page.svelte
@@ -4866,6 +5048,10 @@ msgstr ""
 #: src/lib/components/backups/dialogs/RollbackSnapshotModal.svelte
 #~ msgid "Your instance will return to how it was when this snapshot was taken."
 #~ msgstr ""
+
+#: ../../web/src/routes/+page.svelte
+msgid "Your key."
+msgstr ""
 
 #: src/lib/components/integrations/immich/ImmichManageBackupOverview.svelte
 msgid "Your library backup"

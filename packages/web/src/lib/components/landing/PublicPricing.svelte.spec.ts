@@ -77,4 +77,34 @@ describe('public pricing', () => {
       .element(page.getByText(/We cannot show prices right now/))
       .toBeVisible();
   });
+  it('charges the included storage at the TB price when there is no fixed charge', async () => {
+    await render(PublicPricing, {
+      pricing: { ...pricing, minimumMegabyteMonthsCharge: null },
+    });
+
+    await expect
+      .element(page.getByText(/\$3\.25\s*a month/).first())
+      .toBeVisible();
+
+    await page.getByRole('button', { name: /^500 GB$/ }).click();
+
+    await expect.element(page.getByText(/\$3\.25\s*a month/)).toHaveLength(2);
+  });
+
+  it('shows the TB price when nothing is included', async () => {
+    await render(PublicPricing, {
+      pricing: {
+        ...pricing,
+        minimumMegabyteMonths: 0,
+        minimumMegabyteMonthsCharge: null,
+      },
+    });
+
+    await expect
+      .element(page.getByText(/\$6\.50\s*per TB a month/))
+      .toBeVisible();
+    await expect
+      .element(page.getByText('Storage included'))
+      .not.toBeInTheDocument();
+  });
 });

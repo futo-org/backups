@@ -3,23 +3,18 @@
   import PublicFooter from "$lib/components/landing/PublicFooter.svelte";
   import PublicHeader from "$lib/components/landing/PublicHeader.svelte";
   import PublicPricing from "$lib/components/landing/PublicPricing.svelte";
-  import { formatMegabytes, formatPrice } from "$lib/components/landing/format";
-  import { monthlyCost, toPublicPrice } from "$lib/components/landing/pricing";
-  import { MEGABYTES_PER_TERABYTE } from "$lib/constants";
-  import { formatUnitPrice } from "@futo-org/backups-orchestrator-ui";
+  import { billAnswer } from "$lib/components/landing/bill-answer";
+  import { toPublicPrice } from "$lib/components/landing/pricing";
   import { t } from "svelte-i18n-lingui";
 
   const { data } = $props();
 
   const price = $derived(toPublicPrice(data.pricing));
-  const example = 1.2 * MEGABYTES_PER_TERABYTE;
 
   const questions = $derived([
     {
       question: $t`How do you work out my bill?`,
-      answer: price
-        ? $t`You pay ${formatPrice(price.includedCharge ?? 0, price.currency)} each month. That covers up to ${formatMegabytes(price.includedMegabytes)}. For each TB above that, you pay ${formatUnitPrice(price.pricePerTerabyteMonth, price.currency)}. We count every megabyte. For example, ${formatMegabytes(example)} costs ${formatPrice(monthlyCost(price, example), price.currency)} a month.`
-        : $t`You pay for the storage you use. We count every megabyte.`,
+      answer: billAnswer(price),
     },
     {
       question: $t`Can I back up more than one computer?`,
