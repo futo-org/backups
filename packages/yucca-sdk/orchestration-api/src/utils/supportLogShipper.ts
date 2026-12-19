@@ -161,7 +161,9 @@ export class SupportLogShipper {
   private dispatchSealed() {
     const heldForFinal = this.finishing ? 1 : 0;
     while (!this.stopped && this.inFlight.size < this.options.maxInFlight && this.sealedCount > heldForFinal) {
-      void this.dispatch(this.nextSealed()!, false);
+      this.dispatch(this.nextSealed()!, false).catch((error: unknown) =>
+        this.logger.warn('Failed to ship a support log batch', error),
+      );
     }
   }
 

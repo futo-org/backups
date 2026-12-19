@@ -306,7 +306,7 @@ export class ResticEndpointService implements BeforeApplicationShutdown {
     this.retryDelayMs = Math.min(delayMs * 2, RETRY_MAX_DELAY_MS);
     this.retry = setTimeout(() => {
       this.retry = undefined;
-      void this.sync();
+      this.sync().catch((error: unknown) => this.logger.error('Failed to sync restic endpoints:', error));
     }, delayMs);
     this.retry.unref();
   }

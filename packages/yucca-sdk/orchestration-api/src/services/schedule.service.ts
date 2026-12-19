@@ -109,9 +109,15 @@ export class ScheduleService implements BeforeApplicationShutdown {
 
     this.telemetry.submitStructuredLog('Resuming interrupted backup', { repositoryId, delay });
 
-    const timer = setTimeout(() => void this.resumeBackup(repositoryId), delay);
+    const timer = setTimeout(() => this.resumeBackupSafely(repositoryId), delay);
     timer.unref();
     this.pendingResumes.set(repositoryId, timer);
+  }
+
+  private resumeBackupSafely(repositoryId: string) {
+    this.resumeBackup(repositoryId).catch((error: unknown) =>
+      this.telemetry.submitStructuredLog('Failed to resume interrupted backup', { repositoryId, error }),
+    );
   }
 
   private async resumeBackup(repositoryId: string) {
@@ -202,7 +208,9 @@ export class ScheduleService implements BeforeApplicationShutdown {
 
     this.reportRetry = setTimeout(() => {
       this.reportRetry = undefined;
-      void this.reportSchedules();
+      this.reportSchedules().catch((error: unknown) =>
+        this.telemetry.submitStructuredLog('Failed to report backup schedules', { error }),
+      );
     }, SCHEDULE_REPORT_RETRY_MS);
     this.reportRetry.unref();
   }
@@ -375,7 +383,7 @@ export class ScheduleService implements BeforeApplicationShutdown {
     }
 
     if (paused) {
-      void job.stop();
+      await job.stop();
     } else if (!job.isActive) {
       job.start();
     }
