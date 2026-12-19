@@ -185,8 +185,12 @@ export class BootstrapService implements OnApplicationBootstrap, BeforeApplicati
       return;
     }
 
-    this.election = setInterval(() => void this.takeOverIfLeaderless(), LEADER_ELECTION_INTERVAL_MS);
+    this.election = setInterval(() => this.takeOverIfLeaderlessSafely(), LEADER_ELECTION_INTERVAL_MS);
     this.election.unref();
+  }
+
+  private takeOverIfLeaderlessSafely() {
+    this.takeOverIfLeaderless().catch((error: unknown) => this.logger.error('Failed to take over leadership:', error));
   }
 
   private async takeOverIfLeaderless() {

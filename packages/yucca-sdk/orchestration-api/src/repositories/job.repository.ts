@@ -141,7 +141,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
 
   async takeOver() {
     const interrupted = await this.interrupt([JobStatus.Running]);
-    void this.dispatch();
+    this.dispatchSafely();
     return interrupted;
   }
 
@@ -264,7 +264,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
       this.events.publish({ type: 'JobCreate', job: toJobDto(job) });
     }
 
-    void this.dispatch();
+    this.dispatchSafely();
   }
 
   async get(id: string) {
@@ -473,7 +473,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
 
   async onEvent(event: GatewayEvent) {
     if (event.type === 'JobCreate') {
-      void this.dispatch();
+      this.dispatchSafely();
       return;
     }
 
@@ -500,7 +500,7 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
   }
 
   async reconcile() {
-    void this.dispatch();
+    this.dispatchSafely();
 
     for (const id of this.activeJobs.keys()) {
       const job = await this.find(id);
@@ -659,6 +659,10 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
     this.stopped = true;
     this.running?.controller.abort(new ShutdownInterruptedError());
     await this.dispatching;
+  }
+
+  private dispatchSafely() {
+    this.dispatch().catch((error: unknown) => this.logger.error('Failed to dispatch jobs:', error));
   }
 
   private async dispatch() {

@@ -62,4 +62,7 @@ async function bootstrap() {
   logger.log(`Orchestration API listening on http://127.0.0.1:${ORCHESTRATION_PORT}`);
 }
 
-void bootstrap();
+bootstrap().catch((error: unknown) => {
+  console.error('Failed to start the orchestration API:', error);
+  process.exitCode = 1;
+});

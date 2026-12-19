@@ -70,4 +70,11 @@ export default typescriptEslint.config([
       ],
     },
   },
+  {
+    files: ['packages/yucca-sdk/orchestration-api/src/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    rules: {
+      '@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: false }],
+    },
+  },
 ]);

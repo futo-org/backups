@@ -42,7 +42,7 @@ export class PostgresEventBus {
 
     // a notification that failed to publish is gone, so replicas also resync on a timer to bound how stale they get
     clearInterval(this.reconciling);
-    this.reconciling = setInterval(() => void sink.reconcile(), reconcileIntervalMs);
+    this.reconciling = setInterval(() => this.reconcile(sink), reconcileIntervalMs);
     this.reconciling.unref();
 
     await this.sql.listen(
@@ -51,7 +51,7 @@ export class PostgresEventBus {
       () => {
         // notifications sent while the listener was reconnecting are gone for good
         if (subscribed) {
-          void sink.reconcile();
+          this.reconcile(sink);
         }
         subscribed = true;
       },
@@ -81,6 +81,10 @@ export class PostgresEventBus {
         await tx.unsafe('SELECT pg_notify($1, $2)', [CHANNEL, JSON.stringify(chunk)]);
       }
     });
+  }
+
+  private reconcile(sink: ClusterEventSink) {
+    sink.reconcile().catch((error: unknown) => this.logger.warn('Failed to reconcile with the other instances', error));
   }
 
   private receive(payload: string, sink: ClusterEventSink) {

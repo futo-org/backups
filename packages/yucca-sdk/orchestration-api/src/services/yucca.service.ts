@@ -45,12 +45,12 @@ export class YuccaService {
 
   emit(event: GatewayEvent) {
     this.events.emit(event);
-    void this.settle(`Failed to apply ${event.type} from another instance`, [
+    this.settle(`Failed to apply ${event.type} from another instance`, [
       this.jobs.onEvent(event),
       this.schedules.onEvent(event),
       this.config.onEvent(event),
       this.resticEndpoints.onEvent(event),
-    ]);
+    ]).catch((error: unknown) => this.logger.warn(`Failed to apply ${event.type} from another instance`, error));
   }
 
   reconcile() {
