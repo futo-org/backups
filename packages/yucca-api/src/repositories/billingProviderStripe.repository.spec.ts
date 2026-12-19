@@ -119,6 +119,7 @@ const subscriptionBody = (metadata: Record<string, string>, product = 'prod_back
   status: 'active',
   currency: 'usd',
   start_date: 1_790_000_000,
+  billing_cycle_anchor: 1_789_000_000,
   cancel_at: null,
   cancel_at_period_end: false,
   ended_at: null,
@@ -183,6 +184,14 @@ describe(BillingProviderStripeRepository.name, () => {
     const subscription = await new BillingProviderStripeRepository().getSubscription('sub_1');
 
     expect(subscription).toMatchObject({ billingCountry: 'US', route: BillingRoute.SelfManaged, sub: 'sub-1' });
+  });
+
+  it('reads the billing cycle anchor Stripe renews on', async () => {
+    respondTo({ '/v1/prices/price_1': configuredPrice, '/v1/subscriptions/sub_1': subscriptionBody({ sub: 'sub-1' }) });
+
+    const subscription = await new BillingProviderStripeRepository().getSubscription('sub_1');
+
+    expect(subscription).toMatchObject({ billingCycleAnchor: new Date(1_789_000_000_000) });
   });
 
   it('treats a subscription without a billing country as sold through Managed Payments', async () => {

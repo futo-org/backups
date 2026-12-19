@@ -16,6 +16,7 @@ import { entitlementDuring, EntitlementGrant } from 'src/utils/entitlement.js';
 import {
   addUtcDays,
   amountForMegabyteMonths,
+  billingMonthDaysOn,
   chargedMegabyteMonths,
   dayMegabyteMonths,
   firstUsageDayFrom,
@@ -109,7 +110,25 @@ export class BillingUsageService {
         ...clusters.map((cluster) => toUtcDay(meteredUntil.get(cluster) ?? NEVER_METERED)),
       ].toSorted();
 
-      for (const day of utcDaysBetween(from, until)) {
+      const days = utcDaysBetween(from, until);
+
+      if (days.length === 0) {
+        continue;
+      }
+
+      let billingCycleAnchor: Date;
+
+      try {
+        billingCycleAnchor = await this.billingSubscriptions.billingCycleAnchorOf(subscription);
+      } catch (error) {
+        this.logger.error(
+          error,
+          `Usage for subscription ${subscription.id} waits until its billing cycle anchor can be read`,
+        );
+        continue;
+      }
+
+      for (const day of days) {
         const dayStart = startOfUtcDay(day);
         const dayEnd = startOfUtcDay(addUtcDays(day, 1));
         const alreadyBilled = await this.usage.getBilledUserIds(day);
@@ -133,7 +152,7 @@ export class BillingUsageService {
           userIds,
           billableBytes: bytes,
           entitled,
-          megabyteMonths: entitled ? 0 : dayMegabyteMonths(bytes),
+          megabyteMonths: entitled ? 0 : dayMegabyteMonths(bytes, billingMonthDaysOn(billingCycleAnchor, day)),
           unitAmountDecimal: price.unitAmountDecimal,
           currency: price.currency,
         });

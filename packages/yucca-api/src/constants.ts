@@ -1,4 +1,3 @@
-import { SECONDS_PER_DAY } from '@common/server';
 import { Duration } from 'luxon';
 import type { BackupNotificationPreferences } from 'src/repositories/backupNotification.repository.js';
 import { BackupNotificationFrequency } from 'src/schema/enum.js';
@@ -17,7 +16,6 @@ export const STRIPE_DECIMAL_PLACES = 12;
 export const PRICE_UNIT = 'TB-month';
 export const MB = 1_000_000;
 export const MB_PER_TB = 1_000_000;
-export const SECONDS_PER_MONTH = (365.25 / 12) * SECONDS_PER_DAY;
 export const INVITE_TTL = Duration.fromObject({ days: 14 });
 export const REGION_GROUPINGS = new Set(['EU', 'EZ', 'QO', 'UN', 'XA', 'XB', 'ZZ']);
 export const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];

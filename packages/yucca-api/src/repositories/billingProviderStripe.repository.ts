@@ -376,6 +376,7 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
       startedAt: fromUnix(subscription.start_date),
       currentPeriodStart: fromUnix(item.current_period_start),
       currentPeriodEnd,
+      billingCycleAnchor: fromUnix(subscription.billing_cycle_anchor),
       cancelAt: subscription.cancel_at
         ? fromUnix(subscription.cancel_at)
         : subscription.cancel_at_period_end

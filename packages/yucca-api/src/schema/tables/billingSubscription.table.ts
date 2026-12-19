@@ -45,6 +45,9 @@ export class BillingSubscriptionTable {
   currentPeriodEnd!: Date;
 
   @Column({ type: 'timestamp with time zone', nullable: true })
+  billingCycleAnchor!: Date | null;
+
+  @Column({ type: 'timestamp with time zone', nullable: true })
   cancelAt!: Date | null;
 
   @Column({ type: 'timestamp with time zone', nullable: true })
