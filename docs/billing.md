@@ -100,6 +100,15 @@ Older versions can interpret restricted grants as unconditional or unlimited. Ro
 depends on a setting that would be lost, including expired or revoked grants. Preserve the
 grant history and resolve those rows before attempting a downgrade.
 
+## Effective monthly price per TB
+
+Divide `billing_expected_monthly_revenue` by `billing_paying_storage_bytes` in decimal TB for the
+same currency and worker. This estimates pre-tax revenue per TB at current usage. Each active payer
+with a positive projected charge contributes their full monthly charge, including the base price,
+and all of their family's actual stored bytes, including storage covered by the plan or a grant.
+Fully waived accounts contribute neither. A paying account with no data still contributes its
+base charge. With no stored bytes across paying accounts the rate is undefined.
+
 ## Emails
 
 The yucca-api worker checks every 10 minutes for billing emails to send. `billingNotices` records each

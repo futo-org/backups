@@ -104,39 +104,48 @@ export class BillingSubscriptionRepository {
     const rows = await this.db
       .selectFrom('billingSubscriptions')
       .innerJoin('billingCustomers', 'billingCustomers.id', 'billingSubscriptions.billingCustomerId')
-      .select(['billingCustomers.userId', 'billingSubscriptions.providerPriceId'])
-      .select((eb) =>
-        eb
-          .selectFrom('connections')
-          .innerJoin('connectionMetrics', 'connectionMetrics.connectionId', 'connections.id')
-          .select((inner) =>
-            inner.fn.coalesce(inner.fn.sum<string>('connectionMetrics.billableBytes'), sql<string>`0`).as('sum'),
-          )
-          .where((inner) =>
-            inner.or([
-              inner('connections.userId', '=', inner.ref('billingCustomers.userId')),
-              inner(
-                'connections.userId',
-                'in',
-                inner
-                  .selectFrom('billingAccountMembers')
-                  .innerJoin('billingAccounts', 'billingAccounts.id', 'billingAccountMembers.billingAccountId')
-                  .select('billingAccountMembers.userId')
-                  .whereRef('billingAccounts.ownerId', '=', 'billingCustomers.userId'),
-              ),
-            ]),
-          )
-          .as('billableBytes'),
+      .innerJoinLateral(
+        (eb) =>
+          eb
+            .selectFrom('connections')
+            .innerJoin('connectionMetrics', 'connectionMetrics.connectionId', 'connections.id')
+            .select((inner) => [
+              inner.fn.sum<string | null>('connectionMetrics.billableBytes').as('billableBytes'),
+              inner.fn.sum<string | null>('connectionMetrics.sizeBytes').as('storedBytes'),
+            ])
+            .where((inner) =>
+              inner.or([
+                inner('connections.userId', '=', inner.ref('billingCustomers.userId')),
+                inner(
+                  'connections.userId',
+                  'in',
+                  inner
+                    .selectFrom('billingAccountMembers')
+                    .innerJoin('billingAccounts', 'billingAccounts.id', 'billingAccountMembers.billingAccountId')
+                    .select('billingAccountMembers.userId')
+                    .whereRef('billingAccounts.ownerId', '=', 'billingCustomers.userId'),
+                ),
+              ]),
+            )
+            .as('usage'),
+        (join) => join.onTrue(),
       )
+      .select([
+        'billingCustomers.userId',
+        'billingSubscriptions.providerPriceId',
+        'usage.billableBytes',
+        'usage.storedBytes',
+      ])
       .where('billingSubscriptions.status', '=', BillingStatus.Active)
       .where('billingSubscriptions.endedAt', 'is', null)
       .where('billingCustomers.userId', 'is not', null)
       .execute();
 
-    return rows.map(({ userId, providerPriceId, billableBytes }) => ({
+    return rows.map(({ userId, providerPriceId, billableBytes, storedBytes }) => ({
       userId: userId!,
       providerPriceId,
       billableBytes: Number(billableBytes ?? 0),
+      storedBytes: Number(storedBytes ?? 0),
     }));
   }
 
