@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using FutoBackups.Core;
 using FutoBackups.Core.State;
 using FutoBackups.Linux.Cli.Commands;
@@ -404,6 +406,7 @@ public sealed partial class OperationCommandTests
     [Fact]
     public async Task DisconnectingTheSocketClientLeavesTheServiceJobRunning()
     {
+        profile.Store("system").Save(Config with { Schedule = Schedule.Manual });
         var entered = Signal();
         var release = Signal();
         engine.Backup = async token =>
@@ -431,15 +434,29 @@ public sealed partial class OperationCommandTests
             await cancel.CancelAsync();
             Assert.Equal(9, await client);
             Assert.Contains("The job may still be running.", fixture.Capture.Error.ToString(), StringComparison.Ordinal);
-            Assert.Equal(0, await fixture.Client.TryExecuteAsync(["status", "--json"], fixture.Terminal));
-            Assert.Contains("\"running\"", fixture.Capture.Output.ToString(), StringComparison.Ordinal);
-            release.TrySetResult();
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
             deadline.CancelAfter(TimeSpan.FromSeconds(5));
-            while (Config.Runs is not [{ Status: BackupStatus.Complete }])
+
+            async Task<string?> StatusAsync()
+            {
+                using var capture = new TerminalCapture();
+                var terminal = CommandTerminal.OutputOnly(capture, deadline.Token);
+                var exit = await fixture.Client.TryExecuteAsync(["status", "--json"], terminal);
+                Assert.Equal(0, exit);
+                using var response = JsonDocument.Parse(capture.Output.ToString()!);
+                var backups = response.RootElement.GetProperty("result").GetProperty("backups");
+                return Assert.Single(backups.EnumerateArray()).GetProperty("status").GetString();
+            }
+
+            Assert.Equal("running", await StatusAsync());
+            release.TrySetResult();
+            string? status;
+            while ((status = await StatusAsync()) == "running")
             {
                 await Task.Delay(10, deadline.Token);
             }
+
+            Assert.Equal("complete", status);
         }
         finally
         {
