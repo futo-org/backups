@@ -64,7 +64,8 @@ export class BillingUsageService {
 
     const endedSince = new Date(now.getTime() - this.provider.usageLimits.maxEventAgeDays * MS_PER_DAY);
     const prices = new Map<string, ProviderPrice>();
-    const subscriptions = await this.usage.getSubscriptionsToRecord(endedSince);
+    const recordable = await this.usage.getSubscriptionsToRecord(endedSince);
+    const subscriptions = recordable.toSorted((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
     const isPaying = (ownerId: string, day: string) =>
       subscriptions.some(
         ({ userId, status, startedAt, endedAt }) =>

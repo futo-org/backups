@@ -2920,6 +2920,67 @@ describe('Billing (e2e)', () => {
         expect(periods.map(({ usage }: { usage: unknown[] }) => usage.length)).toEqual([6]);
       });
 
+      it('meters the earlier subscription first when neither has usage recorded yet', async () => {
+        const subscriptionId = await resubscribe();
+        await db.deleteFrom('billingUsageRecords').execute();
+        await storeEachDay(() => 1000, -21);
+        const repository = app.get(BillingUsageRepository);
+        const toRecord = repository.getSubscriptionsToRecord.bind(repository);
+        jest.spyOn(repository, 'getSubscriptionsToRecord').mockImplementationOnce(async (endedSince) => {
+          const oldestFirst = await toRecord(endedSince);
+
+          return oldestFirst.toReversed();
+        });
+
+        await usage.runJobs(new Date());
+
+        expect(await recordedDaysFor(subscriptionId)).toEqual(daysFrom(-6));
+      });
+
+      it('bills the days between subscriptions only on the first statement after a renewal', async () => {
+        const subscriptionId = await resubscribe();
+        const renewal = new Date(startOfUtcDay(addUtcDays(today, -1)).getTime() + 6 * 3_600_000);
+        await db
+          .updateTable('billingSubscriptions')
+          .set({ currentPeriodStart: renewal })
+          .where('id', '=', subscriptionId)
+          .execute();
+        await db
+          .insertInto('billingStatements')
+          .values({
+            billingSubscriptionId: subscriptionId,
+            provider: BillingProviderName.Fake,
+            providerInvoiceId: 'in_first',
+            status: 'paid',
+            periodStart: startOfUtcDay(restart),
+            periodEnd: renewal,
+            megabyteMonths: 5 * 33,
+            subtotal: 165,
+            tax: 0,
+            total: 165,
+            currency: 'usd',
+            syncedAt: new Date(),
+          })
+          .execute();
+        await storeEachDay(() => 1000);
+
+        await usage.runJobs(new Date());
+
+        expect(provider.meterEvents.map(({ key, megabyteMonths }) => ({ key, megabyteMonths }))).toEqual([
+          { key: `${subscriptionId}:${addUtcDays(today, -2)}`, megabyteMonths: 5 * 33 },
+          { key: `${subscriptionId}:${addUtcDays(today, -1)}`, megabyteMonths: 33 },
+        ]);
+        expect(await getBilling()).toMatchObject({
+          estimate: { megabyteMonths: 33, carriedOverMegabyteMonths: 0 },
+          statements: [{ megabyteMonths: 5 * 33, carriedForward: false }],
+        });
+        const { periods } = await getBillingUsage();
+        expect(periods.map(({ usage }: { usage: { day: string }[] }) => usage.map(({ day }) => day))).toEqual([
+          [addUtcDays(today, -1)],
+          daysFrom(-6).filter((day) => day < addUtcDays(today, -1)),
+        ]);
+      });
+
       it('bills at most the retention period between subscriptions', async () => {
         const endedDay = addUtcDays(today, -40);
         const subscriptionId = await resubscribe({ endedDay });

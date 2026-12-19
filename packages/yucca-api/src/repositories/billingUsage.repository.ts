@@ -34,6 +34,8 @@ export class BillingUsageRepository {
       .where((eb) =>
         eb.or([eb('billingSubscriptions.endedAt', 'is', null), eb('billingSubscriptions.endedAt', '>=', endedSince)]),
       )
+      .orderBy('billingSubscriptions.startedAt')
+      .orderBy('billingSubscriptions.id')
       .execute();
 
     return rows.map((row) => ({
