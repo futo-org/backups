@@ -294,6 +294,7 @@ describe('Billing (e2e)', () => {
     env.BILLING_MINIMUM_MEGABYTE_MONTHS = 0;
     env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE = null;
     env.BILLING_MINIMUM_CHARGE = 0;
+    env.BILLING_MAX_CARRIED_PERIODS = 2;
     const { user, session } = await testUtils.createUser();
     cookie = `yucca-access-token=${session.accessToken}`;
     userId = user.id;
@@ -2055,6 +2056,141 @@ describe('Billing (e2e)', () => {
             { megabyteMonths: 66, carriedOverMegabyteMonths: 132, carriedForward: false, total: 198 },
             { megabyteMonths: 66, carriedOverMegabyteMonths: 0, carriedForward: true, total: 0 },
             { megabyteMonths: 66, carriedOverMegabyteMonths: 0, carriedForward: true, total: 0 },
+          ],
+        });
+      });
+
+      const reportThreePeriods = async ({
+        statements,
+        quietDays = [],
+      }: {
+        statements: { status: string; total: number }[];
+        quietDays?: number[];
+      }) => {
+        provider.prices.set('price_1', '1');
+        const today = toUtcDay(new Date());
+        const renewals = [-6, -4, -2].map(
+          (offset) => new Date(startOfUtcDay(addUtcDays(today, offset)).getTime() + 18 * 3_600_000),
+        );
+        await subscribe({ startedAt: renewals[0], currentPeriodStart: renewals[2] });
+
+        for (const [index, { status, total }] of statements.entries()) {
+          const invoiceId = `in_${index + 1}`;
+          provider.invoices.set(invoiceId, {
+            providerInvoiceId: invoiceId,
+            providerSubscriptionId: 'sub_1',
+            status,
+            periodStart: renewals[index],
+            periodEnd: renewals[index + 1],
+            subtotal: total,
+            tax: 0,
+            total,
+            megabyteMonths: 0,
+            currency: 'usd',
+            documentUrl: null,
+          });
+          await deliver({ id: `evt_${invoiceId}`, type: 'invoice.created', subscriptionId: 'sub_1', invoiceId }).expect(
+            204,
+          );
+        }
+
+        await testUtils.createRepository(userId);
+        for (let offset = -6; offset <= 0; offset++) {
+          if (!quietDays.includes(offset)) {
+            await recordMeter(addUtcDays(today, offset), 1000 * MB, 10);
+          }
+        }
+
+        await usage.runJobs(new Date());
+
+        return provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths);
+      };
+
+      const unchargedPeriods = [
+        { status: 'paid', total: 0 },
+        { status: 'paid', total: 0 },
+      ];
+
+      it('charges a balance below the minimum charge in the third period it has accrued in', async () => {
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+
+        expect(await reportThreePeriods({ statements: unchargedPeriods })).toEqual([0, 0, 165]);
+        expect(await getBilling()).toMatchObject({
+          estimate: { megabyteMonths: 33, carriedOverMegabyteMonths: 132, amount: 165 },
+        });
+      });
+
+      it.each([
+        { maxCarriedPeriods: 0, reported: [66, 132, 165] },
+        { maxCarriedPeriods: 1, reported: [0, 132, 165] },
+        { maxCarriedPeriods: 3, reported: [0, 0, 0] },
+      ])(
+        'charges a balance below the minimum charge after $maxCarriedPeriods carried periods',
+        async ({ maxCarriedPeriods, reported }) => {
+          env.BILLING_MINIMUM_CHARGE = 1_000_000;
+          env.BILLING_MAX_CARRIED_PERIODS = maxCarriedPeriods;
+
+          expect(await reportThreePeriods({ statements: unchargedPeriods })).toEqual(reported);
+        },
+      );
+
+      it('charges a balance once it reaches the minimum charge before its third period', async () => {
+        env.BILLING_MINIMUM_CHARGE = 130;
+
+        expect(await reportThreePeriods({ statements: unchargedPeriods })).toEqual([0, 132, 165]);
+      });
+
+      it('ages a carried balance through a period without usage', async () => {
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+
+        expect(await reportThreePeriods({ statements: unchargedPeriods, quietDays: [-3, -2] })).toEqual([0, 0, 99]);
+        expect(await getBilling()).toMatchObject({
+          estimate: { megabyteMonths: 33, carriedOverMegabyteMonths: 66, amount: 99 },
+        });
+      });
+
+      it('does not age periods without any usage before the balance starts', async () => {
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+
+        expect(await reportThreePeriods({ statements: unchargedPeriods, quietDays: [-6, -5, -4, -3, -2] })).toEqual([
+          0, 0, 0,
+        ]);
+      });
+
+      it('starts counting carried periods again after an invoice charged the balance', async () => {
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+        env.BILLING_MAX_CARRIED_PERIODS = 1;
+
+        expect(
+          await reportThreePeriods({
+            statements: [
+              { status: 'paid', total: 0 },
+              { status: 'paid', total: 132 },
+            ],
+          }),
+        ).toEqual([0, 132, 0]);
+        expect(await getBilling()).toMatchObject({
+          estimate: { megabyteMonths: 33, carriedOverMegabyteMonths: 0, amount: 33 },
+        });
+      });
+
+      it('shows a draft statement as charged once its balance has been carried the most periods', async () => {
+        env.BILLING_MINIMUM_CHARGE = 1_000_000;
+        env.BILLING_MAX_CARRIED_PERIODS = 1;
+
+        expect(
+          await reportThreePeriods({
+            statements: [
+              { status: 'paid', total: 0 },
+              { status: 'draft', total: 0 },
+            ],
+          }),
+        ).toEqual([0, 132, 0]);
+        expect(await getBilling()).toMatchObject({
+          estimate: { megabyteMonths: 33, carriedOverMegabyteMonths: 0, amount: 33 },
+          statements: [
+            { status: 'draft', megabyteMonths: 66, carriedOverMegabyteMonths: 66, carriedForward: false, total: 132 },
+            { status: 'paid', megabyteMonths: 66, carriedOverMegabyteMonths: 0, carriedForward: true, total: 0 },
           ],
         });
       });

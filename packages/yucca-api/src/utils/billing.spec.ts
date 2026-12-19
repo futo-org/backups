@@ -1,5 +1,5 @@
 import { env } from 'src/env.js';
-import { dueBillingReminder, estimateMonthlyCost, isBillingRequired } from 'src/utils/billing.js';
+import { dueBillingReminder, estimateMonthlyCost, isBillingRequired, isChargeDue } from 'src/utils/billing.js';
 import { formatEmailBytes, formatEmailMoney } from 'src/utils/email.js';
 
 const DAY = 86_400_000;
@@ -93,5 +93,31 @@ describe('email formatting', () => {
   it('formats amounts in minor units', () => {
     expect(formatEmailMoney(1300, 'usd')).toBe('$13.00');
     expect(formatEmailMoney(1300, 'jpy')).toBe('¥1,300');
+  });
+});
+
+describe('isChargeDue', () => {
+  beforeEach(() => {
+    env.BILLING_MINIMUM_CHARGE = 4200;
+    env.BILLING_MAX_CARRIED_PERIODS = 2;
+  });
+
+  it('waits while the amount is below the minimum charge and the balance has been carried fewer periods than allowed', () => {
+    expect(isChargeDue(4199, 1)).toBe(false);
+  });
+
+  it('is due once the amount reaches the minimum charge', () => {
+    expect(isChargeDue(4200, 0)).toBe(true);
+  });
+
+  it('is due once the balance has been carried the most periods allowed', () => {
+    expect(isChargeDue(1, 2)).toBe(true);
+  });
+
+  it('follows the configured number of carried periods', () => {
+    env.BILLING_MAX_CARRIED_PERIODS = 3;
+
+    expect(isChargeDue(1, 2)).toBe(false);
+    expect(isChargeDue(1, 3)).toBe(true);
   });
 });

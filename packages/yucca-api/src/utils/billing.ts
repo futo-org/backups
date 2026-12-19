@@ -23,6 +23,9 @@ export const isEndingPeriod = (
   periodStart.getTime() === subscription.currentPeriodStart.getTime() &&
   (subscription.cancelAt !== null || subscription.endedAt !== null);
 
+export const isChargeDue = (amount: number, carriedPeriods: number) =>
+  amount >= env.BILLING_MINIMUM_CHARGE || carriedPeriods >= env.BILLING_MAX_CARRIED_PERIODS;
+
 export const isPaymentFailed = (subscription?: BillingSubscription) =>
   subscription?.status === BillingStatus.Inactive &&
   subscription.inactiveReason === BillingInactiveReason.PaymentFailed;

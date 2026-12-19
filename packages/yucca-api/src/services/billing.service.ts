@@ -13,7 +13,14 @@ import { BillingSubscriptionRepository } from 'src/repositories/billingSubscript
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { BillingSubscription, CarriedOver, StatementPeriod, UsageRecord } from 'src/types/billing.js';
-import { isBackupAllowed, isBillingRequired, isEndingPeriod, isOpen, isPaymentFailed } from 'src/utils/billing.js';
+import {
+  isBackupAllowed,
+  isBillingRequired,
+  isChargeDue,
+  isEndingPeriod,
+  isOpen,
+  isPaymentFailed,
+} from 'src/utils/billing.js';
 import { entitlementAt } from 'src/utils/entitlement.js';
 import {
   addUtcDays,
@@ -138,7 +145,7 @@ export class BillingService {
 
         const charged =
           status === 'draft'
-            ? breakdown.amount >= env.BILLING_MINIMUM_CHARGE || isEndingPeriod(periodStart, statement)
+            ? isChargeDue(breakdown.amount, breakdown.carriedOverPeriods) || isEndingPeriod(periodStart, statement)
             : statement.total > 0;
         const usage = {
           megabyteMonths: breakdown.megabyteMonths,
@@ -250,7 +257,7 @@ export class BillingService {
       const ordered = statements
         .filter((statement) => statement.billingSubscriptionId === billingSubscriptionId)
         .toSorted((a, b) => a.periodStart.getTime() - b.periodStart.getTime());
-      let carriedOver: CarriedOver = { megabyteMonths: 0, chargedMegabyteMonths: 0 };
+      let carriedOver: CarriedOver = { megabyteMonths: 0, chargedMegabyteMonths: 0, periods: 0 };
       let counted = 0;
 
       for (const statement of ordered) {
@@ -268,7 +275,7 @@ export class BillingService {
 
   async getCarriedOver(billingSubscriptionId: string, periodStart: Date) {
     const statements = await this.subscriptions.getStatementPeriodsBefore(billingSubscriptionId, periodStart);
-    let carriedOver: CarriedOver = { megabyteMonths: 0, chargedMegabyteMonths: 0 };
+    let carriedOver: CarriedOver = { megabyteMonths: 0, chargedMegabyteMonths: 0, periods: 0 };
 
     for (const statement of statements) {
       const usage = await this.usage.getUsageRecords(
@@ -292,6 +299,7 @@ export class BillingService {
     return {
       megabyteMonths,
       carriedOverMegabyteMonths: carriedOver.megabyteMonths,
+      carriedOverPeriods: carriedOver.periods,
       chargedMegabyteMonths: chargedTotal,
       amount,
     };
@@ -306,12 +314,14 @@ export class BillingService {
     const charged =
       statement.status === 'draft'
         ? price !== undefined &&
-          amountForMegabyteMonths(chargedTotal, price.unitAmountDecimal) >= env.BILLING_MINIMUM_CHARGE
+          isChargeDue(amountForMegabyteMonths(chargedTotal, price.unitAmountDecimal), carriedOver.periods)
         : statement.total > 0;
 
-    return charged
-      ? { megabyteMonths: 0, chargedMegabyteMonths: 0, unitAmountDecimal }
-      : { megabyteMonths, chargedMegabyteMonths: chargedTotal, unitAmountDecimal };
+    if (charged || chargedTotal === 0) {
+      return { megabyteMonths: 0, chargedMegabyteMonths: 0, periods: 0, unitAmountDecimal };
+    }
+
+    return { megabyteMonths, chargedMegabyteMonths: chargedTotal, periods: carriedOver.periods + 1, unitAmountDecimal };
   }
 
   private charged(usage: UsageRecord[], unitAmountDecimal: string | undefined) {
