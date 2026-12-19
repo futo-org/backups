@@ -60,3 +60,6 @@ export const ESTIMATE_PRESETS = [0.5, 1, 2, 5, 10].map(
 );
 
 export { MEGABYTES_PER_TERABYTE as DEFAULT_ESTIMATE } from '$lib/constants';
+
+export const minimumMonthlyCost = (price: PublicPrice) =>
+  monthlyCost(price, price.includedMegabytes);

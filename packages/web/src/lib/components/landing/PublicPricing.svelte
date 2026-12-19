@@ -1,7 +1,7 @@
 <script lang="ts">
   import PriceEstimator from "./PriceEstimator.svelte";
   import { formatMegabytes, formatPrice } from "./format";
-  import { toPublicPrice } from "./pricing";
+  import { minimumMonthlyCost, toPublicPrice } from "./pricing";
   import type { BillingPricingDto } from "@futo-org/backups-api-client";
   import {
     formatDate,
@@ -33,23 +33,31 @@
           >
         {/if}
         <p class="text-4xl font-bold tracking-tight sm:text-5xl">
-          {formatPrice(price.includedCharge ?? 0, price.currency)}<span
-            class="ml-1.5 text-xl font-medium text-gray-500"
-          >
-            {$t`a month`}</span
-          >
+          {#if price.includedMegabytes > 0}
+            {formatPrice(minimumMonthlyCost(price), price.currency)}<span
+              class="ml-1.5 text-xl font-medium text-gray-500"
+              >{$t`a month`}</span
+            >
+          {:else}
+            {formatUnitPrice(price.pricePerTerabyteMonth, price.currency)}<span
+              class="ml-1.5 text-xl font-medium text-gray-500"
+              >{$t`per TB a month`}</span
+            >
+          {/if}
         </p>
         <dl
           class="flex flex-col divide-y divide-primary-200/70 border-y border-primary-200/70 dark:divide-gray-800 dark:border-gray-800"
         >
-          <div class="flex justify-between gap-4 py-3">
-            <dt class="text-gray-600 dark:text-gray-400">
-              {$t`Storage included`}
-            </dt>
-            <dd class="font-semibold">
-              {formatMegabytes(price.includedMegabytes)}
-            </dd>
-          </div>
+          {#if price.includedMegabytes > 0}
+            <div class="flex justify-between gap-4 py-3">
+              <dt class="text-gray-600 dark:text-gray-400">
+                {$t`Storage included`}
+              </dt>
+              <dd class="font-semibold">
+                {formatMegabytes(price.includedMegabytes)}
+              </dd>
+            </div>
+          {/if}
           <div class="flex justify-between gap-4 py-3">
             <dt class="text-gray-600 dark:text-gray-400">
               {$t`Each extra TB`}
