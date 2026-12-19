@@ -285,13 +285,13 @@ export type StorageOfferCreateDto = {
 };
 export type StorageOfferClaimsDto = {
     claims: {
-        entitlementId: string;
-        userId: string;
-        email: string;
+        entitlementId: string | null;
+        userId: string | null;
+        email: string | null;
         discordUserId: string;
         claimedAt: string;
         revokedAt: string | null;
-        storedBytes: number;
+        storedBytes: number | null;
     }[];
 };
 export type UserSortField = "createdAt" | "email";

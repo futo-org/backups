@@ -21,16 +21,19 @@ export async function up(db: Kysely<any>): Promise<void> {
   CONSTRAINT "storageOffers_pkey" PRIMARY KEY ("id")
 );`.execute(db);
   await sql`CREATE TABLE "storageOfferClaims" (
-  "entitlementId" uuid NOT NULL,
+  "id" uuid NOT NULL DEFAULT gen_random_uuid(),
+  "entitlementId" uuid,
   "offerId" uuid NOT NULL,
-  "userId" uuid NOT NULL,
+  "userId" uuid,
   "discordUserId" character varying NOT NULL,
-  CONSTRAINT "storageOfferClaims_entitlementId_fkey" FOREIGN KEY ("entitlementId") REFERENCES "billingEntitlements" ("id") ON UPDATE CASCADE ON DELETE CASCADE,
+  "claimedAt" timestamp with time zone NOT NULL,
+  CONSTRAINT "storageOfferClaims_entitlementId_fkey" FOREIGN KEY ("entitlementId") REFERENCES "billingEntitlements" ("id") ON UPDATE CASCADE ON DELETE SET NULL,
+  CONSTRAINT "storageOfferClaims_entitlementId_uq" UNIQUE ("entitlementId"),
   CONSTRAINT "storageOfferClaims_offerId_fkey" FOREIGN KEY ("offerId") REFERENCES "storageOffers" ("id") ON UPDATE CASCADE ON DELETE RESTRICT,
-  CONSTRAINT "storageOfferClaims_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users" ("id") ON UPDATE CASCADE ON DELETE CASCADE,
+  CONSTRAINT "storageOfferClaims_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users" ("id") ON UPDATE CASCADE ON DELETE SET NULL,
   CONSTRAINT "storageOfferClaims_offerId_userId_uq" UNIQUE ("offerId", "userId"),
   CONSTRAINT "storageOfferClaims_offerId_discordUserId_uq" UNIQUE ("offerId", "discordUserId"),
-  CONSTRAINT "storageOfferClaims_pkey" PRIMARY KEY ("entitlementId")
+  CONSTRAINT "storageOfferClaims_pkey" PRIMARY KEY ("id")
 );`.execute(db);
   await sql`CREATE INDEX "storageOfferClaims_userId_idx" ON "storageOfferClaims" ("userId");`.execute(db);
 }

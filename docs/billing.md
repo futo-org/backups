@@ -115,7 +115,9 @@ Discord if needed, then confirms the masked account privately. The bot checks cu
 again on confirmation. The grant and claim are saved together before any email is attempted.
 
 Each offer can be claimed once per Discord account and once per Backups account. Switching
-links or revoking a grant does not reset the claim. Losing a role after claiming does not
+links or revoking a grant does not reset the claim. After account deletion, the Discord ID
+and claim date remain to prevent a second claim. The account link, email and storage usage
+are no longer shown. Losing a role after claiming does not
 remove storage. Closing the offer stops new claims, including through old buttons, and leaves
 existing grants in place. To withdraw one allowance, open the offer and revoke that claim.
 The claims list shows current stored GB and includes the family’s storage for an owner.

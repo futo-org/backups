@@ -242,8 +242,17 @@ describe('Billing entitlements (e2e)', () => {
       endsAt: null,
       emailTemplate: 'thank_you',
     };
-    const link = () =>
-      db.insertInto('discordLinks').values({ userId, discordUserId, discordUsername: 'supporter' }).execute();
+    const link = async (sessionCookie = cookie) => {
+      const { body } = await request(app.getHttpServer())
+        .post('/api/internal/discord/link-requests')
+        .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
+        .send({ discordUserId, discordUsername: 'supporter' })
+        .expect(201);
+      await request(app.getHttpServer())
+        .post(`/api/discord/link-requests/${body.code}/confirm`)
+        .set('Cookie', sessionCookie)
+        .expect(204);
+    };
     const create = async (overrides = {}) => {
       const { id } = await grant(path, { ...offer, ...overrides });
       return id;
@@ -381,6 +390,33 @@ describe('Billing entitlements (e2e)', () => {
         expect(email.send).not.toHaveBeenCalled();
       },
     );
+
+    it('keeps the Discord claim after account deletion and blocks a second claim on a new account', async () => {
+      const id = await create();
+      await link();
+      expect(await bot(id, 'claim')).toEqual({ status: 'claimed' });
+      await admin().delete(`/api/user/${userId}`).set('Cookie', adminCookie).expect(204);
+      const { body: history } = await admin().get(`${path}/${id}/claims`).set('Cookie', adminCookie).expect(200);
+      expect(history.claims).toEqual([
+        {
+          discordUserId,
+          claimedAt: expect.any(String),
+          userId: null,
+          email: null,
+          entitlementId: null,
+          revokedAt: null,
+          storedBytes: null,
+        },
+      ]);
+      const { body: list } = await admin().get(path).set('Cookie', adminCookie).expect(200);
+      expect(list.offers[0]).toMatchObject({ id, claimCount: 1 });
+      const { user, session } = await testUtils.createUser('Replacement', 'replacement@example.com', 'replacement');
+      await link(`yucca-access-token=${session.accessToken}`);
+      expect(await bot(id, 'preview')).toEqual({ status: 'already_claimed' });
+      expect(await bot(id, 'claim', { expectedUserId: user.id })).toEqual({ status: 'already_claimed' });
+      expect(await db.selectFrom('billingEntitlements').selectAll().execute()).toHaveLength(0);
+      expect(email.send).toHaveBeenCalledTimes(1);
+    });
 
     it('rechecks expiry and keeps a successful claim when notification fails', async () => {
       const id = await create({ emailTemplate: 'generic' });

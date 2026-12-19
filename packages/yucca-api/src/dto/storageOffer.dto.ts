@@ -37,13 +37,13 @@ const claims = z
   .object({
     claims: z.array(
       z.object({
-        entitlementId: z.uuid(),
-        userId: z.uuid(),
-        email: z.string(),
+        entitlementId: z.uuid().nullable(),
+        userId: z.uuid().nullable(),
+        email: z.string().nullable(),
         discordUserId: discordId,
         claimedAt: isoDatetimeToDate,
         revokedAt: isoDatetimeToDate.nullable(),
-        storedBytes: z.number(),
+        storedBytes: z.number().nullable(),
       }),
     ),
   })

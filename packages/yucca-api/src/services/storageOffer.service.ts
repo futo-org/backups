@@ -53,8 +53,8 @@ export class StorageOfferService {
       throw new NotFoundException('Storage offer not found');
     }
     const rows = await this.offers.claims(id);
-    const usage = await this.accounts.sumStoredBytesByOwner(rows.map(({ userId }) => userId));
-    return { claims: rows.map((row) => ({ ...row, storedBytes: usage.get(row.userId) ?? 0 })) };
+    const usage = await this.accounts.sumStoredBytesByOwner(rows.flatMap(({ userId }) => (userId ? [userId] : [])));
+    return { claims: rows.map((row) => ({ ...row, storedBytes: row.userId ? (usage.get(row.userId) ?? 0) : null })) };
   }
 
   async close(closedBy: string, id: string) {

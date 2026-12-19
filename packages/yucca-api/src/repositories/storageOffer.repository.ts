@@ -36,7 +36,7 @@ export class StorageOfferRepository {
       .selectFrom('storageOffers')
       .leftJoin('storageOfferClaims', 'storageOfferClaims.offerId', 'storageOffers.id')
       .selectAll('storageOffers')
-      .select((eb) => eb.fn.count<string>('storageOfferClaims.entitlementId').as('claimCount'))
+      .select((eb) => eb.fn.count<string>('storageOfferClaims.id').as('claimCount'))
       .groupBy('storageOffers.id')
       .orderBy('storageOffers.createdAt', 'desc')
       .execute();
@@ -59,18 +59,18 @@ export class StorageOfferRepository {
   claims(id: string) {
     return this.db
       .selectFrom('storageOfferClaims')
-      .innerJoin('billingEntitlements', 'billingEntitlements.id', 'storageOfferClaims.entitlementId')
-      .innerJoin('users', 'users.id', 'storageOfferClaims.userId')
+      .leftJoin('billingEntitlements', 'billingEntitlements.id', 'storageOfferClaims.entitlementId')
+      .leftJoin('users', 'users.id', 'storageOfferClaims.userId')
       .select([
         'storageOfferClaims.entitlementId',
         'storageOfferClaims.userId',
         'users.email',
         'storageOfferClaims.discordUserId',
-        'billingEntitlements.createdAt as claimedAt',
+        'storageOfferClaims.claimedAt',
         'billingEntitlements.revokedAt',
       ])
       .where('storageOfferClaims.offerId', '=', id)
-      .orderBy('billingEntitlements.createdAt', 'desc')
+      .orderBy('storageOfferClaims.claimedAt', 'desc')
       .execute();
   }
 
@@ -92,7 +92,7 @@ export class StorageOfferRepository {
     const user = await (db.isTransaction ? link.forShare() : link).executeTakeFirst();
     const claimed = await db
       .selectFrom('storageOfferClaims')
-      .select('entitlementId')
+      .select('id')
       .where('offerId', '=', id)
       .where((eb) =>
         user
@@ -147,6 +147,7 @@ export class StorageOfferRepository {
           discordUserId: member.discordUserId,
           userId: user.id,
           entitlementId: entitlement.id,
+          claimedAt: createdAt,
         })
         .execute();
       return { status: 'claimed', user, entitlement, emailTemplate: offer.emailTemplate } as const;

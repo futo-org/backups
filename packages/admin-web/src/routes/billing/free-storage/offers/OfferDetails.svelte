@@ -77,6 +77,7 @@
   };
 
   const revoke = async (claim: Claim) => {
+    if (!claim.entitlementId) return;
     const revoked = await confirmRevokeEntitlement({ id: claim.entitlementId, email: claim.email, domain: null });
     if (revoked) {
       claim.revokedAt = revoked.revokedAt;
@@ -157,22 +158,28 @@
         >
       </TableHeader>
       <TableBody>
-        {#each claims as claim (claim.entitlementId)}
+        {#each claims as claim (claim.discordUserId)}
           {@const ended = !!offer.endsAt && new Date(offer.endsAt).getTime() <= Date.now()}
           <TableRow>
-            <TableCell class="break-normal wrap-anywhere"
-              ><Link href="/users/{claim.userId}">{claim.email}</Link></TableCell
-            >
+            <TableCell class="break-normal wrap-anywhere">
+              {#if claim.userId}
+                <Link href="/users/{claim.userId}">{claim.email}</Link>
+              {:else}
+                Deleted account
+              {/if}
+            </TableCell>
             <TableCell class="break-normal">{claim.discordUserId}</TableCell>
-            <TableCell class="break-normal">{gb.format(claim.storedBytes / 1_000_000_000)} GB</TableCell>
+            <TableCell class="break-normal"
+              >{claim.storedBytes === null ? '—' : `${gb.format(claim.storedBytes / 1_000_000_000)} GB`}</TableCell
+            >
             <TableCell class="break-normal">{formatDateTime(claim.claimedAt)}</TableCell>
             <TableCell
-              ><Badge size="small" color={claim.revokedAt || ended ? 'secondary' : 'success'}
-                >{claim.revokedAt ? 'Revoked' : ended ? 'Expired' : 'Granted'}</Badge
+              ><Badge size="small" color={!claim.entitlementId || claim.revokedAt || ended ? 'secondary' : 'success'}
+                >{!claim.entitlementId ? 'Removed' : claim.revokedAt ? 'Revoked' : ended ? 'Expired' : 'Granted'}</Badge
               ></TableCell
             >
             <TableCell>
-              {#if !claim.revokedAt && !ended}
+              {#if claim.entitlementId && !claim.revokedAt && !ended}
                 <Button size="small" variant="ghost" color="danger" onclick={() => revoke(claim)}>Revoke</Button>
               {/if}
             </TableCell>
