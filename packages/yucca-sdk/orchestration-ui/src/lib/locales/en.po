@@ -792,8 +792,8 @@ msgid "Backups run on a schedule. We keep each version for 60 days by default. Y
 msgstr "Backups run on a schedule. We keep each version for 60 days by default. You can restore any of them."
 
 #: src/lib/components/schedules/ScheduleEditor.svelte
-msgid "Backups will run"
-msgstr "Backups will run"
+#~ msgid "Backups will run"
+#~ msgstr "Backups will run"
 
 #: src/lib/components/schedules/ScheduleEditor.svelte
 #~ msgid "Backups will run between {start} and {end}, {days}."
@@ -825,8 +825,8 @@ msgid "Between {start} and {end} (default)"
 msgstr "Between {start} and {end} (default)"
 
 #: src/lib/utils/cron.ts
-msgid "between {start} and {end}, {days}"
-msgstr "between {start} and {end}, {days}"
+#~ msgid "between {start} and {end}, {days}"
+#~ msgstr "between {start} and {end}, {days}"
 
 #: src/lib/components/dashboard/DashboardBillableStorage.svelte
 msgid "Billable storage"
@@ -3720,6 +3720,10 @@ msgstr "Schedule"
 #~ msgid "Schedule type"
 #~ msgstr "Schedule type"
 
+#: src/lib/components/schedules/ScheduleEditor.svelte
+msgid "Schedule:"
+msgstr "Schedule:"
+
 #: src/lib/components/schedules/ScheduleList.svelte
 msgid "Schedules"
 msgstr "Schedules"
@@ -3977,6 +3981,10 @@ msgstr "Started {date}"
 #: src/lib/services/repository.service.ts
 #~ msgid "Started backup"
 #~ msgstr "Started backup"
+
+#: src/lib/utils/cron.ts
+msgid "starts between {start} and {end}, {days}"
+msgstr "starts between {start} and {end}, {days}"
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "Statements"

@@ -99,7 +99,7 @@ export const describeSchedule = (
 
   return withTimeZone(
     gt({
-      message: 'between {start} and {end}, {days}',
+      message: 'starts between {start} and {end}, {days}',
       values: toDefaultWindow(defaults[preset]),
     }),
     tz,

@@ -121,7 +121,7 @@ describe('Schedule dialogs', () => {
       .toHaveTextContent('Daily');
     await expect
       .element(
-        page.getByText('Backups will run between 03:00 and 04:00, every day.'),
+        page.getByText('Schedule: starts between 03:00 and 04:00, every day.'),
       )
       .toBeVisible();
     await button('Save').click();
@@ -316,7 +316,7 @@ describe('Schedule dialogs', () => {
     await openCreate();
     await expect
       .element(
-        page.getByText('Backups will run between 03:00 and 04:00, every day.'),
+        page.getByText('Schedule: starts between 03:00 and 04:00, every day.'),
       )
       .toBeVisible();
     await expect
@@ -332,7 +332,7 @@ describe('Schedule dialogs', () => {
     await expect
       .element(
         page.getByText(
-          'Backups will run between 03:00 and 04:00, only on Tuesday.',
+          'Schedule: starts between 03:00 and 04:00, only on Tuesday.',
         ),
       )
       .toBeVisible();

@@ -166,7 +166,7 @@ describe('Immich schedule settings', () => {
     await expect
       .element(
         page.getByText(
-          'Backups will run between 03:00 and 04:00, only on Tuesday.',
+          'Schedule: starts between 03:00 and 04:00, only on Tuesday.',
         ),
       )
       .toBeVisible();

@@ -191,7 +191,7 @@ describe('Immich onboarding', () => {
       await expect
         .element(
           page.getByText(
-            'Between 03:00 and 04:00, every day (server time zone unavailable)',
+            'Starts between 03:00 and 04:00, every day (server time zone unavailable)',
           ),
         )
         .toBeVisible();
@@ -207,7 +207,7 @@ describe('Immich onboarding', () => {
       await expect
         .element(
           page.getByText(
-            'Between 03:00 and 04:00, every day (America/New York)',
+            'Starts between 03:00 and 04:00, every day (America/New York)',
           ),
         )
         .toBeVisible();
