@@ -14,9 +14,9 @@ import {
 } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import {
-  BillingEntitlementDto,
   UserBillingCancelDto,
   UserBillingEntitlementCreateDto,
+  UserBillingEntitlementCreatedDto,
   UserBillingEntitlementsDto,
   UserBillingProviderUrlDto,
   UserBillingReasonDto,
@@ -226,12 +226,12 @@ export class UserController {
 
   @Post('/:id/billing/entitlements')
   @AuthRoute()
-  @ApiCreatedResponse({ type: BillingEntitlementDto })
+  @ApiCreatedResponse({ type: UserBillingEntitlementCreatedDto })
   addUserBillingEntitlement(
     @Auth() auth: AuthDto,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UserBillingEntitlementCreateDto,
-  ): Promise<BillingEntitlementDto> {
+  ): Promise<UserBillingEntitlementCreatedDto> {
     return this.billingEntitlements.addUserEntitlement(auth, id, dto);
   }
 

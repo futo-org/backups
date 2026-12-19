@@ -3,6 +3,7 @@
     getUserBillingEntitlements,
     type BillingEntitlementDto,
     type UserBillingEntitlementsDto,
+    type UserDto,
   } from '$lib/api/fetch-client';
   import EntitlementGrantModal from '$lib/billing/EntitlementGrantModal.svelte';
   import { describeFreeStorage, entitlementStatus, storageAllowance } from '$lib/billing/entitlement';
@@ -27,7 +28,7 @@
   import { onMount } from 'svelte';
   import UserSection from './UserSection.svelte';
 
-  const { userId, class: className }: { userId: string; class?: string } = $props();
+  const { user, class: className }: { user: UserDto; class?: string } = $props();
 
   let data = $state<UserBillingEntitlementsDto>();
   let failed = $state(false);
@@ -35,7 +36,7 @@
   const load = async () => {
     failed = false;
     try {
-      data = await getUserBillingEntitlements(userId);
+      data = await getUserBillingEntitlements(user.id);
     } catch (error) {
       failed = true;
       handleError(error, 'Failed to load free storage');
@@ -43,10 +44,18 @@
   };
 
   const grant = async () => {
-    if (await modalManager.show(EntitlementGrantModal, { userId })) {
-      toastManager.success('Free storage granted');
-      await load();
+    const result = await modalManager.show(EntitlementGrantModal, { user, familyMember: !!data?.familyOwnerId });
+    if (!result) {
+      return;
     }
+    if (result === 'failed') {
+      toastManager.warning('Storage granted. We could not confirm that the email was sent.');
+    } else if (result === 'skipped') {
+      toastManager.warning('Storage granted without email. Email is disabled or the address is suppressed.');
+    } else {
+      toastManager.success(result === 'queued' ? 'Storage granted and email queued' : 'Free storage granted');
+    }
+    await load();
   };
 
   const revoke = async (entitlement: BillingEntitlementDto) => {
@@ -60,7 +69,9 @@
 
 <UserSection title="Free storage" class={className}>
   {#snippet actions()}
-    <Button size="small" variant="outline" leadingIcon={mdiGiftOutline} onclick={grant}>Grant free storage</Button>
+    <Button size="small" variant="outline" leadingIcon={mdiGiftOutline} disabled={!data} onclick={grant}
+      >Grant free storage</Button
+    >
   {/snippet}
   {#if !data}
     <EmptyState loading={!failed} {failed} onRetry={load} message="" />

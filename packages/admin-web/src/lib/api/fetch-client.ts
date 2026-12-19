@@ -407,8 +407,28 @@ export type UserBillingEntitlementCreateDto = {
     /** When storage stops being free; null keeps it free forever */
     endsAt: string | null;
     reason: string;
+    /** Send this message to the user. Omit to grant silently. */
+    emailTemplate?: "generic" | "thank_you";
     /** Whole GB of free storage. Omit for unlimited storage. */
     freeGigabytes?: number;
+};
+export type UserBillingEntitlementCreatedDto = {
+    id: string;
+    userId: string | null;
+    email: string | null;
+    domain: string | null;
+    freeGigabytes: number | null;
+    requiresSubscription: boolean;
+    keepMinimum: boolean;
+    /** Null when it never ends */
+    endsAt: string | null;
+    revokedAt: string | null;
+    revokedBy: string | null;
+    reason: string;
+    createdBy: string;
+    createdAt: string;
+    /** Outcome of the requested email. Omitted for silent grants. */
+    emailStatus?: "queued" | "skipped" | "failed";
 };
 export type FamilyMemberAdminDto = {
     userId: string;
@@ -1262,7 +1282,7 @@ export function getUserBillingEntitlements(id: string, opts?: Oazapfts.RequestOp
 export function addUserBillingEntitlement(id: string, userBillingEntitlementCreateDto: UserBillingEntitlementCreateDto, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 201;
-        data: BillingEntitlementDto;
+        data: UserBillingEntitlementCreatedDto;
     }>(`/api/user/${encodeURIComponent(id)}/billing/entitlements`, oazapfts.json({
         ...opts,
         method: "POST",

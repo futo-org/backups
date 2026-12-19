@@ -39,10 +39,16 @@ in the specification.
 
 ## Free storage (entitlements)
 
-After a contributor signs up, find their account in **Admin → Users**. Under **Free storage**,
+After someone signs up, find their account in **Admin → Users**. Under **Free storage**,
 choose **Grant free storage**, enter a whole number of GB, and add a staff-only reason. Leave
 **Never expires** on or set an end date (midnight UTC). Select **Unlimited storage** for no
 storage limit. The grant follows the account if the email changes. No Discord connection is needed.
+
+For an individual grant, **Generic** (the form default) confirms the allowance without stating a
+reason. Choose **Thank you** to express appreciation or **No email** to grant silently. The preview
+shows the recipient, billing terms and expiry. The staff reason stays private. Domain grants are
+always silent. A skipped or failed email leaves the grant in place. Do not create a second grant
+to retry delivery.
 
 | Billing choice | Subscription needed | What the payer owes |
 |---|---|---|
@@ -67,6 +73,11 @@ subscription. Set both `requiresSubscription` and `keepMinimum` for extra storag
 The API rejects `keepMinimum` without `requiresSubscription`. The same three choices are available
 on `POST /api/billing/entitlements/domains`, where storage is unlimited. Existing grants keep their
 original terms. Domain rules also cover future signups.
+
+On individual grants, send `emailTemplate` as `generic` or `thank_you` to request a notification.
+The response reports `emailStatus` as `queued` when the provider accepts it, `skipped` when email
+or the account is disabled or the address has bounced or complained, or `failed` when delivery
+could not be confirmed. Omit `emailTemplate` to send nothing and receive no `emailStatus`.
 
 - Grants never add together. The largest eligible allowance sets the storage discount. A smaller
   grant that waives the base price still waives it within its own limit. If two allowances have
