@@ -14,7 +14,7 @@
   const questions = $derived([
     {
       question: $t`How do you work out my bill?`,
-      answer: billAnswer($t, price),
+      answer: billAnswer(price),
     },
     {
       question: $t`Can I back up more than one computer?`,
