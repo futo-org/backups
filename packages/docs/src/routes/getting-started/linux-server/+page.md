@@ -16,53 +16,35 @@ A server needs only `futo-backups-cli` to run backups. It includes the command, 
 
 Installing the packages leaves scheduled backups off until you enable the service. The desktop app (`futo-backups`) is optional. It uses the same tools and keeps its own settings and recovery key.
 
+Download both packages from the same [Linux release](https://github.com/futo-org/backups/releases?q=linux-v&expanded=true) and put just those two files in an empty directory. Install them together from that directory.
+
 ### Debian and Ubuntu
 
-If the FUTO Backups repository is already configured, install both packages with apt.
-
-```bash
-sudo apt update
-sudo apt install futo-backups-cli futo-backups-helper
-```
-
-For a first install, download `futo-backups-cli_<version>_<arch>.deb` and `futo-backups-helper_<version>_<arch>.deb` from the same [Linux release](https://github.com/futo-org/backups/releases?q=linux-v&expanded=true). Choose `amd64` for x86 or `arm64` for Arm. Put just those two files in an empty directory and install them together from there.
+Download `futo-backups-cli_<version>_<arch>.deb` and `futo-backups-helper_<version>_<arch>.deb`. Choose `amd64` for x86 or `arm64` for Arm.
 
 ```bash
 sudo apt install ./futo-backups-cli_*.deb ./futo-backups-helper_*.deb
 ```
 
-The CLI package adds the signed repository for updates when it ships with the repository key. If `/etc/apt/sources.list.d/futo-backups.sources` is missing, download both files again for each upgrade.
-
 ### Fedora, RHEL, AlmaLinux and Rocky Linux
 
-Add the repository once, then install the two packages. Check the signing key against the fingerprint published by FUTO before accepting it. If you cannot verify the fingerprint, [ask for help](/help/support).
+Download `futo-backups-cli-<version>.<arch>.rpm` and `futo-backups-helper-<version>.<arch>.rpm`. Choose `x86_64` for x86 or `aarch64` for Arm.
 
 ```bash
-sudo curl -fsSL -o /etc/yum.repos.d/futo-backups.repo https://packages.futo.cloud/rpm/futo-backups.repo
-sudo dnf install futo-backups-cli futo-backups-helper
+sudo dnf install ./futo-backups-cli-*.rpm ./futo-backups-helper-*.rpm
 ```
-
-You can also install matching RPM files from the [Linux release](https://github.com/futo-org/backups/releases?q=linux-v&expanded=true). Choose `x86_64` for x86 or `aarch64` for Arm. From a directory containing just the two packages, run `sudo dnf install ./futo-backups-cli-*.rpm ./futo-backups-helper-*.rpm`.
 
 ### openSUSE
 
-```bash
-sudo zypper addrepo https://packages.futo.cloud/rpm/futo-backups.repo
-sudo zypper refresh
-sudo zypper install futo-backups-cli futo-backups-helper
-```
-
-### Arch Linux
-
-Install `futo-backups-cli-bin` and `futo-backups-helper-bin` from the AUR with your usual helper. This example uses yay.
+Download the same RPM files as for Fedora.
 
 ```bash
-yay -S futo-backups-cli-bin futo-backups-helper-bin
+sudo zypper install ./futo-backups-cli-*.rpm ./futo-backups-helper-*.rpm
 ```
 
 ### Upgrading an existing installation
 
-Upgrade the CLI and helper with your usual package manager. If you also have the desktop app, upgrade it at the same time. It requires the matching CLI version because the CLI package now supplies the backup tools. For local installs, download the packages you use from the same release and install them in one transaction.
+Download the packages you use from the new release and install them in one transaction, with the same command as a first install. If you also have the desktop app, upgrade it at the same time. It requires the matching CLI version because the CLI package now supplies the backup tools.
 
 When an upgrade replaces the CLI, the service lets active jobs finish and waits to start any new scheduled runs. A live status display may close. Once the service is idle, systemd restarts it on the new version. If a command reports that the service is restarting or incompatible, wait for the restart and try again. Use `sudo futo-backups-cli status` to check that the service is active again.
 
