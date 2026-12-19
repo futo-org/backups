@@ -20,6 +20,11 @@
       <a href="https://docs.futo.cloud/help/support" class="hover:text-primary"
         >{$t`Support`}</a
       >
+      <a
+        href="/hall-of-fame.txt"
+        data-sveltekit-reload
+        class="hover:text-primary">{$t`Hall of Fame`}</a
+      >
       <a href="https://futo.org" class="hover:text-primary">futo.org</a>
     </nav>
   </div>
