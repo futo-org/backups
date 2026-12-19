@@ -1,7 +1,10 @@
-import { Insertable, Kysely, sql } from 'kysely';
+import { Insertable, Kysely, sql, Updateable } from 'kysely';
 import { randomUUID } from 'node:crypto';
-import { BackupStatus, BillingProviderName, BillingRoute, BillingStatus } from 'src/schema/enum.js';
+import { BackupStatus, BillingNoticeKind, BillingProviderName, BillingRoute, BillingStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
+import { BillingStatementTable } from 'src/schema/tables/billingStatement.table.js';
+import { BillingSubscriptionTable } from 'src/schema/tables/billingSubscription.table.js';
+import { BillingUsageRecordTable } from 'src/schema/tables/billingUsageRecord.table.js';
 import { SupportLogSessionTable } from 'src/schema/tables/supportLogSession.table.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 
@@ -254,7 +257,12 @@ export const testUtils = {
       .executeTakeFirstOrThrow();
   },
 
-  createStatement: (billingSubscriptionId: string, providerInvoiceId: string, status: string) =>
+  createStatement: (
+    billingSubscriptionId: string,
+    providerInvoiceId: string,
+    status: string,
+    statement: Partial<Insertable<BillingStatementTable>> = {},
+  ) =>
     getDb()
       .insertInto('billingStatements')
       .values({
@@ -270,7 +278,43 @@ export const testUtils = {
         total: 1,
         currency: 'usd',
         syncedAt: new Date(),
+        ...statement,
       })
+      .execute(),
+
+  updateSubscription: (id: string, subscription: Updateable<BillingSubscriptionTable>) =>
+    getDb().updateTable('billingSubscriptions').set(subscription).where('id', '=', id).execute(),
+
+  createStatusChange: (billingSubscriptionId: string, toStatus: BillingStatus, changedAt: Date) =>
+    getDb()
+      .insertInto('billingStatusChanges')
+      .values({ billingSubscriptionId, toStatus, reason: 'test', changedAt })
+      .execute(),
+
+  createUsageRecord: (
+    billingSubscriptionId: string,
+    record: Partial<Insertable<BillingUsageRecordTable>> & { day: Date },
+  ) =>
+    getDb()
+      .insertInto('billingUsageRecords')
+      .values({
+        billingSubscriptionId,
+        userIds: [],
+        billableBytes: 0,
+        megabyteMonths: 0,
+        unitAmountDecimal: '0.5',
+        currency: 'usd',
+        ...record,
+      })
+      .execute(),
+
+  createBillingNotice: (userId: string, kind: BillingNoticeKind, createdAt: Date) =>
+    getDb().insertInto('billingNotices').values({ userId, kind, reference: randomUUID(), createdAt }).execute(),
+
+  createEntitlement: (entitlement: { userId?: string; domain?: string; endsAt?: Date; revokedAt?: Date }) =>
+    getDb()
+      .insertInto('billingEntitlements')
+      .values({ reason: 'test', createdBy: 'admin', ...entitlement })
       .execute(),
 
   createBillingEvent: (billingSubscriptionId: string) =>

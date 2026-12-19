@@ -50,6 +50,8 @@
   const descriptions: Record<string, string> = {
     '/users': 'Accounts, sessions, connections, flag overrides and support logs.',
     '/repositories': 'Restic repositories across every user.',
+    '/billing': 'Subscriptions, outstanding and failed payments, metering health and retention.',
+    '/billing/free-storage': 'Accounts and email domains whose storage is free.',
     '/allowlist': 'Who may sign up during the beta, and their invite emails.',
     '/invite-codes': 'Shareable invite codes with use limits and expiry.',
     '/discord-invites': 'Invite batches posted by the Discord bot and their claims.',

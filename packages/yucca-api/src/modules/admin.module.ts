@@ -33,6 +33,7 @@ import { AnnouncementRepository } from 'src/repositories/announcement.repository
 import { BillingRepository } from 'src/repositories/billing.repository.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
+import { BillingDashboardRepository } from 'src/repositories/billingDashboard.repository.js';
 import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
 import { BillingProviderStripeRepository } from 'src/repositories/billingProviderStripe.repository.js';
@@ -63,6 +64,7 @@ import { AllowlistService } from 'src/services/admin/allowlist.service.js';
 import { AnnouncementService } from 'src/services/admin/announcement.service.js';
 import { AuthService } from 'src/services/admin/auth.service.js';
 import { BillingAdminService } from 'src/services/admin/billingAdmin.service.js';
+import { BillingDashboardService } from 'src/services/admin/billingDashboard.service.js';
 import { BillingEntitlementService } from 'src/services/admin/billingEntitlement.service.js';
 import { ColumboService } from 'src/services/admin/columbo.service.js';
 import { DiscordInviteService } from 'src/services/admin/discordInvite.service.js';
@@ -131,6 +133,7 @@ export const providers: Provider[] = [
   BillingRepository,
   BillingAccountRepository,
   BillingCustomerRepository,
+  BillingDashboardRepository,
   BillingEntitlementRepository,
   BillingSubscriptionRepository,
   BillingUsageRepository,
@@ -172,6 +175,7 @@ export const providers: Provider[] = [
   BillingSubscriptionService,
   BillingAdminService,
   BillingEntitlementService,
+  BillingDashboardService,
   { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
   { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
   { provide: APP_GUARD, useClass: AuthGuard },

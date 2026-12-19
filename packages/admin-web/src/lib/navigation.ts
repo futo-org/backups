@@ -3,6 +3,7 @@ import {
   mdiAccountMultipleOutline,
   mdiBullhornOutline,
   mdiCogOutline,
+  mdiCreditCardOutline,
   mdiDatabaseOutline,
   mdiEmailEditOutline,
   mdiEmailMultipleOutline,
@@ -38,7 +39,8 @@ export const navigation: NavGroup[] = [
         href: '/repositories',
         icon: mdiDatabaseOutline,
       },
-      { title: 'Free storage', href: '/billing', icon: mdiGiftOutline },
+      { title: 'Billing', href: '/billing', icon: mdiCreditCardOutline },
+      { title: 'Free storage', href: '/billing/free-storage', icon: mdiGiftOutline },
     ],
   },
   {
@@ -85,5 +87,10 @@ export const navigation: NavGroup[] = [
   },
 ];
 
-export const isActive = (pathname: string, href: string) =>
+const matches = (pathname: string, href: string) =>
   href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
+
+const hrefs = navigation.flatMap((group) => group.items.map((item) => item.href));
+
+export const isActive = (pathname: string, href: string) =>
+  matches(pathname, href) && !hrefs.some((other) => other.startsWith(`${href}/`) && matches(pathname, other));

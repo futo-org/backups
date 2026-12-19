@@ -4,14 +4,34 @@ import {
   BillingDomainEntitlementCreateDto,
   BillingEntitlementDto,
   BillingEntitlementListDto,
+  BillingOverviewDto,
+  BillingPaymentFailureDetailsDto,
 } from 'src/dto/admin/billing.dto.js';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import { Auth, AuthRoute } from 'src/middleware/adminAuth.guard.js';
+import { BillingDashboardService } from 'src/services/admin/billingDashboard.service.js';
 import { BillingEntitlementService } from 'src/services/admin/billingEntitlement.service.js';
 
 @Controller('/billing')
 export class BillingController {
-  constructor(private readonly billingEntitlements: BillingEntitlementService) {}
+  constructor(
+    private readonly billingEntitlements: BillingEntitlementService,
+    private readonly billingDashboard: BillingDashboardService,
+  ) {}
+
+  @Get('/overview')
+  @AuthRoute()
+  @ApiOkResponse({ type: BillingOverviewDto })
+  getBillingOverview(): Promise<BillingOverviewDto> {
+    return this.billingDashboard.getOverview();
+  }
+
+  @Get('/payment-failures')
+  @AuthRoute()
+  @ApiOkResponse({ type: BillingPaymentFailureDetailsDto })
+  getBillingPaymentFailureDetails(): Promise<BillingPaymentFailureDetailsDto> {
+    return this.billingDashboard.getPaymentFailureDetails();
+  }
 
   @Get('/entitlements')
   @AuthRoute()

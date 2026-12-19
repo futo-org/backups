@@ -1,6 +1,12 @@
 import { isoDatetimeToDate } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
-import { BillingProviderName, BillingRoute, BillingStatus } from 'src/schema/enum.js';
+import {
+  BillingInactiveReason,
+  BillingNoticeKind,
+  BillingProviderName,
+  BillingRoute,
+  BillingStatus,
+} from 'src/schema/enum.js';
 import { z } from 'zod';
 
 const UserBillingResponseSchema = z
@@ -123,3 +129,166 @@ export class UserBillingEntitlementCreateDto extends createZodDto(UserBillingEnt
 export class BillingDomainEntitlementCreateDto extends createZodDto(BillingDomainEntitlementCreateSchema) {}
 export class BillingEntitlementListDto extends createZodDto(BillingEntitlementListSchema) {}
 export class UserBillingEntitlementsDto extends createZodDto(UserBillingEntitlementsSchema) {}
+
+const BillingCustomerRefFields = {
+  userId: z.uuid().nullable().describe('Null once the user is deleted'),
+  email: z.string().nullable(),
+};
+
+const BillingSubscriptionRefFields = {
+  ...BillingCustomerRefFields,
+  subscriptionId: z.uuid(),
+  status: z.enum(BillingStatus),
+  inactiveReason: z.enum(BillingInactiveReason).nullable(),
+  currency: z.string(),
+};
+
+const listOf = <T extends z.ZodType>(item: T) =>
+  z.object({
+    total: z.number().describe('Matching rows, of which at most the first page is listed'),
+    items: z.array(item),
+  });
+
+const BillingSubscriptionCountsSchema = z
+  .object({
+    new: z.number().describe('Open subscriptions whose first payment has not completed'),
+    active: z.number(),
+    pastDue: z.number().describe('Active subscriptions in their grace period after a failed payment'),
+    inactive: z.number(),
+    paused: z.number().describe('Inactive because a payment failed'),
+    cancelling: z.number().describe('Open subscriptions scheduled to cancel'),
+    endedRecently: z.number(),
+  })
+  .meta({ id: 'BillingSubscriptionCountsDto' });
+
+const BillingCurrencyTotalsSchema = z
+  .object({
+    currency: z.string(),
+    currentPeriodEstimate: z.number().describe('Usage so far in open periods, minimums applied, in minor units'),
+    outstanding: z.number(),
+    outstandingCount: z.number(),
+    paidRecently: z.number(),
+  })
+  .meta({ id: 'BillingCurrencyTotalsDto' });
+
+const BillingOutstandingStatementSchema = z
+  .object({
+    ...BillingCustomerRefFields,
+    providerInvoiceId: z.string(),
+    status: z.string(),
+    periodStart: isoDatetimeToDate,
+    periodEnd: isoDatetimeToDate,
+    amount: z.number(),
+    currency: z.string(),
+    documentUrl: z.string().nullable(),
+    paymentFailedAt: isoDatetimeToDate.nullable(),
+  })
+  .meta({ id: 'BillingOutstandingStatementDto' });
+
+const BillingPaymentFailureSchema = z
+  .object({
+    ...BillingSubscriptionRefFields,
+    paymentFailedAt: isoDatetimeToDate.nullable(),
+    pausesAt: isoDatetimeToDate.nullable().describe('When backups pause unless the payment succeeds'),
+    inactiveSince: isoDatetimeToDate.nullable(),
+  })
+  .meta({ id: 'BillingPaymentFailureDto' });
+
+const BillingUnreportedUsageSchema = z
+  .object({
+    ...BillingSubscriptionRefFields,
+    days: z.number(),
+    oldestDay: isoDatetimeToDate,
+    reportAttempts: z.number(),
+    lastReportError: z.string().nullable(),
+  })
+  .meta({ id: 'BillingUnreportedUsageDto' });
+
+const BillingMeteringSchema = z
+  .object({
+    staleAfterDays: z.number(),
+    unreportedDays: z.number(),
+    staleDays: z.number(),
+    failingDays: z.number(),
+    oldestUnreportedDay: isoDatetimeToDate.nullable(),
+    subscriptions: listOf(BillingUnreportedUsageSchema),
+  })
+  .meta({ id: 'BillingMeteringDto' });
+
+const BillingCarriedOverSchema = z
+  .object({
+    ...BillingSubscriptionRefFields,
+    periods: z.number().describe('Periods the balance has been carried'),
+    megabyteMonths: z.number(),
+    amount: z.number(),
+    currentPeriodEnd: isoDatetimeToDate,
+  })
+  .meta({ id: 'BillingCarriedOverDto' });
+
+const BillingPeriodSchema = z
+  .object({
+    ...BillingSubscriptionRefFields,
+    currentPeriodEnd: isoDatetimeToDate,
+    cancelAt: isoDatetimeToDate.nullable(),
+    endedAt: isoDatetimeToDate.nullable(),
+  })
+  .meta({ id: 'BillingPeriodDto' });
+
+const BillingRetentionSchema = z
+  .object({
+    ...BillingSubscriptionRefFields,
+    stoppedAt: isoDatetimeToDate,
+    keptUntil: isoDatetimeToDate,
+    deletedBy: isoDatetimeToDate,
+    lastNotice: z.object({ kind: z.enum(BillingNoticeKind), createdAt: isoDatetimeToDate }).nullable(),
+  })
+  .meta({ id: 'BillingRetentionDto' });
+
+const BillingNoticeSchema = z
+  .object({ ...BillingCustomerRefFields, id: z.uuid(), kind: z.enum(BillingNoticeKind), createdAt: isoDatetimeToDate })
+  .meta({ id: 'BillingNoticeDto' });
+
+const BillingOverviewSchema = z
+  .object({
+    generatedAt: isoDatetimeToDate,
+    recentDays: z.number().describe('Window of the "recently" figures'),
+    subscriptions: BillingSubscriptionCountsSchema,
+    customers: z.number(),
+    entitledUsers: z.number().describe('Users whose storage is free now'),
+    currencies: z.array(BillingCurrencyTotalsSchema),
+    outstanding: listOf(BillingOutstandingStatementSchema),
+    paymentFailures: listOf(BillingPaymentFailureSchema),
+    metering: BillingMeteringSchema,
+    carriedOver: listOf(BillingCarriedOverSchema),
+    renewals: listOf(BillingPeriodSchema),
+    cancellations: listOf(BillingPeriodSchema),
+    retention: listOf(BillingRetentionSchema),
+    notices: z.object({
+      counts: z.array(z.object({ kind: z.enum(BillingNoticeKind), count: z.number() })),
+      recent: listOf(BillingNoticeSchema),
+    }),
+  })
+  .meta({ id: 'BillingOverviewDto' });
+
+const BillingPaymentFailureDetailSchema = z
+  .object({
+    subscriptionId: z.uuid(),
+    amountDue: z.number(),
+    currency: z.string(),
+    reason: z.string().nullable(),
+    card: z.object({ brand: z.string(), last4: z.string() }).nullable(),
+    needsAuthentication: z.boolean(),
+    paymentUrl: z.string().nullable(),
+  })
+  .meta({ id: 'BillingPaymentFailureDetailDto' });
+
+const BillingPaymentFailureDetailsSchema = z
+  .object({
+    enabled: z.boolean().describe('False when the provider is not configured, so nothing was looked up'),
+    unavailable: z.number().describe('Subscriptions whose details the provider failed to return'),
+    items: z.array(BillingPaymentFailureDetailSchema),
+  })
+  .meta({ id: 'BillingPaymentFailureDetailsDto' });
+
+export class BillingOverviewDto extends createZodDto(BillingOverviewSchema) {}
+export class BillingPaymentFailureDetailsDto extends createZodDto(BillingPaymentFailureDetailsSchema) {}

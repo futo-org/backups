@@ -1,0 +1,269 @@
+import { MetricService } from '@common/server/otel';
+import { jest } from '@jest/globals';
+import { INestApplication } from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import { AdminOidcRepository } from 'src/repositories/adminOidc.repository.js';
+import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
+import { BillingInactiveReason, BillingNoticeKind, BillingProviderName, BillingStatus } from 'src/schema/enum.js';
+import request from 'supertest';
+import { App } from 'supertest/types';
+import { controllers, imports, providers } from '../../src/modules/admin.module.js';
+import { FakeBillingProvider } from '../fakeBillingProvider.js';
+import { newMetricServiceMock } from '../mocks.js';
+import { testUtils } from './testUtils.js';
+
+const authCookie = ['yucca-admin-sub=admin', 'yucca-admin-access-token=token'];
+
+const DAY = 86_400_000;
+const daysFromNow = (days: number) => new Date(Date.now() + days * DAY);
+const utcDay = (days: number) => new Date(`${daysFromNow(days).toISOString().slice(0, 10)}T00:00:00.000Z`);
+
+const subscribe = async (email: string) => {
+  const user = await testUtils.createUser({ email });
+  const subscription = await testUtils.createSubscription(user.id, BillingProviderName.Fake);
+
+  return { user, subscription };
+};
+
+describe('BillingController dashboard (e2e)', () => {
+  let app: INestApplication<App>;
+  let provider: FakeBillingProvider;
+
+  const get = (path: string) => request(app.getHttpServer()).get(`/api/billing/${path}`).set('Cookie', authCookie);
+
+  beforeAll(async () => {
+    provider = new FakeBillingProvider();
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports,
+      controllers,
+      providers: [MetricService, ...providers],
+    })
+      .overrideProvider(MetricService)
+      .useValue(newMetricServiceMock())
+      .overrideProvider(BillingProviderRepository)
+      .useValue(provider)
+      .overrideProvider(AdminOidcRepository)
+      .useValue({ onModuleInit: jest.fn(), fetchUserInfo: jest.fn().mockResolvedValue({ sub: 'admin' }) })
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    app.setGlobalPrefix('/api');
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(async () => {
+    await testUtils.resetDatabase();
+    provider.paymentFailures.clear();
+  });
+
+  describe('GET /billing/overview', () => {
+    it('requires authentication', async () => {
+      await request(app.getHttpServer()).get('/api/billing/overview').expect(401);
+      await request(app.getHttpServer()).get('/api/billing/payment-failures').expect(401);
+    });
+
+    it('is empty without billing data', async () => {
+      const { body } = await get('overview').expect(200);
+
+      expect(body).toMatchObject({
+        subscriptions: { new: 0, active: 0, pastDue: 0, inactive: 0, paused: 0, cancelling: 0, endedRecently: 0 },
+        customers: 0,
+        entitledUsers: 0,
+        currencies: [],
+        outstanding: { total: 0, items: [] },
+        paymentFailures: { total: 0, items: [] },
+        metering: { unreportedDays: 0, oldestUnreportedDay: null, subscriptions: { total: 0, items: [] } },
+        carriedOver: { total: 0, items: [] },
+        renewals: { total: 0, items: [] },
+        cancellations: { total: 0, items: [] },
+        retention: { total: 0, items: [] },
+        notices: { counts: [], recent: { total: 0, items: [] } },
+      });
+    });
+
+    it('gives a complete overview of billing', async () => {
+      const alice = await subscribe('alice@example.test');
+      await testUtils.updateSubscription(alice.subscription.id, {
+        currentPeriodStart: daysFromNow(-10),
+        currentPeriodEnd: daysFromNow(3),
+      });
+      await testUtils.createUsageRecord(alice.subscription.id, { day: utcDay(-1), megabyteMonths: 200_000 });
+      await testUtils.createUsageRecord(alice.subscription.id, {
+        day: utcDay(-5),
+        megabyteMonths: 100_000,
+        reportAttempts: 2,
+        lastReportError: 'Stripe is unavailable',
+      });
+      await testUtils.createUsageRecord(alice.subscription.id, {
+        day: utcDay(-6),
+        megabyteMonths: 100_000,
+        reportedAt: daysFromNow(-5),
+      });
+
+      const bob = await subscribe('bob@example.test');
+      await testUtils.updateSubscription(bob.subscription.id, { paymentFailedAt: daysFromNow(-2) });
+      await testUtils.createStatement(bob.subscription.id, 'in_bob', 'open', { total: 4200 });
+      await testUtils.createStatement(bob.subscription.id, 'in_bob_paid', 'paid', {
+        total: 1000,
+        periodStart: daysFromNow(-40),
+        periodEnd: daysFromNow(-10),
+      });
+
+      const carol = await subscribe('carol@example.test');
+      const pausedAt = daysFromNow(-3);
+      await testUtils.updateSubscription(carol.subscription.id, {
+        status: BillingStatus.Inactive,
+        inactiveReason: BillingInactiveReason.PaymentFailed,
+        paymentFailedAt: daysFromNow(-10),
+      });
+      await testUtils.createStatusChange(carol.subscription.id, BillingStatus.Inactive, pausedAt);
+      await testUtils.createBillingNotice(carol.user.id, BillingNoticeKind.PaymentFailed, daysFromNow(-10));
+      await testUtils.createBillingNotice(carol.user.id, BillingNoticeKind.PaymentPaused, pausedAt);
+
+      const dave = await subscribe('dave@example.test');
+      await testUtils.updateSubscription(dave.subscription.id, { cancelAt: daysFromNow(5) });
+
+      await testUtils.createUser({ email: 'erin@free.test' });
+      await testUtils.createEntitlement({ domain: 'free.test' });
+      await testUtils.createEntitlement({ userId: alice.user.id, revokedAt: daysFromNow(-1) });
+
+      const { body } = await get('overview').expect(200);
+
+      expect(body.subscriptions).toEqual({
+        new: 0,
+        active: 3,
+        pastDue: 1,
+        inactive: 1,
+        paused: 1,
+        cancelling: 1,
+        endedRecently: 0,
+      });
+      expect(body.customers).toBe(4);
+      expect(body.entitledUsers).toBe(1);
+      expect(body.currencies).toEqual([
+        { currency: 'usd', currentPeriodEstimate: 200_000, outstanding: 4200, outstandingCount: 1, paidRecently: 1000 },
+      ]);
+      expect(body.outstanding).toEqual({
+        total: 1,
+        items: [
+          expect.objectContaining({
+            providerInvoiceId: 'in_bob',
+            userId: bob.user.id,
+            email: 'bob@example.test',
+            amount: 4200,
+            paymentFailedAt: expect.any(String),
+          }),
+        ],
+      });
+      expect(body.paymentFailures.items.map((item: { email: string }) => item.email)).toEqual([
+        'carol@example.test',
+        'bob@example.test',
+      ]);
+      expect(body.paymentFailures.items[0]).toMatchObject({ pausesAt: null, inactiveSince: pausedAt.toISOString() });
+      expect(body.metering).toMatchObject({
+        unreportedDays: 2,
+        staleDays: 1,
+        failingDays: 1,
+        oldestUnreportedDay: utcDay(-5).toISOString(),
+        subscriptions: {
+          total: 1,
+          items: [
+            expect.objectContaining({
+              userId: alice.user.id,
+              days: 2,
+              reportAttempts: 2,
+              lastReportError: 'Stripe is unavailable',
+            }),
+          ],
+        },
+      });
+      expect(body.renewals.items.map((item: { email: string }) => item.email)).toEqual(['alice@example.test']);
+      expect(body.cancellations.items.map((item: { email: string }) => item.email)).toEqual(['dave@example.test']);
+      expect(body.retention).toEqual({
+        total: 1,
+        items: [
+          expect.objectContaining({
+            userId: carol.user.id,
+            stoppedAt: pausedAt.toISOString(),
+            keptUntil: new Date(pausedAt.getTime() + 30 * DAY).toISOString(),
+            deletedBy: new Date(pausedAt.getTime() + 90 * DAY).toISOString(),
+            lastNotice: { kind: BillingNoticeKind.PaymentPaused, createdAt: pausedAt.toISOString() },
+          }),
+        ],
+      });
+      expect(body.notices.counts).toEqual(
+        expect.arrayContaining([
+          { kind: BillingNoticeKind.PaymentFailed, count: 1 },
+          { kind: BillingNoticeKind.PaymentPaused, count: 1 },
+        ]),
+      );
+      expect(body.notices.recent.items[0]).toMatchObject({
+        userId: carol.user.id,
+        kind: BillingNoticeKind.PaymentPaused,
+      });
+    });
+
+    it('lists balances carried below the minimum charge', async () => {
+      const { user, subscription } = await subscribe('frank@example.test');
+      const periodStart = utcDay(-35);
+      const periodEnd = utcDay(-5);
+      await testUtils.updateSubscription(subscription.id, {
+        startedAt: periodStart,
+        currentPeriodStart: periodEnd,
+        currentPeriodEnd: utcDay(25),
+      });
+      await testUtils.createStatement(subscription.id, 'in_frank', 'paid', { total: 0, periodStart, periodEnd });
+      await testUtils.createUsageRecord(subscription.id, {
+        day: utcDay(-20),
+        megabyteMonths: 10,
+        reportedAt: utcDay(-19),
+      });
+
+      const { body } = await get('overview').expect(200);
+
+      expect(body.carriedOver).toEqual({
+        total: 1,
+        items: [expect.objectContaining({ userId: user.id, periods: 1, currency: 'usd' })],
+      });
+      expect(body.carriedOver.items[0].amount).toBeGreaterThan(0);
+    });
+  });
+
+  describe('GET /billing/payment-failures', () => {
+    it("returns the provider's decline details for failing subscriptions", async () => {
+      const { subscription } = await subscribe('grace@example.test');
+      await testUtils.updateSubscription(subscription.id, { paymentFailedAt: daysFromNow(-1) });
+      await subscribe('healthy@example.test');
+      provider.paymentFailures.set(subscription.providerSubscriptionId, {
+        amountDue: 4200,
+        currency: 'usd',
+        paymentUrl: 'https://invoice.example/1',
+        card: { brand: 'visa', last4: '4242' },
+        reason: 'Your card was declined.',
+        needsAuthentication: false,
+      });
+
+      const { body } = await get('payment-failures').expect(200);
+
+      expect(body).toEqual({
+        enabled: true,
+        unavailable: 0,
+        items: [
+          {
+            subscriptionId: subscription.id,
+            amountDue: 4200,
+            currency: 'usd',
+            paymentUrl: 'https://invoice.example/1',
+            card: { brand: 'visa', last4: '4242' },
+            reason: 'Your card was declined.',
+            needsAuthentication: false,
+          },
+        ],
+      });
+    });
+  });
+});
