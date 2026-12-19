@@ -92,7 +92,14 @@ export class BillingUsageService {
       }
       const { statusChanges, status } = subscription;
       const latest = statusChanges.find(({ changedAt }) => firstUsageDayFrom(changedAt) <= day);
-      return (latest?.toStatus ?? statusChanges.at(-1)?.fromStatus ?? status) === BillingStatus.Active;
+      if (latest && latest.toStatus !== BillingStatus.New) {
+        return latest.toStatus === BillingStatus.Active;
+      }
+      // Checkout can straddle noon. A confirmed subscription is billed from startedAt,
+      // so apply its first settled status to the same days as the first usage record.
+      const first = statusChanges.findLast((change) => change.toStatus !== BillingStatus.New);
+      const initial = first?.fromStatus && first.fromStatus !== BillingStatus.New ? first.fromStatus : first?.toStatus;
+      return (initial ?? status) === BillingStatus.Active;
     };
 
     for (const subscription of subscriptions) {
@@ -140,7 +147,7 @@ export class BillingUsageService {
             return [id, entitlementDuring(eligible, dayStart, dayEnd)];
           }),
         );
-        // A former owner's finite grant cannot absorb a paying member's entire day above the family limit.
+        let waitingForReadings = false;
         for (const [id, grant] of dayGrants) {
           if (
             grant?.freeGigabytes === undefined ||
@@ -151,15 +158,22 @@ export class BillingUsageService {
           ) {
             continue;
           }
-          const familyStays = await this.usage.getFamilyStays(id, dayStart);
-          const members = familyStays
-            .filter((stay) => stay.ownerId === id && stay.joinedAt < dayEnd)
-            .map((stay) => stay.userId);
-          const peak = await this.billableBytesForDay([...new Set([id, ...members])], dayStart, dayEnd);
+          const family = await this.usage.getFamilyUserIdsDuring(id, dayStart, dayEnd);
+          const familyClusters = await this.usage.getStorageClusterCodes(family);
+          if (familyClusters.some((cluster) => (meteredUntil.get(cluster) ?? NEVER_METERED) < dayEnd)) {
+            waitingForReadings = true;
+            break;
+          }
+          const peak = await this.billableBytesForDay(family, dayStart, dayEnd);
           if (chargeableBytes(peak, grant) > 0) {
             dayGrants.delete(id);
           }
         }
+        // Recording any later day would advance lastRecordedDay past this missing peak.
+        if (waitingForReadings) {
+          break;
+        }
+
         const payerOf = (userId: string) => {
           const owners = stays
             .filter((stay) => stay.userId === userId && stay.joinedAt < dayEnd)

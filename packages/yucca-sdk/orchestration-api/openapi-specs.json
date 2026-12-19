@@ -2811,6 +2811,12 @@
               "$ref": "#/components/schemas/BillingStatementDto"
             }
           },
+          "billableBytes": {
+            "description": "Current billable storage in bytes, including the family.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
           "activeBackups": {
             "type": "integer",
             "minimum": -9007199254740991,

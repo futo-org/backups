@@ -84,8 +84,15 @@ describe('Billing entitlements (e2e)', () => {
       .execute();
   };
 
-  const store = async (id: string, readings: [Date, number][]) => {
+  const store = async (id: string, readings: [Date, number][], cluster?: string) => {
     const repository = await testUtils.createRepository(id);
+    if (cluster) {
+      await db
+        .updateTable('repositories')
+        .set({ storageClusterCode: cluster })
+        .where('id', '=', repository.id)
+        .execute();
+    }
     const owner = await db
       .selectFrom('repositories')
       .innerJoin('connections', 'connections.id', 'repositories.connectionId')
@@ -221,6 +228,74 @@ describe('Billing entitlements (e2e)', () => {
 
     beforeEach(async () => {
       await subscribeDirectly(userId, at(yesterday, 0));
+    });
+
+    it.each([true, false])('applies the grant when checkout spans noon UTC (keepMinimum: %s)', async (keepMinimum) => {
+      const startedAt = new Date(`${yesterday}T11:58:00Z`);
+      const { id } = await db
+        .updateTable('billingSubscriptions')
+        .set({ startedAt, currentPeriodStart: startedAt })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await db
+        .insertInto('billingStatusChanges')
+        .values([
+          {
+            billingSubscriptionId: id,
+            fromStatus: null,
+            toStatus: BillingStatus.New,
+            changedAt: startedAt,
+            reason: 'checkout',
+          },
+          {
+            billingSubscriptionId: id,
+            fromStatus: BillingStatus.New,
+            toStatus: BillingStatus.Active,
+            changedAt: new Date(`${yesterday}T12:02:00Z`),
+            reason: 'confirmed',
+          },
+        ])
+        .execute();
+      env.BILLING_MINIMUM_MEGABYTE_MONTHS = 500_000;
+      env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE = 300;
+      await entitle({ userId, freeGigabytes: 2, requiresSubscription: true, keepMinimum });
+      await storeTwoDays(userId);
+      await usage.runJobs(new Date());
+      expect(await usageRecord(userId)).toMatchObject({ entitled: !keepMinimum, megabyteMonths: 0 });
+      expect(provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths)).toEqual([keepMinimum ? 500_000 : 0]);
+    });
+
+    it('keeps the first day free for late readings when the initial sync is after noon and the account later pauses', async () => {
+      const startedAt = at(dayBefore, 11);
+      const { id } = await db
+        .updateTable('billingSubscriptions')
+        .set({ startedAt, currentPeriodStart: startedAt, status: BillingStatus.Inactive })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await db
+        .insertInto('billingStatusChanges')
+        .values([
+          {
+            billingSubscriptionId: id,
+            fromStatus: null,
+            toStatus: BillingStatus.Active,
+            changedAt: at(dayBefore, 13),
+            reason: 'first sync',
+          },
+          {
+            billingSubscriptionId: id,
+            fromStatus: BillingStatus.Active,
+            toStatus: BillingStatus.Inactive,
+            changedAt: at(yesterday, 9),
+            reason: 'paused',
+          },
+        ])
+        .execute();
+      await entitle({ userId, freeGigabytes: 2, requiresSubscription: true });
+      await storeTwoDays(userId);
+      await usage.runJobs(new Date());
+      expect(await usageRecord(userId, dayBefore)).toMatchObject({ entitled: true, megabyteMonths: 0 });
+      expect(await usageRecord(userId, yesterday)).toMatchObject({ entitled: false, megabyteMonths: 33 });
     });
 
     it.each([true, false])(
@@ -489,6 +564,36 @@ describe('Billing entitlements (e2e)', () => {
         expect(provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths)).toEqual([0]);
       });
 
+      it('waits for a delayed former family cluster before recording the departing subscriber’s day', async () => {
+        await db.deleteFrom('billingSubscriptions').execute();
+        await db.deleteFrom('billingCustomers').execute();
+        await db
+          .updateTable('billingAccountMemberHistory')
+          .set({ leftAt: at(yesterday, 7) })
+          .where('userId', '=', memberId)
+          .execute();
+        await entitle({ userId, freeGigabytes: 1 });
+        await subscribeDirectly(memberId, at(yesterday, 8));
+        await storeTwoDays(memberId);
+        await store(userId, [[at(yesterday, 1), 0]], 'late');
+
+        await usage.runJobs(new Date());
+        expect(await usageRecord(memberId)).toBeUndefined();
+        expect(provider.meterEvents).toHaveLength(0);
+
+        await store(
+          userId,
+          [
+            [at(yesterday, 10), 1000],
+            [at(today, 0), 1000],
+          ],
+          'late',
+        );
+        await usage.runJobs(new Date());
+        expect(await usageRecord(memberId)).toEqual({ billableBytes: 1000 * MB, entitled: false, megabyteMonths: 33 });
+        expect(provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths)).toEqual([33]);
+      });
+
       it.each([1, 2])(
         'checks a former owner’s %i GB allowance against the whole family on the day a member subscribes',
         async (freeGigabytes) => {
@@ -737,6 +842,27 @@ describe('Billing entitlements (e2e)', () => {
         entitlements: [{ id: personal.id, freeGigabytes: 500 }],
       });
     });
+
+    it.each([500, 800])(
+      'shares one former family allowance across same-day departures (%i MB each)',
+      async (megabytes) => {
+        await entitle({ userId, freeGigabytes: 1 });
+        const sessions: string[] = [];
+        for (const name of ['first', 'second']) {
+          const member = await testUtils.createUser(name, `${name}@example.org`, name);
+          await testUtils.setFeatureOverride(member.user.id, 'billing', true);
+          await testUtils.createFamilyStay(member.user.id, userId, longAgo, new Date());
+          await testUtils.setConnectionBillableBytes(member.connection.id, megabytes * MB);
+          sessions.push(`yucca-access-token=${member.session.accessToken}`);
+        }
+        for (const session of sessions) {
+          await createRepository(session).expect(megabytes === 500 ? 201 : 403);
+          expect(await getBilling(session)).toMatchObject({
+            coveredUntil: megabytes === 500 ? expect.any(String) : null,
+          });
+        }
+      },
+    );
 
     it('includes the departing member when checking same-day access to a former family allowance', async () => {
       await entitle({ userId, freeGigabytes: 1 });

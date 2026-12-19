@@ -109,6 +109,16 @@ export class BillingAccountRepository {
     return usage.get(ownerId) ?? 0;
   }
 
+  async sumBillableBytesForUsers(userIds: string[]) {
+    const { bytes } = await this.db
+      .selectFrom('connections')
+      .innerJoin('connectionMetrics', 'connectionMetrics.connectionId', 'connections.id')
+      .select((eb) => eb.fn.sum<string>('connectionMetrics.billableBytes').as('bytes'))
+      .where('connections.userId', 'in', userIds)
+      .executeTakeFirstOrThrow();
+    return Number(bytes ?? 0);
+  }
+
   sumBillableBytesByOwner(ownerIds: string[]) {
     return this.sumConnectionMetrics(ownerIds, 'billableBytes');
   }

@@ -151,7 +151,9 @@
       {/if}
       {#if allowance?.freeGigabytes !== undefined}
         <Text
-          >{$t`Without a subscription, the allowance is ${allowance.freeGigabytes} GB.`}</Text
+          >{allowance.endsAt
+            ? $t`Without a subscription, the allowance is ${allowance.freeGigabytes} GB until ${formatDate(allowance.endsAt)} (UTC).`
+            : $t`Without a subscription, the allowance is ${allowance.freeGigabytes} GB.`}</Text
         >
       {/if}
       {#if !subscriberGrant.keepMinimum && subscriberGrant.freeGigabytes !== undefined && !billing.payer}

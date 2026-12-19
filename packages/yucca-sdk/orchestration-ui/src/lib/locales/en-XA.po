@@ -543,6 +543,10 @@ msgstr ""
 msgid "Approve the connection from Immich and save your recovery key. FUTO cannot recover a lost key."
 msgstr ""
 
+#: src/lib/components/billing/BillingEndsAlert.svelte
+msgid "At your current usage, the base price still applies until your subscription ends."
+msgstr ""
+
 #: src/lib/components/backups/run-history/RepositoryRunHistoryItem.svelte
 msgid "Attempted"
 msgstr ""
@@ -4887,6 +4891,10 @@ msgstr ""
 
 #: src/lib/components/backups/run-history/RepositoryRunHistoryPage.svelte
 msgid "With warnings only"
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Without a subscription, the allowance is {0} GB until {1} (UTC)."
 msgstr ""
 
 #: src/lib/components/billing/BillingAlerts.svelte

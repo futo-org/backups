@@ -243,6 +243,7 @@ describe('Billing notices (e2e)', () => {
         expect(sent()).toHaveLength(1);
         expect(sent()[0].tag).toBe('billing-allowance-exceeded');
         expect(sent()[0].textBody).toContain('2000 GB');
+        expect(sent()[0].textBody).toContain('deleting entire backups');
       },
     );
 

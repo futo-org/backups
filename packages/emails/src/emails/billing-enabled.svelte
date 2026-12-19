@@ -38,7 +38,8 @@
     <Text>
       {#if exceededGigabytes}
         Your account is using more than its {exceededGigabytes} GB of free storage. Backups and restores have stopped. Subscribe
-        or reduce usage to within your allowance to resume them.
+        to resume backups and restores without removing data. You can also get back within your allowance by deleting entire
+        backups you no longer need.
         <TextLink href={backupsUrl}>Review your backups</TextLink>
       {:else}
         Billing for FUTO Backups started on {date} (UTC), and your account has no payment method. We stopped your backups

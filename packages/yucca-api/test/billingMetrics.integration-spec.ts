@@ -270,15 +270,16 @@ describe('Billing metrics (e2e)', () => {
     const pending = await payer('pending', 0);
     await subscribe(subscriber);
     await testUtils.joinFamily(await payer('member', 0), subscriber);
+    const audit = { reason: 'test', createdBy: 'test-admin', createdAt: daysFromNow(-2) };
     await db
       .insertInto('billingEntitlements')
       .values([
-        { userId: own, reason: 'test', createdBy: 'test-admin' },
-        { userId: subscriber, requiresSubscription: true, reason: 'test', createdBy: 'test-admin' },
-        { userId: pending, requiresSubscription: true, reason: 'test', createdBy: 'test-admin' },
-        { domain: 'covered.example', reason: 'test', createdBy: 'test-admin' },
-        { userId: revoked, reason: 'test', createdBy: 'test-admin', revokedAt: daysFromNow(-1) },
-        { userId: expired, reason: 'test', createdBy: 'test-admin', endsAt: daysFromNow(-1) },
+        { userId: own, ...audit },
+        { userId: subscriber, requiresSubscription: true, ...audit },
+        { userId: pending, requiresSubscription: true, ...audit },
+        { domain: 'covered.example', ...audit },
+        { userId: revoked, ...audit, revokedAt: daysFromNow(-1) },
+        { userId: expired, ...audit, endsAt: daysFromNow(-1) },
       ])
       .execute();
 

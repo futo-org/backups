@@ -57,7 +57,8 @@ the billing configuration above. The standard timing for reporting and collectin
 Both subscriber options require an active subscription when billing is enforced. Scheduled cancellation
 keeps the benefit until the subscription ends. A payment failure that makes the subscription inactive
 stops the benefit. Daily usage applies the subscription status at noon UTC, including when
-meter readings arrive late. An account with a separate grant for 50 GB without subscribing keeps that 50 GB.
+meter readings arrive late. When checkout spans noon, the first confirmed status applies from
+the first billed day. An account with a separate grant for 50 GB without subscribing keeps that 50 GB.
 
 The admin API accepts `POST /api/user/{id}/billing/entitlements` with a body such as
 `{"freeGigabytes": 100, "endsAt": null, "reason": "Discord support"}`. Omit `freeGigabytes` for

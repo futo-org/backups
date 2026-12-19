@@ -185,6 +185,8 @@ export type BillingDto = {
         currency: string;
     } | null;
     statements: BillingStatementDto[];
+    /** Current billable storage in bytes, including the family. */
+    billableBytes?: number;
     /** Backups this account pays for, or must pay for to keep. 0 when someone else pays. */
     activeBackups: number;
     /** The family's owner, when someone else pays for this account */

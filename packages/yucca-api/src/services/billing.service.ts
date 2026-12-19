@@ -470,13 +470,15 @@ export class BillingService {
 
   private async getFamilyCoverEnd(userId: string) {
     const today = toUtcDay(new Date());
-    const ownersLeftToday = await this.billingAccounts.getOwnersLeftSince(userId, startOfUtcDay(today));
+    const dayStart = startOfUtcDay(today);
+    const dayEnd = startOfUtcDay(addUtcDays(today, 1));
+    const ownersLeftToday = await this.billingAccounts.getOwnersLeftSince(userId, dayStart);
 
     for (const ownerId of ownersLeftToday) {
       const ownerSubscription = await this.subscriptions.getLatestSubscriptionByUser(ownerId);
 
       if (isBackupAllowed(ownerSubscription)) {
-        return startOfUtcDay(addUtcDays(today, 1));
+        return dayEnd;
       }
 
       const { withoutSubscription } = await this.getUserAllowances(ownerId);
@@ -484,14 +486,13 @@ export class BillingService {
         continue;
       }
       if (withoutSubscription?.freeGigabytes !== undefined) {
-        // Leaving removes the member from the current family sum, but not from today's allowance.
-        const usage = await this.billingAccounts.sumBillableBytesByOwner([ownerId, userId]);
-        const total = (usage.get(ownerId) ?? 0) + (usage.get(userId) ?? 0);
+        const family = await this.usage.getFamilyUserIdsDuring(ownerId, dayStart, dayEnd);
+        const total = await this.billingAccounts.sumBillableBytesForUsers(family);
         if (chargeableBytes(total, withoutSubscription) > 0) {
           continue;
         }
       }
-      return startOfUtcDay(addUtcDays(today, 1));
+      return dayEnd;
     }
 
     return null;

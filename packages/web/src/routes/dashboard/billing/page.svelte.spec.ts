@@ -1145,6 +1145,72 @@ describe('billing page', () => {
       .not.toBeInTheDocument();
   });
 
+  it('shows the expiration of the free allowance even with a larger subscriber offer', async () => {
+    const allowance = {
+      freeGigabytes: 50,
+      overQuota: false,
+      endsAt: '2027-01-31T00:00:00Z',
+    };
+    await render(BillingPage, {
+      data: data({
+        billing: billing({
+          entitlement: allowance,
+          storageAllowance: allowance,
+          subscriptionEntitlement: {
+            freeGigabytes: 100,
+            active: false,
+            endsAt: null,
+          },
+        }),
+      }),
+    });
+    await expect
+      .element(
+        page.getByText(
+          /Without a subscription, the allowance is 50 GB until .*2027/,
+        ),
+      )
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/Subscribe to get 100 GB/))
+      .toBeVisible();
+  });
+
+  it('warns about the continuing base charge on cancellation unless a separate waiver covers usage', async () => {
+    const grant = {
+      freeGigabytes: 250,
+      active: true,
+      keepMinimum: true,
+      overQuota: false,
+      endsAt: null,
+    };
+    const account = billing({
+      status: 'active',
+      cancelAt: '2027-01-31T00:00:00Z',
+      billableBytes: 0,
+      activeBackups: 0,
+      subscriptionEntitlement: grant,
+    });
+    await render(BillingPage, { data: data({ billing: account }) });
+    const baseWarning = page.getByText(
+      /the base price still applies until your subscription ends/,
+    );
+    await expect.element(baseWarning).toBeVisible();
+    const waived = {
+      ...account,
+      activeBackups: 1,
+      billableBytes: 50_000_000_000,
+      subscriptionEntitlement: { ...grant, minimumWaivedGigabytes: 50 },
+    };
+    await refetchWith(waived);
+    await expect.element(baseWarning).not.toBeInTheDocument();
+    await refetchWith({ ...waived, billableBytes: 50_000_000_001 });
+    await expect.element(baseWarning).toBeVisible();
+    await expect
+      .element(page.getByText(/delete .* to avoid extra charges/))
+      .not.toBeInTheDocument();
+  });
+
   it('adds a bonus to the base storage and keeps the base charge in the monthly estimate', async () => {
     const account = billing({
       required: true,

@@ -76,6 +76,19 @@ export class BillingUsageRepository {
       .execute();
   }
 
+  async getFamilyUserIdsDuring(ownerId: string, from: Date, until: Date) {
+    const members = await this.db
+      .selectFrom('billingAccountMemberHistory')
+      .select('userId')
+      .distinct()
+      .where('ownerId', '=', ownerId)
+      .where('userId', '!=', ownerId)
+      .where('joinedAt', '<', until)
+      .where((eb) => eb.or([eb('leftAt', 'is', null), eb('leftAt', '>', from)]))
+      .execute();
+    return [ownerId, ...members.map(({ userId }) => userId)];
+  }
+
   async getBilledUserIds(day: string) {
     const rows = await this.db
       .selectFrom('billingUsageRecords')

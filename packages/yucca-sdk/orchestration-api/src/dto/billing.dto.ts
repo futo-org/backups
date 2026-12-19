@@ -65,6 +65,7 @@ const BillingSchema = z
       })
       .nullable(),
     statements: z.array(BillingStatementSchema),
+    billableBytes: z.int().optional().describe('Current billable storage in bytes, including the family.'),
     activeBackups: z
       .int()
       .describe('Backups this account pays for, or must pay for to keep. 0 when someone else pays.'),
