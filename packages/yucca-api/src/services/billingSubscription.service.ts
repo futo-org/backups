@@ -207,11 +207,8 @@ export class BillingSubscriptionService {
     });
   }
 
-  async backfillPaidAt() {
-    const statements = await this.subscriptions.getPaidStatementsMissingPaidAt(
-      this.provider.name,
-      PAID_AT_BACKFILL_LIMIT,
-    );
+  async backfillPaidAt(limit = PAID_AT_BACKFILL_LIMIT) {
+    const statements = await this.subscriptions.getPaidStatementsMissingPaidAt(this.provider.name, limit);
 
     for (const { providerInvoiceId } of statements) {
       try {
@@ -219,6 +216,8 @@ export class BillingSubscriptionService {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         this.logger.warn(`Could not backfill the payment time of statement ${providerInvoiceId}: ${message}`);
+      } finally {
+        await this.subscriptions.markPaidAtChecked(this.provider.name, providerInvoiceId);
       }
     }
   }

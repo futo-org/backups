@@ -181,9 +181,19 @@ export class BillingSubscriptionRepository {
       .where('provider', '=', provider)
       .where('status', '=', 'paid')
       .where('paidAt', 'is', null)
+      .orderBy('paidAtCheckedAt', (ob) => ob.asc().nullsFirst())
       .orderBy('syncedAt')
       .orderBy('id')
       .limit(limit)
+      .execute();
+  }
+
+  markPaidAtChecked(provider: BillingProviderName, providerInvoiceId: string) {
+    return this.db
+      .updateTable('billingStatements')
+      .set({ paidAtCheckedAt: sql<Date>`now()` })
+      .where('provider', '=', provider)
+      .where('providerInvoiceId', '=', providerInvoiceId)
       .execute();
   }
 

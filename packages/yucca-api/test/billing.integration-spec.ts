@@ -1574,6 +1574,51 @@ describe('Billing (e2e)', () => {
         warn.mockRestore();
       }
     });
+
+    it('reaches later statements on subsequent runs when a full batch cannot be refreshed, and retries the rest', async () => {
+      await subscribe();
+      for (const id of ['in_1', 'in_2', 'in_3']) {
+        provider.invoices.set(id, paidInvoice(id, null));
+        await subscriptions.syncStatement(id);
+      }
+      const syncedAt = await db.selectFrom('billingStatements').select(['providerInvoiceId', 'syncedAt']).execute();
+      const paidAt = new Date(Date.now() - 2 * DAY);
+      provider.invoices.delete('in_1');
+      provider.invoices.set('in_2', { ...paidInvoice('in_2', null), providerSubscriptionId: null });
+      provider.invoices.set('in_3', paidInvoice('in_3', paidAt));
+      const getInvoice = jest.spyOn(provider, 'getInvoice');
+
+      try {
+        await subscriptions.backfillPaidAt(2);
+
+        expect(await getPaidAt()).toEqual([
+          { providerInvoiceId: 'in_1', paidAt: null },
+          { providerInvoiceId: 'in_2', paidAt: null },
+          { providerInvoiceId: 'in_3', paidAt: null },
+        ]);
+
+        getInvoice.mockClear();
+        await subscriptions.backfillPaidAt(2);
+
+        expect(await getPaidAt()).toEqual([
+          { providerInvoiceId: 'in_1', paidAt: null },
+          { providerInvoiceId: 'in_2', paidAt: null },
+          { providerInvoiceId: 'in_3', paidAt },
+        ]);
+        expect(getInvoice).toHaveBeenCalledWith('in_1');
+        expect(getInvoice).not.toHaveBeenCalledWith('in_2');
+
+        getInvoice.mockClear();
+        await subscriptions.backfillPaidAt(2);
+
+        expect(getInvoice).toHaveBeenCalledWith('in_2');
+        expect(await db.selectFrom('billingStatements').select(['providerInvoiceId', 'syncedAt']).execute()).toEqual(
+          expect.arrayContaining(syncedAt.filter(({ providerInvoiceId }) => providerInvoiceId !== 'in_3')),
+        );
+      } finally {
+        getInvoice.mockRestore();
+      }
+    });
   });
 
   describe('billing country', () => {
