@@ -26,6 +26,26 @@ const subscribe = async (email: string) => {
   return { user, subscription };
 };
 
+const endSubscription = async (id: string, endedAt: Date) => {
+  await testUtils.createStatusChange(id, BillingStatus.Active, new Date(endedAt.getTime() - 30 * DAY));
+  await testUtils.updateSubscription(id, {
+    status: BillingStatus.Inactive,
+    inactiveReason: BillingInactiveReason.Cancelled,
+    endedAt,
+  });
+};
+
+const withBillingStartedAt = async (startsAt: Date, test: () => Promise<void>) => {
+  const originalStartsAt = env.BILLING_STARTS_AT;
+  env.BILLING_STARTS_AT = startsAt;
+
+  try {
+    await test();
+  } finally {
+    env.BILLING_STARTS_AT = originalStartsAt;
+  }
+};
+
 describe('BillingController dashboard (e2e)', () => {
   let app: INestApplication<App>;
   let provider: FakeBillingProvider;
@@ -267,7 +287,7 @@ describe('BillingController dashboard (e2e)', () => {
         const uncovered = await subscribe('uncovered@example.test');
 
         for (const { subscription } of [permanent, domain, lapsed, uncovered]) {
-          await testUtils.updateSubscription(subscription.id, { status: BillingStatus.Inactive, endedAt });
+          await endSubscription(subscription.id, endedAt);
         }
 
         await testUtils.createEntitlement({ userId: permanent.user.id });
@@ -283,6 +303,91 @@ describe('BillingController dashboard (e2e)', () => {
       } finally {
         env.BILLING_STARTS_AT = originalStartsAt;
       }
+    });
+
+    it('counts free storage through the current payer, covering family members of an entitled owner', async () => {
+      const owner = await testUtils.createUser({ email: 'owner@example.test' });
+      const member = await testUtils.createUser({ email: 'member@example.test' });
+      await testUtils.joinFamily(member.id, owner.id);
+      await testUtils.createEntitlement({ userId: owner.id });
+
+      const unentitledOwner = await testUtils.createUser({ email: 'unentitled@example.test' });
+      const grantedMember = await testUtils.createUser({ email: 'granted@example.test' });
+      const domainMember = await testUtils.createUser({ email: 'someone@covered.test' });
+      await testUtils.joinFamily(grantedMember.id, unentitledOwner.id);
+      await testUtils.joinFamily(domainMember.id, unentitledOwner.id);
+      await testUtils.createEntitlement({ userId: grantedMember.id });
+      await testUtils.createEntitlement({ domain: 'covered.test' });
+
+      await testUtils.createUser({ email: 'solo@covered.test' });
+
+      const { body } = await get('overview').expect(200);
+
+      expect(body.entitledUsers).toBe(3);
+    });
+
+    it('lists only renewals within the coming week, not periods that have already ended', async () => {
+      const upcoming = await subscribe('upcoming@example.test');
+      const overdue = await subscribe('overdue@example.test');
+      await testUtils.updateSubscription(upcoming.subscription.id, {
+        currentPeriodStart: daysFromNow(-25),
+        currentPeriodEnd: daysFromNow(5),
+      });
+      await testUtils.updateSubscription(overdue.subscription.id, {
+        currentPeriodStart: daysFromNow(-60),
+        currentPeriodEnd: daysFromNow(-30),
+      });
+
+      const { body } = await get('overview').expect(200);
+
+      expect(body.renewals).toEqual({ total: 1, items: [expect.objectContaining({ userId: upcoming.user.id })] });
+    });
+
+    it('keeps checkouts that expired without ever becoming active out of retention', async () => {
+      await withBillingStartedAt(daysFromNow(-60), async () => {
+        const endedAt = daysFromNow(-10);
+        const abandoned = await subscribe('abandoned@example.test');
+        const stopped = await subscribe('stopped@example.test');
+        await testUtils.updateSubscription(abandoned.subscription.id, {
+          status: BillingStatus.Inactive,
+          inactiveReason: BillingInactiveReason.Cancelled,
+          endedAt,
+        });
+        await endSubscription(stopped.subscription.id, endedAt);
+
+        const { body } = await get('overview').expect(200);
+
+        expect(body.retention).toEqual({ total: 1, items: [expect.objectContaining({ userId: stopped.user.id })] });
+      });
+    });
+
+    it('keeps users whose family payer still provides backups out of retention after their own subscription ends', async () => {
+      await withBillingStartedAt(daysFromNow(-60), async () => {
+        const endedAt = daysFromNow(-10);
+        const paying = await subscribe('paying-owner@example.test');
+        const entitledOwner = await testUtils.createUser({ email: 'entitled-owner@example.test' });
+        await testUtils.createEntitlement({ userId: entitledOwner.id });
+        const lapsedOwner = await testUtils.createUser({ email: 'lapsed-owner@example.test' });
+
+        const inPayingFamily = await subscribe('in-paying@example.test');
+        const inEntitledFamily = await subscribe('in-entitled@example.test');
+        const inLapsedFamily = await subscribe('in-lapsed@example.test');
+        await testUtils.joinFamily(inPayingFamily.user.id, paying.user.id);
+        await testUtils.joinFamily(inEntitledFamily.user.id, entitledOwner.id);
+        await testUtils.joinFamily(inLapsedFamily.user.id, lapsedOwner.id);
+        await testUtils.createEntitlement({ userId: inLapsedFamily.user.id });
+
+        for (const { subscription } of [inPayingFamily, inEntitledFamily, inLapsedFamily]) {
+          await endSubscription(subscription.id, endedAt);
+        }
+
+        const { body } = await get('overview').expect(200);
+
+        expect(body.retention).toEqual({
+          total: 1,
+          items: [expect.objectContaining({ userId: inLapsedFamily.user.id })],
+        });
+      });
     });
 
     it('finds a carried balance beyond the first batch of candidates', async () => {

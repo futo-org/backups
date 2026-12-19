@@ -212,7 +212,7 @@ export class BillingSubscriptionService {
 
     for (const { providerInvoiceId } of statements) {
       try {
-        await this.syncStatement(providerInvoiceId);
+        await this.backfillStatementPaidAt(providerInvoiceId);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         this.logger.warn(`Could not backfill the payment time of statement ${providerInvoiceId}: ${message}`);
@@ -220,6 +220,16 @@ export class BillingSubscriptionService {
         await this.subscriptions.markPaidAtChecked(this.provider.name, providerInvoiceId);
       }
     }
+  }
+
+  private backfillStatementPaidAt(providerInvoiceId: string) {
+    return this.database.withLock(DatabaseLock.BillingStatementSync, providerInvoiceId, async () => {
+      const { paidAt } = await this.provider.getInvoice(providerInvoiceId);
+
+      if (paidAt) {
+        await this.subscriptions.setStatementPaidAt(this.provider.name, providerInvoiceId, paidAt);
+      }
+    });
   }
 
   private async getCustomer(providerCustomerId: string, sub: string | null) {

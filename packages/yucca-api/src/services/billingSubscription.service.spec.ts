@@ -9,32 +9,49 @@ describe(BillingSubscriptionService.name, () => {
     let getPaidStatementsMissingPaidAt: jest.Mock<(...args: never[]) => Promise<{ providerInvoiceId: string }[]>>;
     let logger: ReturnType<typeof newLoggerRepositoryMock>;
     let markPaidAtChecked: jest.Mock<(...args: never[]) => Promise<void>>;
+    let getInvoice: jest.Mock<(id: string) => Promise<{ paidAt: Date | null }>>;
+    let setStatementPaidAt: jest.Mock<(...args: never[]) => Promise<void>>;
     let sut: BillingSubscriptionService;
-    let syncStatement: jest.SpiedFunction<BillingSubscriptionService['syncStatement']>;
+    const paidAt = new Date('2026-12-01T00:00:00Z');
 
     beforeEach(() => {
       getPaidStatementsMissingPaidAt = jest.fn<(...args: never[]) => Promise<{ providerInvoiceId: string }[]>>();
       logger = newLoggerRepositoryMock();
       markPaidAtChecked = jest.fn<(...args: never[]) => Promise<void>>().mockResolvedValue(undefined);
+      getInvoice = jest.fn<(id: string) => Promise<{ paidAt: Date | null }>>().mockResolvedValue({ paidAt });
+      setStatementPaidAt = jest.fn<(...args: never[]) => Promise<void>>().mockResolvedValue(undefined);
       sut = new BillingSubscriptionService(
         {} as never,
         {} as never,
-        { getPaidStatementsMissingPaidAt, markPaidAtChecked } as never,
-        { name: BillingProviderName.Stripe } as never,
-        {} as never,
+        { getPaidStatementsMissingPaidAt, markPaidAtChecked, setStatementPaidAt } as never,
+        { name: BillingProviderName.Stripe, getInvoice } as never,
+        { withLock: (_lock: unknown, _key: string, callback: () => Promise<unknown>) => callback() } as never,
         {} as never,
         logger as never,
       );
-      syncStatement = jest.spyOn(sut, 'syncStatement').mockResolvedValue(undefined);
     });
 
-    it('re-syncs a bounded batch of paid statements without a payment time from the provider', async () => {
+    it('reads a bounded batch of paid invoices without a payment time and stores only their payment time', async () => {
       getPaidStatementsMissingPaidAt.mockResolvedValue([{ providerInvoiceId: 'in_1' }, { providerInvoiceId: 'in_2' }]);
 
       await sut.backfillPaidAt();
 
       expect(getPaidStatementsMissingPaidAt).toHaveBeenCalledWith(BillingProviderName.Stripe, PAID_AT_BACKFILL_LIMIT);
-      expect(syncStatement.mock.calls).toEqual([['in_1'], ['in_2']]);
+      expect(getInvoice.mock.calls).toEqual([['in_1'], ['in_2']]);
+      expect(setStatementPaidAt.mock.calls).toEqual([
+        [BillingProviderName.Stripe, 'in_1', paidAt],
+        [BillingProviderName.Stripe, 'in_2', paidAt],
+      ]);
+    });
+
+    it('leaves a statement alone when the provider still has no payment time for it', async () => {
+      getPaidStatementsMissingPaidAt.mockResolvedValue([{ providerInvoiceId: 'in_1' }]);
+      getInvoice.mockResolvedValue({ paidAt: null });
+
+      await sut.backfillPaidAt();
+
+      expect(setStatementPaidAt).not.toHaveBeenCalled();
+      expect(markPaidAtChecked).toHaveBeenCalledWith(BillingProviderName.Stripe, 'in_1');
     });
 
     it('takes a smaller batch when asked to', async () => {
@@ -51,7 +68,7 @@ describe(BillingSubscriptionService.name, () => {
         { providerInvoiceId: 'in_2' },
         { providerInvoiceId: 'in_3' },
       ]);
-      syncStatement.mockRejectedValueOnce(new Error('provider unavailable'));
+      getInvoice.mockRejectedValueOnce(new Error('provider unavailable'));
 
       await sut.backfillPaidAt();
 
@@ -67,17 +84,18 @@ describe(BillingSubscriptionService.name, () => {
 
       await sut.backfillPaidAt();
 
-      expect(syncStatement).not.toHaveBeenCalled();
+      expect(getInvoice).not.toHaveBeenCalled();
       expect(markPaidAtChecked).not.toHaveBeenCalled();
     });
 
     it('logs a statement that fails to sync and carries on with the rest', async () => {
       getPaidStatementsMissingPaidAt.mockResolvedValue([{ providerInvoiceId: 'in_1' }, { providerInvoiceId: 'in_2' }]);
-      syncStatement.mockRejectedValueOnce(new Error('provider unavailable'));
+      getInvoice.mockRejectedValueOnce(new Error('provider unavailable'));
 
       await sut.backfillPaidAt();
 
-      expect(syncStatement.mock.calls).toEqual([['in_1'], ['in_2']]);
+      expect(getInvoice.mock.calls).toEqual([['in_1'], ['in_2']]);
+      expect(setStatementPaidAt.mock.calls).toEqual([[BillingProviderName.Stripe, 'in_2', paidAt]]);
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('in_1: provider unavailable'));
     });
   });

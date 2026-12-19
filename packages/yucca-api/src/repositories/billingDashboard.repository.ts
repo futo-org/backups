@@ -3,6 +3,7 @@ import { ExpressionBuilder, Kysely, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { BillingInactiveReason, BillingNoticeKind, BillingStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
+import { BillingSubscription } from 'src/types/billing.js';
 
 const OUTSTANDING_STATUSES = ['open', 'uncollectible'];
 
@@ -33,6 +34,15 @@ const isLatestForCustomer = (eb: ExpressionBuilder<DB, 'billingSubscriptions'>) 
         .whereRef('newer.billingCustomerId', '=', 'billingSubscriptions.billingCustomerId')
         .whereRef('newer.startedAt', '>', 'billingSubscriptions.startedAt'),
     ),
+  );
+
+const wasActive = (eb: ExpressionBuilder<DB, 'billingSubscriptions'>) =>
+  eb.exists(
+    eb
+      .selectFrom('billingStatusChanges')
+      .select('billingStatusChanges.id')
+      .whereRef('billingStatusChanges.billingSubscriptionId', '=', 'billingSubscriptions.id')
+      .where('billingStatusChanges.toStatus', '=', BillingStatus.Active),
   );
 
 const inactiveSince = (eb: ExpressionBuilder<DB, 'billingSubscriptions'>) =>
@@ -133,11 +143,16 @@ export class BillingDashboardRepository {
   async countEntitledUsers(now: Date) {
     const row = await this.db
       .selectFrom('users')
+      .leftJoin('billingAccountMembers', 'billingAccountMembers.userId', 'users.id')
+      .leftJoin('billingAccounts', 'billingAccounts.id', 'billingAccountMembers.billingAccountId')
+      .innerJoin('users as payers', (join) =>
+        join.onRef('payers.id', '=', sql<string>`coalesce("billingAccounts"."ownerId", "users"."id")`),
+      )
       .innerJoin('billingEntitlements', (join) =>
         join.on((eb) =>
           eb.or([
-            eb('billingEntitlements.userId', '=', eb.ref('users.id')),
-            eb('billingEntitlements.domain', '=', sql<string>`lower(split_part("users"."email", '@', 2))`),
+            eb('billingEntitlements.userId', '=', eb.ref('payers.id')),
+            eb('billingEntitlements.domain', '=', sql<string>`lower(split_part("payers"."email", '@', 2))`),
           ]),
         ),
       )
@@ -323,12 +338,13 @@ export class BillingDashboardRepository {
       .execute();
   }
 
-  async getRenewals(until: Date, limit: number) {
+  async getRenewals(from: Date, until: Date, limit: number) {
     const rows = await this.subscriptions()
       .select(matching)
       .where('billingSubscriptions.endedAt', 'is', null)
       .where('billingSubscriptions.status', '=', BillingStatus.Active)
       .where('billingSubscriptions.cancelAt', 'is', null)
+      .where('billingSubscriptions.currentPeriodEnd', '>=', from)
       .where('billingSubscriptions.currentPeriodEnd', '<=', until)
       .orderBy('billingSubscriptions.currentPeriodEnd')
       .limit(limit)
@@ -360,7 +376,7 @@ export class BillingDashboardRepository {
       .where('users.id', 'is not', null)
       .where((eb) =>
         eb.or([
-          eb('billingSubscriptions.endedAt', '>=', endedSince),
+          eb.and([eb('billingSubscriptions.endedAt', '>=', endedSince), wasActive(eb)]),
           eb.and([
             eb('billingSubscriptions.endedAt', 'is', null),
             eb('billingSubscriptions.status', '=', BillingStatus.Inactive),
@@ -369,6 +385,42 @@ export class BillingDashboardRepository {
         ]),
       )
       .execute();
+  }
+
+  async getFamilyPayers(userIds: string[]) {
+    if (userIds.length === 0) {
+      return new Map<string, string>();
+    }
+
+    const rows = await this.db
+      .selectFrom('billingAccountMembers')
+      .innerJoin('billingAccounts', 'billingAccounts.id', 'billingAccountMembers.billingAccountId')
+      .select(['billingAccountMembers.userId', 'billingAccounts.ownerId'])
+      .where('billingAccountMembers.userId', 'in', userIds)
+      .whereRef('billingAccounts.ownerId', '!=', 'billingAccountMembers.userId')
+      .execute();
+
+    return new Map(rows.map(({ userId, ownerId }) => [userId, ownerId]));
+  }
+
+  async getLatestSubscriptions(userIds: string[]) {
+    if (userIds.length === 0) {
+      return new Map<string, BillingSubscription>();
+    }
+
+    const rows = await this.db
+      .selectFrom('billingSubscriptions')
+      .innerJoin('billingCustomers', 'billingCustomers.id', 'billingSubscriptions.billingCustomerId')
+      .distinctOn('billingCustomers.userId')
+      .selectAll('billingSubscriptions')
+      .select('billingCustomers.userId')
+      .where('billingCustomers.userId', 'in', userIds)
+      .orderBy('billingCustomers.userId')
+      .orderBy(sql`"billingSubscriptions"."endedAt" IS NULL`, 'desc')
+      .orderBy('billingSubscriptions.startedAt', 'desc')
+      .execute();
+
+    return new Map(rows.flatMap(({ userId, ...subscription }) => (userId ? [[userId, subscription] as const] : [])));
   }
 
   async getLatestNotices(userIds: string[]) {

@@ -69,6 +69,8 @@ describe(BillingDashboardService.name, () => {
       getRenewals: resolve(empty),
       getCancellations: resolve(empty),
       getStoppedSubscriptions: resolve([]),
+      getFamilyPayers: resolve(new Map()),
+      getLatestSubscriptions: resolve(new Map()),
       getLatestNotices: resolve(new Map()),
       getNoticeCounts: resolve([]),
       getRecentNotices: resolve(empty),
@@ -106,7 +108,7 @@ describe(BillingDashboardService.name, () => {
       });
       expect(dashboard.getSubscriptionCounts).toHaveBeenCalledWith(new Date(now.getTime() - 30 * day));
       expect(dashboard.getUnreportedUsage).toHaveBeenCalledWith(new Date(now.getTime() - 2 * day), 50);
-      expect(dashboard.getRenewals).toHaveBeenCalledWith(new Date(now.getTime() + 7 * day), 50);
+      expect(dashboard.getRenewals).toHaveBeenCalledWith(now, new Date(now.getTime() + 7 * day), 50);
     });
 
     it('estimates the current period with the minimum, waiving it for fully free periods', async () => {

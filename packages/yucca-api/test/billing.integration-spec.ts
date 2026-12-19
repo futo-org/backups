@@ -1534,6 +1534,24 @@ describe('Billing (e2e)', () => {
       expect(await totals.getStatementTotals(since)).toEqual([expect.objectContaining({ currency: 'usd', paid: 50 })]);
     });
 
+    it('fills in the payment time of a readable paid invoice whose subscription the provider no longer returns', async () => {
+      await subscribe();
+      provider.invoices.set('in_1', paidInvoice('in_1', null));
+      await subscriptions.syncStatement('in_1');
+      const paidAt = new Date(Date.now() - 2 * DAY);
+      provider.invoices.set('in_1', paidInvoice('in_1', paidAt));
+      const getSubscription = jest.spyOn(provider, 'getSubscription').mockResolvedValue(null);
+
+      try {
+        await subscriptions.backfillPaidAt();
+
+        expect(await getPaidAt()).toEqual([{ providerInvoiceId: 'in_1', paidAt }]);
+        expect(getSubscription).not.toHaveBeenCalled();
+      } finally {
+        getSubscription.mockRestore();
+      }
+    });
+
     it('leaves statements that already have a payment time alone', async () => {
       await subscribe();
       const paidAt = new Date(Date.now() - 2 * DAY);

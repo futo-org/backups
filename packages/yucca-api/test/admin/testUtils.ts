@@ -1,5 +1,6 @@
 import { Insertable, Kysely, sql, Updateable } from 'kysely';
 import { randomUUID } from 'node:crypto';
+import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BackupStatus, BillingNoticeKind, BillingProviderName, BillingRoute, BillingStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { BillingStatementTable } from 'src/schema/tables/billingStatement.table.js';
@@ -199,6 +200,12 @@ export const testUtils = {
       .insertInto('billingAccountMemberHistory')
       .values({ userId, ownerId, joinedAt: new Date('2026-09-01'), leftAt })
       .execute();
+  },
+
+  joinFamily: async (userId: string, ownerId: string) => {
+    const billingAccounts = new BillingAccountRepository(getDb());
+    const { billingAccountId } = await billingAccounts.getOrCreateMembership(ownerId);
+    await billingAccounts.moveMember(userId, billingAccountId);
   },
 
   getAuditLog: (userId: string) => {

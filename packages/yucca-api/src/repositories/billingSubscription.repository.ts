@@ -188,6 +188,17 @@ export class BillingSubscriptionRepository {
       .execute();
   }
 
+  setStatementPaidAt(provider: BillingProviderName, providerInvoiceId: string, paidAt: Date) {
+    return this.db
+      .updateTable('billingStatements')
+      .set({ paidAt })
+      .where('provider', '=', provider)
+      .where('providerInvoiceId', '=', providerInvoiceId)
+      .where('status', '=', 'paid')
+      .where('paidAt', 'is', null)
+      .execute();
+  }
+
   markPaidAtChecked(provider: BillingProviderName, providerInvoiceId: string) {
     return this.db
       .updateTable('billingStatements')

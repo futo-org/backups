@@ -8,6 +8,7 @@ import { BillingEntitlementRepository } from 'src/repositories/billingEntitlemen
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
 import { BillingStatus } from 'src/schema/enum.js';
 import { BillingService } from 'src/services/billing.service.js';
+import { isBackupAllowed } from 'src/utils/billing.js';
 import { entitlementAt } from 'src/utils/entitlement.js';
 import { amountForMegabyteMonths, chargedMegabyteMonths } from 'src/utils/usageMath.js';
 
@@ -79,7 +80,7 @@ export class BillingDashboardService {
       this.dashboard.getUnreportedUsageSummary(staleBefore),
       this.dashboard.getUnreportedUsage(staleBefore, BILLING_DASHBOARD_PAGE),
       this.getCarriedOver(),
-      this.dashboard.getRenewals(daysAfter(now, BILLING_DASHBOARD_RENEWAL_DAYS), BILLING_DASHBOARD_PAGE),
+      this.dashboard.getRenewals(now, daysAfter(now, BILLING_DASHBOARD_RENEWAL_DAYS), BILLING_DASHBOARD_PAGE),
       this.dashboard.getCancellations(recentSince, BILLING_DASHBOARD_PAGE),
       this.getRetention(now),
       this.dashboard.getNoticeCounts(recentSince),
@@ -234,12 +235,12 @@ export class BillingDashboardService {
 
   private async getRetention(now: Date): Promise<BillingOverviewDto['retention']> {
     const stopped = await this.dashboard.getStoppedSubscriptions(daysAfter(now, -BILLING_DELETION_DAYS));
-    const entitled = await this.getEntitledUserIds(
+    const covered = await this.getCoveredUserIds(
       stopped.flatMap(({ userId }) => (userId ? [userId] : [])),
       now,
     );
     const retained = stopped
-      .filter(({ userId }) => !userId || !entitled.has(userId))
+      .filter(({ userId }) => !userId || !covered.has(userId))
       .flatMap((row) => {
         const stoppedAt = this.stoppedAt(row);
 
@@ -265,10 +266,22 @@ export class BillingDashboardService {
     };
   }
 
-  private async getEntitledUserIds(userIds: string[], now: Date) {
-    const grants = await this.entitlements.getGrants(userIds);
+  private async getCoveredUserIds(userIds: string[], now: Date) {
+    const familyPayers = await this.dashboard.getFamilyPayers(userIds);
+    const payerIds = [...new Set(familyPayers.values())];
+    const [grants, payerSubscriptions] = await Promise.all([
+      this.entitlements.getGrants([...new Set([...userIds, ...payerIds])]),
+      this.dashboard.getLatestSubscriptions(payerIds),
+    ]);
+    const isEntitled = (id: string) => entitlementAt(grants.get(id) ?? [], now) !== null;
 
-    return new Set([...grants].filter(([, userGrants]) => entitlementAt(userGrants, now) !== null).map(([id]) => id));
+    return new Set(
+      userIds.filter((userId) => {
+        const payerId = familyPayers.get(userId);
+
+        return payerId ? isBackupAllowed(payerSubscriptions.get(payerId)) || isEntitled(payerId) : isEntitled(userId);
+      }),
+    );
   }
 
   private stoppedAt(row: { endedAt: Date | null; inactiveSince: Date | null; paymentFailedAt: Date | null }) {
