@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.42.1](https://github.com/futo-org/backups/compare/v1.42.0...v1.42.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **web:** render prices and dates on the landing and pricing pages in production ([#663](https://github.com/futo-org/backups/issues/663)) ([c54f12b](https://github.com/futo-org/backups/commit/c54f12bdcc715fe95adbbe23708475eb63f367f0))
+
 ## [1.42.0](https://github.com/futo-org/backups/compare/v1.41.0...v1.42.0) (2026-12-19)
 
 
