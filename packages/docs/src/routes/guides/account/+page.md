@@ -8,7 +8,7 @@ order: 5
 
 ## Dashboard
 
-Until your first backup finishes, **Get started** at the top lists the four setup steps: update Immich to v3.4.0, turn on backups in Immich, connect your FUTO account, and start your first backup. Steps tick off on their own as your server connects and backs up, and the list goes away once your first backup has finished.
+Until your first backup finishes, **Get started** at the top lists the four setup steps: update Immich to v4 or later, turn on backups in Immich, connect your FUTO account, and start your first backup. Steps tick off on their own as your server connects and backs up, and the list goes away once your first backup has finished.
 
 **Your Backups** summarises how your backups are doing, with a bar splitting them into successful, with warnings, failed and never run. **Recent backups** lists the last few runs with their size.
 
@@ -39,7 +39,7 @@ Connections appear on their own when you connect a machine. A Mac or PC is named
 
 ## What it costs
 
-You pay for the storage you actually use, and there is no quota. **Current Usage** on the dashboard shows whether your storage is charged yet: until when it is free or, once it is charged, your estimated bill for the current period, including usage carried over from earlier periods.
+You pay for the storage you actually use, and there is no quota. The [pricing page](https://backups.futo.cloud/pricing) shows the current price and estimates your monthly cost for a given size. **Current Usage** on the dashboard shows whether your storage is charged yet: until when it is free or, once it is charged, your estimated bill for the current period, including usage carried over from earlier periods.
 
 One detail worth knowing: for the standalone app, each stored object counts as at least 1 MB. Immich backups are counted at their real size. Very small files therefore look larger in the billed figure than they are on disk.
 

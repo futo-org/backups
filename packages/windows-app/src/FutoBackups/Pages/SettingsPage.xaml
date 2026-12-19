@@ -7,7 +7,7 @@
     xmlns:controls="using:FutoBackups.Controls"
     xmlns:s="using:FutoBackups.Core.Strings"
     xmlns:i="using:FutoBackups"
-    xmlns:vm="using:FutoBackups.ViewModels"
+    xmlns:vm="using:FutoBackups.Presentation.ViewModels"
     NavigationCacheMode="Enabled">
     <Page.Resources>
         <x:Double x:Key="SettingControlWidth">200</x:Double>
@@ -83,6 +83,9 @@
                 <controls:SettingRow Glyph="{x:Bind i:Icons.Ethernet}" Header="{x:Bind s:Text.SettingsOnlyOnEthernet}" Description="{x:Bind s:Text.SettingsOnlyOnEthernetHint}">
                     <ToggleSwitch IsOn="{x:Bind ViewModel.OnlyOnEthernet, Mode=TwoWay}" AutomationProperties.Name="{x:Bind s:Text.SettingsOnlyOnEthernet}" />
                 </controls:SettingRow>
+                <controls:SettingRow Glyph="{x:Bind i:Icons.InternetSharing}" Header="{x:Bind s:Text.SettingsNotOnMeteredConnection}" Description="{x:Bind s:Text.SettingsNotOnMeteredConnectionHint}">
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.NotOnMeteredConnection, Mode=TwoWay}" AutomationProperties.Name="{x:Bind s:Text.SettingsNotOnMeteredConnection}" />
+                </controls:SettingRow>
                 <controls:SettingRow Glyph="{x:Bind i:Icons.Monitor}" Header="{x:Bind s:Text.SettingsOnlyWithDisplay}" Description="{x:Bind s:Text.SettingsOnlyWithDisplayHint}">
                     <ToggleSwitch IsOn="{x:Bind ViewModel.OnlyWithDisplay, Mode=TwoWay}" AutomationProperties.Name="{x:Bind s:Text.SettingsOnlyWithDisplay}" />
                 </controls:SettingRow>
@@ -128,6 +131,7 @@
                         Width="{StaticResource SettingControlWidth}"
                         AutomationProperties.Name="{x:Bind s:Text.SettingsDeleteOldSnapshots}" />
                 </controls:SettingRow>
+                <TextBlock Text="{x:Bind ViewModel.RetentionError, Mode=OneWay}" Style="{StaticResource InlineErrorStyle}" AutomationProperties.LiveSetting="Assertive" Visibility="{x:Bind ViewModel.HasRetentionError, Mode=OneWay}" />
                 <Border Style="{StaticResource CardStyle}" Visibility="{x:Bind ViewModel.IsEditingCustomRetention, Mode=OneWay}">
                     <StackPanel Spacing="10">
                         <ItemsControl ItemsSource="{x:Bind ViewModel.Retention.Fields}" IsTabStop="False">

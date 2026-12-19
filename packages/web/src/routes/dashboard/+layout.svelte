@@ -19,6 +19,7 @@
     mdiBellOutline,
     mdiConnection,
     mdiCreditCardOutline,
+    mdiDevices,
     mdiMenu,
     mdiShieldAccountOutline,
     mdiViewDashboard,
@@ -158,6 +159,12 @@
         href="/dashboard/connections"
         icon={mdiConnection}
         active={page.url.pathname === "/dashboard/connections"}
+      />
+      <NavbarItem
+        title="Sessions"
+        href="/dashboard/sessions"
+        icon={mdiDevices}
+        active={page.url.pathname === "/dashboard/sessions"}
       />
       <NavbarItem
         title="Notifications"

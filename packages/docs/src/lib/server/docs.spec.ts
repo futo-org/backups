@@ -73,6 +73,15 @@ describe('pages', () => {
     }
   });
 
+  test('has the troubleshooting anchor linked by the Linux login items warning', () => {
+    const page = pages.find(({ url }) => url === '/help/troubleshooting');
+    expect(page?.headings).toContainEqual({
+      id: 'backups-do-not-run-after-a-restart',
+      text: 'Backups do not run after a restart',
+      level: 3,
+    });
+  });
+
   test('strips the search text from the page metadata', () => {
     expect(toMeta(pages[0])).not.toHaveProperty('text');
     expect(toMeta(pages[0]).title).toBe(pages[0].title);

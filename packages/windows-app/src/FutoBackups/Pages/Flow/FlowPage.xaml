@@ -6,7 +6,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:s="using:FutoBackups.Core.Strings"
     xmlns:i="using:FutoBackups"
-    xmlns:vm="using:FutoBackups.ViewModels"
+    xmlns:vm="using:FutoBackups.Presentation.ViewModels"
     xmlns:controls="using:FutoBackups.Controls"
     KeyboardAcceleratorPlacementMode="Hidden">
     <Page.KeyboardAccelerators>
@@ -218,6 +218,8 @@
                             <TextBlock Text="{x:Bind s:Text.FlowSaveKeySubtitle}" Style="{StaticResource StepSubtitleStyle}" />
                         </StackPanel>
                         <controls:RecoveryKeyCard Key="{x:Bind Flow.SaveKey, Mode=OneWay}" />
+                        <TextBlock Text="{x:Bind Flow.SaveKeyError, Mode=OneWay}" Style="{StaticResource ErrorTextStyle}" AutomationProperties.LiveSetting="Assertive" Visibility="{x:Bind Flow.HasSaveKeyError, Mode=OneWay}" />
+                        <Button Content="{x:Bind s:Text.CommonTryAgain}" Command="{x:Bind Flow.RetrySaveKeyCommand}" Visibility="{x:Bind Flow.HasSaveKeyError, Mode=OneWay}" />
                         <CheckBox Content="{x:Bind s:Text.FlowSavedKeyCheck}" IsChecked="{x:Bind Flow.Saved, Mode=TwoWay}" />
                         <Button Content="{x:Bind s:Text.CommonContinue}" Style="{StaticResource AccentButtonStyle}" Padding="20,8" Command="{x:Bind Flow.SaveContinueCommand}" />
                         <HyperlinkButton Content="{x:Bind s:Text.FlowAlreadyHaveKey}" Padding="0" Command="{x:Bind Flow.ExistingKeyCommand}" />
@@ -333,7 +335,7 @@
                                         HorizontalAlignment="Stretch"
                                         AutomationProperties.Name="{x:Bind Bundle.Title}">
                                         <StackPanel Spacing="6" Padding="0,4">
-                                            <FontIcon Glyph="{x:Bind Bundle.Glyph}" HorizontalAlignment="Left" FontSize="20" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                            <FontIcon Glyph="{x:Bind i:Icons.ForBundle(Bundle.Bundle)}" HorizontalAlignment="Left" FontSize="20" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                             <TextBlock Text="{x:Bind Bundle.Title}" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                             <TextBlock Text="{x:Bind Bundle.Detail}" Style="{StaticResource SecondaryTextStyle}" />
                                         </StackPanel>
@@ -390,10 +392,11 @@
                             <TextBlock Text="{x:Bind s:Text.FlowAlwaysSkips}" Style="{StaticResource SecondaryTextStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" TextAlignment="Right" />
                         </Grid>
                         <TextBlock
-                            Text="{x:Bind s:Text.FlowChooseAtLeastOneFolder}"
+                            Text="{x:Bind Flow.FolderError, Mode=OneWay}"
                             Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                            TextWrapping="Wrap"
                             AutomationProperties.LiveSetting="Assertive"
-                            Visibility="{x:Bind Flow.ShowsFolderError, Mode=OneWay}" />
+                            Visibility="{x:Bind Flow.HasFolderError, Mode=OneWay}" />
                         <Button Content="{x:Bind s:Text.CommonContinue}" Style="{StaticResource AccentButtonStyle}" Padding="20,8" Command="{x:Bind Flow.FoldersContinueCommand}" />
                     </StackPanel>
 
@@ -455,6 +458,7 @@
                                         Grid.Column="2"
                                         ItemsSource="{x:Bind vm:FlowViewModel.RetentionLabels}"
                                         SelectedIndex="{x:Bind Flow.RetentionIndex, Mode=TwoWay}"
+                                        IsEnabled="{x:Bind Flow.CanChooseRetention, Mode=OneWay}"
                                         VerticalAlignment="Center"
                                         AutomationProperties.Name="{x:Bind s:Text.FlowKeepSnapshots}" />
                                 </Grid>

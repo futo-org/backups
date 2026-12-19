@@ -3,8 +3,10 @@ import { expect, test } from '@playwright/test';
 test('user can log in and see backups page', async ({ page }) => {
   await page.goto('http://localhost:36033/');
   await page.waitForLoadState('networkidle');
-  await expect(page.getByRole('link', { name: 'Login' })).toBeVisible();
-  await page.getByRole('link', { name: 'Login' }).click();
+  await expect(
+    page.getByRole('link', { name: 'Log in', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Log in', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Sign-in' })).toBeVisible();
   await page.getByPlaceholder('Enter any login').fill('foo');

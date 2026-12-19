@@ -1,4 +1,4 @@
-using FutoBackups.ViewModels;
+using FutoBackups.Presentation.ViewModels;
 
 using Microsoft.UI.Xaml.Controls;
 
@@ -11,5 +11,5 @@ public sealed partial class AnnouncementsBar : UserControl
         InitializeComponent();
     }
 
-    public AnnouncementsViewModel ViewModel { get; } = new(App.Model);
+    public AnnouncementsViewModel ViewModel { get; } = new(App.Model, App.Browser);
 }

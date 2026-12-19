@@ -197,6 +197,10 @@ export const testUtils = {
     });
   },
 
+  createWebSession: (userId: string, accessToken: string) => {
+    return new SessionRepository(getDb()).create({ userId, accessToken, kind: 'web' });
+  },
+
   createRepositoryForConnection: (
     userId: string,
     connectionId: string,

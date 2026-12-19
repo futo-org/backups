@@ -5,7 +5,7 @@ using FutoBackups.Core.Strings;
 using FutoBackups.Pages;
 using FutoBackups.Pages.Flow;
 using FutoBackups.Pages.Settings;
-using FutoBackups.ViewModels;
+using FutoBackups.Presentation.ViewModels;
 
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -56,9 +56,9 @@ public sealed partial class MainWindow : Window
         };
         Activated += (_, args) =>
         {
-            if (args.WindowActivationState == WindowActivationState.Deactivated)
+            if (args.WindowActivationState == WindowActivationState.Deactivated && ContentFrame.Content is SettingsPage settings)
             {
-                HideRecoveryKey();
+                settings.ViewModel.HideRecoveryKeyOnDeactivate();
             }
         };
         Shell.PropertyChanged += (_, args) =>
@@ -86,7 +86,7 @@ public sealed partial class MainWindow : Window
 
     public StatusViewModel Status => App.Status;
 
-    public SettingsViewModel Account { get; } = new(App.Model);
+    public SettingsViewModel Account { get; } = new(App.Model, App.Updater, App.Dialogs, App.Browser);
 
     private void HideRecoveryKey()
     {

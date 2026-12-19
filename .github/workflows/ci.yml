@@ -189,6 +189,11 @@ jobs:
     outputs:
       macos: ${{ steps.changes.outputs.macos }}
       windows: ${{ steps.changes.outputs.windows }}
+      core: ${{ steps.changes.outputs.core }}
+      linux-packages: ${{ steps.changes.outputs.linux-packages }}
+      linux: ${{ steps.changes.outputs.linux }}
+      linux-helper: ${{ steps.changes.outputs.linux-helper }}
+      cli-compat: ${{ steps.changes.outputs.cli-compat }}
     steps:
       - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
         with:
@@ -216,13 +221,24 @@ jobs:
             files=$(git diff --name-only "$base" HEAD)
           fi
           shared='^(packages/restic-proxy/|packages/standalone-app/Dockerfile$|\.mise/tasks/restic/|\.mise/config\.toml$|\.github/workflows/ci\.yml$)'
-          for app in macos windows; do
-            if [ "$unknown" = true ] || grep -Eq -e "^packages/$app-app/" -e "$shared" <<< "$files"; then
+          for app in macos windows core linux linux-helper cli-compat; do
+            case $app in
+              macos) own='^packages/macos-app/' ;;
+              windows) own='^packages/(windows-app|desktop-core)/' ;;
+              core) own='^packages/desktop-core/' ;;
+              linux) own='^packages/(linux-app|desktop-core)/' ;;
+              linux-helper) own='^packages/linux-helper/' ;;
+              cli-compat) own='^(packages/(linux-app|linux-helper|desktop-core)/|\.mise/(mise\.lock|tasks/generate-licenses)$|\.github/workflows/linux-release\.yml$|LICENSE$)' ;;
+            esac
+            if [ "$unknown" = true ] || grep -Eq -e "$own" -e "$shared" <<< "$files"; then
               echo "$app=true" >> "$GITHUB_OUTPUT"
             else
               echo "$app=false" >> "$GITHUB_OUTPUT"
             fi
           done
+          if [ "$unknown" = true ] || grep -Eq '^(packages/linux-(app|helper)/(packaging/|data/|scripts/(package|cli[.-]|check-binaries)|mise\.toml$)|\.github/workflows/(ci|linux-release)\.yml$)' <<< "$files"; then
+            echo 'linux-packages=true' >> "$GITHUB_OUTPUT"
+          fi
 
   macos:
     name: macOS app
@@ -256,6 +272,28 @@ jobs:
         # install compiles from source on macOS.
         run: FUTO_BACKUPS_RESTIC="$GITHUB_WORKSPACE/.mise/bin/restic" mise run mac:check
 
+  desktop-core:
+    name: Desktop core
+    needs: desktop-changes
+    if: needs.desktop-changes.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          working_directory: packages/desktop-core
+
+      - name: Run core:test
+        working-directory: packages/desktop-core
+        run: mise run core:test
+
   windows:
     name: Windows app
     needs: desktop-changes
@@ -280,3 +318,120 @@ jobs:
       - name: Run win:check
         working-directory: packages/windows-app
         run: mise run win:check
+
+  linux:
+    name: Linux app
+    needs: desktop-changes
+    if: needs.desktop-changes.outputs.linux == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          working_directory: packages/linux-app
+
+      - name: Install glib-compile-resources and dbus-daemon
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libglib2.0-dev-bin dbus-daemon
+
+      - name: Build and test the Linux app and CLI
+        working-directory: packages/linux-app
+        run: mise run lin:check
+
+  cli-compat:
+    name: Linux CLI and helper on glibc 2.34 (${{ matrix.arch }})
+    needs: desktop-changes
+    if: needs.desktop-changes.outputs.cli-compat == 'true'
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3
+        with:
+          persist-credentials: false
+
+      - name: Test without GTK, publish and smoke test on Debian 12, Ubuntu 22.04 and AlmaLinux 9
+        working-directory: packages/linux-app
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: bash scripts/cli-in-baseline.sh "$ARCH"
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
+        if: matrix.arch == 'amd64' && needs.desktop-changes.outputs.linux-packages == 'true'
+        with:
+          working_directory: packages/linux-app
+          cache: false
+
+      - name: Package and install the CLI and helper without the desktop
+        if: matrix.arch == 'amd64' && needs.desktop-changes.outputs.linux-packages == 'true'
+        working-directory: packages/linux-app
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends clang libglib2.0-dev-bin zlib1g-dev
+          REQUIRE_GLIBC_BASELINE=1 mise run lin:package amd64
+          bash scripts/package-smoke.sh server build/packages
+
+  linux-helper:
+    name: Linux snapshot helper
+    needs: desktop-changes
+    if: needs.desktop-changes.outputs.linux-helper == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          working_directory: packages/linux-helper
+
+      - name: Run helper:check
+        working-directory: packages/linux-helper
+        run: mise run helper:check
+
+      - name: Install filesystem tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y btrfs-progs lvm2 thin-provisioning-tools xfsprogs zfsutils-linux polkitd
+          sudo modprobe zfs
+
+      # The privileged suite runs real restic against the snapshots.
+      - name: Build FUTO restic
+        run: |
+          mise run restic:install
+          test -x .mise/bin/restic
+
+      # Loop-device Btrfs, LVM thin and ZFS pools, plus the helper installed on the runner's system bus under its
+      # hardened systemd unit.
+      - name: Run the privileged tests
+        working-directory: packages/linux-helper
+        env:
+          FUTO_HELPER_ZFS_TESTS: '1'
+          FUTO_HELPER_SWAP_TESTS: '1'
+          FUTO_HELPER_DBUS_TESTS: '1'
+          FUTO_HELPER_DBUS_SNAPSHOT_TESTS: '1'
+        run: mise run helper:integration
+
+      - name: Show the helper's log
+        if: failure()
+        run: sudo journalctl -u futo-backups-helper.service -u dbus.service -u polkit.service --no-pager -n 300

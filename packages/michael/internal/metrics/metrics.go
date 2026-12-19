@@ -20,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	otelmetric "go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/exemplar"
 	sdkresource "go.opentelemetry.io/otel/sdk/resource"
 )
 
@@ -297,6 +298,10 @@ func SetupMeterProvider(cfg config.Config) (*sdkmetric.MeterProvider, error) {
 
 	provider := sdkmetric.NewMeterProvider(
 		sdkmetric.WithResource(otelResource()),
+		// michael has no tracer, so the default trace-based filter never samples an
+		// exemplar, yet every series still allocates a GOMAXPROCS-sized reservoir:
+		// about half the live heap in prod, exporting nothing.
+		sdkmetric.WithExemplarFilter(exemplar.AlwaysOffFilter),
 		sdkmetric.WithReader(
 			sdkmetric.NewPeriodicReader(exporter,
 				sdkmetric.WithInterval(cfg.OTLPMetricsInterval),

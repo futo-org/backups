@@ -1,0 +1,25 @@
+pkgname=futo-backups-cli-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Encrypted, off-site backups for Linux servers'
+arch=(x86_64 aarch64)
+url=https://backups.futo.cloud
+license=(LicenseRef-Source-First-1.1)
+depends=(openssl ca-certificates tzdata)
+optdepends=('futo-backups-helper: read folders from disk snapshots')
+provides=("futo-backups-cli=$pkgver-$pkgrel")
+conflicts=(futo-backups-cli "futo-backups<$pkgver" "futo-backups-bin<$pkgver")
+install=futo-backups-cli-bin.install
+options=(!strip !debug)
+_release=https://github.com/futo-org/backups/releases/download/linux-v$pkgver
+source_x86_64=("$_release/futo-backups-cli-$pkgver-1-x86_64.pkg.tar.zst")
+source_aarch64=("$_release/futo-backups-cli-$pkgver-1-aarch64.pkg.tar.zst")
+noextract=("futo-backups-cli-$pkgver-1-x86_64.pkg.tar.zst" "futo-backups-cli-$pkgver-1-aarch64.pkg.tar.zst")
+sha256sums_x86_64=('@SHA256_X86_64@')
+sha256sums_aarch64=('@SHA256_AARCH64@')
+
+package() {
+  bsdtar -xf "$srcdir/futo-backups-cli-$pkgver-1-$CARCH.pkg.tar.zst" -C "$pkgdir" \
+    --exclude .PKGINFO --exclude .MTREE --exclude .BUILDINFO --exclude .INSTALL
+  install -Dm644 "$pkgdir/usr/share/doc/futo-backups-cli/copyright" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

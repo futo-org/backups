@@ -8,8 +8,10 @@ the PC with a recovery key that never leaves it.
 ```sh
 mise run win:build
 mise run win:mock      # the app against simulated services, no account needed
-mise run win:test
+mise run win:check     # build, and run the shared engine tests in packages/desktop-core
 ```
+
+The engine, the restic wrapper and the yucca-api client live in [`packages/desktop-core`](../desktop-core).
 
 Debug builds show a server picker on the welcome screen. Choose Local Dev to use a local stack on
 `http://localhost:3020/api/meta`. With the mock OIDC provider, approve a device code with

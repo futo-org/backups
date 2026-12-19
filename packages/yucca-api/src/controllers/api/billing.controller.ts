@@ -9,10 +9,11 @@ import {
   Post,
   Query,
   Req,
+  Res,
   type RawBodyRequest,
 } from '@nestjs/common';
 import { ApiCreatedResponse, ApiExcludeEndpoint, ApiOkResponse, ApiTags } from '@nestjs/swagger';
-import { type Request } from 'express';
+import { type Request, type Response } from 'express';
 import { ZodSerializerDto } from 'nestjs-zod';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
 import {
@@ -28,6 +29,7 @@ import {
   BillingPaymentMethodReplaceRequestDto,
   BillingPaymentMethodResultDto,
   BillingPaymentRequestDto,
+  BillingPricingDto,
   BillingRedirectDto,
   BillingUsageDto,
 } from 'src/dto/billing.dto.js';
@@ -52,6 +54,16 @@ export class BillingController {
   @ZodSerializerDto(BillingDto)
   getBilling(@Auth() auth: AuthDto): Promise<BillingDto> {
     return this.billing.getStatus(auth.id);
+  }
+
+  @Get('/pricing')
+  @ApiOkResponse({ type: BillingPricingDto })
+  @ZodSerializerDto(BillingPricingDto)
+  async getBillingPricing(@Res({ passthrough: true }) response: Response): Promise<BillingPricingDto> {
+    const pricing = await this.billing.getPricing();
+    const isPriced = pricing.pricePerTerabyteMonth !== null && pricing.currency !== null;
+    response.setHeader('Cache-Control', isPriced ? 'public, max-age=300' : 'no-store');
+    return pricing;
   }
 
   @Get('/usage')

@@ -18,4 +18,16 @@ export class SessionTable {
 
   @Column({ nullable: true })
   kind!: string | null;
+
+  @Column({ type: 'timestamp with time zone', nullable: true, default: () => 'now()' })
+  createdAt!: Generated<Date | null>;
+
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  lastSeenAt!: Date | null;
+
+  @Column({ nullable: true })
+  lastSeenIp!: string | null;
+
+  @Column({ nullable: true })
+  userAgent!: string | null;
 }

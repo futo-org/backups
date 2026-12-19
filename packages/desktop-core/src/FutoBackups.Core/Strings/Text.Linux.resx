@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="CommonAlphaTooltip" xml:space="preserve"><value>This Linux app is in alpha</value></data>
+  <data name="CommonShowInFileExplorer" xml:space="preserve"><value>Show in File Manager</value></data>
+  <data name="ErrorAlreadyHasBackup" xml:space="preserve"><value>This computer already has a backup.</value></data>
+  <data name="ErrorAlreadyHasRecoveryKey" xml:space="preserve"><value>This computer already has a recovery key.</value></data>
+  <data name="ErrorCouldNotChangeLaunchAtLogin" xml:space="preserve"><value>FUTO Backups could not change whether it opens when you log in: {0}</value></data>
+  <data name="ErrorCouldNotConnect" xml:space="preserve"><value>Could not connect to {0}. Make sure that this computer is connected to the internet.</value></data>
+  <data name="ErrorCouldNotConnectSecurely" xml:space="preserve"><value>Could not connect securely to {0}. Make sure that the network and the date and time on this computer are correct.</value></data>
+  <data name="ErrorCouldNotRemoveEverything" xml:space="preserve"><value>FUTO Backups could not remove everything from this computer: {0}.</value></data>
+  <data name="ErrorCouldNotRemoveSignIn" xml:space="preserve"><value>FUTO Backups could not remove your sign-in from this computer. Restart FUTO Backups, then sign out again.</value></data>
+  <data name="ErrorCouldNotSaveSettings" xml:space="preserve"><value>FUTO Backups could not save its settings: {0} Check that there is free space on this computer, then try again.</value></data>
+  <data name="ErrorCouldNotUseCredentialManager" xml:space="preserve"><value>FUTO Backups could not use the keyring. Try again, or contact FUTO support if it keeps happening. Details: {0}</value></data>
+  <data name="ErrorDeleteConnectionNotDeleted" xml:space="preserve"><value>FUTO Cloud deleted this computer's backup, but could not remove this computer from your account. Try again.</value></data>
+  <data name="ErrorDeleteConnectionUnreachable" xml:space="preserve"><value>Could not connect to FUTO Cloud. Make sure that this computer is connected to the internet.</value></data>
+  <data name="ErrorDeleteNoConnection" xml:space="preserve"><value>This computer is not linked to its own connection on FUTO Cloud, so you cannot delete its backup here.</value></data>
+  <data name="ErrorDeleteSessionExpired" xml:space="preserve"><value>Your session expired before FUTO Backups could check whether the backup was deleted. Close this window, sign in, then try again.</value></data>
+  <data name="ErrorDeleteTimedOut" xml:space="preserve"><value>FUTO Backups could not confirm the deletion within 15 minutes. Check your backups on FUTO Cloud, or try again.</value></data>
+  <data name="ErrorDiskFull" xml:space="preserve"><value>This computer's disk is full. Free up some space, then try again.</value></data>
+  <data name="ErrorFeatureNotEnabled" xml:space="preserve"><value>Linux backups are not enabled for this account. Contact FUTO support to turn them on.</value></data>
+  <data name="ErrorKeyDoesNotOpenBackup" xml:space="preserve"><value>That key does not open this computer's backup.</value></data>
+  <data name="ErrorKeyNotFoundInBackup" xml:space="preserve"><value>FUTO Backups could not find this computer's current key in the backup.</value></data>
+  <data name="ErrorKeyPrepareFailed" xml:space="preserve"><value>FUTO Backups could not prepare the new key on this computer.</value></data>
+  <data name="ErrorLocalAccessDenied" xml:space="preserve"><value>FUTO Backups was not allowed to use a file or folder. Check that your user account can open it, then try again. Details: {0}</value></data>
+  <data name="ErrorLocalProblem" xml:space="preserve"><value>FUTO Backups could not use a file or folder on this computer. Details: {0}</value></data>
+  <data name="ErrorMissingKey" xml:space="preserve"><value>This computer's recovery key is missing. Enter it to keep backing up.</value></data>
+  <data name="ErrorNoRepository" xml:space="preserve"><value>This computer has no backup yet. Finish setting up FUTO Backups.</value></data>
+  <data name="ErrorNotSignedIn" xml:space="preserve"><value>You are signed out. Sign in to back up this computer.</value></data>
+  <data name="ErrorOffline" xml:space="preserve"><value>This computer is offline. Connect it to the internet, then try again.</value></data>
+  <data name="ErrorOwnerUnavailable" xml:space="preserve"><value>This computer cannot confirm your identity now, so the recovery key stays protected.</value></data>
+  <data name="ErrorRotationKeyUnreadable" xml:space="preserve"><value>FUTO Backups could not read this computer's recovery key. Your current recovery key still works. Try again.</value></data>
+  <data name="ErrorServerDidNotRespond" xml:space="preserve"><value>{0} did not respond. Make sure that this computer is connected to the internet, or try again later.</value></data>
+  <data name="ErrorSignInUnknown" xml:space="preserve"><value>{0} could not finish signing in this computer. This happens if it does not support the Linux app yet. Try again later.</value></data>
+  <data name="ErrorUnsupportedConnectionType" xml:space="preserve"><value>{0} does not support the Linux app yet. Try again later.</value></data>
+  <data name="ErrorWrongAccount" xml:space="preserve"><value>You approved the sign-in with a different account from the one this computer uses. Try again with the same account.</value></data>
+  <data name="FlowAlphaNotice" xml:space="preserve"><value>This Linux app is in alpha. Keep another copy of anything you cannot lose.</value></data>
+  <data name="FlowAlwaysSkips" xml:space="preserve"><value>By default, FUTO Backups skips caches and the Trash.</value></data>
+  <data name="FlowApproveInBrowser" xml:space="preserve"><value>You will approve this computer in your browser.</value></data>
+  <data name="FlowBundleEverythingDetail" xml:space="preserve"><value>Your whole home folder, except anything excluded.</value></data>
+  <data name="FlowContinueExistingSubtitle" xml:space="preserve"><value>Choose the backup for this computer to continue.</value></data>
+  <data name="FlowDeleteOldSnapshotsBody" xml:space="preserve"><value>This backup already has snapshots from this computer. “{0}” can delete the ones it does not keep, starting with the first backup. You cannot recover deleted snapshots.</value></data>
+  <data name="FlowEntireUserFolder" xml:space="preserve"><value>Entire home folder</value></data>
+  <data name="FlowNewBackupKeySubtitle" xml:space="preserve"><value>Enter your recovery key. This computer will encrypt its new backup with it.</value></data>
+  <data name="FlowReadySubtitle" xml:space="preserve"><value>This computer encrypts your files before it uploads them.</value></data>
+  <data name="FlowSaveKeySubtitle" xml:space="preserve"><value>This computer encrypts your backups with this key. Without it, FUTO cannot restore them. If you lose the key, FUTO cannot recover it.</value></data>
+  <data name="FlowThisPc" xml:space="preserve"><value>This computer</value></data>
+  <data name="FoldersBuiltInSummary" xml:space="preserve"><value>By default, FUTO Backups skips caches, the Trash, and the container and Flatpak app storage in your home folder.</value></data>
+  <data name="FoldersCloudOnlyBody" xml:space="preserve"><value>Some cloud storage apps keep files only online. The backup cannot always read those files, so make anything you want backed up available offline in that app.</value></data>
+  <data name="FoldersCloudOnlyTitle" xml:space="preserve"><value>Files kept only in the cloud might not be backed up</value></data>
+  <data name="HistoryRetentionLine" xml:space="preserve"><value>Restore a whole snapshot, or browse it for single files. Retention for this computer: {0}</value></data>
+  <data name="KeyMissingTitle" xml:space="preserve"><value>This computer's recovery key is missing</value></data>
+  <data name="NotificationLocalProblem" xml:space="preserve"><value>The backup stopped because of a problem on this computer.</value></data>
+  <data name="NotificationMissingKey" xml:space="preserve"><value>This computer's recovery key is missing. To keep backing up this computer, enter the key again.</value></data>
+  <data name="NotificationSignedOut" xml:space="preserve"><value>FUTO Backups signed you out. To keep backing up this computer, sign in again.</value></data>
+  <data name="OverviewCausePermission" xml:space="preserve"><value>Permission denied or operation not permitted. Check that your user account can open the file.</value></data>
+  <data name="OverviewCloudOnlyHint" xml:space="preserve"><value>Download them to this computer to include them in your next backup.</value></data>
+  <data name="OverviewCloudOnlyIntro" xml:space="preserve"><value>{0} They are not on this computer. To back them up, this computer must download them first.</value></data>
+  <data name="OverviewCloudOnlyOtherApps" xml:space="preserve"><value>Other cloud storage apps work the same way: make the files available offline and the next backup includes them.</value></data>
+  <data name="OverviewCloudOnlyStepFiles" xml:space="preserve"><value>In the cloud storage app, choose to keep the files or their folder on this computer.</value></data>
+  <data name="OverviewCloudOnlyStepOneDrive" xml:space="preserve"><value>Or set the app to keep all of its files on this computer.</value></data>
+  <data name="OverviewMissingOnServiceMessage" xml:space="preserve"><value>FUTO Cloud no longer has this computer's backup. Start a new backup to keep this computer protected. Its history is not carried over.</value></data>
+  <data name="OverviewMissingOnServiceTitle" xml:space="preserve"><value>This computer's backup is missing on the service</value></data>
+  <data name="OverviewScheduleDaily" xml:space="preserve"><value>Once a day. Missed backups run when your computer wakes.</value></data>
+  <data name="OverviewScheduleHourly" xml:space="preserve"><value>Every hour while your computer is awake.</value></data>
+  <data name="OverviewScheduleWeekly" xml:space="preserve"><value>Every {0}. Missed backups run when your computer wakes.</value></data>
+  <data name="OverviewShowInFileExplorer" xml:space="preserve"><value>Show {0} in the file manager</value></data>
+  <data name="OverviewSignOutBody" xml:space="preserve"><value>Scheduled backups stop until you sign in again. Your backup and recovery key stay on this computer.</value></data>
+  <data name="ResetCredentialManagerItems" xml:space="preserve"><value>keyring items</value></data>
+  <data name="SettingsChangeKeyChangedComplete" xml:space="preserve"><value>This computer's backup now uses your new key. The old key no longer opens it.</value></data>
+  <data name="SettingsChangeKeyChangedPending" xml:space="preserve"><value>This computer's backup now uses your new key. The old key will stop working after the next backup.</value></data>
+  <data name="SettingsChangeKeyCurrentStops" xml:space="preserve"><value>Your current key stops opening this computer's backup after the change finishes.</value></data>
+  <data name="SettingsChangeKeyExplain" xml:space="preserve"><value>Replace the recovery key that encrypts this computer's backup with a new one.</value></data>
+  <data name="SettingsChangeKeyOnlyThisPc" xml:space="preserve"><value>Only this computer's backup changes. Other computers and the FUTO Backups standalone app keep the key they use now.</value></data>
+  <data name="SettingsChangeKeySaveSubtitle" xml:space="preserve"><value>You need it to restore this computer's backup. If you lose it, FUTO cannot recover it.</value></data>
+  <data name="SettingsDeleteBackupButton" xml:space="preserve"><value>Delete This Computer's Backup</value></data>
+  <data name="SettingsDeleteBackupConfirmBody" xml:space="preserve"><value>Sign in again, then click Permanently Delete. This window updates after FUTO Cloud deletes the backup. Cancel closes this window. You can still approve the deletion in your browser.</value></data>
+  <data name="SettingsDeleteBackupDeleteThem" xml:space="preserve"><value>Delete them from the FUTO Backups website, or clear this computer's local data now and leave them listed.</value></data>
+  <data name="SettingsDeleteBackupDialogTitle" xml:space="preserve"><value>Delete this computer's backup?</value></data>
+  <data name="SettingsDeleteBackupExplain" xml:space="preserve"><value>FUTO Cloud will permanently delete the backup that {0} uses, and all its history. You cannot undo this. The backups of your other computers do not change. Then FUTO Backups removes this computer from your account and clears its settings, sign-in, recovery key, support logs and cache.</value></data>
+  <data name="SettingsDeleteBackupHint" xml:space="preserve"><value>Permanently delete this computer's backup and its history from FUTO Cloud, and remove this computer from your account.</value></data>
+  <data name="SettingsDeleteBackupOtherBackups" xml:space="preserve"><value>FUTO Cloud deleted this computer's backup. This computer is still linked to other backups, so FUTO Backups did not remove it from your account:</value></data>
+  <data name="SettingsDeleteBackupRemovingPc" xml:space="preserve"><value>Removing this computer from your account</value></data>
+  <data name="SettingsDeleteBackupStillLinked" xml:space="preserve"><value>FUTO Cloud deleted this computer's backup, but FUTO Backups could not remove this computer from your account. Try again, or clear this computer's local data anyway. This computer then stays listed in your account.</value></data>
+  <data name="SettingsDeleteBackupTitle" xml:space="preserve"><value>Delete this computer's backup</value></data>
+  <data name="SettingsDeleteBackupUnderstood" xml:space="preserve"><value>I understand that FUTO Cloud will permanently delete this computer's backup history.</value></data>
+  <data name="SettingsFilesReadAtOnceHint" xml:space="preserve"><value>More is faster on fast disks; fewer keeps your computer more responsive.</value></data>
+  <data name="SettingsKeepAwake" xml:space="preserve"><value>Keep this computer awake</value></data>
+  <data name="SettingsKeepAwakeHint" xml:space="preserve"><value>Stops this computer from going to sleep on its own during a backup. Closing the lid still puts it to sleep.</value></data>
+  <data name="SettingsNotOnMeteredConnectionHint" xml:space="preserve"><value>Scheduled backups wait while this computer uses a metered connection, such as a phone's hotspot.</value></data>
+  <data name="SettingsOnlyOnEthernetHint" xml:space="preserve"><value>Scheduled backups wait while this computer uses Wi-Fi.</value></data>
+  <data name="SettingsOnlyOnPowerHint" xml:space="preserve"><value>Scheduled backups wait while this computer runs on battery.</value></data>
+  <data name="SettingsOnlyWithDisplayHint" xml:space="preserve"><value>Use this to back up only while this computer is docked.</value></data>
+  <data name="SettingsOpenAtLoginHint" xml:space="preserve"><value>Keeps scheduled backups running in the background.</value></data>
+  <data name="SettingsRecoveryKeyHint" xml:space="preserve"><value>Your backups are encrypted with this key. Without it, a reinstalled computer cannot read them.</value></data>
+  <data name="SettingsRemoveThisPc" xml:space="preserve"><value>Remove this computer</value></data>
+  <data name="SettingsStoredOnEstimated" xml:space="preserve"><value>About {0} stored on {1}. This is an estimate made on this computer.</value></data>
+  <data name="SettingsUnlinkButton" xml:space="preserve"><value>Unlink This Computer</value></data>
+  <data name="SettingsUnlinkConfirm" xml:space="preserve"><value>I have my recovery key. Without it, I cannot restore this computer's backup.</value></data>
+  <data name="SettingsUnlinkDialogTitle" xml:space="preserve"><value>Unlink this computer?</value></data>
+  <data name="SettingsUnlinkExplain" xml:space="preserve"><value>This removes FUTO Backups' settings, sign-in, recovery key, support logs and cache from this computer. Your backup stays on FUTO Cloud and this computer stays listed in your account. To continue it later, sign in and enter your recovery key.</value></data>
+  <data name="SettingsUnlinkHint" xml:space="preserve"><value>Remove FUTO Backups' settings, sign-in and recovery key from this computer. Its backup stays on FUTO Cloud and this computer stays listed in your account.</value></data>
+  <data name="SettingsUnlinkTitle" xml:space="preserve"><value>Unlink this computer</value></data>
+  <data name="SettingsUnlinking" xml:space="preserve"><value>Unlinking this computer</value></data>
+  <data name="SettingsUpdateReady" xml:space="preserve"><value>Version {0} is available. Install it from your system's software updates.</value></data>
+  <data name="SettingsVersion" xml:space="preserve"><value>v{0}, alpha. FUTO Backups updates come through your system's software updates.</value></data>
+  <data name="SettingsVersionUpdating" xml:space="preserve"><value>v{0}, alpha. FUTO Backups updates come through your system's software updates.</value></data>
+  <data name="StatusBackupInterruptedSubtitle" xml:space="preserve"><value>The backup stopped {0} because FUTO Backups closed or this computer shut down. The next backup continues from what was uploaded.</value></data>
+  <data name="StatusBackupMissing" xml:space="preserve"><value>This computer's backup is missing</value></data>
+  <data name="StatusBackupMissingSubtitle" xml:space="preserve"><value>Start a new backup to keep this computer protected.</value></data>
+  <data name="StatusCheckConnection" xml:space="preserve"><value>Make sure that this computer is connected to the internet, then try again.</value></data>
+  <data name="StatusFoldersSelected" xml:space="preserve"><value>{0} folders selected. Everything is encrypted on this computer.</value></data>
+  <data name="StatusOneFolderSelected" xml:space="preserve"><value>1 folder selected. Everything is encrypted on this computer.</value></data>
+  <data name="StatusUpdatingKey" xml:space="preserve"><value>Updating the key for this computer's backup</value></data>
+  <data name="UpdatesReadyBody" xml:space="preserve"><value>FUTO Backups {0} is available. Install it from your system's software updates.</value></data>
+  <data name="UpdatesReadyTitle" xml:space="preserve"><value>Update available</value></data>
+  <data name="UpdatesRestartNow" xml:space="preserve"><value>Open Software</value></data>
+</root>

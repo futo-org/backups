@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=FUTO Backups
+GenericName=Backup
+Comment=Back up this computer to FUTO Cloud
+Exec=futo-backups
+Icon=org.futo.Backups
+Terminal=false
+Categories=Utility;Archiving;
+Keywords=restore;restic;snapshot;encryption;
+StartupNotify=true
+SingleMainWindow=true
+DBusActivatable=true

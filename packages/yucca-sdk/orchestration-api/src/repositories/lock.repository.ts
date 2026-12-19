@@ -13,7 +13,7 @@ export class LockRepository {
 
     try {
       this.locks.add(key);
-      return callback();
+      return await callback();
     } finally {
       this.locks.delete(key);
     }

@@ -1,0 +1,28 @@
+# Maintainer: FUTO <support@futo.tech>
+pkgname=futo-backups-helper-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Disk snapshot helper for FUTO Backups'
+arch=(x86_64 aarch64)
+url=https://backups.futo.cloud
+license=(LicenseRef-Source-First-1.1)
+depends=("futo-backups-cli>=$pkgver" polkit dbus)
+optdepends=('btrfs-progs: Btrfs snapshots'
+            'zfs-utils: ZFS snapshots'
+            'lvm2: LVM thin snapshots')
+provides=(futo-backups-helper)
+conflicts=(futo-backups-helper)
+install=futo-backups-helper-bin.install
+options=(!strip !debug)
+_release=https://github.com/futo-org/backups/releases/download/linux-v$pkgver
+source_x86_64=("$_release/futo-backups-helper-$pkgver-1-x86_64.pkg.tar.zst")
+source_aarch64=("$_release/futo-backups-helper-$pkgver-1-aarch64.pkg.tar.zst")
+noextract=("futo-backups-helper-$pkgver-1-x86_64.pkg.tar.zst" "futo-backups-helper-$pkgver-1-aarch64.pkg.tar.zst")
+sha256sums_x86_64=('@SHA256_X86_64@')
+sha256sums_aarch64=('@SHA256_AARCH64@')
+
+package() {
+  bsdtar -xf "$srcdir/futo-backups-helper-$pkgver-1-$CARCH.pkg.tar.zst" -C "$pkgdir" \
+    --exclude .PKGINFO --exclude .MTREE --exclude .BUILDINFO --exclude .INSTALL
+  install -Dm644 "$pkgdir/usr/share/doc/futo-backups-helper/copyright" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

@@ -10,7 +10,7 @@ These are the questions that came up most often during the beta. Where a guide c
 
 ### Does it cost anything?
 
-**Current Usage** on your dashboard shows whether your storage is charged yet, and until when it is free. You pay for the storage you actually use rather than buying a fixed amount up front. See [what it costs](/guides/account#what-it-costs).
+**Current Usage** on your dashboard shows whether your storage is charged yet, and until when it is free. You pay for the storage you actually use rather than buying a fixed amount up front. The [pricing page](https://backups.futo.cloud/pricing) has the current price and a cost calculator. See also [what it costs](/guides/account#what-it-costs).
 
 ### Is there a storage limit?
 
@@ -24,9 +24,9 @@ Yes. We will never wipe your data, including when the beta ends.
 
 ### Which version of Immich do I need?
 
-Immich v3.4.0 or later. Earlier releases do not include backups, so on them the `/link?target=backups` address just takes you to your photos. See [update Immich](/getting-started/immich#1-update-immich).
+Immich v4 or later. Earlier releases do not include backups, so on them the `/link?target=backups` address just takes you to your photos. See [update Immich](/getting-started/immich#1-update-immich).
 
-If your installation has not picked up v3.4.0 yet, for example the Unraid all-in-one image, you can join the beta with the [standalone container](/getting-started/standalone) in the meantime.
+If your installation has not picked up v4 yet, for example the Unraid all-in-one image, you can join the beta with the [standalone container](/getting-started/standalone) in the meantime.
 
 ### Can I back up more than my Immich library?
 

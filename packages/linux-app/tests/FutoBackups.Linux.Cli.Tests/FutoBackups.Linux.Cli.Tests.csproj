@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.3" />
+    <ProjectReference Include="..\..\src\FutoBackups.Linux.Cli\FutoBackups.Linux.Cli.csproj" />
+    <Using Include="Xunit" />
+    <Compile Include="..\..\..\desktop-core\tests\FutoBackups.Core.Tests\Fakes.cs" Link="CoreFakes.cs" />
+    <Compile Include="..\..\..\desktop-core\tests\FutoBackups.Core.Tests\Models\AppWorld.cs" Link="AppWorld.cs" />
+    <Compile Include="..\FutoBackups.Linux.Tests\PrivateBus.cs" Link="PrivateBus.cs" />
+    <Compile Include="..\FutoBackups.Linux.Tests\FakeSnapshotHelper.cs" Link="FakeSnapshotHelper.cs" />
+    <None Include="..\..\..\desktop-core\src\FutoBackups.Core\Strings\Text.resx" Link="Text.resx" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\FutoBackups.Linux.Cli\Commands\**\*.cs" Link="TextSources\Commands\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\FutoBackups.Linux.Cli\Output\Human*.cs" Link="TextSources\Output\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>linux</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

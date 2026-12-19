@@ -1,0 +1,78 @@
+name: futo-backups-helper
+arch: ${PACKAGE_ARCH}
+platform: linux
+version: ${PACKAGE_VERSION}
+release: '1'
+section: admin
+priority: optional
+maintainer: FUTO <support@futo.tech>
+vendor: FUTO
+homepage: https://backups.futo.cloud
+license: Source First License 1.1
+description: |-
+  Disk snapshot helper for FUTO Backups
+  A small root service, started on demand over D-Bus, that lets FUTO Backups read your folders from Btrfs, ZFS and
+  LVM thin snapshots and confirm that it is you before it shows your recovery key.
+
+contents:
+  - src: ./futo-backups-helper
+    dst: ${HELPER_DIR}/futo-backups-helper
+    expand: true
+    file_info:
+      mode: 0755
+  - src: ./futo-backups-helper.THIRD-PARTY-NOTICES.txt
+    dst: /usr/lib/futo-backups/futo-backups-helper.THIRD-PARTY-NOTICES.txt
+  - src: ./data/futo-backups-helper.service
+    dst: /usr/lib/systemd/system/futo-backups-helper.service
+  - src: ./data/futo-backups-helper-cleanup.service
+    dst: /usr/lib/systemd/system/futo-backups-helper-cleanup.service
+  - src: ./data/org.futo.Backups.Helper1.service
+    dst: /usr/share/dbus-1/system-services/org.futo.Backups.Helper1.service
+  - src: ./data/org.futo.Backups.Helper1.conf
+    dst: /usr/share/dbus-1/system.d/org.futo.Backups.Helper1.conf
+  - src: ./data/org.futo.backups.policy
+    dst: /usr/share/polkit-1/actions/org.futo.backups.policy
+  - src: ./doc/
+    dst: /usr/share/doc/futo-backups-helper/
+    type: tree
+
+scripts:
+  postinstall: ./scripts/postinstall.sh
+  preremove: ./scripts/preremove.sh
+  postremove: ./scripts/postremove.sh
+
+overrides:
+  deb:
+    depends:
+      - futo-backups-cli (>= ${PACKAGE_VERSION})
+      - polkitd | policykit-1
+      - dbus
+    suggests:
+      - btrfs-progs
+      - zfsutils-linux
+      - lvm2
+  rpm:
+    depends:
+      - futo-backups-cli >= ${PACKAGE_VERSION}
+      - polkit
+      - (dbus or dbus-1)
+    suggests:
+      - btrfs-progs
+      - zfs
+      - lvm2
+  archlinux:
+    depends:
+      - futo-backups-cli>=${PACKAGE_VERSION}
+      - polkit
+      - dbus
+    scripts:
+      postinstall: ./scripts/postinstall-archlinux.sh
+      preremove: ./scripts/preremove-archlinux.sh
+
+rpm:
+  group: System Environment/Daemons
+  compression: zstd
+deb:
+  compression: zstd
+archlinux:
+  packager: FUTO <support@futo.tech>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { LocalRepositoryDto } from "$lib/fetch-client";
+  import type { BackendDto, LocalRepositoryDto } from "$lib/fetch-client";
   import { options } from "$lib/options";
   import {
     handleDeleteBackend,
@@ -19,9 +19,10 @@
   type Props = {
     repository?: LocalRepositoryDto;
     actions?: boolean;
+    unlink?: boolean;
   };
 
-  const { repository, actions = false }: Props = $props();
+  const { repository, actions = false, unlink = false }: Props = $props();
 
   const { advanced } = options;
   const query = useBackends();
@@ -66,6 +67,18 @@
   </Suspense>
 </StackList>
 
+{#snippet unlinkButton(backend: BackendDto)}
+  <Button
+    shape="round"
+    size="tiny"
+    variant="outline"
+    color="danger"
+    leadingIcon={mdiLinkOff}
+    onclick={() => handleDeleteBackend(backend)}
+    >{$t`Unlink FUTO Backups account`}</Button
+  >
+{/snippet}
+
 {#if actions || $advanced}
   <HStack wrap>
     {#if !linked}
@@ -76,16 +89,8 @@
         onclick={() => handleStartYuccaLogin()}
         >{$t`Log in with FUTO Backups`}</Button
       >
-    {:else if !repository}
-      <Button
-        shape="round"
-        size="tiny"
-        variant="outline"
-        color="danger"
-        leadingIcon={mdiLinkOff}
-        onclick={() => handleDeleteBackend(linked)}
-        >{$t`Unlink FUTO Backups account`}</Button
-      >
+    {:else if !repository || unlink}
+      {@render unlinkButton(linked)}
     {/if}
     <Button
       shape="round"
@@ -93,5 +98,9 @@
       variant="outline"
       onclick={() => handleSetupLocalStorage()}>{$t`Add local storage`}</Button
     >
+  </HStack>
+{:else if unlink && linked}
+  <HStack wrap>
+    {@render unlinkButton(linked)}
   </HStack>
 {/if}

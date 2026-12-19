@@ -129,7 +129,11 @@ export const newSessionRepositoryMock = (): jest.Mocked<RepositoryInterface<Sess
     create: jest.fn(),
     delete: jest.fn(),
     deleteByUser: jest.fn(),
+    deleteOwned: jest.fn(),
+    deleteOtherWebSessions: jest.fn(),
+    getActivityByUser: jest.fn(),
     getByUser: jest.fn(),
+    touch: jest.fn(),
   };
 };
 

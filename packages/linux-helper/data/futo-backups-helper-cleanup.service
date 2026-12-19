@@ -1,0 +1,41 @@
+[Unit]
+Description=Remove disk snapshots FUTO Backups left behind
+Documentation=https://github.com/futo-org/backups/tree/main/packages/linux-helper
+After=local-fs.target
+ConditionPathExists=/var/lib/futo-backups-helper/journal.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/futo-backups/futo-backups-helper --cleanup
+StateDirectory=futo-backups-helper
+StateDirectoryMode=0700
+RuntimeDirectory=futo-backups-helper
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+UMask=0077
+NoNewPrivileges=yes
+PrivateMounts=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/futo-backups-helper /run/futo-backups-helper -/etc/lvm -/run/lvm -/run/lock
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_IPC_LOCK
+DeviceAllow=/dev/zfs rw
+DeviceAllow=/dev/mapper/control rw
+DeviceAllow=block-* rw
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictNamespaces=mnt
+RestrictRealtime=yes
+# No RestrictSUIDSGID: it makes openat2 fail with ENOSYS, and the helper resolves every path with openat2.
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service @mount
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

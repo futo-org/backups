@@ -1,0 +1,33 @@
+#!/bin/sh
+set -e
+
+shipped=/usr/share/futo-backups/repository
+key=/etc/apt/keyrings/futo-backups.asc
+sources=/etc/apt/sources.list.d/futo-backups.sources
+state=/var/lib/futo-backups/apt-repository
+
+digest() {
+  sha256sum < "$1" | cut -d' ' -f1
+}
+
+if [ "$1" = configure ] && [ -s "$shipped/futo-backups.asc" ]; then
+  if [ -e "$state.new" ] || { [ ! -e "$state" ] && [ ! -e "$key" ] && [ ! -e "$sources" ] &&
+    [ ! -e /etc/apt/sources.list.d/futo-backups.list ]; }; then
+    install -d -m 0755 /etc/apt/keyrings /var/lib/futo-backups
+    printf '%s  %s\n%s  %s\n' "$(digest "$shipped/futo-backups.asc")" "$key" \
+      "$(digest "$shipped/futo-backups.sources")" "$sources" > "$state.new"
+    install -m 0644 "$shipped/futo-backups.asc" "$key"
+    install -m 0644 "$shipped/futo-backups.sources" "$sources"
+    mv "$state.new" "$state"
+  elif [ -e "$key" ] && [ -e "$state" ] && grep -qxF "$(digest "$key")  $key" "$state" &&
+    ! cmp -s "$shipped/futo-backups.asc" "$key"; then
+    printf '%s  %s\n' "$(digest "$shipped/futo-backups.asc")" "$key" >> "$state"
+    install -m 0644 "$shipped/futo-backups.asc" "$key"
+    { grep -vF "  $key" "$state" || true; printf '%s  %s\n' "$(digest "$key")" "$key"; } > "$state.tmp"
+    mv "$state.tmp" "$state"
+  fi
+fi
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+fi

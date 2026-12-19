@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FutoBackups.Linux/FutoBackups.Linux.csproj" />
+    <Project Path="src/FutoBackups.Linux.Cli/FutoBackups.Linux.Cli.csproj" />
+    <Project Path="src/FutoBackups.Linux.Platform/FutoBackups.Linux.Platform.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FutoBackups.Linux.Tests/FutoBackups.Linux.Tests.csproj" />
+    <Project Path="tests/FutoBackups.Linux.Cli.Tests/FutoBackups.Linux.Cli.Tests.csproj" />
+  </Folder>
+</Solution>

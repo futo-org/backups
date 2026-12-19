@@ -154,6 +154,8 @@ export class UserRepository {
         'users.email',
         'sessions.id as sessionId',
         'sessions.connectionId as connectionId',
+        'sessions.lastSeenAt as sessionLastSeenAt',
+        'sessions.lastSeenIp as sessionLastSeenIp',
         'connections.lastSeenAt as connectionLastSeenAt',
         jsonArrayFrom(
           eb

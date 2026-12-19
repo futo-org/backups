@@ -7,11 +7,6 @@ version = "11.0.100"
 backend = "core:dotnet"
 specifiers = ["11.0.100"]
 
-[[tools."dotnet:NSwag.ConsoleCore"]]
-version = "14.8.0"
-backend = "dotnet:NSwag.ConsoleCore"
-specifiers = ["14.8.0"]
-
 [[tools."dotnet:vpk"]]
 version = "1.2.161"
 backend = "dotnet:vpk"

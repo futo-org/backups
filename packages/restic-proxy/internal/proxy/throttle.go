@@ -1,8 +1,6 @@
 package proxy
 
 import (
-	"context"
-	"io"
 	"sync/atomic"
 	"time"
 
@@ -14,6 +12,7 @@ const throttleBurstDivisor = 10
 type throttle struct {
 	limiter *rate.Limiter
 	window  *window
+	retired chan struct{}
 }
 
 func newThrottle(bytesPerSec int, quietHours string) (*throttle, error) {
@@ -28,7 +27,13 @@ func newThrottle(bytesPerSec int, quietHours string) (*throttle, error) {
 
 	burst := max(bytesPerSec/throttleBurstDivisor, copyBufferSize)
 
-	return &throttle{limiter: rate.NewLimiter(rate.Limit(bytesPerSec), burst), window: quiet}, nil
+	return &throttle{limiter: rate.NewLimiter(rate.Limit(bytesPerSec), burst), window: quiet, retired: make(chan struct{})}, nil
+}
+
+func replace(current *atomic.Pointer[throttle], next *throttle) {
+	if previous := current.Swap(next); previous != nil {
+		close(previous.retired)
+	}
 }
 
 func (limit *throttle) active(now time.Time) bool {
@@ -37,12 +42,4 @@ func (limit *throttle) active(now time.Time) bool {
 	}
 
 	return !limit.window.contains(now.Hour()*60 + now.Minute())
-}
-
-func pace(ctx context.Context, body io.ReadCloser, current *atomic.Pointer[throttle]) io.ReadCloser {
-	if !current.Load().active(time.Now()) {
-		return body
-	}
-
-	return newPaced(ctx, body, current)
 }

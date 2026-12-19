@@ -27,14 +27,19 @@
     isBillingOpen,
     isPaymentFailing,
   } from "$lib/utils/billing";
-  import { formatCountry, formatDate, formatMoney } from "$lib/utils/format";
+  import {
+    formatBytes,
+    formatCountry,
+    formatDate,
+    formatMoney,
+  } from "$lib/utils/format";
   import { handleError } from "$lib/utils/handle-error";
   import { openUrl } from "$lib/utils/url";
   import {
     Alert,
     Button,
     Field,
-    getByteUnitString,
+    getLocale,
     HStack,
     Input,
     Stack,
@@ -155,7 +160,7 @@
           >
             <Input
               value={billableBytes.isSuccess
-                ? getByteUnitString(billableBytes.data)
+                ? formatBytes(billableBytes.data, getLocale())
                 : "—"}
             />
           </Field>

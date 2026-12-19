@@ -46,6 +46,20 @@ import { ensureOwned } from 'src/utils/repository.js';
 
 const hasText = (value: unknown) => typeof value === 'string' && value.trim() !== '';
 
+const ACTIVITY_INTERVAL_MS = 300_000;
+
+export type ClientInfo = { ip: string | null; userAgent: string | null };
+
+export const clientInfo = (headers: IncomingHttpHeaders, ip: string | null): ClientInfo => ({
+  ip,
+  userAgent: headers['user-agent']?.slice(0, 512) || null,
+});
+
+const sessionActivity = (client?: ClientInfo) =>
+  client ? { lastSeenAt: new Date(), lastSeenIp: client.ip, userAgent: client.userAgent } : {};
+
+const isStale = (seenAt: Date | null) => !seenAt || Date.now() - seenAt.getTime() > ACTIVITY_INTERVAL_MS;
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -60,7 +74,7 @@ export class AuthService {
     private readonly repository: RepositoryRepository,
   ) {}
 
-  async authenticate(headers: IncomingHttpHeaders): Promise<AuthDto> {
+  async authenticate(headers: IncomingHttpHeaders, ip: string | null = null): Promise<AuthDto> {
     const cookies = parse(headers.cookie ?? '');
     const accessToken = cookies[CookieName.AccessToken];
 
@@ -75,10 +89,16 @@ export class AuthService {
 
     this.wideContext.addContext('customerId', row.id);
 
-    const { connectionLastSeenAt, featureOverrides, testingGroups, ...user } = row;
+    const { connectionLastSeenAt, sessionLastSeenAt, sessionLastSeenIp, featureOverrides, testingGroups, ...user } =
+      row;
 
-    if (user.connectionId && (!connectionLastSeenAt || Date.now() - connectionLastSeenAt.getTime() > 300_000)) {
+    if (user.connectionId && isStale(connectionLastSeenAt)) {
       await this.connection.touchLastSeen(user.connectionId);
+    }
+
+    if (isStale(sessionLastSeenAt) || (ip !== null && ip !== sessionLastSeenIp)) {
+      const client = clientInfo(headers, ip);
+      await this.session.touch(user.sessionId, { lastSeenIp: client.ip, userAgent: client.userAgent });
     }
 
     return { ...user, features: resolveFeatures(featureOverrides, testingGroups) };
@@ -98,7 +118,7 @@ export class AuthService {
     return { redirectTo: redirectTo.href, state: newState, codeVerifier };
   }
 
-  async oidcCallback(request: Request): Promise<{ redirectTo: string; accessToken: string }> {
+  async oidcCallback(request: Request, client?: ClientInfo): Promise<{ redirectTo: string; accessToken: string }> {
     const redirectUri = new URL(apiEnv.OIDC_REDIRECT_URI);
     const url = new URL(`${redirectUri.origin}${request.originalUrl}`);
 
@@ -152,6 +172,7 @@ export class AuthService {
       userId: user.id,
       accessToken,
       kind: 'web',
+      ...sessionActivity(client),
     });
 
     if (user.joinedFamily) {
@@ -422,7 +443,12 @@ export class AuthService {
     return user;
   }
 
-  private async createDeviceSession(userId: string, connectionType?: string, connectionName?: string) {
+  private async createDeviceSession(
+    userId: string,
+    connectionType?: string,
+    connectionName?: string,
+    client?: ClientInfo,
+  ) {
     const [overrides, testingGroups] = await Promise.all([
       this.user.getFeatureOverrides(userId),
       this.user.getTestingGroupScopes(userId),
@@ -442,6 +468,7 @@ export class AuthService {
       accessToken,
       connectionId,
       kind: 'device',
+      ...sessionActivity(client),
     });
 
     return accessToken;
@@ -461,14 +488,14 @@ export class AuthService {
     };
   }
 
-  async oidcDeviceToken(dto: DeviceFlowPollRequestDto): Promise<DeviceFlowPollDto> {
+  async oidcDeviceToken(dto: DeviceFlowPollRequestDto, client?: ClientInfo): Promise<DeviceFlowPollDto> {
     const result = await this.pollDeviceCode(dto.deviceCode);
     if (result.status !== DeviceFlowPollStatus.Success || !result.userId) {
       return result;
     }
 
     try {
-      const accessToken = await this.createDeviceSession(result.userId, dto.connectionType, dto.connectionName);
+      const accessToken = await this.createDeviceSession(result.userId, dto.connectionType, dto.connectionName, client);
       return { ...result, accessToken };
     } catch (error) {
       return { status: DeviceFlowPollStatus.Failure, reason: this.deviceFlowFailureReason(error) };

@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>FutoBackups.Linux</RootNamespace>
+    <AssemblyName>futo-backups</AssemblyName>
+    <AssemblyTitle>FUTO Backups</AssemblyTitle>
+    <Product>FUTO Backups</Product>
+    <Company>FUTO</Company>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="FutoBackups.Linux.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="GirCore.Adw-1" Version="0.9.0-preview.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FutoBackups.Linux.Platform\FutoBackups.Linux.Platform.csproj" />
+    <ProjectReference Include="..\..\..\desktop-core\src\FutoBackups.Core\FutoBackups.Core.csproj" />
+    <ProjectReference Include="..\..\..\desktop-core\src\FutoBackups.Presentation\FutoBackups.Presentation.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\data\icons\**" Link="icons\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>linux</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <PropertyGroup>
+    <GResourceFile>$(BaseIntermediateOutputPath)org.futo.Backups.gresource</GResourceFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <GResourceInput Include="Resources\**" />
+    <GResourceInput Include="..\..\data\org.futo.Backups.metainfo.xml" />
+    <EmbeddedResource Include="$(GResourceFile)" LogicalName="org.futo.Backups.gresource" />
+  </ItemGroup>
+  <Target Name="CompileGResource" BeforeTargets="BeforeBuild" Inputs="@(GResourceInput)" Outputs="$(GResourceFile)">
+    <MakeDir Directories="$(BaseIntermediateOutputPath)" />
+    <Exec Command="glib-compile-resources --sourcedir=Resources --sourcedir=../../data --target=&quot;$(GResourceFile)&quot; Resources/org.futo.Backups.gresource.xml" />
+    <ItemGroup>
+      <FileWrites Include="$(GResourceFile)" />
+    </ItemGroup>
+  </Target>
+
+  <Import Project="..\Executable.targets" />
+</Project>

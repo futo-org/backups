@@ -6,7 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using FutoBackups.Core.Api;
 using FutoBackups.Core.Models;
 using FutoBackups.Core.Strings;
-using FutoBackups.Core.Updates;
+using FutoBackups.Presentation;
 
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -17,7 +17,7 @@ using Velopack.Exceptions;
 
 namespace FutoBackups.Platform;
 
-public sealed partial class Updater : ObservableObject
+public sealed partial class Updater : ObservableObject, IUpdater
 {
     private static readonly Uri FeedRoot = new("https://github.com/futo-org/backups/releases/download/windows-feed/");
 
@@ -43,6 +43,8 @@ public sealed partial class Updater : ObservableObject
 
     public bool IsAvailable => manager is not null;
 
+    public bool AutomaticChecksByDefault => true;
+
     [ObservableProperty] public partial bool IsChecking { get; private set; }
 
     [ObservableProperty] public partial string? ReadyVersion { get; private set; }
@@ -57,7 +59,9 @@ public sealed partial class Updater : ObservableObject
         _ = CheckInBackgroundAsync();
     }
 
-    public async Task CheckNowAsync(XamlRoot root)
+    public Task CheckNowAsync() => App.Window?.Content.XamlRoot is { } root ? CheckNowAsync(root) : Task.CompletedTask;
+
+    private async Task CheckNowAsync(XamlRoot root)
     {
         if (manager is null || IsChecking) return;
         try
@@ -122,7 +126,9 @@ public sealed partial class Updater : ObservableObject
         }
 
         var restart = await ShowAsync(root, Text.UpdatesReadyTitle, string.Format(CultureInfo.CurrentCulture, Text.UpdatesReadyBody, version), Text.UpdatesLater, Text.UpdatesRestartNow);
-        if (restart && model.Activity is null)
+        if (!restart) return;
+        await model.FlushConfigAsync();
+        if (model.Activity is null)
         {
             manager!.ApplyUpdatesAndRestart(update);
         }

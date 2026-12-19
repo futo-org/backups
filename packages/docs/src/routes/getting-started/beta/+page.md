@@ -9,7 +9,7 @@ FUTO Backups is in an open beta. Anyone can join: sign in at [backups.futo.cloud
 ## What you need
 
 - **A FUTO account.** Signing in uses your FUTO account.
-- **Somewhere to run the backup app.** An [Immich](/getting-started/immich) server, any machine that runs Docker for the [standalone container](/getting-started/standalone), a Mac running macOS 26 or later for the [Mac app](/getting-started/mac), or a PC running Windows 10 version 2004 or later for the [Windows app](/getting-started/windows). You can use any mix of them against the same account.
+- **Somewhere to run the backup app.** An [Immich](/getting-started/immich) server, any machine that runs Docker for the [standalone container](/getting-started/standalone), a Mac running macOS 26 or later for the [Mac app](/getting-started/mac), a PC running Windows 10 version 2004 or later for the [Windows app](/getting-started/windows), or a [Linux server](/getting-started/linux-server) with systemd. You can use any mix of them against the same account.
 - **A few minutes for setup.** The app walks you through connecting your account, saving a recovery key and running a first backup.
 
 ## Signing in
@@ -26,3 +26,4 @@ Install the backup app where your data lives:
 - [Set up the standalone container](/getting-started/standalone) to back up folders on any machine that runs Docker.
 - [Set up on a Mac](/getting-started/mac) to back up the folders on your Mac.
 - [Set up on Windows](/getting-started/windows) to back up the folders on your PC.
+- [Set up a Linux server](/getting-started/linux-server) to run scheduled backups without a desktop.

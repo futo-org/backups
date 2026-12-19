@@ -7,7 +7,7 @@
     xmlns:s="using:FutoBackups.Core.Strings"
     xmlns:i="using:FutoBackups"
     xmlns:controls="using:FutoBackups.Controls"
-    xmlns:vm="using:FutoBackups.ViewModels"
+    xmlns:vm="using:FutoBackups.Presentation.ViewModels"
     NavigationCacheMode="Enabled">
     <ScrollViewer>
         <Grid>
@@ -27,7 +27,7 @@
             </controls:PageHeader>
             <InfoBar
                 x:Name="RestoreInfo"
-                Severity="{x:Bind ViewModel.RestoreResultSeverity, Mode=OneWay}"
+                Severity="{x:Bind i:Converters.Severity(ViewModel.RestoreResultTint), Mode=OneWay}"
                 Title="{x:Bind ViewModel.RestoreResultTitle, Mode=OneWay}"
                 Message="{x:Bind ViewModel.RestoreResultMessage, Mode=OneWay}"
                 IsOpen="{x:Bind ViewModel.IsRestoreResultOpen, Mode=TwoWay}">
@@ -70,6 +70,12 @@
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <Button Content="{x:Bind s:Text.CommonTryAgain}" HorizontalAlignment="Center" Margin="0,4,0,0" Command="{x:Bind ViewModel.RefreshCommand}" />
             </StackPanel>
+            <StackPanel Spacing="10" Padding="0,60" HorizontalAlignment="Center" Visibility="{x:Bind ViewModel.ShowsSignedOut, Mode=OneWay}">
+                <FontIcon Glyph="{x:Bind i:Icons.Contact}" FontSize="38" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                <TextBlock Text="{x:Bind s:Text.StatusSignedOut}" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+                <TextBlock Text="{x:Bind s:Text.StatusSignedOutSubtitle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                <Button Content="{x:Bind s:Text.CommonSignIn}" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Center" Margin="0,4,0,0" Command="{x:Bind Status.SignInCommand}" />
+            </StackPanel>
 
             <ItemsControl ItemsSource="{x:Bind ViewModel.SnapshotDays, Mode=OneWay}" IsTabStop="False">
                 <ItemsControl.ItemTemplate>
@@ -86,7 +92,7 @@
                                                 Padding="16,12"
                                                 ColumnSpacing="14"
                                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                                BorderThickness="{x:Bind Divider}">
+                                                BorderThickness="{x:Bind i:Converters.Divider(IsFirstInDay)}">
                                                 <VisualStateManager.VisualStateGroups>
                                                     <VisualStateGroup>
                                                         <VisualState x:Name="Wide">
@@ -190,11 +196,14 @@
                                                         Content="{x:Bind s:Text.HistoryBrowseFiles}"
                                                         CommandParameter="{x:Bind}"
                                                         Command="{Binding ViewModel.BrowseCommand, ElementName=Root}" />
-                                                    <Button
-                                                        Content="{x:Bind s:Text.HistoryRestoreAll}"
-                                                        Command="{Binding ViewModel.RestoreCommand, ElementName=Root}"
-                                                        CommandParameter="{x:Bind}"
-                                                        IsEnabled="{x:Bind CanRestore}" />
+                                                    <Border Background="Transparent" ToolTipService.ToolTip="{x:Bind RestoreHelp}">
+                                                        <Button
+                                                            Content="{x:Bind s:Text.HistoryRestoreAll}"
+                                                            Command="{Binding ViewModel.RestoreCommand, ElementName=Root}"
+                                                            CommandParameter="{x:Bind}"
+                                                            IsEnabled="{x:Bind CanRestore}"
+                                                            AutomationProperties.HelpText="{x:Bind RestoreDescription}" />
+                                                    </Border>
                                                 </StackPanel>
                                             </Grid>
                                             </UserControl>
@@ -239,7 +248,7 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Glyph="{x:Bind Glyph}" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" />
+                                <FontIcon Glyph="{x:Bind i:Icons.ForStatus(Icon)}" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" />
                                 <StackPanel Grid.Column="1" Spacing="1">
                                     <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                     <TextBlock Text="{x:Bind Detail}" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />

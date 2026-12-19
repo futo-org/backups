@@ -1,0 +1,26 @@
+# Maintainer: FUTO <support@futo.tech>
+pkgname=futo-backups-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Encrypted, off-site backups of your folders'
+arch=(x86_64 aarch64)
+url=https://backups.futo.cloud
+license=(LicenseRef-Source-First-1.1)
+depends=("futo-backups-cli=$pkgver-$pkgrel" openssl 'gtk4>=4.14' 'libadwaita>=1.5' icu librsvg ca-certificates)
+optdepends=('futo-backups-helper-bin: read folders from disk snapshots and confirm that it is you before showing the recovery key'
+            'gnome-keyring: keep the sign-in and recovery key in a keyring')
+provides=("futo-backups=$pkgver-$pkgrel")
+conflicts=(futo-backups)
+options=(!strip !debug)
+_release=https://github.com/futo-org/backups/releases/download/linux-v$pkgver
+source_x86_64=("$_release/futo-backups-$pkgver-1-x86_64.pkg.tar.zst")
+source_aarch64=("$_release/futo-backups-$pkgver-1-aarch64.pkg.tar.zst")
+noextract=("futo-backups-$pkgver-1-x86_64.pkg.tar.zst" "futo-backups-$pkgver-1-aarch64.pkg.tar.zst")
+sha256sums_x86_64=('@SHA256_X86_64@')
+sha256sums_aarch64=('@SHA256_AARCH64@')
+
+package() {
+  bsdtar -xf "$srcdir/futo-backups-$pkgver-1-$CARCH.pkg.tar.zst" -C "$pkgdir" \
+    --exclude .PKGINFO --exclude .MTREE --exclude .BUILDINFO --exclude .INSTALL
+  install -Dm644 "$pkgdir/usr/share/doc/futo-backups/copyright" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

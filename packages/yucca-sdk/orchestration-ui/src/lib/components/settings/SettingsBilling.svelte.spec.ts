@@ -104,7 +104,7 @@ beforeEach(() => {
     ],
   });
   vi.mocked(futoBackupsGetUsage).mockResolvedValue({
-    billableBytes: 100 * 1024 ** 3,
+    billableBytes: 100 * 1000 ** 3,
   });
   vi.mocked(futoBackupsGetBillingCountries).mockResolvedValue({
     countries: [
@@ -302,7 +302,7 @@ describe('with an active subscription', () => {
 
     await expect
       .element(page.getByRole('textbox', { name: 'Storage Used' }))
-      .toHaveValue('100 GiB');
+      .toHaveValue('100 GB');
     await expect
       .element(page.getByRole('textbox', { name: 'Estimated so far' }))
       .toHaveValue('US$4.50');
@@ -443,7 +443,7 @@ it('says the storage is not charged, with no actions', async () => {
     .toBeVisible();
   await expect
     .element(page.getByRole('textbox', { name: 'Storage Used' }))
-    .toHaveValue('100 GiB');
+    .toHaveValue('100 GB');
   await expect
     .element(page.getByRole('button', { name: 'Continue to payment' }))
     .not.toBeInTheDocument();
