@@ -112,12 +112,16 @@ export class BillingMetricsRepository {
     }));
   }
 
-  async sumStatementsEndedBetween(from: Date, until: Date) {
+  async sumRecentStatements(from: Date, until: Date) {
     const rows = await this.db
       .selectFrom('billingStatements')
       .select(['currency', 'status', (eb) => eb.fn.sum<string>('total').as('total')])
-      .where('periodEnd', '>=', from)
-      .where('periodEnd', '<=', until)
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('status', '=', 'paid'), eb('paidAt', '>=', from), eb('paidAt', '<=', until)]),
+          eb.and([eb('status', '!=', 'paid'), eb('periodEnd', '>=', from), eb('periodEnd', '<=', until)]),
+        ]),
+      )
       .groupBy(['currency', 'status'])
       .execute();
 

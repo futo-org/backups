@@ -31,7 +31,7 @@ describe(BillingMetricsService.name, () => {
     countCustomers: jest.fn<() => Promise<number>>(),
     countEntitledUsers: jest.fn<() => Promise<number>>(),
     sumOutstandingStatements: jest.fn<() => Promise<unknown>>(),
-    sumStatementsEndedBetween: jest.fn<() => Promise<unknown>>(),
+    sumRecentStatements: jest.fn<(from: Date, until: Date) => Promise<unknown>>(),
     getUsageReportingHealth: jest.fn<() => Promise<unknown>>(),
     countNoticesByKind: jest.fn<(since: Date) => Promise<unknown>>(),
     getOpenSubscriptions: jest.fn<() => Promise<unknown>>(),
@@ -72,7 +72,7 @@ describe(BillingMetricsService.name, () => {
     metrics.countCustomers.mockResolvedValue(0);
     metrics.countEntitledUsers.mockResolvedValue(0);
     metrics.sumOutstandingStatements.mockResolvedValue([]);
-    metrics.sumStatementsEndedBetween.mockResolvedValue([]);
+    metrics.sumRecentStatements.mockResolvedValue([]);
     metrics.getUsageReportingHealth.mockResolvedValue({ unreported: 0, failing: 0, oldestCreatedAt: null });
     metrics.countNoticesByKind.mockResolvedValue([]);
     metrics.getOpenSubscriptions.mockResolvedValue([]);
@@ -251,7 +251,7 @@ describe(BillingMetricsService.name, () => {
   describe('billing_statements', () => {
     it('records outstanding and recent statements per currency and status, in major units', async () => {
       metrics.sumOutstandingStatements.mockResolvedValue([{ currency: 'usd', status: 'open', count: 2, total: 1250 }]);
-      metrics.sumStatementsEndedBetween.mockResolvedValue([
+      metrics.sumRecentStatements.mockResolvedValue([
         { currency: 'usd', status: 'paid', total: 9900 },
         { currency: 'jpy', status: 'paid', total: 500 },
       ]);
@@ -268,6 +268,8 @@ describe(BillingMetricsService.name, () => {
       const recent = gauges['billing_statements_amount_30d'];
       expect(recent.record).toHaveBeenCalledWith(99, { currency: 'usd', status: 'paid' });
       expect(recent.record).toHaveBeenCalledWith(500, { currency: 'jpy', status: 'paid' });
+      const [from, until] = metrics.sumRecentStatements.mock.calls[0];
+      expect(until.getTime() - from.getTime()).toBe(30 * 24 * 60 * 60 * 1000);
     });
 
     it('zeroes a series that disappeared since the previous sync', async () => {

@@ -111,7 +111,7 @@ export class BillingMetricsService implements OnApplicationBootstrap {
     });
     this.statementAmount = metricService.getGauge('billing_statements_amount_30d', {
       description:
-        "Total of statements whose period ended in the last 30 days, tax included, in the currency's major unit, by status",
+        "Total of statements paid, or otherwise whose period ended, in the last 30 days, tax included, in the currency's major unit, by status",
     });
     this.unreportedUsageDays = metricService.getGauge('billing_usage_unreported_days', {
       description: 'Daily usage records not yet reported to the provider',
@@ -270,7 +270,7 @@ export class BillingMetricsService implements OnApplicationBootstrap {
   private async syncStatements(now: Date) {
     const [outstanding, recent] = await Promise.all([
       this.metrics.sumOutstandingStatements(),
-      this.metrics.sumStatementsEndedBetween(new Date(now.getTime() - 30 * MS_PER_DAY), now),
+      this.metrics.sumRecentStatements(new Date(now.getTime() - 30 * MS_PER_DAY), now),
     ]);
 
     const outstandingSeries = [...new Set(outstanding.map(({ currency }) => currency))].flatMap((currency) =>
