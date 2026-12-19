@@ -1,7 +1,7 @@
 import { billableBytes, MS_PER_DAY } from '@common/server';
 import { LoggerRepository } from '@common/server/otel';
 import { Injectable } from '@nestjs/common';
-import { BILLING_GRACE_PERIOD_DAYS, NEVER_METERED, RECONCILE_DAYS } from 'src/constants.js';
+import { BILLING_GRACE_PERIOD_DAYS, BILLING_RETENTION_DAYS, NEVER_METERED, RECONCILE_DAYS } from 'src/constants.js';
 import { env } from 'src/env.js';
 import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
 import { BillingProviderRepository, ProviderPrice } from 'src/repositories/billingProvider.repository.js';
@@ -64,7 +64,8 @@ export class BillingUsageService {
 
     const endedSince = new Date(now.getTime() - this.provider.usageLimits.maxEventAgeDays * MS_PER_DAY);
     const prices = new Map<string, ProviderPrice>();
-    const subscriptions = await this.usage.getSubscriptionsToRecord(endedSince);
+    const recordable = await this.usage.getSubscriptionsToRecord(endedSince);
+    const subscriptions = recordable.toSorted((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
     const isPaying = (ownerId: string, day: string) =>
       subscriptions.some(
         ({ userId, status, startedAt, endedAt }) =>
@@ -94,9 +95,11 @@ export class BillingUsageService {
         prices.set(subscription.providerPriceId, price);
       }
 
-      const firstDay = subscription.lastRecordedDay
-        ? addUtcDays(subscription.lastRecordedDay, 1)
-        : firstUsageDayFrom(subscription.startedAt);
+      const startDay = firstUsageDayFrom(subscription.startedAt);
+      const previousEndedAt = await this.usage.getPreviousSubscriptionEnd(ownerId, subscription.startedAt);
+      const resumedDay = previousEndedAt ? firstUsageDayFrom(previousEndedAt) : startDay;
+      const retainedUntilDay = [addUtcDays(resumedDay, BILLING_RETENTION_DAYS), startDay].toSorted()[0];
+      const firstDay = subscription.lastRecordedDay ? addUtcDays(subscription.lastRecordedDay, 1) : resumedDay;
       const billingStartDay = env.BILLING_STARTS_AT ? toUtcDay(env.BILLING_STARTS_AT) : firstDay;
       const from = [firstDay, billingStartDay].toSorted().at(-1) ?? firstDay;
       const stays = await this.usage.getFamilyStays(ownerId, startOfUtcDay(from));
@@ -112,6 +115,12 @@ export class BillingUsageService {
       for (const day of utcDaysBetween(from, until)) {
         const dayStart = startOfUtcDay(day);
         const dayEnd = startOfUtcDay(addUtcDays(day, 1));
+        const isUnsubscribed = resumedDay <= day && day < startDay;
+
+        if (isUnsubscribed && day >= retainedUntilDay) {
+          continue;
+        }
+
         const alreadyBilled = await this.usage.getBilledUserIds(day);
         const isEntitled = (userId: string) => this.isEntitledOn(grants.get(userId), day);
         const payerOf = (userId: string) => {
@@ -120,13 +129,20 @@ export class BillingUsageService {
             .filter(({ leftAt }) => leftAt === null || leftAt > dayStart)
             .map((stay) => stay.ownerId);
 
-          return [...owners, userId].find((id) => isPaying(id, day) || isEntitled(id));
+          return [...owners, userId].find(
+            (id) => isPaying(id, day) || isEntitled(id) || (id === ownerId && isUnsubscribed),
+          );
         };
         const userIds = familyIds.filter((userId) => payerOf(userId) === ownerId && !alreadyBilled.has(userId));
         const ownerPayerId = payerOf(ownerId);
 
         const bytes = userIds.length > 0 ? await this.billableBytesForDay(userIds, dayStart, dayEnd) : 0;
         const entitled = isEntitled(ownerId) || (ownerPayerId !== undefined && isEntitled(ownerPayerId));
+
+        if (isUnsubscribed && bytes === 0) {
+          continue;
+        }
+
         await this.usage.createUsageRecord({
           billingSubscriptionId: subscription.id,
           day,
@@ -187,13 +203,13 @@ export class BillingUsageService {
     const periods = new Map<string, { periodStart: Date; records: UnreportedUsage[] }>();
 
     for (const record of await this.usage.getUnreportedUsage()) {
-      const noon = new Date(startOfUtcDay(record.day).getTime() + MS_PER_DAY / 2);
+      const billedAt = this.billedAt(record.day, record.startedAt);
       const period =
-        noon >= record.currentPeriodEnd
+        billedAt >= record.currentPeriodEnd
           ? undefined
-          : noon >= record.currentPeriodStart
+          : billedAt >= record.currentPeriodStart
             ? { periodStart: record.currentPeriodStart }
-            : await this.subscriptions.getStatementPeriod(record.billingSubscriptionId, noon);
+            : await this.subscriptions.getStatementPeriod(record.billingSubscriptionId, billedAt);
 
       if (!period) {
         this.logger.warn(
@@ -211,7 +227,7 @@ export class BillingUsageService {
 
     for (const { periodStart, records } of periods.values()) {
       const record = records.at(-1)!;
-      const timestamp = new Date(startOfUtcDay(record.day).getTime() + MS_PER_DAY / 2);
+      const timestamp = this.billedAt(record.day, record.startedAt);
 
       try {
         const periodUsage = await this.usage.getUsageRecords(
@@ -250,6 +266,12 @@ export class BillingUsageService {
         );
       }
     }
+  }
+
+  private billedAt(day: string, startedAt: Date) {
+    const noon = startOfUtcDay(day).getTime() + MS_PER_DAY / 2;
+
+    return new Date(Math.max(noon, startedAt.getTime()));
   }
 
   private async reconcile(now: Date) {
