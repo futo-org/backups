@@ -15,6 +15,7 @@ Endpoints are served on port 22677, separately from the app on 22676. Publish it
 ```bash
 docker run -d --name futo-backups \
   --restart always \
+  --stop-timeout 60 \
   -p 127.0.0.1:22676:22676 \
   -p 22677:22677 \
   -v "$HOME/.yucca:/data" \
@@ -41,6 +42,7 @@ services:
     tmpfs:
       - /tmp:size=1g
     restart: always
+    stop_grace_period: 1m
 
 volumes:
   data:

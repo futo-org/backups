@@ -1,12 +1,13 @@
 # What restic reuses when a backup is interrupted
 
-What a restic backup leaves in the repository when it is interrupted by a container restart, a crash or a cancel,
-and what the next run gets out of it. The standalone orchestrator's resume behaviour
+What a restic backup leaves in the repository and in its cache when it is interrupted by a container restart, a crash
+or a cancel, and what the next run gets out of it. The standalone orchestrator's resume behaviour
 (`packages/yucca-sdk/orchestration-api`, `ScheduleService.resumeInterruptedBackups`) is built on this. Check it again
 whenever the pinned restic in `packages/standalone-app/Dockerfile` moves.
 
-Sourced from futo-org/restic `520db2d` (0.19.1 + `--walk-concurrency` + scoped excludes; the fork changes nothing
-here) and reproduced with that binary, December 2026.
+Sourced from futo-org/restic `b8154159c` (0.20.0+futo.5: 0.20.0 + `--walk-concurrency` + scoped excludes + the resume
+journal + `--graceful-stop`; branch `feat/graceful-stop`, futo-org/restic#2) and reproduced with a build of it,
+December 2026.
 
 ## What survives
 
@@ -17,35 +18,77 @@ one is "full" (`internal/repository/index/index.go`, `Full`):
 - every **10 minutes** (`indexMaxAge`), or
 - every **50,000 blobs** (`indexMaxBlobs`),
 
-whichever comes first. The check runs after each pack upload (`MasterIndex.StorePack` → `saveFullIndex`). The final
-flush of packs and index (`Repository.flush`) and the snapshot are only written when the backup succeeds.
+whichever comes first. The check runs after each pack upload (`MasterIndex.StorePack` → `saveFullIndex`). Without a
+graceful stop, the final flush of packs and index (`Repository.flush`) and the snapshot are only written when the
+backup succeeds.
+
+Every backup also keeps a **resume journal** in its cache, `<cache>/<repository id>/resume/<key>`, encrypted with the
+repository key (`internal/archiver/resume_journal.go`). The key is a hash of what `--group-by` selects among host,
+paths and tags, so the journal is found under the same conditions as a parent snapshot; the orchestrator backs up with
+`--group-by paths`. The journal records the tree of each directory once it is finished, and every **10 minutes**
+(`Options.ResumeInterval`, `Archiver.startResumeTick`) a tick flushes the tree packs and the index and records the
+files finished so far in directories that are still being read. A record only counts if the next run's index covers
+it. The journal is removed once a snapshot is saved, swept after 30 days without use (`resumeJournalMaxAge`), and not
+used with `--dry-run`, `--force`, `--stdin`, `--stdin-from-command` or `--no-cache`.
 
 So after an interruption:
 
-| What | State |
-|---|---|
-| Snapshot | **none**. No partial or checkpoint snapshot exists, upstream or in the fork. |
-| Packs covered by a saved index | Kept, and **known to the next run**, which deduplicates against them |
-| Packs uploaded after the last index save | Orphaned: invisible to the next run (re-uploaded), deleted by the next `prune` |
-| Lock file | Stale. The orchestrator removes it with `unlock --remove-all` before every backup |
+| What | After a kill (SIGKILL, or SIGINT/SIGTERM without `--graceful-stop`) | After a graceful stop |
+|---|---|---|
+| Snapshot | **none**. No partial or checkpoint snapshot exists, upstream or in the fork | **none**, exit code 130, `backup stopped before completion`. A stop that comes after the root tree was saved is ignored: the snapshot is created and restic exits 0 |
+| Packs covered by a saved index | Kept, and **known to the next run**, which deduplicates against them | Kept and known to the next run |
+| Packs uploaded after the last index save | Orphaned: invisible to the next run (re-uploaded), deleted by the next `prune` | Flushed and indexed |
+| Finished files | Those the journal recorded and a saved index covers; the 10-minute tick saves both. Files finished after the last tick may be read again | All of them |
+| Lock file | Stale after SIGKILL; the orchestrator removes it with `unlock --remove-all` before every backup. SIGINT and SIGTERM remove it | Released |
 
-SIGINT and SIGTERM behave exactly like SIGKILL: on cancel, restic skips the flush and writes nothing extra.
+Without `--graceful-stop`, SIGINT and SIGTERM keep no more than SIGKILL does: restic skips the flush and only removes
+its lock. With it, the first SIGINT or SIGTERM (or, with `--stop-on-stdin-close`, stdin reaching EOF) stops the
+backup: restic reads no new files, finishes the blob saves in flight, flushes packs, index and journal and releases its
+lock (`cmd/restic/cleanup.go`, `internal/archiver/stop.go`). A second signal cancels at once; after a stop through
+stdin it takes two signals. A failure during the stop wins over the stop, and restic exits as for any other failure.
+Neither flag is accepted with `--stdin` or `--stdin-from-command`, and `--stop-on-stdin-close` also needs stdin to be a
+pipe or socket that stays open, and is refused with `--files-from -` and with a password read from stdin.
 
 ## What the next run costs
 
-- **Upload**: everything the saved index covers is skipped. At most ~10 minutes of uploads (plus packs in flight)
-  are lost per interruption.
-- **Read**: without a parent snapshot, restic **reads and hashes every file again**, because chunking the content
-  is the only way it can learn the blob IDs to look up. The parent snapshot is what lets restic skip unchanged files
-  by metadata. An interrupted *first* backup has none. An interrupted *incremental* backup still has the previous
+- **Upload**: everything the saved index covers is skipped. A kill loses at most ~10 minutes of uploads (plus packs in
+  flight) per interruption; a graceful stop loses none.
+- **Read**: a run with the same group key and cache uses the journal like a parent snapshot: a file whose size, mtime,
+  ctime and inode are unchanged and whose data is all in the index is not read again (`reuseResumedFile`; the JSON
+  `status` and `summary` messages count these as `files_resumed` and `bytes_resumed`). Files the interrupted run had
+  not finished are read again. Without the journal, an interrupted *first* backup still **reads and hashes every file
+  again**: chunking the content is the only way restic can learn the blob IDs to look up, unless a parent snapshot or
+  the journal lets it skip a file by its metadata. An interrupted *incremental* backup still has the previous
   completed snapshot, so only new or changed files are re-read.
 - **Prune in between destroys the progress.** The data the interrupted run uploaded is referenced by no snapshot, so
-  any `prune` (or `forget --prune`) that runs before the resume deletes all of it.
+  any `prune` (or `forget --prune`) that runs before the resume deletes all of it; the journal's records then fail the
+  index check and those files are read again.
 
 ## Reproduction
 
-120,000 files of 4 KiB random data (469 MiB), local repository, `restic backup --json`, killed once ~90,000 files were
-processed:
+120,000 files of 4 KiB random data (469 MiB) in one directory, local repository, `restic backup --json`, interrupted
+once ~90,000 files were processed, then `unlock --remove-all` and the same backup again with the same cache.
+
+### 0.20.0+futo.5
+
+| | SIGKILL | SIGKILL after the first tick | SIGINT or SIGTERM | `--graceful-stop`, SIGTERM | `--graceful-stop`, SIGTERM, then `prune` |
+|---|---|---|---|---|---|
+| Exit code | – (killed) | – (killed) | 130 (`unable to save snapshot: context canceled`) | 130 (`backup stopped before completion`) | 130 |
+| Snapshots after the interruption | 0 | 0 | 0 | 0 | 0 |
+| Index files / packs after the interruption | 1 / 22 (356 MiB) | 2 / 20 (323 MiB) | 1 / 22 (356 MiB) | 2 / 23 (364 MiB) | 2 / 23 (361 MiB), 0 / 0 after the prune |
+| Data blobs a saved index covered | 52,715 | 64,880 | 52,715 | 91,408 (every finished file) | 90,672, deleted by prune |
+| Orphaned packs | 9 (145 MiB) | 4 (65 MiB) | 9 (145 MiB) | 0 | – |
+| Locks left | 1 | 1 | 0 | 0 | 0 |
+| Resume: files reused from the journal | 0 | 64,880 | 0 | 91,408 | 0 |
+| Resume: files read | 120,000 (all) | 55,120 | 120,000 (all) | 28,592 | 120,000 (all) |
+| Resume: new data blobs | 67,285 (52,715 reused) | 55,120 | 67,285 (52,715 reused) | 28,592 | 120,000 (nothing reused) |
+
+Files read is 120,000 minus the resumed run's `files_resumed`. The other runs end within seconds, before the first
+tick, so a kill leaves an empty journal and costs exactly what it did before the journal. The "after the first tick"
+run was slowed down with `--limit-upload 450` and killed at 680 seconds, 80 seconds after the tick, with 89,048 files
+processed: the index saved by the tick covered 64,880 files, and the next run reused every one of them.
+
+### 0.19.1+futo.3, before the journal
 
 | | SIGKILL / SIGINT / SIGTERM | SIGKILL, then `prune`, then resume |
 |---|---|---|
@@ -58,16 +101,24 @@ processed:
 
 ## Approach chosen
 
-**Resume promptly and rely on restic's own deduplication.** Never write extra snapshots.
+**Resume promptly; restic's resume journal and deduplication do the rest.** Never write extra snapshots.
+
+When its restic supports them (restic-wrapper `features().gracefulStop`: futo revision 5 or later), the
+orchestrator backs up with `--graceful-stop --stop-on-stdin-close` and stops a backup by closing restic's stdin. restic
+gets 60 seconds to save its progress after a user cancel and 20 seconds on shutdown before it is killed. A lost
+leadership kills restic at once, because the new leader may run `unlock --remove-all` and `prune` on the same
+repository straight away. The standalone docs ask for a 60-second container stop timeout: those 20 seconds, up to 30
+more to finish shipping support-mode logs, and a margin. With Docker's default of 10 seconds, a stop with much data
+still in flight is cut short and becomes a kill.
 
 A backup stopped by a graceful shutdown (`docker stop`, Nest shutdown hooks) is persisted as `incomplete`, like one
-cut off by a crash or a lost leadership; only an explicit user cancel stays `cancelled`. On startup, and whenever an
-instance takes over leadership, every repository whose latest backup is `incomplete` gets a backup re-queued after a
-delay. The delay starts at 1 minute and doubles for each consecutive interrupted run that
-lasted under 10 minutes (one that saved no index, which points at a crash loop rather than a restart). It is capped at
-1 hour. The resumed job is flagged (`JobDto.resumed`), notes `Resumed after interruption` in its log, and shows it in
-the UI. Nothing is resumed if another backup was queued meanwhile, if the repository is gone or restore-only, or if every
-schedule containing it is paused.
+cut off by a crash, a lost leadership or a signal the orchestrator did not send (restic exit code 130); only an explicit
+user cancel stays `cancelled`. On startup, and whenever an instance takes over leadership, every repository whose
+latest backup is `incomplete` gets a backup re-queued after a delay. The delay starts at 1 minute and doubles for each
+consecutive interrupted run that lasted under 10 minutes (after a kill, one that saved no index, which points at a
+crash loop rather than a restart). It is capped at 1 hour. The resumed job is flagged (`JobDto.resumed`), notes
+`Resumed after interruption` in its log, and shows it in the UI. Nothing is resumed if another backup was queued
+meanwhile, if the repository is gone or restore-only, or if every schedule containing it is paused.
 
 Rejected: **checkpoint snapshots**. restic has no checkpoint mode. Emulating one means the orchestrator backs up
 growing subsets (with excludes or path subsets) as interim snapshots, each used as the parent of the next, so a resume
@@ -82,9 +133,11 @@ skips re-reading. It was rejected because:
 
 ## Known limit
 
-Dedup saves the upload, not the read. A resumed first backup re-reads everything already uploaded before it reaches
-new data. For each window between restarts, progress ≈ upload rate × (window − uploaded bytes ÷ read rate). At
-~300 MB/s of read throughput a day of reading covers ~26 TB. A first backup much larger than that still never
-converges under **daily** restarts: it stops gaining ground once re-reading the uploaded data fills the window. Fixing
-that needs a parent for the resume, either restic-level checkpointing in the fork (with the visibility and WORM
-problems above solved) or keeping the container up until the first backup completes.
+The journal lives in the restic cache, so it only helps a run with the same cache and the same group key. It does
+nothing when `/cache` is not a persistent volume, when another replica with its own `/cache` runs the resume, when the
+cache was deleted in between, or, under `--group-by paths`, when the backup's paths changed. It also does nothing for
+an Immich server until its image ships 0.20.0+futo.4 or later. Those runs fall back to deduplication alone, which saves
+the upload, not the read: a resumed first backup re-reads everything already uploaded before it reaches new data. For
+each window between restarts, progress ≈ upload rate × (window − uploaded bytes ÷ read rate). At ~300 MB/s of read
+throughput a day of reading covers ~26 TB, so a first backup much larger than that never converges under **daily**
+restarts.
