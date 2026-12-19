@@ -9,6 +9,7 @@
   import { storageGrantMessage, type StorageGrantTemplate } from '@common/server';
   import { Field, FormModal, HelperText, Input, Switch, Textarea } from '@immich/ui';
   import { mdiGiftOutline } from '@mdi/js';
+  import { on } from 'svelte/events';
 
   type Props = {
     user?: UserDto;
@@ -18,6 +19,22 @@
 
   const { user, familyMember = false, onClose }: Props = $props();
 
+  let saving = $state(false);
+  $effect(() => {
+    if (saving) {
+      return on(
+        window,
+        'keydown',
+        (event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        },
+        { capture: true },
+      );
+    }
+  });
   let domain = $state('');
   const billingOptions = [
     { value: 'free', label: 'No subscription required', detail: 'No card needed within the allowance.' },
@@ -69,7 +86,7 @@
   const invalid = $derived(amountInvalid || untilInvalid || domainInvalid || !reason.trim());
 
   const onSubmit = async () => {
-    if (invalid) {
+    if (invalid || saving) {
       return;
     }
 
@@ -79,6 +96,7 @@
       endsAt: terms.endsAt?.toISOString() ?? null,
       reason,
     };
+    saving = true;
     try {
       if (user) {
         const created = await addUserBillingEntitlement(user.id, {
@@ -93,6 +111,8 @@
       }
     } catch (error) {
       handleError(error, 'Failed to grant free storage');
+    } finally {
+      saving = false;
     }
   };
 </script>
@@ -103,7 +123,11 @@
   size={user ? 'large' : 'small'}
   submitText={emailTemplate ? 'Grant and email' : 'Grant storage'}
   disabled={invalid}
-  {onClose}
+  onClose={() => {
+    if (!saving) {
+      onClose();
+    }
+  }}
   {onSubmit}
 >
   <div class={user ? 'grid gap-5 md:grid-cols-2 md:gap-6' : 'space-y-4'}>
@@ -191,6 +215,9 @@
               </div>
               <div class="space-y-3 px-4 py-3">
                 <p>{preview.intro}</p>
+                {#if preview.familyNotice}
+                  <p>{preview.familyNotice}</p>
+                {/if}
                 {#if amountInvalid || untilInvalid}
                   <p class="text-sm text-slate-600 dark:text-slate-300">
                     {amountInvalid ? 'Enter a storage amount' : 'Choose a future date'} to complete the preview.

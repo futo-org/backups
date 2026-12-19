@@ -25,8 +25,10 @@ const describeStorage = ({ freeGigabytes, requiresSubscription, keepMinimum }: S
   return {
     allowance: amount ? `${amount} of free storage` : 'Unlimited free storage',
     terms: requiresSubscription
-      ? 'An active subscription is required. You pay nothing for storage if this allowance is in effect for the entire billing period and you stay within it. Earlier charges still apply.'
-      : 'You can back up and restore within this allowance without a subscription or payment card.',
+      ? 'An active subscription is required. You pay nothing for storage if this allowance is in effect for the entire billing period and you stay within it. Earlier charges still apply.' +
+        (amount ? ' If you go over, your plan’s usual charges apply.' : '')
+      : 'You can back up and restore without a subscription or payment card.' +
+        (amount ? ' Without a subscription, backups and restores stop if you exceed this allowance.' : ''),
   };
 };
 
@@ -41,8 +43,9 @@ export const storageGrantMessage = (template: StorageGrantTemplate, grant: Stora
     expires: grant.endsAt
       ? `This allowance ends on ${expiry.format(grant.endsAt)} UTC.`
       : 'This allowance does not expire.',
-    note: familyMember
-      ? 'Your family’s storage is currently managed by the family owner. This allowance applies only when you manage your own billing.'
-      : 'If you have more than one allowance, the largest one you qualify for applies.',
+    familyNotice: familyMember
+      ? 'Your family owner manages storage. This allowance applies only when you manage your own billing.'
+      : null,
+    note: 'If you manage a family, everyone shares your allowance. If you have multiple allowances, the largest one you qualify for applies.',
   };
 };

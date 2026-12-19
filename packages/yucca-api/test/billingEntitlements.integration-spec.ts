@@ -1001,6 +1001,8 @@ describe('Billing entitlements (e2e)', () => {
       expect(message.htmlBody).toContain('250 GB of free storage');
       expect(message.textBody.replaceAll(/\s+/g, ' ')).toContain('without a subscription or payment card');
       expect(message.htmlBody).toContain('This allowance does not expire.');
+      expect(message.htmlBody).toContain('backups and restores stop');
+      expect(message.htmlBody).toContain('everyone shares your allowance');
       expect(message.htmlBody).toContain('/dashboard/billing');
       for (const body of [message.htmlBody, message.textBody]) {
         expect(body).not.toContain(fields.reason);
@@ -1022,6 +1024,7 @@ describe('Billing entitlements (e2e)', () => {
       expect(message.textBody.replaceAll(/\s+/g, ' ')).toContain('Thank you for helping make FUTO Backups better.');
       expect(message.htmlBody).toContain('in effect for the entire billing period');
       expect(message.htmlBody).toContain('Earlier charges still apply.');
+      expect(message.htmlBody).toContain('usual charges apply');
       expect(message.htmlBody).toContain(endsAt.toISOString().slice(11, 16) + ' UTC');
       expect(message.htmlBody).not.toContain(fields.reason);
     });
@@ -1041,6 +1044,18 @@ describe('Billing entitlements (e2e)', () => {
       expect(message.htmlBody).toContain('200 GB of extra storage');
       expect(message.htmlBody).toContain('still pay the base price');
       expect(message.htmlBody).toContain('only when you manage your own billing');
+      expect(message.htmlBody.indexOf('only when you manage your own billing')).toBeLessThan(
+        message.htmlBody.indexOf('still pay the base price'),
+      );
+    });
+
+    it('links to the dashboard when the billing page is unavailable', async () => {
+      await testUtils.setFeatureOverride(userId, 'billing', false);
+      await grant(grantPath(), { ...fields, emailTemplate: 'generic' });
+      const [message] = email.send.mock.calls[0];
+      expect(message.htmlBody).toContain('View dashboard');
+      expect(message.htmlBody).not.toContain('/dashboard/billing');
+      expect(message.htmlBody).not.toContain('exceed this allowance');
     });
 
     it('keeps existing clients and domain grants silent', async () => {

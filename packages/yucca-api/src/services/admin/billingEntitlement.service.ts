@@ -1,5 +1,5 @@
 import { renderStorageGrantEmail } from '@common/emails';
-import { storageGrantMessage, StorageGrantTemplate } from '@common/server';
+import { FeatureFlags, storageGrantMessage, StorageGrantTemplate } from '@common/server';
 import { EmailRepository } from '@common/server/email';
 import { LoggerRepository } from '@common/server/otel';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
@@ -17,6 +17,7 @@ import { env } from 'src/env.js';
 import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
+import { FeaturesService } from 'src/services/admin/features.service.js';
 import { BillingService } from 'src/services/billing.service.js';
 import { EntitlementGrant } from 'src/utils/entitlement.js';
 
@@ -24,6 +25,7 @@ import { EntitlementGrant } from 'src/utils/entitlement.js';
 export class BillingEntitlementService {
   constructor(
     private readonly billing: BillingService,
+    private readonly features: FeaturesService,
     private readonly entitlements: BillingEntitlementRepository,
     private readonly users: UserRepository,
     private readonly email: EmailRepository,
@@ -83,6 +85,7 @@ export class BillingEntitlementService {
         this.logger.error(error, `Failed to send storage grant email for entitlement ${entitlement.id}`);
         emailStatus = 'failed';
       }
+      this.logger.info({ entitlementId: entitlement.id, emailTemplate, emailStatus }, 'Storage grant notification');
     }
 
     return { ...entitlement, email: user.email, emailStatus };
@@ -102,10 +105,16 @@ export class BillingEntitlementService {
       return 'skipped';
     }
 
-    const familyMember = (await this.billing.getPayerId(user.id)) !== user.id;
+    const [payerId, { features }] = await Promise.all([
+      this.billing.getPayerId(user.id),
+      this.features.getForUser(user.id),
+    ]);
+    const billingUrl = env.BILLING_RETURN_URL || new URL('/dashboard/billing', env.WEB_BASE_URL).href;
     const rendered = await renderStorageGrantEmail({
-      ...storageGrantMessage(template, entitlement, familyMember),
-      billingUrl: env.BILLING_RETURN_URL || new URL('/dashboard/billing', env.WEB_BASE_URL).href,
+      ...storageGrantMessage(template, entitlement, payerId !== user.id),
+      action: features[FeatureFlags.billing.key]
+        ? { href: billingUrl, label: 'View billing' }
+        : { href: new URL('/dashboard', env.WEB_BASE_URL).href, label: 'View dashboard' },
     });
     signal.throwIfAborted();
     await this.email.send(

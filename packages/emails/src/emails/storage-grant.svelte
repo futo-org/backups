@@ -4,11 +4,14 @@
   import ButtonFallback from '../lib/button-fallback.svelte';
   import Layout from '../lib/layout.svelte';
 
-  let { intro, allowance, terms, expires, note, billingUrl }: StorageGrantEmailProps = $props();
+  let { intro, allowance, terms, expires, familyNotice, note, action }: StorageGrantEmailProps = $props();
 </script>
 
 <Layout preview={allowance}>
   <Text>{intro}</Text>
+  {#if familyNotice}
+    <Text>{familyNotice}</Text>
+  {/if}
   <Section class="my-4 rounded-xl bg-neutral-100 px-5 py-4">
     <Heading as="h2" class="m-0 text-lg font-semibold">{allowance}</Heading>
     <Text class="my-2">{terms}</Text>
@@ -16,9 +19,9 @@
   </Section>
   <Text>{note}</Text>
   <Section class="my-8 text-center">
-    <Button href={billingUrl} class="rounded-lg bg-primary px-6 py-3 text-base font-medium text-white">
-      View billing
+    <Button href={action.href} class="rounded-lg bg-primary px-6 py-3 text-base font-medium text-white">
+      {action.label}
     </Button>
   </Section>
-  <ButtonFallback href={billingUrl} />
+  <ButtonFallback href={action.href} />
 </Layout>

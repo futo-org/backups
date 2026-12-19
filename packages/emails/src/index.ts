@@ -113,8 +113,9 @@ export interface StorageGrantEmailProps {
   allowance: string;
   terms: string;
   expires: string;
+  familyNotice: string | null;
   note: string;
-  billingUrl: string;
+  action: { href: string; label: string };
 }
 
 export const renderStorageGrantEmail = (props: StorageGrantEmailProps): Promise<RenderedEmail> =>
