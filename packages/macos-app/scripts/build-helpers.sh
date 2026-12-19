@@ -41,7 +41,11 @@ if [ "$(git -C "$source" rev-parse HEAD)" != "$full" ]; then
   echo "checked out HEAD does not match $full" >&2
   exit 1
 fi
-sed -i.orig -E "s/^const Version = \"([^\"]+)\"$/const Version = \"\1+futo.$commit\"/" "$source/internal/global/global.go"
+sed -i.orig -E "s/^const Version = \"([^\"]+[+]futo[.][0-9]+)\"$/const Version = \"\1.$commit\"/" "$source/internal/global/global.go"
+if ! grep -q "^const Version = \"[^\"]*[+]futo[.][0-9][0-9]*[.]$commit\"$" "$source/internal/global/global.go"; then
+  echo "$commit has no +futo.N version to stamp" >&2
+  exit 1
+fi
 
 for arch in arm64 amd64; do
   (cd "$root" && GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 mise exec -- go -C "$source" build \

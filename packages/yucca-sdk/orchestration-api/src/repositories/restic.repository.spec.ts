@@ -283,6 +283,8 @@ describe(ResticRepository.name, () => {
   }, 30_000);
 
   it.each([
+    ['0.20.0+futo.5', true],
+    ['0.20.0+futo.5.abc1234', true],
     ['0.19.1+futo.3', true],
     ['0.19.1+futo.2', true],
     ['0.19.1+futo.1', false],
