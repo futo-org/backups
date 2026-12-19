@@ -1,5 +1,65 @@
 # Changelog
 
+## [1.42.0](https://github.com/futo-org/backups/compare/v1.41.0...v1.42.0) (2026-12-19)
+
+
+### Features
+
+* **linux app:** add the futo-backups-cli executable ([#648](https://github.com/futo-org/backups/issues/648)) ([e74f41b](https://github.com/futo-org/backups/commit/e74f41bf4a5d5f4e91d8be3b253f83068f534d70))
+* **linux app:** back up and restore from the cli ([5ddd108](https://github.com/futo-org/backups/commit/5ddd108c6abb4e33ae557111a5c3bf8d8d5154ab))
+* **linux app:** back up and restore from the CLI ([#654](https://github.com/futo-org/backups/issues/654)) ([5ddd108](https://github.com/futo-org/backups/commit/5ddd108c6abb4e33ae557111a5c3bf8d8d5154ab))
+* **linux app:** collect diagnostic reports for support ([#650](https://github.com/futo-org/backups/issues/650)) ([7984a43](https://github.com/futo-org/backups/commit/7984a4395c22f97141d768e87470d5704e27251b))
+* **linux app:** manage and reconnect server backups ([#656](https://github.com/futo-org/backups/issues/656)) ([c019abd](https://github.com/futo-org/backups/commit/c019abd0c00c0f2bd3b7d330d1411d084b393da3))
+* **linux app:** run several named backups from the cli ([65e5716](https://github.com/futo-org/backups/commit/65e571697caaa80b0da16a64d95a322a5fad3909))
+* **linux app:** run several named backups from the CLI ([#655](https://github.com/futo-org/backups/issues/655)) ([65e5716](https://github.com/futo-org/backups/commit/65e571697caaa80b0da16a64d95a322a5fad3909))
+* **linux app:** schedule server backups and control them from the CLI ([#657](https://github.com/futo-org/backups/issues/657)) ([60baefc](https://github.com/futo-org/backups/commit/60baefc1eacbf184de7b3c01820c518110180262))
+* **linux app:** set up and sign in from the cli ([7a890e0](https://github.com/futo-org/backups/commit/7a890e07f1269e77d8bde508ef7bcfa7b7d93f21))
+* **linux app:** set up and sign in from the CLI ([#653](https://github.com/futo-org/backups/issues/653)) ([7a890e0](https://github.com/futo-org/backups/commit/7a890e07f1269e77d8bde508ef7bcfa7b7d93f21))
+* **linux app:** ship the headless cli as its own package ([fa3d8d6](https://github.com/futo-org/backups/commit/fa3d8d6aac312f3116eb0a99255fc7dbbdfd7225))
+* **linux app:** ship the headless CLI as its own package ([#659](https://github.com/futo-org/backups/issues/659)) ([fa3d8d6](https://github.com/futo-org/backups/commit/fa3d8d6aac312f3116eb0a99255fc7dbbdfd7225))
+* **linux app:** tell users once when disk snapshots are unavailable ([#649](https://github.com/futo-org/backups/issues/649)) ([da9353d](https://github.com/futo-org/backups/commit/da9353d3720364ce21e0ea04f4b5ba898bd8c7e6))
+* **linux helper:** accept backups from root callers ([#652](https://github.com/futo-org/backups/issues/652)) ([62d84e8](https://github.com/futo-org/backups/commit/62d84e848a9e245d16b33ee4fd767fdb693b388d))
+* **web:** list sessions and sign them out ([#626](https://github.com/futo-org/backups/issues/626)) ([4a65e9f](https://github.com/futo-org/backups/commit/4a65e9f82005832436b247450994a604c3e77743))
+* **web:** public landing page and /pricing with the price calculator, backed by a cached public pricing endpoint ([#661](https://github.com/futo-org/backups/issues/661)) ([310eca4](https://github.com/futo-org/backups/commit/310eca47db34d64a6beaf0d317e8a5205bd2e94b))
+* **web:** redesign the landing and pricing pages in simple English ([#662](https://github.com/futo-org/backups/issues/662)) ([7408598](https://github.com/futo-org/backups/commit/7408598d55c9eb3aa6b1a8c2d96b26568c77565f))
+
+
+### Bug Fixes
+
+* **desktop core:** expire only the session a failed request used ([#647](https://github.com/futo-org/backups/issues/647)) ([3c1ad39](https://github.com/futo-org/backups/commit/3c1ad397c72702b4b08f8ce840979db6b3ee8b6d))
+* **desktop core:** forget a sign-in only while it is the stored token ([#643](https://github.com/futo-org/backups/issues/643)) ([74cc65d](https://github.com/futo-org/backups/commit/74cc65d0cb1671f2b22084d9dd96249c7ff45349))
+* **desktop core:** report each repository's schedule separately ([#642](https://github.com/futo-org/backups/issues/642)) ([c2f1eef](https://github.com/futo-org/backups/commit/c2f1eef38c3ebe79661486ffa8ac9f314f581b29))
+* **desktop core:** say why a retention preset could not be saved ([#632](https://github.com/futo-org/backups/issues/632)) ([5187f4c](https://github.com/futo-org/backups/commit/5187f4c00d733737afe940b83132622a2bfccb39))
+* **linux app:** keep a confirmed retention preset ([#631](https://github.com/futo-org/backups/issues/631)) ([8f71659](https://github.com/futo-org/backups/commit/8f716593d15802ab51a8961a92ab5ba0b746c5a1))
+* **linux helper:** install the helper under /usr/libexec so selinux runs it unconfined ([2097e9a](https://github.com/futo-org/backups/commit/2097e9a5ffcedbb8633a5b1ddb4f536a62c8bf05))
+* **linux helper:** install under /usr/libexec on deb and rpm ([#630](https://github.com/futo-org/backups/issues/630)) ([2097e9a](https://github.com/futo-org/backups/commit/2097e9a5ffcedbb8633a5b1ddb4f536a62c8bf05))
+* **linux helper:** pass folders to the helper over a private socket ([#635](https://github.com/futo-org/backups/issues/635)) ([41bc60a](https://github.com/futo-org/backups/commit/41bc60a1420cee15547c2b369dd222c835f7b23a))
+* **linux helper:** reap only each job's own processes ([#651](https://github.com/futo-org/backups/issues/651)) ([9ea389e](https://github.com/futo-org/backups/commit/9ea389ea5d64606f875a17d06c70ac6ef66aecd9))
+* **linux helper:** track snapshot identity and retry failed cleanup ([#645](https://github.com/futo-org/backups/issues/645)) ([bd2dcc4](https://github.com/futo-org/backups/commit/bd2dcc468258895f940fc4e00c11e1df77e56bfd))
+* **orchestration-ui:** format billing storage used with the shared byte formatter ([#624](https://github.com/futo-org/backups/issues/624)) ([cfdd7a4](https://github.com/futo-org/backups/commit/cfdd7a4bc6dad1b761eaa2a7766137e8e5501127))
+* **orchestration:** let Immich unlink the FUTO Backups account, optionally deleting the backups ([#637](https://github.com/futo-org/backups/issues/637)) ([e2281e3](https://github.com/futo-org/backups/commit/e2281e34bc7d717a24ea40210b7926a737ab43f7))
+* **yucca-api:** drop the provider label the cluster overwrites from billing gauges ([#628](https://github.com/futo-org/backups/issues/628)) ([4d87887](https://github.com/futo-org/backups/commit/4d87887f95e282631669497424ba7a880ed237b1))
+
+
+### Code Refactoring
+
+* **linux app:** compose the engine from iplatform in the platform project ([#640](https://github.com/futo-org/backups/issues/640)) ([422ba2c](https://github.com/futo-org/backups/commit/422ba2ccee1b0262bce03f54ea43e6b2ce788417))
+* **linux app:** move gtk-free platform helpers into the platform project ([c42f97b](https://github.com/futo-org/backups/commit/c42f97bf2d9f114a78e81920b22773d0529a8069))
+* **linux app:** share GTK-free platform helpers with the CLI ([#638](https://github.com/futo-org/backups/issues/638)) ([c42f97b](https://github.com/futo-org/backups/commit/c42f97bf2d9f114a78e81920b22773d0529a8069))
+* **linux app:** share the published executable targets ([#641](https://github.com/futo-org/backups/issues/641)) ([2b0577a](https://github.com/futo-org/backups/commit/2b0577ac3df748baaaa448b909f3cbe832a559a4))
+* **linux app:** split the machine core out of linux platform ([#639](https://github.com/futo-org/backups/issues/639)) ([1b68370](https://github.com/futo-org/backups/commit/1b6837006626683e47121ca4b5d4adc90b414c4d))
+
+
+### Documentation
+
+* set up a Linux server with futo-backups-cli ([#660](https://github.com/futo-org/backups/issues/660)) ([00aa716](https://github.com/futo-org/backups/commit/00aa7168bb246eb4b1716b0a3028a02edc492b94))
+
+
+### Continuous Integration
+
+* **linux app:** target glibc 2.34 for the cli and helper ([a3f8535](https://github.com/futo-org/backups/commit/a3f8535b8699628f493d4d4cd6682ee45ff517a8))
+* **linux app:** target glibc 2.34 for the CLI and helper ([#658](https://github.com/futo-org/backups/issues/658)) ([a3f8535](https://github.com/futo-org/backups/commit/a3f8535b8699628f493d4d4cd6682ee45ff517a8))
+
 ## [1.41.0](https://github.com/futo-org/backups/compare/v1.40.0...v1.41.0) (2026-12-18)
 
 
