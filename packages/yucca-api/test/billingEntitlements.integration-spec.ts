@@ -8,6 +8,7 @@ import { MB } from 'src/constants.js';
 import { env } from 'src/env.js';
 import { AdminOidcRepository } from 'src/repositories/adminOidc.repository.js';
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
+import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
 import { BillingProviderName, BillingRoute, BillingStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { BillingEntitlementTable } from 'src/schema/tables/billingEntitlement.table.js';
@@ -40,12 +41,15 @@ describe('Billing entitlements (e2e)', () => {
   const dayBefore = addUtcDays(today, -2);
   const at = (day: string, hour: number) => new Date(startOfUtcDay(day).getTime() + hour * 3_600_000);
 
+  const email = { isEnabled: jest.fn(() => true), send: jest.fn<EmailRepository['send']>(), sendBatch: jest.fn() };
   const admin = () => request(adminApp.getHttpServer());
+
+  const grantPath = () => `/api/user/${userId}/billing/entitlements`;
 
   const grant = async (path: string, body: object) => {
     const { body: entitlement } = await admin().post(path).set('Cookie', adminCookie).send(body).expect(201);
 
-    return entitlement as { id: string };
+    return entitlement as { id: string; emailStatus?: string };
   };
 
   const entitle = (entitlement: Partial<Insertable<BillingEntitlementTable>>) =>
@@ -186,7 +190,7 @@ describe('Billing entitlements (e2e)', () => {
       .overrideProvider(AdminOidcRepository)
       .useValue({ onModuleInit: jest.fn(), fetchUserInfo: jest.fn().mockResolvedValue({ sub: 'admin' }) })
       .overrideProvider(EmailRepository)
-      .useValue({ isEnabled: jest.fn(() => false), send: jest.fn(), sendBatch: jest.fn() })
+      .useValue(email)
       .overrideProvider(BillingProviderRepository)
       .useValue(provider)
       .compile();
@@ -205,6 +209,8 @@ describe('Billing entitlements (e2e)', () => {
   });
 
   beforeEach(async () => {
+    email.send.mockReset().mockResolvedValue(undefined);
+    email.isEnabled.mockReturnValue(true);
     await testUtils.resetDatabase();
     await db.deleteFrom('repositoryMeter').execute();
     Object.assign(provider, new FakeBillingProvider());
@@ -974,6 +980,146 @@ describe('Billing entitlements (e2e)', () => {
       await grant('/api/billing/entitlements/domains', { domain: 'example.org', endsAt: null, reason: 'Partner' });
 
       await createRepository().expect(403);
+    });
+  });
+
+  describe('grant emails', () => {
+    const fields = { endsAt: null, reason: 'Private staff rationale' };
+
+    it('sends a generic confirmation only to the recipient without the staff reason', async () => {
+      const created = await grant(grantPath(), { ...fields, freeGigabytes: 250, emailTemplate: 'generic' });
+
+      expect(created.emailStatus).toBe('queued');
+      expect(email.send).toHaveBeenCalledTimes(1);
+      const [message, options] = email.send.mock.calls[0];
+      expect(options).toMatchObject({ idempotencyKey: `storage-grant/${created.id}`, signal: expect.any(AbortSignal) });
+      expect(message).toMatchObject({
+        to: 'owner@example.com',
+        tag: 'billing-storage-granted',
+        subject: 'Your FUTO Backups storage allowance',
+      });
+      expect(message.htmlBody).toContain('250 GB of free storage');
+      expect(message.textBody.replaceAll(/\s+/g, ' ')).toContain('without a subscription or payment card');
+      expect(message.htmlBody).toContain('This allowance does not expire.');
+      expect(message.htmlBody).toContain('backups and restores stop');
+      expect(message.htmlBody).toContain('everyone shares your allowance');
+      expect(message.htmlBody).toContain('/dashboard/billing');
+      for (const body of [message.htmlBody, message.textBody]) {
+        expect(body).not.toContain(fields.reason);
+        expect(body).not.toContain('Thank you');
+      }
+    });
+
+    it('thanks a subscriber and describes the waiver and UTC expiry', async () => {
+      const endsAt = future();
+      await grant(grantPath(), {
+        ...fields,
+        freeGigabytes: 100,
+        requiresSubscription: true,
+        endsAt: endsAt.toISOString(),
+        emailTemplate: 'thank_you',
+      });
+      const [message] = email.send.mock.calls[0];
+      expect(message.subject).toBe('Thank you for supporting FUTO Backups');
+      expect(message.textBody.replaceAll(/\s+/g, ' ')).toContain('Thank you for helping make FUTO Backups better.');
+      expect(message.htmlBody).toContain('in effect for the entire billing period');
+      expect(message.htmlBody).toContain('Earlier charges still apply.');
+      expect(message.htmlBody).toContain('usual charges apply');
+      expect(message.htmlBody).toContain(endsAt.toISOString().slice(11, 16) + ' UTC');
+      expect(message.htmlBody).not.toContain(fields.reason);
+    });
+
+    it('explains extra storage and the base price to a family member', async () => {
+      const member = await testUtils.createUser('Member', 'member@example.com', 'member');
+      await testUtils.joinFamily(member.user.id, userId);
+      await grant(`/api/user/${member.user.id}/billing/entitlements`, {
+        ...fields,
+        freeGigabytes: 200,
+        requiresSubscription: true,
+        keepMinimum: true,
+        emailTemplate: 'generic',
+      });
+      const [message] = email.send.mock.calls[0];
+      expect(message.to).toBe('member@example.com');
+      expect(message.htmlBody).toContain('200 GB of extra storage');
+      expect(message.htmlBody).toContain('still pay the base price');
+      expect(message.htmlBody).toContain('only when you manage your own billing');
+      expect(message.htmlBody.indexOf('only when you manage your own billing')).toBeLessThan(
+        message.htmlBody.indexOf('still pay the base price'),
+      );
+    });
+
+    it('links to the dashboard when the billing page is unavailable', async () => {
+      await testUtils.setFeatureOverride(userId, 'billing', false);
+      await grant(grantPath(), { ...fields, emailTemplate: 'generic' });
+      const [message] = email.send.mock.calls[0];
+      expect(message.htmlBody).toContain('View dashboard');
+      expect(message.htmlBody).not.toContain('/dashboard/billing');
+      expect(message.htmlBody).not.toContain('exceed this allowance');
+    });
+
+    it('keeps existing clients and domain grants silent', async () => {
+      expect(await grant(grantPath(), fields)).not.toHaveProperty('emailStatus');
+      await grant('/api/billing/entitlements/domains', { ...fields, domain: 'example.com' });
+      expect(email.send).not.toHaveBeenCalled();
+    });
+
+    it('rejects unknown templates, recipient overrides and domain emails', async () => {
+      for (const body of [{ emailTemplate: 'unknown' }, { emailTemplate: 'generic', to: 'other@example.com' }]) {
+        await admin()
+          .post(grantPath())
+          .set('Cookie', adminCookie)
+          .send({ ...fields, ...body })
+          .expect(400);
+      }
+      await admin()
+        .post('/api/billing/entitlements/domains')
+        .set('Cookie', adminCookie)
+        .send({ ...fields, domain: 'example.com', emailTemplate: 'generic' })
+        .expect(400);
+      expect(email.send).not.toHaveBeenCalled();
+      expect(await db.selectFrom('billingEntitlements').select('id').execute()).toHaveLength(0);
+    });
+
+    it.each(['disabled', 'unconfigured', 'bounced', 'complained'] as const)('skips email when %s', async (reason) => {
+      if (reason === 'disabled') {
+        await db.updateTable('users').set({ disabled: true }).where('id', '=', userId).execute();
+      } else if (reason === 'unconfigured') {
+        email.isEnabled.mockReturnValue(false);
+      } else {
+        await adminApp.get(EmailSuppressionRepository).add('owner@example.com', reason, 'test');
+      }
+
+      const { emailStatus } = await grant(grantPath(), { ...fields, emailTemplate: 'generic' });
+      expect(emailStatus).toBe('skipped');
+      expect(email.send).not.toHaveBeenCalled();
+    });
+
+    it('returns the saved grant when notification processing stalls', async () => {
+      const controller = new AbortController();
+      const timeout = jest.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(controller.signal);
+      email.send.mockImplementationOnce(() => {
+        controller.abort();
+        return new Promise(() => {});
+      });
+
+      try {
+        const { id, emailStatus } = await grant(grantPath(), { ...fields, emailTemplate: 'generic' });
+        expect(emailStatus).toBe('failed');
+        expect(email.send).toHaveBeenCalledTimes(1);
+        expect(await db.selectFrom('billingEntitlements').select('id').execute()).toEqual([{ id }]);
+      } finally {
+        timeout.mockRestore();
+      }
+    });
+
+    it('keeps the grant if delivery fails and reports that separately', async () => {
+      email.send.mockRejectedValueOnce(new Error('unavailable'));
+      const { id, emailStatus } = await grant(grantPath(), { ...fields, emailTemplate: 'thank_you' });
+      expect(emailStatus).toBe('failed');
+      expect(email.send).toHaveBeenCalledTimes(1);
+      expect(email.send.mock.calls[0][0].htmlBody).toContain('Unlimited free storage');
+      expect(await db.selectFrom('billingEntitlements').select('id').execute()).toEqual([{ id }]);
     });
   });
 

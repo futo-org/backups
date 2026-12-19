@@ -58,7 +58,11 @@ export class UserRepository {
   }
 
   getById(id: string) {
-    return this.db.selectFrom('users').select(['id', 'sub', 'name', 'email']).where('id', '=', id).executeTakeFirst();
+    return this.db
+      .selectFrom('users')
+      .select(['id', 'sub', 'name', 'email', 'disabled'])
+      .where('id', '=', id)
+      .executeTakeFirst();
   }
 
   get(id: string) {

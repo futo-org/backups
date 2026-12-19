@@ -76,6 +76,18 @@ describe('EmailRepository', () => {
       expect(logger.warn).toHaveBeenCalledTimes(1);
     });
 
+    it('stops rate-limit retries when the caller cancels the send', async () => {
+      const controller = new AbortController();
+      fetchMock.mockResolvedValue(new Response('slow down', { status: 429, headers: { 'retry-after': '60' } }));
+      logger.warn.mockImplementationOnce(() => controller.abort());
+
+      await expect(sut.send(message('user@example.com'), { signal: controller.signal })).rejects.toMatchObject({
+        name: 'AbortError',
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0]?.[1]?.signal).toBe(controller.signal);
+    });
+
     it('throws when Resend rejects the email', async () => {
       fetchMock.mockResolvedValue(json(422, { statusCode: 422, name: 'validation_error', message: 'bad to' }));
 

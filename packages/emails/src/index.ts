@@ -10,6 +10,7 @@ import BillingReminder from './emails/billing-reminder.svelte';
 import FamilyInvite from './emails/family-invite.svelte';
 import Invite from './emails/invite.svelte';
 import MarkdownEmail from './emails/markdown.svelte';
+import StorageGrant from './emails/storage-grant.svelte';
 import TestingGroupAdded from './emails/testing-group-added.svelte';
 import { billingReminderHeadline } from './lib/text';
 import { markdownToEmailHtml } from './markdown';
@@ -105,6 +106,20 @@ const backupOverdueSubject = ({ connectionName, repositories }: BackupOverdueEma
 
 export const renderBackupOverdueEmail = (props: BackupOverdueEmailProps): Promise<RenderedEmail> =>
   renderEmail(backupOverdueSubject(props), BackupOverdue, { ...props });
+
+export interface StorageGrantEmailProps {
+  subject: string;
+  intro: string;
+  allowance: string;
+  terms: string;
+  expires: string;
+  familyNotice: string | null;
+  note: string;
+  action: { href: string; label: string };
+}
+
+export const renderStorageGrantEmail = (props: StorageGrantEmailProps): Promise<RenderedEmail> =>
+  renderEmail(props.subject, StorageGrant, { ...props });
 
 export interface BillingRetention {
   keptUntil: string;

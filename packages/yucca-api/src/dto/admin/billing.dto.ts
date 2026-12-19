@@ -1,4 +1,4 @@
-import { isoDatetimeToDate } from '@common/server';
+import { isoDatetimeToDate, storageGrantTemplates } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
 import {
   BillingInactiveReason,
@@ -118,10 +118,21 @@ const validMinimum = (grant: { keepMinimum?: boolean; requiresSubscription?: boo
 const UserBillingEntitlementCreateSchema = z
   .strictObject({
     ...EntitlementFields,
+    emailTemplate: z
+      .enum(storageGrantTemplates)
+      .optional()
+      .describe('Send this message to the user. Omit to grant silently.'),
     freeGigabytes: FreeGigabytesSchema.optional().describe('Whole GB of free storage. Omit for unlimited storage.'),
   })
   .refine(validMinimum, 'Keeping the base price requires a subscription')
   .meta({ id: 'UserBillingEntitlementCreateDto' });
+
+const UserBillingEntitlementCreatedSchema = BillingEntitlementSchema.extend({
+  emailStatus: z
+    .enum(['queued', 'skipped', 'failed'])
+    .optional()
+    .describe('Outcome of the requested email. Omitted for silent grants.'),
+}).meta({ id: 'UserBillingEntitlementCreatedDto' });
 
 const BillingDomainEntitlementCreateSchema = z
   .strictObject({
@@ -160,6 +171,7 @@ const UserBillingEntitlementsSchema = z
   .meta({ id: 'UserBillingEntitlementsDto' });
 
 export class BillingEntitlementDto extends createZodDto(BillingEntitlementSchema) {}
+export class UserBillingEntitlementCreatedDto extends createZodDto(UserBillingEntitlementCreatedSchema) {}
 export class UserBillingEntitlementCreateDto extends createZodDto(UserBillingEntitlementCreateSchema) {}
 export class BillingDomainEntitlementCreateDto extends createZodDto(BillingDomainEntitlementCreateSchema) {}
 export class BillingEntitlementListDto extends createZodDto(BillingEntitlementListSchema) {}

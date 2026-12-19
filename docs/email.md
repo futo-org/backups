@@ -88,6 +88,11 @@ The yucca-api worker sends billing emails: billing turned on, countdown reminder
 paused backups and cancellations. They are transactional and tagged `billing-<kind>`. See
 [billing.md](billing.md#emails).
 
+When granting [individual storage](billing.md#free-storage-entitlements), staff can choose a
+generic confirmation, a thank-you message or no email. The admin API sends the selected
+transactional email after saving the grant, tagged `billing-storage-granted`. The staff
+reason stays private. Domain grants never send email.
+
 ## Transactional vs marketing
 
 Every campaign has a category, and the composer makes the sender pick one before it can be sent:
