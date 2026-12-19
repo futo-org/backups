@@ -678,6 +678,8 @@ export class JobRepository implements OnModuleInit, BeforeApplicationShutdown {
 
         await this.run(job);
       }
+    } catch (error) {
+      this.logger.error('Failed to dispatch jobs:', error);
     } finally {
       this.dispatching = undefined;
       resolve();
