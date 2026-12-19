@@ -5,6 +5,6 @@
   let { href }: { href: string } = $props();
 </script>
 
-<Text class="text-sm text-subtle">
+<Text class="text-sm text-subtle" style="overflow-wrap: anywhere;">
   If the button doesn't work, open <TextLink {href}>{href}</TextLink>.
 </Text>
