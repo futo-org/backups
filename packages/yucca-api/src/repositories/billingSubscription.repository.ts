@@ -174,6 +174,40 @@ export class BillingSubscriptionRepository {
       .execute();
   }
 
+  getPaidStatementsMissingPaidAt(provider: BillingProviderName, limit: number) {
+    return this.db
+      .selectFrom('billingStatements')
+      .select('providerInvoiceId')
+      .where('provider', '=', provider)
+      .where('status', '=', 'paid')
+      .where('paidAt', 'is', null)
+      .orderBy('paidAtCheckedAt', (ob) => ob.asc().nullsFirst())
+      .orderBy('syncedAt')
+      .orderBy('id')
+      .limit(limit)
+      .execute();
+  }
+
+  setStatementPaidAt(provider: BillingProviderName, providerInvoiceId: string, paidAt: Date) {
+    return this.db
+      .updateTable('billingStatements')
+      .set({ paidAt })
+      .where('provider', '=', provider)
+      .where('providerInvoiceId', '=', providerInvoiceId)
+      .where('status', '=', 'paid')
+      .where('paidAt', 'is', null)
+      .execute();
+  }
+
+  markPaidAtChecked(provider: BillingProviderName, providerInvoiceId: string) {
+    return this.db
+      .updateTable('billingStatements')
+      .set({ paidAtCheckedAt: sql<Date>`now()` })
+      .where('provider', '=', provider)
+      .where('providerInvoiceId', '=', providerInvoiceId)
+      .execute();
+  }
+
   getCustomerStatement(billingCustomerId: string, providerInvoiceId: string) {
     return this.db
       .selectFrom('billingStatements')
@@ -221,6 +255,7 @@ export class BillingSubscriptionRepository {
             tax: eb.ref('excluded.tax'),
             total: eb.ref('excluded.total'),
             documentUrl: eb.ref('excluded.documentUrl'),
+            paidAt: eb.ref('excluded.paidAt'),
             syncedAt: eb.ref('excluded.syncedAt'),
           }))
           .where('billingStatements.syncedAt', '<', statement.syncedAt),

@@ -44,6 +44,12 @@ export class BillingStatementTable {
   @Column({ type: 'text', nullable: true })
   documentUrl!: string | null;
 
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  paidAt!: Date | null;
+
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  paidAtCheckedAt!: Date | null;
+
   @Column({ type: 'timestamp with time zone' })
   syncedAt!: Date;
 

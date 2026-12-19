@@ -7,6 +7,7 @@ import { Kysely, sql } from 'kysely';
 import { MB, MB_PER_TB } from 'src/constants.js';
 import { DatabaseLock } from 'src/enum.js';
 import { env } from 'src/env.js';
+import { BillingDashboardRepository } from 'src/repositories/billingDashboard.repository.js';
 import { BillingProviderRepository, ProviderSubscription } from 'src/repositories/billingProvider.repository.js';
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import {
@@ -42,6 +43,21 @@ const unpaid = {
 };
 
 const pastDue = { status: BillingStatus.Active, inactiveReason: null, paymentFailing: true };
+
+const paidInvoice = (providerInvoiceId: string, paidAt: Date | null) => ({
+  providerInvoiceId,
+  providerSubscriptionId: 'sub_1',
+  status: 'paid',
+  periodStart: new Date(Date.now() - 40 * DAY),
+  periodEnd: new Date(Date.now() - 10 * DAY),
+  subtotal: 50,
+  tax: 0,
+  total: 50,
+  megabyteMonths: 10,
+  currency: 'usd',
+  documentUrl: null,
+  paidAt,
+});
 
 describe('Billing (e2e)', () => {
   let app: INestApplication<App>;
@@ -230,6 +246,9 @@ describe('Billing (e2e)', () => {
 
     return provider.meterEvents.map(({ megabyteMonths }) => megabyteMonths);
   };
+
+  const getPaidAt = async () =>
+    db.selectFrom('billingStatements').select(['providerInvoiceId', 'paidAt']).orderBy('providerInvoiceId').execute();
 
   const getUsageRecords = async () => {
     const records = await db.selectFrom('billingUsageRecords').selectAll().orderBy('day').execute();
@@ -850,6 +869,7 @@ describe('Billing (e2e)', () => {
       megabyteMonths: 2_202_010,
       currency: 'usd',
       documentUrl: null,
+      paidAt: null,
     };
 
     const selfManaged = { ...pastDue, route: BillingRoute.SelfManaged, billingCountry: 'US' };
@@ -1123,13 +1143,15 @@ describe('Billing (e2e)', () => {
         megabyteMonths: 0,
         currency: 'usd',
         documentUrl: null,
+        paidAt: null,
       };
 
       provider.invoices.set('in_1', invoice);
       const held = provider.holdNextRead(2);
       const older = deliver({ id: 'evt_created', type: 'invoice.created', invoiceId: 'in_1' }).expect(204).then();
       await held.started;
-      provider.invoices.set('in_1', { ...invoice, status: 'paid', megabyteMonths: 123, total: 77 });
+      const paidAt = new Date(Date.now() - DAY);
+      provider.invoices.set('in_1', { ...invoice, status: 'paid', megabyteMonths: 123, total: 77, paidAt });
 
       let newerSettled = false;
       const newer = deliver({ id: 'evt_paid', type: 'invoice.paid', invoiceId: 'in_1' })
@@ -1144,6 +1166,7 @@ describe('Billing (e2e)', () => {
       expect(await getBilling()).toEqual(
         expect.objectContaining({ statements: [expect.objectContaining({ status: 'paid', total: 77 })] }),
       );
+      expect(await db.selectFrom('billingStatements').select('paidAt').execute()).toEqual([{ paidAt }]);
     });
 
     it('records every invoice when more arrive at once than the database has lock connections', async () => {
@@ -1163,6 +1186,7 @@ describe('Billing (e2e)', () => {
           megabyteMonths: 0,
           currency: 'usd',
           documentUrl: null,
+          paidAt: null,
         });
       }
 
@@ -1188,6 +1212,7 @@ describe('Billing (e2e)', () => {
         megabyteMonths: 123,
         currency: 'usd',
         documentUrl: 'https://invoices.example/in_1.pdf',
+        paidAt: null,
       });
 
       await deliver({ id: 'evt_paid', type: 'invoice.paid', subscriptionId: 'sub_1', invoiceId: 'in_1' }).expect(204);
@@ -1219,6 +1244,7 @@ describe('Billing (e2e)', () => {
         megabyteMonths: 0,
         currency: 'usd',
         documentUrl: null,
+        paidAt: null,
       });
 
       await deliver({ id: 'evt_once', type: 'invoice.paid', invoiceId: 'in_once' }).expect(204);
@@ -1486,6 +1512,129 @@ describe('Billing (e2e)', () => {
         expect(await getBilling()).toMatchObject({ status: BillingStatus.Active });
       } finally {
         error.mockRestore();
+      }
+    });
+  });
+
+  describe('payment time backfill', () => {
+    it('fills in the provider payment time of statements paid before it was recorded', async () => {
+      await subscribe();
+      provider.invoices.set('in_1', paidInvoice('in_1', null));
+      await subscriptions.syncStatement('in_1');
+      const paidAt = new Date(Date.now() - 2 * DAY);
+      provider.invoices.set('in_1', paidInvoice('in_1', paidAt));
+      const since = new Date(Date.now() - 30 * DAY);
+      const totals = new BillingDashboardRepository(db);
+
+      expect(await totals.getStatementTotals(since)).toEqual([expect.objectContaining({ currency: 'usd', paid: 0 })]);
+
+      await usage.runJobs(new Date());
+
+      expect(await getPaidAt()).toEqual([{ providerInvoiceId: 'in_1', paidAt }]);
+      expect(await totals.getStatementTotals(since)).toEqual([expect.objectContaining({ currency: 'usd', paid: 50 })]);
+    });
+
+    it('fills in the payment time of a readable paid invoice whose subscription the provider no longer returns', async () => {
+      await subscribe();
+      provider.invoices.set('in_1', paidInvoice('in_1', null));
+      await subscriptions.syncStatement('in_1');
+      const paidAt = new Date(Date.now() - 2 * DAY);
+      provider.invoices.set('in_1', paidInvoice('in_1', paidAt));
+      const getSubscription = jest.spyOn(provider, 'getSubscription').mockResolvedValue(null);
+
+      try {
+        await subscriptions.backfillPaidAt();
+
+        expect(await getPaidAt()).toEqual([{ providerInvoiceId: 'in_1', paidAt }]);
+        expect(getSubscription).not.toHaveBeenCalled();
+      } finally {
+        getSubscription.mockRestore();
+      }
+    });
+
+    it('leaves statements that already have a payment time alone', async () => {
+      await subscribe();
+      const paidAt = new Date(Date.now() - 2 * DAY);
+      provider.invoices.set('in_1', paidInvoice('in_1', paidAt));
+      await subscriptions.syncStatement('in_1');
+      const getInvoice = jest.spyOn(provider, 'getInvoice');
+
+      try {
+        await usage.runJobs(new Date());
+
+        expect(getInvoice).not.toHaveBeenCalled();
+        expect(await getPaidAt()).toEqual([{ providerInvoiceId: 'in_1', paidAt }]);
+      } finally {
+        getInvoice.mockRestore();
+      }
+    });
+
+    it('backfills the remaining statements when one cannot be read from the provider', async () => {
+      await subscribe();
+      provider.invoices.set('in_1', paidInvoice('in_1', null));
+      provider.invoices.set('in_2', paidInvoice('in_2', null));
+      await subscriptions.syncStatement('in_1');
+      await subscriptions.syncStatement('in_2');
+      const paidAt = new Date(Date.now() - 2 * DAY);
+      provider.invoices.delete('in_1');
+      provider.invoices.set('in_2', paidInvoice('in_2', paidAt));
+      const warn = jest.spyOn(app.get(LoggerRepository), 'warn');
+
+      try {
+        await usage.runJobs(new Date());
+
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('payment time of statement in_1'));
+        expect(await getPaidAt()).toEqual([
+          { providerInvoiceId: 'in_1', paidAt: null },
+          { providerInvoiceId: 'in_2', paidAt },
+        ]);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('reaches later statements on subsequent runs when a full batch cannot be refreshed, and retries the rest', async () => {
+      await subscribe();
+      for (const id of ['in_1', 'in_2', 'in_3']) {
+        provider.invoices.set(id, paidInvoice(id, null));
+        await subscriptions.syncStatement(id);
+      }
+      const syncedAt = await db.selectFrom('billingStatements').select(['providerInvoiceId', 'syncedAt']).execute();
+      const paidAt = new Date(Date.now() - 2 * DAY);
+      provider.invoices.delete('in_1');
+      provider.invoices.set('in_2', { ...paidInvoice('in_2', null), providerSubscriptionId: null });
+      provider.invoices.set('in_3', paidInvoice('in_3', paidAt));
+      const getInvoice = jest.spyOn(provider, 'getInvoice');
+
+      try {
+        await subscriptions.backfillPaidAt(2);
+
+        expect(await getPaidAt()).toEqual([
+          { providerInvoiceId: 'in_1', paidAt: null },
+          { providerInvoiceId: 'in_2', paidAt: null },
+          { providerInvoiceId: 'in_3', paidAt: null },
+        ]);
+
+        getInvoice.mockClear();
+        await subscriptions.backfillPaidAt(2);
+
+        expect(await getPaidAt()).toEqual([
+          { providerInvoiceId: 'in_1', paidAt: null },
+          { providerInvoiceId: 'in_2', paidAt: null },
+          { providerInvoiceId: 'in_3', paidAt },
+        ]);
+        expect(getInvoice).toHaveBeenCalledWith('in_1');
+        expect(getInvoice).not.toHaveBeenCalledWith('in_2');
+
+        getInvoice.mockClear();
+        await subscriptions.backfillPaidAt(2);
+
+        expect(getInvoice).toHaveBeenCalledWith('in_2');
+        expect(await db.selectFrom('billingStatements').select(['providerInvoiceId', 'syncedAt']).execute()).toEqual(
+          expect.arrayContaining(syncedAt.filter(({ providerInvoiceId }) => providerInvoiceId !== 'in_3')),
+        );
+      } finally {
+        getInvoice.mockRestore();
       }
     });
   });
@@ -1834,6 +1983,7 @@ describe('Billing (e2e)', () => {
           megabyteMonths: 0,
           currency: 'usd',
           documentUrl: null,
+          paidAt: null,
         });
 
         await deliver({
@@ -1912,6 +2062,7 @@ describe('Billing (e2e)', () => {
           megabyteMonths: 0,
           currency: 'usd',
           documentUrl: null,
+          paidAt: null,
         });
 
         await deliver({
@@ -1952,6 +2103,7 @@ describe('Billing (e2e)', () => {
           megabyteMonths: 66,
           currency: 'usd',
           documentUrl: null,
+          paidAt: null,
         });
 
         await deliver({
@@ -1992,6 +2144,7 @@ describe('Billing (e2e)', () => {
           megabyteMonths: 0,
           currency: 'usd',
           documentUrl: null,
+          paidAt: null,
         });
 
         await deliver({
@@ -2036,6 +2189,7 @@ describe('Billing (e2e)', () => {
             megabyteMonths: 0,
             currency: 'usd',
             documentUrl: null,
+            paidAt: null,
           });
           await deliver({ id: `evt_${invoiceId}`, type: 'invoice.paid', subscriptionId: 'sub_1', invoiceId }).expect(
             204,
@@ -2088,6 +2242,7 @@ describe('Billing (e2e)', () => {
             megabyteMonths: 0,
             currency: 'usd',
             documentUrl: null,
+            paidAt: null,
           });
           await deliver({ id: `evt_${invoiceId}`, type: 'invoice.created', subscriptionId: 'sub_1', invoiceId }).expect(
             204,
@@ -2213,6 +2368,7 @@ describe('Billing (e2e)', () => {
             megabyteMonths: 0,
             currency: 'usd',
             documentUrl: null,
+            paidAt: null,
           });
           await deliver({ id: `evt_${invoiceId}`, type: 'invoice.paid', subscriptionId: 'sub_1', invoiceId }).expect(
             204,
@@ -2354,6 +2510,7 @@ describe('Billing (e2e)', () => {
         megabyteMonths: 2,
         currency: 'usd',
         documentUrl: null,
+        paidAt: null,
       };
 
       provider.invoices.set('in_1', invoice);
@@ -2777,6 +2934,7 @@ describe('Billing (e2e)', () => {
         megabyteMonths: 0,
         currency: 'usd',
         documentUrl: null,
+        paidAt: null,
       });
 
       await deliver({ id: 'evt_created', type: 'invoice.created', subscriptionId: 'sub_1', invoiceId: 'in_1' }).expect(
@@ -2977,6 +3135,7 @@ describe('Billing (e2e)', () => {
           megabyteMonths: 66,
           currency: 'usd',
           documentUrl: null,
+          paidAt: null,
         });
 
         await deliver({ id: `evt_${id}`, type: 'invoice.paid', subscriptionId: 'sub_1', invoiceId: id }).expect(204);

@@ -106,6 +106,7 @@ export type ProviderInvoice = {
   total: number;
   currency: string;
   documentUrl: string | null;
+  paidAt: Date | null;
 };
 
 export type ProviderPaymentFailure = {

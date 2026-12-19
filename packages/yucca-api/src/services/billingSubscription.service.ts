@@ -1,5 +1,6 @@
 import { LoggerRepository } from '@common/server/otel';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { PAID_AT_BACKFILL_LIMIT } from 'src/constants.js';
 import { DatabaseLock } from 'src/enum.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
 import { BillingProviderRepository, InvalidProviderEventError } from 'src/repositories/billingProvider.repository.js';
@@ -194,6 +195,7 @@ export class BillingSubscriptionService {
         total: invoice.total,
         currency: invoice.currency,
         documentUrl: invoice.documentUrl,
+        paidAt: invoice.paidAt,
         syncedAt: new Date(),
       });
 
@@ -202,6 +204,31 @@ export class BillingSubscriptionService {
       }
 
       return subscription;
+    });
+  }
+
+  async backfillPaidAt(limit = PAID_AT_BACKFILL_LIMIT) {
+    const statements = await this.subscriptions.getPaidStatementsMissingPaidAt(this.provider.name, limit);
+
+    for (const { providerInvoiceId } of statements) {
+      try {
+        await this.backfillStatementPaidAt(providerInvoiceId);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.warn(`Could not backfill the payment time of statement ${providerInvoiceId}: ${message}`);
+      } finally {
+        await this.subscriptions.markPaidAtChecked(this.provider.name, providerInvoiceId);
+      }
+    }
+  }
+
+  private backfillStatementPaidAt(providerInvoiceId: string) {
+    return this.database.withLock(DatabaseLock.BillingStatementSync, providerInvoiceId, async () => {
+      const { paidAt } = await this.provider.getInvoice(providerInvoiceId);
+
+      if (paidAt) {
+        await this.subscriptions.setStatementPaidAt(this.provider.name, providerInvoiceId, paidAt);
+      }
     });
   }
 

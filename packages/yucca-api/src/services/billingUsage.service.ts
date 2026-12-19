@@ -39,6 +39,7 @@ export class BillingUsageService {
   async runJobs(now: Date) {
     await this.inactivatePaymentFailed(now);
     await this.reconcile(now);
+    await this.billingSubscriptions.backfillPaidAt();
     await this.recordUsage(now);
     await this.reportUsage(now);
   }

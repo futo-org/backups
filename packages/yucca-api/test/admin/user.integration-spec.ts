@@ -433,6 +433,7 @@ describe('UserController (e2e)', () => {
         total: 1,
         currency: 'usd',
         documentUrl: null,
+        paidAt: null,
       });
 
       await staffPost(`${user.id}/billing/statements/in_1/resend`, { reason: 'Lost the email' }).expect(204);

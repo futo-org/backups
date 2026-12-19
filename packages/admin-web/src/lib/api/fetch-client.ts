@@ -32,6 +32,199 @@ export type CliTokenResponseDto = {
     expiresAt: string;
     sub: string;
 };
+export type BillingSubscriptionCountsDto = {
+    /** Open subscriptions whose first payment has not completed */
+    "new": number;
+    active: number;
+    /** Active subscriptions in their grace period after a failed payment */
+    pastDue: number;
+    inactive: number;
+    /** Inactive because a payment failed */
+    paused: number;
+    /** Open subscriptions scheduled to cancel */
+    cancelling: number;
+    endedRecently: number;
+};
+export type BillingCurrencyTotalsDto = {
+    currency: string;
+    /** Usage so far in open periods, minimums applied, in minor units */
+    currentPeriodEstimate: number;
+    outstanding: number;
+    outstandingCount: number;
+    paidRecently: number;
+};
+export type BillingOutstandingStatementDto = {
+    /** Null once the user is deleted */
+    userId: string | null;
+    email: string | null;
+    providerInvoiceId: string;
+    status: string;
+    periodStart: string;
+    periodEnd: string;
+    amount: number;
+    currency: string;
+    documentUrl: string | null;
+    paymentFailedAt: string | null;
+};
+export type BillingPaymentFailureDto = {
+    /** Null once the user is deleted */
+    userId: string | null;
+    email: string | null;
+    subscriptionId: string;
+    status: "new" | "active" | "inactive";
+    inactiveReason: ("payment_failed" | "cancelled" | null) | null;
+    currency: string;
+    paymentFailedAt: string | null;
+    /** When backups pause unless the payment succeeds */
+    pausesAt: string | null;
+    inactiveSince: string | null;
+};
+export type BillingUnreportedUsageDto = {
+    /** Null once the user is deleted */
+    userId: string | null;
+    email: string | null;
+    subscriptionId: string;
+    status: "new" | "active" | "inactive";
+    inactiveReason: ("payment_failed" | "cancelled" | null) | null;
+    currency: string;
+    days: number;
+    oldestDay: string;
+    reportAttempts: number;
+    lastReportError: string | null;
+};
+export type BillingMeteringDto = {
+    staleAfterDays: number;
+    unreportedDays: number;
+    staleDays: number;
+    failingDays: number;
+    oldestUnreportedDay: string | null;
+    subscriptions: {
+        /** Matching rows, of which at most the first page is listed */
+        total: number;
+        items: BillingUnreportedUsageDto[];
+    };
+};
+export type BillingCarriedOverDto = {
+    /** Null once the user is deleted */
+    userId: string | null;
+    email: string | null;
+    subscriptionId: string;
+    status: "new" | "active" | "inactive";
+    inactiveReason: ("payment_failed" | "cancelled" | null) | null;
+    currency: string;
+    /** Periods the balance has been carried */
+    periods: number;
+    megabyteMonths: number;
+    amount: number;
+    currentPeriodEnd: string;
+};
+export type BillingPeriodDto = {
+    /** Null once the user is deleted */
+    userId: string | null;
+    email: string | null;
+    subscriptionId: string;
+    status: "new" | "active" | "inactive";
+    inactiveReason: ("payment_failed" | "cancelled" | null) | null;
+    currency: string;
+    currentPeriodEnd: string;
+    cancelAt: string | null;
+    endedAt: string | null;
+};
+export type BillingRetentionDto = {
+    /** Null once the user is deleted */
+    userId: string | null;
+    email: string | null;
+    subscriptionId: string;
+    status: "new" | "active" | "inactive";
+    inactiveReason: ("payment_failed" | "cancelled" | null) | null;
+    currency: string;
+    stoppedAt: string;
+    keptUntil: string;
+    deletedBy: string;
+    lastNotice: {
+        kind: "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
+        createdAt: string;
+    } | null;
+};
+export type BillingNoticeDto = {
+    /** Null once the user is deleted */
+    userId: string | null;
+    email: string | null;
+    id: string;
+    kind: "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
+    createdAt: string;
+};
+export type BillingOverviewDto = {
+    generatedAt: string;
+    /** Window of the "recently" figures */
+    recentDays: number;
+    subscriptions: BillingSubscriptionCountsDto;
+    customers: number;
+    /** Users whose storage is free now */
+    entitledUsers: number;
+    currencies: BillingCurrencyTotalsDto[];
+    outstanding: {
+        /** Matching rows, of which at most the first page is listed */
+        total: number;
+        items: BillingOutstandingStatementDto[];
+    };
+    paymentFailures: {
+        /** Matching rows, of which at most the first page is listed */
+        total: number;
+        items: BillingPaymentFailureDto[];
+    };
+    metering: BillingMeteringDto;
+    carriedOver: {
+        /** Matching rows, of which at most the first page is listed */
+        total: number;
+        items: BillingCarriedOverDto[];
+    };
+    renewals: {
+        /** Matching rows, of which at most the first page is listed */
+        total: number;
+        items: BillingPeriodDto[];
+    };
+    cancellations: {
+        /** Matching rows, of which at most the first page is listed */
+        total: number;
+        items: BillingPeriodDto[];
+    };
+    retention: {
+        /** Matching rows, of which at most the first page is listed */
+        total: number;
+        items: BillingRetentionDto[];
+    };
+    notices: {
+        counts: {
+            kind: "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
+            count: number;
+        }[];
+        recent: {
+            /** Matching rows, of which at most the first page is listed */
+            total: number;
+            items: BillingNoticeDto[];
+        };
+    };
+};
+export type BillingPaymentFailureDetailDto = {
+    subscriptionId: string;
+    amountDue: number;
+    currency: string;
+    reason: string | null;
+    card: {
+        brand: string;
+        last4: string;
+    } | null;
+    needsAuthentication: boolean;
+    paymentUrl: string | null;
+};
+export type BillingPaymentFailureDetailsDto = {
+    /** False when the provider is not configured, so nothing was looked up */
+    enabled: boolean;
+    /** Subscriptions whose details the provider failed to return */
+    unavailable: number;
+    items: BillingPaymentFailureDetailDto[];
+};
 export type BillingEntitlementDto = {
     id: string;
     userId: string | null;
@@ -839,6 +1032,22 @@ export function cliToken(cliTokenRequestDto: CliTokenRequestDto, opts?: Oazapfts
 }
 export function oidcCallback(opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchText("/api/auth/oidc/callback", {
+        ...opts
+    }));
+}
+export function getBillingOverview(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingOverviewDto;
+    }>("/api/billing/overview", {
+        ...opts
+    }));
+}
+export function getBillingPaymentFailureDetails(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BillingPaymentFailureDetailsDto;
+    }>("/api/billing/payment-failures", {
         ...opts
     }));
 }
