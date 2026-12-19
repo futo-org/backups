@@ -56,6 +56,14 @@ describe('billing settings', () => {
     expect(parse({}).data).toMatchObject({ BILLING_MINIMUM_MEGABYTE_MONTHS: 125_952, BILLING_MINIMUM_CHARGE: 4200 });
   });
 
+  it('carries a balance below the minimum charge for at most two periods by default', () => {
+    expect(parse({}).data?.BILLING_MAX_CARRIED_PERIODS).toBe(2);
+  });
+
+  it('reads the most periods a balance is carried from the environment', () => {
+    expect(parse({ BILLING_MAX_CARRIED_PERIODS: '5' }).data?.BILLING_MAX_CARRIED_PERIODS).toBe(5);
+  });
+
   it('charges the minimum usage at the price unless told what it costs', () => {
     expect(parse({}).data?.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE).toBeNull();
     expect(

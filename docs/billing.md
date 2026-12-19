@@ -28,6 +28,10 @@ FUTO Outline. This file covers the API settings it needs.
   whose cost at the price is the bill: with `500000`, `300` and $6.50 per TB-month, 1 TB of usage
   reports 0.961538 TB-months.
 - `BILLING_MINIMUM_CHARGE`: the amount owed, in cents, below which charging waits. `4200` by default.
+- `BILLING_MAX_CARRIED_PERIODS`: the most billing periods a balance below `BILLING_MINIMUM_CHARGE`
+  is carried forward; the next period charges it whatever its amount. `2` by default, so a balance
+  is charged in the third period it has accrued in. Periods without usage still count once a
+  balance is carried.
 
 Stripe account settings are in
 [Appendix: Stripe account configuration](https://outline.immich.cloud/doc/appendix-stripe-account-configuration-eybwt7r3ed)

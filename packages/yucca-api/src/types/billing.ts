@@ -45,5 +45,6 @@ export type StatementPeriod = {
 export type CarriedOver = {
   megabyteMonths: number;
   chargedMegabyteMonths: number;
+  periods: number;
   unitAmountDecimal?: string;
 };

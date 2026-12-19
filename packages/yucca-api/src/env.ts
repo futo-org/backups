@@ -91,6 +91,7 @@ const schema = z.object({
     .or(z.coerce.number().int().min(0))
     .default(null),
   BILLING_MINIMUM_CHARGE: z.coerce.number().int().min(0).default(4200),
+  BILLING_MAX_CARRIED_PERIODS: z.coerce.number().int().min(0).default(2),
 });
 
 export const envSchema = schema.superRefine((value, context) => {

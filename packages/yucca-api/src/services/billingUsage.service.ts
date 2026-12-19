@@ -11,7 +11,7 @@ import { BillingInactiveReason, BillingStatus } from 'src/schema/enum.js';
 import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
 import { RepositoryReading, UnreportedUsage } from 'src/types/billing.js';
-import { isEndingPeriod } from 'src/utils/billing.js';
+import { isChargeDue, isEndingPeriod } from 'src/utils/billing.js';
 import { entitlementDuring, EntitlementGrant } from 'src/utils/entitlement.js';
 import {
   addUtcDays,
@@ -229,7 +229,7 @@ export class BillingUsageService {
             record.unitAmountDecimal,
           ) + carriedOver.chargedMegabyteMonths;
         const ending = isEndingPeriod(periodStart, record);
-        const due = amountForMegabyteMonths(total, record.unitAmountDecimal) >= env.BILLING_MINIMUM_CHARGE;
+        const due = isChargeDue(amountForMegabyteMonths(total, record.unitAmountDecimal), carriedOver.periods);
 
         await this.provider.reportUsage({
           providerCustomerId: record.providerCustomerId,
