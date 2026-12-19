@@ -5,6 +5,13 @@ import { BillingMetricsService } from './billingMetrics.service.js';
 
 const TB = MB * MB_PER_TB;
 
+const open = (id: string, currency: string) => ({
+  id,
+  currency,
+  currentPeriodStart: new Date(0),
+  currentPeriodEnd: new Date(1),
+});
+
 describe(BillingMetricsService.name, () => {
   const logger = { error: jest.fn() };
   const subscriptions = {
@@ -17,6 +24,19 @@ describe(BillingMetricsService.name, () => {
     isEnabled: jest.fn(() => true),
     getCurrentPrice: jest.fn<(priceId?: string) => Promise<unknown>>(),
   };
+  const metrics = {
+    countOpenSubscriptionsByState: jest.fn<() => Promise<unknown>>(),
+    countEndedSubscriptions: jest.fn<(since: Date) => Promise<unknown>>(),
+    countUpcoming: jest.fn<() => Promise<unknown>>(),
+    countCustomers: jest.fn<() => Promise<number>>(),
+    countEntitledUsers: jest.fn<() => Promise<number>>(),
+    sumOutstandingStatements: jest.fn<() => Promise<unknown>>(),
+    sumStatementsEndedBetween: jest.fn<() => Promise<unknown>>(),
+    getUsageReportingHealth: jest.fn<() => Promise<unknown>>(),
+    countNoticesByKind: jest.fn<(since: Date) => Promise<unknown>>(),
+    getOpenSubscriptions: jest.fn<() => Promise<unknown>>(),
+  };
+  const billing = { estimate: jest.fn<(id: string) => Promise<unknown>>() };
   const gauges: Record<string, { record: jest.Mock }> = {};
   const metricService = {
     getGauge: jest.fn((name: string) => (gauges[name] = { record: jest.fn() })),
@@ -28,6 +48,8 @@ describe(BillingMetricsService.name, () => {
       subscriptions as never,
       entitlements as never,
       provider as never,
+      metrics as never,
+      billing as never,
       metricService as never,
     );
 
@@ -44,6 +66,16 @@ describe(BillingMetricsService.name, () => {
     subscriptions.countOpenByStatus.mockResolvedValue([]);
     subscriptions.getActiveSubscriberUsage.mockResolvedValue([]);
     entitlements.getGrants.mockResolvedValue(new Map());
+    metrics.countOpenSubscriptionsByState.mockResolvedValue([]);
+    metrics.countEndedSubscriptions.mockResolvedValue([]);
+    metrics.countUpcoming.mockResolvedValue({ renewals: 0, cancellations: 0 });
+    metrics.countCustomers.mockResolvedValue(0);
+    metrics.countEntitledUsers.mockResolvedValue(0);
+    metrics.sumOutstandingStatements.mockResolvedValue([]);
+    metrics.sumStatementsEndedBetween.mockResolvedValue([]);
+    metrics.getUsageReportingHealth.mockResolvedValue({ unreported: 0, failing: 0, oldestCreatedAt: null });
+    metrics.countNoticesByKind.mockResolvedValue([]);
+    metrics.getOpenSubscriptions.mockResolvedValue([]);
   });
 
   describe('billing_subscriptions', () => {
@@ -149,6 +181,178 @@ describe(BillingMetricsService.name, () => {
 
       expect(gauges['billing_expected_monthly_revenue'].record).not.toHaveBeenCalled();
       expect(gauges['billing_subscriptions'].record).toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalled();
+    });
+  });
+
+  describe('billing_subscription_states', () => {
+    it('splits open subscriptions into exclusive states, zero-filling the missing ones', async () => {
+      metrics.countOpenSubscriptionsByState.mockResolvedValue([
+        { status: 'active', inactiveReason: null, pastDue: false, cancelling: false, count: 5 },
+        { status: 'active', inactiveReason: null, pastDue: true, cancelling: false, count: 2 },
+        { status: 'active', inactiveReason: null, pastDue: true, cancelling: true, count: 1 },
+        { status: 'active', inactiveReason: null, pastDue: false, cancelling: true, count: 3 },
+        { status: 'inactive', inactiveReason: 'payment_failed', pastDue: true, cancelling: false, count: 4 },
+        { status: 'new', inactiveReason: null, pastDue: false, cancelling: false, count: 6 },
+      ]);
+
+      await service().sync();
+
+      const gauge = gauges['billing_subscription_states'];
+      expect(gauge.record).toHaveBeenCalledTimes(6);
+      expect(gauge.record).toHaveBeenCalledWith(5, { state: 'active' });
+      expect(gauge.record).toHaveBeenCalledWith(3, { state: 'past_due' });
+      expect(gauge.record).toHaveBeenCalledWith(3, { state: 'cancel_scheduled' });
+      expect(gauge.record).toHaveBeenCalledWith(4, { state: 'paused' });
+      expect(gauge.record).toHaveBeenCalledWith(6, { state: 'incomplete' });
+      expect(gauge.record).toHaveBeenCalledWith(0, { state: 'inactive' });
+    });
+
+    it('records ended subscriptions by reason, and the coming week of renewals and cancellations', async () => {
+      metrics.countEndedSubscriptions.mockResolvedValue([
+        { inactiveReason: 'cancelled', count: 2 },
+        { inactiveReason: null, count: 1 },
+      ]);
+      metrics.countUpcoming.mockResolvedValue({ renewals: 7, cancellations: 1 });
+
+      await service().sync();
+
+      const ended = gauges['billing_subscriptions_ended_30d'];
+      expect(ended.record).toHaveBeenCalledWith(2, { reason: 'cancelled' });
+      expect(ended.record).toHaveBeenCalledWith(0, { reason: 'payment_failed' });
+      expect(ended.record).toHaveBeenCalledWith(1, { reason: 'none' });
+      expect(gauges['billing_renewals_next_7d'].record).toHaveBeenCalledWith(7);
+      expect(gauges['billing_cancellations_next_7d'].record).toHaveBeenCalledWith(1);
+    });
+
+    it('records nothing when a count fails, still counting the rest', async () => {
+      metrics.countUpcoming.mockRejectedValue(new Error('db down'));
+
+      await service().sync();
+
+      expect(gauges['billing_subscription_states'].record).not.toHaveBeenCalled();
+      expect(gauges['billing_customers'].record).toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalled();
+    });
+  });
+
+  describe('billing_customers and billing_entitled_users', () => {
+    it('records the counts', async () => {
+      metrics.countCustomers.mockResolvedValue(12);
+      metrics.countEntitledUsers.mockResolvedValue(3);
+
+      await service().sync();
+
+      expect(gauges['billing_customers'].record).toHaveBeenCalledWith(12);
+      expect(gauges['billing_entitled_users'].record).toHaveBeenCalledWith(3);
+    });
+  });
+
+  describe('billing_statements', () => {
+    it('records outstanding and recent statements per currency and status, in major units', async () => {
+      metrics.sumOutstandingStatements.mockResolvedValue([{ currency: 'usd', status: 'open', count: 2, total: 1250 }]);
+      metrics.sumStatementsEndedBetween.mockResolvedValue([
+        { currency: 'usd', status: 'paid', total: 9900 },
+        { currency: 'jpy', status: 'paid', total: 500 },
+      ]);
+
+      await service().sync();
+
+      const count = gauges['billing_statements_outstanding'];
+      expect(count.record).toHaveBeenCalledWith(2, { currency: 'usd', status: 'open' });
+      expect(count.record).toHaveBeenCalledWith(0, { currency: 'usd', status: 'uncollectible' });
+      expect(gauges['billing_statements_outstanding_amount'].record).toHaveBeenCalledWith(12.5, {
+        currency: 'usd',
+        status: 'open',
+      });
+      const recent = gauges['billing_statements_amount_30d'];
+      expect(recent.record).toHaveBeenCalledWith(99, { currency: 'usd', status: 'paid' });
+      expect(recent.record).toHaveBeenCalledWith(500, { currency: 'jpy', status: 'paid' });
+    });
+
+    it('zeroes a series that disappeared since the previous sync', async () => {
+      const metricsService = service();
+      metrics.sumOutstandingStatements.mockResolvedValueOnce([
+        { currency: 'eur', status: 'uncollectible', count: 1, total: 700 },
+      ]);
+      await metricsService.sync();
+      gauges['billing_statements_outstanding_amount'].record.mockClear();
+
+      await metricsService.sync();
+
+      const gauge = gauges['billing_statements_outstanding_amount'];
+      expect(gauge.record).toHaveBeenCalledTimes(2);
+      expect(gauge.record).toHaveBeenCalledWith(0, { currency: 'eur', status: 'open' });
+      expect(gauge.record).toHaveBeenCalledWith(0, { currency: 'eur', status: 'uncollectible' });
+    });
+  });
+
+  describe('billing_usage', () => {
+    it('records unreported usage, failures and the age of the oldest record', async () => {
+      metrics.getUsageReportingHealth.mockResolvedValue({
+        unreported: 3,
+        failing: 1,
+        oldestCreatedAt: new Date(Date.now() - 7_200_000),
+      });
+
+      await service().sync();
+
+      expect(gauges['billing_usage_unreported_days'].record).toHaveBeenCalledWith(3);
+      expect(gauges['billing_usage_report_failures'].record).toHaveBeenCalledWith(1);
+      const [[age]] = gauges['billing_usage_unreported_oldest_age_seconds'].record.mock.calls as [number][];
+      expect(age).toBeGreaterThanOrEqual(7200);
+      expect(age).toBeLessThan(7300);
+    });
+
+    it('records a zero age when everything is reported', async () => {
+      await service().sync();
+
+      expect(gauges['billing_usage_unreported_oldest_age_seconds'].record).toHaveBeenCalledWith(0);
+    });
+  });
+
+  describe('billing_notices_recorded', () => {
+    it('records every kind over 24 hours and 30 days', async () => {
+      metrics.countNoticesByKind.mockImplementation((since) =>
+        Promise.resolve([{ kind: 'payment_failed', count: Date.now() - since.getTime() > 172_800_000 ? 9 : 1 }]),
+      );
+
+      await service().sync();
+
+      expect(gauges['billing_notices_recorded_24h'].record).toHaveBeenCalledWith(1, { kind: 'payment_failed' });
+      expect(gauges['billing_notices_recorded_24h'].record).toHaveBeenCalledWith(0, { kind: 'reminder' });
+      expect(gauges['billing_notices_recorded_30d'].record).toHaveBeenCalledWith(9, { kind: 'payment_failed' });
+      expect(gauges['billing_notices_recorded_30d'].record).toHaveBeenCalledTimes(6);
+    });
+  });
+
+  describe('billing_current_period_estimate', () => {
+    it('sums the open periods per currency, with what they carry over', async () => {
+      metrics.getOpenSubscriptions.mockResolvedValue([open('a', 'usd'), open('b', 'usd'), open('c', 'eur')]);
+      billing.estimate.mockImplementation((id) =>
+        Promise.resolve(
+          id === 'a'
+            ? { amount: 1000, carriedOverAmount: 300, carriedOverPeriods: 1 }
+            : { amount: 450, carriedOverAmount: 0, carriedOverPeriods: 0 },
+        ),
+      );
+
+      await service().syncOpenPeriods();
+
+      expect(gauges['billing_current_period_estimate'].record).toHaveBeenCalledWith(14.5, { currency: 'usd' });
+      expect(gauges['billing_current_period_estimate'].record).toHaveBeenCalledWith(4.5, { currency: 'eur' });
+      expect(gauges['billing_carried_over_amount'].record).toHaveBeenCalledWith(3, { currency: 'usd' });
+      expect(gauges['billing_carried_over_subscriptions'].record).toHaveBeenCalledWith(1, { currency: 'usd' });
+      expect(gauges['billing_carried_over_subscriptions'].record).toHaveBeenCalledWith(0, { currency: 'eur' });
+    });
+
+    it('records nothing when an estimate fails', async () => {
+      metrics.getOpenSubscriptions.mockResolvedValue([open('a', 'usd')]);
+      billing.estimate.mockRejectedValue(new Error('db down'));
+
+      await service().syncOpenPeriods();
+
+      expect(gauges['billing_current_period_estimate'].record).not.toHaveBeenCalled();
       expect(logger.error).toHaveBeenCalled();
     });
   });
