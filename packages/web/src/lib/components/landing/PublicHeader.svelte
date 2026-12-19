@@ -1,29 +1,24 @@
 <script lang="ts">
   import FutoBackupsLogo from "$lib/components/FutoBackupsLogo.svelte";
   import { defaults } from "@futo-org/backups-api-client";
-  import { Button, HStack } from "@immich/ui";
   import { t } from "svelte-i18n-lingui";
 </script>
 
 <header
-  class="mx-auto flex w-full max-w-5xl items-center justify-between gap-2 p-4"
+  class="mx-auto flex h-20 w-full max-w-5xl items-center justify-between gap-4 px-6"
 >
   <a href="/" aria-label="FUTO Backups" class="shrink-0"
-    ><FutoBackupsLogo class="h-7 sm:h-10" /></a
+    ><FutoBackupsLogo class="h-7 sm:h-8" /></a
   >
-  <HStack gap={1} class="shrink-0">
-    <Button href="/pricing" variant="ghost" color="secondary"
-      >{$t`Pricing`}</Button
+  <nav class="flex items-center gap-5 text-sm font-medium">
+    <a href="/pricing" class="hover:text-primary">{$t`Pricing`}</a>
+    <a href="https://docs.futo.cloud" class="hidden hover:text-primary sm:block"
+      >{$t`Docs`}</a
     >
-    <Button
-      href="https://docs.futo.cloud"
-      variant="ghost"
-      color="secondary"
-      class="hidden sm:inline-flex">{$t`Docs`}</Button
-    >
-    <Button
+    <a
       href={defaults.baseUrl + "api/auth/oidc/login"}
-      class="whitespace-nowrap">{$t`Log in`}</Button
+      class="rounded-full border border-gray-300 px-4 py-2 whitespace-nowrap hover:border-gray-900 dark:border-gray-700 dark:hover:border-gray-300"
+      >{$t`Log in`}</a
     >
-  </HStack>
+  </nav>
 </header>

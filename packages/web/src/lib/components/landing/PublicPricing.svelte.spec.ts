@@ -15,46 +15,29 @@ const daysFromNow = (days: number) =>
   new Date(Date.now() + days * 86_400_000).toISOString();
 
 describe('public pricing', () => {
-  it('shows the price, what is included and when billing starts', async () => {
-    await render(PublicPricing, {
-      pricing: { ...pricing, startsAt: daysFromNow(30) },
-    });
+  it('shows the monthly price, what is included and the extra TB price', async () => {
+    await render(PublicPricing, { pricing });
 
-    await expect
-      .element(page.getByText(/\$3\.00 for 500 GB included/))
-      .toBeVisible();
-    await expect
-      .element(page.getByText(/\$6\.50 per TB after that/))
-      .toBeVisible();
-    await expect.element(page.getByText(/Billing starts on/)).toBeVisible();
+    await expect.element(page.getByText(/\$3\s*a month/)).toBeVisible();
+    await expect.element(page.getByText('Storage included')).toBeVisible();
+    await expect.element(page.getByText(/^500 GB$/).first()).toBeVisible();
+    await expect.element(page.getByText(/\$6\.50$/)).toBeVisible();
   });
 
-  it('drops the billing start once billing has started', async () => {
-    await render(PublicPricing, {
-      pricing: { ...pricing, startsAt: daysFromNow(-30) },
-    });
+  it('estimates 1 TB first and updates when a preset is picked', async () => {
+    await render(PublicPricing, { pricing });
+
+    await expect.element(page.getByText(/\$6\.25\s*a month/)).toBeVisible();
+
+    await page.getByRole('button', { name: /^5 TB$/ }).click();
 
     await expect
-      .element(page.getByText(/\$3\.00 for 500 GB included/))
-      .toBeVisible();
-    await expect
-      .element(page.getByText(/Billing starts on/))
-      .not.toBeInTheDocument();
+      .element(page.getByRole('button', { name: /^5 TB$/ }))
+      .toHaveAttribute('aria-pressed', 'true');
+    await expect.element(page.getByText(/\$32\.25\s*a month/)).toBeVisible();
   });
 
-  it('says pricing is unavailable when the price cannot be read', async () => {
-    await render(PublicPricing, {
-      pricing: { ...pricing, pricePerTerabyteMonth: null, currency: null },
-    });
-
-    await expect
-      .element(
-        page.getByText('Pricing is not available right now', { exact: false }),
-      )
-      .toBeVisible();
-  });
-
-  it('labels the billing start as its UTC calendar date', async () => {
+  it('says when billing starts, as its UTC date', async () => {
     const start = new Date(Date.now() + 30 * 86_400_000);
     start.setUTCHours(0, 0, 0, 0);
     await render(PublicPricing, {
@@ -67,10 +50,31 @@ describe('public pricing', () => {
       .element(
         page.getByText(
           new RegExp(
-            String.raw`Billing starts on \D*${day}\D*${year}\D*\(UTC\)`,
+            String.raw`We start to charge on \D*${day}\D*${year}\D*\(UTC\)`,
           ),
         ),
       )
+      .toBeVisible();
+  });
+
+  it('drops the billing start once billing has started', async () => {
+    await render(PublicPricing, {
+      pricing: { ...pricing, startsAt: daysFromNow(-30) },
+    });
+
+    await expect.element(page.getByText(/\$3\s*a month/)).toBeVisible();
+    await expect
+      .element(page.getByText(/We start to charge/))
+      .not.toBeInTheDocument();
+  });
+
+  it('says prices are unavailable when the price cannot be read', async () => {
+    await render(PublicPricing, {
+      pricing: { ...pricing, pricePerTerabyteMonth: null, currency: null },
+    });
+
+    await expect
+      .element(page.getByText(/We cannot show prices right now/))
       .toBeVisible();
   });
 });
