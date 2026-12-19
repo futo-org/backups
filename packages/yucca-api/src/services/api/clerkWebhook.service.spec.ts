@@ -24,9 +24,13 @@ const userUpdated = (data: Record<string, unknown> = {}) => ({
     ],
     first_name: null,
     last_name: null,
+    updated_at: UPDATED_AT,
     ...data,
   },
 });
+
+const UPDATED_AT = 1_766_000_000_000;
+const version = new Date(UPDATED_AT);
 
 const existing = { id: 'user-id', disabled: false, name: 'Old Name', email: 'old@example.com' };
 
@@ -42,6 +46,7 @@ describe(ClerkWebhookService.name, () => {
   beforeEach(() => {
     mocks = newMocks();
     sut = new ClerkWebhookService(mocks.user as never, mocks.logger as never);
+    mocks.user.applyClerkProfile.mockResolvedValue({ id: 'user-id' });
     apiEnv.CLERK_WEBHOOK_SECRET = SECRET;
   });
 
@@ -71,7 +76,7 @@ describe(ClerkWebhookService.name, () => {
     await deliver(userUpdated());
 
     expect(mocks.user.getBySub).toHaveBeenCalledWith('user_clerk');
-    expect(mocks.user.update).toHaveBeenCalledWith('user-id', { email: 'new@example.com' });
+    expect(mocks.user.applyClerkProfile).toHaveBeenCalledWith('user-id', { email: 'new@example.com' }, version);
     expect(mocks.logger.info).toHaveBeenCalledWith(
       { userId: 'user-id', fields: ['email'] },
       'Synced user profile from Clerk',
@@ -80,7 +85,7 @@ describe(ClerkWebhookService.name, () => {
 
   it('skips an email that already belongs to another user', async () => {
     mocks.user.getBySub.mockResolvedValue(existing);
-    mocks.user.update.mockRejectedValue(Object.assign(new Error('duplicate key'), { code: '23505' }));
+    mocks.user.applyClerkProfile.mockRejectedValue(Object.assign(new Error('duplicate key'), { code: '23505' }));
 
     await expect(deliver(userUpdated())).resolves.toBeUndefined();
     expect(mocks.logger.warn).toHaveBeenCalledWith(
@@ -91,12 +96,12 @@ describe(ClerkWebhookService.name, () => {
 
   it('rethrows other update failures', async () => {
     mocks.user.getBySub.mockResolvedValue(existing);
-    mocks.user.update.mockRejectedValue(new Error('boom'));
+    mocks.user.applyClerkProfile.mockRejectedValue(new Error('boom'));
 
     await expect(deliver(userUpdated())).rejects.toThrow('boom');
   });
 
-  it('ignores a change to a non-primary address', async () => {
+  it('does not report a change to a non-primary address', async () => {
     mocks.user.getBySub.mockResolvedValue(existing);
 
     await deliver(
@@ -109,7 +114,7 @@ describe(ClerkWebhookService.name, () => {
       }),
     );
 
-    expect(mocks.user.update).not.toHaveBeenCalled();
+    expect(mocks.user.applyClerkProfile).toHaveBeenCalledWith('user-id', { email: 'old@example.com' }, version);
     expect(mocks.logger.info).not.toHaveBeenCalled();
   });
 
@@ -117,7 +122,7 @@ describe(ClerkWebhookService.name, () => {
     await deliver(userUpdated({ primary_email_address_id: null }));
 
     expect(mocks.user.getBySub).not.toHaveBeenCalled();
-    expect(mocks.user.update).not.toHaveBeenCalled();
+    expect(mocks.user.applyClerkProfile).not.toHaveBeenCalled();
   });
 
   it('updates the name from first and last name when present', async () => {
@@ -125,7 +130,11 @@ describe(ClerkWebhookService.name, () => {
 
     await deliver(userUpdated({ first_name: ' Ada ', last_name: 'Lovelace' }));
 
-    expect(mocks.user.update).toHaveBeenCalledWith('user-id', { email: 'new@example.com', name: 'Ada Lovelace' });
+    expect(mocks.user.applyClerkProfile).toHaveBeenCalledWith(
+      'user-id',
+      { email: 'new@example.com', name: 'Ada Lovelace' },
+      version,
+    );
   });
 
   it('leaves the name alone when Clerk has none', async () => {
@@ -133,7 +142,25 @@ describe(ClerkWebhookService.name, () => {
 
     await deliver(userUpdated({ first_name: '  ', last_name: null }));
 
-    expect(mocks.user.update).not.toHaveBeenCalled();
+    expect(mocks.user.applyClerkProfile).toHaveBeenCalledWith('user-id', { email: 'new@example.com' }, version);
+    expect(mocks.logger.info).not.toHaveBeenCalled();
+  });
+
+  it('ignores a snapshot without updated_at', async () => {
+    mocks.user.getBySub.mockResolvedValue(existing);
+
+    await deliver(userUpdated({ updated_at: undefined }));
+
+    expect(mocks.user.applyClerkProfile).not.toHaveBeenCalled();
+  });
+
+  it('ignores a snapshot no newer than the last one applied', async () => {
+    mocks.user.getBySub.mockResolvedValue(existing);
+    mocks.user.applyClerkProfile.mockResolvedValue(undefined);
+
+    await expect(deliver(userUpdated())).resolves.toBeUndefined();
+    expect(mocks.logger.debug).toHaveBeenCalledWith({ userId: 'user-id' }, 'Stale Clerk profile ignored');
+    expect(mocks.logger.info).not.toHaveBeenCalled();
   });
 
   it('does nothing for an unknown user', async () => {
@@ -143,7 +170,7 @@ describe(ClerkWebhookService.name, () => {
 
     expect(mocks.user.getBySub).toHaveBeenCalledWith('user_clerk');
     expect(mocks.user.getBySub).toHaveBeenCalledWith('zitadel-sub');
-    expect(mocks.user.update).not.toHaveBeenCalled();
+    expect(mocks.user.applyClerkProfile).not.toHaveBeenCalled();
   });
 
   it('falls back to the external id for users whose sub was not remapped', async () => {
@@ -151,7 +178,7 @@ describe(ClerkWebhookService.name, () => {
 
     await deliver(userUpdated({ external_id: 'zitadel-sub' }));
 
-    expect(mocks.user.update).toHaveBeenCalledWith('user-id', { email: 'new@example.com' });
+    expect(mocks.user.applyClerkProfile).toHaveBeenCalledWith('user-id', { email: 'new@example.com' }, version);
   });
 
   it('ignores other event types', async () => {
@@ -159,6 +186,6 @@ describe(ClerkWebhookService.name, () => {
     await deliver({ type: 'session.created', data: { id: 'sess_1' } });
 
     expect(mocks.user.getBySub).not.toHaveBeenCalled();
-    expect(mocks.user.update).not.toHaveBeenCalled();
+    expect(mocks.user.applyClerkProfile).not.toHaveBeenCalled();
   });
 });

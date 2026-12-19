@@ -40,7 +40,7 @@ export class ClerkWebhookService {
 
   private async syncUser(clerkUser: ClerkUser) {
     const email = primaryEmail(clerkUser);
-    if (!email) {
+    if (!email || clerkUser.updated_at === undefined) {
       return;
     }
 
@@ -50,16 +50,14 @@ export class ClerkWebhookService {
     }
 
     const name = fullName(clerkUser);
-    const changes = {
-      ...(email === user.email ? {} : { email }),
-      ...(name && name !== user.name ? { name } : {}),
-    };
-    if (Object.keys(changes).length === 0) {
-      return;
-    }
+    const profile = { email, ...(name ? { name } : {}) };
+    const fields = Object.entries(profile)
+      .filter(([field, value]) => user[field as keyof typeof profile] !== value)
+      .map(([field]) => field);
 
+    let applied;
     try {
-      await this.user.update(user.id, changes);
+      applied = await this.user.applyClerkProfile(user.id, profile, new Date(clerkUser.updated_at));
     } catch (error) {
       if (!isUniqueViolation(error)) {
         throw error;
@@ -67,7 +65,13 @@ export class ClerkWebhookService {
       this.logger.warn({ userId: user.id }, 'Clerk email already belongs to another user; not synced');
       return;
     }
-    this.logger.info({ userId: user.id, fields: Object.keys(changes) }, 'Synced user profile from Clerk');
+    if (!applied) {
+      this.logger.debug({ userId: user.id }, 'Stale Clerk profile ignored');
+      return;
+    }
+    if (fields.length > 0) {
+      this.logger.info({ userId: user.id, fields }, 'Synced user profile from Clerk');
+    }
   }
 
   private async findUser({ id, external_id }: ClerkUser) {

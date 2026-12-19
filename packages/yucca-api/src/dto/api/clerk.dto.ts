@@ -10,6 +10,7 @@ const ClerkWebhookEventSchema = z.object({
       email_addresses: z.array(z.object({ id: z.string(), email_address: z.string() }).loose()).optional(),
       first_name: z.string().nullish(),
       last_name: z.string().nullish(),
+      updated_at: z.number().optional(),
     })
     .loose()
     .optional(),

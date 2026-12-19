@@ -221,6 +221,16 @@ export class UserRepository {
       .executeTakeFirst();
   }
 
+  applyClerkProfile(id: string, profile: Pick<Updateable<UserTable>, 'email' | 'name'>, clerkUpdatedAt: Date) {
+    return this.db
+      .updateTable('users')
+      .set({ ...profile, clerkUpdatedAt })
+      .where('id', '=', sql<string>`${id}::uuid`)
+      .where((eb) => eb.or([eb('clerkUpdatedAt', 'is', null), eb('clerkUpdatedAt', '<', clerkUpdatedAt)]))
+      .returning('id')
+      .executeTakeFirst();
+  }
+
   delete(id: string) {
     return this.db.transaction().execute(async (transaction) => {
       await transaction.deleteFrom('users').where('id', '=', id).execute();

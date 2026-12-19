@@ -30,6 +30,7 @@ const userUpdated = (data: Record<string, unknown> = {}) => ({
     ],
     first_name: 'Ada',
     last_name: 'Lovelace',
+    updated_at: 1_766_000_000_000,
     ...data,
   },
 });
@@ -97,6 +98,39 @@ describe('Clerk webhook (e2e)', () => {
 
     await post(userUpdated({ id: 'user_unknown' })).expect(204);
     await post({ ...userUpdated(), type: 'user.created' }).expect(204);
+
+    expect(await profile('user_clerk')).toEqual({ name: 'Old Name', email: 'old@example.com' });
+  });
+
+  it('keeps the newer profile when an older snapshot arrives late', async () => {
+    await testUtils.createUser('Old Name', 'old@example.com', 'user_clerk');
+
+    await post(userUpdated({ updated_at: 1_766_000_002_000 })).expect(204);
+    await post(
+      userUpdated({
+        primary_email_address_id: 'idn_old',
+        first_name: 'Old',
+        last_name: 'Name',
+        updated_at: 1_766_000_001_000,
+      }),
+    ).expect(204);
+
+    expect(await profile('user_clerk')).toEqual({ name: 'Ada Lovelace', email: 'new@example.com' });
+  });
+
+  it('ignores a snapshot with the version already applied', async () => {
+    await testUtils.createUser('Old Name', 'old@example.com', 'user_clerk');
+
+    await post(userUpdated()).expect(204);
+    await post(userUpdated({ primary_email_address_id: 'idn_old', first_name: 'Old', last_name: 'Name' })).expect(204);
+
+    expect(await profile('user_clerk')).toEqual({ name: 'Ada Lovelace', email: 'new@example.com' });
+  });
+
+  it('ignores a snapshot without updated_at', async () => {
+    await testUtils.createUser('Old Name', 'old@example.com', 'user_clerk');
+
+    await post(userUpdated({ updated_at: undefined })).expect(204);
 
     expect(await profile('user_clerk')).toEqual({ name: 'Old Name', email: 'old@example.com' });
   });
