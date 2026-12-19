@@ -992,7 +992,7 @@ describe('Billing entitlements (e2e)', () => {
       expect(created.emailStatus).toBe('queued');
       expect(email.send).toHaveBeenCalledTimes(1);
       const [message, options] = email.send.mock.calls[0];
-      expect(options).toEqual({ idempotencyKey: `storage-grant/${created.id}` });
+      expect(options).toMatchObject({ idempotencyKey: `storage-grant/${created.id}`, signal: expect.any(AbortSignal) });
       expect(message).toMatchObject({
         to: 'owner@example.com',
         tag: 'billing-storage-granted',
@@ -1020,7 +1020,8 @@ describe('Billing entitlements (e2e)', () => {
       const [message] = email.send.mock.calls[0];
       expect(message.subject).toBe('Thank you for supporting FUTO Backups');
       expect(message.textBody.replaceAll(/\s+/g, ' ')).toContain('Thank you for helping make FUTO Backups better.');
-      expect(message.htmlBody).toContain('entire billing period');
+      expect(message.htmlBody).toContain('in effect for the entire billing period');
+      expect(message.htmlBody).toContain('Earlier charges still apply.');
       expect(message.htmlBody).toContain(endsAt.toISOString().slice(11, 16) + ' UTC');
       expect(message.htmlBody).not.toContain(fields.reason);
     });
@@ -1077,6 +1078,24 @@ describe('Billing entitlements (e2e)', () => {
       const { emailStatus } = await grant(grantPath(), { ...fields, emailTemplate: 'generic' });
       expect(emailStatus).toBe('skipped');
       expect(email.send).not.toHaveBeenCalled();
+    });
+
+    it('returns the saved grant when notification processing stalls', async () => {
+      const controller = new AbortController();
+      const timeout = jest.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(controller.signal);
+      email.send.mockImplementationOnce(() => {
+        controller.abort();
+        return new Promise(() => {});
+      });
+
+      try {
+        const { id, emailStatus } = await grant(grantPath(), { ...fields, emailTemplate: 'generic' });
+        expect(emailStatus).toBe('failed');
+        expect(email.send).toHaveBeenCalledTimes(1);
+        expect(await db.selectFrom('billingEntitlements').select('id').execute()).toEqual([{ id }]);
+      } finally {
+        timeout.mockRestore();
+      }
     });
 
     it('keeps the grant if delivery fails and reports that separately', async () => {

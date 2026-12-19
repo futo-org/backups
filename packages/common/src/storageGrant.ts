@@ -25,7 +25,7 @@ const describeStorage = ({ freeGigabytes, requiresSubscription, keepMinimum }: S
   return {
     allowance: amount ? `${amount} of free storage` : 'Unlimited free storage',
     terms: requiresSubscription
-      ? 'An active subscription is required. If you stay within this allowance for the entire billing period, you pay nothing for storage.'
+      ? 'An active subscription is required. You pay nothing for storage if this allowance is in effect for the entire billing period and you stay within it. Earlier charges still apply.'
       : 'You can back up and restore within this allowance without a subscription or payment card.',
   };
 };

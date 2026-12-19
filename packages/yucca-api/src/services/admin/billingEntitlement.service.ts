@@ -3,6 +3,7 @@ import { storageGrantMessage, StorageGrantTemplate } from '@common/server';
 import { EmailRepository } from '@common/server/email';
 import { LoggerRepository } from '@common/server/otel';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { once } from 'node:events';
 import {
   BillingDomainEntitlementCreateDto,
   BillingEntitlementDto,
@@ -70,7 +71,20 @@ export class BillingEntitlementService {
     });
     this.logger.info(`Entitlement ${entitlement.id} granted to user ${userId} by ${auth.sub}`);
 
-    const emailStatus = emailTemplate ? await this.notifyUser(user, entitlement, emailTemplate) : undefined;
+    let emailStatus: UserBillingEntitlementCreatedDto['emailStatus'];
+    if (emailTemplate) {
+      const signal = AbortSignal.timeout(5000);
+      try {
+        const deadline = once(signal, 'abort').then(() => {
+          throw signal.reason;
+        });
+        emailStatus = await Promise.race([this.notifyUser(user, entitlement, emailTemplate, signal), deadline]);
+      } catch (error) {
+        this.logger.error(error, `Failed to send storage grant email for entitlement ${entitlement.id}`);
+        emailStatus = 'failed';
+      }
+    }
+
     return { ...entitlement, email: user.email, emailStatus };
   }
 
@@ -78,30 +92,27 @@ export class BillingEntitlementService {
     user: { id: string; email: string; disabled: boolean },
     entitlement: EntitlementGrant & { id: string },
     template: StorageGrantTemplate,
-  ): Promise<UserBillingEntitlementCreatedDto['emailStatus']> {
-    try {
-      if (user.disabled || !this.email.isEnabled()) {
-        return 'skipped';
-      }
-      const reasons = await this.suppressions.reasons(user.email);
-      if (reasons.includes('bounced') || reasons.includes('complained')) {
-        return 'skipped';
-      }
-
-      const familyMember = (await this.billing.getPayerId(user.id)) !== user.id;
-      const rendered = await renderStorageGrantEmail({
-        ...storageGrantMessage(template, entitlement, familyMember),
-        billingUrl: env.BILLING_RETURN_URL || new URL('/dashboard/billing', env.WEB_BASE_URL).href,
-      });
-      await this.email.send(
-        { to: user.email, tag: 'billing-storage-granted', ...rendered },
-        { idempotencyKey: `storage-grant/${entitlement.id}` },
-      );
-      return 'queued';
-    } catch (error) {
-      this.logger.error(error, `Failed to send storage grant email for entitlement ${entitlement.id}`);
-      return 'failed';
+    signal: AbortSignal,
+  ): Promise<'queued' | 'skipped'> {
+    if (user.disabled || !this.email.isEnabled()) {
+      return 'skipped';
     }
+    const reasons = await this.suppressions.reasons(user.email);
+    if (reasons.includes('bounced') || reasons.includes('complained')) {
+      return 'skipped';
+    }
+
+    const familyMember = (await this.billing.getPayerId(user.id)) !== user.id;
+    const rendered = await renderStorageGrantEmail({
+      ...storageGrantMessage(template, entitlement, familyMember),
+      billingUrl: env.BILLING_RETURN_URL || new URL('/dashboard/billing', env.WEB_BASE_URL).href,
+    });
+    signal.throwIfAborted();
+    await this.email.send(
+      { to: user.email, tag: 'billing-storage-granted', ...rendered },
+      { idempotencyKey: `storage-grant/${entitlement.id}`, signal },
+    );
+    return 'queued';
   }
 
   async addDomainEntitlement(

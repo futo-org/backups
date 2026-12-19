@@ -35,12 +35,13 @@ const RATE_LIMITED = 429;
 // Module scope, not instance: every sender in the process shares one Resend budget.
 let nextRequestAt = 0;
 
-const reserveRequestSlot = async () => {
+const reserveRequestSlot = async (signal?: AbortSignal) => {
+  signal?.throwIfAborted();
   const now = Date.now();
   const slot = Math.max(now, nextRequestAt);
   nextRequestAt = slot + emailEnv.RESEND_MIN_REQUEST_INTERVAL_MS;
   if (slot > now) {
-    await sleep(slot - now);
+    await sleep(slot - now, undefined, { signal });
   }
 };
 
@@ -66,13 +67,16 @@ export class EmailRepository {
     return Boolean(emailEnv.RESEND_API_KEY);
   }
 
-  async send(message: EmailMessage, { idempotencyKey }: EmailSendOptions = {}): Promise<void> {
+  async send(
+    message: EmailMessage,
+    { idempotencyKey, signal }: EmailSendOptions & { signal?: AbortSignal } = {},
+  ): Promise<void> {
     if (!emailEnv.RESEND_API_KEY) {
       this.logSkipped([message]);
       return;
     }
 
-    sendResponseSchema.parse(await this.request('/emails', toResendMessage(message), idempotencyKey));
+    sendResponseSchema.parse(await this.request('/emails', toResendMessage(message), idempotencyKey, signal));
   }
 
   async sendBatch(messages: EmailMessage[], { idempotencyKey }: EmailSendOptions = {}): Promise<EmailSendResult[]> {
@@ -118,11 +122,12 @@ export class EmailRepository {
     );
   }
 
-  private async request(path: string, body: unknown, idempotencyKey?: string): Promise<unknown> {
+  private async request(path: string, body: unknown, idempotencyKey?: string, signal?: AbortSignal): Promise<unknown> {
     for (let attempt = 1; ; attempt++) {
-      await reserveRequestSlot();
+      await reserveRequestSlot(signal);
       const response = await fetch(new URL(path, emailEnv.RESEND_API_URL), {
         method: 'POST',
+        signal: signal ?? null,
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
@@ -133,7 +138,7 @@ export class EmailRepository {
       });
       if (response.status === RATE_LIMITED && attempt < MAX_ATTEMPTS) {
         this.logger.warn({ path, attempt }, 'Resend rate limited the request; retrying');
-        await sleep(retryDelayMs(response, attempt));
+        await sleep(retryDelayMs(response, attempt), undefined, { signal });
         continue;
       }
       return await this.parse(path, response);

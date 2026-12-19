@@ -77,7 +77,7 @@ original terms. Domain rules also cover future signups.
 On individual grants, send `emailTemplate` as `generic` or `thank_you` to request a notification.
 The response reports `emailStatus` as `queued` when the provider accepts it, `skipped` when email
 or the account is disabled or the address has bounced or complained, or `failed` when delivery
-could not be confirmed. Omit `emailTemplate` to send nothing and receive no `emailStatus`.
+could not be confirmed within five seconds. Omit `emailTemplate` to send nothing and receive no `emailStatus`.
 
 - Grants never add together. The largest eligible allowance sets the storage discount. A smaller
   grant that waives the base price still waives it within its own limit. If two allowances have
