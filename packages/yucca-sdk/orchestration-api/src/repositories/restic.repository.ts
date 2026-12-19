@@ -18,7 +18,7 @@ import { Injectable } from '@nestjs/common';
 import type { ChildProcess } from 'node:child_process';
 import { RepositorySnapshotRestoreRequestDto } from '../dto/repository.dto.js';
 import { resticUserAgent } from '../utils/clientHeaders.js';
-import { explainMissingRestic, ResticNotFoundError } from '../utils/errors.js';
+import { explainMissingRestic, type Interruption, LeadershipLostError, ResticNotFoundError } from '../utils/errors.js';
 import type { ExcludeScope } from '../utils/exclude.js';
 import { createSampledLogWriter, RetentionPolicy } from '../utils/restic.js';
 import { ConfigRepository, ResticKey, ResticPlacement, toResticPassword } from './config.repository.js';
@@ -35,7 +35,11 @@ type Traceable = {
 
 @Injectable()
 export class ResticRepository {
+  static stopGraceMs = 60_000;
+  static shutdownStopGraceMs = 20_000;
+
   private versionInfo?: ReturnType<typeof version>;
+  private readonly runningBackups = new Set<(reason: Interruption) => void>();
 
   constructor(
     private readonly config: ConfigRepository,
@@ -84,6 +88,7 @@ export class ResticRepository {
     const write = createSampledLogWriter(log);
     const { connections, packSizeMib } = await this.config.getResticOptions(placement);
     const walkConcurrency = await this.walkConcurrency();
+    const gracefulStop = await this.supportsGracefulStop();
     const scopes = excludeScopes.filter(({ paths }) => paths.length > 0);
 
     // restic's default parent match includes the hostname, which in a container changes on every recreate and
@@ -104,9 +109,40 @@ export class ResticRepository {
       .excludeCaches()
       .iexcludeScopedGlob(...(scopes.some(({ patterns }) => patterns.length > 0) ? scopes : []))
       .signal(signal)
+      .gracefulStop(gracefulStop ? ResticRepository.stopGraceMs : false)
+      .on('process', (child) => {
+        if (gracefulStop && child.pid !== undefined) {
+          this.killWhenInterrupted(child);
+        }
+      })
       .on('event', write)
       .run()
       .catch(explainMissingRestic);
+  }
+
+  interruptBackups(reason: Interruption) {
+    for (const interrupt of this.runningBackups) {
+      interrupt(reason);
+    }
+  }
+
+  private killWhenInterrupted(child: ChildProcess) {
+    let kill: NodeJS.Timeout | undefined;
+    const interrupt = (reason: Interruption) => {
+      // The new leader may unlock and prune this repository right away, while restic would still be writing to it.
+      if (reason instanceof LeadershipLostError) {
+        child.kill('SIGKILL');
+        return;
+      }
+
+      kill ??= setTimeout(() => child.kill('SIGKILL'), ResticRepository.shutdownStopGraceMs);
+    };
+
+    this.runningBackups.add(interrupt);
+    child.once('exit', () => {
+      clearTimeout(kill);
+      this.runningBackups.delete(interrupt);
+    });
   }
 
   private async walkConcurrency() {
@@ -126,6 +162,13 @@ export class ResticRepository {
   async supportsScopedExcludes() {
     return await this.version().then(
       (info) => features(info).iexcludeScopedGlob,
+      () => false,
+    );
+  }
+
+  private async supportsGracefulStop() {
+    return await this.version().then(
+      (info) => features(info).gracefulStop,
       () => false,
     );
   }

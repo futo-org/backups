@@ -1,3 +1,4 @@
+import { ResticInterruptedError } from '@futo-org/restic-wrapper';
 import { JobStatus, TaskStatus } from '../enum.js';
 import {
   explainMissingRestic,
@@ -33,6 +34,13 @@ describe('TaskWarningsError', () => {
 
 describe('interruptions', () => {
   it.each([new ShutdownInterruptedError(), new LeadershipLostError()])('maps %s to incomplete', (error) => {
+    expect(getJobStatus(error)).toBe(JobStatus.Incomplete);
+    expect(getTaskStatus(error)).toBe(TaskStatus.Incomplete);
+  });
+
+  it('maps restic stopped by a signal from elsewhere to incomplete', () => {
+    const error = new ResticInterruptedError('backup stopped before completion');
+
     expect(getJobStatus(error)).toBe(JobStatus.Incomplete);
     expect(getTaskStatus(error)).toBe(TaskStatus.Incomplete);
   });
