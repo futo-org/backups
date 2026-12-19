@@ -13,7 +13,7 @@ import { DB } from 'src/schema/index.js';
 import { BillingEntitlementTable } from 'src/schema/tables/billingEntitlement.table.js';
 import { BillingUsageService } from 'src/services/billingUsage.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
-import { addUtcDays, startOfUtcDay, toUtcDay } from 'src/utils/usageMath.js';
+import { addUtcDays, billingMonthDaysOn, dayMegabyteMonths, startOfUtcDay, toUtcDay } from 'src/utils/usageMath.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import * as adminModule from '../src/modules/admin.module.js';
@@ -60,6 +60,8 @@ describe('Billing entitlements (e2e)', () => {
       .returningAll()
       .executeTakeFirstOrThrow();
 
+  const billedOn = (day: string, startedAt: Date) => dayMegabyteMonths(1000 * MB, billingMonthDaysOn(startedAt, day));
+
   const subscribeDirectly = async (id: string, startedAt: Date) => {
     const customer = await db
       .insertInto('billingCustomers')
@@ -79,6 +81,7 @@ describe('Billing entitlements (e2e)', () => {
         startedAt,
         currentPeriodStart: startedAt,
         currentPeriodEnd: at(today, 24 * 20),
+        billingCycleAnchor: startedAt,
         syncedAt: new Date(),
       })
       .execute();
@@ -243,7 +246,11 @@ describe('Billing entitlements (e2e)', () => {
 
       await usage.runJobs(new Date());
 
-      expect(await usageRecord(userId)).toEqual({ billableBytes: 1000 * MB, entitled: false, megabyteMonths: 33 });
+      expect(await usageRecord(userId)).toEqual({
+        billableBytes: 1000 * MB,
+        entitled: false,
+        megabyteMonths: billedOn(yesterday, at(yesterday, 0)),
+      });
     });
 
     it('charges nothing, not even the period minimum, for a period that is entitled every day', async () => {
@@ -292,7 +299,7 @@ describe('Billing entitlements (e2e)', () => {
       expect(await usageRecord(userId, yesterday)).toEqual({
         billableBytes: 1000 * MB,
         entitled: false,
-        megabyteMonths: 33,
+        megabyteMonths: billedOn(yesterday, at(dayBefore, 0)),
       });
     });
 
@@ -350,7 +357,10 @@ describe('Billing entitlements (e2e)', () => {
 
         await usage.runJobs(new Date());
 
-        expect(await usageRecord(memberId)).toMatchObject({ billableBytes: 1000 * MB, megabyteMonths: 33 });
+        expect(await usageRecord(memberId)).toMatchObject({
+          billableBytes: 1000 * MB,
+          megabyteMonths: billedOn(yesterday, at(yesterday, 0)),
+        });
       });
     });
   });

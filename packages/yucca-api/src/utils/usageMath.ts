@@ -1,12 +1,5 @@
 import { MS_PER_DAY } from '@common/server';
-import {
-  AVERAGE_MONTH_DAYS,
-  LONGEST_MONTH_DAYS,
-  MB,
-  MB_PER_TB,
-  SHORTEST_MONTH_DAYS,
-  STRIPE_DECIMAL_PLACES,
-} from 'src/constants.js';
+import { MB, MB_PER_TB, STRIPE_DECIMAL_PLACES } from 'src/constants.js';
 
 export type BillingPeriod = { periodStart: Date; periodEnd: Date };
 
@@ -58,11 +51,54 @@ export const utcDaysBetween = (from: string, until: string): string[] => {
 export const usageDaysIn = ({ periodStart, periodEnd }: BillingPeriod): number =>
   utcDaysBetween(firstUsageDayFrom(periodStart), firstUsageDayFrom(periodEnd)).length;
 
-export const billingMonthDays = (period: BillingPeriod | undefined): number => {
-  const days = period ? usageDaysIn(period) : 0;
+const isValidDate = (at: Date) => at instanceof Date && !Number.isNaN(at.getTime());
 
-  return days < SHORTEST_MONTH_DAYS || days > LONGEST_MONTH_DAYS ? AVERAGE_MONTH_DAYS : days;
+const monthsAfter = (anchor: Date, months: number) => {
+  const year = anchor.getUTCFullYear();
+  const month = anchor.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+
+  return new Date(
+    Date.UTC(
+      year,
+      month,
+      Math.min(anchor.getUTCDate(), lastDay),
+      anchor.getUTCHours(),
+      anchor.getUTCMinutes(),
+      anchor.getUTCSeconds(),
+      anchor.getUTCMilliseconds(),
+    ),
+  );
 };
+
+export const billingPeriodAt = (billingCycleAnchor: Date, at: Date): BillingPeriod => {
+  if (!isValidDate(billingCycleAnchor) || !isValidDate(at)) {
+    throw new Error(
+      `No billing period can be derived at ${String(at)} from billing cycle anchor ${String(billingCycleAnchor)}`,
+    );
+  }
+
+  let months =
+    (at.getUTCFullYear() - billingCycleAnchor.getUTCFullYear()) * 12 +
+    at.getUTCMonth() -
+    billingCycleAnchor.getUTCMonth();
+
+  while (monthsAfter(billingCycleAnchor, months) > at) {
+    months--;
+  }
+
+  while (monthsAfter(billingCycleAnchor, months + 1) <= at) {
+    months++;
+  }
+
+  return {
+    periodStart: monthsAfter(billingCycleAnchor, months),
+    periodEnd: monthsAfter(billingCycleAnchor, months + 1),
+  };
+};
+
+export const billingMonthDaysOn = (billingCycleAnchor: Date, day: string): number =>
+  usageDaysIn(billingPeriodAt(billingCycleAnchor, new Date(startOfUtcDay(day).getTime() + MS_PER_DAY / 2)));
 
 export const sumMegabyteMonths = (records: { megabyteMonths: number }[]): number =>
   records.reduce((sum, { megabyteMonths }) => sum + megabyteMonths, 0);

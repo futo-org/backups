@@ -8,6 +8,7 @@ import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { BillingInactiveReason, BillingRoute, BillingStatus } from 'src/schema/enum.js';
 import { BillingService } from 'src/services/billing.service.js';
+import { BillingSubscription } from 'src/types/billing.js';
 import { isOpen, routeForCountry } from 'src/utils/billing.js';
 
 @Injectable()
@@ -139,6 +140,25 @@ export class BillingSubscriptionService {
         );
       }
     });
+  }
+
+  async billingCycleAnchorOf({
+    providerSubscriptionId,
+    billingCycleAnchor,
+  }: Pick<BillingSubscription, 'providerSubscriptionId' | 'billingCycleAnchor'>): Promise<Date> {
+    if (billingCycleAnchor) {
+      return billingCycleAnchor;
+    }
+
+    const synced = await this.syncSubscription(providerSubscriptionId, 'billing cycle anchor missing');
+
+    if (!synced?.billingCycleAnchor) {
+      throw new Error(
+        `Subscription ${providerSubscriptionId} has no billing cycle anchor, even after syncing it from ${this.provider.name}`,
+      );
+    }
+
+    return synced.billingCycleAnchor;
   }
 
   async cancel(userId: string): Promise<void> {

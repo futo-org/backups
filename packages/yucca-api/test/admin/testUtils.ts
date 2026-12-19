@@ -248,6 +248,7 @@ export const testUtils = {
         startedAt: now,
         currentPeriodStart: now,
         currentPeriodEnd: new Date(now.getTime() + 30 * 86_400_000),
+        billingCycleAnchor: now,
         syncedAt: now,
       })
       .returningAll()

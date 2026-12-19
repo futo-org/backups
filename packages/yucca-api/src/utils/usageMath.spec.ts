@@ -1,9 +1,10 @@
-import { AVERAGE_MONTH_DAYS, MB, MB_PER_TB } from 'src/constants.js';
+import { MB, MB_PER_TB } from 'src/constants.js';
 import {
   addUtcDays,
   amountForMegabyteMonths,
   billedMegabyteMonths,
-  billingMonthDays,
+  billingMonthDaysOn,
+  billingPeriodAt,
   chargedMegabyteMonths,
   dayMegabyteMonths,
   firstUsageDayFrom,
@@ -62,36 +63,175 @@ describe('usageDaysIn', () => {
   });
 });
 
-describe('billingMonthDays', () => {
-  it.each(periods)('divides $name by its $days days', ({ periodStart, periodEnd, days }) => {
-    expect(billingMonthDays({ periodStart, periodEnd })).toBe(days);
+const anchor = (at: string) => new Date(at);
+
+const noon = (day: string) => new Date(`${day}T12:00:00Z`);
+
+describe('billingPeriodAt', () => {
+  it.each([
+    ['in the current year', anchor('2027-01-31T10:00:00Z')],
+    ['years before', anchor('2024-08-31T10:00:00Z')],
+    ['years after', anchor('2031-03-31T10:00:00Z')],
+  ])('steps months from an anchor on the 31st %s, clamped to short months', (_, billingCycleAnchor) => {
+    expect(
+      ['2026-12-15', '2027-01-31', '2027-02-10', '2027-03-15', '2027-04-15', '2027-05-10'].map((day) =>
+        billingPeriodAt(billingCycleAnchor, noon(day)),
+      ),
+    ).toEqual([
+      period('2026-11-30T10:00:00Z', '2026-12-31T10:00:00Z'),
+      period('2027-01-31T10:00:00Z', '2027-02-28T10:00:00Z'),
+      period('2027-01-31T10:00:00Z', '2027-02-28T10:00:00Z'),
+      period('2027-02-28T10:00:00Z', '2027-03-31T10:00:00Z'),
+      period('2027-03-31T10:00:00Z', '2027-04-30T10:00:00Z'),
+      period('2027-04-30T10:00:00Z', '2027-05-31T10:00:00Z'),
+    ]);
   });
 
-  it('falls back to the average month for a period that is not known', () => {
-    expect(billingMonthDays(undefined)).toBe(AVERAGE_MONTH_DAYS);
+  it('counts the days of each month anchored on the 31st', () => {
+    expect(
+      ['2026-12-15', '2027-02-10', '2027-03-15', '2027-04-15', '2027-05-10'].map((day) =>
+        billingMonthDaysOn(anchor('2027-01-31T10:00:00Z'), day),
+      ),
+    ).toEqual([31, 28, 31, 30, 31]);
   });
 
   it.each([
-    ['cut short by a cancellation', period('2027-01-15T10:00:00Z', '2027-01-25T10:00:00Z')],
-    ['ending the day it starts', period('2027-01-15T10:00:00Z', '2027-01-15T11:00:00Z')],
-    ['one day short of any month', period('2027-01-15T10:00:00Z', '2027-02-11T10:00:00Z')],
-    ['one day longer than any month', period('2027-01-15T10:00:00Z', '2027-02-16T10:00:00Z')],
-    ['a year long', period('2027-01-15T10:00:00Z', '2028-01-15T10:00:00Z')],
-  ])('falls back to the average month for a period %s', (_, cut) => {
-    expect(billingMonthDays(cut)).toBe(AVERAGE_MONTH_DAYS);
+    ['the 31st', anchor('2027-01-31T10:00:00Z'), [29, 31], [28, 31]],
+    ['the 30th', anchor('2027-01-30T10:00:00Z'), [30, 30], [29, 30]],
+    ['the 29th', anchor('2027-01-29T10:00:00Z'), [31, 29], [30, 29]],
+    ['the 15th', anchor('2027-01-15T10:00:00Z'), [31, 29], [31, 28]],
+  ] as const)('counts February in leap and other years for an anchor on %s', (_, billingCycleAnchor, leap, common) => {
+    expect([
+      billingMonthDaysOn(billingCycleAnchor, '2028-02-10'),
+      billingMonthDaysOn(billingCycleAnchor, '2028-03-10'),
+    ]).toEqual(leap);
+    expect([
+      billingMonthDaysOn(billingCycleAnchor, '2027-02-10'),
+      billingMonthDaysOn(billingCycleAnchor, '2027-03-10'),
+    ]).toEqual(common);
   });
 
-  it('keeps periods of exactly 28 and 31 days', () => {
-    expect(billingMonthDays(period('2027-01-15T10:00:00Z', '2027-02-12T10:00:00Z'))).toBe(28);
-    expect(billingMonthDays(period('2027-01-15T10:00:00Z', '2027-02-15T10:00:00Z'))).toBe(31);
+  it('ends a month anchored on the 29th on the leap day', () => {
+    const billingCycleAnchor = anchor('2027-01-29T10:00:00Z');
+
+    expect(billingPeriodAt(billingCycleAnchor, noon('2028-02-10'))).toEqual(
+      period('2028-01-29T10:00:00Z', '2028-02-29T10:00:00Z'),
+    );
+    expect(billingPeriodAt(billingCycleAnchor, noon('2027-02-10'))).toEqual(
+      period('2027-01-29T10:00:00Z', '2027-02-28T10:00:00Z'),
+    );
+  });
+
+  it('returns to the 30th after February for an anchor on the 30th', () => {
+    expect(billingPeriodAt(anchor('2027-01-30T10:00:00Z'), noon('2027-03-10'))).toEqual(
+      period('2027-02-28T10:00:00Z', '2027-03-30T10:00:00Z'),
+    );
+  });
+
+  it('divides a day after a renewal the subscription has not synced yet by the next month', () => {
+    const billingCycleAnchor = anchor('2027-01-15T10:00:00Z');
+
+    expect(billingPeriodAt(billingCycleAnchor, noon('2027-02-20'))).toEqual(
+      period('2027-02-15T10:00:00Z', '2027-03-15T10:00:00Z'),
+    );
+    expect(billingMonthDaysOn(billingCycleAnchor, '2027-02-20')).toBe(28);
+    expect(billingMonthDaysOn(billingCycleAnchor, '2027-04-20')).toBe(30);
+    expect(billingMonthDaysOn(billingCycleAnchor, '2028-02-20')).toBe(29);
+  });
+
+  it('divides a day long before the anchor by the month it fell in', () => {
+    const billingCycleAnchor = anchor('2027-01-15T10:00:00Z');
+
+    expect(billingPeriodAt(billingCycleAnchor, noon('2024-02-20'))).toEqual(
+      period('2024-02-15T10:00:00Z', '2024-03-15T10:00:00Z'),
+    );
+    expect(billingMonthDaysOn(billingCycleAnchor, '2024-02-20')).toBe(29);
+    expect(billingMonthDaysOn(billingCycleAnchor, '2025-02-20')).toBe(28);
+    expect(billingMonthDaysOn(billingCycleAnchor, '2026-12-20')).toBe(31);
+  });
+
+  it('puts a day whose noon is a renewal in the month that renewal starts', () => {
+    const billingCycleAnchor = anchor('2027-01-15T12:00:00Z');
+
+    expect(billingPeriodAt(billingCycleAnchor, noon('2027-02-14'))).toEqual(
+      period('2027-01-15T12:00:00Z', '2027-02-15T12:00:00Z'),
+    );
+    expect(billingPeriodAt(billingCycleAnchor, noon('2027-02-15'))).toEqual(
+      period('2027-02-15T12:00:00Z', '2027-03-15T12:00:00Z'),
+    );
+    expect(billingMonthDaysOn(billingCycleAnchor, '2027-02-14')).toBe(31);
+    expect(billingMonthDaysOn(billingCycleAnchor, '2027-02-15')).toBe(28);
+  });
+
+  it('divides by whole calendar months for an anchor at midnight on the 1st', () => {
+    const billingCycleAnchor = anchor('2027-03-01T00:00:00Z');
+
+    expect(billingPeriodAt(billingCycleAnchor, noon('2027-02-28'))).toEqual(
+      period('2027-02-01T00:00:00Z', '2027-03-01T00:00:00Z'),
+    );
+    expect(billingMonthDaysOn(billingCycleAnchor, '2027-02-28')).toBe(28);
+    expect(billingMonthDaysOn(billingCycleAnchor, '2027-03-01')).toBe(31);
+  });
+
+  it('keeps the anchor time of day across months', () => {
+    const billingCycleAnchor = anchor('2027-01-31T23:59:59.999Z');
+
+    expect(billingPeriodAt(billingCycleAnchor, noon('2027-04-30'))).toEqual(
+      period('2027-03-31T23:59:59.999Z', '2027-04-30T23:59:59.999Z'),
+    );
+    expect(billingPeriodAt(billingCycleAnchor, noon('2027-05-01'))).toEqual(
+      period('2027-04-30T23:59:59.999Z', '2027-05-31T23:59:59.999Z'),
+    );
+  });
+
+  it('divides a day of a month cut short by a cancellation by the full month', () => {
+    const billingCycleAnchor = anchor('2027-01-31T10:00:00Z');
+
+    expect(billingPeriodAt(billingCycleAnchor, noon('2027-03-05'))).toEqual(
+      period('2027-02-28T10:00:00Z', '2027-03-31T10:00:00Z'),
+    );
+    expect(billingMonthDaysOn(billingCycleAnchor, '2027-03-05')).toBe(31);
+  });
+
+  it.each([
+    ['the 31st', anchor('2027-01-31T10:00:00Z')],
+    ['the 29th', anchor('2027-01-29T23:59:59Z')],
+    ['the 15th at noon', anchor('2027-01-15T12:00:00Z')],
+    ['the 1st at midnight', anchor('2027-03-01T00:00:00Z')],
+  ])('splits every day into whole months anchored on %s, each billing one month', (_, billingCycleAnchor) => {
+    const months = new Map<string, string[]>();
+
+    for (const day of utcDaysBetween('2026-01-01', '2029-01-01')) {
+      const { periodStart } = billingPeriodAt(billingCycleAnchor, noon(day));
+      months.set(periodStart.toISOString(), [...(months.get(periodStart.toISOString()) ?? []), day]);
+    }
+
+    for (const days of months.values()) {
+      const monthDays = billingMonthDaysOn(billingCycleAnchor, days[0]);
+
+      expect(days.every((day) => billingMonthDaysOn(billingCycleAnchor, day) === monthDays)).toBe(true);
+      expect(monthDays).toBeGreaterThanOrEqual(28);
+      expect(monthDays).toBeLessThanOrEqual(31);
+    }
+
+    const full = [...months.values()].slice(1, -1);
+    expect(full.length).toBeGreaterThanOrEqual(34);
+    for (const days of full) {
+      expect(days).toHaveLength(billingMonthDaysOn(billingCycleAnchor, days[0]));
+      const billed = sumMegabyteMonths(
+        days.map((day) => ({ megabyteMonths: dayMegabyteMonths(TB, billingMonthDaysOn(billingCycleAnchor, day)) })),
+      );
+      expect(Math.abs(billed - MB_PER_TB)).toBeLessThanOrEqual(days.length * 0.5);
+    }
+  });
+
+  it('refuses to guess a month without a valid anchor', () => {
+    expect(() => billingPeriodAt(anchor('not a date'), noon('2027-01-20'))).toThrow();
+    expect(() => billingMonthDaysOn(anchor('not a date'), '2027-01-20')).toThrow();
   });
 });
 
 describe('dayMegabyteMonths', () => {
-  it('charges one day of storage as a 30.4375th of a month over the average month', () => {
-    expect(dayMegabyteMonths(Math.round(AVERAGE_MONTH_DAYS * 1000) * MB, AVERAGE_MONTH_DAYS)).toBe(1000);
-  });
-
   it.each([28, 29, 30, 31])('charges one day of a %i-day period as that share of a month', (days) => {
     expect(dayMegabyteMonths(days * 1000 * MB, days)).toBe(1000);
     expect(dayMegabyteMonths(TB, days)).toBe(Math.round(MB_PER_TB / days));
@@ -150,19 +290,19 @@ describe('dayMegabyteMonths', () => {
     expect(Math.abs(billed - (covered * MB_PER_TB) / days)).toBeLessThanOrEqual(covered * 0.5);
   });
 
-  it.each([28, 29, 30, 31, AVERAGE_MONTH_DAYS])('returns whole megabyte-months over %d days', (days) => {
+  it.each([28, 29, 30, 31])('returns whole megabyte-months over %d days', (days) => {
     for (const bytes of [...sizes, 123_456_789_012, 1.5 * MB, 2 ** 53 - 1]) {
       expect(Number.isInteger(dayMegabyteMonths(bytes, days))).toBe(true);
     }
   });
 
-  it.each([28, 29, 30, 31, AVERAGE_MONTH_DAYS])('loses at most half a megabyte-month a day over %d days', (days) => {
+  it.each([28, 29, 30, 31])('loses at most half a megabyte-month a day over %d days', (days) => {
     for (const bytes of sizes) {
       expect(Math.abs(dayMegabyteMonths(bytes, days) - bytes / MB / days)).toBeLessThanOrEqual(0.5);
     }
   });
 
-  it.each([28, 29, 30, 31, AVERAGE_MONTH_DAYS])('never charges less for more storage over %d days', (days) => {
+  it.each([28, 29, 30, 31])('never charges less for more storage over %d days', (days) => {
     let previous = 0;
 
     for (let bytes = 0; bytes <= 200 * MB; bytes += 250_000) {
@@ -182,24 +322,14 @@ describe('dayMegabyteMonths', () => {
   });
 
   it('rounds storage below half a megabyte-month for the day to nothing', () => {
-    expect(dayMegabyteMonths(15 * MB, AVERAGE_MONTH_DAYS)).toBe(0);
-    expect(dayMegabyteMonths(16 * MB, AVERAGE_MONTH_DAYS)).toBe(1);
     expect(dayMegabyteMonths(13 * MB, 28)).toBe(0);
     expect(dayMegabyteMonths(14 * MB, 28)).toBe(1);
     expect(dayMegabyteMonths(15 * MB, 31)).toBe(0);
     expect(dayMegabyteMonths(16 * MB, 31)).toBe(1);
   });
 
-  it.each([28, 29, 30, 31, AVERAGE_MONTH_DAYS])('treats an empty account as zero over %d days', (days) => {
+  it.each([28, 29, 30, 31])('treats an empty account as zero over %d days', (days) => {
     expect(dayMegabyteMonths(0, days)).toBe(0);
-  });
-
-  it('matches the average-month rule for days recorded before periods were known', () => {
-    for (const bytes of sizes) {
-      expect(dayMegabyteMonths(bytes, billingMonthDays(undefined))).toBe(
-        Math.round((bytes * 86_400) / (MB * AVERAGE_MONTH_DAYS * 86_400)),
-      );
-    }
   });
 });
 

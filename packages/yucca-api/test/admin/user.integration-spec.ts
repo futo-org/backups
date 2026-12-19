@@ -47,6 +47,7 @@ describe('UserController (e2e)', () => {
       startedAt: local.startedAt,
       currentPeriodStart: local.currentPeriodStart,
       currentPeriodEnd: local.currentPeriodEnd,
+      billingCycleAnchor: local.currentPeriodStart,
       cancelAt: null,
       endedAt: null,
       billingCountry: null,

@@ -172,6 +172,7 @@ export class FakeBillingProvider extends BillingProviderRepository {
       startedAt: now,
       currentPeriodStart: now,
       currentPeriodEnd: new Date(now.getTime() + 30 * 86_400_000),
+      billingCycleAnchor: now,
       cancelAt: null,
       endedAt: null,
       billingCountry,

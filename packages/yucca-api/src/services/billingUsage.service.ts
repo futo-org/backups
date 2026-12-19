@@ -10,14 +10,13 @@ import { BillingUsageRepository } from 'src/repositories/billingUsage.repository
 import { BillingInactiveReason, BillingStatus } from 'src/schema/enum.js';
 import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
-import { BillingSubscriptionToRecord, RepositoryReading, UnreportedUsage } from 'src/types/billing.js';
+import { RepositoryReading, UnreportedUsage } from 'src/types/billing.js';
 import { isEndingPeriod } from 'src/utils/billing.js';
 import { entitlementDuring, EntitlementGrant } from 'src/utils/entitlement.js';
 import {
   addUtcDays,
   amountForMegabyteMonths,
-  billingMonthDays,
-  BillingPeriod,
+  billingMonthDaysOn,
   chargedMegabyteMonths,
   dayMegabyteMonths,
   firstUsageDayFrom,
@@ -111,7 +110,15 @@ export class BillingUsageService {
         ...clusters.map((cluster) => toUtcDay(meteredUntil.get(cluster) ?? NEVER_METERED)),
       ].toSorted();
 
-      for (const day of utcDaysBetween(from, until)) {
+      const days = utcDaysBetween(from, until);
+
+      if (days.length === 0) {
+        continue;
+      }
+
+      const billingCycleAnchor = await this.billingSubscriptions.billingCycleAnchorOf(subscription);
+
+      for (const day of days) {
         const dayStart = startOfUtcDay(day);
         const dayEnd = startOfUtcDay(addUtcDays(day, 1));
         const alreadyBilled = await this.usage.getBilledUserIds(day);
@@ -135,32 +142,12 @@ export class BillingUsageService {
           userIds,
           billableBytes: bytes,
           entitled,
-          megabyteMonths: entitled ? 0 : dayMegabyteMonths(bytes, await this.billingMonthDaysOn(subscription, day)),
+          megabyteMonths: entitled ? 0 : dayMegabyteMonths(bytes, billingMonthDaysOn(billingCycleAnchor, day)),
           unitAmountDecimal: price.unitAmountDecimal,
           currency: price.currency,
         });
       }
     }
-  }
-
-  private async billingMonthDaysOn(subscription: BillingSubscriptionToRecord, day: string) {
-    const noon = new Date(startOfUtcDay(day).getTime() + MS_PER_DAY / 2);
-    const { currentPeriodStart, currentPeriodEnd } = subscription;
-    let period: BillingPeriod | undefined;
-
-    if (noon >= currentPeriodStart && noon < currentPeriodEnd) {
-      period = { periodStart: currentPeriodStart, periodEnd: currentPeriodEnd };
-    } else if (noon < currentPeriodStart) {
-      period = await this.subscriptions.getStatementPeriod(subscription.id, noon);
-    }
-
-    if (!period) {
-      this.logger.warn(
-        `Usage for subscription ${subscription.id} on ${day} is prorated over an average month because its billing period is not known`,
-      );
-    }
-
-    return billingMonthDays(period);
   }
 
   private isEntitledOn(grants: EntitlementGrant[] = [], day: string) {

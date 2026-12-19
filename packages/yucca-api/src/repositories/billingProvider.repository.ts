@@ -89,6 +89,7 @@ export type ProviderSubscription = {
   startedAt: Date;
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
+  billingCycleAnchor: Date;
   cancelAt: Date | null;
   endedAt: Date | null;
   billingCountry: string | null;
