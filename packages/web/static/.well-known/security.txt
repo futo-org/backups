@@ -1,0 +1,5 @@
+Contact: mailto:security@futo.cloud
+Expires: 2027-12-19T00:00:00.000Z
+Acknowledgments: https://backups.futo.cloud/hall-of-fame.txt
+Preferred-Languages: en
+Canonical: https://backups.futo.cloud/.well-known/security.txt

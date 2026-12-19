@@ -2101,6 +2101,10 @@ msgstr "Go to your family"
 msgid "Go up"
 msgstr "Go up"
 
+#: ../../web/src/lib/components/landing/PublicFooter.svelte
+msgid "Hall of Fame"
+msgstr "Hall of Fame"
+
 #: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
 msgid "Hosted"
 msgstr "Hosted"

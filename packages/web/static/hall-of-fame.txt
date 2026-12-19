@@ -1,0 +1,5 @@
+FUTO Backups Hall of Fame
+
+Thank you to the following people for responsibly disclosing security issues.
+
+- Isa S. (~Purple): https://github.com/futo-org/backups/pull/375
