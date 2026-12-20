@@ -1,5 +1,6 @@
 import { Kysely } from 'kysely';
 import { randomUUID } from 'node:crypto';
+import { BillingMetricsRepository } from 'src/repositories/billingMetrics.repository.js';
 import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { StorageCreditRepository } from 'src/repositories/storageCredit.repository.js';
 import { DB } from 'src/schema/index.js';
@@ -54,6 +55,53 @@ describe('Storage credits', () => {
         { spent: 200_000, available: 0 },
         { spent: 300_000, available: 300_000 },
       ],
+    });
+  });
+
+  it('keeps offer and staff spending separate and excludes expired balances from available credit', async () => {
+    const offer = await db
+      .insertInto('storageOffers')
+      .values({
+        isCredit: true,
+        name: 'Supporters',
+        createdBy: 'admin',
+        requiresSubscription: false,
+        keepMinimum: false,
+        roleIds: ['123456789012345678'],
+        discordUserIds: [],
+        freeGigabytes: 1500,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const { credit } = await credits.issue({
+      userId,
+      source: 'offer',
+      reference: offer.id,
+      megabyteMonths: 1_500_000,
+      createdAt: day,
+      endsAt: new Date('2027-04-04'),
+      reason: 'offer',
+      createdBy: 'admin',
+    });
+    await db
+      .insertInto('storageOfferClaims')
+      .values({ offerId: offer.id, creditId: credit.id, userId, discordUserId: '123456789012345678', claimedAt: day })
+      .execute();
+    await issue(userId, 750_000);
+    await meter(userId, day, 12_000_000_000_000);
+    await meter(userId, new Date('2027-04-02'), 12_000_000_000_000);
+    const metrics = new BillingMetricsRepository(db);
+    expect(await metrics.storageCredits(new Date('2027-04-03'))).toEqual(
+      expect.arrayContaining([
+        { id: offer.id, issued: 1_500_000, spent: 800_000, available: 700_000 },
+        { id: 'direct', issued: 750_000, spent: 0, available: 750_000 },
+      ]),
+    );
+    expect(await metrics.storageCredits(new Date('2027-04-04'))).toContainEqual({
+      id: offer.id,
+      issued: 1_500_000,
+      spent: 800_000,
+      available: 0,
     });
   });
 

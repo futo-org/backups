@@ -63,6 +63,7 @@ export class BillingMetricsService implements OnApplicationBootstrap {
   private readonly unreportedUsageDays: Gauge;
   private readonly unreportedUsageAge: Gauge;
   private readonly usageReportFailures: Gauge;
+  private readonly creditAmounts: Gauge;
   private readonly noticesDay: Gauge;
   private readonly noticesMonth: Gauge;
   private readonly periodEstimate: Gauge;
@@ -123,6 +124,9 @@ export class BillingMetricsService implements OnApplicationBootstrap {
     this.usageReportFailures = metricService.getGauge('billing_usage_report_failures', {
       description: 'Unreported usage records whose last report to the provider failed',
     });
+    this.creditAmounts = metricService.getGauge('billing_storage_credit_megabyte_months', {
+      description: 'One-time storage credits on existing accounts, grouped by offer or direct issue and amount type',
+    });
     this.noticesDay = metricService.getGauge('billing_notices_recorded_24h', {
       description: 'Billing notices recorded in the last 24 hours, by kind, including those recorded without an email',
     });
@@ -168,6 +172,18 @@ export class BillingMetricsService implements OnApplicationBootstrap {
       this.attempt('count billing customers', () => this.syncCustomers(now)),
       this.attempt('sum billing statements', () => this.syncStatements(now)),
       this.attempt('read usage reporting health', () => this.syncUsageReporting(now)),
+      this.attempt('measure storage credits', async () => {
+        const credits = await this.metrics.storageCredits(now);
+        this.recordSeries(
+          this.creditAmounts,
+          credits.flatMap((row) =>
+            (['issued', 'spent', 'available'] as const).map((kind) => ({
+              value: row[kind],
+              attributes: { offer_id: row.id, kind },
+            })),
+          ),
+        );
+      }),
       this.attempt('count billing notices', () => this.syncNotices(now)),
     ]);
   }

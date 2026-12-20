@@ -196,6 +196,11 @@ each daily balance and its debits in one transaction. Recorded subscription usag
 credit adjustment after account deletion. A migration rollback refuses to discard live balances,
 credit offers or funded usage.
 
+The worker publishes `billing_storage_credit_megabyte_months` every five minutes. Each offer ID
+and the shared `direct` source report `issued`, `spent` and `available` across existing accounts.
+The difference is expired or withdrawn credit. These are balances, so deleting an account removes
+its amounts from future samples. Use the offer info gauge to resolve names.
+
 Only direct staff grants and Discord offers issue credits today. A separate purchase source and
 unique reference are reserved for a future payment integration. No checkout, price or automatic
 recharge is enabled. Before accepting money, add verified payment fulfilment, refund and dispute
