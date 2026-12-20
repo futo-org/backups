@@ -388,6 +388,19 @@ export class BillingDashboardRepository {
     return new Map(rows.map(({ userId, ownerId }) => [userId, ownerId]));
   }
 
+  async getCreditHolderIds(userIds: string[]) {
+    if (userIds.length === 0) {
+      return [];
+    }
+    const holders = await this.db
+      .selectFrom('storageCredits')
+      .select('userId')
+      .distinct()
+      .where('userId', 'in', userIds)
+      .execute();
+    return holders.map(({ userId }) => userId);
+  }
+
   async getLatestSubscriptions(userIds: string[]) {
     if (userIds.length === 0) {
       return new Map<string, BillingSubscription>();

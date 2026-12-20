@@ -36,6 +36,7 @@ const empty = { total: 0, items: [] };
 describe(BillingDashboardService.name, () => {
   let dashboard: { [k: string]: jest.Mock<(...args: never[]) => Promise<unknown>> };
   let billing: {
+    hasCreditAccess: jest.Mock<(id: string) => Promise<boolean>>;
     getCurrentEntitlements: jest.Mock<() => Promise<Map<string, unknown>>>;
     getCarriedOver: jest.Mock<(...args: never[]) => Promise<unknown>>;
   };
@@ -72,12 +73,14 @@ describe(BillingDashboardService.name, () => {
       getCancellations: resolve(empty),
       getStoppedSubscriptions: resolve([]),
       getFamilyPayers: resolve(new Map()),
+      getCreditHolderIds: resolve([]),
       getLatestSubscriptions: resolve(new Map()),
       getLatestNotices: resolve(new Map()),
       getNoticeCounts: resolve([]),
       getRecentNotices: resolve(empty),
     };
     billing = {
+      hasCreditAccess: jest.fn<(id: string) => Promise<boolean>>().mockResolvedValue(false),
       getCurrentEntitlements: jest.fn<() => Promise<Map<string, unknown>>>().mockResolvedValue(new Map()),
       getCarriedOver: jest.fn<(...args: never[]) => Promise<unknown>>(),
     };
@@ -264,6 +267,26 @@ describe(BillingDashboardService.name, () => {
       );
       expect(retention.total).toBe(1);
       expect(retention.items.map((item) => item.subscriptionId)).toEqual(['uncovered']);
+    });
+
+    it('keeps covered wallets and their families off the retention list until credit access ends', async () => {
+      env.BILLING_STARTS_AT = new Date('2026-09-15T00:00:00Z');
+      const accounts = ['member', 'prepaid', 'empty'];
+      dashboard.getStoppedSubscriptions.mockResolvedValue(
+        accounts.map((userId) =>
+          subscriptionRow({
+            userId,
+            subscriptionId: userId,
+            status: BillingStatus.Inactive,
+            endedAt: new Date('2026-12-01T00:00:00Z'),
+          }),
+        ),
+      );
+      dashboard.getFamilyPayers.mockResolvedValue(new Map([['member', 'owner']]));
+      dashboard.getCreditHolderIds.mockResolvedValue(['owner', 'prepaid', 'empty']);
+      billing.hasCreditAccess.mockImplementation((id) => Promise.resolve(id !== 'empty'));
+      const { retention } = await sut.getOverview(now);
+      expect(retention.items.map((item) => item.subscriptionId)).toEqual(['empty']);
     });
 
     it('dates retention from the pause or the end of access, dropping data already past deletion', async () => {
