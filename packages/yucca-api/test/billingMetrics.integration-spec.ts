@@ -168,6 +168,130 @@ describe('Billing metrics (e2e)', () => {
     env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE = null;
   });
 
+  it('attributes the capped family total once, keeps closed offers and resets revoked and renamed series', async () => {
+    const owner = await payer('supporter', TB);
+    const member = await payer('member', 2 * TB);
+    await testUtils.joinFamily(member, owner);
+    const offer = await db
+      .insertInto('storageOffers')
+      .values({
+        name: 'Contributors',
+        requiresSubscription: false,
+        keepMinimum: false,
+        roleIds: ['123'],
+        discordUserIds: [],
+        freeGigabytes: 2000,
+        createdBy: 'staff',
+        closedAt: new Date(),
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    for (const userId of [owner, member]) {
+      const grant = await db
+        .insertInto('billingEntitlements')
+        .values({
+          userId,
+          createdAt: daysFromNow(-3),
+          reason: 'private',
+          createdBy: 'staff',
+          freeGigabytes: userId === owner ? 1500 : 2000,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await db
+        .insertInto('storageOfferClaims')
+        .values({
+          offerId: offer.id,
+          claimedAt: new Date(),
+          userId,
+          discordUserId: userId,
+          entitlementId: grant.id,
+        })
+        .execute();
+    }
+    await db
+      .insertInto('billingEntitlements')
+      .values([
+        { userId: owner, createdAt: daysFromNow(-3), reason: 'smaller', createdBy: 'staff', freeGigabytes: 500 },
+        { userId: owner, createdAt: daysFromNow(-3), reason: 'expired', createdBy: 'staff', endsAt: daysFromNow(-1) },
+        {
+          userId: owner,
+          createdAt: daysFromNow(-3),
+          reason: 'inactive',
+          createdBy: 'staff',
+          requiresSubscription: true,
+        },
+      ])
+      .execute();
+    const service = app.get(BillingMetricsService);
+    await service.sync();
+    const attributes = { source: 'offer', offer_id: offer.id };
+    for (const [metric, value] of Object.entries({
+      claims: 2,
+      payers: 1,
+      granted_bytes: 1.5 * TB,
+      covered_bytes: 1.5 * TB,
+      stored_bytes: 3 * TB,
+    })) {
+      expect(recorded('billing_free_storage_' + metric)).toContainEqual({ attributes, value });
+    }
+    await db.updateTable('storageOffers').set({ name: 'New name' }).where('id', '=', offer.id).execute();
+    await db
+      .updateTable('billingEntitlements')
+      .set({ revokedAt: new Date() })
+      .where('reason', '=', 'private')
+      .execute();
+    for (const gauge of gauges.values()) {
+      gauge.record.mockClear();
+    }
+    await service.sync();
+    expect(recorded('billing_free_storage_covered_bytes')).toEqual(
+      expect.arrayContaining([
+        { attributes, value: 0 },
+        { attributes: { source: 'direct', offer_id: 'direct' }, value: TB / 2 },
+      ]),
+    );
+    expect(recorded('billing_free_storage_info')).toEqual(
+      expect.arrayContaining([
+        { attributes: { ...attributes, offer: 'Contributors' }, value: 0 },
+        { attributes: { ...attributes, offer: 'New name' }, value: 1 },
+      ]),
+    );
+  });
+
+  it('counts a base-price bonus only above included storage and gives precedence to a full waiver', async () => {
+    env.BILLING_MINIMUM_MEGABYTE_MONTHS = 500_000;
+    const userId = await payer('subscriber', 0.7 * TB);
+    await subscribe(userId);
+    await db
+      .insertInto('billingEntitlements')
+      .values({
+        userId,
+        freeGigabytes: 500,
+        requiresSubscription: true,
+        keepMinimum: true,
+        createdAt: daysFromNow(-3),
+        reason: 'test',
+        createdBy: 'staff',
+      })
+      .execute();
+    const service = app.get(BillingMetricsService);
+    await service.sync();
+    expect(recorded('billing_free_storage_covered_bytes')).toContainEqual({
+      attributes: { source: 'direct', offer_id: 'direct' },
+      value: TB / 5,
+    });
+    await db
+      .insertInto('billingEntitlements')
+      .values({ domain: 'example.com', createdAt: daysFromNow(-3), reason: 'test', createdBy: 'staff' })
+      .execute();
+    await service.sync();
+    expect(recorded('billing_free_storage_covered_bytes')).toContainEqual({
+      attributes: { source: 'domain', offer_id: 'domain' },
+      value: 0.7 * TB,
+    });
+  });
+
   it('counts open subscriptions by status, leaving out ended ones', async () => {
     await subscribe(await payer('active', 0));
     await subscribe(await payer('failing', 0), { status: BillingStatus.Inactive });

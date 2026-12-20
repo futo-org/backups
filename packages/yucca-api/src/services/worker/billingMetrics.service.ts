@@ -3,6 +3,7 @@ import { LoggerRepository, MetricService } from '@common/server/otel';
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Attributes, Gauge } from '@opentelemetry/api';
+import { MB } from 'src/constants.js';
 import { env } from 'src/env.js';
 import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
 import { BillingMetricsRepository } from 'src/repositories/billingMetrics.repository.js';
@@ -56,6 +57,7 @@ export class BillingMetricsService implements OnApplicationBootstrap {
   private readonly renewals: Gauge;
   private readonly cancellations: Gauge;
   private readonly customers: Gauge;
+  private readonly freeStorage: Record<'claims' | 'payers' | 'granted' | 'covered' | 'stored' | 'info', Gauge>;
   private readonly entitledUsers: Gauge;
   private readonly outstandingStatements: Gauge;
   private readonly outstandingAmount: Gauge;
@@ -101,6 +103,27 @@ export class BillingMetricsService implements OnApplicationBootstrap {
     this.customers = metricService.getGauge('billing_customers', {
       description: 'Billing customers created with the provider',
     });
+    this.freeStorage = {
+      info: metricService.getGauge('billing_free_storage_info', {
+        description: 'Current free storage sources and their display names',
+      }),
+      claims: metricService.getGauge('billing_free_storage_claims', {
+        description: 'All claims, including revoked and deleted accounts, per offer',
+      }),
+      payers: metricService.getGauge('billing_free_storage_payers', {
+        description: 'Payers currently attributed to each allowance source, including empty accounts',
+      }),
+      granted: metricService.getGauge('billing_free_storage_granted_bytes', {
+        description: 'Effective finite storage allowances, excluding unlimited grants',
+      }),
+      covered: metricService.getGauge('billing_free_storage_covered_bytes', {
+        description:
+          'Current billable storage covered by allowances, excluding the included plan storage for base-price bonuses',
+      }),
+      stored: metricService.getGauge('billing_free_storage_stored_bytes', {
+        description: 'Actual stored bytes for attributed payers, including family members and excess storage',
+      }),
+    };
     this.entitledUsers = metricService.getGauge('billing_entitled_users', {
       description: 'Users whose payer has a storage allowance in force, including users above the allowance',
     });
@@ -163,6 +186,7 @@ export class BillingMetricsService implements OnApplicationBootstrap {
 
     await Promise.all([
       this.syncSubscriptions(),
+      this.attempt('measure free storage', () => this.syncFreeStorage(now)),
       this.attempt('estimate monthly revenue', () => this.syncExpectedRevenue()),
       this.attempt('count billing subscription states', () => this.syncSubscriptionStates(now)),
       this.attempt('count billing customers', () => this.syncCustomers(now)),
@@ -324,6 +348,19 @@ export class BillingMetricsService implements OnApplicationBootstrap {
     for (const kind of Object.values(BillingNoticeKind)) {
       this.noticesDay.record(day.find((row) => row.kind === kind)?.count ?? 0, { kind });
       this.noticesMonth.record(month.find((row) => row.kind === kind)?.count ?? 0, { kind });
+    }
+  }
+
+  private async syncFreeStorage(now: Date) {
+    const rows = await this.metrics.freeStorage(now, env.BILLING_MINIMUM_MEGABYTE_MONTHS * MB);
+    for (const key of ['claims', 'payers', 'granted', 'covered', 'stored', 'info'] as const) {
+      this.recordSeries(
+        this.freeStorage[key],
+        rows.map((row) => ({
+          attributes: { source: row.source, offer_id: row.id, ...(key === 'info' && { offer: row.name }) },
+          value: key === 'info' ? 1 : row[key],
+        })),
+      );
     }
   }
 
