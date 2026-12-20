@@ -1,4 +1,4 @@
-import { verifySvixSignature } from 'src/utils/svix.js';
+import { signSvixPayload, verifySvixSignature } from 'src/utils/svix.js';
 
 const vector = {
   secret: 'whsec_plJ3nmyCDGBKInavdOK15jsl',
@@ -31,5 +31,24 @@ describe(verifySvixSignature.name, () => {
   it('rejects missing headers or secret', () => {
     expect(verifySvixSignature({ ...headers, signature: undefined }, vector.body, vector.secret, at)).toBe(false);
     expect(verifySvixSignature(headers, vector.body, '', at)).toBe(false);
+  });
+});
+
+describe(signSvixPayload.name, () => {
+  it('reproduces the Svix reference vector', () => {
+    expect(signSvixPayload([vector.secret], vector.id, vector.timestamp, vector.body.toString())).toBe(
+      vector.signature,
+    );
+  });
+
+  it('signs with every secret, space separated', () => {
+    const signature = signSvixPayload(
+      [vector.secret, 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw'],
+      vector.id,
+      vector.timestamp,
+      vector.body.toString(),
+    );
+    expect(signature.split(' ')).toHaveLength(2);
+    expect(verifySvixSignature({ ...headers, signature }, vector.body, vector.secret, at)).toBe(true);
   });
 });

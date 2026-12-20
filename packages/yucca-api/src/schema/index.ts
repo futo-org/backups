@@ -53,12 +53,16 @@ import { TicketTable } from './tables/ticket.table.js';
 import { UserTable } from './tables/user.table.js';
 import { UserAllowlistTable } from './tables/userAllowlist.table.js';
 import { UserFeatureFlagOverrideTable } from './tables/userFeatureFlagOverride.table.js';
+import { WebhookDeliveryTable } from './tables/webhookDelivery.table.js';
+import { WebhookEndpointTable } from './tables/webhookEndpoint.table.js';
 
 @Database({ name: 'yucca' })
 export class ImmichDatabase {
   tables = [
     SessionTable,
     ApiTokenTable,
+    WebhookEndpointTable,
+    WebhookDeliveryTable,
     UserTable,
     BillingAccountTable,
     BillingAccountMemberTable,
@@ -125,6 +129,8 @@ export interface DB {
   billingAccountInvites: BillingAccountInviteTable;
   sessions: SessionTable;
   apiTokens: ApiTokenTable;
+  webhookEndpoints: WebhookEndpointTable;
+  webhookDeliveries: WebhookDeliveryTable;
   connections: ConnectionTable;
   connectionMetrics: ConnectionMetricsTable;
   repositories: RepositoryTable;

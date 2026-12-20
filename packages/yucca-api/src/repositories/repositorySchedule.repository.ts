@@ -138,21 +138,20 @@ export class RepositoryScheduleRepository {
       .execute();
   }
 
-  async clearOverdue(repositoryId: string): Promise<boolean> {
-    const row = await this.db
+  clearOverdue(repositoryId: string) {
+    return this.db
       .updateTable('repositorySchedules')
       .from(
         this.db
           .selectFrom('repositorySchedules')
-          .select(['repositoryId', 'overdueNotifiedAt'])
+          .select(['repositoryId', 'overdueSince', 'overdueNotifiedAt'])
           .where('repositoryId', '=', repositoryId)
           .as('previous'),
       )
       .set({ overdueSince: null, overdueNotifiedAt: null })
       .whereRef('repositorySchedules.repositoryId', '=', 'previous.repositoryId')
       .where('repositorySchedules.overdueSince', 'is not', null)
-      .returning('previous.overdueNotifiedAt')
+      .returning(['previous.overdueSince', 'previous.overdueNotifiedAt'])
       .executeTakeFirst();
-    return Boolean(row?.overdueNotifiedAt);
   }
 }
