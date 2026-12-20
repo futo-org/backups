@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.45.0](https://github.com/futo-org/backups/compare/v1.44.0...v1.45.0) (2026-12-20)
+
+
+### Features
+
+* **yucca-api:** personal API tokens with scopes, expiry and caching ([#702](https://github.com/futo-org/backups/issues/702)) ([890559d](https://github.com/futo-org/backups/commit/890559dbff665271b840683d541d0da1b243073d))
+
 ## [1.44.0](https://github.com/futo-org/backups/compare/v1.43.0...v1.44.0) (2026-12-20)
 
 
