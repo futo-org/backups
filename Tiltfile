@@ -144,6 +144,7 @@ docker_build(
         '**/.svelte-kit',
         'packages/michael',
         'packages/support-logs-streamer',
+        'packages/prometheus-exporter',
         'packages/e2e',
     ],
     live_update=[
@@ -173,6 +174,7 @@ docker_build(
         '**/.svelte-kit',
         'packages/michael',
         'packages/support-logs-streamer',
+        'packages/prometheus-exporter',
         'packages/e2e',
     ],
     live_update=[
@@ -204,6 +206,7 @@ docker_build(
         '**/.svelte-kit',
         'packages/michael',
         'packages/support-logs-streamer',
+        'packages/prometheus-exporter',
         'packages/e2e',
     ],
     live_update=[
@@ -238,6 +241,18 @@ docker_build(
 )
 
 docker_build(
+    'prometheus-exporter',
+    context='.',
+    dockerfile='packages/prometheus-exporter/Dockerfile',
+    target='dev',
+    only=['./packages/prometheus-exporter'],
+    live_update=[
+        sync('./packages/prometheus-exporter', '/src/packages/prometheus-exporter'),
+        run('cd /src/packages/prometheus-exporter && go mod download', trigger=['./packages/prometheus-exporter/go.sum']),
+    ],
+)
+
+docker_build(
     'yucca-admin-api',
     context='.',
     dockerfile='packages/yucca-api/Dockerfile',
@@ -255,6 +270,7 @@ docker_build(
         '**/.svelte-kit',
         'packages/michael',
         'packages/support-logs-streamer',
+        'packages/prometheus-exporter',
         'packages/e2e',
     ],
     live_update=[
@@ -284,6 +300,7 @@ docker_build(
         '**/.svelte-kit',
         'packages/michael',
         'packages/support-logs-streamer',
+        'packages/prometheus-exporter',
         'packages/e2e',
     ],
     live_update=[
@@ -311,6 +328,7 @@ docker_build(
         '**/.svelte-kit',
         'packages/michael',
         'packages/support-logs-streamer',
+        'packages/prometheus-exporter',
         'packages/e2e',
     ],
     live_update=[
@@ -364,7 +382,7 @@ docker_build(
 # ---------------------------------------------------------------------------
 local_resource(
     'helm-deps',
-    cmd='rm -rf charts/apps/yucca-api/charts charts/apps/yucca-admin-api/charts charts/apps/yucca-metrics-worker/charts charts/apps/futo-backups-bot/charts charts/apps/web/charts charts/apps/admin-web/charts charts/apps/meta/charts charts/apps/michael/charts charts/apps/support-logs-streamer/charts charts/dev/mock-oidc/charts charts/dev/mock-resend/charts charts/dev/mailpit/charts && for d in charts/apps/yucca-api charts/apps/yucca-admin-api charts/apps/yucca-metrics-worker charts/apps/futo-backups-bot charts/apps/web charts/apps/admin-web charts/apps/meta charts/apps/michael charts/apps/support-logs-streamer charts/dev/mock-oidc charts/dev/mock-resend charts/dev/mailpit; do (cd $d && helm dependency build); done',
+    cmd='rm -rf charts/apps/yucca-api/charts charts/apps/yucca-admin-api/charts charts/apps/yucca-metrics-worker/charts charts/apps/futo-backups-bot/charts charts/apps/web/charts charts/apps/admin-web/charts charts/apps/meta/charts charts/apps/michael/charts charts/apps/support-logs-streamer/charts charts/apps/prometheus-exporter/charts charts/dev/mock-oidc/charts charts/dev/mock-resend/charts charts/dev/mailpit/charts && for d in charts/apps/yucca-api charts/apps/yucca-admin-api charts/apps/yucca-metrics-worker charts/apps/futo-backups-bot charts/apps/web charts/apps/admin-web charts/apps/meta charts/apps/michael charts/apps/support-logs-streamer charts/apps/prometheus-exporter charts/dev/mock-oidc charts/dev/mock-resend charts/dev/mailpit; do (cd $d && helm dependency build); done',
     deps=[
         'charts/apps/yucca-api',
         'charts/apps/yucca-admin-api',
@@ -375,6 +393,7 @@ local_resource(
         'charts/apps/meta',
         'charts/apps/michael',
         'charts/apps/support-logs-streamer',
+        'charts/apps/prometheus-exporter',
         'charts/dev/mock-oidc',
         'charts/dev/mock-resend',
         'charts/dev/mailpit',
@@ -423,6 +442,8 @@ APP_WIRING = {
     'yucca-michael':          {'build': 'michael',            'deps': ['yucca-object-user'], 'dev_keypair': True},
     # Reports session stats to yucca-api per flush, not at boot, so no dep on it.
     'support-logs-streamer':  {'build': 'support-logs-streamer', 'deps': ['yucca-victoria-logs'], 'dev_env': True, 'dev_keypair': True},
+    # Reads the schema yucca-api migrates, and fails at boot without it.
+    'prometheus-exporter':    {'build': 'prometheus-exporter', 'deps': ['yucca-database', 'yucca-api'], 'dev_env': True},
     'yucca-mock-oidc':        {'build': 'mock-oidc-provider', 'deps': []},
     'yucca-mailpit':          {'build': None,                 'deps': []},
     'yucca-mock-resend':    {'build': 'mock-resend-provider', 'deps': ['yucca-mailpit']},
@@ -619,6 +640,7 @@ kubectl port-forward -n yucca svc/yucca-admin-web 5174:5174 &
 kubectl port-forward -n yucca svc/yucca-meta 8081:8080 &
 kubectl port-forward -n yucca svc/yucca-michael 3010:3010 &
 kubectl port-forward -n yucca svc/support-logs-streamer 3040:3040 &
+kubectl port-forward -n yucca svc/prometheus-exporter 3070:3070 &
 kubectl port-forward -n yucca svc/yucca-mock-oidc 8092:8092 &
 kubectl port-forward -n yucca svc/yucca-mailpit 8025:8025 &
 kubectl port-forward -n yucca svc/yucca-mock-resend 8093:8093 &
@@ -635,6 +657,7 @@ wait''',
         link('http://localhost:3030', 'yucca-admin-api'),
         link('http://localhost:3010', 'michael'),
         link('http://localhost:3040/readyz', 'support-logs-streamer'),
+        link('http://localhost:3070/readyz', 'prometheus-exporter'),
         link('http://localhost:8081/.well-known/yucca.json', 'meta (.well-known)'),
         link('http://localhost:8092', 'mock-oidc'),
         link('http://localhost:8025', 'mailpit (inbox)'),

@@ -71,6 +71,7 @@ release publishes `v<version>` images and `<version>` charts.
 | `ghcr.io/futo-org/backups/michael`        | `oci://ghcr.io/futo-org/backups/charts/michael`        | `packages/michael`             |
 | `ghcr.io/futo-org/backups/bot`            | `oci://ghcr.io/futo-org/backups/charts/bot`            | `packages/futo-backups-bot`    |
 | `ghcr.io/futo-org/backups/columbo`        | `oci://ghcr.io/futo-org/backups/charts/columbo`        | `packages/columbo`             |
+| `ghcr.io/futo-org/backups/prometheus-exporter` | `oci://ghcr.io/futo-org/backups/charts/prometheus-exporter` | `packages/prometheus-exporter` |
 | `ghcr.io/futo-org/backups/standalone`     |                                                  | `packages/standalone-app`      |
 | `ghcr.io/futo-org/backups/restic-proxy`   |                                                  | `packages/restic-proxy`        |
 

@@ -30,6 +30,8 @@ env:
     value: http://yucca-api:3020
   - name: YUCCA_API_URL
     value: http://yucca-api:3020/
+  - name: PROMETHEUS_EXPORTER_URL
+    value: http://prometheus-exporter:3070/
 
 # Probes keep `tilt ci`/Flux honest: vite binds the port even when SSR is
 # broken (a stale workspace lib once made every page a 500 while the pod looked

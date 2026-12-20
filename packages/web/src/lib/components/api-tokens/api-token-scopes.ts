@@ -28,9 +28,10 @@ export const API_TOKEN_RESOURCES = [
   },
   {
     resource: 'metrics',
-    levels: ['write'],
+    levels: ['read', 'write'],
+    examplePath: 'metrics/prometheus',
     title: msg`Backup reports`,
-    description: msg`Report when backups start and finish, their size and their logs.`,
+    description: msg`Read exposes the status, size and storage of your backups and connections as Prometheus metrics. Write also reports when backups start and finish, their size and their logs.`,
   },
   {
     resource: 'connections',

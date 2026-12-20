@@ -14,7 +14,7 @@ const oazapfts = Oazapfts.runtime(defaults);
 export const servers = {
     server1: "/"
 };
-export type ApiTokenScope = "account:read" | "repositories:read" | "repositories:write" | "metrics:write" | "connections:read" | "connections:write" | "notifications:read" | "notifications:write" | "billing:read";
+export type ApiTokenScope = "account:read" | "repositories:read" | "repositories:write" | "metrics:read" | "metrics:write" | "connections:read" | "connections:write" | "notifications:read" | "notifications:write" | "billing:read";
 export type AuthDto = {
     id: string;
     name: string;

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Run integration tests for prometheus-exporter (needs the migrated yucca database)"
+set -e
+source "$(dirname "$0")/../env"
+
+cd packages/prometheus-exporter && go test -tags integration -count=1 ./... "$@"

@@ -3408,6 +3408,10 @@ msgid "Read and write"
 msgstr ""
 
 #: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
+msgid "Read exposes the status, size and storage of your backups and connections as Prometheus metrics. Write also reports when backups start and finish, their size and their logs."
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
 msgid "Read lists backups and their history. Write also creates and changes them, and hands out storage access to them."
 msgstr ""
 
@@ -3534,8 +3538,8 @@ msgid "Report issues"
 msgstr ""
 
 #: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
-msgid "Report when backups start and finish, their size and their logs."
-msgstr ""
+#~ msgid "Report when backups start and finish, their size and their logs."
+#~ msgstr ""
 
 #: src/lib/components/schedules/RepositoryPicker.svelte
 msgid "Repositories"
