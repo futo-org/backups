@@ -4325,6 +4325,10 @@ msgstr ""
 msgid "Subscription"
 msgstr ""
 
+#: ../../web/src/lib/components/PricingCard.svelte
+msgid "Subscription prices before credits"
+msgstr ""
+
 #: src/lib/components/backups/BackupStateBadge.svelte
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
 msgid "Successful"

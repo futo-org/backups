@@ -1042,6 +1042,7 @@ describe('billing page', () => {
     };
     const covered = billing({
       required: true,
+      billableBytes: 100_000_000_000,
       activeBackups: 1,
       storageCredits,
     });
@@ -1052,6 +1053,12 @@ describe('billing page', () => {
     await expect.element(page.getByText(/at risk/)).not.toBeInTheDocument();
     await expect
       .element(page.getByText(/All of your storage is free/))
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByText('Subscription prices before credits'))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/you store now/))
       .not.toBeInTheDocument();
     await page.getByText('Credit history').click();
     await expect

@@ -251,7 +251,10 @@
             {...price}
             minimumMegabyteMonths={billing.minimumMegabyteMonths}
             minimumMegabyteMonthsCharge={billing.minimumMegabyteMonthsCharge}
-            billableBytes={billing.billableBytes}
+            billableBytes={billing.storageCredits?.access && !isOpen
+              ? undefined
+              : billing.billableBytes}
+            hasCredits={!!billing.storageCredits}
             keepMinimum={billing.subscriptionEntitlement?.keepMinimum}
             minimumWaivedGigabytes={billing.subscriptionEntitlement
               ?.minimumWaivedGigabytes}

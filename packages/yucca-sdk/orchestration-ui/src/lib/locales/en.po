@@ -4325,6 +4325,10 @@ msgstr "Subscribe to get unlimited storage at the base price."
 msgid "Subscription"
 msgstr "Subscription"
 
+#: ../../web/src/lib/components/PricingCard.svelte
+msgid "Subscription prices before credits"
+msgstr "Subscription prices before credits"
+
 #: src/lib/components/backups/BackupStateBadge.svelte
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
 msgid "Successful"
