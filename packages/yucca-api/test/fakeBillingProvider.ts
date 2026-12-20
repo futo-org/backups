@@ -28,6 +28,9 @@ const DEDUP_WINDOW_MS = 86_400_000;
 type FakeMeterEvent = ProviderUsageReport & { receivedAt: Date };
 
 export class FakeBillingProvider extends BillingProviderRepository {
+  hasImportPayment() {
+    return Promise.resolve(true);
+  }
   readonly name = BillingProviderName.Fake;
   readonly usageLimits = { maxEventAgeDays: 35 };
 

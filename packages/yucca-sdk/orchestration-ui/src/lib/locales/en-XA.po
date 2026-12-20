@@ -79,6 +79,14 @@ msgstr ""
 msgid "{0} per TB after that"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "{0} repositories selected"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "{0} snapshot files"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/billing/usage/+page.svelte
 msgid "{0} to {1}"
 msgstr ""
@@ -403,6 +411,14 @@ msgstr ""
 msgid "About your backups"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Access expired. Scan again."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Access key ID"
+msgstr ""
+
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 #~ msgid "Access to the service will end when the beta concludes and will be available again at launch."
 #~ msgstr ""
@@ -440,6 +456,10 @@ msgstr ""
 
 #: src/lib/components/ui/PathPickerModal.svelte
 msgid "Add this folder"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Additional cost for a full month. Storage is metered when each copy is ready."
 msgstr ""
 
 #: src/lib/components/backups/RetentionPolicyField.svelte
@@ -533,6 +553,10 @@ msgstr ""
 #: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
 #: src/lib/components/resticEndpoints/ResticEndpointItem.svelte
 msgid "Append-only"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Application key"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/notifications/+page.svelte
@@ -779,6 +803,7 @@ msgid "Backup your photos, videos, albums, metadata, database, configuration, an
 msgstr ""
 
 #: ../../web/src/routes/dashboard/backups/+page.svelte
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
 #: src/lib/components/integrations/immich/ImmichBackupsAdminNavButton.svelte
 msgid "Backups"
 msgstr ""
@@ -832,6 +857,14 @@ msgstr ""
 msgid "before tax"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Before you begin"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Before you switch"
+msgstr ""
+
 #: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
 #: ../../web/src/routes/dashboard/+layout.svelte
 msgid "Beta"
@@ -858,6 +891,7 @@ msgstr ""
 msgid "Billed monthly, per MB"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #: ../../web/src/routes/dashboard/billing/usage/+page.svelte
@@ -876,6 +910,10 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/usage/+page.svelte
 msgid "Billing period (UTC)"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Billing required"
 msgstr ""
 
 #: src/lib/components/billing/BillingAlerts.svelte
@@ -897,6 +935,10 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/sessions/+page.svelte
 msgid "Browsers and devices signed in to your account. Sign out anything you don't recognize."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Bucket name"
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
@@ -949,6 +991,7 @@ msgid "Can't update Immich to v4 yet, or not using Immich?"
 msgstr ""
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
 #: src/lib/components/backends/dialogs/DeleteBackendModal.svelte
 #: src/lib/components/backends/dialogs/OAuthDeviceFlowModal.svelte
 #: src/lib/components/backends/dialogs/SelectBackendModal.svelte
@@ -998,6 +1041,11 @@ msgstr ""
 msgid "Cancel this restore?"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Cancel transfer"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
 #: src/lib/components/backups/BackupStateBadge.svelte
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
 #: src/lib/components/dashboard/DashboardRecentBackups.svelte
@@ -1012,12 +1060,44 @@ msgstr ""
 msgid "Carried to next period"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Change source or rescan"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Check billing"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Check limit"
+msgstr ""
+
 #: src/lib/components/backups/dialogs/ImportRepositoryModal.svelte
 msgid "Check that the storage is online and reachable from this machine, then try again."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Check that you can open your original repository. You’ll need a verified payment method to start copying."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Check the payment method on your account."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Check the prefix and permissions. Choose the folder that contains config, keys, index, snapshots and data."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Check the region and read-only key for this bucket."
+msgstr ""
+
 #: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
 msgid "Checking backup status"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Checking source"
 msgstr ""
 
 #: src/lib/components/backends/dialogs/CreateLocalBackendModal.svelte
@@ -1144,6 +1224,14 @@ msgstr ""
 msgid "Confirm your recovery key"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Connect"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Connect a bucket"
+msgstr ""
+
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
 #~ msgid "Connect account"
 #~ msgstr ""
@@ -1171,6 +1259,10 @@ msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "Connecting…"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Connection lost. Retrying…"
 msgstr ""
 
 #: src/lib/components/settings/SettingsBilling.svelte
@@ -1206,6 +1298,10 @@ msgstr ""
 msgid "Continue to payment"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Copied"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #: src/lib/utils/clipboard.ts
 msgid "Copied to clipboard"
@@ -1227,6 +1323,10 @@ msgstr ""
 msgid "Copy files back out of this snapshot. Anything you don't restore is left as it is."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/+page.svelte
+msgid "Copy from B2 or S3"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Copy invite link"
 msgstr ""
@@ -1235,12 +1335,24 @@ msgstr ""
 msgid "Copy repository URL"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Copy restic URL"
+msgstr ""
+
 #: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
 msgid "Copy secret"
 msgstr ""
 
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
 msgid "Copy the repository URL it shows. It already contains the endpoint name and secret."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Copying"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Could not complete this request. Please try again."
 msgstr ""
 
 #: src/lib/services/job.service.ts
@@ -1279,6 +1391,10 @@ msgstr ""
 #: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
 #~ msgid "Create A Restic Endpoint"
 #~ msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Create a temporary key limited to listing and reading the backups you want to copy."
+msgstr ""
 
 #: ../../web/src/routes/+page.svelte
 msgid "Create an account"
@@ -1539,6 +1655,10 @@ msgstr ""
 msgid "Edit {name}"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Edit selection"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Email"
@@ -1636,6 +1756,10 @@ msgstr ""
 msgid "Estimated so far"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Estimated storage cost"
+msgstr ""
+
 #: src/lib/components/backups/metrics-history/MetricsHistoryModal.svelte
 msgid "Event"
 msgstr ""
@@ -1678,6 +1802,7 @@ msgstr ""
 msgid "External libraries"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
 #: src/lib/components/backups/BackupStateBadge.svelte
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
 #: src/lib/components/dashboard/DashboardRecentBackups.svelte
@@ -1905,6 +2030,10 @@ msgstr ""
 msgid "Finalizing restore"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Find repositories"
+msgstr ""
+
 #: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
 msgid "Finish setting up backups"
 msgstr ""
@@ -1928,6 +2057,10 @@ msgstr ""
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "Fix payment details"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Folder prefix (optional)"
 msgstr ""
 
 #: ../../web/src/lib/components/PricingCard.svelte
@@ -2187,6 +2320,10 @@ msgstr ""
 msgid "I understand that changes made after this snapshot will be lost."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "I’ve paused backups, pruning and other changes to these folders until the import finishes."
+msgstr ""
+
 #: src/lib/components/backups/dialogs/SelectRepositoryModal.svelte
 msgid "ID {id}"
 msgstr ""
@@ -2248,6 +2385,11 @@ msgstr ""
 msgid "Import a different key"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Import backups"
+msgstr ""
+
 #: src/lib/components/onboarding/steps/OnboardingStep1FinishSetup.svelte
 #: src/lib/components/onboarding/steps/OnboardingStep3SaveRecoveryKey.svelte
 msgid "Import key"
@@ -2258,6 +2400,18 @@ msgstr ""
 #: src/lib/components/integrations/immich/ImmichOnboardingSetupFlow.svelte
 #: src/lib/components/onboarding/SampleOnboarding.svelte
 msgid "Import recovery key"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Import status"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Import summary"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Imports are temporarily paused. You can still view or cancel unfinished transfers."
 msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
@@ -2300,6 +2454,10 @@ msgstr ""
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #: src/lib/components/settings/SettingsBilling.svelte
 msgid "Includes usage from earlier periods, not charged yet:"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Incomplete or unsupported restic layout."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/connections/+page.svelte
@@ -2385,6 +2543,10 @@ msgstr ""
 msgid "Keep both"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Keep importing"
+msgstr ""
+
 #: src/lib/components/backups/RetentionPolicyField.svelte
 msgid "Keep latest two backups"
 msgstr ""
@@ -2401,12 +2563,28 @@ msgstr ""
 msgid "Keep subscription"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Keep the restic URL private. Use your original password locally, compare snapshot IDs and restore an older file before switching your backup job."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Keep the source paused until copying finishes. All original unlock keys are preserved."
+msgstr ""
+
 #: src/lib/components/onboarding/dialogs/BackupsRecoveryKeyModal.svelte
 msgid "Keep this key somewhere safe. It is required to restore your backups."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Keep your encrypted snapshots and use your original restic password on your device."
+msgstr ""
+
 #: src/lib/components/onboarding/upsell/UpsellExplainFutoBackups.svelte
 msgid "Keep your Immich library protected with backups stored locally, remotely, or in the cloud."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Key ID"
 msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
@@ -2460,6 +2638,10 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Leave"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Leave blank to search the whole bucket. Scanning may incur request fees."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
@@ -2544,6 +2726,10 @@ msgstr ""
 #: src/lib/components/onboarding/steps/OnboardingStepBackupServices.svelte
 #~ msgid "Local Storage"
 #~ msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Lock found. Pause writers and scan again."
+msgstr ""
 
 #: ../../web/src/routes/+page.svelte
 msgid "Locked on your computer"
@@ -2778,6 +2964,10 @@ msgstr ""
 #~ msgid "New local storage"
 #~ msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "New scan"
+msgstr ""
+
 #: src/lib/components/backups/run-history/RepositoryRunHistoryPage.svelte
 #: src/lib/components/backups/run-history/RepositoryRunHistoryPage.svelte
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsPage.svelte
@@ -2902,6 +3092,10 @@ msgstr ""
 #: src/lib/components/resticEndpoints/ResticEndpointList.svelte
 #~ msgid "No restic endpoints yet. Create one to back up another machine with restic through this instance."
 #~ msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "No restic repositories found"
+msgstr ""
 
 #: src/lib/components/schedules/ScheduleList.svelte
 msgid "No schedules yet."
@@ -3092,6 +3286,10 @@ msgstr ""
 msgid "Options for {title}"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Over your {0} TB limit"
+msgstr ""
+
 #: src/lib/components/dashboard/DashboardPage.svelte
 msgid "Overview"
 msgstr ""
@@ -3120,12 +3318,20 @@ msgstr ""
 msgid "Paused"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Paused by support"
+msgstr ""
+
 #: src/lib/services/schedule.service.ts
 msgid "Paused schedule \"{name}\""
 msgstr ""
 
 #: src/lib/components/billing/BillingNewCard.svelte
 msgid "Pay and save card"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Payment method verified"
 msgstr ""
 
 #: src/lib/components/billing/BillingAlerts.svelte
@@ -3174,6 +3380,10 @@ msgstr ""
 #: src/lib/components/backends/dialogs/CreateLocalBackendModal.svelte
 msgid "Pick the local directory where backups will be stored."
 msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+#~ msgid "Pilot limit of 500 GB per import."
+#~ msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "Preparing backup"
@@ -3272,6 +3482,7 @@ msgstr ""
 msgid "Questions"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
 #: src/lib/components/backups/BackupStateBadge.svelte
 #: src/lib/components/backups/run-history/RepositoryRunHistoryItem.svelte
 msgid "Queued"
@@ -3285,12 +3496,24 @@ msgstr ""
 msgid "Read the docs or ask for help in the FUTO Backups channels on the Immich Discord."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Read-only access"
+msgstr ""
+
 #: src/lib/components/backups/run-history/RepositoryRunHistory.svelte
 msgid "Recent backup attempts"
 msgstr ""
 
 #: src/lib/components/dashboard/DashboardRecentBackups.svelte
 msgid "Recent backups"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Recent imports"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Recheck and resume"
 msgstr ""
 
 #: src/lib/services/backend.service.ts
@@ -3314,6 +3537,14 @@ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepConfirmRecoveryKey.svelte
 msgid "Recovery key does not match. Check you entered it exactly as saved."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Refresh estimate"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Region"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
@@ -3363,6 +3594,10 @@ msgstr ""
 #~ msgid "Remove these backups from the schedules"
 #~ msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Remove this unfinished copy? Your source stays unchanged."
+msgstr ""
+
 #: src/lib/services/backend.service.ts
 msgid "Removed storage \"{name}\""
 msgstr ""
@@ -3370,6 +3605,10 @@ msgstr ""
 #: src/lib/services/backend.service.ts
 #~ msgid "Removed storage backend \"{name}\""
 #~ msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Removing partial copy"
+msgstr ""
 
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 msgid "Rename"
@@ -3413,6 +3652,14 @@ msgstr ""
 
 #: src/lib/components/backups/dialogs/RemoveDeletedRepositoryModal.svelte
 msgid "Repository no longer on FUTO Backups"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Request a higher limit"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Request a higher limit in #backups-support"
 msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsSchedule.svelte
@@ -3468,6 +3715,10 @@ msgstr ""
 #: src/lib/components/onboarding/restore-point-flow/RestorePointFlow2SelectSnapshot.svelte
 #: src/lib/components/onboarding/restore-point-flow/RestorePointFlow3ConfirmRestore.svelte
 msgid "Restore"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Restore archived objects with your provider first."
 msgstr ""
 
 #: src/lib/components/backups/dialogs/RestoreSnapshotModal.svelte
@@ -3572,6 +3823,7 @@ msgstr ""
 msgid "Resubscribe"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
 #: src/lib/services/schedule.service.ts
 msgid "Resume"
 msgstr ""
@@ -3587,6 +3839,15 @@ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
 msgid "Return you here to finish setup"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Review"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Review import"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
@@ -3606,6 +3867,10 @@ msgstr ""
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Revoke invite"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Revoke your temporary provider key once all copies finish."
 msgstr ""
 
 #: src/lib/services/apiKey.service.ts
@@ -3730,6 +3995,18 @@ msgstr ""
 msgid "Save your recovery key"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Scan complete"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Scan failed"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Scanning bucket…"
+msgstr ""
+
 #: src/lib/services/job.service.ts
 #: src/lib/services/job.service.ts
 msgid "Scanning files…"
@@ -3757,6 +4034,10 @@ msgstr ""
 msgid "Search backups"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Search limit reached. Scan a narrower folder to find more repositories."
+msgstr ""
+
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsPage.svelte
 msgid "Search snapshots"
 msgstr ""
@@ -3765,8 +4046,16 @@ msgstr ""
 msgid "Secret"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Secret access key"
+msgstr ""
+
 #: ../../web/src/routes/+page.svelte
 msgid "See prices"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Select"
 msgstr ""
 
 #: src/lib/components/ui/PathPickerModal.svelte
@@ -3789,6 +4078,10 @@ msgstr ""
 #~ msgid "Select Backup"
 #~ msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Select fewer repositories or ask for a higher limit in a private ticket. In #backups-support, choose Get support and request at least {0} TB."
+msgstr ""
+
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 msgid "Select files and folders to include in this backup."
@@ -3806,12 +4099,20 @@ msgstr ""
 msgid "Select new service"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Select repositories"
+msgstr ""
+
 #: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Select the country of your billing address"
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepChooseStorage.svelte
 msgid "Select where a copy of your Immich library should be stored."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Selected for import"
 msgstr ""
 
 #: src/lib/components/ui/PathPickerModal.svelte
@@ -3835,6 +4136,10 @@ msgstr ""
 msgid "Send logs to FUTO"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Session token (optional)"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/sessions/+page.svelte
 #: ../../web/src/routes/dashboard/sessions/+page.svelte
 msgid "Sessions"
@@ -3852,6 +4157,14 @@ msgstr ""
 msgid "Set up Backups"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Set up billing"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Set up billing in a new tab, then return here to check your payment method."
+msgstr ""
+
 #: src/lib/components/onboarding/steps/OnboardingStep2ConnectAccount.svelte
 #~ msgid "Set up FUTO Cloud as your backup storage"
 #~ msgstr ""
@@ -3866,6 +4179,10 @@ msgstr ""
 
 #: src/lib/components/dashboard/DashboardPage.svelte
 msgid "Setup on Immich"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Share the size only. Never send your keys or password."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
@@ -3971,6 +4288,10 @@ msgstr ""
 msgid "Something went wrong. Try again in a few minutes."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Source provider fees"
+msgstr ""
+
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "Standard minimum charges apply if you exceed the allowance."
 msgstr ""
@@ -3978,6 +4299,10 @@ msgstr ""
 #: src/lib/components/onboarding/steps/OnboardingStep4FirstBackup.svelte
 #: src/lib/components/onboarding/upsell/UpsellHowItWorks.svelte
 msgid "Start backup"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Start import"
 msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
@@ -4239,6 +4564,10 @@ msgstr ""
 msgid "The country of your billing address."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "The destination changed. Start a new scan."
+msgstr ""
+
 #: ../../web/src/routes/dashboard/sessions/+page.svelte
 msgid "The device can no longer get new access to your account. Storage access it already has keeps working until it expires, so a backup in progress may still finish. Its backups are kept, and it rejoins the same connection when you sign in on it again."
 msgstr ""
@@ -4275,6 +4604,14 @@ msgstr ""
 msgid "The recovery key of the FUTO Backups instance that created it, or its restic password."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "The repository contains an unsupported number or size of key files."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+#~ msgid "The repository exceeds the pilot limits."
+#~ msgstr ""
+
 #: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
 msgid "The repository password restic asks for is separate: it encrypts your data on the client and is never sent to this server or FUTO Backups."
 msgstr ""
@@ -4295,9 +4632,21 @@ msgstr ""
 msgid "The restore will stop and will need to be started again."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "The scan expired. Connect the bucket again."
+msgstr ""
+
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 #~ msgid "The service may be reset and your backup data may be deleted when the beta ends."
 #~ msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "The source changed. Pause writers and scan again."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "The storage service did not respond. Please try again later."
+msgstr ""
 
 #: ../../web/src/routes/+page.svelte
 msgid "Then nobody can open your backups. FUTO does not have a copy of the key. Keep it in a safe place when you set up."
@@ -4518,6 +4867,14 @@ msgstr ""
 #~ msgid "Total Stored"
 #~ msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Transfer"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Transfers"
+msgstr ""
+
 #: src/lib/components/backups/BackupStatus.svelte
 #: src/lib/components/onboarding/OnboardingBootstrapError.svelte
 #: src/lib/components/onboarding/OnboardingGate.svelte
@@ -4635,6 +4992,14 @@ msgstr ""
 msgid "Until"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Update access"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Update billing"
+msgstr ""
+
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #~ msgid "Update Immich to v3.4.0"
 #~ msgstr ""
@@ -4645,6 +5010,10 @@ msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "Update Immich to v4 or later"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Update read-only access"
 msgstr ""
 
 #: src/lib/components/settings/SettingsBandwidth.svelte
@@ -4658,6 +5027,10 @@ msgstr ""
 #: src/lib/components/backups/dialogs/ViewStatusModal.svelte
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
 msgid "uploaded"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "URL copied"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
@@ -4716,6 +5089,10 @@ msgstr ""
 msgid "Uses cron syntax"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Verifying"
+msgstr ""
+
 #: src/lib/components/backups/run-history/RepositoryRunHistory.svelte
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsList.svelte
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
@@ -4770,6 +5147,10 @@ msgstr ""
 msgid "Waiting for you to confirm the login…"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Waiting to scan"
+msgstr ""
+
 #: src/lib/components/backups/BackupProgressLine.svelte
 msgid "Waiting to start"
 msgstr ""
@@ -4790,12 +5171,20 @@ msgstr ""
 msgid "We charge your overdue payment to this card now, and use it for future payments."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "We checked the restic layout. Only you can confirm that the backups open and restore correctly."
+msgstr ""
+
 #: src/lib/components/onboarding/steps/OnboardingStepTelemetry.svelte
 msgid "We collect usage and diagnostic data to understand how FUTO Backups is used and to find problems."
 msgstr ""
 
 #: ../../web/src/lib/components/landing/PublicPricing.svelte
 msgid "We count"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "We never change your source. We encrypt the key and remove it when the import ends or the scan expires."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
@@ -4933,6 +5322,10 @@ msgstr ""
 msgid "You can back up and restore within this allowance without a subscription or card."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "You can close this page and return to Backups to check progress."
+msgstr ""
+
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "You can close this window and the backup will continue in the background."
 msgstr ""
@@ -4943,6 +5336,10 @@ msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "You can close this window and the restore will continue in the background."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "You can copy up to {0} TB in one import."
 msgstr ""
 
 #: src/lib/components/settings/SettingsBilling.svelte
@@ -5211,6 +5608,10 @@ msgstr ""
 #~ msgid "Your library was restored, with warnings"
 #~ msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Your limit is {0} TB per import."
+msgstr ""
+
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "Your media uploaded directly to Immich."
 msgstr ""
@@ -5233,6 +5634,10 @@ msgstr ""
 
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "Your plan includes unlimited storage at the base price."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Your provider may charge for requests and downloading {0}. Retries can increase these charges."
 msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte

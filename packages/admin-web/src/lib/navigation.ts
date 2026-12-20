@@ -2,6 +2,7 @@ import {
   mdiAccountCheckOutline,
   mdiAccountMultipleOutline,
   mdiBullhornOutline,
+  mdiCloudDownloadOutline,
   mdiCogOutline,
   mdiCreditCardOutline,
   mdiDatabaseOutline,
@@ -81,6 +82,7 @@ export const navigation: NavGroup[] = [
   {
     title: 'Operations',
     items: [
+      { title: 'Imports', href: '/imports', icon: mdiCloudDownloadOutline },
       { title: 'Columbo', href: '/columbo', icon: mdiMagnify },
       { title: 'Settings', href: '/settings', icon: mdiCogOutline },
     ],

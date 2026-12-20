@@ -1,3 +1,9 @@
+{{- if .Values.resticImports.enabled }}
+{{- $_ := set .Values "env" (concat .Values.env (list
+  (dict "name" "IMPORT_CLUSTER" "value" (required "resticImports.cluster is required" .Values.resticImports.cluster))
+  (dict "name" "IMPORT_DRAIN" "value" (toString .Values.resticImports.drain))
+  (dict "name" "IMPORT_MASTER_KEY" "valueFrom" (dict "secretKeyRef" (dict "name" .Values.resticImports.keySecret "key" "key"))))) }}
+{{- end }}
 {{- $_ := set .Values "env" (concat .Values.env (list
   (dict "name" "OIDC_ISSUER" "value" .Values.oidcIssuer)
   (dict "name" "OIDC_REDIRECT_URI" "value" .Values.oidcRedirectUri)

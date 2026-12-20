@@ -150,6 +150,7 @@ export abstract class BillingProviderRepository {
   abstract readonly usageLimits: ProviderUsageLimits;
 
   abstract isEnabled(): boolean;
+  abstract hasImportPayment(customerId: string, subscriptionId: string): Promise<boolean>;
 
   abstract findOrCreateCustomer(request: ProviderCustomerRequest): Promise<string>;
 

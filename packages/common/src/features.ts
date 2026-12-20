@@ -18,6 +18,13 @@ export interface FeatureFlagDefinition {
 }
 
 export const FeatureFlags = {
+  resticImport: {
+    key: 'restic-import',
+    default: false,
+    stage: 'experimental',
+    description: 'Import restic repositories from cloud storage',
+    since: '1.45.0',
+  },
   connectionRestic: {
     key: 'connection-restic',
     default: false,

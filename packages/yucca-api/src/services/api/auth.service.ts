@@ -101,7 +101,11 @@ export class AuthService {
       await this.session.touch(user.sessionId, { lastSeenIp: client.ip, userAgent: client.userAgent });
     }
 
-    return { ...user, features: resolveFeatures(featureOverrides, testingGroups) };
+    const features = resolveFeatures(featureOverrides, testingGroups);
+    if (!process.env.IMPORT_CLUSTER) {
+      features['restic-import'] = false;
+    }
+    return { ...user, features };
   }
 
   async logout(auth: AuthDto): Promise<URL | void> {

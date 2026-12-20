@@ -1,6 +1,251 @@
 {
   "openapi": "3.0.0",
   "paths": {
+    "/api/import-operations": {
+      "get": {
+        "operationId": "getImportQueue",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "preparing",
+                "copying",
+                "verifying",
+                "billing",
+                "access",
+                "paused",
+                "cleanup",
+                "ready",
+                "cancelled",
+                "failed"
+              ]
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 1000000,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportQueueDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ImportAdmin"
+        ]
+      }
+    },
+    "/api/import-operations/users/{id}": {
+      "get": {
+        "operationId": "getImportLimit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportLimitDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ImportAdmin"
+        ]
+      },
+      "put": {
+        "operationId": "setImportLimit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeImportLimitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportLimitDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ImportAdmin"
+        ]
+      }
+    },
+    "/api/import-operations/jobs/{id}": {
+      "post": {
+        "operationId": "controlImportJob",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportControlDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "ImportAdmin"
+        ]
+      }
+    },
+    "/api/import-operations/stop": {
+      "post": {
+        "operationId": "emergencyStopImports",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportEmergencyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "ImportAdmin"
+        ]
+      }
+    },
+    "/api/import-operations/stops/{id}/clear": {
+      "post": {
+        "operationId": "clearImportStop",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportEmergencyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "ImportAdmin"
+        ]
+      }
+    },
+    "/api/import-operations/drain": {
+      "put": {
+        "operationId": "drainImportQueue",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportDrainDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "ImportAdmin"
+        ]
+      }
+    },
     "/api/auth": {
       "get": {
         "operationId": "getAuth",
@@ -3087,6 +3332,315 @@
   ],
   "components": {
     "schemas": {
+      "ImportQueueDto": {
+        "type": "object",
+        "properties": {
+          "paused": {
+            "type": "boolean"
+          },
+          "recovering": {
+            "type": "boolean"
+          },
+          "emergencyStopId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "nullable": true
+          },
+          "workerDrain": {
+            "type": "boolean"
+          },
+          "workerSeenAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "cluster": {
+            "type": "string",
+            "nullable": true
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "node": {
+                  "type": "string"
+                },
+                "seenAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "node",
+                "seenAt"
+              ]
+            }
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "scanning": {
+            "type": "number"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "userId": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "provider": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "queued",
+                    "preparing",
+                    "copying",
+                    "verifying",
+                    "billing",
+                    "access",
+                    "paused",
+                    "cleanup",
+                    "ready",
+                    "cancelled",
+                    "failed"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "attempts": {
+                  "type": "number"
+                },
+                "node": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "updatedAt": {
+                  "type": "string"
+                },
+                "progressAt": {
+                  "type": "string"
+                },
+                "bytes": {
+                  "type": "number"
+                },
+                "transferred": {
+                  "type": "number"
+                },
+                "count": {
+                  "type": "number"
+                },
+                "cursor": {
+                  "type": "number"
+                },
+                "expiresAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "userId",
+                "email",
+                "provider",
+                "state",
+                "reason",
+                "attempts",
+                "node",
+                "updatedAt",
+                "progressAt",
+                "bytes",
+                "transferred",
+                "count",
+                "cursor",
+                "expiresAt"
+              ]
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "userId": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "action": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "limitTB": {
+                  "type": "number",
+                  "nullable": true
+                },
+                "staffSub": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "jobId",
+                "userId",
+                "action",
+                "reason",
+                "limitTB",
+                "staffSub",
+                "at"
+              ]
+            }
+          }
+        },
+        "required": [
+          "paused",
+          "recovering",
+          "emergencyStopId",
+          "workerDrain",
+          "workerSeenAt",
+          "cluster",
+          "nodes",
+          "counts",
+          "scanning",
+          "hasMore",
+          "jobs",
+          "actions"
+        ]
+      },
+      "ImportLimitDto": {
+        "type": "object",
+        "properties": {
+          "limitTB": {
+            "type": "number"
+          },
+          "defaultLimitTB": {
+            "type": "number"
+          },
+          "lastChange": {
+            "type": "object",
+            "properties": {
+              "staffSub": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "staffSub",
+              "reason",
+              "at"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "limitTB",
+          "defaultLimitTB",
+          "lastChange"
+        ]
+      },
+      "ChangeImportLimitDto": {
+        "type": "object",
+        "properties": {
+          "limitTB": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 9007
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "limitTB",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "ImportControlDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "pause",
+              "resume",
+              "cancel"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "action",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "ImportEmergencyDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "ImportDrainDto": {
+        "type": "object",
+        "properties": {
+          "drain": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "drain",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
       "AuthDto": {
         "type": "object",
         "properties": {

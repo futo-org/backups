@@ -50,12 +50,13 @@ export const formatRelative = (value: string | Date | null | undefined, now = Da
 
 export const formatNumber = (value: number) => number.format(value);
 
-export const formatBytes = (bytes: number) => {
-  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
+export const formatBytes = (bytes: number, system: 'binary' | 'decimal' = 'binary') => {
+  const divisor = system === 'decimal' ? 1000 : 1024;
+  const units = system === 'decimal' ? ['B', 'kB', 'MB', 'GB', 'TB', 'PB'] : ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
   let value = bytes;
   let index = 0;
-  while (value >= 1024 && index < units.length - 1) {
-    value /= 1024;
+  while (value >= divisor && index < units.length - 1) {
+    value /= divisor;
     index++;
   }
   return `${value.toFixed(index === 0 ? 0 : 1)} ${units[index]}`;

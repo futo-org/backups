@@ -14,6 +14,7 @@
   import UserDiscordSection from './UserDiscordSection.svelte';
   import UserFamilySection from './UserFamilySection.svelte';
   import UserFeaturesSection from './UserFeaturesSection.svelte';
+  import UserImportLimit from '../../imports/UserImportLimit.svelte';
   import UserProfileSection from './UserProfileSection.svelte';
   import UserRepositoriesSection from './UserRepositoriesSection.svelte';
   import UserSessionsSection from './UserSessionsSection.svelte';
@@ -156,6 +157,7 @@
       <UserConnectionsSection userId={user.id} />
       <UserFamilySection userId={user.id} />
       <UserBillingSection userId={user.id} />
+      <div class="lg:col-span-2"><UserImportLimit userId={user.id} /></div>
       <UserFreeStorageSection {user} class="lg:col-span-2" />
       <UserFeaturesSection userId={user.id} class="lg:col-span-2" />
       <UserRepositoriesSection userId={user.id} class="lg:col-span-2" />

@@ -152,7 +152,7 @@
         title="Backups"
         href="/dashboard/backups"
         icon={mdiBackupRestore}
-        active={page.url.pathname === "/dashboard/backups"}
+        active={page.url.pathname.startsWith("/dashboard/backups")}
       />
       <NavbarItem
         title="Connections"

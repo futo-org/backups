@@ -4,6 +4,10 @@ import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { KyselyModule } from 'nestjs-kysely';
+import { ImportAlarm } from 'src/imports/alarm.js';
+import { ImportBilling } from 'src/imports/billing.js';
+import { ImportMonitor } from 'src/imports/monitor.js';
+import { ImportWorker } from 'src/imports/worker.js';
 import { BetaInvitesRepository } from 'src/repositories/betaInvites.repository.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
@@ -53,6 +57,10 @@ import { getKyselyConfig } from 'src/utils/database.js';
 export const imports = [KyselyModule.forRoot(getKyselyConfig()), ScheduleModule.forRoot()];
 
 export const providers = [
+  ImportAlarm,
+  ImportMonitor,
+  ImportWorker,
+  ImportBilling,
   WideContextRepository,
   LoggerRepository,
   StorageRepository,

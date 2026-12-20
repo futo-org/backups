@@ -14,6 +14,73 @@ const oazapfts = Oazapfts.runtime(defaults);
 export const servers = {
     server1: "/"
 };
+export type ImportQueueDto = {
+    paused: boolean;
+    recovering: boolean;
+    emergencyStopId: string | null;
+    workerDrain: boolean;
+    workerSeenAt: string | null;
+    cluster: string | null;
+    nodes: {
+        node: string;
+        seenAt: string;
+    }[];
+    counts: {
+        [key: string]: number;
+    };
+    scanning: number;
+    hasMore: boolean;
+    jobs: {
+        id: string;
+        userId: string;
+        email: string;
+        provider: string;
+        state: "queued" | "preparing" | "copying" | "verifying" | "billing" | "access" | "paused" | "cleanup" | "ready" | "cancelled" | "failed";
+        reason: string | null;
+        attempts: number;
+        node: string | null;
+        updatedAt: string;
+        progressAt: string;
+        bytes: number;
+        transferred: number;
+        count: number;
+        cursor: number;
+        expiresAt: string;
+    }[];
+    actions: {
+        jobId: string | null;
+        userId: string | null;
+        action: string;
+        reason: string;
+        limitTB: number | null;
+        staffSub: string;
+        at: string;
+    }[];
+};
+export type ImportLimitDto = {
+    limitTB: number;
+    defaultLimitTB: number;
+    lastChange: {
+        staffSub: string;
+        reason: string;
+        at: string;
+    } | null;
+};
+export type ChangeImportLimitDto = {
+    limitTB: number;
+    reason: string;
+};
+export type ImportControlDto = {
+    action: "pause" | "resume" | "cancel";
+    reason: string;
+};
+export type ImportEmergencyDto = {
+    reason: string;
+};
+export type ImportDrainDto = {
+    drain: boolean;
+    reason: string;
+};
 export type AuthDto = {
     sub: string;
     email?: string;
@@ -1071,6 +1138,68 @@ export type StatsResponseDto = {
     users: UserStatsDto;
     repositories: RepositoryStatsDto;
 };
+export function getImportQueue({ userId, state, offset }: {
+    userId?: string;
+    state?: "queued" | "preparing" | "copying" | "verifying" | "billing" | "access" | "paused" | "cleanup" | "ready" | "cancelled" | "failed";
+    offset?: number;
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: ImportQueueDto;
+    }>(`/api/import-operations${QS.query(QS.explode({
+        userId,
+        state,
+        offset
+    }))}`, {
+        ...opts
+    }));
+}
+export function getImportLimit(id: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: ImportLimitDto;
+    }>(`/api/import-operations/users/${encodeURIComponent(id)}`, {
+        ...opts
+    }));
+}
+export function setImportLimit(id: string, changeImportLimitDto: ChangeImportLimitDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: ImportLimitDto;
+    }>(`/api/import-operations/users/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: changeImportLimitDto
+    })));
+}
+export function controlImportJob(id: string, importControlDto: ImportControlDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/import-operations/jobs/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: importControlDto
+    })));
+}
+export function emergencyStopImports(importEmergencyDto: ImportEmergencyDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/api/import-operations/stop", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: importEmergencyDto
+    })));
+}
+export function clearImportStop(id: string, importEmergencyDto: ImportEmergencyDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/import-operations/stops/${encodeURIComponent(id)}/clear`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: importEmergencyDto
+    })));
+}
+export function drainImportQueue(importDrainDto: ImportDrainDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/api/import-operations/drain", oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: importDrainDto
+    })));
+}
 export function getAuth(opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;

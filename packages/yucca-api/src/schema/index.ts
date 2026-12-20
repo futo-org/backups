@@ -29,6 +29,13 @@ import { DiscordTicketFeatureGrantTable } from './tables/discordTicketFeatureGra
 import { EmailCampaignTable } from './tables/emailCampaign.table.js';
 import { EmailCampaignRecipientTable } from './tables/emailCampaignRecipient.table.js';
 import { EmailSuppressionTable } from './tables/emailSuppression.table.js';
+import {
+  ImportActionTable,
+  ImportChunkTable,
+  ImportHeartbeatTable,
+  ImportJobTable,
+  ImportScanTable,
+} from './tables/import.table.js';
 import { InviteCodeTable } from './tables/inviteCode.table.js';
 import { InviteCodeRedemptionTable } from './tables/inviteCodeRedemption.table.js';
 import { RepositoryTable } from './tables/repository.table.js';
@@ -56,6 +63,11 @@ export class ImmichDatabase {
   tables = [
     SessionTable,
     UserTable,
+    ImportActionTable,
+    ImportHeartbeatTable,
+    ImportScanTable,
+    ImportChunkTable,
+    ImportJobTable,
     BillingAccountTable,
     BillingAccountMemberTable,
     BillingAccountInviteTable,
@@ -111,6 +123,11 @@ export class ImmichDatabase {
 }
 
 export interface DB {
+  importActions: ImportActionTable;
+  importHeartbeats: ImportHeartbeatTable;
+  importScans: ImportScanTable;
+  importChunks: ImportChunkTable;
+  importJobs: ImportJobTable;
   users: UserTable;
   billingAccounts: BillingAccountTable;
   billingAccountMembers: BillingAccountMemberTable;

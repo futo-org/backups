@@ -32,6 +32,10 @@ export const getKyselyConfig = (
     }),
     log(event) {
       if (event.level === 'error') {
+        if (/"import(Scans|Jobs|Chunks|Actions|Heartbeats)"/.test(event.query.sql)) {
+          console.error('Import query failed', { durationMs: event.queryDurationMillis });
+          return;
+        }
         console.error('Query failed:', {
           durationMs: event.queryDurationMillis,
           error: event.error,

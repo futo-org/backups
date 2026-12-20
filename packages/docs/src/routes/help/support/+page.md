@@ -25,6 +25,12 @@ Support tickets are private threads, so you can share details without posting th
 
 Keep the conversation in that thread. It stays private to you and the team.
 
+## Requesting a larger restic import
+
+If you have access to **Copy from B2 or S3**, the default limit is **10 TB per import** across all selected repositories. To request more, open a private ticket as described above. Include the total size and the limit you need in whole TB. Keep your bucket keys, restic password and repository URL private.
+
+After approval, return to the selection and check the limit again. If the scan has expired, scan the bucket again. Billing verification still applies.
+
 ## What to include
 
 The more of this you can give, the faster a ticket moves:

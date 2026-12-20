@@ -143,6 +143,28 @@ describe(BillingProviderStripeRepository.name, () => {
     jest.restoreAllMocks();
   });
 
+  it.each([
+    ['active', 'cus_owner', 2100, true],
+    ['past_due', 'cus_owner', 2100, false],
+    ['active', 'cus_other', 2100, false],
+    ['active', 'cus_owner', 2020, false],
+    ['active', 'cus_owner', null, false],
+  ] as const)('checks import payment status %s and card owner %s, expiry %s', async (status, owner, year, expected) => {
+    respondTo({
+      '/v1/subscriptions/sub_1': {
+        status,
+        customer: {
+          id: 'cus_owner',
+          invoice_settings: {
+            default_payment_method: year ? { customer: owner, card: { exp_year: year, exp_month: 7 } } : null,
+          },
+        },
+        default_payment_method: null,
+      },
+    });
+    expect(await new BillingProviderStripeRepository().hasImportPayment('cus_owner', 'sub_1')).toBe(expected);
+  });
+
   it("uses the oldest customer tagged with the account's sub, without changing its email", async () => {
     const fetch = respondTo({
       '/v1/customers/search': {

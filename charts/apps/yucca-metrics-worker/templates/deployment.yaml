@@ -1,3 +1,17 @@
+{{- if .Values.resticImports.enabled }}
+{{- $cfg := .Values.resticImports }}
+{{- $cluster := required "resticImports.cluster is required" $cfg.cluster }}
+{{- $rpc := dict "name" "IMPORT_RPC_TOKEN" "valueFrom" (dict "secretKeyRef" (dict "name" $cfg.rpcSecret "key" "token")) }}
+{{- $_ := set .Values "env" (concat .Values.env (list
+  (dict "name" "IMPORT_CLUSTER" "value" $cluster)
+  (dict "name" "IMPORT_NODES" "value" (join "," $cfg.nodes))
+  (dict "name" "IMPORT_DRAIN" "value" (toString $cfg.drain))
+  (dict "name" "IMPORT_MASTER_KEY" "valueFrom" (dict "secretKeyRef" (dict "name" $cfg.keySecret "key" "key")))
+  $rpc)) }}
+{{- $_ := set .Values "volumes" (append .Values.volumes (dict "name" "import-tls" "secret" (dict "secretName" $cfg.tlsSecret))) }}
+{{- $gateway := include "restic-import.gateway" . | fromYaml }}
+{{- $_ := set .Values "sidecars" (list $gateway) }}
+{{- end }}
 {{- $_ := set .Values "env" (concat .Values.env (list
   (dict "name" "TOPOLOGY_FILE" "value" "/etc/yucca/topology.json")
   (dict "name" "RADOS_ACCESS_KEY_ID" "valueFrom" (dict "secretKeyRef" (dict "name" .Values.radosSecretName "key" "AccessKey")))

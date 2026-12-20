@@ -1,0 +1,12 @@
+{{- if .Values.resticImports.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "yucca-common.fullname" . }}-import
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "yucca-common.selectorLabels" . | nindent 4 }}
+  ports:
+    - { name: import-mtls, port: 8443, targetPort: import-mtls }
+{{- end }}

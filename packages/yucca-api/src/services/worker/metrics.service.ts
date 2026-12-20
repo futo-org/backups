@@ -11,6 +11,7 @@ import { RgwFleetRepository } from 'src/repositories/rgwFleet.repository.js';
 
 @Injectable()
 export class MetricsService implements OnApplicationBootstrap {
+  private readonly importBytes: Gauge;
   private readonly repositorySizeBytes: Gauge;
   private readonly repositoryObjectCount: Gauge;
   private readonly connectionBillableBytes: Gauge;
@@ -23,6 +24,9 @@ export class MetricsService implements OnApplicationBootstrap {
     private connectionMetrics: ConnectionMetricsRepository,
     metricService: MetricService,
   ) {
+    this.importBytes = metricService.getGauge('rgw_import_staging_bytes', {
+      description: 'Unpublished import storage',
+    });
     this.repositorySizeBytes = metricService.getGauge('rgw_repository_size_bytes', {
       description: 'Repository size in bytes',
     });
@@ -51,6 +55,8 @@ export class MetricsService implements OnApplicationBootstrap {
     }
     const repositoryById = new Map(repositories.map((repository) => [repository.id, repository]));
 
+    const imports = await this.repositories.getStagingImports();
+    const staging = new Map(imports.map((row) => [row.id, row.quote?.cluster]));
     let clusters: ReturnType<RgwFleetRepository['clusters']>;
     try {
       clusters = this.fleet.clusters();
@@ -64,10 +70,15 @@ export class MetricsService implements OnApplicationBootstrap {
 
       try {
         let count = 0;
+        let stagingBytes = 0;
         for await (const { bucket: repositoryId, bytes, objects } of rgw.getBucketStats()) {
           count++;
 
           const repository = repositoryById.get(repositoryId);
+          if (!repository && staging.get(repositoryId) === clusterCode) {
+            stagingBytes += bytes;
+            continue;
+          }
           if (!repository) {
             this.logger.warn(
               `RGW bucket "${repositoryId}" (cluster ${clusterCode}) has no matching repository; skipping`,
@@ -102,6 +113,7 @@ export class MetricsService implements OnApplicationBootstrap {
           });
         }
 
+        this.importBytes.record(stagingBytes, { storage_cluster: clusterCode, site: siteCode });
         this.logger.info(`Synced stats for ${count} buckets from cluster ${clusterCode}`);
       } catch (error) {
         this.logger.error(error, `Failed to sync metrics from RadosGW cluster ${clusterCode}`);

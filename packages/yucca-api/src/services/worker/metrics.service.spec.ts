@@ -13,11 +13,17 @@ describe(MetricsService.name, () => {
     error: jest.fn(),
   };
   const meter = { record: jest.fn() };
-  const repositories = { getAll: jest.fn() };
+  const repositories = { getAll: jest.fn(), getStagingImports: () => Promise.resolve([]) };
   const sizeGauge = { record: jest.fn() };
   const objectGauge = { record: jest.fn() };
   const metricService = {
-    getGauge: jest.fn((name: string) => (name === 'rgw_repository_size_bytes' ? sizeGauge : objectGauge)),
+    getGauge: jest.fn((name: string) =>
+      name === 'rgw_import_staging_bytes'
+        ? { record: jest.fn() }
+        : name === 'rgw_repository_size_bytes'
+          ? sizeGauge
+          : objectGauge,
+    ),
   };
 
   const connectionMetrics = {

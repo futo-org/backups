@@ -54,6 +54,8 @@ export enum DeviceFlowPollStatus {
 }
 
 export enum DatabaseLock {
+  ResticImport = 7_544_431,
+  ResticDiscovery = 7_544_434,
   Migrations = 67,
   BillingJobs = 621,
   UserBilling = 926,

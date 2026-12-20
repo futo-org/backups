@@ -203,6 +203,7 @@ export const newRepositoryRepositoryMock = (): jest.Mocked<RepositoryInterface<R
     getWithOwner: jest.fn(),
     list: jest.fn(),
     recordFinalMeterReadings: jest.fn(),
+    getStagingImports: jest.fn(),
     siteCodes: jest.fn(),
     statsByConnectionType: jest.fn(),
   };

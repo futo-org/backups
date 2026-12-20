@@ -27,6 +27,7 @@ RUN go mod download
 
 COPY packages/michael/ ./
 RUN CGO_ENABLED=0 go build -o /michael .
+RUN CGO_ENABLED=0 go build -o /import-gateway ./cmd/import-gateway
 
 # IP->ASN database, for labelling traffic with its source network. Baked in
 # rather than fetched at pod start: the data plane must not gain a boot-time
@@ -59,12 +60,13 @@ RUN set -eu; \
 
 FROM ${ALPINE_IMAGE}
 
-RUN apk add --no-cache dumb-init \
+RUN apk add --no-cache dumb-init ca-certificates \
     && addgroup -g 1000 michael && adduser -u 1000 -G michael -s /bin/sh -D michael
 
 USER michael
 
 COPY --from=builder /michael /usr/local/bin/michael
+COPY --from=builder /import-gateway /usr/local/bin/import-gateway
 COPY --from=asndb /asn.mmdb /etc/michael/asn.mmdb
 
 ENV RESTIC_API_PORT=8080
