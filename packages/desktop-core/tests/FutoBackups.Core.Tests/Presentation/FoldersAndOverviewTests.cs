@@ -364,6 +364,19 @@ public class FoldersAndOverviewTests
         Assert.Equal(detail, overview.LastResultDetail);
     }
 
+    [Fact]
+    public async Task TheSummaryOfTheLastBackupEndsWithTheFilesItResumedFromAnInterruptedBackup()
+    {
+        var model = await new AppWorld().SignedInAsync();
+        model.UpdateConfig(config => config with
+        {
+            LastRun = new RunRecord { Status = BackupStatus.Complete, FilesProcessed = 12, BytesProcessed = 5000, FilesNew = 3, DataAdded = 1200, FilesResumed = 2, BytesResumed = 3000 },
+        });
+        using var overview = new OverviewViewModel(model, dialogs);
+
+        Assert.Equal("12 items · 5 KB · 3 new files · 1 KB added · 2 files (3 KB) resumed from the interrupted backup", overview.LastResultDetail);
+    }
+
     [Theory]
     [InlineData("windows", @"C:\Users\Sam\Pictures", "/C/Users/Sam/Pictures", @"C:\Users\Sam\Pictures")]
     [InlineData("unix", "/home/sam/Pictures", "/home/sam/Pictures", "/home/sam/Pictures")]

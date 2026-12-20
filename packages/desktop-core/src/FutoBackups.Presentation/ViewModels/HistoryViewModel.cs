@@ -66,7 +66,13 @@ public sealed record RunItem(string Title, string Detail, StatusIcon Icon, bool 
 
     public static RunItem From(IListedRun run, RunEntry entry) => new(
         run.Title,
-        string.Join(" · ", new[] { Format.Absolute(run.StartedAt), run.Duration is { } duration ? RunHistory.DurationText(duration) : null, run.Message }.OfType<string>()),
+        string.Join(" · ", new[]
+        {
+            Format.Absolute(run.StartedAt),
+            run.Duration is { } duration ? RunHistory.DurationText(duration) : null,
+            run is RunEntry { Kind: RunKind.Backup } backup ? RunSummary.Resumed(backup.FilesResumed, backup.BytesResumed) : null,
+            run.Message,
+        }.OfType<string>()),
         run is RunEntry { Kind: RunKind.Restore, Result: BackupStatus.Complete } ? StatusIcon.Download : run.Result switch
         {
             BackupStatus.Complete => StatusIcon.Check,

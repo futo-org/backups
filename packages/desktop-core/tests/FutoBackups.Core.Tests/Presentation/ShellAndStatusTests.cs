@@ -116,6 +116,46 @@ public class ShellAndStatusTests
     }
 
     [Fact]
+    public async Task TheFilesResumedFromAnInterruptedBackupShowWhileTheBackupUploadsAndNotAfter()
+    {
+        var world = new AppWorld();
+        var finish = new TaskCompletionSource<RunRecord>();
+        world.Engine.Backup = _ => finish.Task;
+        var model = await world.SignedInAsync();
+        using var status = new StatusViewModel(model, new FakeDialogs(), new FakeShell());
+        model.BackUpNow();
+
+        world.Engine.Reporting!(new EngineActivity.BackingUp(new BackupProgress(0.5), new UploadSpeed()));
+        var beforeAnyResumedFile = (status.HasResumedText, status.ResumedText);
+        world.Engine.Reporting(new EngineActivity.BackingUp(new BackupProgress(0.5, FilesResumed: 2, BytesResumed: 3_000_000), new UploadSpeed()));
+        var uploading = (status.HasResumedText, status.ResumedText);
+        finish.SetResult(new RunRecord { Status = BackupStatus.Complete, FilesResumed = 2, BytesResumed = 3_000_000 });
+        await Task.Yield();
+
+        Assert.Equal((false, string.Empty), beforeAnyResumedFile);
+        Assert.Equal((true, "2 files (3 MB) resumed from the interrupted backup"), uploading);
+        Assert.Null(model.Activity);
+        Assert.Equal((false, string.Empty), (status.HasResumedText, status.ResumedText));
+    }
+
+    [Fact]
+    public async Task TheFilesResumedFromAnInterruptedBackupAreHiddenWhileTheBackupIsCancelled()
+    {
+        var world = new AppWorld();
+        world.Engine.Backup = _ => new TaskCompletionSource<RunRecord>().Task;
+        var model = await world.SignedInAsync();
+        using var status = new StatusViewModel(model, new FakeDialogs(), new FakeShell());
+        model.BackUpNow();
+        world.Engine.Reporting!(new EngineActivity.BackingUp(new BackupProgress(0.5, FilesResumed: 2, BytesResumed: 3_000_000), new UploadSpeed()));
+
+        model.Cancel();
+
+        Assert.Equal(ActivityPhase.BackingUp, model.Activity);
+        Assert.True(model.IsCancelling);
+        Assert.Equal((false, string.Empty), (status.HasResumedText, status.ResumedText));
+    }
+
+    [Fact]
     public async Task AddingFoldersFromTheStatusOpensTheFoldersPage()
     {
         var shell = new FakeShell();

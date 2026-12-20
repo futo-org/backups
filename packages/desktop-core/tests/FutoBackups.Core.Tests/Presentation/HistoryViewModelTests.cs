@@ -67,6 +67,17 @@ public class HistoryViewModelTests
     }
 
     [Fact]
+    public void ABackupRowSaysHowManyFilesItResumedAndItsCleanUpRowDoesNot()
+    {
+        const string resumed = "2 files (3 MB) resumed from the interrupted backup";
+        var cleanUp = new CleanUpOutcome(BackupStatus.Complete, At.AddMinutes(4), At.AddMinutes(5));
+        var backup = new RunEntry(RunKind.Backup, BackupStatus.Complete, At, At.AddMinutes(4)) { FilesResumed = 2, BytesResumed = 3_000_000, CleanUp = cleanUp };
+
+        Assert.Equal(string.Join(" · ", Format.Absolute(At), string.Format(CultureInfo.CurrentCulture, Text.RunMinutes, 4), resumed), RunItem.From(backup).Detail);
+        Assert.DoesNotContain(resumed, RunItem.From(cleanUp, backup).Detail);
+    }
+
+    [Fact]
     public async Task ACleanUpIsListedAsASecondRowWithItsOwnResultAndDuration()
     {
         var message = string.Format(CultureInfo.CurrentCulture, Text.ErrorCouldNotDeleteOldSnapshots, "Fatal: repository is locked");

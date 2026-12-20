@@ -55,6 +55,7 @@
                             Style="{StaticResource BodyTextBlockStyle}"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             IsTextSelectionEnabled="True" />
+                        <TextBlock Text="{x:Bind Status.ResumedText, Mode=OneWay}" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" Visibility="{x:Bind Status.HasResumedText, Mode=OneWay}" />
                         <TextBlock Text="{x:Bind s:Text.OverviewContinuesInBackground}" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" Visibility="{x:Bind Status.IsBusy, Mode=OneWay}" />
                         <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,14,0,0">
                             <Button

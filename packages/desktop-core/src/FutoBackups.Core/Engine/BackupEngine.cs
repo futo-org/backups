@@ -575,6 +575,7 @@ public sealed partial class BackupEngine : IBackupEngine
 
         var endStatus = status;
         var keptWarnings = status == BackupStatus.Warn && warnings is { Total: > 0 } ? warnings : null;
+        var resumed = status is BackupStatus.Complete or BackupStatus.Warn && summary is { FilesResumed: > 0 } ? summary : null;
         if (api is { } endApi)
         {
             Measure(config, deadline => endApi.SubmitBackupEndAsync(repositoryId, endStatus, durationMs, deadline));
@@ -639,6 +640,8 @@ public sealed partial class BackupEngine : IBackupEngine
             DataAdded = summary?.DataAdded,
             FilesProcessed = summary?.TotalFilesProcessed,
             BytesProcessed = summary?.TotalBytesProcessed,
+            FilesResumed = resumed?.FilesResumed,
+            BytesResumed = resumed?.BytesResumed,
             Message = message,
             SnapshotCleanupWarning = snapshotRun?.CleanupPending == true ? Text.DiskSnapshotCleanupPending : null,
             DiskSnapshotFallback = readLiveMessage is not null && status is BackupStatus.Complete or BackupStatus.Warn

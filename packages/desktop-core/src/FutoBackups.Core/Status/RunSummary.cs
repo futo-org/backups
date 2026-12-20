@@ -14,6 +14,11 @@ public static class RunSummary
         var processed = record.BytesProcessed is { } size ? Format.Bytes(size) : null;
         var files = record.FilesNew is { } count ? Format.Count(count, Text.StatusOneNewFile, Text.StatusNewFiles) : null;
         var added = record.DataAdded is { } bytes ? string.Format(CultureInfo.CurrentCulture, Text.StatusDataAdded, Format.Bytes(bytes)) : null;
-        return string.Join(" · ", new[] { items, processed, files, added }.OfType<string>());
+        var resumed = Resumed(record.FilesResumed, record.BytesResumed);
+        return string.Join(" · ", new[] { items, processed, files, added, resumed }.OfType<string>());
     }
+
+    public static string? Resumed(int? files, long? bytes) => files is > 0
+        ? string.Format(CultureInfo.CurrentCulture, files == 1 ? Text.StatusOneFileResumed : Text.StatusFilesResumed, files, Format.Bytes(bytes))
+        : null;
 }

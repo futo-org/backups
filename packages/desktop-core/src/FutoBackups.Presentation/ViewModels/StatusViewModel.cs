@@ -135,6 +135,10 @@ public sealed partial class StatusViewModel(AppModel model, IDialogs dialogs, IA
 
     public string UploadSummary => Model.Speed?.AccessibilitySummary ?? Text.StatusPreparingUpload;
 
+    public string ResumedText => IsUploading && Model.Progress is { } progress ? RunSummary.Resumed(progress.FilesResumed, progress.BytesResumed) ?? string.Empty : string.Empty;
+
+    public bool HasResumedText => ResumedText.Length > 0;
+
     public string NextBackup => Model.NextBackupText;
 
     public string LastBackupText => RunHistory.LastSuccessfulBackup(Model.Config.Runs) is { } finished ? Format.Relative(finished) : Text.StatusNever;
