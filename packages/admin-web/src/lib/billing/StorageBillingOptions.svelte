@@ -5,11 +5,15 @@
 <script lang="ts">
   let { billingMode = $bindable() }: { billingMode: BillingMode } = $props();
   const billingOptions = [
-    { value: 'free', label: 'No subscription required', detail: 'No card needed within the allowance.' },
+    {
+      value: 'free',
+      label: 'No subscription required',
+      detail: 'No card needed. Without a subscription, backups and restores stop above the limit.',
+    },
     {
       value: 'waived',
       label: 'Free with a subscription',
-      detail: 'Pay nothing within the allowance.',
+      detail: 'The base price is waived when the allowance covers all usage for the full billing period.',
     },
     {
       value: 'base',

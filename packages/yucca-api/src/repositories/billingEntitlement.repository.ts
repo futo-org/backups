@@ -68,7 +68,19 @@ export class BillingEntitlementRepository {
   }
 
   list() {
-    return this.select().orderBy('billingEntitlements.createdAt', 'desc').execute();
+    return this.select()
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('storageOfferClaims')
+              .select('storageOfferClaims.id')
+              .whereRef('storageOfferClaims.entitlementId', '=', 'billingEntitlements.id'),
+          ),
+        ),
+      )
+      .orderBy('billingEntitlements.createdAt', 'desc')
+      .execute();
   }
 
   getForUser(userId: string) {
@@ -95,7 +107,9 @@ export class BillingEntitlementRepository {
     }
 
     const rows = await this.forUsers([...new Set(userIds)])
+      .leftJoin('storageOfferClaims', 'storageOfferClaims.entitlementId', 'billingEntitlements.id')
       .select([
+        'storageOfferClaims.quotaHistory',
         'users.id as userId',
         'billingEntitlements.freeGigabytes',
         'billingEntitlements.requiresSubscription',
@@ -106,8 +120,14 @@ export class BillingEntitlementRepository {
       ])
       .execute();
 
-    for (const { userId, ...grant } of rows) {
-      grants.get(userId)?.push(grant);
+    for (const { userId, quotaHistory, ...grant } of rows) {
+      let createdAt = grant.createdAt;
+      for (const period of quotaHistory?.periods ?? []) {
+        const endsAt = new Date(period.until);
+        grants.get(userId)?.push({ ...grant, createdAt, endsAt, freeGigabytes: period.freeGigabytes });
+        createdAt = endsAt;
+      }
+      grants.get(userId)?.push({ ...grant, createdAt });
     }
 
     return grants;

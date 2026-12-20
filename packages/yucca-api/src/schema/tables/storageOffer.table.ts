@@ -1,6 +1,18 @@
 import type { StorageGrantTemplate } from '@common/server';
 import { Check, Column, type Generated, Table } from '@immich/sql-tools';
 
+export type StorageOfferEdit = {
+  changedBy: string;
+  changedAt: string;
+  upgraded: number;
+  changedFields: string[];
+  name: string;
+  freeGigabytes: number;
+  requiresSubscription: boolean;
+  keepMinimum: boolean;
+  endsAt: string | null;
+};
+
 @Table({ name: 'storageOffers' })
 @Check({ name: 'storageOffers_quota_check', expression: '"freeGigabytes" BETWEEN 1 AND 9007199' })
 @Check({ name: 'storageOffers_minimum_check', expression: 'NOT "keepMinimum" OR "requiresSubscription"' })
@@ -9,6 +21,9 @@ import { Check, Column, type Generated, Table } from '@immich/sql-tools';
   expression: 'cardinality("roleIds") + cardinality("discordUserIds") > 0',
 })
 export class StorageOfferTable {
+  @Column({ type: 'jsonb', nullable: true })
+  editHistory!: { entries: StorageOfferEdit[] } | null;
+
   @Column({ primary: true, type: 'uuid', default: () => 'gen_random_uuid()' })
   id!: Generated<string>;
 

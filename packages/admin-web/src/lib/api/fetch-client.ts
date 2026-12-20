@@ -268,6 +268,7 @@ export type StorageOfferDto = {
     createdBy: string;
     closedAt: string | null;
     closedBy: string | null;
+    revision: number;
     claimCount: number;
 };
 export type StorageOfferListDto = {
@@ -283,13 +284,41 @@ export type StorageOfferCreateDto = {
     discordUserIds: string[];
     emailTemplate: ("generic" | "thank_you" | null) | null;
 };
+export type StorageOfferUpdateDto = {
+    name: string;
+    freeGigabytes: number;
+    requiresSubscription: boolean;
+    keepMinimum: boolean;
+    endsAt: string | null;
+    roleIds: string[];
+    discordUserIds: string[];
+    emailTemplate: ("generic" | "thank_you" | null) | null;
+    expectedRevision: number;
+    expectedClaimCount: number;
+    upgradeCount: number;
+};
 export type StorageOfferClaimsDto = {
+    history: {
+        changedBy: string;
+        changedAt: string;
+        upgraded: number;
+        changedFields: string[];
+        name: string;
+        freeGigabytes: number;
+        requiresSubscription: boolean;
+        keepMinimum: boolean;
+        endsAt: string | null;
+    }[];
     claims: {
         entitlementId: string | null;
         userId: string | null;
         email: string | null;
         discordUserId: string;
         claimedAt: string;
+        freeGigabytes: number | null;
+        requiresSubscription: boolean | null;
+        keepMinimum: boolean | null;
+        endsAt: string | null;
         revokedAt: string | null;
         storedBytes: number | null;
     }[];
@@ -1175,6 +1204,16 @@ export function createStorageOffer(storageOfferCreateDto: StorageOfferCreateDto,
         ...opts,
         method: "POST",
         body: storageOfferCreateDto
+    })));
+}
+export function updateStorageOffer(id: string, storageOfferUpdateDto: StorageOfferUpdateDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: StorageOfferDto;
+    }>(`/api/billing/storage-offers/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: storageOfferUpdateDto
     })));
 }
 export function getStorageOfferClaims(id: string, opts?: Oazapfts.RequestOpts) {

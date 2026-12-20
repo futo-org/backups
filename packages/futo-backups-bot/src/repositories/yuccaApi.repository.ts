@@ -32,9 +32,14 @@ const storageAnnouncement = z.union([
 ]);
 const storagePreview = z.union([
   unavailable,
-  storageTerms.extend({ status: z.literal('available'), userId: z.uuid(), account: z.string() }),
+  storageTerms.extend({
+    status: z.literal('available'),
+    revision: z.int().positive(),
+    userId: z.uuid(),
+    account: z.string(),
+  }),
 ]);
-const storageClaim = z.union([unavailable, z.object({ status: z.literal('claimed') })]);
+const storageClaim = z.union([unavailable, z.object({ status: z.enum(['claimed', 'offer_changed']) })]);
 
 const linkRequestCreatedSchema = z.object({
   code: z.string(),
@@ -160,11 +165,17 @@ export class YuccaApiRepository {
     return storagePreview.parse(await response.json());
   }
 
-  async claimStorageOffer(id: string, discordUserId: string, roleIds: string[], expectedUserId: string) {
+  async claimStorageOffer(
+    id: string,
+    discordUserId: string,
+    roleIds: string[],
+    expectedUserId: string,
+    expectedRevision: number,
+  ) {
     const response = await this.request(
       'POST',
       `/api/internal/discord/storage-offers/${encodeURIComponent(id)}/claim`,
-      { discordUserId, roleIds, expectedUserId },
+      { discordUserId, roleIds, expectedUserId, expectedRevision },
       [],
       AbortSignal.timeout(10_000),
     );

@@ -109,11 +109,13 @@ Anyone matching **any** listed role or user ID can claim. The bot ignores the se
 An optional end date applies to both claims and the storage itself.
 
 Creating an offer does not publish it. A Discord staff member runs `/storage-offer` in the
-intended text channel and pastes the offer ID into the `offer` field. The post describes the
-terms without naming recipients. A member clicks the button, signs in or signs up and links
-Discord if needed, then confirms the masked account privately. The bot checks current roles
-again on confirmation. The grant, claim and optional email request are saved together. The
-worker checks for pending confirmations every 30 seconds and sends up to 50 at a time,
+intended text channel and pastes the offer ID into the `offer` field. Everyone who can read
+the channel can see **Check eligibility**. The button reveals no allowance or recipients.
+Eligible members sign in or sign up and link Discord if needed, then confirm the current terms
+and masked account privately. The bot checks current roles again on confirmation. If the
+offer changed after the preview, the member must review and confirm the new version.
+The grant, claim and optional email request are saved together. The worker checks for
+pending confirmations every 30 seconds and sends up to 50 at a time,
 one after another. Failed sends retry after 1, 5, 15 and 60 minutes using the same email
 idempotency key. The worker skips revoked or expired grants and deleted recipients.
 
@@ -124,6 +126,24 @@ are no longer shown. Losing a role after claiming does not remove storage. Closi
 stops new claims, including through old buttons, and leaves existing grants in place. To
 withdraw one allowance, open the offer and revoke that claim.
 The claims list shows current stored GB and includes the family’s storage for an owner.
+
+The Free storage overview lists each offer once, including offers with no claims. Select the
+claim count to search accounts, see the actual terms for each grant or review the change history.
+The Direct grants and Domains tabs exclude claims. Individual account pages still include them.
+
+Use **Edit** on an open offer to change its name, storage, subscription terms, expiry,
+eligible roles or people, and confirmation email. By default changes apply to new claims.
+For an increase or extension with unchanged subscription terms, staff can also upgrade
+eligible existing grants. Review shows the change and number affected. The server checks
+the offer version, claim count and upgrade count again when saving. A grant is skipped if it
+was revoked, removed or expired, has different subscription terms, would lose storage or
+time, or already has the new terms. The edit keeps the original claim and grant IDs.
+Earlier UTC days keep their original allowances even when metering arrives late. An upgrade
+does not queue another claim email. Pending emails keep their original template.
+
+Deploy the migration, API, worker and bot before enabling the editor. Existing confirmation
+buttons without a version refer to the first version. Older public messages may still list
+specific terms. Update or replace those messages when changing the offer.
 
 ## Effective monthly price per TB
 

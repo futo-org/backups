@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import {
@@ -6,6 +6,7 @@ import {
   StorageOfferCreateDto,
   StorageOfferDto,
   StorageOfferListDto,
+  StorageOfferUpdateDto,
 } from 'src/dto/storageOffer.dto.js';
 import { Auth, AuthRoute } from 'src/middleware/adminAuth.guard.js';
 import { StorageOfferService } from 'src/services/storageOffer.service.js';
@@ -26,6 +27,17 @@ export class StorageOfferController {
   @ApiCreatedResponse({ type: StorageOfferDto })
   createStorageOffer(@Auth() auth: AuthDto, @Body() dto: StorageOfferCreateDto): Promise<StorageOfferDto> {
     return this.offers.create(auth.sub, dto);
+  }
+
+  @Put('/:id')
+  @AuthRoute()
+  @ApiOkResponse({ type: StorageOfferDto })
+  updateStorageOffer(
+    @Auth() auth: AuthDto,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: StorageOfferUpdateDto,
+  ): Promise<StorageOfferDto> {
+    return this.offers.update(auth.sub, id, dto);
   }
 
   @Get('/:id/claims')

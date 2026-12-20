@@ -1,11 +1,20 @@
-import { Injectable } from '@nestjs/common';
-import { Kysely, type Selectable } from 'kysely';
+import { isStorageUpgrade } from '@common/server';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Kysely, type Selectable, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
-import { StorageOfferCreateDto, StorageOfferMemberDto } from 'src/dto/storageOffer.dto.js';
+import { StorageOfferCreateDto, StorageOfferMemberDto, StorageOfferUpdateDto } from 'src/dto/storageOffer.dto.js';
 import { DB } from 'src/schema/index.js';
 import { StorageOfferTable } from 'src/schema/tables/storageOffer.table.js';
 
-type Offer = Selectable<StorageOfferTable>;
+export type Offer = Selectable<StorageOfferTable>;
+export const revision = (offer: Pick<Offer, 'editHistory'>) => (offer.editHistory?.entries.length ?? 0) + 1;
+
+const normalize = (dto: StorageOfferCreateDto) => ({
+  ...dto,
+  roleIds: [...new Set(dto.roleIds)],
+  discordUserIds: [...new Set(dto.discordUserIds)],
+});
+
 type LinkedUser = { id: string; email: string; disabled: boolean };
 type Preview =
   | {
@@ -25,13 +34,117 @@ export class StorageOfferRepository {
     return this.db
       .insertInto('storageOffers')
       .values({
-        ...dto,
+        ...normalize(dto),
         createdBy,
-        roleIds: [...new Set(dto.roleIds)],
-        discordUserIds: [...new Set(dto.discordUserIds)],
       })
       .returningAll()
       .executeTakeFirstOrThrow();
+  }
+
+  update(id: string, changedBy: string, dto: StorageOfferUpdateDto) {
+    const { expectedRevision, expectedClaimCount, upgradeCount, ...fields } = dto;
+    const next = normalize(fields);
+    return this.db.transaction().execute(async (db) => {
+      const current = await db
+        .selectFrom('storageOffers')
+        .selectAll()
+        .where('id', '=', id)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!current) {
+        throw new NotFoundException('Storage offer not found');
+      }
+      if (revision(current) !== expectedRevision) {
+        throw new ConflictException('Offer changed. Reload and review the latest terms.');
+      }
+      const changedFields = (Object.keys(next) as (keyof StorageOfferCreateDto)[]).filter(
+        (key) => JSON.stringify(current[key]) !== JSON.stringify(next[key]),
+      );
+      if (changedFields.length === 0) {
+        throw new BadRequestException('No changes to save');
+      }
+      const { count } = await db
+        .selectFrom('storageOfferClaims')
+        .where('offerId', '=', id)
+        .select((eb) => eb.fn.countAll<string>().as('count'))
+        .executeTakeFirstOrThrow();
+      if (Number(count) !== expectedClaimCount) {
+        throw new ConflictException('Claim count changed. Review the offer again.');
+      }
+      if (upgradeCount && !isStorageUpgrade(current, next)) {
+        throw new BadRequestException(
+          'Existing grants can only receive an increase or extension with the same subscription terms',
+        );
+      }
+      const grants = upgradeCount
+        ? await db
+            .selectFrom('storageOfferClaims as claim')
+            .innerJoin('billingEntitlements as grant', 'grant.id', 'claim.entitlementId')
+            .select([
+              'grant.id',
+              'grant.freeGigabytes',
+              'grant.endsAt',
+              'grant.requiresSubscription',
+              'grant.keepMinimum',
+            ])
+            .where('claim.offerId', '=', id)
+            .whereRef('grant.userId', '=', 'claim.userId')
+            .where('grant.revokedAt', 'is', null)
+            .orderBy('grant.id')
+            .forUpdate()
+            .execute()
+        : [];
+      const now = new Date();
+      if (!isOpen(current, now)) {
+        throw new ConflictException('This offer is no longer open');
+      }
+      if (next.endsAt && next.endsAt <= now) {
+        throw new BadRequestException('Choose an end date in the future');
+      }
+      const ids = grants.filter((g) => (!g.endsAt || g.endsAt > now) && isStorageUpgrade(g, next)).map((g) => g.id);
+      if (ids.length !== upgradeCount) {
+        throw new ConflictException('Eligible grants changed. Review the offer again.');
+      }
+      if (ids.length > 0) {
+        await sql`UPDATE "storageOfferClaims" AS c
+          SET "quotaHistory" = jsonb_build_object('periods', coalesce(c."quotaHistory"->'periods','[]'::jsonb)
+            || jsonb_build_object('until', ${now.toISOString()}::text, 'freeGigabytes', g."freeGigabytes"))
+          FROM "billingEntitlements" AS g
+          WHERE g.id = c."entitlementId" AND g.id = ANY(${ids}::uuid[])`.execute(db);
+        await db
+          .updateTable('billingEntitlements')
+          .set({ freeGigabytes: next.freeGigabytes, endsAt: next.endsAt })
+          .where('id', '=', sql<string>`ANY(${ids}::uuid[])`)
+          .execute();
+      }
+      if (current.emailTemplate && current.emailTemplate !== next.emailTemplate) {
+        await db
+          .updateTable('storageOfferClaims')
+          .set({ emailTemplate: current.emailTemplate })
+          .where('offerId', '=', id)
+          .where('emailDueAt', 'is not', null)
+          .where('emailTemplate', 'is', null)
+          .execute();
+      }
+      const edit = {
+        changedBy,
+        changedAt: now.toISOString(),
+        upgraded: ids.length,
+        changedFields,
+        name: current.name,
+        freeGigabytes: current.freeGigabytes,
+        requiresSubscription: current.requiresSubscription,
+        keepMinimum: current.keepMinimum,
+        endsAt: current.endsAt?.toISOString() ?? null,
+      };
+      const offer = await db
+        .updateTable('storageOffers')
+        .set({ ...next, editHistory: { entries: [...(current.editHistory?.entries ?? []), edit] } })
+        .where('id', '=', id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      return { ...offer, claimCount: Number(count) };
+    });
   }
 
   list() {
@@ -71,6 +184,10 @@ export class StorageOfferRepository {
         'storageOfferClaims.discordUserId',
         'storageOfferClaims.claimedAt',
         'billingEntitlements.revokedAt',
+        'billingEntitlements.freeGigabytes',
+        'billingEntitlements.requiresSubscription',
+        'billingEntitlements.keepMinimum',
+        'billingEntitlements.endsAt',
       ])
       .where('storageOfferClaims.offerId', '=', id)
       .orderBy('storageOfferClaims.claimedAt', 'desc')
@@ -93,7 +210,8 @@ export class StorageOfferRepository {
       .innerJoin('storageOffers as offer', 'offer.id', 'claim.offerId')
       .innerJoin('billingEntitlements as grant', 'grant.id', 'claim.entitlementId')
       .innerJoin('users', 'users.id', 'grant.userId')
-      .select(['users.id as userId', 'users.email', 'users.disabled', 'offer.emailTemplate'])
+      .select(['users.id as userId', 'users.email', 'users.disabled'])
+      .select((eb) => eb.fn.coalesce('claim.emailTemplate', 'offer.emailTemplate').as('emailTemplate'))
       .select(['grant.id', 'grant.freeGigabytes', 'grant.requiresSubscription', 'grant.keepMinimum', 'grant.endsAt'])
       .where('claim.id', '=', id)
       .where('grant.revokedAt', 'is', null)
@@ -153,7 +271,7 @@ export class StorageOfferRepository {
     return { status: 'available', offer, user };
   }
 
-  claim(id: string, member: StorageOfferMemberDto, expectedUserId: string) {
+  claim(id: string, member: StorageOfferMemberDto, expectedUserId: string, expectedRevision = 1) {
     return this.db.transaction().execute(async (db) => {
       const preview = await this.preview(id, member, db, expectedUserId);
       if (preview.status !== 'available') {
@@ -163,6 +281,9 @@ export class StorageOfferRepository {
       const createdAt = new Date();
       if (!isOpen(offer, createdAt)) {
         return { status: 'closed' } as const;
+      }
+      if (revision(offer) !== expectedRevision) {
+        return { status: 'offer_changed' } as const;
       }
       const entitlement = await db
         .insertInto('billingEntitlements')
@@ -186,6 +307,7 @@ export class StorageOfferRepository {
           userId: user.id,
           entitlementId: entitlement.id,
           claimedAt: createdAt,
+          emailTemplate: offer.emailTemplate,
           emailDueAt: offer.emailTemplate ? createdAt : null,
         })
         .execute();

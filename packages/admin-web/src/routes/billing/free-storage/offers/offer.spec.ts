@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { discordIds, offerStatus } from './offer';
+import { discordIds, offerChanges, offerStatus, upgradeSummary } from './offer';
 
 describe('Discord offer recipients', () => {
   const first = '818547369012345678';
@@ -24,5 +24,55 @@ describe('Offer status', () => {
     expect(offerStatus({ endsAt, closedAt: null }, end - 1)).toBe('Open');
     expect(offerStatus({ endsAt, closedAt: null }, end)).toBe('Expired');
     expect(offerStatus({ endsAt: null, closedAt: endsAt }, end)).toBe('Closed');
+  });
+});
+
+describe('Editing Discord offers', () => {
+  const terms = {
+    freeGigabytes: 500,
+    requiresSubscription: false,
+    keepMinimum: false,
+    endsAt: null,
+    roleIds: ['123456789012345678'],
+    discordUserIds: [],
+    name: 'Supporters',
+    emailTemplate: null,
+  };
+  const claim = {
+    ...terms,
+    freeGigabytes: 250,
+    entitlementId: 'grant',
+    userId: 'account',
+    email: null,
+    discordUserId: '123456789012345678',
+    claimedAt: '2026-12-01T00:00:00Z',
+    revokedAt: null,
+    storedBytes: 0,
+  };
+  it('only lists changed terms and shows changes between subscription modes', () => {
+    expect(offerChanges(terms, terms)).toEqual([]);
+    expect(offerChanges(terms, { ...terms, keepMinimum: true, requiresSubscription: true })).toEqual([
+      { field: 'Subscription', before: 'No subscription', after: 'Base price applies' },
+    ]);
+  });
+  it('explains why revoked, removed, expired, larger and differently billed grants are excluded', () => {
+    const end = '2026-12-12T00:00:00Z';
+    const claims = [
+      claim,
+      { ...claim, revokedAt: end },
+      { ...claim, entitlementId: null },
+      { ...claim, endsAt: end },
+      { ...claim, freeGigabytes: 1000 },
+      { ...claim, requiresSubscription: true },
+    ];
+    expect(upgradeSummary(claims, terms, Date.parse(end))).toEqual({
+      eligible: 1,
+      explanation: 'Excludes 5 claims (1 removed, 1 revoked, 1 expired, 2 with different terms).',
+    });
+  });
+  it('allows an extension without reducing the allowance and protects permanent grants', () => {
+    const dated = { ...claim, endsAt: '2027-02-01T00:00:00Z' };
+    const next = { ...terms, freeGigabytes: 250, endsAt: '2027-03-01T00:00:00Z' };
+    expect(upgradeSummary([dated, claim], next, Date.parse('2027-01-01')).eligible).toBe(1);
   });
 });

@@ -49,3 +49,27 @@ export const storageGrantMessage = (template: StorageGrantTemplate, grant: Stora
     note: 'If you manage a family, everyone shares your allowance. If you have multiple allowances, the largest one you qualify for applies.',
   };
 };
+
+type StorageTerms = {
+  freeGigabytes: number | null;
+  requiresSubscription: boolean | null;
+  keepMinimum: boolean | null;
+  endsAt: Date | string | null;
+};
+
+export function isStorageUpgrade(current: StorageTerms, next: StorageTerms) {
+  if (
+    current.freeGigabytes === null ||
+    next.freeGigabytes === null ||
+    current.requiresSubscription !== next.requiresSubscription ||
+    current.keepMinimum !== next.keepMinimum
+  ) {
+    return false;
+  }
+  const end = (value: StorageTerms) => (value.endsAt ? new Date(value.endsAt).getTime() : Infinity);
+  return (
+    next.freeGigabytes >= current.freeGigabytes &&
+    end(next) >= end(current) &&
+    (next.freeGigabytes > current.freeGigabytes || end(next) > end(current))
+  );
+}

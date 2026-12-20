@@ -115,7 +115,13 @@ describe(SupportService.name, () => {
       thankYou: true,
       keepMinimum: false,
     };
-    const preview = { ...terms, status: 'available' as const, userId: 'account', account: 'ow•••@example.org' };
+    const preview = {
+      ...terms,
+      revision: 2,
+      status: 'available' as const,
+      userId: 'account',
+      account: 'ow•••@example.org',
+    };
     const command = (roles: string[]) =>
       newCommandInteraction(
         {},
@@ -139,9 +145,10 @@ describe(SupportService.name, () => {
       await sut.handleInteraction(command(['staff-role']));
       expect(mocks.discord.sendMessage).toHaveBeenCalledWith(
         'channel',
-        expect.objectContaining({ content: expect.stringContaining('250 GB'), allowedMentions: { parse: [] } }),
+        expect.objectContaining({ content: expect.not.stringContaining('250 GB'), allowedMentions: { parse: [] } }),
       );
       expect(JSON.stringify(mocks.discord.sendMessage.mock.calls[0])).toContain(`storage-claim:${id}`);
+      expect(JSON.stringify(mocks.discord.sendMessage.mock.calls[0])).toContain('Check eligibility');
     });
 
     it('distinguishes an unknown offer from a denied post', async () => {
@@ -188,13 +195,33 @@ describe(SupportService.name, () => {
       );
       expect(mocks.api.claimStorageOffer).not.toHaveBeenCalled();
       mocks.api.claimStorageOffer.mockResolvedValue({ status: 'ineligible' });
-      const confirm = newButtonInteraction(`${ComponentId.ConfirmStorage}:${id}:account`, { deferUpdate: jest.fn() });
+      const confirm = newButtonInteraction(`${ComponentId.ConfirmStorage}:${id}:account:2`, { deferUpdate: jest.fn() });
       await sut.handleInteraction(confirm);
-      expect(mocks.api.claimStorageOffer).toHaveBeenCalledWith(id, '123456789', [], 'account');
+      expect(mocks.api.claimStorageOffer).toHaveBeenCalledWith(id, '123456789', [], 'account', 2);
       expect((confirm as { editReply: jest.Mock }).editReply).toHaveBeenCalledWith({
         content: expect.stringContaining('selected Discord members'),
         components: [],
       });
+      expect(mocks.discord.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('refreshes a stale private confirmation without claiming again automatically', async () => {
+      mocks.discord.storageRoleIds.mockResolvedValue(['role']);
+      mocks.api.claimStorageOffer.mockResolvedValue({ status: 'offer_changed' });
+      const userId = '00000000-0000-4000-8000-000000000002';
+      mocks.api.previewStorageOffer.mockResolvedValue({ ...preview, userId, revision: 1_234_567_890 });
+      const interaction = newButtonInteraction(`${ComponentId.ConfirmStorage}:${id}:${userId}`, {
+        deferUpdate: jest.fn(),
+      });
+      await sut.handleInteraction(interaction);
+      expect(mocks.api.claimStorageOffer).toHaveBeenCalledTimes(1);
+      expect(mocks.api.claimStorageOffer).toHaveBeenCalledWith(id, '123456789', ['role'], userId, 1);
+      const reply = JSON.stringify((interaction as { editReply: jest.Mock }).editReply.mock.calls);
+      const buttonId = `${ComponentId.ConfirmStorage}:${id}:${userId}:1234567890`;
+      expect(buttonId.length).toBeLessThanOrEqual(100);
+      expect(reply).toContain(buttonId);
+      expect(reply).toContain('offer changed');
+      expect(reply).toContain('250 GB');
       expect(mocks.discord.sendMessage).not.toHaveBeenCalled();
     });
 
@@ -210,7 +237,7 @@ describe(SupportService.name, () => {
         '/link/discord?code=test-link',
       );
       expect(JSON.stringify((interaction as { editReply: jest.Mock }).editReply.mock.calls)).toContain(
-        `storage-confirm:${id}:account`,
+        `storage-confirm:${id}:account:2`,
       );
       expect(mocks.api.claimStorageOffer).not.toHaveBeenCalled();
     });

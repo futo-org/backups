@@ -229,6 +229,11 @@ export class UserRepository {
 
   delete(id: string) {
     return this.db.transaction().execute(async (transaction) => {
+      await transaction
+        .updateTable('storageOfferClaims')
+        .set({ quotaHistory: null, emailTemplate: null, emailDueAt: null })
+        .where('userId', '=', id)
+        .execute();
       await transaction.deleteFrom('users').where('id', '=', id).execute();
       await transaction
         .updateTable('billingAccountMemberHistory')
