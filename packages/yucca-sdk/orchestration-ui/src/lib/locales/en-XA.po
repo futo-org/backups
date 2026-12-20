@@ -4768,6 +4768,10 @@ msgstr ""
 msgid "Unable to link your Discord account."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+msgid "Unable to refresh the API tokens."
+msgstr ""
+
 #: ../../web/src/lib/components/api-tokens/RotateApiTokenModal.svelte
 msgid "Unable to regenerate this API token."
 msgstr ""

@@ -64,11 +64,16 @@
     if (!issued) {
       return;
     }
-    await invalidateAll();
-    await modalManager.show(ApiTokenSecretModal, {
+    const secretShown = modalManager.show(ApiTokenSecretModal, {
       secret: issued.secret,
       scopes: issued.token.scopes,
     });
+    try {
+      await invalidateAll();
+    } catch (error) {
+      handleError(error, $t`Unable to refresh the API tokens.`);
+    }
+    await secretShown;
   };
 
   const create = async () =>

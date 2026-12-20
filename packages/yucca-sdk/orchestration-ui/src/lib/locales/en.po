@@ -4768,6 +4768,10 @@ msgstr "Unable to leave the family."
 msgid "Unable to link your Discord account."
 msgstr "Unable to link your Discord account."
 
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+msgid "Unable to refresh the API tokens."
+msgstr "Unable to refresh the API tokens."
+
 #: ../../web/src/lib/components/api-tokens/RotateApiTokenModal.svelte
 msgid "Unable to regenerate this API token."
 msgstr "Unable to regenerate this API token."

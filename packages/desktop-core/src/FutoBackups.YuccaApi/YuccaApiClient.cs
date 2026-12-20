@@ -26,7 +26,7 @@ public partial class YuccaApiClient
     // The server requires expiresAt and reads null as "never expires", so it must survive WhenWritingNull.
     private static void SendNullApiTokenExpiry(JsonTypeInfo info)
     {
-        if (info.Type != typeof(ApiTokenCreateRequestDto))
+        if (info.Type != typeof(ApiTokenCreateRequestDto) && info.Type != typeof(ApiTokenRotateRequestDto))
         {
             return;
         }
