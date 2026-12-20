@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.44.0](https://github.com/futo-org/backups/compare/v1.43.0...v1.44.0) (2026-12-20)
+
+
+### Features
+
+* **billing:** grant individual storage allowances with three subscription options ([#685](https://github.com/futo-org/backups/issues/685)) ([fbf5144](https://github.com/futo-org/backups/commit/fbf514450996a497906a83bc33aa2c89af952c17))
+* **billing:** let Discord supporters claim storage offers ([#691](https://github.com/futo-org/backups/issues/691)) ([dccb180](https://github.com/futo-org/backups/commit/dccb18003b6c84ddae141350124113d243ee864c))
+* **billing:** let staff choose a message for individual storage grants ([#687](https://github.com/futo-org/backups/issues/687)) ([740b35e](https://github.com/futo-org/backups/commit/740b35ec097a84e8343a5e544d8a95af270d2120))
+* **billing:** report actual storage for paying subscribers by currency ([#688](https://github.com/futo-org/backups/issues/688)) ([22bfad0](https://github.com/futo-org/backups/commit/22bfad00d1497eeb1bce97887552d940c9f47b13))
+
+
+### Documentation
+
+* install Linux packages from GitHub releases only until the package repositories are live ([#689](https://github.com/futo-org/backups/issues/689)) ([8243a16](https://github.com/futo-org/backups/commit/8243a1648270b549ea5c538a909850562fe3e338))
+
+
+### Tests
+
+* **linux:** isolate the socket disconnect test from scheduled backups ([#686](https://github.com/futo-org/backups/issues/686)) ([fb51f76](https://github.com/futo-org/backups/commit/fb51f76b9381251dbbf2f4ae11c8199c940e8782))
+
 ## [1.43.0](https://github.com/futo-org/backups/compare/v1.42.1...v1.43.0) (2026-12-19)
 
 
