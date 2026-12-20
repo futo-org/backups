@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { discordIds, offerChanges, offerStatus, upgradeSummary } from './offer';
+import { discordIds, offerChanges, offerDate, offerStatus, upgradeSummary } from './offer';
 
 describe('Discord offer recipients', () => {
   const first = '818547369012345678';
@@ -18,6 +18,12 @@ describe('Discord offer recipients', () => {
 });
 
 describe('Offer status', () => {
+  it('retains non-midnight expiry times on unrelated edits and uses UTC midnight for new dates', () => {
+    const original = '2027-04-11T18:45:10.000Z';
+    expect(offerDate('2027-04-11', original)?.toISOString()).toBe(original);
+    expect(offerDate('2027-04-12', original)?.toISOString()).toBe('2027-04-12T00:00:00.000Z');
+    expect(offerDate('', original)).toBeNull();
+  });
   it('closes at the exact end time and records a staff closure separately', () => {
     const endsAt = '2027-04-01T00:00:00.000Z';
     const end = Date.parse(endsAt);

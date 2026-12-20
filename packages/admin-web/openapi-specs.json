@@ -5396,10 +5396,14 @@
             "type": "object",
             "properties": {
               "available": {
-                "type": "number"
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
               },
               "covered": {
-                "type": "number"
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
               },
               "periodEnd": {
                 "example": "2024-01-01T00:00:00.000Z",
@@ -5409,7 +5413,9 @@
                 "nullable": true
               },
               "minimum": {
-                "type": "number"
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
               },
               "access": {
                 "type": "boolean"
@@ -5453,13 +5459,19 @@
                       "nullable": true
                     },
                     "amount": {
-                      "type": "number"
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     },
                     "spent": {
-                      "type": "number"
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     },
                     "available": {
-                      "type": "number"
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [

@@ -20,27 +20,29 @@ export function measureCreditUsage(
   period: CreditPeriod,
   previous: Pick<CreditState, 'byteDays' | 'required' | 'funded'> | undefined,
   excessBytes: number,
-  baseApplies: boolean,
   available: number,
-  subscribed: boolean,
-  minimum: number,
 ) {
   const divisor = BigInt(periodDays(period) * MB);
   const funded = previous?.funded ?? 0;
   const start = BigInt(previous?.byteDays ?? '0');
   const total = start + BigInt(excessBytes);
   const usage = Number((total + divisor / 2n) / divisor);
-  const required = Math.max(usage, previous?.required ?? 0, baseApplies ? minimum : 0);
-  const canStart = subscribed || funded > 0 || available >= minimum;
+  const required = Math.max(usage, previous?.required ?? 0, excessBytes > 0 ? CREDIT_MINIMUM : 0);
+  const canStart = funded > 0 || available >= CREDIT_MINIMUM;
   const debit = canStart ? Math.min(available, Math.max(0, required - funded)) : 0;
   const covered = funded + debit;
-  const overrun = !subscribed && covered < required;
+  const overrun = covered < required;
   return {
     debit,
     byteDays: (overrun ? BigInt(covered) * divisor : total).toString(),
     required: overrun ? covered : required,
     funded: covered,
   };
+}
+
+export function fundSubscription(required: number, funded: number, available: number) {
+  const debit = Math.min(available, Math.max(0, required - funded));
+  return { byteDays: '0', required, funded: funded + debit, debit };
 }
 
 export function remainingCoverage(state: CreditState) {

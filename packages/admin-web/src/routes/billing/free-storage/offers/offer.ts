@@ -14,6 +14,9 @@ export const discordIds = (input: string, kind: 'role' | 'user') => {
   return ids.every((id) => /^[1-9]\d{16,19}$/.test(id)) && ids.length <= (kind === 'role' ? 250 : 1000) ? ids : null;
 };
 
+export const offerDate = (day: string, original?: string | null) =>
+  day ? new Date(original?.slice(0, 10) === day ? original : day + 'T00:00:00.000Z') : null;
+
 export const offerStatus = (
   offer: Pick<StorageOfferDto, 'closedAt' | 'endsAt' | 'creditExpiresAt'>,
   now = Date.now(),

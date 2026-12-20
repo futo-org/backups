@@ -49,7 +49,8 @@ describe('Storage offer edits migration', () => {
       expect(claim).toMatchObject({ emailTemplate: 'thank_you', entitlementId: grant.id });
       const revert = await migrator.migrateTo(before);
       expect(revert.error).toBeUndefined();
-      const reapplied = await migrator.migrateTo(after);
+      // The current repository needs the latest schema to edit the legacy offer.
+      const reapplied = await migrator.migrateToLatest();
       expect(reapplied.error).toBeUndefined();
       const offers = new StorageOfferRepository(db);
       await offers.update(offer.id, 'staff', {
@@ -62,6 +63,8 @@ describe('Storage offer edits migration', () => {
       });
       const rollback = await migrator.migrateTo(before);
       expect(rollback.error).toMatchObject({ message: expect.stringContaining('Cannot discard storage offer edits') });
+      const restored = await migrator.migrateToLatest();
+      expect(restored.error).toBeUndefined();
       expect(await offers.emailRecipient(claim.id, new Date())).toMatchObject({
         emailTemplate: 'thank_you',
         id: grant.id,

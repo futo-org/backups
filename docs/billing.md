@@ -182,8 +182,8 @@ limits and queued emails as recurring grants.
   debit the balance. Access to new backups and restores pauses when the balance cannot cover
   usage. An overrun never creates a negative balance or starts a subscription. The worker sends
   expiry and renewal warnings in the last seven days and a notice when coverage runs out.
-- Subscribers use the provider's billing period and configured plan minimum. Credits cover the
-  base first. With a 500 GB / $3 plan, 250 GB-months of credit leave $1.50 of the base, and
+- Subscribers keep the provider's existing daily MB-month conversion, rounding, billing period
+  and configured plan minimum. Credits cover the base first, even on an empty paid subscription. With a 500 GB / $3 plan, 250 GB-months of credit leave $1.50 of the base, and
   500 GB-months cover it. Extra usage is charged at the normal rate after credits run out.
   A top-up can reduce the open period. It cannot rewrite a closed invoice or pay old debt.
   The existing payment-failure rules still apply.

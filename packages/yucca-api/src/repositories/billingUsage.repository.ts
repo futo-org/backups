@@ -183,9 +183,9 @@ export class BillingUsageRepository {
       .orderBy('billingUsageRecords.day')
       .execute()
       .then((records) =>
-        records.map(({ creditFunded: funded, creditRequired: required, ...record }) => ({
+        records.map(({ creditFunded: funded, ...record }) => ({
           ...toUsageRecord(record),
-          ...(Number(funded) > 0 && { funded: Number(funded), required: Number(required) }),
+          ...(Number(funded) > 0 && { funded: Number(funded) }),
         })),
       );
   }

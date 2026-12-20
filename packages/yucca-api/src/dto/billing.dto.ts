@@ -155,10 +155,10 @@ const StorageAllowanceSchema = z.object({
 });
 
 export const StorageBalanceSchema = z.object({
-  available: z.number(),
-  covered: z.number(),
+  available: z.int(),
+  covered: z.int(),
   periodEnd: isoDatetimeToDate.nullable(),
-  minimum: z.number(),
+  minimum: z.int(),
   access: z.boolean(),
   history: z.array(
     z.object({
@@ -167,9 +167,9 @@ export const StorageBalanceSchema = z.object({
       createdAt: isoDatetimeToDate,
       endsAt: isoDatetimeToDate.nullable(),
       revokedAt: isoDatetimeToDate.nullable(),
-      amount: z.number(),
-      spent: z.number(),
-      available: z.number(),
+      amount: z.int(),
+      spent: z.int(),
+      available: z.int(),
     }),
   ),
 });

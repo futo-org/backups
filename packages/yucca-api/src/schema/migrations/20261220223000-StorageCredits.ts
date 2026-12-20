@@ -1,9 +1,7 @@
 import { Kysely, sql } from 'kysely';
 
 export async function up(db: Kysely<any>): Promise<void> {
-  await sql`ALTER TABLE "billingUsageRecords" ADD COLUMN "creditFunded" bigint, ADD COLUMN "creditRequired" bigint`.execute(
-    db,
-  );
+  await sql`ALTER TABLE "billingUsageRecords" ADD COLUMN "creditFunded" bigint`.execute(db);
   await sql`CREATE TABLE "storageCredits" (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     "userId" uuid NOT NULL REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE,
@@ -61,7 +59,7 @@ export async function down(db: Kysely<any>): Promise<void> {
       RAISE EXCEPTION 'Cannot remove storage credits while credits or credit offers exist';
     END IF;
   END $$`.execute(db);
-  await sql`ALTER TABLE "billingUsageRecords" DROP COLUMN "creditFunded", DROP COLUMN "creditRequired"`.execute(db);
+  await sql`ALTER TABLE "billingUsageRecords" DROP COLUMN "creditFunded"`.execute(db);
   await sql`ALTER TABLE "storageOfferClaims" DROP COLUMN "creditId"`.execute(db);
   await sql`ALTER TABLE "storageOffers" DROP COLUMN "isCredit", DROP COLUMN "creditExpiresAt"`.execute(db);
   await sql`DROP TABLE "storageCreditDebits", "storageCreditDays", "storageCredits"`.execute(db);

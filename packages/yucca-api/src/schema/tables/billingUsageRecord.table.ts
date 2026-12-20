@@ -28,9 +28,6 @@ export class BillingUsageRecordTable {
   @Column({ type: 'bigint', nullable: true })
   creditFunded!: number | null;
 
-  @Column({ type: 'bigint', nullable: true })
-  creditRequired!: number | null;
-
   @Column()
   unitAmountDecimal!: string;
 

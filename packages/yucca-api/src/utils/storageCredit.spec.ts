@@ -11,15 +11,7 @@ describe('storage credits', () => {
       let previous;
       let spent = 0;
       for (let i = 0; i < periodDays(period); i++) {
-        const next = measureCreditUsage(
-          period,
-          previous,
-          1_000_000 * MB,
-          true,
-          1_000_000 - spent,
-          false,
-          CREDIT_MINIMUM,
-        );
+        const next = measureCreditUsage(period, previous, 1_000_000 * MB, 1_000_000 - spent);
         spent += next.debit;
         previous = next;
       }
@@ -34,7 +26,7 @@ describe('storage credits', () => {
   it('reserves the minimum once on the first uncovered byte and keeps the resulting coverage', () => {
     const period = newCreditPeriod(new Date('2027-04-01'));
     const measure = (bytes: number, available: number, previous?: ReturnType<typeof measureCreditUsage>) =>
-      measureCreditUsage(period, previous, bytes, bytes > 0, available, false, CREDIT_MINIMUM);
+      measureCreditUsage(period, previous, bytes, available);
     expect(measure(0, CREDIT_MINIMUM).debit).toBe(0);
     expect(measure(1, CREDIT_MINIMUM - 1).debit).toBe(0);
     const first = measure(1, CREDIT_MINIMUM);
@@ -49,7 +41,7 @@ describe('storage credits', () => {
     [1_000_000, 500_000, 325],
     [1_000_000, 1_000_000, 0],
   ])('prices %i MB-months with %i credits', (required, funded, cents) => {
-    const units = chargedMegabyteMonths([{ megabyteMonths: required, required, funded }], 500_000, 300, '0.00065');
+    const units = chargedMegabyteMonths([{ megabyteMonths: required, funded }], 500_000, 300, '0.00065');
     expect(Math.round(units * 0.000_65)).toBe(cents);
   });
 });

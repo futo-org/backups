@@ -10,15 +10,16 @@ import { StorageCreditTable } from 'src/schema/tables/storageCredit.table.js';
 import {
   CREDIT_MINIMUM,
   CreditPeriod,
+  fundSubscription,
   measureCreditUsage,
   newCreditPeriod,
   periodDays,
   remainingCoverage,
 } from 'src/utils/storageCredit.js';
-import { startOfUtcDay, toUtcDay } from 'src/utils/usageMath.js';
+import { billedMegabyteMonths, startOfUtcDay, toUtcDay } from 'src/utils/usageMath.js';
 
 type Issue = Insertable<StorageCreditTable>;
-type Meter = { userId: string; day: Date; userIds: string[]; excessBytes: number; baseApplies: boolean };
+type Meter = { userId: string; day: Date; userIds: string[]; excessBytes: number };
 type SubscriptionMeter = { period: CreditPeriod; record: Insertable<BillingUsageRecordTable> };
 
 export async function issueCredit(db: Kysely<DB>, credit: Issue) {
@@ -158,7 +159,7 @@ export class StorageCreditRepository {
   }
 
   async record(meter: Meter, subscription?: SubscriptionMeter) {
-    const { userId, day, userIds, excessBytes, baseApplies } = meter;
+    const { userId, day, userIds, excessBytes } = meter;
     const end = new Date(day.getTime() + MS_PER_DAY);
     await this.db.transaction().execute(async (db) => {
       await db.selectFrom('users').select('id').where('id', '=', userId).forUpdate().executeTakeFirstOrThrow();
@@ -184,13 +185,13 @@ export class StorageCreditRepository {
                 ? previous.anchorDay
                 : undefined,
             ));
-      const minimum = subscription ? env.BILLING_MINIMUM_MEGABYTE_MONTHS : CREDIT_MINIMUM;
-      let prior =
+      const prior =
         continuing &&
         !!previous.usageRecordId === !!subscription &&
         previous.periodStart.getTime() === period.periodStart.getTime()
           ? { byteDays: previous.byteDays, required: Number(previous.required), funded: Number(previous.funded) }
           : undefined;
+      let gross: number | undefined;
       let usageRecordId: string | null = null;
       if (subscription) {
         const row = await db
@@ -203,25 +204,19 @@ export class StorageCreditRepository {
           return;
         }
         usageRecordId = row.id;
-        if (!prior) {
-          const before = await db
-            .selectFrom('billingUsageRecords')
-            .select((eb) => eb.fn.sum<string>('megabyteMonths').as('used'))
-            .where('billingSubscriptionId', '=', subscription.record.billingSubscriptionId)
-            .where('day', '>=', period.periodStart)
-            .where('day', '<', day)
-            .executeTakeFirstOrThrow();
-          const used = Number(before.used ?? 0);
-          const carried =
-            continuing && !previous.usageRecordId
-              ? remainingCoverage({ ...previous, funded: Number(previous.funded) })
-              : 0;
-          prior = {
-            byteDays: (BigInt(used) * BigInt(periodDays(period) * MB)).toString(),
-            required: used ? Math.max(used, minimum) : 0,
-            funded: carried,
-          };
-        }
+        // Subscriber credits buy exactly the quantities that would have gone to the provider.
+        // Include days before the first top-up, and keep the plan's daily rounding and minimum.
+        const records = await db
+          .selectFrom('billingUsageRecords')
+          .select(['megabyteMonths', 'entitled'])
+          .where('billingSubscriptionId', '=', subscription.record.billingSubscriptionId)
+          .where('day', '>=', period.periodStart)
+          .where('day', '<=', day)
+          .execute();
+        gross = billedMegabyteMonths(
+          records.map((row) => ({ ...row, megabyteMonths: Number(row.megabyteMonths) })),
+          env.BILLING_MINIMUM_MEGABYTE_MONTHS,
+        );
       }
       const lots = await lotsFor(db, userId)
         .where('lot.createdAt', '<', end)
@@ -230,20 +225,19 @@ export class StorageCreditRepository {
         .forUpdate()
         .execute();
       const available = lots.reduce((sum, lot) => sum + Number(lot.megabyteMonths) - Number(lot.spent ?? 0), 0);
-      const { debit, ...state } = measureCreditUsage(
-        period,
-        prior,
-        excessBytes,
-        baseApplies,
-        available,
-        !!subscription,
-        minimum,
-      );
+      const transferred =
+        continuing && !previous.usageRecordId && subscription
+          ? remainingCoverage({ ...previous, funded: Number(previous.funded) })
+          : 0;
+      const { debit, ...state } =
+        gross === undefined
+          ? measureCreditUsage(period, prior, excessBytes, available)
+          : fundSubscription(gross, prior?.funded ?? transferred, available);
       // Keep the invoice calculation with the usage record even after account deletion removes the wallet.
       if (usageRecordId && state.funded) {
         await db
           .updateTable('billingUsageRecords')
-          .set({ creditFunded: state.funded, creditRequired: state.required })
+          .set({ creditFunded: state.funded })
           .where('id', '=', usageRecordId)
           .execute();
       }

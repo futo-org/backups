@@ -24,7 +24,7 @@ describe('Storage credits', () => {
       createdAt: day,
     });
   const meter = (userId: string, date = day, bytes = 100_000_000_000) =>
-    credits.record({ userId, userIds: [userId], day: date, excessBytes: bytes, baseApplies: bytes > 0 });
+    credits.record({ userId, userIds: [userId], day: date, excessBytes: bytes });
   const database = new DatabaseRepository(db, newLoggerRepositoryMock() as never);
   beforeAll(async () => {
     await database.runMigrations();

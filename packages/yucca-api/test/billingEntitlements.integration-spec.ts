@@ -22,7 +22,7 @@ import { StorageOfferService } from 'src/services/storageOffer.service.js';
 import { StorageOfferEmailService } from 'src/services/worker/storageOfferEmail.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 import { entitlementAt } from 'src/utils/entitlement.js';
-import { addUtcDays, startOfUtcDay, toUtcDay } from 'src/utils/usageMath.js';
+import { addUtcDays, dayMegabyteMonths, startOfUtcDay, toUtcDay } from 'src/utils/usageMath.js';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import * as adminModule from '../src/modules/admin.module.js';
@@ -365,7 +365,6 @@ describe('Billing entitlements (e2e)', () => {
       expect(await db.selectFrom('storageCredits').selectAll().execute()).toHaveLength(0);
       const usageRecord = await db.selectFrom('billingUsageRecords').selectAll().executeTakeFirstOrThrow();
       expect(Number(usageRecord.creditFunded)).toBe(250_000);
-      expect(Number(usageRecord.creditRequired)).toBe(500_000);
     });
 
     it('uses a mid-period top-up against the open period without paying the base twice', async () => {
@@ -382,6 +381,84 @@ describe('Billing entitlements (e2e)', () => {
       expect(await getBilling()).toMatchObject({ estimate: { amount: 0 } });
       expect(provider.meterEvents.at(-1)?.megabyteMonths).toBe(0);
       expect(await db.selectFrom('storageCreditDebits').selectAll().execute()).toHaveLength(1);
+    });
+
+    it.each([
+      [500_000, 0],
+      [250_000, 150],
+    ])('covers the existing empty subscription minimum with %i credits', async (amount, cents) => {
+      await seed(amount);
+      await db.deleteFrom('repositoryMeterHistory').execute();
+      await subscribeDirectly(userId, at(yesterday, 0));
+      await usage.runJobs(new Date());
+      expect(await getBilling()).toMatchObject({ storageCredits: { available: 0 }, estimate: { amount: cents } });
+      expect(Math.round(provider.meterEvents[0].megabyteMonths * 0.0006)).toBe(cents);
+    });
+
+    it.each([28, 31])('deducts credits from exactly the same daily units for a %i-day subscription', async (days) => {
+      await seed(1000);
+      await subscribeDirectly(userId, at(dayBefore, 0));
+      env.BILLING_STARTS_AT = at(dayBefore, 0);
+      await db
+        .updateTable('billingSubscriptions')
+        .set({ currentPeriodEnd: at(addUtcDays(dayBefore, days), 0) })
+        .where('providerSubscriptionId', '=', `sub_${userId}`)
+        .execute();
+      await store(userId, [
+        [at(dayBefore, 12), 20_000_000],
+        [at(yesterday, 12), 20_000_000],
+        [at(today, 0), 20_000_000],
+      ]);
+      await usage.runJobs(new Date());
+      const expected = dayMegabyteMonths(20_000_000 * MB) + dayMegabyteMonths(20_100_000 * MB) - 1000;
+      expect(await getBilling()).toMatchObject({
+        storageCredits: { available: 0 },
+        estimate: { megabyteMonths: expected },
+      });
+      expect(provider.meterEvents.at(-1)?.megabyteMonths).toBe(expected);
+    });
+
+    it('meters delayed credit-only, subscribed and credit-only days in order without reusing the reserve', async () => {
+      await seed(2_000_000);
+      const before = addUtcDays(today, -3);
+      env.BILLING_STARTS_AT = at(before, 0);
+      await db
+        .updateTable('storageCredits')
+        .set({ createdAt: at(before, 0) })
+        .where('userId', '=', userId)
+        .execute();
+      await store(userId, [
+        [at(before, 12), 100_000],
+        [at(dayBefore, 12), 100_000],
+        [at(yesterday, 12), 100_000],
+        [at(today, 0), 100_000],
+      ]);
+      await subscribeDirectly(userId, at(dayBefore, 0));
+      await db
+        .updateTable('billingSubscriptions')
+        .set({ endedAt: at(yesterday, 0), status: BillingStatus.Inactive })
+        .where('providerSubscriptionId', '=', `sub_${userId}`)
+        .execute();
+      await usage.runJobs(new Date());
+      await usage.runJobs(new Date());
+      const days = await db
+        .selectFrom('storageCreditDays')
+        .selectAll()
+        .where('userId', '=', userId)
+        .orderBy('day')
+        .execute();
+      expect(days.map((d) => !!d.usageRecordId)).toEqual([false, true, false]);
+      expect(days.map((d) => toUtcDay(d.periodStart))).toEqual([before, dayBefore, yesterday]);
+      const debits = await db
+        .selectFrom('storageCreditDebits')
+        .innerJoin('storageCreditDays', 'storageCreditDays.id', 'storageCreditDebits.dayId')
+        .select('megabyteMonths')
+        .orderBy('day')
+        .execute();
+      const amounts = debits.map((d) => Number(d.megabyteMonths));
+      expect(amounts).toEqual([500_000, expect.any(Number), 500_000]);
+      expect(amounts[1]).toBeGreaterThan(0);
+      expect(amounts[1]).toBeLessThan(500_000);
     });
 
     it('leaves a small balance untouched until it can fund a new period', async () => {

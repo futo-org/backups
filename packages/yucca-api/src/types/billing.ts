@@ -29,10 +29,9 @@ export type RepositoryReading = {
   timestamp: Date;
 };
 
-export type UsageRecord = Omit<Selectable<BillingUsageRecordTable>, 'day' | 'creditFunded' | 'creditRequired'> & {
+export type UsageRecord = Omit<Selectable<BillingUsageRecordTable>, 'day' | 'creditFunded'> & {
   day: string;
   funded?: number;
-  required?: number;
 };
 
 export type UnreportedUsage = UsageRecord & {

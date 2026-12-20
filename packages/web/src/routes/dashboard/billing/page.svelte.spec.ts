@@ -1059,6 +1059,18 @@ describe('billing page', () => {
       .toBeVisible();
     await refetchWith({
       ...covered,
+      status: 'active',
+      paymentFailedAt: '2026-12-03T12:00:00Z',
+      storageCredits: { ...storageCredits, available: 1_000_000 },
+    });
+    await expect
+      .element(page.getByText(/Your last payment failed/))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/Your storage is free for now/))
+      .not.toBeInTheDocument();
+    await refetchWith({
+      ...covered,
       storageCredits: { ...storageCredits, access: false, covered: 0 },
     });
     await expect

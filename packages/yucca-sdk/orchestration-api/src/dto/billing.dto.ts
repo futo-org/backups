@@ -82,10 +82,10 @@ const BillingSchema = z
     ),
     storageCredits: z
       .object({
-        available: z.number(),
-        covered: z.number(),
+        available: z.int(),
+        covered: z.int(),
         periodEnd: z.string().nullable(),
-        minimum: z.number(),
+        minimum: z.int(),
         access: z.boolean(),
         history: z.array(
           z.object({
@@ -94,9 +94,9 @@ const BillingSchema = z
             createdAt: z.string(),
             endsAt: z.string().nullable(),
             revokedAt: z.string().nullable(),
-            amount: z.number(),
-            spent: z.number(),
-            available: z.number(),
+            amount: z.int(),
+            spent: z.int(),
+            available: z.int(),
           }),
         ),
       })

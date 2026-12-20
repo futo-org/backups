@@ -6,11 +6,16 @@ export type CheckoutState = 'pending' | 'complete' | null;
 export const isStorageCovered = (
   billing: Pick<
     BillingDto,
-    'entitlement' | 'storageCredits' | 'payer' | 'inactiveReason'
+    | 'entitlement'
+    | 'storageCredits'
+    | 'payer'
+    | 'inactiveReason'
+    | 'paymentFailedAt'
   >,
 ) =>
   (!!billing.entitlement && !billing.entitlement.overQuota) ||
   (!billing.payer &&
+    !billing.paymentFailedAt &&
     billing.inactiveReason !== 'payment_failed' &&
     !!billing.storageCredits?.access);
 

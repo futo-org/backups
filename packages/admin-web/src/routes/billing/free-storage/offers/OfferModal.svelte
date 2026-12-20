@@ -14,7 +14,7 @@
   import { Button, Field, Modal, ModalBody, ModalFooter, HelperText, Input, Switch, Textarea } from '@immich/ui';
   import { HttpError } from '@oazapfts/runtime';
   import { onMount, untrack } from 'svelte';
-  import { discordIds, offerChanges, upgradeSummary } from './offer';
+  import { discordIds, offerChanges, offerDate, upgradeSummary } from './offer';
 
   const { offer, onClose }: { offer?: StorageOfferDto; onClose: (result?: StorageOfferDto) => void } = $props();
   const initial = untrack(() => offer);
@@ -46,13 +46,9 @@
   const invalidAmount = $derived(
     !/^\d+$/.test(amount) || freeGigabytes < 1 || !Number.isSafeInteger(freeGigabytes * 1_000_000_000),
   );
-  const endsAt = $derived(
-    forever || !until
-      ? null
-      : new Date(initial?.endsAt?.slice(0, 10) === until ? initial.endsAt : `${until}T00:00:00.000Z`),
-  );
+  const endsAt = $derived(forever ? null : offerDate(until, initial?.endsAt));
   const creditExpiresAt = $derived(
-    isCredit && !permanentCredits && creditUntil ? new Date(creditUntil + 'T00:00:00Z') : null,
+    isCredit && !permanentCredits ? offerDate(creditUntil, initial?.creditExpiresAt) : null,
   );
   const invalidCreditDate = $derived(
     isCredit &&
@@ -300,10 +296,10 @@
           {:else}
             <StorageBillingOptions bind:billingMode />
           {/if}
-          {#if initial && !isCredit}
+          {#if initial}
             {#if pending}<p role="status">Checking existing grants…</p>
             {:else if failed}<Button variant="outline" onclick={loadClaims}>Retry checking grants</Button>
-            {:else if claims.length}
+            {:else if !isCredit && claims.length}
               <fieldset>
                 <legend class="mb-2 text-sm font-medium">Apply changes to</legend>
                 <div class="divide-y overflow-hidden rounded-lg border text-sm">
@@ -340,7 +336,7 @@
                   {/each}
                 </div>
               </fieldset>
-            {:else}<p class="text-sm">No one has claimed this offer yet.</p>{/if}
+            {:else if !claims.length}<p class="text-sm">No one has claimed this offer yet.</p>{/if}
           {/if}
         </div>
       {:else}
