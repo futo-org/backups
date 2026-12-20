@@ -38,6 +38,30 @@ const data = (tokens: ApiTokenDto[]) => ({
   tokens,
 });
 
+const regenerateTo = (secret: string) => {
+  const show = modalManager.show.bind(modalManager);
+  return vi.spyOn(modalManager, 'show').mockImplementation(((
+    component: unknown,
+    props: unknown,
+  ) => {
+    if (component === RotateApiTokenModal) {
+      return Promise.resolve({
+        token: token({ scopes: ['billing:read'] }),
+        secret,
+      });
+    }
+    if (component === ApiTokenSecretModal) {
+      return Promise.resolve();
+    }
+    return show(component as never, props as never);
+  }) as never);
+};
+
+const regenerate = async (name: string) => {
+  await page.getByRole('button', { name: `Options for ${name}` }).click();
+  await page.getByRole('menuitem', { name: 'Regenerate' }).click();
+};
+
 describe('API tokens page', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -121,30 +145,6 @@ describe('API tokens page', () => {
       scopes: ['connections:read'],
     });
   });
-
-  const regenerateTo = (secret: string) => {
-    const show = modalManager.show.bind(modalManager);
-    return vi.spyOn(modalManager, 'show').mockImplementation(((
-      component: unknown,
-      props: unknown,
-    ) => {
-      if (component === RotateApiTokenModal) {
-        return Promise.resolve({
-          token: token({ scopes: ['billing:read'] }),
-          secret,
-        });
-      }
-      if (component === ApiTokenSecretModal) {
-        return Promise.resolve();
-      }
-      return show(component as never, props as never);
-    }) as never);
-  };
-
-  const regenerate = async (name: string) => {
-    await page.getByRole('button', { name: `Options for ${name}` }).click();
-    await page.getByRole('menuitem', { name: 'Regenerate' }).click();
-  };
 
   it('shows the new secret after regenerating a token', async () => {
     const shown = regenerateTo('fbt_rotated');
