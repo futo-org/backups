@@ -275,6 +275,109 @@
         ]
       }
     },
+    "/api/billing/storage-offers": {
+      "get": {
+        "operationId": "listStorageOffers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageOfferListDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "StorageOffer"
+        ]
+      },
+      "post": {
+        "operationId": "createStorageOffer",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageOfferCreateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageOfferDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "StorageOffer"
+        ]
+      }
+    },
+    "/api/billing/storage-offers/{id}/claims": {
+      "get": {
+        "operationId": "getStorageOfferClaims",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageOfferClaimsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "StorageOffer"
+        ]
+      }
+    },
+    "/api/billing/storage-offers/{id}/close": {
+      "post": {
+        "operationId": "closeStorageOffer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "StorageOffer"
+        ]
+      }
+    },
     "/api/user": {
       "get": {
         "operationId": "listUsers",
@@ -4076,6 +4179,245 @@
           "domain"
         ],
         "additionalProperties": false
+      },
+      "StorageOfferDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "freeGigabytes": {
+            "type": "integer",
+            "exclusiveMinimum": true,
+            "maximum": 9007199,
+            "minimum": 0
+          },
+          "requiresSubscription": {
+            "type": "boolean"
+          },
+          "keepMinimum": {
+            "type": "boolean"
+          },
+          "endsAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "nullable": true
+          },
+          "roleIds": {
+            "maxItems": 250,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{16,19}$"
+            }
+          },
+          "discordUserIds": {
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{16,19}$"
+            }
+          },
+          "emailTemplate": {
+            "type": "string",
+            "enum": [
+              "generic",
+              "thank_you",
+              null
+            ],
+            "nullable": true
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "createdAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "closedAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "nullable": true
+          },
+          "closedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "claimCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "freeGigabytes",
+          "requiresSubscription",
+          "keepMinimum",
+          "endsAt",
+          "roleIds",
+          "discordUserIds",
+          "emailTemplate",
+          "id",
+          "createdAt",
+          "createdBy",
+          "closedAt",
+          "closedBy",
+          "claimCount"
+        ]
+      },
+      "StorageOfferListDto": {
+        "type": "object",
+        "properties": {
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageOfferDto"
+            }
+          }
+        },
+        "required": [
+          "offers"
+        ]
+      },
+      "StorageOfferCreateDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "freeGigabytes": {
+            "type": "integer",
+            "exclusiveMinimum": true,
+            "maximum": 9007199,
+            "minimum": 0
+          },
+          "requiresSubscription": {
+            "type": "boolean"
+          },
+          "keepMinimum": {
+            "type": "boolean"
+          },
+          "endsAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "nullable": true
+          },
+          "roleIds": {
+            "maxItems": 250,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{16,19}$"
+            }
+          },
+          "discordUserIds": {
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{16,19}$"
+            }
+          },
+          "emailTemplate": {
+            "type": "string",
+            "enum": [
+              "generic",
+              "thank_you",
+              null
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "name",
+          "freeGigabytes",
+          "requiresSubscription",
+          "keepMinimum",
+          "endsAt",
+          "roleIds",
+          "discordUserIds",
+          "emailTemplate"
+        ],
+        "additionalProperties": false
+      },
+      "StorageOfferClaimsDto": {
+        "type": "object",
+        "properties": {
+          "claims": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entitlementId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "nullable": true
+                },
+                "userId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "nullable": true
+                },
+                "email": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "discordUserId": {
+                  "type": "string",
+                  "pattern": "^[1-9]\\d{16,19}$"
+                },
+                "claimedAt": {
+                  "example": "2024-01-01T00:00:00.000Z",
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "revokedAt": {
+                  "example": "2024-01-01T00:00:00.000Z",
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "nullable": true
+                },
+                "storedBytes": {
+                  "type": "number",
+                  "nullable": true
+                }
+              },
+              "required": [
+                "entitlementId",
+                "userId",
+                "email",
+                "discordUserId",
+                "claimedAt",
+                "revokedAt",
+                "storedBytes"
+              ]
+            }
+          }
+        },
+        "required": [
+          "claims"
+        ]
       },
       "UserDto": {
         "type": "object",

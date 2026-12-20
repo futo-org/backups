@@ -153,6 +153,10 @@ export class BillingAccountRepository {
     return new Map(rows.map(({ id, bytes }) => [id, Number(bytes ?? 0)]));
   }
 
+  sumStoredBytesByOwner(ownerIds: string[]) {
+    return this.sumConnectionMetrics(ownerIds, 'sizeBytes');
+  }
+
   async sumStoredBytes(ownerId: string): Promise<number> {
     const usage = await this.sumConnectionMetrics([ownerId], 'sizeBytes');
     return usage.get(ownerId) ?? 0;

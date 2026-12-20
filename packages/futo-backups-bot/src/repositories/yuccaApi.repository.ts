@@ -6,6 +6,36 @@ const INVITE_BATCH_LOOKUP_TIMEOUT_MS = 10_000;
 const SUPPORT_MODE_TIMEOUT_MS = 10_000;
 const TESTER_LIST_TIMEOUT_MS = 10_000;
 
+const storageTerms = z.object({
+  allowance: z.string(),
+  terms: z.string(),
+  expires: z.string(),
+  familyNotice: z.string().nullable(),
+  note: z.string(),
+  thankYou: z.boolean(),
+  keepMinimum: z.boolean(),
+});
+const unavailable = z.object({
+  status: z.enum([
+    'closed',
+    'link_required',
+    'link_changed',
+    'already_claimed',
+    'already_granted',
+    'disabled',
+    'ineligible',
+  ]),
+});
+const storageAnnouncement = z.union([
+  z.object({ status: z.enum(['closed', 'not_found']) }),
+  storageTerms.extend({ status: z.literal('open') }),
+]);
+const storagePreview = z.union([
+  unavailable,
+  storageTerms.extend({ status: z.literal('available'), userId: z.uuid(), account: z.string() }),
+]);
+const storageClaim = z.union([unavailable, z.object({ status: z.literal('claimed') })]);
+
 const linkRequestCreatedSchema = z.object({
   code: z.string(),
   expiresAt: z.coerce.date(),
@@ -108,6 +138,39 @@ export type SupportModeResult = z.infer<typeof supportModeSchema>['status'] | 'n
 
 @Injectable()
 export class YuccaApiRepository {
+  async getStorageOffer(id: string) {
+    const response = await this.request(
+      'GET',
+      `/api/internal/discord/storage-offers/${encodeURIComponent(id)}`,
+      undefined,
+      [],
+      AbortSignal.timeout(10_000),
+    );
+    return storageAnnouncement.parse(await response.json());
+  }
+
+  async previewStorageOffer(id: string, discordUserId: string, roleIds: string[]) {
+    const response = await this.request(
+      'POST',
+      `/api/internal/discord/storage-offers/${encodeURIComponent(id)}/preview`,
+      { discordUserId, roleIds },
+      [],
+      AbortSignal.timeout(10_000),
+    );
+    return storagePreview.parse(await response.json());
+  }
+
+  async claimStorageOffer(id: string, discordUserId: string, roleIds: string[], expectedUserId: string) {
+    const response = await this.request(
+      'POST',
+      `/api/internal/discord/storage-offers/${encodeURIComponent(id)}/claim`,
+      { discordUserId, roleIds, expectedUserId },
+      [],
+      AbortSignal.timeout(10_000),
+    );
+    return storageClaim.parse(await response.json());
+  }
+
   async createLinkRequest(discordUserId: string, discordUsername: string): Promise<LinkRequestCreated> {
     const response = await this.request('POST', '/api/internal/discord/link-requests', {
       discordUserId,

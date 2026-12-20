@@ -25,6 +25,8 @@ import { RepositoryRepository } from 'src/repositories/repository.repository.js'
 import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedule.repository.js';
 import { RgwFleetRepository } from 'src/repositories/rgwFleet.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
+import { StorageOfferRepository } from 'src/repositories/storageOffer.repository.js';
+import { TestingGroupRepository } from 'src/repositories/testingGroup.repository.js';
 import { TicketRepository } from 'src/repositories/ticket.repository.js';
 import { TopologyRepository } from 'src/repositories/topology.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
@@ -34,6 +36,7 @@ import { BillingSubscriptionService } from 'src/services/billingSubscription.ser
 import { BillingUsageService } from 'src/services/billingUsage.service.js';
 import { DatabaseService } from 'src/services/database.service.js';
 import { EmailService } from 'src/services/email.service.js';
+import { StorageGrantEmailService } from 'src/services/storageGrantEmail.service.js';
 import { TopologyService } from 'src/services/topology.service.js';
 import { BackupOverdueService } from 'src/services/worker/backupOverdue.service.js';
 import { BetaInvitesService } from 'src/services/worker/betaInvites.service.js';
@@ -43,6 +46,7 @@ import { BillingUsageJobService } from 'src/services/worker/billingUsageJob.serv
 import { EmailSchedulerService } from 'src/services/worker/emailScheduler.service.js';
 import { InviteMetricsService } from 'src/services/worker/inviteMetrics.service.js';
 import { MetricsService } from 'src/services/worker/metrics.service.js';
+import { StorageOfferEmailService } from 'src/services/worker/storageOfferEmail.service.js';
 import { TicketCleanupService } from 'src/services/worker/ticketCleanup.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 
@@ -87,6 +91,10 @@ export const providers = [
   EmailSuppressionRepository,
   EmailService,
   EmailSchedulerService,
+  StorageGrantEmailService,
+  StorageOfferEmailService,
+  StorageOfferRepository,
+  TestingGroupRepository,
   TicketRepository,
   TicketCleanupService,
   RepositoryScheduleRepository,

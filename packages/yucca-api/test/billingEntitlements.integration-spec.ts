@@ -5,14 +5,20 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Insertable, Kysely } from 'kysely';
 import { MB } from 'src/constants.js';
+import { apiEnv } from 'src/env.api.js';
 import { env } from 'src/env.js';
 import { AdminOidcRepository } from 'src/repositories/adminOidc.repository.js';
 import { BillingProviderRepository } from 'src/repositories/billingProvider.repository.js';
+import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
+import { StorageOfferRepository } from 'src/repositories/storageOffer.repository.js';
 import { BillingProviderName, BillingRoute, BillingStatus } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { BillingEntitlementTable } from 'src/schema/tables/billingEntitlement.table.js';
 import { BillingUsageService } from 'src/services/billingUsage.service.js';
+import { StorageGrantEmailService } from 'src/services/storageGrantEmail.service.js';
+import { StorageOfferService } from 'src/services/storageOffer.service.js';
+import { StorageOfferEmailService } from 'src/services/worker/storageOfferEmail.service.js';
 import { getKyselyConfig } from 'src/utils/database.js';
 import { addUtcDays, startOfUtcDay, toUtcDay } from 'src/utils/usageMath.js';
 import request from 'supertest';
@@ -171,6 +177,8 @@ describe('Billing entitlements (e2e)', () => {
     })
       .overrideProvider(MetricService)
       .useValue(newMetricServiceMock())
+      .overrideProvider(EmailRepository)
+      .useValue(email)
       .overrideProvider(BillingProviderRepository)
       .useValue(provider)
       .compile();
@@ -222,6 +230,282 @@ describe('Billing entitlements (e2e)', () => {
     userId = user.id;
     cookie = `yucca-access-token=${session.accessToken}`;
     await testUtils.setFeatureOverride(userId, 'billing', true);
+  });
+
+  const sendDue = () =>
+    new StorageOfferEmailService(
+      adminApp.get(DatabaseRepository),
+      adminApp.get(StorageOfferRepository),
+      adminApp.get(StorageGrantEmailService),
+    ).sendDue();
+
+  describe('Discord storage offers', () => {
+    const path = '/api/billing/storage-offers';
+    const botPath = '/api/internal/discord/storage-offers';
+    const discordUserId = '123456789012345678';
+    const member = { discordUserId, roleIds: ['223456789012345678'] };
+    const offer = {
+      name: 'Internal reason',
+      roleIds: member.roleIds,
+      discordUserIds: [],
+      freeGigabytes: 250,
+      requiresSubscription: false,
+      keepMinimum: false,
+      endsAt: null,
+      emailTemplate: 'thank_you',
+    };
+    const link = async (sessionCookie = cookie) => {
+      const { body } = await request(app.getHttpServer())
+        .post('/api/internal/discord/link-requests')
+        .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
+        .send({ discordUserId, discordUsername: 'supporter' })
+        .expect(201);
+      await request(app.getHttpServer())
+        .post(`/api/discord/link-requests/${body.code}/confirm`)
+        .set('Cookie', sessionCookie)
+        .expect(204);
+    };
+    const create = async (overrides = {}) => {
+      const { id } = await grant(path, { ...offer, ...overrides });
+      return id;
+    };
+    const bot = async (id: string, action: 'preview' | 'claim', overrides = {}) => {
+      const { body } = await request(app.getHttpServer())
+        .post(`${botPath}/${id}/${action}`)
+        .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
+        .send({ ...member, ...(action === 'claim' ? { expectedUserId: userId } : {}), ...overrides })
+        .expect(200);
+      return body as { status: string };
+    };
+
+    it('protects staff and internal operations and validates the audience, dates and billing options', async () => {
+      await admin().post(path).send(offer).expect(401);
+      for (const invalid of [
+        { roleIds: [] },
+        { discordUserIds: ['abc'] },
+        { keepMinimum: true },
+        { freeGigabytes: null },
+        { endsAt: longAgo.toISOString() },
+      ]) {
+        await admin()
+          .post(path)
+          .set('Cookie', adminCookie)
+          .send({ ...offer, ...invalid })
+          .expect(400);
+      }
+      const id = await create();
+      await request(app.getHttpServer())
+        .post(`${botPath}/${id}/claim`)
+        .send({ ...member, expectedUserId: userId })
+        .expect(401);
+      await request(app.getHttpServer())
+        .post(`${botPath}/${id}/claim`)
+        .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
+        .send({ ...member, expectedUserId: userId, freeGigabytes: 999 })
+        .expect(400);
+      const { body } = await request(app.getHttpServer())
+        .get(`${botPath}/${id}`)
+        .set('X-Internal-Secret', apiEnv.INTERNAL_SECRET)
+        .expect(200);
+      expect(body).toMatchObject({ status: 'open', allowance: '250 GB of free storage' });
+      expect(JSON.stringify(body)).not.toContain(offer.name);
+      expect(body).not.toHaveProperty('roleIds');
+      expect(body).not.toHaveProperty('discordUserIds');
+    });
+
+    it('requires an eligible member, a link and explicit confirmation of the same enabled account', async () => {
+      const id = await create();
+      expect(await bot(id, 'preview', { roleIds: [] })).toEqual({ status: 'ineligible' });
+      expect(await bot(id, 'preview')).toEqual({ status: 'link_required' });
+      await link();
+      expect(await bot(id, 'preview')).toMatchObject({
+        status: 'available',
+        userId,
+        account: 'ow•••@example.com',
+      });
+      expect(await bot(id, 'claim', { roleIds: [] })).toEqual({ status: 'ineligible' });
+      const { user } = await testUtils.createUser('Other', 'other@example.com', 'other');
+      await db
+        .updateTable('discordLinks')
+        .set({ userId: user.id })
+        .where('discordUserId', '=', discordUserId)
+        .execute();
+      expect(await bot(id, 'claim')).toEqual({ status: 'link_changed' });
+      await db.updateTable('users').set({ disabled: true }).where('id', '=', user.id).execute();
+      expect(await bot(id, 'claim', { expectedUserId: user.id })).toEqual({ status: 'disabled' });
+      expect(await db.selectFrom('billingEntitlements').selectAll().execute()).toHaveLength(0);
+      expect(email.send).not.toHaveBeenCalled();
+    });
+
+    it('commits only one grant and email, including concurrent clicks, revocation and relinking either account', async () => {
+      const id = await create();
+      await link();
+      const results = await Promise.all([bot(id, 'claim'), bot(id, 'claim')]);
+      expect(results.map((r) => r.status).toSorted()).toEqual(['already_granted', 'claimed']);
+      expect(email.send).not.toHaveBeenCalled();
+      await Promise.all([sendDue(), sendDue()]);
+      await sendDue();
+      expect(email.send).toHaveBeenCalledTimes(1);
+      expect(email.send.mock.calls[0][0]).toMatchObject({
+        to: 'owner@example.com',
+        subject: 'Thank you for supporting FUTO Backups',
+      });
+      expect(JSON.stringify(email.send.mock.calls[0][0])).not.toContain(offer.name);
+      const repository = await testUtils.createRepository(userId);
+      await testUtils.setConnectionBillableBytes(repository.connectionId, 123);
+      const { body } = await admin().get(`${path}/${id}/claims`).set('Cookie', adminCookie).expect(200);
+      expect(body.claims).toEqual([
+        expect.objectContaining({ userId, discordUserId, storedBytes: 123, revokedAt: null }),
+      ]);
+      const { body: list } = await admin().get(path).set('Cookie', adminCookie).expect(200);
+      expect(list.offers[0]).toMatchObject({ id, claimCount: 1 });
+      await admin()
+        .post(`/api/billing/entitlements/${body.claims[0].entitlementId}/revoke`)
+        .set('Cookie', adminCookie)
+        .expect(200);
+      expect(await bot(id, 'claim')).toMatchObject({ status: 'already_claimed' });
+      const { user } = await testUtils.createUser('Other', 'other@example.com', 'other');
+      await db
+        .updateTable('discordLinks')
+        .set({ userId: user.id })
+        .where('discordUserId', '=', discordUserId)
+        .execute();
+      expect(await bot(id, 'claim', { expectedUserId: user.id })).toMatchObject({ status: 'already_claimed' });
+      const otherId = '123456789012345679';
+      await db.insertInto('discordLinks').values({ userId, discordUserId: otherId, discordUsername: 'new' }).execute();
+      expect(await bot(id, 'claim', { discordUserId: otherId })).toMatchObject({ status: 'already_claimed' });
+      expect(await db.selectFrom('billingEntitlements').selectAll().execute()).toHaveLength(1);
+      expect(email.send).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([true, false])(
+      'grants the listed individual the precise terms and preserves them on close (keepMinimum %s)',
+      async (keepMinimum) => {
+        const endsAt = future();
+        const id = await create({
+          roleIds: [],
+          discordUserIds: [discordUserId],
+          requiresSubscription: true,
+          keepMinimum,
+          endsAt: endsAt.toISOString(),
+          emailTemplate: null,
+        });
+        await link();
+        expect(await bot(id, 'claim', { roleIds: [] })).toEqual({ status: 'claimed' });
+        await admin().post(`${path}/${id}/close`).set('Cookie', adminCookie).expect(204);
+        expect(await bot(id, 'claim')).toMatchObject({ status: 'closed' });
+        expect(await db.selectFrom('billingEntitlements').selectAll().executeTakeFirstOrThrow()).toMatchObject({
+          userId,
+          freeGigabytes: 250,
+          requiresSubscription: true,
+          keepMinimum,
+          endsAt,
+          revokedAt: null,
+        });
+        await sendDue();
+        expect(email.send).not.toHaveBeenCalled();
+      },
+    );
+
+    it('keeps the Discord claim after account deletion and blocks a second claim on a new account', async () => {
+      const id = await create();
+      await link();
+      expect(await bot(id, 'claim')).toEqual({ status: 'claimed' });
+      await admin().delete(`/api/user/${userId}`).set('Cookie', adminCookie).expect(204);
+      const { body: history } = await admin().get(`${path}/${id}/claims`).set('Cookie', adminCookie).expect(200);
+      expect(history.claims).toEqual([
+        {
+          discordUserId,
+          claimedAt: expect.any(String),
+          userId: null,
+          email: null,
+          entitlementId: null,
+          revokedAt: null,
+          storedBytes: null,
+        },
+      ]);
+      const { body: list } = await admin().get(path).set('Cookie', adminCookie).expect(200);
+      expect(list.offers[0]).toMatchObject({ id, claimCount: 1 });
+      const { user, session } = await testUtils.createUser('Replacement', 'replacement@example.com', 'replacement');
+      await link(`yucca-access-token=${session.accessToken}`);
+      expect(await bot(id, 'preview')).toEqual({ status: 'already_claimed' });
+      expect(await bot(id, 'claim', { expectedUserId: user.id })).toEqual({ status: 'already_claimed' });
+      expect(await db.selectFrom('billingEntitlements').selectAll().execute()).toHaveLength(0);
+      await sendDue();
+      expect(email.send).not.toHaveBeenCalled();
+    });
+
+    it('does not email recipients whose grants were revoked while waiting', async () => {
+      const id = await create();
+      await link();
+      expect(await bot(id, 'claim')).toEqual({ status: 'claimed' });
+      const grant = await db.selectFrom('billingEntitlements').select('id').executeTakeFirstOrThrow();
+      await admin().post(`/api/billing/entitlements/${grant.id}/revoke`).set('Cookie', adminCookie).expect(200);
+      await sendDue();
+      expect(email.send).not.toHaveBeenCalled();
+    });
+
+    it('queues a burst of claims without occupying the API email sender', async () => {
+      const id = await create();
+      const recipients = Array.from({ length: 52 }, (_, index) => ({
+        id: crypto.randomUUID(),
+        sub: `supporter-${index}`,
+        name: 'Supporter',
+        email: `supporter-${index}@example.org`,
+      }));
+      const links = recipients.map(({ id }, index) => ({
+        userId: id,
+        discordUserId: String(123_456_789_012_345_000n + BigInt(index)),
+        discordUsername: 'supporter',
+      }));
+      await db.insertInto('users').values(recipients).execute();
+      await db.insertInto('discordLinks').values(links).execute();
+      const service = app.get(StorageOfferService);
+      const results = await Promise.all(
+        links.map((user) =>
+          service.claim(id, {
+            roleIds: member.roleIds,
+            discordUserId: user.discordUserId,
+            expectedUserId: user.userId,
+          }),
+        ),
+      );
+      expect(results.every((result) => result.status === 'claimed')).toBe(true);
+      expect(email.send).not.toHaveBeenCalled();
+      await grant(grantPath(), {
+        reason: 'separate manual grant',
+        freeGigabytes: 50,
+        endsAt: null,
+        emailTemplate: 'generic',
+      });
+      expect(email.send).toHaveBeenCalledTimes(1);
+      expect(email.send.mock.calls[0][0].to).toBe('owner@example.com');
+      await sendDue();
+      expect(email.send).toHaveBeenCalledTimes(51);
+      await sendDue();
+      expect(new Set(email.send.mock.calls.map(([message]) => message.to)).size).toBe(53);
+      expect(email.send).toHaveBeenCalledTimes(53);
+    });
+
+    it('rechecks expiry and keeps a successful claim when notification fails', async () => {
+      const id = await create({ emailTemplate: 'generic' });
+      await link();
+      expect(await bot(id, 'preview')).toMatchObject({ status: 'available' });
+      await db.updateTable('storageOffers').set({ endsAt: longAgo }).where('id', '=', id).execute();
+      expect(await bot(id, 'claim')).toMatchObject({ status: 'closed' });
+      email.send.mockRejectedValueOnce(new Error('Email unavailable'));
+      const other = await create({ emailTemplate: 'generic' });
+      expect(await bot(other, 'claim')).toMatchObject({ status: 'claimed' });
+      await sendDue();
+      expect(await bot(other, 'claim')).toMatchObject({ status: 'already_granted' });
+      await sendDue();
+      expect(email.send).toHaveBeenCalledTimes(1);
+      await db.updateTable('storageOfferClaims').set({ emailDueAt: longAgo }).where('offerId', '=', other).execute();
+      await sendDue();
+      await sendDue();
+      expect(email.send).toHaveBeenCalledTimes(2);
+      expect(email.send.mock.calls[1][1]?.idempotencyKey).toBe(email.send.mock.calls[0][1]?.idempotencyKey);
+    });
   });
 
   describe('usage', () => {

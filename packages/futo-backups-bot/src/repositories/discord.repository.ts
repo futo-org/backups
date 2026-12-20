@@ -115,6 +115,13 @@ export class DiscordRepository {
         .setDescription("Let this ticket's user send support logs to FUTO until the ticket closes (staff only)")
         .toJSON(),
       new SlashCommandBuilder()
+        .setName('storage-offer')
+        .setDescription('Post a storage offer in this text channel (staff only)')
+        .addStringOption((option) =>
+          option.setName('offer').setDescription('Offer ID from Free storage in admin').setRequired(true),
+        )
+        .toJSON(),
+      new SlashCommandBuilder()
         .setName('beta-invite')
         .setDescription('Invite a user to the beta or post a claim button (staff only)')
         .addUserOption((option) => option.setName('user').setDescription('DM a personal invite to this user'))
@@ -170,6 +177,12 @@ export class DiscordRepository {
     const guild = await this.guild();
     const member = await guild.members.fetch(discordUserId);
     await member.roles.add(roleId);
+  }
+
+  async storageRoleIds(discordUserId: string) {
+    const guild = await this.guild();
+    const member = await guild.members.fetch({ user: discordUserId, force: true });
+    return [...member.roles.cache.keys()].filter((id) => id !== guild.id);
   }
 
   async grantRoleToMember(discordUserId: string, roleId: string): Promise<RoleGrant> {

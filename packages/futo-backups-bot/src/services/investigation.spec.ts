@@ -3,6 +3,7 @@ import { ThreadChannel } from 'discord.js';
 import { ComponentId } from 'src/enum.js';
 import { Messages } from 'src/messages.js';
 import { InviteService } from 'src/services/invite.service.js';
+import { StorageOfferService } from 'src/services/storageOffer.service.js';
 import { SupportService } from 'src/services/support.service.js';
 import { Mocks, newMocks } from '../../test/mocks.js';
 
@@ -40,6 +41,7 @@ describe('staff investigations', () => {
       mocks.logger as never,
       mocks.discord as never,
       mocks.api as never,
+      new StorageOfferService(mocks.discord as never, mocks.api as never),
       new InviteService(mocks.logger as never, mocks.discord as never, mocks.api as never),
       mocks.freshdeskSync as never,
       mocks.columbo as never,

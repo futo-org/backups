@@ -29,6 +29,7 @@ export const newDiscordRepositoryMock = (): jest.Mocked<RepositoryInterface<Disc
     canSendTicketAttachments: jest.fn<DiscordRepository['canSendTicketAttachments']>().mockResolvedValue(true),
     ensurePinnedMessage: jest.fn(),
     addRoleToMember: jest.fn(),
+    storageRoleIds: jest.fn<DiscordRepository['storageRoleIds']>(),
     grantRoleToMember: jest.fn<DiscordRepository['grantRoleToMember']>().mockResolvedValue('granted'),
     listRecentMessages: jest.fn().mockResolvedValue([]),
     sendMessage: jest.fn(),
@@ -85,6 +86,9 @@ export const newYuccaApiRepositoryMock = (): jest.Mocked<RepositoryInterface<Yuc
   return {
     createLinkRequest: jest.fn(),
     getLink: jest.fn(),
+    getStorageOffer: jest.fn<YuccaApiRepository['getStorageOffer']>(),
+    previewStorageOffer: jest.fn<YuccaApiRepository['previewStorageOffer']>(),
+    claimStorageOffer: jest.fn<YuccaApiRepository['claimStorageOffer']>(),
     updateLinkUsername: jest.fn().mockResolvedValue(void 0),
     createInviteBatch: jest.fn(),
     setInviteBatchMessage: jest.fn().mockResolvedValue(void 0),

@@ -66,7 +66,8 @@ export const Messages = {
   versionsUnavailable: 'Versions: unknown — telemetry lookup unavailable.',
   versionsNoAccount: 'Versions: unknown — no linked account.',
 
-  linkIntro: 'First, link your Discord account to your FUTO Backups account. The link is valid for 10 minutes.',
+  linkIntro:
+    'Sign in or create a FUTO Backups account, then confirm the Discord link. This link is valid for 10 minutes.',
   linkButton: 'Link account',
   linkedOpenTicket: 'Account linked! Now open your ticket.',
   openTicketButton: 'Open ticket',

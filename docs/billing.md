@@ -100,6 +100,31 @@ Older versions can interpret restricted grants as unconditional or unlimited. Ro
 depends on a setting that would be lost, including expired or revoked grants. Preserve the
 grant history and resolve those rows before attempting a downgrade.
 
+### Discord storage offers
+
+In **Admin → Free storage → Discord offers**, create a named offer with a whole number of GB,
+a billing option from the table above and one or more Discord role IDs or individual user IDs.
+Anyone matching **any** listed role or user ID can claim. The bot ignores the server’s
+`@everyone` role. The name is for staff. Choose a thank-you or generic email, or no email.
+An optional end date applies to both claims and the storage itself.
+
+Creating an offer does not publish it. A Discord staff member runs `/storage-offer` in the
+intended text channel and pastes the offer ID into the `offer` field. The post describes the
+terms without naming recipients. A member clicks the button, signs in or signs up and links
+Discord if needed, then confirms the masked account privately. The bot checks current roles
+again on confirmation. The grant, claim and optional email request are saved together. The
+worker checks for pending confirmations every 30 seconds and sends up to 50 at a time,
+one after another. Failed sends retry after 1, 5, 15 and 60 minutes using the same email
+idempotency key. The worker skips revoked or expired grants and deleted recipients.
+
+Each offer can be claimed once per Discord account and once per Backups account. Switching
+links or revoking a grant does not reset the claim. After account deletion, the Discord ID
+and claim date remain to prevent a second claim. The account link, email and storage usage
+are no longer shown. Losing a role after claiming does not remove storage. Closing the offer
+stops new claims, including through old buttons, and leaves existing grants in place. To
+withdraw one allowance, open the offer and revoke that claim.
+The claims list shows current stored GB and includes the family’s storage for an owner.
+
 ## Effective monthly price per TB
 
 Divide `billing_expected_monthly_revenue` by `billing_paying_storage_bytes` in decimal TB for the
