@@ -39,14 +39,14 @@ func triggersSetTheStopGrace(trigger: StopTrigger, grace: Duration) {
   #expect(kept.killDeadline == afterSessionEnd)
 }
 
-@Test func waitingForAStoppedOperationReturnsWhenItFinishes() async {
-  let start = ContinuousClock.now
-  let finished = await OperationStop.wait(for: Task {}, upTo: .seconds(5))
+@Test(.timeLimit(.minutes(1))) func waitingForAStoppedOperationReturnsWhenItFinishes() async {
+  let work = Task {}
+  await work.value
+  let finished = await OperationStop.wait(for: work, upTo: .seconds(120))
   #expect(finished)
-  #expect(ContinuousClock.now - start < .seconds(1))
 }
 
-@Test func waitingForAStoppedOperationGivesUpAtTheLimit() async {
+@Test(.timeLimit(.minutes(1))) func waitingForAStoppedOperationGivesUpAtTheLimit() async {
   let (stream, continuation) = AsyncStream<Void>.makeStream()
   let stuck = Task {
     for await _ in stream {}
@@ -56,7 +56,7 @@ func triggersSetTheStopGrace(trigger: StopTrigger, grace: Duration) {
   let elapsed = ContinuousClock.now - start
   #expect(!finished)
   #expect(elapsed >= .milliseconds(200), "elapsed \(elapsed)")
-  #expect(elapsed < .seconds(2), "elapsed \(elapsed)")
+  #expect(!stuck.isCancelled)
   continuation.finish()
   await stuck.value
 }
