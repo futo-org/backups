@@ -176,3 +176,19 @@ days after at the latest, with both dates spelled out.
 
 These emails are skipped while a grant covers all current storage without a subscription. Disabled accounts and addresses that bounced or complained are skipped; a skipped email is tried again
 on the next run. Backups-paused and subscription-ended emails are not sent for events more than 7 days old.
+
+### Free storage metrics
+
+Every five minutes the metrics worker records `billing_free_storage_covered_bytes` (current
+billable bytes covered by grants), `_granted_bytes` (finite allowances), `_stored_bytes`
+(actual stored bytes, including excess), `_payers` and `_claims` under the same prefix.
+`source` separates offers, direct grants and email domains. Join the stable `offer_id` to
+`billing_free_storage_info == 1` for the current staff-facing name. Avoid personal information
+in offer names. No account IDs, addresses, Discord IDs or staff reasons are exported.
+
+All claims count, even after a revocation or deletion. Usage includes only eligible payers
+and sums family storage once. A waiver covering the entire payer takes precedence, then
+the largest grant wins. Ties prefer a waiver, later expiry, earlier creation and finally
+the grant ID. A base-price bonus covers only bytes beyond the included plan storage.
+Closing an offer preserves existing grants. These gauges show current usage, independent
+of monthly peak calculations and payment collection.

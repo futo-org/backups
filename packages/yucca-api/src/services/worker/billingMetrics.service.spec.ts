@@ -26,6 +26,7 @@ describe(BillingMetricsService.name, () => {
     getCurrentPrice: jest.fn<(priceId?: string) => Promise<unknown>>(),
   };
   const metrics = {
+    freeStorage: jest.fn(() => Promise.resolve([])),
     countOpenSubscriptionsByState: jest.fn<() => Promise<unknown>>(),
     countEndedSubscriptions: jest.fn<(since: Date) => Promise<unknown>>(),
     countUpcoming: jest.fn<() => Promise<unknown>>(),

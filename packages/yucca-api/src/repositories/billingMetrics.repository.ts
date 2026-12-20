@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
+import { Kysely, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { countEntitledUsers } from 'src/repositories/billingEntitlement.repository.js';
 import { BillingStatus } from 'src/schema/enum.js';
@@ -78,6 +78,69 @@ export class BillingMetricsRepository {
 
   countEntitledUsers(now: Date) {
     return countEntitledUsers(this.db, now);
+  }
+
+  async freeStorage(now: Date, includedBytes: number) {
+    const { rows } = await sql<{
+      source: 'offer' | 'direct' | 'domain';
+      id: string;
+      name: string;
+      claims: string;
+      payers: string;
+      granted: string;
+      covered: string;
+      stored: string;
+    }>`
+      with usage as (
+        select coalesce(a."ownerId", u.id) as payer,
+               coalesce(sum(m."billableBytes"), 0) as billable, coalesce(sum(m."sizeBytes"), 0) as stored
+        from users u
+        left join "billingAccountMembers" f on f."userId" = u.id
+        left join "billingAccounts" a on a.id = f."billingAccountId"
+        left join connections c on c."userId" = u.id
+        left join "connectionMetrics" m on m."connectionId" = c.id
+        group by 1
+      ), eligible as (
+        select usage.*, e.id, e."keepMinimum", e."endsAt", e."createdAt",
+               e."freeGigabytes"::bigint * 1000000000 as quota,
+               coalesce(cl."offerId"::text, case when e.domain is null then 'direct' else 'domain' end) as bucket
+        from usage
+        join users u on u.id = usage.payer
+        join "billingEntitlements" e on e."userId" = u.id or e.domain = lower(split_part(u.email, '@', 2))
+        left join "storageOfferClaims" cl on cl."entitlementId" = e.id
+        where e."createdAt" <= ${now} and e."revokedAt" is null and (e."endsAt" is null or e."endsAt" > ${now})
+          and (not e."requiresSubscription" or exists (
+            select 1 from "billingCustomers" c join "billingSubscriptions" s on s."billingCustomerId" = c.id
+            where c."userId" = u.id and s.status = ${BillingStatus.Active} and s."endedAt" is null
+          ))
+      ), effective as (
+        select distinct on (payer) *
+        from eligible
+        order by payer, (not "keepMinimum" and (quota is null or quota >= billable)) desc,
+                 quota desc nulls first, "keepMinimum", "endsAt" desc nulls first, "createdAt", id
+      ), sources as (
+        select 'offer' as source, o.id::text, o.name, count(cl.id) as claims
+        from "storageOffers" o left join "storageOfferClaims" cl on cl."offerId" = o.id
+        group by o.id
+        union all values ('direct', 'direct', 'Direct grants', 0), ('domain', 'domain', 'Email domains', 0)
+      )
+      select s.*, count(e.payer) as payers, coalesce(sum(e.stored), 0) as stored,
+             coalesce(sum(e.quota), 0) as granted,
+             coalesce(sum(least(e.quota, greatest(0, e.billable - case when e."keepMinimum" then ${includedBytes}::bigint else 0 end))), 0) as covered
+      from sources s left join effective e on e.bucket = s.id
+      group by s.source, s.id, s.name, s.claims
+    `.execute(this.db);
+
+    return rows.map(({ source, id, name, claims, payers, granted, covered, stored }) => ({
+      source,
+      id,
+      name,
+      claims: Number(claims),
+      payers: Number(payers),
+      granted: Number(granted),
+      covered: Number(covered),
+      stored: Number(stored),
+    }));
   }
 
   async sumOutstandingStatements() {
