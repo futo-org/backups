@@ -292,6 +292,46 @@ describe('Billing metrics (e2e)', () => {
     });
   });
 
+  it('attributes the whole family to a smaller waiver covering their exact usage ahead of a larger bonus', async () => {
+    env.BILLING_MINIMUM_MEGABYTE_MONTHS = 500_000;
+    const userId = await payer('bonus', 0.7 * TB);
+    await subscribe(userId);
+    const terms = {
+      freeGigabytes: 1000,
+      requiresSubscription: true,
+      keepMinimum: true,
+      createdAt: daysFromNow(-3),
+      createdBy: 'staff',
+    };
+    const { id: offerId } = await db
+      .insertInto('storageOffers')
+      .values({ ...terms, name: 'Bonus', roleIds: ['123'], discordUserIds: [] })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const { id: entitlementId } = await db
+      .insertInto('billingEntitlements')
+      .values({ ...terms, userId, reason: 'bonus' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('storageOfferClaims')
+      .values({ offerId, userId, entitlementId, discordUserId: '123', claimedAt: terms.createdAt })
+      .execute();
+    await db
+      .insertInto('billingEntitlements')
+      .values({ userId, freeGigabytes: 700, createdAt: daysFromNow(-2), createdBy: 'staff', reason: 'waiver' })
+      .execute();
+    await app.get(BillingMetricsService).sync();
+    for (const [metric, value] of Object.entries({ covered_bytes: 0.7 * TB, payers: 1, stored_bytes: 0.7 * TB })) {
+      expect(recorded('billing_free_storage_' + metric)).toEqual(
+        expect.arrayContaining([
+          { attributes: { source: 'direct', offer_id: 'direct' }, value },
+          { attributes: { source: 'offer', offer_id: offerId }, value: 0 },
+        ]),
+      );
+    }
+  });
+
   it('counts open subscriptions by status, leaving out ended ones', async () => {
     await subscribe(await payer('active', 0));
     await subscribe(await payer('failing', 0), { status: BillingStatus.Inactive });
