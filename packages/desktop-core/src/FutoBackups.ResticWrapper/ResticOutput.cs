@@ -5,7 +5,7 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace FutoBackups.ResticWrapper;
 
-public sealed record BackupProgress(double PercentDone = 0, int TotalFiles = 0, int FilesDone = 0, long TotalBytes = 0, long BytesDone = 0, int? SecondsRemaining = null);
+public sealed record BackupProgress(double PercentDone = 0, int TotalFiles = 0, int FilesDone = 0, long TotalBytes = 0, long BytesDone = 0, int? SecondsRemaining = null, int FilesResumed = 0, long BytesResumed = 0);
 
 public sealed record BackupSummary(
     int FilesNew = 0,
@@ -14,7 +14,9 @@ public sealed record BackupSummary(
     long DataAdded = 0,
     int TotalFilesProcessed = 0,
     long TotalBytesProcessed = 0,
-    string? SnapshotId = null);
+    string? SnapshotId = null,
+    int FilesResumed = 0,
+    long BytesResumed = 0);
 
 public abstract record ResticMessage
 {
@@ -104,11 +106,12 @@ public static partial class ResticOutput
         {
             case "status" when TryDecode(line, Json.Default.StatusLine) is { } status:
                 return new ResticMessage.Status(new BackupProgress(
-                    status.PercentDone ?? 0, status.TotalFiles ?? 0, status.FilesDone ?? 0, status.TotalBytes ?? 0, status.BytesDone ?? 0, status.SecondsRemaining));
+                    status.PercentDone ?? 0, status.TotalFiles ?? 0, status.FilesDone ?? 0, status.TotalBytes ?? 0, status.BytesDone ?? 0, status.SecondsRemaining,
+                    status.FilesResumed ?? 0, status.BytesResumed ?? 0));
             case "summary" when TryDecode(line, Json.Default.SummaryLine) is { } summary:
                 return new ResticMessage.Summary(new BackupSummary(
                     summary.FilesNew ?? 0, summary.FilesChanged ?? 0, summary.FilesUnmodified ?? 0, summary.DataAdded ?? 0,
-                    summary.TotalFilesProcessed ?? 0, summary.TotalBytesProcessed ?? 0, summary.SnapshotId));
+                    summary.TotalFilesProcessed ?? 0, summary.TotalBytesProcessed ?? 0, summary.SnapshotId, summary.FilesResumed ?? 0, summary.BytesResumed ?? 0));
             case "error" when TryDecode(line, Json.Default.ErrorLine) is { Error.Message: { } message } error:
                 return new ResticMessage.Error(error.Item is { } item ? $"{item}: {message}" : message);
             default:
@@ -306,9 +309,9 @@ public static partial class ResticOutput
 
     private sealed record MessageKind(string MessageType);
 
-    private sealed record StatusLine(double? PercentDone, int? TotalFiles, int? FilesDone, long? TotalBytes, long? BytesDone, int? SecondsRemaining);
+    private sealed record StatusLine(double? PercentDone, int? TotalFiles, int? FilesDone, long? TotalBytes, long? BytesDone, int? SecondsRemaining, int? FilesResumed, long? BytesResumed);
 
-    private sealed record SummaryLine(int? FilesNew, int? FilesChanged, int? FilesUnmodified, long? DataAdded, int? TotalFilesProcessed, long? TotalBytesProcessed, string? SnapshotId);
+    private sealed record SummaryLine(int? FilesNew, int? FilesChanged, int? FilesUnmodified, long? DataAdded, int? TotalFilesProcessed, long? TotalBytesProcessed, string? SnapshotId, int? FilesResumed, long? BytesResumed);
 
     private sealed record ErrorPayload(string? Message);
 

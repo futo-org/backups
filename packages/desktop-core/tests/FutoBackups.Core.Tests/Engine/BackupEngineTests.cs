@@ -76,6 +76,77 @@ public class BackupEngineTests
     }
 
     [Fact]
+    public async Task ABackupThatResumesAnInterruptedOneShowsAndRecordsTheFilesItResumed()
+    {
+        var fixture = new EngineFixture();
+        fixture.Restic.Handler = (invocation, onLine, _) =>
+        {
+            if (invocation.Arguments[0] == "backup")
+            {
+                onLine!("""{"message_type":"status","percent_done":0.5,"total_bytes":10,"bytes_done":5,"files_resumed":2,"bytes_resumed":4}""");
+                onLine("""{"message_type":"summary","files_new":3,"data_added":1200,"total_files_processed":10,"total_bytes_processed":5000,"files_resumed":2,"bytes_resumed":4,"snapshot_id":"abc123"}""");
+            }
+
+            return Result(0, invocation.Arguments[0] == "stats" ? """{"total_size":4242}""" : "");
+        };
+        var activities = new List<EngineActivity>();
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, activities.Add, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Contains(activities, activity => activity is EngineActivity.BackingUp { Progress: { FilesResumed: 2, BytesResumed: 4 } });
+        Assert.Equal(BackupStatus.Complete, record.Status);
+        Assert.Equal(2, record.FilesResumed);
+        Assert.Equal(4, record.BytesResumed);
+    }
+
+    [Theory]
+    [InlineData(3, BackupStatus.Warn, 2, 4L)]
+    [InlineData(1, BackupStatus.Failed, null, null)]
+    [InlineData(130, BackupStatus.Incomplete, null, null)]
+    public async Task OnlyFinishedBackupsRecordResumedFiles(int exitCode, BackupStatus status, int? filesResumed, long? bytesResumed)
+    {
+        var fixture = new EngineFixture();
+        fixture.Restic.Handler = (invocation, onLine, _) =>
+        {
+            if (invocation.Arguments[0] == "backup")
+            {
+                onLine!("""{"message_type":"summary","files_new":3,"data_added":1200,"total_files_processed":10,"total_bytes_processed":5000,"files_resumed":2,"bytes_resumed":4,"snapshot_id":"abc123"}""");
+                return Result(exitCode, "");
+            }
+
+            return Result(0, invocation.Arguments[0] == "stats" ? """{"total_size":4242}""" : "");
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(status, record.Status);
+        Assert.Equal("abc123", record.SnapshotId);
+        Assert.Equal(filesResumed, record.FilesResumed);
+        Assert.Equal(bytesResumed, record.BytesResumed);
+    }
+
+    [Fact]
+    public async Task ABackupThatResumesNothingRecordsNoResumedFiles()
+    {
+        var fixture = new EngineFixture();
+        fixture.Restic.Handler = (invocation, onLine, _) =>
+        {
+            if (invocation.Arguments[0] == "backup")
+            {
+                onLine!(Summary);
+            }
+
+            return Result(0, invocation.Arguments[0] == "stats" ? """{"total_size":4242}""" : "");
+        };
+
+        var record = await fixture.Engine.BackupAsync(EngineFixture.Config, _ => { }, cancellation: TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, record.FilesNew);
+        Assert.Null(record.FilesResumed);
+        Assert.Null(record.BytesResumed);
+    }
+
+    [Fact]
     public async Task WithoutTelemetryConsentNoBackupMetricsAreSent()
     {
         var fixture = new EngineFixture();

@@ -913,6 +913,7 @@
   <data name="StatusCouldNotReadSome" xml:space="preserve"><value>FUTO Backups could not read some files.</value></data>
   <data name="StatusDataAdded" xml:space="preserve"><value>{0} added</value><comment>{0} is a size such as 1.2 MB. It is how much new data a backup added.</comment></data>
   <data name="StatusDoesNotExist" xml:space="preserve"><value>Does not exist</value><comment>Reason shown for a file that is no longer on the PC.</comment></data>
+  <data name="StatusFilesResumed" xml:space="preserve"><value>{0:N0} files ({1}) resumed from the interrupted backup</value><comment>{0:N0} is the number of files, 2 or more, with thousands separators. {1} is their total size such as 1.2 GB. An earlier backup uploaded them before it was stopped, so this backup did not read them again.</comment></data>
   <data name="StatusFinishingBackup" xml:space="preserve"><value>Finishing backup</value><comment>Title while a backup is finishing.</comment></data>
   <data name="StatusFirstAndMore" xml:space="preserve"><value>First {0}, and {1} more</value><comment>{0} is how many items are listed and {1} is how many are not listed.</comment></data>
   <data name="StatusFoldersSelected" xml:space="preserve"><value>{0} folders selected. Everything is encrypted on this PC.</value><comment>{0} is the number of folders, 2 or more.</comment></data>
@@ -936,6 +937,7 @@
   <data name="StatusNoBackupFinishedYet" xml:space="preserve"><value>No backup has finished yet.</value><comment>Sentence after the time a backup was cancelled, when the backup has no snapshots yet.</comment></data>
   <data name="StatusNoChanges" xml:space="preserve"><value>No changes since the last backup.</value><comment>Shown as the result of a backup that found nothing new to back up.</comment></data>
   <data name="StatusOffline" xml:space="preserve"><value>Backups are offline</value><comment>Title when the last backup failed because this PC could not connect.</comment></data>
+  <data name="StatusOneFileResumed" xml:space="preserve"><value>1 file ({1}) resumed from the interrupted backup</value><comment>Exactly one file. {0} is the number, which is 1 and is not used. {1} is its size such as 1.2 MB. An earlier backup uploaded it before it was stopped, so this backup did not read it again.</comment></data>
   <data name="StatusOneFolderSelected" xml:space="preserve"><value>1 folder selected. Everything is encrypted on this PC.</value><comment>Exactly one folder.</comment></data>
   <data name="StatusOneItem" xml:space="preserve"><value>1 item</value><comment>Exactly one item.</comment></data>
   <data name="StatusOneNewFile" xml:space="preserve"><value>1 new file</value><comment>Exactly one new file.</comment></data>

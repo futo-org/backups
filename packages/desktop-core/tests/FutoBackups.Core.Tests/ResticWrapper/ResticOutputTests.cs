@@ -94,6 +94,25 @@ public class ResticOutputTests
     }
 
     [Fact]
+    public void StatusAndSummaryLinesCountTheFilesResumedFromAnInterruptedBackup()
+    {
+        var status = ResticOutput.ParseLine("""{"message_type":"status","percent_done":0.5,"total_files":10,"files_done":5,"total_bytes":2048,"bytes_done":1024,"files_resumed":3,"bytes_resumed":300}""");
+        var summary = ResticOutput.ParseLine("""{"message_type":"summary","files_new":4,"data_added":100,"total_files_processed":10,"total_bytes_processed":8192,"files_resumed":3,"bytes_resumed":300,"snapshot_id":"abc123"}""");
+
+        Assert.Equal(new BackupProgress(0.5, 10, 5, 2048, 1024, null, 3, 300), Assert.IsType<ResticMessage.Status>(status).Progress);
+        Assert.Equal(new BackupSummary(4, 0, 0, 100, 10, 8192, "abc123", 3, 300), Assert.IsType<ResticMessage.Summary>(summary).Value);
+    }
+
+    [Fact]
+    public void LinesWithoutResumedFilesCountNone()
+    {
+        var progress = Assert.IsType<ResticMessage.Status>(ResticOutput.ParseLine("""{"message_type":"status","percent_done":0.5,"bytes_done":1024}""")).Progress;
+        var summary = Assert.IsType<ResticMessage.Summary>(ResticOutput.ParseLine("""{"message_type":"summary","files_new":2,"snapshot_id":"abc123"}""")).Value;
+
+        Assert.Equal((0, 0L, 0, 0L), (progress.FilesResumed, progress.BytesResumed, summary.FilesResumed, summary.BytesResumed));
+    }
+
+    [Fact]
     public void TheLastItemErrorIgnoresTheExitError()
     {
         var stderr = """

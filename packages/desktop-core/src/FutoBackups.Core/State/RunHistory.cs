@@ -56,6 +56,10 @@ public sealed record RunEntry(
 {
     [JsonPropertyName("snapshotCleanupWarning")] public string? SnapshotCleanupWarning { get; init; }
 
+    [JsonPropertyName("filesResumed")] public int? FilesResumed { get; init; }
+
+    [JsonPropertyName("bytesResumed")] public long? BytesResumed { get; init; }
+
     [JsonPropertyName("cleanUp")] public CleanUpOutcome? CleanUp { get; init; }
 
     [JsonIgnore] public TimeSpan Duration => FinishedAt - StartedAt;
@@ -97,7 +101,13 @@ public sealed record RunEntry(
     public bool Matches(string query) => RunHistory.Matches(this, query);
 
     public static RunEntry FromBackup(RunRecord record, string? supportLog, string? supportCode) =>
-        new(RunKind.Backup, record.Status, record.StartedAt, record.FinishedAt, record.Message, supportLog, supportCode) { CleanUp = record.CleanUp, SnapshotCleanupWarning = record.SnapshotCleanupWarning };
+        new(RunKind.Backup, record.Status, record.StartedAt, record.FinishedAt, record.Message, supportLog, supportCode)
+        {
+            CleanUp = record.CleanUp,
+            SnapshotCleanupWarning = record.SnapshotCleanupWarning,
+            FilesResumed = record.FilesResumed,
+            BytesResumed = record.BytesResumed,
+        };
 }
 
 public static class RunHistory

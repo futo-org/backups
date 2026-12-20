@@ -81,6 +81,8 @@ public sealed record RunRecord
     [JsonPropertyName("dataAdded")] public long? DataAdded { get; init; }
     [JsonPropertyName("filesProcessed")] public int? FilesProcessed { get; init; }
     [JsonPropertyName("bytesProcessed")] public long? BytesProcessed { get; init; }
+    [JsonPropertyName("filesResumed")] public int? FilesResumed { get; init; }
+    [JsonPropertyName("bytesResumed")] public long? BytesResumed { get; init; }
     [JsonPropertyName("message")] public string? Message { get; init; }
     [JsonPropertyName("snapshotCleanupWarning")] public string? SnapshotCleanupWarning { get; init; }
     [JsonPropertyName("diskSnapshotFallback")] public DiskSnapshotFallback? DiskSnapshotFallback { get; init; }

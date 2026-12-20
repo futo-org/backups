@@ -205,6 +205,12 @@ public sealed class OverviewPage : IPage
 
         SelectAllOnlyUnderKeyboardFocus(subtitle);
 
+        var resumed = StatusLabel();
+        resumed.AddCssClass("caption");
+        resumed.AddCssClass("dim-label");
+        bindings.Text(resumed, status, nameof(StatusViewModel.ResumedText), () => status.ResumedText);
+        bindings.Visible(resumed, status, nameof(StatusViewModel.HasResumedText), () => status.HasResumedText);
+
         var absoluteTime = StatusLabel();
         absoluteTime.AddCssClass("caption");
         absoluteTime.AddCssClass("dim-label");
@@ -249,6 +255,7 @@ public sealed class OverviewPage : IPage
         text.Append(AttentionCaption());
         text.Append(title);
         text.Append(subtitle);
+        text.Append(resumed);
         text.Append(absoluteTime);
         text.Append(result);
         text.Append(busyHint);

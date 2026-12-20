@@ -64,6 +64,42 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void FilesResumedFromAnInterruptedBackupAreSavedOnlyWhenThereAreSome()
+    {
+        var at = DateTimeOffset.Parse("2026-11-27T10:15:30Z", System.Globalization.CultureInfo.InvariantCulture);
+        var resumed = new RunRecord { StartedAt = at, FinishedAt = at.AddMinutes(5), Status = BackupStatus.Complete, FilesNew = 4, FilesResumed = 3, BytesResumed = 300 };
+        var store = new ConfigStore(FilePath);
+
+        store.Save(AppConfig.Defaults("pc", Home, DesktopPlatform.Windows) with { LastRun = resumed, Runs = [RunEntry.FromBackup(resumed, null, null)] });
+        var loaded = store.Load("pc", Home, DesktopPlatform.Windows);
+        var plain = resumed with { FilesResumed = null, BytesResumed = null };
+        store.Save(loaded with { LastRun = plain, Runs = [RunEntry.FromBackup(plain, null, null)] });
+
+        Assert.Equal(resumed, loaded.LastRun);
+        Assert.Equal(RunEntry.FromBackup(resumed, null, null), Assert.Single(loaded.Runs!));
+        Assert.DoesNotContain("Resumed", File.ReadAllText(FilePath), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARunSavedBeforeResumedFilesWereCountedLoadsWithoutThem()
+    {
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(FilePath, """
+            {
+              "host": "pc",
+              "lastRun": { "startedAt": "2026-11-27T10:15:30+00:00", "finishedAt": "2026-11-27T10:20:30+00:00", "status": "complete", "filesNew": 4 },
+              "runs": [{ "kind": "backup", "status": "complete", "startedAt": "2026-11-27T10:15:30+00:00", "finishedAt": "2026-11-27T10:20:30+00:00" }]
+            }
+            """);
+        var started = DateTimeOffset.Parse("2026-11-27T10:15:30Z", System.Globalization.CultureInfo.InvariantCulture);
+
+        var loaded = new ConfigStore(FilePath).Load("pc", Home, DesktopPlatform.Windows);
+
+        Assert.Equal(new RunRecord { StartedAt = started, FinishedAt = started.AddMinutes(5), Status = BackupStatus.Complete, FilesNew = 4 }, loaded.LastRun);
+        Assert.Equal(new RunEntry(RunKind.Backup, BackupStatus.Complete, started, started.AddMinutes(5)), Assert.Single(loaded.Runs!));
+    }
+
+    [Fact]
     public void ABackupRememberedForAnotherServerKeepsWhetherItIsWriteOnce()
     {
         var store = new ConfigStore(FilePath);

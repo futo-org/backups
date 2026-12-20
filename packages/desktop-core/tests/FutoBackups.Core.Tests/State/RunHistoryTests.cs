@@ -111,6 +111,16 @@ public class RunHistoryTests
     }
 
     [Fact]
+    public void ABackupKeepsTheFilesItResumedFromAnInterruptedBackup()
+    {
+        var record = new RunRecord { StartedAt = Noon.AddMinutes(-10), FinishedAt = Noon, Status = BackupStatus.Complete, FilesResumed = 3, BytesResumed = 300 };
+
+        var entry = RunEntry.FromBackup(record, null, null);
+
+        Assert.Equal(new RunEntry(RunKind.Backup, BackupStatus.Complete, record.StartedAt, record.FinishedAt) { FilesResumed = 3, BytesResumed = 300 }, entry);
+    }
+
+    [Fact]
     public void ABackupThatCompletedWithAMessageIsFiledUnderWarnings()
     {
         IReadOnlyList<RunEntry> runs = [Run(1, BackupStatus.Complete, message: "FUTO Backups kept the old snapshots because the snapshot retention setting is not valid"), Run(2, BackupStatus.Complete)];
