@@ -48,6 +48,7 @@ import { ConnectionRepository } from 'src/repositories/connection.repository.js'
 import { CryptoRepository } from 'src/repositories/crypto.repository.js';
 import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { DiscordRepository } from 'src/repositories/discord.repository.js';
+import { EmailAudienceRepository } from 'src/repositories/emailAudience.repository.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
 import { InviteCodeRepository } from 'src/repositories/inviteCode.repository.js';
 import { OidcRepository } from 'src/repositories/oidc.repository.js';
@@ -58,6 +59,7 @@ import { RepositoryScheduleRepository } from 'src/repositories/repositorySchedul
 import { SessionRepository } from 'src/repositories/session.repository.js';
 import { SettingsRepository } from 'src/repositories/settings.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
+import { StorageCreditRepository } from 'src/repositories/storageCredit.repository.js';
 import { StorageOfferRepository } from 'src/repositories/storageOffer.repository.js';
 import { SupportLogSessionRepository } from 'src/repositories/supportLogSession.repository.js';
 import { TestingGroupRepository } from 'src/repositories/testingGroup.repository.js';
@@ -134,6 +136,7 @@ export const providers: Provider[] = [
   DatabaseRepository,
   DiscordRepository,
   CryptoRepository,
+  EmailAudienceRepository,
   EmailSuppressionRepository,
   OidcRepository,
   TicketRepository,
@@ -155,6 +158,7 @@ export const providers: Provider[] = [
   StorageOfferRepository,
   StorageOfferService,
   BillingSubscriptionRepository,
+  StorageCreditRepository,
   BillingUsageRepository,
   { provide: BillingProviderRepository, useClass: BillingProviderStripeRepository },
   DatabaseService,

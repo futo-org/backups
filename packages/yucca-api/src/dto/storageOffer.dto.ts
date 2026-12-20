@@ -5,6 +5,8 @@ import { z } from 'zod';
 
 const discordId = z.string().regex(/^[1-9]\d{16,19}$/);
 const fields = {
+  isCredit: z.boolean().optional(),
+  creditExpiresAt: isoDatetimeToDate.nullable().optional(),
   name: z.string().trim().min(1).max(100),
   freeGigabytes: FreeGigabytesSchema,
   requiresSubscription: z.boolean(),
@@ -19,6 +21,14 @@ const create = z
   .strictObject(fields)
   .refine((o) => o.roleIds.length + o.discordUserIds.length > 0, 'Choose at least one Discord role or user')
   .refine((o) => !o.keepMinimum || o.requiresSubscription, 'Keeping the base price requires a subscription')
+  .refine(
+    (o) => (o.isCredit ? !o.requiresSubscription && !o.keepMinimum : !o.creditExpiresAt),
+    'Choose credit terms or a recurring allowance',
+  )
+  .refine(
+    (o) => !o.isCredit || !o.endsAt || !o.creditExpiresAt || o.endsAt <= o.creditExpiresAt,
+    'Credits must last until the offer closes',
+  )
   .meta({ id: 'StorageOfferCreateDto' });
 
 const offer = z
@@ -38,6 +48,8 @@ const claims = z
   .object({
     history: z.array(
       z.object({
+        isCredit: z.boolean().optional(),
+        creditExpiresAt: z.string().nullable().optional(),
         changedBy: z.string(),
         changedAt: z.string(),
         upgraded: z.number(),
@@ -51,6 +63,7 @@ const claims = z
     ),
     claims: z.array(
       z.object({
+        creditId: z.uuid().nullable(),
         entitlementId: z.uuid().nullable(),
         userId: z.uuid().nullable(),
         email: z.string().nullable(),

@@ -142,7 +142,7 @@ export type BillingRetentionDto = {
     keptUntil: string;
     deletedBy: string;
     lastNotice: {
-        kind: "allowance_exceeded" | "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
+        kind: "credits_low" | "credits_exhausted" | "allowance_exceeded" | "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
         createdAt: string;
     } | null;
 };
@@ -151,7 +151,7 @@ export type BillingNoticeDto = {
     userId: string | null;
     email: string | null;
     id: string;
-    kind: "allowance_exceeded" | "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
+    kind: "credits_low" | "credits_exhausted" | "allowance_exceeded" | "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
     createdAt: string;
 };
 export type BillingOverviewDto = {
@@ -196,7 +196,7 @@ export type BillingOverviewDto = {
     };
     notices: {
         counts: {
-            kind: "allowance_exceeded" | "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
+            kind: "credits_low" | "credits_exhausted" | "allowance_exceeded" | "enabled" | "reminder" | "payment_failed" | "payment_paused" | "cancellation_scheduled" | "cancellation_ended";
             count: number;
         }[];
         recent: {
@@ -255,6 +255,8 @@ export type BillingDomainEntitlementCreateDto = {
     domain: string;
 };
 export type StorageOfferDto = {
+    isCredit?: boolean;
+    creditExpiresAt?: string | null;
     name: string;
     freeGigabytes: number;
     requiresSubscription: boolean;
@@ -275,6 +277,8 @@ export type StorageOfferListDto = {
     offers: StorageOfferDto[];
 };
 export type StorageOfferCreateDto = {
+    isCredit?: boolean;
+    creditExpiresAt?: string | null;
     name: string;
     freeGigabytes: number;
     requiresSubscription: boolean;
@@ -285,6 +289,8 @@ export type StorageOfferCreateDto = {
     emailTemplate: ("generic" | "thank_you" | null) | null;
 };
 export type StorageOfferUpdateDto = {
+    isCredit?: boolean;
+    creditExpiresAt?: string | null;
     name: string;
     freeGigabytes: number;
     requiresSubscription: boolean;
@@ -299,6 +305,8 @@ export type StorageOfferUpdateDto = {
 };
 export type StorageOfferClaimsDto = {
     history: {
+        isCredit?: boolean;
+        creditExpiresAt?: string | null;
         changedBy: string;
         changedAt: string;
         upgraded: number;
@@ -310,6 +318,7 @@ export type StorageOfferClaimsDto = {
         endsAt: string | null;
     }[];
     claims: {
+        creditId: string | null;
         entitlementId: string | null;
         userId: string | null;
         email: string | null;
@@ -452,7 +461,36 @@ export type UserBillingCancelDto = {
     /** End now instead of at the end of the period */
     immediately: boolean;
 };
+export type StorageCreditIssueDto = {
+    requestId: string;
+    gigabyteMonths: number;
+    endsAt: string | null;
+    reason: string;
+    emailTemplate?: "generic" | "thank_you";
+};
+export type StorageCreditResultDto = {
+    id: string;
+    created: boolean;
+    emailStatus?: "queued" | "failed" | "skipped";
+};
 export type UserBillingEntitlementsDto = {
+    storageCredits?: {
+        available: number;
+        covered: number;
+        periodEnd: string | null;
+        minimum: number;
+        access: boolean;
+        history: {
+            id: string;
+            source: "staff" | "offer" | "purchase";
+            createdAt: string;
+            endsAt: string | null;
+            revokedAt: string | null;
+            amount: number;
+            spent: number;
+            available: number;
+        }[];
+    };
     /** When present, the family owner's grants determine current storage. */
     familyOwnerId?: string;
     /** This user's largest eligible free storage allowance, if any */
@@ -1381,6 +1419,22 @@ export function resendUserBillingStatement(id: string, invoiceId: string, userBi
         method: "POST",
         body: userBillingReasonDto
     })));
+}
+export function issueStorageCredits(id: string, storageCreditIssueDto: StorageCreditIssueDto, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: StorageCreditResultDto;
+    }>(`/api/user/${encodeURIComponent(id)}/billing/credits`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: storageCreditIssueDto
+    })));
+}
+export function revokeStorageCredits(id: string, creditId: string, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/api/user/${encodeURIComponent(id)}/billing/credits/${encodeURIComponent(creditId)}/revoke`, {
+        ...opts,
+        method: "POST"
+    }));
 }
 export function getUserBillingEntitlements(id: string, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{

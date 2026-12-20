@@ -4,12 +4,14 @@ import {
   BillingDomainEntitlementCreateDto,
   BillingEntitlementDto,
   BillingEntitlementListDto,
+  StorageCreditIssueDto,
   UserBillingEntitlementCreatedDto,
   UserBillingEntitlementCreateDto,
   UserBillingEntitlementsDto,
 } from 'src/dto/admin/billing.dto.js';
 import { AuthDto } from 'src/dto/auth.dto.js';
 import { BillingEntitlementRepository } from 'src/repositories/billingEntitlement.repository.js';
+import { StorageCreditRepository } from 'src/repositories/storageCredit.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { BillingService } from 'src/services/billing.service.js';
 import { StorageGrantEmailService } from 'src/services/storageGrantEmail.service.js';
@@ -20,6 +22,7 @@ export class BillingEntitlementService {
     private readonly billing: BillingService,
     private readonly notifications: StorageGrantEmailService,
     private readonly entitlements: BillingEntitlementRepository,
+    private readonly credits: StorageCreditRepository,
     private readonly users: UserRepository,
     private readonly logger: LoggerRepository,
   ) {}
@@ -27,16 +30,54 @@ export class BillingEntitlementService {
   async getUserEntitlements(userId: string): Promise<UserBillingEntitlementsDto> {
     await this.getUser(userId);
     const payerId = await this.billing.getPayerId(userId);
-    const [current, entitlements] = await Promise.all([
+    const [current, entitlements, storageCredits] = await Promise.all([
       this.billing.getEntitlement(payerId),
       this.entitlements.getForUser(userId),
+      this.credits.balances(userId, new Date()),
     ]);
 
-    return { familyOwnerId: payerId === userId ? undefined : payerId, current, entitlements };
+    return { storageCredits, familyOwnerId: payerId === userId ? undefined : payerId, current, entitlements };
   }
 
   async listEntitlements(): Promise<BillingEntitlementListDto> {
     return { entitlements: await this.entitlements.list() };
+  }
+
+  async issueStorageCredits(auth: AuthDto, userId: string, dto: StorageCreditIssueDto) {
+    const user = await this.getUser(userId);
+    const { credit, created } = await this.credits.issue({
+      userId,
+      source: 'staff',
+      reference: dto.requestId,
+      megabyteMonths: dto.gigabyteMonths * 1000,
+      reason: dto.reason,
+      createdBy: auth.sub,
+      createdAt: new Date(),
+      endsAt: this.toEndsAt(dto.endsAt),
+    });
+    const emailStatus = created
+      ? await this.notifications.send(
+          user,
+          {
+            id: credit.id,
+            freeGigabytes: dto.gigabyteMonths,
+            requiresSubscription: false,
+            keepMinimum: false,
+            isCredit: true,
+            endsAt: credit.endsAt,
+          },
+          dto.emailTemplate,
+        )
+      : undefined;
+    this.logger.info({ creditId: credit.id, created, staff: auth.sub }, 'Storage credit request');
+    return { id: credit.id, created, emailStatus };
+  }
+
+  async revokeStorageCredits(auth: AuthDto, userId: string, id: string) {
+    if (!(await this.credits.revoke(userId, id, auth.sub))) {
+      throw new ConflictException('These credits cannot be withdrawn. Refresh the balance.');
+    }
+    this.logger.info({ creditId: id, staff: auth.sub }, 'Unused storage credits withdrawn');
   }
 
   async addUserEntitlement(

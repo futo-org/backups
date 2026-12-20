@@ -11,6 +11,7 @@ import { BillingEntitlementRepository } from 'src/repositories/billingEntitlemen
 import { BillingProviderRepository, ProviderCurrentPrice } from 'src/repositories/billingProvider.repository.js';
 import { BillingSubscriptionRepository } from 'src/repositories/billingSubscription.repository.js';
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
+import { StorageCreditRepository } from 'src/repositories/storageCredit.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { BillingSubscription, CarriedOver, StatementPeriod, UsageRecord } from 'src/types/billing.js';
 import {
@@ -47,6 +48,7 @@ export class BillingService {
     private readonly provider: BillingProviderRepository,
     private readonly users: UserRepository,
     private readonly entitlements: BillingEntitlementRepository,
+    private readonly credits: StorageCreditRepository,
     private readonly logger: LoggerRepository,
   ) {}
 
@@ -104,6 +106,11 @@ export class BillingService {
       payerId,
       payerId === userId ? billableBytes : undefined,
     );
+    const storageCredits = payer
+      ? await this.credits.balances(userId, new Date())
+      : await this.getCreditBalance(userId, new Date(), billableBytes);
+    const creditAccess =
+      !isPaymentFailed(payerSubscription) && (payer ? await this.hasCreditAccess(payerId) : storageCredits?.access);
     let price: ProviderCurrentPrice | undefined;
 
     if (this.provider.isEnabled()) {
@@ -167,13 +174,17 @@ export class BillingService {
 
         return { ...period, ...usage, subtotal: total, tax: 0, total };
       }),
+      storageCredits,
       activeBackups,
       billableBytes,
       payer: payer
-        ? { name: payer.name, backupsAllowed: isCovered(entitlement) || isBackupAllowed(payerSubscription) }
+        ? {
+            name: payer.name,
+            backupsAllowed: !!creditAccess || isCovered(entitlement) || isBackupAllowed(payerSubscription),
+          }
         : null,
       coveredUntil:
-        payerId === userId && !isCovered(entitlement) && !isBackupAllowed(subscription)
+        payerId === userId && !creditAccess && !isCovered(entitlement) && !isBackupAllowed(subscription)
           ? await this.getFamilyCoverEnd(userId)
           : null,
       // Older apps treat any non-null entitlement as full coverage.
@@ -416,6 +427,19 @@ export class BillingService {
     return current;
   }
 
+  getCreditBalance(userId: string, now: Date, knownBytes?: number) {
+    return this.credits.balances(userId, now, async () => {
+      const bytes = knownBytes ?? (await this.billingAccounts.sumBillableBytes(userId));
+      const grants = await this.getCurrentEntitlements([userId], now, new Map([[userId, bytes]]));
+      return chargeableBytes(bytes, grants.get(userId)?.withoutSubscription);
+    });
+  }
+
+  async hasCreditAccess(userId: string, now = new Date()) {
+    const balance = await this.getCreditBalance(userId, now);
+    return balance?.access ?? false;
+  }
+
   async getPayerId(userId: string) {
     const membership = await this.billingAccounts.getMembership(userId);
 
@@ -433,6 +457,10 @@ export class BillingService {
     if (isBackupAllowed(subscription)) {
       return;
     }
+    const credits = await this.getCreditBalance(payerId, new Date());
+    if (!isPaymentFailed(subscription) && credits?.access) {
+      return;
+    }
 
     const { withoutSubscription: entitlement } = await this.getUserAllowances(payerId);
     if (isCovered(entitlement)) {
@@ -445,6 +473,13 @@ export class BillingService {
       return;
     }
 
+    if (credits && !isPaymentFailed(subscription)) {
+      throw new ForbiddenException(
+        payerId === userId
+          ? 'Your storage credits cannot cover this period. Add credits or subscribe to resume backups and restores.'
+          : 'Your family needs more credits or a subscription. Ask the family owner to review billing.',
+      );
+    }
     if (entitlement?.overQuota && !isPaymentFailed(subscription)) {
       throw new ForbiddenException(
         payerId === userId
@@ -477,7 +512,10 @@ export class BillingService {
     for (const ownerId of ownersLeftToday) {
       const ownerSubscription = await this.subscriptions.getLatestSubscriptionByUser(ownerId);
 
-      if (isBackupAllowed(ownerSubscription)) {
+      if (
+        isBackupAllowed(ownerSubscription) ||
+        (!isPaymentFailed(ownerSubscription) && (await this.hasCreditAccess(ownerId)))
+      ) {
         return dayEnd;
       }
 

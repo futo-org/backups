@@ -100,6 +100,72 @@
 {#if !billing.enabled}
   <Alert color="info" title={$t`Your storage isn't charged.`} />
 {:else}
+  {#if billing.storageCredits}
+    {@const credits = billing.storageCredits}
+    {@const available = (credits.available / 1000).toLocaleString()}
+    {@const funded = (credits.covered / 1000).toLocaleString()}
+    {@const expiring = credits.history.find(
+      (lot) => lot.available > 0 && lot.endsAt,
+    )}
+    <Alert
+      color={credits.access || billing.payer || isBillingOpen(billing)
+        ? "info"
+        : "warning"}
+      title={$t`${available} GB-months of storage credits available`}
+    >
+      {#if billing.payer}
+        <Text
+          >{$t`Your personal credits are on hold while your family owner pays for storage. Expiry dates still apply.`}</Text
+        >
+      {:else}
+        <Text
+          >{$t`Each month with billable storage uses at least 500 GB-months. Storing more uses credits faster.`}</Text
+        >
+        {#if credits.periodEnd && credits.covered > 0}
+          <Text
+            >{$t`Another ${funded} GB-months are already covered until ${formatDate(credits.periodEnd)} (UTC).`}</Text
+          >
+        {/if}
+        {#if isBillingOpen(billing)}
+          <Text
+            >{$t`Credits cover your base price first. Your subscription pays for any remaining usage.`}</Text
+          >
+        {:else if credits.access}
+          <Text
+            >{$t`You can back up and restore without a card while your credits cover storage.`}</Text
+          >
+        {:else if !isEntitled}
+          <Text>{$t`Add credits or subscribe to cover your storage.`}</Text>
+        {/if}
+      {/if}
+      {#if expiring?.endsAt}
+        <Text
+          >{$t`${(expiring.available / 1000).toLocaleString()} GB-months expire on ${formatDate(expiring.endsAt)} (UTC).`}</Text
+        >
+      {/if}
+      <details class="mt-2 text-sm">
+        <summary class="cursor-pointer font-medium"
+          >{$t`Credit history`}</summary
+        >
+        {#each credits.history as lot (lot.id)}
+          <div
+            class="mt-2 flex flex-wrap justify-between gap-x-3 border-t pt-2 tabular-nums"
+          >
+            <span
+              >{formatDate(lot.createdAt)} · {$t`${(lot.amount / 1000).toLocaleString()} GB-months`}</span
+            >
+            <span
+              >{$t`${(lot.spent / 1000).toLocaleString()} used`} · {lot.revokedAt
+                ? $t`Withdrawn`
+                : lot.endsAt
+                  ? formatDate(lot.endsAt)
+                  : $t`Never expires`}</span
+            >
+          </div>
+        {/each}
+      </details>
+    </Alert>
+  {/if}
   {#if billing.startsAt && new Date(billing.startsAt) > new Date()}
     <Alert
       color="info"

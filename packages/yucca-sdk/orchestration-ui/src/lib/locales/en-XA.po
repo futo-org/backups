@@ -33,6 +33,18 @@ msgstr ""
 msgid "{0} for unlimited storage"
 msgstr ""
 
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "{0} GB-months"
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "{0} GB-months expire on {1} (UTC)."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "{0} GB-months of storage credits available"
+msgstr ""
+
 #: ../../web/src/routes/family/join/+page.svelte
 msgid "{0} invited you to their FUTO Backups family. They will pay for the storage your backups use."
 msgstr ""
@@ -85,6 +97,10 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "{0} to {1} (UTC)"
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "{0} used"
 msgstr ""
 
 #: src/lib/components/backups/snapshots-list/RepositorySnapshotsListItem.svelte
@@ -441,6 +457,10 @@ msgstr ""
 msgid "Add {name}"
 msgstr ""
 
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Add credits or subscribe to cover your storage."
+msgstr ""
+
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 msgid "Add first path"
 msgstr ""
@@ -536,6 +556,10 @@ msgstr ""
 
 #: src/lib/utils/handle-error.ts
 msgid "An unknown error occurred"
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Another {0} GB-months are already covered until {1} (UTC)."
 msgstr ""
 
 #: src/lib/components/backups/dialogs/CancelJobModal.svelte
@@ -1400,6 +1424,14 @@ msgstr ""
 msgid "Created"
 msgstr ""
 
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Credit history"
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Credits cover your base price first. Your subscription pays for any remaining usage."
+msgstr ""
+
 #: src/lib/components/dashboard/DashboardCurrentUsage.svelte
 msgid "Current usage"
 msgstr ""
@@ -1596,6 +1628,10 @@ msgstr ""
 
 #: ../../web/src/lib/components/landing/PublicPricing.svelte
 msgid "Each extra TB"
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Each month with billable storage uses at least 500 GB-months. Storing more uses credits faster."
 msgstr ""
 
 #: src/lib/components/schedules/dialogs/ConfigureScheduleModal.svelte
@@ -2710,7 +2746,6 @@ msgid "Main"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/+layout.svelte
-#: ../../web/src/routes/dashboard/+layout.svelte
 msgid "Manage account"
 msgstr ""
 
@@ -2847,6 +2882,7 @@ msgid "Never backed up"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "Never expires"
 msgstr ""
 
@@ -5083,6 +5119,10 @@ msgid "With warnings only"
 msgstr ""
 
 #: src/lib/components/billing/BillingAlerts.svelte
+msgid "Withdrawn"
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
 msgid "Without a subscription, the allowance is {0} GB until {1} (UTC)."
 msgstr ""
 
@@ -5128,6 +5168,10 @@ msgstr ""
 
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "You can back up and restore within this allowance without a subscription or card."
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "You can back up and restore without a card while your credits cover storage."
 msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
@@ -5426,6 +5470,10 @@ msgstr ""
 
 #: ../../web/src/lib/components/api-tokens/ApiTokenSecretModal.svelte
 msgid "Your new API token"
+msgstr ""
+
+#: src/lib/components/billing/BillingAlerts.svelte
+msgid "Your personal credits are on hold while your family owner pays for storage. Expiry dates still apply."
 msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepTelemetry.svelte

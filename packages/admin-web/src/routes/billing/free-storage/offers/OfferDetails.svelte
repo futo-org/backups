@@ -6,7 +6,7 @@
     type StorageOfferDto,
   } from '$lib/api/fetch-client';
   import { describeFreeStorage } from '$lib/billing/entitlement';
-  import { confirmRevokeEntitlement } from '$lib/billing/revoke';
+  import { confirmRevokeEntitlement, withdrawStorageCredit } from '$lib/billing/revoke';
   import CopyButton from '$lib/components/CopyButton.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import StorageTable from '../StorageTable.svelte';
@@ -34,7 +34,7 @@
     ),
   );
   const grantState = (claim: Claim) =>
-    !claim.entitlementId
+    !claim.entitlementId && !claim.creditId
       ? 'Removed'
       : claim.revokedAt
         ? 'Revoked'
@@ -87,6 +87,13 @@
   };
 
   const revoke = async (claim: Claim) => {
+    if (claim.creditId && claim.userId) {
+      if (await withdrawStorageCredit(claim.userId, claim.creditId)) {
+        await load();
+        await onChange();
+      }
+      return;
+    }
     if (!claim.entitlementId) return;
     const revoked = await confirmRevokeEntitlement({ id: claim.entitlementId, email: claim.email, domain: null });
     if (revoked) {
@@ -183,13 +190,15 @@
               </td>
               <td data-label="Claimed" title={formatDateTime(claim.claimedAt)}>{expiry(claim.claimedAt)}</td>
               <td data-label="Allowance"
-                >{claim.freeGigabytes ? allowance(claim.freeGigabytes) : '—'}
+                >{claim.freeGigabytes ? allowance(claim.freeGigabytes, !!claim.creditId) : '—'}
                 {#if claim.storedBytes !== null}<div class="mt-1 text-xs opacity-70">
                     {gb.format(claim.storedBytes / 1_000_000_000)} GB stored
                   </div>{/if}
               </td>
-              <td data-label="Subscription">{claim.entitlementId ? subscriptionLabel(claim) : '—'}</td>
-              <td data-label="Expires">{claim.entitlementId ? expiry(claim.endsAt) : '—'}</td>
+              <td data-label="Subscription"
+                >{claim.creditId ? 'One-time credits' : claim.entitlementId ? subscriptionLabel(claim) : '—'}</td
+              >
+              <td data-label="Expires">{claim.entitlementId || claim.creditId ? expiry(claim.endsAt) : '—'}</td>
               <td data-label="Grant status"
                 ><span class={state === 'Current' ? 'text-emerald-700 dark:text-emerald-300' : 'opacity-70'}
                   >{state}</span
@@ -198,7 +207,7 @@
               <td
                 >{#if state === 'Current'}<button
                     class="cursor-pointer text-red-700 hover:underline dark:text-red-300"
-                    onclick={() => revoke(claim)}>Revoke</button
+                    onclick={() => revoke(claim)}>{claim.creditId ? 'Withdraw unused' : 'Revoke'}</button
                   >{/if}</td
               >
             </tr>

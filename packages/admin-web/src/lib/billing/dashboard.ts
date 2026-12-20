@@ -4,6 +4,8 @@ import type { Color } from '@immich/ui';
 const MS_PER_DAY = 86_400_000;
 
 export const noticeLabels: Record<BillingNoticeDto['kind'], string> = {
+  credits_low: 'Storage credits running low',
+  credits_exhausted: 'Storage credits exhausted',
   enabled: 'Billing is on',
   reminder: 'Reminder',
   payment_failed: 'Payment failed',

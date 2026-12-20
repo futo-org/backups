@@ -171,9 +171,9 @@ export class BillingDashboardService {
       return created;
     };
 
-    for (const { currency, megabyteMonths, days, entitledDays, unitAmountDecimal } of usage) {
+    for (const { currency, megabyteMonths, funded, required, days, entitledDays, unitAmountDecimal } of usage) {
       const charged = chargedMegabyteMonths(
-        [{ megabyteMonths, entitled: days > 0 && days === entitledDays }],
+        [{ megabyteMonths, funded, required, entitled: days > 0 && days === entitledDays }],
         env.BILLING_MINIMUM_MEGABYTE_MONTHS,
         env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE,
         unitAmountDecimal,

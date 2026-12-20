@@ -3,6 +3,7 @@ export const storageGrantTemplates = ['generic', 'thank_you'] as const;
 export type StorageGrantTemplate = (typeof storageGrantTemplates)[number];
 
 type StorageGrant = {
+  isCredit?: boolean;
   freeGigabytes: number | null;
   requiresSubscription: boolean;
   keepMinimum: boolean;
@@ -34,6 +35,33 @@ const describeStorage = ({ freeGigabytes, requiresSubscription, keepMinimum }: S
 
 export const storageGrantMessage = (template: StorageGrantTemplate, grant: StorageGrant, familyMember: boolean) => {
   const thankYou = template === 'thank_you';
+  if (grant.isCredit) {
+    const amount = grant.freeGigabytes ?? 0;
+    const display =
+      amount % 1000 === 0
+        ? `${(amount / 1000).toLocaleString('en-GB')} TB-months`
+        : `${amount.toLocaleString('en-GB')} GB-months`;
+    return {
+      subject: thankYou ? 'Thank you for supporting FUTO Backups' : 'Your FUTO Backups storage credits',
+      intro: thankYou
+        ? 'Thank you for helping make FUTO Backups better. We’ve added storage credits to your account.'
+        : 'We’ve added storage credits to your FUTO Backups account.',
+      allowance: `${display} of one-time storage credits`,
+      terms:
+        'Every month with billable storage uses at least 500 GB-months. Storing more uses credits faster. Credits cover the base price first. Your subscription pays any remainder. Without one, backups and restores pause when coverage runs out.',
+      expires: grant.endsAt
+        ? `Unused credits expire on ${expiry.format(grant.endsAt)} UTC.`
+        : 'These credits never expire.',
+      familyNotice: familyMember
+        ? 'Your family owner manages storage. You can use these credits when you manage your own billing.'
+        : null,
+      note:
+        amount < 500
+          ? 'Combine these credits with another top-up or a subscription to cover the monthly minimum.'
+          : 'An account with enough credits can back up without a subscription or payment card. A family shares its owner’s credits.',
+    };
+  }
+
   return {
     subject: thankYou ? 'Thank you for supporting FUTO Backups' : 'Your FUTO Backups storage allowance',
     intro: thankYou

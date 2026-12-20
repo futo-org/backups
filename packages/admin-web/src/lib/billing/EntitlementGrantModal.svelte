@@ -3,6 +3,7 @@
   import StorageBillingOptions, { type BillingMode } from './StorageBillingOptions.svelte';
   import {
     addBillingDomainEntitlement,
+    issueStorageCredits,
     addUserBillingEntitlement,
     type UserBillingEntitlementCreatedDto,
     type UserDto,
@@ -16,11 +17,14 @@
   type Props = {
     user?: UserDto;
     familyMember?: boolean;
+    creditBalance?: number;
     onClose: (result?: 'silent' | NonNullable<UserBillingEntitlementCreatedDto['emailStatus']>) => void;
   };
 
-  const { user, familyMember = false, onClose }: Props = $props();
+  const { user, familyMember = false, creditBalance, onClose }: Props = $props();
 
+  const credit = $derived(creditBalance !== undefined);
+  const requestId = crypto.randomUUID();
   let saving = $state(false);
   $effect(() => {
     if (saving) {
@@ -61,6 +65,7 @@
   let template = $state<StorageGrantTemplate | 'none'>('generic');
   const emailTemplate = $derived(user && !user.disabled && template !== 'none' ? template : undefined);
   const terms = $derived({
+    isCredit: credit,
     freeGigabytes: unlimited ? null : freeGigabytes,
     requiresSubscription: billingMode !== 'free',
     keepMinimum: billingMode === 'base',
@@ -83,18 +88,31 @@
     saving = true;
     try {
       if (user) {
-        const created = await addUserBillingEntitlement(user.id, {
-          ...grant,
-          freeGigabytes: terms.freeGigabytes ?? undefined,
-          emailTemplate,
-        });
+        const created = credit
+          ? await issueStorageCredits(user.id, {
+              requestId,
+              endsAt: grant.endsAt,
+              reason,
+              gigabyteMonths: freeGigabytes,
+              emailTemplate,
+            })
+          : await addUserBillingEntitlement(user.id, {
+              ...grant,
+              freeGigabytes: terms.freeGigabytes ?? undefined,
+              emailTemplate,
+            });
         onClose(created.emailStatus ?? 'silent');
       } else {
         await addBillingDomainEntitlement({ ...grant, domain: normalizedDomain });
         onClose('silent');
       }
     } catch (error) {
-      handleError(error, 'Failed to grant free storage');
+      handleError(
+        error,
+        credit
+          ? 'Could not confirm this top-up. Retry here to avoid issuing it twice.'
+          : 'Failed to grant free storage',
+      );
     } finally {
       saving = false;
     }
@@ -102,10 +120,10 @@
 </script>
 
 <FormModal
-  title={user ? 'Grant free storage' : 'Grant free storage to a domain'}
+  title={credit ? 'Issue storage credits' : user ? 'Grant free storage' : 'Grant free storage to a domain'}
   icon={mdiGiftOutline}
   size={user ? 'large' : 'small'}
-  submitText={emailTemplate ? 'Grant and email' : 'Grant storage'}
+  submitText={credit ? 'Issue credits' : emailTemplate ? 'Grant and email' : 'Grant storage'}
   disabled={invalid}
   onClose={() => {
     if (!saving) {
@@ -117,18 +135,26 @@
   <div class={user ? 'grid gap-5 md:grid-cols-2 md:gap-6' : 'space-y-4'}>
     <div class="flex min-w-0 flex-col gap-4">
       {#if user}
-        <Field label="Unlimited storage">
-          <Switch bind:checked={unlimited} />
-        </Field>
+        {#if !credit}<Field label="Unlimited storage">
+            <Switch bind:checked={unlimited} />
+          </Field>{/if}
         {#if !unlimited}
           <Field
-            label={billingMode === 'base' ? 'Extra storage (GB)' : 'Free storage (GB)'}
+            label={credit
+              ? 'One-time credit (GB-months)'
+              : billingMode === 'base'
+                ? 'Extra storage (GB)'
+                : 'Free storage (GB)'}
             required
             invalid={amount !== '' && amountInvalid}
           >
-            <Input bind:value={amount} inputmode="numeric" placeholder="100" />
+            <Input bind:value={amount} inputmode="numeric" placeholder={credit ? '12000' : '100'} />
             {#if amount !== '' && amountInvalid}
               <HelperText color="danger">Enter a whole number from 1 to 9,007,199.</HelperText>
+            {:else if credit}
+              <HelperText
+                >12,000 GB-months covers a year at 1 TB. Each month with storage uses at least 500 GB-months.</HelperText
+              >
             {:else}
               <HelperText>The largest eligible allowance applies.</HelperText>
             {/if}
@@ -144,7 +170,21 @@
           <Input bind:value={domain} placeholder="example.org" />
         </Field>
       {/if}
-      <StorageBillingOptions bind:billingMode />
+      {#if creditBalance !== undefined}
+        <div class="space-y-1 rounded-lg border p-3 text-sm">
+          <p class="font-medium break-all">{user?.email}</p>
+          <p>{(creditBalance / 1000).toLocaleString()} GB-months available</p>
+          {#if !amountInvalid}
+            <p class="font-semibold text-primary">
+              {(creditBalance / 1000 + freeGigabytes).toLocaleString()} GB-months after issue
+            </p>
+            {#if creditBalance / 1000 + freeGigabytes < 500}<p>
+                More credits or a subscription will be needed to start a month.
+              </p>{/if}
+          {/if}
+          {#if familyMember}<p>On hold while this user is a family member. The expiry still applies.</p>{/if}
+        </div>
+      {:else}<StorageBillingOptions bind:billingMode />{/if}
       <Field label="Never expires">
         <Switch bind:checked={forever} />
       </Field>

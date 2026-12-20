@@ -1020,6 +1020,52 @@ describe('billing page', () => {
     await expect.element(page.getByText(/at risk/)).not.toBeInTheDocument();
   });
 
+  it('shows prepaid coverage and history even after reserving the last available credits', async () => {
+    const storageCredits = {
+      available: 0,
+      minimum: 500_000,
+      covered: 400_000,
+      periodEnd: '2027-03-01T00:00:00.000Z',
+      access: true,
+      history: [
+        {
+          id: 'credit',
+          source: 'offer' as const,
+          amount: 500_000,
+          available: 0,
+          spent: 500_000,
+          createdAt: '2027-02-01T00:00:00.000Z',
+          endsAt: null,
+          revokedAt: null,
+        },
+      ],
+    };
+    const covered = billing({
+      required: true,
+      activeBackups: 1,
+      storageCredits,
+    });
+    await render(BillingPage, { data: data({ billing: covered }) });
+    await expect
+      .element(page.getByText(/Another 400 GB-months are already covered/))
+      .toBeVisible();
+    await expect.element(page.getByText(/at risk/)).not.toBeInTheDocument();
+    await expect
+      .element(page.getByText(/All of your storage is free/))
+      .not.toBeInTheDocument();
+    await page.getByText('Credit history').click();
+    await expect
+      .element(page.getByText(/500 used.*Never expires/))
+      .toBeVisible();
+    await refetchWith({
+      ...covered,
+      storageCredits: { ...storageCredits, access: false, covered: 0 },
+    });
+    await expect
+      .element(page.getByText(/Your 1 backup is at risk/))
+      .toBeVisible();
+  });
+
   it.each([
     [
       { endsAt: '2027-03-01T00:00:00.000Z' },

@@ -94,6 +94,14 @@ export class BillingUsageRepository {
       .selectFrom('billingUsageRecords')
       .select('userIds')
       .where('day', '=', startOfUtcDay(day))
+      .unionAll(
+        this.db
+          .selectFrom('storageCreditDays')
+          .select('userIds')
+          .where('day', '=', startOfUtcDay(day))
+          .where('usageRecordId', 'is', null)
+          .where('funded', '>', 0),
+      )
       .execute();
 
     return new Set(rows.flatMap(({ userIds }) => userIds));
@@ -168,13 +176,18 @@ export class BillingUsageRepository {
   getUsageRecords(billingSubscriptionId: string, fromDay: string, untilDay: string): Promise<UsageRecord[]> {
     return this.db
       .selectFrom('billingUsageRecords')
-      .selectAll()
+      .selectAll('billingUsageRecords')
       .where('billingSubscriptionId', '=', billingSubscriptionId)
-      .where('day', '>=', startOfUtcDay(fromDay))
-      .where('day', '<', startOfUtcDay(untilDay))
-      .orderBy('day')
+      .where('billingUsageRecords.day', '>=', startOfUtcDay(fromDay))
+      .where('billingUsageRecords.day', '<', startOfUtcDay(untilDay))
+      .orderBy('billingUsageRecords.day')
       .execute()
-      .then((records) => records.map((record) => toUsageRecord(record)));
+      .then((records) =>
+        records.map(({ creditFunded: funded, creditRequired: required, ...record }) => ({
+          ...toUsageRecord(record),
+          ...(Number(funded) > 0 && { funded: Number(funded), required: Number(required) }),
+        })),
+      );
   }
 
   getUnreportedUsage(): Promise<UnreportedUsage[]> {

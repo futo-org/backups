@@ -152,6 +152,12 @@ export class BillingDashboardRepository {
       .select((eb) => [
         'billingSubscriptions.id as subscriptionId',
         'billingSubscriptions.currency',
+        sql<string>`(array_agg("billingUsageRecords"."creditFunded" ORDER BY "billingUsageRecords".day DESC))[1]`.as(
+          'funded',
+        ),
+        sql<string>`(array_agg("billingUsageRecords"."creditRequired" ORDER BY "billingUsageRecords".day DESC))[1]`.as(
+          'required',
+        ),
         eb.fn.sum<string>('billingUsageRecords.megabyteMonths').as('megabyteMonths'),
         eb.fn.countAll<string>().as('days'),
         eb.fn.countAll<string>().filterWhere('billingUsageRecords.entitled', '=', true).as('entitledDays'),
@@ -177,6 +183,8 @@ export class BillingDashboardRepository {
       megabyteMonths: toCount(row.megabyteMonths),
       days: toCount(row.days),
       entitledDays: toCount(row.entitledDays),
+      funded: Number(row.funded ?? 0),
+      required: Number(row.required ?? 0),
     }));
   }
 

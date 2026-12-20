@@ -146,6 +146,61 @@ Deploy the migration, API, worker and bot before enabling the editor. Existing c
 buttons without a version refer to the first version. Older public messages may still list
 specific terms. Update or replace those messages when changing the offer.
 
+## One-time storage credits
+
+On a user’s **Free storage** section, choose **Issue credits** to top up an account. Enter a whole
+number of GB-months, a private reason, an optional UTC expiry and a generic, thank-you or silent
+notification. The admin API accepts `POST /api/user/{id}/billing/credits` with a unique
+`requestId` (UUID), `gigabyteMonths`, `endsAt` (or null), `reason` and optional `emailTemplate`.
+Reuse the same request ID if the response is lost. A retry cannot add credits or send a second email.
+Withdrawing a top-up removes its unused balance. It does not reverse spending.
+
+Discord offers can grant one-time credits. The deadline to **claim** an offer and the expiry of
+**unused credits** are independent. Either can be left open. Closing the offer, editing its amount
+or removing a role never changes an existing credit balance. To give a previous claimant more,
+apply a direct top-up. Claims use the same Discord eligibility, account confirmation, one-claim
+limits and queued emails as recurring grants.
+
+### How credits are applied
+
+- 1 TB-month is 1,000 GB-months or 1,000,000 MB-months. The ledger stores whole MB-months.
+  Spending depends on storage and time, independent of any future purchase price.
+- The family owner's balance pays for the whole family. A member's own credits stay on hold and
+  can still expire. Apply recurring allowances before spending credits. An empty credit-only
+  account or storage fully covered by a recurring waiver consumes nothing.
+- Without a subscription, the first day with chargeable storage starts a UTC month. Reserve
+  500 GB-months immediately, once per payer and period, even for a single day of use. Use
+  calendar anniversaries, retaining the original day across short months. Divide cumulative
+  daily peak bytes by the days in that period and round once to MB-months. Spend additional
+  credits only above the reserve. For example, 1 TB-month covers two full months at 100 GB,
+  one month at 1 TB or about half a month at 2 TB.
+- Spend the earliest expiry first, then non-expiring grants. Expiry applies to the unspent
+  balance. The part of the reserve already paid for remains usable until the end of its period.
+  A balance below 500 GB-months cannot start a new credit-only period. It remains available
+  for a later top-up or subscription.
+- Access checks estimate unmetered usage from current storage. Only completed daily readings
+  debit the balance. Access to new backups and restores pauses when the balance cannot cover
+  usage. An overrun never creates a negative balance or starts a subscription. The worker sends
+  expiry and renewal warnings in the last seven days and a notice when coverage runs out.
+- Subscribers use the provider's billing period and configured plan minimum. Credits cover the
+  base first. With a 500 GB / $3 plan, 250 GB-months of credit leave $1.50 of the base, and
+  500 GB-months cover it. Extra usage is charged at the normal rate after credits run out.
+  A top-up can reduce the open period. It cannot rewrite a closed invoice or pay old debt.
+  The existing payment-failure rules still apply.
+
+### Operations
+
+Run the migration before deploying the API, worker, bot and admin UI. Upgrade clients to see
+balances, expiry and credit history. The worker waits for complete meter readings and records
+each daily balance and its debits in one transaction. Recorded subscription usage keeps its
+credit adjustment after account deletion. A migration rollback refuses to discard live balances,
+credit offers or funded usage.
+
+Only direct staff grants and Discord offers issue credits today. A separate purchase source and
+unique reference are reserved for a future payment integration. No checkout, price or automatic
+recharge is enabled. Before accepting money, add verified payment fulfilment, refund and dispute
+handling, receipt history and reconciliation.
+
 ## Effective monthly price per TB
 
 Divide `billing_expected_monthly_revenue` by `billing_paying_storage_bytes` in decimal TB for the

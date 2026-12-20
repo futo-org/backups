@@ -47,6 +47,8 @@ export enum BillingStatus {
 }
 
 export enum BillingNoticeKind {
+  CreditsLow = 'credits_low',
+  CreditsExhausted = 'credits_exhausted',
   AllowanceExceeded = 'allowance_exceeded',
   Enabled = 'enabled',
   Reminder = 'reminder',

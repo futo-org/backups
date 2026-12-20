@@ -5,11 +5,16 @@ export const storageAllowance = (freeGigabytes?: number | null) =>
   freeGigabytes === undefined || freeGigabytes === null ? 'Unlimited' : `${freeGigabytes.toLocaleString()} GB`;
 
 export const describeFreeStorage = ({
+  isCredit,
+  creditExpiresAt,
   endsAt,
   freeGigabytes,
   requiresSubscription,
   keepMinimum,
-}: NonNullable<UserBillingEntitlementsDto['current']>) => {
+}: NonNullable<UserBillingEntitlementsDto['current']> & { isCredit?: boolean; creditExpiresAt?: string | null }) => {
+  if (isCredit) {
+    return `${freeGigabytes?.toLocaleString()} GB-months once · ${endsAt ? 'Claims close ' + formatUtcDate(endsAt) : 'No claim deadline'} · ${creditExpiresAt ? 'Credits expire ' + formatUtcDate(creditExpiresAt) : 'Credits never expire'}`;
+  }
   const terms = keepMinimum
     ? 'extra at the base price'
     : requiresSubscription

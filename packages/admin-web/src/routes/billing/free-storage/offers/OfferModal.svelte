@@ -27,6 +27,9 @@
   let claims = $state<StorageOfferClaimsDto['claims']>([]);
   let includeExisting = $state(false);
   let name = $state(initial?.name ?? '');
+  let isCredit = $state(initial?.isCredit ?? false);
+  let permanentCredits = $state(!initial?.creditExpiresAt);
+  let creditUntil = $state(initial?.creditExpiresAt?.slice(0, 10) ?? '');
   let amount = $state(initial?.freeGigabytes.toString() ?? '');
   let billingMode = $state<BillingMode>(
     initial?.keepMinimum ? 'base' : initial?.requiresSubscription ? 'waived' : 'free',
@@ -48,7 +51,15 @@
       ? null
       : new Date(initial?.endsAt?.slice(0, 10) === until ? initial.endsAt : `${until}T00:00:00.000Z`),
   );
-  const invalidDate = $derived(!forever && (!endsAt || !(endsAt.getTime() > Date.now())));
+  const creditExpiresAt = $derived(
+    isCredit && !permanentCredits && creditUntil ? new Date(creditUntil + 'T00:00:00Z') : null,
+  );
+  const invalidCreditDate = $derived(
+    isCredit &&
+      !permanentCredits &&
+      (!creditExpiresAt || !(creditExpiresAt.getTime() > Date.now()) || (!!endsAt && creditExpiresAt < endsAt)),
+  );
+  const invalidDate = $derived(invalidCreditDate || (!forever && (!endsAt || !(endsAt.getTime() > Date.now()))));
   const invalid = $derived(
     !name.trim() ||
       invalidAmount ||
@@ -59,19 +70,21 @@
   );
 
   const terms = $derived<StorageOfferCreateDto>({
+    isCredit,
+    creditExpiresAt: creditExpiresAt?.toISOString() ?? null,
     name: name.trim(),
     roleIds: roleIds ?? [],
     discordUserIds: discordUserIds ?? [],
     freeGigabytes,
-    requiresSubscription: billingMode !== 'free',
-    keepMinimum: billingMode === 'base',
+    requiresSubscription: !isCredit && billingMode !== 'free',
+    keepMinimum: !isCredit && billingMode === 'base',
     endsAt: endsAt?.toISOString() ?? null,
     emailTemplate: template === 'none' ? null : template,
   });
   const changes = $derived(offerChanges(initial, terms));
   const summary = $derived(upgradeSummary(claims, terms));
   const eligible = $derived(
-    initial && !invalidAmount && !invalidDate && isStorageUpgrade(initial, terms) ? summary.eligible : 0,
+    initial && !isCredit && !invalidAmount && !invalidDate && isStorageUpgrade(initial, terms) ? summary.eligible : 0,
   );
   const upgrades = $derived(includeExisting ? eligible : 0);
   const canReview = $derived(!invalid && !pending && !failed && changes.length > 0);
@@ -215,25 +228,79 @@
           <Field label="Offer name (staff only)" required
             ><Input bind:value={name} maxlength={100} placeholder="Community supporters" /></Field
           >
+          {#if !initial}
+            <fieldset>
+              <legend class="mb-2 text-sm font-medium">Reward</legend>
+              <div class="grid gap-2 sm:grid-cols-2">
+                {#each [false, true] as credit (credit)}
+                  <label
+                    class="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm has-checked:border-primary has-checked:bg-primary/5"
+                  >
+                    <input class="mt-1" type="radio" name="reward" bind:group={isCredit} value={credit} />
+                    <span
+                      ><strong>{credit ? 'One-time credits' : 'Recurring allowance'}</strong>
+                      <span class="mt-1 block text-xs opacity-75"
+                        >{credit
+                          ? 'A balance that decreases as storage is used.'
+                          : 'A fixed amount of free storage each month.'}</span
+                      ></span
+                    >
+                  </label>
+                {/each}
+              </div>
+            </fieldset>
+          {/if}
           <div class="grid gap-4 sm:grid-cols-2">
-            <Field label="Storage per claim (GB)" required invalid={!!amount && invalidAmount}>
-              <Input bind:value={amount} inputmode="numeric" placeholder="250" />
+            <Field
+              label={isCredit ? 'Credits per claim (GB-months)' : 'Storage per claim (GB)'}
+              required
+              invalid={!!amount && invalidAmount}
+            >
+              <Input bind:value={amount} inputmode="numeric" placeholder={isCredit ? '12000' : '250'} />
               {#if amount && invalidAmount}<HelperText color="danger"
                   >Enter a whole number from 1 to 9,007,199.</HelperText
                 >{/if}
             </Field>
             <div class="space-y-2">
-              <Field label="Never expires"><Switch bind:checked={forever} /></Field>
+              <Field label={isCredit ? 'No claim deadline' : 'Never expires'}><Switch bind:checked={forever} /></Field>
               {#if !forever}
-                <Field label="Expires at midnight UTC" required invalid={!!until && invalidDate}>
+                <Field
+                  label={isCredit ? 'Claims close at midnight UTC' : 'Expires at midnight UTC'}
+                  required
+                  invalid={!!until && invalidDate}
+                >
                   <Input type="date" bind:value={until} />
                   {#if until && invalidDate}<HelperText color="danger">Choose a future date.</HelperText>{/if}
                 </Field>
               {/if}
             </div>
           </div>
-          <StorageBillingOptions bind:billingMode />
-          {#if initial}
+          {#if isCredit}
+            <div class="space-y-3">
+              <p class="text-sm">
+                A month with billable storage uses at least 500 GB-months. A 12,000 GB-month balance covers a year at 1
+                TB.
+              </p>
+              {#if !invalidAmount && freeGigabytes < 500}<p class="text-sm text-amber-700 dark:text-amber-300">
+                  The recipient needs other credits or a subscription to cover the minimum.
+                </p>{/if}
+              <Field label="Unused credits never expire"><Switch bind:checked={permanentCredits} /></Field>
+              {#if !permanentCredits}
+                <Field label="Credits expire at midnight UTC" required invalid={!!creditUntil && invalidCreditDate}>
+                  <Input type="date" bind:value={creditUntil} />
+                  {#if invalidCreditDate}<HelperText color="danger"
+                      >Choose a future date on or after the claim deadline.</HelperText
+                    >{/if}
+                </Field>
+              {/if}
+              {#if initial}<HelperText
+                  >Changes apply to future claims. Credits already issued keep their amount and expiry.</HelperText
+                >{/if}
+            </div>
+          {:else}
+            <StorageBillingOptions bind:billingMode />
+          {/if}
+          {#if initial && !isCredit}
             {#if pending}<p role="status">Checking existing grants…</p>
             {:else if failed}<Button variant="outline" onclick={loadClaims}>Retry checking grants</Button>
             {:else if claims.length}

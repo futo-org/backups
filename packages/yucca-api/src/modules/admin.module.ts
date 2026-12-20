@@ -56,6 +56,7 @@ import { ResticJwtRepository } from 'src/repositories/resticJwt.repository.js';
 import { SessionRepository } from 'src/repositories/session.repository.js';
 import { SettingsRepository } from 'src/repositories/settings.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
+import { StorageCreditRepository } from 'src/repositories/storageCredit.repository.js';
 import { StorageOfferRepository } from 'src/repositories/storageOffer.repository.js';
 import { SupportLogSessionRepository } from 'src/repositories/supportLogSession.repository.js';
 import { TestingGroupRepository } from 'src/repositories/testingGroup.repository.js';
@@ -144,6 +145,7 @@ export const providers: Provider[] = [
   StorageGrantEmailService,
   StorageOfferService,
   BillingSubscriptionRepository,
+  StorageCreditRepository,
   BillingUsageRepository,
   { provide: BillingProviderRepository, useClass: BillingProviderStripeRepository },
   EmailAudienceRepository,

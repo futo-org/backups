@@ -38,9 +38,22 @@ describe('Editing Discord offers', () => {
     name: 'Supporters',
     emailTemplate: null,
   };
+  it('shows the credit amount and keeps the claim deadline separate from credit expiry', () => {
+    const offer = { ...terms, isCredit: true, endsAt: '2027-04-01T00:00:00Z', creditExpiresAt: null };
+    const changes = offerChanges(undefined, offer);
+    expect(changes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ field: 'Storage', after: '500 GB-months' }),
+        expect.objectContaining({ field: 'Claims close (UTC)', after: '1 Apr 2027' }),
+        expect.objectContaining({ field: 'Credits expire (UTC)', after: 'Never' }),
+      ]),
+    );
+    expect(offerStatus({ ...offer, closedAt: null }, Date.parse(offer.endsAt))).toBe('Expired');
+  });
   const claim = {
     ...terms,
     freeGigabytes: 250,
+    creditId: null,
     entitlementId: 'grant',
     userId: 'account',
     email: null,

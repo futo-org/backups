@@ -25,7 +25,7 @@ const messages = {
   already_claimed: 'This Discord or FUTO Backups account has already claimed this offer.',
   link_required: 'Your account is no longer linked. Start again from the original offer.',
   link_changed: 'Your linked account has changed. Start again from the original offer to confirm the new account.',
-  claimed: 'Your storage allowance has been added to your FUTO Backups account.',
+  claimed: 'Your storage offer has been applied to your FUTO Backups account.',
 };
 
 const button = (id: string, label: string) =>

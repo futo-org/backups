@@ -14,8 +14,15 @@ export const discordIds = (input: string, kind: 'role' | 'user') => {
   return ids.every((id) => /^[1-9]\d{16,19}$/.test(id)) && ids.length <= (kind === 'role' ? 250 : 1000) ? ids : null;
 };
 
-export const offerStatus = (offer: Pick<StorageOfferDto, 'closedAt' | 'endsAt'>, now = Date.now()) =>
-  offer.closedAt ? 'Closed' : offer.endsAt && new Date(offer.endsAt).getTime() <= now ? 'Expired' : 'Open';
+export const offerStatus = (
+  offer: Pick<StorageOfferDto, 'closedAt' | 'endsAt' | 'creditExpiresAt'>,
+  now = Date.now(),
+) =>
+  offer.closedAt
+    ? 'Closed'
+    : [offer.endsAt, offer.creditExpiresAt].some((value) => value && Date.parse(value) <= now)
+      ? 'Expired'
+      : 'Open';
 
 export const audience = ({ roleIds, discordUserIds }: StorageOfferDto) =>
   [
@@ -25,16 +32,31 @@ export const audience = ({ roleIds, discordUserIds }: StorageOfferDto) =>
     .filter(Boolean)
     .join(' or ');
 
-export const subscriptionLabel = (terms: { requiresSubscription: boolean | null; keepMinimum: boolean | null }) =>
-  terms.keepMinimum ? 'Base price applies' : terms.requiresSubscription ? 'Free with subscription' : 'No subscription';
+export const subscriptionLabel = (terms: {
+  isCredit?: boolean;
+  requiresSubscription: boolean | null;
+  keepMinimum: boolean | null;
+}) =>
+  terms.isCredit
+    ? 'One-time credits'
+    : terms.keepMinimum
+      ? 'Base price applies'
+      : terms.requiresSubscription
+        ? 'Free with subscription'
+        : 'No subscription';
 
-export const allowance = (value: number) =>
-  value % 1000 === 0 ? (value / 1000).toLocaleString() + ' TB' : value.toLocaleString() + ' GB';
+export const allowance = (value: number, isCredit = false) =>
+  isCredit
+    ? value.toLocaleString() + ' GB-months'
+    : value % 1000 === 0
+      ? (value / 1000).toLocaleString() + ' TB'
+      : value.toLocaleString() + ' GB';
 
 const utc = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 export const expiry = (endsAt: string | null) => (endsAt ? utc.format(new Date(endsAt)) : 'Never');
 
 export const labels: Record<string, string> = {
+  creditExpiresAt: 'Credit expiry',
   name: 'Offer name',
   freeGigabytes: 'Storage',
   requiresSubscription: 'Subscription',
@@ -48,9 +70,10 @@ export const labels: Record<string, string> = {
 export function offerChanges(current: StorageOfferCreateDto | undefined, next: StorageOfferCreateDto) {
   const describe = (t: StorageOfferCreateDto) => ({
     'Offer name': t.name,
-    Storage: allowance(t.freeGigabytes),
+    Storage: allowance(t.freeGigabytes, t.isCredit),
     Subscription: subscriptionLabel(t),
-    'Expires (UTC)': expiry(t.endsAt),
+    [t.isCredit ? 'Claims close (UTC)' : 'Expires (UTC)']: expiry(t.endsAt),
+    ...(t.isCredit ? { 'Credits expire (UTC)': expiry(t.creditExpiresAt ?? null) } : {}),
     'Discord roles': t.roleIds.join(', ') || 'None',
     'Discord users': t.discordUserIds.join(', ') || 'None',
     'Claim email':

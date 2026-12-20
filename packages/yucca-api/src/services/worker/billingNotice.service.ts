@@ -3,6 +3,7 @@ import {
   renderBillingEnabledEmail,
   renderBillingPaymentEmail,
   renderBillingReminderEmail,
+  renderStorageGrantEmail,
   type RenderedEmail,
 } from '@common/emails';
 import { FeatureFlags, MS_PER_DAY, stagesGranting } from '@common/server';
@@ -25,6 +26,7 @@ import { BillingSubscriptionRepository } from 'src/repositories/billingSubscript
 import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { EmailAudienceRepository } from 'src/repositories/emailAudience.repository.js';
 import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.repository.js';
+import { StorageCreditRepository } from 'src/repositories/storageCredit.repository.js';
 import { BillingInactiveReason, BillingNoticeKind, BillingStatus } from 'src/schema/enum.js';
 import { BillingService } from 'src/services/billing.service.js';
 import { dueBillingReminder, estimateMonthlyCost, hasActiveSubscription } from 'src/utils/billing.js';
@@ -38,7 +40,13 @@ type Notice = { kind: BillingNoticeKind; reference: string; render: () => Promis
 
 type SubscriptionToNotify = Awaited<ReturnType<BillingNoticeRepository['getSubscriptionsToNotify']>>[number];
 
-const PAYER_NOTICES = [BillingNoticeKind.Enabled, BillingNoticeKind.Reminder, BillingNoticeKind.AllowanceExceeded];
+const PAYER_NOTICES = [
+  BillingNoticeKind.CreditsLow,
+  BillingNoticeKind.CreditsExhausted,
+  BillingNoticeKind.Enabled,
+  BillingNoticeKind.Reminder,
+  BillingNoticeKind.AllowanceExceeded,
+];
 
 const SUBSCRIPTION_NOTICES = [
   BillingNoticeKind.PaymentFailed,
@@ -66,6 +74,7 @@ const accessEndsAfter = (endsAt: Date) =>
 @Injectable()
 export class BillingNoticeService {
   constructor(
+    private readonly credits: StorageCreditRepository,
     private readonly notices: BillingNoticeRepository,
     private readonly audience: EmailAudienceRepository,
     private readonly billingAccounts: BillingAccountRepository,
@@ -88,11 +97,13 @@ export class BillingNoticeService {
   }
 
   async notify(now: Date) {
-    await this.notifyPayers(now);
-    await this.notifySubscribers(now);
+    const payers = await this.credits.payers();
+    const creditPayers = new Set(payers.keys());
+    await this.notifyPayers(now, creditPayers);
+    await this.notifySubscribers(now, creditPayers);
   }
 
-  private async notifyPayers(now: Date) {
+  private async notifyPayers(now: Date, creditPayers: Set<string>) {
     const startsAt = env.BILLING_STARTS_AT;
 
     if (!startsAt) {
@@ -124,6 +135,9 @@ export class BillingNoticeService {
       const notices = sent.filter((notice) => notice.userId === userId);
 
       try {
+        if (creditPayers.has(userId) && (await this.notifyCredits({ userId, email }, now, notices))) {
+          continue;
+        }
         const grant = allowances?.subscriberOnly ?? allowances?.withoutSubscription;
         const exceeded = allowances?.withoutSubscription?.overQuota ? allowances.withoutSubscription : undefined;
         await this.notifyPayer({ userId, email }, notices, startsAt, now, currentPrice, grant ?? undefined, exceeded);
@@ -131,6 +145,65 @@ export class BillingNoticeService {
         this.logger.error(error, `Failed to send a billing notice to user ${userId}`);
       }
     }
+  }
+
+  private async notifyCredits(
+    recipient: Recipient,
+    now: Date,
+    sent: Awaited<ReturnType<BillingNoticeRepository['getNotices']>>,
+  ) {
+    const balance = await this.billing.getCreditBalance(recipient.userId, now);
+    if (!balance) {
+      return false;
+    }
+    const subscription = await this.subscriptions.getLatestSubscriptionByUser(recipient.userId);
+    const subscribed = hasActiveSubscription(subscription);
+    const expiry = balance.history.find((lot) => lot.available > 0 && lot.endsAt && lot.endsAt <= daysAfter(now, 7));
+    const last = balance.history.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+    const paused =
+      !balance.access &&
+      !subscribed &&
+      !subscription?.paymentFailedAt &&
+      !!env.BILLING_STARTS_AT &&
+      now >= env.BILLING_STARTS_AT &&
+      (await this.billingAccounts.sumBillableBytes(recipient.userId)) > 0;
+    const low =
+      balance.access &&
+      balance.periodEnd &&
+      balance.periodEnd <= daysAfter(now, 7) &&
+      balance.available < balance.minimum;
+    const kind = paused ? BillingNoticeKind.CreditsExhausted : expiry || low ? BillingNoticeKind.CreditsLow : null;
+    const reference = paused ? last.id : (expiry?.id ?? balance.periodEnd?.toISOString() ?? last.id);
+    if (kind && !sent.some((n) => n.kind === kind && n.reference === reference)) {
+      const title = paused
+        ? 'Storage credits cannot cover your backups'
+        : expiry
+          ? 'Storage credits expire soon'
+          : 'Storage credits are running low';
+      await this.send(now, recipient, {
+        kind,
+        reference,
+        render: () =>
+          renderStorageGrantEmail({
+            subject: title,
+            intro: title,
+            allowance: `${(balance.available / 1000).toLocaleString('en-GB')} GB-months available`,
+            terms: paused
+              ? 'New backups and restores are paused. Add enough credits or subscribe to resume.'
+              : 'Credits already applied to this period stay in effect. A new month with stored data needs at least 500 GB-months.',
+            expires:
+              !paused && expiry?.endsAt
+                ? `${(expiry.available / 1000).toLocaleString('en-GB')} GB-months expire on ${formatUtcDay(expiry.endsAt)} UTC.`
+                : '',
+            familyNotice: null,
+            note: subscribed
+              ? 'Your subscription covers usage beyond your credits.'
+              : 'We will never start a subscription automatically.',
+            action: { href: billingUrl(), label: 'View billing' },
+          }),
+      });
+    }
+    return balance.access || paused;
   }
 
   private async notifyPayer(
@@ -214,7 +287,7 @@ export class BillingNoticeService {
     });
   }
 
-  private async notifySubscribers(now: Date) {
+  private async notifySubscribers(now: Date, creditPayers: Set<string>) {
     const subscriptions = await this.notices.getSubscriptionsToNotify(daysAfter(now, -BILLING_NOTICE_LOOKBACK_DAYS));
     const notices = await this.notices.getNotices(SUBSCRIPTION_NOTICES);
     const sent = new Set(notices.map(({ userId, kind, reference }) => noticeKey(userId, kind, reference)));
@@ -230,7 +303,16 @@ export class BillingNoticeService {
         continue;
       }
 
+      const covered =
+        creditPayers.has(subscription.userId) && (await this.billing.hasCreditAccess(subscription.userId, now));
       for (const notice of this.subscriptionNotices(subscription, now)) {
+        if (
+          covered &&
+          (notice.kind === BillingNoticeKind.CancellationEnded ||
+            notice.kind === BillingNoticeKind.CancellationScheduled)
+        ) {
+          continue;
+        }
         if (sent.has(noticeKey(subscription.userId, notice.kind, notice.reference))) {
           continue;
         }

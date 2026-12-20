@@ -20,7 +20,7 @@ const toOffer = ({ editHistory, claimCount, ...offer }: Offer & { claimCount?: s
 const describe = (offer: StorageOfferCreateDto, member = false) => {
   const { allowance, terms, expires, familyNotice, note } = storageGrantMessage(
     offer.emailTemplate ?? 'generic',
-    offer,
+    offer.isCredit ? { ...offer, endsAt: offer.creditExpiresAt ?? null } : offer,
     member,
   );
   return {
@@ -44,7 +44,7 @@ export class StorageOfferService {
   ) {}
 
   async create(createdBy: string, dto: StorageOfferCreateDto) {
-    if (dto.endsAt && dto.endsAt <= new Date()) {
+    if ((dto.endsAt && dto.endsAt <= new Date()) || (dto.creditExpiresAt && dto.creditExpiresAt <= new Date())) {
       throw new BadRequestException('Choose an end date in the future');
     }
     const offer = await this.offers.create(createdBy, dto);
@@ -115,7 +115,7 @@ export class StorageOfferService {
     if (result.status !== 'claimed') {
       return result;
     }
-    this.logger.info(`Storage offer ${id} claimed as entitlement ${result.entitlementId}`);
+    this.logger.info(`Storage offer ${id} claimed as reward ${result.entitlementId ?? result.creditId}`);
     return { status: 'claimed' };
   }
 }
