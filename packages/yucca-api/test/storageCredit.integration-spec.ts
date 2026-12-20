@@ -105,6 +105,28 @@ describe('Storage credits', () => {
     });
   });
 
+  it('never counts a concurrent reservation as both spendable credit and paid coverage', async () => {
+    await issue(userId, 500_000);
+    let committed = false;
+    const reader = new StorageCreditRepository(
+      db.withPlugin({
+        transformQuery: ({ node }) => node,
+        async transformResult({ result }) {
+          if (!committed) {
+            committed = true;
+            await meter(userId);
+          }
+          return result;
+        },
+      }),
+    );
+    const before = await reader.balances(userId, day);
+    expect(committed).toBe(true);
+    expect(before).toMatchObject({ available: 500_000, covered: 0 });
+    const after = await credits.balances(userId, day);
+    expect(after).toMatchObject({ available: 0, covered: 496_667 });
+  });
+
   it('preserves paid coverage after expiry, with no second floor or debt', async () => {
     await issue(userId, 700_000, new Date('2027-04-02'));
     await meter(userId);

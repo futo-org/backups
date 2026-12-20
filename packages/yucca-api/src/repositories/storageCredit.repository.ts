@@ -74,8 +74,7 @@ const latestDay = (db: Kysely<DB>, userId: string, until: Date) =>
     .where('userId', '=', userId)
     .where('day', '<', until)
     .orderBy('day', 'desc')
-    .limit(1)
-    .executeTakeFirst();
+    .limit(1);
 
 @Injectable()
 export class StorageCreditRepository {
@@ -98,11 +97,25 @@ export class StorageCreditRepository {
   }
 
   async balances(userId: string, now: Date, currentBytes?: () => Promise<number>) {
-    const lots = await lotsFor(this.db, userId).execute();
-    if (lots.length === 0) {
+    // One statement prevents a concurrent debit from showing up as both available balance and reserve.
+    const tomorrow = new Date(startOfUtcDay(toUtcDay(now)).getTime() + MS_PER_DAY);
+    const lots = await lotsFor(this.db, userId)
+      .leftJoin(latestDay(this.db, userId, tomorrow).as('meter'), (join) => join.onTrue())
+      .select([
+        'meter.day',
+        'meter.usageRecordId',
+        'meter.periodStart',
+        'meter.periodEnd',
+        'meter.anchorDay',
+        'meter.funded',
+        'meter.byteDays',
+        'meter.required',
+      ])
+      .execute();
+    const [day] = lots;
+    if (!day) {
       return;
     }
-    const day = await latestDay(this.db, userId, new Date(startOfUtcDay(toUtcDay(now)).getTime() + MS_PER_DAY));
     const history = lots.map((lot) => {
       const amount = Number(lot.megabyteMonths);
       const spent = Number(lot.spent ?? 0);
@@ -119,8 +132,25 @@ export class StorageCreditRepository {
       };
     });
     const available = history.reduce((total, lot) => total + lot.available, 0);
-    const active = day && !day.usageRecordId && day.periodEnd > now && Number(day.funded) > 0 ? day : undefined;
-    const covered = active ? remainingCoverage({ ...active, funded: Number(active.funded) }) : 0;
+    const active =
+      day.day &&
+      !day.usageRecordId &&
+      day.periodStart &&
+      day.periodEnd &&
+      day.periodEnd > now &&
+      day.funded &&
+      Number(day.funded) > 0
+        ? {
+            day: day.day,
+            periodStart: day.periodStart,
+            periodEnd: day.periodEnd,
+            anchorDay: Number(day.anchorDay),
+            funded: Number(day.funded),
+            required: Number(day.required),
+            byteDays: String(day.byteDays),
+          }
+        : undefined;
+    const covered = active ? remainingCoverage(active) : 0;
     let access = active ? covered + available > 0 : available >= CREDIT_MINIMUM;
     if (access && currentBytes) {
       // Reserve enough for the current rate since the last complete reading. Only the worker posts debits.
@@ -173,7 +203,7 @@ export class StorageCreditRepository {
       ) {
         return;
       }
-      const previous = await latestDay(db, userId, day);
+      const previous = await latestDay(db, userId, day).executeTakeFirst();
       const continuing = previous && previous.periodEnd > day;
       const period =
         subscription?.period ??

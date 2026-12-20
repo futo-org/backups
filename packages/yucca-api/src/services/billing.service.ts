@@ -429,7 +429,17 @@ export class BillingService {
 
   getCreditBalance(userId: string, now: Date, knownBytes?: number) {
     return this.credits.balances(userId, now, async () => {
-      const bytes = knownBytes ?? (await this.billingAccounts.sumBillableBytes(userId));
+      // The meter includes everyone who shared the account at any point today, including departures.
+      const today = toUtcDay(now);
+      const family = await this.usage.getFamilyUserIdsDuring(
+        userId,
+        startOfUtcDay(today),
+        startOfUtcDay(addUtcDays(today, 1)),
+      );
+      const bytes =
+        family.length === 1 && knownBytes !== undefined
+          ? knownBytes
+          : await this.billingAccounts.sumBillableBytesForUsers(family);
       const grants = await this.getCurrentEntitlements([userId], now, new Map([[userId, bytes]]));
       return chargeableBytes(bytes, grants.get(userId)?.withoutSubscription);
     });

@@ -461,6 +461,26 @@ describe('Billing entitlements (e2e)', () => {
       expect(amounts[1]).toBeLessThan(500_000);
     });
 
+    it.each([
+      [1_000_000, 201],
+      [20_000_000, 403],
+    ])(
+      'reserves a departing family member’s %i MB against the owner’s remaining credits',
+      async (megabytes, status) => {
+        await seed(500_000);
+        await usage.runJobs(new Date());
+        const member = await testUtils.createUser('Member', 'member@example.org', 'member');
+        await testUtils.setFeatureOverride(member.user.id, 'billing', true);
+        await testUtils.createFamilyStay(member.user.id, userId, longAgo, new Date());
+        await testUtils.setConnectionBillableBytes(member.connection.id, megabytes * MB);
+        const session = `yucca-access-token=${member.session.accessToken}`;
+        const { coveredUntil } = await getBilling(session);
+        expect(!!coveredUntil).toBe(status === 201);
+        await createRepository(session).expect(status);
+        await createRepository().expect(status);
+      },
+    );
+
     it('leaves a small balance untouched until it can fund a new period', async () => {
       await seed(499_999);
       await usage.runJobs(new Date());
