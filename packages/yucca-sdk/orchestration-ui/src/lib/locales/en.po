@@ -3314,6 +3314,10 @@ msgstr "Path"
 msgid "Pause"
 msgstr "Pause"
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Pause backups, pruning and all other changes to these folders before scanning. Keep them paused until the import finishes."
+msgstr "Pause backups, pruning and all other changes to these folders before scanning. Keep them paused until the import finishes."
+
 #: src/lib/components/schedules/ScheduleItem.svelte
 msgid "Paused"
 msgstr "Paused"
@@ -4684,6 +4688,10 @@ msgstr "This backup uses a different recovery key"
 #: ../../web/src/routes/dashboard/sessions/+page.svelte
 msgid "This browser"
 msgstr "This browser"
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "This estimate has expired. Refresh it and confirm your backups are still paused."
+msgstr "This estimate has expired. Refresh it and confirm your backups are still paused."
 
 #: ../../web/src/routes/family/join/+page.svelte
 msgid "This family invite is invalid, expired or already used. Ask for a new one."

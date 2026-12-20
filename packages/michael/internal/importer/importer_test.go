@@ -229,7 +229,7 @@ func TestRealResticImport(t *testing.T) {
 			defer gateway.Close()
 			agent := Agent{Gateway: gateway.URL, Mbps: 600, Client: gateway.Client(), external: map[string]*http.Client{sourceHost("aws", "us-east-1"): {Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
 				if r.Header.Get("If-Match") != "etag" || r.URL.Query().Get("X-Amz-Signature") == "" {
-					return nil, invalid
+					return nil, errInvalid
 				}
 				data := files[strings.TrimPrefix(r.URL.Path, "/example/")]
 				return &http.Response{StatusCode: 200, ContentLength: int64(len(data)), Body: io.NopCloser(bytes.NewReader(data)), Header: http.Header{}}, nil

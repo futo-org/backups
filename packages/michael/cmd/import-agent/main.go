@@ -10,17 +10,27 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
 	"michael/internal/importer"
 )
 
+func gatewayURL(raw string) (string, bool) {
+	endpoint, err := url.Parse(raw)
+	if err != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" || endpoint.User != nil ||
+		endpoint.Path != "" || strings.ContainsAny(raw, "?#") {
+		return "", false
+	}
+	return endpoint.String(), true
+}
+
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer cancel()
-	endpoint, err := url.Parse(os.Getenv("IMPORT_GATEWAY"))
-	if err != nil || endpoint.Scheme != "https" || endpoint.Host == "" || endpoint.User != nil || endpoint.Path != "" {
+	endpoint, ok := gatewayURL(os.Getenv("IMPORT_GATEWAY"))
+	if !ok {
 		log.Fatal("invalid gateway URL")
 	}
 	cert, err := tls.LoadX509KeyPair(os.Getenv("IMPORT_TLS_CERT"), os.Getenv("IMPORT_TLS_KEY"))
@@ -37,7 +47,7 @@ func main() {
 		log.Fatal("expected 25 to 1000 Mbit/s")
 	}
 	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13}}
-	agent := importer.Agent{Gateway: endpoint.String(), Mbps: mbps, Client: &http.Client{Transport: transport, Timeout: 125 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	agent := importer.Agent{Gateway: endpoint, Mbps: mbps, Client: &http.Client{Transport: transport, Timeout: 125 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	for ctx.Err() == nil {
 		done, err := agent.Step(ctx)
 		if err != nil {

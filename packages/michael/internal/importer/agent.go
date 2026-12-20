@@ -22,17 +22,17 @@ type Agent struct {
 func (a *Agent) call(ctx context.Context, path, lease, reason string, data []byte) (*http.Response, error) {
 	req, e := http.NewRequestWithContext(ctx, "POST", a.Gateway+path, bytes.NewReader(data))
 	if e != nil {
-		return nil, transient
+		return nil, errTransient
 	}
 	req.Header.Set("X-Import-Lease", lease)
 	req.Header.Set("X-Import-Error", reason)
 	res, e := a.Client.Do(req)
 	if e != nil {
-		return nil, transient
+		return nil, errTransient
 	}
 	if res.StatusCode != 200 && res.StatusCode != 204 {
 		res.Body.Close()
-		return nil, transient
+		return nil, errTransient
 	}
 	return res, nil
 }
@@ -70,7 +70,7 @@ func (a *Agent) Step(ctx context.Context) (bool, error) {
 	}
 	var task transfer
 	if json.NewDecoder(io.LimitReader(res.Body, 32768)).Decode(&task) != nil || task.Lease == "" || !task.Object.Valid() {
-		return false, invalid
+		return false, errInvalid
 	}
 	ctx, cancel := watchLease(ctx, func(probe context.Context) bool {
 		response, err := a.call(probe, "/check", task.Lease, "", nil)
@@ -87,7 +87,7 @@ func (a *Agent) Step(ctx context.Context) (bool, error) {
 	}
 	if e != nil {
 		reason := "unavailable"
-		if errors.Is(e, changed) || errors.Is(e, denied) {
+		if errors.Is(e, errChanged) || errors.Is(e, errDenied) {
 			reason = e.Error()
 		}
 		if fail, err := a.call(ctx, "/fail", task.Lease, reason, nil); err == nil {
@@ -112,7 +112,7 @@ func (a *Agent) download(ctx context.Context, task transfer) ([]byte, error) {
 	host := sourceHost(task.Provider, task.Region)
 	u, err := url.Parse(task.URL)
 	if err != nil || host == "" || u.Host != host || u.Scheme != "https" || u.User != nil || a.Mbps < 1 || a.Mbps > 1000 {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	if a.external == nil {
 		a.external = make(map[string]*http.Client)
@@ -122,46 +122,46 @@ func (a *Agent) download(ctx context.Context, task transfer) ([]byte, error) {
 	}
 	r, err := http.NewRequestWithContext(ctx, "GET", task.URL, nil)
 	if err != nil {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	r.Header.Set("If-Match", task.Object.ETag)
 	res, err := a.external[host].Do(r)
 	if err != nil {
-		return nil, transient
+		return nil, errTransient
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
 	case 401, 403:
-		return nil, denied
+		return nil, errDenied
 	case 404, 412:
-		return nil, changed
+		return nil, errChanged
 	case 200:
 	default:
-		return nil, transient
+		return nil, errTransient
 	}
 	if res.ContentLength != task.Object.Size {
-		return nil, changed
+		return nil, errChanged
 	}
 	start := time.Now()
 	data := make([]byte, task.Object.Size)
 	for n := 0; n < len(data); {
 		end := min(n+(512<<10), len(data))
 		if _, err = io.ReadFull(res.Body, data[n:end]); err != nil {
-			return nil, transient
+			return nil, errTransient
 		}
 		n = end
 		target := time.Duration(int64(n)*8000/a.Mbps) * time.Nanosecond
 		if delay := target - time.Since(start); delay > 0 {
 			select {
 			case <-ctx.Done():
-				return nil, transient
+				return nil, errTransient
 			case <-time.After(delay):
 			}
 		}
 	}
 	_, id, _ := strings.Cut(task.Object.Key, "/")
 	if digest(data) != id {
-		return nil, changed
+		return nil, errChanged
 	}
 	return data, nil
 }

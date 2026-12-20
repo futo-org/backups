@@ -3314,6 +3314,10 @@ msgstr ""
 msgid "Pause"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "Pause backups, pruning and all other changes to these folders before scanning. Keep them paused until the import finishes."
+msgstr ""
+
 #: src/lib/components/schedules/ScheduleItem.svelte
 msgid "Paused"
 msgstr ""
@@ -4683,6 +4687,10 @@ msgstr ""
 
 #: ../../web/src/routes/dashboard/sessions/+page.svelte
 msgid "This browser"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/backups/import/+page.svelte
+msgid "This estimate has expired. Refresh it and confirm your backups are still paused."
 msgstr ""
 
 #: ../../web/src/routes/family/join/+page.svelte

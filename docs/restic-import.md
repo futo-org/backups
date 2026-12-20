@@ -68,6 +68,16 @@ Configure these Kubernetes Secrets outside version control. The two charts refer
 
 Set resticImports.enabled and the same resticImports.cluster in the yucca-api and yucca-metrics-worker charts. The cluster must match active topology placement. Set the worker's resticImports.gatewayImage, rgwEndpoint (private HTTPS), rgwRegion and nodes (the exact client certificate common names). The worker and API require the existing Stripe configuration. The private ClusterIP service exposes TCP 8443 only. Provide a private route or TCP passthrough VIP reachable from the hosts, with a matching server certificate IP SAN. Avoid a public ingress. Permit source HTTPS on the WAN and gateway traffic over the private fabric. Install the matching import agent on each approved transfer host.
 
+Configure each agent with the following environment variables. Keep the private key readable only by the service and use a distinct client identity per host.
+
+| Variable | Required value |
+| --- | --- |
+| `IMPORT_GATEWAY` | HTTPS origin such as `https://gateway.example.org:8443`. Omit credentials, paths, trailing slash, query and fragment. The certificate must cover the host or IP. |
+| `IMPORT_TLS_CERT` | Path to the PEM client certificate chain. Its common name must match one entry in the worker’s `resticImports.nodes`. |
+| `IMPORT_TLS_KEY` | Path to the matching PEM client private key. |
+| `IMPORT_GATEWAY_CA` | Path to the PEM CA bundle for the gateway server certificate. |
+| `IMPORT_MBPS` | Download cap in whole Mbit/s, from 25 to 1000. Use at most 600 for the pilot to leave room for management traffic. |
+
 Enable the three feature flags for pilot payers only. Check existing experimental testing groups before doing so. Ensure proxies, tracing, support tooling and logs never record credential bodies, presigned URLs or authorization headers.
 
 ## Operating and rolling back

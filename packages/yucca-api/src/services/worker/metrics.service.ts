@@ -55,8 +55,11 @@ export class MetricsService implements OnApplicationBootstrap {
     }
     const repositoryById = new Map(repositories.map((repository) => [repository.id, repository]));
 
-    const imports = await this.repositories.getStagingImports();
-    const staging = new Map(imports.map((row) => [row.id, row.quote?.cluster]));
+    const imports = await this.repositories.getStagingImports().catch((error: unknown) => {
+      this.logger.error(error, 'Failed to list staging imports. Skipping the staging storage sample.');
+      return null;
+    });
+    const staging = imports && new Map(imports.map((row) => [row.id, row.quote?.cluster]));
     let clusters: ReturnType<RgwFleetRepository['clusters']>;
     try {
       clusters = this.fleet.clusters();
@@ -75,7 +78,7 @@ export class MetricsService implements OnApplicationBootstrap {
           count++;
 
           const repository = repositoryById.get(repositoryId);
-          if (!repository && staging.get(repositoryId) === clusterCode) {
+          if (!repository && staging?.get(repositoryId) === clusterCode) {
             stagingBytes += bytes;
             continue;
           }
@@ -113,7 +116,9 @@ export class MetricsService implements OnApplicationBootstrap {
           });
         }
 
-        this.importBytes.record(stagingBytes, { storage_cluster: clusterCode, site: siteCode });
+        if (staging) {
+          this.importBytes.record(stagingBytes, { storage_cluster: clusterCode, site: siteCode });
+        }
         this.logger.info(`Synced stats for ${count} buckets from cluster ${clusterCode}`);
       } catch (error) {
         this.logger.error(error, `Failed to sync metrics from RadosGW cluster ${clusterCode}`);

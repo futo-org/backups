@@ -124,13 +124,13 @@ export class ImportService {
       await sql`select pg_advisory_xact_lock(7544432)`.execute(tx);
       await this.requireCapacity(tx);
       await tx.selectFrom('users').select('id').where('id', '=', userId).forUpdate().executeTakeFirstOrThrow();
-      const recent = await tx
-        .selectFrom('importScans')
-        .select('state')
-        .where('userId', '=', userId)
-        .where('createdAt', '>', future(-30))
-        .execute();
-      if (recent.length >= 10 || recent.some((s) => ['pending', 'scanning'].includes(s.state))) {
+      const scans = tx.selectFrom('importScans').select('id').where('userId', '=', userId);
+      const active = await scans
+        .where('state', 'in', ['pending', 'scanning'])
+        .where('expiresAt', '>', new Date())
+        .executeTakeFirst();
+      const recent = await scans.where('createdAt', '>', future(-30)).limit(10).execute();
+      if (active || recent.length >= 10) {
         throw new ConflictException('Please wait before starting another scan.');
       }
       await tx

@@ -207,6 +207,20 @@ describe('Restic imports', () => {
     const { actions } = await queue();
     expect(actions.map((a: { action: string }) => a.action)).toEqual(['open', 'clear', 'stop', 'clear', 'stop']);
   });
+  it('rejects a second scan while an older discovery is still renewing its lease', async () => {
+    await post('scans', values).expect(201);
+    await db
+      .updateTable('importScans')
+      .set({
+        state: 'scanning',
+        createdAt: new Date(Date.now() - 31 * 60_000),
+        expiresAt: new Date(Date.now() + 29 * 60_000),
+      })
+      .execute();
+    await post('scans', values).expect(409);
+    expect(await db.selectFrom('importScans').select('id').execute()).toHaveLength(1);
+  });
+
   it('keeps scans private, expires unused credentials, and removes abandoned scans with the account', async () => {
     process.env.IMPORT_DRAIN = 'true';
     await post('scans', values).expect(503);
@@ -481,12 +495,23 @@ describe('Restic imports', () => {
     expect(
       await db.selectFrom('importJobs').select('state').where('id', '=', cancelled.id).executeTakeFirstOrThrow(),
     ).toEqual({ state: 'cancelled' });
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000 - 1000);
+    for (const days of [0, 29]) {
+      await db
+        .updateTable('importScans')
+        .set({ expiresAt: daysAgo(days) })
+        .execute();
+      await worker.tick();
+      expect(await db.selectFrom('importScans').select(['state', 'sealed']).execute()).toEqual([
+        { state: 'submitted', sealed: null },
+      ]);
+    }
     await db
       .updateTable('importScans')
-      .set({ expiresAt: new Date(0) })
+      .set({ expiresAt: daysAgo(31) })
       .execute();
     await worker.tick();
     expect(await db.selectFrom('importScans').selectAll().execute()).toHaveLength(0);
     expect(await db.selectFrom('repositories').selectAll().execute()).toHaveLength(1);
-  });
+  }, 30_000);
 });

@@ -103,13 +103,13 @@ func (g *Gateway) Local() http.Handler {
 }
 func (g *Gateway) run(ctx context.Context, op string, req control, progress func() error, sink manifestSink) (any, error) {
 	if op != "/scan" && uuid.Validate(req.ID) != nil {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	if op == "/cleanup" {
 		ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 		defer cancel()
 		err := g.purge(ctx, req)
-		if errors.Is(err, cleanupPending) {
+		if errors.Is(err, errCleanupPending) {
 			return map[string]bool{"pending": true}, nil
 		}
 		return map[string]bool{"pending": false}, err
@@ -130,7 +130,7 @@ func (g *Gateway) run(ctx context.Context, op string, req control, progress func
 		return nil, err
 	}
 	if item.Digest != req.Digest {
-		return nil, changed
+		return nil, errChanged
 	}
 	switch op {
 	case "/prepare":
@@ -138,7 +138,7 @@ func (g *Gateway) run(ctx context.Context, op string, req control, progress func
 	case "/finish":
 		return struct{}{}, g.finish(ctx, req, item, config, progress)
 	}
-	return nil, invalid
+	return nil, errInvalid
 }
 
 const marker = ".futo-import"
@@ -146,23 +146,23 @@ const marker = ".futo-import"
 func (g *Gateway) matches(ctx context.Context, bucket, key, hash string, size int64) error {
 	obj, e := g.Target.GetObject(ctx, bucket, key, "")
 	if e != nil {
-		return transient
+		return errTransient
 	}
 	defer obj.Body.Close()
 	h := sha256.New()
 	n, e := io.Copy(h, io.LimitReader(obj.Body, size+1))
 	if e != nil {
-		return transient
+		return errTransient
 	}
 	if n != size || hex.EncodeToString(h.Sum(nil)) != hash {
-		return changed
+		return errChanged
 	}
 	return nil
 }
 func (g *Gateway) prepare(ctx context.Context, req control) error {
 	exists, err := g.Target.CheckBucket(ctx, req.ID)
 	if err != nil {
-		return transient
+		return errTransient
 	}
 	if exists {
 		if req.Provisioned {
@@ -174,16 +174,16 @@ func (g *Gateway) prepare(ctx context.Context, req control) error {
 		return nil
 	}
 	if req.Provisioned {
-		return changed
+		return errChanged
 	}
 	if err = g.Target.CreateBucket(ctx, req.ID); err != nil {
-		return transient
+		return errTransient
 	}
 	return g.Target.PutObject(ctx, req.ID, marker, strings.NewReader(req.Digest), 64, true, "")
 }
 func (g *Gateway) finish(ctx context.Context, req control, c Candidate, config []byte, progress func() error) error {
 	if !req.Provisioned {
-		return invalid
+		return errInvalid
 	}
 	layoutHash := sha256.New()
 	layout := json.NewEncoder(layoutHash)
@@ -205,14 +205,14 @@ func (g *Gateway) finish(ctx context.Context, req control, c Candidate, config [
 		return err
 	}
 	if hex.EncodeToString(layoutHash.Sum(nil)) != c.Layout {
-		return changed
+		return errChanged
 	}
 	if !foundConfig {
 		if err = g.Target.DeleteObject(ctx, req.ID, marker); err != nil {
-			return transient
+			return errTransient
 		}
 		if err = g.Target.PutObject(ctx, req.ID, "config", bytes.NewReader(config), int64(len(config)), true, ""); err != nil {
-			return transient
+			return errTransient
 		}
 	}
 	return g.matches(ctx, req.ID, "config", c.Config, int64(len(config)))
@@ -220,12 +220,12 @@ func (g *Gateway) finish(ctx context.Context, req control, c Candidate, config [
 
 const cleanupBatch = 1000
 
-var cleanupPending = errors.New("cleanup pending")
+var errCleanupPending = errors.New("cleanup pending")
 
 func (g *Gateway) purge(ctx context.Context, req control) error {
 	exists, e := g.Target.CheckBucket(ctx, req.ID)
 	if e != nil {
-		return transient
+		return errTransient
 	}
 	if !exists {
 		return nil
@@ -243,7 +243,7 @@ func (g *Gateway) purge(ctx context.Context, req control) error {
 			return errors.New("collision")
 		}
 		if deleted >= cleanupBatch || (deleted > 0 && time.Since(start) >= 15*time.Second) {
-			return cleanupPending
+			return errCleanupPending
 		}
 		if err := g.Target.DeleteObject(ctx, req.ID, o.Name); err != nil {
 			return err
@@ -255,7 +255,7 @@ func (g *Gateway) purge(ctx context.Context, req control) error {
 		return err
 	}
 	if e = g.Target.DeleteObject(ctx, req.ID, marker); e != nil {
-		return transient
+		return errTransient
 	}
 	return g.Target.DeleteEmptyImportBucket(ctx, req.ID)
 }
@@ -270,11 +270,11 @@ func (g *Gateway) callback(ctx context.Context, op, node, lease, reason string) 
 	r.Header.Set("Content-Type", "application/json")
 	res, err := http.DefaultClient.Do(r)
 	if err != nil {
-		return job, transient
+		return job, errTransient
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 32768)).Decode(&job) != nil {
-		return job, denied
+		return job, errDenied
 	}
 	return job, nil
 }

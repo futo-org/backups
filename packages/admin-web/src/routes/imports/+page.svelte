@@ -54,7 +54,13 @@
   let failed = $state(false);
   let now = $state(Date.now());
   let version = 0;
-  async function refresh(query: Parameters<typeof getImportQueue>[0] = { userId, state: filter || undefined, offset }) {
+  let pending = $state(false);
+  async function refresh(
+    query: Parameters<typeof getImportQueue>[0] = { userId, state: filter || undefined, offset },
+    invalidate = false,
+  ) {
+    if (pending && !invalidate) return;
+    pending = true;
     const id = ++version;
     try {
       const result = await getImportQueue(query);
@@ -66,6 +72,8 @@
       if (id === version) {
         failed = true;
       }
+    } finally {
+      if (id === version) pending = false;
     }
   }
   $effect(() => {
@@ -73,7 +81,7 @@
     untrack(() => {
       data = undefined;
       failed = false;
-      void refresh(query);
+      void refresh(query, true);
     });
     const timer = setInterval(() => {
       if (!document.hidden) void refresh(query);
@@ -86,7 +94,7 @@
   async function control(action: Action, job?: Job) {
     if (await modalManager.show(ControlModal, { action, job, stopId: data?.emergencyStopId })) {
       toastManager.success('Import controls updated');
-      await refresh();
+      await refresh(undefined, true);
     }
   }
   const fresh = (stamp: string | null, seconds: number) => Boolean(stamp && now - Date.parse(stamp) < seconds * 1000);
@@ -108,7 +116,7 @@
 >
   {#snippet actions()}
     {#if userId}<Button variant="outline" href="/imports">All payers</Button>{/if}
-    <Button variant="outline" leadingIcon={mdiRefresh} onclick={() => refresh()}>Refresh</Button>
+    <Button variant="outline" leadingIcon={mdiRefresh} disabled={pending} onclick={() => refresh()}>Refresh</Button>
     {#if !userId}
       {#if data?.emergencyStopId}
         <Button variant="outline" disabled={failed} onclick={() => control('clear')}>Clear emergency stop</Button>

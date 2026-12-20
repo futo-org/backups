@@ -3,6 +3,10 @@ import { expect, test } from '@playwright/test';
 test('imports only selected repositories after billing and pause confirmation', async ({
   page,
 }) => {
+  const now = Date.now();
+  await page.clock.install({ time: new Date(now) });
+  let expires = now + 10 * 60_000;
+  let offline = false;
   let connected = false;
   let limitTB = 10;
   let paid = false;
@@ -34,6 +38,7 @@ test('imports only selected repositories after billing and pause confirmation', 
         },
       };
     } else if (path === '/api/imports') {
+      if (offline) return route.abort();
       json = {
         limitTB,
         draining: false,
@@ -76,6 +81,7 @@ test('imports only selected repositories after billing and pause confirmation', 
       expect(request.postDataJSON()).toEqual({ selection: ['0', '1'] });
       json = {
         id: 'q',
+        expires,
         billingReady: paid,
         amount: 200,
         currency: 'usd',
@@ -107,6 +113,9 @@ test('imports only selected repositories after billing and pause confirmation', 
       process.env.IMPORT_WEB_TEST_URL ?? 'http://localhost:36033',
     ).href,
   );
+  await expect(
+    page.getByText(/Pause backups, pruning and all other changes/),
+  ).toBeVisible();
   const inputs = page.locator('form input');
   for (const [index, value] of [
     'my-backups',
@@ -137,8 +146,24 @@ test('imports only selected repositories after billing and pause confirmation', 
   await expect(button('Check billing')).toBeHidden();
   await expect(button('Start import')).toBeDisabled();
   await boxes.first().check();
+  await expect(button('Start import')).toBeEnabled();
+  await page.clock.fastForward(10 * 60_000);
+  await expect(page.getByText(/This estimate has expired/)).toBeVisible();
+  await expect(boxes.first()).not.toBeChecked();
+  await expect(button('Start import')).toBeDisabled();
+  expires += 10 * 60_000;
+  await button('Refresh estimate').click();
+  await expect(page.getByText(/This estimate has expired/)).toBeHidden();
+  await expect(button('Start import')).toBeDisabled();
+  await boxes.first().check();
   await button('Start import').click();
   await expect(button('Cancel')).toHaveCount(2);
+  offline = true;
+  await page.clock.fastForward(5000);
+  await expect(page.getByText(/Connection lost/)).toBeVisible();
+  offline = false;
+  await page.clock.fastForward(5000);
+  await expect(page.getByText(/Connection lost/)).toBeHidden();
   await page.setViewportSize({ width: 390, height: 844 });
   await button('Cancel').last().click();
   await button('Cancel transfer').click();

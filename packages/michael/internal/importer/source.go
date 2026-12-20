@@ -30,15 +30,15 @@ const (
 )
 
 var (
-	invalid    = errors.New("invalid")
-	limited    = errors.New("limit")
-	changed    = errors.New("changed")
-	denied     = errors.New("access")
-	transient  = errors.New("unavailable")
-	bucketName = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
-	awsRegion  = regexp.MustCompile(`^(af|ap|ca|eu|il|me|mx|sa|us)-(north|south|east|west|central|northeast|southeast|southwest|northwest)-[1-9]$`)
-	b2Region   = regexp.MustCompile(`^(us-west|us-east|eu-central|ca-east)-[0-9]{3}$`)
-	idPattern  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	errInvalid   = errors.New("invalid")
+	errLimited   = errors.New("limit")
+	errChanged   = errors.New("changed")
+	errDenied    = errors.New("access")
+	errTransient = errors.New("unavailable")
+	bucketName   = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
+	awsRegion    = regexp.MustCompile(`^(af|ap|ca|eu|il|me|mx|sa|us)-(north|south|east|west|central|northeast|southeast|southwest|northwest)-[1-9]$`)
+	b2Region     = regexp.MustCompile(`^(us-west|us-east|eu-central|ca-east)-[0-9]{3}$`)
+	idPattern    = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 type Source struct {
@@ -102,15 +102,15 @@ func externalClient(host string) *http.Client {
 	t := &http.Transport{DisableCompression: true, TLSHandshakeTimeout: 10 * time.Second, IdleConnTimeout: 15 * time.Second, ResponseHeaderTimeout: 30 * time.Second}
 	t.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 		if address != host+":443" {
-			return nil, denied
+			return nil, errDenied
 		}
 		ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 		if err != nil {
-			return nil, transient
+			return nil, errTransient
 		}
 		for _, ip := range ips {
 			if !publicIP(ip) {
-				return nil, denied
+				return nil, errDenied
 			}
 		}
 		d := net.Dialer{Timeout: 8 * time.Second}
@@ -120,9 +120,9 @@ func externalClient(host string) *http.Client {
 				return c, nil
 			}
 		}
-		return nil, transient
+		return nil, errTransient
 	}
-	return &http.Client{Transport: t, Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return denied }}
+	return &http.Client{Transport: t, Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return errDenied }}
 }
 
 type sourceClient struct {
@@ -135,7 +135,7 @@ type sourceClient struct {
 func openSource(src Source) (*sourceClient, error) {
 	host := sourceHost(src.Provider, src.Region)
 	if host == "" || !bucketName.MatchString(src.Bucket) || !safePrefix(src.Prefix) || src.Access == "" || src.Secret == "" {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	client := s3.New(s3.Options{BaseEndpoint: aws.String("https://" + host), Region: src.Region, UsePathStyle: true, Credentials: credentials.NewStaticCredentialsProvider(src.Access, src.Secret, src.Token), HTTPClient: externalClient(host), RetryMaxAttempts: 2})
 	return &sourceClient{Client: client, src: src, budget: 2048}, nil
@@ -145,12 +145,12 @@ func classify(err error) error {
 	if errors.As(err, &api) {
 		switch api.ErrorCode() {
 		case "AccessDenied", "InvalidAccessKeyId", "ExpiredToken", "SignatureDoesNotMatch", "NoSuchBucket", "AuthorizationHeaderMalformed":
-			return denied
+			return errDenied
 		case "NoSuchKey", "PreconditionFailed":
-			return changed
+			return errChanged
 		}
 	}
-	return transient
+	return errTransient
 }
 func (c *sourceClient) list(ctx context.Context, prefix, delimiter string, fn func(types.Object) error, folder func(string)) error {
 	p := s3.NewListObjectsV2Paginator(c.Client, &s3.ListObjectsV2Input{Bucket: &c.src.Bucket, Prefix: &prefix, Delimiter: &delimiter})
@@ -158,7 +158,7 @@ func (c *sourceClient) list(ctx context.Context, prefix, delimiter string, fn fu
 		if folder != nil {
 			c.budget--
 			if c.budget < 0 {
-				return limited
+				return errLimited
 			}
 		}
 		if c.progress != nil {
@@ -172,7 +172,7 @@ func (c *sourceClient) list(ctx context.Context, prefix, delimiter string, fn fu
 		}
 		for _, item := range page.Contents {
 			if !strings.HasPrefix(aws.ToString(item.Key), prefix) {
-				return invalid
+				return errInvalid
 			}
 			if e := fn(item); e != nil {
 				return e
@@ -194,10 +194,10 @@ func (c *sourceClient) read(ctx context.Context, key string) ([]byte, error) {
 	defer res.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(res.Body, maxMetadata+1))
 	if err != nil {
-		return nil, transient
+		return nil, errTransient
 	}
 	if len(b) > maxMetadata {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	return b, nil
 }
@@ -233,14 +233,14 @@ type manifestSink func([]Object) error
 func (c *sourceClient) inventory(ctx context.Context, prefix string, sink manifestSink) (Candidate, []byte, error) {
 	result := Candidate{Prefix: prefix}
 	if !safePrefix(prefix) || !strings.HasPrefix(prefix, c.src.Prefix) {
-		return result, nil, invalid
+		return result, nil, errInvalid
 	}
 	config, err := c.read(ctx, prefix+"config")
 	if err != nil {
 		return result, nil, err
 	}
 	if len(config) < 64 || len(config) > 65536 {
-		return result, nil, invalid
+		return result, nil, errInvalid
 	}
 	result.Bytes = int64(len(config))
 	result.Config = digest(config)
@@ -265,7 +265,7 @@ func (c *sourceClient) inventory(ctx context.Context, prefix string, sink manife
 			id := key[strings.LastIndexByte(key, '/')+1:]
 			obj := Object{kind + "/" + id, aws.ToInt64(v.Size), aws.ToString(v.ETag)}
 			if !obj.Valid() || obj.SourceKey(prefix) != key || obj.Key <= previous || obj.ETag == "" {
-				return invalid
+				return errInvalid
 			}
 			if v.StorageClass == types.ObjectStorageClassGlacier || v.StorageClass == types.ObjectStorageClassDeepArchive {
 				return errors.New("archive")
@@ -273,18 +273,18 @@ func (c *sourceClient) inventory(ctx context.Context, prefix string, sink manife
 			previous = obj.Key
 			result.Bytes += obj.Size
 			if result.Bytes > (1<<53)-1 {
-				return limited
+				return errLimited
 			}
 			if kind == "keys" || ((kind == "index" || kind == "snapshots") && count == 0 && obj.Size <= maxMetadata) {
 				if kind == "keys" && (count >= 128 || obj.Size > 65536) {
-					return limited
+					return errLimited
 				}
 				b, e := c.read(ctx, key)
 				if e != nil {
 					return e
 				}
 				if digest(b) != id || int64(len(b)) != obj.Size || kind == "keys" && !validKey(b) {
-					return invalid
+					return errInvalid
 				}
 			}
 			if err := entries.Encode(obj); err != nil {
@@ -310,7 +310,7 @@ func (c *sourceClient) inventory(ctx context.Context, prefix string, sink manife
 			return result, nil, err
 		}
 		if kind != "locks" && count == 0 {
-			return result, nil, invalid
+			return result, nil, errInvalid
 		}
 		if kind == "snapshots" {
 			result.Snapshots = count
@@ -348,7 +348,7 @@ func (c *sourceClient) discover(ctx context.Context) (Scan, error) {
 				children = append(children, dir)
 			}
 		})
-		if err == limited {
+		if err == errLimited {
 			scan.Partial = true
 			break
 		}
@@ -357,7 +357,7 @@ func (c *sourceClient) discover(ctx context.Context) (Scan, error) {
 		}
 		if found {
 			cand, _, e := c.inventory(ctx, prefix, nil)
-			if e == transient || e == denied {
+			if e == errTransient || e == errDenied {
 				return scan, e
 			}
 			if e != nil {
@@ -380,15 +380,15 @@ func (c *sourceClient) discover(ctx context.Context) (Scan, error) {
 }
 func (c *sourceClient) sign(ctx context.Context, o Object) (string, error) {
 	if !o.Valid() {
-		return "", invalid
+		return "", errInvalid
 	}
 	req, err := s3.NewPresignClient(c.Client).PresignGetObject(ctx, &s3.GetObjectInput{Bucket: &c.src.Bucket, Key: aws.String(o.SourceKey(c.src.Prefix))}, s3.WithPresignExpires(2*time.Minute))
 	if err != nil {
-		return "", transient
+		return "", errTransient
 	}
 	u, err := url.Parse(req.URL)
 	if err != nil || u.Host != sourceHost(c.src.Provider, c.src.Region) {
-		return "", invalid
+		return "", errInvalid
 	}
 	return req.URL, nil
 }

@@ -44,6 +44,21 @@
   const supportUrl = "https://discord.immich.app";
   let quote = $state<ImportPriceDto>();
   let paused = $state(false);
+  let quoteExpired = $state(false);
+  let disconnected = $state(false);
+  let polling = false;
+  function expireQuote() {
+    quoteExpired = true;
+    paused = false;
+  }
+  $effect(() => {
+    if (!quote) return;
+    const timer = setTimeout(
+      expireQuote,
+      Math.max(0, quote.expires - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  });
   let busy = $state(false);
   let message = $state("");
   let copied = $state("");
@@ -117,6 +132,7 @@
     const v = ++version;
     const result = await listImports();
     if (v !== version) return;
+    disconnected = false;
     limitTB = result.limitTB;
     draining = result.draining;
     scans = result.scans;
@@ -147,7 +163,9 @@
     const timer = setInterval(() => {
       if (
         !busy &&
-        (draining ||
+        !polling &&
+        (disconnected ||
+          draining ||
           overLimit ||
           scans.some(
             (s) =>
@@ -156,10 +174,18 @@
                 (j) => !["ready", "cancelled", "failed"].includes(j.state),
               ),
           ))
-      )
-        void refresh().catch(() => {
-          message = $t`Connection lost. Retrying…`;
-        });
+      ) {
+        polling = true;
+        const request = refresh();
+        const pendingVersion = version;
+        void request
+          .catch(() => {
+            if (pendingVersion === version) disconnected = true;
+          })
+          .finally(() => {
+            polling = false;
+          });
+      }
     }, 5000);
     return () => clearInterval(timer);
   });
@@ -186,10 +212,15 @@
     paused = false;
     sessionStorage.setItem("import:" + active.id, selected.join(","));
     quote = await quoteImport(active.id, { selection: selected });
+    quoteExpired = quote.expires <= Date.now();
   }
   async function start() {
     if (!active || draining || overLimit || !paused || !quote?.billingReady)
       return;
+    if (quoteExpired || quote.expires <= Date.now()) {
+      expireQuote();
+      return;
+    }
     await startImport(active.id, { quoteId: quote.id, paused: true });
     sessionStorage.removeItem("import:" + active.id);
     quote = undefined;
@@ -268,6 +299,9 @@
   {#if draining}<p role="status">
       {$t`Imports are temporarily paused. You can still view or cancel unfinished transfers.`}
     </p>{/if}
+  {#if disconnected}<div role="alert">
+      {$t`Connection lost. Retrying…`}
+    </div>{/if}
   {#if message}<div role="alert">{message}</div>{/if}
   <div class="layout">
     {#if !active}
@@ -281,6 +315,9 @@
         <h2>{$t`Connect a bucket`}</h2>
         <p>
           {$t`Create a temporary key limited to listing and reading the backups you want to copy.`}
+        </p>
+        <p>
+          {$t`Pause backups, pruning and all other changes to these folders before scanning. Keep them paused until the import finishes.`}
         </p>
         <div class="pair providers">
           {#each ["b2", "aws"] as option}
@@ -530,9 +567,15 @@
             >
           </div>{/if}
         <hr />
+        {#if quoteExpired}
+          <p role="status">
+            {$t`This estimate has expired. Refresh it and confirm your backups are still paused.`}
+          </p>
+        {/if}
         <label class="confirm"
           ><input
             type="checkbox"
+            disabled={quoteExpired || busy}
             bind:checked={paused}
           />{$t`I’ve paused backups, pruning and other changes to these folders until the import finishes.`}</label
         >
@@ -544,6 +587,7 @@
               draining ||
               overLimit ||
               !paused ||
+              quoteExpired ||
               !quote.billingReady}
             onclick={() => run(start)}
             trailingIcon={mdiArrowRight}>{$t`Start import`}</Button
