@@ -46,7 +46,7 @@ describe('Storage offer edits migration', () => {
       const applied = await migrator.migrateTo(after);
       expect(applied.error).toBeUndefined();
       const claim = await db.selectFrom('storageOfferClaims').selectAll().executeTakeFirstOrThrow();
-      expect(claim).toMatchObject({ emailTemplate: 'thank_you', entitlementId: grant.id, quotaHistory: null });
+      expect(claim).toMatchObject({ emailTemplate: 'thank_you', entitlementId: grant.id });
       const revert = await migrator.migrateTo(before);
       expect(revert.error).toBeUndefined();
       const reapplied = await migrator.migrateTo(after);
@@ -64,6 +64,7 @@ describe('Storage offer edits migration', () => {
       expect(rollback.error).toMatchObject({ message: expect.stringContaining('Cannot discard storage offer edits') });
       expect(await offers.emailRecipient(claim.id, new Date())).toMatchObject({
         emailTemplate: 'thank_you',
+        id: grant.id,
         freeGigabytes: 200,
       });
     } finally {

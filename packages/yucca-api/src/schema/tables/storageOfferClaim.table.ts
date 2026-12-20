@@ -38,9 +38,6 @@ export class StorageOfferClaimTable {
   @Column({ nullable: true })
   emailTemplate!: StorageGrantTemplate | null;
 
-  @Column({ type: 'jsonb', nullable: true })
-  quotaHistory!: { periods: { until: string; freeGigabytes: number }[] } | null;
-
   @Column({ type: 'integer', default: 0 })
   emailAttempts!: Generated<number>;
 }

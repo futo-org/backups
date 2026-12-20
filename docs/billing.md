@@ -137,9 +137,10 @@ For an increase or extension with unchanged subscription terms, staff can also u
 eligible existing grants. Review shows the change and number affected. The server checks
 the offer version, claim count and upgrade count again when saving. A grant is skipped if it
 was revoked, removed or expired, has different subscription terms, would lose storage or
-time, or already has the new terms. The edit keeps the original claim and grant IDs.
-Earlier UTC days keep their original allowances even when metering arrives late. An upgrade
-does not queue another claim email. Pending emails keep their original template.
+time, or already has the new terms. The edit keeps the claim ID. For each upgrade, the
+original grant ends as its replacement starts. Both grants keep their own terms and use
+the existing daily billing rules. Earlier UTC days keep their original allowances even when metering arrives late. An upgrade does
+not queue another claim email. Pending emails keep their original template and retry key.
 
 Deploy the migration, API, worker and bot before enabling the editor. Existing confirmation
 buttons without a version refer to the first version. Older public messages may still list

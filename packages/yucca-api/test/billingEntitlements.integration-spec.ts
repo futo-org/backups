@@ -348,18 +348,36 @@ describe('Billing entitlements (e2e)', () => {
       await link();
       await bot(id, 'claim');
       await db.updateTable('billingEntitlements').set({ createdAt: longAgo }).where('userId', '=', userId).execute();
+      const original = await db.selectFrom('storageOfferClaims').selectAll().executeTakeFirstOrThrow();
       await edit(id, { freeGigabytes: 500, upgradeCount: 1 });
       await edit(id, { freeGigabytes: 1000, expectedRevision: 2, upgradeCount: 1 });
       const byUser = await app.get(BillingEntitlementRepository).getGrants([userId]);
-      const grants = byUser.get(userId)!;
+      const grants = byUser.get(userId)!.toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+      expect(grants[0].revokedAt).toEqual(grants[1].createdAt);
+      expect(grants[1].revokedAt).toEqual(grants[2].createdAt);
       expect(grants.map((g) => g.freeGigabytes)).toEqual([250, 500, 1000]);
       expect(entitlementAt(grants, at(yesterday, 12))?.freeGigabytes).toBe(250);
       expect(entitlementAt(grants, grants[1].createdAt)?.freeGigabytes).toBe(500);
       expect(entitlementAt(grants, new Date())?.freeGigabytes).toBe(1000);
       expect(await bot(id, 'claim', { expectedRevision: 3 })).toEqual({ status: 'already_granted' });
-      expect(await db.selectFrom('billingEntitlements').selectAll().execute()).toHaveLength(1);
+      const current = await db.selectFrom('storageOfferClaims').selectAll().executeTakeFirstOrThrow();
+      expect(current.id).toEqual(original.id);
+      expect(current.entitlementId).not.toEqual(original.entitlementId);
+      const grantRepo = app.get(BillingEntitlementRepository);
+      expect(await grantRepo.list()).toEqual([]);
+      expect(await grantRepo.getForUser(userId)).toEqual([
+        expect.objectContaining({ id: current.entitlementId, freeGigabytes: 1000 }),
+      ]);
       await sendDue();
       expect(email.send).toHaveBeenCalledTimes(1);
+      expect(email.send.mock.calls[0][1]).toMatchObject({ idempotencyKey: `storage-grant/${original.entitlementId}` });
+      await admin()
+        .post(`/api/billing/entitlements/${current.entitlementId}/revoke`)
+        .set('Cookie', adminCookie)
+        .expect(200);
+      const revoked = await grantRepo.getGrants([userId]);
+      expect(entitlementAt(revoked.get(userId)!, new Date())).toBeNull();
+      expect(await bot(id, 'claim', { expectedRevision: 3 })).toEqual({ status: 'already_claimed' });
     });
 
     it('protects a larger earlier grant when later claimants get an extension and more storage', async () => {
@@ -391,10 +409,10 @@ describe('Billing entitlements (e2e)', () => {
         .selectAll()
         .where('discordUserId', '=', other.discordUserId)
         .executeTakeFirstOrThrow();
+      expect(await db.selectFrom('storageOfferGrantHistory').selectAll().execute()).toEqual([]);
       expect(deleted).toMatchObject({
         userId: null,
         entitlementId: null,
-        quotaHistory: null,
         emailTemplate: null,
         emailDueAt: null,
       });
@@ -594,7 +612,7 @@ describe('Billing entitlements (e2e)', () => {
       expect(email.send).not.toHaveBeenCalled();
     });
 
-    it('queues a burst of claims without occupying the API email sender', async () => {
+    it('keeps recipients and queued emails matched through a bulk upgrade without occupying the API email sender', async () => {
       const id = await create();
       const recipients = Array.from({ length: 52 }, (_, index) => ({
         id: crypto.randomUUID(),
@@ -621,6 +639,17 @@ describe('Billing entitlements (e2e)', () => {
       );
       expect(results.every((result) => result.status === 'claimed')).toBe(true);
       expect(email.send).not.toHaveBeenCalled();
+      await edit(id, { freeGigabytes: 500, expectedClaimCount: links.length, upgradeCount: links.length });
+      const upgraded = await db
+        .selectFrom('storageOfferClaims as c')
+        .innerJoin('billingEntitlements as g', 'g.id', 'c.entitlementId')
+        .where('c.offerId', '=', id)
+        .whereRef('c.userId', '=', 'g.userId')
+        .where('g.revokedAt', 'is', null)
+        .where('g.freeGigabytes', '=', 500)
+        .select('c.id')
+        .execute();
+      expect(upgraded).toHaveLength(links.length);
       await grant(grantPath(), {
         reason: 'separate manual grant',
         freeGigabytes: 50,

@@ -106,16 +106,7 @@ export class StorageOfferRepository {
         throw new ConflictException('Eligible grants changed. Review the offer again.');
       }
       if (ids.length > 0) {
-        await sql`UPDATE "storageOfferClaims" AS c
-          SET "quotaHistory" = jsonb_build_object('periods', coalesce(c."quotaHistory"->'periods','[]'::jsonb)
-            || jsonb_build_object('until', ${now.toISOString()}::text, 'freeGigabytes', g."freeGigabytes"))
-          FROM "billingEntitlements" AS g
-          WHERE g.id = c."entitlementId" AND g.id = ANY(${ids}::uuid[])`.execute(db);
-        await db
-          .updateTable('billingEntitlements')
-          .set({ freeGigabytes: next.freeGigabytes, endsAt: next.endsAt })
-          .where('id', '=', sql<string>`ANY(${ids}::uuid[])`)
-          .execute();
+        await this.upgradeGrants(db, ids, next, id, expectedRevision, changedBy, now);
       }
       if (current.emailTemplate && current.emailTemplate !== next.emailTemplate) {
         await db
@@ -145,6 +136,43 @@ export class StorageOfferRepository {
         .executeTakeFirstOrThrow();
       return { ...offer, claimCount: Number(count) };
     });
+  }
+
+  private async upgradeGrants(
+    db: Kysely<DB>,
+    ids: string[],
+    next: StorageOfferCreateDto,
+    offerId: string,
+    version: number,
+    changedBy: string,
+    now: Date,
+  ) {
+    await sql`INSERT INTO "storageOfferGrantHistory" ("claimId", "entitlementId", "revision")
+      SELECT id, "entitlementId", ${version} FROM "storageOfferClaims"
+      WHERE "offerId" = ${offerId} AND "entitlementId" = ANY(${ids}::uuid[])`.execute(db);
+
+    const replacements = await sql`
+      WITH ended AS (
+        UPDATE "billingEntitlements"
+        SET "revokedAt" = ${now}, "revokedBy" = ${changedBy}
+        WHERE id = ANY(${ids}::uuid[]) AND "revokedAt" IS NULL
+        RETURNING "userId", "requiresSubscription", "keepMinimum"
+      ), grants AS (
+        INSERT INTO "billingEntitlements"
+          ("userId", "freeGigabytes", "requiresSubscription", "keepMinimum", "endsAt", reason, "createdAt", "createdBy")
+        SELECT "userId", ${next.freeGigabytes}, "requiresSubscription", "keepMinimum", ${next.endsAt},
+          ${`Discord offer: ${next.name}`}, ${now}, ${changedBy}
+        FROM ended
+        RETURNING id, "userId"
+      )
+      UPDATE "storageOfferClaims" AS claim SET "entitlementId" = grants.id
+      FROM grants WHERE claim."userId" = grants."userId" AND claim."offerId" = ${offerId}
+        AND claim."entitlementId" = ANY(${ids}::uuid[])
+      RETURNING claim.id
+    `.execute(db);
+    if (replacements.rows.length !== ids.length) {
+      throw new ConflictException('Eligible grants changed. Review the offer again.');
+    }
   }
 
   list() {
@@ -212,7 +240,20 @@ export class StorageOfferRepository {
       .innerJoin('users', 'users.id', 'grant.userId')
       .select(['users.id as userId', 'users.email', 'users.disabled'])
       .select((eb) => eb.fn.coalesce('claim.emailTemplate', 'offer.emailTemplate').as('emailTemplate'))
-      .select(['grant.id', 'grant.freeGigabytes', 'grant.requiresSubscription', 'grant.keepMinimum', 'grant.endsAt'])
+      .select((eb) =>
+        eb.fn
+          .coalesce(
+            eb
+              .selectFrom('storageOfferGrantHistory as previous')
+              .select('previous.entitlementId')
+              .whereRef('previous.claimId', '=', 'claim.id')
+              .orderBy('previous.revision')
+              .limit(1),
+            'grant.id',
+          )
+          .as('id'),
+      )
+      .select(['grant.freeGigabytes', 'grant.requiresSubscription', 'grant.keepMinimum', 'grant.endsAt'])
       .where('claim.id', '=', id)
       .where('grant.revokedAt', 'is', null)
       .where((eb) => eb.or([eb('grant.endsAt', 'is', null), eb('grant.endsAt', '>', now)]))

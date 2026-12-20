@@ -69,22 +69,18 @@ export class BillingEntitlementRepository {
 
   list() {
     return this.select()
-      .where((eb) =>
-        eb.not(
-          eb.exists(
-            eb
-              .selectFrom('storageOfferClaims')
-              .select('storageOfferClaims.id')
-              .whereRef('storageOfferClaims.entitlementId', '=', 'billingEntitlements.id'),
-          ),
-        ),
-      )
+      .leftJoin('storageOfferGrantHistory as previous', 'previous.entitlementId', 'billingEntitlements.id')
+      .where('previous.entitlementId', 'is', null)
+      .leftJoin('storageOfferClaims as claim', 'claim.entitlementId', 'billingEntitlements.id')
+      .where('claim.entitlementId', 'is', null)
       .orderBy('billingEntitlements.createdAt', 'desc')
       .execute();
   }
 
   getForUser(userId: string) {
     return this.forUsers([userId])
+      .leftJoin('storageOfferGrantHistory as previous', 'previous.entitlementId', 'billingEntitlements.id')
+      .where('previous.entitlementId', 'is', null)
       .selectAll('billingEntitlements')
       .select((eb) =>
         eb
@@ -107,9 +103,7 @@ export class BillingEntitlementRepository {
     }
 
     const rows = await this.forUsers([...new Set(userIds)])
-      .leftJoin('storageOfferClaims', 'storageOfferClaims.entitlementId', 'billingEntitlements.id')
       .select([
-        'storageOfferClaims.quotaHistory',
         'users.id as userId',
         'billingEntitlements.freeGigabytes',
         'billingEntitlements.requiresSubscription',
@@ -120,14 +114,8 @@ export class BillingEntitlementRepository {
       ])
       .execute();
 
-    for (const { userId, quotaHistory, ...grant } of rows) {
-      let createdAt = grant.createdAt;
-      for (const period of quotaHistory?.periods ?? []) {
-        const endsAt = new Date(period.until);
-        grants.get(userId)?.push({ ...grant, createdAt, endsAt, freeGigabytes: period.freeGigabytes });
-        createdAt = endsAt;
-      }
-      grants.get(userId)?.push({ ...grant, createdAt });
+    for (const { userId, ...grant } of rows) {
+      grants.get(userId)?.push(grant);
     }
 
     return grants;

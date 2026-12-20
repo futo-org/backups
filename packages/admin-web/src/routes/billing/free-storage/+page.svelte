@@ -53,7 +53,7 @@
   );
   const grants = $derived(
     (active === 'domains' ? domains : direct).filter((g) =>
-      [g.domain, g.reason].some((text) => text?.toLowerCase().includes(needle)),
+      [g.domain, g.reason, g.email, g.userId].some((text) => text?.toLowerCase().includes(needle)),
     ),
   );
   const showOffers = $derived(active === 'offers');
@@ -141,7 +141,7 @@
       type="search"
       aria-label={'Search ' + label + 's'}
       class="min-w-0 flex-1 bg-transparent outline-none"
-      placeholder={active === 'direct' ? 'Search reasons' : 'Search ' + label + 's'}
+      placeholder={active === 'direct' ? 'Search accounts or reasons' : 'Search ' + label + 's'}
       bind:value={search}
     />
   </label>
@@ -222,7 +222,7 @@
 {:else}
   <StorageTable
     headings={[
-      active === 'domains' ? 'Email domain' : 'Grant reason',
+      active === 'domains' ? 'Email domain' : 'Recipient',
       'Allowance',
       'Subscription',
       'Expires',
@@ -233,9 +233,15 @@
     {#each grants as grant (grant.id)}
       {@const current = entitlementStatus(grant)}
       <tr>
-        <td
-          ><strong>{grant.domain ? '@' + grant.domain : grant.reason}</strong>
-          {#if grant.domain}<div class="text-xs opacity-75">{grant.reason}</div>{/if}
+        <td>
+          {#if grant.domain}
+            <strong>@{grant.domain}</strong>
+          {:else if grant.userId}
+            <a class="font-semibold text-primary hover:underline" href="/users/{grant.userId}"
+              >{grant.email ?? grant.userId}</a
+            >
+          {/if}
+          <div class="text-xs opacity-75">{grant.reason}</div>
           <div class="mt-1 text-xs opacity-70" title={'Created by ' + grant.createdBy}>
             {formatDateTime(grant.createdAt)}
           </div>
@@ -250,9 +256,6 @@
         >
         <td
           ><div class="flex flex-wrap gap-3">
-            {#if grant.userId}<a class="font-medium text-primary hover:underline" href="/users/{grant.userId}"
-                >View account</a
-              >{/if}
             {#if !grant.revokedAt}<button
                 onclick={() => revoke(grant)}
                 class="cursor-pointer text-red-700 hover:underline dark:text-red-300">Revoke</button
