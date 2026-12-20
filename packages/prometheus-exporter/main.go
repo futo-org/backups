@@ -40,22 +40,25 @@ func main() {
 		log.Fatal().Err(err).Str("addr", addr).Msg("failed to bind listener")
 	}
 
-	startupCtx, cancelStartup := context.WithTimeout(context.Background(), 30*time.Second)
+	startupCtx, cancelStartup := context.WithTimeout(context.Background(), cfg.StartupTimeout)
 	db, err := store.New(startupCtx, cfg.PostgresURL, cfg.MaxDBConns)
 	if err != nil {
 		log.Fatal().Err(err).Msg("failed to set up Postgres")
 	}
 	defer db.Close()
-	statuses, err := db.BackupStatuses(startupCtx)
+	statuses, err := retryUntilDone(startupCtx, 2*time.Second, db.BackupStatuses, func(err error) {
+		log.Warn().Err(err).Msg("waiting for yucca-api to migrate the schema")
+	})
 	cancelStartup()
 	if err != nil {
 		log.Fatal().Err(err).Msg("failed to read backup statuses from Postgres")
 	}
 
 	srv := &handlers.Server{
-		Auth:     auth.NewAuthenticator(db, cfg.TokenCacheTTL),
-		Data:     db,
-		Statuses: statuses,
+		Auth:          auth.NewAuthenticator(db, cfg.TokenCacheTTL),
+		Data:          db,
+		Statuses:      statuses,
+		ScrapeTimeout: cfg.ScrapeTimeout,
 	}
 
 	httpSrv := &http.Server{
@@ -63,7 +66,7 @@ func main() {
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      cfg.ScrapeTimeout + 20*time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
 
@@ -96,4 +99,19 @@ func drain(srv *handlers.Server, httpSrv *http.Server, delay, timeout time.Durat
 
 	log.Info().Dur("timeout", timeout).Msg("closing listener, waiting for in-flight requests")
 	return httpSrv.Shutdown(ctx)
+}
+
+func retryUntilDone[T any](ctx context.Context, interval time.Duration, attempt func(context.Context) (T, error), onRetry func(error)) (T, error) {
+	for {
+		result, err := attempt(ctx)
+		if err == nil {
+			return result, nil
+		}
+		select {
+		case <-ctx.Done():
+			return result, fmt.Errorf("%w (last error: %w)", ctx.Err(), err)
+		case <-time.After(interval):
+			onRetry(err)
+		}
+	}
 }

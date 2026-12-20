@@ -16,6 +16,8 @@ type Config struct {
 	MaxDBConns  int32
 
 	TokenCacheTTL   time.Duration
+	ScrapeTimeout   time.Duration
+	StartupTimeout  time.Duration
 	DrainDelay      time.Duration
 	ShutdownTimeout time.Duration
 
@@ -66,6 +68,8 @@ func LoadConfig() Config {
 		PostgresURL:     postgresURL,
 		MaxDBConns:      int32(envIntMin("POSTGRES_MAX_CONNECTIONS", 4, 1)),
 		TokenCacheTTL:   envDurationMS("API_TOKEN_CACHE_TTL_MS", 30*time.Second),
+		ScrapeTimeout:   envDurationMS("SCRAPE_TIMEOUT_MS", 10*time.Second),
+		StartupTimeout:  envDurationMS("STARTUP_TIMEOUT_MS", 2*time.Minute),
 		DrainDelay:      envDurationMS("DRAIN_DELAY_MS", 15*time.Second),
 		ShutdownTimeout: envDurationMS("SHUTDOWN_TIMEOUT_MS", 30*time.Second),
 		LogLevel:        logLevel,

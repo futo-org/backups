@@ -111,7 +111,7 @@ func newIntegrationServer(t *testing.T) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Server{Auth: auth.NewAuthenticator(db, time.Minute), Data: db, Statuses: statuses}
+	return &Server{Auth: auth.NewAuthenticator(db, time.Minute), Data: db, Statuses: statuses, ScrapeTimeout: 10 * time.Second}
 }
 
 func get(t *testing.T, s *Server, secret string) *httptest.ResponseRecorder {

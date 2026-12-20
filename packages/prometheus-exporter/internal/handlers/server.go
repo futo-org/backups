@@ -35,9 +35,10 @@ type Data interface {
 }
 
 type Server struct {
-	Auth     Authenticator
-	Data     Data
-	Statuses []string
+	Auth          Authenticator
+	Data          Data
+	Statuses      []string
+	ScrapeTimeout time.Duration
 
 	draining atomic.Bool
 }
@@ -88,7 +89,8 @@ func (s *Server) withReadiness(next http.Handler) http.Handler {
 }
 
 func (s *Server) scrape(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
+	ctx, cancel := context.WithTimeout(r.Context(), s.ScrapeTimeout)
+	defer cancel()
 	userID, err := s.Auth.Authenticate(ctx, auth.BearerToken(r.Header.Get("Authorization")), auth.ClientIP(r))
 	if err != nil {
 		writeAuthError(w, r, err)
@@ -130,5 +132,9 @@ func writeAuthError(w http.ResponseWriter, r *http.Request, err error) {
 
 func writeServerError(w http.ResponseWriter, r *http.Request, err error) {
 	hlog.FromRequest(r).Error().Err(err).Msg("scrape failed")
+	if errors.Is(err, context.DeadlineExceeded) {
+		httputil.WriteError(w, r, http.StatusServiceUnavailable, "Scrape timed out")
+		return
+	}
 	httputil.WriteError(w, r, http.StatusInternalServerError, "Internal server error")
 }

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"prometheus-exporter/internal/auth"
 	"prometheus-exporter/internal/store"
@@ -31,10 +32,17 @@ func (fakeAuth) Authenticate(_ context.Context, secret string, _ *string) (strin
 	}
 }
 
-type fakeData struct{ userID string }
+type fakeData struct {
+	userID string
+	stall  bool
+}
 
-func (f *fakeData) Repositories(_ context.Context, userID string) ([]store.Repository, error) {
+func (f *fakeData) Repositories(ctx context.Context, userID string) ([]store.Repository, error) {
 	f.userID = userID
+	if f.stall {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	return []store.Repository{{ID: "r1", Name: "Photos", ConnectionID: "c1"}}, nil
 }
 
@@ -44,7 +52,7 @@ func (f *fakeData) Connections(context.Context, string) ([]store.Connection, err
 
 func newServer() (*Server, *fakeData) {
 	data := &fakeData{}
-	return &Server{Auth: fakeAuth{}, Data: data, Statuses: []string{"complete"}}, data
+	return &Server{Auth: fakeAuth{}, Data: data, Statuses: []string{"complete"}, ScrapeTimeout: time.Second}, data
 }
 
 func scrape(t *testing.T, s *Server, header http.Header) *httptest.ResponseRecorder {
@@ -115,6 +123,24 @@ func TestScrapeRejections(t *testing.T) {
 		if data.userID != "" {
 			t.Errorf("%q: queried data for %q", c.header, data.userID)
 		}
+	}
+}
+
+func TestScrapeGivesUpOnAStalledDatabase(t *testing.T) {
+	s, data := newServer()
+	data.stall = true
+	s.ScrapeTimeout = 20 * time.Millisecond
+
+	done := make(chan *httptest.ResponseRecorder)
+	go func() { done <- scrape(t, s, http.Header{"Authorization": {"Bearer fbt_good"}}) }()
+
+	select {
+	case w := <-done:
+		if w.Code != http.StatusServiceUnavailable {
+			t.Errorf("status %d, want %d", w.Code, http.StatusServiceUnavailable)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the scrape outlived its deadline")
 	}
 }
 

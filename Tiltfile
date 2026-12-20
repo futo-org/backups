@@ -648,7 +648,7 @@ kubectl port-forward -n rook-ceph svc/rook-ceph-rgw-yucca 9000:80 &
 kubectl port-forward -n yucca svc/victoria-metrics 8428:8428 &
 kubectl port-forward -n yucca svc/victoria-logs 9428:9428 &
 wait''',
-    resource_deps=['yucca-api', 'yucca-web', 'yucca-admin-web', 'yucca-michael', 'yucca-mock-oidc', 'yucca-meta'],
+    resource_deps=['yucca-api', 'yucca-web', 'yucca-admin-web', 'yucca-michael', 'yucca-mock-oidc', 'yucca-meta', 'prometheus-exporter'],
     labels=['app'],
     links=[
         link('http://localhost:5173', 'web'),
