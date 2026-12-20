@@ -1,5 +1,6 @@
 import { ConnectionTypes, singleLineText } from '@common/server';
 import { createZodDto } from 'nestjs-zod';
+import { ApiTokenScopeSchema } from 'src/dto/api/apiToken.dto.js';
 import { DeviceFlowEventType, DeviceFlowFailureReason, DeviceFlowPollStatus } from 'src/enum.js';
 import { z } from 'zod';
 
@@ -10,7 +11,12 @@ const AuthSchema = z
     id: z.string(),
     name: z.string(),
     email: z.string(),
-    sessionId: z.string(),
+    sessionId: z.string().nullable().describe('Null when authenticated with an API token'),
+    apiTokenId: z.string().nullable().describe('Null when authenticated with a session'),
+    scopes: z
+      .array(ApiTokenScopeSchema)
+      .nullable()
+      .describe('What the API token may do; null for a session, which may do anything'),
     connectionId: z.string().nullable(),
     features: z.record(z.string(), z.boolean()),
   })

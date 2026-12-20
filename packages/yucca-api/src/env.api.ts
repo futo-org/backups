@@ -8,6 +8,12 @@ const schema = z
 
     JWT_EXPIRES_IN: duration('1d'),
 
+    // How long a replica trusts a cached token lookup; a token revoked on another replica works until then.
+    API_TOKEN_CACHE_TTL: z.coerce
+      .number()
+      .default(30)
+      .transform((seconds) => Duration.fromObject({ seconds })),
+
     INTERNAL_SECRET: z.string().default(''),
     SUPPORT_LOGS_URL: z.url().or(z.literal('')).default(''),
 

@@ -13,8 +13,9 @@ import {
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
 import { AuthDto } from 'src/dto/api/auth.dto.js';
-import { MetadataKey } from 'src/enum.js';
+import { ApiTokenScope, MetadataKey } from 'src/enum.js';
 import { AuthService } from 'src/services/api/auth.service.js';
+import { hasScope } from 'src/utils/apiToken.js';
 import { requestIp } from 'src/utils/request.js';
 
 interface AuthRouteOptions {
@@ -27,6 +28,11 @@ export const AuthRoute = (options: AuthRouteOptions = {}): MethodDecorator => {
 
 export const RequireFeature = (flag: FeatureFlagKey): MethodDecorator => {
   return applyDecorators(SetMetadata(MetadataKey.Feature, flag));
+};
+
+// Routes without a scope stay session-only, so an API token can never reach them.
+export const RequireScope = (scope: ApiTokenScope): MethodDecorator => {
+  return applyDecorators(SetMetadata(MetadataKey.Scope, scope));
 };
 
 export interface AuthRequest extends Request {
@@ -59,6 +65,17 @@ export class AuthGuard implements CanActivate {
         return true;
       }
       throw error;
+    }
+
+    const { scopes } = request.auth;
+    if (scopes) {
+      const scope = this.reflector.getAllAndOverride<ApiTokenScope | undefined>(MetadataKey.Scope, targets);
+      if (!scope) {
+        throw new ForbiddenException('API tokens cannot access this endpoint; sign in instead');
+      }
+      if (!hasScope(scopes, scope)) {
+        throw new ForbiddenException(`API token is missing the '${scope}' scope`);
+      }
     }
 
     const feature = this.reflector.getAllAndOverride<FeatureFlagKey | undefined>(MetadataKey.Feature, targets);

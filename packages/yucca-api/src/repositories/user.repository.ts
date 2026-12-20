@@ -1,6 +1,6 @@
 import { TestingGroupScope } from '@common/server';
 import { Injectable } from '@nestjs/common';
-import { Insertable, Kysely, Selectable, sql, Updateable } from 'kysely';
+import { ExpressionBuilder, Insertable, Kysely, Selectable, sql, Updateable } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import { InjectKysely } from 'nestjs-kysely';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
@@ -29,6 +29,27 @@ export type RegistrationRepositories = {
   discord: DiscordRepository;
   billingAccount: BillingAccountRepository;
 };
+
+export const featureOverrides = (eb: ExpressionBuilder<DB, 'users'>) =>
+  jsonArrayFrom(
+    eb
+      .selectFrom('userFeatureFlagOverride')
+      .select(['flag', 'value'])
+      .whereRef('userFeatureFlagOverride.userId', '=', 'users.id'),
+  )
+    .$castTo<{ flag: string; value: boolean }[]>()
+    .as('featureOverrides');
+
+export const testingGroupScopes = (eb: ExpressionBuilder<DB, 'users'>) =>
+  jsonArrayFrom(
+    eb
+      .selectFrom('testingGroupMembers')
+      .innerJoin('testingGroups', 'testingGroups.id', 'testingGroupMembers.testingGroupId')
+      .select(['testingGroups.stage', 'testingGroups.flags'])
+      .whereRef('testingGroupMembers.userId', '=', 'users.id'),
+  )
+    .$castTo<TestingGroupScope[]>()
+    .as('testingGroups');
 
 type RegistrationUser = Pick<Selectable<UserTable>, 'id' | 'disabled'> & { joinedFamily?: boolean };
 
@@ -161,23 +182,8 @@ export class UserRepository {
         'sessions.lastSeenAt as sessionLastSeenAt',
         'sessions.lastSeenIp as sessionLastSeenIp',
         'connections.lastSeenAt as connectionLastSeenAt',
-        jsonArrayFrom(
-          eb
-            .selectFrom('userFeatureFlagOverride')
-            .select(['flag', 'value'])
-            .whereRef('userFeatureFlagOverride.userId', '=', 'users.id'),
-        )
-          .$castTo<{ flag: string; value: boolean }[]>()
-          .as('featureOverrides'),
-        jsonArrayFrom(
-          eb
-            .selectFrom('testingGroupMembers')
-            .innerJoin('testingGroups', 'testingGroups.id', 'testingGroupMembers.testingGroupId')
-            .select(['testingGroups.stage', 'testingGroups.flags'])
-            .whereRef('testingGroupMembers.userId', '=', 'users.id'),
-        )
-          .$castTo<TestingGroupScope[]>()
-          .as('testingGroups'),
+        featureOverrides(eb),
+        testingGroupScopes(eb),
       ])
       .executeTakeFirst();
   }

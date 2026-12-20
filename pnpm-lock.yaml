@@ -252,6 +252,9 @@ catalogs:
     lodash.debounce:
       specifier: ^4.0.8
       version: 4.0.8
+    lru-cache:
+      specifier: ^11.2.4
+      version: 11.2.4
     luxon:
       specifier: ^3.7.2
       version: 3.7.2
@@ -992,6 +995,9 @@ importers:
       kysely-postgres-js:
         specifier: 'catalog:'
         version: 3.0.0(kysely@0.29.5)(postgres@3.4.8)
+      lru-cache:
+        specifier: 'catalog:'
+        version: 11.2.4
       luxon:
         specifier: 'catalog:'
         version: 3.7.2

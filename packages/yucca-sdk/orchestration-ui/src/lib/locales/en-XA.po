@@ -325,6 +325,10 @@ msgstr ""
 msgid "1 week"
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "1 year"
+msgstr ""
+
 #: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
 msgid "12 hours"
 msgstr ""
@@ -341,8 +345,20 @@ msgstr ""
 msgid "3 days"
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "30 days"
+msgstr ""
+
 #: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
 msgid "6 hours"
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "7 days"
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "90 days"
 msgstr ""
 
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
@@ -403,9 +419,17 @@ msgstr ""
 msgid "About your backups"
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "Access"
+msgstr ""
+
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 #~ msgid "Access to the service will end when the beta concludes and will be available again at launch."
 #~ msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
+msgid "Account"
+msgstr ""
 
 #: ../../web/src/routes/dashboard/sessions/+page.svelte
 #: src/lib/components/backends/BackendItem.svelte
@@ -522,12 +546,21 @@ msgstr ""
 msgid "Anything using this key will stop working immediately."
 msgstr ""
 
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+msgid "Anything using this token stops working right away. This cannot be undone."
+msgstr ""
+
 #: src/lib/components/settings/SettingsApiKeys.svelte
 msgid "API keys"
 msgstr ""
 
 #: src/lib/components/settings/SettingsApiKeys.svelte
 msgid "API keys are only needed when this app requires sign-in, and it currently does not."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+msgid "API tokens"
 msgstr ""
 
 #: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
@@ -541,6 +574,10 @@ msgstr ""
 
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 msgid "Approve the connection from Immich and save your recovery key. FUTO cannot recover a lost key."
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "At the end of that day, in UTC."
 msgstr ""
 
 #: src/lib/components/billing/BillingEndsAlert.svelte
@@ -754,6 +791,10 @@ msgstr ""
 msgid "Backup queued"
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
+msgid "Backup reports"
+msgstr ""
+
 #: src/lib/components/integrations/immich/ImmichBackupsSidebarItem.svelte
 msgid "Backup service is offline"
 msgstr ""
@@ -778,6 +819,7 @@ msgstr ""
 msgid "Backup your photos, videos, albums, metadata, database, configuration, and external libraries together."
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
 #: ../../web/src/routes/dashboard/backups/+page.svelte
 #: src/lib/components/integrations/immich/ImmichBackupsAdminNavButton.svelte
 msgid "Backups"
@@ -858,6 +900,7 @@ msgstr ""
 msgid "Billed monthly, per MB"
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 #: ../../web/src/routes/dashboard/billing/usage/+page.svelte
@@ -1177,6 +1220,7 @@ msgstr ""
 #~ msgid "Connection state for your backup storage."
 #~ msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 #: ../../web/src/routes/dashboard/connections/+page.svelte
 msgid "Connections"
@@ -1206,6 +1250,7 @@ msgstr ""
 msgid "Continue to payment"
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/ApiTokenSecretModal.svelte
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #: src/lib/utils/clipboard.ts
 msgid "Copied to clipboard"
@@ -1217,6 +1262,10 @@ msgstr ""
 
 #: src/lib/components/settings/apiKeys/ApiKeySecretModal.svelte
 msgid "Copy API key"
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/ApiTokenSecretModal.svelte
+msgid "Copy API token"
 msgstr ""
 
 #: src/lib/components/util/DeviceFlowCode.svelte
@@ -1260,6 +1309,10 @@ msgstr ""
 msgid "Couldn't load your backups"
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "Create"
+msgstr ""
+
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 #~ msgid "Create A New Backup"
 #~ msgstr ""
@@ -1295,6 +1348,11 @@ msgstr ""
 #: src/lib/components/settings/apiKeys/CreateApiKeyModal.svelte
 #: src/lib/components/settings/SettingsApiKeys.svelte
 msgid "Create API key"
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+msgid "Create API token"
 msgstr ""
 
 #: src/lib/components/backups/BackupsList.svelte
@@ -1352,6 +1410,10 @@ msgstr ""
 
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "Custom"
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "Custom date"
 msgstr ""
 
 #: src/lib/components/schedules/ScheduleEditor.svelte
@@ -1496,6 +1558,7 @@ msgstr ""
 msgid "Docs"
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/ApiTokenSecretModal.svelte
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #: ../../web/src/lib/components/onboarding/GetStartedChecklist.svelte
 #: src/lib/components/resticEndpoints/dialogs/ResticEndpointSecretModal.svelte
@@ -1669,8 +1732,21 @@ msgstr ""
 #~ msgid "Existing Local Storage"
 #~ msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "Expiration"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+msgid "Expired {0}"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
 #: ../../web/src/routes/dashboard/family/+page.svelte
 msgid "Expires {0}"
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "Expires on"
 msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
@@ -2122,6 +2198,10 @@ msgstr ""
 msgid "Go up"
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "Grant only what the tool needs. API tokens can never manage sessions, API tokens or payments."
+msgstr ""
+
 #: ../../web/src/lib/components/landing/PublicFooter.svelte
 msgid "Hall of Fame"
 msgstr ""
@@ -2475,6 +2555,10 @@ msgstr ""
 msgid "Less than a minute remaining"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+msgid "Let scripts and other tools use the FUTO Backups API on your behalf. Each token can do only what you allow, until it expires or you revoke it."
+msgstr ""
+
 #: src/lib/components/settings/SettingsApiKeys.svelte
 msgid "Let scripts and other tools use this app's API, for example to create restic endpoints."
 msgstr ""
@@ -2711,6 +2795,10 @@ msgstr ""
 msgid "Monday"
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "monitoring script"
+msgstr ""
+
 #: src/lib/components/schedules/ScheduleEditor.svelte
 msgid "Monthly"
 msgstr ""
@@ -2727,6 +2815,7 @@ msgstr ""
 msgid "Move {name} up"
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
 #: ../../web/src/lib/components/connections/RenameConnectionModal.svelte
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
 #: src/lib/components/resticEndpoints/dialogs/CreateResticEndpointModal.svelte
@@ -2757,6 +2846,10 @@ msgstr ""
 msgid "Never backed up"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+msgid "Never expires"
+msgstr ""
+
 #: src/lib/components/dashboard/DashboardBackupHealth.svelte
 #: src/lib/components/schedules/ScheduleItem.svelte
 msgid "Never run"
@@ -2766,6 +2859,7 @@ msgstr ""
 #~ msgid "Never Run"
 #~ msgstr ""
 
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
 #: src/lib/components/settings/apiKeys/ApiKeyItem.svelte
 msgid "Never used"
 msgstr ""
@@ -2805,8 +2899,16 @@ msgstr ""
 msgid "Next scheduled backup: tomorrow at {0}"
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "No access"
+msgstr ""
+
 #: src/lib/components/settings/SettingsApiKeys.svelte
 msgid "No API keys yet."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+msgid "No API tokens yet."
 msgstr ""
 
 #: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
@@ -2845,6 +2947,10 @@ msgstr ""
 
 #: src/lib/components/backups/BackupStatus.svelte
 msgid "No changes were made to your existing backups."
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "No expiration"
 msgstr ""
 
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
@@ -2966,6 +3072,10 @@ msgstr ""
 
 #: ../../web/src/lib/components/notifications/BackupNotificationPreferencesForm.svelte
 msgid "Nothing new was saved."
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
+msgid "Notification settings"
 msgstr ""
 
 #: ../../web/src/routes/dashboard/notifications/+page.svelte
@@ -3281,6 +3391,34 @@ msgstr ""
 msgid "Ran"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+msgid "read"
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "Read"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+msgid "read and write"
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "Read and write"
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
+msgid "Read lists backups and their history. Write also creates and changes them, and hands out storage access to them."
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
+msgid "Read lists connections. Write also adds, renames and removes them."
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
+msgid "Read shows which backup emails you get. Write also changes them."
+msgstr ""
+
 #: ../../web/src/lib/components/onboarding/AboutYourBackups.svelte
 msgid "Read the docs or ask for help in the FUTO Backups channels on the Immich Discord."
 msgstr ""
@@ -3393,6 +3531,10 @@ msgstr ""
 
 #: src/lib/components/onboarding/steps/OnboardingStepBetaDisclaimer.svelte
 msgid "Report issues"
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
+msgid "Report when backups start and finish, their size and their logs."
 msgstr ""
 
 #: src/lib/components/schedules/RepositoryPicker.svelte
@@ -3589,10 +3731,16 @@ msgstr ""
 msgid "Return you here to finish setup"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
 #: ../../web/src/routes/dashboard/family/+page.svelte
 #: src/lib/services/apiKey.service.ts
 #: src/lib/services/apiKey.service.ts
 msgid "Revoke"
+msgstr ""
+
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+msgid "Revoke \"{name}\"?"
 msgstr ""
 
 #: src/lib/services/apiKey.service.ts
@@ -3610,6 +3758,10 @@ msgstr ""
 
 #: src/lib/services/apiKey.service.ts
 msgid "Revoked API key \"{name}\""
+msgstr ""
+
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+msgid "Revoked API token \"{name}\""
 msgstr ""
 
 #: src/lib/services/snapshot.service.ts
@@ -3827,8 +3979,16 @@ msgstr ""
 msgid "Send invite"
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/ApiTokenSecretModal.svelte
+msgid "Send it as a bearer token in the Authorization header."
+msgstr ""
+
 #: src/lib/components/settings/apiKeys/ApiKeySecretModal.svelte
 msgid "Send it as a bearer token. For example, to create a restic endpoint:"
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/ApiTokenSecretModal.svelte
+msgid "Send it as a bearer token. For example:"
 msgstr ""
 
 #: src/lib/components/settings/SettingsSupportMode.svelte
@@ -4460,6 +4620,14 @@ msgstr ""
 msgid "This testing group invite is invalid, expired or used up. Ask for a new one."
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/ApiTokenSecretModal.svelte
+msgid "This token is shown only once. Copy it now; if it is lost, revoke it and create another."
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "This token works until you revoke it. Prefer an expiration date for anything that does not run for good."
+msgstr ""
+
 #: ../../web/src/routes/unsubscribe/+page.svelte
 msgid "This unsubscribe link is invalid. Use the link from a recent FUTO Backups email."
 msgstr ""
@@ -4506,6 +4674,10 @@ msgstr ""
 msgid "Toggle navigation"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+msgid "Tokens"
+msgstr ""
+
 #: ../../web/src/routes/dashboard/billing/+page.svelte
 msgid "Total"
 msgstr ""
@@ -4545,6 +4717,14 @@ msgstr ""
 msgid "Unable to copy to clipboard. Select the text and copy it manually."
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/ApiTokenSecretModal.svelte
+msgid "Unable to copy to clipboard. Select the token and copy it manually."
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "Unable to create the API token."
+msgstr ""
+
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 #: ../../web/src/lib/components/connections/DeleteConnectionModal.svelte
 msgid "Unable to delete this connection."
@@ -4572,6 +4752,10 @@ msgstr ""
 
 #: ../../web/src/lib/components/connections/RenameConnectionModal.svelte
 msgid "Unable to rename this connection."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+msgid "Unable to revoke this API token."
 msgstr ""
 
 #: ../../web/src/routes/dashboard/family/+page.svelte
@@ -4708,6 +4892,7 @@ msgstr ""
 msgid "Use this folder"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
 #: src/lib/components/settings/apiKeys/ApiKeyItem.svelte
 msgid "Used"
 msgstr ""
@@ -4843,6 +5028,10 @@ msgstr ""
 #~ msgid "What will use this key, such as a provisioning script. The key can do anything you can do in this app, except manage API keys."
 #~ msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "What will use this token, such as a monitoring script."
+msgstr ""
+
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 #: src/lib/components/integrations/immich/settings/ImmichSettingsBackupContents.svelte
 msgid "When restoring, you will see broken previews. Use the admin panel to regenerate them."
@@ -4899,6 +5088,14 @@ msgstr ""
 
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "Without a subscription, the allowance is {0} GB."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/api-tokens/+page.svelte
+msgid "write"
+msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/CreateApiTokenModal.svelte
+msgid "Write"
 msgstr ""
 
 #: src/lib/components/backups/dialogs/RepositoryFormModal.svelte
@@ -5215,6 +5412,10 @@ msgstr ""
 msgid "Your media uploaded directly to Immich."
 msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
+msgid "Your name, email address and enabled features."
+msgstr ""
+
 #: src/lib/components/settings/apiKeys/ApiKeySecretModal.svelte
 msgid "Your new API key"
 msgstr ""
@@ -5223,9 +5424,17 @@ msgstr ""
 #~ msgid "Your New API Key"
 #~ msgstr ""
 
+#: ../../web/src/lib/components/api-tokens/ApiTokenSecretModal.svelte
+msgid "Your new API token"
+msgstr ""
+
 #: src/lib/components/onboarding/steps/OnboardingStepTelemetry.svelte
 #~ msgid "Your photos, files, and recovery key are never collected and never leave your device unencrypted."
 #~ msgstr ""
+
+#: ../../web/src/lib/components/api-tokens/api-token-scopes.ts
+msgid "Your plan and storage usage."
+msgstr ""
 
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "Your plan includes an extra {0} GB at the base price."

@@ -30,6 +30,19 @@ export enum JwtAudience {
 export enum MetadataKey {
   Auth = 'AUTH',
   Feature = 'FEATURE',
+  Scope = 'SCOPE',
+}
+
+export enum ApiTokenScope {
+  AccountRead = 'account:read',
+  RepositoriesRead = 'repositories:read',
+  RepositoriesWrite = 'repositories:write',
+  MetricsWrite = 'metrics:write',
+  ConnectionsRead = 'connections:read',
+  ConnectionsWrite = 'connections:write',
+  NotificationsRead = 'notifications:read',
+  NotificationsWrite = 'notifications:write',
+  BillingRead = 'billing:read',
 }
 
 export enum DeviceFlowEventType {

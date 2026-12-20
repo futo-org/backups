@@ -1992,6 +1992,79 @@
           "Session"
         ]
       }
+    },
+    "/api/api-tokens": {
+      "get": {
+        "operationId": "listApiTokens",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokenListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ApiToken"
+        ]
+      },
+      "post": {
+        "operationId": "createApiToken",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiTokenCreateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokenCreateResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ApiToken"
+        ]
+      }
+    },
+    "/api/api-tokens/{id}": {
+      "delete": {
+        "operationId": "revokeApiToken",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "ApiToken"
+        ]
+      }
     }
   },
   "info": {
@@ -2008,6 +2081,20 @@
   ],
   "components": {
     "schemas": {
+      "ApiTokenScope": {
+        "type": "string",
+        "enum": [
+          "account:read",
+          "repositories:read",
+          "repositories:write",
+          "metrics:write",
+          "connections:read",
+          "connections:write",
+          "notifications:read",
+          "notifications:write",
+          "billing:read"
+        ]
+      },
       "AuthDto": {
         "type": "object",
         "properties": {
@@ -2021,7 +2108,22 @@
             "type": "string"
           },
           "sessionId": {
-            "type": "string"
+            "type": "string",
+            "description": "Null when authenticated with an API token",
+            "nullable": true
+          },
+          "apiTokenId": {
+            "type": "string",
+            "description": "Null when authenticated with a session",
+            "nullable": true
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTokenScope"
+            },
+            "description": "What the API token may do; null for a session, which may do anything",
+            "nullable": true
           },
           "connectionId": {
             "type": "string",
@@ -2039,6 +2141,8 @@
           "name",
           "email",
           "sessionId",
+          "apiTokenId",
+          "scopes",
           "connectionId",
           "features"
         ]
@@ -4421,6 +4525,123 @@
         },
         "required": [
           "revoked"
+        ]
+      },
+      "ApiTokenDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "The first characters of the token, to tell tokens apart"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTokenScope"
+            },
+            "description": "A write scope also grants the matching read scope"
+          },
+          "createdAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "expiresAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "description": "Null when the token never expires",
+            "nullable": true
+          },
+          "lastUsedAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "nullable": true
+          },
+          "lastUsedIp": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "scopes",
+          "createdAt",
+          "expiresAt",
+          "lastUsedAt",
+          "lastUsedIp"
+        ]
+      },
+      "ApiTokenListResponseDto": {
+        "type": "object",
+        "properties": {
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTokenDto"
+            }
+          }
+        },
+        "required": [
+          "tokens"
+        ]
+      },
+      "ApiTokenCreateRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scopes": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTokenScope"
+            }
+          },
+          "expiresAt": {
+            "example": "2024-01-01T00:00:00.000Z",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "description": "Null for a token that never expires",
+            "nullable": true
+          }
+        },
+        "required": [
+          "name",
+          "scopes",
+          "expiresAt"
+        ]
+      },
+      "ApiTokenCreateResponseDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "$ref": "#/components/schemas/ApiTokenDto"
+          },
+          "secret": {
+            "type": "string",
+            "description": "Shown once; send it as \"Authorization: Bearer <secret>\""
+          }
+        },
+        "required": [
+          "token",
+          "secret"
         ]
       },
       "AnnouncementApp": {

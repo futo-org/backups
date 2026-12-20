@@ -6,7 +6,8 @@ import {
   BackupNotificationPreferencesUpdateDto,
   BackupNotificationSettingsDto,
 } from 'src/dto/api/backupNotification.dto.js';
-import { Auth, AuthRoute } from 'src/middleware/auth.guard.js';
+import { ApiTokenScope } from 'src/enum.js';
+import { Auth, AuthRoute, RequireScope } from 'src/middleware/auth.guard.js';
 import { BackupNotificationService } from 'src/services/api/backupNotification.service.js';
 
 @Controller('/notifications/backups')
@@ -15,6 +16,7 @@ export class BackupNotificationController {
 
   @Get()
   @AuthRoute()
+  @RequireScope(ApiTokenScope.NotificationsRead)
   @ApiOkResponse({ type: BackupNotificationSettingsDto })
   @ZodSerializerDto(BackupNotificationSettingsDto)
   getBackupNotifications(@Auth() auth: AuthDto): Promise<BackupNotificationSettingsDto> {
@@ -23,6 +25,7 @@ export class BackupNotificationController {
 
   @Put('/defaults')
   @AuthRoute()
+  @RequireScope(ApiTokenScope.NotificationsWrite)
   @ApiOkResponse({ type: BackupNotificationSettingsDto })
   @ZodSerializerDto(BackupNotificationSettingsDto)
   updateBackupNotificationDefaults(
@@ -34,6 +37,7 @@ export class BackupNotificationController {
 
   @Put('/connections/:connectionId')
   @AuthRoute()
+  @RequireScope(ApiTokenScope.NotificationsWrite)
   @ApiOkResponse({ type: BackupNotificationSettingsDto })
   @ZodSerializerDto(BackupNotificationSettingsDto)
   updateConnectionBackupNotifications(
@@ -46,6 +50,7 @@ export class BackupNotificationController {
 
   @Delete('/connections/:connectionId')
   @AuthRoute()
+  @RequireScope(ApiTokenScope.NotificationsWrite)
   @ApiOkResponse({ type: BackupNotificationSettingsDto })
   @ZodSerializerDto(BackupNotificationSettingsDto)
   resetConnectionBackupNotifications(

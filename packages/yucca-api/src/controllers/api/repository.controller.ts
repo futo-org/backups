@@ -25,7 +25,8 @@ import {
   RepositoryUpdateResponseDto,
 } from 'src/dto/api/repository.dto.js';
 import { RepositoryScheduleRequestDto } from 'src/dto/api/repositorySchedule.dto.js';
-import { Auth, AuthRoute } from 'src/middleware/auth.guard.js';
+import { ApiTokenScope } from 'src/enum.js';
+import { Auth, AuthRoute, RequireScope } from 'src/middleware/auth.guard.js';
 import { TicketAction } from 'src/schema/enum.js';
 import { AuthService } from 'src/services/api/auth.service.js';
 import { RepositoryService } from 'src/services/api/repository.service.js';
@@ -39,6 +40,7 @@ export class RepositoryController {
 
   @Post()
   @AuthRoute()
+  @RequireScope(ApiTokenScope.RepositoriesWrite)
   @ApiCreatedResponse({ type: RepositoryCreateResponseDto })
   async createRepository(
     @Auth() auth: AuthDto,
@@ -51,6 +53,7 @@ export class RepositoryController {
 
   @Get('/:id')
   @AuthRoute()
+  @RequireScope(ApiTokenScope.RepositoriesRead)
   @ApiOkResponse({ type: RepositoryGetResponseDto })
   async getRepository(@Auth() auth: AuthDto, @Param('id') id: string): Promise<RepositoryGetResponseDto> {
     return {
@@ -60,6 +63,7 @@ export class RepositoryController {
 
   @Get()
   @AuthRoute()
+  @RequireScope(ApiTokenScope.RepositoriesRead)
   @ApiOkResponse({ type: RepositoryListResponseDto })
   getRepositories(@Auth() auth: AuthDto): Promise<RepositoryListResponseDto> {
     return this.repository.getAll(auth);
@@ -67,6 +71,7 @@ export class RepositoryController {
 
   @Patch('/:id')
   @AuthRoute()
+  @RequireScope(ApiTokenScope.RepositoriesWrite)
   @ApiOkResponse({ type: RepositoryUpdateResponseDto })
   updateRepository(
     @Auth() auth: AuthDto,
@@ -78,6 +83,7 @@ export class RepositoryController {
 
   @Put('/:id/schedule')
   @AuthRoute()
+  @RequireScope(ApiTokenScope.RepositoriesWrite)
   @HttpCode(HttpStatus.NO_CONTENT)
   updateRepositorySchedule(
     @Auth() auth: AuthDto,
@@ -89,6 +95,7 @@ export class RepositoryController {
 
   @Post('/:id/restic')
   @AuthRoute()
+  @RequireScope(ApiTokenScope.RepositoriesWrite)
   @ApiCreatedResponse({ type: RepositoryCreateResticUrlDto })
   async createResticUrl(@Auth() auth: AuthDto, @Param('id') id: string): Promise<RepositoryCreateResticUrlDto> {
     return this.repository.createUrl(auth, id);

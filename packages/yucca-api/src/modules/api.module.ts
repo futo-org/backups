@@ -13,6 +13,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { KyselyModule } from 'nestjs-kysely';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import { AnnouncementController } from 'src/controllers/api/announcement.controller.js';
+import { ApiTokenController } from 'src/controllers/api/apiToken.controller.js';
 import { AuthController } from 'src/controllers/api/auth.controller.js';
 import { BackupNotificationController } from 'src/controllers/api/backupNotification.controller.js';
 import { BillingController } from 'src/controllers/api/billing.controller.js';
@@ -33,6 +34,7 @@ import { TestingGroupController } from 'src/controllers/api/testingGroup.control
 import { apiEnv } from 'src/env.api.js';
 import { AuthGuard } from 'src/middleware/auth.guard.js';
 import { AnnouncementRepository } from 'src/repositories/announcement.repository.js';
+import { ApiTokenRepository } from 'src/repositories/apiToken.repository.js';
 import { BackupNotificationRepository } from 'src/repositories/backupNotification.repository.js';
 import { BillingAccountRepository } from 'src/repositories/billingAccount.repository.js';
 import { BillingCustomerRepository } from 'src/repositories/billingCustomer.repository.js';
@@ -63,6 +65,7 @@ import { TopologyRepository } from 'src/repositories/topology.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { UserAllowlistRepository } from 'src/repositories/userAllowlist.repository.js';
 import { AnnouncementService } from 'src/services/api/announcement.service.js';
+import { ApiTokenService } from 'src/services/api/apiToken.service.js';
 import { AuthService } from 'src/services/api/auth.service.js';
 import { BackupNotificationService } from 'src/services/api/backupNotification.service.js';
 import { BillingCheckoutService } from 'src/services/api/billingCheckout.service.js';
@@ -105,6 +108,7 @@ export const controllers = [
   EmailPreferencesController,
   ResendWebhookController,
   SessionController,
+  ApiTokenController,
 ];
 
 export const providers: Provider[] = [
@@ -140,6 +144,7 @@ export const providers: Provider[] = [
   RepositoryMetricsHistoryRepository,
   RepositoryScheduleRepository,
   SessionRepository,
+  ApiTokenRepository,
   SupportLogSessionRepository,
   TestingGroupRepository,
   AnnouncementRepository,
@@ -159,6 +164,7 @@ export const providers: Provider[] = [
   AuthService,
   ConnectionService,
   SessionService,
+  ApiTokenService,
   FamilyService,
   DiscordService,
   SupportLogService,

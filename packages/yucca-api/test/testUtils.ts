@@ -185,6 +185,14 @@ export const testUtils = {
     };
   },
 
+  expireApiToken: (id: string) => {
+    return getDb()
+      .updateTable('apiTokens')
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where('id', '=', id)
+      .execute();
+  },
+
   createConnection: (userId: string, type: string, name: string) => {
     const db = getDb();
     return new ConnectionRepository(db).create({ userId, type, name });
