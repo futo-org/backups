@@ -2,10 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { Insertable, Kysely } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { IP_CONFIRMATION_MS } from 'src/constants.js';
+import { inTransaction } from 'src/repositories/transaction.js';
 import { BillingProviderName } from 'src/schema/enum.js';
 import { DB } from 'src/schema/index.js';
 import { BillingCheckoutTable } from 'src/schema/tables/billingCheckout.table.js';
 import { BillingCustomerTable } from 'src/schema/tables/billingCustomer.table.js';
+import type { BillingPaymentAuthorizationTable } from 'src/schema/tables/billingPaymentAuthorization.table.js';
 import { BillingTaxEvidenceTable } from 'src/schema/tables/billingTaxEvidence.table.js';
 
 @Injectable()
@@ -33,8 +35,19 @@ export class BillingCustomerRepository {
       .executeTakeFirstOrThrow();
   }
 
-  createCheckout(checkout: Insertable<BillingCheckoutTable>) {
-    return this.db.insertInto('billingCheckouts').values(checkout).execute();
+  createCheckout(
+    checkout: Insertable<BillingCheckoutTable>,
+    authorization?: Omit<Insertable<BillingPaymentAuthorizationTable>, 'billingCheckoutId'>,
+  ) {
+    return inTransaction(this.db, async (db) => {
+      const { id } = await db.insertInto('billingCheckouts').values(checkout).returning('id').executeTakeFirstOrThrow();
+      if (authorization) {
+        await db
+          .insertInto('billingPaymentAuthorizations')
+          .values({ ...authorization, billingCheckoutId: id })
+          .execute();
+      }
+    });
   }
 
   createTaxEvidence(evidence: Insertable<BillingTaxEvidenceTable>[]) {

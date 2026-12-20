@@ -22,6 +22,7 @@ import {
   isOpen,
   isPaymentFailed,
 } from 'src/utils/billing.js';
+import { paymentAuthorization } from 'src/utils/billingAuthorization.js';
 import { allowancesAt, chargeableBytes, isCovered, StorageAllowances } from 'src/utils/entitlement.js';
 import {
   addUtcDays,
@@ -114,7 +115,13 @@ export class BillingService {
       }
     }
 
+    const offer = env.BILLING_PAYMENT_TERMS_VERSION && !isOpen(subscription) && !payer && this.provider.isEnabled();
+    const authorization = isOpen(subscription)
+      ? await this.subscriptions.getPaymentAuthorization(subscription.id, userId)
+      : undefined;
     return {
+      ...(offer ? { managedAuthorization: price ? paymentAuthorization(price) : null } : {}),
+      ...(authorization ? { paymentAuthorizationId: authorization.id } : {}),
       enabled: this.provider.isEnabled(),
       required: isBillingRequired(),
       startsAt: env.BILLING_STARTS_AT,

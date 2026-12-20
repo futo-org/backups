@@ -137,6 +137,53 @@ describe('Billing notices (e2e)', () => {
     env.BILLING_STARTS_AT = null;
   });
 
+  it('sends one copy of the exact checkout disclosure to the payer after completion', async () => {
+    const user = await createPayer();
+    const subscriptionId = await subscribe(user.id);
+    const customer = await db
+      .selectFrom('billingCustomers')
+      .select('id')
+      .where('userId', '=', user.id)
+      .executeTakeFirstOrThrow();
+    const { id } = await db
+      .insertInto('billingCheckouts')
+      .values({
+        provider: BillingProviderName.Fake,
+        providerCheckoutId: 'cs_receipt',
+        billingCustomerId: customer.id,
+        route: BillingRoute.ProviderMerchant,
+        expiresAt: before(1),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('billingPaymentAuthorizations')
+      .values({
+        billingCheckoutId: id,
+        userId: user.id,
+        selectedCountry: 'GB',
+        acceptedAt: before(32),
+        termsVersion: 'review-1',
+        authorizationVersion: 'abc',
+        authorizationText: 'My exact authorization.',
+        disclosure: 'My original pricing.',
+      })
+      .execute();
+    await notify(before(31));
+    expect(sent()).toHaveLength(0);
+    await db
+      .updateTable('billingPaymentAuthorizations')
+      .set({ billingSubscriptionId: subscriptionId, completedAt: before(30) })
+      .where('billingCheckoutId', '=', id)
+      .execute();
+    await notify(before(29));
+    await notify(before(28));
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0]).toMatchObject({ to: user.email, tag: 'billing-payment-authorization' });
+    expect(sent()[0].textBody).toContain('My exact authorization.');
+    expect(sent()[0].textBody).toContain('My original pricing.');
+  });
+
   describe('when billing is turned on', () => {
     it('emails the payer once with when billing starts, their usage and what it would cost', async () => {
       await createPayer();

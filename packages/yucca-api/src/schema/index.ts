@@ -12,6 +12,7 @@ import { BillingCheckoutTable } from './tables/billingCheckout.table.js';
 import { BillingCustomerTable } from './tables/billingCustomer.table.js';
 import { BillingEntitlementTable } from './tables/billingEntitlement.table.js';
 import { BillingNoticeTable } from './tables/billingNotice.table.js';
+import { BillingPaymentAuthorizationTable } from './tables/billingPaymentAuthorization.table.js';
 import { BillingProviderEventTable } from './tables/billingProviderEvent.table.js';
 import { BillingStatementTable } from './tables/billingStatement.table.js';
 import { BillingStatusChangeTable } from './tables/billingStatusChange.table.js';
@@ -103,6 +104,7 @@ export class ImmichDatabase {
     StorageOfferTable,
     StorageOfferClaimTable,
     BillingNoticeTable,
+    BillingPaymentAuthorizationTable,
   ];
 
   functions = [connections_default_client_name];
@@ -160,4 +162,5 @@ export interface DB {
   storageOffers: StorageOfferTable;
   storageOfferClaims: StorageOfferClaimTable;
   billingNotices: BillingNoticeTable;
+  billingPaymentAuthorizations: BillingPaymentAuthorizationTable;
 }

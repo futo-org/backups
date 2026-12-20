@@ -2,6 +2,7 @@
   import { goto } from "$app/navigation";
   import {
     cancelBillingSubscription,
+    withdrawPaymentAuthorization,
     confirmBillingSubscription,
     finishBillingPaymentMethod,
     resumeBillingSubscription,
@@ -59,7 +60,8 @@
   import CancelSubscriptionModal from "./CancelSubscriptionModal.svelte";
   import PricingCard from "$lib/components/PricingCard.svelte";
 
-  type Action = "manage" | "fixPayment" | "retry" | "keep" | "cancel";
+  type Action =
+    "manage" | "fixPayment" | "retry" | "keep" | "cancel" | "withdraw";
 
   const { data } = $props();
 
@@ -159,6 +161,13 @@
       await billingQuery.refetch();
     });
   };
+
+  const onWithdraw = () =>
+    run("withdraw", async () => {
+      if (!billing.paymentAuthorizationId) return;
+      await withdrawPaymentAuthorization(billing.paymentAuthorizationId);
+      await billingQuery.refetch();
+    });
 
   const onKeep = () =>
     run("keep", async () => {
@@ -325,6 +334,20 @@
                   {/if}
 
                   <BillingEndsAlert {billing} />
+                  {#if billing.paymentAuthorizationId}
+                    <Stack gap={1} class="items-start">
+                      <Text size="small"
+                        >{$t`You authorized FUTO to charge your saved payment method if it takes over billing. Withdrawing this permission keeps your current subscription with Stripe Managed Payments.`}</Text
+                      >
+                      <Button
+                        variant="ghost"
+                        onclick={onWithdraw}
+                        loading={running === "withdraw"}
+                      >
+                        {$t`Withdraw direct payment authorization`}
+                      </Button>
+                    </Stack>
+                  {/if}
 
                   <HStack wrap>
                     {#if billing.cancelAt}
@@ -365,6 +388,7 @@
               </CardHeader>
               <CardBody>
                 <BillingSubscribe
+                  managedAuthorization={billing.managedAuthorization}
                   countries={data.countries}
                   initialCountry={data.country}
                   email={data.user?.email}

@@ -6,6 +6,8 @@ import {
   Header,
   HttpCode,
   HttpStatus,
+  Param,
+  ParseUUIDPipe,
   Post,
   Query,
   Req,
@@ -172,6 +174,13 @@ export class BillingController {
   @ZodSerializerDto(BillingDto)
   retryBillingPayment(@Auth() auth: AuthDto): Promise<BillingDto> {
     return this.checkouts.retryPayment(auth.id);
+  }
+
+  @Post('/payment-authorizations/:id/withdraw')
+  @AuthRoute()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  withdrawPaymentAuthorization(@Auth() auth: AuthDto, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    return this.subscriptions.withdrawPaymentAuthorization(auth.id, id);
   }
 
   @Post('/subscription/cancel')

@@ -77,6 +77,7 @@ const schema = z.object({
     .or(z.literal(''))
     .default(''),
   BILLING_RETURN_URL: z.url().or(z.literal('')).default(''),
+  BILLING_PAYMENT_TERMS_VERSION: z.string().trim().max(80).default(''),
   BILLING_SELF_MANAGED_COUNTRIES: countryList.prefault('US'),
   BILLING_REFUSED_COUNTRIES: countryList.prefault('AC,CN,CU,IR,KP,RU,SY,TA,XK'),
   BILLING_STARTS_AT: z.iso

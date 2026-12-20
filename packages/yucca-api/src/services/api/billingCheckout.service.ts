@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { IP_CONFIRMATION_MS, PAYMENT_PENDING_MS } from 'src/constants.js';
@@ -32,6 +33,7 @@ import { BillingService } from 'src/services/billing.service.js';
 import { BillingSubscriptionService } from 'src/services/billingSubscription.service.js';
 import { BillingSubscription } from 'src/types/billing.js';
 import { isOpen, routeForCountry } from 'src/utils/billing.js';
+import { paymentAuthorization } from 'src/utils/billingAuthorization.js';
 import { CHECKOUT_COUNTRIES, countryName } from 'src/utils/country.js';
 import { toHttpError } from 'src/utils/exceptions.js';
 import { formatUtcDay } from 'src/utils/usageMath.js';
@@ -58,6 +60,9 @@ export class BillingCheckoutService {
       throw new UnprocessableEntityException(`FUTO Backups cannot take payments from ${countryName(dto.country)} yet`);
     }
 
+    const authorization = await this.validatePaymentAuthorization(route, dto.authorization);
+    const acceptedAt = new Date();
+
     const { checkout, cancelledPayments } = await this.database.withLock(DatabaseLock.UserBilling, userId, async () => {
       await this.refuseIfFamilyMember(userId);
       const { customer, sub } = await this.getOrCreateCustomer(userId);
@@ -78,13 +83,16 @@ export class BillingCheckoutService {
         returnUrl: env.BILLING_RETURN_URL,
       });
 
-      await this.customers.createCheckout({
-        billingCustomerId: customer.id,
-        provider: this.provider.name,
-        providerCheckoutId: checkout.id,
-        route,
-        expiresAt: checkout.expiresAt,
-      });
+      await this.customers.createCheckout(
+        {
+          billingCustomerId: customer.id,
+          provider: this.provider.name,
+          providerCheckoutId: checkout.id,
+          route,
+          expiresAt: checkout.expiresAt,
+        },
+        authorization && { ...authorization, userId, selectedCountry: dto.country, acceptedAt },
+      );
 
       return { checkout: { url: checkout.url, payment: null }, cancelledPayments };
     });
@@ -308,6 +316,27 @@ export class BillingCheckoutService {
 
     await this.billingSubscriptions.syncSubscription(providerSubscriptionId, 'payment retried');
     return this.billing.getStatus(userId);
+  }
+
+  private async validatePaymentAuthorization(route: BillingRoute, choice: BillingCheckoutRequestDto['authorization']) {
+    if (route !== BillingRoute.ProviderMerchant || !env.BILLING_PAYMENT_TERMS_VERSION) {
+      if (choice) {
+        throw new BadRequestException('Payment options have changed. Refresh Billing and try again.');
+      }
+      return;
+    }
+
+    if (!choice?.accepted) {
+      throw new BadRequestException('Review the current payment authorization before continuing.');
+    }
+    const price = await this.provider.getCurrentPrice().catch((error: unknown) => {
+      throw new ServiceUnavailableException('Pricing is unavailable. Refresh Billing to try again.', { cause: error });
+    });
+    const authorization = paymentAuthorization(price);
+    if (choice.version !== authorization.authorizationVersion) {
+      throw new BadRequestException('Payment terms have changed. Refresh Billing and review the new authorization.');
+    }
+    return authorization;
   }
 
   private async withSelfManagedSubscription(

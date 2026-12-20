@@ -3128,6 +3128,10 @@ msgstr ""
 msgid "Pay and save card"
 msgstr ""
 
+#: src/lib/components/billing/BillingSubscribe.svelte
+msgid "Payment authorization"
+msgstr ""
+
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "Payment received"
 msgstr ""
@@ -3214,10 +3218,15 @@ msgstr ""
 msgid "Pricing"
 msgstr ""
 
+#: src/lib/components/billing/BillingSubscribe.svelte
+msgid "Pricing is unavailable. Refresh Billing to try again."
+msgstr ""
+
 #: src/lib/components/onboarding/RecoveryKeyDisplay.svelte
 msgid "Print"
 msgstr ""
 
+#: src/lib/components/billing/BillingSubscribe.svelte
 #: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Privacy"
 msgstr ""
@@ -4191,6 +4200,7 @@ msgstr ""
 #~ msgstr ""
 
 #: src/lib/components/billing/BillingSubscribe.svelte
+#: src/lib/components/billing/BillingSubscribe.svelte
 msgid "Terms"
 msgstr ""
 
@@ -4893,6 +4903,10 @@ msgstr ""
 msgid "With warnings only"
 msgstr ""
 
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "Withdraw direct payment authorization"
+msgstr ""
+
 #: src/lib/components/billing/BillingAlerts.svelte
 msgid "Without a subscription, the allowance is {0} GB until {1} (UTC)."
 msgstr ""
@@ -4927,6 +4941,10 @@ msgstr ""
 #: ../../web/src/routes/family/join/+page.svelte
 #: ../../web/src/routes/testing-groups/join/+page.svelte
 msgid "You are signed in as {0}."
+msgstr ""
+
+#: ../../web/src/routes/dashboard/billing/+page.svelte
+msgid "You authorized FUTO to charge your saved payment method if it takes over billing. Withdrawing this permission keeps your current subscription with Stripe Managed Payments."
 msgstr ""
 
 #: src/lib/components/billing/BillingAlerts.svelte

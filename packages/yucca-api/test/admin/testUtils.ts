@@ -30,6 +30,7 @@ export const testUtils = {
     await db.deleteFrom('billingStatements').execute();
     await db.deleteFrom('billingStatusChanges').execute();
     await db.deleteFrom('billingProviderEvents').execute();
+    await db.deleteFrom('billingPaymentAuthorizations').execute();
     await db.deleteFrom('billingSubscriptions').execute();
     await db.deleteFrom('billingCheckouts').execute();
     await db.deleteFrom('billingTaxEvidence').execute();

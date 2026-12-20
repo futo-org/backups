@@ -369,6 +369,7 @@ export class BillingProviderStripeRepository extends BillingProviderRepository {
       providerSubscriptionId: subscription.id,
       providerPriceId: item.price.id,
       providerCustomerId: customer.id,
+      paymentMethodId: idOf(subscription.default_payment_method),
       sub: metadataSubOf(subscription),
       route: billingCountry ? BillingRoute.SelfManaged : BillingRoute.ProviderMerchant,
       ...toBillingStatus(subscriptionStatus(subscription)),

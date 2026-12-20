@@ -221,6 +221,7 @@
             <Suspense query={countriesQuery}>
               {#snippet children({ countries })}
                 <BillingSubscribe
+                  managedAuthorization={billing.managedAuthorization}
                   {countries}
                   startCheckout={futoBackupsStartCheckout}
                   createSubscription={futoBackupsCreateSubscription}

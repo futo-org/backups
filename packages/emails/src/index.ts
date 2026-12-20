@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import type { Component } from 'svelte';
 import BackupOverdue from './emails/backup-overdue.svelte';
 import BackupStatus from './emails/backup-status.svelte';
+import BillingAuthorization from './emails/billing-authorization.svelte';
 import BillingCancelled from './emails/billing-cancelled.svelte';
 import BillingEnabled from './emails/billing-enabled.svelte';
 import BillingPayment from './emails/billing-payment.svelte';
@@ -120,6 +121,17 @@ export interface StorageGrantEmailProps {
 
 export const renderStorageGrantEmail = (props: StorageGrantEmailProps): Promise<RenderedEmail> =>
   renderEmail(props.subject, StorageGrant, { ...props });
+
+export interface BillingAuthorizationEmailProps {
+  acceptedAt: string;
+  termsVersion: string;
+  disclosure: string;
+  authorizationText: string;
+  billingUrl: string;
+}
+
+export const renderBillingAuthorizationEmail = (props: BillingAuthorizationEmailProps): Promise<RenderedEmail> =>
+  renderEmail('Your FUTO Backups payment authorization', BillingAuthorization, { ...props });
 
 export interface BillingRetention {
   keptUntil: string;

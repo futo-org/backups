@@ -13,6 +13,7 @@ const CountrySchema = z
 const BillingCheckoutRequestSchema = z
   .object({
     country: CountrySchema,
+    authorization: z.object({ accepted: z.boolean(), version: z.string().length(64) }).optional(),
   })
   .meta({ id: 'BillingCheckoutRequestDto' });
 
@@ -156,6 +157,20 @@ const StorageAllowanceSchema = z.object({
 
 const BillingSchema = z
   .object({
+    managedAuthorization: z
+      .object({
+        authorizationVersion: z.string(),
+        termsVersion: z.string(),
+        disclosure: z.string(),
+        authorizationText: z.string(),
+      })
+      .nullable()
+      .optional()
+      .describe('Hosted checkout authorization. Null while pricing is unavailable.'),
+    paymentAuthorizationId: z
+      .uuid()
+      .optional()
+      .describe('Current permission for future direct collection, if recorded.'),
     enabled: z.boolean().describe('Whether this deployment takes payments'),
     required: z.boolean().describe('Whether new backups need an active subscription'),
     startsAt: isoDatetimeToDate.nullable().describe('When usage starts being charged, in UTC'),

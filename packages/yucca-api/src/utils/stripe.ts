@@ -97,7 +97,9 @@ export const idOf = (reference: string | { id: string } | null | undefined) =>
 export const isForProduct = (subscription: Pick<Stripe.Subscription, 'items'>, productId: string) =>
   subscription.items.data.some((item) => idOf(item.price.product) === productId);
 
-export const subjectOf = (event: Stripe.Event): Pick<ProviderEvent, 'subscriptionId' | 'invoiceId' | 'problem'> => {
+export const subjectOf = (
+  event: Stripe.Event,
+): Pick<ProviderEvent, 'subscriptionId' | 'invoiceId' | 'problem' | 'checkout'> => {
   switch (event.type) {
     case 'customer.subscription.created':
     case 'customer.subscription.updated':
@@ -106,7 +108,18 @@ export const subjectOf = (event: Stripe.Event): Pick<ProviderEvent, 'subscriptio
     }
 
     case 'checkout.session.completed': {
-      return { subscriptionId: idOf(event.data.object.subscription), invoiceId: null, problem: null };
+      const session = event.data.object;
+      return {
+        subscriptionId: idOf(session.subscription),
+        invoiceId: null,
+        problem: null,
+        checkout: {
+          id: session.id,
+          customerId: idOf(session.customer),
+          country: session.customer_details?.address?.country ?? null,
+          setupIntentId: idOf(session.setup_intent),
+        },
+      };
     }
 
     case 'invoice.created':

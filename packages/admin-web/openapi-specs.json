@@ -3672,6 +3672,7 @@
               "kind": {
                 "type": "string",
                 "enum": [
+                  "payment_authorization",
                   "allowance_exceeded",
                   "enabled",
                   "reminder",
@@ -3730,6 +3731,7 @@
           "kind": {
             "type": "string",
             "enum": [
+              "payment_authorization",
               "allowance_exceeded",
               "enabled",
               "reminder",
@@ -3911,6 +3913,7 @@
                     "kind": {
                       "type": "string",
                       "enum": [
+                        "payment_authorization",
                         "allowance_exceeded",
                         "enabled",
                         "reminder",

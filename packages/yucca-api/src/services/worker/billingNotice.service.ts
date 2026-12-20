@@ -1,4 +1,5 @@
 import {
+  renderBillingAuthorizationEmail,
   renderBillingCancelledEmail,
   renderBillingEnabledEmail,
   renderBillingPaymentEmail,
@@ -28,7 +29,7 @@ import { EmailSuppressionRepository } from 'src/repositories/emailSuppression.re
 import { BillingInactiveReason, BillingNoticeKind, BillingStatus } from 'src/schema/enum.js';
 import { BillingService } from 'src/services/billing.service.js';
 import { dueBillingReminder, estimateMonthlyCost, hasActiveSubscription } from 'src/utils/billing.js';
-import { formatEmailBytes, formatEmailCard, formatEmailMoney } from 'src/utils/email.js';
+import { formatEmailBytes, formatEmailCard, formatEmailMoney, formatEmailTimestamp } from 'src/utils/email.js';
 import { chargeableBytes, Entitlement, isCovered, waivesMinimum } from 'src/utils/entitlement.js';
 import { formatUtcDay, toUtcDay } from 'src/utils/usageMath.js';
 
@@ -88,6 +89,24 @@ export class BillingNoticeService {
   }
 
   async notify(now: Date) {
+    for (const receipt of await this.notices.getPendingAuthorizationReceipts()) {
+      try {
+        await this.send(now, receipt, {
+          kind: BillingNoticeKind.PaymentAuthorization,
+          reference: receipt.id,
+          render: () =>
+            renderBillingAuthorizationEmail({
+              acceptedAt: formatEmailTimestamp(receipt.acceptedAt),
+              termsVersion: receipt.termsVersion,
+              disclosure: receipt.disclosure,
+              authorizationText: receipt.authorizationText,
+              billingUrl: billingUrl(),
+            }),
+        });
+      } catch (error) {
+        this.logger.error(error, 'Could not send payment authorization receipt');
+      }
+    }
     await this.notifyPayers(now);
     await this.notifySubscribers(now);
   }

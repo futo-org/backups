@@ -24,6 +24,41 @@ export class BillingNoticeRepository {
       .execute();
   }
 
+  getPendingAuthorizationReceipts() {
+    return this.db
+      .selectFrom('billingPaymentAuthorizations as authorization')
+      .innerJoin('billingSubscriptions as subscription', 'subscription.id', 'authorization.billingSubscriptionId')
+      .innerJoin('billingCustomers as customer', 'customer.id', 'subscription.billingCustomerId')
+      .innerJoin('users', 'users.id', 'customer.userId')
+      .select([
+        'users.id as userId',
+        'users.email',
+        'authorization.id',
+        'authorization.disclosure',
+        'authorization.authorizationText',
+        'authorization.termsVersion',
+        'authorization.acceptedAt',
+      ])
+      .where('users.disabled', '=', false)
+      .whereRef('authorization.userId', '=', 'users.id')
+      .where('authorization.completedAt', 'is not', null)
+      .where('authorization.revokedAt', 'is', null)
+      .where('subscription.status', '=', BillingStatus.Active)
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('billingNotices')
+              .select('id')
+              .whereRef('billingNotices.userId', '=', 'users.id')
+              .where('kind', '=', BillingNoticeKind.PaymentAuthorization)
+              .whereRef('reference', '=', eb.cast<string>('authorization.id', 'text')),
+          ),
+        ),
+      )
+      .execute();
+  }
+
   getSubscriptionsToNotify(endedSince: Date) {
     return this.db
       .selectFrom('billingSubscriptions')

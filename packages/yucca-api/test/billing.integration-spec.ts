@@ -8,7 +8,11 @@ import { MB, MB_PER_TB } from 'src/constants.js';
 import { DatabaseLock } from 'src/enum.js';
 import { env } from 'src/env.js';
 import { BillingDashboardRepository } from 'src/repositories/billingDashboard.repository.js';
-import { BillingProviderRepository, ProviderSubscription } from 'src/repositories/billingProvider.repository.js';
+import {
+  BillingProviderRepository,
+  ProviderEvent,
+  ProviderSubscription,
+} from 'src/repositories/billingProvider.repository.js';
 import { BillingUsageRepository } from 'src/repositories/billingUsage.repository.js';
 import {
   BillingEvidenceSource,
@@ -75,7 +79,14 @@ describe('Billing (e2e)', () => {
     request(app.getHttpServer()).post('/api/billing/checkout').set('Cookie', cookie).send({ country });
 
   const deliver = (
-    event: { id: string; type: string; subscriptionId?: string; invoiceId?: string; problem?: string },
+    event: {
+      id: string;
+      type: string;
+      subscriptionId?: string;
+      invoiceId?: string;
+      problem?: string;
+      checkout?: ProviderEvent['checkout'];
+    },
     signature = 'valid',
   ) =>
     request(app.getHttpServer())
@@ -362,6 +373,147 @@ describe('Billing (e2e)', () => {
       } finally {
         provider.currentPrice = before;
       }
+    });
+  });
+
+  const readAuthorization = () => db.selectFrom('billingPaymentAuthorizations').selectAll().executeTakeFirstOrThrow();
+  const completeManagedCheckout = (id = 'evt_checkout', customerId = 'cus_1', session = 'cs_1') =>
+    deliver({
+      id,
+      type: 'checkout.session.completed',
+      subscriptionId: 'sub_1',
+      checkout: { id: session, country: 'GB', customerId, setupIntentId: 'seti_1' },
+    }).expect(204);
+  const startManagedCheckout = async () => {
+    const { managedAuthorization } = await getBilling();
+    await postBilling('checkout', {
+      country: 'GB',
+      authorization: {
+        version: managedAuthorization.authorizationVersion,
+        accepted: true,
+      },
+    }).expect(201);
+    addProviderSubscription({ paymentMethodId: 'pm_1' });
+    return managedAuthorization;
+  };
+
+  describe('future direct payment authorization', () => {
+    beforeEach(() => {
+      env.BILLING_PAYMENT_TERMS_VERSION = 'review-1';
+      env.BILLING_MINIMUM_MEGABYTE_MONTHS = 500_000;
+      env.BILLING_MINIMUM_MEGABYTE_MONTHS_CHARGE = 300;
+      env.BILLING_MINIMUM_CHARGE = 900;
+    });
+
+    afterEach(() => {
+      env.BILLING_PAYMENT_TERMS_VERSION = '';
+    });
+
+    it('requires the current disclosure before creating hosted checkout, leaving the direct card route alone', async () => {
+      const { managedAuthorization } = await getBilling();
+      expect(managedAuthorization.disclosure).toContain('$3.00');
+      expect(managedAuthorization.disclosure).toContain('$9.00');
+      const version = managedAuthorization.authorizationVersion;
+      await checkout().expect(400);
+      await postBilling('checkout', { country: 'GB', authorization: { version, accepted: false } }).expect(400);
+      env.BILLING_MINIMUM_CHARGE = 1000;
+      await postBilling('checkout', { country: 'GB', authorization: { version, accepted: true } }).expect(400);
+      await checkout('US').expect(201);
+      expect(provider.checkouts).toEqual([]);
+      expect(await db.selectFrom('billingPaymentAuthorizations').selectAll().execute()).toEqual([]);
+    });
+
+    it('blocks hosted checkout if the price becomes unavailable after the customer reads the terms', async () => {
+      const { managedAuthorization } = await getBilling();
+      provider.failCurrentPrice = true;
+      expect(await getBilling()).toMatchObject({ managedAuthorization: null });
+      await postBilling('checkout', {
+        country: 'GB',
+        authorization: { version: managedAuthorization.authorizationVersion, accepted: true },
+      }).expect(503);
+      expect(provider.checkouts).toHaveLength(0);
+      expect(await db.selectFrom('billingPaymentAuthorizations').selectAll().execute()).toEqual([]);
+    });
+
+    it('rejects a stale choice after disabling collection and accepts ordinary checkout without recording consent', async () => {
+      const { managedAuthorization } = await getBilling();
+      env.BILLING_PAYMENT_TERMS_VERSION = '';
+      expect(await getBilling()).not.toHaveProperty('managedAuthorization');
+      await postBilling('checkout', {
+        country: 'GB',
+        authorization: { version: managedAuthorization.authorizationVersion, accepted: true },
+      }).expect(400);
+      await checkout('GB').expect(201);
+      addProviderSubscription({ paymentMethodId: 'pm_1' });
+      await completeManagedCheckout();
+      expect(await db.selectFrom('billingPaymentAuthorizations').selectAll().execute()).toEqual([]);
+      expect(await getBilling()).not.toHaveProperty('paymentAuthorizationId');
+    });
+
+    it('still allows withdrawal when collection is switched off during checkout', async () => {
+      await startManagedCheckout();
+      env.BILLING_PAYMENT_TERMS_VERSION = '';
+      await completeManagedCheckout();
+      const { id } = await readAuthorization();
+      expect(await getBilling()).toMatchObject({ paymentAuthorizationId: id });
+      await postBilling(`payment-authorizations/${id}/withdraw`).expect(204);
+      expect(await readAuthorization()).toMatchObject({ revocationReason: 'withdrawn' });
+      expect(await getBilling()).not.toHaveProperty('paymentAuthorizationId');
+    });
+
+    it('only binds a completed checkout for this customer and never reactivates withdrawn consent', async () => {
+      const offer = await startManagedCheckout();
+      expect(await readAuthorization()).toMatchObject({
+        ...offer,
+        userId,
+        selectedCountry: 'GB',
+        completedAt: null,
+        billingSubscriptionId: null,
+      });
+      await completeManagedCheckout('wrong_user', 'cus_foreign');
+      await completeManagedCheckout('wrong_session', 'cus_1', 'cs_other');
+      expect(await readAuthorization()).toMatchObject({ billingSubscriptionId: null });
+      expect(await getBilling()).not.toHaveProperty('paymentAuthorizationId');
+      await completeManagedCheckout();
+      await completeManagedCheckout();
+      const record = await readAuthorization();
+      expect(record).toMatchObject({
+        ...offer,
+        completedAt: expect.any(Date),
+        billingSubscriptionId: expect.any(String),
+        providerPaymentMethodId: 'pm_1',
+        providerSetupIntentId: 'seti_1',
+        billingCountry: 'GB',
+      });
+      const path = `payment-authorizations/${record.id}/withdraw`;
+      expect(await getBilling()).toMatchObject({ paymentAuthorizationId: record.id });
+      const { session } = await testUtils.createUser('other', 'other@example.com', 'other');
+      await postBilling(path, {}, `yucca-access-token=${session.accessToken}`).expect(204);
+      expect(await readAuthorization()).toMatchObject({ revokedAt: null });
+      await postBilling(path).expect(204);
+      await completeManagedCheckout('replay');
+      expect(await readAuthorization()).toMatchObject({ revokedAt: expect.any(Date), revocationReason: 'withdrawn' });
+      expect(await getBilling()).toMatchObject({ status: BillingStatus.Active });
+      expect(await getBilling()).not.toHaveProperty('paymentAuthorizationId');
+    });
+
+    it('does not transfer consent to a replacement method', async () => {
+      await startManagedCheckout();
+      await completeManagedCheckout();
+      addProviderSubscription({ paymentMethodId: 'pm_2' });
+      await subscriptions.syncSubscription('sub_1', 'portal update');
+      expect(await readAuthorization()).toMatchObject({
+        providerPaymentMethodId: 'pm_1',
+        revocationReason: 'payment_method_changed',
+      });
+    });
+
+    it('retires permission on cancellation even if the subscriber later resumes', async () => {
+      await startManagedCheckout();
+      await completeManagedCheckout();
+      await postBilling('subscription/cancel').expect(204);
+      await postBilling('subscription/resume').expect(204);
+      expect(await readAuthorization()).toMatchObject({ revocationReason: 'subscription_cancelled' });
     });
   });
 
