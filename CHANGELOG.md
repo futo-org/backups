@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.46.0](https://github.com/futo-org/backups/compare/v1.45.0...v1.46.0) (2026-12-20)
+
+
+### Features
+
+* **billing:** group discord storage offers and safely edit their terms ([#706](https://github.com/futo-org/backups/issues/706)) ([753af94](https://github.com/futo-org/backups/commit/753af947aed6c86d3ee99405e8c463852682fe89))
+* **web:** collapse header account actions into avatar menu ([#705](https://github.com/futo-org/backups/issues/705)) ([c7787dd](https://github.com/futo-org/backups/commit/c7787ddbd6addc13675f852bc1328d26a42c3ea7))
+
 ## [1.45.0](https://github.com/futo-org/backups/compare/v1.44.0...v1.45.0) (2026-12-20)
 
 
