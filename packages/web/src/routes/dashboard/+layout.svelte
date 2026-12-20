@@ -6,10 +6,10 @@
     AppShellSidebar,
     Avatar,
     Badge,
-    Button,
     Heading,
     HStack,
     IconButton,
+    menuManager,
     NavbarItem,
     ThemeSwitcher,
   } from "@immich/ui";
@@ -21,6 +21,7 @@
     mdiCreditCardOutline,
     mdiDevices,
     mdiKeyVariant,
+    mdiLogout,
     mdiMenu,
     mdiShieldAccountOutline,
     mdiViewDashboard,
@@ -40,41 +41,43 @@
   const { data, children } = $props();
   const accountUrl = getAccountUrl();
   const logoutUrl = defaults.baseUrl + "api/auth/logout";
-  let loggingOut = $state(false);
-  let openingAccount = $state(false);
 
-  const isPlainClick = (event: MouseEvent) =>
-    event.button === 0 &&
-    !event.metaKey &&
-    !event.ctrlKey &&
-    !event.shiftKey &&
-    !event.altKey;
-
-  const openAccount = async (event: MouseEvent) => {
+  const openAccount = async () => {
     const publishableKey = getClerkPublishableKey();
-    if (!publishableKey || !isPlainClick(event)) {
+    if (publishableKey && (await openClerkProfile(publishableKey))) {
       return;
     }
-
-    event.preventDefault();
-    openingAccount = true;
-    const opened = await openClerkProfile(publishableKey);
-    openingAccount = false;
-    if (!opened) {
-      globalThis.location.assign(accountUrl);
-    }
+    globalThis.location.assign(accountUrl);
   };
 
-  const logout = async (event: MouseEvent) => {
+  const logout = async () => {
     const publishableKey = getClerkPublishableKey();
-    if (!publishableKey) {
-      return;
+    if (publishableKey) {
+      await signOutOfClerk(publishableKey);
     }
-
-    event.preventDefault();
-    loggingOut = true;
-    await signOutOfClerk(publishableKey);
     globalThis.location.assign(logoutUrl);
+  };
+
+  let accountMenuOpen = $state(false);
+
+  const openAccountMenu = async (event: Event) => {
+    accountMenuOpen = true;
+    try {
+      await menuManager.show({
+        target: event.currentTarget as HTMLElement,
+        position: "bottom-left",
+        items: [
+          {
+            title: $t`Manage account`,
+            icon: mdiShieldAccountOutline,
+            onAction: openAccount,
+          },
+          { title: $t`Logout`, icon: mdiLogout, onAction: logout },
+        ],
+      });
+    } finally {
+      accountMenuOpen = false;
+    }
   };
 
   beforeNavigate(() => sidebarStore.reset());
@@ -107,31 +110,16 @@
           color="secondary"
           translations={{ dark_theme: $t`Toggle dark theme` }}
         />
-        <Avatar name={data.user!.name} />
-        <span class="sr-only">{data.user!.name}</span>
-        <Button
-          href={accountUrl}
-          onclick={openAccount}
-          loading={openingAccount}
-          variant="ghost"
-          color="secondary"
-          leadingIcon={mdiShieldAccountOutline}
-          class="hidden sm:inline-flex">{$t`Manage account`}</Button
+        <button
+          type="button"
+          class="rounded-full"
+          aria-haspopup="menu"
+          aria-expanded={accountMenuOpen}
+          aria-label={data.user!.name}
+          onclick={openAccountMenu}
         >
-        <IconButton
-          href={accountUrl}
-          onclick={openAccount}
-          loading={openingAccount}
-          icon={mdiShieldAccountOutline}
-          aria-label={$t`Manage account`}
-          variant="ghost"
-          color="secondary"
-          shape="round"
-          class="sm:hidden"
-        />
-        <Button href={logoutUrl} onclick={logout} loading={loggingOut}
-          >{$t`Logout`}</Button
-        >
+          <Avatar name={data.user!.name} />
+        </button>
       </HStack>
     </div>
   </AppShellHeader>
